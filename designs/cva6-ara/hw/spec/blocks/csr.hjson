@@ -1,0 +1,52 @@
+// CVA6-Ara SoC control/status register block.
+// Processed by OpenTitan reggen → hw/rtl/soc/generated/csr_reg_{top,pkg}.sv,
+// sw/include/csr.h, docs/architecture/csr.md.
+{
+  name: "csr"
+  human_name: "CVA6-Ara SoC CSR"
+  one_line_desc: "Top-level control + status for the accelerator complex."
+  cip_id: "0"
+  design_spec: ""
+  dv_doc: ""
+  hw_checklist: ""
+  sw_checklist: ""
+  revisions: [
+    { version: "0.1.0", life_stage: "L0", design_stage: "D0", verification_stage: "V0", dif_stage: "S0" }
+  ]
+  clocking: [ { clock: "clk_i", reset: "rst_ni" } ]
+  bus_interfaces: [ { protocol: "tlul", direction: "device" } ]
+  regwidth: "32"
+
+  registers: [
+    { name: "VERSION"
+      desc: "Hardware version (read-only, hard-wired)."
+      swaccess: "ro"
+      hwaccess: "hwo"
+      hwext: "true"
+      fields: [
+        { bits: "7:0",  name: "PATCH", desc: "Patch revision" }
+        { bits: "15:8", name: "MINOR", desc: "Minor revision" }
+        { bits: "23:16", name: "MAJOR", desc: "Major revision" }
+      ]
+    }
+    { name: "CTRL"
+      desc: "Top-level control."
+      swaccess: "rw"
+      hwaccess: "hro"
+      fields: [
+        { bits: "0", name: "GO",       desc: "Set to start the accelerator." }
+        { bits: "1", name: "SOFT_RST", desc: "1 = assert internal soft reset." }
+      ]
+    }
+    { name: "STATUS"
+      desc: "Top-level status (read-only)."
+      swaccess: "ro"
+      hwaccess: "hwo"
+      hwext: "true"
+      fields: [
+        { bits: "0", name: "BUSY", desc: "1 = accelerator is processing." }
+        { bits: "1", name: "DONE", desc: "1 = last operation finished." }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+// Minimal UART block.  Single byte-wide TX/RX path, no parity, no flow ctrl.
+// Just enough to get printf out of CVA6 during bring-up.
+{
+  name: "uart"
+  human_name: "Minimal UART"
+  one_line_desc: "Boot-time serial console: 1 byte at a time, polled or IRQ-driven."
+  cip_id: "1"
+  design_spec: ""
+  dv_doc: ""
+  hw_checklist: ""
+  sw_checklist: ""
+  revisions: [
+    { version: "0.1.0", life_stage: "L0", design_stage: "D0", verification_stage: "V0", dif_stage: "S0" }
+  ]
+  clocking: [ { clock: "clk_i", reset: "rst_ni" } ]
+  bus_interfaces: [ { protocol: "tlul", direction: "device" } ]
+  regwidth: "32"
+
+  interrupt_list: [
+    { name: "tx_watermark", desc: "TX FIFO level fell below watermark." }
+    { name: "rx_watermark", desc: "RX FIFO level rose above watermark." }
+  ]
+
+  registers: [
+    { name: "TXDATA"
+      desc: "Write a byte to enqueue it for transmission."
+      swaccess: "wo"
+      hwaccess: "hro"
+      fields: [
+        { bits: "7:0", name: "DATA", desc: "Byte to transmit." }
+      ]
+    }
+    { name: "RXDATA"
+      desc: "Read to dequeue the oldest received byte."
+      swaccess: "ro"
+      hwaccess: "hwo"
+      hwext: "true"
+      fields: [
+        { bits: "7:0", name: "DATA",  desc: "Received byte (valid iff EMPTY=0)." }
+        { bits: "31",  name: "EMPTY", desc: "1 = no data available." }
+      ]
+    }
+    { name: "STATUS"
+      desc: "Static status flags."
+      swaccess: "ro"
+      hwaccess: "hwo"
+      hwext: "true"
+      fields: [
+        { bits: "0", name: "TX_FULL",  desc: "TX FIFO is full." }
+        { bits: "1", name: "RX_EMPTY", desc: "RX FIFO is empty." }
+      ]
+    }
+  ]
+}
