@@ -57,10 +57,17 @@ _start:
   li    a1, 0                   # argv
   call  main
 
-  # main() returned; exit code is already in a0. Park the core.
+  # main() returned; exit code is already in a0. Signal end-of-computation by
+  # writing (code << 1) | 1 to the CSR EXIT register (the testbench finishes
+  # with status = EXIT >> 1), then park the core.
 _exit:
+  slli  t1, a0, 1
+  ori   t1, t1, 1
+  li    t0, 0x4000000c          # CVA6ARA_CSR_BASE + CSR_EXIT_REG_OFFSET
+  sw    t1, 0(t0)
+1:
   wfi
-  j     _exit
+  j     1b
 
   # ROM literal pool for absolute addresses out of `la`'s reach.
   .balign 8

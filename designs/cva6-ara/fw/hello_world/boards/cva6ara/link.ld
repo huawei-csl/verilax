@@ -30,6 +30,9 @@ SECTIONS {
     *(.srodata .srodata.*)
   } > ROM
 
+  /* The sim ELF loader (lowrisc memutil) rejects PT_LOAD segments whose LMA is
+   * not aligned to the memory word width (16 B covers up to 4 lanes). */
+  . = ALIGN(16);
   __data_lma = .;  /* load address of .data, in ROM */
 
   /* Initialized data: resident in RAM, loaded from ROM. */

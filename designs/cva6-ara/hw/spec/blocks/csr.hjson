@@ -48,5 +48,14 @@
         { bits: "1", name: "DONE", desc: "1 = last operation finished." }
       ]
     }
+    { name: "EXIT"
+      desc: "End of computation: write (code<<1)|1 to end simulation."
+      swaccess: "rw"
+      hwaccess: "hro"
+      hwqe: "true"
+      fields: [
+        { bits: "31:0", name: "CODE", desc: "Exit status." }
+      ]
+    }
   ]
 }

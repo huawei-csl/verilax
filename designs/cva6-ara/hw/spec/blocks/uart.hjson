@@ -26,6 +26,7 @@
       desc: "Write a byte to enqueue it for transmission."
       swaccess: "wo"
       hwaccess: "hro"
+      hwqe: "true"
       fields: [
         { bits: "7:0", name: "DATA", desc: "Byte to transmit." }
       ]
@@ -33,8 +34,11 @@
     { name: "RXDATA"
       desc: "Read to dequeue the oldest received byte."
       swaccess: "ro"
-      hwaccess: "hwo"
+      // hrw (not hwo): reggen only exposes the hwre `re` strobe in reg2hw when
+      // hwaccess allows hw reads — same pattern as OpenTitan's own uart RDATA.
+      hwaccess: "hrw"
       hwext: "true"
+      hwre: "true"
       fields: [
         { bits: "7:0", name: "DATA",  desc: "Received byte (valid iff EMPTY=0)." }
         { bits: "31",  name: "EMPTY", desc: "1 = no data available." }
