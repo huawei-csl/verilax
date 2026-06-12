@@ -1,0 +1,69 @@
+diff --git a/hardware/src/lane/valu.sv b/hardware/src/lane/valu.sv
+index 623f3c40a..305593afa 100644
+--- a/hardware/src/lane/valu.sv
++++ b/hardware/src/lane/valu.sv
+@@ -787,7 +787,9 @@ module valu import ara_pkg::*; import rvv_pkg::*; import cf_math_pkg::idx_width;
+ 
+       // Initialize counters and alu state if needed by the next instruction
+       // After a reduction, the next instructions starts after the reduction commits
+-      if (is_reduction(vinsn_queue_q.vinsn[vinsn_queue_d.issue_pnt].op) && (vinsn_queue_d.issue_cnt != '0)) begin
++      if (is_reduction(vinsn_queue_q.vinsn[vinsn_queue_d.issue_pnt].op)
++          && (vinsn_queue_d.issue_cnt != '0)
++          && (result_queue_cnt_d == '0)) begin
+         // Initialize reduction-related sequential elements
+         first_op_d              = 1'b1;
+         reduction_rx_cnt_d      = reduction_rx_cnt_init(NrLanes, lane_id_i);
+diff --git a/hardware/src/lane/vmfpu.sv b/hardware/src/lane/vmfpu.sv
+index c12598649..ca89138a1 100644
+--- a/hardware/src/lane/vmfpu.sv
++++ b/hardware/src/lane/vmfpu.sv
+@@ -208,6 +208,7 @@ module vmfpu import ara_pkg::*; import rvv_pkg::*; import fpnew_pkg::*;
+       [VFREDMIN:VFREDMAX]:    fpu_latency = LatFNonComp;
+       [VFCVTXUF:VFCVTFF]:     fpu_latency = LatFConv;
+       [VFMIN:VFSGNJX]:        fpu_latency = LatFNonComp;
++      [VMFEQ:VMFGE]:          fpu_latency = LatFNonComp;
+       default: begin
+         case (sew)
+           EW64:    fpu_latency = LatFCompEW64;
+diff --git a/hardware/src/masku/masku.sv b/hardware/src/masku/masku.sv
+index d2fdccdc2..134784c6a 100644
+--- a/hardware/src/masku/masku.sv
++++ b/hardware/src/masku/masku.sv
+@@ -858,6 +858,11 @@ module masku import ara_pkg::*; import rvv_pkg::*; #(
+         // VCPOP, VFIRST: mask the current slice and feed the popc or lzc unit
+         [VCPOP:VFIRST] : begin
+           vcpop_operand = (!vinsn_issue.vm) ? masku_operand_alu_seq & masku_operand_m_seq : masku_operand_alu_seq;
++          // VL trim: zero tail bits beyond the valid element range.
++          for (int unsigned i = 0; i < NrLanes*DataWidth; i++) begin
++            if (i >= vlen_t'(issue_cnt_q) + vlen_t'(in_ready_cnt_q) * vlen_t'(delta_elm_q))
++              vcpop_operand[i] = 1'b0;
++          end
+         end
+         default:;
+       endcase
+diff --git a/hardware/src/masku/masku_operands.sv b/hardware/src/masku/masku_operands.sv
+index 2788652c7..112836b19 100644
+--- a/hardware/src/masku/masku_operands.sv
++++ b/hardware/src/masku/masku_operands.sv
+@@ -238,7 +238,8 @@ module masku_operands import ara_pkg::*; import rvv_pkg::*; #(
+   // Control
+   for (genvar lane = 0; lane < NrLanes; lane++) begin: gen_unpack_masku_operands
+     // immediately acknowledge operands coming from functional units
+-    assign masku_operand_alu_valid_o[lane] = masku_operand_valid_i[lane][2 + masku_fu_i];
++    assign masku_operand_alu_valid_o[lane] = masku_operand_valid_i[lane][2 + masku_fu_i]
++                                           && !(vinsn_issue_i.op == VID);
+   end: gen_unpack_masku_operands
+ 
+ 
+@@ -249,7 +250,10 @@ module masku_operands import ara_pkg::*; import rvv_pkg::*; #(
+     for (int lane = 0; lane < NrLanes; lane++) begin
+       // Acknowledge alu operand
+       for (int operand_fu = 0; operand_fu < NrMaskFUnits; operand_fu++) begin
+-        masku_operand_ready_o[lane][2 + operand_fu] = (masku_fu_e'(operand_fu) == masku_fu_i) && masku_operand_alu_ready_i[lane];
++        if (vinsn_issue_i.op == VID)
++          masku_operand_ready_o[lane][2 + operand_fu] = 1'b1;
++        else
++          masku_operand_ready_o[lane][2 + operand_fu] = (masku_fu_e'(operand_fu) == masku_fu_i) && masku_operand_alu_ready_i[lane];
+       end
+       // Acknowledge vd operands
+       masku_operand_ready_o[lane][1] = masku_operand_vd_lane_ready[lane];
