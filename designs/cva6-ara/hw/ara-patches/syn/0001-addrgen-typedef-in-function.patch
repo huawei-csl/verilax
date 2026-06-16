@@ -1,0 +1,19 @@
+diff --git a/hardware/src/vlsu/addrgen.sv b/hardware/src/vlsu/addrgen.sv
+index 1ba67f65..faccabfc 100644
+--- a/hardware/src/vlsu/addrgen.sv
++++ b/hardware/src/vlsu/addrgen.sv
+@@ -100,9 +100,11 @@ module addrgen import ara_pkg::*; import rvv_pkg::*; #(
+   function automatic logic is_addr_error(axi_addr_t addr, logic [1:0] vew);
+     // log2(MAX_ELEMENT_WIDTH_BYTE)
+     localparam LOG2_MAX_SEW_BYTE = 3;
+-    typedef logic [LOG2_MAX_SEW_BYTE:0] max_sew_byte_t;
+-
+-    is_addr_error = |(max_sew_byte_t'(addr[LOG2_MAX_SEW_BYTE-1:0]) & (max_sew_byte_t'(1 << vew) - 1));
++    // NOTE(cva6ara-syn): upstream declares `typedef logic [LOG2_MAX_SEW_BYTE:0]
++    // max_sew_byte_t;` here. sv2v (the physical flow's SV->V front-end) cannot
++    // parse a typedef inside a function body; replaced with explicit width-casts
++    // to the same 4-bit type. Behaviourally identical.
++    is_addr_error = |((LOG2_MAX_SEW_BYTE+1)'(addr[LOG2_MAX_SEW_BYTE-1:0]) & ((LOG2_MAX_SEW_BYTE+1)'(1 << vew) - 1));
+   endfunction // is_addr_error
+ 
+   ////////////////////
