@@ -1,0 +1,70 @@
+diff --git a/core/cva6.sv b/core/cva6.sv
+index 47d28fbcd..94100b051 100644
+--- a/core/cva6.sv
++++ b/core/cva6.sv
+@@ -818,26 +818,27 @@ module cva6
+   assign wt_valid_ex_id[FPU_WB] = fpu_valid_ex_id;
+ 
+   if (CVA6Cfg.CvxifEn) begin
++    // NOTE(cva6ara-syn): upstream does field-by-field assignment between the
++    // CVXIF request/response structs and the x_* signals here. sv2v (the
++    // physical flow's SV->V front-end) mis-resolves the type of `cvxif_req`
++    // (binds it to the cva6_to_acc_t accelerator struct) and aborts with
++    // "field 'compressed_valid' not found" in its Scoper. This whole branch is
++    // dead in the cva6ara_soc config (CVA6ConfigCvxifEn=0, EnableAccelerator=1 —
++    // the two are mutually exclusive), so collapsing the per-field selects to
++    // whole-struct '0 assignments is behaviourally identical for our build and
++    // sidesteps the sv2v field lookup. See hw/syn + TODO #16/#20.
+     always_comb begin : gen_cvxif_input_assignement
+-      x_compressed_ready = cvxif_resp_i.compressed_ready;
+-      x_compressed_resp  = cvxif_resp_i.compressed_resp;
+-      x_issue_ready      = cvxif_resp_i.issue_ready;
+-      x_issue_resp       = cvxif_resp_i.issue_resp;
+-      x_register_ready   = cvxif_resp_i.register_ready;
+-      x_result_valid     = cvxif_resp_i.result_valid;
+-      x_result           = cvxif_resp_i.result;
++      x_compressed_ready = '0;
++      x_compressed_resp  = '0;
++      x_issue_ready      = '0;
++      x_issue_resp       = '0;
++      x_register_ready   = '0;
++      x_result_valid     = '0;
++      x_result           = '0;
+     end
+ 
+     always_comb begin : gen_cvxif_output_assignement
+-      cvxif_req.compressed_valid = x_compressed_valid;
+-      cvxif_req.compressed_req   = x_compressed_req;
+-      cvxif_req.issue_valid      = x_issue_valid;
+-      cvxif_req.issue_req        = x_issue_req;
+-      cvxif_req.register_valid   = x_register_valid;
+-      cvxif_req.register         = x_register;
+-      cvxif_req.commit_valid     = x_commit_valid;
+-      cvxif_req.commit           = x_commit;
+-      cvxif_req.result_ready     = x_result_ready;
++      cvxif_req = '0;
+     end
+     assign trans_id_ex_id[X_WB] = x_trans_id_ex_id;
+     assign wbdata_ex_id[X_WB]   = x_result_ex_id;
+@@ -1804,6 +1805,13 @@ module cva6
+ 
+   // mock tracer for Verilator, to be used with spike-dasm
+ `else
++// NOTE(cva6ara-syn): this Verilator-path mock tracer is sim-only ($fopen/$fwrite
++// to a .dasm file, `string`, `final`) and unsynthesisable — yosys 0.38 can't
++// even parse `string`. It is guarded only by VERILATOR upstream, so under the
++// physical flow (which defines VERILATOR for assert exclusion) it would leak
++// into the netlist. Gate it behind SYNTHESIS too: gen.sh defines SYNTHESIS, the
++// sim does not, so the trace dump is unchanged for simulation. See TODO #16.
++`ifndef SYNTHESIS
+ 
+   int f;
+   logic [63:0] cycles;
+@@ -1856,6 +1864,7 @@ module cva6
+   final begin
+     $fclose(f);
+   end
++`endif  // SYNTHESIS (cva6ara-syn: exclude sim-only mock tracer)
+ `endif  // VERILATOR
+   //pragma translate_on
+ 
