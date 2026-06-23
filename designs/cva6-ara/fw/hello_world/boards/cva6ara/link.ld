@@ -1,6 +1,6 @@
 /* CVA6-Ara — hello_world linker script.
  *
- * Mirrors the SoC memory map (hw/spec -> sw/include/variants/baseline/memory_map.h):
+ * Mirrors the SoC memory map (hw/spec -> sw/include/variants/baseline_cva6/memory_map.h):
  *   ROM  @ 0x00010000, 64 KiB  -- reset vector, code + read-only data
  *   RAM  @ 0x80000000, 256 KiB -- data, bss, stack
  *

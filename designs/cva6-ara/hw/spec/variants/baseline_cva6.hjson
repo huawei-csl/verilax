@@ -1,0 +1,53 @@
+// CVA6-Ara SoC — `baseline_cva6` variant: the in-order CVA6 + Ara complex
+// (the reference design). One of the per-core SoC variants (ADR-0004, #32);
+// its sibling is `baseline_boom.hjson` (BOOM out-of-order core, no Ara).
+//
+// Edited by hand. Consumed by tools/topgen-lite.py (with `make spec`) to emit,
+// under this variant's output paths (ADR-0004 — same package name across variants):
+//   hw/rtl/soc/variants/baseline_cva6/cva6ara_soc_pkg.sv    — SV localparams
+//   sw/include/variants/baseline_cva6/memory_map.h         — matching C constants
+//   docs/architecture/variants/baseline_cva6/memory-map.md — human table + schematic
+//
+// Per-block register definitions live in blocks/*.hjson and are processed by
+// OpenTitan reggen via tools/regtool.sh.  See ADR-0003.
+{
+  name: "cva6ara_soc"
+
+  // Single 50 MHz clock for now.  Multi-clock domains come later.
+  clocks: {
+    main: { freq_hz: 50000000 }
+  }
+
+  // 32-bit address space.  Conventional RISC-V layout:
+  //   0x0000_0000 .. 0x0000_FFFF  — reserved / null trap region
+  //   0x0001_0000 .. 0x0001_FFFF  — boot ROM (64 KiB)
+  //   0x4000_0000 .. 0x4FFF_FFFF  — MMIO peripherals
+  //   0x8000_0000 .. 0x8003_FFFF  — on-chip SRAM (256 KiB)
+  memory_map: [
+    { name: "rom",  base: "0x00010000", size: "0x00010000", kind: "rom"  }
+    { name: "csr",  base: "0x40000000", size: "0x00001000", kind: "mmio" }
+    { name: "uart", base: "0x40001000", size: "0x00001000", kind: "mmio" }
+    { name: "ram",  base: "0x80000000", size: "0x00040000", kind: "ram"  }
+  ]
+
+  // Reggen-managed peripheral instances.  `block` matches blocks/<block>.hjson.
+  instances: [
+    { name: "csr",  block: "csr",  base: "0x40000000" }
+    { name: "uart", block: "uart", base: "0x40001000" }
+  ]
+
+  // Flat IRQ vector to CVA6's external interrupt input.  Sources are aggregated
+  // by a hand-written plic-lite at the SoC level (not generated).
+  irqs: [
+    { id: 0, source: "uart", name: "tx_watermark" }
+    { id: 1, source: "uart", name: "rx_watermark" }
+  ]
+
+  // CPU complex — not reggen-managed but recorded here so the memory map and
+  // boot vector are linkable from one place.
+  cpu: {
+    core: "cva6"
+    vector_unit: "ara"
+    reset_vector: "0x00010000"
+  }
+}

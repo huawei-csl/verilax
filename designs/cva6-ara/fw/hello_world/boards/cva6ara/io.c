@@ -10,7 +10,7 @@
 
 #include "io.h"
 #include "uart.h"                          // generated UART register offsets
-#include "variants/baseline/memory_map.h"  // CVA6ARA_UART_BASE et al.
+#include "variants/baseline_cva6/memory_map.h"  // CVA6ARA_UART_BASE et al.
 
 static volatile uint32_t *const UART = (volatile uint32_t *)(uintptr_t)CVA6ARA_UART_BASE;
 

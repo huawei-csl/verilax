@@ -4,7 +4,7 @@
 //
 // CVA6-Ara SoC top: CVA6 + Ara complex, ROM, RAM, UART and CSR on a single
 // AXI crossbar. Implements the generated contract in
-// hw/rtl/soc/variants/baseline/cva6ara_soc_pkg.sv; reference design is the
+// hw/rtl/soc/variants/baseline_cva6/cva6ara_soc_pkg.sv; reference design is the
 // vendored ara_soc (hw/vendor/ara). See docs/architecture/cva6ara-soc-top.md.
 //
 // Memory map (from cva6ara_soc_pkg, never literal):
