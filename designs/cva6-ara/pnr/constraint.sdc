@@ -1,13 +1,20 @@
 # cva6ara_soc timing constraints (ASAP7).
 #
-# Clock target = 5 ns (200 MHz) — THMULTI div/sqrt experiment (TODO #17,
-# session 57a2e0d5, 2026-06-23). The FP div/sqrt was swapped from fpnew's loopy
-# PULP/Lei "MVP" unit to the loop-free T-Head C910 "THMULTI" unit (build-time
-# fixup, hw/vendor/ara-patches/apply-divsqrt-thmulti.sh), removing the iterative
-# divsqrt false-loop path that dominated the old critical path. This SDC pushes
-# the clock from the 12 ns baseline down to 5 ns to measure the new achievable
-# period; see TIMING-RESULTS.md (5 ns experiment section) for the result and
-# whether it closed.
+# Clock target = 10 ns (100 MHz) — closing value after the THMULTI div/sqrt
+# experiment (TODO #17). Background: the FP div/sqrt was swapped from fpnew's
+# loopy PULP/Lei "MVP" unit to the loop-free T-Head C910 "THMULTI" unit
+# (build-time fixup, hw/vendor/ara-patches/apply-divsqrt-thmulti.sh), removing
+# the iterative divsqrt false-loop path that dominated the old critical path.
+# The 5 ns (200 MHz) experiment run (session 57a2e0d5) was carried to global
+# route on 2026-06-30: it does NOT close — post-GRT WNS -2.29 ns (worst path
+# ~7.3 ns), 300 unrepairable setup endpoints, and the aggressive 5 ns synth/CTS
+# made detailed route abort on a connectivity break. Crucially the new worst
+# endpoint is Ara's MASKU result_queue, NOT divsqrt — THMULTI dropped the core
+# path from the pre-swap ~11.4 ns to ~7.3 ns. Per the experiment's own plan
+# ("if 5 ns doesn't close, restore the SDC to a closing value"), the target is
+# set to 10 ns: ~2.7 ns above the ~7.3 ns achievable path (safe closure margin)
+# and a clean 100 MHz headline that reflects the THMULTI gain over the old 83 MHz
+# (12 ns) baseline. See TIMING-RESULTS.md for the full 5 ns experiment record.
 #
 # History: TODO #14 set an aspirational 1 GHz (1000 ps) first clock, with a note
 # to relax it after the first P&R timing report. That report (#H17,
@@ -21,7 +28,7 @@ current_design cva6ara_soc
 
 set clk_name      core_clock
 set clk_port_name clk_i
-set clk_period    5000
+set clk_period    10000
 set clk_io_pct    0.2
 
 set clk_port [get_ports $clk_port_name]
