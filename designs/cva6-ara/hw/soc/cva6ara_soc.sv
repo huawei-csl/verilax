@@ -338,12 +338,17 @@ module cva6ara_soc import axi_pkg::*; import ara_pkg::*; #(
     cfg.ExecuteRegionLength      = '0;
     cfg.ExecuteRegionLength[0]   = 64'(cva6ara_soc_pkg::ROM_SIZE);
     cfg.ExecuteRegionLength[1]   = 64'(cva6ara_soc_pkg::RAM_SIZE);
-    // Cached region: RAM only
-    cfg.NrCachedRegionRules      = 1;
+    // Cached regions: boot ROM and RAM. ROM is added so ROM-resident code
+    // (hello_world, future firmware) is fetched through the I$ instead of
+    // uncached — otherwise every ROM instruction fetch bypasses the cache
+    // (a 5.6x CoreMark slowdown, see #47/#57 and docs/benchmarks).
+    cfg.NrCachedRegionRules      = 2;
     cfg.CachedRegionAddrBase     = '0;
-    cfg.CachedRegionAddrBase[0]  = 64'(cva6ara_soc_pkg::RAM_BASE);
+    cfg.CachedRegionAddrBase[0]  = 64'(cva6ara_soc_pkg::ROM_BASE);
+    cfg.CachedRegionAddrBase[1]  = 64'(cva6ara_soc_pkg::RAM_BASE);
     cfg.CachedRegionLength       = '0;
-    cfg.CachedRegionLength[0]    = 64'(cva6ara_soc_pkg::RAM_SIZE);
+    cfg.CachedRegionLength[0]    = 64'(cva6ara_soc_pkg::ROM_SIZE);
+    cfg.CachedRegionLength[1]    = 64'(cva6ara_soc_pkg::RAM_SIZE);
     // Return modified config
     return cfg;
   endfunction
