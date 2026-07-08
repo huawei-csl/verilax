@@ -13,11 +13,6 @@
 {
   name: "cva6ara_soc"
 
-  // Single 50 MHz clock for now.  Multi-clock domains come later.
-  clocks: {
-    main: { freq_hz: 50000000 }
-  }
-
   // 32-bit address space.  Conventional RISC-V layout:
   //   0x0000_0000 .. 0x0000_FFFF  — reserved / null trap region
   //   0x0001_0000 .. 0x0001_FFFF  — boot ROM (64 KiB)

@@ -132,10 +132,6 @@ def render_md(spec: dict) -> str:
         lines.append(f"- **Vector unit:** `{cpu.get('vector_unit') or 'none'}`")
         lines.append(f"- **Reset vector:** `0x{rv:08x}`")
         lines.append("")
-    if "clocks" in spec:
-        for name, cfg in spec["clocks"].items():
-            lines.append(f"- **Clock `{name}`:** {parse_int(cfg['freq_hz'])/1e6:.0f} MHz")
-        lines.append("")
     lines.append("## Address regions")
     lines.append("")
     lines.append("| Region | Base | Size | Kind |")
