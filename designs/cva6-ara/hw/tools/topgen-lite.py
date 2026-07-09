@@ -83,6 +83,20 @@ def render_sv_pkg(spec: dict) -> str:
         lines.append(f"  localparam logic [31:0] {nm}_BASE = 32'h{base:08x};")
         lines.append(f"  localparam logic [31:0] {nm}_SIZE = 32'h{size:08x};")
     lines.append("")
+    if "array" in spec:
+        arr = spec["array"]
+        gx, gy = int(arr["grid_x"]), int(arr["grid_y"])
+        lines.append("  // Systolic tile array (global tiled class): tid = TileY*GRID_X + TileX")
+        lines.append(f"  localparam logic [31:0] ARRAY_BASE  = 32'h{parse_int(arr['base']):08x};")
+        lines.append(f"  localparam logic [31:0] TILE_STRIDE = 32'h{parse_int(arr['tile_stride']):08x};")
+        lines.append(f"  localparam int unsigned GRID_X    = {gx};")
+        lines.append(f"  localparam int unsigned GRID_Y    = {gy};")
+        lines.append(f"  localparam int unsigned NUM_TILES = {gx * gy};")
+        for ap in arr.get("apertures", []):
+            nm = ap["name"].upper()
+            lines.append(f"  localparam logic [31:0] {nm}_OFF  = 32'h{parse_int(ap['offset']):08x};")
+            lines.append(f"  localparam logic [31:0] {nm}_SIZE = 32'h{parse_int(ap['size']):08x};")
+        lines.append("")
     lines.append("  // IRQ vector (flat, into the scalar core's external IRQ input)")
     lines.append(f"  localparam int unsigned NUM_IRQS = {len(spec['irqs'])};")
     for irq in spec["irqs"]:
@@ -108,6 +122,20 @@ def render_c_header(spec: dict) -> str:
         lines.append(f"#define CVA6ARA_{nm}_BASE 0x{parse_int(r['base']):08x}u")
         lines.append(f"#define CVA6ARA_{nm}_SIZE 0x{parse_int(r['size']):08x}u")
     lines.append("")
+    if "array" in spec:
+        arr = spec["array"]
+        gx, gy = int(arr["grid_x"]), int(arr["grid_y"])
+        lines.append("/* Systolic tile array (global tiled class): tid = TileY*GRID_X + TileX */")
+        lines.append(f"#define CVA6ARA_ARRAY_BASE 0x{parse_int(arr['base']):08x}u")
+        lines.append(f"#define CVA6ARA_TILE_STRIDE 0x{parse_int(arr['tile_stride']):08x}u")
+        lines.append(f"#define CVA6ARA_GRID_X {gx}")
+        lines.append(f"#define CVA6ARA_GRID_Y {gy}")
+        lines.append(f"#define CVA6ARA_NUM_TILES {gx * gy}")
+        for ap in arr.get("apertures", []):
+            nm = ap["name"].upper()
+            lines.append(f"#define CVA6ARA_{nm}_OFF 0x{parse_int(ap['offset']):08x}u")
+            lines.append(f"#define CVA6ARA_{nm}_SIZE 0x{parse_int(ap['size']):08x}u")
+        lines.append("")
     lines.append("/* IRQ vector */")
     lines.append(f"#define CVA6ARA_NUM_IRQS {len(spec['irqs'])}")
     for irq in spec["irqs"]:
@@ -130,6 +158,8 @@ def render_md(spec: dict) -> str:
         rv = parse_int(cpu.get("reset_vector", 0))
         lines.append(f"- **Scalar core:** `{cpu.get('core', '?')}`")
         lines.append(f"- **Vector unit:** `{cpu.get('vector_unit') or 'none'}`")
+        if cpu.get("accelerator"):
+            lines.append(f"- **Accelerator:** `{cpu['accelerator']}`")
         lines.append(f"- **Reset vector:** `0x{rv:08x}`")
         lines.append("")
     lines.append("## Address regions")
@@ -144,6 +174,25 @@ def render_md(spec: dict) -> str:
             f"`0x{size:08x}` ({human_size(size)}) | {r['kind']} |"
         )
     lines.append("")
+    if "array" in spec:
+        arr = spec["array"]
+        gx, gy = int(arr["grid_x"]), int(arr["grid_y"])
+        base = parse_int(arr["base"])
+        stride = parse_int(arr["tile_stride"])
+        lines.append("## Systolic tile array (global tiled class)")
+        lines.append("")
+        lines.append(f"- **Array base:** `0x{base:08x}`")
+        lines.append(f"- **Tile stride:** `0x{stride:08x}` ({human_size(stride)})")
+        lines.append(f"- **Grid:** {gx} × {gy} = {gx * gy} tiles (`tid = TileY*{gx} + TileX`)")
+        lines.append(f"- **Tile aperture:** `ARRAY_BASE + tid*TILE_STRIDE`")
+        lines.append("")
+        lines.append("| Sub-aperture | Offset | Size |")
+        lines.append("|--------------|--------|------|")
+        for ap in arr.get("apertures", []):
+            off = parse_int(ap["offset"])
+            size = parse_int(ap["size"])
+            lines.append(f"| `{ap['name']}` | `0x{off:08x}` | `0x{size:08x}` ({human_size(size)}) |")
+        lines.append("")
     lines.append("## IRQs")
     lines.append("")
     lines.append("| ID | Source | Name |")
@@ -188,6 +237,11 @@ def render_schematic(spec: dict) -> str:
         vu_id = _node_id("cpu", vu)
         lines.append(f'    {vu_id}["{vu}<br/>(vector unit)"]')
         lines.append(f"    {core_id} --- {vu_id}")
+    if cpu.get("accelerator"):
+        acc = cpu["accelerator"]
+        acc_id = _node_id("cpu", acc)
+        lines.append(f'    {acc_id}["{acc}<br/>(accelerator)"]')
+        lines.append(f"    {core_id} --- {acc_id}")
     lines.append("  end")
 
     # Interconnect — not in the spec as a block, but architecturally implied by
@@ -257,6 +311,11 @@ def render_dot(spec: dict) -> str:
         vu_id = _node_id("cpu", vu)
         lines.append(f'    {vu_id} [label="{esc(vu)}\\n(vector unit)", shape=box, fillcolor="#e6e6e6"];')
         lines.append(f'    {core_id} -> {vu_id} [dir=none];')
+    if cpu.get("accelerator"):
+        acc = cpu["accelerator"]
+        acc_id = _node_id("cpu", acc)
+        lines.append(f'    {acc_id} [label="{esc(acc)}\\n(accelerator)", shape=box, fillcolor="#e6e6e6"];')
+        lines.append(f'    {core_id} -> {acc_id} [dir=none];')
     lines.append('  }')
     lines.append("")
 
