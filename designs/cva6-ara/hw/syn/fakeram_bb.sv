@@ -53,4 +53,11 @@ endmodule
   input  logic         we_in,  input logic [45:0] wd_in,
   input  logic         clk,    input logic        ce_in);
 endmodule
+
+// systolic tile scratchpad bank (#61.6) — 512x32 (view in systolic_tile/{lef,lib}).
+(* blackbox *) module fakeram7_512x32 (
+  output logic [31:0]  rd_out, input logic [8:0]  addr_in,
+  input  logic         we_in,  input logic [31:0] wd_in,
+  input  logic         clk,    input logic        ce_in);
+endmodule
 /* verilator lint_on DECLFILENAME */

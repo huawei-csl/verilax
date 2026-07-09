@@ -72,6 +72,13 @@ module tc_sram #(
     fakeram7_64x46 i_macro (
       .clk(clk_i), .ce_in(req_i[0]), .we_in(we_i[0]),
       .addr_in(addr_i[0]), .wd_in(wdata_i[0]), .rd_out(rdata_o[0]));
+  end else if (NumWords == 32'd512 && DataWidth == 32'd32) begin : g_spad
+    // systolic tile scratchpad bank (#61.6): 64x of this 512x32 macro make the
+    // 128 KiB tile-local TCDM. Distinct from the SoC set (cva6ara_soc has no
+    // 512x32); its fakeram view lives in hw/syn/designs/systolic_tile/{lef,lib}.
+    fakeram7_512x32 i_macro (
+      .clk(clk_i), .ce_in(req_i[0]), .we_in(we_i[0]),
+      .addr_in(addr_i[0]), .wd_in(wdata_i[0]), .rd_out(rdata_o[0]));
   end else begin : g_unmapped
     // Drift guard: an instance with no macro. Elaboration of THIS branch fails
     // on the undeclared module below (untaken branches are not elaborated).
