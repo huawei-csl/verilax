@@ -1,0 +1,174 @@
+Fix Ara's vfirst.m: stranded MASKU operands + off-by-one index
+
+#H87. Two independent defects in `masku.sv`, both reachable from
+GCC 15's inline RVV `strlen` expansion for rv64gcv (`vle8ff.v` + `vmseq.vi` +
+`csrr vl` + `vfirst.m`), and neither fixed by ara-patches 0001 (ianfield fork,
+upstream ara#446-448/#451). Study + directed reproducer:
+fw/ara_vle8ff_test/README.md.
+
+(A) `vfirst.m` terminated the instruction as soon as the first set bit was
+    found — three `|| (!vfirst_empty && op == VFIRST)` terms: two operand-ack
+    sites and the `out_scalar_valid` site. The source-mask operand words the
+    lanes were still delivering for the rest of that `vl` were then never
+    acknowledged; they stayed in the per-lane MASKU operand queue and the NEXT
+    mask instruction consumed them as its own input. Symptom: the first mask
+    sequence a program runs is correct and every later one is wrong (typically
+    0); with enough accumulated residue the mask unit deadlocks. This is the
+    same class as ara#448, which was only ever fixed for `vid.v`.
+
+    Fix: drop the three early-termination terms so `vfirst.m` runs to completion
+    exactly like `vcpop.m` — which has always consumed every slice and has never
+    shown this failure. Consuming every slice *is* the drain. A new
+    `vfirst_found_q` flag carries "the answer is already latched" so the extra
+    slices cannot disturb the result, and the "no set bit in vl" test becomes
+    `!vfirst_found_d` rather than "the slice we stopped on was empty" (with the
+    early exit gone, the last slice of a *successful* vfirst.m is normally
+    empty, so the old test would return -1).
+
+    Cost: `vfirst.m` now always takes ceil(vl/VfirstParallelism) MASKU cycles,
+    the same as `vcpop.m`. Keeping the early exit would need a real drain
+    counter.
+
+(B) The index accumulator added `lzc.cnt_o` unconditionally, but
+    common_cells/src/lzc.sv documents that for an all-zero input `empty_o` is
+    asserted and "cnt_o contains the maximum number of zeros - 1" — 15, not 16,
+    for VfirstParallelism = 16. So `vfirst.m` under-reported by exactly
+    floor(idx/16). Measured on the pin: 16->15, 17->16, 31->30, 32->30, 33->31,
+    100->94, 255->240. Deterministic and independent of (A); invisible to the
+    strlen workload only because those strings are shorter than 16 bytes.
+
+    Fix: an all-zero slice advances the index by VfirstParallelism.
+
+Verified on ara_tb_verilator (NR_LANES=2, VLEN=2048) — every phase of
+fw/ara_vle8ff_test goes from FAIL/HANG to PASS, including the 10-point index
+sweep (0,1,15,16,17,31,32,33,100,255 all exact), and `make -C hw/sim test-masku`
+(the #12 regression, 11 variants) stays green.
+
+--- a/hardware/src/masku/masku.sv
++++ b/hardware/src/masku/masku.sv
+@@ -220,6 +220,9 @@
+   logic  [$clog2(VfirstParallelism)-1:0]          vfirst_count;
+   logic  [$clog2(VLEN)-1:0]              vfirst_count_d, vfirst_count_q;
+   logic                                  vfirst_empty;
++  // #H87: VFIRST no longer terminates as soon as it finds the first
++  // set bit, so it needs to remember that it already found one.
++  logic                                  vfirst_found_d, vfirst_found_q;
+   // counter to keep track of how many slices of the vcpop_operand have been processed
+   logic [VcpopParallelism-1:0]                    vcpop_slice;
+   logic [VfirstParallelism-1:0]                  vfirst_slice;
+@@ -909,6 +912,7 @@
+ 
+     popcount_d        = popcount_q;
+     vfirst_count_d    = vfirst_count_q;
++    vfirst_found_d    = vfirst_found_q;
+ 
+     mask_queue_d           = mask_queue_q;
+     mask_queue_valid_d     = mask_queue_valid_q;
+@@ -1288,7 +1292,20 @@
+         end
+         // Write the scalar accumulator
+         popcount_d = popcount_q + popcount;
+-        vfirst_count_d = vfirst_count_q + vfirst_count;
++        // #H87: two fixes on one line.
++        // (a) An all-zero slice must advance the index by VfirstParallelism.
++        //     common_cells' lzc returns cnt_o = WIDTH-1 (not WIDTH) when empty
++        //     (see its header comment), so the old unconditional accumulate lost
++        //     exactly one count per skipped slice: vfirst.m under-reported by
++        //     floor(idx/VfirstParallelism). Measured 16->15, 100->94, 255->240.
++        // (b) Stop accumulating once the first set bit has been seen, because
++        //     VFIRST no longer aborts the instruction at that point (see the
++        //     out_scalar_valid / in_ready_cnt sites below).
++        if (!vfirst_found_q) begin
++          vfirst_count_d = vfirst_empty ? vfirst_count_q + VfirstParallelism
++                                        : vfirst_count_q + vfirst_count;
++          vfirst_found_d = ~vfirst_empty;
++        end
+ 
+         // Bump MASKU ALU state
+         found_one_d = found_one;
+@@ -1309,7 +1326,15 @@
+         // Request new input (by completing ready-valid handshake) once all slices have been processed
+         // Alu input is accessed in different widths
+         // VRGATHER and VCOMPRESS handle the ALU operand for the index generation before the MASKU ALU gets the operands
+-        if ((((in_ready_cnt_q == in_ready_threshold_q) || (issue_cnt_d == '0)) && !(vinsn_issue.op inside {[VRGATHER:VCOMPRESS]})) || (!vfirst_empty && (vinsn_issue.op == VFIRST))) begin
++        // #H87: the `|| (!vfirst_empty && op == VFIRST)` term used to
++        // acknowledge the ALU operand word here the moment VFIRST found its bit,
++        // and the companion term at the out_scalar_valid site below then ended
++        // the instruction — leaving the operand words the lanes were still
++        // delivering for the rest of that vl stranded in the per-lane MASKU
++        // operand queue, where the NEXT mask instruction consumed them as its
++        // own input. VFIRST now runs to completion like VCPOP, so the ack is
++        // driven by the slice threshold alone.
++        if ((((in_ready_cnt_q == in_ready_threshold_q) || (issue_cnt_d == '0)) && !(vinsn_issue.op inside {[VRGATHER:VCOMPRESS]}))) begin
+           in_ready_cnt_clr = 1'b1;
+           if (vinsn_issue.op != VID) begin
+             masku_operand_alu_ready = '1;
+@@ -1317,7 +1342,9 @@
+         end
+         // Mask is always accessed at bit level
+         // VMADC, VMSBC handle masks in the mask queue
+-        if ((((in_m_ready_cnt_q == in_m_ready_threshold_q) || (issue_cnt_d == '0)) && !(vinsn_issue.op inside {[VMADC:VMSBC]})) || (!vfirst_empty && (vinsn_issue.op == VFIRST))) begin
++        // #H87: same VFIRST early-ack term removed here (this one
++        // stranded the *mask* operand of a masked vfirst.m).
++        if ((((in_m_ready_cnt_q == in_m_ready_threshold_q) || (issue_cnt_d == '0)) && !(vinsn_issue.op inside {[VMADC:VMSBC]}))) begin
+           in_m_ready_cnt_clr = 1'b1;
+           if (!vinsn_issue.vm) begin
+             masku_operand_m_ready = '1;
+@@ -1341,8 +1368,11 @@
+         end
+ 
+         // The scalar result is valid for write back at the end of the operation.
+-        // VFIRST can also interrupt the operation in advance when the 1 is found.
+-        if (issue_cnt_d == '0 || (!vfirst_empty && (vinsn_issue.op == VFIRST))) begin
++        // #H87: VFIRST used to interrupt the operation in advance when
++        // the 1 was found. It no longer does — vfirst_found_q now carries "the
++        // answer is already latched" so the remaining slices are consumed (and
++        // therefore acknowledged) instead of being left in the operand queue.
++        if (issue_cnt_d == '0) begin
+           // Assert valid scalar output
+           out_scalar_valid = vd_scalar(vinsn_issue.op);
+         end
+@@ -1384,7 +1414,10 @@
+ 
+     // The scalar result has been sent to and acknowledged by the dispatcher
+     if (out_scalar_valid) begin
+-      result_scalar_d = (vinsn_issue.op == VCPOP) ? popcount_d : ((vfirst_empty) ? -1 : vfirst_count_d);
++      // #H87: "no set bit anywhere in vl" is now vfirst_found_d, not
++      // "the slice we happened to stop on was empty" — with the early exit gone,
++      // the last slice of a successful vfirst.m is usually empty.
++      result_scalar_d = (vinsn_issue.op == VCPOP) ? popcount_d : ((!vfirst_found_d) ? -1 : vfirst_count_d);
+       result_scalar_valid_d = '1;
+ 
+       // The instruction is over
+@@ -1500,6 +1533,7 @@
+       // Reset the popcount and vfirst_count
+       popcount_d     = '0;
+       vfirst_count_d = '0;
++      vfirst_found_d = '0;  // #H87
+     end
+ 
+     //////////////////////////////
+@@ -1602,6 +1636,7 @@
+           end
+           VFIRST: begin
+             vfirst_count_d = '0;
++            vfirst_found_d = '0;  // #H87
+ 
+             // Mask to scalar
+             delta_elm_d = VfirstParallelism;
+@@ -1651,6 +1686,7 @@
+       result_final_gnt_q      <= '0;
+       popcount_q              <= '0;
+       vfirst_count_q          <= '0;
++      vfirst_found_q          <= '0;
+       delta_elm_q             <= '0;
+       in_ready_threshold_q    <= '0;
+       in_m_ready_threshold_q  <= '0;
+@@ -1675,6 +1711,7 @@
+       result_final_gnt_q      <= result_final_gnt_d;
+       popcount_q              <= popcount_d;
+       vfirst_count_q          <= vfirst_count_d;
++      vfirst_found_q          <= vfirst_found_d;
+       delta_elm_q             <= delta_elm_d;
+       in_ready_threshold_q    <= in_ready_threshold_d;
+       in_m_ready_threshold_q  <= in_m_ready_threshold_d;
