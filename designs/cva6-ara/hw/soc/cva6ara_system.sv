@@ -6,11 +6,14 @@
 // CVA6-Ara CPU complex: CVA6 + Ara behind a 2-port AXI mux.
 //
 // Derived from ara_system.sv (hw/vendor/ara/hardware/src, author Matheus
-// Cavalcante) with exactly two deltas — the vendored file is not modified:
+// Cavalcante) with exactly three deltas — the vendored file is not modified:
 //   1. new input irq_i[1:0], wired to CVA6's external interrupt lines
 //      (ara_system hardwires them to '0); ipi/time_irq/debug/clic stay tied
 //      off as upstream;
-//   2. scan-chain ports dropped (tied off internally).
+//   2. scan-chain ports dropped (tied off internally);
+//   3. hart_id_i is width-parameterized (HartIdWidth) instead of ara_system's
+//      hardwired 3 bits, so a multi-tile top can give every core a distinct
+//      mhartid (#61.12 — see the port comment).
 //
 // See docs/architecture/cva6ara-soc-top.md §5.
 
@@ -27,6 +30,12 @@ module cva6ara_system import axi_pkg::*; import ara_pkg::*; #(
     parameter fixpt_support_e                   FixPtSupport       = FixedPointEnable,
     // Support for segment memory operations
     parameter seg_support_e                     SegSupport         = SegSupportEnable,
+    // Width of hart_id_i — i.e. of the mhartid this complex reports (#61.12).
+    // ara_system hardwires 3 b ("max 8 cores"); a top that instantiates more
+    // than 8 complexes must widen it, or its upper cores alias down onto the
+    // lower ones. Multi-tile tops size it from the tile count (systolic_tile:
+    // $clog2(GridX*GridY) = 4 for the 4x4 array). 1..64 b.
+    parameter int                      unsigned HartIdWidth        = 4,
     // Ariane configuration
     parameter config_pkg::cva6_cfg_t            CVA6Cfg            = cva6_config_pkg::cva6_cfg,
     // CVA6-related parameters
@@ -64,15 +73,15 @@ module cva6ara_system import axi_pkg::*; import ara_pkg::*; #(
     parameter type                              system_axi_req_t   = logic,
     parameter type                              system_axi_resp_t  = logic
   ) (
-    input  logic              clk_i,
-    input  logic              rst_ni,
-    input  logic       [63:0] boot_addr_i,
-    input  logic        [2:0] hart_id_i,
+    input  logic                   clk_i,
+    input  logic                   rst_ni,
+    input  logic            [63:0] boot_addr_i,
+    input  logic [HartIdWidth-1:0] hart_id_i,
     // External interrupts: {1: S-mode, 0: M-mode}
-    input  logic        [1:0] irq_i,
+    input  logic             [1:0] irq_i,
     // AXI Interface
-    output system_axi_req_t   axi_req_o,
-    input  system_axi_resp_t  axi_resp_i
+    output system_axi_req_t        axi_req_o,
+    input  system_axi_resp_t       axi_resp_i
   );
 
   `include "axi/assign.svh"
@@ -99,9 +108,13 @@ module cva6ara_system import axi_pkg::*; import ara_pkg::*; #(
   logic                            inval_valid;
   logic                            inval_ready;
 
-  // Support max 8 cores, for now
+  // mhartid: zero-extend the HartIdWidth-bit id to CVA6's 64-bit CSR value.
   logic [63:0] hart_id;
   assign hart_id = 64'(hart_id_i);
+
+  if (HartIdWidth < 1 || HartIdWidth > 64)
+    $error("[cva6ara_system] HartIdWidth (%0d) must be in 1..64 (mhartid is a 64-bit CSR).",
+           HartIdWidth);
 
   // Pack invalidation interface into acc interface
   acc_to_cva6_t acc_resp_pack;
