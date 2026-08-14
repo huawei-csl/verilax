@@ -11,7 +11,7 @@
 #
 # Generator: ABKGroup/BSG FakeRAM2.0 (the same black-box SRAM generator ORFS'
 # own asap7 fakerams use), pinned below. It is fetched into the (git-ignored)
-# work dir and lightly patched in place — two behaviour-preserving knobs the
+# work dir and lightly patched in place — three behaviour-preserving knobs the
 # stock generator lacks (see PATCHES below). Output is copied into the design's
 # lef/ lib/ verilog/ dirs (committed, so P&R runs offline).
 #
@@ -47,6 +47,12 @@ git -C "$FR_DIR" checkout --quiet "$FAKERAM_PIN"
 # (b) pin-fit height floor: a short, wide array (64x256) has too little height
 #     to host its M4 pins at min pitch; the stock generator errors out. Grow the
 #     LEF height (snapped) to fit the pins instead of failing.
+# (c) x-only pin depth: the stock generator uses pin_width_nm for both the
+#     signal pin's y-height and x-depth. An optional "pin_depth_nm" cfg key
+#     deepens only the x-extent (y pitch/height untouched, so no pin-to-pin
+#     overlap at the 48 nm pitch). At >= pitch+width (72) every placement puts
+#     a routing track inside the pin column, so every via access point is
+#     on-pin — the #93/#62 DRT-0206 fix (DRT0206-PIN-ACCESS.md §12.2).
 python3 - "$FR_DIR" <<'PY'
 import sys, pathlib
 root = pathlib.Path(sys.argv[1])
@@ -86,6 +92,29 @@ if "pin-fit height floor" not in s:
     cl.write_text(s.replace(old_b, new_b)); print("gen-srams.sh: patched create_lef.py (pin-fit height floor)")
 else:
     print("gen-srams.sh: create_lef.py already patched")
+
+# (c) utils/class_process.py + utils/create_lef.py — x-only pin depth (#93/#62)
+cp = root / "utils" / "class_process.py"
+s = cp.read_text()
+old_c = "    self.pin_width_um = self.pin_width_nm / 1000.0"
+new_c = old_c + """
+    # #H93/#H62: optional x-only signal-pin depth; default = pin_width
+    # (stock geometry). See gen-srams.sh PATCHES note (c).
+    self.pin_depth_um = int(json_data.get('pin_depth_nm', json_data['pin_width_nm'])) / 1000.0"""
+if "pin_depth_um" not in s:
+    assert old_c in s, "class_process.py: pin_width anchor not found (FakeRAM2.0 changed?)"
+    cp.write_text(s.replace(old_c, new_c)); print("gen-srams.sh: patched class_process.py (pin_depth_nm key)")
+else:
+    print("gen-srams.sh: class_process.py already patched")
+
+s = cl.read_text()
+old_d = "  pw  = mem.process.pin_width_um"
+new_d = "  pw  = mem.process.pin_depth_um ;# RECT x-depth only; y-height stays pin_width (#H93)"
+if "pin_depth_um" not in s:
+    assert old_d in s, "create_lef.py: lef_add_pin pin-width anchor not found (FakeRAM2.0 changed?)"
+    cl.write_text(s.replace(old_d, new_d)); print("gen-srams.sh: patched create_lef.py (x-only pin depth)")
+else:
+    print("gen-srams.sh: create_lef.py already patched (pin depth)")
 PY
 
 # --- 3. generate -------------------------------------------------------------
