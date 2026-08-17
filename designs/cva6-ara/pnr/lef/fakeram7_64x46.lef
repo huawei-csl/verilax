@@ -11,7 +11,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 0.048 0.024 0.072 ;
+      RECT 0.000 0.048 0.072 0.072 ;
     END
   END rd_out[0]
   PIN rd_out[1]
@@ -20,7 +20,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 0.192 0.024 0.216 ;
+      RECT 0.000 0.192 0.072 0.216 ;
     END
   END rd_out[1]
   PIN rd_out[2]
@@ -29,7 +29,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 0.336 0.024 0.360 ;
+      RECT 0.000 0.336 0.072 0.360 ;
     END
   END rd_out[2]
   PIN rd_out[3]
@@ -38,7 +38,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 0.480 0.024 0.504 ;
+      RECT 0.000 0.480 0.072 0.504 ;
     END
   END rd_out[3]
   PIN rd_out[4]
@@ -47,7 +47,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 0.624 0.024 0.648 ;
+      RECT 0.000 0.624 0.072 0.648 ;
     END
   END rd_out[4]
   PIN rd_out[5]
@@ -56,7 +56,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 0.768 0.024 0.792 ;
+      RECT 0.000 0.768 0.072 0.792 ;
     END
   END rd_out[5]
   PIN rd_out[6]
@@ -65,7 +65,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 0.912 0.024 0.936 ;
+      RECT 0.000 0.912 0.072 0.936 ;
     END
   END rd_out[6]
   PIN rd_out[7]
@@ -74,7 +74,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 1.056 0.024 1.080 ;
+      RECT 0.000 1.056 0.072 1.080 ;
     END
   END rd_out[7]
   PIN rd_out[8]
@@ -83,7 +83,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 1.200 0.024 1.224 ;
+      RECT 0.000 1.200 0.072 1.224 ;
     END
   END rd_out[8]
   PIN rd_out[9]
@@ -92,7 +92,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 1.344 0.024 1.368 ;
+      RECT 0.000 1.344 0.072 1.368 ;
     END
   END rd_out[9]
   PIN rd_out[10]
@@ -101,7 +101,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 1.488 0.024 1.512 ;
+      RECT 0.000 1.488 0.072 1.512 ;
     END
   END rd_out[10]
   PIN rd_out[11]
@@ -110,7 +110,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 1.632 0.024 1.656 ;
+      RECT 0.000 1.632 0.072 1.656 ;
     END
   END rd_out[11]
   PIN rd_out[12]
@@ -119,7 +119,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 1.776 0.024 1.800 ;
+      RECT 0.000 1.776 0.072 1.800 ;
     END
   END rd_out[12]
   PIN rd_out[13]
@@ -128,7 +128,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 1.920 0.024 1.944 ;
+      RECT 0.000 1.920 0.072 1.944 ;
     END
   END rd_out[13]
   PIN rd_out[14]
@@ -137,7 +137,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 2.064 0.024 2.088 ;
+      RECT 0.000 2.064 0.072 2.088 ;
     END
   END rd_out[14]
   PIN rd_out[15]
@@ -146,7 +146,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 2.208 0.024 2.232 ;
+      RECT 0.000 2.208 0.072 2.232 ;
     END
   END rd_out[15]
   PIN rd_out[16]
@@ -155,7 +155,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 2.352 0.024 2.376 ;
+      RECT 0.000 2.352 0.072 2.376 ;
     END
   END rd_out[16]
   PIN rd_out[17]
@@ -164,7 +164,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 2.496 0.024 2.520 ;
+      RECT 0.000 2.496 0.072 2.520 ;
     END
   END rd_out[17]
   PIN rd_out[18]
@@ -173,7 +173,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 2.640 0.024 2.664 ;
+      RECT 0.000 2.640 0.072 2.664 ;
     END
   END rd_out[18]
   PIN rd_out[19]
@@ -182,7 +182,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 2.784 0.024 2.808 ;
+      RECT 0.000 2.784 0.072 2.808 ;
     END
   END rd_out[19]
   PIN rd_out[20]
@@ -191,7 +191,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 2.928 0.024 2.952 ;
+      RECT 0.000 2.928 0.072 2.952 ;
     END
   END rd_out[20]
   PIN rd_out[21]
@@ -200,7 +200,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 3.072 0.024 3.096 ;
+      RECT 0.000 3.072 0.072 3.096 ;
     END
   END rd_out[21]
   PIN rd_out[22]
@@ -209,7 +209,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 3.216 0.024 3.240 ;
+      RECT 0.000 3.216 0.072 3.240 ;
     END
   END rd_out[22]
   PIN rd_out[23]
@@ -218,7 +218,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 3.360 0.024 3.384 ;
+      RECT 0.000 3.360 0.072 3.384 ;
     END
   END rd_out[23]
   PIN rd_out[24]
@@ -227,7 +227,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 3.504 0.024 3.528 ;
+      RECT 0.000 3.504 0.072 3.528 ;
     END
   END rd_out[24]
   PIN rd_out[25]
@@ -236,7 +236,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 3.648 0.024 3.672 ;
+      RECT 0.000 3.648 0.072 3.672 ;
     END
   END rd_out[25]
   PIN rd_out[26]
@@ -245,7 +245,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 3.792 0.024 3.816 ;
+      RECT 0.000 3.792 0.072 3.816 ;
     END
   END rd_out[26]
   PIN rd_out[27]
@@ -254,7 +254,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 3.936 0.024 3.960 ;
+      RECT 0.000 3.936 0.072 3.960 ;
     END
   END rd_out[27]
   PIN rd_out[28]
@@ -263,7 +263,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 4.080 0.024 4.104 ;
+      RECT 0.000 4.080 0.072 4.104 ;
     END
   END rd_out[28]
   PIN rd_out[29]
@@ -272,7 +272,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 4.224 0.024 4.248 ;
+      RECT 0.000 4.224 0.072 4.248 ;
     END
   END rd_out[29]
   PIN rd_out[30]
@@ -281,7 +281,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 4.368 0.024 4.392 ;
+      RECT 0.000 4.368 0.072 4.392 ;
     END
   END rd_out[30]
   PIN rd_out[31]
@@ -290,7 +290,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 4.512 0.024 4.536 ;
+      RECT 0.000 4.512 0.072 4.536 ;
     END
   END rd_out[31]
   PIN rd_out[32]
@@ -299,7 +299,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 4.656 0.024 4.680 ;
+      RECT 0.000 4.656 0.072 4.680 ;
     END
   END rd_out[32]
   PIN rd_out[33]
@@ -308,7 +308,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 4.800 0.024 4.824 ;
+      RECT 0.000 4.800 0.072 4.824 ;
     END
   END rd_out[33]
   PIN rd_out[34]
@@ -317,7 +317,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 4.944 0.024 4.968 ;
+      RECT 0.000 4.944 0.072 4.968 ;
     END
   END rd_out[34]
   PIN rd_out[35]
@@ -326,7 +326,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 5.088 0.024 5.112 ;
+      RECT 0.000 5.088 0.072 5.112 ;
     END
   END rd_out[35]
   PIN rd_out[36]
@@ -335,7 +335,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 5.232 0.024 5.256 ;
+      RECT 0.000 5.232 0.072 5.256 ;
     END
   END rd_out[36]
   PIN rd_out[37]
@@ -344,7 +344,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 5.376 0.024 5.400 ;
+      RECT 0.000 5.376 0.072 5.400 ;
     END
   END rd_out[37]
   PIN rd_out[38]
@@ -353,7 +353,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 5.520 0.024 5.544 ;
+      RECT 0.000 5.520 0.072 5.544 ;
     END
   END rd_out[38]
   PIN rd_out[39]
@@ -362,7 +362,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 5.664 0.024 5.688 ;
+      RECT 0.000 5.664 0.072 5.688 ;
     END
   END rd_out[39]
   PIN rd_out[40]
@@ -371,7 +371,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 5.808 0.024 5.832 ;
+      RECT 0.000 5.808 0.072 5.832 ;
     END
   END rd_out[40]
   PIN rd_out[41]
@@ -380,7 +380,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 5.952 0.024 5.976 ;
+      RECT 0.000 5.952 0.072 5.976 ;
     END
   END rd_out[41]
   PIN rd_out[42]
@@ -389,7 +389,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 6.096 0.024 6.120 ;
+      RECT 0.000 6.096 0.072 6.120 ;
     END
   END rd_out[42]
   PIN rd_out[43]
@@ -398,7 +398,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 6.240 0.024 6.264 ;
+      RECT 0.000 6.240 0.072 6.264 ;
     END
   END rd_out[43]
   PIN rd_out[44]
@@ -407,7 +407,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 6.384 0.024 6.408 ;
+      RECT 0.000 6.384 0.072 6.408 ;
     END
   END rd_out[44]
   PIN rd_out[45]
@@ -416,7 +416,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 6.528 0.024 6.552 ;
+      RECT 0.000 6.528 0.072 6.552 ;
     END
   END rd_out[45]
   PIN wd_in[0]
@@ -425,7 +425,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 7.056 0.024 7.080 ;
+      RECT 0.000 7.056 0.072 7.080 ;
     END
   END wd_in[0]
   PIN wd_in[1]
@@ -434,7 +434,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 7.200 0.024 7.224 ;
+      RECT 0.000 7.200 0.072 7.224 ;
     END
   END wd_in[1]
   PIN wd_in[2]
@@ -443,7 +443,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 7.344 0.024 7.368 ;
+      RECT 0.000 7.344 0.072 7.368 ;
     END
   END wd_in[2]
   PIN wd_in[3]
@@ -452,7 +452,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 7.488 0.024 7.512 ;
+      RECT 0.000 7.488 0.072 7.512 ;
     END
   END wd_in[3]
   PIN wd_in[4]
@@ -461,7 +461,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 7.632 0.024 7.656 ;
+      RECT 0.000 7.632 0.072 7.656 ;
     END
   END wd_in[4]
   PIN wd_in[5]
@@ -470,7 +470,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 7.776 0.024 7.800 ;
+      RECT 0.000 7.776 0.072 7.800 ;
     END
   END wd_in[5]
   PIN wd_in[6]
@@ -479,7 +479,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 7.920 0.024 7.944 ;
+      RECT 0.000 7.920 0.072 7.944 ;
     END
   END wd_in[6]
   PIN wd_in[7]
@@ -488,7 +488,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 8.064 0.024 8.088 ;
+      RECT 0.000 8.064 0.072 8.088 ;
     END
   END wd_in[7]
   PIN wd_in[8]
@@ -497,7 +497,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 8.208 0.024 8.232 ;
+      RECT 0.000 8.208 0.072 8.232 ;
     END
   END wd_in[8]
   PIN wd_in[9]
@@ -506,7 +506,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 8.352 0.024 8.376 ;
+      RECT 0.000 8.352 0.072 8.376 ;
     END
   END wd_in[9]
   PIN wd_in[10]
@@ -515,7 +515,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 8.496 0.024 8.520 ;
+      RECT 0.000 8.496 0.072 8.520 ;
     END
   END wd_in[10]
   PIN wd_in[11]
@@ -524,7 +524,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 8.640 0.024 8.664 ;
+      RECT 0.000 8.640 0.072 8.664 ;
     END
   END wd_in[11]
   PIN wd_in[12]
@@ -533,7 +533,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 8.784 0.024 8.808 ;
+      RECT 0.000 8.784 0.072 8.808 ;
     END
   END wd_in[12]
   PIN wd_in[13]
@@ -542,7 +542,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 8.928 0.024 8.952 ;
+      RECT 0.000 8.928 0.072 8.952 ;
     END
   END wd_in[13]
   PIN wd_in[14]
@@ -551,7 +551,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 9.072 0.024 9.096 ;
+      RECT 0.000 9.072 0.072 9.096 ;
     END
   END wd_in[14]
   PIN wd_in[15]
@@ -560,7 +560,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 9.216 0.024 9.240 ;
+      RECT 0.000 9.216 0.072 9.240 ;
     END
   END wd_in[15]
   PIN wd_in[16]
@@ -569,7 +569,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 9.360 0.024 9.384 ;
+      RECT 0.000 9.360 0.072 9.384 ;
     END
   END wd_in[16]
   PIN wd_in[17]
@@ -578,7 +578,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 9.504 0.024 9.528 ;
+      RECT 0.000 9.504 0.072 9.528 ;
     END
   END wd_in[17]
   PIN wd_in[18]
@@ -587,7 +587,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 9.648 0.024 9.672 ;
+      RECT 0.000 9.648 0.072 9.672 ;
     END
   END wd_in[18]
   PIN wd_in[19]
@@ -596,7 +596,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 9.792 0.024 9.816 ;
+      RECT 0.000 9.792 0.072 9.816 ;
     END
   END wd_in[19]
   PIN wd_in[20]
@@ -605,7 +605,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 9.936 0.024 9.960 ;
+      RECT 0.000 9.936 0.072 9.960 ;
     END
   END wd_in[20]
   PIN wd_in[21]
@@ -614,7 +614,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 10.080 0.024 10.104 ;
+      RECT 0.000 10.080 0.072 10.104 ;
     END
   END wd_in[21]
   PIN wd_in[22]
@@ -623,7 +623,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 10.224 0.024 10.248 ;
+      RECT 0.000 10.224 0.072 10.248 ;
     END
   END wd_in[22]
   PIN wd_in[23]
@@ -632,7 +632,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 10.368 0.024 10.392 ;
+      RECT 0.000 10.368 0.072 10.392 ;
     END
   END wd_in[23]
   PIN wd_in[24]
@@ -641,7 +641,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 10.512 0.024 10.536 ;
+      RECT 0.000 10.512 0.072 10.536 ;
     END
   END wd_in[24]
   PIN wd_in[25]
@@ -650,7 +650,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 10.656 0.024 10.680 ;
+      RECT 0.000 10.656 0.072 10.680 ;
     END
   END wd_in[25]
   PIN wd_in[26]
@@ -659,7 +659,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 10.800 0.024 10.824 ;
+      RECT 0.000 10.800 0.072 10.824 ;
     END
   END wd_in[26]
   PIN wd_in[27]
@@ -668,7 +668,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 10.944 0.024 10.968 ;
+      RECT 0.000 10.944 0.072 10.968 ;
     END
   END wd_in[27]
   PIN wd_in[28]
@@ -677,7 +677,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 11.088 0.024 11.112 ;
+      RECT 0.000 11.088 0.072 11.112 ;
     END
   END wd_in[28]
   PIN wd_in[29]
@@ -686,7 +686,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 11.232 0.024 11.256 ;
+      RECT 0.000 11.232 0.072 11.256 ;
     END
   END wd_in[29]
   PIN wd_in[30]
@@ -695,7 +695,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 11.376 0.024 11.400 ;
+      RECT 0.000 11.376 0.072 11.400 ;
     END
   END wd_in[30]
   PIN wd_in[31]
@@ -704,7 +704,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 11.520 0.024 11.544 ;
+      RECT 0.000 11.520 0.072 11.544 ;
     END
   END wd_in[31]
   PIN wd_in[32]
@@ -713,7 +713,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 11.664 0.024 11.688 ;
+      RECT 0.000 11.664 0.072 11.688 ;
     END
   END wd_in[32]
   PIN wd_in[33]
@@ -722,7 +722,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 11.808 0.024 11.832 ;
+      RECT 0.000 11.808 0.072 11.832 ;
     END
   END wd_in[33]
   PIN wd_in[34]
@@ -731,7 +731,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 11.952 0.024 11.976 ;
+      RECT 0.000 11.952 0.072 11.976 ;
     END
   END wd_in[34]
   PIN wd_in[35]
@@ -740,7 +740,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 12.096 0.024 12.120 ;
+      RECT 0.000 12.096 0.072 12.120 ;
     END
   END wd_in[35]
   PIN wd_in[36]
@@ -749,7 +749,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 12.240 0.024 12.264 ;
+      RECT 0.000 12.240 0.072 12.264 ;
     END
   END wd_in[36]
   PIN wd_in[37]
@@ -758,7 +758,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 12.384 0.024 12.408 ;
+      RECT 0.000 12.384 0.072 12.408 ;
     END
   END wd_in[37]
   PIN wd_in[38]
@@ -767,7 +767,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 12.528 0.024 12.552 ;
+      RECT 0.000 12.528 0.072 12.552 ;
     END
   END wd_in[38]
   PIN wd_in[39]
@@ -776,7 +776,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 12.672 0.024 12.696 ;
+      RECT 0.000 12.672 0.072 12.696 ;
     END
   END wd_in[39]
   PIN wd_in[40]
@@ -785,7 +785,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 12.816 0.024 12.840 ;
+      RECT 0.000 12.816 0.072 12.840 ;
     END
   END wd_in[40]
   PIN wd_in[41]
@@ -794,7 +794,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 12.960 0.024 12.984 ;
+      RECT 0.000 12.960 0.072 12.984 ;
     END
   END wd_in[41]
   PIN wd_in[42]
@@ -803,7 +803,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 13.104 0.024 13.128 ;
+      RECT 0.000 13.104 0.072 13.128 ;
     END
   END wd_in[42]
   PIN wd_in[43]
@@ -812,7 +812,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 13.248 0.024 13.272 ;
+      RECT 0.000 13.248 0.072 13.272 ;
     END
   END wd_in[43]
   PIN wd_in[44]
@@ -821,7 +821,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 13.392 0.024 13.416 ;
+      RECT 0.000 13.392 0.072 13.416 ;
     END
   END wd_in[44]
   PIN wd_in[45]
@@ -830,7 +830,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 13.536 0.024 13.560 ;
+      RECT 0.000 13.536 0.072 13.560 ;
     END
   END wd_in[45]
   PIN addr_in[0]
@@ -839,7 +839,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 14.064 0.024 14.088 ;
+      RECT 0.000 14.064 0.072 14.088 ;
     END
   END addr_in[0]
   PIN addr_in[1]
@@ -848,7 +848,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 14.208 0.024 14.232 ;
+      RECT 0.000 14.208 0.072 14.232 ;
     END
   END addr_in[1]
   PIN addr_in[2]
@@ -857,7 +857,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 14.352 0.024 14.376 ;
+      RECT 0.000 14.352 0.072 14.376 ;
     END
   END addr_in[2]
   PIN addr_in[3]
@@ -866,7 +866,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 14.496 0.024 14.520 ;
+      RECT 0.000 14.496 0.072 14.520 ;
     END
   END addr_in[3]
   PIN addr_in[4]
@@ -875,7 +875,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 14.640 0.024 14.664 ;
+      RECT 0.000 14.640 0.072 14.664 ;
     END
   END addr_in[4]
   PIN addr_in[5]
@@ -884,7 +884,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 14.784 0.024 14.808 ;
+      RECT 0.000 14.784 0.072 14.808 ;
     END
   END addr_in[5]
   PIN we_in
@@ -893,7 +893,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 15.312 0.024 15.336 ;
+      RECT 0.000 15.312 0.072 15.336 ;
     END
   END we_in
   PIN ce_in
@@ -902,7 +902,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 15.456 0.024 15.480 ;
+      RECT 0.000 15.456 0.072 15.480 ;
     END
   END ce_in
   PIN clk
@@ -911,7 +911,7 @@ MACRO fakeram7_64x46
     SHAPE ABUTMENT ;
     PORT
       LAYER M4 ;
-      RECT 0.000 15.600 0.024 15.624 ;
+      RECT 0.000 15.600 0.072 15.624 ;
     END
   END clk
   PIN VSS
