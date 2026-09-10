@@ -1,0 +1,17 @@
+# Template for .githooks/forbidden-terms.local.txt
+#
+# One POSIX extended regex per line; matching is case-insensitive and
+# substring-based. '#' starts a comment, blank lines are ignored.
+#
+# Copy this file to forbidden-terms.local.txt and put the REAL terms there.
+# The local file is gitignored on purpose: this repo is public, and a tracked
+# list of the words you are withholding tells readers exactly what to look for.
+#
+# Tips:
+#   internal-codename        plain substring
+#   proj[ _-]?name           tolerate space/underscore/hyphen spellings
+#   \bacme\b                 whole word only, to cut false positives
+#
+# Examples (replace with your own):
+internal-codename-a
+internal-codename-b
