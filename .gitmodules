@@ -1,5 +1,5 @@
 [submodule "docs/normative_language"]
-	path = docs/normative_language
+	path = toolchains/normative_language
 	url = https://github.com/PTO-ISA/normative_language.git
 [submodule "toolchains/openroad"]
 	path = toolchains/openroad
