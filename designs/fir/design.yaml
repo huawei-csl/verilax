@@ -1,0 +1,81 @@
+# Implementation manifest for the 6-tap fixed-point systolic FIR.
+# Schema: scripts/design.py. Every path is repo-relative.
+#
+# This is the first design in the repository whose RTL is written *from* its NDF
+# rather than projected onto one after the fact, which is why it is the design
+# scripts/ndf2rtl.py is exercised against: CHR-SCOPE-002 defines conformance as
+# an arithmetic equality against a six-line golden model, so "is the generated
+# hardware right" is a question a gate can answer without a human in the loop.
+design: fir
+title: 6-Tap Fixed-Point Systolic FIR
+
+ndf: designs/fir/ndf
+
+# harness.yaml's design class. `dataflow` is what CHR-SCOPE-002 already says in
+# other words: no programmer-visible architecture, so conformance is an equality
+# against a golden model rather than a differential test against an ISA.
+class: dataflow
+
+rtl:
+  root: designs/fir/rtl
+  top: fir6_top
+  entry: designs/fir/rtl/fir6_top.py
+
+build: hdl/build/fir
+tests: designs/fir/tests
+
+# The clause-to-code surface map: 27 rows, every constant fir_params.py declares
+# and every one of the 71 clauses bucketed (TODO #66). scripts/design.py derives
+# the `params` stage's verdict from this field being set, instead of taking a
+# second declaration that could disagree with it, and the pytest file that
+# asserts the map is derived from `tests:` the same way.
+#
+# This design's map is the reverse of the usual case: the RTL was written from
+# these clauses, so the map starts with nothing to burn down. What it is for is
+# that the two sides move independently afterwards.
+surface: designs/fir/tests/data/ndf_rtl_surface.yaml
+
+# Where this design's harness lives, role by role — the roles `harness.yaml`
+# names for the `dataflow` class, read by `scripts/harness.py`.
+#
+# `oracle` is deliberately absent. VER-MODEL-001 carries
+# `model=designs/fir/tests/fir6_model.py`, so the NDF already names it, and that
+# is the only binding that makes a role generatable from the specification alone
+# — a manifest entry beside it would be a second address for one artifact. The
+# rest are here because no clause names them yet, and `harness.py report` prints
+# what is left over as `unbound`. The five model roles are one module on purpose
+# (VER-MODEL-003: the cycle reference is subordinate to the oracle, and the two
+# must be read against each other).
+harness:
+  cycle-reference: designs/fir/tests/fir6_model.py        # VER-REF-001
+  stimulus-vocabulary: designs/fir/tests/fir6_model.py    # VER-STIM-001
+  stimulus-generator: designs/fir/tests/fir6_model.py     # VER-PRNG-001
+  sim-harness: designs/fir/tests/fir6_sim.py              # builds once into <build>/sim/
+  bulk-engine: designs/fir/tests/sim/fir6_sim.cpp         # VER-PIN-001 is what admits it
+
+# No target technology has been chosen — CON-TIME-001 states the critical path
+# and leaves the frequency as a ⟨TBD⟩ that Q-005 owns. 2 ns began as a synthesis
+# probe: a number chosen so `synth` would report a slack against something.
+#
+# It is now also what hdl/pnr/fir6_top/constraint.sdc states, and the SDC takes
+# precedence — synth.sh reads this field only when a design has no SDC. Kept in
+# step with it deliberately: two clock numbers that can disagree is the thing
+# ONE SDC exists to prevent. Measured at 2.0 ns: synthesis +0.69 ns, post-route
+# +0.774 ns, 0 DRC. Still not normative — closing Q-005 is what would do that.
+clock-ns: 2.0
+
+# hdl/scripts/lec.sh's per-module cap. The 300 s default is calibrated on
+# control logic; this design is one 8x8 signed multiplier repeated six times,
+# and a mapped multiplier is the hard case for equivalence-by-SAT.
+# Measured: mac_cell TIMEOUTs at 300 s and PROVES at 1128 s (TODO #65).
+lec-timeout-s: 2400
+
+not-applicable:
+  cppsim: a program-trace simulator has nothing to run — this block executes no programs
+  verify-sys: same — system verification replays program traces against an interface this block does not have
+  sweep: same — there is no program corpus to sweep
+  activity: same — port coverage is measured over that harness
+  isa: CHR-SCOPE-002 — this block has no programmer-visible architecture, so there is nothing to conform to
+  area: no floorplan workbook in this repository describes this design
+  cycle: no cycle model in this repository models this design
+  model: model/tests exercises that cycle model

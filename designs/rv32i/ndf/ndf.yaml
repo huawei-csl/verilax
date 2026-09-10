@@ -1,0 +1,61 @@
+# NDF manifest for the minimal RV32I core.
+# See README.md for the conventions this tree uses (NDF v0.1), and in particular
+# for the note that this tree IS the design rather than a projection of one.
+project: rv32i-min
+title: Minimal RV32I Core — Normative Description
+baseline: spec-v0.1
+
+# There is no source design document. The architecture authority is external and
+# normative; the microarchitecture authority is this tree itself.
+sources:
+  architecture-authoritative:
+    # RISC-V Unprivileged ISA, RV32I base integer instruction set, version 2.1
+    # (ratified), as published at docs.riscv.org in version v20260120 and copied
+    # into this repository. Clauses cite it as `origin=rv32i-v2.1#<section>`;
+    # `#intro:<slug>` names a section of the Introduction chapter, and
+    # `#norm:<id>` one normative sentence by the manual's own anchor.
+    - ../../../docs/rv32i_v2.1/rv32i.md          # ch. 1.1 — the RV32I chapter
+    - ../../../docs/rv32i_v2.1/intro.md          # ch. 1  — EEI, hart, IALIGN, UNSPECIFIED
+    - ../../../docs/rv32i_v2.1/rv32i-opcodes.md  # ch. 35.1 — the encoding listing
+  authoritative:
+    - this tree                          # no source document exists; see README.md, Authority
+  reference:
+    - ../../NDF.md                       # the NDF conventions this tree follows
+
+# Per-area clause ID prefixes (PREFIX-AREA-NUMBER, e.g. CORE-RF-001).
+id-prefixes:
+  - CHR      # charter / intent / scope
+  - DEF      # glossary definitions
+  - ARCH     # top-level core topology and ports
+  - CORE     # datapath structures — register file, PC, ALU
+  - EXEC     # instruction execution behavior and per-instruction semantics
+  - ENC      # instruction encoding: formats, immediates, opcode map
+  - MEM      # memory interface and access behavior
+  - ISA      # RV32I conformance surface and declared deviations
+  - CON      # constraints (performance, timing, resource)
+  - PRM      # kind=option design-space parameters
+  - VER      # verification / acceptance criteria
+  - D        # decision records
+  - Q        # open questions
+
+layers:
+  L0: intent
+  L1: contract
+  L2: mechanism
+  L3: executable
+
+edges:
+  - refines
+  - depends-on
+  - conflicts-with
+  - verifies
+  - derived-from
+  - affects
+  - blocks
+
+# No groups. The core has no optional feature layer: every clause is baseline.
+groups: {}
+
+lint:
+  ban-words: [appropriately, as needed, etc., handle, support]
+  require-keyword-in-req: true

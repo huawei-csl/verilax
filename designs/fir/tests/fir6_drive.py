@@ -1,0 +1,66 @@
+"""Driving patterns the VER-* tests share.
+
+One place for "reset, load a set, feed samples, read the results", so the tests
+below are about their clauses rather than about where `y_valid` lands.
+"""
+
+from __future__ import annotations
+
+from typing import Sequence
+
+from fir6_model import (
+    N_TAPS,
+    Cycle,
+    drain_cycles,
+    idle_cycles,
+    load_cycles,
+    reset_cycle,
+    sample_cycles,
+)
+
+
+def stream_cycles(coefs: Sequence[int], xs: Sequence[int],
+                  *, drain: bool = False) -> list[Cycle]:
+    """Reset, load, samples, tail — one self-contained stream.
+
+    The tail cycle is where `y[len-1]` appears (FIR-LAT-001). With `drain=True`
+    the tail is instead the five accepted zero samples of DEF-DRAIN-001, which
+    walk `r[1] … r[5]` out through cell 0 and make the propagating accumulators
+    observable at `y_data` without adding a port IO-SIG-001 does not have.
+    """
+    tail = drain_cycles() + idle_cycles(1) if drain else idle_cycles(1)
+    return [reset_cycle()] + load_cycles(coefs) + sample_cycles(xs) + tail
+
+
+def split_results(results: Sequence[int], lengths: Sequence[int]) -> list[list[int]]:
+    """Cut a concatenated result sequence back into per-stream pieces."""
+    out, at = [], 0
+    for length in lengths:
+        out.append(list(results[at:at + length]))
+        at += length
+    assert at == len(results), (
+        f"{len(results)} results for {at} accepted samples — IO-RES-001 makes "
+        "the correspondence one-to-one and order-preserving")
+    return out
+
+
+def drive_streams(sim, streams: Sequence[tuple], *, drain: bool = False) -> list[list[int]]:
+    """Drive several independent streams in one run.
+
+    Each segment starts with its own reset, which is what makes them
+    independent: the reset state is unique and complete — six accumulators at
+    zero, six coefficients at zero, `y_valid` low (ARCH-RESET-001) — so
+    concatenating streams costs nothing and saves a process launch per stream.
+    """
+    cycles: list[Cycle] = []
+    for coefs, xs in streams:
+        cycles += stream_cycles(coefs, xs, drain=drain)
+    results = sim.run(cycles).results()
+    lengths = [len(xs) + (N_TAPS - 1 if drain else 0) for _, xs in streams]
+    return split_results(results, lengths)
+
+
+def drive_stream(sim, coefs: Sequence[int], xs: Sequence[int],
+                 *, drain: bool = False) -> list[int]:
+    """One stream. See `drive_streams`."""
+    return drive_streams(sim, [(coefs, xs)], drain=drain)[0]

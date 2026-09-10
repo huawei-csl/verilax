@@ -1,0 +1,281 @@
+// Verilator harness for the generated fir6_top Verilog — the thing every test
+// in designs/fir/tests/ actually drives.
+//
+// It simulates hdl/build/fir/fir6_top.v, the artifact `gen-rtl.sh` produces and
+// `yosys` elaborates, rather than a Python re-description of it: a golden-model
+// comparison against a second model of the same source would establish nothing.
+//
+// Three modes, all speaking binary files so Python owns the stimulus and the
+// checking wherever it can afford to:
+//
+//   run       <stim> <out>                          drive a cycle vector, report y
+//   stimulus  <seed> <streams> <min> <max> <out>    emit the PRNG's streams, no DUT
+//   golden    <seed> <streams> <min> <max> <fail>   drive AND check, in C++
+//
+// `golden` exists because VER-GOLD-001 requires 10^6 random streams and the
+// interpreter this repository's flows use (.venv, see hdl/scripts/local.env) has
+// no numpy — 10^7-odd samples of stimulus construction and convolution in pure
+// Python is minutes, not seconds. The convolution in `fir6_golden_stream` below
+// is the same six-term integer sum as `designs/fir/tests/fir6_model.py`, and
+// `test_golden.py` proves the two agree, stimulus and result, over the first
+// few thousand streams of the same seed before trusting this one for the bulk.
+//
+// Cycle protocol, matching IO-SIG-001's "every signal is synchronous to clk":
+// inputs are presented, the outputs visible in that cycle are sampled, and only
+// then does the rising edge apply the inputs to the state. So `y_valid`/`y_data`
+// read at cycle t are the registered state entering cycle t, which is what
+// FIR-LAT-001 means by "in cycle t+1".
+
+#include "Vfir6_top.h"
+#include "verilated.h"
+
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <vector>
+
+namespace {
+
+constexpr int MAX_TAPS = 6;   // PRM-TAPS-001: tap count N, default=6
+
+// ── The device ────────────────────────────────────────────────────────────
+
+struct Dut {
+    Vfir6_top top;
+    // Every clock edge this DUT has been driven through. Counted here rather
+    // than derived by a caller from `8 + len`, because a count of cycles is a
+    // property of the driving and the flow reports it as evidence
+    // (VER-BULK-001): a figure re-derived from the stream count would keep
+    // agreeing with the clause after the driving had stopped matching it.
+    int64_t clocks = 0;
+
+    void cycle(uint8_t rst, uint8_t x_valid, int8_t x_data,
+               uint8_t c_shift, int8_t c_in,
+               uint8_t *y_valid_out, int32_t *y_data_out) {
+        top.rst     = rst;
+        top.x_valid = x_valid;
+        top.x_data  = static_cast<uint8_t>(x_data);
+        top.c_shift = c_shift;
+        top.c_in    = static_cast<uint8_t>(c_in);
+        top.clk = 0;
+        top.eval();
+        if (y_valid_out) *y_valid_out = static_cast<uint8_t>(top.y_valid);
+        if (y_data_out)  *y_data_out  = static_cast<int32_t>(top.y_data);
+        top.clk = 1;
+        top.eval();
+        ++clocks;
+    }
+};
+
+// ── splitmix64 ────────────────────────────────────────────────────────────
+// Reproduced bit for bit in fir6_model.py, so Python can regenerate any stream
+// this file drives. Chosen for that reason alone: it is four lines in both
+// languages with no library behind it to disagree about.
+
+inline uint64_t sm64(uint64_t &s) {
+    uint64_t z = (s += 0x9E3779B97F4A7C15ULL);
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+    return z ^ (z >> 31);
+}
+
+// One draw per value: uniform over the whole signed 8-bit alphabet, -128..+127
+// inclusive, which is the alphabet FIR-RANGE-001's bound is stated over.
+inline int8_t draw_i8(uint64_t &s) { return static_cast<int8_t>(sm64(s) & 0xFF); }
+
+// Draw one stream: length, then the six coefficients in load order (tap 0
+// first, IO-COEF-001), then the samples. fir6_model.py draws in this order.
+inline int draw_stream(uint64_t &s, int min_len, int max_len,
+                       int8_t *coefs, int8_t *xs) {
+    const int span = max_len - min_len + 1;
+    const int len = min_len + static_cast<int>(sm64(s) % static_cast<uint64_t>(span));
+    for (int k = 0; k < MAX_TAPS; ++k) coefs[k] = draw_i8(s);
+    for (int n = 0; n < len; ++n) xs[n] = draw_i8(s);
+    return len;
+}
+
+// ── The golden model, FIR-TF-001 ──────────────────────────────────────────
+// y[n] = SUM over k = 0..5 of c[k] * x[n-k], with x[m] = 0 for m < 0. int64
+// rather than int32 on purpose: an exact-arithmetic reference must not be able
+// to wrap where the hardware would, or it would agree with a broken DUT.
+
+void fir6_golden_stream(const int8_t *c, const int8_t *x, int len, int64_t *y) {
+    for (int n = 0; n < len; ++n) {
+        int64_t acc = 0;
+        for (int k = 0; k < MAX_TAPS && k <= n; ++k)
+            acc += static_cast<int64_t>(c[k]) * static_cast<int64_t>(x[n - k]);
+        y[n] = acc;
+    }
+}
+
+// ── Modes ─────────────────────────────────────────────────────────────────
+
+int die(const char *what) { std::fprintf(stderr, "fir6_sim: %s\n", what); return 2; }
+
+// `run`: <int64 n> then n records of {rst, x_valid, x_data, c_shift, c_in}.
+// Writes <int64 protocol_violations>, n bytes of y_valid, n*4 bytes of int32
+// y_data. A protocol violation is c_shift and x_valid high together outside
+// reset, which IO-COEF-003 forbids — counted rather than resolved, because
+// that clause says a violation must be flagged and not given a defined result.
+int mode_run(const char *stim_path, const char *out_path) {
+    std::FILE *fi = std::fopen(stim_path, "rb");
+    if (!fi) return die("cannot open stimulus file");
+    int64_t n = 0;
+    if (std::fread(&n, sizeof n, 1, fi) != 1 || n < 0) { std::fclose(fi); return die("bad stimulus header"); }
+
+    std::vector<uint8_t> rec(static_cast<size_t>(n) * 5);
+    if (n && std::fread(rec.data(), 1, rec.size(), fi) != rec.size()) { std::fclose(fi); return die("short stimulus"); }
+    std::fclose(fi);
+
+    std::vector<uint8_t> y_valid(static_cast<size_t>(n));
+    std::vector<int32_t> y_data(static_cast<size_t>(n));
+    int64_t violations = 0;
+
+    Dut dut;
+    for (int64_t i = 0; i < n; ++i) {
+        const uint8_t *r = &rec[static_cast<size_t>(i) * 5];
+        if (r[1] && r[3] && !r[0]) ++violations;              // IO-COEF-003
+        dut.cycle(r[0], r[1], static_cast<int8_t>(r[2]), r[3], static_cast<int8_t>(r[4]),
+                  &y_valid[static_cast<size_t>(i)], &y_data[static_cast<size_t>(i)]);
+    }
+
+    std::FILE *fo = std::fopen(out_path, "wb");
+    if (!fo) return die("cannot open result file");
+    std::fwrite(&violations, sizeof violations, 1, fo);
+    if (n) {
+        std::fwrite(y_valid.data(), 1, y_valid.size(), fo);
+        std::fwrite(y_data.data(), sizeof(int32_t), y_data.size(), fo);
+    }
+    std::fclose(fo);
+    return 0;
+}
+
+// `stimulus`: the PRNG's own output, so Python can check its transcription of
+// splitmix64 against this one before believing anything `golden` reports.
+// Writes <int64 streams> then, per stream, <int32 len><6 coef bytes><len samples>.
+int mode_stimulus(uint64_t seed, int64_t streams, int min_len, int max_len,
+                  const char *out_path) {
+    std::FILE *fo = std::fopen(out_path, "wb");
+    if (!fo) return die("cannot open stimulus output");
+    std::fwrite(&streams, sizeof streams, 1, fo);
+
+    uint64_t s = seed;
+    std::vector<int8_t> xs(static_cast<size_t>(max_len));
+    int8_t coefs[MAX_TAPS];
+    for (int64_t i = 0; i < streams; ++i) {
+        int32_t len = draw_stream(s, min_len, max_len, coefs, xs.data());
+        std::fwrite(&len, sizeof len, 1, fo);
+        std::fwrite(coefs, 1, MAX_TAPS, fo);
+        std::fwrite(xs.data(), 1, static_cast<size_t>(len), fo);
+    }
+    std::fclose(fo);
+    return 0;
+}
+
+// `golden`: VER-GOLD-001 at its stated scale. Each stream is one cycle of reset,
+// six c_shift cycles carrying c[0]..c[5] (IO-COEF-001), `len` accepted samples,
+// and one tail cycle to observe the last result (FIR-LAT-001).
+//
+// Reset before every stream is what makes each stream independent and makes the
+// zero-padded start-up of FIR-RESET-001 visible in every one of them: there is
+// no prologue to discard, so y[0] is compared like any other result.
+int mode_golden(uint64_t seed, int64_t streams, int min_len, int max_len,
+                const char *fail_path) {
+    uint64_t s = seed;
+    Dut dut;
+
+    std::vector<int8_t>  xs(static_cast<size_t>(max_len));
+    std::vector<int64_t> want(static_cast<size_t>(max_len));
+    std::vector<int32_t> got(static_cast<size_t>(max_len));
+    int8_t coefs[MAX_TAPS];
+
+    int64_t results = 0, mismatches = 0, valid_errors = 0;
+    int64_t fail_stream = -1;
+    int fail_len = 0;
+    int8_t fail_coefs[MAX_TAPS] = {0};
+    std::vector<int8_t>  fail_xs(static_cast<size_t>(max_len));
+    std::vector<int32_t> fail_got(static_cast<size_t>(max_len));
+
+    for (int64_t i = 0; i < streams; ++i) {
+        const int len = draw_stream(s, min_len, max_len, coefs, xs.data());
+        fir6_golden_stream(coefs, xs.data(), len, want.data());
+
+        bool bad = false;
+        uint8_t yv; int32_t yd;
+        dut.cycle(1, 0, 0, 0, 0, &yv, &yd);                       // ARCH-RESET-001
+        for (int k = 0; k < MAX_TAPS; ++k) {
+            dut.cycle(0, 0, 0, 1, coefs[k], &yv, &yd);            // IO-COEF-001
+            // No load cycle follows an accepted sample, so none of them may
+            // present a result (FIR-LAT-001, IO-RES-001).
+            if (yv) { ++valid_errors; bad = true; }
+        }
+        for (int n = 0; n < len; ++n) {
+            dut.cycle(0, 1, xs[n], 0, 0, &yv, &yd);
+            // The result observed in the cycle sample n is presented belongs to
+            // sample n-1; sample n's own result arrives in the next cycle.
+            if (n > 0) {
+                if (!yv) { ++valid_errors; bad = true; }
+                got[n - 1] = yd;
+            } else if (yv) { ++valid_errors; bad = true; }
+        }
+        dut.cycle(0, 0, 0, 0, 0, &yv, &yd);                       // tail: y[len-1]
+        if (!yv) { ++valid_errors; bad = true; }
+        got[len - 1] = yd;
+
+        for (int n = 0; n < len; ++n) {
+            ++results;
+            if (static_cast<int64_t>(got[n]) != want[n]) { ++mismatches; bad = true; }
+        }
+        if (bad && fail_stream < 0) {
+            fail_stream = i;
+            fail_len = len;
+            std::memcpy(fail_coefs, coefs, MAX_TAPS);
+            std::memcpy(fail_xs.data(), xs.data(), static_cast<size_t>(len));
+            std::memcpy(fail_got.data(), got.data(), static_cast<size_t>(len) * sizeof(int32_t));
+        }
+    }
+
+    std::printf("streams=%lld results=%lld mismatches=%lld valid_errors=%lld "
+                "cycles=%lld fail_stream=%lld\n",
+                static_cast<long long>(streams), static_cast<long long>(results),
+                static_cast<long long>(mismatches), static_cast<long long>(valid_errors),
+                static_cast<long long>(dut.clocks),
+                static_cast<long long>(fail_stream));
+
+    std::FILE *fo = std::fopen(fail_path, "wb");
+    if (!fo) return die("cannot open failure file");
+    std::fwrite(&fail_stream, sizeof fail_stream, 1, fo);
+    int32_t len32 = fail_len;
+    std::fwrite(&len32, sizeof len32, 1, fo);
+    std::fwrite(fail_coefs, 1, MAX_TAPS, fo);
+    if (fail_len) {
+        std::fwrite(fail_xs.data(), 1, static_cast<size_t>(fail_len), fo);
+        std::fwrite(fail_got.data(), sizeof(int32_t), static_cast<size_t>(fail_len), fo);
+    }
+    std::fclose(fo);
+    return (mismatches || valid_errors) ? 1 : 0;
+}
+
+}  // namespace
+
+int main(int argc, char **argv) {
+    Verilated::commandArgs(argc, argv);
+    if (argc < 2) return die("usage: fir6_sim run|stimulus|golden ...");
+
+    if (!std::strcmp(argv[1], "run")) {
+        if (argc != 4) return die("usage: fir6_sim run <stim> <out>");
+        return mode_run(argv[2], argv[3]);
+    }
+    if (!std::strcmp(argv[1], "stimulus")) {
+        if (argc != 7) return die("usage: fir6_sim stimulus <seed> <streams> <min> <max> <out>");
+        return mode_stimulus(std::strtoull(argv[2], nullptr, 10), std::strtoll(argv[3], nullptr, 10),
+                             std::atoi(argv[4]), std::atoi(argv[5]), argv[6]);
+    }
+    if (!std::strcmp(argv[1], "golden")) {
+        if (argc != 7) return die("usage: fir6_sim golden <seed> <streams> <min> <max> <fail>");
+        return mode_golden(std::strtoull(argv[2], nullptr, 10), std::strtoll(argv[3], nullptr, 10),
+                           std::atoi(argv[4]), std::atoi(argv[5]), argv[6]);
+    }
+    return die("unknown mode");
+}

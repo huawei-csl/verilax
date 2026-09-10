@@ -1,0 +1,45 @@
+# Implementation manifest for the minimal RV32I core.
+# Schema: scripts/design.py. Every path is repo-relative.
+#
+# There is no `rtl:` block: TODO #47 delivered a specification and said so. The
+# `impl` stage therefore reports MISSING with this file as the evidence, which
+# is the honest state — an empty rtl.root would make the flow claim a generator
+# exists and fail three stages later with a file-not-found.
+design: rv32i
+title: A minimal RV32I core — single-cycle, Harvard, no CSRs
+
+ndf: designs/rv32i/ndf
+
+# harness.yaml's design class. `compute`: VER-CONF-001 asks for a differential
+# test against "an independent golden RV32I model" over 40 instructions and their
+# boundary operands. The model, the corpus generator and the model's self-checks
+# live under tests/ (TODO #87); VER-MODEL-001 in 50-verification/model.md carries
+# the `model=` binding, so `arch-model` needs no entry here — a manifest entry
+# beside a clause binding would be a second address for one artifact.
+class: compute
+build: hdl/build/rv32i
+
+tests: designs/rv32i/tests
+surface:
+
+harness:
+  program-corpus: designs/rv32i/tests/rv32i_corpus.py     # VER-CORPUS-001 — emits programs + expected streams
+
+# Stages the flow must skip NOT because this design has no need of them but
+# because this repository has no stage that serves it. `scripts/harness.py`
+# reads this block apart from `not-applicable:` — an unserved stage never
+# excuses a harness role, so the compute roles these stages consume report
+# `unbound`/MISSING, which is the state of the gap.
+unserved:
+  cppsim: no C++ trace simulator exists here; this design is owed a program runner and has none
+  verify-sys: no program-driven verification leg exists in this repository
+  sweep: sweeping a corpus needs the program runner cppsim would provide
+  activity: no port-coverage measurement exists in this repository
+  isa: this design's authority is the RISC-V unprivileged ISA (text at docs/rv32i_v2.1/,
+    D-0007); its golden model is designs/rv32i/tests/rv32i_model.py (VER-MODEL-001) and no
+    stage runs it against an implementation yet
+
+not-applicable:
+  area: no floorplan workbook in this repository describes this design
+  cycle: no cycle model in this repository models this design
+  model: model/tests exercises that cycle model

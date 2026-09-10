@@ -1,0 +1,72 @@
+# NDF manifest for the CVA6 + Ara vector CPU complex.
+# See README.md for the conventions this tree uses (NDF v0.1), and in particular
+# for why the SoC workspace is cited with `origin=` rather than `derived-from=`.
+project: cva6-ara
+title: CVA6 + Ara Vector CPU Complex — Normative Microarchitecture Projection
+baseline: spec-v0.1
+
+# This tree projects a design that lives in another repository, implemented by
+# RTL this repository does not own. Both facts shape the authority order below.
+sources:
+  architecture-authoritative:            # external — cited with origin=, not a path
+    - RISC-V Unprivileged ISA, RV64IMAFDC (the cv64a6_imafdcv_sv39 configuration)
+    - RISC-V "V" Vector Extension v1.0
+    - RISC-V Privileged Architecture — Sv39, M/S/U
+  authoritative:                         # the SoC workspace RTL and config packages, the design of record
+    - soc-workspace:hw/rtl/soc/cva6ara_soc.sv          # SoC top, CVA6 config overrides, memory map
+    - soc-workspace:hw/rtl/soc/cva6ara_system.sv       # the CPU complex — CVA6 + Ara + AXI glue
+    - soc-workspace:hw/spec/variants/baseline_cva6.hjson   # memory map, single source of truth
+    - soc-workspace:hw/vendor/ara/hardware/include/ara_pkg.sv          # Ara sizing and latencies
+    - soc-workspace:hw/vendor/ara/hardware/src/ara.sv                  # Ara top level
+    - soc-workspace:hw/vendor/ara/hardware/deps/cva6/core/include/cv64a6_imafdcv_sv39_config_pkg.sv
+    - soc-workspace:hw/vendor/ara/hardware/deps/cva6/core/acc_dispatcher.sv   # the coupling
+    - soc-workspace:hw/vendor/ara-patches/README.md   # the four build-time patches
+  reference:                             # prose that describes the design but is not authority
+    - ../../NDF.md                               # the NDF conventions this tree follows
+    - soc-workspace:docs/adr/0002-vector-core-ara.md
+    - soc-workspace:docs/architecture/cva6ara-soc-top.md
+    - soc-workspace:docs/report/report.tex
+    - soc-workspace:hw/syn/designs/cva6ara_soc/PNR-RESULTS.md
+
+# Per-area clause ID prefixes (PREFIX-AREA-NUMBER, e.g. ARA-LANE-001).
+id-prefixes:
+  - CHR      # charter / intent / scope
+  - DEF      # glossary definitions
+  - ARCH     # top-level complex topology
+  - CVA6     # the scalar host core
+  - ARA      # the vector unit — lanes, VRF, sequencer, VFUs
+  - ACC      # the CVA6 <-> Ara coupling (accelerator port, dispatcher, MMU sharing)
+  - VLSU     # Ara's vector load-store unit
+  - MEM      # caches, coherence, memory ordering
+  - ISA      # RV64GCV / RVV 1.0 conformance surface
+  - SOC      # SoC integration — interconnect, memory map, boot, peripherals
+  - CON      # constraints (performance, physical, PPA)
+  - PRM      # kind=option design-space parameters
+  - VER      # verification / acceptance criteria
+  - D        # decision records
+  - Q        # open questions
+
+# Refinement layer ladder (L0 intent -> L3 executable).
+layers:
+  L0: intent
+  L1: contract
+  L2: mechanism
+  L3: executable
+
+edges:
+  - refines
+  - depends-on
+  - conflicts-with
+  - verifies
+  - derived-from
+  - affects
+  - blocks
+
+# No groups. Ara is not an optional layer over a CVA6 baseline — a CVA6 without
+# Ara is a different design, not a filtered view of this one. Every clause here
+# is baseline. See README.md, Conventions.
+groups: {}
+
+lint:
+  ban-words: [appropriately, as needed, etc., handle, support]
+  require-keyword-in-req: true

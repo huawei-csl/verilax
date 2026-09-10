@@ -1,0 +1,211 @@
+# designs/
+
+Per-design specifications. Each subdirectory is one design, and each carries an
+`ndf/` tree — a **normative description** of that design in the NDF (Normative
+Description Format) convention: numbered clauses with typed metadata, a
+refinement ladder from intent to mechanism, explicit provenance, and explicit
+holes.
+
+[`NDF.md`](NDF.md) is the authority on the format itself — clause anatomy,
+metadata, the refinement ladder, provenance, and the change-log protocol. Each
+tree's `ndf/README.md` states its *authority*, its *layout* and its deltas, and
+inherits the rest from there.
+
+`.agents/rules/repository.md` makes these trees the repository's ground truth for
+microarchitecture and parametrization. When a number in RTL, a cycle model, an
+area estimate or a document disagrees with the clause that owns it, the clause
+wins — or the disagreement gets recorded as a decision or an open question. It
+does not get resolved silently.
+
+Each design may also carry a **`design.yaml`** beside its `ndf/`: the
+implementation manifest. Where the NDF says what a design *is*, that file says
+where its pyCircuit source, its build tree and its tests live, and which flow
+stages apply to it — which is what lets
+[`scripts/flow.sh --design <name>`](../scripts/README.md#flowsh) run one design
+without touching another's artifacts. See
+[`scripts/design.py`](../scripts/README.md#designpy) for the schema.
+
+That manifest also declares the design's **class** — `dataflow` or `compute` —
+which decides what its verification harness has to contain. A dataflow block's
+conformance is an equality against a golden model; a compute design's is a
+differential test against an architecture model that hands over code to run and
+the stream running it must produce. [`../harness.yaml`](../harness.yaml) states
+both, names the roles each class requires, and records which of them a script in
+this repository generates rather than a person; read it with
+[`scripts/harness.py`](../scripts/README.md#harnesspy).
+
+## The designs
+
+| Design | What it is | Authority lives in |
+| --- | --- | --- |
+| [`cva6-ara/`](cva6-ara/ndf/README.md) | CVA6 + Ara vector CPU complex as integrated in [`../../soc-workspace`](../../soc-workspace/README.md) — `cv64a6_imafdcv_sv39` hosting Ara at 2 lanes / VLEN 2048 | External RISC-V specifications for architecture; **the SoC workspace's RTL and configuration packages** for microarchitecture |
+| [`rv32i/`](rv32i/ndf/README.md) | A minimal RV32I core — single-cycle, Harvard, no CSRs, no traps, no privilege modes | The RISC-V unprivileged ISA for architecture; **this tree itself** for everything else |
+| [`fir/`](fir/ndf/README.md) | A 6-tap fixed-point systolic FIR — one `int8` sample per clock, `int32` exact result, no processor | **This tree itself.** There is no ISA and no external authority |
+
+### Scale
+
+Measured by `scripts/ndf.py --design <name> check` and `coverage`, 2026-08-25:
+
+| Design | Clauses | Refs | `D-*` | `Q-*` | L1 `must` contracts verified | `ndf check` |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `cva6-ara` | 145 | 527 | 8 | 12 | 13 / 68 (19 %) | clean, 2 warnings |
+| `rv32i` | 76 | 341 | 6 | 7 | 22 / 35 (63 %) | clean |
+| `fir` | 53 | 236 | 5 | 5 | 16 / 21 (76 %) | clean |
+
+Two columns are worth reading against each other. **Refs per clause** rises as
+the trees get smaller — 3.6 on `cva6-ara`, 4.5 on both small trees — because a
+tree written in one pass can afford to be connected, while one grown over
+several baselines accumulates clauses nobody linked back into. And the
+**verified fraction** is not a quality ranking: it is close to a measure of how
+much hardware exists. `fir` and `rv32i` can verify most of their contracts because
+their contracts are small and nothing has been built yet to contradict them;
+`cva6-ara` sits at 19 % because the SoC workspace's verification is directed simulation with
+no ISA co-simulation ([`Q-006`](cva6-ara/ndf/open/Q-006.md)), and the tree records
+that rather than inventing criteria for it.
+
+All three trees lint clean. The two residual warnings are `CoreMark` and `RISC`
+(from the hyphen in "RISC-V"), neither of which wants a glossary entry.
+
+## Two modes of authority, and why the spread matters
+
+The three trees are not three instances of the same activity, and the difference
+is the most useful thing about having them side by side:
+
+- **`cva6-ara` projects RTL another repository owns.** There is no prose to
+  project — or rather there is, and it is wrong in at least one load-bearing place
+  ([`D-0001`](cva6-ara/ndf/decisions/D-0001.md): the coupling is not CVXIF,
+  whatever the SoC workspace's own report says). So the clauses are read out of
+  configuration packages and module instantiations, most of them are honestly
+  labelled `origin-status=interpretation`, and the hard question is where to stop
+  ([`D-0004`](cva6-ara/ndf/decisions/D-0004.md)).
+- **`rv32i` and `fir` project nothing.** There is no source and no
+  implementation; the clauses *are* the design. A disagreement between a clause
+  and any future RTL is a defect in the RTL.
+
+A third mode — projecting a prose design document this repository owns, where
+the tie-breaker is the source document until the clause is corrected — is what
+[`NDF.md`](NDF.md)'s `derived-from=` and `origin-status=` exist for. No tree
+here currently runs in it. A format that only ever ran in one mode would not
+have been tested; running it in more than one is what turns "the NDF
+conventions" into something with evidence behind it.
+
+## Reading order
+
+`fir/` first if you are learning the format — it is the smallest tree and its
+whole refinement ladder fits on a couple of screens. Then `rv32i/`, which adds an
+external ISA to conform to and a real scope restriction to declare honestly. Then
+`cva6-ara/` for what projection looks like when the source is somebody else's
+RTL — the deep end, and the only tree here that projects rather than defines.
+
+## Specification, implementation, and the line between them
+
+`ndf/` is a specification. Two of these three designs have nothing else, and
+that was deliberate: TODO #46–#48 said "no RTL is claimed by any of these
+items". `design.yaml` is where that stops being implicit — the manifest states
+what exists and what does not, so the flow can report the gap instead of
+discovering it as a file-not-found.
+
+| Design | Manifest | pyCircuit source | Stages that apply | Where the implementation is |
+| --- | --- | --- | ---: | --- |
+| `fir` | [`design.yaml`](fir/design.yaml) | `designs/fir/rtl/` → `fir6_top` | 15 / 23 | in this repository, written **from** its NDF ([`scripts/ndf2rtl.py`](../scripts/README.md#ndf2rtlpy)) |
+| `rv32i` | [`design.yaml`](rv32i/design.yaml) | — | 14 / 23 | nothing implements it yet; `impl` reports the gap — but its golden model and program corpus exist ([`tests/`](rv32i/tests/)), so the gate a future `ndf2rtl` run needs is already standing (TODO #87) |
+| `cva6-ara` | [`design.yaml`](cva6-ara/design.yaml) | — | 5 / 23 | the SoC workspace's vendored SystemVerilog; this tree projects it and does not generate it ([`D-0004`](cva6-ara/ndf/decisions/D-0004.md)) |
+
+Two things follow from the last column that are worth stating plainly. `fir` is
+the only design here whose RTL was written from a normative description rather
+than the other way round, which is the only configuration in which "the clause
+wins" is testable rather than aspirational. And `cva6-ara`'s missing stages are
+not work owed: generating pyCircuit for it would fork upstream Ara, so its
+manifest marks them `n/a` with that reason and the flow prints it.
+
+A skipped stage is one of two claims, and the manifest states which (TODO #87).
+`not-applicable:` means the design has no need of what the stage does —
+cva6-ara's case, by D-0004. `unserved:` means the design is owed it and this
+repository has no stage that can provide it — rv32i's case for `cppsim`,
+`verify-sys`, `sweep`, `activity` and `isa`, none of which exists here in a form
+that can run a program against this design. The flow skips both the same way;
+[`scripts/harness.py`](../scripts/README.md#harnesspy) reads them apart, so an
+unserved stage never lets a missing harness role report `n/a`.
+
+**One build root per design.** `hdl/build/<name>/` and nothing else — the names
+under a build root are named for their stage (`synth/`, `lec/`, `backends/`,
+`ndf-lint.txt`), so two designs sharing one would overwrite each other's evidence
+silently. `scripts/design.py check` refuses two manifests that declare the same
+root.
+
+## Checking a tree
+
+[`scripts/ndf.py`](../scripts/README.md#ndfpy) lints and queries any of them:
+
+```sh
+scripts/ndf.py designs                    # the trees that carry a manifest
+scripts/ndf.py --design fir check         # every lint rule; exit 1 on an error
+scripts/ndf.py --design rv32i coverage    # must-level L1 contracts vs verified
+scripts/ndf.py --design cva6-ara status   # open questions, grouped by blocks=
+```
+
+The linter reads **git-tracked files only**, so a newly written clause file is
+invisible to it until `git add`.
+
+## Adding a design
+
+Create `designs/<name>/ndf/` with `ndf.yaml` (ID prefixes, layers, edges, lint
+config), `README.md` (authority, layout, conventions, status) and
+`NDF_changes.md` (the change log). [`NDF.md`](NDF.md) is what the new tree
+inherits and what its `ndf.yaml` names under `sources: reference:`;
+`scripts/ndf.py designs` will pick it up as soon as the manifest exists. The
+[`ndf-spec`](../.agents/skills/ndf-spec/SKILL.md) skill walks the
+clause-authoring workflow.
+
+To make it runnable by the flow as well, add `designs/<name>/design.yaml`:
+
+```yaml
+design: <name>
+title: <one line>
+ndf: designs/<name>/ndf
+rtl:
+  root: designs/<name>/rtl          # omit the whole block for a specification
+  top: <top_module>
+  entry: designs/<name>/rtl/<top_module>.py
+build: hdl/build/<name>             # this design's, exclusively
+tests: designs/<name>/tests
+surface:                            # a clause-to-code map, when there is one
+not-applicable:
+  <stage>: <why this design does not have it>
+unserved:
+  <stage>: <why the repository's stage cannot serve this design, though it is owed one>
+```
+
+Then:
+
+```sh
+scripts/design-consistency.py scaffold <name>   # the whole file set, in checkable order
+scripts/ndf-check.sh --design <name> --update   # seed its own lint budget, deliberately
+scripts/design.py check <name>                  # the manifest against the tree
+scripts/design-consistency.py check <name>      # the shape against every other design
+scripts/flow.sh --design <name> --dry-run       # what would run, and what does not apply
+scripts/ndf2harness.py --design <name>          # write the verification harness (dataflow)
+scripts/ndf2rtl.py --design <name>              # write the implementation, gated by it
+```
+
+## One shape, and no exceptions
+
+Every path a design needs is a function of its name and nothing else:
+`designs/<name>/{ndf,rtl,tests}`, `hdl/build/<name>`,
+`scripts/ndf-lint-budget.<name>.tsv`,
+`designs/<name>/tests/data/ndf_rtl_surface.yaml`, and
+`designs/<name>/tests/test_ndf_surface.py`. A `design.yaml` states those paths to
+make them **checkable**, not to choose them, and
+[`scripts/design-consistency.py`](../scripts/README.md#design-consistencypy) is
+what says so — 13 checks over every design, where `n/a` requires the manifest's
+reason and a divergence fails.
+
+The rule is worth stating this strongly because the exception is expensive. A
+design whose source or tests sit outside its own directory costs a special case
+in every script that walks `designs/`, and those special cases are invisible
+until one of them silently excludes a *sibling* — a `testpaths` pointing at one
+design's tests means a bare `pytest` runs that suite and none of the others.
+The divergence baseline is therefore empty and asserted by set equality: a new
+divergence fails, and so does a baseline row that has quietly started passing.
+The [`design-consistency`](../.agents/skills/design-consistency/SKILL.md) skill
+carries the procedure for adding a design and for relocating one.

@@ -1,0 +1,116 @@
+# NDF change log — `designs/rv32i/ndf/`
+
+**One entry per landed change to [this tree](.), newest first.**
+
+The protocol is the one [`../../NDF.md`](../../NDF.md) sets out under
+**The change log**, and that file is the authority on it — read it there rather
+than having it restated here. In short: write the entry in the same change as
+the clause edits; never edit an earlier entry except to append a
+`Correction (YYYY-MM-DD):` line; name the `open/Q-*` or `decisions/D-*`
+that records any divergence from a source; and treat `since=` and any baseline
+bump as needing explicit human approval.
+
+---
+
+## 2026-09-07 — the verification model is specified, not just named (TODO #87)
+
+**What changed.** [[VER-CONF-001]] asked for "an independent golden RV32I
+model" and nothing in the tree said what that is — the gap
+[`harness.yaml`](../../../harness.yaml) reports as an oracle every criterion
+can silently do without.
+
+- **New file.** [`50-verification/model.md`](50-verification/model.md) —
+  `VER-MODEL-001` (the golden model is this tree, executable; carries
+  `model=designs/rv32i/tests/rv32i_model.py`, which binds the `arch-model`
+  harness role from the NDF alone), `VER-STREAM-001` (the comparable event
+  stream: retire and halt records, compared per event, never re-aligned),
+  `VER-CORPUS-001` (programs arrive with their expected stream attached; the
+  directed floor, the no-read-before-write discipline, reproducibility),
+  `VER-SELF-001` (the L3 criterion over the three — the model checks itself,
+  because no test of the core can).
+- **Amended.** `50-verification/acceptance.md` — intro points at `model.md`;
+  `VER-COV-001`'s closing count now says where the three new contracts'
+  criterion lives. `README.md` — the file map names both files under
+  `50-verification/`.
+- **Artifacts beside the tree.** `designs/rv32i/tests/` now holds
+  `rv32i_model.py`, `rv32i_corpus.py` and `test_rv32i_model.py`, written against
+  these clauses in the same change set.
+- **Author:** andri. New clauses carry a tentative
+  `since=0.1` matching the tree's baseline — pending explicit human approval,
+  per rule 5 of the protocol this log follows.
+
+## 2026-09-02 — the ISA is copied in, and this tree restates it
+
+**What changed.** The tree stopped deferring to a document that was not here.
+
+- **New files.** [`30-interfaces/encoding.md`](30-interfaces/encoding.md) —
+  `ENC-FMT-001` (instruction length, `IALIGN`, the six formats), `ENC-IMM-001`
+  (every immediate's bit map and sign extension), `ENC-MAP-001` (opcode,
+  `funct3`, `funct7` for all 40 instructions), `ENC-FENCE-001` (the `FENCE`
+  field layout). [`20-behavior/instructions.md`](20-behavior/instructions.md) —
+  `EXEC-U-001` (`LUI`, `AUIPC`), `EXEC-INT-001` (the integer computational
+  instructions), `EXEC-NOP-001` (the canonical `NOP`). `ENC` is registered as an
+  ID prefix in [`ndf.yaml`](ndf.yaml).
+- **Amended.** `ISA-CONF-001` no longer says the semantics "are not restated
+  here", because they now are. `ISA-SET-001` points at the encodings.
+  `ISA-HINT-001` was rewritten around the ISA's actual `HINT` code-point table
+  and its `origin-status` went from `interpretation` to `verbatim`.
+  `ISA-EEI-001` names byte order and the misaligned-access answer as the EEI
+  choices they are. `EXEC-DEC-001`, `EXEC-ILL-001`, `EXEC-BR-001`,
+  `MEM-LS-001`, `CORE-ALU-001` and `CON-FMAX-001` were amended where the new
+  clauses made them more specific.
+- **Two behavioral gaps closed, not just documentation gaps.** `EXEC-BR-001`
+  now states that a *not-taken* conditional branch never halts, whatever its
+  offset encodes — the ISA is explicit about this and the clause had been
+  silent. `EXEC-ILL-001` now names the two encodings the base itself fixes as
+  illegal (bits `[15:0]` all zero, and `0xFFFFFFFF`).
+- **New criterion.** `VER-ENC-001` tests the encoding exhaustively over every
+  field the tree fixes, and tests immediate assembly one instruction bit at a
+  time. `VER-COV-001`'s count moved from 22 verified contracts to 25.
+- **Citations re-pointed.** Every `origin=riscv-unpriv-2.1#secN.M` became
+  `origin=rv32i-v2.1#<section>` against the copy at
+  [`docs/rv32i_v2.1/`](../../../docs/rv32i_v2.1/README.md). One was wrong:
+  `CORE-PC-001` cited the introduction's §1.5, *Base Instruction-Length
+  Encoding*, for the program counter; the `pc` is defined in §1.1.1. Two
+  chapters are cited and deliberately not copied — `zicntr` and `rvwmo` — and
+  keep the longer `riscv-unpriv-v20260120#` form to say so.
+
+**Where the substance came from.** [`docs/rv32i_v2.1/`](../../../docs/rv32i_v2.1/README.md):
+the RISC-V Unprivileged ISA at published version `v20260120`, RV32I base
+version 2.1 (ratified) — chapter 1.1, the Introduction chapter, and the RV32I
+rows of the chapter 35.1 encoding listing, with the scripts that fetched and
+converted them.
+
+**Decisions and questions.** [[D-0007]] records the copy and the restatement.
+[[Q-007]] — "the ISA citations have never been checked against the document" —
+is **resolved** by it; all three permissions it flagged as unverified were
+confirmed, and its worry about `ISA-HINT-001` turned out to be unfounded, the
+load-with-`rd`-`x0` rule being normative rather than a reading. [[Q-008]] is
+opened by it: the restated tables are now duplicated facts and nothing
+mechanically compares them with the copy.
+
+**`since=`.** Unchanged at `0.1` throughout, and the baseline is not bumped. The
+new clauses state what `spec-v0.1` already claimed to conform to; nothing here
+changes the design, so nothing here is a new version of it.
+
+**What it invalidates.** Any reading of `ISA-SET-001` as the complete statement
+of the instruction set — it was never more than a list of mnemonics, and
+`ENC-MAP-001` is now the encoding it implied.
+
+---
+
+## 2026-08-25 — tree created at `spec-v0.1`
+
+**What changed.** This tree, in full: manifest, README, charter and glossary,
+architecture, behavior, interfaces, constraints, verification, decision records
+and open questions. Nothing existed before it.
+
+**Where the substance came from.** See `sources` in [`ndf.yaml`](ndf.yaml) and
+the Authority section of [`README.md`](README.md).
+
+**`since=`.** Every clause carries `since=0.1` and `status=draft`. The
+baseline `spec-v0.1` in `ndf.yaml` is the tree's first, not a bump of an
+existing one, so no approval to bump was needed; promoting any clause to
+`status=stable` still does.
+
+**What it invalidates.** Nothing — there was no prior state.
