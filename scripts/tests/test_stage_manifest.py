@@ -1,0 +1,314 @@
+"""`harness.yaml`'s `stages:` and `artifacts:` blocks, and the two readers of them.
+
+The flow's shape used to be written out by hand in nine places — an ASCII map in
+`scripts/flow.sh`'s comment header, its `STAGES` array, a second copy of the list
+in `scripts/design.py`, `SOFT_FAIL`, `PARTIAL_STAGES`, one bash function per
+stage, `stimulus_path`, the run collector's `keep`/`stamp` lists, and
+`scripts/flow_report.py`'s hand-placed figure. Nothing checked them against each
+other (TODO #91). They are one block now, so what needs testing is the things
+that can still come apart:
+
+* **the two readings of the list agree.** `design.py` scans the block with ten
+  lines of its own because it cannot import `harness.py` — `harness.py` imports
+  IT to resolve a design — so a block the scan mis-parses would silently
+  shorten the flow rather than fail.
+* **every stage is exactly one kind of thing.** A command, a body in `flow.sh`,
+  or a gap this repository reports. A stage that is two of them is a stage whose
+  driver has to guess, and one that is none of them is a name.
+* **a `body: shell` stage has a body.** The manifest names four; the driver
+  refuses to start when one of them is missing, and this is the same question
+  asked without starting a run.
+* **the figure is a function of the artifacts.** Its nodes, its edges and — for
+  an artifact that declares no `at:` — its layout. A design whose flow has a
+  shape nobody drew has to get a figure of ITS stages, which is the whole point
+  of deriving one.
+* **the templates resolve.** Every `<key>` in a command reaches a variable
+  `flow.sh` actually sets, because the failure mode is a command that runs with
+  an empty path in it.
+"""
+from __future__ import annotations
+
+import importlib.util
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+FLOW = REPO_ROOT / "scripts" / "flow.sh"
+
+
+def _module(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod                   # dataclasses resolve through sys.modules
+    spec.loader.exec_module(mod)
+    return mod
+
+
+HM = _module("harness_manifest", REPO_ROOT / "scripts" / "harness.py")
+FR = _module("flow_report", REPO_ROOT / "scripts" / "flow_report.py")
+DM = HM.DM
+MANIFEST = HM.load()
+STAGES = HM.stages(MANIFEST)
+ARTIFACTS = HM.artifacts(MANIFEST)
+
+
+# ---------------------------------------------------------------- the list
+
+def test_both_readings_of_the_stage_list_agree():
+    """`design.py`'s ten-line scan against `harness.py`'s full parse.
+
+    The one that matters: the scan exists because of an import cycle, and a
+    block it reads as twenty-two stages would drop one from every design's
+    verdict table without failing anything.
+    """
+    assert list(DM.STAGES) == list(STAGES)
+
+
+def test_the_order_is_the_manifest_key_order():
+    """No separate `order:` field to disagree with the entries — the block's own
+    key order IS the run order, and `deps` first and `model` last is the flow."""
+    assert list(STAGES)[0] == "deps"
+    assert list(STAGES)[-1] == "model"
+    assert list(STAGES).index("impl") < list(STAGES).index("rtl")
+    # `conform-<leg>` comes after the stage that writes what it reads.
+    for leg, writer in (("rtl", "rtl"), ("synth", "synth"), ("pnr", "pnr")):
+        assert list(STAGES).index(f"conform-{leg}") > list(STAGES).index(writer)
+
+
+def test_the_manifest_describes_the_flow_it_drives():
+    """`harness.py check` over the real tree, which is what the flow calls."""
+    assert HM.cmd_check(_args(design=None)) == 0
+
+
+# ---------------------------------------------------------------- the stages
+
+def test_every_stage_is_one_kind_of_thing():
+    for name, stage in STAGES.items():
+        how = [k for k in ("owner", "body") if stage.get(k)]
+        if stage.get("requires"):
+            # A guard, not a gap: it has a command AND the answer for a design
+            # whose declared input is not on disk.
+            assert how and stage.get("missing"), name
+        else:
+            assert len(how) + bool(stage.get("missing")) == 1, (name, how)
+
+
+def test_a_shell_body_has_a_body():
+    """The four the manifest names, against the functions `flow.sh` defines."""
+    flow = FLOW.read_text()
+    named = [n for n, s in STAGES.items() if s.get("body") == "shell"]
+    assert named == ["deps", "impl", "pnr", "signoff"]
+    for name in named:
+        assert f"stage_{name.replace('-', '_')}() {{" in flow, name
+    # And the reverse: a function nothing declares is a function nothing calls.
+    for got in re.findall(r"^stage_([a-z_]+)\(\)", flow, re.M):
+        assert got.replace("_", "-") in named, got
+
+
+def test_a_stage_nobody_implemented_reports_the_role_it_is_owed():
+    """The distinction TODO #87 drew: a gap names what it would need, and the
+    role it names has to be a role this file declares."""
+    unimplemented = [n for n, s in STAGES.items() if not HM.implemented(s)]
+    assert unimplemented == ["cppsim", "verify-sys", "sweep", "activity", "isa",
+                             "area", "cycle", "model"]
+    for name in unimplemented:
+        assert HM.lines_of(STAGES[name], "missing"), name
+        for role in HM.listed(STAGES[name], "owed"):
+            assert role in MANIFEST["roles"], (name, role)
+
+
+def test_every_template_key_reaches_a_variable_the_driver_sets():
+    """A `<key>` nothing maps to would emit a command with a hole in it.
+
+    Both halves: the key has to be in the substitution table, and what it
+    substitutes TO has to be a variable something sets — either
+    `scripts/design.py env`, which `flow.sh` evals for a design's paths, or
+    `flow.sh` itself for the run's own.
+    """
+    got = subprocess.run([sys.executable, str(REPO_ROOT / "scripts" / "design.py"),
+                          "env", "fir"], capture_output=True, text=True, cwd=REPO_ROOT)
+    assert got.returncode == 0, got.stderr
+    exported = set(re.findall(r"^([A-Z_]+)=", got.stdout, re.M))
+    exported |= set(re.findall(r"^([A-Z_]+)=", FLOW.read_text(), re.M))
+    exported |= set(re.findall(r"^\s*([A-Z_]+)=", FLOW.read_text(), re.M))
+    for name, stage in STAGES.items():
+        texts = (HM.command_of(stage) + HM.lines_of(stage, "missing")
+                 + [stage.get("requires", ""), stage.get("gap", "")])
+        for key in {k for text in texts for k in re.findall(r"<([a-z-]+)>", text)}:
+            assert key in HM.SHELL_VARS, (name, key)
+        for var in {v for text in texts
+                    for v in re.findall(r"\$\{([A-Z_]+)", HM.shell(text))}:
+            assert var in exported, (name, var)
+
+
+def test_the_policy_lists_are_the_ones_the_driver_used_to_hold():
+    soft = [n for n, s in STAGES.items() if s.get("on-fail") == "soft"]
+    partial = [n for n, s in STAGES.items() if s.get("on-exit-2") == "partial"]
+    assert set(soft) == {"spec", "lec", "isa"}
+    assert set(partial) == {"spec", "lec", "isa", "pnr", "signoff"}
+    # Soft-fail is about a FAIL not stopping the run and partial is about exit 2
+    # not being a FAIL at all, so every soft-fail stage being partial too is a
+    # fact about these five and not a rule.
+    assert set(soft) <= set(partial)
+
+
+# ---------------------------------------------------------------- the artifacts
+
+def test_every_artifact_names_a_stage_and_real_inputs():
+    for name, art in ARTIFACTS.items():
+        if art.get("by"):
+            assert art["by"] in STAGES, (name, art["by"])
+        for src in HM.listed(art, "from"):
+            assert src in ARTIFACTS, (name, src)
+        assert art.get("path"), name
+
+
+def test_the_artifact_graph_is_acyclic():
+    """A cycle would make the derived layout meaningless — and `graph`'s depth
+    walk stops at the repeat rather than reporting it, so it is asked here."""
+    inputs = {n: [s for s in HM.listed(a, "from") if s in ARTIFACTS]
+              for n, a in ARTIFACTS.items()}
+    for name in ARTIFACTS:
+        seen, front = set(), list(inputs[name])
+        while front:
+            one = front.pop()
+            assert one != name, f"{name} is made, transitively, from itself"
+            if one not in seen:
+                seen.add(one)
+                front += inputs.get(one, [])
+
+
+def test_a_collected_artifact_says_which_stage_wrote_it():
+    """The run collector lists a file under the stage that WROTE it, and skips
+    one whose stage did not run: a fixed path still holds an earlier run's file,
+    and collecting it would put a stale artifact in a report that never made
+    one. Without `by` there is nothing to ask."""
+    collected = [(n, a) for n, a in ARTIFACTS.items() if a.get("collect")]
+    assert len(collected) == 17
+    for name, art in collected:
+        assert art["by"] in STAGES, name
+        assert art["collect"] in ("keep", "stamp"), name
+
+
+def test_a_tally_belongs_to_a_stage_with_an_independent_oracle():
+    """`records: stimulus` is what the summary totals, and a stage that drove
+    nothing cannot record what it drove."""
+    tallies = {a["by"] for a in ARTIFACTS.values()
+               if a.get("records") == "stimulus"}
+    assert tallies == {"verify-rtl", "conform-rtl", "conform-synth", "conform-pnr"}
+
+
+# ---------------------------------------------------------------- the figure
+
+def test_the_figure_is_the_manifest():
+    """Every drawn box is an artifact with a `kind`, and every arrow an input."""
+    drawn = {n for n, a in ARTIFACTS.items() if a.get("kind")}
+    assert set(FR.GRAPH_NODES) == drawn
+    for src, dst, stage in FR.GRAPH_EDGES:
+        assert src in drawn and dst in drawn
+        assert ARTIFACTS[dst]["by"] == stage
+        assert src in HM.listed(ARTIFACTS[dst], "from")
+
+
+def test_layout_is_derived_when_the_manifest_states_none():
+    """The column is depth in the `from` graph, the row the order within it.
+
+    Over a fixture, because every artifact in the real manifest carries an
+    `at:` — they are the coordinates the figure was hand-tuned to, kept so it
+    did not move. A design that adds a stage adds no coordinate, and this is
+    what happens then.
+    """
+    fixture = {"artifacts": {
+        "spec":  {"kind": "file", "path": "a", "title": "a"},
+        "one":   {"kind": "file", "path": "b", "title": "b", "from": "spec", "by": "x"},
+        "two":   {"kind": "file", "path": "c", "title": "c", "from": "spec", "by": "x"},
+        "three": {"kind": "file", "path": "d", "title": "d",
+                  "from": ["one", "two"], "by": "y"},
+    }}
+    place, edges = HM.graph(fixture)
+    assert place["spec"] == (0, 0)
+    assert place["one"] == (1, 0)
+    assert place["two"] == (1, 1)          # same column, next row
+    assert place["three"] == (2, 0)        # longest path from the root
+    assert len(edges) == 4
+    # Deterministic: the same manifest lays out the same way every time.
+    assert HM.graph(fixture)[0] == place
+
+
+def test_an_at_override_wins_over_the_derivation():
+    fixture = {"artifacts": {
+        "spec": {"kind": "file", "path": "a", "title": "a"},
+        "one":  {"kind": "file", "path": "b", "title": "b", "from": "spec",
+                 "by": "x", "at": "4 2"},
+    }}
+    place, _ = HM.graph(fixture)
+    assert place["one"] == (4, 2)
+
+
+def test_a_designs_figure_draws_only_the_stages_of_its_own_run():
+    """The point of deriving the figure at all.
+
+    A run's `n/a` and unselected stages are dropped, and — the part that used to
+    be wrong — a box whose WRITER was dropped goes with it. `gds` and `finalv`
+    are `pnr`'s, and for a design whose `pnr` is `n/a` they used to survive as
+    the tail of `signoff`'s two arrows: two dashed boxes with no stage named
+    above them, claiming the repository owed a layout to a design that does not
+    want one.
+    """
+    meta = {"design_build": "designs/x/build", "design_top": "t",
+            "design_ndf": "designs/x/ndf", "design_rtl": "designs/x/rtl"}
+    every = {s: "ok" for s in STAGES}
+    nodes, edges = FR.graph_for(meta, every)
+    assert "gds" in nodes and "signoff" in nodes
+
+    physical = dict(every, pnr="n/a", synth="n/a", lec="n/a",
+                    signoff="n/a", **{"conform-synth": "n/a", "conform-pnr": "n/a"})
+    nodes, edges = FR.graph_for(meta, physical)
+    assert not {"gds", "finalv", "mapped", "lecrep", "signoff",
+                "confsyn", "confpnr"} & set(nodes)
+    assert {"ndf", "src", "mlir", "verilog", "confrtl"} <= set(nodes)
+    assert all(stage not in ("pnr", "synth", "lec", "signoff")
+               for _, _, stage in edges)
+
+
+# ---------------------------------------------------------------- the driver
+
+def test_stage_env_is_evaluable_and_covers_every_stage():
+    """What `flow.sh` evals. A stage with neither a command, a shell body nor a
+    missing body would reach the driver as a name and nothing else."""
+    got = subprocess.run([sys.executable, str(REPO_ROOT / "scripts" / "harness.py"),
+                          "stage-env", "fir"],
+                         capture_output=True, text=True, cwd=REPO_ROOT)
+    assert got.returncode == 0, got.stderr
+    env = got.stdout
+    assert f"FLOW_STAGES='{' '.join(STAGES)}'" in env
+    for name, stage in STAGES.items():
+        var = name.replace("-", "_")
+        has = (f"FLOW_CMD_{var}=" in env or f"FLOW_MISSING_{var}=" in env
+               or stage.get("body") == "shell")
+        assert has, name
+    # bash can read it, and reading it twice is the same thing twice.
+    quoted = subprocess.run(
+        ["bash", "-c", f"set -u\n{env}\nprintf '%s' \"${{FLOW_STAGES}}\"\n"],
+        capture_output=True, text=True)
+    assert quoted.returncode == 0, quoted.stderr
+    assert quoted.stdout.split() == list(STAGES)
+
+
+def test_the_stage_table_has_a_row_for_every_stage(capsys):
+    assert HM.cmd_stages(_args()) == 0
+    out = capsys.readouterr().out
+    for name, stage in STAGES.items():
+        assert name in out
+        assert stage.get("map", "") in out
+    # The (gate) row is a sub-step of `rtl`, run inside it, and is not a stage.
+    assert "(gate)" in out
+    assert "(gate)" not in STAGES
+
+
+class _args:                                   # argparse.Namespace, without the import
+    def __init__(self, **kw):
+        self.__dict__.update(kw)

@@ -6,7 +6,7 @@ plain bash: the shell stages call these before anything has been installed.
 
 | Script | What it does |
 |--------|--------------|
-| [`flow.sh`](flow.sh) | Run the whole flow for one design, NDF specification → GDS: every stage calls the script that owns it, verification stages included, and unimplemented stages are reported rather than skipped. `--design` picks the design; each one owns its own build tree. |
+| [`flow.sh`](flow.sh) | Run the whole flow for one design, NDF specification → GDS: every stage calls the script that owns it, verification stages included, and unimplemented stages are reported rather than skipped. `--design` picks the design; each one owns its own build tree. The stage list, each stage's command and its fail policy come from [`../harness.yaml`](../harness.yaml) — this file is the driver, and four stages whose logic is real are the only ones with a body in it. |
 | [`design.py`](design.py) | The **implementation** manifest for a design — top module, pyCircuit source root, build root, test root, per-stage applicability. `list`, `show`, `env`, `stages`, `check`. Stdlib-only, and what makes `--design` possible everywhere else. |
 | [`ndf.py`](ndf.py) | The NDF linter and query CLI — `check`, `coverage`, `trace`, `status`, `options`, `new-id`, `diff`, `designs`. Any tree under `designs/` via `--design`. Stdlib-only, real exit codes. |
 | [`ndf-check.sh`](ndf-check.sh) | The `spec` stage: `ndf.py check` against a per-design budget, plus the coverage report `VER-COV-001` asks for. `--strict` (what the flow runs) refuses any error at all. The budget is the tree's own `designs/<name>/ndf-lint-budget.tsv` — one per tree, gating regression rather than demanding cleanliness, so standing debt stays visible and countable. |
@@ -14,7 +14,7 @@ plain bash: the shell stages call these before anything has been installed.
 | [`flow_report.py`](flow_report.py) | Render one run record into the design's own `reports/status/` — the stage table, the figure, and the evidence each verdict rests on. |
 | [`build_report.py`](build_report.py) | Markdown → one self-contained HTML file through pandoc, with [`report_theme.css`](report_theme.css) inlined. Used by `flow_report.py`; usable on any Markdown. |
 | [`status_archive.py`](status_archive.py) | Keep the newest report per design *and clock* at the top of that design's `reports/status/`, and move older runs into `archive/`. Run by `flow.sh` after every report; deletes nothing. |
-| [`harness.py`](harness.py) | The reader for [`../harness.yaml`](../harness.yaml) — which artifacts a design of each class is owed, which of them a script here produces, and what each one is a function of. `classes`, `roles`, `show`, `report`, `check`. `design.py` says where a design's things live; this says which of them anything here can write. |
+| [`harness.py`](harness.py) | The reader for [`../harness.yaml`](../harness.yaml) — which artifacts a design of each class is owed, which of them a script here produces, and what each one is a function of, plus the flow's own shape: the stage order, each stage's command and every file it writes. `classes`, `roles`, `show`, `report`, `stages`, `stage-env`, `check`. `design.py` says where a design's things live; this says which of them anything here can write, and what the flow does with them. |
 | [`design-consistency.py`](design-consistency.py) | Every design against **one** canonical shape, every path derived from the design's name. `check`, `report`, `rules`, `scaffold <name>`. `design.py` reads one manifest; this asks whether the manifests agree with each other, and greps the reader itself for a per-design `if`. |
 | [`ndf2rtl.py`](ndf2rtl.py) | The `impl` stage's generator: drive a design's NDF to a pyCircuit implementation, agentically, until a gate says it is done — source → mlir → verilog → elab → golden, re-run by this script after each round rather than reported by the agent. `--gate-only` measures and spawns nothing; `--dry-run` prints the brief. |
 | [`ndf2harness.py`](ndf2harness.py) | The same loop for a `dataflow` design's verification harness — the oracle, its satellites and its self-check, from `50-verification/` alone. Its gate is bound → model → independent → selfcheck → dut, and `independent` is measured on the model module's own AST: an oracle that reads the implementation cannot disagree with it. |
@@ -41,11 +41,28 @@ means the design does not need the stage, `MISSING` means the repository owes
 it. See [`../harness.yaml`](../harness.yaml) for which artifacts a design of
 each class is owed, and which of them anything here can generate.
 
+**The flow's shape is data, and there is one copy of it.**
+[`../harness.yaml`](../harness.yaml)'s `stages:` block is the order, each
+stage's command, the tools it needs, its fail policy and — for a stage nobody
+implemented — the MISSING body it reports; its `artifacts:` block is every file
+the flow writes, what it was made `from` and the stage that wrote it `by`.
+`flow.sh` reads all of it through one `harness.py stage-env` eval, the way it
+already reads a design's paths through `design.py env`, and
+[`flow_report.py`](flow_report.py) draws the report's figure from the same
+`artifacts:` block. `flow.sh --list` is `harness.py stages`.
+
+What that buys a design that does not exist yet: its `design.yaml` decides which
+stages it runs, and its report draws the stages it ran rather than another
+design's. A stage nobody has written yet needs a `stages:` entry and nothing
+else — a body in `flow.sh` only when its logic is not a command, which is true
+of four of the twenty-three today (`deps`, `impl`, `pnr`, `signoff`).
+
 ## Tests
 
 The repository-level tools have tests of their own, in
 [`tests/`](tests/) beside them: `test_harness_manifest.py`,
-`test_design_consistency.py` and `test_ndf2harness.py`. They are not any one
+`test_stage_manifest.py`, `test_design_consistency.py` and
+`test_ndf2harness.py`. They are not any one
 design's — a design's tree is the wrong home for a test of `harness.py` — so
 `pyproject.toml`'s `testpaths` names `scripts` alongside `designs`, and a bare
 `pytest` collects them.

@@ -58,16 +58,39 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DESIGNS_REL = "designs"
 MANIFEST = "design.yaml"
 
-# The stage list `scripts/flow.sh` runs, in order. Kept here rather than only in
-# the shell so `stages` can report a verdict for every one of them and a typo in
-# a manifest's `not-applicable:` is caught by `check` instead of silently
-# marking nothing.
-STAGES = [
-    "deps", "spec", "params", "unit", "impl", "rtl", "conform-rtl", "backends",
-    "verify-rtl", "cppsim", "verify-sys", "sweep", "activity", "isa", "synth",
-    "lec", "conform-synth", "pnr", "conform-pnr", "signoff", "area", "cycle",
-    "model",
-]
+HARNESS = REPO_ROOT / "harness.yaml"
+
+
+def _stages() -> list[str]:
+    """The flow's stages, in order, read from `harness.yaml`'s `stages:` block.
+
+    A second copy of this list used to live here, and a third in
+    `scripts/flow.sh` — twenty-three names in three places with nothing
+    checking them against each other (TODO #91). `harness.yaml` owns them now,
+    and its key order IS the run order.
+
+    Read with ten lines rather than by importing `scripts/harness.py`, which
+    imports THIS file to resolve a design: the cycle is the reason, not
+    duplication. `harness.py check` asserts the two readings agree, so a block
+    this scan mis-parses fails a gate instead of quietly shortening the flow.
+    """
+    if not HARNESS.is_file():                    # pragma: no cover - install error
+        raise SystemExit(f"design: no harness manifest at {HARNESS}")
+    out, inside = [], False
+    for line in HARNESS.read_text().splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if not line[:1].isspace():               # a top-level key ends the block
+            if inside:
+                break
+            inside = line.rstrip() == "stages:"
+        elif inside and line.startswith("  ") and not line.startswith("   "):
+            out.append(line.strip().rstrip(":"))
+    return out
+
+
+# The stage list, in the order the flow runs it.
+STAGES = _stages()
 
 RUN = "run"
 NA = "n/a"

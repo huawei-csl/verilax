@@ -113,47 +113,13 @@
 # a flow that cannot reach its target must not exit 0. Each one names the item in
 # TODO.md that owns it, so the gap list and the plan cannot drift apart.
 #
-# Stage map — (i) implemented, (-) missing. Verification stages are indented.
-#
-#   i  deps          submodules + pycc present                 (this script)
-#   i    spec        NDF lint: zero errors + coverage           scripts/ndf-check.sh --strict
-#   i    params      parameters.py vs the NDF clauses           the design's surface map
-#   i    unit        Python unit + integration tests            pytest <the design's tests>
-#   i  impl          a pyCircuit implementation of the NDF      scripts/ndf2rtl.py
-#   i  rtl           Python DSL -> MLIR -> Verilog              hdl/scripts/gen-rtl.sh
-#   i    (gate)      single-driver check + yosys elaboration    hdl/scripts/gen-rtl.sh --check
-#   i    conform-rtl the design's oracle vs the emitted Verilog hdl/scripts/conform.sh
-#   i  backends      one MLIR -> C++ and Verilog                hdl/scripts/gen-backends.sh
-#   i    verify-rtl  3-way equivalence vs a Python oracle       hdl/verif/verify_rtl.py
-#   -  cppsim        build a program-trace simulator            no program runner here
-#   -    verify-sys  a program-driven interface comparison      no system harness here
-#   -    sweep       the same across a program corpus           no corpus runner here
-#   -    activity    how much of the interface that exercised   no port-coverage tool here
-#   -    isa         retire stream vs an architecture model     no stream comparator here
-#   i  synth         Verilog -> ASAP7 gate netlist + area       hdl/scripts/synth.sh
-#   i    lec         netlist == RTL, module by module           hdl/scripts/lec.sh
-#   i    conform-synth  the same oracle vs the MAPPED netlist   hdl/scripts/conform.sh
-#   i  pnr           RTL -> ORFS synth, placed, routed, GDS     hdl/scripts/pnr.sh + ORFS
-#   i    conform-pnr    the same oracle vs the ROUTED netlist   hdl/scripts/conform.sh
-#   i    signoff     DRC + LVS + gate-level sim of the GDS      hdl/scripts/signoff.sh
-#   -  area          workbook floorplan (side path)             no floorplan workbook here
-#   -  cycle         a cycle model (side path)                  no cycle model here
-#   -  model         the cycle model's own tests                same
-# Every stage above that has an INDEPENDENT ORACLE also records how much it drove,
-# in a `stimulus.tsv` beside its verdict — `compared` comparisons against that
-# oracle, `matched` of them agreeing, plus its own context. The summary prints it
-# under the stage's status and totals it over the run, because `ok` is the same
-# word for a check that compared sixteen cycles and one that compared six and a
-# half million, and the difference is the whole question a verification stage is
-# asked. `hdl/scripts/conform.sh` documents the shape; a stage that records no
-# tally prints nothing, since that is not the same claim as driving nothing.
-#
-# The three `conform-*` stages are one suite pointed at three artifacts, which is
-# what `fir`'s VER-DUT-001 asks for: the oracle is compared against the generated
-# hardware, and the two gate legs are the only comparisons in the flow that check
-# the design after mapping and after placement against something other than a
-# description of itself. `signoff`'s glsim leg reuses `conform-pnr`'s verdict
-# rather than paying for the same run twice.
+# Stage map: `scripts/flow.sh --list`, which is `scripts/harness.py stages`.
+# It used to be an ASCII table in this comment block, with a marker and an owner
+# per stage, and `--list` awked it back out of this file's own source. It is
+# `harness.yaml`'s `stages:` block now — the order, each stage's command, its
+# fail policy and, for a stage nobody implemented, the MISSING body it reports —
+# so the map, the array this file looped over and the list `scripts/design.py`
+# kept are one declaration instead of three (TODO #91).
 #
 # Environment (hdl/scripts/local.env is sourced first if present; real
 # environment variables win, and are exported to every sub-script):
@@ -182,11 +148,9 @@ DESIGN="${DESIGN:-fir}"
 export PYTHON PYCIRCUIT_ROOT PYCC
 [ -n "${MLIR_PREFIX:-}" ] && export MLIR_PREFIX
 
-# `impl` is between `unit` and `rtl` because it answers the question `rtl` used
-# to answer with a file-not-found four scripts deep: does this design have a
-# pyCircuit implementation of its NDF at all? Two of the three designs do not.
-STAGES=(deps spec params unit impl rtl conform-rtl backends verify-rtl cppsim verify-sys
-        sweep activity isa synth lec conform-synth pnr conform-pnr signoff area cycle model)
+# STAGES, SOFT_FAIL and PARTIAL_STAGES all arrive from `harness.py stage-env`
+# below, with FLOW_ prefixes. What the two policies MEAN is still this file's,
+# and the next two comments are it; which stages have them is the manifest's.
 
 # Stages whose failure is recorded but does not stop the run. A failing `spec` says
 # the *specification* has lint errors; it says nothing about whether the generator
@@ -201,7 +165,8 @@ STAGES=(deps spec params unit impl rtl conform-rtl backends verify-rtl cppsim ve
 # FAIL in the summary and the figure — it says nothing about whether the same
 # netlist still synthesises, proves equivalent, or places. Halting there would
 # discard the physical tail to repeat something verify_isa.py just printed.
-SOFT_FAIL=(spec lec isa)
+#
+# The list is `harness.yaml`'s `on-fail: soft`, read into FLOW_SOFT_FAIL.
 
 # Stages that tell "could not finish" apart from "failed" by exit code, and whose
 # exit 2 therefore becomes PARTIAL rather than FAIL. `lec` exits 1 when a module is
@@ -236,7 +201,8 @@ SOFT_FAIL=(spec lec isa)
 # separates a finding about what the tree SAYS from one about what it has not
 # said yet, and only the first is a failure. exit 2 is ndf-check.sh --strict
 # reporting a tree with zero errors that still owes clauses.
-PARTIAL_STAGES=(spec lec isa pnr signoff)
+#
+# The list is `harness.yaml`'s `on-exit-2: partial`, read into FLOW_PARTIAL.
 
 DRY_RUN=0
 KEEP_GOING=0
@@ -338,105 +304,6 @@ stage_deps() {
     "${PYTHON}" scripts/design.py check "${DESIGN}" || return 1
 }
 
-# The NDF gate (TODO #33). The linter landed with #8 as scripts/ndf.py; what was
-# missing was the decision of *which* rules may gate. scripts/ndf-check.sh gates a
-# per-rule budget: regression fails, standing debt stays visible and countable, and
-# a rule below budget is reported so the number gets tightened by whoever earned it.
-#
-# --strict here, and NOT in the pre-commit hook. The two gates answer different
-# questions. A commit must not make the specification worse -- that is the budget,
-# and it is a gate a person can pass today. A *flow run* is asked whether this tree
-# is sound end to end, and a specification with lint errors is not: it can be within
-# budget and still wrong. So the flow refuses any error at all, which is the only
-# reading of "is the NDF clean" that does not depend on a number somebody chose.
-#
-# `spec` has three outcomes, not two, because the lint has three severities. An
-# ERROR is something the tree says that is wrong and the stage records FAIL; an
-# OWED finding is a clause nobody has written yet, and the stage records PARTIAL
-# -- the specification is sound as far as it goes and says how far that is.
-# ndf-check.sh exits 2 for the second case and PARTIAL_STAGES turns it into the
-# amber row and the amber ndf-lint.txt box, the same treatment lec, pnr and
-# signoff already get for a stage that answered part of its question.
-#
-# The split is not bookkeeping. A tree with ONE wrong reference -- a `affects=`
-# naming an ID that was never an anchor -- and twenty-nine clauses nobody had
-# written yet used to report "30 error(s)", and a red row saying thirty told a
-# reader the specification was broken. It was incomplete, which is a different
-# thing to go and do something about.
-#
-# spec stays soft-fail (see SOFT_FAIL below), so even a real error marks itself in
-# the summary, in the figure and in the exit code without stopping the run.
-stage_spec() {
-    run bash scripts/ndf-check.sh --strict --design "${DESIGN}"
-}
-
-stage_params() {
-    # The map first — it prints what the whole surface looks like in four lines,
-    # and its exit status is non-zero when the recorded verdicts have gone stale.
-    # Then the test, which is where a divergence actually fails a run.
-    run "${PYTHON}" scripts/ndf_surface.py --coverage \
-        --map "${REPO_DIR}/${DESIGN_SURFACE}" --ndf "${REPO_DIR}/${DESIGN_NDF}" || return 1
-    # The design's own test, not a sibling's: fir's map measures fir's clauses
-    # against fir_params.py, and running one design's assertions over another's
-    # code is the mistake the whole multi-design layout exists to prevent (#66).
-    # scripts/design.py derives the path from the test root the manifest already
-    # names, so there is one declaration and not two.
-    #
-    # -rN: every open gap is an xfail with a reason, and pyproject's -ra would
-    # print all eighty-odd of them here. The coverage line above is the summary;
-    # `pytest ${DESIGN_SURFACE_TEST} -rx` is the list.
-    run "${PYTHON}" -m pytest "${DESIGN_SURFACE_TEST}" -q -rN
-}
-
-stage_unit() {
-    # The design's own test root, and only that one: a sibling design's tests
-    # have nothing to say about this design's, and running both under one stage
-    # would report one number for two designs.
-    [ -d "${REPO_DIR}/${DESIGN_TESTS}" ] || missing "pytest ${DESIGN_TESTS}" \
-        "${DESIGN}'s manifest declares this test root and it does not exist" \
-        "scripts/ndf2rtl.py writes the golden-model tests beside the RTL it generates" \
-        || return 42
-    # -rN for the same reason stage_params passes it: this run includes
-    # test_ndf_surface.py, so pyproject's -ra would print all eighty-odd
-    # xfail reasons into the stage log. `pytest <the design's tests>/test_ndf_surface.py -rx`
-    # is the list.
-    #
-    # -m: the tests that need nothing this flow builds. Everything that drives an
-    # artifact or reads the emitted Verilog belongs to a `conform-*` stage, after
-    # the stage that writes what it reads — this one runs fourth, before `rtl`,
-    # so a suite that needed `<build>/<top>.v` here would be asking for a file no
-    # stage has written yet. A design whose tests carry neither marker selects
-    # all of them, which is the answer for every design but `fir` today.
-    #
-    # This is also the right order on its own terms: what runs here for `fir` is
-    # VER-SELF-001, the criterion that establishes the oracle IS an oracle, and
-    # the three legs that use it come after.
-    run "${PYTHON}" -m pytest "${DESIGN_TESTS}" -q -rN \
-        -m "not needs_sim and not needs_rtl"
-}
-
-# One suite, three artifacts, one script — hdl/scripts/conform.sh. The stage
-# passes the leg and nothing else: which netlist, which cell models and which
-# verilator flags each leg needs are that script's to know, and writing them
-# down a second time here is how a gate run drifts from the RTL run it is
-# supposed to be identical to.
-#
-# Exit codes come back unchanged, which is why these read as one line: 0 pass,
-# 1 the artifact disagrees with the oracle (or is not there), 2 the harness
-# could not run, 42 this design has no oracle to point at an artifact. Never a
-# skip — `fir`'s VER-DUT-001 makes an unavailable simulator a failure, because a
-# conformance stage that skips reports green over a hole.
-conform() {
-    needs_impl "hdl/scripts/conform.sh --design ${DESIGN} --against $1" || return 42
-    need verilator "the artifact is simulated against the design's own oracle" || return 1
-    run bash hdl/scripts/conform.sh --design "${DESIGN}" --against "$1" \
-        --variant "${PNR_VARIANT}"
-}
-
-stage_conform_rtl()   { conform rtl; }
-stage_conform_synth() { conform synth; }
-stage_conform_pnr()   { conform pnr; }
-
 # Does this design have a pyCircuit implementation of its NDF at all? Two of the
 # three designs under designs/ do not, and before this stage existed that fact
 # surfaced as a file-not-found from inside gen-rtl.sh, carrying whichever design's
@@ -469,107 +336,68 @@ needs_impl() {
     return 42
 }
 
-stage_rtl() {
-    needs_impl "hdl/scripts/gen-rtl.sh --design ${DESIGN} --check" || return 42
-    # --check is the verification half of this stage: the per-module
-    # single-driver gate, then yosys hierarchy -check on the result.
-    run hdl/scripts/gen-rtl.sh --design "${DESIGN}" --check
-}
+# ---------------------------------------------------------------- dispatch
 
-stage_backends() {
-    needs_impl "hdl/scripts/gen-backends.sh --design ${DESIGN}" || return 42
-    # One MLIR, both lowerings — the invariant every equivalence check below rests on.
-    run hdl/scripts/gen-backends.sh --design "${DESIGN}" --out "${GEN_DIR}"
-}
-
-stage_verify_rtl() {
-    need verilator "it verilates the emitted netlist to run it" || return 1
-    need g++ "it compiles both generated backends" || return 1
-    # The only check with an independent oracle: Python reference vs C++ vs Verilog.
-    # --tally is what puts its comparison count in the summary beside the word
-    # PASS: sixteen cycles and six million are the same word and not the same
-    # claim, and this stage is the small one.
-    run "${PYTHON}" hdl/verif/verify_rtl.py --tally "${DESIGN_BUILD}/verify-rtl/stimulus.tsv"
-}
-
-# ── the five program-driven stages, which this repository does not implement ──
+# One stage, out of `harness.yaml`. Four stages have `body: shell` there because
+# their logic is real and lives in this file; every other stage in the flow IS
+# its declaration, and this is the whole of what running one means (TODO #91).
 #
-# Each of them runs a PROGRAM on the design and compares what came out, and
-# none of the four harness roles that would take is here: `harness.yaml` binds
-# program-runner, stream-comparator, liveness and coverage to nothing and
-# reports them `unbound`, and rv32i's manifest says the same from its side
-# (`unserved:`, which is not the same claim as `not-applicable:`).
-#
-# Every design in the tree today marks all five skipped, so the stage loop
-# never reaches these bodies. They are here for the design that does not: a
-# stage nobody implemented must report MISSING and name the role it is owed,
-# not fail with a file-not-found from a path no script in this repository
-# writes. That is the whole difference between a gap and a bug.
-stage_cppsim() {
-    missing "build a program-trace simulator from ${GEN_DIR}" \
-        "no program runner exists here — harness.yaml's program-runner is unbound" \
-        "a compute design is owed one driver source, compiled against either backend"
+# Every FLOW_* value arrives with its `${...}` intact and is expanded HERE, by
+# eval, for two reasons that are not style: `${PNR_VARIANT}` is rewritten
+# mid-run by the relax-clock search, and the command's words were quoted one per
+# argument by the emitter, so `unit`'s `-m "not needs_sim and not needs_rtl"`
+# reaches pytest as one argument rather than as five.
+run_stage() {
+    local s="$1" var="${1//-/_}" v cmd gap miss requires needs line rc
+    case " ${FLOW_BODY_SHELL} " in
+        *" ${s} "*) "stage_${var}"; return $? ;;
+    esac
+
+    v="FLOW_CMD_${var}";      cmd="${!v:-}"
+    v="FLOW_GAP_${var}";      gap="${!v:-}"
+    v="FLOW_MISSING_${var}";  miss="${!v:-}"
+    v="FLOW_REQUIRES_${var}"; requires="${!v:-}"
+    v="FLOW_NEEDS_${var}";    needs="${!v:-}"
+    v="FLOW_IMPL_${var}";     local impl="${!v:-}"
+
+    # A stage this repository does not implement. Its manifest headline and its
+    # reasons, and exit 42 — never a call into a path no script here writes,
+    # which is the difference between a gap and a file-not-found.
+    if [ -z "${cmd}" ]; then
+        [ -n "${miss}" ] || die "stage ${s}: harness.yaml gives it no command and no missing body"
+        eval "missing ${miss}"
+        return 42
+    fi
+
+    # Every stage below `impl` needs an implementation to act on, and a design
+    # nobody has implemented is a gap the repository owes rather than a failure.
+    [ -n "${impl}" ] && { eval "needs_impl ${gap}" || return 42; }
+
+    # A tool the stage cannot run without. A warning and rc 1, never a skip: a
+    # verification stage that skips reports green over a hole.
+    if [ -n "${needs}" ]; then
+        while IFS= read -r line; do
+            [ -z "${line}" ] && continue
+            eval "need ${line}" || return 1
+        done <<< "${needs}"
+    fi
+
+    # An input the design declares and has not written. MISSING with the
+    # manifest's own reasons, for `needs_impl`'s reason.
+    if [ -n "${requires}" ]; then
+        eval "local want=${requires}"
+        [ -e "${want}" ] || { eval "missing ${miss}"; return 42; }
+    fi
+
+    # The commands, in order, each one only if the one before it succeeded —
+    # which is what a second `owner:` line means.
+    while IFS= read -r line; do
+        [ -z "${line}" ] && continue
+        eval "run ${line}" || return $?
+    done <<< "${cmd}"
+    return 0
 }
 
-stage_verify_sys() {
-    missing "replay a program corpus against the emitted interface" \
-        "no system harness exists here — it needs the program runner cppsim would build" \
-        "harness.yaml: program-runner, liveness"
-}
-
-stage_sweep() {
-    missing "sweep the program corpus" \
-        "nothing runs one program here, so nothing sweeps a corpus of them" \
-        "harness.yaml: program-corpus + program-runner"
-}
-
-stage_activity() {
-    missing "measure how much of the interface a run exercised" \
-        "no port-coverage measurement exists here — harness.yaml's coverage is unbound" \
-        "a pass over an interface that never toggled is a pass over nothing"
-}
-
-# The differential test itself: the design's own event stream joined to the one
-# an architecture model says the same code must produce.
-stage_isa() {
-    missing "compare the design's event stream against its architecture model" \
-        "no stream comparator exists here — harness.yaml's stream-comparator is unbound" \
-        "rv32i's model and corpus are written (designs/rv32i/tests/); nothing runs them against hardware"
-}
-
-# Map to ASAP7 cells and report area (TODO #24, closing report F25). The gate is
-# the FIRST check pass, before any optimisation -- see synth.sh's header for why
-# the second one is worthless for this purpose.
-stage_synth() {
-    needs_impl "hdl/scripts/synth.sh --design ${DESIGN}" || return 42
-    need yosys "this stage maps the design to ASAP7 cells; install it with 'mamba install yosys'" || return 1
-    run bash hdl/scripts/synth.sh --design "${DESIGN}"
-}
-
-# Prove the mapped netlist still implements the RTL, module by module (TODO #25),
-# each module's children taken from the RTL so no parent re-derives them (#65).
-# Soft-fail, and for the same reason as `spec`: an unconverged proof is an
-# unanswered question, not a finding, so halting here would discard everything
-# downstream to report a SAT budget. Exit 2 is that case and lands as PARTIAL;
-# exit 1 means a module was disproven and lands as FAIL. lec.tsv names each
-# module's verdict, which rows stand alone and which are conditional on a child's;
-# nothing is averaged.
-stage_lec() {
-    needs_impl "hdl/scripts/lec.sh --design ${DESIGN}" || return 42
-    need yosys "this stage proves RTL-vs-netlist equivalence under yosys" || return 1
-    run bash hdl/scripts/lec.sh --design "${DESIGN}"
-}
-
-# What actually stops P&R, checked on disk for THIS design rather than recited.
-# The blanket message this used to print was written for one design and was
-# wrong for `fir` in two of its four clauses -- it claimed no target frequency
-# when the manifest names one, and no macro plan for a block CHR-SCOPE-001 says
-# contains no memory of any kind. A gap list that is wrong about the gap is
-# worse than none.
-#
-# The config belongs beside our RTL, not inside the vendored ORFS tree: that
-# submodule stays clean, the way the gcd verification kept it (WORK_HOME).
-#   make -C toolchains/openroad/flow DESIGN_CONFIG=<repo>/designs/<name>/pnr/config.mk
 # ---- the relaxation search (--relax-clock) ---------------------------------
 # The loop is HERE rather than in pnr.sh on that script's own advice: its gate
 # comment says a sweep that walks several clocks should read the exit code
@@ -793,39 +621,13 @@ stage_signoff() {
         "planned as TODO.md #28"
 }
 
-# ── the two side paths, which this repository does not implement either ──────
-#
-# `area` is a floorplan projected from a workbook and `cycle` is a cycle model;
-# both are descriptions of a design that exist BESIDE the flow rather than in
-# it, and neither is in this tree. Unlike the five above they are owed to no
-# harness role — a design can be complete without either — which is why every
-# manifest here marks them `not-applicable:` and not `unserved:`.
-stage_area() {
-    missing "project this design's floorplan" \
-        "no floorplan workbook in this repository describes any design here" \
-        "synth/area.txt is the area number the flow does measure"
-}
-
-stage_cycle() {
-    missing "run this design's cycle model" \
-        "no cycle model in this repository models any design here"
-}
-
-# The cycle model's own test suite. A stage of its own rather than part of
-# `cycle`, because a model run against one fixture and a model whose whole suite
-# passes are different claims, and the second is the one a reader assumes.
-stage_model() {
-    missing "run the cycle model's own tests" \
-        "there is no cycle model here for them to be tests of — see the cycle stage"
-}
-
 # ---------------------------------------------------------------- arguments
 FLOW_ARGS="$*"
 while [ $# -gt 0 ]; do
     case "$1" in
         --design)        DESIGN=${2:?--design needs a name}; shift 2 ;;
         --designs)       LIST_DESIGNS=1; shift ;;
-        --list)          usage | awk '/^Stage map/{f=1} /^Environment/{f=0} f'; exit 0 ;;
+        --list)          "${PYTHON}" "${REPO_DIR}/scripts/harness.py" stages; exit $? ;;
         --from)          FROM=${2:?}; shift 2 ;;
         --to)            TO=${2:?};   shift 2 ;;
         --clock-ns)      CLOCK_NS=${2:?--clock-ns needs a period in nanoseconds}; shift 2 ;;
@@ -855,6 +657,29 @@ DESIGN_ENV="$("${PYTHON}" "${REPO_DIR}/scripts/design.py" env "${DESIGN}" 2>&1)"
 }
 eval "${DESIGN_ENV}"
 
+# And one more, for the shape of the flow itself: harness.yaml's `stages:` and
+# `artifacts:` blocks as FLOW_* assignments — the stage order, the command each
+# stage runs, its fail policy, the MISSING body of a stage nobody implemented,
+# and what the run collector keeps. The values hold `${...}` deliberately and are
+# expanded where they are USED: ${PNR_VARIANT} is rewritten mid-run by the
+# relax-clock search, and a value expanded here would be the one that was true
+# when the run started (TODO #91).
+STAGE_ENV="$("${PYTHON}" "${REPO_DIR}/scripts/harness.py" stage-env "${DESIGN}" 2>&1)" || {
+    printf '%s\n' "${STAGE_ENV}" >&2
+    die "harness.yaml does not describe the flow — scripts/harness.py check"
+}
+eval "${STAGE_ENV}"
+STAGES=(${FLOW_STAGES})
+SOFT_FAIL=(${FLOW_SOFT_FAIL})
+PARTIAL_STAGES=(${FLOW_PARTIAL})
+# A manifest that says a stage's logic lives here, over a function that does not,
+# used to reach `fn="stage_${s//-/_}"` and land as "command not found" — a FAIL
+# for a stage that was never run. Asked once, at the top, by name.
+for s in ${FLOW_BODY_SHELL}; do
+    declare -F "stage_${s//-/_}" >/dev/null \
+        || die "harness.yaml gives ${s} a shell body and stage_${s//-/_}() is not in this file"
+done
+
 OUT_DIR="${OUT_DIR:-${REPO_DIR}/${DESIGN_BUILD}}"
 GEN_DIR="${GEN_DIR:-${OUT_DIR}/backends}"
 # Where this run's own record goes: under the design that produced it, beside
@@ -883,7 +708,10 @@ export NDF_LINT_REPORT="${OUT_DIR}/ndf-lint.txt"
 # run's numbers under this run's name.
 CLOCK_PS=""
 VARIANT_TAG=""
-DESIGN_SDC="${DESIGN_DIR}/pnr/constraint.sdc"
+# harness.yaml's `constraints` role declares where a design's SDC lives, and
+# FLOW_SDC is that role resolved for this design. The fallback is the same path
+# the role derives, for a run whose manifest has no constraints role at all.
+DESIGN_SDC="${FLOW_SDC:-${DESIGN_DIR}/pnr/constraint.sdc}"
 CLOCK_TARGET_PS=""
 [ -n "${DESIGN_TOP:-}" ] && [ -f "${DESIGN_SDC}" ] && CLOCK_TARGET_PS="$(
     sed -nE 's/^set[[:space:]]+clk_period[[:space:]]+([0-9.]+).*/\1/p' "${DESIGN_SDC}" | head -1)"
@@ -989,14 +817,13 @@ na_reason() { local v="DESIGN_NA_${1^^}"; v=${v//-/_}; printf '%s' "${!v:-not ap
 # its own — for the same reason `synth` writes area.txt: the stage that measured
 # is the stage that gets to state it.
 stimulus_path() {                # stage -> tally path, or "" if it has none
-    case "$1" in
-        conform-rtl|conform-synth|conform-pnr)
-            printf '%s/conform/%s/stimulus.tsv' "${DESIGN_BUILD}" "${1#conform-}" ;;
-        verify-rtl) printf '%s/verify-rtl/stimulus.tsv' "${DESIGN_BUILD}" ;;
-        # The five program-driven stages have no row here because nothing in
-        # this repository runs them; a stage that cannot drive anything cannot
-        # record what it drove. See their MISSING bodies above.
-    esac
+    # The artifact this stage writes that `harness.yaml` marks `records:
+    # stimulus`. A stage with none prints nothing — the five program-driven
+    # stages have no tally because nothing here runs them, and a stage that
+    # cannot drive anything cannot record what it drove.
+    local v="FLOW_TALLY_${1//-/_}"
+    [ -n "${!v:-}" ] && eval "printf '%s' \"${!v}\""
+    return 0
 }
 
 # What the comparison was made against. `independent` — a model written apart
@@ -1082,9 +909,18 @@ for s in "${WANT[@]:-}" ${FROM:-} ${TO:-}; do
 done
 
 # Selection: explicit stage list, or the --from/--to window, or everything.
+#
+# A named list runs in the MANIFEST's order and not the order it was typed.
+# `flow.sh --relax-clock signoff pnr` used to sign off `base` while pnr routed an
+# exploration, because the variant the search adopts is adopted after pnr runs
+# and nothing re-sorted the request (TODO #91).
 SELECTED=()
 if [ "${#WANT[@]}" -gt 0 ]; then
-    SELECTED=("${WANT[@]}")
+    for s in "${STAGES[@]}"; do
+        for w in "${WANT[@]}"; do
+            [ "$w" = "$s" ] && { SELECTED+=("$s"); break; }
+        done
+    done
 else
     started=0
     for s in "${STAGES[@]}"; do
@@ -1201,7 +1037,6 @@ NA_N=0
 PARTIAL_N=0
 for s in "${SELECTED[@]}"; do
     [ -n "${STOPPED}" ] && break     # a stop that landed between two stages
-    fn="stage_${s//-/_}"
     # A stage this design does not have. Reported by name and with the reason,
     # and counted separately from MISSING: MISSING means the repository owes this
     # design that stage, n/a means it does not. Collapsing the two would make the
@@ -1228,7 +1063,7 @@ for s in "${SELECTED[@]}"; do
     # because PIPESTATUS does not survive backgrounding.
     rm -f "${RUN_DIR}/.stage-rc"
     set -m
-    { ( set -e; "${fn}" ); printf '%s' "$?" > "${RUN_DIR}/.stage-rc"; } \
+    { ( set -e; run_stage "$s" ); printf '%s' "$?" > "${RUN_DIR}/.stage-rc"; } \
         </dev/null 2>&1 | tee "${RUN_DIR}/${s}.log" &
     STAGE_PGID="$(ps -o pgid= -p "$!" 2>/dev/null | tr -d ' ')"
     set +m
@@ -1346,29 +1181,19 @@ collect_run() {
     # contributes nothing; a stage that FAILED still does, because a file its
     # producing stage refused to stand behind is a claim the report makes.
     #
-    # kept: small, and each one is a claim the report makes
-    local keep=(
-        "spec:${B}/ndf-lint.txt"
-        "verify-rtl:${B}/verify-rtl/stimulus.tsv"
-        "conform-rtl:${B}/conform/rtl/stimulus.tsv"
-        "conform-rtl:${B}/conform/rtl/verdict.tsv"
-        "conform-synth:${B}/conform/synth/stimulus.tsv"
-        "conform-synth:${B}/conform/synth/verdict.tsv"
-        "conform-pnr:${B}/conform/pnr/stimulus.tsv"
-        "conform-pnr:${B}/conform/pnr/verdict.tsv"
-        "rtl:${B}/${T}.multidriven.txt"
-        "rtl:${B}/${T}.split/compile_stats.json"
-        "synth:${B}/synth/area.txt"
-        "lec:${B}/lec/lec.tsv"
-    )
-    # fingerprinted only: regenerable, and too large to keep per run
-    local stamp=(
-        "rtl:${B}/${T}.v"
-        "rtl:${B}/${T}.mlir"
-        "rtl:${B}/${T}.elab.log"
-        "synth:${B}/synth/${T}.mapped.v"
-        "synth:${B}/synth/synth.log"
-    )
+    # Both lists are `harness.yaml`'s `collect: keep` and `collect: stamp`,
+    # tagged there with the stage that writes each file — the same `by:` the
+    # figure draws its arrows from. They were written out twice here.
+    local -a keep=() stamp=()
+    local grp st f v
+    for grp in KEEP STAMP; do
+        v="FLOW_COLLECT_${grp}"
+        while IFS=$'\t' read -r st f; do
+            [ -n "${st}" ] || continue
+            eval "f=\"${f}\""
+            [ "${grp}" = KEEP ] && keep+=("${st}:${f}") || stamp+=("${st}:${f}")
+        done <<< "${!v}"
+    done
 
     local sha=""
     command -v sha256sum >/dev/null 2>&1 && sha=sha256sum

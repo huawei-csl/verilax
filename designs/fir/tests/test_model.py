@@ -467,19 +467,25 @@ def test_the_three_legs_exist_in_the_flow():
 
     Structural, because "all three legs ran" is not observable from inside one
     of them. What is observable is that the driver defines an artifact and a
-    selector for each leg and that `scripts/flow.sh` schedules a stage for each
-    — and that is exactly what would have to be deleted for the clause to stop
-    being met, so it is what this asserts.
+    selector for each leg and that the flow schedules a stage for each — and
+    that is exactly what would have to be deleted for the clause to stop being
+    met, so it is what this asserts.
+
+    Asked of `harness.yaml` and not of `scripts/flow.sh`: the stage list moved
+    there (TODO #91), and a stage is now its declaration rather than a bash
+    function. That makes the check stricter, because the declaration also names
+    the leg the stage runs.
     """
     repo = DESIGN.parents[1]
     conform = (repo / "hdl" / "scripts" / "conform.sh").read_text()
-    flow = (repo / "scripts" / "flow.sh").read_text()
+    harness = (repo / "harness.yaml").read_text()
 
     for leg, artifact in (("rtl", "${BUILD}/${DESIGN_TOP}.v"),
                           ("synth", "${BUILD}/synth/${DESIGN_TOP}.mapped.v"),
                           ("pnr", "6_final.v")):
-        assert f"stage_conform_{leg}()" in flow, f"no conform-{leg} stage"
-        assert f"conform-{leg}" in flow, f"conform-{leg} is not in the stage list"
+        assert f"\n  conform-{leg}:\n" in harness, f"no conform-{leg} stage"
+        assert f"--against {leg}" in harness, (
+            f"conform-{leg} is declared and does not run the {leg} leg")
         assert artifact in conform, f"the {leg} leg names no artifact"
 
     # None of the gate legs may check less than the RTL leg. The counts are

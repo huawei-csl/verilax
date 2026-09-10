@@ -182,6 +182,14 @@ unserved:
   <stage>: <why the repository's stage cannot serve this design, though it is owed one>
 ```
 
+`not-applicable:` and `unserved:` are the only two things a design says about the
+flow. Which stages exist, what each one runs and what each one writes are
+[`harness.yaml`](../harness.yaml)'s `stages:` and `artifacts:` blocks, one copy
+for every design — so a new tree gets a flow, and a report drawn from the stages
+it actually ran, without an edit to [`scripts/flow.sh`](../scripts/README.md).
+`scripts/harness.py stages` prints the map. A design that needs a stage nobody
+has written yet is the one case that adds to that block.
+
 Then:
 
 ```sh

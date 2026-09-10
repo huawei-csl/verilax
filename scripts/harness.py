@@ -5,6 +5,7 @@
     scripts/harness.py roles              # every role, its binding and its generator
     scripts/harness.py show fir           # one design, every role of its class resolved
     scripts/harness.py report             # what is missing to regenerate — every design, every role
+    scripts/harness.py stages             # the stage map: order, owner, and what each stage writes
     scripts/harness.py check              # exit non-zero if a manifest lies
 
 `designs/<name>/ndf/` says what a design is. `designs/<name>/design.yaml` says
@@ -45,6 +46,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import re
+import shlex
 import sys
 from pathlib import Path
 
@@ -331,6 +333,257 @@ def resolve_design(manifest: dict, design) -> list[dict]:
             for name, role in roles_for(manifest, klass).items()]
 
 
+# ---------------------------------------------------------------- the stages
+
+# The manifest writes a stage's command and an artifact's path against the design
+# in `<...>`, the same shape `bound-by:` already uses for `<name>`. Each one maps
+# to the shell variable `flow.sh` already has, and the substitution is TEXTUAL and
+# deliberately not evaluated here: `${PNR_VARIANT}` is rewritten mid-run by the
+# relax-clock search and `${GEN_DIR}` can be overridden from the environment, so a
+# value expanded in Python would be the one that was true when the run started.
+SHELL_VARS = {
+    "name": "${DESIGN}",
+    "ndf": "${DESIGN_NDF}",
+    "src": "${DESIGN_RTL_ROOT}",
+    "top": "${DESIGN_TOP:-top}",
+    "build": "${DESIGN_BUILD}",
+    "tests": "${DESIGN_TESTS}",
+    "surface": "${DESIGN_SURFACE}",
+    "surface-test": "${DESIGN_SURFACE_TEST}",
+    "variant": "${PNR_VARIANT}",
+    "gen": "${GEN_DIR}",
+    "repo": "${REPO_DIR}",
+    "python": "${PYTHON}",
+}
+
+RUNNERS = {"bash": "bash ", "python": "${PYTHON} ", "direct": ""}
+
+SQ = "'"
+SQ_IN_SQ = "'\\''"                # a single quote, quoted, inside single quotes
+
+KINDS = ("clauses", "pyloc", "file", "report", "measured", "dir", "none")
+
+
+def stages(manifest: dict) -> dict[str, dict]:
+    """Every stage, in run order — the key order of the manifest's own block."""
+    return manifest.get("stages", {})
+
+
+def artifacts(manifest: dict) -> dict[str, dict]:
+    return manifest.get("artifacts", {})
+
+
+def listed(spec: dict, field: str) -> list[str]:
+    """A field that may be one name or a list of them — `from`, `owed`, `classes`."""
+    value = spec.get(field, [])
+    if not value:
+        return []
+    return value if isinstance(value, list) else [value]
+
+
+def lines_of(spec: dict, field: str) -> list[str]:
+    """A `|` block as the lines it holds, blank ones dropped."""
+    return [one for one in spec.get(field, "").splitlines() if one.strip()]
+
+
+def writes_of(manifest: dict, stage: str) -> list[str]:
+    """What a stage produces — derived from the artifacts, never declared twice."""
+    return [name for name, art in artifacts(manifest).items()
+            if art.get("by") == stage]
+
+
+def shell(text: str) -> str:
+    """`<...>` to the shell variable it names. An unknown key is left alone so
+    `check` can report it rather than this quietly emitting a broken command."""
+    for key, var in SHELL_VARS.items():
+        text = text.replace(f"<{key}>", var)
+    return text
+
+
+def command_of(stage: dict) -> list[str]:
+    """A stage's command lines, each prefixed by how it is run."""
+    prefix = RUNNERS.get(stage.get("run", "direct"), "")
+    return [shell(prefix + one) for one in lines_of(stage, "owner")]
+
+
+def implemented(stage: dict) -> bool:
+    """(i) in the stage map: something here runs it, rather than reporting a gap."""
+    return bool(stage.get("owner") or stage.get("body"))
+
+
+def graph(manifest: dict) -> tuple[dict[str, tuple[int, int]], list[tuple[str, str, str]]]:
+    """Every drawn artifact's place, and the edges between them.
+
+    An artifact is drawn when it declares a `kind:`; the rest are collected into
+    the run record and are not boxes. An edge is `(from, artifact, by)` — one per
+    input, which is what gives `lec` and `signoff` the two arrows each of them
+    needs to be described truthfully.
+
+    Placement is `at:` where the manifest states one, and otherwise DERIVED: the
+    column is the artifact's depth in the `from` graph and the row its order
+    within that column. That is what lets a design whose flow has a shape nobody
+    drew get a figure at all, and it is why a new stage needs no coordinate.
+    """
+    arts = {name: art for name, art in artifacts(manifest).items() if art.get("kind")}
+    # Ordered by the SOURCE artifact and then by the target, both in declaration
+    # order, so everything leaving one box is emitted together. The order is not
+    # cosmetic: `flow_report.py` assigns an edge its lane within a shared gutter
+    # by the order it meets the edges, so a stable one keeps a figure stable
+    # across runs.
+    rank = {name: i for i, name in enumerate(arts)}
+    edges = sorted(((src, name, art.get("by", ""))
+                    for name, art in arts.items()
+                    for src in listed(art, "from") if src in arts),
+                   key=lambda e: (rank[e[0]], rank[e[1]]))
+
+    inputs: dict[str, list[str]] = {name: [] for name in arts}
+    for src, dst, _ in edges:
+        inputs[dst].append(src)
+
+    depth: dict[str, int] = {}
+
+    def depth_of(name: str, seen: frozenset = frozenset()) -> int:
+        """Longest path from a root. A cycle stops at the repeat — `check` is
+        where a cycle is reported, so this must not recurse forever meanwhile."""
+        if name in depth:
+            return depth[name]
+        if name in seen or not inputs[name]:
+            return 0
+        got = 1 + max(depth_of(src, seen | {name}) for src in inputs[name])
+        depth[name] = got
+        return got
+
+    place: dict[str, tuple[int, int]] = {}
+    used: dict[int, int] = {}
+    for name, art in arts.items():
+        at = art.get("at", "")
+        if at:
+            col, row = (int(one) for one in at.split())
+        else:
+            col = depth_of(name)
+            row = used.get(col, 0)
+        used[col] = max(used.get(col, 0), row + 1)
+        place[name] = (col, row)
+    return place, edges
+
+
+def cmd_stages(args) -> int:
+    """The stage map — what `scripts/flow.sh --list` prints."""
+    manifest = load()
+    rows = []
+    for name, stage in stages(manifest).items():
+        pad = "  " if stage.get("tier") == "verification" else ""
+        rows.append(("i" if implemented(stage) else "-", pad + name,
+                     stage.get("title", "").strip(), stage.get("map", "")))
+        # A sub-step of the stage above it, run inside it, and worth a row of its
+        # own because a reader looking for the driver gate will not find it under
+        # a stage named for code generation.
+        if stage.get("gate-title"):
+            rows.append(("i", pad + "  (gate)", stage["gate-title"],
+                         stage.get("gate-map", "")))
+    wname = max(len(r[1]) for r in rows)
+    wtitle = max(len(r[2]) for r in rows)
+    print("Stage map — (i) implemented, (-) missing. "
+          "Verification stages are indented.\n")
+    for mark, name, title, owner in rows:
+        colour = c.green if mark == "i" else c.yellow
+        print(f"  {colour}{mark}{c.reset}  {name.ljust(wname)}  "
+              f"{title.ljust(wtitle)}  {c.grey}{owner}{c.reset}")
+    for body in manifest.get("stage-notes", {}).values():
+        print()
+        for line in body.splitlines():
+            print(f"  {line}" if line.strip() else "")
+    return 0
+
+
+def words(text: str) -> str:
+    """One command as double-quoted shell words, `${...}` left to expand.
+
+    Split with `shlex` and re-quoted one word per argument, so `flow.sh` can
+    `eval "run ${cmd}"` and get the argv the manifest meant: `unit`'s
+    `-m "not needs_sim and not needs_rtl"` stays ONE argument, and every path
+    that expands to something with a space in it stays one too. Double quotes
+    and not single, because the whole point is that `${PNR_VARIANT}` expands
+    where it is used.
+    """
+    out = []
+    for word in shlex.split(text):
+        out.append('"' + word.replace("\\", "\\\\").replace('"', '\\"') + '"')
+    return " ".join(out)
+
+
+def quoted(text: str) -> str:
+    """One whole line as one shell argument — a headline or a reason, which are
+    sentences and must not be split into words."""
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def cmd_stage_env(args) -> int:
+    """The stage map as shell assignments, for `flow.sh` to eval.
+
+    The pattern `scripts/design.py env` established, and for its reason: one
+    manifest read at the top of a run, and no second parser in bash. Values are
+    single-quoted so the `${...}` inside them expands where they are USED, not
+    where they are assigned.
+    """
+    manifest = load()
+    every = stages(manifest)
+
+    def emit(key: str, value: str) -> None:
+        print(f"{SQ}".join((f"{key}=", value.replace(SQ, SQ_IN_SQ), "")))
+
+    emit("FLOW_STAGES", " ".join(every))
+    emit("FLOW_SOFT_FAIL", " ".join(n for n, s in every.items()
+                                   if s.get("on-fail") == "soft"))
+    emit("FLOW_PARTIAL", " ".join(n for n, s in every.items()
+                                  if s.get("on-exit-2") == "partial"))
+    emit("FLOW_BODY_SHELL", " ".join(n for n, s in every.items()
+                                     if s.get("body") == "shell"))
+    arts = artifacts(manifest)
+    for name, stage in every.items():
+        var = name.replace("-", "_")
+        cmd = command_of(stage)
+        if cmd:
+            emit(f"FLOW_CMD_{var}", "\n".join(words(one) for one in cmd))
+        if stage.get("needs-impl"):
+            emit(f"FLOW_IMPL_{var}", "1")
+        # What to call the gap when there is no implementation to run the stage
+        # against. The command with every flag it needs answers a question
+        # nobody asked; `gap` names the tool and the design.
+        gap = stage.get("gap") or (lines_of(stage, "owner") or [""])[0]
+        if gap:
+            emit(f"FLOW_GAP_{var}", quoted(shell(gap)))
+        if stage.get("needs"):
+            emit(f"FLOW_NEEDS_{var}",
+                 "\n".join(f"{quoted(tool)} {quoted(why)}"
+                            for tool, why in stage["needs"].items()))
+        if stage.get("requires"):
+            emit(f"FLOW_REQUIRES_{var}", quoted(shell(stage["requires"])))
+        if stage.get("missing"):
+            emit(f"FLOW_MISSING_{var}",
+                 " ".join(quoted(shell(one)) for one in lines_of(stage, "missing")))
+        tally = [arts[a]["path"] for a in writes_of(manifest, name)
+                 if arts[a].get("records") == "stimulus"]
+        if tally:
+            emit(f"FLOW_TALLY_{var}", shell(tally[0]))
+    # Where this design's timing constraints live. `flow.sh` wrote the path out
+    # by hand while the `constraints` role beside it already declared one.
+    if args.design:
+        role = manifest["roles"].get("constraints")
+        if role:
+            got = resolve(DM.load(args.design), "constraints", role)
+            if got["path"]:
+                emit("FLOW_SDC", got["path"])
+    # The run record's own manifest: what to keep, what to fingerprint, and the
+    # stage that wrote each one. `flow.sh` carried this list twice.
+    for group in ("keep", "stamp"):
+        rows = [f"{art['by']}\t{shell(art['path'])}"
+                for art in arts.values()
+                if art.get("collect") == group and art.get("by")]
+        emit(f"FLOW_COLLECT_{group.upper()}", "\n".join(rows))
+    return 0
+
+
 # ---------------------------------------------------------------- commands
 
 def cmd_classes(args) -> int:
@@ -507,6 +760,105 @@ def cmd_check(args) -> int:
             print(f"role {name}: provenance {role.get('provenance')!r} is not declared")
             bad += 1
 
+    # ---- the stage map, against the flow it describes -----------------------
+    every = stages(manifest)
+    if list(every) != list(DM.STAGES):
+        extra = [s for s in every if s not in DM.STAGES]
+        absent = [s for s in DM.STAGES if s not in every]
+        if extra or absent:
+            print(f"stages: {extra or absent} is in one of stages: and "
+                  f"scripts/design.py STAGES and not the other")
+        else:
+            print("stages: the same names in a different ORDER from "
+                  "scripts/design.py STAGES — the order IS the flow")
+        bad += 1
+
+    for name, stage in every.items():
+        # `missing:` is two different things and the difference is `requires:`.
+        # Alone, it says this repository does not implement the stage — that is
+        # the (-) in the stage map. Beside a `requires:` it is the guard's answer
+        # for a design whose own artifact is not there, and the stage still has a
+        # command for the designs where it is.
+        how = [k for k in ("owner", "body") if stage.get(k)]
+        if stage.get("requires"):
+            if not (how and stage.get("missing")):
+                print(f"stage {name}: requires: needs both a command and the "
+                      f"missing: body to report when the path is not there")
+                bad += 1
+        elif len(how) + bool(stage.get("missing")) != 1:
+            print(f"stage {name}: names {how + ['missing'] * bool(stage.get('missing')) or 'none'} "
+                  f"of owner/body/missing — a stage runs a command, or has a body "
+                  f"here, or reports a gap")
+            bad += 1
+        if not stage.get("map"):
+            print(f"stage {name}: no map: — the stage table has a column for who owns it")
+            bad += 1
+        for field, allowed in (("run", tuple(RUNNERS)), ("body", ("shell",)),
+                               ("on-fail", ("soft",)), ("on-exit-2", ("partial",)),
+                               ("tier", ("verification",)),
+                               ("needs-impl", ("required",))):
+            value = stage.get(field)
+            if value and value not in allowed:
+                print(f"stage {name}: {field} {value!r} is not one of {allowed}")
+                bad += 1
+        for role in listed(stage, "owed"):
+            if role not in manifest["roles"]:
+                print(f"stage {name}: owed {role!r} is not a role in this file")
+                bad += 1
+        for text in command_of(stage) + lines_of(stage, "missing") + [stage.get("requires", "")]:
+            for left in re.findall(r"<([a-z-]+)>", text):
+                if left not in SHELL_VARS:
+                    print(f"stage {name}: <{left}> is not a template key "
+                          f"({', '.join(SHELL_VARS)})")
+                    bad += 1
+
+    # ---- the artifacts, and the graph they make -----------------------------
+    arts = artifacts(manifest)
+    for name, art in arts.items():
+        if not art.get("path"):
+            print(f"artifact {name}: no path:")
+            bad += 1
+        if art.get("by") and art["by"] not in every:
+            print(f"artifact {name}: written by {art['by']!r}, which is not a stage")
+            bad += 1
+        for src in listed(art, "from"):
+            if src not in arts:
+                print(f"artifact {name}: made from {src!r}, which is not an artifact")
+                bad += 1
+        for field, allowed in (("kind", KINDS), ("collect", ("keep", "stamp")),
+                               ("records", ("stimulus",))):
+            value = art.get(field)
+            if value and value not in allowed:
+                print(f"artifact {name}: {field} {value!r} is not one of {allowed}")
+                bad += 1
+        if art.get("kind") and not art.get("title"):
+            print(f"artifact {name}: drawn (it has a kind) and has no title")
+            bad += 1
+        at = art.get("at", "")
+        if at and not re.fullmatch(r"\d+ \d+", at):
+            print(f"artifact {name}: at {at!r} is not a column and a row")
+            bad += 1
+        if art.get("collect") and not art.get("by"):
+            print(f"artifact {name}: collected, and nothing says which stage wrote it")
+            bad += 1
+
+    # A cycle would make the figure's own layout meaningless, and `graph`'s depth
+    # walk stops at the repeat rather than reporting it, so it is asked here.
+    inputs = {name: [s for s in listed(art, "from") if s in arts]
+              for name, art in arts.items()}
+    for name in arts:
+        seen, front = set(), list(inputs[name])
+        while front:
+            one = front.pop()
+            if one == name:
+                print(f"artifact {name}: is made, transitively, from itself")
+                bad += 1
+                break
+            if one in seen:
+                continue
+            seen.add(one)
+            front += inputs.get(one, [])
+
     for gen, spec in manifest["generators"].items():
         for role in spec.get("writes", []):
             if role not in manifest["roles"]:
@@ -557,6 +909,9 @@ def main(argv=None) -> int:
     sub.add_parser("roles", help="every role, its binding and its generator")
     p = sub.add_parser("show", help="one design, every role of its class resolved")
     p.add_argument("design")
+    sub.add_parser("stages", help="the stage map, and what each stage owns")
+    p = sub.add_parser("stage-env", help="the stage map as shell assignments")
+    p.add_argument("design", nargs="?")
     for cmd, helptext in (("report", "what is missing to regenerate"),
                           ("check", "verify the manifest against the tree")):
         p = sub.add_parser(cmd, help=helptext)
@@ -567,7 +922,8 @@ def main(argv=None) -> int:
         ap.print_help()
         return 2
     return {"classes": cmd_classes, "roles": cmd_roles, "show": cmd_show,
-            "report": cmd_report, "check": cmd_check}[args.cmd](args)
+            "report": cmd_report, "check": cmd_check, "stages": cmd_stages,
+            "stage-env": cmd_stage_env}[args.cmd](args)
 
 
 if __name__ == "__main__":

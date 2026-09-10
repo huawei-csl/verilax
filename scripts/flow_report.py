@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import html
+import importlib.util
 import re
 import subprocess
 import sys
@@ -85,112 +86,112 @@ HEADLINE = {
 
 # ------------------------------------------------------------------ the figure
 # Nodes are files (or directories of them); edges are the stage that reads the
-# left and writes the right. Colour comes from this run's stage results, and a
-# dashed box means the file does not exist — which is how the physical tail of
-# the flow shows up as the hole it is.
-#   key: (col, row, title, path, kind, note)
+# left and writes the right. Both come from `harness.yaml`'s `artifacts:` block —
+# every file the flow makes, what it was made `from` and the stage that wrote it
+# `by` — which is this figure's own sentence stated as data (TODO #91). They used
+# to be two hand-written tables here, at coordinates chosen so the router below
+# would not draw an arrow through a box.
 #
-# `{ndf}`, `{src}`, `{build}` and `{top}` are filled from the run's design before
-# anything is drawn — see `graph_for`. Nothing here names a design.
-GRAPH_NODES = {
-    "ndf":      (0, 0, "{ndf}/", "{ndf}", "clauses", ""),
-    "src":      (0, 1, "{src}/**.py", "{src}", "pyloc", "the pyCircuit DSL"),
-    "lint":     (1, 0, "ndf-lint.txt", "{build}/ndf-lint.txt", "report", "budget + coverage"),
-    "mlir":     (1, 1, "{top}.mlir", "{build}/{top}.mlir", "file", "one file, both backends"),
-    "verilog":  (2, 0, "{top}.v", "{build}/{top}.v", "file", ""),
-    "elab":     (2, 1, "{top}.elab.log", "{build}/{top}.elab.log", "file", "yosys + driver gate"),
-    "cpp":      (2, 2, "{top}.cpp", "{build}/backends/{top}.cpp", "file", "backends/"),
-    # The five program-driven stages have no boxes here: nothing in this
-    # repository runs a program on a design, so there is no file for a box to
-    # name. See their MISSING bodies in scripts/flow.sh.
-    #
-    # ORFS's own WORK_HOME layout, which pnr.sh points at <build>/pnr.
-    # `{variant}`, not `base`: flow.sh --clock-ns routes into a sibling directory
-    # and this box has to be the GDS THIS run made, or the figure draws a solid
-    # box over the previous run's file while the tables report the new one.
-    "gds":      (5, 0, "6_final.gds",
-                 "{build}/pnr/results/asap7/{top}/{variant}/6_final.gds", "measured",
-                 "{gdsnote}"),
-    # BELOW the GDS and beside it, not between the RTL and it. Both descend from
-    # {top}.v and neither reads the other, so they are two boxes in one column
-    # rather than a chain -- and the row-0 spine that ends at the GDS stays the
-    # path that actually reaches it. Moving this box off row 0 is what lets the
-    # `pnr` arrow run there without passing behind it, which would redraw exactly
-    # the dependency the edge list above stopped claiming.
-    "mapped":   (5, 1, "{top}.mapped.v", "{build}/synth/{top}.mapped.v", "measured", "ASAP7 cells"),
-    # The equivalence table, right of the netlist it is about. Its note is the
-    # verdict rather than a byte count, for the reason the `measured` boxes carry
-    # numbers: nobody reads a figure to learn how many bytes a TSV is.
-    "lecrep":   (6, 1, "lec/lec.tsv", "{build}/lec/lec.tsv", "report", ""),
-    # The routed NETLIST, beside the GDS its own stage wrote. `conform-pnr`
-    # reads this and not `6_final.gds`: a figure of what each stage reads has to
-    # name the file the simulator opens, and nothing in this flow simulates a
-    # GDS. Both come out of ORFS in the same step, which is why they share a
-    # producer and neither descends from the other.
-    "finalv":   (6, 0, "6_final.v",
-                 "{build}/pnr/results/asap7/{top}/{variant}/6_final.v", "file",
-                 "the routed netlist"),
-    # One suite, three artifacts, three reports — VER-DUT-001's triple. They sit
-    # on a row of their own beneath the flow rather than beside the artifact each
-    # reads, because the point a reader takes from the figure is that the SAME
-    # oracle arrives at three different descriptions of the design: the emitted
-    # Verilog, the mapped netlist, the routed netlist. Three boxes scattered up
-    # the columns would read as three unrelated checks.
-    "confrtl":  (3, 6, "conform/rtl/pytest.log", "{build}/conform/rtl/pytest.log",
-                 "report", "the oracle vs the RTL"),
-    # Each of the three sits one column RIGHT of the artifact it reads, never
-    # directly under it. A same-column vertical is drawn straight through
-    # whatever shares that column: under `finalv` is the lec table, so a gate
-    # leg would have appeared to read that instead. One column over, the
-    # edge turns in the gutter, which is the one channel guaranteed empty.
-    "confsyn":  (6, 6, "conform/synth/pytest.log", "{build}/conform/synth/pytest.log",
-                 "report", "the same oracle, mapped"),
-    "confpnr":  (7, 6, "conform/pnr/pytest.log", "{build}/conform/pnr/pytest.log",
-                 "report", "the same oracle, routed"),
-    # The end of the row-0 spine, and the only box in the figure that answers
-    # "is this GDS signed off". Without it the figure ended at the artifacts a
-    # reader would have to be told NOT to trust: `6_final.gds` and `6_final.v`
-    # sit there measured and routed, and the one stage that asks whether they
-    # would survive a mask shop had no box at all — its verdict lived only in
-    # the stage table, which is the half of the report a skimmer skips.
-    "signoff":  (7, 0, "signoff/signoff.txt", "{build}/{signoffdir}/signoff.txt",
-                 "report", "three legs, three verdicts"),
+# Colour comes from this run's stage results, and a dashed box means the file does
+# not exist — which is how the physical tail of the flow shows up as the hole it
+# is. `{ndf}`, `{src}`, `{build}`, `{top}` and `{variant}` are filled from the
+# run's design before anything is drawn; see `graph_for`. Nothing here names a
+# design.
+HARNESS_PY = Path(__file__).resolve().parent / "harness.py"
+
+
+def _load_harness():
+    """`scripts/harness.py` as a module — the manifest's reader, not a second one."""
+    spec = importlib.util.spec_from_file_location("harness_manifest", HARNESS_PY)
+    if spec is None or spec.loader is None:      # pragma: no cover - install error
+        raise SystemExit(f"flow_report: cannot load {HARNESS_PY}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+HM = _load_harness()
+
+
+# The vocabulary an artifact's path, title and note may be written in. Keyed and
+# not a wildcard: this file's own prose is full of `<code>` and `<em>`, and a
+# regex over `<...>` would template those into a KeyError.
+FIGURE_KEYS = ("ndf", "src", "build", "top", "variant", "gdsnote", "signoffdir")
+
+
+def _template(text: str) -> str:
+    """`<build>` to `{build}`. The manifest writes a path the way `bound-by:`
+    already writes `<name>`; this figure has always filled `{}`, and one of the
+    two had to give."""
+    for key in FIGURE_KEYS:
+        text = (text or "").replace(f"<{key}>", "{" + key + "}")
+    return text or ""
+
+
+def _graph_tables() -> tuple[dict, list]:
+    """The manifest's artifacts as this file's two structures.
+
+    `(col, row, title, path, kind, note)` per drawn node and `(from, to, stage)`
+    per edge — the shape the router, the lane passes and `_detail` were written
+    against, so none of them had to change. Placement is `harness.py:graph()`'s:
+    the `at:` a manifest states, or the artifact's depth in the `from` graph when
+    it states none.
+    """
+    manifest = HM.load()
+    place, edges = HM.graph(manifest)
+    arts = HM.artifacts(manifest)
+    nodes = {}
+    for key, (col, row) in place.items():
+        art = arts[key]
+        nodes[key] = (col, row, _template(art.get("title", key)),
+                      _template(art["path"]), art["kind"],
+                      _template(art.get("note", "")))
+    return nodes, edges
+
+
+GRAPH_NODES, GRAPH_EDGES = _graph_tables()
+
+# What a particular box is worth saying about, printed only when this run drew
+# it. Keyed by artifact, in the order the caption reads them; `{top}` is filled
+# with the run's own top module.
+BOX_CAPTION = {
+    "mapped": "The gate-netlist box carries what synthesis <em>measured</em> — fmax, worst "
+              "slack and area — rather than its size, because that is the question a reader "
+              "brings to it; the slack is pre-layout and therefore optimistic (see the "
+              "<code>synth</code> stage detail).",
+    "mlir": "Everything the equivalence checks compare descends from one "
+            "<code>{top}.mlir</code> and can only ever agree with it.",
+    "gds": "<code>6_final.gds</code> does not descend from the measured netlist: "
+           "<code>synth</code> and ORFS each run their own yosys over the same "
+           "<code>{top}.v</code>, which is why the two report different areas and why "
+           "neither stage waits on the other.",
+    "lecrep": "<code>lec</code> is the one stage that reads <em>two</em> files and compares "
+              "them, so it has two arrows: the gold side is the emitted <code>{top}.v</code> "
+              "and the gate side is the mapped netlist, and the box's note says which way the "
+              "verdict went. Each module in that table is proven with its children taken from "
+              "the RTL, so the table is a conjunction and not a score — the <code>lec</code> "
+              "stage detail states it.",
+    "signoff": "<code>signoff</code> reads two files for the same reason and its box is the "
+               "last one on the top row: DRC over the drawn shapes in "
+               "<code>6_final.gds</code>, and a gate-level simulation of the routed "
+               "<code>6_final.v</code>. That box, not the GDS beside it, is where the question "
+               "<em>would this survive a mask shop</em> is answered — and it is answered only "
+               "when all three of its legs were made and all three passed, so its note names "
+               "the leg that was not.",
+    "confrtl": "The bottom row is one suite pointed at three artifacts: the "
+               "<code>conform-*</code> stages run the design's own acceptance oracle against "
+               "the emitted <code>{top}.v</code>, against the mapped netlist and against the "
+               "routed <code>6_final.v</code>, so each box is the same question asked of a "
+               "different description of the same design. The two gate legs are the only "
+               "checks here that compare the design after mapping and after placement to "
+               "something other than a description of itself.",
 }
-#   (from, to, stage that does it)
-#
-# ndf → src is `impl`, not `params`: every edge here is "the stage that reads the
-# left and writes the right", and `params` writes nothing — it compares the two.
-GRAPH_EDGES = [
-    ("ndf", "src", "impl"), ("ndf", "lint", "spec"),
-    ("src", "mlir", "rtl"), ("mlir", "verilog", "rtl"), ("mlir", "cpp", "backends"),
-    ("verilog", "elab", "rtl"),
-    # `verilog -> gds`, NOT `mapped -> gds`: the design's pnr/config.mk points ORFS at
-    # the emitted RTL and ORFS runs its own yosys over it, so the GDS does not
-    # descend from synth.sh's netlist. Drawing that arrow claimed a dependency the
-    # flow does not have -- and made `synth` look like a prerequisite for `pnr`.
-    ("verilog", "mapped", "synth"), ("verilog", "gds", "pnr"),
-    # BOTH of `lec`'s inputs. It is the one stage in the flow that reads two files
-    # and compares them, so a figure of what each stage reads that showed one of
-    # them would be describing a different check: the gold side is `{top}.v` and the
-    # gate side is the mapped netlist, and the whole point is that they agree. The
-    # RTL arrow has the GDS box sitting between it and its target, which the router
-    # below now routes around rather than through.
-    ("verilog", "lecrep", "lec"), ("mapped", "lecrep", "lec"),
-    # The conformance triple. Each edge is the artifact the leg simulates, so the
-    # three sources are three different descriptions of one design and the three
-    # targets are the same suite's verdict on each. `pnr` writes the routed
-    # netlist from the same {top}.v it makes the GDS from, which is why `finalv`
-    # hangs off the RTL and not off the GDS.
-    ("verilog", "confrtl", "conform-rtl"),
-    ("mapped", "confsyn", "conform-synth"),
-    ("verilog", "finalv", "pnr"), ("finalv", "confpnr", "conform-pnr"),
-    # BOTH of `signoff`'s inputs, for the reason `lec` has two: the stage asks
-    # one question of two different files. DRC reads the drawn shapes in the
-    # GDS; the gate-level leg simulates the routed netlist. A figure showing
-    # only the GDS arrow would say signoff is a geometry check, and only the
-    # netlist arrow would say it is a simulation. It is the conjunction.
-    ("gds", "signoff", "signoff"), ("finalv", "signoff", "signoff"),
-]
+
+# Which stage wrote each box, for the one question the edge list cannot answer
+# about a node: whether to draw it at all when its producer is not in this run.
+GRAPH_BY = {key: art.get("by", "")
+            for key, art in HM.artifacts(HM.load()).items()}
 
 
 def gds_clock_note(meta: dict) -> str:
@@ -263,9 +264,19 @@ def graph_for(meta: dict, statuses: dict) -> tuple[dict, list]:
     # A stage that WAS selected and did not get reached keeps its box, dashed:
     # that is how a run stopped by a failure shows how far it got.
     selected = (meta.get("stages_selected") or "").split()
+
+    def in_run(stage: str) -> bool:
+        return (statuses.get(stage, "not-run") != "n/a"
+                and (not selected or stage in selected))
+
+    # Asked of the WRITER, not of the edge. `gds` and `finalv` are `pnr`'s, and
+    # for a design whose `pnr` is n/a they used to survive as the tail of
+    # `signoff`'s two arrows — two dashed boxes with no stage named above them,
+    # which is the claim this filter exists to refuse.
+    drawn = {k for k in GRAPH_NODES
+             if not GRAPH_BY.get(k) or in_run(GRAPH_BY[k])}
     keep_edges = [e for e in GRAPH_EDGES
-                  if statuses.get(e[2], "not-run") != "n/a"
-                  and (not selected or e[2] in selected)]
+                  if in_run(e[2]) and e[0] in drawn and e[1] in drawn]
     used = {k for src, dst, _ in keep_edges for k in (src, dst)}
     nodes = {k: v for k, v in GRAPH_NODES.items() if k in used}
 
@@ -291,7 +302,18 @@ LANE_STEP = 11
 LABEL_BAND = 15
 GRAPH_ALT = "File dependencies between the flow stages"
 COLOUR = {"ok": "#1f8a3b", "MISSING": "#b8860b", "FAIL": "#C7000B",
-          "PARTIAL": "#a35b00", "not-run": "#9aa0a6", "n/a": "#c4c7c5"}
+          "PARTIAL": "#a35b00", "not-run": "#9aa0a6", "n/a": "#c4c7c5",
+          # A signalled run records KILLED, and the arrow used to ask for
+          # `url(#a-KILLED)` — a marker nothing had generated, so it lost its
+          # head. Grey for `not-run`'s reason: the stage did not answer.
+          "KILLED": "#9aa0a6"}
+
+
+def marker(status: str) -> str:
+    """The arrowhead id for a status. Sanitised because `n/a` is a status and
+    `a-n/a` is not a legal XML name — every figure this file has ever written
+    carries that id in its `<defs>`."""
+    return "a-" + re.sub(r"[^A-Za-z0-9_-]", "-", status)
 # The wash behind a box whose writer did not stand behind it, per verdict. Only
 # these two exist: `ok` is the plain box, and a stage that never ran wrote no
 # file for the figure to qualify.
@@ -389,7 +411,7 @@ def artifact_graph(statuses: dict, repo: Path, meta: dict | None = None,
          f'<title>{GRAPH_ALT}</title>',
          '<defs>']
     for st, c in COLOUR.items():
-        s.append(f'<marker id="a-{st}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" '
+        s.append(f'<marker id="{marker(st)}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" '
                  f'markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="{c}"/></marker>')
     s.append('</defs>')
     s.append(f'<rect width="{W}" height="{H}" fill="#ffffff"/>')
@@ -533,7 +555,7 @@ def artifact_graph(statuses: dict, repo: Path, meta: dict | None = None,
             seen.append(stage)
             lx, ly = x2 + 6, y2 - 7 - 11 * (len(seen) - 1)
         s.append(f'<path d="{path}" fill="none" stroke="{c}" stroke-width="1.6"{dash} '
-                 f'marker-end="url(#a-{st})"/>')
+                 f'marker-end="url(#{marker(st)})"/>')
         if lx is not None:
             # The label sits on top of its own arrow, so it needs a white halo to stay
             # readable. That used to be one `<text>` with `paint-order="stroke"`, which
@@ -1856,6 +1878,14 @@ def main() -> int:
         # to fit without ever blowing it up past the size it was laid out for.
         A(f'<img src="{name}/flow-graph.svg" alt="{GRAPH_ALT}" />')
     top = meta.get("design_top", "top")
+    # Which boxes this run actually drew — the same filter the figure used, asked
+    # again so the caption can only describe what is above it.
+    drawn_boxes = set(graph_for(meta, statuses)[0])
+    # Two halves. The first is about how to read any figure this file draws; the
+    # second is about particular boxes, and a sentence naming a box that was not
+    # drawn is a sentence about another design's flow. `fir`'s caption used to
+    # explain what `activity` reads on the way to having no box, for a stage
+    # `CHR-SCOPE-002` says fir does not have (TODO #91).
     cap = (
         f"<figcaption>Figure 1 — File dependencies across <code>{design}</code>'s flow, "
         f"generated files under <code>{meta.get('design_build', 'build')}/</code>. Boxes "
@@ -1867,35 +1897,8 @@ def main() -> int:
         "trunk that branches is one file being read several times, not several claims. "
         "A red box is a file its producing stage failed to stand behind — it "
         "exists, but the stage that wrote it refused this tree; an amber box is one the stage "
-        "stood behind only in part, and the box's own note says which part. The gate-netlist "
-        "box carries "
-        "what synthesis <em>measured</em> — fmax, worst slack and area — rather than its size, "
-        "because that is the question a reader brings to it; the slack is pre-layout and "
-        "therefore optimistic (see the <code>synth</code> stage detail). Everything the "
-        f"equivalence checks compare descends from one <code>{top}.mlir</code>. "
-        f"<code>6_final.gds</code> does not descend from the measured netlist: <code>synth</code> "
-        f"and ORFS each run their own yosys over the same <code>{top}.v</code>, which is why "
-        "the two report different areas and why neither stage waits on the other. "
-        "<code>activity</code> reads the dumps and prints to stdout, so it has no box of its "
-        "own. <code>lec</code> is the one stage that reads <em>two</em> files and compares "
-        "them, so it has two arrows: the gold side is the emitted <code>{top}.v</code> and the "
-        "gate side is the mapped netlist, and the box's note says which way the verdict went. "
-        "Each module in that table is proven with its children taken from the RTL, so the "
-        "table is a conjunction and not a score — the <code>lec</code> stage detail states it. "
-        "<code>signoff</code> reads two files for the same reason and its box is the last "
-        "one on the top row: DRC over the drawn shapes in <code>6_final.gds</code>, and a "
-        "gate-level simulation of the routed <code>6_final.v</code>. That box, not the GDS "
-        "beside it, is where the question <em>would this survive a mask shop</em> is "
-        "answered — and it is answered only when all three of its legs were made and all "
-        "three passed, so its note names the leg that was not. "
-        "The bottom row is one suite pointed at three artifacts: the <code>conform-*</code> "
-        "stages run the design's own acceptance oracle against the emitted "
-        f"<code>{top}.v</code>, against the mapped netlist and against the routed "
-        "<code>6_final.v</code>, so each box is the same question asked of a different "
-        "description of the same design. The two gate legs are the only checks here that "
-        "compare the design after mapping and after placement to something other than a "
-        "description of itself; everything else in the figure descends from one "
-        f"<code>{top}.mlir</code> and can only ever agree with it."
+        "stood behind only in part, and the box's own note says which part. "
+        + " ".join(BOX_CAPTION[k] for k in BOX_CAPTION if k in drawn_boxes)
     ).replace("{top}", top)
     if na:
         cap += (
