@@ -1,0 +1,547 @@
+#!/usr/bin/env python3
+"""Every design under `designs/` has the same shape — the checker that says so.
+
+    scripts/design-consistency.py check              # every design; exit 1 on a DIVERGES
+    scripts/design-consistency.py check fir          # one design
+    scripts/design-consistency.py report             # the divergence burn-down, as Markdown
+    scripts/design-consistency.py rules              # the canonical shape, printed
+    scripts/design-consistency.py scaffold <name>    # the file set a new design needs
+
+`scripts/design.py` reads one manifest and answers "where does THIS design keep
+its things". Nothing asked whether the designs answer it the same way, and for
+most of this repository's life they did not: the first tree kept its pyCircuit
+source and its tests outside the directory named for it, and the two places
+where that difference could not be derived were written into `design.py` as an
+`if` on the design's own name. A per-design `if` in a manifest reader is the
+shape of drift that nothing fails on, which is why this file exists — and why
+`check_repository()` greps the reader for one rather than trusting that the last
+one to go was the last one.
+
+**The canonical shape is a function of the design's name and nothing else.**
+That is the whole invariant. Given `<name>`, every path this repository needs is
+already determined — `designs/<name>/rtl`, `designs/<name>/tests`,
+`designs/<name>/build`, `designs/<name>/ndf-lint-budget.tsv` — so a manifest
+states them to be checkable, not to choose them. A design that needs a
+different answer does not get a special case in the reader; it gets a
+`not-applicable:` entry with the reason, which is a thing the gate can print.
+
+Verdicts, and the difference between the last two is the point:
+
+    ok         the tree matches the canonical shape
+    n/a        this design does not have the thing, and its manifest says why
+    pending    declared correctly, not on disk yet — work owed, not a defect
+    DIVERGES   the tree and the canonical shape disagree
+
+`pending` never fails the gate, for `scripts/design.py:gaps()`'s reason: a
+design under construction declares where its implementation *will* live before
+it exists, and failing on that would block the only workflow that fixes it.
+`DIVERGES` always fails, because a divergence is not work in progress — it is
+two conventions in one repository.
+
+Stdlib only, single file, no repository imports beyond `design.py` itself — the
+same contract `scripts/design.py` and `scripts/ndf.py` keep, and for the same
+reason: the shell stages call it before anything has been installed.
+"""
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import re
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _load_design_module():
+    """`scripts/design.py` as a module — the manifest reader, not a second copy."""
+    script = REPO_ROOT / "scripts" / "design.py"
+    spec = importlib.util.spec_from_file_location("design_manifest", script)
+    if spec is None or spec.loader is None:          # pragma: no cover - install error
+        raise SystemExit(f"design-consistency: cannot load {script}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module                  # dataclasses resolve through sys.modules
+    spec.loader.exec_module(module)
+    return module
+
+
+DM = _load_design_module()
+
+# ---------------------------------------------------------------- the shape
+
+# The NDF members every tree carries. Not read out of `ndf.yaml`: that file
+# declares ID prefixes, layers and edges, not directories, so the layout is a
+# convention of `designs/README.md` ("Adding a design") and belongs here where a
+# gate can see it. Extras are fine — a tree may carry a feature layer of its own
+# beyond the numbered members, which is not a divergence — so this is a minimum,
+# not an equality.
+NDF_MEMBERS = (
+    "ndf.yaml", "README.md", "NDF_changes.md",
+    "00-charter", "10-architecture", "20-behavior", "30-interfaces",
+    "40-constraints", "50-verification", "open", "decisions",
+)
+
+OK, NA, PENDING, DIVERGES = "ok", "n/a", "pending", "DIVERGES"
+FAILING = (DIVERGES,)
+
+
+@dataclass
+class Finding:
+    design: str
+    check: str
+    verdict: str
+    detail: str = ""
+    fix: str = ""
+
+    @property
+    def failed(self) -> bool:
+        return self.verdict in FAILING
+
+
+def canonical(name: str) -> dict[str, str]:
+    """Every path a design of this name is supposed to use. The whole contract."""
+    return {
+        "ndf": f"designs/{name}/ndf",
+        "rtl": f"designs/{name}/rtl",
+        "tests": f"designs/{name}/tests",
+        "build": f"designs/{name}/build",
+        "budget": f"designs/{name}/ndf-lint-budget.tsv",
+    }
+
+
+def surface_map(tests: str) -> str:
+    return f"{tests}/data/ndf_rtl_surface.yaml"
+
+
+def surface_test(tests: str) -> str:
+    return f"{tests}/test_ndf_surface.py"
+
+
+# ---------------------------------------------------------------- helpers
+
+def _exists(rel: str) -> bool:
+    return (REPO_ROOT / rel).exists()
+
+
+def _testpaths() -> list[str]:
+    """`pyproject.toml`'s `testpaths`, so "a bare pytest collects it" is checkable.
+
+    A regex and not a TOML parse, deliberately: this file runs before anything
+    is installed, and Python 3.10 has no `tomllib`.
+    """
+    text = (REPO_ROOT / "pyproject.toml").read_text()
+    match = re.search(r"^testpaths\s*=\s*\[(.*?)\]", text, re.MULTILINE | re.DOTALL)
+    if not match:
+        return []
+    return re.findall(r'"([^"]+)"', match.group(1))
+
+
+def _reachable(tests: str, paths: list[str]) -> bool:
+    candidate = Path(tests)
+    return any(candidate == Path(p) or Path(p) in candidate.parents for p in paths)
+
+
+# ---------------------------------------------------------------- per design
+
+def check_design(name: str) -> list[Finding]:
+    d = DM.load(name)
+    want = canonical(name)
+    out: list[Finding] = []
+
+    def add(check: str, verdict: str, detail: str = "", fix: str = "") -> None:
+        out.append(Finding(name, check, verdict, detail, fix))
+
+    # -- the NDF tree. Every design has one; that is what makes it a design.
+    if not d.ndf:
+        add("ndf-root", DIVERGES, "the manifest names no ndf: tree",
+            f"set `ndf: {want['ndf']}`")
+    elif d.ndf != want["ndf"]:
+        add("ndf-root", DIVERGES, f"ndf: {d.ndf}",
+            f"the canonical location is {want['ndf']}")
+    elif not _exists(d.ndf):
+        add("ndf-root", PENDING, f"{d.ndf} is declared but not on disk")
+    else:
+        add("ndf-root", OK, d.ndf)
+
+    missing = [m for m in NDF_MEMBERS if d.ndf and not _exists(f"{d.ndf}/{m}")]
+    if not d.ndf or not _exists(d.ndf):
+        add("ndf-shape", PENDING, "no tree to check yet")
+    elif missing:
+        add("ndf-shape", DIVERGES, f"{d.ndf}/ lacks {', '.join(missing)}",
+            "every tree carries the same members — see `rules`")
+    else:
+        add("ndf-shape", OK, f"{len(NDF_MEMBERS)} members")
+
+    # -- the build root. The one invariant `--design` exists to hold.
+    if d.build != want["build"]:
+        add("build-root", DIVERGES, f"build: {d.build}",
+            f"one root per design, named for it: {want['build']}")
+    else:
+        add("build-root", OK, d.build)
+
+    # -- the pyCircuit source. `n/a` when the design declares no generator at
+    #    all: rv32i is a specification and cva6-ara projects somebody else's
+    #    RTL, and both say so in `not-applicable:`.
+    na_rtl = d.not_applicable.get("rtl") or d.not_applicable.get("impl")
+    if not d.rtl_root:
+        if na_rtl:
+            add("rtl-root", NA, na_rtl)
+        else:
+            # MISSING, not a divergence: the flow's `impl` stage reports it with
+            # the manifest as the evidence, and that is the honest state for a
+            # design that is a specification and says so.
+            add("rtl-root", PENDING,
+                f"no rtl: block — the impl stage reports MISSING; the canonical "
+                f"location when one is written is {want['rtl']}")
+    elif d.rtl_root != want["rtl"]:
+        add("rtl-root", DIVERGES, f"rtl.root: {d.rtl_root}",
+            f"the canonical location is {want['rtl']}")
+    elif not _exists(d.rtl_root):
+        add("rtl-root", PENDING, f"{d.rtl_root} is declared but not on disk")
+    else:
+        add("rtl-root", OK, d.rtl_root)
+
+    # -- the entry file, derived from the root and the top module name.
+    if not d.rtl_root:
+        add("rtl-entry", NA, na_rtl or "no source root")
+    else:
+        # Under the source root and named for the top module — not
+        # `<root>/<top>.py`. A design may compose its top from a package of its
+        # own while `fir` is flat, and both are legitimate: what must hold is
+        # that the file the flow runs lives inside the tree the design owns.
+        under = d.entry.startswith(f"{d.rtl_root}/")
+        named = Path(d.entry).name == f"{d.top}.py" if d.top else True
+        if not d.entry:
+            add("rtl-entry", DIVERGES, "rtl.root is set but rtl.entry is not",
+                f"nothing names the file to run — set `entry: {want['rtl']}/{d.top or '<top>'}.py`")
+        elif not under:
+            add("rtl-entry", DIVERGES, f"entry: {d.entry} is outside rtl.root {d.rtl_root}",
+                "the file the flow runs belongs inside the tree the design owns")
+        elif not named:
+            add("rtl-entry", DIVERGES, f"entry: {d.entry} is not named for top {d.top}",
+                f"the flow writes <top>.mlir — name the entry {d.top}.py")
+        elif not _exists(d.entry):
+            add("rtl-entry", PENDING, f"{d.entry} — the impl stage")
+        else:
+            add("rtl-entry", OK, d.entry)
+
+    # -- the test root.
+    na_tests = d.not_applicable.get("unit")
+    if not d.tests:
+        if d.rtl_root:
+            add("tests-root", DIVERGES, "a design with a generator declares no tests",
+                f"set `tests: {want['tests']}`")
+        else:
+            add("tests-root", NA, na_tests or "specification only — nothing to test yet")
+    elif d.tests != want["tests"]:
+        add("tests-root", DIVERGES, f"tests: {d.tests}",
+            f"the canonical location is {want['tests']}")
+    elif not _exists(d.tests):
+        add("tests-root", PENDING, f"{d.tests} — the unit stage")
+    else:
+        add("tests-root", OK, d.tests)
+
+    # -- a bare `pytest` must collect the design's tests, or only the design
+    #    whose root is in `testpaths` is regression-tested by the gate.
+    paths = _testpaths()
+    if not d.tests:
+        add("pytest-reach", NA, "no test root")
+    elif _reachable(d.tests, paths):
+        add("pytest-reach", OK, f"under testpaths {paths}")
+    else:
+        add("pytest-reach", DIVERGES, f"{d.tests} is outside testpaths {paths}",
+            "a bare `pytest` does not collect this design — add its root to "
+            "pyproject.toml, or name a parent that covers every design")
+
+    # -- the clause-to-code surface map and the test that asserts it. Both
+    #    follow from the test root, which is why `design.py` should not need to
+    #    be told either one.
+    if not d.surface:
+        add("surface-map", NA, "no clause-to-code surface map — the params stage is n/a")
+        add("surface-test", NA, "no surface map to assert")
+    else:
+        expected = surface_map(want["tests"])
+        if d.surface != expected:
+            add("surface-map", DIVERGES, f"surface: {d.surface}",
+                f"the map follows from the test root: {expected}")
+        elif not _exists(d.surface):
+            add("surface-map", PENDING, f"{d.surface} — the params stage")
+        else:
+            add("surface-map", OK, d.surface)
+
+        want_test = surface_test(want["tests"])
+        if d.surface_test != want_test:
+            add("surface-test", DIVERGES, f"design.py derives {d.surface_test}",
+                f"the canonical name is {want_test} — a per-design name is what "
+                "puts an `if` in the reader")
+        elif not _exists(d.surface_test):
+            add("surface-test", PENDING, f"{d.surface_test} — the params stage")
+        else:
+            add("surface-test", OK, d.surface_test)
+
+    # -- the NDF lint budget. One per tree, named for the tree.
+    if d.budget != want["budget"]:
+        add("lint-budget", DIVERGES, f"design.py derives {d.budget}",
+            f"the canonical name is {want['budget']} — seed it with "
+            f"`scripts/ndf-check.sh --design {name} --update`")
+    elif not _exists(d.budget):
+        add("lint-budget", PENDING, f"{d.budget} — seed it with "
+            f"`scripts/ndf-check.sh --design {name} --update`")
+    else:
+        add("lint-budget", OK, d.budget)
+
+    # -- a README at the head of every tree the design owns. `designs/README.md`
+    #    makes directory READMEs the canonical navigation layer, so a tree
+    #    without one is unreachable from GitHub.
+    for check, rel in (("readme-ndf", d.ndf), ("readme-rtl", d.rtl_root),
+                       ("readme-tests", d.tests)):
+        if not rel:
+            add(check, NA, "no such tree")
+        elif not _exists(rel):
+            add(check, PENDING, f"{rel} does not exist yet")
+        elif _exists(f"{rel}/README.md"):
+            add(check, OK, f"{rel}/README.md")
+        else:
+            add(check, DIVERGES, f"{rel}/ has no README.md",
+                "directory READMEs are this repository's navigation layer")
+
+    return out
+
+
+# ---------------------------------------------------------------- repo wide
+
+def check_repository() -> list[Finding]:
+    """Checks that are about the set of designs, not about any one of them."""
+    out: list[Finding] = []
+
+    def add(check: str, verdict: str, detail: str = "", fix: str = "") -> None:
+        out.append(Finding("(repository)", check, verdict, detail, fix))
+
+    names = DM.known_designs()
+
+    # The check this file was written for. A manifest reader that names a design
+    # is a reader with a convention it cannot derive.
+    source = (REPO_ROOT / "scripts" / "design.py").read_text()
+    hits = [
+        f"design.py:{n}"
+        for n, line in enumerate(source.splitlines(), 1)
+        if re.search(r"self\.name\s*==\s*[\"']", line)
+    ]
+    if hits:
+        add("no-special-case", DIVERGES,
+            f"{len(hits)} per-design branch(es) in the reader: {', '.join(hits)}",
+            "each one is a path the canonical shape cannot derive — move the "
+            "file to the convention, or make the exception a manifest field the "
+            "gate can print")
+    else:
+        add("no-special-case", OK, "the reader derives every path from the name")
+
+    # Two designs sharing a build root is what `--design` exists to prevent;
+    # `design.py:problems()` is the check and this surfaces it here too, so one
+    # command covers the whole contract.
+    roots: dict[str, list[str]] = {}
+    for name in names:
+        roots.setdefault(DM.load(name).build, []).append(name)
+    shared = {root: who for root, who in roots.items() if len(who) > 1}
+    if shared:
+        for root, who in shared.items():
+            add("distinct-build-roots", DIVERGES, f"{root} is claimed by {', '.join(who)}",
+                "two designs would overwrite each other's evidence silently")
+    else:
+        add("distinct-build-roots", OK, f"{len(roots)} roots for {len(names)} designs")
+
+    # A design nobody can find from `designs/README.md` is a design outside the
+    # navigation layer the documentation rules pin.
+    index = (REPO_ROOT / "designs" / "README.md").read_text()
+    absent = [n for n in names if n not in index]
+    if absent:
+        add("designs-index", DIVERGES, f"designs/README.md does not name {', '.join(absent)}",
+            "add a row to its design table")
+    else:
+        add("designs-index", OK, f"all {len(names)} designs are listed")
+
+    # A tree with an `ndf/` and no `design.yaml` is a specification the flow
+    # cannot run. That is legitimate — but it should be visible, not silent.
+    spec_only = sorted(
+        one.parent.parent.name
+        for one in (REPO_ROOT / "designs").glob("*/ndf/ndf.yaml")
+        if one.parent.parent.name not in names
+    )
+    if spec_only:
+        add("manifest-coverage", PENDING,
+            f"{', '.join(spec_only)} have an ndf/ tree and no design.yaml")
+    else:
+        add("manifest-coverage", OK, "every ndf/ tree carries a manifest")
+
+    return out
+
+
+def collect(only: str | None = None) -> list[Finding]:
+    names = [only] if only else DM.known_designs()
+    out: list[Finding] = []
+    for name in names:
+        out.extend(check_design(name))
+    if not only:
+        out.extend(check_repository())
+    return out
+
+
+# ---------------------------------------------------------------- commands
+
+_MARK = {OK: "ok", NA: "n/a", PENDING: "pending", DIVERGES: "DIVERGES"}
+
+
+def cmd_check(args) -> int:
+    findings = collect(args.design)
+    by_design: dict[str, list[Finding]] = {}
+    for f in findings:
+        by_design.setdefault(f.design, []).append(f)
+
+    bad = 0
+    for design, group in by_design.items():
+        fails = [f for f in group if f.failed]
+        bad += len(fails)
+        head = f"{design}: {len(fails)} divergence(s)" if fails else f"{design}: consistent"
+        print(head)
+        for f in group:
+            if f.verdict == OK and not args.verbose:
+                continue
+            print(f"  {_MARK[f.verdict]:<9} {f.check:<20} {f.detail}")
+            if f.fix:
+                print(f"  {'':<9} {'':<20} → {f.fix}")
+    print()
+    print(f"{bad} divergence(s) across {len(by_design)} subject(s)"
+          if bad else f"consistent across {len(by_design)} subject(s)")
+    return 1 if bad else 0
+
+
+def cmd_report(args) -> int:
+    """The burn-down, as Markdown — the shape `reports/` and `TODO.md` use."""
+    findings = collect(None)
+    designs = DM.known_designs()
+    checks = list(dict.fromkeys(f.check for f in findings if f.design != "(repository)"))
+    grid = {(f.design, f.check): f for f in findings}
+
+    fails = [f for f in findings if f.failed]
+    print("# Design consistency\n")
+    print(f"`scripts/design-consistency.py check` over {len(designs)} designs: "
+          f"**{len(fails)} divergence(s)**.\n")
+    print("The canonical shape is a function of the design's name and nothing "
+          "else. A row that is not `ok` is either a thing this design does not "
+          "have (`n/a`, with the manifest's reason), work owed (`pending`), or "
+          "two conventions in one repository (`DIVERGES`).\n")
+
+    print("| Check | " + " | ".join(f"`{n}`" for n in designs) + " |")
+    print("| --- | " + " | ".join("---" for _ in designs) + " |")
+    for check in checks:
+        cells = []
+        for name in designs:
+            f = grid.get((name, check))
+            cells.append("—" if f is None else
+                         ("**DIVERGES**" if f.failed else _MARK[f.verdict]))
+        print(f"| `{check}` | " + " | ".join(cells) + " |")
+
+    repo = [f for f in findings if f.design == "(repository)"]
+    print("\n## Repository-wide\n")
+    for f in repo:
+        mark = "**DIVERGES**" if f.failed else _MARK[f.verdict]
+        print(f"- `{f.check}` — {mark}: {f.detail}")
+
+    if fails:
+        print("\n## The divergences\n")
+        for f in fails:
+            print(f"### `{f.design}` — `{f.check}`\n")
+            print(f"{f.detail}\n")
+            if f.fix:
+                print(f"**Fix:** {f.fix}\n")
+    return 0
+
+
+def cmd_rules(args) -> int:
+    print(__doc__.split("Stdlib only")[0].rstrip())
+    print("\nThe canonical shape, for a design named <name>:\n")
+    for key, value in canonical("<name>").items():
+        print(f"  {key:<8} {value}")
+    print(f"  {'surface':<8} {surface_map('designs/<name>/tests')}")
+    print(f"  {'s-test':<8} {surface_test('designs/<name>/tests')}")
+    print(f"\n  the ndf/ tree carries: {', '.join(NDF_MEMBERS)}")
+    print(f"\n  a bare `pytest` must collect designs/<name>/tests — "
+          f"pyproject testpaths is currently {_testpaths()}")
+    return 0
+
+
+def cmd_scaffold(args) -> int:
+    """The file set a new design needs, in the order that makes each step checkable."""
+    name = args.design
+    want = canonical(name)
+    if (REPO_ROOT / "designs" / name).exists():
+        print(f"# designs/{name}/ already exists — this prints the full shape anyway,")
+        print(f"# so `check {name}` is the thing to read for what is missing.\n")
+
+    print(f"# Scaffold for a design named `{name}`. Every path is determined by")
+    print("# the name; nothing here is a choice.\n")
+    print(f"mkdir -p {want['ndf']}/{{{','.join(m for m in NDF_MEMBERS if '.' not in m)}}}")
+    print(f"mkdir -p {want['rtl']} {want['tests']}/data\n")
+    print("# 1. the specification. `ndf-spec` walks the clause-authoring workflow.")
+    for member in NDF_MEMBERS:
+        if "." in member:
+            print(f"#    {want['ndf']}/{member}")
+    print(f"\n# 2. the manifest — designs/{name}/design.yaml:")
+    print(f"""#
+#      design: {name}
+#      title: <one line>
+#      ndf: {want['ndf']}
+#      rtl:
+#        root: {want['rtl']}
+#        top: <top_module>
+#        entry: {want['rtl']}/<top_module>.py
+#      build: {want['build']}
+#      tests: {want['tests']}
+#      surface: {surface_map(want['tests'])}
+#      not-applicable:
+#        <stage>: <why this design does not have it>""")
+    print(f"\n# 3. a README at the head of every tree it owns")
+    for rel in (want["ndf"], want["rtl"], want["tests"]):
+        print(f"#    {rel}/README.md")
+    print(f"\n# 4. the surface map and the test that asserts it")
+    print(f"#    {surface_map(want['tests'])}")
+    print(f"#    {surface_test(want['tests'])}")
+    print(f"\n# 5. add {want['tests']} to pyproject.toml testpaths, "
+          "or confirm a parent covers it")
+    print(f"# 6. add a row for `{name}` to designs/README.md")
+    print(f"# 7. its own NDF lint budget — {want['budget']} — seeded by the "
+          "first command below\n")
+    print(f"scripts/ndf-check.sh --design {name} --update   # seed its lint budget")
+    print(f"scripts/design.py check {name}                  # the manifest against the tree")
+    print(f"scripts/design-consistency.py check {name}      # the shape against every other design")
+    print(f"scripts/flow.sh --design {name} --dry-run       # what runs, and what does not apply")
+    return 0
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(
+        prog="design-consistency.py", description=__doc__.splitlines()[0],
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd")
+
+    p = sub.add_parser("check", help="every design against the canonical shape")
+    p.add_argument("design", nargs="?")
+    p.add_argument("-v", "--verbose", action="store_true", help="print the ok rows too")
+
+    sub.add_parser("report", help="the divergence burn-down, as Markdown")
+    sub.add_parser("rules", help="the canonical shape, printed")
+
+    p = sub.add_parser("scaffold", help="the file set a new design needs")
+    p.add_argument("design")
+
+    args = ap.parse_args(argv)
+    if not args.cmd:
+        ap.print_help()
+        return 2
+    return {"check": cmd_check, "report": cmd_report,
+            "rules": cmd_rules, "scaffold": cmd_scaffold}[args.cmd](args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,258 @@
+"""`scripts/harness.py` against fixtures, and `harness.yaml` against the tree.
+
+The harness manifest answers the question the other two do not: not what a design
+is, and not where it keeps its things, but what has to EXIST for it to be
+generated from its NDF and which of those parts a script here writes. So the
+things it must not get wrong are:
+
+* **the reader is a reader for this file's shape, not YAML.** It is hand-rolled
+  so the shell stages can call it before anything is installed, which means the
+  one test that matters most is that it agrees with a real YAML parser over the
+  real manifest — a subset reader that silently drops a key would make every
+  verdict below it a fiction.
+* **MISSING and `unbound` are different claims.** MISSING means the artifact has
+  an address and has not been written; `unbound` means nothing names it, so no
+  generator could write it. Collapsing them loses the finding this file is for.
+* **a `<top>` template is not an address** for a design that has no top module.
+  Resolving it anyway would report a path with `<top>` still in it as owed. No
+  binding in `harness.yaml` needs the substitution today — every derived template
+  is a function of the name alone — and `bindings:` states the derived binding as
+  a function of "the design's name or top module", so the rule is tested against
+  a template rather than against a live binding.
+* **`n/a` is derived from the stage list**, for `design.py:stage_verdict()`'s
+  reason: the fact is already in `design.yaml`.
+* **an `unserved:` stage excuses nothing** (#87). The flow skips it, but the
+  design is owed what the stage does, so the role resolves through its bindings
+  and reports the gap — and a `repository:` script does not resolve for a design
+  none of whose consuming stages runs, because the script IS that stage's
+  harness.
+* **two bindings that resolve and disagree are a defect**, because two addresses
+  for one artifact is how a gate comes to test the file nobody edits.
+
+TODO #86 owns the manifest.
+"""
+from __future__ import annotations
+
+import importlib.util
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = REPO_ROOT / "scripts" / "harness.py"
+
+SPEC = importlib.util.spec_from_file_location("harness_manifest", SCRIPT)
+assert SPEC is not None and SPEC.loader is not None
+HM = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = HM               # dataclasses resolve through sys.modules
+SPEC.loader.exec_module(HM)
+
+DM = HM.DM
+
+
+# ---------------------------------------------------------------- the reader
+
+FIXTURE = """\
+# a comment, and a blank line follow
+
+schema: 1
+classes:
+  dataflow:
+    title: a block
+    what: |
+      Two lines, the second indented further
+        and kept that way.
+  compute:
+    title: a machine
+roles:
+  oracle:
+    classes: [dataflow, compute]
+    bound-by: [ndf-meta:model, manifest:harness.oracle]
+    stages: [unit]
+trailing: a value: with a colon in it
+"""
+
+
+def test_reader_handles_the_whole_subset():
+    got = HM.read_yaml(FIXTURE)
+    assert got["schema"] == "1"                       # scalars stay strings, as in design.py
+    assert set(got["classes"]) == {"dataflow", "compute"}
+    assert got["roles"]["oracle"]["bound-by"] == ["ndf-meta:model", "manifest:harness.oracle"]
+    assert got["roles"]["oracle"]["stages"] == ["unit"]
+    # A block scalar keeps its relative indentation and loses its common prefix.
+    assert got["classes"]["dataflow"]["what"] == (
+        "Two lines, the second indented further\n  and kept that way.")
+    # Everything after the FIRST colon is the value — design.py's rule.
+    assert got["trailing"] == "a value: with a colon in it"
+
+
+def test_reader_agrees_with_a_real_yaml_parser_over_the_real_manifest():
+    """The one that matters: a subset reader that drops a key drops a verdict."""
+    yaml = pytest.importorskip("yaml")
+    mine = HM.load()
+    theirs = yaml.safe_load((REPO_ROOT / "harness.yaml").read_text())
+
+    def same(a, b, path=""):
+        if isinstance(b, dict):
+            assert isinstance(a, dict), path
+            assert set(a) == set(b), f"{path}: {set(a) ^ set(b)}"
+            for key in b:
+                same(a[key], b[key], f"{path}/{key}")
+        elif isinstance(b, list):
+            assert a == b, path
+        else:
+            # This reader keeps every scalar a string and strips a block
+            # scalar's trailing newline; nothing above it reads a bool or an int.
+            assert str(a).strip() == str(b).strip().replace("True", "true"), path
+
+    same(mine, theirs)
+
+
+# ------------------------------------------------------- the manifest itself
+
+def test_the_manifest_describes_this_repository():
+    assert HM.cmd_check(_args(design=None)) == 0
+
+
+def test_every_role_names_a_real_stage_and_a_declared_generator():
+    manifest = HM.load()
+    for name, role in manifest["roles"].items():
+        assert HM.stages_of(role), f"{name} consumes no stage"
+        for stage in HM.stages_of(role):
+            assert stage in DM.STAGES, f"{name}: {stage} is not a flow.sh stage"
+        gen = role.get("generator", "none")
+        assert gen == "none" or gen in manifest["generators"], f"{name}: {gen}"
+        assert role.get("provenance") in manifest["provenance"], name
+
+
+def test_every_design_declares_a_class_the_manifest_knows():
+    manifest = HM.load()
+    for name in DM.known_designs():
+        klass = DM.load(name).harness_class
+        assert klass, f"{name} declares no class:"
+        assert klass in manifest["classes"], f"{name}: {klass}"
+
+
+def test_a_generator_and_its_roles_agree_about_each_other():
+    """Both directions, because one of them was wrong when this was written."""
+    manifest = HM.load()
+    for gen, spec in manifest["generators"].items():
+        for role in spec.get("writes", []):
+            assert manifest["roles"][role].get("generator") == gen
+
+
+# ------------------------------------------------------------ the resolution
+
+def test_a_top_template_is_not_an_address_without_a_top_module():
+    fake = DM.Design(name="widget", top="")
+    assert HM.derived(fake, "hdl/pnr/<top>/constraint.sdc") == ""
+    fake.top = "widget_top"
+    assert HM.derived(fake, "hdl/pnr/<top>/constraint.sdc") == "hdl/pnr/widget_top/constraint.sdc"
+
+
+def test_a_derived_binding_resolves_whether_or_not_the_file_is_there():
+    """Otherwise a design that is OWED an artifact reports `unbound` instead."""
+    fake = DM.Design(name="nonesuch")
+    assert HM.derived(fake, "designs/<name>/tests") == "designs/nonesuch/tests"
+    role = {"classes": ["dataflow"], "stages": [], "bound-by": ["derived:designs/<name>/tests"]}
+    assert HM.resolve(fake, "acceptance", role)["verdict"] == HM.MISSING
+
+
+def test_nothing_naming_the_artifact_is_unbound_and_not_missing():
+    fake = DM.Design(name="nonesuch")
+    role = {"classes": ["dataflow"], "stages": [], "bound-by": ["manifest:harness.oracle"]}
+    assert HM.resolve(fake, "oracle", role)["verdict"] == HM.UNBOUND
+
+
+def test_na_is_derived_from_the_stages_and_carries_the_designs_own_reason():
+    fir = DM.load("fir")
+    role = {"classes": ["dataflow"], "stages": ["cppsim", "verify-sys"], "bound-by": []}
+    resolved = HM.resolve(fir, "program-runner", role)
+    assert resolved["verdict"] == HM.NA
+    # The design's own words, not this file's: fir's cppsim reason is why.
+    assert resolved["detail"].startswith("cppsim: ")
+    assert fir.not_applicable["cppsim"] in resolved["detail"]
+    # One stage that still runs is enough to make the role apply.
+    role["stages"] = ["cppsim", "unit"]
+    assert HM.resolve(fir, "program-runner", role)["verdict"] != HM.NA
+
+
+def test_an_unserved_stage_does_not_excuse_a_role():
+    """rv32i is owed a program runner; `n/a` would say it is not (#87)."""
+    rv = DM.load("rv32i")
+    manifest = HM.load()
+    resolved = HM.resolve(rv, "program-runner", manifest["roles"]["program-runner"])
+    assert resolved["verdict"] == HM.UNBOUND
+    assert "unserved" in resolved["detail"]
+
+
+def test_a_repository_binding_does_not_resolve_through_an_unserved_stage():
+    """The shared script IS the stage's harness, so a design the stage does not
+    serve is not served by the script either — its existence must not report as
+    that design having the artifact.
+
+    Over fixtures rather than two real designs: the rule is about the resolver,
+    and tying it to which tree happens to leave a stage unserved today would make
+    it a test of the manifests instead.
+    """
+    manifest = HM.load()
+    role = next(r for r in manifest["roles"].values()
+                if any(b.startswith("repository:") for b in r.get("bound-by", [])))
+    path = next(b.split(":", 1)[1] for b in role["bound-by"]
+                if b.startswith("repository:"))
+
+    served = HM.resolve(DM.Design(name="served"), "shared", role)
+    assert served["via"] == "repository"
+    assert served["path"] == path
+
+    unserved = DM.Design(name="unserved-everywhere",
+                         unserved={s: "no stage here does this" for s in HM.stages_of(role)})
+    got = HM.resolve(unserved, "shared", role)
+    assert got["verdict"] == HM.UNBOUND
+    assert "unserved" in got["detail"]
+
+
+def test_earned_na_survives_the_unserved_mechanics():
+    """cva6-ara's skips cite D-0004 — verification of what the SoC workspace vendors is
+    the SoC workspace's — so its compute roles stay `n/a`, in the manifest's own words."""
+    ara = DM.load("cva6-ara")
+    manifest = HM.load()
+    resolved = HM.resolve(ara, "program-runner", manifest["roles"]["program-runner"])
+    assert resolved["verdict"] == HM.NA
+    assert "D-0004" in resolved["detail"]
+
+
+def test_the_ndf_binds_firs_oracle_and_the_manifest_does_not_have_to():
+    """`model=` on VER-MODEL-001 is the binding that makes a role generatable."""
+    fir = DM.load("fir")
+    assert "oracle" not in fir.harness
+    manifest = HM.load()
+    resolved = HM.resolve(fir, "oracle", manifest["roles"]["oracle"])
+    assert resolved["verdict"] == HM.PRESENT
+    assert resolved["path"] == "designs/fir/tests/fir6_model.py"
+    assert "VER-MODEL-001" in resolved["via"]
+
+
+def test_two_bindings_that_disagree_are_reported_as_a_conflict():
+    fir = DM.load("fir")
+    fir.harness = dict(fir.harness, oracle="designs/fir/tests/somewhere_else.py")
+    role = {"classes": ["dataflow"], "stages": ["unit"],
+            "bound-by": ["ndf-meta:model", "manifest:harness.oracle"]}
+    assert HM.resolve(fir, "oracle", role)["conflicts"] == [
+        "designs/fir/tests/somewhere_else.py"]
+
+
+# ---------------------------------------------------------------- the report
+
+def test_every_command_runs_over_the_real_tree(capsys):
+    for cmd in (HM.cmd_classes, HM.cmd_roles, HM.cmd_report):
+        assert cmd(_args(design=None)) == 0
+    assert HM.cmd_show(_args(design="fir")) == 0
+    out = capsys.readouterr().out
+    assert "dataflow" in out and "unbound" in out
+
+
+class _args:                                   # argparse.Namespace, without the import
+    def __init__(self, **kw):
+        self.__dict__.update(kw)

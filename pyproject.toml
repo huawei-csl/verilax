@@ -34,7 +34,14 @@ packages = []
 # Every design's tests, not one design's. The *directory* is named rather than
 # each design's test root, so a design added later is collected by construction
 # and not by remembering to edit this line.
-testpaths = ["designs"]
+#
+# `scripts` is the second entry because the repository-level tools have tests of
+# their own — `scripts/tests/` covers `harness.py`, `design-consistency.py` and
+# `ndf2harness.py` — and they are not any one design's. Putting them inside a
+# design's tree is the exception `designs/README.md` ("One shape, and no
+# exceptions") exists to refuse, so they live beside what they test and this key
+# is what makes a bare `pytest` collect them.
+testpaths = ["designs", "scripts"]
 # Foreign trees, excluded from recursion so that an explicit `pytest .` behaves
 # like a bare `pytest` (testpaths applies only when no path is given). Both hold
 # submodules with a top-level `tests` package of their own, which collides with a

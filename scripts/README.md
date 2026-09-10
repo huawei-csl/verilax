@@ -14,6 +14,10 @@ plain bash: the shell stages call these before anything has been installed.
 | [`flow_report.py`](flow_report.py) | Render one run record into the design's own `reports/status/` — the stage table, the figure, and the evidence each verdict rests on. |
 | [`build_report.py`](build_report.py) | Markdown → one self-contained HTML file through pandoc, with [`report_theme.css`](report_theme.css) inlined. Used by `flow_report.py`; usable on any Markdown. |
 | [`status_archive.py`](status_archive.py) | Keep the newest report per design *and clock* at the top of that design's `reports/status/`, and move older runs into `archive/`. Run by `flow.sh` after every report; deletes nothing. |
+| [`harness.py`](harness.py) | The reader for [`../harness.yaml`](../harness.yaml) — which artifacts a design of each class is owed, which of them a script here produces, and what each one is a function of. `classes`, `roles`, `show`, `report`, `check`. `design.py` says where a design's things live; this says which of them anything here can write. |
+| [`design-consistency.py`](design-consistency.py) | Every design against **one** canonical shape, every path derived from the design's name. `check`, `report`, `rules`, `scaffold <name>`. `design.py` reads one manifest; this asks whether the manifests agree with each other, and greps the reader itself for a per-design `if`. |
+| [`ndf2rtl.py`](ndf2rtl.py) | The `impl` stage's generator: drive a design's NDF to a pyCircuit implementation, agentically, until a gate says it is done — source → mlir → verilog → elab → golden, re-run by this script after each round rather than reported by the agent. `--gate-only` measures and spawns nothing; `--dry-run` prints the brief. |
+| [`ndf2harness.py`](ndf2harness.py) | The same loop for a `dataflow` design's verification harness — the oracle, its satellites and its self-check, from `50-verification/` alone. Its gate is bound → model → independent → selfcheck → dut, and `independent` is measured on the model module's own AST: an oracle that reads the implementation cannot disagree with it. |
 
 ## The flow
 
@@ -37,16 +41,42 @@ means the design does not need the stage, `MISSING` means the repository owes
 it. See [`../harness.yaml`](../harness.yaml) for which artifacts a design of
 each class is owed, and which of them anything here can generate.
 
+## Tests
+
+The repository-level tools have tests of their own, in
+[`tests/`](tests/) beside them: `test_harness_manifest.py`,
+`test_design_consistency.py` and `test_ndf2harness.py`. They are not any one
+design's — a design's tree is the wrong home for a test of `harness.py` — so
+`pyproject.toml`'s `testpaths` names `scripts` alongside `designs`, and a bare
+`pytest` collects them.
+
+What each one is for is stated at the head of the file. The two that carry the
+most weight: the hand-rolled `harness.yaml` reader is checked against a real
+YAML parser over the real manifest, because a subset reader that silently drops
+a key makes every verdict under it a fiction; and `ndf2harness.py`'s
+`independent` gate is calibrated against `fir`'s hand-written harness, because a
+gate the worked example fails is measuring something other than what
+`50-verification/model.md` specifies.
+
 ## Not here yet
 
-Referenced by the trees and by `harness.yaml`, and not yet in this repository:
+Named by [`../harness.yaml`](../harness.yaml)'s `generators:` block and not in
+this repository:
 
 | Script | What it would be |
 |--------|------------------|
-| `harness.py` | The reader for [`../harness.yaml`](../harness.yaml): `classes`, `roles`, `show`, `report`, `check`. `design.py` says where a design's things live; this says which of them a script here can write. |
-| `ndf2rtl.py` | Drive a design's NDF to a pyCircuit implementation against a fixed acceptance gate — the loop that wrote `designs/fir/rtl/`. |
-| `ndf2harness.py` | The same loop for a `dataflow` design's verification harness — the oracle, its satellites and its self-check, from `50-verification/` alone. |
-| `design-consistency.py` | The designs against **one** canonical shape, every path derived from the design's name. `design.py` reads one manifest; this asks whether the manifests agree with each other. |
+| `ndf2programs.py` | The `compute` counterpart of `ndf2harness.py`: emit the programs a conformance criterion names, run them on the architecture model, keep the ordered event stream as the expected response. `rv32i`'s corpus already has this shape and is hand-written against that one tree. |
+| `ndf2constraints.py` | An SDC from `40-constraints/` — a transcription currently typed out beside the clauses it transcribes, and the smaller of the two. |
 
-`flow.sh` names `ndf2rtl.py` in the `impl` stage's MISSING message, which is
-the one place a reader meets one of these before it exists.
+Both carry `script: none` in the manifest rather than a path: that is the
+finding, not an oversight, and it is the difference between these two and the
+generators above them, which have a gate and an evidence file as well as a
+script. Between them they own 2 of the 19 roles; `harness.py report` prints the
+count and which design is owed what.
+
+`flow.sh` reaches none of the four generators — it names `ndf2rtl.py` in the
+`impl` and `unit` MISSING messages and in `needs_impl`, which every
+impl-dependent stage from `rtl` to `pnr` calls, as the command that would write
+what the stage is missing. `hdl/scripts/conform.sh` names it the same way, and
+`designs/fir/ndf/open/Q-006.md` records `author=ndf2rtl` on a question the loop
+raised rather than guessing past.
