@@ -1,0 +1,657 @@
+#!/usr/bin/env bash
+#
+# Signoff: three checks a routed GDS has to survive before "it hardens" means
+# more than "yosys mapped it" (TODO #28).
+#
+#   hdl/scripts/signoff.sh                    # the default design, all three legs
+#   hdl/scripts/signoff.sh --design fir       # a sibling design
+#   hdl/scripts/signoff.sh --only drc         # one leg (repeatable)
+#   hdl/scripts/signoff.sh --skip glsim       # all but one (repeatable)
+#   hdl/scripts/signoff.sh --variant clk8000ps  # sign off an exploration, not base
+#   hdl/scripts/signoff.sh --drc-deck metal   # only the router-violable DRC rules (#77)
+#   hdl/scripts/signoff.sh --dry-run          # print what each leg would run
+#
+# THE THREE LEGS, and what each one is worth:
+#
+#   drc    KLayout over 6_final.gds with ASAP7's OWN rule deck
+#          (platforms/asap7/drc/asap7.lydrc), through ORFS's `make drc`.
+#          INDEPENDENT of the `drc_violations` line in pnr.txt: that one is
+#          TritonRoute grading its own routing off the abstract LEF, this one
+#          reads the shapes that would go to a mask. They disagree.
+#   lvs    KLayout LVS, `make lvs`. ASAP7 as vendored in ORFS 26Q2 ships NO
+#          LVS deck -- KLAYOUT_LVS_FILE is unset and the Makefile writes
+#          "LVS not supported on this platform" into 6_lvs.lvsdb -- so this
+#          leg reports UNSUPPORTED, with ORFS's own answer as the evidence.
+#          It is never reported as a pass. There is no LVS on this platform.
+#   glsim  the routed netlist, simulated, against the design's own functional
+#          gate -- the same golden model or C++ backend the RTL is checked
+#          against, driven through 6_final.v plus ASAP7's behavioural cell
+#          models. This is the link nothing in the repository had: every other
+#          check compares one description of the design to another one made
+#          BEFORE placement.
+#
+# WHAT `glsim` COSTS AND WHY IT IS PER DESIGN. There is no general "simulate the
+# netlist" -- a functional verdict needs stimulus and an oracle, and each design
+# has its own. `fir` has VER-GOLD-001, an equality against a six-line integer
+# convolution, so its whole VER-* suite is re-pointed at the routed netlist and
+# re-run. A compute design's would be a program replayed against its
+# architecture model, which nothing in this repository runs. A design with no
+# oracle reports `n/a`, not a pass.
+#
+# THE STALENESS GATE, and why it is the first thing glsim does. A GDS is a
+# snapshot of the RTL that was on disk when P&R started, and the RTL moves. On
+# 2026-09-01 a routed netlist had 142 ports against the current
+# RTL's 96 -- FETCH_WIDTH had gone 4 -> 2 underneath it (CON-WIDTH-001) -- so
+# every number in pnr.txt described a design that no longer existed. Nothing
+# said so, because make had been re-run before the RTL changed and had reported
+# "up to date". Signing off a netlist that does not implement the current RTL is
+# worse than not signing off at all, so glsim compares the two port lists first
+# and refuses rather than guessing.
+#
+# EXIT CODES, and the split is lec.sh's:
+#   0  every leg that could run, ran, and passed
+#   2  PARTIAL -- ran and could not sign the design off: DRC violations, LVS
+#      unsupported, glsim blocked by a stale netlist. The stage produced real
+#      measurements; it cannot conclude "signed off" from them.
+#   1  FAIL -- the gate-level simulation DISAGREES with the model. That is a
+#      disproof, not an unanswered question: the thing on the mask computes
+#      something else, and every number after it is meaningless.
+#
+# Outputs land under <build>/signoff/, which is the design's own build root:
+#   signoff.txt          the verdicts and their numbers, one TSV per line
+#   drc.tsv              per-rule and per-cell breakdown of the lyrdb
+#   drc-metal.{lyrdb,tsv}, asap7-metal.lydrc
+#                        a --drc-deck metal run's own names (#77) — a subset
+#                        answer never sits where the full deck's would be read
+#   glsim/               the gate-level harness and its log
+#
+# -- and under <build>/signoff/<variant>/ for a --variant run, because those three
+# names are the LEG's and not the variant's. `base` keeps the flat directory it has
+# always had; anything else gets one of its own, so signing off an exploration can
+# never publish a 10 ns design's DRC under the 1 ns design's name. Same rule
+# pnr.sh keeps for pnr.txt, and for the same reason.
+#
+set -euo pipefail
+
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+HDL_DIR=$(cd "${HERE}/.." && pwd)
+REPO_DIR=$(cd "${HDL_DIR}/.." && pwd)
+
+die()  { printf '\033[31m[signoff] error:\033[0m %s\n' "$*" >&2; exit 1; }
+step() { printf '\033[36m[signoff]\033[0m %s\n' "$*"; }
+warn() { printf '\033[33m[signoff] warn:\033[0m %s\n' "$*" >&2; }
+good() { printf '\033[32m[signoff]\033[0m %s\n' "$*"; }
+bad()  { printf '\033[31m[signoff]\033[0m %s\n' "$*"; }
+
+usage() { awk 'NR>2 && /^#/ { sub(/^# ?/, ""); print; next } NR>2 { exit }' "$0"; }
+
+[ -f "${HERE}/local.env" ] && . "${HERE}/local.env"
+
+DESIGN="${DESIGN:-fir}"
+ORFS="${ORFS_DIR:-${REPO_DIR}/toolchains/openroad/flow}"
+VARIANT=base
+DRY=0
+DRC_DECK=full
+ALL_LEGS=(drc lvs glsim)
+ONLY=()
+SKIP=()
+# A trace harness caps cycles; a gate-level run and an RTL run have to use the
+# same cap, or they are not the same experiment.
+GLSIM_CYCLES="${GLSIM_CYCLES:-${CYCLES:-20000}}"
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --design)  DESIGN=${2:?--design needs a name}; shift 2 ;;
+        --variant) VARIANT=${2:?--variant needs a name}; shift 2 ;;
+        --only)    ONLY+=("${2:?--only needs a leg}"); shift 2 ;;
+        --skip)    SKIP+=("${2:?--skip needs a leg}"); shift 2 ;;
+        --drc-deck) DRC_DECK=${2:?--drc-deck needs full or metal}; shift 2 ;;
+        --cycles)  GLSIM_CYCLES=${2:?--cycles needs a number}; shift 2 ;;
+        --dry-run) DRY=1; shift ;;
+        -h|--help) usage; exit 0 ;;
+        *)         die "unknown argument $1 (try --help)" ;;
+    esac
+done
+
+for l in "${ONLY[@]:-}" "${SKIP[@]:-}"; do
+    [ -z "${l}" ] && continue
+    printf '%s\n' "${ALL_LEGS[@]}" | grep -qxF "${l}" \
+        || die "no such leg: ${l} (legs: ${ALL_LEGS[*]})"
+done
+case "${DRC_DECK}" in full|metal) ;; *) die "no such DRC deck: ${DRC_DECK} (full or metal)" ;; esac
+
+wanted() {
+    local leg="$1"
+    if [ "${#ONLY[@]}" -gt 0 ]; then
+        printf '%s\n' "${ONLY[@]}" | grep -qxF "${leg}" || return 1
+    fi
+    if [ "${#SKIP[@]}" -gt 0 ]; then
+        printf '%s\n' "${SKIP[@]}" | grep -qxF "${leg}" && return 1
+    fi
+    return 0
+}
+
+eval "$("${PYTHON:-python3}" "${REPO_DIR}/scripts/design.py" env "${DESIGN}")" \
+    || die "no such design: ${DESIGN} (try scripts/flow.sh --designs)"
+[ "${DESIGN_HAS_IMPL:-0}" = 1 ] || die "${DESIGN} has no RTL implementation, so nothing was routed"
+
+TOP="${DESIGN_TOP}"
+BUILD="${REPO_DIR}/${DESIGN_BUILD}"
+CONFIG="${REPO_DIR}/${DESIGN_DIR}/pnr/config.mk"
+WORK="${BUILD}/pnr"
+OUT="${BUILD}/signoff"
+[ "${VARIANT}" = base ] || OUT="${BUILD}/signoff/${VARIANT}"
+RES="${WORK}/results/asap7/${TOP}/${VARIANT}"
+RPT="${WORK}/reports/asap7/${TOP}/${VARIANT}"
+GDS="${RES}/6_final.gds"
+GATE_V="${RES}/6_final.v"
+RTL_V="${BUILD}/${TOP}.v"
+CELLS="${REPO_DIR}/toolchains/openroad/flow/platforms/asap7/verilog/stdcell"
+
+[ -d "${ORFS}" ]   || die "no ORFS at ${ORFS#"${REPO_DIR}/"} — git submodule update --init toolchains/openroad"
+[ -f "${CONFIG}" ] || die "no ${CONFIG#"${REPO_DIR}/"} — this design has no P&R config, so it has never been routed"
+[ -f "${GDS}" ]    || die "no ${GDS#"${REPO_DIR}/"} — run hdl/scripts/pnr.sh --design ${DESIGN} first"
+[ -f "${GATE_V}" ] || die "no ${GATE_V#"${REPO_DIR}/"} — the routed netlist is what glsim simulates"
+
+mkdir -p "${OUT}"
+SIGNOFF_TXT="${OUT}/signoff.txt"
+
+step "design   ${DESIGN} · top ${TOP} · variant ${VARIANT}"
+step "gds      ${GDS#"${REPO_DIR}/"} ($(du -h "${GDS}" | cut -f1))"
+step "netlist  ${GATE_V#"${REPO_DIR}/"} ($(grep -cE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*[[:space:]]+\S+[[:space:]]*\(' "${GATE_V}" || true) cell instances)"
+step "out      ${OUT#"${REPO_DIR}/"}"
+
+# Every leg records (verdict, seconds, note) here and signoff.txt is written from
+# it at the end. One place decides the exit code, and it reads the same rows the
+# file publishes -- pnr.sh's rule, for the same reason: a gate and a report that
+# derive their answers separately can drift into disagreeing.
+declare -A VERDICT NOTE SECS
+declare -a EXTRA_ROWS=()
+record() { VERDICT["$1"]="$2"; SECS["$1"]="${3:-0}"; NOTE["$1"]="${4:-}"; }
+
+# Tool paths travel as make COMMAND-LINE arguments, never as environment: ORFS's
+# UNSET_AND_MAKE unsets ~250 exported variables and re-passes only
+# COMMAND_LINE_ARGS, so an exported KLAYOUT_CMD is discarded and the stage falls
+# back to `command -v klayout` -- which on this host is /usr/bin's 0.30.7 rather
+# than the 0.28.12 TODO #15 qualified. pnr.sh learned this the same way.
+make_args=(
+    -C "${ORFS}"
+    DESIGN_CONFIG="${CONFIG}"
+    WORK_HOME="${WORK}"
+    -j 1
+)
+[ -n "${OPENROAD_EXE:-}" ] && make_args+=(OPENROAD_EXE="${OPENROAD_EXE}")
+[ -n "${YOSYS_EXE:-}" ]    && make_args+=(YOSYS_EXE="${YOSYS_EXE}")
+[ -n "${OPENSTA_EXE:-}" ]  && make_args+=(OPENSTA_EXE="${OPENSTA_EXE}")
+[ -n "${KLAYOUT_CMD:-}" ]  && make_args+=(KLAYOUT_CMD="${KLAYOUT_CMD}")
+[ "${VARIANT}" = base ]    || make_args+=(FLOW_VARIANT="${VARIANT}")
+
+# ---------------------------------------------------------------- leg: drc ---
+#
+# ORFS's `make drc` runs KLayout over the merged GDS with the platform's own
+# .lydrc. That deck is the PDK's, not ours, and it reads the drawn shapes --
+# which is the whole point. pnr.txt's `drc_violations` counts what TritonRoute
+# found while routing against an abstract LEF; a cell's interior is a black box
+# there and the mask shapes are not consulted at all. The two numbers answer
+# different questions and this repository had only the easier one.
+#
+# The lyrdb names the CELL each violation sits in, and that split is the first
+# thing a reader needs: a violation inside DFFHQNx1_ASAP7_75t_R is in the
+# vendor's cell GDS and is present in every design that instantiates it, while
+# one in the top cell is ours. Both are counted, neither is hidden, and
+# signoff.txt carries the split so a number can never be quoted without it.
+#
+# `--drc-deck metal` runs a SUBSET: only the metal-stack sections (M1..M9,
+# V1..V9) — the rules a router can actually violate. It exists because the full
+# deck does not converge on a 181 MB GDS on a workstation (#77): the
+# run dies inside ACTIVE.LUP.1, the latch-up rule, which sizes every ACTIVE
+# polygon by 30 um and asks for non-interaction — on a die a few hundred um
+# across that is quadratic, and memory grows past 29 GiB with no end in sight.
+# The dropped front-end rules read layers only the vendored cells draw, so their
+# verdict is the cell library's, identical in every design, and already measured
+# where the full deck runs (fir, and ORFS's own gcd — #76). The subset is
+# GENERATED from the platform's own deck by drc_subset.py, never hand-copied,
+# and its lyrdb + this record both name the scope: a subset verdict is recorded
+# as clean-subset, never as the leg's pass. Validated on fir6_top: every kept
+# rule reports the same violations as the full deck (one vendored-cell item
+# moves between deep-mode cell variants, which is accounting, not geometry).
+leg_drc() {
+    local t0=${SECONDS}
+    local lyrdb="${RPT}/6_drc.lyrdb"
+    local deck="${ORFS}/platforms/asap7/drc/asap7.lydrc"
+    local scope=""
+    local tsv="${OUT}/drc.tsv"
+
+    if [ "${DRY}" = 1 ]; then
+        if [ "${DRC_DECK}" = metal ]; then
+            printf '\033[35m  $\033[0m %s\n' "drc_subset.py ${deck#"${REPO_DIR}/"} ${OUT#"${REPO_DIR}/"}/asap7-metal.lydrc --keep-sections '^[MV][1-9]\$'"
+            printf '\033[35m  $\033[0m %s\n' "\${KLAYOUT_CMD} -zz -rd in_gds=${GDS#"${REPO_DIR}/"} -rd report_file=${OUT#"${REPO_DIR}/"}/drc-metal.lyrdb -r ${OUT#"${REPO_DIR}/"}/asap7-metal.lydrc"
+        else
+            printf '\033[35m  $\033[0m %s\n' "make ${make_args[*]} drc"
+        fi
+        record drc dry 0 "--dry-run"
+        return 0
+    fi
+    if [ -z "${KLAYOUT_CMD:-}" ] && ! command -v klayout >/dev/null 2>&1; then
+        record drc blocked 0 "no klayout — set KLAYOUT_CMD in hdl/scripts/local.env (TODO #15 pins 0.28.12)"
+        warn "DRC needs KLayout and none is configured"
+        return 0
+    fi
+
+    local rc=0
+    if [ "${DRC_DECK}" = metal ]; then
+        # Not through `make drc`: ORFS writes every deck's report to the one
+        # name 6_drc.lyrdb, and a subset answer must never sit where the full
+        # deck's would be read. The subset runs out of the signoff directory
+        # under its own names, and the ORFS tree keeps only full-deck evidence.
+        local subset="${OUT}/asap7-metal.lydrc" kept dropped
+        lyrdb="${OUT}/drc-metal.lyrdb"
+        tsv="${OUT}/drc-metal.tsv"
+        local counts
+        counts=$("${PYTHON:-python3}" "${HERE}/drc_subset.py" "${deck}" "${subset}" \
+                     --keep-sections '^[MV][1-9]$') || {
+            record drc error $((SECONDS - t0)) "drc_subset.py could not derive the metal-stack deck from ${deck#"${REPO_DIR}/"}"
+            return 0
+        }
+        read -r kept dropped <<< "${counts}"
+        scope="metal-stack subset, ${kept} of $((kept + dropped)) rules: "
+        EXTRA_ROWS+=("drc_deck	${subset#"${REPO_DIR}/"} — ${kept} of $((kept + dropped)) rules (sections M1..M9/V1..V9), generated from ${deck#"${REPO_DIR}/"} (#77)")
+        step "drc      KLayout over the GDS with the metal-stack subset (${kept} of $((kept + dropped)) rules — #77)"
+        { "${KLAYOUT_CMD:-klayout}" -v && \
+          "${KLAYOUT_CMD:-klayout}" -zz -rd in_gds="${GDS}" \
+              -rd report_file="${lyrdb}" -r "${subset}"; } > "${OUT}/drc.log" 2>&1 || rc=$?
+    else
+        EXTRA_ROWS+=("drc_deck	${deck#"${REPO_DIR}/"} — the platform's full deck")
+        step "drc      make drc — KLayout over the GDS with platforms/asap7/drc/asap7.lydrc"
+        make "${make_args[@]}" drc > "${OUT}/drc.log" 2>&1 || rc=$?
+    fi
+    local secs=$((SECONDS - t0))
+    if [ "${rc}" != 0 ] || [ ! -f "${lyrdb}" ]; then
+        record drc error "${secs}" "the DRC run exited ${rc}; see ${OUT#"${REPO_DIR}/"}/drc.log"
+        bad "DRC did not produce a report database (exited ${rc})"
+        return 0
+    fi
+
+    # The report is XML and the counts have to come out of <item> elements, not
+    # out of a grep for <value>: ORFS's own count does the latter and would drift
+    # the moment a rule reports two shapes for one violation. drc_breakdown.py
+    # does the parsing, and drc-control.sh calls the SAME parser on the
+    # platform's own reference design -- an attribution is worth nothing if the
+    # two sides were counted differently (TODO #76).
+    #
+    # The baseline is optional and its absence is not an error: it names the rule
+    # families ORFS's own asap7/gcd violates under this same deck, so each of
+    # this design's families can be labelled `platform` or `design-only`. Without
+    # it the split is still reported, just unattributed -- run
+    # hdl/scripts/drc-control.sh (~90 s) to earn the attribution.
+    local baseline="${REPO_DIR}/build/asap7-drc/gcd/control.tsv"
+    local counts
+    counts=$("${PYTHON:-python3}" "${HERE}/drc_breakdown.py" \
+                 "${lyrdb}" "${TOP}" "${tsv}" --baseline "${baseline}")
+    local total design library shared only ref platform_families unmatched_families
+    { read -r total design library
+      read -r shared only
+      IFS=$'\t' read -r _ ref
+      IFS=$'\t' read -r _ platform_families
+      IFS=$'\t' read -r _ unmatched_families
+    } <<< "${counts}"
+    EXTRA_ROWS+=("drc_violations_total	${total}")
+    EXTRA_ROWS+=("drc_violations_design	${design}")
+    EXTRA_ROWS+=("drc_violations_library	${library}")
+    EXTRA_ROWS+=("drc_report	${lyrdb#"${REPO_DIR}/"}")
+    if [ -n "${ref:-}" ]; then
+        EXTRA_ROWS+=("drc_control_reference	${ref}")
+        EXTRA_ROWS+=("drc_families_platform	${platform_families:--}")
+        EXTRA_ROWS+=("drc_families_unmatched	${unmatched_families:--}")
+    fi
+    if [ "${total}" = 0 ] && [ "${DRC_DECK}" = metal ]; then
+        # A clean subset is NOT the leg's pass: 114 rules did not run. The
+        # verdict lands in the gate's catch-all, so the exit code stays 2 and
+        # nothing downstream can read this record as the full deck's answer.
+        record drc clean-subset "${secs}" \
+            "0 violations from the metal-stack subset — the front-end rules did not run on this design (#77)"
+        good "drc      0 violations from the metal-stack subset — not the full deck's answer (#77)"
+    elif [ "${total}" = 0 ]; then
+        record drc pass "${secs}" "0 violations from asap7.lydrc over the drawn shapes"
+        good "drc      0 violations — ASAP7's own deck, over the GDS"
+    else
+        record drc violations "${secs}" \
+            "${scope}${total} violations (${design} in ${TOP}, ${library} inside vendored cells)"
+        if [ "${DRC_DECK}" = metal ]; then
+            warn "drc      ${total} violations from the METAL-STACK SUBSET of asap7.lydrc — ${design} in ${TOP}, ${library} inside ASAP7 cells"
+            warn "         the front-end rules did not run on this design (#77)"
+        else
+            warn "drc      ${total} violations from asap7.lydrc — ${design} in ${TOP}, ${library} inside ASAP7 cells"
+        fi
+        # Quote pnr.txt's own number rather than assuming it is 0: the point is that
+        # the two disagree, and a hard-coded 0 would keep saying so on the day they
+        # stop disagreeing.
+        local orfs_drc
+        orfs_drc=$(sed -nE 's/^drc_violations\t([0-9]+).*/\1/p' "${WORK}/pnr.txt" 2>/dev/null | head -1 || true)
+        warn "         pnr.txt says drc_violations ${orfs_drc:-?} — that is TritonRoute over the abstract LEF, a different check"
+        # Whose they are, when the control has been run. A family ORFS's own
+        # reference design violates under this same deck is the platform's:
+        # the deck asks for more than the LEF the router routes against, and no
+        # config.mk in this repository can close that gap (TODO #76).
+        if [ -n "${ref:-}" ]; then
+            warn "         against ${ref}, the platform's own reference, under this same deck:"
+            warn "           platform  ${platform_families:--}"
+            warn "           unmatched ${unmatched_families:--}"
+            if [ "${only:-0}" = 0 ]; then
+                warn "         every family here is one ${ref} violates too — this is the deck"
+                warn "         disagreeing with the LEF, not this floorplan. Do not tune config.mk for it."
+            else
+                warn "         unmatched means ${ref} did not show it, NOT that it is ours: the"
+                warn "         reference is far smaller. Bracket it with hdl/scripts/drc-bracket.drc."
+            fi
+        else
+            warn "         whose these are is unattributed — run hdl/scripts/drc-control.sh (~90 s)"
+            warn "         to compare them against ORFS's own reference design"
+        fi
+        warn "         breakdown: ${tsv#"${REPO_DIR}/"}"
+    fi
+}
+
+# ---------------------------------------------------------------- leg: lvs ---
+#
+# Asked of ORFS rather than asserted here: `make -pn` prints the flow's whole
+# variable database for THIS design config, and KLAYOUT_LVS_FILE either has a
+# value or the platform has no LVS. ASAP7 as vendored at tag 26Q2 has none --
+# no deck, and no CDL for the cells to compare against either -- and the
+# Makefile's own else-branch writes "LVS not supported on this platform".
+#
+# So this leg can never pass, and saying so is the point. A signoff report that
+# omitted LVS would read as though the check had been made.
+leg_lvs() {
+    local t0=${SECONDS}
+    if [ "${DRY}" = 1 ]; then
+        printf '\033[35m  $\033[0m %s\n' "make ${make_args[*]} -pn | grep '^KLAYOUT_LVS_FILE'"
+        record lvs dry 0 "--dry-run"
+        return 0
+    fi
+    local deck
+    deck=$(make "${make_args[@]}" -pn 2>/dev/null \
+           | sed -nE 's/^KLAYOUT_LVS_FILE[[:space:]]*[:?+]?=[[:space:]]*(.*)$/\1/p' | head -1 || true)
+    local secs=$((SECONDS - t0))
+    if [ -z "${deck}" ]; then
+        record lvs unsupported "${secs}" \
+            "ORFS defines no KLAYOUT_LVS_FILE for asap7 — the platform ships no LVS deck and no cell CDL"
+        warn "lvs      UNSUPPORTED — asap7 has no LVS deck in ORFS $(git -C "${REPO_DIR}/toolchains/openroad" describe --tags --always 2>/dev/null || echo '?')"
+        warn "         layout-vs-schematic is NOT checked for this design, by anything"
+        EXTRA_ROWS+=("lvs_deck	(none — asap7 defines no KLAYOUT_LVS_FILE)")
+        return 0
+    fi
+    step "lvs      make lvs — ${deck}"
+    local rc=0
+    make "${make_args[@]}" lvs > "${OUT}/lvs.log" 2>&1 || rc=$?
+    secs=$((SECONDS - t0))
+    local db="${RES}/6_lvs.lvsdb"
+    EXTRA_ROWS+=("lvs_deck	${deck}")
+    if [ "${rc}" != 0 ] || [ ! -f "${db}" ]; then
+        record lvs error "${secs}" "make lvs exited ${rc}; see ${OUT#"${REPO_DIR}/"}/lvs.log"
+        return 0
+    fi
+    record lvs ran "${secs}" "${db#"${REPO_DIR}/"} written — read it before quoting a verdict"
+}
+
+# -------------------------------------------------------------- leg: glsim ---
+#
+# The staleness gate first, then the design's own functional gate re-pointed at
+# the routed netlist. See the header for why the first half exists.
+#
+# The port lists are compared, not the file times, because a time comparison
+# says the wrong thing in both directions: touching the RTL does not invalidate
+# a GDS, and regenerating identical RTL does. A differing port list is proof.
+# The times are still reported, because they are how a reader finds out WHEN it
+# happened.
+gate_ports() {  # <file> — every port name in the top module's header
+    "${PYTHON:-python3}" - "$1" "${TOP}" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+m = re.search(r"^module\s+%s\s*\((.*?)\)\s*;" % re.escape(sys.argv[2]), text, re.S | re.M)
+if not m:
+    sys.exit("no module %s header in %s" % (sys.argv[2], sys.argv[1]))
+names = []
+for tok in m.group(1).split(","):
+    tok = re.sub(r"\[[^\]]*\]", " ", tok)          # widths, ANSI style
+    tok = re.sub(r"\b(input|output|inout|wire|reg|logic|signed)\b", " ", tok)
+    tok = tok.strip()
+    if tok:
+        names.append(tok.split()[-1])
+print("\n".join(sorted(set(names))))
+PY
+}
+
+leg_glsim() {
+    local t0=${SECONDS}
+    mkdir -p "${OUT}/glsim"
+
+    [ -f "${RTL_V}" ] || {
+        record glsim blocked 0 "no ${DESIGN_BUILD}/${TOP}.v — nothing to compare the routed netlist against"
+        return 0
+    }
+    gate_ports "${GATE_V}" > "${OUT}/glsim/ports.gate" || {
+        record glsim error 0 "could not read the routed netlist's port list"; return 0; }
+    gate_ports "${RTL_V}"  > "${OUT}/glsim/ports.rtl"  || {
+        record glsim error 0 "could not read the RTL's port list"; return 0; }
+    local only_rtl only_gate
+    only_rtl=$(comm -23 "${OUT}/glsim/ports.rtl" "${OUT}/glsim/ports.gate" | tr '\n' ' ')
+    only_gate=$(comm -13 "${OUT}/glsim/ports.rtl" "${OUT}/glsim/ports.gate" | tr '\n' ' ')
+    EXTRA_ROWS+=("netlist_ports	$(wc -l < "${OUT}/glsim/ports.gate")")
+    EXTRA_ROWS+=("rtl_ports	$(wc -l < "${OUT}/glsim/ports.rtl")")
+    EXTRA_ROWS+=("netlist_mtime	$(date -r "${GATE_V}" '+%Y-%m-%dT%H:%M:%S')")
+    EXTRA_ROWS+=("rtl_mtime	$(date -r "${RTL_V}" '+%Y-%m-%dT%H:%M:%S')")
+    if [ -n "${only_rtl}${only_gate}" ]; then
+        record glsim stale 0 \
+            "the routed netlist does not implement the current RTL — $(printf '%s %s' "${only_rtl}" "${only_gate}" | wc -w) ports differ"
+        bad "glsim    STALE — ${GATE_V#"${REPO_DIR}/"} and ${RTL_V#"${REPO_DIR}/"} are different designs"
+        [ -n "${only_rtl}"  ] && bad "         in the RTL only : ${only_rtl}"
+        [ -n "${only_gate}" ] && bad "         in the GDS only : ${only_gate}"
+        bad "         re-run hdl/scripts/pnr.sh --design ${DESIGN} before signing anything off"
+        return 0
+    fi
+    step "glsim    port lists agree ($(wc -l < "${OUT}/glsim/ports.rtl")) — the routed netlist is of this RTL"
+
+    # The functional gate. Per design, because the oracle is per design; see the
+    # header. Anything not listed here has no oracle and reports n/a rather than
+    # a pass, which is the same rule design.yaml's not-applicable list follows.
+    case "${DESIGN}" in
+        fir)     glsim_fir "${t0}" ;;
+        *)       record glsim n/a 0 \
+                   "${DESIGN} has no functional gate to re-point at a netlist (fir has VER-GOLD-001)" ;;
+    esac
+}
+
+# `fir`'s VER-* suite, driven through the routed netlist instead of the generated
+# Verilog -- which is the `pnr` leg of hdl/scripts/conform.sh, and this calls it
+# rather than repeating it. That script owns which netlist, which ASAP7 cell
+# models and which verilator flags each leg needs, because a gate-level run whose
+# setup is written down twice drifts from the RTL run it is supposed to be
+# identical to.
+#
+# It is also why this leg is nearly free in a full flow: `conform-pnr` ran three
+# stages earlier over this same netlist and this same oracle, and conform.sh
+# reuses that verdict unless one of them has changed since.
+glsim_fir() {
+    local t0="$1"
+    if [ "${DRY}" = 1 ]; then
+        printf '\033[35m  $\033[0m %s\n' \
+            "hdl/scripts/conform.sh --design fir --against pnr --variant ${VARIANT}"
+        record glsim dry 0 "--dry-run"; return 0
+    fi
+    step "glsim    hdl/scripts/conform.sh --against pnr (VER-GOLD-001 and the rest)"
+    local rc=0
+    bash "${REPO_DIR}/hdl/scripts/conform.sh" --design fir --against pnr \
+        --variant "${VARIANT}" > "${OUT}/glsim/conform.log" 2>&1 || rc=$?
+    local secs=$((SECONDS - t0))
+    local report="${REPO_DIR}/${DESIGN_BUILD}/conform/pnr"
+    # The verdict row conform.sh wrote, not a second reading of the same log: one
+    # claim, one owner. Its columns are leg, status, seconds, artifact, headline.
+    local tail_line
+    tail_line=$(cut -f5 "${report}/verdict.tsv" 2>/dev/null | tail -1)
+    [ -f "${report}/pytest.log" ] && cp -f "${report}/pytest.log" "${OUT}/glsim/pytest.log"
+    EXTRA_ROWS+=("glsim_oracle	designs/fir/tests — VER-GOLD-001, a six-line integer convolution")
+    EXTRA_ROWS+=("glsim_driver	hdl/scripts/conform.sh --against pnr (VER-DUT-001)")
+    EXTRA_ROWS+=("glsim_log	${OUT#"${REPO_DIR}/"}/glsim/pytest.log")
+    if [ "${rc}" = 0 ]; then
+        record glsim pass "${secs}" "${tail_line:-pytest exited 0}"
+        good "glsim    the routed netlist satisfies fir's own acceptance suite — ${tail_line}"
+        return 0
+    fi
+    # A NON-ZERO EXIT IS NOT YET A DISPROOF, and conflating the two is the worst
+    # thing this leg can do: `disagrees` is the only verdict in this script that
+    # exits 1, and it asserts the thing on the mask computes something else.
+    # pytest distinguishes them and the distinction is exactly the one needed --
+    # an ERROR is raised at fixture setup, so the experiment never ran, while a
+    # FAILURE means it ran and the answer was wrong. designs/fir/tests raises
+    # HarnessError for missing tooling on purpose rather than skipping, so a host
+    # without verilator on PATH lands here with errors and no failures.
+    #
+    # Found on 2026-09-02 (TODO #76) doing exactly that: a shell whose PATH
+    # lacked the miniforge base env produced "96 errors in 0.39s" -- far too fast
+    # to have simulated anything -- and the leg called it a disproof of a netlist
+    # #28 had already shown to be correct 115 times.
+    local failed errors
+    failed=$(sed -nE 's/.*[^0-9]([0-9]+) failed.*/\1/p;s/^([0-9]+) failed.*/\1/p' \
+                 "${OUT}/glsim/pytest.log" | tail -1)
+    errors=$(sed -nE 's/.*[^0-9]([0-9]+) errors?.*/\1/p;s/^([0-9]+) errors?.*/\1/p' \
+                 "${OUT}/glsim/pytest.log" | tail -1)
+    if [ -n "${errors:-}" ] && [ "${errors:-0}" -gt 0 ] && [ "${failed:-0}" = 0 ]; then
+        # The harness could not run. Name the reason if it named itself.
+        local why
+        why=$(grep -oE 'HarnessError: [^\n]*' "${OUT}/glsim/pytest.log" \
+                  | head -1 | cut -c1-160 || true)
+        record glsim blocked "${secs}" \
+            "the harness could not run — ${errors} pytest errors at setup, 0 failures: ${why:-see the log}"
+        bad "glsim    BLOCKED — the harness never ran, so nothing was proved either way"
+        bad "         ${errors} errors at setup and 0 failures: ${why:-see the log}"
+        bad "         ${OUT#"${REPO_DIR}/"}/glsim/pytest.log"
+        return 0
+    fi
+    record glsim disagrees "${secs}" "pytest exited ${rc}: ${tail_line:-see the log}"
+    bad "glsim    the ROUTED netlist does not do what the model says — ${tail_line}"
+    bad "         ${OUT#"${REPO_DIR}/"}/glsim/pytest.log"
+}
+
+# A compute design's gate-level oracle would go here: a program replayed
+# through an architecture model, its event stream diffed against the routed
+# netlist's, cycle for cycle. There is no such oracle in this repository --
+# harness.yaml's program-runner and stream-comparator are both unbound -- so
+# the case above falls through to `n/a` rather than to a function that would
+# have to invent one. A design that grows one adds a `glsim_<design>` beside
+# `glsim_fir` and one line to the case.
+
+# ---------------------------------------------------------------- the run ----
+for leg in "${ALL_LEGS[@]}"; do
+    if wanted "${leg}"; then
+        "leg_${leg}"
+    else
+        record "${leg}" skipped 0 "not selected by --only/--skip"
+    fi
+done
+
+# ---------------------------------------------------------------- the record -
+#
+# A dry run measured nothing, so it must not touch signoff.txt. Writing three
+# `dry` rows over a real record is how `--dry-run` deleted fir6_top's 51-violation
+# DRC result the first time it was tried -- the file exists to be the evidence,
+# and a mode whose whole purpose is to run nothing has none to contribute.
+if [ "${DRY}" = 1 ]; then
+    step "--dry-run: ${SIGNOFF_TXT#"${REPO_DIR}/"} left as it was"
+    exit 0
+fi
+
+{
+    printf '# %s signed off (or not) by hdl/scripts/signoff.sh — TODO #28.\n' "${TOP}"
+    printf '# Three legs over %s:\n' "${GDS#"${REPO_DIR}/"}"
+    printf '#   drc    KLayout + ASAP7 asap7.lydrc over the DRAWN SHAPES. Independent of\n'
+    printf '#          pnr.txt drc_violations, which is TritonRoute over the abstract LEF.\n'
+    printf '#   lvs    ASAP7 in ORFS ships no LVS deck. Never a pass on this platform.\n'
+    printf '#   glsim  the ROUTED netlist simulated against this design own oracle.\n'
+    printf '# A leg that could not run says so. Nothing here is inferred from another leg.\n'
+    printf '# provenance: this repository %s%s + pyCircuit %s + ORFS %s\n' \
+        "$(git -C "${REPO_DIR}" rev-parse --short HEAD 2>/dev/null || echo '?')" \
+        "$([ -n "$(git -C "${REPO_DIR}" status --porcelain 2>/dev/null | head -1)" ] && echo '-dirty')" \
+        "$(git -C "${REPO_DIR}/toolchains/pycircuit" rev-parse --short HEAD 2>/dev/null || echo '?')" \
+        "$(git -C "${REPO_DIR}/toolchains/openroad" describe --tags --always 2>/dev/null || echo '?')"
+    printf '#\n'
+    printf 'design\t%s\n' "${DESIGN}"
+    printf 'top\t%s\n' "${TOP}"
+    printf 'variant\t%s\n' "${VARIANT}"
+    printf 'gds\t%s\n' "${GDS#"${REPO_DIR}/"}"
+    printf 'netlist\t%s\n' "${GATE_V#"${REPO_DIR}/"}"
+    for leg in "${ALL_LEGS[@]}"; do
+        printf '%s\t%s\t%s\t%s\n' "${leg}" "${VERDICT[$leg]:-?}" "${SECS[$leg]:-0}" "${NOTE[$leg]:-}"
+    done
+    # `if`, not `&&`: an empty EXTRA_ROWS expands to one empty element, the test
+    # fails, and a failing `&&` list as the last statement of this group would be
+    # the group's exit status -- which `set -e` reads as the report failing.
+    for row in "${EXTRA_ROWS[@]:-}"; do
+        if [ -n "${row}" ]; then printf '%s\n' "${row}"; fi
+    done
+} > "${SIGNOFF_TXT}"
+step "numbers  ${SIGNOFF_TXT#"${REPO_DIR}/"}"
+
+# ---------------------------------------------------------------- the gate ---
+#
+# Read back out of the file that was just written, so the verdict and the record
+# rest on the same bytes. See the header for the 0/1/2 split.
+rc=0
+declare -a unmet=() unavailable=() notrun=() seen=()
+while IFS=$'\t' read -r leg verdict _ note; do
+    printf '%s\n' "${ALL_LEGS[@]}" | grep -qxF "${leg}" || continue
+    seen+=("${leg}")
+    case "${verdict}" in
+        pass)             ;;
+        disagrees)        rc=1; unmet+=("${leg}: ${note}") ;;
+        unsupported|n/a)  unavailable+=("${leg}: ${note}") ;;
+        skipped|dry)      notrun+=("${leg}: ${verdict}") ;;
+        *)                unmet+=("${leg}: ${verdict} — ${note}")
+                          [ "${rc}" = 1 ] || rc=2 ;;
+    esac
+done < <(grep -v '^#' "${SIGNOFF_TXT}")
+
+# A leg with no row at all is not a leg that passed. The record is written from
+# `record` calls this script makes for every leg in ALL_LEGS, so a file missing
+# one has been truncated or edited -- and a gate that reads three passes off two
+# rows is a gate anybody can open with a text editor.
+for leg in "${ALL_LEGS[@]}"; do
+    if ! printf '%s\n' "${seen[@]:-}" | grep -qxF "${leg}"; then
+        unmet+=("${leg}: no row in ${SIGNOFF_TXT##*/} — this record answers fewer questions than it has")
+        [ "${rc}" = 1 ] || rc=2
+    fi
+done
+
+# A leg the platform cannot make, and a leg this invocation did not ask for, are
+# both reasons the design is not signed off -- three legs and fewer than three
+# answers. They are kept apart because only one of them is a fact about the
+# design: `--skip drc` is the operator's choice and says nothing, while ASAP7
+# having no LVS deck is permanent and belongs in the record.
+if [ "${#unavailable[@]}" -gt 0 ] || [ "${#notrun[@]}" -gt 0 ]; then
+    [ "${rc}" = 0 ] && rc=2
+fi
+
+if [ "${rc}" = 1 ]; then
+    bad "NOT SIGNED OFF — the routed netlist disagrees with the model."
+    for u in "${unmet[@]}"; do bad "  ${u}"; done
+    bad "Everything downstream of a netlist that computes the wrong answer is void."
+elif [ "${#unmet[@]}" -gt 0 ]; then
+    warn "NOT SIGNED OFF — ${#unmet[@]} check(s) ran and did not pass:"
+    for u in "${unmet[@]}"; do warn "  ${u}"; done
+    for u in "${unavailable[@]:-}" "${notrun[@]:-}"; do
+        if [ -n "${u}" ]; then warn "  (and ${u})"; fi
+    done
+    warn "the numbers are in ${SIGNOFF_TXT#"${REPO_DIR}/"}"
+elif [ "${#notrun[@]}" -gt 0 ]; then
+    warn "NOT SIGNED OFF — this run did not make every check:"
+    for u in "${notrun[@]}"; do warn "  ${u}"; done
+    for u in "${unavailable[@]:-}"; do if [ -n "${u}" ]; then warn "  ${u}"; fi; done
+elif [ "${#unavailable[@]}" -gt 0 ]; then
+    good "every signoff check this platform CAN make, ${TOP}/${VARIANT} passes."
+    warn "it is still NOT signed off — ${#unavailable[@]} of the three cannot be made here:"
+    for u in "${unavailable[@]}"; do warn "  ${u}"; done
+else
+    good "SIGNED OFF — ${TOP}/${VARIANT}: DRC clean over the drawn shapes, LVS clean,"
+    good "             and the routed netlist does what the model says."
+fi
+exit ${rc}

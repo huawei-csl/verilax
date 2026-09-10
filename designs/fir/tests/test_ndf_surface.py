@@ -217,7 +217,7 @@ def test_predicted_flip_flops_match_the_synthesised_netlist() -> None:
     Skipped rather than failed when `synth` has not run: `params` comes eight
     stages before `synth`, so in a fresh checkout there is nothing to read.
     """
-    area = REPO_ROOT / "hdl" / "build" / "fir" / "synth" / "area.txt"
+    area = DESIGN / "build" / "synth" / "area.txt"
     if not area.is_file():
         pytest.skip(f"no synthesised netlist yet: {area} — run scripts/flow.sh "
                     f"--design fir --to synth")

@@ -21,7 +21,7 @@ rtl:
   top: fir6_top
   entry: designs/fir/rtl/fir6_top.py
 
-build: hdl/build/fir
+build: designs/fir/build
 tests: designs/fir/tests
 
 # The clause-to-code surface map: 27 rows, every constant fir_params.py declares
@@ -57,7 +57,7 @@ harness:
 # and leaves the frequency as a ⟨TBD⟩ that Q-005 owns. 2 ns began as a synthesis
 # probe: a number chosen so `synth` would report a slack against something.
 #
-# It is now also what hdl/pnr/fir6_top/constraint.sdc states, and the SDC takes
+# It is now also what designs/fir/pnr/constraint.sdc states, and the SDC takes
 # precedence — synth.sh reads this field only when a design has no SDC. Kept in
 # step with it deliberately: two clock numbers that can disagree is the thing
 # ONE SDC exists to prevent. Measured at 2.0 ns: synthesis +0.69 ns, post-route

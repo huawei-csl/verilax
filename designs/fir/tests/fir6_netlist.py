@@ -1,6 +1,6 @@
 """Read facts out of the generated Verilog.
 
-`hdl/build/fir/fir6_top.v` is what `gen-rtl.sh` writes and what `yosys`
+`designs/fir/build/fir6_top.v` is what `gen-rtl.sh` writes and what `yosys`
 elaborates, so the structural clauses — IO-SIG-001's port list, ARCH-BLOCK-001's
 cell count, CON-RES-001's flip-flops — are checkable there and only there. A
 count taken from the pyCircuit source would confirm the generator agrees with
@@ -12,7 +12,11 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-BUILD = Path(__file__).resolve().parents[3] / "hdl" / "build" / "fir"
+# The design's own build root, derived from this file's place in the design
+# tree rather than written out: designs/fir/tests/ -> designs/fir/build/. It is
+# what `build:` in designs/fir/design.yaml names, and deriving it here is what
+# keeps the two from drifting when a design is renamed or moved.
+BUILD = Path(__file__).resolve().parents[1] / "build"
 VERILOG = BUILD / "fir6_top.v"
 
 _MODULE = re.compile(r"^module\s+(\w+)\s*\((.*?)\);", re.S | re.M)

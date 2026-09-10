@@ -1,7 +1,7 @@
 // Verilator harness for the generated fir6_top Verilog — the thing every test
 // in designs/fir/tests/ actually drives.
 //
-// It simulates hdl/build/fir/fir6_top.v, the artifact `gen-rtl.sh` produces and
+// It simulates designs/fir/build/fir6_top.v, the artifact `gen-rtl.sh` produces and
 // `yosys` elaborates, rather than a Python re-description of it: a golden-model
 // comparison against a second model of the same source would establish nothing.
 //

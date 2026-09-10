@@ -1,0 +1,1490 @@
+#!/usr/bin/env bash
+#
+# The whole flow for one design, from its NDF specification to GDS.
+#
+#   scripts/flow.sh                      # every stage in order, gaps reported
+#   scripts/flow.sh --design fir         # a sibling design (default: fir)
+#   scripts/flow.sh --designs            # what --design accepts, and what each can run
+#   scripts/flow.sh --list               # the stage map and what exists today
+#   scripts/flow.sh --to sweep           # stop where the repository stops
+#   scripts/flow.sh rtl backends         # only these stages
+#   scripts/flow.sh --from verify-rtl    # resume from a stage
+#   scripts/flow.sh --dry-run            # print the commands, run nothing
+#   scripts/flow.sh --clock-ns 10        # measure at an EXPLORATORY clock
+#   scripts/flow.sh --relax-clock        # relax the clock until it CLOSES
+#   scripts/flow.sh --no-report           # skip the HTML status report
+#
+# ONE DESIGN PER RUN, AND ONE BUILD ROOT PER DESIGN. Every artifact path below
+# is derived from designs/<name>/design.yaml (scripts/design.py) rather than
+# written out, because the names under a build root are named for their STAGE and
+# not for the design: ndf-lint.txt, synth/, lec/, backends/, flow-logs/. Two
+# designs sharing one build root would overwrite each other's evidence and the
+# reports would not say so. So each design owns designs/<name>/build/
+# exclusively: every file a run generates lands under the design that produced
+# it, beside the ndf/, rtl/ and tests/ it was produced from (TODO #60).
+#
+# A stage a design does not have is `n/a` with the reason its manifest gives —
+# `fir` has no ISA to conform to, `cva6-ara` has no pyCircuit source because its
+# implementation is the SoC workspace's vendored SystemVerilog. That is a third verdict,
+# not a quiet skip and not a MISSING: MISSING means the repository owes this
+# design that stage, and n/a means it does not.
+#
+# Every run writes an HTML report into the design's own reports/status/ --
+# gitignored, because a run's own record is an artifact of the tree and not a
+# change to it:
+#
+#   designs/<name>/reports/status/status_<design>_<sha>.html       clean tree
+#   designs/<name>/reports/status/status_<design>_<sha>_dirty<id>.html  uncommitted changes
+#   designs/<name>/reports/status/patches/<patchid>.patch          the exact diff measured
+#
+# <patchid> is `git patch-id --stable` over the whole working tree against HEAD
+# (untracked files included, previous status artifacts excluded), so an
+# unchanged set of edits keeps its id and a re-run overwrites its own report and
+# patch instead of accumulating near-duplicates.
+#
+# --clock-ns MEASURES A CLOCK; it does not retarget the design. The clock a
+# design is FOR lives in designs/<name>/pnr/constraint.sdc and is owned by an
+# NDF clause (CON-TIME-001 for fir6_top), and moving it means moving the clause
+# first and the file second. But "does it close at 10 ns?" is a question the
+# whole flow should be able to answer without editing either, which is what
+# hdl/scripts/pnr.sh --clock-ns already does one stage down: a period-swapped
+# SDC, artifacts under results/asap7/<top>/clk<ps>ps/, and its numbers in
+# pnr-clk<ps>ps.txt so `base` cannot be clobbered by an exploration.
+#
+# This flag carries that variant through the rest of the run, so the exploration
+# gets a status report of its own rather than a manual reading of a TSV:
+#
+#   pnr       runs at the exploratory clock, into its own variant directory
+#   signoff   signs off THAT GDS, into <build>/signoff/clk<ps>ps/
+#   report    reads pnr-clk<ps>ps.txt, and is named status_<design>_clk<ps>ps_<sha>
+#
+# THREE THINGS IT DELIBERATELY DOES NOT DO. It does not touch the committed SDC
+# or the manifest's clock-ns — the target is still the target, and every table
+# in the report says which clock produced it. It does not move `synth`: that
+# stage writes ONE synth/area.txt with no variant of its own, so re-targeting it
+# here would overwrite the design's own synthesis numbers to measure something
+# else, and its abc target is a pre-layout bound in any case. And it does not
+# make a non-closing exploration green: pnr.sh gates every run on the six
+# constraint axes ORFS measured, so `--clock-ns 8` that misses still records
+# PARTIAL — a non-zero exit is that question's answer, not a broken script.
+#
+# --relax-clock ASKS A DIFFERENT QUESTION. --clock-ns says "measure it at this
+# clock"; --relax-clock says "find a clock this design closes at, and give me a
+# GDS". Attempt 1 is the design's own target. Every attempt after it starts from
+# what the previous one MEASURED -- a run that missed 1 ns by -6.639 ns achieved
+# 7.639 ns, so the next asks for that plus a 5 % margin instead of doubling
+# blindly -- and the LAST attempt asks for 100 ns, a period nothing in this
+# design can miss. That last one is deliberate: the deliverable of a relaxation
+# run is a layout, and "closes, but only at a hundredth of its target" is a
+# number a reader can act on where "did not converge in four attempts" is not.
+#
+# It never retargets the design and it cannot make a slow design green:
+#
+#   designs/<name>/pnr/constraint.sdc unchanged -- its own NDF clause owns it
+#   base/                             still the target's own evidence, untouched
+#   pnr closing at a relaxed clock    PARTIAL, never ok, and the GDS box is amber
+#   signoff, conform-pnr              measure the variant that HAS a GDS
+#
+# `base` closing is the only green `pnr` there is. The attempt history is
+# <build>/pnr/relax.tsv and the report quotes it.
+#
+# Provenance is measured TWICE — the tree is snapshotted before stage 1 and
+# again after the last stage, because a run takes twenty minutes and the tree
+# is editable the whole time. If the snapshots differ the run is renamed
+# status_<design>_<sha>_moved_<start>_<end>, both patches are kept, and the
+# report says its numbers belong to no single tree state (TODO #58).
+#
+# One live run per design: every artifact path under a design's build root is
+# fixed, so a second concurrent run would garble the first's evidence while
+# both still write it. The build root holds a pid lock (.flow.pid) while a run
+# is live; a lock left behind by a dead run is detected and taken over.
+#
+# Stopping a run: ^C, or TERM/HUP to this driver, stops the stage that is
+# running WITH the driver — each stage runs in a process group of its own, the
+# driver forwards the signal to the whole group and records the stage as
+# KILLED in run.tsv. A second signal escalates to SIGKILL. Only `kill -9` of
+# the driver itself still orphans the running stage: nothing forwards a KILL.
+#
+# This is a driver, not an implementation: each stage calls the script that
+# already owns that step, in the directory that owns it. Stages the repository
+# has not implemented are present as a commented-out call plus the reason they
+# are missing, so this file doubles as the work list for reaching GDS. They are
+# reported as MISSING and, unless --allow-missing, make the run exit non-zero:
+# a flow that cannot reach its target must not exit 0. Each one names the item in
+# TODO.md that owns it, so the gap list and the plan cannot drift apart.
+#
+# Stage map — (i) implemented, (-) missing. Verification stages are indented.
+#
+#   i  deps          submodules + pycc present                 (this script)
+#   i    spec        NDF lint: zero errors + coverage           scripts/ndf-check.sh --strict
+#   i    params      parameters.py vs the NDF clauses           the design's surface map
+#   i    unit        Python unit + integration tests            pytest <the design's tests>
+#   i  impl          a pyCircuit implementation of the NDF      scripts/ndf2rtl.py
+#   i  rtl           Python DSL -> MLIR -> Verilog              hdl/scripts/gen-rtl.sh
+#   i    (gate)      single-driver check + yosys elaboration    hdl/scripts/gen-rtl.sh --check
+#   i    conform-rtl the design's oracle vs the emitted Verilog hdl/scripts/conform.sh
+#   i  backends      one MLIR -> C++ and Verilog                hdl/scripts/gen-backends.sh
+#   i    verify-rtl  3-way equivalence vs a Python oracle       hdl/verif/verify_rtl.py
+#   -  cppsim        build a program-trace simulator            no program runner here
+#   -    verify-sys  a program-driven interface comparison      no system harness here
+#   -    sweep       the same across a program corpus           no corpus runner here
+#   -    activity    how much of the interface that exercised   no port-coverage tool here
+#   -    isa         retire stream vs an architecture model     no stream comparator here
+#   i  synth         Verilog -> ASAP7 gate netlist + area       hdl/scripts/synth.sh
+#   i    lec         netlist == RTL, module by module           hdl/scripts/lec.sh
+#   i    conform-synth  the same oracle vs the MAPPED netlist   hdl/scripts/conform.sh
+#   i  pnr           RTL -> ORFS synth, placed, routed, GDS     hdl/scripts/pnr.sh + ORFS
+#   i    conform-pnr    the same oracle vs the ROUTED netlist   hdl/scripts/conform.sh
+#   i    signoff     DRC + LVS + gate-level sim of the GDS      hdl/scripts/signoff.sh
+#   -  area          workbook floorplan (side path)             no floorplan workbook here
+#   -  cycle         a cycle model (side path)                  no cycle model here
+#   -  model         the cycle model's own tests                same
+# Every stage above that has an INDEPENDENT ORACLE also records how much it drove,
+# in a `stimulus.tsv` beside its verdict — `compared` comparisons against that
+# oracle, `matched` of them agreeing, plus its own context. The summary prints it
+# under the stage's status and totals it over the run, because `ok` is the same
+# word for a check that compared sixteen cycles and one that compared six and a
+# half million, and the difference is the whole question a verification stage is
+# asked. `hdl/scripts/conform.sh` documents the shape; a stage that records no
+# tally prints nothing, since that is not the same claim as driving nothing.
+#
+# The three `conform-*` stages are one suite pointed at three artifacts, which is
+# what `fir`'s VER-DUT-001 asks for: the oracle is compared against the generated
+# hardware, and the two gate legs are the only comparisons in the flow that check
+# the design after mapping and after placement against something other than a
+# description of itself. `signoff`'s glsim leg reuses `conform-pnr`'s verdict
+# rather than paying for the same run twice.
+#
+# Environment (hdl/scripts/local.env is sourced first if present; real
+# environment variables win, and are exported to every sub-script):
+#   PYTHON          interpreter with click + pyyaml   (default: python3)
+#   PYCIRCUIT_ROOT  pyCircuit checkout               (default: toolchains/pycircuit)
+#   PYCC            pycc binary                      (default: under PYCIRCUIT_ROOT)
+#   MLIR_PREFIX     LLVM/MLIR 19.1.7 prefix          (pycc links libLLVM.so.19.1)
+#   DESIGN          design under designs/            (default: fir)
+#   GEN_DIR         gen-backends.sh output           (default: <build>/backends)
+
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_DIR="$(cd "${HERE}/.." && pwd)"
+cd "${REPO_DIR}"
+
+# The flow's own host configuration. The hdl/ scripts source this themselves;
+# doing it here too is what lets the sim/ and python stages — which do not —
+# see the same PYTHON, MLIR_PREFIX and pyCircuit as the RTL stages.
+[ -f hdl/scripts/local.env ] && . hdl/scripts/local.env
+
+PYTHON="${PYTHON:-python3}"
+PYCIRCUIT_ROOT="${PYCIRCUIT_ROOT:-${REPO_DIR}/toolchains/pycircuit}"
+PYCC="${PYCC:-${PYCIRCUIT_ROOT}/.pycircuit_out/toolchain/install/bin/pycc}"
+DESIGN="${DESIGN:-fir}"
+export PYTHON PYCIRCUIT_ROOT PYCC
+[ -n "${MLIR_PREFIX:-}" ] && export MLIR_PREFIX
+
+# `impl` is between `unit` and `rtl` because it answers the question `rtl` used
+# to answer with a file-not-found four scripts deep: does this design have a
+# pyCircuit implementation of its NDF at all? Two of the three designs do not.
+STAGES=(deps spec params unit impl rtl conform-rtl backends verify-rtl cppsim verify-sys
+        sweep activity isa synth lec conform-synth pnr conform-pnr signoff area cycle model)
+
+# Stages whose failure is recorded but does not stop the run. A failing `spec` says
+# the *specification* has lint errors; it says nothing about whether the generator
+# still elaborates, both backends still agree, or the traces still replay. Halting
+# there would throw away the whole board to report one thing, and the one thing is
+# already reported -- FAIL in the summary, red in the figure, and a non-zero exit at
+# the end. Everything else still halts: a failing `verify-sys` means the numbers
+# after it are meaningless, which is the opposite case.
+#
+# `isa` is soft-fail for the same reason as `spec`: a commit stream that does not
+# conform to the pinned ASL is a finding about the design, already reported as
+# FAIL in the summary and the figure — it says nothing about whether the same
+# netlist still synthesises, proves equivalent, or places. Halting there would
+# discard the physical tail to repeat something verify_isa.py just printed.
+SOFT_FAIL=(spec lec isa)
+
+# Stages that tell "could not finish" apart from "failed" by exit code, and whose
+# exit 2 therefore becomes PARTIAL rather than FAIL. `lec` exits 1 when a module is
+# UNPROVEN or ERRORED -- the mapped netlist may not implement the RTL, which is a
+# finding -- and 2 when a module simply did not converge inside its budget. Those
+# are different claims, hdl/scripts/lec.sh goes to some length to keep them apart,
+# and collapsing both into FAIL is how an unanswered question turns into "the
+# netlist is unproven": `fir`'s 2026-08-31 run recorded `lec FAIL` for a run whose
+# own summary line said one module had not converged and none was disproven.
+#
+# A PARTIAL stage never stops the run, whatever SOFT_FAIL says about it: halting on
+# something that is not a failure is the definition getting lost. The run still
+# exits non-zero (3), because a question nobody answered is not a green run either.
+# `isa` makes the same distinction with the same codes: verify_isa.sh exits 1
+# when the commit stream does not conform — a finding — and 2 when it could not
+# run at all (no simulator built, no trace). Recording the second as FAIL would
+# be the conflation this block exists to prevent.
+#
+# `pnr` is the same defect one stage later (TODO #71). ORFS reaching `finish` means
+# the design ROUTED; `make` exits 0 for a GDS with 1 691 setup violations exactly
+# as for one with none, so this row once read `ok` for a top module whose own
+# pnr.txt led with WNS -6.755 ns against a 1 ns target. pnr.sh now exits 2 when any of the
+# six constraint axes ORFS measured -- setup, hold, DRC, slew, fanout, cap -- is
+# violated with the GDS on disk. A design that routes and does not close produced
+# part of its deliverable, which is what PARTIAL means; it is not a FAIL, because
+# FAIL would stop the run to report one thing, and it is emphatically not `ok`.
+# `signoff` joins them for the reason its own stage comment gives: three legs,
+# one of which ASAP7 cannot answer at all, so "not signed off" is the normal
+# honest outcome of a run that worked. Exit 1 -- the routed netlist disagreeing
+# with the model -- stays a FAIL and stops the run.
+# `spec` joins them for the reason its own stage comment gives: the NDF lint
+# separates a finding about what the tree SAYS from one about what it has not
+# said yet, and only the first is a failure. exit 2 is ndf-check.sh --strict
+# reporting a tree with zero errors that still owes clauses.
+PARTIAL_STAGES=(spec lec isa pnr signoff)
+
+DRY_RUN=0
+KEEP_GOING=0
+ALLOW_MISSING=0
+WRITE_REPORT=1
+LIST_DESIGNS=0
+FROM=""
+TO=""
+# Empty means "the clock the design states". Anything else is an exploration and
+# every stage below that consumes a clock says so — see the --clock-ns note above.
+CLOCK_NS=""
+PNR_VARIANT=base
+# --relax-clock's search. Slack-guided rather than a ladder, because a pnr
+# attempt on a large top module is three quarters of an hour and attempt 1
+# already measured how far off it is. RELAX_FLOOR_NS is the last attempt's period and
+# is meant to be absurd: it exists so the run ends with a GDS.
+RELAX_CLOCK=0
+RELAX_ATTEMPTS=4
+RELAX_FLOOR_NS=100
+RELAX_MARGIN=1.05
+WANT=()
+
+die()   { printf '\033[31m[flow] error:\033[0m %s\n' "$*" >&2; exit 1; }
+head1() { printf '\n\033[1;36m[flow] ── %s ──\033[0m %s\n' "$1" "${2:-}"; }
+step()  { printf '\033[36m[flow]\033[0m %s\n' "$*"; }
+warn()  { printf '\033[33m[flow] warn:\033[0m %s\n' "$*" >&2; }
+
+usage() {
+    awk 'NR>2 && /^#/ { sub(/^# ?/, ""); print; next } NR>2 { exit }' "$0"
+    cat <<'EOF'
+Options:
+      --design <name>   which design under designs/ (default: fir)
+      --designs         list the designs and what each can run, then exit
+      --list            print the stage map and exit
+      --from <stage>    start here
+      --to <stage>      stop here (inclusive)
+      --dry-run         print each command instead of running it
+  -k, --keep-going      do not stop at the first failing stage
+      --allow-missing   exit 0 even though stages are unimplemented
+      --clock-ns <ns>   measure at this EXPLORATORY clock, beside the target
+      --relax-clock     if it does not close, retry slower until it does
+      --no-report       do not write designs/<name>/reports/status/status_*.html
+  -h, --help            this text
+EOF
+}
+
+# ---------------------------------------------------------------- bookkeeping
+declare -A STATUS SECS
+run() {
+    printf '\033[35m  $\033[0m %s\n' "$*"
+    [ "${DRY_RUN}" = 1 ] && return 0
+    "$@"
+}
+
+# A stage the repository does not have yet. Prints the call that belongs here
+# and why it cannot be made, and never pretends to have verified anything.
+missing() {
+    local what="$1"; shift
+    printf '\033[33m  # %s\033[0m\n' "$what"
+    for reason in "$@"; do printf '    \033[33m↳\033[0m %s\n' "${reason}"; done
+    return 42
+}
+
+# A missing host tool is not a repository defect: say which tool and why this
+# stage needs it, instead of letting the sub-script fail with a traceback.
+need() {
+    command -v "$1" >/dev/null 2>&1 && return 0
+    warn "$1 is not on PATH — $2"
+    return 1
+}
+
+# ---------------------------------------------------------------- the stages
+stage_deps() {
+    [ -d "${PYCIRCUIT_ROOT}/compiler/frontend" ] || die \
+        "pyCircuit frontend not found at ${PYCIRCUIT_ROOT}. Populate the pin with
+       git submodule update --init toolchains/pycircuit
+     or set PYCIRCUIT_ROOT to another checkout."
+    step "pyCircuit    ${PYCIRCUIT_ROOT} @ $(git -C "${PYCIRCUIT_ROOT}" rev-parse --short HEAD 2>/dev/null || echo '?')"
+    if [ -x "${PYCC}" ]; then
+        step "pycc         ${PYCC}"
+    else
+        warn "pycc not found at ${PYCC} — build it from this checkout:"
+        warn "  bash ${PYCIRCUIT_ROOT}/flows/scripts/pyc build"
+        return 1
+    fi
+    # ORFS carries the ASAP7 platform `pnr` and `signoff` run against, and it is
+    # uninitialised in a fresh clone. A warning and not a die: every stage above
+    # `synth` runs perfectly well without a PDK, and saying so here is cheaper
+    # than a make failure seventeen stages down.
+    case "$(git submodule status toolchains/openroad 2>/dev/null)" in
+        -*|'') warn "toolchains/openroad is not initialised (pnr and signoff cannot run)" ;;
+        *) step "orfs         toolchains/openroad @ $(git -C toolchains/openroad rev-parse --short HEAD 2>/dev/null || echo '?')" ;;
+    esac
+    step "python       $(${PYTHON} --version 2>&1)"
+    step "design       ${DESIGN} — ${DESIGN_TITLE}"
+    step "  ndf        ${DESIGN_NDF}"
+    step "  rtl        ${DESIGN_RTL_ROOT:-— none declared}${DESIGN_TOP:+ → }${DESIGN_TOP}"
+    step "  build      ${DESIGN_BUILD}"
+    "${PYTHON}" scripts/design.py check "${DESIGN}" || return 1
+}
+
+# The NDF gate (TODO #33). The linter landed with #8 as scripts/ndf.py; what was
+# missing was the decision of *which* rules may gate. scripts/ndf-check.sh gates a
+# per-rule budget: regression fails, standing debt stays visible and countable, and
+# a rule below budget is reported so the number gets tightened by whoever earned it.
+#
+# --strict here, and NOT in the pre-commit hook. The two gates answer different
+# questions. A commit must not make the specification worse -- that is the budget,
+# and it is a gate a person can pass today. A *flow run* is asked whether this tree
+# is sound end to end, and a specification with lint errors is not: it can be within
+# budget and still wrong. So the flow refuses any error at all, which is the only
+# reading of "is the NDF clean" that does not depend on a number somebody chose.
+#
+# `spec` has three outcomes, not two, because the lint has three severities. An
+# ERROR is something the tree says that is wrong and the stage records FAIL; an
+# OWED finding is a clause nobody has written yet, and the stage records PARTIAL
+# -- the specification is sound as far as it goes and says how far that is.
+# ndf-check.sh exits 2 for the second case and PARTIAL_STAGES turns it into the
+# amber row and the amber ndf-lint.txt box, the same treatment lec, pnr and
+# signoff already get for a stage that answered part of its question.
+#
+# The split is not bookkeeping. A tree with ONE wrong reference -- a `affects=`
+# naming an ID that was never an anchor -- and twenty-nine clauses nobody had
+# written yet used to report "30 error(s)", and a red row saying thirty told a
+# reader the specification was broken. It was incomplete, which is a different
+# thing to go and do something about.
+#
+# spec stays soft-fail (see SOFT_FAIL below), so even a real error marks itself in
+# the summary, in the figure and in the exit code without stopping the run.
+stage_spec() {
+    run bash scripts/ndf-check.sh --strict --design "${DESIGN}"
+}
+
+stage_params() {
+    # The map first — it prints what the whole surface looks like in four lines,
+    # and its exit status is non-zero when the recorded verdicts have gone stale.
+    # Then the test, which is where a divergence actually fails a run.
+    run "${PYTHON}" scripts/ndf_surface.py --coverage \
+        --map "${REPO_DIR}/${DESIGN_SURFACE}" --ndf "${REPO_DIR}/${DESIGN_NDF}" || return 1
+    # The design's own test, not a sibling's: fir's map measures fir's clauses
+    # against fir_params.py, and running one design's assertions over another's
+    # code is the mistake the whole multi-design layout exists to prevent (#66).
+    # scripts/design.py derives the path from the test root the manifest already
+    # names, so there is one declaration and not two.
+    #
+    # -rN: every open gap is an xfail with a reason, and pyproject's -ra would
+    # print all eighty-odd of them here. The coverage line above is the summary;
+    # `pytest ${DESIGN_SURFACE_TEST} -rx` is the list.
+    run "${PYTHON}" -m pytest "${DESIGN_SURFACE_TEST}" -q -rN
+}
+
+stage_unit() {
+    # The design's own test root, and only that one: a sibling design's tests
+    # have nothing to say about this design's, and running both under one stage
+    # would report one number for two designs.
+    [ -d "${REPO_DIR}/${DESIGN_TESTS}" ] || missing "pytest ${DESIGN_TESTS}" \
+        "${DESIGN}'s manifest declares this test root and it does not exist" \
+        "scripts/ndf2rtl.py writes the golden-model tests beside the RTL it generates" \
+        || return 42
+    # -rN for the same reason stage_params passes it: this run includes
+    # test_ndf_surface.py, so pyproject's -ra would print all eighty-odd
+    # xfail reasons into the stage log. `pytest <the design's tests>/test_ndf_surface.py -rx`
+    # is the list.
+    #
+    # -m: the tests that need nothing this flow builds. Everything that drives an
+    # artifact or reads the emitted Verilog belongs to a `conform-*` stage, after
+    # the stage that writes what it reads — this one runs fourth, before `rtl`,
+    # so a suite that needed `<build>/<top>.v` here would be asking for a file no
+    # stage has written yet. A design whose tests carry neither marker selects
+    # all of them, which is the answer for every design but `fir` today.
+    #
+    # This is also the right order on its own terms: what runs here for `fir` is
+    # VER-SELF-001, the criterion that establishes the oracle IS an oracle, and
+    # the three legs that use it come after.
+    run "${PYTHON}" -m pytest "${DESIGN_TESTS}" -q -rN \
+        -m "not needs_sim and not needs_rtl"
+}
+
+# One suite, three artifacts, one script — hdl/scripts/conform.sh. The stage
+# passes the leg and nothing else: which netlist, which cell models and which
+# verilator flags each leg needs are that script's to know, and writing them
+# down a second time here is how a gate run drifts from the RTL run it is
+# supposed to be identical to.
+#
+# Exit codes come back unchanged, which is why these read as one line: 0 pass,
+# 1 the artifact disagrees with the oracle (or is not there), 2 the harness
+# could not run, 42 this design has no oracle to point at an artifact. Never a
+# skip — `fir`'s VER-DUT-001 makes an unavailable simulator a failure, because a
+# conformance stage that skips reports green over a hole.
+conform() {
+    needs_impl "hdl/scripts/conform.sh --design ${DESIGN} --against $1" || return 42
+    need verilator "the artifact is simulated against the design's own oracle" || return 1
+    run bash hdl/scripts/conform.sh --design "${DESIGN}" --against "$1" \
+        --variant "${PNR_VARIANT}"
+}
+
+stage_conform_rtl()   { conform rtl; }
+stage_conform_synth() { conform synth; }
+stage_conform_pnr()   { conform pnr; }
+
+# Does this design have a pyCircuit implementation of its NDF at all? Two of the
+# three designs under designs/ do not, and before this stage existed that fact
+# surfaced as a file-not-found from inside gen-rtl.sh, carrying whichever design's
+# top module was hard-coded there. Asking it here, by name, is what makes the gap
+# countable (TODO #60).
+stage_impl() {
+    if [ "${DESIGN_HAS_IMPL}" != 1 ]; then
+        missing "${DESIGN_ENTRY:-designs/${DESIGN}/rtl/<top>.py}" \
+            "the NDF specifies ${DESIGN} completely; no pyCircuit source implements it" \
+            "write it, or have it written:  scripts/ndf2rtl.py --design ${DESIGN}" \
+            "planned as TODO.md #62/#63"
+        return 42
+    fi
+    local n loc
+    n=$(find "${REPO_DIR}/${DESIGN_RTL_ROOT}" -name '*.py' | wc -l)
+    loc=$(find "${REPO_DIR}/${DESIGN_RTL_ROOT}" -name '*.py' -exec cat {} + | wc -l)
+    step "source      ${DESIGN_RTL_ROOT}/ — ${n} file(s), ${loc} lines"
+    step "top         ${DESIGN_ENTRY} → ${DESIGN_TOP}"
+}
+
+# Every stage below `impl` needs an implementation to act on. Without this they
+# each fail with their own file-not-found four scripts deep, and FAIL is the
+# wrong word for it: a design nobody has implemented is a gap the repository owes,
+# which is MISSING. The distinction is the same one `n/a` draws at the other end.
+needs_impl() {
+    [ "${DESIGN_HAS_IMPL}" = 1 ] && return 0
+    missing "$1" \
+        "${DESIGN} has no pyCircuit implementation — see the impl stage above" \
+        "scripts/ndf2rtl.py --design ${DESIGN}"
+    return 42
+}
+
+stage_rtl() {
+    needs_impl "hdl/scripts/gen-rtl.sh --design ${DESIGN} --check" || return 42
+    # --check is the verification half of this stage: the per-module
+    # single-driver gate, then yosys hierarchy -check on the result.
+    run hdl/scripts/gen-rtl.sh --design "${DESIGN}" --check
+}
+
+stage_backends() {
+    needs_impl "hdl/scripts/gen-backends.sh --design ${DESIGN}" || return 42
+    # One MLIR, both lowerings — the invariant every equivalence check below rests on.
+    run hdl/scripts/gen-backends.sh --design "${DESIGN}" --out "${GEN_DIR}"
+}
+
+stage_verify_rtl() {
+    need verilator "it verilates the emitted netlist to run it" || return 1
+    need g++ "it compiles both generated backends" || return 1
+    # The only check with an independent oracle: Python reference vs C++ vs Verilog.
+    # --tally is what puts its comparison count in the summary beside the word
+    # PASS: sixteen cycles and six million are the same word and not the same
+    # claim, and this stage is the small one.
+    run "${PYTHON}" hdl/verif/verify_rtl.py --tally "${DESIGN_BUILD}/verify-rtl/stimulus.tsv"
+}
+
+# ── the five program-driven stages, which this repository does not implement ──
+#
+# Each of them runs a PROGRAM on the design and compares what came out, and
+# none of the four harness roles that would take is here: `harness.yaml` binds
+# program-runner, stream-comparator, liveness and coverage to nothing and
+# reports them `unbound`, and rv32i's manifest says the same from its side
+# (`unserved:`, which is not the same claim as `not-applicable:`).
+#
+# Every design in the tree today marks all five skipped, so the stage loop
+# never reaches these bodies. They are here for the design that does not: a
+# stage nobody implemented must report MISSING and name the role it is owed,
+# not fail with a file-not-found from a path no script in this repository
+# writes. That is the whole difference between a gap and a bug.
+stage_cppsim() {
+    missing "build a program-trace simulator from ${GEN_DIR}" \
+        "no program runner exists here — harness.yaml's program-runner is unbound" \
+        "a compute design is owed one driver source, compiled against either backend"
+}
+
+stage_verify_sys() {
+    missing "replay a program corpus against the emitted interface" \
+        "no system harness exists here — it needs the program runner cppsim would build" \
+        "harness.yaml: program-runner, liveness"
+}
+
+stage_sweep() {
+    missing "sweep the program corpus" \
+        "nothing runs one program here, so nothing sweeps a corpus of them" \
+        "harness.yaml: program-corpus + program-runner"
+}
+
+stage_activity() {
+    missing "measure how much of the interface a run exercised" \
+        "no port-coverage measurement exists here — harness.yaml's coverage is unbound" \
+        "a pass over an interface that never toggled is a pass over nothing"
+}
+
+# The differential test itself: the design's own event stream joined to the one
+# an architecture model says the same code must produce.
+stage_isa() {
+    missing "compare the design's event stream against its architecture model" \
+        "no stream comparator exists here — harness.yaml's stream-comparator is unbound" \
+        "rv32i's model and corpus are written (designs/rv32i/tests/); nothing runs them against hardware"
+}
+
+# Map to ASAP7 cells and report area (TODO #24, closing report F25). The gate is
+# the FIRST check pass, before any optimisation -- see synth.sh's header for why
+# the second one is worthless for this purpose.
+stage_synth() {
+    needs_impl "hdl/scripts/synth.sh --design ${DESIGN}" || return 42
+    need yosys "this stage maps the design to ASAP7 cells; install it with 'mamba install yosys'" || return 1
+    run bash hdl/scripts/synth.sh --design "${DESIGN}"
+}
+
+# Prove the mapped netlist still implements the RTL, module by module (TODO #25),
+# each module's children taken from the RTL so no parent re-derives them (#65).
+# Soft-fail, and for the same reason as `spec`: an unconverged proof is an
+# unanswered question, not a finding, so halting here would discard everything
+# downstream to report a SAT budget. Exit 2 is that case and lands as PARTIAL;
+# exit 1 means a module was disproven and lands as FAIL. lec.tsv names each
+# module's verdict, which rows stand alone and which are conditional on a child's;
+# nothing is averaged.
+stage_lec() {
+    needs_impl "hdl/scripts/lec.sh --design ${DESIGN}" || return 42
+    need yosys "this stage proves RTL-vs-netlist equivalence under yosys" || return 1
+    run bash hdl/scripts/lec.sh --design "${DESIGN}"
+}
+
+# What actually stops P&R, checked on disk for THIS design rather than recited.
+# The blanket message this used to print was written for one design and was
+# wrong for `fir` in two of its four clauses -- it claimed no target frequency
+# when the manifest names one, and no macro plan for a block CHR-SCOPE-001 says
+# contains no memory of any kind. A gap list that is wrong about the gap is
+# worse than none.
+#
+# The config belongs beside our RTL, not inside the vendored ORFS tree: that
+# submodule stays clean, the way the gcd verification kept it (WORK_HOME).
+#   make -C toolchains/openroad/flow DESIGN_CONFIG=<repo>/designs/<name>/pnr/config.mk
+# ---- the relaxation search (--relax-clock) ---------------------------------
+# The loop is HERE rather than in pnr.sh on that script's own advice: its gate
+# comment says a sweep that walks several clocks should read the exit code
+# rather than run under `set -e`, because 2 -- ROUTED but did not CLOSE -- is
+# the interesting result and not an accident. So pnr.sh stays a one-clock
+# primitive and this walks it. See the --relax-clock note in the header for
+# what the search does and does not claim.
+#
+# The record is <build>/pnr/relax.tsv, and it is a FILE for a reason that is not
+# only the report: every stage runs in a subshell, so a variable this function
+# sets cannot reach the driver that has to point `signoff` at the right variant.
+# One `winner` row carries that decision, in the `attempt` column so neither
+# side can mistake it for an attempt.
+pnr_relax() {
+    local tsv="${OUT_DIR}/pnr/relax.tsv"
+    mkdir -p "${OUT_DIR}/pnr"
+    {
+        printf '# hdl/scripts/pnr.sh attempts — scripts/flow.sh --relax-clock.\n'
+        printf '# The last row is `winner`: the variant whose GDS this run stands behind.\n'
+        printf '# attempt\tperiod_ps\tvariant\trc\tsetup_slack_ns\tverdict\n'
+    } > "${tsv}"
+
+    [ -n "${CLOCK_TARGET_PS}" ] || { warn "--relax-clock has no target to start from: no \`set clk_period\` in ${DESIGN_SDC}"; return 1; }
+
+    local n=1 period_ps="${CLOCK_TARGET_PS}" winner="" winner_ps="" rc slack verdict next_ps
+    while [ "${n}" -le "${RELAX_ATTEMPTS}" ]; do
+        local variant=base txt="${OUT_DIR}/pnr/pnr.txt"
+        local -a args=(--design "${DESIGN}")
+        if [ "${n}" -gt 1 ]; then
+            variant="clk${period_ps}ps"
+            txt="${OUT_DIR}/pnr/pnr-${variant}.txt"
+            args+=(--clock-ns "$(awk -v ps="${period_ps}" 'BEGIN{printf "%.3f", ps/1000}')")
+        fi
+        step "relax    attempt ${n} of ${RELAX_ATTEMPTS} — ${period_ps} ps (variant ${variant})"
+
+        # `|| rc=$?`, not a bare call: this function runs under `set -e` and a
+        # non-zero pnr.sh is the input to the search, not the end of it.
+        rc=0
+        run bash hdl/scripts/pnr.sh "${args[@]}" || rc=$?
+
+        slack="$(sed -nE 's/^setup_slack_ns\t(-?[0-9.]+).*/\1/p' "${txt}" 2>/dev/null | head -1)"
+        case "${rc}" in
+            0) verdict=closed ;;
+            2) verdict=not-closed ;;
+            *) verdict=error ;;
+        esac
+        printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
+            "${n}" "${period_ps}" "${variant}" "${rc}" "${slack:-}" "${verdict}" >> "${tsv}"
+
+        # A make failure is not an unmet constraint. There are no numbers to
+        # judge and no slower clock that would fix it, so its own code is the
+        # finding -- exactly the split pnr.sh keeps between exit 1 and exit 2.
+        case "${rc}" in
+            0) winner="${variant}"; winner_ps="${period_ps}"; break ;;
+            2) ;;
+            *) printf 'winner\t%s\t%s\t%s\t\terror\n' "${period_ps}" "${variant}" "${rc}" >> "${tsv}"
+               warn "attempt ${n} did not produce a judgeable run (pnr.sh exit ${rc}) — the search stops here"
+               return "${rc}" ;;
+        esac
+
+        n=$((n + 1))
+        if [ "${n}" -ge "${RELAX_ATTEMPTS}" ]; then
+            # The last attempt abandons the search — see the header. A period
+            # nothing can miss is what makes the deliverable a GDS.
+            period_ps=$(awk -v ns="${RELAX_FLOOR_NS}" 'BEGIN{printf "%d", ns*1000}')
+        else
+            # What the run just MEASURED, plus a margin: period minus a negative
+            # slack is the period this attempt would have met. The guard is for
+            # the case where setup is fine and some OTHER axis is unmet, where
+            # that arithmetic would ask for a FASTER clock.
+            next_ps=$(awk -v p="${period_ps}" -v sl="${slack:-}" -v m="${RELAX_MARGIN}" \
+                'BEGIN{ n = (sl == "" ? p*1.5 : (p - sl*1000) * m); if (n <= p) n = p*1.5; printf "%d", n }')
+            period_ps="${next_ps}"
+        fi
+    done
+
+    if [ "${winner}" = base ]; then
+        step "relax    closed at the design's own ${winner_ps} ps target — nothing was relaxed"
+        printf 'winner\t%s\tbase\t0\t\tat-target\n' "${winner_ps}" >> "${tsv}"
+        return 0
+    fi
+    if [ -n "${winner}" ]; then
+        warn "${DESIGN_TOP} does NOT meet its ${CLOCK_TARGET_PS} ps target — it closes at ${winner_ps} ps"
+        warn "  the layout this run stands behind is variant ${winner};"
+        warn "  signoff and conform-pnr measure IT, and base keeps the target's own evidence."
+        warn "  ${DESIGN_SDC} is unchanged: moving the target means moving its NDF clause first."
+        printf 'winner\t%s\t%s\t0\t\trelaxed\n' "${winner_ps}" "${winner}" >> "${tsv}"
+        return 2
+    fi
+
+    # Nothing closed, RELAX_FLOOR_NS included. The last attempt still ROUTED, so
+    # there is a GDS and it is the one to carry forward; what there is not is any
+    # clock in this search that this design met.
+    local last_variant="" last_ps=""
+    IFS=$'\t' read -r _ last_ps last_variant _ _ _ \
+        < <(grep -vE '^#|^winner' "${tsv}" | tail -1) || true
+    warn "${DESIGN_TOP} closed at NONE of the ${RELAX_ATTEMPTS} clocks tried, ${RELAX_FLOOR_NS} ns included"
+    warn "  that is a finding about the design, not a failed search — relax.tsv lists every attempt"
+    printf 'winner\t%s\t%s\t2\t\tnone\n' "${last_ps}" "${last_variant}" >> "${tsv}"
+    return 2
+}
+
+# The winner travels back through the file, because stage_pnr ran in a subshell
+# and its variables are gone. Called from the stage loop the moment `pnr` ends,
+# so `conform-pnr` and `signoff` measure the variant that HAS a layout —
+# otherwise they would look in base/, where an unclosed run's artifacts are.
+# meta.tsv is append-and-last-wins, so the corrected rows reach the report the
+# same way every other provenance row does.
+adopt_relax_variant() {
+    local tsv="${OUT_DIR}/pnr/relax.tsv" w_ps="" w_variant="" w_verdict=""
+    [ -f "${tsv}" ] || return 0
+    IFS=$'\t' read -r _ w_ps w_variant _ _ w_verdict < <(grep -E '^winner' "${tsv}" | head -1)
+    [ -n "${w_variant}" ] || return 0
+    PNR_VARIANT="${w_variant}"
+    meta pnr_variant   "${PNR_VARIANT}"
+    meta relax_verdict "${w_verdict}"
+    meta relax_file    "${DESIGN_BUILD}/pnr/relax.tsv"
+    if [ "${w_variant}" != base ]; then
+        CLOCK_PS="${w_ps}"
+        CLOCK_NS="$(awk -v ps="${w_ps}" 'BEGIN{printf "%g", ps/1000}')"
+        meta clock_ns "${CLOCK_NS}"
+        meta clock_ps "${CLOCK_PS}"
+        step "relax    ${PNR_VARIANT} carries this run's GDS — signoff and conform-pnr follow it"
+    fi
+}
+
+stage_pnr() {
+    # The driver exists now (TODO #26, `fir` first). It still reports MISSING for
+    # a design that has no ORFS config, because the gap is per design and the
+    # list below says which files it is.
+    if [ -f hdl/scripts/pnr.sh ] && [ -f "${DESIGN_DIR}/pnr/config.mk" ] \
+       && [ -f "${DESIGN_DIR}/pnr/constraint.sdc" ]; then
+        needs_impl "hdl/scripts/pnr.sh --design ${DESIGN}" || return 42
+        need make "ORFS is a Makefile flow" || return 1
+        # --clock-ns is passed through, not re-derived: pnr.sh owns the SDC swap
+        # and the variant name, and this driver only has to agree with it about
+        # which directory the run lands in (see the --clock-ns note at the top).
+        [ "${RELAX_CLOCK}" = 1 ] && { pnr_relax; return $?; }
+        local -a pnr_args=(--design "${DESIGN}")
+        [ -n "${CLOCK_NS}" ] && pnr_args+=(--clock-ns "${CLOCK_NS}")
+        run bash hdl/scripts/pnr.sh "${pnr_args[@]}"
+        return $?
+    fi
+
+    local top="${DESIGN_TOP:-<top>}"
+    local dir="${DESIGN_DIR}/pnr"
+    local -a why=() have=()
+
+    [ -f hdl/scripts/pnr.sh ] \
+        && have+=("hdl/scripts/pnr.sh") \
+        || why+=("hdl/scripts/pnr.sh does not exist — no design has a P&R driver yet (TODO #26)")
+    [ -f "${dir}/config.mk" ] \
+        && have+=("${dir}/config.mk") \
+        || why+=("${dir}/config.mk — ORFS needs PLATFORM, DESIGN_NAME, VERILOG_FILES, SDC_FILE and a floorplan (CORE_UTILIZATION, or DIE_AREA/CORE_AREA)")
+    if [ -f "${dir}/constraint.sdc" ]; then
+        have+=("${dir}/constraint.sdc")
+    elif [ -n "${DESIGN_CLOCK_NS:-}" ]; then
+        why+=("${dir}/constraint.sdc — synthesis fell back to the manifest's ${DESIGN_CLOCK_NS} ns clock, which P&R will not do")
+    else
+        why+=("${dir}/constraint.sdc, and designs/${DESIGN}/design.yaml names no clock-ns — nothing states a target at all")
+    fi
+
+    # ORFS runs its OWN yosys, from the emitted RTL: the design's pnr/config.mk
+    # sets VERILOG_FILES to <build>/<top>.v, not to synth.sh's mapped netlist
+    # (hdl/scripts/pnr.sh's header says why the measurement and implementation paths
+    # stay separate). So `synth` is NOT a prerequisite for `pnr`, and this used to
+    # claim it was -- naming the mapped netlist here sent a reader to run a stage
+    # P&R does not read, and withheld the one file it does.
+    # `${top}`, not `${DESIGN_TOP}`: a design with no top module in its manifest
+    # would otherwise be told about "<build>/.v", a path nothing can own.
+    [ -f "${OUT_DIR}/${top}.v" ] \
+        && have+=("${DESIGN_BUILD}/${top}.v — the RTL ORFS synthesises and places") \
+        || why+=("${DESIGN_BUILD}/${top}.v — run the rtl stage first")
+    [ -d "${REPO_DIR}/toolchains/openroad/flow/platforms/asap7" ] \
+        && have+=("ORFS + ASAP7, vendored and verified on ORFS's own gcd reference") \
+        || why+=("toolchains/openroad is not initialised")
+
+    # `|| true`: missing() returns 42 and this stage runs under `set -e`, so
+    # without it the subshell exits before the list of what IS ready is printed —
+    # which is half the answer to "what stops P&R for this design".
+    missing "hdl/scripts/pnr.sh --design ${DESIGN}   # → ${DESIGN_BUILD}/pnr/6_final.gds" "${why[@]}" || true
+    for h in "${have[@]:-}"; do
+        [ -n "${h}" ] && printf '    \033[32m✓\033[0m %s\n' "${h}"
+    done
+    printf '    \033[33m↳\033[0m no GDS has ever been produced for %s (report F25) — planned as TODO.md #26\n' "${DESIGN}"
+    return 42
+}
+
+# Three checks over the GDS `pnr` produced (TODO #28): KLayout DRC with ASAP7's
+# own deck, LVS, and the ROUTED netlist simulated against this design's own
+# oracle. The last of those is the only check in the repository that compares the
+# design AFTER placement to something other than another description of itself --
+# everything upstream of it, lec included, relates two pre-layout descriptions.
+#
+# Soft-fail (PARTIAL) rather than halting, on the same grounds as `pnr`: the
+# three legs are independent, one of them is permanently unavailable on ASAP7
+# (no LVS deck ships with the platform), and a design cannot be signed off with
+# two of three answers -- which is a fact worth recording, not a reason to
+# discard `area`, `cycle` and `model`. signoff.sh reserves exit 1 for the one
+# outcome that does void everything after it: a routed netlist that computes
+# something other than what the model says.
+#
+# It reports MISSING for a design that has never been routed, because the gap is
+# per design and the missing thing is a GDS, not this script.
+stage_signoff() {
+    # The GDS this run is about, which under --clock-ns is the exploration's and
+    # not the target's. Signing off `base` while `pnr` routed clk10000ps would put
+    # two different layouts in one report and label them one design.
+    local gds="${OUT_DIR}/pnr/results/asap7/${DESIGN_TOP:-x}/${PNR_VARIANT}/6_final.gds"
+    local call="hdl/scripts/signoff.sh --design ${DESIGN}"
+    [ "${PNR_VARIANT}" = base ] || call="${call} --variant ${PNR_VARIANT}"
+    if [ -f hdl/scripts/signoff.sh ] && [ -f "${gds}" ]; then
+        needs_impl "${call}" || return 42
+        need make "the DRC leg runs through ORFS's own make target" || return 1
+        run bash hdl/scripts/signoff.sh --design "${DESIGN}" --variant "${PNR_VARIANT}"
+        return $?
+    fi
+    missing "${call}" \
+        "${DESIGN_BUILD}/pnr/results/asap7/${DESIGN_TOP:-<top>}/${PNR_VARIANT}/6_final.gds does not exist — there is no layout to sign off" \
+        "run the pnr stage first; DRC, LVS and gate-level simulation are all checks ON a GDS" \
+        "planned as TODO.md #28"
+}
+
+# ── the two side paths, which this repository does not implement either ──────
+#
+# `area` is a floorplan projected from a workbook and `cycle` is a cycle model;
+# both are descriptions of a design that exist BESIDE the flow rather than in
+# it, and neither is in this tree. Unlike the five above they are owed to no
+# harness role — a design can be complete without either — which is why every
+# manifest here marks them `not-applicable:` and not `unserved:`.
+stage_area() {
+    missing "project this design's floorplan" \
+        "no floorplan workbook in this repository describes any design here" \
+        "synth/area.txt is the area number the flow does measure"
+}
+
+stage_cycle() {
+    missing "run this design's cycle model" \
+        "no cycle model in this repository models any design here"
+}
+
+# The cycle model's own test suite. A stage of its own rather than part of
+# `cycle`, because a model run against one fixture and a model whose whole suite
+# passes are different claims, and the second is the one a reader assumes.
+stage_model() {
+    missing "run the cycle model's own tests" \
+        "there is no cycle model here for them to be tests of — see the cycle stage"
+}
+
+# ---------------------------------------------------------------- arguments
+FLOW_ARGS="$*"
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --design)        DESIGN=${2:?--design needs a name}; shift 2 ;;
+        --designs)       LIST_DESIGNS=1; shift ;;
+        --list)          usage | awk '/^Stage map/{f=1} /^Environment/{f=0} f'; exit 0 ;;
+        --from)          FROM=${2:?}; shift 2 ;;
+        --to)            TO=${2:?};   shift 2 ;;
+        --clock-ns)      CLOCK_NS=${2:?--clock-ns needs a period in nanoseconds}; shift 2 ;;
+        --relax-clock)   RELAX_CLOCK=1; shift ;;
+        --dry-run)       DRY_RUN=1;   shift ;;
+        -k|--keep-going) KEEP_GOING=1; shift ;;
+        --allow-missing) ALLOW_MISSING=1; shift ;;
+        --no-report)     WRITE_REPORT=0; shift ;;
+        -h|--help)       usage; exit 0 ;;
+        -*)              usage >&2; die "unknown option: $1" ;;
+        *)               WANT+=("$1"); shift ;;
+    esac
+done
+
+if [ "${LIST_DESIGNS}" = 1 ]; then
+    "${PYTHON}" "${REPO_DIR}/scripts/design.py" list
+    exit $?
+fi
+
+# ---------------------------------------------------------------- the design
+# One call, one eval: designs/<name>/design.yaml owns the top module, the Python
+# source root, the build root, the test root and the per-stage applicability, so
+# nothing below writes any one design's path out by hand.
+DESIGN_ENV="$("${PYTHON}" "${REPO_DIR}/scripts/design.py" env "${DESIGN}" 2>&1)" || {
+    printf '%s\n' "${DESIGN_ENV}" >&2
+    die "no design manifest for '${DESIGN}' — scripts/flow.sh --designs"
+}
+eval "${DESIGN_ENV}"
+
+OUT_DIR="${OUT_DIR:-${REPO_DIR}/${DESIGN_BUILD}}"
+GEN_DIR="${GEN_DIR:-${OUT_DIR}/backends}"
+# Where this run's own record goes: under the design that produced it, beside
+# the build root whose artifacts it describes. Repo-relative, because both
+# collect_run and flow_report.py write into it and a report that names an
+# absolute path is a report only this host can read.
+REPORTS_DIR="${REPORTS_DIR:-${DESIGN_DIR}/reports/status}"
+mkdir -p "${OUT_DIR}"
+export DESIGN OUT_DIR GEN_DIR
+# scripts/ndf-check.sh writes here; without this it would write one design's copy
+# whichever design was measured, which is exactly the mixing --design exists to stop.
+export NDF_LINT_REPORT="${OUT_DIR}/ndf-lint.txt"
+
+# ------------------------------------------------- the clock this run measures
+# The variant is DERIVED HERE and passed down, rather than each stage forming its
+# own opinion: `pnr` writes into it, `signoff` reads out of it, the report renders
+# it and the run is named after it, and four independent derivations of one
+# directory name is four chances to publish a report about a different run than
+# the one on disk. The rule is hdl/scripts/pnr.sh's and has to stay in step with
+# it — same rounding, same tag — which is why the awk below is its awk verbatim.
+#
+# Note the rule tags whenever the flag is GIVEN, even at the design's own period:
+# `--clock-ns 2` on a design whose target IS 2 ns is clk2000ps and not base. That is pnr.sh's
+# behaviour, and matching it matters more than being clever, because a flow.sh
+# that predicted `base` while pnr.sh wrote `clk1000ps` would render the previous
+# run's numbers under this run's name.
+CLOCK_PS=""
+VARIANT_TAG=""
+DESIGN_SDC="${DESIGN_DIR}/pnr/constraint.sdc"
+CLOCK_TARGET_PS=""
+[ -n "${DESIGN_TOP:-}" ] && [ -f "${DESIGN_SDC}" ] && CLOCK_TARGET_PS="$(
+    sed -nE 's/^set[[:space:]]+clk_period[[:space:]]+([0-9.]+).*/\1/p' "${DESIGN_SDC}" | head -1)"
+if [ -n "${CLOCK_NS}" ]; then
+    case "${CLOCK_NS}" in
+        ''|*[!0-9.]*|*.*.*) die "--clock-ns wants a number of nanoseconds, got '${CLOCK_NS}'" ;;
+    esac
+    CLOCK_PS=$(awk -v ns="${CLOCK_NS}" 'BEGIN{printf "%d", ns*1000}')
+    [ "${CLOCK_PS}" -gt 0 ] || die "--clock-ns ${CLOCK_NS} rounds to ${CLOCK_PS} ps — pick a period ORFS can use"
+    # Fail here, not seventy minutes into a route. pnr.sh refuses a swap it cannot
+    # make, and the whole point of this flag is that the run it starts is worth
+    # waiting for -- so the same refusal belongs before stage 1 rather than at
+    # stage 16, where it would have cost every stage before it.
+    [ -f "${DESIGN_SDC}" ] || die "--clock-ns has nothing to swap: ${DESIGN_SDC} does not exist.
+       The period is swapped INTO this design's committed SDC, so a design
+       without one has no constraints to explore from (see the pnr stage)."
+    [ -n "${CLOCK_TARGET_PS}" ] || die "--clock-ns has nothing to swap: no \`set clk_period\` in ${DESIGN_SDC}"
+    PNR_VARIANT="clk${CLOCK_PS}ps"
+    VARIANT_TAG="_${PNR_VARIANT}"
+    # Two flags, two questions, and no sensible reading of both at once:
+    # --clock-ns fixes the clock, --relax-clock searches for one. Refusing here
+    # costs nothing; guessing which the caller meant would cost a route.
+    [ "${RELAX_CLOCK}" = 1 ] && die "--clock-ns and --relax-clock ask different questions:
+       --clock-ns ${CLOCK_NS} measures AT ${CLOCK_NS} ns and reports whether it closed there;
+       --relax-clock starts from ${DESIGN_SDC}'s own target and searches for a clock
+       that closes. Pick one."
+fi
+
+# ---------------------------------------------------------------- stop safety
+# Killing the driver used to orphan its work: a pkill of flow.sh matched this
+# script and not the sweep it was running, which ran on for another fourteen
+# minutes and, beside a fresh run, produced a false regression (TODO #58).
+# Each stage now runs in a process group of its own; a trapped INT/TERM/HUP is
+# forwarded to that whole group and the stage is recorded as KILLED. A second
+# signal escalates to SIGKILL, for a stage that ignores the polite one.
+STAGE_PGID=""
+STOPPED=""
+on_stop() {
+    if [ -n "${STOPPED}" ]; then
+        [ -n "${STAGE_PGID}" ] && kill -KILL -- "-${STAGE_PGID}" 2>/dev/null
+        return 0
+    fi
+    STOPPED="$1"
+    [ -n "${STAGE_PGID}" ] && kill -TERM -- "-${STAGE_PGID}" 2>/dev/null
+    return 0
+}
+trap 'on_stop INT'  INT
+trap 'on_stop TERM' TERM
+trap 'on_stop HUP'  HUP
+
+cleanup() {
+    [ -n "${STAGE_PGID:-}" ] && kill -TERM -- "-${STAGE_PGID}" 2>/dev/null
+    [ -n "${WT_PATCH:-}" ] && rm -f "${WT_PATCH}"
+    [ "${OWN_LOCK:-0}" = 1 ] && rm -f "${LOCK}"
+    return 0
+}
+trap cleanup EXIT
+
+# One live run per design (TODO #58). Everything under ${OUT_DIR} sits at a
+# fixed path — backends/, synth/, flow-logs/<name>/run.tsv — so a second
+# concurrent run of the same design overwrites the first's evidence while both
+# are still writing it: two concurrent sweeps once reported PASS 22 and PASS 20
+# from the same tree. The lock is a pid, so one left behind by a dead run
+# (reboot, kill -9) identifies itself and is taken over without ceremony.
+LOCK="${OUT_DIR}/.flow.pid"
+OWN_LOCK=0
+if [ -f "${LOCK}" ]; then
+    OTHER="$(cat "${LOCK}" 2>/dev/null)"
+    if [ -n "${OTHER}" ] && grep -aq flow.sh "/proc/${OTHER}/cmdline" 2>/dev/null; then
+        die "another flow run (pid ${OTHER}) is measuring ${DESIGN_BUILD} right now.
+       Two runs of one design share every artifact path under that root and
+       garble each other's evidence. Wait for it — or stop it with
+       'kill ${OTHER}', which also stops the stage it is running."
+    fi
+    [ -n "${OTHER}" ] && warn "stale lock ${LOCK#"${REPO_DIR}/"} (pid ${OTHER} is gone) — taking it over"
+fi
+printf '%s\n' "$$" > "${LOCK}"
+OWN_LOCK=1
+
+# A stage this design does not have, and the reason its manifest gives.
+# DESIGN_NA is the list; DESIGN_NA_<STAGE> is the sentence.
+na_stage()  { case " ${DESIGN_NA} " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+na_reason() { local v="DESIGN_NA_${1^^}"; v=${v//-/_}; printf '%s' "${!v:-not applicable to this design}"; }
+
+# ── what a verification stage DROVE, not just whether it passed ──────────────
+#
+# "ok" is the same word for a stage that compared sixteen cycles and one that
+# compared six and a half million, and the difference is the whole question a
+# verification stage is asked. So a stage that has an oracle writes a tally, in
+# one shape, and the summary states it beside the verdict:
+#
+#   compared   comparisons made against an INDEPENDENT oracle
+#   matched    of those, the ones that agreed
+#   <other>    that stage's own context — streams, cycles, samples, traces
+#
+# The two required fields are the contract; everything else is optional and is
+# printed as context when it is there. A stage that writes no tally prints
+# nothing: silence is "this stage did not record what it drove", and a row of
+# zeros would say "it drove nothing", which is a different and false claim.
+#
+# The file is written by whoever made the measurement — the suite for the
+# conform legs (hdl/scripts/conform.sh documents the shape), verify_rtl.py for
+# its own — for the same reason `synth` writes area.txt: the stage that measured
+# is the stage that gets to state it.
+stimulus_path() {                # stage -> tally path, or "" if it has none
+    case "$1" in
+        conform-rtl|conform-synth|conform-pnr)
+            printf '%s/conform/%s/stimulus.tsv' "${DESIGN_BUILD}" "${1#conform-}" ;;
+        verify-rtl) printf '%s/verify-rtl/stimulus.tsv' "${DESIGN_BUILD}" ;;
+        # The five program-driven stages have no row here because nothing in
+        # this repository runs them; a stage that cannot drive anything cannot
+        # record what it drove. See their MISSING bodies above.
+    esac
+}
+
+# What the comparison was made against. `independent` — a model written apart
+# from the design — means a disagreement is a finding about the design.
+# `co-generated` means two lowerings of one MLIR checked against each other,
+# which cannot in principle disagree with the source they came from. The totals
+# below are kept apart on it, because adding them would let a million
+# co-generated cycles read as a million checks of the design. A tally with no
+# `oracle` line is independent: every writer that predates the field is one.
+stim_oracle() {
+    local v; v="$(awk -F'\t' '$1 == "oracle" { print $2 }' "$1" 2>/dev/null)"
+    printf '%s' "${v:-independent}"
+}
+
+stim_group() { printf '%s' "$1" | rev | sed 's/[0-9]\{3\}/& /g' | rev | sed 's/^ //'; }
+
+# stage -> "<compared> compared · <pct>% matched[ · drove …]", or "" for none.
+stimulus_line() {
+    local f c m pct ctx="" k v
+    f="$(stimulus_path "$1")"
+    [ -n "${f}" ] && [ -f "${f}" ] || return 0
+    c="$(awk -F'\t' '$1 == "compared" { print $2 }' "${f}")"
+    m="$(awk -F'\t' '$1 == "matched"  { print $2 }' "${f}")"
+    [ -n "${c}" ] && [ "${c}" -gt 0 ] 2>/dev/null || return 0
+    # Three decimals, and never rounded UP to 100.000 from below it. One
+    # mismatch in six million is the finding the stage exists to catch, and a
+    # summary that prints it as 100 % has thrown that finding away.
+    pct="$(awk -v m="${m:-0}" -v c="${c}" 'BEGIN {
+        p = 100 * m / c
+        if (m < c && p > 99.999) p = 99.999
+        printf "%.3f", p }')"
+    for k in streams traces cycles samples; do
+        v="$(awk -F'\t' -v k="${k}" '$1 == k { print $2 }' "${f}")"
+        [ -n "${v}" ] && [ "${v}" != 0 ] && ctx="${ctx}${ctx:+, }$(stim_group "${v}") ${k}"
+    done
+    printf '%s compared · %s%% matched%s' \
+        "$(stim_group "${c}")" "${pct}" "${ctx:+ · drove ${ctx}}"
+}
+
+# The run's total for ONE oracle kind. Summing `compared` across stages is
+# legitimate and summing percentages is not, which is why the ratio is
+# recomputed from the totals rather than averaged.
+stimulus_total() {               # kind -> "compared<TAB>matched<TAB>stages" or ""
+    local kind="$1" c=0 m=0 n=0 f ci mi
+    for s in "${SELECTED[@]}"; do
+        [ "${STATUS[$s]:-}" = ok ] || [ "${STATUS[$s]:-}" = FAIL ] || continue
+        f="$(stimulus_path "$s")"
+        [ -n "${f}" ] && [ -f "${f}" ] || continue
+        [ "$(stim_oracle "${f}")" = "${kind}" ] || continue
+        ci="$(awk -F'\t' '$1 == "compared" { print $2 }' "${f}")"
+        mi="$(awk -F'\t' '$1 == "matched"  { print $2 }' "${f}")"
+        [ -n "${ci}" ] && [ "${ci}" -gt 0 ] 2>/dev/null || continue
+        c=$((c + ci)); m=$((m + mi)); n=$((n + 1))
+    done
+    [ "${n}" -gt 0 ] || return 0
+    printf '%s\t%s\t%s' "${c}" "${m}" "${n}"
+}
+
+# One line per oracle kind, never one line for both.
+stimulus_summary() {
+    local kind label total c m n pct colour
+    for kind in independent co-generated; do
+        total="$(stimulus_total "${kind}")"
+        [ -n "${total}" ] || continue
+        c="${total%%$'\t'*}"; total="${total#*$'\t'}"
+        m="${total%%$'\t'*}"; n="${total##*$'\t'}"
+        pct="$(awk -v m="${m}" -v c="${c}" 'BEGIN {
+            p = 100 * m / c; if (m < c && p > 99.999) p = 99.999; printf "%.3f", p }')"
+        colour=32; [ "${m}" = "${c}" ] || colour=31
+        case "${kind}" in
+            independent)  label="against an independently written model" ;;
+            co-generated) label="between the two generated backends" ;;
+        esac
+        printf '  \033[%sm stimulus: %s compared %s over %s stage(s) — %s matched (%s%%)\033[0m\n' \
+            "${colour}" "$(stim_group "${c}")" "${label}" "${n}" "$(stim_group "${m}")" "${pct}"
+    done
+}
+
+known() { local s; for s in "${STAGES[@]}"; do [ "$s" = "$1" ] && return 0; done; return 1; }
+for s in "${WANT[@]:-}" ${FROM:-} ${TO:-}; do
+    [ -z "$s" ] && continue
+    known "$s" || die "unknown stage: $s (see --list)"
+done
+
+# Selection: explicit stage list, or the --from/--to window, or everything.
+SELECTED=()
+if [ "${#WANT[@]}" -gt 0 ]; then
+    SELECTED=("${WANT[@]}")
+else
+    started=0
+    for s in "${STAGES[@]}"; do
+        [ -n "${FROM}" ] && [ "${started}" = 0 ] && [ "$s" != "${FROM}" ] && continue
+        started=1
+        SELECTED+=("$s")
+        [ -n "${TO}" ] && [ "$s" = "${TO}" ] && break
+    done
+fi
+
+# ---------------------------------------------------------------- provenance
+# The whole working tree as one patch against HEAD, built in a throwaway index
+# so the real one is untouched. Untracked files are included — most of a
+# work-in-progress lives there — and this run's own status artifacts are
+# excluded, or every run would change its own patch id. A function because it
+# runs twice: here, and again after the last stage, to catch a tree that was
+# edited while the run measured it (TODO #58).
+snapshot_tree() {   # $1: file for the patch. Prints the patch id; nothing if clean.
+    local out="$1" tmp_index id
+    tmp_index="$(mktemp)"
+    GIT_INDEX_FILE="${tmp_index}" git read-tree HEAD
+    GIT_INDEX_FILE="${tmp_index}" git add -A -- . \
+        ':(exclude)designs/*/reports/status' >/dev/null 2>&1 || true
+    GIT_INDEX_FILE="${tmp_index}" git diff --cached --binary HEAD > "${out}" || true
+    rm -f "${tmp_index}"
+    [ -s "${out}" ] || return 0
+    id="$(git patch-id --stable < "${out}" 2>/dev/null | awk '{print substr($1,1,12)}')"
+    [ -n "${id}" ] || id="$(sha1sum "${out}" | cut -c1-12)"
+    printf '%s' "${id}"
+}
+
+BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+COMMIT="$(git rev-parse --short HEAD)"
+PATCH_FILE=""
+WT_PATCH="$(mktemp)"
+PATCH_ID="$(snapshot_tree "${WT_PATCH}")"
+if [ -n "${PATCH_ID}" ]; then
+    DIRTY=yes
+    NAME="status_${DESIGN}${VARIANT_TAG}_${COMMIT}_dirty${PATCH_ID}"
+    PATCH_FILE="${REPORTS_DIR}/patches/${PATCH_ID}.patch"
+else
+    DIRTY=no
+    NAME="status_${DESIGN}${VARIANT_TAG}_${COMMIT}"
+fi
+
+# The design is in the name as well as in the directory: a report copied out of
+# the tree, or attached to a message, has to say which design it measured
+# without its path, and two designs measured at one commit are two different
+# measurements.
+#
+# ${VARIANT_TAG} is there for the same reason one step in: a 10 ns exploration and
+# the 1 ns target run measure the same design at the same commit and are still two
+# different measurements, and the one that finished last must not be the only one
+# a reader can find. An exploration is status_<design>_clk<ps>ps_<sha>...; the
+# target run keeps the plain name it has always had.
+RUN_DIR="${RUN_DIR:-${OUT_DIR}/flow-logs/${NAME}}"
+mkdir -p "${RUN_DIR}"
+: > "${RUN_DIR}/run.tsv"
+
+meta() { printf '%s\t%s\n' "$1" "$2" >> "${RUN_DIR}/meta.tsv"; }
+: > "${RUN_DIR}/meta.tsv"
+meta name           "${NAME}"
+meta design         "${DESIGN}"
+meta design_title   "${DESIGN_TITLE}"
+meta design_ndf     "${DESIGN_NDF}"
+meta design_rtl     "${DESIGN_RTL_ROOT}"
+meta design_top     "${DESIGN_TOP}"
+meta design_build   "${DESIGN_BUILD}"
+# Which P&R directory this run's numbers came out of. flow_report.py reads
+# pnr.txt for `base` and pnr-<variant>.txt otherwise, so this one row is what
+# stops the report quoting the target run's slack under an exploration's name.
+meta pnr_variant    "${PNR_VARIANT}"
+[ -n "${CLOCK_TARGET_PS}" ] && meta clock_target_ps "${CLOCK_TARGET_PS}"
+[ -n "${CLOCK_NS}" ] && { meta clock_ns "${CLOCK_NS}"; meta clock_ps "${CLOCK_PS}"; }
+meta repo           "${REPO_DIR}"
+meta branch         "${BRANCH}"
+meta commit         "${COMMIT}"
+meta dirty          "${DIRTY}"
+[ "${DIRTY}" = yes ] && { meta patchid "${PATCH_ID}"; meta patch "${PATCH_FILE}"; }
+meta date           "$(date -u '+%Y-%m-%d %H:%M UTC')"
+meta invocation     "scripts/flow.sh ${FLOW_ARGS:-}"
+meta stages_selected "${SELECTED[*]}"
+meta pycircuit_root "${PYCIRCUIT_ROOT}"
+meta pycircuit_rev  "$(git -C "${PYCIRCUIT_ROOT}" rev-parse --short HEAD 2>/dev/null || echo '?')"
+meta pycircuit_pin  "$(git rev-parse --short :toolchains/pycircuit 2>/dev/null || echo 'not pinned')"
+meta pycc           "${PYCC}"
+meta orfs           "$(git submodule status toolchains/openroad 2>/dev/null | awk '{print substr($1,1,8)" "$2}')"
+meta python         "$(${PYTHON} --version 2>&1)"
+meta yosys          "$(yosys -V 2>/dev/null | head -1 | sed 's/ (git sha1.*//' || echo 'not on PATH')"
+meta verilator      "$(verilator --version 2>/dev/null || echo 'not on PATH')"
+meta gpp            "$(g++ --version 2>/dev/null | head -1 || echo 'not on PATH')"
+meta cmake          "$(command -v cmake >/dev/null 2>&1 && cmake --version | head -1 || echo 'not on PATH')"
+meta pandoc         "$(pandoc --version 2>/dev/null | head -1 || echo 'not on PATH')"
+meta host           "$(uname -n)"
+meta kernel         "$(uname -sr)"
+
+
+# ---------------------------------------------------------------- run
+printf '\033[1;36m[flow]\033[0m %s: NDF → GDS · %s @ %s%s\n' \
+    "${DESIGN}" "${BRANCH}" "${COMMIT}" "$([ "${DIRTY}" = yes ] && echo " (dirty, patch ${PATCH_ID})")"
+step "design: ${DESIGN_TITLE}"
+step "stages: ${SELECTED[*]}"
+step "build:  ${DESIGN_BUILD}"
+step "logs:   ${RUN_DIR#"${REPO_DIR}/"}"
+if [ -n "${CLOCK_NS}" ]; then
+    warn "EXPLORATORY clock ${CLOCK_NS} ns (${CLOCK_PS} ps), not ${DESIGN_SDC}'s ${CLOCK_TARGET_PS} ps target"
+    warn "  pnr and signoff measure variant ${PNR_VARIANT}; base is left untouched"
+    warn "  synth still maps against the SDC — its area.txt has no variant to write into"
+fi
+
+FAILED=0
+MISSING_N=0
+NA_N=0
+PARTIAL_N=0
+for s in "${SELECTED[@]}"; do
+    [ -n "${STOPPED}" ] && break     # a stop that landed between two stages
+    fn="stage_${s//-/_}"
+    # A stage this design does not have. Reported by name and with the reason,
+    # and counted separately from MISSING: MISSING means the repository owes this
+    # design that stage, n/a means it does not. Collapsing the two would make the
+    # gap list wrong in the direction that flatters it.
+    if na_stage "$s"; then
+        head1 "$s" "n/a"
+        printf '\033[90m  ↳ %s\033[0m\n' "$(na_reason "$s")" | tee "${RUN_DIR}/${s}.log"
+        STATUS[$s]="n/a"; SECS[$s]=0; NA_N=$((NA_N + 1))
+        printf '%s\t%s\t%s\t%s\n' "$s" "n/a" "0" "$(na_reason "$s")" >> "${RUN_DIR}/run.tsv"
+        continue
+    fi
+    head1 "$s"
+    t0=${SECONDS}
+    # Each stage runs in a subshell with -e (one failing step aborts its stage)
+    # and everything it prints is teed into its own log, which is what the status
+    # report quotes back rather than re-deriving the numbers.
+    #
+    # The pipeline is a BACKGROUND job under `set -m`, and the driver waits.
+    # Both halves of that are signal delivery (TODO #58): bash sits on a trapped
+    # signal until the foreground pipeline finishes — a TERM during a
+    # fourteen-minute sweep would wait out the sweep — while `wait` returns the
+    # moment one arrives; and -m gives the job a process group of its own, which
+    # is the handle on_stop kills. The stage's exit code travels through a file
+    # because PIPESTATUS does not survive backgrounding.
+    rm -f "${RUN_DIR}/.stage-rc"
+    set -m
+    { ( set -e; "${fn}" ); printf '%s' "$?" > "${RUN_DIR}/.stage-rc"; } \
+        </dev/null 2>&1 | tee "${RUN_DIR}/${s}.log" &
+    STAGE_PGID="$(ps -o pgid= -p "$!" 2>/dev/null | tr -d ' ')"
+    set +m
+    wait "$!" 2>/dev/null            # interrupted at once by a trapped signal
+    if [ -n "${STOPPED}" ]; then
+        wait "$!" 2>/dev/null        # reap the group on_stop just killed
+        STAGE_PGID=""
+        SECS[$s]=$((SECONDS - t0))
+        STATUS[$s]=KILLED
+        printf '%s\t%s\t%s\n' "$s" "KILLED" "${SECS[$s]}" >> "${RUN_DIR}/run.tsv"
+        break
+    fi
+    STAGE_PGID=""
+    rc="$(cat "${RUN_DIR}/.stage-rc" 2>/dev/null || echo 1)"
+    rm -f "${RUN_DIR}/.stage-rc"
+    if [ "${rc}" = 0 ]; then
+        STATUS[$s]=ok
+    elif [ "${rc}" = 42 ]; then
+        STATUS[$s]=MISSING; MISSING_N=$((MISSING_N + 1))
+    elif [ "${rc}" = 2 ] && printf '%s\n' "${PARTIAL_STAGES[@]}" | grep -qxF "$s"; then
+        # Not green and not a finding: the stage ran, answered part of its
+        # question and said which part it could not reach. Its own log names the
+        # modules; this row must not claim more or less than that.
+        STATUS[$s]=PARTIAL; PARTIAL_N=$((PARTIAL_N + 1))
+        printf '\033[33m[flow] %s did not answer its whole question — continuing, and the run still exits non-zero\033[0m\n' "$s"
+    else
+        STATUS[$s]=FAIL; FAILED=$((FAILED + 1))
+        printf '\033[31m[flow] %s failed\033[0m\n' "$s"
+        soft=0
+        for sf in "${SOFT_FAIL[@]}"; do [ "$sf" = "$s" ] && soft=1; done
+        [ "${soft}" = 1 ] && printf '\033[33m[flow] %s is soft-fail — continuing, and the run still exits non-zero\033[0m\n' "$s"
+        [ "${KEEP_GOING}" = 1 ] || [ "${soft}" = 1 ] || {
+            SECS[$s]=$((SECONDS - t0))
+            printf '%s\t%s\t%s\n' "$s" "${STATUS[$s]}" "${SECS[$s]}" >> "${RUN_DIR}/run.tsv"
+            break
+        }
+    fi
+    SECS[$s]=$((SECONDS - t0))
+    printf '%s\t%s\t%s\n' "$s" "${STATUS[$s]}" "${SECS[$s]}" >> "${RUN_DIR}/run.tsv"
+    # Which variant the rest of the run measures, decided by --relax-clock's
+    # search inside the subshell that has just exited. Must happen before
+    # conform-pnr and signoff, and it does: they come after pnr in STAGES.
+    [ "$s" = pnr ] && [ "${RELAX_CLOCK}" = 1 ] && adopt_relax_variant || true
+done
+
+# ---------------------------------------------------------------- summary
+printf '\n\033[1;36m[flow] ── summary ──\033[0m\n'
+reached=""
+for s in "${SELECTED[@]}"; do
+    st="${STATUS[$s]:-not-run}"
+    case "${st}" in
+        ok)      colour=32; reached="$s" ;;
+        MISSING) colour=33 ;;
+        PARTIAL) colour=33 ;;
+        FAIL)    colour=31 ;;
+        KILLED)  colour=31 ;;
+        *)       colour=90 ;;
+    esac
+    if [ "${st}" = "n/a" ]; then
+        printf '  \033[90m%-12s %-8s\033[0m %s\n' "$s" "${st}" "$(na_reason "$s")"
+    else
+        printf '  \033[%sm%-12s %-8s\033[0m %ss\n' "${colour}" "$s" "${st}" "${SECS[$s]:-0}"
+        # What the stage drove, under the verdict it drove it for. Only a stage
+        # that recorded a tally prints one — see stimulus_line.
+        stim="$(stimulus_line "$s")"
+        [ -n "${stim}" ] && printf '  \033[90m%-12s %s\033[0m\n' "" "${stim}"
+    fi
+done
+printf '  reached: %s\n' "${reached:-nothing}"
+# The run's stimulus. A flow that reaches every stage and compares nothing is a
+# green board over an unexercised design, and this is the number that says so.
+stimulus_summary
+[ "${NA_N}" -gt 0 ] && printf '  \033[90m%s stage(s) do not apply to %s — see designs/%s/design.yaml\033[0m\n' \
+    "${NA_N}" "${DESIGN}" "${DESIGN}"
+
+# A stopped run writes no report: its measurement ends mid-stage. The stage
+# logs and run.tsv — the KILLED row included — stay behind for whoever asks
+# what the run had established when it was stopped.
+if [ -n "${STOPPED}" ]; then
+    warn "stopped by SIG${STOPPED} — no report written; the partial record is ${RUN_DIR#"${REPO_DIR}/"}"
+    case "${STOPPED}" in INT) exit 130 ;; HUP) exit 129 ;; *) exit 143 ;; esac
+fi
+
+# ---------------------------------------------------------------- collection
+# Every artifact the flow writes lives at a FIXED path under the design's build
+# root and is overwritten by the next run, so a status report a week old
+# described files that no longer exist. Collect the run's evidence beside its
+# report instead.
+#
+# Small artifacts are copied. The three big ones -- the Verilog, the MLIR and the
+# yosys log, about 12 MB together -- are not: they are fingerprinted into
+# MANIFEST.tsv by size and sha256, which is what a later reader actually needs.
+# The question is never "can I have the netlist back" (regenerate it: gen-rtl.sh is
+# deterministic) but "is the netlist I am holding the one this report measured",
+# and a hash answers that for 64 bytes instead of 7 MB.
+collect_run() {
+    local dest="${REPORTS_DIR}/${NAME}"
+    mkdir -p "${dest}/logs"
+    cp -f "${RUN_DIR}"/*.log "${dest}/logs/" 2>/dev/null || true
+    for f in run.tsv meta.tsv; do
+        [ -f "${RUN_DIR}/${f}" ] && cp -f "${RUN_DIR}/${f}" "${dest}/${f}"
+    done
+
+    # Every path is under this design's build root and named with its top module,
+    # so the same list serves every design and no run can collect another design's
+    # artifacts by accident. B is the root relative to the repository.
+    local B="${DESIGN_BUILD}" T="${DESIGN_TOP:-top}"
+
+    # Each entry is `stage:path` -- the stage that WRITES that file, and the file.
+    # Naming the writer is load-bearing, not decoration: these paths are fixed, so
+    # a file left by an earlier run is still on disk when a later run does not
+    # reach the stage that writes it. Collecting it anyway puts a stale artifact
+    # in a report that never produced one, which is the exact failure this whole
+    # directory exists to prevent. A stage that was n/a, MISSING or never selected
+    # contributes nothing; a stage that FAILED still does, because a file its
+    # producing stage refused to stand behind is a claim the report makes.
+    #
+    # kept: small, and each one is a claim the report makes
+    local keep=(
+        "spec:${B}/ndf-lint.txt"
+        "verify-rtl:${B}/verify-rtl/stimulus.tsv"
+        "conform-rtl:${B}/conform/rtl/stimulus.tsv"
+        "conform-rtl:${B}/conform/rtl/verdict.tsv"
+        "conform-synth:${B}/conform/synth/stimulus.tsv"
+        "conform-synth:${B}/conform/synth/verdict.tsv"
+        "conform-pnr:${B}/conform/pnr/stimulus.tsv"
+        "conform-pnr:${B}/conform/pnr/verdict.tsv"
+        "rtl:${B}/${T}.multidriven.txt"
+        "rtl:${B}/${T}.split/compile_stats.json"
+        "synth:${B}/synth/area.txt"
+        "lec:${B}/lec/lec.tsv"
+    )
+    # fingerprinted only: regenerable, and too large to keep per run
+    local stamp=(
+        "rtl:${B}/${T}.v"
+        "rtl:${B}/${T}.mlir"
+        "rtl:${B}/${T}.elab.log"
+        "synth:${B}/synth/${T}.mapped.v"
+        "synth:${B}/synth/synth.log"
+    )
+
+    local sha=""
+    command -v sha256sum >/dev/null 2>&1 && sha=sha256sum
+
+    {
+        printf '# Artifacts behind %s/%s.html — collected %s\n' "${REPORTS_DIR}" "${NAME}" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+        printf '# kept=yes is in this directory; kept=no is fingerprinted only, because it is\n'
+        printf '# large and regenerable. Compare the hash to check a file you still have.\n'
+        printf '# A file whose writing stage did not run in THIS run is listed not-run and not\n'
+        printf '# collected, however recently an earlier run left one on disk.\n'
+        printf '#\n# artifact\tstage\tbytes\tsha256\tkept\n'
+        for entry in "${keep[@]}" "${stamp[@]}"; do
+            local st="${entry%%:*}" f="${entry#*:}"
+            local kept=no
+            case " ${keep[*]} " in *" ${entry} "*) kept=yes ;; esac
+            case "${STATUS[$st]:-not-run}" in
+                ok|FAIL) ;;
+                *) printf '%s\t%s\t-\t-\tnot-run\n' "${f}" "${st}"; continue ;;
+            esac
+            if [ -f "${f}" ]; then
+                local h="-"
+                [ -n "${sha}" ] && h=$(${sha} "${f}" | cut -d' ' -f1)
+                printf '%s\t%s\t%s\t%s\t%s\n' "${f}" "${st}" "$(stat -c %s "${f}")" "${h}" "${kept}"
+                [ "${kept}" = yes ] && cp -f "${f}" "${dest}/$(basename "${f}")"
+            else
+                printf '%s\t%s\t-\t-\tabsent\n' "${f}" "${st}"
+            fi
+        done
+    } > "${dest}/MANIFEST.tsv"
+
+    step "artifacts ${dest}/ ($(du -sh "${dest}" | cut -f1), $(grep -cv '^#' "${dest}/MANIFEST.tsv") artifact(s), $(ls "${dest}/logs" | wc -l) stage log(s))"
+}
+
+# ------------------------------------------------- provenance, measured again
+# DIRTY and PATCH_ID were derived before stage 1, and the tree stayed editable
+# for the twenty minutes the stages took: a run that starts clean and is edited
+# while it measures would sign its report with a bare SHA (hit on 2026-08-27;
+# that run had to be discarded). So the tree is snapshotted again HERE, and if
+# it moved, the run is renamed so the name itself says what happened — both
+# patches are kept, and the report states that its numbers belong to no single
+# tree state (TODO #58).
+if [ "${DRY_RUN}" = 0 ]; then
+    END_PATCH="$(mktemp)"
+    END_PATCH_ID="$(snapshot_tree "${END_PATCH}")"
+    if [ "${END_PATCH_ID}" != "${PATCH_ID}" ]; then
+        OLD_NAME="${NAME}"
+        NAME="status_${DESIGN}${VARIANT_TAG}_${COMMIT}_moved_${PATCH_ID:-clean}_${END_PATCH_ID:-clean}"
+        warn "the working tree CHANGED DURING THIS RUN: ${PATCH_ID:-clean} → ${END_PATCH_ID:-clean}"
+        warn "no single tree state owns these numbers — the run is renamed ${NAME}"
+        meta name        "${NAME}"
+        meta tree_moved  yes
+        meta dirty_end   "$([ -n "${END_PATCH_ID}" ] && echo yes || echo no)"
+        if [ -n "${END_PATCH_ID}" ]; then
+            meta patchid_end "${END_PATCH_ID}"
+            if [ "${WRITE_REPORT}" = 1 ]; then
+                mkdir -p "${REPORTS_DIR}/patches"
+                cp "${END_PATCH}" "${REPORTS_DIR}/patches/${END_PATCH_ID}.patch"
+                chmod 644 "${REPORTS_DIR}/patches/${END_PATCH_ID}.patch"
+                meta patch_end "${REPORTS_DIR}/patches/${END_PATCH_ID}.patch"
+            fi
+        fi
+        if [ "${RUN_DIR}" = "${OUT_DIR}/flow-logs/${OLD_NAME}" ] \
+           && mv "${RUN_DIR}" "${OUT_DIR}/flow-logs/${NAME}" 2>/dev/null; then
+            RUN_DIR="${OUT_DIR}/flow-logs/${NAME}"
+        fi
+    fi
+    rm -f "${END_PATCH}"
+fi
+
+# ---------------------------------------------------------------- report
+# The patch is the provenance for a dirty run: without it, "measured at 051eb3f"
+# is false and there is no way back to what was actually measured.
+if [ "${WRITE_REPORT}" = 1 ] && [ "${DRY_RUN}" = 0 ]; then
+    if [ "${DIRTY}" = yes ]; then
+        mkdir -p "${REPORTS_DIR}/patches"
+        cp "${WT_PATCH}" "${PATCH_FILE}"
+        chmod 644 "${PATCH_FILE}"          # mktemp gives 0600; this is a shared artifact
+        step "patch    ${PATCH_FILE} — $(grep -c '^diff --git' "${PATCH_FILE}") file(s), id ${PATCH_ID}"
+    fi
+    if "${PYTHON}" scripts/flow_report.py --run-dir "${RUN_DIR}" --out-dir "${REPORTS_DIR}"; then
+        [ -f "${REPORTS_DIR}/${NAME}.html" ] && step "report   ${REPORTS_DIR}/${NAME}.html"
+    else
+        warn "status report could not be written"
+    fi
+    collect_run
+    # The newest run at the top of the design's reports/status/, every older one
+    # under archive/. Sixteen runs accumulated in two weeks once, and the current
+    # state of the design was somewhere in the middle of forty-five loose files,
+    # which is the opposite of what a status directory is for. Nothing is deleted,
+    # and a directory that cannot be tidied is not a reason to fail a run that
+    # measured.
+    "${PYTHON}" scripts/status_archive.py --out-dir "${REPORTS_DIR}" --quiet \
+        || warn "${REPORTS_DIR} could not be tidied — the report itself is written"
+fi
+# "does not reach GDS" was true of every run until 2026-08-28 and is now a claim
+# that has to be checked rather than asserted: `fir` reaches 6_final.gds with
+# `signoff` still MISSING, and printing the old line under a GDS that exists on
+# disk would be the report lying in the safe direction.
+if [ "${MISSING_N}" -gt 0 ]; then
+    _gds="${OUT_DIR}/pnr/results/asap7/${DESIGN_TOP}/${PNR_VARIANT}/6_final.gds"
+    # PARTIAL counts here as much as ok (TODO #71): a design that routed and did
+    # not close still HAS a GDS, and this line is about whether one exists, not
+    # about whether it closed. Testing `ok` alone would have made the timing gate
+    # print "this flow does not reach GDS" over a 267 MB .gds on disk.
+    case "${STATUS[pnr]:-}" in ok|PARTIAL) _has_gds=1 ;; *) _has_gds=0 ;; esac
+    if [ "${_has_gds}" = 1 ] && [ -f "${_gds}" ]; then
+        printf '  \033[33m%s stage(s) unimplemented — a GDS exists, but nothing has signed it off\033[0m\n' "${MISSING_N}"
+    else
+        printf '  \033[33m%s stage(s) unimplemented — this flow does not reach GDS\033[0m\n' "${MISSING_N}"
+    fi
+fi
+if [ "${PARTIAL_N}" -gt 0 ]; then
+    printf '  \033[33m%s stage(s) answered part of their question — see the stage detail for which part\033[0m\n' \
+        "${PARTIAL_N}"
+fi
+[ "${FAILED}" -gt 0 ] && exit 1
+[ "${MISSING_N}" -gt 0 ] && [ "${ALLOW_MISSING}" = 0 ] && exit 2
+[ "${PARTIAL_N}" -gt 0 ] && exit 3
+exit 0

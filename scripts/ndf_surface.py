@@ -1,0 +1,597 @@
+#!/usr/bin/env python3
+"""Compare every mapped NDF fact against the code that is supposed to implement it.
+
+    scripts/ndf_surface.py                  # the whole surface as a markdown table
+    scripts/ndf_surface.py --format tsv     # the same rows, tab-separated
+    scripts/ndf_surface.py --coverage       # clause and code-symbol inventory only
+    scripts/ndf_surface.py --verdict diverges   # one verdict class
+
+`designs/<name>/ndf/` owns the numbers; `designs/<name>/rtl/` implements them; nothing
+compared the two, which is how eleven divergences — one against a `level=must`
+clause — survived into every published area and cycle number (report F20).
+
+This module is the comparison. It reads three things:
+
+  * the NDF clause tree, parsed the way the format defines itself — `{#ID}`
+    anchors, `<!-- ndf: k=v -->` metadata, ```` ```text ndf:normative ```` blocks;
+  * `designs/<name>/tests/data/ndf_rtl_surface.yaml`, the map: which clause owns which
+    fact, which code symbol implements it, and the verdict recorded last time;
+  * the code itself — `designs/fir/rtl/fir_params.py` and friends, imported,
+    plus a path/symbol probe for structures that have no parameter at all.
+
+A map names the tree it measures in its own `code:` block — `root:`, the import
+root, and `module:`, the parameter module a row means when it names no other.
+Both default to `fir`'s, which is the only design in this repository with a map
+(TODO #66); a second design's map is compared against its own code and never
+against fir's.
+
+**The map carries no NDF numbers.** Every row names an extraction — a regex or a
+row of a normative block — and the value is read out of the clause at run time.
+A map that transcribed the numbers would be a third authority next to the
+workbook and the v1 document, and would go stale in exactly the way this whole
+exercise exists to catch. When a clause is edited so its extraction no longer
+matches, that is an error, not a silent zero.
+
+Verdicts, four of them, because three cannot tell "we looked and it agrees" from
+"the NDF has not decided yet":
+
+  agrees            the code value satisfies the clause under the row's relation
+  diverges          the code value exists and contradicts the clause
+  no-implementation nothing in the map's own code root implements the fact
+  spec-tbd          the clause itself has no value yet (`⟨TBD⟩`, `default=TBD`)
+
+`agrees` on a `relation: present` row means the named structure exists, nothing
+more — behavioural conformance is the design's own VER-* clauses' job, not this
+map's.
+
+Owned by TODO #29; `designs/<name>/tests/test_ndf_surface.py` (#30) asserts the
+same comparison, and `scripts/flow.sh`'s `params` stage runs that test.
+"""
+from __future__ import annotations
+
+import argparse
+import importlib
+import re
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+NDF_ROOT = REPO_ROOT / "designs" / "fir" / "ndf"
+CODE_ROOT = REPO_ROOT / "designs" / "fir" / "rtl"
+MAP_PATH = REPO_ROOT / "designs" / "fir" / "tests" / "data" / "ndf_rtl_surface.yaml"
+
+DEFAULT_MODULE = "fir_params"
+
+AGREES = "agrees"
+DIVERGES = "diverges"
+NO_IMPL = "no-implementation"
+SPEC_TBD = "spec-tbd"
+VERDICTS = (AGREES, DIVERGES, NO_IMPL, SPEC_TBD)
+
+CLAUSE_BUCKETS = ("fact", "subsumed", "behavioral", "hole", "meta")
+SYMBOL_BUCKETS = ("fact", "unowned", "isa-owned", "derived")
+
+# The format, as ndf/README.md defines it and review/tools/ndfcheck.py reads it.
+HEADING = re.compile(r"^#{1,6}\s+(.*?)\s*$", re.M)
+ANCHOR = re.compile(r"\{#([A-Za-z0-9][A-Za-z0-9._-]*)\}")
+META = re.compile(r"<!--\s*ndf:(.*?)-->", re.S)
+META_KV = re.compile(r"([a-z-]+)=([^\s]+)")
+NORMATIVE = re.compile(r"```text\s+ndf:normative\n(.*?)```", re.S)
+NUMBER = re.compile(r"\d+(?:\.\d+)?")
+RANGE = re.compile(r"^(\d+)\s*[–—-]\s*(\d+)$")
+MULT = re.compile(r"^(\d+)\s*[x×]\s*(\d+)$")
+TBD = re.compile(r"^(?:tbd|⟨tbd[^⟩]*⟩)$", re.I)
+
+
+class SurfaceError(Exception):
+    """The map and the tree disagree about something the map cannot paper over."""
+
+
+@dataclass(frozen=True)
+class Range:
+    low: float
+    high: float
+
+    def __contains__(self, value: float) -> bool:
+        return self.low <= value <= self.high
+
+    def __str__(self) -> str:
+        return f"{_num(self.low)}–{_num(self.high)}"
+
+
+@dataclass
+class Clause:
+    id: str
+    path: str
+    title: str
+    meta: dict[str, str]
+    body: str
+    blocks: list[str] = field(default_factory=list)
+
+
+def _num(value: float) -> str:
+    return str(int(value)) if float(value).is_integer() else str(value)
+
+
+# ------------------------------------------------------------------ the NDF
+
+def load_clauses(ndf_root: Path = NDF_ROOT) -> dict[str, Clause]:
+    """Every `{#ID}` clause in the tree, body trimmed at the next heading.
+
+    Walks the directory rather than `git ls-files`, so a clause file that is
+    written but not yet added still has to be triaged — the map is an inventory
+    of the tree on disk. Duplicate ids keep the first occurrence;
+    the tree has one today (`CUBE-ACC-001`, F16) and that is a linter's problem
+    (TODO #33), not a reason for this to refuse to run.
+    """
+    clauses: dict[str, Clause] = {}
+    ndf_root = Path(ndf_root).resolve()
+    for path in sorted(ndf_root.rglob("*.md")):
+        text = path.read_text(encoding="utf-8", errors="replace")
+        # Relative to the repository when the tree is inside it, absolute when a
+        # caller points this somewhere else; a clause path is for a reader to
+        # follow, and refusing to run because it cannot be shortened is not.
+        rel = (path.relative_to(REPO_ROOT).as_posix()
+               if path.is_relative_to(REPO_ROOT) else path.as_posix())
+        headings = list(HEADING.finditer(text))
+        for index, heading in enumerate(headings):
+            anchor = ANCHOR.search(heading.group(1))
+            if anchor is None:
+                continue
+            start = heading.end()
+            end = headings[index + 1].start() if index + 1 < len(headings) else len(text)
+            body = text[start:end]
+            metadata = META.search(body)
+            meta = dict(META_KV.findall(metadata.group(1))) if metadata else {}
+            if metadata:
+                body = body[metadata.end():]
+            clause_id = anchor.group(1)
+            clauses.setdefault(
+                clause_id,
+                Clause(
+                    id=clause_id,
+                    path=rel,
+                    title=ANCHOR.sub("", heading.group(1)).strip(),
+                    meta=meta,
+                    body=body.strip(),
+                    blocks=NORMATIVE.findall(body),
+                ),
+            )
+    return clauses
+
+
+def parse_value(raw: str) -> int | float | Range | str:
+    """`"2"` → 2, `"16–32"` → Range, `"TBD"` → the string, prose → the string."""
+    text = raw.strip().rstrip(".,;")
+    if TBD.match(text):
+        return "TBD"
+    ranged = RANGE.match(text)
+    if ranged:
+        return Range(float(ranged.group(1)), float(ranged.group(2)))
+    product = MULT.match(text)
+    if product:                          # `2x20` — two banks of twenty entries
+        return int(product.group(1)) * int(product.group(2))
+    if re.fullmatch(r"\d+", text):
+        return int(text)
+    if re.fullmatch(r"\d+\.\d+", text):
+        return float(text)
+    return text
+
+
+def extract(clause: Clause, spec: dict[str, Any]) -> int | float | Range | str:
+    """Read this row's value out of the clause. Never out of the map."""
+    if "regex" in spec:
+        pattern = re.compile(spec["regex"], re.S)
+        match = pattern.search(clause.body)
+        if match is None:
+            raise SurfaceError(
+                f"{clause.id}: /{spec['regex']}/ no longer matches the clause "
+                f"({clause.path}) — the clause moved, or the map did not"
+            )
+        return parse_value(match.group(1))
+    if "block" in spec:
+        want = spec["block"]["row"]
+        nth = int(spec["block"].get("nth", 0))
+        for block in clause.blocks:
+            for line in block.splitlines():
+                if not line.strip().startswith(want):
+                    continue
+                rest = line.strip()[len(want):]
+                numbers = NUMBER.findall(rest)
+                if len(numbers) <= nth:
+                    raise SurfaceError(
+                        f"{clause.id}: normative row {want!r} has "
+                        f"{len(numbers)} numbers, the map wants #{nth}"
+                    )
+                return parse_value(numbers[nth])
+        raise SurfaceError(
+            f"{clause.id}: no ndf:normative row starts with {want!r} "
+            f"({clause.path})"
+        )
+    raise SurfaceError(f"{clause.id}: row has neither `regex` nor `block`")
+
+
+# ----------------------------------------------------------------- the code
+
+def code_config(surface: dict[str, Any] | None) -> tuple[Path, str]:
+    """`(import root, default module)` for one map — the default's unless it says.
+
+    A map measures its own design's code, so the root it imports from and the
+    parameter module a row means when it names no other belong to the map and
+    not to this file. A map written before the `code:` block existed omits it
+    (TODO #66), which is why a missing block falls back rather than erroring.
+    """
+    block = (surface or {}).get("code") or {}
+    root = block.get("root")
+    return (
+        (REPO_ROOT / root) if root else CODE_ROOT,
+        block.get("module", DEFAULT_MODULE),
+    )
+
+
+_MODULES: dict[tuple[str, str], Any] = {}
+
+
+def load_module(name: str, root: Path | None = None) -> Any:
+    """Import `name` out of `root` — two designs' modules cached apart.
+
+    The cache is keyed on the root as well as the name because two designs may
+    each declare a `parameters` module and they are not the same module.
+    """
+    root = root or CODE_ROOT
+    key = (str(root), name)
+    if key not in _MODULES:
+        if str(root) not in sys.path:
+            sys.path.insert(0, str(root))
+        _MODULES[key] = importlib.import_module(name)
+    return _MODULES[key]
+
+
+def module_constants(name: str, root: Path | None = None) -> dict[str, Any]:
+    module = load_module(name, root)
+    return {
+        key: value
+        for key, value in vars(module).items()
+        if re.fullmatch(r"[A-Z][A-Z0-9_]*", key) and isinstance(value, (int, float))
+    }
+
+
+MISSING = object()
+
+
+def resolve_code(spec: dict[str, Any], code_root: Path | None = None,
+                 default_module: str = DEFAULT_MODULE) -> tuple[str, Any]:
+    """(what the row points at, its value) — MISSING when the code has none."""
+    code_root = code_root or CODE_ROOT
+    if "probe" in spec:
+        probe = spec["probe"]
+        return (probe.get("label", "probe"), probe_code(probe, code_root))
+    module = spec.get("module", default_module)
+    if "expr" in spec:
+        # Evaluated against that module's constants and nothing else, so a row
+        # can compare a fact the code spells as arithmetic — the BG capacity is
+        # banks x depth x width, not a constant anyone wrote down.
+        namespace = module_constants(module, code_root)
+        try:
+            return (f"{module}: {spec['expr']}", eval(spec["expr"], {}, namespace))  # noqa: S307
+        except NameError:
+            return (f"{module}: {spec['expr']}", MISSING)
+    symbol = spec["symbol"]
+    constants = module_constants(module, code_root)
+    return (f"{module}.{symbol}", constants.get(symbol, MISSING))
+
+
+def symbols_of(row: dict[str, Any], module: str = DEFAULT_MODULE,
+               default_module: str = DEFAULT_MODULE) -> set[str]:
+    """The constants of `module` this row compares — none, for a probe row."""
+    spec = row["code"]
+    if "probe" in spec or spec.get("module", default_module) != module:
+        return set()
+    if "expr" in spec:
+        return set(re.findall(r"[A-Z][A-Z0-9_]*", spec["expr"]))
+    return {spec["symbol"]}
+
+
+def probe_code(probe: dict[str, Any], code_root: Path | None = None) -> list[str]:
+    """Where an implementation would show up if it existed. Empty = absent.
+
+    `paths` are globs that must resolve to a file; `symbols` are whole words
+    grepped inside `within` (default: every module under the code root). `root`
+    is `code` — the map's own code root, `designs/fir/rtl/` unless it says otherwise —
+    or `repo`, which is how the `VER-*` rows ask whether any verification
+    artifact in the tree cites their clause id.
+    """
+    root = REPO_ROOT if probe.get("root") == "repo" else (code_root or CODE_ROOT)
+    hits: list[str] = []
+    for pattern in probe.get("paths", []):
+        for found in sorted(root.glob(pattern)):
+            hits.append(found.relative_to(REPO_ROOT).as_posix())
+    symbols = probe.get("symbols", [])
+    if symbols:
+        wanted = re.compile(r"\b(" + "|".join(re.escape(s) for s in symbols) + r")\b")
+        sources: list[Path] = []
+        for pattern in probe.get("within", ["**/*.py"]):
+            sources.extend(sorted(p for p in root.glob(pattern) if p.is_file()))
+        for source in sources:
+            text = code_only(source)
+            match = wanted.search(text)
+            if match:
+                hits.append(f"{source.relative_to(REPO_ROOT).as_posix()}:{match.group(1)}")
+    return hits
+
+
+def code_only(source: Path) -> str:
+    """`source` with comments and string literals removed, for a symbol probe.
+
+    A probe asks whether an implementation *exists*, so it must read code and not
+    prose. Grepping the whole file gets that backwards in a specific and recurring
+    way: a docstring that explains why a mechanism is absent names the very symbols
+    the probe looks for, so documenting an absence manufactures a presence. That has
+    now happened three times (TODO #32) -- twice on `IQ-CAP-001`, where a dead
+    `SCALAR_DATA_W` import made a tag-only queue look data-capturing, and once on
+    `IQ-LS-001`, where a docstring saying "`AGE_W` is no longer needed" was read as
+    an age-ordered select.
+
+    Comments and strings are dropped; identifiers, attribute names and keywords are
+    kept. Non-Python sources, and any file that will not tokenise, fall back to the
+    raw text -- a probe that cannot parse is better than a probe that silently
+    matches nothing.
+    """
+    text = source.read_text(encoding="utf-8", errors="replace")
+    if source.suffix != ".py":
+        return text
+    try:
+        import io as _io
+        import tokenize as _tokenize
+        kept: list[str] = []
+        for tok in _tokenize.generate_tokens(_io.StringIO(text).readline):
+            if tok.type in (_tokenize.COMMENT, _tokenize.STRING):
+                continue
+            kept.append(tok.string)
+        return "\n".join(kept)
+    except (SyntaxError, _tokenize.TokenError, IndentationError, ValueError):
+        return text
+
+
+# ------------------------------------------------------------- the comparison
+
+@dataclass
+class Result:
+    row: dict[str, Any]
+    clause: Clause
+    ndf_value: Any
+    code_ref: str
+    code_value: Any
+    verdict: str
+
+    @property
+    def id(self) -> str:
+        return self.row["id"]
+
+    @property
+    def recorded(self) -> str:
+        return self.row["verdict"]
+
+    def ndf_text(self) -> str:
+        return str(self.ndf_value)
+
+    def code_text(self) -> str:
+        if self.row["relation"] in ("present", "absent"):
+            return f"{len(self.code_value)} hit(s)" if self.code_value else "absent"
+        if self.code_value is MISSING:
+            return "absent"
+        if isinstance(self.code_value, (int, float)):
+            return _num(self.code_value)
+        return str(self.code_value)
+
+
+def compare(ndf_value: Any, relation: str, code_value: Any) -> str:
+    if ndf_value == "TBD":
+        return SPEC_TBD
+    if relation == "present":
+        return AGREES if code_value else NO_IMPL
+    if relation == "absent":
+        return DIVERGES if code_value else AGREES
+    if isinstance(ndf_value, str):
+        raise SurfaceError(
+            f"extracted {ndf_value!r} is prose, which only `present` and "
+            f"`absent` rows may compare — not `{relation}`"
+        )
+    if code_value is MISSING:
+        return NO_IMPL
+    if relation == "eq":
+        return AGREES if code_value == ndf_value else DIVERGES
+    if relation == "le":
+        return AGREES if code_value <= ndf_value else DIVERGES
+    if relation == "ge":
+        return AGREES if code_value >= ndf_value else DIVERGES
+    if relation == "within":
+        if not isinstance(ndf_value, Range):
+            raise SurfaceError(f"relation `within` needs a range, got {ndf_value!r}")
+        return AGREES if code_value in ndf_value else DIVERGES
+    raise SurfaceError(f"unknown relation {relation!r}")
+
+
+def load_map(path: Path = MAP_PATH) -> dict[str, Any]:
+    """The map, with its own vocabulary checked — a typo'd bucket is a hole."""
+    surface = yaml.safe_load(path.read_text(encoding="utf-8"))
+    root, _ = code_config(surface)
+    if not root.is_dir():
+        raise SurfaceError(
+            f"{path}: its code root {root} does not exist — a map that cannot "
+            f"import the code it measures compares against nothing"
+        )
+    for row in surface["facts"]:
+        if row["verdict"] not in VERDICTS:
+            raise SurfaceError(f"{row['id']}: unknown verdict {row['verdict']!r}")
+    for cid, bucket in surface["clauses"].items():
+        name = bucket["bucket"] if isinstance(bucket, dict) else bucket
+        if name not in CLAUSE_BUCKETS:
+            raise SurfaceError(f"{cid}: unknown clause bucket {name!r}")
+    for module, symbols in surface["code_symbols"].items():
+        for symbol, bucket in symbols.items():
+            if bucket not in SYMBOL_BUCKETS:
+                raise SurfaceError(
+                    f"{module}.{symbol}: unknown symbol bucket {bucket!r}"
+                )
+    return surface
+
+
+def evaluate(surface: dict[str, Any] | None = None,
+             clauses: dict[str, Clause] | None = None) -> list[Result]:
+    surface = surface if surface is not None else load_map()
+    clauses = clauses if clauses is not None else load_clauses()
+    code_root, default_module = code_config(surface)
+    results: list[Result] = []
+    for row in surface["facts"]:
+        clause = clauses.get(row["clause"])
+        if clause is None:
+            raise SurfaceError(f"{row['id']}: no clause {row['clause']} in the NDF")
+        ndf_value = extract(clause, row["ndf"])
+        code_ref, code_value = resolve_code(row["code"], code_root, default_module)
+        verdict = compare(ndf_value, row["relation"], code_value)
+        results.append(Result(row, clause, ndf_value, code_ref, code_value, verdict))
+    return results
+
+
+# --------------------------------------------------------------- the reports
+
+def coverage(surface: dict[str, Any] | None = None,
+             clauses: dict[str, Clause] | None = None) -> dict[str, Any]:
+    """Both directions: clauses with no code row, code symbols with no clause."""
+    surface = surface if surface is not None else load_map()
+    clauses = clauses if clauses is not None else load_clauses()
+    code_root, default_module = code_config(surface)
+    triaged = surface["clauses"]
+    mapped: set[str] = set()
+    for row in surface["facts"]:
+        mapped.add(row["clause"])
+        mapped.update(row.get("corroborates", []))
+    symbols: dict[str, set[str]] = {}
+    for module in surface["code_symbols"]:
+        symbols[module] = set().union(
+            *(symbols_of(row, module, default_module) for row in surface["facts"])
+        )
+    declared = {
+        module: set(module_constants(module, code_root))
+        for module in surface["code_symbols"]
+    }
+    return {
+        "clauses_in_tree": set(clauses),
+        "clauses_triaged": set(triaged),
+        "clauses_bucketed": {
+            bucket: sorted(cid for cid, b in triaged.items() if _bucket(b) == bucket)
+            for bucket in CLAUSE_BUCKETS
+        },
+        "clauses_mapped": mapped,
+        "symbols_declared": declared,
+        "symbols_triaged": {m: set(t) for m, t in surface["code_symbols"].items()},
+        "symbols_mapped": symbols,
+    }
+
+
+def _bucket(value: Any) -> str:
+    return value["bucket"] if isinstance(value, dict) else value
+
+
+def render(results: list[Result], fmt: str) -> str:
+    columns = ("row", "clause", "fact", "NDF value", "code", "code value", "verdict")
+    rows = [
+        (
+            r.id,
+            r.clause.id,
+            r.row["fact"],
+            r.ndf_text(),
+            r.code_ref,
+            r.code_text(),
+            r.verdict,
+        )
+        for r in results
+    ]
+    if fmt == "tsv":
+        return "\n".join(["\t".join(columns)] + ["\t".join(row) for row in rows])
+    mark = {AGREES: "✅", DIVERGES: "❌", NO_IMPL: "⬛", SPEC_TBD: "⚠️"}
+    out = ["| " + " | ".join(columns) + " |", "|" + "---|" * len(columns)]
+    for row in rows:
+        cells = list(row)
+        cells[-1] = f"{mark[cells[-1]]} {cells[-1]}"
+        out.append("| " + " | ".join(cell.replace("|", "\\|") for cell in cells) + " |")
+    return "\n".join(out)
+
+
+def summarise(results: list[Result], cov: dict[str, Any]) -> str:
+    counts = {v: sum(1 for r in results if r.verdict == v) for v in VERDICTS}
+    stale = [r for r in results if r.verdict != r.recorded]
+    lines = [
+        f"{len(results)} mapped facts: "
+        + ", ".join(f"{counts[v]} {v}" for v in VERDICTS),
+        f"{len(cov['clauses_in_tree'])} clauses in the tree, "
+        + ", ".join(
+            f"{len(ids)} {bucket}" for bucket, ids in cov["clauses_bucketed"].items()
+        ),
+    ]
+    for module, declared in sorted(cov["symbols_declared"].items()):
+        triaged = cov["symbols_triaged"].get(module, set())
+        lines.append(
+            f"{module}: {len(declared)} constants, "
+            f"{len(cov['symbols_mapped'].get(module, set()))} compared, "
+            f"{len(declared - triaged)} untriaged"
+        )
+    untriaged = cov["clauses_in_tree"] - cov["clauses_triaged"]
+    if untriaged:
+        lines.append(f"UNTRIAGED clauses: {', '.join(sorted(untriaged))}")
+    if stale:
+        lines.append(
+            "map is stale for: "
+            + ", ".join(f"{r.id} ({r.recorded}→{r.verdict})" for r in stale)
+        )
+    return "\n".join(lines)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--format", choices=("md", "tsv"), default="md")
+    parser.add_argument("--verdict", choices=VERDICTS, help="only this verdict class")
+    parser.add_argument("--coverage", action="store_true", help="inventory only")
+    parser.add_argument("--quiet", action="store_true", help="table only, no summary")
+    # The map and the tree it measures both move with the design. The defaults
+    # name the only design here that has a map; the flags exist so the flow's
+    # `params` stage can name a design's own map instead of measuring one
+    # design's clauses against another's code (#60). The remaining half of that —
+    # which code root the map imports — is the map's own `code:` block, so
+    # naming the map is enough to name the design (#66).
+    parser.add_argument("--map", type=Path, default=MAP_PATH,
+                        help="the clause-to-code map (default: fir's)")
+    parser.add_argument("--ndf", type=Path, default=NDF_ROOT,
+                        help="the NDF tree the map refers to (default: fir's)")
+    args = parser.parse_args(argv)
+
+    if not args.map.is_file():
+        print(f"ndf_surface: no surface map at {args.map}", file=sys.stderr)
+        return 2
+    surface = load_map(args.map)
+    clauses = load_clauses(args.ndf)
+    try:
+        results = evaluate(surface, clauses)
+    except SurfaceError as error:
+        print(f"ndf_surface: {error}", file=sys.stderr)
+        return 2
+    cov = coverage(surface, clauses)
+    if not args.coverage:
+        shown = [r for r in results if args.verdict in (None, r.verdict)]
+        print(render(shown, args.format))
+        if not args.quiet:
+            print()
+    if not args.quiet:
+        print(summarise(results, cov))
+    stale = [r for r in results if r.verdict != r.recorded]
+    untriaged = cov["clauses_in_tree"] - cov["clauses_triaged"]
+    return 1 if (stale or untriaged) else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

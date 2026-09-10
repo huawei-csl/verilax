@@ -1,0 +1,474 @@
+#!/usr/bin/env bash
+#
+# A design's RTL -> placed, routed, GDS, through the vendored OpenROAD flow.
+#
+#   hdl/scripts/pnr.sh                      # the default design, all the way to 6_final.gds
+#   hdl/scripts/pnr.sh --design fir         # a sibling design
+#   hdl/scripts/pnr.sh --to floorplan       # stop early: synth floorplan place cts route finish
+#   hdl/scripts/pnr.sh --util 40            # core utilisation % (default from config.mk)
+#   hdl/scripts/pnr.sh --clock-ns 8         # run at an EXPLORATORY clock, beside the target
+#   hdl/scripts/pnr.sh --cores 8            # tool-internal threads (make itself stays -j 1)
+#   hdl/scripts/pnr.sh --dry-run            # print the make invocation and stop
+#
+# Outputs land under <build>/pnr/, which is WORK_HOME for the ORFS make:
+#   results/asap7/<top>/base/6_final.gds    the target
+#   logs/ reports/ objects/                 ORFS's own trees
+#
+# --clock-ns EXPLORES; it does not retarget the design. designs/<name>/pnr/constraint.sdc
+# carries the clock the design is FOR -- 2 ns for fir6_top, against NDF CON-TIME-001 --
+# and its own header says to move the clause first and the file second. Finding the
+# frequency that closes (TODO #27) means running several clocks that are not that
+# one, and editing the committed SDC for each would erase the target to measure it.
+# So the flag derives a period-swapped copy under <build>/pnr/sdc/, hands ORFS that
+# with FLOW_VARIANT=clk<ps>ps, and every artifact lands in a sibling directory:
+#
+#   results/asap7/<top>/base/       the design's stated target, 1 ns   -> pnr.txt
+#   results/asap7/<top>/clk8000ps/  an 8 ns exploration                -> pnr-clk8000ps.txt
+#   results/asap7/<top>/u65/        65 % utilisation, same clock       -> pnr-u65.txt
+#
+# `--util` earns a variant on the same grounds and for the same reason: it departs
+# from the committed config.mk, and until it did so it wrote into base/ -- so
+# `pnr.sh --util 65` silently overwrote the target run's GDS and pnr.txt. It counts
+# only when it DIFFERS from config.mk, so re-running the documented command with the
+# value config.mk already carries still lands in base.
+#
+# Two things this buys beyond tidiness. `base` cannot be clobbered by an exploration,
+# so the run the report quotes stays the run on disk. And FLOW_VARIANT is ORFS's own
+# mechanism, so make's incrementality still works per variant rather than rebuilding
+# whichever clock ran last. flow_report.py reads pnr.txt and only pnr.txt: an
+# exploration is evidence for a TODO item, not the design's headline number.
+#
+# THE VENDORED SUBMODULE STAYS CLEAN. ORFS writes into WORK_HOME, not into its own
+# tree, which is how TODO #15 verified the gcd reference without dirtying
+# toolchains/openroad. `git -C toolchains/openroad status --porcelain` after a run
+# is the check, and it must stay empty.
+#
+# ORFS runs its OWN yosys, so this stage does not consume hdl/scripts/synth.sh's
+# netlist. That is deliberate and worth understanding rather than fixing: synth.sh
+# is the *measurement* (one command, comparable numbers, checked by lec.sh against
+# the RTL), and ORFS's internal synthesis is the *implementation* path, which
+# needs its own tie cells, dont-use handling and abc setup to hand a legal netlist
+# to placement. Both start from the same emitted RTL. If their areas disagree,
+# that is a finding about the two setups, not a bug in either.
+
+set -euo pipefail
+
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+HDL_DIR=$(cd "${HERE}/.." && pwd)
+REPO_DIR=$(cd "${HDL_DIR}/.." && pwd)
+
+die()  { printf '\033[31m[pnr] error:\033[0m %s\n' "$*" >&2; exit 1; }
+step() { printf '\033[36m[pnr]\033[0m %s\n' "$*"; }
+warn() { printf '\033[33m[pnr] warn:\033[0m %s\n' "$*" >&2; }
+
+usage() { awk 'NR>2 && /^#/ { sub(/^# ?/, ""); print; next } NR>2 { exit }' "$0"; }
+
+[ -f "${HERE}/local.env" ] && . "${HERE}/local.env"
+
+DESIGN="${DESIGN:-fir}"
+ORFS="${ORFS_DIR:-${REPO_DIR}/toolchains/openroad/flow}"
+TO=""
+UTIL=""
+CLOCK_NS=""
+DRY=0
+# make runs the ORFS stages SEQUENTIALLY. -j on the top-level make does not speed
+# the flow up, it breaks it: with -j 32 make reached for 2_1_floorplan.sdc before
+# synthesis had written 1_synth.odb and died with "No rule to make target",
+# producing nothing but clock_period.txt. Parallelism belongs inside the tools,
+# which ORFS exposes as NUM_CORES (scripts/load.tcl passes it to --jobs).
+JOBS=1
+CORES="${PNR_CORES:-$(nproc 2>/dev/null || echo 4)}"
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --design)  DESIGN=${2:?--design needs a name}; shift 2 ;;
+        --to)      TO=${2:?--to needs a stage}; shift 2 ;;
+        --util)    UTIL=${2:?--util needs a percentage}; shift 2 ;;
+        --clock-ns) CLOCK_NS=${2:?--clock-ns needs a period in nanoseconds}; shift 2 ;;
+        --jobs)    JOBS=${2:?--jobs needs a number}; shift 2 ;;
+        --cores)   CORES=${2:?--cores needs a number}; shift 2 ;;
+        --dry-run) DRY=1; shift ;;
+        -h|--help) usage; exit 0 ;;
+        *)         die "unknown argument $1 (try --help)" ;;
+    esac
+done
+
+eval "$("${PYTHON:-python3}" "${REPO_DIR}/scripts/design.py" env "${DESIGN}")" \
+    || die "no such design: ${DESIGN} (try scripts/flow.sh --designs)"
+[ "${DESIGN_HAS_IMPL:-0}" = 1 ] || die "${DESIGN} has no RTL implementation to place and route"
+
+TOP="${DESIGN_TOP}"
+BUILD="${REPO_DIR}/${DESIGN_BUILD}"
+CONFIG="${REPO_DIR}/${DESIGN_DIR}/pnr/config.mk"
+SDC="${REPO_DIR}/${DESIGN_DIR}/pnr/constraint.sdc"
+WORK="${BUILD}/pnr"
+
+[ -d "${ORFS}" ]     || die "no ORFS at ${ORFS#"${REPO_DIR}/"} — git submodule update --init toolchains/openroad"
+[ -f "${CONFIG}" ]   || die "no ${CONFIG#"${REPO_DIR}/"} — this design has no P&R config yet"
+[ -f "${SDC}" ]      || die "no ${SDC#"${REPO_DIR}/"} — P&R needs a clock"
+[ -f "${BUILD}/${TOP}.v" ] || die "no ${DESIGN_BUILD}/${TOP}.v — run hdl/scripts/gen-rtl.sh --design ${DESIGN} first"
+
+: "${OPENROAD_EXE:?OPENROAD_EXE is unset — set it in hdl/scripts/local.env or the environment}"
+[ -x "${OPENROAD_EXE}" ] || die "OPENROAD_EXE=${OPENROAD_EXE} is not executable"
+: "${YOSYS_EXE:?YOSYS_EXE is unset — set it in hdl/scripts/local.env or the environment}"
+[ -x "${YOSYS_EXE}" ] || die "YOSYS_EXE=${YOSYS_EXE} is not executable"
+
+mkdir -p "${WORK}"
+# Freshness marker: everything this run produces is newer than this file.
+STAMP=$(mktemp "${WORK}/.pnr-start.XXXXXX")
+trap 'rm -f "${STAMP}"' EXIT INT TERM
+
+# ---- the clock this run is for, and where its artifacts live ----------------
+# `base` is the design's stated target and nothing else may write there; see the
+# --clock-ns note in the header. SDC_EFF is what ORFS actually reads, and every
+# number below is derived from IT rather than from the committed file, or a
+# variant's pnr-*.txt would report the target's period beside the exploration's
+# slack -- two clocks in one record, which is the defect that makes a number
+# unreproducible rather than merely wrong.
+# One tag per thing this run changes about the committed config; `base` when it
+# changes nothing. A run that departs from config.mk and still writes into base/
+# overwrites the target's own evidence -- which `--util` did until now.
+VARIANT_TAGS=()
+SDC_EFF="${SDC}"
+TARGET_PS=$(sed -nE 's/^set[[:space:]]+clk_period[[:space:]]+([0-9.]+).*/\1/p' "${SDC}" | head -1)
+if [ -n "${CLOCK_NS}" ]; then
+    case "${CLOCK_NS}" in
+        ''|*[!0-9.]*|*.*.*) die "--clock-ns wants a number of nanoseconds, got '${CLOCK_NS}'" ;;
+    esac
+    ps=$(awk -v ns="${CLOCK_NS}" 'BEGIN{printf "%d", ns*1000}')
+    [ "${ps}" -gt 0 ] || die "--clock-ns ${CLOCK_NS} rounds to ${ps} ps — pick a period ORFS can use"
+    [ -n "${TARGET_PS}" ] || die "no \`set clk_period\` in ${SDC#"${REPO_DIR}/"} — --clock-ns has nothing to swap"
+    VARIANT_TAGS+=("clk${ps}ps")
+    mkdir -p "${WORK}/sdc"
+    SDC_EFF="${WORK}/sdc/constraint-clk${ps}ps.sdc"
+    # A period swap, not a rewrite: everything else in the file -- the I/O budget
+    # at 20 % of $clk_period, the port names, current_design -- is scaled or reused
+    # verbatim, so the exploration differs from the target in exactly one number.
+    # ORFS scrapes `set clk_period` out of THIS file for ABC_CLOCK_PERIOD_IN_PS
+    # too, so its synthesis target moves with it and cannot disagree.
+    {
+        # `#`, not `//`: an SDC is Tcl, and a `//` line is a call to a command
+        # named `//`. read_sdc would fail on the comment rather than on anything
+        # about the constraints -- caught by dry-running the derivation.
+        printf '# GENERATED by hdl/scripts/pnr.sh --clock-ns %s. Do not edit; do not commit.\n' "${CLOCK_NS}"
+        printf '# %s with clk_period %s ps -> %s ps. The design TARGET is still\n' \
+            "${DESIGN_DIR}/pnr/constraint.sdc" "${TARGET_PS}" "${ps}"
+        printf '# %s ps (NDF-owned); this file exists to measure, not to retarget.\n' "${TARGET_PS}"
+        sed -E "s/^(set[[:space:]]+clk_period[[:space:]]+)[0-9.]+/\\1${ps}/" "${SDC}"
+    } > "${SDC_EFF}"
+    grep -qE "^set[[:space:]]+clk_period[[:space:]]+${ps}\$" "${SDC_EFF}" \
+        || die "the derived SDC has no 'set clk_period ${ps}' — the swap did not take"
+    warn "EXPLORATORY clock ${CLOCK_NS} ns (${ps} ps), not the design's ${TARGET_PS} ps target"
+fi
+
+# Only when it DIFFERS from config.mk. `--util 50` on a config that already says 50
+# is the same floorplan, so sending it to a variant directory would fragment the
+# evidence for no reason and surprise anyone re-running the documented command.
+CFG_UTIL=$(sed -nE 's/^[[:space:]]*export[[:space:]]+CORE_UTILIZATION[[:space:]]*[?]?=[[:space:]]*([0-9.]+).*/\1/p' \
+    "${CONFIG}" | head -1)
+if [ -n "${UTIL}" ] && [ "${UTIL}" != "${CFG_UTIL}" ]; then
+    VARIANT_TAGS+=("u${UTIL}")
+    warn "utilisation ${UTIL} %, not config.mk's ${CFG_UTIL} % — this is an exploration"
+fi
+
+VARIANT=base
+if [ "${#VARIANT_TAGS[@]}" -gt 0 ]; then
+    VARIANT=$(IFS=_; printf '%s' "${VARIANT_TAGS[*]}")
+    step "variant  ${VARIANT} — artifacts beside base, which is left untouched"
+fi
+
+# The emitted netlist `include`s pyCircuit's runtime primitives by bare name, so
+# ORFS's yosys needs the include path or it stops at "Can't open include file
+# `pyc_reg.v'". Read it out of the filelist gen-rtl.sh writes rather than naming it
+# again here: one source of truth, and it cannot drift from what actually built.
+INCDIRS=$(grep -oE '^\+incdir\+.*' "${BUILD}/${TOP}.f" 2>/dev/null | sed 's/^+incdir+//' | tr '\n' ' ' || true)
+[ -n "${INCDIRS}" ] || warn "no +incdir+ in ${DESIGN_BUILD}/${TOP}.f — ORFS may fail on \`include"
+
+# Tool paths travel as make COMMAND-LINE arguments, never as environment: every
+# ORFS stage runs through UNSET_AND_MAKE, which unsets ~250 exported variables
+# (OPENROAD_EXE and YOSYS_EXE included) and re-passes only COMMAND_LINE_ARGS to
+# the sub-make. An exported tool path is silently discarded there and the stage
+# falls back to `command -v` on PATH — whatever this shell happens to have, which
+# for klayout is how /usr/bin's 0.30.7 shadows the qualified 0.28.12.
+make_args=(
+    -C "${ORFS}"
+    DESIGN_CONFIG="${CONFIG}"
+    WORK_HOME="${WORK}"
+    VERILOG_INCLUDE_DIRS="${INCDIRS% }"
+    NUM_CORES="${CORES}"
+    OPENROAD_EXE="${OPENROAD_EXE}"
+    YOSYS_EXE="${YOSYS_EXE}"
+    -j "${JOBS}"
+)
+[ -n "${OPENSTA_EXE:-}" ] && make_args+=(OPENSTA_EXE="${OPENSTA_EXE}")
+[ -n "${KLAYOUT_CMD:-}" ] && make_args+=(KLAYOUT_CMD="${KLAYOUT_CMD}")
+[ -n "${UTIL}" ] && make_args+=(CORE_UTILIZATION="${UTIL}")
+# Command line, not environment, and for a second reason beyond UNSET_AND_MAKE:
+# config.mk assigns SDC_FILE with `=`, and only a command-line override beats a
+# makefile assignment. FLOW_VARIANT is ORFS's own (`?=base`), so passing it is
+# what keeps an exploration's odb/logs/reports out of the target's directories.
+if [ "${VARIANT}" != base ]; then
+    make_args+=(SDC_FILE="${SDC_EFF}" FLOW_VARIANT="${VARIANT}")
+fi
+[ -n "${TO}" ]   && make_args+=("${TO}")
+
+step "design   ${DESIGN} · top ${TOP} · clock ${CLOCK_NS:-${DESIGN_CLOCK_NS:-?}} ns"
+step "config   ${CONFIG#"${REPO_DIR}/"}"
+step "sdc      ${SDC_EFF#"${REPO_DIR}/"}"
+step "work     ${WORK#"${REPO_DIR}/"}  (the submodule stays clean)"
+step "make     make ${make_args[*]}"
+
+if [ "${DRY}" = 1 ]; then step "--dry-run: stopping"; exit 0; fi
+
+t0=${SECONDS}
+set +e
+make "${make_args[@]}"
+rc=$?
+set -e
+secs=$((SECONDS - t0))
+
+# The submodule must be untouched. This is the invariant TODO #15 established and
+# the one a P&R flow is most likely to break, so it is checked rather than trusted.
+dirty=$(git -C "${REPO_DIR}/toolchains/openroad" status --porcelain 2>/dev/null | head -5 || true)
+[ -z "${dirty}" ] || { warn "the ORFS submodule is no longer clean:"; printf '%s\n' "${dirty}" >&2; }
+
+# A GDS on disk is not evidence THIS run made one. The first version of this script
+# reported "GDS ... 5.3M in 1s" for a run that died in yosys after 0.4 s, because a
+# previous run had left the file behind -- a false success of exactly the kind the
+# rest of this flow exists to prevent. Compare against the marker written at start.
+gds="${WORK}/results/asap7/${TOP}/${VARIANT}/6_final.gds"
+if [ ! -f "${gds}" ]; then
+    warn "no 6_final.gds after ${secs}s — the flow did not reach finish"
+elif [ "${gds}" -nt "${STAMP}" ]; then
+    step "GDS      ${gds#"${REPO_DIR}/"} ($(du -h "${gds}" | cut -f1)) in ${secs}s"
+else
+    warn "6_final.gds exists but is OLDER than this run ($(date -r "${gds}" '+%H:%M')) — it is"
+    warn "  a leftover from a previous attempt, not something this run produced."
+fi
+
+for r in 6_finish.rpt 5_route_drc.rpt; do
+    f="${WORK}/reports/asap7/${TOP}/${VARIANT}/${r}"
+    [ -f "${f}" ] && step "report   ${r}: $(wc -l < "${f}") lines"
+done
+
+# ---- pnr.txt: the numbers, written down once, with their caveats attached ----
+#
+# flow_report.py renders <build>/pnr/pnr.txt instead of forming a second opinion
+# from the console, the same contract synth.sh's area.txt keeps. The file is
+# DERIVED from ORFS's own reports, so it is written only while those reports are
+# a coherent set: 6_finish.rpt present, no earlier stage rebuilt after it, GDS on
+# disk. Anything less and the file is removed rather than left to describe
+# artifacts that no longer exist — a stale pnr.txt is how a flow report once
+# quoted 477 µm² for a run whose own reports said 386.
+RPT_DIR="${WORK}/reports/asap7/${TOP}/${VARIANT}"
+LOG_DIR="${WORK}/logs/asap7/${TOP}/${VARIANT}"
+# pnr.txt is the design's stated target and flow_report.py reads that name only.
+# An exploration writes pnr-<variant>.txt, so a --clock-ns run can never become
+# the number the flow report publishes -- the failure that made this file
+# tool-written in the first place was a stale pnr.txt outliving its own run.
+PNR_TXT="${WORK}/pnr.txt"
+[ "${VARIANT}" = base ] || PNR_TXT="${WORK}/pnr-${VARIANT}.txt"
+finish_rpt="${RPT_DIR}/6_finish.rpt"
+newest_pre=$(ls -t "${LOG_DIR}"/[1-5]_*.log 2>/dev/null | head -1 || true)
+
+coherent=1
+[ -f "${finish_rpt}" ] && [ -f "${gds}" ] || coherent=0
+[ -n "${newest_pre}" ] && [ "${newest_pre}" -nt "${finish_rpt}" ] && coherent=0
+
+# Did THIS invocation do the work, or did make find everything up to date? The
+# GDS cannot answer that: `6_1_merge` re-copies it in seconds, so a no-op re-run
+# leaves a GDS newer than the start marker and would record its own 13 s as the
+# cost of a 74-minute route. Judge by the route log, the expensive stage nothing
+# refreshes cheaply. (Same defect class as the stale-GDS one above -- a number
+# this run did not produce -- which is why it is tested and not assumed.)
+route_log="${LOG_DIR}/5_2_route.log"
+did_work=0
+[ -f "${route_log}" ] && [ "${route_log}" -nt "${STAMP}" ] && did_work=1
+
+# What the artifacts on disk actually cost, from ORFS's OWN per-stage accounting
+# rather than from this invocation's clock. genElapsedTime.py reads the stage logs,
+# so the number is a property of the run that produced them and survives any number
+# of no-op re-runs -- where carrying the previous pnr.txt's value forward would
+# propagate whatever the last incremental call happened to write. Same principle as
+# reading +incdir+ out of the .f file: use the tool's record, do not restate it.
+orfs_total=$("${PYTHON:-python3}" "${ORFS}/util/genElapsedTime.py" -d "${LOG_DIR}" 2>/dev/null \
+    | sed -nE 's/^Total[[:space:]]+([0-9]+)[[:space:]]+.*/\1/p' | head -1 || true)
+
+if [ "${coherent}" = 1 ]; then
+    # ASAP7's liberty is in picoseconds, so every slack ORFS prints is ps;
+    # convert once here so pnr.txt and synth/area.txt carry the same unit.
+    wns_ps=$(sed -nE 's/^worst slack max +(-?[0-9.]+).*/\1/p' "${finish_rpt}" | head -1)
+    tns_ps=$(sed -nE 's/^tns max +(-?[0-9.]+).*/\1/p' "${finish_rpt}" | head -1)
+    fmax=$(sed -nE 's/.*period_min = [0-9.]+ fmax = ([0-9.]+).*/\1/p' "${finish_rpt}" | head -1)
+    area_util=$(sed -nE 's/^Design area ([0-9.]+) um\^2 ([0-9.]+)% utilization\.?$/\1 \2/p' \
+        "${LOG_DIR}/6_report.log" 2>/dev/null | tail -1 || true)
+    period=$(sed -nE 's/^set[[:space:]]+clk_period[[:space:]]+([0-9.]+).*/\1/p' "${SDC_EFF}" | head -1)
+    drc=$(grep -c 'violation type:' "${RPT_DIR}/5_route_drc.rpt" 2>/dev/null || true)
+    {
+        printf '# %s placed and routed on ASAP7 by hdl/scripts/pnr.sh, through ORFS.\n' "${TOP}"
+        printf '# POST-ROUTE, and therefore real in a way the synthesis numbers are not --\n'
+        printf '# but NOT signoff: no LVS, no independent DRC, no gate-level simulation of\n'
+        printf '# the routed netlist (TODO #28). These are ORFS'\''s own numbers, unchecked.\n'
+        printf '# Slack is converted from the picoseconds the ASAP7 liberty reports, so this\n'
+        printf '# file and synth/area.txt carry the same unit.\n'
+        printf '# provenance: this repository %s%s + pyCircuit %s at P&R time -- a GDS labelled\n' \
+            "$(git -C "${REPO_DIR}" rev-parse --short HEAD 2>/dev/null || echo '?')" \
+            "$([ -n "$(git -C "${REPO_DIR}" status --porcelain 2>/dev/null | head -1)" ] && echo '-dirty')" \
+            "$(git -C "${REPO_DIR}/toolchains/pycircuit" rev-parse --short HEAD 2>/dev/null || echo '?')"
+        printf '# with one commit of the two is unreproducible.\n'
+        if [ "${VARIANT}" != base ]; then
+            printf '# EXPLORATORY CLOCK, not this design'\''s target. The clock below is %s ps,\n' "${period}"
+            printf '# swapped in by --clock-ns; %s/pnr/constraint.sdc still says %s ps and\n' "${DESIGN_DIR}" "${TARGET_PS}"
+            printf '# the NDF still owns that number. Quote this run as "closes at X", never\n'
+            printf '# as "meets its target" -- it was not asked to.\n'
+        fi
+        if [ "${did_work}" = 0 ]; then
+            printf '# INCREMENTAL RE-RUN: make found the routed artifacts up to date, so this\n'
+            printf '# invocation did not place or route. The numbers describe what is on disk,\n'
+            printf '# and `seconds` is ORFS own accounting for the run that produced them --\n'
+            printf '# this call itself took %s s.\n' "${secs}"
+        fi
+        printf '#\n'
+        printf 'orfs_target\t%s\n' "${TO:-finish}"
+        # ORFS's summed stage time when it is readable; this invocation's clock only
+        # as a fallback, and never as the headline for work it did not do.
+        if [ -n "${orfs_total}" ]; then
+            printf 'seconds\t%s\n' "${orfs_total}"
+        elif [ "${did_work}" = 1 ]; then
+            printf 'seconds\t%s\n' "${secs}"
+        fi
+        printf 'invocation_s\t%s\n' "${secs}"
+        # Peak RSS of the dominant stage, TritonRoute's own accounting. This is the
+        # number that decides whether a host can run this design at all: a large
+        # top module was killed twice at 60 GiB before it routed under a 72 GiB budget.
+        rpeak=$(sed -nE 's/.*peak = ([0-9.]+) \(MB\).*/\1/p' "${route_log}" 2>/dev/null \
+            | sort -n | tail -1 || true)
+        [ -n "${rpeak}" ] && printf 'route_peak_mb\t%s\n' "${rpeak}"
+        [ -n "${period}" ]    && printf 'clock_period_ps\t%s\n' "${period}"
+        # The floorplan this was BUILT for, beside the one it ACHIEVED below.
+        # `--util` overrides config.mk, so without this the record cannot say
+        # which floorplan produced the GDS — same argument as the two commits.
+        printf 'core_utilization_requested\t%s\t%s\n' \
+            "${UTIL:-$(sed -nE 's/^[[:space:]]*export[[:space:]]+CORE_UTILIZATION[[:space:]]*[?]?=[[:space:]]*([0-9.]+).*/\1/p' "${CONFIG}" | head -1)}" \
+            "$([ -n "${UTIL}" ] && echo '--util' || echo 'config.mk')"
+        [ -n "${area_util}" ] && printf 'design_area_um2\t%s\n' "${area_util%% *}"
+        [ -n "${area_util}" ] && printf 'utilization_pct\t%s\n' "${area_util##* }"
+        [ -n "${wns_ps}" ] && printf 'setup_slack_ns\t%s\n' \
+            "$(awk -v v="${wns_ps}" 'BEGIN{printf "%.3f", v/1000.0}')"
+        [ -n "${tns_ps}" ] && printf 'tns_ns\t%s\n' \
+            "$(awk -v v="${tns_ps}" 'BEGIN{printf "%.3f", v/1000.0}')"
+        # fmax_mhz is ORFS's report_clock_min_period, and that is EXACTLY
+        # 1/(clock_period - worst_slack) -- verified on four runs across two designs.
+        # So it inherits the target twice over and is NOT comparable between two runs
+        # with different clock_period_ps:
+        #   * the optimiser stops once it meets T, so a slack target buys a slower
+        #     circuit (fir: worst-path arrival 1376 ps at T=2000, 2578 ps at T=8000,
+        #     same netlist); and
+        #   * where the critical endpoint is an output PORT and the SDC budgets I/O as
+        #     a FRACTION of the period -- which designs/*/pnr/constraint.sdc does, at 20 %
+        #     -- required time is 0.8*T, so period_min = 0.2*T + arrival and a slacker
+        #     clock charges the design for a board model that does not exist.
+        #     Measured on a port-critical design: arrival 7554.89 ps at T=1000 against
+        #     7599.56 at T=8000, a 0.6 % difference, reported as 128.95 MHz against 108.70.
+        # To compare designs or runs, compare `arrival` on a register-to-register path
+        # with the I/O budget fixed in absolute picoseconds. Comparing fmax_mhz across
+        # targets measures the SDC, not the silicon.
+        [ -n "${fmax}" ]   && printf 'fmax_mhz\t%s\n' "${fmax}"
+        printf 'drc_violations\t%s\n' "${drc:-0}"
+        for k in setup hold; do
+            v=$(sed -nE "s/^${k} violation count +([0-9]+).*/\1/p" "${finish_rpt}" | head -1)
+            [ -n "${v}" ] && printf '%s_violations\t%s\n' "${k}" "${v}"
+        done
+        for k in slew fanout cap; do
+            v=$(sed -nE "s/^max ${k} violation count +([0-9]+).*/\1/p" "${finish_rpt}" | head -1)
+            [ -n "${v}" ] && printf 'max_%s_violations\t%s\n' "${k}" "${v}"
+        done
+        printf 'gds_bytes\t%s\n' "$(stat -c %s "${gds}")"
+        printf 'gds\t%s\n' "${gds#"${REPO_DIR}/"}"
+    } > "${PNR_TXT}"
+    step "numbers  ${PNR_TXT#"${REPO_DIR}/"}"
+elif [ -f "${PNR_TXT}" ]; then
+    warn "removing ${PNR_TXT#"${REPO_DIR}/"} — the ORFS reports it summarised are gone or superseded"
+    rm -f "${PNR_TXT}"
+fi
+
+# ---- the gate: ROUTED is not CLOSED (TODO #71) ------------------------------
+#
+# ORFS reaching `finish` means the design routed. It does not mean the design met
+# anything, and `make` cannot tell the two apart: it exits 0 for a GDS with 1 691
+# setup violations exactly as it does for one with none. That is how this flow
+# printed a green `pnr` row for a top module whose own pnr.txt led with WNS
+# -6.755 ns against a 1 ns target -- every file honest, and the one line a reader
+# skims saying `ok`. A green stage is the strongest claim the flow makes, and
+# nothing here was entitled to make it.
+#
+# So the constraint counts decide the exit code, read back out of PNR_TXT rather
+# than from the variables that wrote it: the gate and the report then rest on the
+# same bytes by construction and cannot drift into disagreeing about whether this
+# run closed.
+#
+# ALL SIX AXES ORFS ITSELF MEASURED -- setup, hold, DRC, slew, fanout, cap -- not
+# setup alone. Gating on setup while the file records five more would imply the
+# other five were checked, which is the objection #71 raised against its own
+# sketch. What is still NOT checked is unchanged and still stated in pnr.txt's
+# header and in `signoff`'s MISSING row: no LVS, no independent DRC, no
+# gate-level simulation of the routed netlist (TODO #28). This gate makes `pnr`
+# honest about the constraints ORFS checked; it does not make `pnr` signoff.
+#
+# EXIT 2, NOT 1. `flow.sh` lists `pnr` in PARTIAL_STAGES, so this records PARTIAL
+# and the run carries on to exit 3. The stage produced a real GDS and a real
+# measurement -- what it cannot say is that this is the design at its target
+# clock, which is part of its deliverable and not all of it. Same split lec.sh
+# keeps between a module disproven (1, a finding) and one that never converged
+# (2, an unanswered question), and the reason `pnr` must not simply FAIL: halting
+# the run to report one thing throws away the rest of the board.
+#
+# EXPLORATIONS ARE GATED TOO. `--clock-ns 8` asks "does it close at 8 ns?" and a
+# non-zero exit is that question's answer, not a failure of the script. A sweep
+# that walks several clocks should therefore read the code rather than run under
+# `set -e` -- 2 is the interesting result, not the accident.
+gate_rc=0
+if [ "${coherent}" = 1 ]; then
+    unmet=()
+    while IFS=$'\t' read -r k v _; do
+        case "${k}" in *_violations) ;; *) continue ;; esac
+        if [ -n "${v}" ] && [ "${v}" != 0 ]; then
+            unmet+=("${k%_violations}: ${v} violation(s)")
+        fi
+    done < <(grep -v '^#' "${PNR_TXT}")
+    # The worst slack as well as the count. 6_finish.rpt does not always print a
+    # `setup violation count` line -- it is absent when the count is zero, and a
+    # report that changes shape is exactly what a gate must not depend on -- while
+    # a negative worst slack is the headline number either way. Only added when
+    # `setup` is not already named, or one axis would be reported twice.
+    gate_wns=$(sed -nE 's/^setup_slack_ns\t(-?[0-9.]+).*/\1/p' "${PNR_TXT}" | head -1)
+    case "${gate_wns}" in
+        -*) printf '%s\n' "${unmet[@]:-}" | grep -q '^setup:' \
+                || unmet+=("setup: worst slack ${gate_wns} ns") ;;
+    esac
+
+    if [ "${#unmet[@]}" -gt 0 ]; then
+        gate_period=$(sed -nE 's/^clock_period_ps\t([0-9.]+).*/\1/p' "${PNR_TXT}" | head -1)
+        warn "${TOP} ROUTED but did not CLOSE at ${gate_period:-?} ps — ${#unmet[@]} constraint axis(es) unmet:"
+        for u in "${unmet[@]}"; do warn "  ${u}"; done
+        warn "the GDS is real and its numbers are in ${PNR_TXT#"${REPO_DIR}/"};"
+        warn "  \"meets its ${gate_period:-?} ps target\" is not a claim this run supports."
+        gate_rc=2
+    else
+        step "closed   every constraint ORFS measured is met at ${TARGET_PS:-?} ps (setup, hold, DRC, slew, fanout, cap)"
+        step "         still NOT signoff — no LVS, no independent DRC, no gate-level sim (TODO #28)"
+    fi
+elif [ -z "${TO}" ]; then
+    # Asked for the whole flow, `make` said it succeeded, and there is no coherent
+    # set of reports to judge. That is the same shape of answer as a violation --
+    # the stage ran and cannot say whether the design closed -- so it must not be
+    # green either. `--to <stage>` is excluded: a run that asked for part of the
+    # flow got what it asked for.
+    warn "no coherent 6_finish.rpt + GDS to judge — this run cannot say whether ${TOP} closed"
+    gate_rc=2
+fi
+
+# `make`'s own failure outranks the gate: a run that died in placement has no
+# numbers to judge and its rc is the finding, not a missing constraint report.
+[ "${rc}" = 0 ] || exit ${rc}
+exit ${gate_rc}

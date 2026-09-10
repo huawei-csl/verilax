@@ -7,7 +7,7 @@ VER-COV-001's deliberate gaps are the glossary and nothing else. They are
 checkable against the generated Verilog and against the generator's own
 parameter table, so they are checked here.
 
-Everything read below comes from `hdl/build/fir/fir6_top.v`, the artifact
+Everything read below comes from `designs/fir/build/fir6_top.v`, the artifact
 `gen-rtl.sh` writes, rather than from the pyCircuit source: a count taken from
 the source would confirm the generator agrees with itself.
 """
@@ -33,7 +33,7 @@ from fir_params import (
     acc_widths,
 )
 
-# Everything below reads `hdl/build/fir/fir6_top.v`, so this file needs the `rtl`
+# Everything below reads `designs/fir/build/fir6_top.v`, so this file needs the `rtl`
 # stage to have run — and it belongs to the RTL leg alone. A gate netlist of
 # ASAP7 cells has no `pyc_reg` to count and no eight-signal port list to check,
 # so running these against one would report a pass about a file that run never

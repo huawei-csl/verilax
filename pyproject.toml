@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "verilax"
+version = "0.1.0"
+description = "NDF-driven hardware design: specification trees, and the flow that takes one to GDS"
+requires-python = ">=3.10"
+
+[project.optional-dependencies]
+dev = [
+  "pre-commit>=3.7",
+  "pytest>=8.0",
+  "pyyaml>=6.0",
+]
+
+[tool.setuptools]
+# This project installs no importable package, deliberately — and saying so is
+# what lets it build at all: with this unset, setuptools' flat-layout discovery
+# refuses with `Multiple top-level packages discovered in a flat-layout:
+# ['hdl', 'designs', 'toolchains']`.
+#
+# Nothing here is imported as a library. `scripts/` are entry points, run as
+# commands and (for `ndf_surface.py`) loaded by path from the test that checks
+# its map; a design's `rtl/` is reached by that design's own `conftest.py`, from
+# that file's tree rather than from a counted root. Pointing `package-dir` at
+# the one design that has an `rtl/` would put a design's name in the repository
+# root, which is the special case `designs/README.md` ("One shape, and no
+# exceptions") exists to refuse.
+packages = []
+
+[tool.pytest.ini_options]
+# Every design's tests, not one design's. The *directory* is named rather than
+# each design's test root, so a design added later is collected by construction
+# and not by remembering to edit this line.
+testpaths = ["designs"]
+# Foreign trees, excluded from recursion so that an explicit `pytest .` behaves
+# like a bare `pytest` (testpaths applies only when no path is given). Both hold
+# submodules with a top-level `tests` package of their own, which collides with a
+# design's `tests` and breaks collection outright: `toolchains/pycircuit/tests`,
+# and — measured, one test — the fixture repository under
+# `docs/normative_language/tests/fixtures/`, which is another suite's test *data*
+# and not a suite this repository may run.
+# The nine entries before them are pytest's own defaults, which naming this key
+# at all would otherwise discard — and `build` is now load-bearing rather than
+# merely inherited, since a design's build root is `designs/<name>/build`, inside
+# `testpaths`.
+norecursedirs = [
+  "*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}",
+  "docs", "toolchains",
+]
+# -ra keeps the xfail reasons visible: a design's test_ndf_surface.py carries one
+# strict xfail per open NDF<->RTL gap, and its reasons are the gap list.
+# Call sites that want a short log pass -rN.
+addopts = "-ra"

@@ -47,7 +47,7 @@ from fir6_sim import sim as _sim  # noqa: E402
 
 @pytest.fixture(scope="session")
 def sim():
-    """The Verilator harness over `hdl/build/fir/fir6_top.v`, built once."""
+    """The Verilator harness over `designs/fir/build/fir6_top.v`, built once."""
     return _sim()
 
 

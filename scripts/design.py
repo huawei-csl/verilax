@@ -1,0 +1,506 @@
+#!/usr/bin/env python3
+"""The implementation manifest for a design under `designs/` — reader and CLI.
+
+    scripts/design.py list                  # every design and what it can run
+    scripts/design.py show fir              # one design, resolved and checked
+    scripts/design.py env fir               # shell-eval-able KEY=value lines
+    scripts/design.py stages fir            # stage<TAB>verdict<TAB>reason
+    scripts/design.py check fir             # exit non-zero if the manifest lies
+
+`designs/<name>/ndf/` says what a design *is*. Nothing said where its
+implementation, its build tree or its tests live, so every consumer wrote one
+design's paths out by hand — its top module, its source root, its build root —
+and a second design could not be run without overwriting the first one's artifacts
+(TODO #59). `designs/<name>/design.yaml` is the missing half: one file per
+design, naming the top module, the Python source root, the build root that the
+design owns exclusively, and the stages it does not have, with the reason.
+
+Two rules the whole scheme rests on:
+
+**Every path is repo-relative.** No `../..`, no design-dir-relative form, no
+resolution order to remember. `designs/fir/rtl` in fir's manifest is the same
+string as in `git grep`, which is the point. It also used to be the one place a
+layout exception could hide — a design whose source lived outside its own tree,
+in a top-level `srcs/` — and TODO #85 closed that: every path a design needs
+now follows from its name.
+
+`class:` and the `harness:` block are the third manifest's half of this one.
+`harness.yaml` owns the class vocabulary and the role names — this file only
+carries them, so a value it does not recognise is not an error here; it is
+`scripts/harness.py check`'s to report, and one vocabulary with one owner is the
+point.
+
+A skipped stage is one of two different claims, and the manifest states which
+(TODO #87). `not-applicable:` means the design does not need what the stage
+does — fir has no program to run. `unserved:` means it does and the repository
+cannot provide it, because no stage here does what that design is owed — rv32i
+is owed a program runner and this repository has none.
+The flow skips both the same way; `scripts/harness.py` reads them apart, so an
+unserved stage never excuses a missing harness role.
+
+**A design writes under its `build:` root and nowhere else.** That is the
+invariant `--design` exists to hold; `check` verifies the manifests declare
+distinct roots, because two designs sharing one is the bug this file prevents.
+
+Stdlib only, single file, no repository imports — the same contract
+`scripts/ndf.py` keeps, and for the same reason: the shell stages call it
+before anything has been installed.
+"""
+from __future__ import annotations
+
+import argparse
+import shlex
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DESIGNS_REL = "designs"
+MANIFEST = "design.yaml"
+
+# The stage list `scripts/flow.sh` runs, in order. Kept here rather than only in
+# the shell so `stages` can report a verdict for every one of them and a typo in
+# a manifest's `not-applicable:` is caught by `check` instead of silently
+# marking nothing.
+STAGES = [
+    "deps", "spec", "params", "unit", "impl", "rtl", "conform-rtl", "backends",
+    "verify-rtl", "cppsim", "verify-sys", "sweep", "activity", "isa", "synth",
+    "lec", "conform-synth", "pnr", "conform-pnr", "signoff", "area", "cycle",
+    "model",
+]
+
+RUN = "run"
+NA = "n/a"
+
+
+@dataclass
+class Design:
+    """One `design.yaml`, resolved. Every path field is repo-relative."""
+
+    name: str
+    title: str = ""
+    ndf: str = ""
+    rtl_root: str = ""
+    top: str = ""
+    entry: str = ""
+    build: str = ""
+    tests: str = ""
+    surface: str = ""
+    clock_ns: str = ""
+    lec_timeout_s: str = ""
+    harness_class: str = ""
+    harness: dict[str, str] = field(default_factory=dict)
+    not_applicable: dict[str, str] = field(default_factory=dict)
+    unserved: dict[str, str] = field(default_factory=dict)
+    path: Path | None = None
+
+    # ----------------------------------------------------------- derived facts
+    @property
+    def dir(self) -> str:
+        return f"{DESIGNS_REL}/{self.name}"
+
+    @property
+    def budget(self) -> str:
+        """`scripts/ndf-check.sh`'s per-design lint budget — one per tree.
+
+        Derived from the name with no exception. The first tree's used to be an
+        unsuffixed `ndf-lint-budget.tsv` in `scripts/`, because it was the only
+        tree when it was written, and this property carried an `if` for it until
+        TODO #85 gave it a suffix. That `if` is the shape of drift nothing fails
+        on.
+
+        It now lives inside the design, for the reason the build root does:
+        every path a design needs is a function of its name and nothing else
+        (`designs/README.md`, "One shape, and no exceptions"), and a per-design
+        file parked in a directory of executables was the last exception left.
+        Beside `design.yaml` rather than inside `ndf/`, because a budget is a
+        fact about the linter's findings and not part of the normative
+        description the tree states.
+        """
+        return f"{self.dir}/ndf-lint-budget.tsv"
+
+    @property
+    def surface_test(self) -> str:
+        """The pytest file that asserts `surface` — derived, not declared.
+
+        `scripts/ndf_surface.py` prints the map and exits non-zero when the
+        recorded verdicts have gone stale; the test is where a divergence
+        actually fails a run, so `params` runs both. Which file that is follows
+        from the test root the manifest already names, the same way `budget`
+        follows from the design name — a second field could disagree with the
+        first. Empty when the design declares no map, because then `params` is
+        `n/a` and there is nothing to run.
+
+        No exception here either, for `budget`'s reason: the first tree's file
+        was `tests/unit/test_ndf_parameters.py` and TODO #85 renamed it to the
+        convention rather than teaching this property the difference.
+        """
+        if not self.surface:
+            return ""
+        return f"{self.tests}/test_ndf_surface.py"
+
+    def stage_verdict(self, stage: str) -> tuple[str, str]:
+        """`(run|n/a, reason)` for one stage.
+
+        Two of these are *derived* rather than declared, because the fact that
+        decides them is already in the manifest and writing it twice is how the
+        two copies come to disagree: `params` needs a clause-to-code surface
+        map, `unit` needs a test root. A manifest that names neither says so
+        once, by leaving the field empty.
+
+        An `unserved:` stage is `n/a` HERE — the flow must skip a stage whose
+        script is another design's harness — but the two blocks are different
+        claims and `harness.py` reads them apart: `not-applicable:` means the
+        design does not need what the stage does, `unserved:` means it does and
+        the repository's stage cannot provide it (TODO #87).
+        """
+        if stage in self.not_applicable:
+            return NA, self.not_applicable[stage]
+        if stage in self.unserved:
+            return NA, self.unserved[stage]
+        if stage == "params" and not self.surface:
+            return NA, "no clause-to-code surface map is declared for this design"
+        if stage == "unit" and not self.tests:
+            return NA, "no test root is declared for this design"
+        return RUN, ""
+
+    def applicable(self) -> list[str]:
+        return [s for s in STAGES if self.stage_verdict(s)[0] == RUN]
+
+
+# ---------------------------------------------------------------- the manifest
+
+def read_manifest(text: str, name: str) -> Design:
+    """Read `design.yaml`.
+
+    A reader for this file's shape, not a YAML implementation: two-space
+    nesting, `key: value` scalars, one nested `rtl:` block and the
+    `not-applicable:`, `unserved:` and `harness:` blocks. Values are taken
+    verbatim after the FIRST colon — a skip reason is an English sentence and
+    may contain colons of its own. In the two skip blocks a line indented
+    DEEPER than the block's entries continues the previous reason, folded with
+    a space the way a YAML plain scalar folds — the indent decides, so a
+    wrapped line that happens to contain a colon is still prose and never a
+    phantom stage entry. An unrecognised key is ignored rather than guessed at.
+    """
+    design = Design(name=name)
+    section: str | None = None
+    entry_indent: int | None = None      # the skip blocks' entry indent
+    last_skip: str | None = None         # the entry a deeper line continues
+
+    for raw in text.splitlines():
+        if not raw.strip() or raw.lstrip().startswith("#"):
+            continue
+        indent = len(raw) - len(raw.lstrip())
+        key, _, value = raw.strip().partition(":")
+        key, value = key.strip(), value.strip()
+        # A trailing `# comment` is not part of a path or a name. Reasons under
+        # `not-applicable:` are prose and keep theirs, so this only runs above.
+        if indent == 0:
+            section = key if not value else None
+            entry_indent, last_skip = None, None
+            if key == "design":
+                design.name = value or name
+            elif key == "title":
+                design.title = value
+            elif key == "ndf":
+                design.ndf = _strip_comment(value)
+            elif key == "build":
+                design.build = _strip_comment(value)
+            elif key == "tests":
+                design.tests = _strip_comment(value)
+            elif key == "surface":
+                design.surface = _strip_comment(value)
+            elif key == "clock-ns":
+                design.clock_ns = _strip_comment(value)
+            elif key == "lec-timeout-s":
+                design.lec_timeout_s = _strip_comment(value)
+            elif key == "class":
+                design.harness_class = _strip_comment(value)
+            continue
+
+        if section == "rtl":
+            if key == "root":
+                design.rtl_root = _strip_comment(value)
+            elif key == "top":
+                design.top = _strip_comment(value)
+            elif key == "entry":
+                design.entry = _strip_comment(value)
+        elif section == "harness" and value:
+            design.harness[key] = _strip_comment(value)
+        elif section in ("not-applicable", "unserved"):
+            block = (design.not_applicable if section == "not-applicable"
+                     else design.unserved)
+            if entry_indent is None:
+                entry_indent = indent
+            if indent > entry_indent and last_skip is not None:
+                block[last_skip] += " " + raw.strip()
+            elif value:
+                block[key] = value
+                last_skip = key
+
+    return design
+
+
+def _strip_comment(value: str) -> str:
+    return value.split("#", 1)[0].strip() if "#" in value else value.strip()
+
+
+def known_designs(root: Path | None = None) -> list[str]:
+    """Every `designs/*/design.yaml` — what `--design` accepts.
+
+    A design with an `ndf/` tree but no manifest is a specification the flow
+    cannot run; `scripts/ndf.py designs` still lints it. The two lists differ on
+    purpose, and `list` prints the difference rather than hiding it.
+    """
+    base = (root or REPO_ROOT).resolve()
+    return sorted(one.parent.name for one in (base / DESIGNS_REL).glob(f"*/{MANIFEST}"))
+
+
+def load(name: str, root: Path | None = None) -> Design:
+    base = (root or REPO_ROOT).resolve()
+    path = base / DESIGNS_REL / name / MANIFEST
+    if not path.is_file():
+        have = ", ".join(known_designs(base)) or "none"
+        raise SystemExit(
+            f"design.py: no manifest at {path.relative_to(base)}\n"
+            f"  designs with one: {have}\n"
+            f"  a tree with an ndf/ but no design.yaml is a specification the flow\n"
+            f"  cannot run — see designs/README.md"
+        )
+    design = read_manifest(path.read_text(), name)
+    design.path = path
+    return design
+
+
+# ---------------------------------------------------------------- validation
+
+def problems(design: Design, root: Path | None = None) -> list[str]:
+    """What the manifest claims that the tree does not bear out.
+
+    Split into two kinds by the caller, not here: a missing `entry:` file is the
+    `impl` stage's whole subject and must not fail `check`, while a `build:`
+    root shared with another design is a defect in the manifest itself.
+    """
+    base = (root or REPO_ROOT).resolve()
+    out: list[str] = []
+
+    if not design.build:
+        out.append("no build: root — the design has nowhere to write")
+    if not design.ndf:
+        out.append("no ndf: tree")
+    elif not (base / design.ndf).is_dir():
+        out.append(f"ndf: {design.ndf} does not exist")
+
+    for stage in design.not_applicable:
+        if stage not in STAGES:
+            out.append(f"not-applicable: {stage!r} is not a stage (see scripts/flow.sh --list)")
+    for stage in design.unserved:
+        if stage not in STAGES:
+            out.append(f"unserved: {stage!r} is not a stage (see scripts/flow.sh --list)")
+        if stage in design.not_applicable:
+            out.append(f"{stage!r} is both not-applicable and unserved — the design "
+                       "either needs what the stage does or it does not")
+
+    if design.rtl_root:
+        if not design.top:
+            out.append("rtl.root is set but rtl.top is not — nothing names the top module")
+        if not design.entry:
+            out.append("rtl.root is set but rtl.entry is not — nothing names the file to run")
+
+    # The invariant this file exists to hold.
+    for other in known_designs(base):
+        if other == design.name:
+            continue
+        theirs = load(other, base)
+        if theirs.build and theirs.build == design.build:
+            out.append(f"build: {design.build} is also {other}'s build root — "
+                       "two designs would overwrite each other's artifacts")
+    return out
+
+
+def gaps(design: Design, root: Path | None = None) -> list[str]:
+    """Declared but not yet on disk — a work item, not a defect in the manifest.
+
+    A design under construction declares where its implementation and its tests
+    *will* live before either exists; that is the manifest doing its job. The
+    flow reports each one as a MISSING stage at the stage that owns it, so
+    failing `check` here as well would say the same thing twice and block the
+    only workflow that fixes it.
+    """
+    base = (root or REPO_ROOT).resolve()
+    out: list[str] = []
+    if design.entry and not (base / design.entry).is_file():
+        out.append(f"rtl.entry {design.entry} — the impl stage")
+    if design.tests and not (base / design.tests).is_dir():
+        out.append(f"tests {design.tests} — the unit stage")
+    if design.surface and not (base / design.surface).is_file():
+        out.append(f"surface {design.surface} — the params stage")
+    if design.surface_test and not (base / design.surface_test).is_file():
+        out.append(f"surface test {design.surface_test} — the params stage")
+    return out
+
+
+def has_impl(design: Design, root: Path | None = None) -> bool:
+    base = (root or REPO_ROOT).resolve()
+    return bool(design.entry) and (base / design.entry).is_file()
+
+
+# ---------------------------------------------------------------- commands
+
+def cmd_list(args) -> int:
+    base = REPO_ROOT
+    names = known_designs(base)
+    spec_only = sorted(
+        one.parent.parent.name for one in (base / DESIGNS_REL).glob("*/ndf/ndf.yaml")
+        if one.parent.parent.name not in names
+    )
+    if not names:
+        print("no design manifests found under designs/*/design.yaml")
+        return 1
+
+    rows = []
+    for name in names:
+        d = load(name, base)
+        rows.append((name, d.top or "—", d.rtl_root or "—", d.build,
+                     "yes" if has_impl(d, base) else "no",
+                     f"{len(d.applicable())}/{len(STAGES)}"))
+    width = [max(len(str(r[i])) for r in rows + [("design", "top", "rtl root", "build", "impl", "stages")])
+             for i in range(6)]
+    head = ("design", "top", "rtl root", "build root", "impl", "stages")
+    print("  ".join(h.ljust(w) for h, w in zip(head, width)))
+    print("  ".join("-" * w for w in width))
+    for r in rows:
+        print("  ".join(str(c).ljust(w) for c, w in zip(r, width)))
+    if spec_only:
+        print()
+        print(f"specification only (an ndf/ tree, no design.yaml): {', '.join(spec_only)}")
+    return 0
+
+
+def cmd_show(args) -> int:
+    d = load(args.design)
+    print(f"{d.name} — {d.title}")
+    print(f"  manifest   {d.path.relative_to(REPO_ROOT)}")
+    print(f"  ndf        {d.ndf}")
+    print(f"  rtl root   {d.rtl_root or '— none declared'}")
+    print(f"  top        {d.top or '—'}")
+    print(f"  entry      {d.entry or '—'}"
+          f"{'' if not d.entry else ('  (present)' if has_impl(d) else '  (MISSING — this is the impl stage)')}")
+    print(f"  build      {d.build}")
+    print(f"  class      {d.harness_class or '— none declared (see harness.yaml)'}")
+    print(f"  tests      {d.tests or '— none declared'}")
+    print(f"  surface    {d.surface or '— none declared'}")
+    if d.surface_test:
+        print(f"  surface \u2713  {d.surface_test}")
+    print(f"  budget     {d.budget}")
+    if d.clock_ns:
+        print(f"  clock      {d.clock_ns} ns")
+    if d.lec_timeout_s:
+        print(f"  lec cap    {d.lec_timeout_s} s per module")
+    for role, path in d.harness.items():
+        print(f"  harness    {role:<20} {path}")
+    print()
+    return cmd_stages(args)
+
+
+def cmd_stages(args) -> int:
+    d = load(args.design)
+    run = 0
+    for stage in STAGES:
+        verdict, reason = d.stage_verdict(stage)
+        if verdict == RUN:
+            run += 1
+            print(f"  {stage:<12} run")
+        elif stage in d.unserved:
+            # Skipped like any n/a stage, but a different claim: the design is
+            # owed what the stage does and the repository's stage cannot
+            # provide it. `harness.py` reads the two apart.
+            print(f"  {stage:<12} unserved   {reason}")
+        else:
+            print(f"  {stage:<12} n/a   {reason}")
+    print(f"\n  {run} of {len(STAGES)} stages apply to {d.name}")
+    return 0
+
+
+def cmd_env(args) -> int:
+    """One `eval`-able block, so a shell stage makes one call and not twelve."""
+    d = load(args.design)
+    na = " ".join(s for s in STAGES if d.stage_verdict(s)[0] == NA)
+    pairs = [
+        ("DESIGN_NAME", d.name),
+        ("DESIGN_TITLE", d.title),
+        ("DESIGN_DIR", d.dir),
+        ("DESIGN_NDF", d.ndf),
+        ("DESIGN_RTL_ROOT", d.rtl_root),
+        ("DESIGN_TOP", d.top),
+        ("DESIGN_ENTRY", d.entry),
+        ("DESIGN_BUILD", d.build),
+        ("DESIGN_CLASS", d.harness_class),
+        ("DESIGN_TESTS", d.tests),
+        ("DESIGN_SURFACE", d.surface),
+        ("DESIGN_SURFACE_TEST", d.surface_test),
+        ("DESIGN_BUDGET", d.budget),
+        ("DESIGN_CLOCK_NS", d.clock_ns),
+        ("DESIGN_LEC_TIMEOUT_S", d.lec_timeout_s),
+        ("DESIGN_NA", na),
+        ("DESIGN_UNSERVED", " ".join(s for s in STAGES if s in d.unserved)),
+        ("DESIGN_HAS_IMPL", "1" if has_impl(d) else "0"),
+    ]
+    for key, value in pairs:
+        print(f"{key}={shlex.quote(value)}")
+    # The reasons, one variable per stage, so the flow can print why it skipped.
+    for stage in STAGES:
+        verdict, reason = d.stage_verdict(stage)
+        if verdict == NA:
+            var = "DESIGN_NA_" + stage.upper().replace("-", "_")
+            print(f"{var}={shlex.quote(reason)}")
+    return 0
+
+
+def cmd_check(args) -> int:
+    names = [args.design] if args.design else known_designs()
+    bad = 0
+    for name in names:
+        d = load(name)
+        errs = problems(d)
+        todo = gaps(d)
+        if errs:
+            bad += 1
+            print(f"{name}: {len(errs)} problem(s)")
+            for e in errs:
+                print(f"  - {e}")
+        else:
+            print(f"{name}: manifest ok")
+        for g in todo:
+            print(f"  · not on disk yet: {g}")
+    return 1 if bad else 0
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(
+        prog="design.py", description=__doc__.splitlines()[0],
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd")
+
+    sub.add_parser("list", help="every design and what it can run")
+    for cmd, helptext in (("show", "one design, resolved and checked"),
+                          ("env", "shell-eval-able KEY=value lines"),
+                          ("stages", "stage/verdict/reason for every stage")):
+        p = sub.add_parser(cmd, help=helptext)
+        p.add_argument("design")
+    p = sub.add_parser("check", help="verify the manifests against the tree")
+    p.add_argument("design", nargs="?")
+
+    args = ap.parse_args(argv)
+    if not args.cmd:
+        ap.print_help()
+        return 2
+    return {
+        "list": cmd_list, "show": cmd_show, "env": cmd_env,
+        "stages": cmd_stages, "check": cmd_check,
+    }[args.cmd](args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

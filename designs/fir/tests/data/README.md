@@ -58,7 +58,7 @@ it is the one test here that needs the flow to have run and skips when it has
 not.
 
 **One `spec-tbd`, and it is the honest one.** `CON-TIME-001` states no target
-frequency; `hdl/pnr/fir6_top/constraint.sdc` and `designs/fir/design.yaml` both
+frequency; `designs/fir/pnr/constraint.sdc` and `designs/fir/design.yaml` both
 say 2.0 ns, synthesis met it with +0.69 ns and the router with +0.774 ns. None
 of that is normative — the number was chosen so `synth` would report a slack
 against *something* — and [`Q-005`](../../ndf/open/Q-005.md) owns closing it.

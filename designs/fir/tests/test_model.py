@@ -84,7 +84,7 @@ def test_the_oracle_takes_no_constant_from_the_generated_verilog():
     it neither opens the build tree nor names it.
     """
     source = (HERE / "fir6_model.py").read_text()
-    for forbidden in ("hdl/build", "fir6_top", "open(", "Path("):
+    for forbidden in ("build/", "fir6_top", "open(", "Path("):
         assert forbidden not in source, (
             f"the oracle names {forbidden!r}; VER-MODEL-001 forbids it reading "
             "the implementation or anything derived from it")
@@ -448,7 +448,12 @@ def test_what_is_simulated_is_one_of_the_three_artifacts():
         (build / "synth" / "fir6_top.mapped.v").resolve(),
     } | set((build / "pnr" / "results" / "asap7" / "fir6_top").glob("*/6_final.v"))
 
-    assert fir6_sim.BUILD.name == "fir", "designs/fir writes under its own build root"
+    # `designs/fir/build`, and no other design's. The check is on the design
+    # directory rather than on the build directory's own name, because every
+    # design's is now called `build` — what distinguishes them is which design
+    # they sit inside, which is exactly the thing this asserts.
+    assert (fir6_sim.BUILD.name, fir6_sim.BUILD.parent.name) == ("build", "fir"), (
+        f"designs/fir writes under its own build root, not {fir6_sim.BUILD}")
     if not os.environ.get("FIR6_VERILOG"):
         assert fir6_sim.VERILOG == (build / "fir6_top.v").resolve(), (
             "with no override the subject is the emitted Verilog")

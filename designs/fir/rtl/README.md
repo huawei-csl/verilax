@@ -37,11 +37,11 @@ The result port stays 32 bits either way ([`D-0004`](../ndf/decisions/D-0004.md)
 ## Build
 
 ```sh
-bash hdl/scripts/gen-rtl.sh --design fir            # -> hdl/build/fir/fir6_top.v
+bash hdl/scripts/gen-rtl.sh --design fir            # -> designs/fir/build/fir6_top.v
 bash hdl/scripts/gen-rtl.sh --design fir --check    # ... and elaborate under yosys
 scripts/ndf2rtl.py --design fir --gate-only         # the whole acceptance gate
 ```
 
-Everything generated lands under `hdl/build/fir/`, which
+Everything generated lands under `designs/fir/build/`, which
 [`../design.yaml`](../design.yaml) gives this design exclusively. Nothing there
 is committed.

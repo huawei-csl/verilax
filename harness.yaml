@@ -1,0 +1,611 @@
+# The harness manifest — what a design's skeleton is, and what produces each part of it.
+#
+# Two manifests already exist and neither answers this file's question.
+# `designs/<name>/ndf/ndf.yaml` says what a design IS. `designs/<name>/design.yaml`
+# says where its implementation, build tree and tests LIVE. Nothing said what has
+# to EXIST for "generate this design from its NDF" to be a finished sentence, and
+# — the half that decides whether the target is reachable — nothing said which of
+# those things a script in this repository PRODUCES and which a person wrote by
+# hand. Both halves of `fir` are called "the fir harness" today: its pyCircuit
+# source came out of `scripts/ndf2rtl.py` against a fixed gate, and its oracle,
+# its stimulus vocabulary, its cycle reference and its Verilator harness came out
+# of nothing at all. Only one of them regenerates, and no file said so (TODO #86).
+#
+# Read it with `scripts/harness.py`, never by parsing it a second time:
+#
+#     scripts/harness.py classes            # the two classes and what conformance means in each
+#     scripts/harness.py roles              # every role, its binding and its generator
+#     scripts/harness.py show fir           # one design, every role resolved to a path
+#     scripts/harness.py report             # the gap list — what is missing to regenerate
+#     scripts/harness.py check              # exit non-zero if a manifest lies
+#
+# WHAT THIS FILE IS NOT. It is not a second stage map. `scripts/flow.sh` fixes the
+# ORDER of the twenty-three stages and `scripts/design.py` owns the list; this
+# file states, for the artifacts those stages consume, WHAT EACH IS A FUNCTION OF.
+# Where a role names a stage below, it names one of that list — `check` fails on a
+# stage name `design.py` does not know, so the two cannot drift apart.
+#
+# It is also not a layout contract. `scripts/design-consistency.py` asks whether
+# the three designs keep their files in the same PLACES; this asks whether a design
+# has the PARTS its class requires and where each part came from. A design can be
+# perfectly conformant to the layout and have no oracle whatsoever, which is two
+# of the three today.
+schema: 1
+title: NDF → GDS generation harness — the skeleton, per design class
+
+# --------------------------------------------------------------- vocabulary
+
+# How an artifact came to exist. This is the whole point of the file: "the design
+# has an oracle" and "the repository can produce an oracle for a design it has
+# never seen" are different claims, and only the second one is the target.
+provenance:
+  generated: |
+    A script in this repository writes it from the NDF, and re-running that script
+    over an unchanged tree reproduces it. This is the only value that makes a role
+    a function of the specification.
+  agentic: |
+    An agent writes it and a FIXED GATE in this repository decides whether it is
+    done — `scripts/ndf2rtl.py`'s five gates, not the agent's own report. Not
+    byte-reproducible, and deliberately not called `generated` for that reason;
+    what reproduces is the VERDICT, which is the property the flow actually needs.
+  hand: |
+    Nothing regenerates it. A new NDF gets a human, and the sentence at the top of
+    this repository's README stops being true for that design. Every `hand` row in
+    `harness.py report` is an item of work, not a state of affairs.
+  vendored: |
+    Another repository owns it and this one pins it — the RISC-V unprivileged
+    specification a compute design conforms to, ASAP7 through the ORFS
+    submodule. Not a gap: a thing this repository is right not to generate.
+
+# What `harness.py report` prints for one role of one design. The distinction
+# between the last two is the one that matters, and it is `flow.sh`'s own: MISSING
+# means the repository owes this design the artifact, n/a means it does not.
+verdicts:
+  present: bound to a path, and the path is on disk
+  MISSING: bound to a path, and the path is not there
+  unbound: |
+    Nothing says where it lives. Not the same as MISSING — a MISSING artifact has
+    an address and has not been written; an unbound one cannot be addressed, so no
+    generator could write it and no gate could find it. For the target of this
+    repository this is the worse of the two verdicts, and it is the common one.
+  n/a: |
+    Every `flow.sh` stage that consumes the role is `n/a` for this design, and the
+    reason its own manifest gives is printed. Derived rather than declared, for
+    `scripts/design.py:stage_verdict()`'s reason — the fact is already in
+    `design.yaml` and a second copy of it would eventually disagree with the first.
+
+    The derivation used to have a known weakness: manifests marked `cppsim`,
+    `verify-sys`, `sweep` and `activity` `n/a` because no stage here runs a
+    program against a design at all, and `rv32i` inherited an `n/a` on compute
+    roles it is genuinely owed. TODO #87 closed it
+    by making the design's own manifest state which of two claims a skip is: a
+    stage under `not-applicable:` means the design has no need of what the stage
+    does, and its roles are `n/a`; one under `unserved:` means the design is owed
+    it and the repository's stage cannot provide it — the flow still skips the
+    stage, but the role falls through to its bindings and reports `unbound` or
+    MISSING, which is the true state. cva6-ara keeps `not-applicable:` because
+    D-0004 places verification of what the SoC workspace vendors with the SoC workspace; rv32i
+    carries `unserved:` because nothing placed its verification anywhere else.
+
+# How `harness.py` resolves a role to a path, in the order the role lists them.
+# First hit wins; `check` fails when two of them resolve and disagree, because two
+# addresses for one artifact is how a gate comes to test the file nobody edits.
+bindings:
+  ndf-meta: |
+    `ndf-meta:<key>` — the metadata key on the NDF clause that owns the role names
+    the file, e.g. `model=designs/fir/tests/fir6_model.py` on VER-MODEL-001.
+    NORMATIVE, and the only binding that makes a role generatable from the NDF
+    alone: it is the specification naming its own artifact. `model` is already in
+    `scripts/ndf.py`'s META_KEYS and is used exactly once in the repository today.
+
+    What it cannot do yet is say WHICH role it names. `model=` names a file, so a
+    tree whose verification model is one module — `fir`'s is — binds every model
+    role correctly and a tree that splits them across files cannot be told apart
+    by this key. That is a limitation of the key and not of the scheme: the fix is
+    a role-tagged metadata key, and it is an NDF schema change, which is a clause
+    edit and needs the approval `NDF_changes.md` requires.
+  manifest: |
+    `manifest:<field>` — a field of the design's `design.yaml`, either one that
+    already exists (`tests`, `surface`, `rtl.entry`) or an entry of its `harness:`
+    block. A fallback, and an honest one: it records where a hand-written harness
+    actually is so a gate can find it, while leaving the NDF's silence visible as
+    the `unbound` it is.
+  derived: |
+    `derived:<template>` — a function of the design's name or top module and
+    nothing else, `scripts/design-consistency.py`'s rule. Needs no declaration and
+    cannot disagree with one.
+  repository: |
+    `repository:<path>` — one fixed path shared by every design. The conformance
+    driver and the system harness are single scripts on purpose; a per-design copy
+    is how the gate-level leg drifts from the RTL leg it is supposed to mirror.
+
+    Shared THROUGH the stage that runs it: the binding resolves only for a design
+    at least one of whose consuming stages actually runs. A design whose consuming
+    stages are all `unserved:` is not served by the script either — a shared
+    driver existing does not give rv32i a program runner, and before this rule
+    the report would have said it did.
+
+# --------------------------------------------------------------- the classes
+
+# A design's class decides which roles it needs, and the two classes differ in
+# what an oracle even is. `design.yaml` declares it — `class: dataflow` — because
+# it is a per-design fact and belongs beside that design's other per-design facts.
+classes:
+  dataflow:
+    title: a block with no programmer-visible architecture
+    example: fir
+    what: |
+      Samples in, results out, no instruction stream. Nothing executes a program,
+      so there is no architectural state to compare and no ISA to conform to; the
+      block's whole contract is a function of its input history.
+    conformance: |
+      An equality against a GOLDEN MODEL — an executable transcription of the
+      behavior clause, computed in arithmetic that cannot overflow, importing
+      nothing from the implementation. The harness generates stimulus and the
+      expected response comes out of the model, so a conforming run needs no
+      recorded vectors and no human in the loop: `fir`'s CHR-SCOPE-002 rests
+      conformance on "a golden model of six lines", and VER-MODEL-001 states the
+      four properties that stop such a model being a second copy of the design.
+    ndf-must-specify: |
+      The oracle, the cycle reference beside it, and the stimulus vocabulary — all
+      three, in the NDF, before any test is written. `fir`'s
+      `50-verification/model.md` is the class's worked example, and its opening
+      says why every tree now carries one (TODO #87): an unspecified oracle lets
+      every VER-* clause report green over nothing, and no test of the block can
+      catch it (VER-SELF-001).
+  compute:
+    title: a design that executes a program
+    example: rv32i
+    what: |
+      An instruction stream drives it and architectural state is what it means to
+      be correct. The authority is an ISA outside the microarchitecture — the
+      RISC-V unprivileged specification for `rv32i`, and that plus the vector
+      extension for `cva6-ara`.
+    conformance: |
+      A DIFFERENTIAL test. The golden model is an executable architecture model,
+      and what it hands over is CODE plus the ordered stream of architectural
+      events that running the code must produce; the design runs the same code and
+      the two streams are compared event for event. `rv32i` already states it in
+      exactly this shape — VER-CONF-001 ("after every retired instruction, all 32
+      general registers and `pc`").
+      Per event, never at the end: a test that compares final state cannot tell a
+      correct core from one whose `pc` sequence differs.
+    ndf-must-specify: |
+      Which architecture model is the authority and how it is invoked; how the
+      program corpus is produced and what bounds its coverage; and what the
+      comparable event stream IS at the design's interface. The third is the one
+      neither compute tree here can answer against hardware yet, and it is the
+      one that decides how wide a conformance claim is: a retire stream carrying
+      (cycle, unit, tag) and no architectural values puts state updates, memory
+      events, legality and faults out of reach whatever the clause asks for.
+      `rv32i` states what the stream must contain and its golden model produces
+      it; what is missing is the other side of the comparison.
+
+# ----------------------------------------------------------------- the roles
+
+# One entry per part of the skeleton. `classes:` is which classes require it —
+# membership lives here and not in a `requires:` list on the class, because two
+# lists of the same fact disagree eventually.
+roles:
+
+  # ---- required of every design, whatever its class ----------------------
+
+  spec:
+    title: the normative description
+    classes: [dataflow, compute]
+    scope: design
+    bound-by: [manifest:ndf]
+    stages: [spec]
+    generator: none
+    provenance: hand
+    why: |
+      The input to everything else, and the one role that is hand-written by
+      definition — it is the thing a person hands over. `scripts/ndf-check.sh`
+      gates it against the design's own lint budget.
+
+  surface:
+    title: the clause-to-code surface map
+    classes: [dataflow, compute]
+    scope: design
+    bound-by: [manifest:surface, derived:designs/<name>/tests/data/ndf_rtl_surface.yaml]
+    stages: [params]
+    generator: none
+    provenance: hand
+    why: |
+      Every fact a clause states, read out of the clause at run time and compared
+      against the constant that implements it, with `designs/<name>/tests/test_ndf_surface.py`
+      as the gate. It is what keeps the two sides from moving independently after
+      a generator has run once.
+
+  impl:
+    title: the pyCircuit implementation
+    classes: [dataflow, compute]
+    scope: design
+    bound-by: [manifest:rtl.entry]
+    stages: [impl, rtl, backends]
+    generator: ndf2rtl
+    provenance: agentic
+    why: |
+      The only role in this file that has a generator today. `fir` — 53 clauses, a
+      6-tap datapath — took one round, 195 tool calls and 36 minutes to reach five
+      green gates; the RTL below it is `pycc`'s and needs nothing from this file.
+
+  acceptance:
+    title: the conformance suite — one test per VER-* clause
+    classes: [dataflow, compute]
+    scope: design
+    bound-by: [manifest:tests, derived:designs/<name>/tests]
+    stages: [unit, conform-rtl, conform-synth, conform-pnr]
+    generator: none
+    provenance: hand
+    why: |
+      A test that checks less than its clause asks for is worse than no test,
+      because the gate then reports green over a hole. Which is why this is the
+      role a generator would have to be most careful about, and the one where an
+      agent writing both the clause and its test is least trustworthy.
+
+      The suite also owes a TALLY of what it drove, into `stimulus.tsv` in the
+      leg's own output directory — `compared` comparisons against an independent
+      oracle and `matched` of them agreeing. Written by the suite and not by
+      `conform.sh`, because only the suite knows. "96 passed" says how many
+      clauses a leg was asked and nothing about how much of the artifact was
+      exercised; for `fir` the two differ by five orders of magnitude — 96 tests,
+      6 499 015 compared results — and a leg that silently drove one stream would
+      still print "96 passed".
+
+  conform-driver:
+    title: one suite, pointed at three artifacts
+    classes: [dataflow, compute]
+    scope: repository
+    bound-by: [repository:hdl/scripts/conform.sh]
+    stages: [conform-rtl, conform-synth, conform-pnr]
+    generator: none
+    provenance: hand
+    why: |
+      `fir`'s VER-DUT-001 requires the same oracle and the same stimulus against
+      the emitted Verilog, the mapped netlist and the routed netlist, and the two
+      gate legs are the only comparisons in the flow that check the design AFTER
+      mapping and AFTER placement against something other than a description of
+      itself. One script rather than three: the legs differ by which netlist,
+      which cell models and which simulator flags, and written down twice they
+      drift. Never a skip — a skipped leg is a failure, not a gap in a green run.
+
+  constraints:
+    title: the timing constraints the physical flow is run against
+    classes: [dataflow, compute]
+    scope: design
+    bound-by: [derived:designs/<name>/pnr/constraint.sdc]
+    stages: [synth, pnr, signoff]
+    generator: ndf2constraints
+    provenance: hand
+    why: |
+      The NDF states the frequency target as a constraint clause — `fir`'s
+      CON-TIME-001 — and the SDC that ORFS is actually run against is written by
+      hand from it. `fir`'s clause leaves the frequency
+      a TBD that Q-005 owns while its SDC says 2 ns, which is the shape of drift
+      this file is for: one number is normative, the other is what ran.
+
+      The SDC is the artifact and is what this role resolves to. `design.yaml`'s
+      `clock-ns` is a fallback VALUE rather than a second address for it —
+      `synth.sh` reads it only when a design has no SDC, and where both exist the
+      SDC wins. Two clock numbers that can disagree is the thing ONE SDC exists
+      to prevent, which is why the two are not two bindings of one role.
+
+  # ---- dataflow ---------------------------------------------------------
+
+  oracle:
+    title: the golden model
+    classes: [dataflow]
+    scope: design
+    bound-by: [ndf-meta:model, manifest:harness.oracle]
+    stages: [unit, conform-rtl, conform-synth, conform-pnr]
+    generator: ndf2harness
+    provenance: agentic
+    why: |
+      The most consequential object in the verification flow, and the one an
+      unspecified harness leaves undefined. Four properties make it an oracle
+      rather than a second copy of the design (`fir` VER-MODEL-001): unbounded
+      arithmetic, independence from the implementation, no special case for the
+      start-up, and short enough to be checked by reading. An oracle elaborate
+      enough to need tests of its own has become a second design.
+
+  cycle-reference:
+    title: the per-cycle reference
+    classes: [dataflow]
+    scope: design
+    bound-by: [ndf-meta:model, manifest:harness.cycle-reference]
+    stages: [conform-rtl, conform-synth, conform-pnr]
+    generator: ndf2harness
+    provenance: agentic
+    why: |
+      The oracle is indexed by accepted sample and so cannot express a trace that
+      resets mid-stream, loads coefficients mid-stream, or idles. A second model
+      predicts the interface per clock cycle for those, and is SUBORDINATE to the
+      oracle: its agreement must be established before any test uses it, or a test
+      comparing the block against the reference compares two transcriptions of one
+      misreading (`fir` VER-MODEL-003).
+
+  stimulus-vocabulary:
+    title: the named stimulus patterns
+    classes: [dataflow]
+    scope: design
+    bound-by: [ndf-meta:model, manifest:harness.stimulus-vocabulary]
+    stages: [conform-rtl, conform-synth, conform-pnr]
+    generator: ndf2harness
+    provenance: agentic
+    why: |
+      One record per clock cycle carrying exactly the interface's input signals,
+      with the patterns defined once and named for what they mean — `reset`,
+      `load`, `samples`, `idle`, `drain`. Two of `fir`'s carry a rule the
+      vocabulary enforces rather than leaves to its caller, and the second is the
+      single most likely way for a test in that tree to check nothing at all: a
+      drain is five ACCEPTED zero samples and is not five idle cycles.
+
+  stimulus-generator:
+    title: the seeded generator
+    classes: [dataflow]
+    scope: design
+    bound-by: [ndf-meta:model, manifest:harness.stimulus-generator]
+    stages: [conform-rtl, conform-synth, conform-pnr]
+    generator: ndf2harness
+    provenance: agentic
+    why: |
+      Reproducible from the test source alone: one named algorithm, a seed fixed
+      in the source, a stated draw order. The draw order is as normative as the
+      arithmetic — two implementations that compute the same sequence and consume
+      it differently produce different streams from one seed. Stated counts are
+      floors: a run configured below its clause's count must fail rather than
+      report a reduced pass.
+
+  sim-harness:
+    title: the simulator harness the stimulus is driven through
+    classes: [dataflow]
+    scope: design
+    bound-by: [manifest:harness.sim-harness]
+    stages: [conform-rtl, conform-synth, conform-pnr]
+    generator: ndf2harness
+    provenance: agentic
+    why: |
+      Builds the design under simulation once and drives cycle vectors at it. The
+      one place the three legs of VER-DUT-001 differ, and therefore the one place
+      a gate-level leg can quietly become weaker than the RTL leg. If the
+      simulator a leg needs is unavailable the run must FAIL: a conformance test
+      that skips reports green over a hole, one that errors reports a missing
+      tool, and only the second is true.
+
+  bulk-engine:
+    title: a second-language transcription for throughput
+    classes: [dataflow]
+    scope: design
+    optional: true
+    bound-by: [manifest:harness.bulk-engine]
+    stages: [conform-rtl, conform-synth, conform-pnr]
+    generator: ndf2harness
+    provenance: agentic
+    why: |
+      Admissible when the clause counts are large enough to need it — `fir`'s bulk
+      is ~14.5 million simulated cycles — and INADMISSIBLE until pinned: both the
+      generator and the oracle are compared against the reference implementation,
+      in the same run, before the bulk verdict is read. Without the pin the bulk
+      result is one implementation checking itself over stimulus it also chose,
+      which establishes that it is self-consistent and nothing about the block.
+
+  model-selfcheck:
+    title: the test over the verification model itself
+    classes: [dataflow]
+    scope: design
+    bound-by: [derived:designs/<name>/tests/test_model.py, manifest:harness.model-selfcheck]
+    stages: [unit]
+    generator: ndf2harness
+    provenance: agentic
+    why: |
+      Every other VER-* clause compares the block against the model, so a model
+      derived from the block would make all of them pass; no test of the block can
+      catch that, and only a test of the model can. `fir`'s VER-SELF-001 checks
+      independence structurally, on the module itself.
+
+  # ---- compute ----------------------------------------------------------
+
+  arch-model:
+    title: the executable architecture model
+    classes: [compute]
+    scope: design
+    bound-by: [ndf-meta:model, manifest:harness.arch-model]
+    stages: [isa]
+    generator: none
+    provenance: vendored
+    why: |
+      The authority a compute design is differential-tested against, and it is
+      normally not this repository's to write: `rv32i`'s and `cva6-ara`'s is the
+      RISC-V unprivileged specification, of which `rv32i`'s TEXT is in the tree
+      (D-0007). `vendored` is the right provenance for it; what a spec-only tree
+      still needs is an
+      EXECUTABLE transcription, and TODO #87 wrote rv32i's by hand —
+      `designs/rv32i/tests/rv32i_model.py`, transcribed clause by clause from
+      the design's own NDF, the gate a future `ndf2rtl` run will be measured
+      against exactly as fir's golden model gated its generation. cva6-ara's is
+      not owed here (D-0004: the SoC workspace owns the verification of what it vendors).
+
+  program-corpus:
+    title: the code the model hands over, and the stream it must produce
+    classes: [compute]
+    scope: design
+    bound-by: [manifest:harness.program-corpus]
+    stages: [verify-sys, sweep, isa]
+    generator: ndf2programs
+    provenance: hand
+    why: |
+      THE role that distinguishes this class. A dataflow harness generates
+      stimulus and computes the answer; a compute harness must produce PROGRAMS
+      and the ordered architectural events running them entails — per instruction,
+      with the boundary operands the semantics turn on (`rv32i` VER-CONF-001).
+      A corpus of captured traces does not qualify however large it is: where
+      operand values, shapes and dtypes are discarded on the way in, what is left
+      is stimulus with no expected response, and no differential test can be
+      built on it. rv32i's is `designs/rv32i/tests/rv32i_corpus.py` (TODO #87): 594 programs
+      — every instruction at its boundary operands, x0 as source and
+      destination, every halt path — each handed over WITH the stream its golden
+      model requires of it, which is the shape this role's sentence asks for.
+
+  program-runner:
+    title: run a program on the design and emit its observable stream
+    classes: [compute]
+    scope: repository
+    bound-by: [manifest:harness.program-runner]
+    stages: [cppsim, verify-sys, sweep]
+    generator: none
+    provenance: hand
+    why: |
+      One driver source compiled against either backend, run over the corpus and
+      emitting the stream the comparator joins. Nothing here is one, which is
+      what `rv32i`'s `unserved: cppsim` says from the manifest's side, and the
+      role reports `unbound` until something is.
+
+      What a driver of this shape establishes on its own, pointed at two
+      lowerings of one `.mlir`, is BACKEND EQUIVALENCE — a real question and not
+      the conformance one: a design that is wrong in both backends passes
+      cleanly.
+
+  stream-comparator:
+    title: join the design's stream to the architecture model's
+    classes: [compute]
+    scope: repository
+    bound-by: [manifest:harness.stream-comparator]
+    stages: [isa]
+    generator: none
+    provenance: hand
+    why: |
+      Where the differential test is actually made, and where a compute design's
+      conformance claim is only as wide as its interface. A retire event of
+      (cycle, unit, physical tag) with no architectural values leaves completion
+      accounting checkable and state updates, memory events, legality and faults
+      not; what the comparator owes in that case is a report that says so, rather
+      than a green verdict over the obligations its interface cannot reach.
+      Nothing here compares a stream yet — `rv32i`'s `unserved: isa` is the same
+      fact from the manifest's side.
+
+  liveness:
+    title: the independent verdict that the design is still running
+    classes: [compute]
+    scope: repository
+    bound-by: [manifest:harness.liveness]
+    stages: [verify-sys, sweep]
+    generator: none
+    provenance: hand
+    why: |
+      Backend equivalence has a blind spot with a sharp edge: two lowerings of one
+      `.mlir` agree perfectly on a machine that has stopped dead, so a deadlocked
+      design produces two byte-identical dumps and every diff says PASS. A
+      deadlock has crossed every gate of a program-driven leg that way. The stall
+      flag is
+      a property of the DESIGN rather than of the pair, and it is a separate
+      verdict for a reason — a machine that never retired anything has
+      `stalled_at=0`, which `!= 0` would read as healthy.
+
+  coverage:
+    title: how much of the interface a run exercised
+    classes: [compute]
+    scope: repository
+    bound-by: [manifest:harness.coverage]
+    stages: [activity]
+    generator: none
+    provenance: hand
+    why: |
+      A pass over an interface that never toggled is a pass over nothing. The
+      compared interface must be enumerated from the emitted netlist's own module
+      header rather than listed in the harness, so an output added to the design
+      cannot leave the comparison silently. No measurement here does it, and
+      `rv32i`'s `unserved: activity` says the same.
+
+# ------------------------------------------------------------- the generators
+
+# What turns a normative input into a repository artifact. A generator named here
+# with `script: none` DOES NOT EXIST — that is the finding, not an oversight, and
+# `harness.py report` counts the roles each one would own.
+generators:
+  ndf2rtl:
+    script: scripts/ndf2rtl.py
+    provenance: agentic
+    reads: [designs/<name>/ndf, designs/<name>/design.yaml]
+    writes: [impl]
+    gate: source → mlir → verilog → elab → golden
+    evidence: hdl/build/<name>/ndf2rtl/gates.tsv
+    note: |
+      A loop around a gate, not a code generator. "The agent said it was done" is
+      not a result; `gen-rtl.sh --check` elaborating under yosys and the golden
+      model matching bit for bit is a result, and it is the only thing that ends
+      the loop.
+  ndf2harness:
+    script: scripts/ndf2harness.py
+    provenance: agentic
+    reads: [designs/<name>/ndf/50-verification, designs/<name>/design.yaml]
+    writes: [oracle, cycle-reference, stimulus-vocabulary, stimulus-generator, sim-harness, bulk-engine, model-selfcheck]
+    gate: bound → model → independent → selfcheck → dut
+    evidence: hdl/build/<name>/ndf2harness/gates.tsv
+    note: |
+      Was the hole this manifest existed to name; TODO #88 wrote it. `ndf2rtl.py`
+      closes the `impl` stage by writing the design and measuring it against an
+      oracle; nothing wrote the ORACLE, so the gate that decides `ndf2rtl` was
+      itself hand-made per design — the load-bearing gap in "hand me an NDF and
+      the flow runs". For a dataflow design the golden model is exactly as
+      specified as the block is — `fir`'s `50-verification/model.md` carries it
+      in 10 clauses, normative enough to re-implement from — and this loop
+      writes the model, its satellites and its self-check from those clauses.
+
+      Who gates the gate-writer: the `independent` verdict is measured by the
+      wrapper on the model module's own AST (an oracle that reads the
+      implementation cannot disagree with it), and `selfcheck` is the VER-SELF
+      criteria, established without the DUT. The gate calibrates green over
+      fir's hand-written harness — the worked example passes its own gate.
+
+      The proof run (2026-09-08, TODO #88): in a throwaway worktree with fir's
+      four harness files deleted, one round — 117 tool calls, 26:17, $15.56 —
+      took the gate from `model: fail` to 5/5 green. The regenerated oracle had
+      to satisfy the UNTOUCHED hand-written acceptance suite against the real
+      implementation, not tests the same round wrote; the round had no path to
+      the deleted originals (no git in the allowlist, every denial benign); and
+      it surfaced a real gap — fir's Q-009, VER-REF-001 needing two facts its
+      cited clauses state but its own block does not — through `open/` and the
+      change log rather than guessing. That evidence is why the seven roles
+      above say `agentic`; fir's on-disk harness itself remains the hand-written
+      original, which is also the gate's calibration: the worked example passes
+      its own gate.
+  ndf2programs:
+    script: none
+    provenance: hand
+    reads: [designs/<name>/ndf/50-verification]
+    writes: [program-corpus]
+    gate: none
+    evidence: none
+    note: |
+      The compute-class counterpart: emit the programs a conformance criterion
+      names, run them on the architecture model, and keep the resulting event
+      stream as the expected response. `rv32i`'s corpus now exists and has exactly
+      this
+      shape — `rv32i_corpus.py` emits VER-CONF-001's 40 × boundary-operand
+      programs and its golden model supplies each one's stream (TODO #87) — but
+      it is HAND-written against one tree; this generator is what would read the
+      corpus description out of any NDF, and it still does not exist.
+  ndf2constraints:
+    script: none
+    provenance: hand
+    reads: [designs/<name>/ndf/40-constraints]
+    writes: [constraints]
+    gate: none
+    evidence: none
+    note: |
+      An SDC is a transcription of the constraint clauses and is currently typed
+      out beside them. Small, and the first of these three that could be closed.
+
+# Everything below `rtl` in the stage list is already a function of its input by
+# construction — `pycc` lowers one `.mlir` to Verilog and C++, yosys maps it, ORFS
+# places and routes it, and none of them has ever been hand-edited here. That is
+# why this manifest's subject is the half ABOVE that line: the design and the
+# harness that judges it are where the hand engineering is, and they are the half
+# a new NDF has to bring with it.
+downstream:
+  rtl: hdl/scripts/gen-rtl.sh — pycc, plus the per-module single-driver gate
+  backends: hdl/scripts/gen-backends.sh — one MLIR to C++ and Verilog
+  synth: hdl/scripts/synth.sh — yosys against ASAP7
+  pnr: hdl/scripts/pnr.sh — ORFS to a routed GDS
+  signoff: hdl/scripts/signoff.sh — DRC, LVS, gate-level simulation

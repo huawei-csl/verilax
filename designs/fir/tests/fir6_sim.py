@@ -1,11 +1,11 @@
-"""Build the Verilator harness once, then drive `hdl/build/fir/fir6_top.v` with it.
+"""Build the Verilator harness once, then drive `designs/fir/build/fir6_top.v` with it.
 
 What is simulated is the generated Verilog — the artifact `gen-rtl.sh` writes and
 `yosys` elaborates — not a Python re-description of the pyCircuit source. A
 golden-model comparison against a second model of the same source would prove
 the two agree and nothing about the hardware.
 
-Everything this module writes lands under `hdl/build/fir/sim/`, which is the
+Everything this module writes lands under `designs/fir/build/sim/`, which is the
 build root `designs/fir/design.yaml` gives this design exclusively. The harness
 is rebuilt only when the Verilog or the C++ changes, so the cost is paid once
 per `gen-rtl.sh` run rather than once per test session.
@@ -32,7 +32,10 @@ from typing import Sequence
 from fir6_model import Cycle
 
 REPO = Path(__file__).resolve().parents[3]
-BUILD = REPO / "hdl" / "build" / "fir"          # designs/fir/design.yaml: build:
+# designs/fir/tests/ -> designs/fir/build/, which is what `build:` in
+# designs/fir/design.yaml names. Derived rather than written out, so the test
+# harness and the manifest cannot name two different roots.
+BUILD = Path(__file__).resolve().parents[1] / "build"
 PRIMITIVES = REPO / "toolchains" / "pycircuit" / "runtime" / "verilog"
 SIM_SRC = Path(__file__).resolve().parent / "sim" / "fir6_sim.cpp"
 

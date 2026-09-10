@@ -17,7 +17,7 @@ ndf: designs/rv32i/ndf
 # the `model=` binding, so `arch-model` needs no entry here — a manifest entry
 # beside a clause binding would be a second address for one artifact.
 class: compute
-build: hdl/build/rv32i
+build: designs/rv32i/build
 
 tests: designs/rv32i/tests
 surface:

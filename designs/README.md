@@ -127,11 +127,17 @@ that can run a program against this design. The flow skips both the same way;
 [`scripts/harness.py`](../scripts/README.md#harnesspy) reads them apart, so an
 unserved stage never lets a missing harness role report `n/a`.
 
-**One build root per design.** `hdl/build/<name>/` and nothing else — the names
-under a build root are named for their stage (`synth/`, `lec/`, `backends/`,
-`ndf-lint.txt`), so two designs sharing one would overwrite each other's evidence
-silently. `scripts/design.py check` refuses two manifests that declare the same
-root.
+**One build root per design.** `designs/<name>/build/` and nothing else — the
+names under a build root are named for their stage (`synth/`, `lec/`,
+`backends/`, `ndf-lint.txt`), so two designs sharing one would overwrite each
+other's evidence silently. `scripts/design.py check` refuses two manifests that
+declare the same root.
+
+It sits *inside* the design deliberately. Everything a run generates for a
+design — the emitted Verilog, the netlists, the layout, the run's own report
+under `designs/<name>/reports/status/` — lands beside the `ndf/`, `rtl/` and
+`tests/` it was generated from, so a design is one directory and not a name
+that has to be looked up in three trees. Both are gitignored.
 
 ## Checking a tree
 
@@ -167,7 +173,7 @@ rtl:
   root: designs/<name>/rtl          # omit the whole block for a specification
   top: <top_module>
   entry: designs/<name>/rtl/<top_module>.py
-build: hdl/build/<name>             # this design's, exclusively
+build: designs/<name>/build         # this design's, exclusively
 tests: designs/<name>/tests
 surface:                            # a clause-to-code map, when there is one
 not-applicable:
@@ -191,8 +197,8 @@ scripts/ndf2rtl.py --design <name>              # write the implementation, gate
 ## One shape, and no exceptions
 
 Every path a design needs is a function of its name and nothing else:
-`designs/<name>/{ndf,rtl,tests}`, `hdl/build/<name>`,
-`scripts/ndf-lint-budget.<name>.tsv`,
+`designs/<name>/{ndf,rtl,tests,build}`,
+`designs/<name>/ndf-lint-budget.tsv`,
 `designs/<name>/tests/data/ndf_rtl_surface.yaml`, and
 `designs/<name>/tests/test_ndf_surface.py`. A `design.yaml` states those paths to
 make them **checkable**, not to choose them, and

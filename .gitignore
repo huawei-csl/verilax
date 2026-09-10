@@ -1,2 +1,25 @@
 # Real forbidden-term list: never publish it (see .githooks/README.md)
 .githooks/forbidden-terms.local.txt
+
+# The flow's generated output. One build root per design (designs/<name>/build,
+# scripts/design.py), and each run's own report beside it — a run's record is an
+# artifact of the tree, not a change to it.
+build/
+designs/*/reports/status/
+
+# Host-local interpreter and tool paths for the flow (see hdl/README.md).
+hdl/scripts/local.env
+.venv/
+
+# Where an LLVM/MLIR 19.1.7 prefix goes if one is installed to build pycc. Not
+# present by default and not needed to run anything — see toolchains/README.md.
+# Ignored so that installing one there can never stage 1.7 GB of binaries.
+toolchains/mlir19/
+
+# Python's own generated trees. `.pytest_cache/` ships a `.gitignore` of its
+# own, so it is already invisible -- named here anyway, because relying on a
+# tool to ignore itself is not a rule this repository states.
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/

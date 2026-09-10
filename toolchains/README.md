@@ -11,7 +11,7 @@ area over time.
 | `pycircuit/` | Git submodule for PyCircuit: the hardware DSL frontend and the `pycc` backend — see below |
 | `openroad/` | Git submodule for OpenROAD-flow-scripts (RTL→GDS) and the ASAP7 PDK — see below |
 
-Neither is populated by a plain `git clone`. Fetch them with:
+The submodules are not populated by a plain `git clone`. Fetch them with:
 
 ```sh
 git submodule update --init toolchains/pycircuit toolchains/openroad
@@ -20,6 +20,11 @@ git submodule update --init toolchains/pycircuit toolchains/openroad
 `--init` without a path is also fine, but do **not** add `--recursive`: ORFS
 keeps its compilers as nested submodules and this repository deliberately leaves
 them uninitialized (see [`openroad/`](#openroad--the-physical-flow) below).
+
+**Neither is needed to read, lint or test a specification.** The NDF trees, the
+linter and the golden models run on a Python venv alone; only generating RTL and
+taking it to a netlist needs anything under this directory. What that costs is
+[`mlir19/`](#mlir19--only-if-you-are-building-pycc), below.
 
 ## `pycircuit/` — the hardware frontend and `pycc`
 
@@ -86,10 +91,36 @@ bash toolchains/pycircuit/flows/scripts/pyc build
 # -> toolchains/pycircuit/.pycircuit_out/toolchain/install/bin/pycc
 ```
 
-`MLIR_PREFIX` is an LLVM/MLIR **19.1.7** prefix; `pycc` links `libLLVM.so.19.1`
-at runtime. `hdl/scripts/gen-rtl.sh` checks all of this up front and points at
-`PYCC` / `MLIR_PREFIX` / the git-ignored `hdl/scripts/local.env` for hosts that
-reuse an existing binary.
+`MLIR_PREFIX` is an LLVM/MLIR **19.1.7** prefix —
+[`mlir19/`](#mlir19--only-if-you-are-building-pycc) below is how to get one, and
+why you probably do not need to. `hdl/scripts/gen-rtl.sh` checks all of this up
+front and points at `PYCC` / `MLIR_PREFIX` / the git-ignored
+`hdl/scripts/local.env` for hosts that reuse an existing binary.
+
+The build ends with a warning it does not treat as an error, and a `pycc` that
+cannot start:
+
+```text
+pyc unresolved runtime dependencies: libLLVM.so.19.1
+```
+
+`file(GET_RUNTIME_DEPENDENCIES)` searches only the binary's own RUNPATH
+(`$ORIGIN/../lib`), so it warns instead of staging the nine libraries the
+loader wants. Finish the install by hardlinking them in, resolving each soname
+to its real file:
+
+```sh
+LIB=toolchains/pycircuit/.pycircuit_out/toolchain/install/lib
+for so in libLLVM.so.19.1 libstdc++.so.6 libgcc_s.so.1 libxml2.so.16 \
+          libz.so.1 libzstd.so.1 libicuuc.so.78 libicudata.so.78 libiconv.so.2; do
+    ln -f "$(readlink -f "$MLIR_PREFIX/lib/$so")" "$LIB/$so"
+done
+env -u LD_LIBRARY_PATH ldd "$LIB/../bin/pycc" | grep 'not found'   # expect nothing
+```
+
+Hardlinks, so this costs no disk, and `pycc` then needs neither `MLIR_PREFIX`
+nor `LD_LIBRARY_PATH` at run time — which is what makes the built toolchain
+self-contained enough for `flow.sh` to shell out to without a wrapper.
 
 One useful consequence of how the two fixes split: `6d93c97 → 6986756` touches
 only `compiler/mlir/`, so a `pycc` built at `6d93c97` pairs correctly with the
@@ -112,6 +143,56 @@ of this pin.
 
 [pyc]: https://github.com/huawei-csl/pyCircuit
 [pyc-upstream]: https://github.com/hengliao1972/pyCircuit
+## `mlir19/` — only if you are building `pycc`
+
+**Most work in this repository does not need this.** `pycc`, once built, carries
+the nine libraries it loads in its own `install/lib` (above) and starts with
+`MLIR_PREFIX` unset. An LLVM/MLIR prefix is a **build-time** dependency of
+`pycc` and nothing else — no flow stage reads one at run time.
+
+You need one when:
+
+- `pycc` has never been built in this checkout (it is build output: neither this
+  repository nor the pyCircuit submodule tracks it, so a fresh clone has none), or
+- the pyCircuit pin moves and `pycc` has to be rebuilt against the new frontend.
+
+You do not need one to lint or query an NDF tree, to run a design's golden model
+or its `rv32i`/`cva6-ara` tests, or to read anything here.
+
+### Installing one
+
+It must be **19.1.7** — `pycc` links `libLLVM.so.19.1`, and the frontend and
+`pycc` are a matched pair in both directions. conda-forge packages exactly that,
+which is where the prefix this was developed against came from:
+
+```sh
+conda create -p toolchains/mlir19 -c conda-forge mlir=19.1.7 cmake ninja zlib zstd
+```
+
+`toolchains/mlir19/` is the location `hdl/scripts/local.env` looks in, and it is
+gitignored — 1.7 GB of third-party binaries is not this repository's to track.
+Any other location works too; export `MLIR_PREFIX` at it yourself. What a `pycc`
+build consumes is `lib/cmake/{llvm,mlir}` and the static MLIR libraries, so the
+check that the prefix is usable is:
+
+```sh
+toolchains/mlir19/bin/llvm-config --version     # 19.1.7
+ls toolchains/mlir19/lib/cmake/mlir             # MLIRConfig.cmake, …
+```
+
+Two caveats. The command above is **linux-64**; whether conda-forge ships
+`mlir=19.1.7` for another platform is worth checking rather than assuming. And
+it makes conda a prerequisite of building `pycc` — `micromamba` is a single
+static binary if a full install is unwelcome, in CI especially.
+
+For a byte-exact prefix rather than a re-solve, `conda list -p <prefix>
+--explicit` writes a ~3 KB lock of 36 pinned URLs that `conda create --file`
+consumes. Worth tracking if more than one machine ever builds `pycc`; not worth
+it while that stays a single-host concern.
+
+Delete the prefix once `pycc` is built and its libraries are hardlinked in. It
+is inert from that point, and leaving 1.7 GB parked in the tree invites the
+belief that the flow depends on it.
 
 ## `openroad/` — the physical flow
 

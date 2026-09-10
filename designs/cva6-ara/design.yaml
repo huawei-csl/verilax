@@ -17,7 +17,7 @@ ndf: designs/cva6-ara/ndf
 # configuration and integration, and the SoC workspace owns the verification of what it
 # vendors (Q-006 records that it is directed simulation with no ISA co-simulation).
 class: compute
-build: hdl/build/cva6-ara
+build: designs/cva6-ara/build
 
 tests:
 surface:

@@ -1,0 +1,2098 @@
+#!/usr/bin/env python3
+"""Render one design's flow run as a self-contained HTML report.
+
+    scripts/flow_report.py --run-dir <dir> [--out-dir <where>]
+
+`scripts/flow.sh` writes a run record into <run-dir> — `meta.tsv` (provenance),
+`run.tsv` (stage, status, seconds) and one `<stage>.log` per stage — and then
+calls this. Keeping it separate means a run can be re-rendered without being
+re-run, which matters when the interesting runs are the slow ones.
+
+Output is `<out-dir>/status_<design>_<sha>[_dirty<patchid>].md` plus the same
+file built through `scripts/build_report.py`, so every report in this
+repository shares one theme and one build path. `<out-dir>` defaults to
+`designs/<design>/reports/status/`, which is gitignored: a run's record is an
+artifact of the tree, not a change to it.
+
+The run record names its design (`meta.tsv`), and every path in the figure is a
+template resolved against that design's build root and top module — nineteen
+hardcoded paths were what made two designs at one commit render the same
+report (TODO #64). A stage the design does not have carries the verdict `n/a`,
+and its nodes and edges are dropped from the figure rather than drawn as holes:
+a hole means the repository owes this design that file, and `n/a` means it does
+not.
+"""
+from __future__ import annotations
+
+import argparse
+import html
+import re
+import subprocess
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+# Lines worth quoting back from a stage log: results, counts and complaints.
+EVIDENCE = re.compile(
+    r"(PASS|FAIL|\d+ passed|\d+ failed|error|warn:|identical|mismatch|"
+    r"multi-driven|multiply-driven|drivers |Number of (cells|processes)|"
+    r"toggling|UNION|stats:|records=|wrote |built |elaboration|verilator|"
+    r"relax\s|closed at|does NOT meet|"
+    r"pyCircuit|pycc|python |isa )",
+    re.I,
+)
+
+# The one line that answers "what did this stage establish?".
+HEADLINE = {
+    "deps": r"pyCircuit\s",
+    # The lint counts, not the PASS/FAIL line: the status column already carries
+    # the verdict, so the useful thing here is the numbers behind it — and there
+    # are three of them, because an error and an owed clause are different
+    # findings. Under flow.sh's --strict the error count is the debt the gate
+    # refused over and the owed count is the debt it recorded as PARTIAL; under
+    # the pre-commit budget both are debt it passed with. The whole matched line
+    # is returned, so the cell reads "1 error(s), 29 owed, 44 warning(s)".
+    # See designs/<design>/ndf-lint-budget.tsv.
+    "spec": r"^\d+ error\(s\)",
+    "synth": r"cells, .* sequential",     # overridden by synth_block() when area.txt is readable
+    "pnr": r"reached 6_final.gds",        # overridden by pnr_block() when pnr.txt is readable
+    "signoff": r"SIGNED OFF",             # overridden by signoff_block() when signoff.txt is readable
+    "lec": r"^\[lec\] PROVEN",
+    "params": r"mapped facts",
+    "unit": r"\d+ passed",
+    "impl": r"source ",
+    "rtl": r"elaboration ok",
+    "backends": r"multi-driven nets",
+    "verify-rtl": r"^(PASS|FAIL)",
+    "cppsim": r"built ",
+    "verify-sys": r"(PASS|FAIL) —",
+    "sweep": r"^PASS \d+",
+    "activity": r"UNION",
+    "isa": r"^\[verify-isa\] (PASS|FAIL)",
+    # Each leg's own verdict line, as a fallback: the table prefers the row
+    # conform.sh recorded (see conform_head in main), and falls back to this
+    # when the build tree has been cleaned out from under an old run.
+    "conform-rtl": r"(satisfies|DISAGREES|reusing the verdict|could not)",
+    "conform-synth": r"(satisfies|DISAGREES|reusing the verdict|could not)",
+    "conform-pnr": r"(satisfies|DISAGREES|reusing the verdict|could not)",
+    "area": r"wrote .*\.svg",
+    "cycle": r"\d+ passed",
+    "model": r"\d+ passed",
+}
+
+
+# ------------------------------------------------------------------ the figure
+# Nodes are files (or directories of them); edges are the stage that reads the
+# left and writes the right. Colour comes from this run's stage results, and a
+# dashed box means the file does not exist — which is how the physical tail of
+# the flow shows up as the hole it is.
+#   key: (col, row, title, path, kind, note)
+#
+# `{ndf}`, `{src}`, `{build}` and `{top}` are filled from the run's design before
+# anything is drawn — see `graph_for`. Nothing here names a design.
+GRAPH_NODES = {
+    "ndf":      (0, 0, "{ndf}/", "{ndf}", "clauses", ""),
+    "src":      (0, 1, "{src}/**.py", "{src}", "pyloc", "the pyCircuit DSL"),
+    "lint":     (1, 0, "ndf-lint.txt", "{build}/ndf-lint.txt", "report", "budget + coverage"),
+    "mlir":     (1, 1, "{top}.mlir", "{build}/{top}.mlir", "file", "one file, both backends"),
+    "verilog":  (2, 0, "{top}.v", "{build}/{top}.v", "file", ""),
+    "elab":     (2, 1, "{top}.elab.log", "{build}/{top}.elab.log", "file", "yosys + driver gate"),
+    "cpp":      (2, 2, "{top}.cpp", "{build}/backends/{top}.cpp", "file", "backends/"),
+    # The five program-driven stages have no boxes here: nothing in this
+    # repository runs a program on a design, so there is no file for a box to
+    # name. See their MISSING bodies in scripts/flow.sh.
+    #
+    # ORFS's own WORK_HOME layout, which pnr.sh points at <build>/pnr.
+    # `{variant}`, not `base`: flow.sh --clock-ns routes into a sibling directory
+    # and this box has to be the GDS THIS run made, or the figure draws a solid
+    # box over the previous run's file while the tables report the new one.
+    "gds":      (5, 0, "6_final.gds",
+                 "{build}/pnr/results/asap7/{top}/{variant}/6_final.gds", "measured",
+                 "{gdsnote}"),
+    # BELOW the GDS and beside it, not between the RTL and it. Both descend from
+    # {top}.v and neither reads the other, so they are two boxes in one column
+    # rather than a chain -- and the row-0 spine that ends at the GDS stays the
+    # path that actually reaches it. Moving this box off row 0 is what lets the
+    # `pnr` arrow run there without passing behind it, which would redraw exactly
+    # the dependency the edge list above stopped claiming.
+    "mapped":   (5, 1, "{top}.mapped.v", "{build}/synth/{top}.mapped.v", "measured", "ASAP7 cells"),
+    # The equivalence table, right of the netlist it is about. Its note is the
+    # verdict rather than a byte count, for the reason the `measured` boxes carry
+    # numbers: nobody reads a figure to learn how many bytes a TSV is.
+    "lecrep":   (6, 1, "lec/lec.tsv", "{build}/lec/lec.tsv", "report", ""),
+    # The routed NETLIST, beside the GDS its own stage wrote. `conform-pnr`
+    # reads this and not `6_final.gds`: a figure of what each stage reads has to
+    # name the file the simulator opens, and nothing in this flow simulates a
+    # GDS. Both come out of ORFS in the same step, which is why they share a
+    # producer and neither descends from the other.
+    "finalv":   (6, 0, "6_final.v",
+                 "{build}/pnr/results/asap7/{top}/{variant}/6_final.v", "file",
+                 "the routed netlist"),
+    # One suite, three artifacts, three reports — VER-DUT-001's triple. They sit
+    # on a row of their own beneath the flow rather than beside the artifact each
+    # reads, because the point a reader takes from the figure is that the SAME
+    # oracle arrives at three different descriptions of the design: the emitted
+    # Verilog, the mapped netlist, the routed netlist. Three boxes scattered up
+    # the columns would read as three unrelated checks.
+    "confrtl":  (3, 6, "conform/rtl/pytest.log", "{build}/conform/rtl/pytest.log",
+                 "report", "the oracle vs the RTL"),
+    # Each of the three sits one column RIGHT of the artifact it reads, never
+    # directly under it. A same-column vertical is drawn straight through
+    # whatever shares that column: under `finalv` is the lec table, so a gate
+    # leg would have appeared to read that instead. One column over, the
+    # edge turns in the gutter, which is the one channel guaranteed empty.
+    "confsyn":  (6, 6, "conform/synth/pytest.log", "{build}/conform/synth/pytest.log",
+                 "report", "the same oracle, mapped"),
+    "confpnr":  (7, 6, "conform/pnr/pytest.log", "{build}/conform/pnr/pytest.log",
+                 "report", "the same oracle, routed"),
+    # The end of the row-0 spine, and the only box in the figure that answers
+    # "is this GDS signed off". Without it the figure ended at the artifacts a
+    # reader would have to be told NOT to trust: `6_final.gds` and `6_final.v`
+    # sit there measured and routed, and the one stage that asks whether they
+    # would survive a mask shop had no box at all — its verdict lived only in
+    # the stage table, which is the half of the report a skimmer skips.
+    "signoff":  (7, 0, "signoff/signoff.txt", "{build}/{signoffdir}/signoff.txt",
+                 "report", "three legs, three verdicts"),
+}
+#   (from, to, stage that does it)
+#
+# ndf → src is `impl`, not `params`: every edge here is "the stage that reads the
+# left and writes the right", and `params` writes nothing — it compares the two.
+GRAPH_EDGES = [
+    ("ndf", "src", "impl"), ("ndf", "lint", "spec"),
+    ("src", "mlir", "rtl"), ("mlir", "verilog", "rtl"), ("mlir", "cpp", "backends"),
+    ("verilog", "elab", "rtl"),
+    # `verilog -> gds`, NOT `mapped -> gds`: the design's pnr/config.mk points ORFS at
+    # the emitted RTL and ORFS runs its own yosys over it, so the GDS does not
+    # descend from synth.sh's netlist. Drawing that arrow claimed a dependency the
+    # flow does not have -- and made `synth` look like a prerequisite for `pnr`.
+    ("verilog", "mapped", "synth"), ("verilog", "gds", "pnr"),
+    # BOTH of `lec`'s inputs. It is the one stage in the flow that reads two files
+    # and compares them, so a figure of what each stage reads that showed one of
+    # them would be describing a different check: the gold side is `{top}.v` and the
+    # gate side is the mapped netlist, and the whole point is that they agree. The
+    # RTL arrow has the GDS box sitting between it and its target, which the router
+    # below now routes around rather than through.
+    ("verilog", "lecrep", "lec"), ("mapped", "lecrep", "lec"),
+    # The conformance triple. Each edge is the artifact the leg simulates, so the
+    # three sources are three different descriptions of one design and the three
+    # targets are the same suite's verdict on each. `pnr` writes the routed
+    # netlist from the same {top}.v it makes the GDS from, which is why `finalv`
+    # hangs off the RTL and not off the GDS.
+    ("verilog", "confrtl", "conform-rtl"),
+    ("mapped", "confsyn", "conform-synth"),
+    ("verilog", "finalv", "pnr"), ("finalv", "confpnr", "conform-pnr"),
+    # BOTH of `signoff`'s inputs, for the reason `lec` has two: the stage asks
+    # one question of two different files. DRC reads the drawn shapes in the
+    # GDS; the gate-level leg simulates the routed netlist. A figure showing
+    # only the GDS arrow would say signoff is a geometry check, and only the
+    # netlist arrow would say it is a simulation. It is the conjunction.
+    ("gds", "signoff", "signoff"), ("finalv", "signoff", "signoff"),
+]
+
+
+def gds_clock_note(meta: dict) -> str:
+    """What clock the layout in the GDS box was routed at.
+
+    Three cases, and they make three different claims. `base` is the clock the
+    design is FOR. A `--clock-ns` run is an exploration the caller chose. A
+    `--relax-clock` run that had to relax is neither: the clock is the one the
+    DESIGN turned out to need, so the note has to carry the target it missed as
+    well -- a bare "8 ns" in that box reads as the target to anyone skimming,
+    which is the one thing it is not.
+    """
+    variant = meta.get("pnr_variant") or "base"
+    if variant == "base":
+        return "the target"
+    relax = meta.get("relax_verdict")
+    if relax in ("relaxed", "none"):
+        target = meta.get("clock_target_ps") or ""
+        target_ns = f"{int(target) / 1000:g}" if target.isdigit() else "?"
+        got = meta.get("clock_ns", "?")
+        return (f"{got} ns, still unmet — target {target_ns} ns" if relax == "none"
+                else f"{got} ns, NOT the {target_ns} ns target")
+    return f"{meta.get('clock_ns', '?')} ns exploration"
+
+
+def graph_for(meta: dict, statuses: dict) -> tuple[dict, list]:
+    """This design's nodes and edges: templates filled, `n/a` stages removed.
+
+    Dropping is not cosmetic. `fir` has no ISA, no PTO trace and no area
+    workbook, and drawing those boxes as dashed holes would say the repository
+    owes `fir` an ISA conformance report — which is the opposite of what
+    `CHR-SCOPE-002` says. Rows and columns are then re-indexed so the figure
+    closes up instead of leaving the gaps where the dropped boxes were.
+    """
+    # A design with no implementation still gets these boxes, drawn as the holes
+    # they are — so the placeholder has to read as one. ⟨…⟩ is the NDF's own
+    # marker for a fact nothing states yet, and it does not need XML escaping.
+    fill = {
+        "ndf": meta.get("design_ndf") or "⟨no NDF tree⟩",
+        "src": meta.get("design_rtl") or "⟨no pyCircuit source⟩",
+        "build": meta.get("design_build") or "⟨no build root⟩",
+        "top": meta.get("design_top") or "⟨top⟩",
+        # `base` for a run at the design's stated clock, clk<ps>ps for an
+        # exploration — flow.sh writes the row, pnr.sh made the directory.
+        "variant": meta.get("pnr_variant") or "base",
+        # "the target" is a claim, and it is false for an exploration: the box
+        # would then label a 10 ns route as the clock the design is for.
+        "gdsnote": gds_clock_note(meta),
+        # signoff.sh keeps the base run at the top of signoff/ and gives an
+        # exploration a subdirectory, the same split `pnr` makes — so the box
+        # has to follow it or a `--clock-ns` run draws a solid box over the
+        # base run's verdict while the table reports the exploration's.
+        "signoffdir": ("signoff" if (meta.get("pnr_variant") or "base") == "base"
+                       else f"signoff/{meta.get('pnr_variant')}"),
+    }
+
+    def sub(text):
+        return text.format(**fill) if isinstance(text, str) else text
+
+    # Two reasons to drop an edge, and they are different claims.
+    #
+    #   n/a          the design does not have this stage. Drawing its files as
+    #                dashed holes would say the repository owes them.
+    #   not selected the RUN did not ask for it -- `--to synth`, or a stage list.
+    #                The run says nothing about those files, so neither should
+    #                the figure; a `--to synth` report was drawing the area
+    #                workbook and the floorplan, and for `fir` that workbook
+    #                describes a different design entirely.
+    #
+    # A stage that WAS selected and did not get reached keeps its box, dashed:
+    # that is how a run stopped by a failure shows how far it got.
+    selected = (meta.get("stages_selected") or "").split()
+    keep_edges = [e for e in GRAPH_EDGES
+                  if statuses.get(e[2], "not-run") != "n/a"
+                  and (not selected or e[2] in selected)]
+    used = {k for src, dst, _ in keep_edges for k in (src, dst)}
+    nodes = {k: v for k, v in GRAPH_NODES.items() if k in used}
+
+    # Close up the grid: an empty column or row is a dropped stage, not a gap.
+    cols = sorted({v[0] for v in nodes.values()})
+    rows = sorted({v[1] for v in nodes.values()})
+    cmap = {c: i for i, c in enumerate(cols)}
+    rmap = {r: i for i, r in enumerate(rows)}
+
+    out = {}
+    for key, (col, row, title, path, kind, note) in nodes.items():
+        out[key] = (cmap[col], rmap[row], sub(title), sub(path), kind, sub(note))
+    return out, keep_edges
+NW, NH, CPITCH, RPITCH, MARGIN = 186, 46, 244, 82, 24
+# How far apart two arrows sharing a gutter, a channel or a box edge are placed.
+# Wide enough that they read as two lines at figure scale, and capped by the span
+# they are spread across, so crowding narrows the lanes instead of overflowing.
+LANE_STEP = 11
+# The bottom of a row channel is not routing space: it is where the label of the
+# box BELOW the channel sits, and a stage name with an arrow drawn through it is
+# the one thing this figure cannot afford to be. `lec` was struck through by the
+# RTL-to-lec.tsv run. Channel lanes get the rest.
+LABEL_BAND = 15
+GRAPH_ALT = "File dependencies between the flow stages"
+COLOUR = {"ok": "#1f8a3b", "MISSING": "#b8860b", "FAIL": "#C7000B",
+          "PARTIAL": "#a35b00", "not-run": "#9aa0a6", "n/a": "#c4c7c5"}
+# The wash behind a box whose writer did not stand behind it, per verdict. Only
+# these two exist: `ok` is the plain box, and a stage that never ran wrote no
+# file for the figure to qualify.
+BOX_FILL = {"FAIL": "#fdeded", "PARTIAL": "#fdf3e7"}
+# FAIL outranks PARTIAL where a box has more than one writer: the stronger claim
+# about the same file is the one a reader has to see.
+BOX_RANK = {"PARTIAL": 1, "FAIL": 2}
+
+
+def _xt(text: str) -> str:
+    """Escape one run of SVG `<text>` content.
+
+    The figure used to be inline HTML, where a stray `&` in a file note only
+    ever produced a mangled character. It is now a standalone `.svg` — an XML
+    document — and there the same `&` is a parse error that costs the whole
+    figure, so every measured string goes through here.
+    """
+    return html.escape(str(text), quote=False)
+
+
+def _human(n: int) -> str:
+    for unit, div in (("GB", 1 << 30), ("MB", 1 << 20), ("kB", 1 << 10)):
+        if n >= div:
+            return f"{n / div:.1f} {unit}"
+    return f"{n} B"
+
+
+def _detail(path, kind, note, repo: Path):
+    """Second line of a node: what is actually on disk, or why nothing is."""
+    if kind == "none":
+        return note or "not produced", False
+    p = repo / path
+    if kind == "file":
+        if p.is_file():
+            return f"{_human(p.stat().st_size)}{' · ' + note if note else ''}", True
+        return note or "not produced", False
+    if kind == "report":
+        # A report's value is what it says, not how big it is. Existence still
+        # decides solid-vs-dashed, so an absent report is still drawn as a hole.
+        if p.is_file():
+            return note or f"{_human(p.stat().st_size)}", True
+        return note or "not produced", False
+    if kind == "measured":
+        # Same idea for an artifact whose point is a NUMBER. Nobody reads a
+        # figure to learn that a gate netlist is 108 kB; they read it to learn
+        # how big and how fast the design came out. `graph_notes` supplies the
+        # measurement, and the byte count is the fallback when this run did not
+        # produce one.
+        if p.is_file():
+            return note or f"{_human(p.stat().st_size)}", True
+        return note or "not produced", False
+    if kind == "dir":
+        n = sum(1 for _ in p.rglob("*") if _.is_file()) if p.is_dir() else 0
+        return (f"{n} files" + (f" · {note}" if note else ""), n > 0)
+    if kind == "clauses":
+        files = list(p.rglob("*.md")) if p.is_dir() else []
+        ids = set()
+        for f in files:
+            ids.update(re.findall(r"\{#([A-Z][A-Z0-9-]*)\}", f.read_text(errors="ignore")))
+        return f"{len(files)} .md · {len(ids)} clauses", bool(files)
+    if kind == "pyloc":
+        files = list(p.rglob("*.py")) if p.is_dir() else []
+        loc = sum(len(f.read_text(errors="ignore").splitlines()) for f in files)
+        return f"{loc} lines{' · ' + note if note else ''}", bool(files)
+    if kind.startswith("glob:"):
+        pat = kind.split(":", 1)[1]
+        n = len(list(p.glob(pat))) if p.is_dir() else 0
+        return (f"{n} × {pat}" + (f" · {note}" if note else ""), n > 0)
+    return note, True
+
+
+def artifact_graph(statuses: dict, repo: Path, meta: dict | None = None,
+                   notes: dict | None = None) -> str | None:
+    """`notes` overrides a node's static note with something measured this run.
+
+    A static note can only describe what a file *is*; the useful thing about the
+    lint report is what it *says*, and that changes every run.
+    """
+    notes = notes or {}
+    nodes, edges = graph_for(meta or {}, statuses)
+    if not nodes:
+        return None
+    cols = max(c for c, *_ in nodes.values()) + 1
+    rows = max(r for _, r, *_ in nodes.values()) + 1
+    W = MARGIN * 2 + (cols - 1) * CPITCH + NW
+    H = MARGIN * 2 + (rows - 1) * RPITCH + NH + 34          # +34 for the legend
+
+    def box(key):
+        col, row, *_ = nodes[key]
+        return MARGIN + col * CPITCH, MARGIN + row * RPITCH
+
+    s = ['<?xml version="1.0" encoding="UTF-8"?>',
+         f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" '
+         f'viewBox="0 0 {W} {H}" role="img" aria-label="{GRAPH_ALT}">',
+         f'<title>{GRAPH_ALT}</title>',
+         '<defs>']
+    for st, c in COLOUR.items():
+        s.append(f'<marker id="a-{st}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" '
+                 f'markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="{c}"/></marker>')
+    s.append('</defs>')
+    s.append(f'<rect width="{W}" height="{H}" fill="#ffffff"/>')
+
+    # Edges first, so boxes sit on top of them. A horizontal run stays on its
+    # source's row and the turn happens in the gutter immediately left of the
+    # target column, which is the one vertical channel guaranteed to be empty —
+    # so a long edge crosses white space instead of somebody else's box.
+    #
+    # That holds only while the source's own row is empty between the two columns.
+    # `lec` reads the RTL as well as the netlist, and the arrow saying so runs from
+    # row 0's RTL box to the last column with the GDS box in between. Such an edge
+    # drops into the horizontal channel BETWEEN two rows first — RPITCH − NH = 36 px
+    # of guaranteed white space, the dual of the gutter — and travels there instead.
+    # Only forward edges are steered: nothing in the flow reads leftwards, and
+    # inventing a route for an edge that does not exist would be untested code.
+    #
+    # Every route is built from runs in four shared places — the stub off the
+    # source box's right edge, a vertical in the gutter between two columns, a
+    # horizontal in the channel between two rows, and the stub into the target's
+    # left edge — and each of those used to hand every edge the same midpoint.
+    # One figure drew `lec` and `pnr` on 732 px of shared line and `synth`
+    # and `pnr` on 517 px: two claims about two different files, drawn as one
+    # arrow, and a reader counting dependencies out of the RTL box counted one.
+    #
+    # **A lane belongs to a SOURCE, not to an edge.** Everything leaving one box
+    # is one file being read, and drawing it as one trunk that branches is what
+    # that is — five separate lines out of one `{top}.v` box say five things where
+    # there is one. So edges from the same box share a lane and may overlap for
+    # as long as they have the same thing to say; they part company at the turn
+    # toward their own target. What may never share a lane is two DIFFERENT
+    # sources, because there the shared line is a claim about the wrong file.
+    occupied = {(c, r) for c, r, *_ in nodes.values()}
+
+    def route_of(src, dst):
+        """Which shared places this edge needs — decided before any lane is given.
+
+        Laning has to know the whole population of a gutter or channel before it
+        can spread anybody across it, so the shape of every route is settled in
+        this pass and the coordinates in the next one.
+        """
+        scol, srow = nodes[src][0], nodes[src][1]
+        dcol, drow = nodes[dst][0], nodes[dst][1]
+        if scol == dcol:
+            return ("vertical", scol, None, None)
+        # A gutter is named by the column it sits right of, so the source's is
+        # `scol` and the target's is `dcol - 1`. When a route needs both they are
+        # always distinct: `blocked` requires a column in between, which is
+        # exactly what makes dcol ≥ scol + 2.
+        blocked = dcol > scol and any((c, srow) in occupied
+                                      for c in range(scol + 1, dcol))
+        if not blocked:
+            return ("direct", None, None, dcol - 1)
+        # The channel is named by the row it sits below, and it is taken on the
+        # target's side so the edge turns toward where it is going.
+        return ("channel", None, srow if drow >= srow else srow - 1, dcol - 1)
+
+    routes = {e: route_of(e[0], e[1]) for e in edges}
+    sharing: dict = defaultdict(list)      # a place -> the sources that run in it
+    for e in edges:
+        kind, vcol, chan, gut = routes[e]
+        # A stub is keyed by the gutter and row it RUNS in, not by the box it
+        # touches, and the two are not the same pool. `mapped` departs into
+        # gutter 4 and `lecrep`, its neighbour on the same row, is arrived at
+        # through gutter 4 as well; keyed per box those two got separate lane
+        # sets, both centred on the same height, and one box's exit was drawn on
+        # top of the next box's entrance. Keyed per (gutter, row) they are the
+        # one crowd they are — and `mapped`'s own exit and its own arrival at
+        # `lecrep` are then the same source in the same place, which is how that
+        # edge stays the single straight line it is.
+        places = ({("vcol", vcol)} if kind == "vertical" else
+                  {("hstub", nodes[e[0]][0], nodes[e[0]][1]),
+                   ("hstub", gut, nodes[e[1]][1]), ("gut", gut)})
+        if kind == "channel":
+            places |= {("gut", nodes[e[0]][0]), ("chan", chan)}
+        for place in sorted(places):
+            if e[0] not in sharing[place]:
+                sharing[place].append(e[0])
+    lane_of = {(place, src): (k, len(group))
+               for place, group in sharing.items() for k, src in enumerate(group)}
+
+    def lane(place, src, span):
+        """Where in `span` px of shared white space this source's lines run.
+
+        Centred on `span / 2` — the midpoint every edge used to get — so a place
+        used by one source is drawn exactly where it always was, and a crowd is
+        spread rather than moved. The step shrinks to fit, so a lane never leaves
+        the span it was given: a stub stays on its box's edge and a turn stays in
+        its gutter.
+        """
+        k, n = lane_of.get((place, src), (0, 1))
+        if n < 2:
+            return span / 2
+        return span / 2 + (k - (n - 1) / 2) * min(LANE_STEP, span / (n + 1))
+
+    labelled: dict = {}        # target box -> the stages already named above it
+    for src, dst, stage in edges:
+        st = statuses.get(stage, "not-run")
+        c = COLOUR.get(st, COLOUR["not-run"])
+        dash = ' stroke-dasharray="5 3"' if st != "ok" else ""
+        x1, y1 = box(src)
+        x2, y2 = box(dst)
+        e = (src, dst, stage)
+        kind, vcol, chan, gut = routes[e]
+        if kind == "vertical":                                    # same column
+            lx0 = lane(("vcol", vcol), src, NW)
+            sx, sy, tx, ty = x1 + lx0, y1 + NH, x2 + lx0, y2
+            path = f"M{sx},{sy} L{tx},{ty}"
+        else:
+            sx = x1 + NW
+            sy = y1 + lane(("hstub", nodes[src][0], nodes[src][1]), src, NH)
+            tx = x2
+            ty = y2 + lane(("hstub", gut, nodes[dst][1]), src, NH)
+            mx = tx - CPITCH + NW + lane(("gut", gut), src, CPITCH - NW)
+            if kind == "channel":
+                gx = x1 + NW + lane(("gut", nodes[src][0]), src, CPITCH - NW)
+                # The channel below row `chan`, entered on the target's side,
+                # and above the band that row's labels are written in.
+                chy = MARGIN + chan * RPITCH + NH + lane(
+                    ("chan", chan), src, RPITCH - NH - LABEL_BAND)
+                path = f"M{sx},{sy} H{gx} V{chy} H{mx} V{ty} H{tx}"
+            else:
+                path = f"M{sx},{sy} H{mx} V{ty} H{tx}"
+        # The label names the stage that WROTE this box's file, and it sits above
+        # that box — never on the arrow. A label on a line answers "what is this
+        # line", which is a question about the figure; above the box it answers
+        # "what made this file", which is the question a reader actually brings.
+        # `conform-rtl` was already drawn this way, for the accidental reason
+        # that its hop was too short to write on, and it is the one label in the
+        # old figure nobody had to trace a line to read.
+        #
+        # One per box, because in this flow one stage writes one file: three
+        # arrows into `sys/*.dump` are all `verify-sys`, and `lec` reads two
+        # files to write one table. A second DISTINCT stage over the same box
+        # would stack above the first rather than replace it, so the invariant is
+        # visible in the figure if it ever stops holding.
+        seen = labelled.setdefault(dst, [])
+        if stage in seen:
+            lx = ly = None
+        else:
+            seen.append(stage)
+            lx, ly = x2 + 6, y2 - 7 - 11 * (len(seen) - 1)
+        s.append(f'<path d="{path}" fill="none" stroke="{c}" stroke-width="1.6"{dash} '
+                 f'marker-end="url(#a-{st})"/>')
+        if lx is not None:
+            # The label sits on top of its own arrow, so it needs a white halo to stay
+            # readable. That used to be one `<text>` with `paint-order="stroke"`, which
+            # browsers honour and most other SVG renderers silently ignore -- and when
+            # it is ignored the 3px white stroke paints OVER the fill and every stage
+            # label on the figure disappears. Two elements, halo first, is the same
+            # picture with no feature to support.
+            for extra in ('fill="none" stroke="#ffffff" stroke-width="3" '
+                          'stroke-linejoin="round"', f'fill="{c}"'):
+                s.append(f'<text x="{lx:.0f}" y="{ly:.0f}" font-size="10" '
+                         f'font-family="monospace" {extra}>{_xt(stage)}</text>')
+
+    # A file is worth exactly what the stage that wrote it will say about it, and
+    # two verdicts are worth less than the plain box. FAIL: the file exists and
+    # what it contains is the record of a refusal — <build>/ndf-lint.txt is
+    # written on every run, including the runs where the gate refused the tree.
+    # PARTIAL: the file is real and the stage stood behind only part of it —
+    # 6_final.gds is a routed design `pnr` could not close, and a plain box
+    # carrying "17134 µm² · DRC 0" reads as a result nobody has to qualify.
+    # Colouring only the arrow says the step went badly; colouring the box says
+    # the artifact carries that, which is the load-bearing half.
+    verdict: dict[str, str] = {}
+    for _, dst, stage in edges:
+        st = statuses.get(stage)
+        if st in BOX_RANK and BOX_RANK[st] > BOX_RANK.get(verdict.get(dst, ""), 0):
+            verdict[dst] = st
+
+    for key, (col, row, title, path, kind, note) in nodes.items():
+        note = notes.get(key, note)
+        x, y = box(key)
+        detail, exists = _detail(path, kind, note, repo)
+        bad = verdict.get(key)
+        stroke = COLOUR[bad] if bad else ("#3c4043" if exists else COLOUR["MISSING"])
+        dash = "" if exists else ' stroke-dasharray="5 3"'
+        fill = BOX_FILL[bad] if bad else ("#f8f9fa" if exists else "#fffbe6")
+        s.append(f'<rect x="{x}" y="{y}" width="{NW}" height="{NH}" rx="3" fill="{fill}" '
+                 f'stroke="{stroke}" stroke-width="{1.8 if bad else 1.2}"{dash}/>')
+        s.append(f'<text x="{x + 8}" y="{y + 19}" font-size="11" font-family="monospace" '
+                 f'fill="{COLOUR[bad] if bad else "#202124"}">{_xt(title)}</text>')
+        s.append(f'<text x="{x + 8}" y="{y + 34}" font-size="9.5" font-family="sans-serif" '
+                 f'fill="{COLOUR[bad] if bad else "#5f6368"}">{_xt(detail)}</text>')
+
+    ly = H - 12
+    lx = MARGIN
+    # PARTIAL only when this run has one. The legend describes THIS figure, and an
+    # extra entry costs 132 px of a width that comes from the column count -- a
+    # design with few stages has a narrow figure and the legend already crowds it.
+    legend = [("stage ran", "ok"), ("stage missing", "MISSING")]
+    if "PARTIAL" in statuses.values():
+        legend.append(("stage incomplete", "PARTIAL"))
+    legend += [("stage failed", "FAIL"), ("not run", "not-run")]
+    for label, st in legend:
+        s.append(f'<line x1="{lx}" y1="{ly - 4}" x2="{lx + 22}" y2="{ly - 4}" '
+                 f'stroke="{COLOUR[st]}" stroke-width="1.6"/>')
+        s.append(f'<text x="{lx + 28}" y="{ly}" font-size="10" font-family="sans-serif" '
+                 f'fill="#5f6368">{_xt(label)}</text>')
+        lx += 132
+    s.append(f'<rect x="{lx}" y="{ly - 12}" width="18" height="11" rx="2" fill="#fffbe6" '
+             f'stroke="{COLOUR["MISSING"]}" stroke-width="1.2" stroke-dasharray="4 2"/>')
+    s.append(f'<text x="{lx + 24}" y="{ly}" font-size="10" font-family="sans-serif" '
+             f'fill="#5f6368">file does not exist</text>')
+    # Same rule as the PARTIAL line above: a swatch for a box this figure does not
+    # draw is 132 px spent describing nothing. FAIL first, so the two read in the
+    # order they outrank each other.
+    for st, label in (("FAIL", "written by a failed stage"),
+                      ("PARTIAL", "written by an incomplete stage")):
+        if st not in verdict.values():
+            continue
+        lx += 132
+        s.append(f'<rect x="{lx}" y="{ly - 12}" width="18" height="11" rx="2" '
+                 f'fill="{BOX_FILL[st]}" stroke="{COLOUR[st]}" stroke-width="1.8"/>')
+        s.append(f'<text x="{lx + 24}" y="{ly}" font-size="10" font-family="sans-serif" '
+                 f'fill="#5f6368">{label}</text>')
+    s.append('</svg>')
+    return "\n".join(s)
+
+
+def clean(text: str) -> str:
+    return ANSI.sub("", text)
+
+
+def read_tsv(path: Path) -> list[list[str]]:
+    if not path.is_file():
+        return []
+    rows = []
+    for line in path.read_text().splitlines():
+        if line.strip():
+            rows.append(line.split("\t"))
+    return rows
+
+
+# ── what a verification stage drove ─────────────────────────────────────────
+#
+# A stage with an oracle writes a `stimulus.tsv` — `key<TAB>value` per line, the
+# shape `hdl/scripts/conform.sh` documents. Two fields are the contract:
+# `compared`, comparisons made against an INDEPENDENT oracle, and `matched`,
+# those of them that agreed. The rest is that stage's own context.
+#
+# This is here because "ok" is the same word for a stage that compared sixteen
+# cycles and one that compared six and a half million, and a status table that
+# prints only the word answers a question nobody asked. A stage that recorded no
+# tally is absent from the table rather than shown as zero: silence means it did
+# not record what it drove, and zero would mean it drove nothing.
+STIMULUS_STAGES = {
+    "verify-rtl":    "verify-rtl/stimulus.tsv",
+    "conform-rtl":   "conform/rtl/stimulus.tsv",
+    "conform-synth": "conform/synth/stimulus.tsv",
+    "conform-pnr":   "conform/pnr/stimulus.tsv",
+    # verify-sys and sweep share one working directory, so their tallies are
+    # named for the stage rather than both being stimulus.tsv.
+    "verify-sys":    "backends/sys/stimulus-verify-sys.tsv",
+    "sweep":         "backends/sys/stimulus-sweep.tsv",
+}
+# Printed as context after the pass rate, in this order, when a tally carries them.
+STIMULUS_CONTEXT = ("streams", "traces", "cycles", "samples", "ports")
+
+# What a comparison was made against, and the reason this is a field rather than
+# an assumption. `independent` means a model written separately from the design —
+# `fir`'s golden model, `verify_rtl.py`'s Python reference — and a disagreement
+# there is a finding about the design. `co-generated` means two lowerings of one
+# MLIR checked against each other: real, worth running, and unable in principle
+# to disagree with the source they were both generated from. Adding the two into
+# one number would let 1.4 million co-generated cycles read as 1.4 million
+# checks of the design, which is the overclaim `sim/verif/README.md` exists to
+# prevent. A tally with no `oracle` field is `independent` — every writer that
+# predates the field is one.
+ORACLE_KINDS = {
+    "independent":  "an independently written model",
+    "co-generated": "the other backend from the same MLIR",
+}
+
+
+def read_stimulus(path: Path) -> dict:
+    """A stage's tally, or `{}` — for an absent file or one with nothing compared.
+
+    Every field is an integer except `subject`, which names *what* was compared.
+    That one exists because two stages in this flow compare against an oracle and
+    they do not compare the same thing: `conform-*` compares the design, and
+    `verify-rtl` compares the code generator that produced it. Summing both into
+    one total is right — they are comparisons this run made — but a table that
+    does not say which is which invites the reader to attribute all of them to
+    the design.
+    """
+    if not path.is_file():
+        return {}
+    out: dict = {"oracle": "independent"}
+    for line in path.read_text().splitlines():
+        k, _, v = line.partition("\t")
+        k, v = k.strip(), v.strip()
+        if k in ("subject", "oracle"):
+            out[k] = v
+            continue
+        try:
+            out[k] = int(v)
+        except ValueError:
+            continue
+    return out if out.get("compared", 0) > 0 else {}
+
+
+def stimulus_pct(compared: int, matched: int) -> str:
+    """Three decimals, never rounded UP to 100.000 from below it.
+
+    One mismatch in six and a half million is the finding the whole leg exists
+    to catch. A report that prints it as `100 %` has thrown that finding away,
+    which is the one rounding error this file must not make.
+    """
+    pct = 100.0 * matched / compared
+    if matched < compared and pct > 99.999:
+        pct = 99.999
+    return f"{pct:.3f}"
+
+
+def thin(n: int) -> str:
+    """A grouped integer, thin-space separated.
+
+    A comma would be read as prose punctuation in the sentences these numbers sit
+    in — "6,499,015 comparisons, over 1 stage" has two kinds of comma in it — and
+    a blanket comma substitution over the whole sentence eats the real ones. So
+    the grouping is applied per number and never to the text around it.
+    """
+    return f"{n:,}".replace(",", "\u2009")
+
+
+def read_all_stimulus(build: Path, statuses: dict | None) -> list[tuple[str, dict]]:
+    """(stage, tally) for every stage of THIS run that recorded one.
+
+    Gated on the stage's status for the reason `collect_run` gates its artifact
+    list: these paths are fixed, so an earlier run's tally is still on disk when
+    this run did not reach the stage that writes it, and reading it anyway would
+    put another run's six million comparisons in this run's report.
+    """
+    out = []
+    for stage, rel in STIMULUS_STAGES.items():
+        if (statuses or {}).get(stage) not in ("ok", "FAIL"):
+            continue
+        tally = read_stimulus(build / rel)
+        if tally:
+            out.append((stage, tally))
+    return out
+
+
+def graph_notes(run_dir: Path, statuses: dict | None = None,
+                meta: dict | None = None) -> dict[str, str]:
+    """Node notes measured from this run, not hardcoded.
+
+    `lint`: its count of errors and warnings is the one thing a reader wants off
+    that box, and it is different every run. When the gate failed, say so on the
+    box -- `spec` is a soft-fail stage in flow.sh, so the run carries on and the
+    figure is the place a reader will notice.
+
+    `mapped`: fmax, worst slack and area. The question a reader brings to a gate
+    netlist is how big and how fast, and the box used to answer "108 kB, ASAP7
+    cells" -- true, and not what anyone came for.
+    """
+    out: dict[str, str] = {}
+    meta = meta or {}
+
+    if (statuses or {}).get("synth") in ("ok", "FAIL"):
+        area = (Path(meta.get("repo", ".")) / meta.get("design_build", "build")
+                / "synth" / "area.txt")
+        facts, _, _ = read_area(area)
+        bits = []
+        wns = facts.get("wns_ns")
+        if facts.get("fmax_mhz"):
+            # No decimal above 100 MHz: the box is 186 px wide and the tenth of a
+            # megahertz is well inside the error bar of a pre-layout STA anyway.
+            try:
+                f = float(facts["fmax_mhz"])
+                bits.append(f"{f:,.0f} MHz" if f >= 100 else f"{f:,.1f} MHz")
+            except ValueError:
+                bits.append(f"{facts['fmax_mhz']} MHz")
+        if wns and wns not in ("—", ""):
+            bits.append(f"WNS {wns} ns" if wns.startswith("-") else f"WNS +{wns} ns")
+        if facts.get("area_um2"):
+            try:
+                bits.append(f"{float(facts['area_um2']):,.0f} µm²")
+            except ValueError:
+                bits.append(f"{facts['area_um2']} µm²")
+        if bits:
+            out["mapped"] = " · ".join(bits)
+        elif facts.get("cells"):
+            # Mapped, but nothing measured its speed — say which half is missing
+            # rather than falling back to a byte count that answers neither.
+            out["mapped"] = f"{facts['cells']} cells · timing not measured"
+
+    if (statuses or {}).get("pnr") in ("ok", "FAIL", "PARTIAL"):
+        _variant = meta.get("pnr_variant") or "base"
+        facts, _, _ = read_area(
+            Path(meta.get("repo", ".")) / meta.get("design_build", "build") / "pnr"
+            / ("pnr.txt" if _variant == "base" else f"pnr-{_variant}.txt"))
+        bits = []
+        if facts.get("fmax_mhz"):
+            try:
+                f = float(facts["fmax_mhz"])
+                bits.append(f"{f:,.0f} MHz" if f >= 100 else f"{f:,.1f} MHz")
+            except ValueError:
+                bits.append(f"{facts['fmax_mhz']} MHz")
+        if facts.get("design_area_um2"):
+            bits.append(f"{facts['design_area_um2']} µm²")
+        # A clean DRC count is worth saying on a GDS the stage closed. On one it
+        # did not, the verdict takes that room -- the box is 186 px wide, and
+        # "DRC 0" is not the news about a design missing its clock. A DRC count
+        # that is NOT zero stays: then it is part of why the stage said PARTIAL.
+        drc = facts.get("drc_violations")
+        if drc is not None and (drc.strip() != "0"
+                                or (statuses or {}).get("pnr") != "PARTIAL"):
+            bits.append(f"DRC {drc}")
+        if bits:
+            # `pnr` records PARTIAL for a design it routed and could not close, and
+            # the numbers alone read as a result nobody has to qualify. Lead with the
+            # verdict, as the `lint` box does for a failed gate.
+            # PARTIAL has two shapes now that --relax-clock exists, and one
+            # word for both would be wrong in opposite directions: a relaxed
+            # run DID close, and a reader told otherwise goes hunting for
+            # violations that are not there.
+            lead = ""
+            if (statuses or {}).get("pnr") == "PARTIAL":
+                _got = meta.get("clock_ns")
+                lead = {"relaxed": f"OFF TARGET {_got} ns — ",
+                        "none": "NEVER CLOSED — "}.get(
+                            meta.get("relax_verdict"), "NOT CLOSED — ")
+            out["gds"] = lead + " · ".join(bits)
+
+    # `lecrep`: the verdict, not the size of the table. A reader's question at that
+    # box is whether the netlist is proven, and the answer is a conjunction over
+    # the module tree that only `lec_transitive` can state.
+    if (statuses or {}).get("lec") in ("ok", "FAIL", "PARTIAL"):
+        top = meta.get("design_top") or "top"
+        rows = read_lec(Path(meta.get("repo", ".")) / meta.get("design_build", "build")
+                        / "lec" / "lec.tsv")
+        if rows:
+            tv, tw = lec_transitive(rows, top)
+            n_ok = sum(1 for r in rows if r.get("verdict") == "PROVEN")
+            out["lecrep"] = (f"{top} ≡ mapped · {len(rows)} modules" if tv == "PROVEN"
+                             else f"{n_ok} of {len(rows)} proven · {tw} {tv}")
+
+    # The three conformance legs. Each box's news is the verdict its own run
+    # wrote down — how many of the suite passed against THAT artifact — and not
+    # how big a pytest log is. conform.sh records it as a row rather than
+    # leaving it to be re-grepped here, for the reason `synth` writes area.txt:
+    # the stage that made the measurement is the one that gets to state it.
+    build = Path(meta.get("repo", ".")) / meta.get("design_build", "build")
+    for leg, key in (("rtl", "confrtl"), ("synth", "confsyn"), ("pnr", "confpnr")):
+        if (statuses or {}).get(f"conform-{leg}") not in ("ok", "FAIL"):
+            continue
+        row = (build / "conform" / leg / "verdict.tsv")
+        if not row.is_file():
+            continue
+        cols = row.read_text().strip().split("\n")[-1].split("\t")
+        if len(cols) < 5:
+            continue
+        status, headline = cols[1], cols[4]
+        # Drop pytest's timing tail: the stage table already carries the seconds,
+        # and the box is 186 px wide.
+        headline = re.sub(r"\s+in \d.*$", "", headline)
+        out[key] = headline if status == "pass" else f"{status.upper()} — {headline}"
+
+    # `signoff`: the three legs' verdict. This is the one box in the figure that
+    # answers the question a routed design is actually asked — would this GDS
+    # survive a mask shop — and a byte count in its place would be the report
+    # declining to answer it at the one place it can. The stage records PARTIAL
+    # whenever a leg was not made, so the box leads with that word: two passes
+    # and a hole reads as a signoff to anyone skimming.
+    if (statuses or {}).get("signoff") in ("ok", "FAIL", "PARTIAL"):
+        _variant = meta.get("pnr_variant") or "base"
+        legs, facts = read_signoff(build / "signoff"
+                                   / ("" if _variant == "base" else _variant)
+                                   / "signoff.txt")
+        if legs:
+            if legs.get("glsim", ("", ""))[0] == "disagrees":
+                # Not a missing answer — a wrong one. It outranks the other two
+                # legs because nothing downstream of it is worth reading.
+                out["signoff"] = "DISPROVEN — the routed netlist disagrees"
+            elif len(legs) == 3 and all(v == "pass" for v, _ in legs.values()):
+                out["signoff"] = "SIGNED OFF — drc, lvs, glsim"
+            else:
+                bits = []
+                for leg in ("drc", "lvs", "glsim"):
+                    v = legs.get(leg, ("skipped", ""))[0]
+                    short = SIGNOFF_SHORT[leg]
+                    if v == "pass":
+                        continue
+                    if leg == "drc" and v == "violations" and facts.get("drc_violations_total"):
+                        # The count is the news, and it is what tells a reader
+                        # whether this is a floorplan to fix or a deck to argue
+                        # with. Every other leg has no number to give.
+                        bits.append(f"{facts['drc_violations_total']} {short}")
+                    elif v in SIGNOFF_NOT_MADE:
+                        bits.append(f"no {short}")
+                    else:
+                        bits.append(f"{short} {v}")
+                out["signoff"] = "NOT SIGNED OFF — " + ", ".join(bits)
+
+    # Three counts, and the box says all three: `owed` is the one a reader most
+    # needs off this box, because it is the only number here that is not a
+    # defect. `(?:, (\d+) owed)?` keeps the older two-part summary readable, so a
+    # re-render of a run recorded before the severity split still gets a note.
+    for line in stage_log(run_dir, "spec"):
+        m = re.match(r"^(\d+) error\(s\)(?:, (\d+) owed)?, (\d+) warning\(s\)",
+                     line.strip())
+        if m:
+            bits = [f"{m.group(1)} errors"]
+            if m.group(2) is not None:
+                bits.append(f"{m.group(2)} owed")
+            bits.append(f"{m.group(3)} warnings")
+            out["lint"] = " · ".join(bits)
+            break
+    status = (statuses or {}).get("spec")
+    if status == "FAIL":
+        out["lint"] = "FAILED — " + out.get("lint", "lint gate refused this tree")
+    elif status == "PARTIAL":
+        # Amber, not red, and the note has to say why or the colour is a riddle:
+        # nothing in this tree is wrong, and some of it is not written yet.
+        out["lint"] = ("OWED — " + out.get("lint", "clauses the tree does not have yet")
+                       + "; no errors, so the gate did not refuse this tree")
+    return out
+
+
+def read_area(path: Path) -> tuple[dict[str, str], list[tuple[str, str]], list[str]]:
+    """`synth/area.txt` as (facts, per-module rows, header comments).
+
+    Parsed rather than grepped out of the stage log, for the reason the file
+    exists: `synth.sh` already decided what the numbers ARE and wrote them down
+    with their caveats attached. Re-deriving them from console output would give
+    the report a second, quieter opinion about the same run.
+    """
+    facts: dict[str, str] = {}
+    rows: list[tuple[str, str]] = []
+    notes: list[str] = []
+    if not path.is_file():
+        return facts, rows, notes
+    in_modules = False
+    for line in path.read_text(errors="replace").splitlines():
+        if line.startswith("#"):
+            # A `#` line starts a section. Only the per-module one is a table;
+            # anything else ends it, so a section written after the modules is
+            # read as facts and not as six more modules with odd names.
+            in_modules = "per-module area" in line
+            if not in_modules and line.strip() != "#":
+                notes.append(line.lstrip("# ").rstrip())
+            continue
+        if "\t" not in line:
+            continue
+        key, _, rest = line.partition("\t")
+        if in_modules:
+            rows.append((key, rest.split("\t")[0]))
+        else:
+            facts[key] = rest.split("\t")[0]
+    return facts, rows, notes
+
+
+def synth_block(area: Path) -> tuple[str, list[str]]:
+    """(headline, markdown lines) for the `synth` stage, from area.txt.
+
+    Two questions, answered in one table: how big is it, and how fast does it
+    go. Before this the report said "ok" and quoted whichever console lines a
+    generic evidence regex happened to match — which for `fir` was a warning
+    about a missing SDC and a line saying the CHECK pass was clean. The size was
+    in the summary row and the speed was nowhere, because nothing measured it.
+    """
+    facts, modules, notes = read_area(area)
+    if not facts:
+        return "", []
+
+    def num(key, unit="", fmt=None):
+        v = facts.get(key)
+        if v in (None, "", "—"):
+            return "—"
+        try:
+            return f"{float(v):{fmt}}{unit}" if fmt else f"{v}{unit}"
+        except ValueError:
+            return f"{v}{unit}"
+
+    L = ["| | |", "| --- | --- |",
+         f"| **Cells** | {num('cells')} "
+         f"({num('sequential_cells')} sequential, {facts.get('sequential_share', '—')}) |",
+         f"| **Area** | {num('area_um2', ' µm²', ',.2f')} "
+         f"— {num('sequential_area_um2', ' µm²', ',.2f')} of it sequential |"]
+
+    period = facts.get("clock_period_ps")
+    if period:
+        try:
+            ns = f"{float(period) / 1000:.2f} ns"
+        except ValueError:
+            ns = f"{period} ps"
+        L.append(f"| **Clock target** | {ns} — from `{facts.get('clock_period_from', '?')}`; "
+                 f"`abc -D {facts.get('abc_target_ps', '?')}` ps, honoured: "
+                 f"{facts.get('abc_target_honoured', '?')} |")
+    wns = facts.get("wns_ns")
+    if wns and wns != "—":
+        met = "MET" if not wns.startswith("-") else "**VIOLATED**"
+        L.append(f"| **Worst slack** | {wns} ns ({met}), TNS {facts.get('tns_ns', '—')} ns |")
+        L.append(f"| **fmax** | {facts.get('fmax_mhz', '—')} MHz |")
+        L.append(f"| **Critical path** | `{facts.get('critical_path', '—')}` |")
+        headline = (f"{facts.get('cells', '?')} cells, "
+                    f"{num('area_um2', ' µm²', ',.0f')}, "
+                    f"WNS {wns} ns, fmax {facts.get('fmax_mhz', '?')} MHz")
+    else:
+        L.append("| **Timing** | not measured |")
+        headline = f"{facts.get('cells', '?')} cells, {num('area_um2', ' µm²', ',.0f')}, timing not measured"
+
+    L.append("")
+    for n in notes:
+        if n.lower().startswith(("timing", "yosys:", "fir6")) or "mapped to" in n:
+            continue
+        L.append(f"> {n}")
+    if notes:
+        L.append("")
+    if modules:
+        L.append("Per-module area before the flatten, largest first:")
+        L.append("")
+        L.append("| Module | µm² |")
+        L.append("| --- | --: |")
+        for name, val in modules[:8]:
+            try:
+                val = f"{float(val):,.2f}"
+            except ValueError:
+                pass
+            L.append(f"| `{name.lstrip(chr(92))}` | {val} |")
+        L.append("")
+    return headline, L
+
+
+def _period_ns(period_ps: str | None) -> str:
+    """A clock period as the reader thinks of it, from the picoseconds pnr.txt keeps."""
+    try:
+        return f"{float(period_ps) / 1000:.2f} ns"
+    except (TypeError, ValueError):
+        return "its target"
+
+
+def _late_factor(wns_ns: str, period_ps: str | None) -> str:
+    """"7.75x the clock" -- how late the worst path arrives, as a multiple of the period.
+
+    A slack of -6.755 ns means nothing on its own; against a 1 ns clock it means the
+    design is nowhere near, and against a 100 ns clock it would mean it is close. The
+    multiple is the number that makes the slack legible, and it is what TODO #71's own
+    title quotes.
+    """
+    try:
+        period_ns = float(period_ps) / 1000.0
+        arrival = period_ns - float(wns_ns)          # wns is negative when violated
+        if period_ns <= 0:
+            return "unmeasurable — the period is zero"
+        return f"{arrival / period_ns:.2f}x the clock"
+    except (TypeError, ValueError, ZeroDivisionError):
+        return "a multiple of the clock this file cannot compute"
+
+
+# The verdicts signoff.sh can record for a leg, split by what they mean. A leg
+# that was NOT MADE and a leg that ran and failed are different news, and the
+# figure's box has room for one word about each — so the split lives here rather
+# than being re-spelled at every reader.
+SIGNOFF_NOT_MADE = ("skipped", "unsupported", "n/a", "dry", "blocked")
+SIGNOFF_FAILED = ("violations", "stale", "error", "disagrees")
+SIGNOFF_SHORT = {"drc": "DRC", "lvs": "LVS", "glsim": "sim"}
+
+
+def read_signoff(path: Path) -> tuple[dict[str, tuple[str, str]], dict[str, str]]:
+    """`signoff/signoff.txt` as (legs, facts).
+
+    Parsed rather than grepped out of the stage log, for the reason `read_area`
+    gives: `signoff.sh` already decided what each leg found and wrote it down.
+    Both the stage-detail table and the figure's box read this, so there is one
+    opinion about the three verdicts and not two that can drift apart.
+    """
+    legs: dict[str, tuple[str, str]] = {}
+    facts: dict[str, str] = {}
+    if not path.is_file():
+        return legs, facts
+    for line in path.read_text(errors="replace").splitlines():
+        if line.startswith("#") or "\t" not in line:
+            continue
+        cols = line.split("\t")
+        if cols[0] in ("drc", "lvs", "glsim") and len(cols) >= 4:
+            legs[cols[0]] = (cols[1], cols[3])
+        else:
+            facts[cols[0]] = cols[1]
+    return legs, facts
+
+
+def signoff_block(path: Path) -> tuple[str, list[str]]:
+    """(headline, markdown lines) for the `signoff` stage, from signoff.txt.
+
+    Three legs and three verdicts, rendered from the file `signoff.sh` wrote
+    rather than from its console, for the reason `pnr_block` gives. The one thing
+    this adds on top of the file: it says out loud which of the three checks was
+    NOT made, because a signoff report that lists two passes reads as a signoff.
+    """
+    legs, facts = read_signoff(path)
+    if not legs:
+        return "", []
+
+    WHAT = {
+        "drc": "**DRC** — KLayout, ASAP7's own deck, over the drawn shapes",
+        "lvs": "**LVS** — layout vs schematic",
+        "glsim": "**Gate-level sim** — the routed netlist against this design's oracle",
+    }
+    MARK = {"pass": "✅ pass", "violations": "❌ violations", "unsupported": "⚠️ unsupported",
+            "stale": "❌ stale", "skipped": "— not run", "disagrees": "❌ DISAGREES",
+            "blocked": "⚠️ blocked", "error": "❌ error", "n/a": "— n/a", "dry": "— dry run"}
+    L = ["| check | | what it found |", "| --- | :-: | --- |"]
+    for leg in ("drc", "lvs", "glsim"):
+        if leg not in legs:
+            continue
+        verdict, note = legs[leg]
+        L.append(f"| {WHAT[leg]} | {MARK.get(verdict, verdict)} | {note.replace('|', chr(92) + '|')} |")
+    L.append("")
+
+    passed = [k for k, (v, _) in legs.items() if v == "pass"]
+    if legs.get("glsim", ("", ""))[0] == "disagrees":
+        L.append("**The routed netlist does not compute what the model says.** Nothing "
+                 "downstream of this is worth reading; every other number on this page "
+                 "describes a design that has been disproven.")
+    elif len(passed) == 3:
+        L.append("**Signed off.** All three checks were made and all three passed.")
+    else:
+        notmade = [k for k, (v, _) in legs.items() if v in SIGNOFF_NOT_MADE]
+        failed = [k for k, (v, _) in legs.items() if v in SIGNOFF_FAILED and v != "disagrees"]
+        say = "**Not signed off.** "
+        if failed:
+            say += ("`" + "`, `".join(failed) + "` ran and did not pass. ")
+        if notmade:
+            say += ("`" + "`, `".join(notmade) + "` "
+                    + ("was" if len(notmade) == 1 else "were") + " not made at all. ")
+        say += ("A GDS with two of three answers is not a signed-off GDS, which is why "
+                "this stage records **PARTIAL** however clean the answers it did get.")
+        L.append(say)
+    L.append("")
+    if facts.get("drc_violations_total"):
+        L.append(f"DRC: **{facts['drc_violations_total']}** violations in total — "
+                 f"**{facts.get('drc_violations_design', '?')}** in this design's own routing and "
+                 f"{facts.get('drc_violations_library', '?')} inside vendored ASAP7 geometry. "
+                 "This is a different question from `pnr`'s `drc_violations`, which is "
+                 "TritonRoute grading its own routing against the abstract LEF; these are the "
+                 "shapes that would go to a mask. Per-rule breakdown in `signoff/drc.tsv`.")
+        L.append("")
+        # Whose they are. Without this the count reads as a floorplan defect, and
+        # for every family ORFS's own reference design also violates it is not
+        # one -- the deck asks for more than the LEF the router routes against
+        # (TODO #76). Rendered only when the control has actually been run.
+        ref = facts.get("drc_control_reference")
+        if ref:
+            plat = facts.get("drc_families_platform", "-")
+            unm = facts.get("drc_families_unmatched", "-")
+            say = (f"Attributed against `{ref}`, the platform's own reference design, under "
+                   f"this same deck (`hdl/scripts/drc-control.sh`). ")
+            if plat not in ("", "-"):
+                say += (f"**Platform**, i.e. `{ref}` violates them too and no `config.mk` here "
+                        f"can close the gap: `{plat}`. ")
+            if unm in ("", "-"):
+                say += ("Nothing is left over: every family in this design's routing is one the "
+                        "reference shows as well.")
+            else:
+                say += (f"**Unmatched**: `{unm}` — the reference does not show these, which is "
+                        "not the same as their being this floorplan's, since it is far smaller. "
+                        "`hdl/scripts/drc-bracket.drc` brackets each family between the LEF "
+                        "number the router was given and the number the deck asks for.")
+            L.append(say)
+            L.append("")
+
+    made = ", ".join(f"{k} {v}" for k, (v, _) in legs.items())
+    head = ("SIGNED OFF — all three checks made and passed" if len(passed) == 3
+            else f"NOT SIGNED OFF — {made}")
+    return head, L
+
+
+def pnr_block(pnr: Path) -> tuple[str, list[str]]:
+    """(headline, markdown lines) for the `pnr` stage, from pnr.txt.
+
+    Same shape as `synth_block` and for the same reason: `pnr.sh` already read
+    ORFS's reports and wrote the numbers down with the caveats attached, so this
+    renders that file rather than forming a second opinion from the console.
+
+    The numbers here supersede synthesis's, and the table says so: these are
+    post-route, with a real clock tree and real wires, where `synth`'s were a
+    pre-layout bound.
+    """
+    facts, _, notes = read_area(pnr)
+    if not facts:
+        return "", []
+
+    L = ["| | |", "| --- | --- |"]
+    if facts.get("design_area_um2"):
+        L.append(f"| **Area** | {facts['design_area_um2']} µm²"
+                 f"{' at ' + facts['utilization_pct'] + '% utilisation' if facts.get('utilization_pct') else ''} |")
+    period = facts.get("clock_period_ps")
+    if period:
+        try:
+            L.append(f"| **Clock** | {float(period) / 1000:.2f} ns |")
+        except ValueError:
+            L.append(f"| **Clock** | {period} ps |")
+    if facts.get("setup_slack_ns"):
+        wns = facts["setup_slack_ns"]
+        met = "MET" if not wns.startswith("-") else "**VIOLATED**"
+        L.append(f"| **Setup slack** | {wns} ns ({met}), TNS {facts.get('tns_ns', '—')} ns |")
+    if facts.get("hold_slack_ns"):
+        L.append(f"| **Hold slack** | {facts['hold_slack_ns']} ns |")
+    if facts.get("fmax_mhz"):
+        L.append(f"| **fmax** | {facts['fmax_mhz']} MHz |")
+    checks = [(k[:-len("_violations")].replace("_", " "), v)
+              for k, v in facts.items() if k.endswith("_violations")]
+    if checks:
+        bad = [f"**{n} {v}**" for n, v in checks if v not in ("0", "")]
+        L.append("| **Violations** | "
+                 + (", ".join(bad) if bad
+                    else f"none — {', '.join(n for n, _ in checks)} all zero") + " |")
+    if facts.get("gds"):
+        size = ""
+        if facts.get("gds_bytes"):
+            try:
+                size = f" ({_human(int(facts['gds_bytes']))})"
+            except ValueError:
+                pass
+        L.append(f"| **GDS** | `{facts['gds']}`{size} |")
+    if facts.get("seconds"):
+        L.append(f"| **Wall clock** | {facts['seconds']} s to `{facts.get('orfs_target', '?')}` |")
+
+    L.append("")
+
+    # The verdict in a sentence, under the numbers it rests on. `pnr.sh` gates its
+    # exit code on exactly these keys (TODO #71), so this paragraph and the stage's
+    # status column are two renderings of one fact, not two opinions about it.
+    _unmet = [(n, v) for n, v in checks if v not in ("0", "")]
+    _wns = facts.get("setup_slack_ns", "")
+    _closed = not _unmet and not _wns.startswith("-")
+    # An exploration says so in its own header, so this is read out of the file
+    # rather than passed in: the paragraph and the caveat then rest on the same
+    # bytes, and a pnr-<variant>.txt cannot be rendered as if it were the target.
+    # "its target clock" is FALSE on a --clock-ns run and false in the direction
+    # that matters -- it would report a 10 ns route as the design meeting 1 ns.
+    _explore = any("EXPLORATORY CLOCK" in n for n in notes)
+    _this_clock = ("this exploratory clock" if _explore else "its target clock")
+    if facts.get("gds"):
+        if _closed:
+            L.append(f"**Routed and closed** at {_period_ns(period)}: every constraint ORFS "
+                     f"measured — {', '.join(n for n, _ in checks)} — is met."
+                     + (" That is a clock this run CHOSE, not the one the design is for — "
+                        "closing at it says where the design stands, not that it meets its "
+                        "target. " if _explore else " ")
+                     + "Closed is still "
+                     "not **signed off**, and this stage cannot say which: an independent DRC, "
+                     "LVS and a gate-level simulation of the routed netlist are the `signoff` "
+                     "stage's three checks (TODO #28), and its row below is where they land.")
+        else:
+            L.append(f"**Routed, not closed.** The GDS is real; the design does not meet "
+                     f"{_period_ns(period)}. "
+                     + (", ".join(f"{v} {n} violation(s)" for n, v in _unmet) + ". "
+                        if _unmet else "")
+                     + (f"Worst setup slack {_wns} ns against a "
+                        f"{_period_ns(period)} target — arrival is "
+                        f"{_late_factor(_wns, period)}. " if _wns.startswith("-") else "")
+                     + "`pnr` therefore records **PARTIAL**, not `ok`: the stage delivered "
+                       "a GDS and a measurement, and cannot say this is the design at "
+                     + _this_clock + ".")
+        L.append("")
+    for n in notes:
+        if "placed and routed on" in n:
+            continue
+        L.append(f"> {n}")
+    L.append("")
+
+    # The one line a reader skims, and the whole of TODO #71: the stage row used to
+    # open with the area of a design that misses its clock by 7.75x. The verdict now
+    # comes FIRST and the measurements after it, computed from the same `*_violations`
+    # keys pnr.sh gates on — so the row, the exit code and the table cannot disagree.
+    unmet = [n for n, v in checks if v not in ("0", "")]
+    wns = facts.get("setup_slack_ns", "")
+    if wns.startswith("-") and "setup" not in unmet:
+        unmet.append("setup")
+    head = []
+    if facts.get("gds"):
+        if unmet:
+            head.append("ROUTED, NOT CLOSED — " + ", ".join(unmet) + " unmet")
+        else:
+            head.append("closed on every axis ORFS measured")
+    if wns:
+        head.append(f"setup {wns} ns")
+    if facts.get("fmax_mhz"):
+        head.append(f"fmax {facts['fmax_mhz']} MHz")
+    if facts.get("design_area_um2"):
+        head.append(f"{facts['design_area_um2']} µm²")
+    return " · ".join(head), L
+
+
+def read_lec(path: Path) -> list[dict]:
+    """`lec/lec.tsv` as a list of row dicts, keyed by its own header.
+
+    Read by header rather than by column index because the table grew two
+    columns (`method`, `children`) when the proof became hierarchical, and a
+    report that positional-indexed them would mis-read every table written
+    before that without saying so.
+    """
+    rows = read_tsv(path)
+    if not rows or rows[0][:1] != ["module"]:
+        return []
+    hdr = rows[0]
+    return [dict(zip(hdr, r + [""] * (len(hdr) - len(r)))) for r in rows[1:]]
+
+
+def lec_transitive(rows: list[dict], top: str) -> tuple[str, str]:
+    """(verdict, the module that decides it) for `top`'s whole subtree.
+
+    A `hier` row proves its module with its children held identical, so
+    "mapped(top) implements RTL(top)" is the conjunction over top's subtree and
+    not the top row on its own. This computes that conjunction from the table's
+    own `children` column, so the report cannot disagree with `lec.sh` about
+    which rows a green bottom line rests on.
+    """
+    by = {r.get("module", ""): r for r in rows}
+    seen: set[str] = set()
+
+    def walk(m: str) -> tuple[str, str]:
+        r = by.get(m)
+        if r is None:
+            return "NOT-RUN", m
+        if m in seen:                      # a cycle cannot happen in RTL; be safe
+            return "PROVEN", m
+        seen.add(m)
+        if r.get("verdict") != "PROVEN":
+            return r.get("verdict") or "NOT-RUN", m
+        for c in (r.get("children") or "").replace(",", " ").split():
+            if c in ("-", "—", ""):
+                continue
+            v, w = walk(c)
+            if v != "PROVEN":
+                return v, w
+        return "PROVEN", m
+
+    return walk(top)
+
+
+def lec_block(lec: Path, top: str) -> tuple[str, list[str]]:
+    """(headline, markdown lines) for the `lec` stage, from lec.tsv.
+
+    Rendered from the file rather than grepped out of the console for the reason
+    `synth_block` exists -- but there is a second reason here. The console line
+    is a count of verdicts, and a count cannot say which rows stand alone and
+    which are conditional on a child's row. Before this the report showed `lec
+    FAIL` for a run whose own summary said one module had not converged and none
+    was disproven, which is the one thing this table must never imply.
+    """
+    rows = read_lec(lec)
+    if not rows:
+        return "", []
+    timeout = [r for r in rows if r.get("verdict") == "TIMEOUT"]
+    tv, tw = lec_transitive(rows, top)
+
+    mark = {"PROVEN": "✅ PROVEN", "TIMEOUT": "⏱ TIMEOUT",
+            "UNPROVEN": "❌ UNPROVEN", "ERROR": "❌ ERROR"}
+    # A table written before the proof became hierarchical has no `method` column.
+    # Rendering "?" there would invent a fact; the honest cell is that nothing
+    # recorded it, and the note below says what such a row actually did.
+    has_method = any(r.get("method") for r in rows)
+    L = ["| Module | Verdict | Points | Gate cells | Method | Time |",
+         "| --- | :-: | --: | --: | --- | --: |"]
+    for r in rows:
+        v = r.get("verdict", "?")
+        method = r.get("method") or ""
+        try:
+            total = int(r.get("proven") or 0) + int(r.get("unproven") or 0)
+        except ValueError:
+            total = "?"
+        # A `-sec` row was decided by ABC on a sequential miter (TODO #69): it has
+        # no per-$equiv point count, so "0 of 0" would misread as an empty proof.
+        pts = "—" if v == "TIMEOUT" or method.endswith("-sec") \
+            else f"{r.get('proven', '?')} of {total}"
+        kids = (r.get("children") or "").strip()
+        if method.endswith("-sec"):
+            how = f"`{method}` — ABC, after reset"
+            if method.startswith("hier") and kids and kids != "—":
+                how += ", with " + ", ".join(f"`{k}`" for k in kids.split()) \
+                       + " from the RTL"
+        elif method == "hier" and kids and kids != "—":
+            how = "`hier` — with " + ", ".join(f"`{k}`" for k in kids.split()) \
+                  + " from the RTL"
+        elif method == "flat":
+            how = "`flat` — stands alone"
+        elif not has_method:
+            how = "— not recorded"
+        else:
+            how = f"`{method or '?'}`"
+        L.append(f"| `{r.get('module', '?')}` | {mark.get(v, v)} | {pts} | "
+                 f"{r.get('gate_cells', '?')} (gold {r.get('gold_cells', '?')}) | "
+                 f"{how} | {r.get('seconds', '?')} s |")
+    L.append("")
+
+    if tv == "PROVEN":
+        L.append(f"**`{top}`: the mapped netlist implements the RTL**, proven transitively "
+                 "— every module in its subtree carries a PROVEN row.")
+    elif tv == "NOT-RUN":
+        L.append(f"**`{top}`: not proven transitively** — `{tw}` has no row in this run, "
+                 "so nothing here covers it.")
+    elif tw == top:
+        L.append(f"**`{top}`: not proven** — its own row is {tv}.")
+    else:
+        L.append(f"**`{top}`: not proven transitively** — `{tw}` is {tv}. A `hier` row is "
+                 "conditional on its children's rows, so the bottom line is not the top row.")
+    L.append("")
+    if not has_method:
+        L.append("> This table predates the hierarchical proof (TODO #65): every row compared "
+                 "its module against the **flattened** mapped netlist, so a parent re-derived "
+                 "all of its children — which is why a top module could time out while every "
+                 "cell it is built from proved. Re-run `hdl/scripts/lec.sh` for a table that "
+                 "says which rows stand alone.")
+        L.append("")
+        return _lec_head(rows, top, tv, tw), L
+    L.append("> A `flat` row is the whole mapped-vs-RTL question for that module and stands on "
+             "its own. A `hier` row proves a module's own logic and wiring with its children "
+             "taken from the RTL, which is what keeps a parent from re-deriving every "
+             "multiplier its children contain — and what makes it conditional. The bottom "
+             "line is the conjunction over the subtree, stated above and never averaged into "
+             "the table.")
+    if any((r.get("method") or "").endswith("-sec") for r in rows):
+        L.append(">")
+        L.append("> A `-sec` row is a **different claim** (TODO #69): yosys's SAT engine timed "
+                 "out, and ABC then proved the two netlists agree from the cycle after reset "
+                 "onward, on every input sequence, starting from a defined initial state with "
+                 "`rst` forced high in cycle 0 — equivalence after reset, not any-state "
+                 "induction. For a design whose reset determines all live state, that is the "
+                 "claim silicon exercises; the method column keeps the two apart.")
+    if timeout:
+        L.append(">")
+        L.append("> A TIMEOUT is an **unanswered question, not a finding**: nothing was "
+                 "disproven, and the module's own `lec/<module>.log` is where the proof "
+                 "stopped. `lec.sh` exits 2 for that and the stage records PARTIAL; exit 1, "
+                 "and FAIL, is reserved for a module the checker actually disproved.")
+    L.append("")
+
+    return _lec_head(rows, top, tv, tw), L
+
+
+def _lec_head(rows: list[dict], top: str, tv: str, tw: str) -> str:
+    """One line for the summary table: what the whole table amounts to."""
+    n = len(rows)
+    proven = sum(1 for r in rows if r.get("verdict") == "PROVEN")
+    bad = [r for r in rows if r.get("verdict") in ("UNPROVEN", "ERROR")]
+    if bad:
+        return f"{len(bad)} module(s) DISPROVEN — " + ", ".join(
+            f"{r['module']} {r['verdict']}" for r in bad)
+    if tv == "PROVEN":
+        return f"{proven} of {n} modules proven — {top} ≡ mapped, transitively"
+    if tw == top:
+        return f"{proven} of {n} modules proven — {top}'s own row is {tv}"
+    return f"{proven} of {n} modules proven — {top} not proven transitively ({tw} {tv})"
+
+
+def stage_log(run_dir: Path, stage: str) -> list[str]:
+    p = run_dir / f"{stage}.log"
+    return clean(p.read_text()).splitlines() if p.is_file() else []
+
+
+def commands(lines: list[str]) -> list[str]:
+    return [l.strip()[2:].strip() for l in lines if l.strip().startswith("$ ")]
+
+
+def missing_block(lines: list[str]) -> tuple[str, list[str]]:
+    cmd, why = "", []
+    for l in lines:
+        s = l.strip()
+        if s.startswith("# ") and not cmd:
+            cmd = s[2:].strip()
+        elif s.startswith("↳"):
+            why.append(s.lstrip("↳ ").strip())
+    return cmd, why
+
+
+def evidence(lines: list[str], cap: int = 14) -> list[str]:
+    out: list[str] = []
+    for l in lines:
+        s = l.rstrip()
+        if not s.strip() or s.strip().startswith(("$", "#", "↳")):
+            continue
+        if EVIDENCE.search(s) and (not out or out[-1] != s):
+            out.append(s)
+    if len(out) > cap:
+        out = out[: cap - 1] + [f"… {len(out) - cap + 1} further line(s) in the stage log"]
+    return out
+
+
+def headline(stage: str, lines: list[str]) -> str:
+    pat = HEADLINE.get(stage)
+    if not pat:
+        return "—"
+    rx = re.compile(pat, re.I)
+    for l in lines:
+        s = l.strip()
+        if rx.search(s):
+            s = re.sub(r"^\[[a-z0-9-]+\]\s*", "", s)   # drop the sub-script's own tag
+            s = re.sub(r"\s{2,}", " ", s)                # column padding is noise in a table cell
+            return s if len(s) <= 90 else s[:87] + "…"
+    return "—"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--run-dir", type=Path, required=True)
+    ap.add_argument("--out-dir", type=Path, default=None,
+                    help="default: designs/<design>/reports/status, from the run's own meta.tsv")
+    ap.add_argument("--no-html", action="store_true")
+    args = ap.parse_args()
+
+    run_dir: Path = args.run_dir
+    meta = {k: v for k, *rest in read_tsv(run_dir / "meta.tsv") for v in [rest[0] if rest else ""]}
+    # Derived from the run rather than defaulted to a fixed path: a report
+    # belongs beside the design it measured, and the run record is the only
+    # thing here that knows which design that was.
+    out_dir: Path = args.out_dir or Path("designs") / meta.get("design", "unknown") / "reports" / "status"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    rows_ = read_tsv(run_dir / "run.tsv")
+    stages = [(r[0], r[1], r[2] if len(r) > 2 else "0") for r in rows_]
+    # flow.sh writes the manifest's reason as a fourth column on an n/a row.
+    na_why = {r[0]: r[3] for r in rows_ if len(r) > 3 and r[1] == "n/a"}
+    if not stages:
+        print("[flow-report] no run.tsv — nothing to render", file=sys.stderr)
+        return 1
+
+    ok = [s for s, st, _ in stages if st == "ok"]
+    miss = [s for s, st, _ in stages if st == "MISSING"]
+    fail = [s for s, st, _ in stages if st == "FAIL"]
+    na = [s for s, st, _ in stages if st == "n/a"]
+    partial = [s for s, st, _ in stages if st == "PARTIAL"]
+    design = meta.get("design", "unknown")
+    reached = ok[-1] if ok else "nothing"
+    dirty = meta.get("dirty", "no") == "yes"
+    name = meta.get("name", "status")
+    total = sum(int(sec) for _, _, sec in stages if sec.isdigit())
+
+    build = Path(meta.get("repo", ".")) / meta.get("design_build", "build")
+    # WHICH P&R RUN THIS REPORT IS ABOUT. `base` is the design at its stated clock
+    # and every other variant is an exploration flow.sh --clock-ns started; pnr.sh
+    # and signoff.sh keep their evidence apart precisely so a report can name one
+    # without reading the other's. Reading `pnr.txt` unconditionally is how an
+    # exploration would publish the target run's slack under its own name.
+    variant = meta.get("pnr_variant") or "base"
+    pnr_txt = build / "pnr" / ("pnr.txt" if variant == "base" else f"pnr-{variant}.txt")
+    signoff_txt = (build / "signoff" / "signoff.txt" if variant == "base"
+                   else build / "signoff" / variant / "signoff.txt")
+    synth_head, synth_rows = synth_block(build / "synth" / "area.txt")
+    pnr_head, pnr_rows = pnr_block(pnr_txt)
+    lec_head, lec_rows = lec_block(build / "lec" / "lec.tsv",
+                                   meta.get("design_top") or "top")
+    signoff_head, signoff_rows = signoff_block(signoff_txt)
+    # The three conformance legs, from the row `conform.sh` wrote rather than
+    # from its console output: the stage that made the measurement is the one
+    # that states it, which is why synth reads area.txt and lec reads lec.tsv.
+    conform_head = {}
+    for _leg in ("rtl", "synth", "pnr"):
+        _row = build / "conform" / _leg / "verdict.tsv"
+        if not _row.is_file():
+            continue
+        _cols = _row.read_text().strip().split("\n")[-1].split("\t")
+        if len(_cols) >= 5:
+            _status, _artifact, _line = _cols[1], _cols[3], _cols[4]
+            _lead = "" if _status == "pass" else f"{_status.upper()} — "
+            conform_head[f"conform-{_leg}"] = f"{_lead}{_line} · {Path(_artifact).name}"
+
+    # The pass count and the compare count answer different questions and the
+    # table has room for both: "108 passed" is how many clauses this leg was
+    # asked, "6 499 015 compared" is how much of the artifact it exercised. For
+    # this suite they differ by five orders of magnitude, and only the first of
+    # them used to reach the report.
+    stimulus_rows = read_all_stimulus(build, {s_: st_ for s_, st_, _ in stages})
+    stimulus_by_stage = dict(stimulus_rows)
+    for _stage, _t in stimulus_rows:
+        _add = (f"{thin(_t['compared'])} compared, "
+                f"{stimulus_pct(_t['compared'], _t['matched'])} % matched")
+        if _stage in conform_head:
+            conform_head[_stage] += f" · {_add}"
+
+    L: list[str] = []
+    A = L.append
+
+    subject = f"{meta.get('branch', '?')} @ {meta.get('commit', '?')}"
+    if dirty:
+        subject += f" + uncommitted changes (patch `{meta.get('patchid', '?')}`)"
+
+    A("---")
+    A(f'title: "{design} — Flow Status: NDF → GDS"')
+    A("author:")
+    A('  - "Generated by scripts/flow.sh"')
+    A(f'  - "Design: {design} — {meta.get("design_title", "")}"')
+    # An author line rather than a note in the body: it is the first thing a
+    # reader sees, and it is what scripts/status_archive.py keys on to keep an
+    # exploration and the target run BOTH at the top of reports/status/.
+    if variant != "base":
+        A(f'  - "Clock: {meta.get("clock_ns", "?")} ns exploration ({variant}) — '
+          f'the design targets {_period_ns(meta.get("clock_target_ps"))}"')
+    A(f'  - "Subject: {subject}"')
+    A(f'date: "{meta.get("date", "")}"')
+    A("lang: en")
+    A("---")
+    A("")
+
+    # ---------------------------------------------------------------- bluf
+    A("::: bluf")
+    verdict = f"**Bottom line.** This run measured **`{design}`** "
+    verdict += f"(`{meta.get('design_ndf', '?')}` → `{meta.get('design_build', '?')}`). "
+    verdict += f"{len(ok)} stage(s) ran green, {len(miss)} are unimplemented"
+    verdict += f", {len(fail)} failed" if fail else ", none failed"
+    if partial:
+        verdict += f", {len(partial)} answered only part of the question"
+    verdict += f"; the flow reached **`{reached}`** in {total} s of tool time. "
+    # Before the GDS sentence, because it changes what that sentence MEANS. A
+    # reader who takes "closed on every axis" for "the design meets its clock"
+    # has been misled by a report that was accurate line by line, which is the
+    # failure --clock-ns is most likely to cause and the one it must not.
+    if variant != "base":
+        verdict += (
+            f"**This run measured an EXPLORATORY clock of {meta.get('clock_ns', '?')} ns**, not "
+            f"the {_period_ns(meta.get('clock_target_ps'))} this design is for: `pnr` and "
+            f"`signoff` read and wrote the `{variant}` variant, `designs/"
+            f"{design}/pnr/constraint.sdc` and the NDF clause behind it are "
+            "unchanged, and the target run's own evidence was left where it was. Whatever the "
+            "`pnr` table below says about closure is a statement about "
+            f"{meta.get('clock_ns', '?')} ns and about nothing else. `synth` did NOT move with "
+            "it — its numbers are still against the SDC, and its own table says so. "
+        )
+    gds_facts, _, _ = read_area(pnr_txt)
+    # PARTIAL counts as much as ok here: `pnr` records PARTIAL for a design that
+    # routed and did not close (TODO #71), and that design has a GDS. This test
+    # decides between "no GDS was produced" and "a GDS exists"; whether it closed
+    # is a different question, answered by the `pnr` table below.
+    reached_gds = (("pnr" in ok) or ("pnr" in partial)) and bool(gds_facts.get("gds"))
+    if miss and not reached_gds:
+        verdict += (
+            f"**No GDS was produced, and none could be**: {', '.join(f'`{m}`' for m in miss)} "
+            f"{'has' if len(miss) == 1 else 'have'} no implementation in the repository — each "
+            "is listed below with the call it would make and why it cannot be made. "
+        )
+    elif miss:
+        verdict += (
+            f"**A GDS exists** — `{gds_facts['gds']}`, "
+            f"{gds_facts.get('design_area_um2', '?')} µm², "
+            f"{gds_facts.get('drc_violations', '?')} DRC violations — **and nothing has signed "
+            f"it off**: {', '.join(f'`{m}`' for m in miss)} "
+            f"{'has' if len(miss) == 1 else 'have'} no implementation in the repository. "
+        )
+    # How much was put through the design, in the paragraph that says whether it
+    # passed. A verdict that reports only the word leaves a reader to assume the
+    # volume, and the assumption is wrong in both directions — a hundred tests
+    # can drive six million comparisons, and a green board can drive none.
+    if stimulus_rows:
+        def _tot(kind):
+            rows_ = [t for _, t in stimulus_rows if t["oracle"] == kind]
+            return (sum(t["compared"] for t in rows_), sum(t["matched"] for t in rows_),
+                    len(rows_))
+
+        _ind_c, _ind_m, _ind_n = _tot("independent")
+        _cog_c, _cog_m, _cog_n = _tot("co-generated")
+        if _ind_c:
+            verdict += (
+                f"**{thin(_ind_c)} comparisons against an independently written "
+                f"model**, over {_ind_n} stage{'' if _ind_n == 1 else 's'} — "
+                + ("all of them matched. " if _ind_m == _ind_c else
+                   f"**{thin(_ind_c - _ind_m)} disagreed** "
+                   f"({stimulus_pct(_ind_c, _ind_m)} % matched). ")
+            )
+        if _cog_c:
+            # Stated apart from the number above, and never added to it: these are
+            # two lowerings of one MLIR agreeing with each other.
+            verdict += (
+                f"A further **{thin(_cog_c)} cycles** were compared between the two "
+                f"generated backends — "
+                + ("identical throughout" if _cog_m == _cog_c else
+                   f"**{thin(_cog_c - _cog_m)} differing**")
+                + ", which is backend equivalence and not a check against a model. "
+            )
+    if fail:
+        verdict += f"Failed: {', '.join(f'`{f}`' for f in fail)} — see the stage detail. "
+    if partial:
+        # PARTIAL is neither of the two things a reader will assume it is, and it
+        # does NOT mean the same thing on every stage. `lec` records it for a proof
+        # that never converged — an unanswered question, nothing disproven. `pnr`
+        # records it for a design that routed and did not close, which is a finding
+        # about the design on a stage that still delivered a GDS. The one sentence
+        # this block used to print said "nothing it checked was disproven" for all
+        # of them; over a `pnr` row reading setup −6.755 ns that is the report
+        # contradicting its own table (TODO #71). So each stage says its own piece.
+        PARTIAL_WHY = {
+            "lec": "ran and answered part of its question — nothing it checked was "
+                   "disproven, and the table below names the modules whose proof did "
+                   "not converge in its budget",
+            "pnr": "**routed the design and did not close it** — the GDS is real and "
+                   "its numbers are below, and the constraint axes ORFS measured are "
+                   "not all met; the `pnr` table names which ones and by how much",
+        }
+        for s_ in partial:
+            verdict += ("`" + s_ + "` "
+                        + PARTIAL_WHY.get(s_, "ran and answered part of its question — "
+                                              "the stage detail names what it could not "
+                                              "reach")
+                        + ". ")
+        verdict += (
+            "Recorded as PARTIAL rather than FAIL deliberately, and the difference is "
+            f"not cosmetic: {'this stage' if len(partial) == 1 else 'these stages'} "
+            f"delivered part of {'its' if len(partial) == 1 else 'their'} answer, so "
+            "the run neither halts nor goes green — it exits 3. "
+        )
+    if na:
+        verdict += (
+            f"{len(na)} stage(s) do not apply to this design at all — "
+            f"{', '.join(f'`{n}`' for n in na)}. Those are not gaps: "
+            f"`designs/{design}/design.yaml` gives the reason for each, and they are "
+            "absent from the figure rather than drawn as holes. "
+        )
+    if meta.get("tree_moved") == "yes":
+        # flow.sh snapshots the tree before stage 1 and again after the last
+        # stage; this run's two snapshots differ, so no single tree state owns
+        # its numbers — the one claim this file must never make silently.
+        verdict += (
+            "**The working tree changed while this run was measuring it**: it started as "
+            f"`{meta.get('patchid') or 'clean'}` and ended as `{meta.get('patchid_end') or 'clean'}` "
+            "(patches under `patches/` beside this report). No number above can be attributed to a single "
+            "tree state — re-run on a tree that holds still before citing any of them. "
+        )
+    elif dirty:
+        verdict += (
+            f"This run measured a **dirty working tree**, not a commit: the exact diff is "
+            f"`patches/{meta.get('patchid', '?')}.patch`, beside this report, and re-running with the same "
+            "changes overwrites this file rather than adding another. "
+        )
+    else:
+        verdict += f"Working tree clean at `{meta.get('commit', '?')}`. "
+    verdict += (
+        "For what each stage does and does not establish, see the stage map "
+        "(`scripts/flow.sh --list`) and, for the artifacts a design of this class is "
+        "owed, `harness.yaml`."
+    )
+    A(verdict)
+    A(":::")
+    A("")
+
+    # ---------------------------------------------------------------- summary
+    A("# What ran")
+    A("")
+    A("| Stage | Status | Time | What it established |")
+    A("| --- | :-: | --: | --- |")
+    for s, st, sec in stages:
+        lines = stage_log(run_dir, s)
+        mark = {"ok": "✅ ok", "MISSING": "⚠️ MISSING", "FAIL": "❌ FAIL",
+                "PARTIAL": "◐ PARTIAL", "n/a": "— n/a"}.get(st, st)
+        # A failed stage used to read "—", which is the one status where the reader
+        # most needs the number: `spec` FAIL with no headline says the lint gate
+        # refused the tree but not that it refused it over 30 errors.
+        if st == "MISSING":
+            hl = "not implemented"
+        elif st == "n/a":
+            hl = na_why.get(s, "does not apply to this design")
+        elif s == "synth" and synth_head:
+            hl = synth_head
+        elif s == "pnr" and pnr_head:
+            hl = pnr_head
+        elif s == "lec" and lec_head:
+            hl = lec_head
+        elif s == "signoff" and signoff_head:
+            hl = signoff_head
+        elif s in conform_head:
+            hl = conform_head[s]
+        else:
+            hl = headline(s, lines)
+            if s in stimulus_by_stage:
+                _t = stimulus_by_stage[s]
+                _add = (f"{thin(_t['compared'])} compared, "
+                        f"{stimulus_pct(_t['compared'], _t['matched'])} % matched")
+                hl = _add if hl == "—" else f"{hl} · {_add}"
+        hl = hl.replace("|", "\\|")           # keep a pipe in tool output inside its table cell
+        A(f"| `{s}` | {mark} | {sec} s | {hl} |")
+    A("")
+    A(f"Invocation: `{meta.get('invocation', 'scripts/flow.sh')}`")
+    A("")
+
+    # ---------------------------------------------------------------- stimulus
+    # The question the table above cannot answer. Every row of it says whether a
+    # stage passed; none of them says how much was put through the design to earn
+    # the word. A suite of ninety-six tests and a suite of ninety-six tests that
+    # drives six and a half million compared results print the same "✅ ok".
+    if stimulus_rows:
+        A("# What it was driven with")
+        A("")
+        A("| Stage | Compared against | Subject | Compared | Matched | Success | What was driven |")
+        A("| --- | --- | --- | --: | --: | --: | --- |")
+        for _stage, t in stimulus_rows:
+            ctx = ", ".join(f"{thin(t[k])} {k}" for k in STIMULUS_CONTEXT if t.get(k))
+            pct = stimulus_pct(t["compared"], t["matched"])
+            mark = "" if t["matched"] == t["compared"] else "❌ "
+            A(f"| `{_stage}` | {ORACLE_KINDS.get(t['oracle'], t['oracle'])} | "
+              f"{t.get('subject', design)} | {thin(t['compared'])} | "
+              f"{thin(t['matched'])} | {mark}{pct} % | {ctx or '—'} |")
+        # One subtotal per oracle kind, never one grand total across them. Two
+        # lowerings of one MLIR agreeing is not the same evidence as a design
+        # agreeing with a model written apart from it, and a single number would
+        # be the report deciding they are.
+        for kind, blurb in ORACLE_KINDS.items() if len(stimulus_rows) > 1 else ():
+            rows_k = [t for _, t in stimulus_rows if t["oracle"] == kind]
+            if not rows_k:
+                continue
+            c_k = sum(t["compared"] for t in rows_k)
+            m_k = sum(t["matched"] for t in rows_k)
+            A(f"| **total** | **{blurb}** | | **{thin(c_k)}** | **{thin(m_k)}** | "
+              f"**{stimulus_pct(c_k, m_k)} %** | |")
+        A("")
+        # Two things a reader will otherwise assume, and both are wrong.
+        A(":::note")
+        A("**Compared** counts comparisons against an *independent* oracle — the "
+          "golden model for the `conform-*` legs, the Python reference model for "
+          "`verify-rtl` — and not assertions, cycles, or tests. A stage's own "
+          "context is in the last column: those are what was driven, and they are "
+          "larger than the comparison count because not every cycle produces a "
+          "result to compare. The percentage is recomputed from the totals rather "
+          "than averaged across stages, and it is never rounded up to 100 % from "
+          "below it, because one mismatch in six million is the finding these "
+          "stages exist to catch.")
+        A("")
+        A("**Compared against** is the column that decides what a number here is "
+          "worth, and the totals are kept apart on it. *An independently written "
+          "model* means a disagreement is a finding about the design — that is "
+          "`fir`'s golden model, and `verify-rtl`'s Python reference. *The other "
+          "backend from the same MLIR* means two lowerings of one source checked "
+          "against each other: worth running, and unable in principle to disagree "
+          "with the source they were both generated from, so a million of those "
+          "cycles is not a million checks of the design. `sim/verif/README.md` "
+          "makes the same point about what a `PASS` there means.")
+        A("")
+        A("The **subject** column carries the rest: `conform-*` compares this "
+          "design, and `verify-rtl` compares the *code generator* — a fixed "
+          "pyCircuit regression, the same sixteen cycles for every design in the "
+          "repository — so only the first of them is about `" + design + "`.")
+        A("")
+        A("A stage absent from this table recorded no tally. That is not the same "
+          "as driving nothing — `unit` runs the suite with every artifact-driving "
+          "test deselected, so it has nothing to record — and the distinction is "
+          "why an unrecorded stage is left out rather than shown as zero.")
+        A(":::")
+        A("")
+
+    # ---------------------------------------------------------------- figure
+    statuses = {s: st for s, st, _ in stages}
+    A("## What each stage reads and writes")
+    A("")
+    # The figure is written as its own `.svg` and referenced, not pasted into the
+    # page as inline `<svg>` markup. Inline SVG survives a browser and nothing else:
+    # GitHub strips it out of Markdown, and every renderer that is not a browser --
+    # a PDF export, an offline viewer, whatever the reader pastes it into -- drops
+    # the element and leaves the caption sitting alone under a hole. An `<img>` is
+    # the one form all of them treat as a picture, and `build_report.py` inlines it
+    # as a `data:` URI, so the HTML stays a single self-contained file either way.
+    svg = artifact_graph(statuses, Path(meta.get("repo", ".")), meta=meta,
+                         notes=graph_notes(run_dir, statuses, meta))
+    if svg is None:
+        A("<figure>")
+        A("<p>No stage in this run produces a file.</p>")
+    else:
+        A('<figure class="figure-wide">')
+        asset = out_dir / name / "flow-graph.svg"
+        asset.parent.mkdir(parents=True, exist_ok=True)
+        asset.write_text(svg + "\n", encoding="utf-8")
+        # No width attribute: the `.svg` carries its own width/height, so the image
+        # has an intrinsic size and the stylesheet's `max-width:100%` scales it down
+        # to fit without ever blowing it up past the size it was laid out for.
+        A(f'<img src="{name}/flow-graph.svg" alt="{GRAPH_ALT}" />')
+    top = meta.get("design_top", "top")
+    cap = (
+        f"<figcaption>Figure 1 — File dependencies across <code>{design}</code>'s flow, "
+        f"generated files under <code>{meta.get('design_build', 'build')}/</code>. Boxes "
+        "are files as they stand on disk after this run; a dashed box is a file that does not "
+        "exist. The stage named above a box is the one that WROTE that file, and the arrows "
+        "into it are what it read; a stage that writes three files is named above all three, "
+        "and arrows carry no names of their own. Arrow colour is how that stage went. "
+        "Everything leaving one box shares a line until it turns toward its own target, so a "
+        "trunk that branches is one file being read several times, not several claims. "
+        "A red box is a file its producing stage failed to stand behind — it "
+        "exists, but the stage that wrote it refused this tree; an amber box is one the stage "
+        "stood behind only in part, and the box's own note says which part. The gate-netlist "
+        "box carries "
+        "what synthesis <em>measured</em> — fmax, worst slack and area — rather than its size, "
+        "because that is the question a reader brings to it; the slack is pre-layout and "
+        "therefore optimistic (see the <code>synth</code> stage detail). Everything the "
+        f"equivalence checks compare descends from one <code>{top}.mlir</code>. "
+        f"<code>6_final.gds</code> does not descend from the measured netlist: <code>synth</code> "
+        f"and ORFS each run their own yosys over the same <code>{top}.v</code>, which is why "
+        "the two report different areas and why neither stage waits on the other. "
+        "<code>activity</code> reads the dumps and prints to stdout, so it has no box of its "
+        "own. <code>lec</code> is the one stage that reads <em>two</em> files and compares "
+        "them, so it has two arrows: the gold side is the emitted <code>{top}.v</code> and the "
+        "gate side is the mapped netlist, and the box's note says which way the verdict went. "
+        "Each module in that table is proven with its children taken from the RTL, so the "
+        "table is a conjunction and not a score — the <code>lec</code> stage detail states it. "
+        "<code>signoff</code> reads two files for the same reason and its box is the last "
+        "one on the top row: DRC over the drawn shapes in <code>6_final.gds</code>, and a "
+        "gate-level simulation of the routed <code>6_final.v</code>. That box, not the GDS "
+        "beside it, is where the question <em>would this survive a mask shop</em> is "
+        "answered — and it is answered only when all three of its legs were made and all "
+        "three passed, so its note names the leg that was not. "
+        "The bottom row is one suite pointed at three artifacts: the <code>conform-*</code> "
+        "stages run the design's own acceptance oracle against the emitted "
+        f"<code>{top}.v</code>, against the mapped netlist and against the routed "
+        "<code>6_final.v</code>, so each box is the same question asked of a different "
+        "description of the same design. The two gate legs are the only checks here that "
+        "compare the design after mapping and after placement to something other than a "
+        "description of itself; everything else in the figure descends from one "
+        f"<code>{top}.mlir</code> and can only ever agree with it."
+    ).replace("{top}", top)
+    if na:
+        cap += (
+            f" Stages that do not apply to <code>{design}</code> are absent rather than "
+            "dashed: a dashed box is a file this design is owed, and these are files it is "
+            "not."
+        )
+    A(cap + "</figcaption>")
+    A("</figure>")
+    A("")
+
+    # ---------------------------------------------------------------- detail
+    A("# Stage detail")
+    A("")
+    for s, st, sec in stages:
+        lines = stage_log(run_dir, s)
+        A(f"## `{s}` — {st} ({sec} s)")
+        A("")
+        if st == "n/a":
+            A(f"Does not apply to `{design}`: {na_why.get(s, 'see its manifest')}"
+              f" (`designs/{design}/design.yaml`).")
+            A("")
+            continue
+        if st == "MISSING":
+            cmd, why = missing_block(lines)
+            A("The call that belongs here:")
+            A("")
+            A("```text")
+            A(cmd or "(no command recorded)")
+            A("```")
+            A("")
+            if why:
+                A("Why it cannot be made:")
+                A("")
+                for w in why:
+                    A(f"- {w}")
+                A("")
+            continue
+        cmds = commands(lines)
+        if cmds:
+            A("```sh")
+            for c in cmds:
+                A(c)
+            A("```")
+            A("")
+        # `synth` is the one stage whose result is a set of NUMBERS rather than a
+        # verdict, and they are already written down with their caveats. Render
+        # those; the console lines that survive the evidence filter here are a
+        # warning about a missing SDC and a note that a CHECK pass was clean.
+        if s == "synth" and synth_rows:
+            for row in synth_rows:
+                A(row)
+            continue
+        if s == "pnr" and pnr_rows:
+            for row in pnr_rows:
+                A(row)
+            continue
+        # Same reason again, plus one of its own: the console prints a count of
+        # verdicts, and a count cannot say which rows stand alone and which are
+        # conditional on a child's row.
+        if s == "lec" and lec_rows:
+            for row in lec_rows:
+                A(row)
+            continue
+        # And once more for `signoff`: three independent verdicts, one of which is
+        # permanently unavailable on this platform, is not something a console tail
+        # can render without dropping one of the three.
+        if s == "signoff" and signoff_rows:
+            for row in signoff_rows:
+                A(row)
+            continue
+        ev = evidence(lines)
+        if ev:
+            A("```text")
+            for e in ev:
+                A(e)
+            A("```")
+            A("")
+        else:
+            A("No output captured.")
+            A("")
+
+    # ---------------------------------------------------------------- gap
+    if miss:
+        A("# The gap to GDS")
+        A("")
+        A("In flow order, what is still owed:")
+        A("")
+        for m in miss:
+            cmd, why = missing_block(stage_log(run_dir, m))
+            first = why[0] if why else "not implemented"
+            A(f"1. **`{m}`** — `{cmd}`: {first}")
+        A("")
+
+    # ---------------------------------------------------------------- provenance
+    A("# Provenance")
+    A("")
+    A("| Item | Value |")
+    A("| --- | --- |")
+    order = [
+        ("design", "Design"), ("design_title", "Design title"),
+        ("design_ndf", "NDF tree"), ("design_rtl", "pyCircuit source"),
+        ("design_top", "Top module"), ("design_build", "Build root"),
+        # Between the build root and the commit, because that is what it is: the
+        # directory under it these numbers came out of, and the clock they are
+        # against. A report whose P&R evidence is not `base` has to say so
+        # somewhere a reader checking provenance will look.
+        ("pnr_variant", "P&R variant"), ("clock_ns", "Clock measured (ns)"),
+        ("branch", "Branch"), ("commit", "Commit"), ("dirty", "Uncommitted changes"),
+        ("patchid", "Patch id"), ("patch", "Patch file"),
+        ("pycircuit_root", "pyCircuit checkout"), ("pycircuit_rev", "pyCircuit revision"),
+        ("pycircuit_pin", "pyCircuit gitlink (pin)"), ("pycc", "pycc"),
+        ("isa", "isa submodule"), ("python", "Python"), ("yosys", "yosys"),
+        ("verilator", "verilator"), ("gpp", "g++"), ("cmake", "cmake"),
+        ("pandoc", "pandoc"),
+        ("host", "Host"), ("kernel", "Kernel"), ("date", "Run at (UTC)"),
+        ("trace", "verify-sys trace"), ("cycles", "verify-sys cycles"),
+        ("sweep_cycles", "sweep cycle cap"), ("sweep_traces", "sweep traces"),
+    ]
+    for key, label in order:
+        val = meta.get(key, "")
+        if not val and key in ("design_rtl", "design_top"):
+            val = "— none declared; this design is a specification"
+        if val:
+            if len(val) > 110:
+                val = val[:107] + "…"
+            A(f"| {label} | `{val}` |")
+    A("")
+    if meta.get("pycircuit_rev") and meta.get("pycircuit_pin") and \
+            meta["pycircuit_rev"] not in meta["pycircuit_pin"]:
+        A(
+            f"> The flow ran against pyCircuit `{meta['pycircuit_rev']}`, **not** the pinned "
+            f"`{meta['pycircuit_pin']}`: `PYCIRCUIT_ROOT` (or `hdl/scripts/local.env`) points "
+            "elsewhere. That is the supported override, but every number here belongs to the "
+            "checkout named above."
+        )
+        A("")
+
+    # ---------------------------------------------------------------- caveats
+    A("# Reading these results")
+    A("")
+    A(
+        "What a green `verify-sys` or `sweep` establishes is that the **C++ and Verilog "
+        "lowerings of one MLIR file agree** — a check of the emitter, not of the design "
+        "against the ISA or the NDF. `verify-rtl` is the only stage with an independent "
+        "oracle, and it covers a reproducer rather than this design's top module."
+    )
+    A("")
+    act = stage_log(run_dir, "activity")
+    union = next((re.sub(r"\s{2,}", " ", l.strip()) for l in act if "UNION" in l), "")
+    if union:
+        A(f"- Interface coverage this run: `{union}` — ports that never move contribute nothing.")
+    if meta.get("sweep_cycles"):
+        A(f"- Sweep coverage is bounded at `{meta['sweep_cycles']}` cycles per trace; "
+          "`CAPPED` rows in the sweep summary did not drain.")
+    if lec_rows:
+        A("- `lec` compares the mapped netlist against the RTL one module at a time, each "
+          "module's children taken from the RTL rather than re-derived. The claim for the top "
+          "module is therefore the conjunction over its subtree, and the `lec` table states "
+          "which rows it rests on. A TIMEOUT there is an unanswered question, not a finding.")
+    if miss:
+        A(f"- {len(miss)} stage(s) unimplemented, so no statement here covers synthesis, "
+          "equivalence to a gate netlist, layout, or ISA conformance.")
+    A("")
+
+    # ---------------------------------------------------------------- repro
+    A("# Reproducing this run")
+    A("")
+    A("```sh")
+    if dirty:
+        A(f"git checkout {meta.get('commit', '<sha>')}")
+        A(f"git apply {meta.get('patch', 'patches/<id>.patch')}")
+    else:
+        A(f"git checkout {meta.get('commit', '<sha>')}")
+    A(f"{meta.get('invocation', 'scripts/flow.sh')}")
+    A("```")
+    A("")
+    A(f"Stage logs for this run: `{run_dir}`.")
+    A("")
+
+    md = out_dir / f"{name}.md"
+    md.write_text("\n".join(L) + "\n")
+    print(f"[flow-report] wrote {md}")
+
+    if args.no_html:
+        return 0
+    builder = Path(__file__).resolve().parent / "build_report.py"
+    if not builder.is_file():
+        print(f"[flow-report] {builder} missing — HTML not built", file=sys.stderr)
+        return 0
+    html = out_dir / f"{name}.html"
+    r = subprocess.run([sys.executable, str(builder), "--md", str(md), "--out", str(html)])
+    if r.returncode != 0:
+        print("[flow-report] pandoc build failed — the Markdown is still there", file=sys.stderr)
+        return 0
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

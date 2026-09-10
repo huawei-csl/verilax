@@ -12,6 +12,24 @@ bump as needing explicit human approval.
 
 ---
 
+## 2026-09-10 — the SDC this tree cites moved into the design
+
+**What changed.** One path, in one `open/Q-*` file, and no clause.
+[`Q-005`](open/Q-005.md) cited `hdl/pnr/fir6_top/constraint.sdc` as the file
+carrying the 2.0 ns probe it is about; the flow's generated and per-design
+artifacts now live under the design that owns them, so that file is
+`designs/fir/pnr/constraint.sdc`. The clause the question blocks
+([[CON-TIME-001]]), the ⟨TBD⟩ in it, and everything the question says about the
+number are unchanged — 2.0 ns is still a probe and still not a target.
+
+**Where the substance came from.** Nowhere: this is a path correction, made in
+the same change that moved the file. It is recorded because a question that
+names a file nobody can open is a question a reader cannot check.
+
+**`since=`.** Unchanged. No clause was edited and no baseline was bumped.
+
+---
+
 ## 2026-09-08 — one question opened by regenerating the harness from the tree
 
 **What changed.** One `open/Q-*` file, and no clause. `scripts/ndf2harness.py`
