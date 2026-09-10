@@ -1,3 +1,10 @@
 [submodule "docs/normative_language"]
 	path = docs/normative_language
 	url = https://github.com/PTO-ISA/normative_language.git
+[submodule "toolchains/openroad"]
+	path = toolchains/openroad
+	url = https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts.git
+[submodule "toolchains/pycircuit"]
+	path = toolchains/pycircuit
+	url = https://github.com/huawei-csl/pyCircuit.git
+	branch = pnr

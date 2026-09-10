@@ -1,9 +1,9 @@
 """Width helper for signed arithmetic that must never lose a bit.
 
-`pyc.add`, `pyc.sub` and `pyc.mul` return one operand's width and never
-widen, so every widening in this design is written out. FIR-EXACT-001 forbids a discarded bit
-anywhere between `x_data` and `y_data`, which makes "widen, then operate" the
-only legal order here — there is no wrapping arithmetic in this block at all,
+`pyc.add`, `pyc.sub` and `pyc.mul` return one operand's width and never widen,
+so every widening in this design is written out. FIR-EXACT-001 forbids a
+discarded bit anywhere between `x_data` and `y_data`, which makes "widen, then
+operate" the only legal order here — there is no wrapping arithmetic in this block at all,
 and therefore no `wrap()`.
 
 `.sext(w)` on a signal that is already `w` bits wide emits a degenerate

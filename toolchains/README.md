@@ -1,0 +1,193 @@
+# Toolchains
+
+`toolchains/` pins the external tools the hardware flow depends on, as git
+submodules. It will grow into a more formal toolchain packaging and integration
+area over time.
+
+## Current Contents
+
+| Path | Purpose |
+| --- | --- |
+| `pycircuit/` | Git submodule for PyCircuit: the hardware DSL frontend and the `pycc` backend — see below |
+| `openroad/` | Git submodule for OpenROAD-flow-scripts (RTL→GDS) and the ASAP7 PDK — see below |
+
+Neither is populated by a plain `git clone`. Fetch them with:
+
+```sh
+git submodule update --init toolchains/pycircuit toolchains/openroad
+```
+
+`--init` without a path is also fine, but do **not** add `--recursive`: ORFS
+keeps its compilers as nested submodules and this repository deliberately leaves
+them uninitialized (see [`openroad/`](#openroad--the-physical-flow) below).
+
+## `pycircuit/` — the hardware frontend and `pycc`
+
+`pycircuit/` pins [`huawei-csl/pyCircuit`][pyc] at commit **`6986756`** (branch
+`pnr`). It is where the whole hardware path starts: the Python DSL that a
+design's `rtl/` is written in — [`../designs/fir/rtl/`](../designs/fir/rtl/README.md)
+is the worked example here — and `pycc`, which lowers the MLIR that DSL emits to
+either C++ or Verilog.
+
+It is also the default the bootstrap resolves. `PYCIRCUIT_ROOT` overrides it, on
+purpose: pointing the flows at another checkout is how a candidate pyCircuit
+change gets tested against a design.
+
+### What the pin is
+
+`6986756` is the fork's `main` (`51e404b`, today identical to the original
+[`hengliao1972/pyCircuit`][pyc-upstream] `main`) plus the two commits that make a
+register written through several guarded writes come out with **one** driver
+instead of N:
+
+| Commit | Layer | Rebuild? |
+| --- | --- | --- |
+| `6d93c97` `fix(frontend): chain guarded register writes into one driver` | `compiler/frontend/pycircuit/hw.py`, 70 lines of Python | no |
+| `6986756` `fix(verilog): refuse to emit multi-driver nets instead of name-sorting them` | `compiler/mlir/{lib/Emit,include,tools}` | **yes** |
+
+Without the first one, a register written under several mutually exclusive
+guards emits one driver per guard rather than one driver in total. Every guard
+but the last is then dead, in the **C++ backend as well as in Verilog**, so the
+netlist and the simulator both stop implementing the design — and they stop
+agreeing with each other in the same way, which is what makes the failure hard
+to see from either side alone. The pattern shows up wherever a free list or a
+multi-cycle unit updates a register from several arms; on a large design that is
+hundreds of multiply-driven nets carrying thousands of redundant drivers.
+
+An earlier pin carried the same two fixes on the older `84b4028` base, but lived
+on a branch that existed in only one clone and nobody else could fetch. `pnr` is
+pushed, so the External Dependency Contract is satisfiable now.
+
+The base change was not free. `51e404b` added a guard in `pycircuit/dsl.py`
+refusing a `trunc` whose width is not narrower than its input, which makes a
+no-op truncation an error rather than a silent identity. Since `pyc.add`,
+`pyc.sub` and `pyc.mul` all return an operand's width and never widen, code that
+defensively truncated to the operand width has to stop doing so, or route the
+call through a helper that truncates only when there is something to remove.
+[`../designs/fir/rtl/widths.py`](../designs/fir/rtl/widths.py) is where that rule
+is written down on this side, along with the matching case for `sext`.
+
+The halves still cannot be mixed. `51e404b` widened `pyc.mux`'s assembly format,
+so a `pycc` built from this base rejects MLIR from a pre-`51e404b` frontend with
+`error: expected ','`, and the reverse pairing fails the same way. Build `pycc`
+from the pinned checkout, as below.
+
+### It carries no binaries
+
+Like `openroad/`, this submodule is source only — `pycc` is not committed
+anywhere and is not built by `git submodule update`. Build it from **this**
+checkout, because the frontend stamps the MLIR with `pyc.*` metadata that only a
+matching `pycc` consumes, and a mismatched pair is a configuration nothing
+detects:
+
+```sh
+export LLVM_DIR=$MLIR_PREFIX/lib/cmake/llvm MLIR_DIR=$MLIR_PREFIX/lib/cmake/mlir
+bash toolchains/pycircuit/flows/scripts/pyc build
+# -> toolchains/pycircuit/.pycircuit_out/toolchain/install/bin/pycc
+```
+
+`MLIR_PREFIX` is an LLVM/MLIR **19.1.7** prefix; `pycc` links `libLLVM.so.19.1`
+at runtime. `hdl/scripts/gen-rtl.sh` checks all of this up front and points at
+`PYCC` / `MLIR_PREFIX` / the git-ignored `hdl/scripts/local.env` for hosts that
+reuse an existing binary.
+
+One useful consequence of how the two fixes split: `6d93c97 → 6986756` touches
+only `compiler/mlir/`, so a `pycc` built at `6d93c97` pairs correctly with the
+pin's frontend. It simply lacks the emitter's own refusal to write a
+multi-driver netlist — which `hdl/scripts/gen-rtl.sh` gates on independently.
+
+### Verifying the pyCircuit pin
+
+```sh
+git submodule update --init toolchains/pycircuit
+hdl/scripts/gen-rtl.sh --check      # Python -> MLIR -> Verilog -> yosys elaboration
+```
+
+Elaboration is the cheap check: it proves the frontend and `pycc` are a matched
+pair and that the emitted Verilog is well-formed, including the per-module
+driver check that must report **0** multiply-driven nets. It does not prove the
+hardware is right — comparing both backends against a Python reference model is
+what does that, and it is a design's own conformance run rather than a property
+of this pin.
+
+[pyc]: https://github.com/huawei-csl/pyCircuit
+[pyc-upstream]: https://github.com/hengliao1972/pyCircuit
+
+## `openroad/` — the physical flow
+
+`openroad/` pins [`The-OpenROAD-Project/OpenROAD-flow-scripts`][orfs] (ORFS) at
+tag **`26Q2`** = commit `036d1062`. It is the RTL→GDS half of the hardware
+flow whose front half lives in `hdl/`: `gen-rtl.sh` emits a design's Verilog
+under `hdl/build/<design>/`, ORFS takes it to a floorplan.
+
+Two things it is worth being explicit about, because both cost real time when
+rediscovered:
+
+**The PDK is inside it.** ASAP7 ships with ORFS at
+`openroad/flow/platforms/asap7/` — LEF, GDS, liberty, tech rules, the lot.
+There is no separate PDK submodule or download step. One inherited trap: the
+liberty files are shipped **gzipped** (`*.lib.gz`). yosys reads those
+transparently, `abc` does not, and it fails with a misleading *"Can't open ABC
+output file"* naming the temp dir rather than the unreadable input. Decompress
+before any explicit `abc -liberty`.
+
+**It carries no binaries, and we do not build them.** ORFS keeps its
+`tools/install/` gitignored and its compilers as nested submodules
+(`tools/OpenROAD`, `tools/yosys`, …) — those are deliberately left
+**uninitialized** here, so `git submodule update --init` on this repository
+stays cheap and no `sudo`-requiring source build is implied. Point the flow at
+existing binaries instead, via the git-ignored `hdl/scripts/local.env`:
+
+```sh
+export OPENROAD_EXE=/path/to/OpenROAD/bin/openroad
+export OPENSTA_EXE=/path/to/OpenROAD/bin/sta
+export YOSYS_EXE=/path/to/yosys/bin/yosys
+export KLAYOUT_CMD=/path/to/klayout          # 0.28.x; ORFS's PATH fallback may find a newer one
+```
+
+Without those, ORFS looks under `openroad/tools/install/` and reports the tool
+as "not found or not executable" (`flow/Makefile`). A binary whose RUNPATH was
+baked against a since-moved Python prefix instead dies mid-stage with **exit
+127** — that is a lost `libpython`, not a flow bug; repair the installation
+rather than rebuilding it.
+
+Build outputs are not committed, here or anywhere else in this repository. ORFS
+writes into `flow/{logs,objects,reports,results}`, all four gitignored
+upstream; a run can also be redirected wholesale with `WORK_HOME` — which is
+also how to keep this submodule's work tree clean, since the superproject
+otherwise reports it as modified with untracked content.
+
+### Verifying the pin
+
+ORFS ships its own reference designs; the ASAP7 `gcd` one takes the whole flow
+RTL→GDS in well under a minute and is the cheapest proof that the submodule,
+the PDK and the external binaries agree:
+
+```sh
+. hdl/scripts/local.env                       # OPENROAD_EXE, YOSYS_EXE, …
+make -C toolchains/openroad/flow \
+     DESIGN_CONFIG=./designs/asap7/gcd/config.mk \
+     WORK_HOME=/tmp/orfs-smoke
+```
+
+Verified 2026-08-17 at ORFS `26Q2` with openroad `26Q1-2938-g0e2d771c5e`,
+yosys 0.63 and KLayout 0.28.12: all 19 substages exit 0 through `6_1_merge`
+(the KLayout GDS merge, historically the fragile one), 31 s of tool time,
+**4189 MB** peak RSS in detailed routing, `6_final.gds` written, 0 DRC
+violations. Timing is *not* clean — `wns max -16.49` ps against ORFS's
+own 310 ps default clock — and that is the upstream reference's own
+characteristic, not a symptom of this vendoring.
+
+[orfs]: https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts
+
+## Future Scope
+
+Expected future additions include:
+
+- packaged compiler/runtime drops
+- version and provenance manifests
+- reproducible environment definitions
+- install/bootstrap wrappers for contributor environments
+
+Do not use this directory as a scratch area. If a helper becomes part of the
+documented workflow, give it a stable path here and document it in this file.
