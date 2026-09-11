@@ -109,7 +109,7 @@ discovering it as a file-not-found.
 | --- | --- | --- | ---: | --- |
 | `fir` | [`design.yaml`](fir/design.yaml) | `designs/fir/hw/` → `fir6_top` | 15 / 23 | in this repository, written **from** its NDF ([`scripts/ndf2rtl.py`](../scripts/README.md#ndf2rtlpy)) |
 | `rv32i` | [`design.yaml`](rv32i/design.yaml) | — | 14 / 23 | nothing implements it yet; `impl` reports the gap — but its golden model and program corpus exist ([`tests/`](rv32i/tests/)), so the gate a future `ndf2rtl` run needs is already standing (TODO #87) |
-| `cva6-ara` | [`design.yaml`](cva6-ara/design.yaml) | — | 5 / 23 | the SoC workspace's vendored SystemVerilog; this tree projects it and does not generate it ([`D-0004`](cva6-ara/ndf/decisions/D-0004.md)) |
+| `cva6-ara` | [`design.yaml`](cva6-ara/design.yaml) | — | 5 / 23 | SystemVerilog this repository does not generate ([`D-0004`](cva6-ara/ndf/decisions/D-0004.md)). Vendored here: [`cva6-ara/hw/`](cva6-ara/hw/README.md) pins upstream Ara at `ab4158ae` (the SoC workspace's own pin) and carries the patch set that turns it into the simulation RTL the clauses describe; CVA6 comes from Ara's Bender lock rather than a submodule. The synthesis-compat rewrites the SoC workspace applies are the measured delta, and the SoC workspace owns the SoC top that sets the configuration |
 
 Two things follow from the last column that are worth stating plainly. `fir` is
 the only design here whose RTL was written from a normative description rather

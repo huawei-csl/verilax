@@ -38,7 +38,9 @@ flow:
   params:        n/a       no clause-to-code surface map is declared for this design
   unit:          n/a       no test root is declared for this design
   impl:          n/a       the implementation is the SoC workspace's vendored SystemVerilog; this tree
-    projects it (D-0004), it does not generate it
+    projects it (D-0004), it does not generate it. The RTL is vendored at designs/cva6-ara/hw/ —
+    Ara pinned at ab4158ae plus the patch set under hw/ara-patches/, which reproduces the SoC workspace's
+    simulation RTL; see hw/README.md for what is still upstream's and what the measured delta is
   rtl:           n/a       same — there is no pyCircuit source to lower, and emitting one would fork
     upstream Ara
   conform-rtl:   run

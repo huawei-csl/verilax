@@ -56,6 +56,16 @@ testpaths = ["designs", "scripts"]
 norecursedirs = [
   "*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}",
   "docs", "toolchains",
+  # A design's vendored upstream tree, which is the one foreign suite that does
+  # NOT sit under `docs/` or `toolchains/`: `designs/cva6-ara/hw/ara` is a
+  # submodule, and it is inside `testpaths`. Ara itself carries no file matching
+  # pytest's patterns, so this excludes nothing today -- but CVA6 arrives under
+  # it, `ara/hardware/deps/cva6`, whenever somebody runs `bender checkout`, and
+  # brings 12 of them (`gen_csr_test.py`, googletest's own `gtest_*_test.py`).
+  # A bare `pytest` would then start collecting another project's verification
+  # scripts against this rootdir. Add a sibling entry when a design vendors a
+  # second upstream; naming them is what keeps `designs/` otherwise ours.
+  "designs/*/hw/ara",
 ]
 # -ra keeps the xfail reasons visible: a design's test_ndf_surface.py carries one
 # strict xfail per open NDF<->RTL gap, and its reasons are the gap list.

@@ -12,6 +12,38 @@ bump as needing explicit human approval.
 
 ---
 
+## 2026-09-11 — the design of record became readable from this tree
+
+**What changed.** Paths, in `ndf.yaml` and in this tree's Authority section, and
+no clause. Every `sources: authoritative:` entry was a `soc-workspace:`-prefixed path
+in a repository this one cannot read; the RTL those clauses project is now
+vendored under [`../hw/`](../hw/README.md) — upstream Ara pinned as a submodule
+with the patch set that reproduces the SoC workspace's simulation RTL, and the SoC workspace's SoC
+top, system and memory-map spec beside it — so the entries name files in this
+repository and the prefix is gone.
+
+**What did not change is the authority.** The SoC workspace integrates this complex and
+what gets taped out is theirs, so its integrated tree stays the design of record
+([[D-0004]] draws the boundary at configuration and integration, and this changes
+neither side of it). The vendored tree is measured against it rather than assumed
+equal: `../hw/README.md` records the delta — the synthesis-compatibility
+rewrites the SoC workspace's synth flow applies, which this repository does not.
+
+Two entries in that list are conditional now and say so: CVA6 reaches the tree
+through Ara's Bender lock, so its two paths exist after a `bender checkout` and
+not before. The revision is pinned either way, by `ara/Bender.lock`.
+
+One entry was **added to `reference:`** rather than to `authoritative:` —
+`build/soc/variants/baseline_cva6/cva6ara_soc_pkg.sv`, the memory-map package the
+SoC top compiles against. It is generated from the hjson spec that is already an
+authoritative entry, so it cannot disagree with its own input, and citing it
+would move the authority for the memory map off the file that owns it.
+
+No clause's substance, `since=` or status changed, and this tree's baseline is
+where it was.
+
+---
+
 ## 2026-09-07 — the reference models get a specification (TODO #87)
 
 **What changed.** Three acceptance criteria named their oracle as "an

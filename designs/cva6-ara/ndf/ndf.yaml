@@ -12,17 +12,30 @@ sources:
     - RISC-V Unprivileged ISA, RV64IMAFDC (the cv64a6_imafdcv_sv39 configuration)
     - RISC-V "V" Vector Extension v1.0
     - RISC-V Privileged Architecture — Sv39, M/S/U
-  authoritative:                         # the SoC workspace RTL and config packages, the design of record
-    - soc-workspace:hw/rtl/soc/cva6ara_soc.sv          # SoC top, CVA6 config overrides, memory map
-    - soc-workspace:hw/rtl/soc/cva6ara_system.sv       # the CPU complex — CVA6 + Ara + AXI glue
-    - soc-workspace:hw/spec/variants/baseline_cva6.hjson   # memory map, single source of truth
-    - soc-workspace:hw/vendor/ara/hardware/include/ara_pkg.sv          # Ara sizing and latencies
-    - soc-workspace:hw/vendor/ara/hardware/src/ara.sv                  # Ara top level
-    - soc-workspace:hw/vendor/ara/hardware/deps/cva6/core/include/cv64a6_imafdcv_sv39_config_pkg.sv
-    - soc-workspace:hw/vendor/ara/hardware/deps/cva6/core/acc_dispatcher.sv   # the coupling
-    - soc-workspace:hw/vendor/ara-patches/README.md   # the four build-time patches
+  # The design of record, now READABLE HERE. These were `soc-workspace:`-prefixed
+  # paths in another repository; the RTL, the spec and the patch set are vendored
+  # under designs/cva6-ara/hw/ and the prefix is gone with them. What a clause
+  # cites and what a reader can open are the same file again.
+  #
+  # Two entries are still conditional and say so: CVA6 arrives through Ara's
+  # Bender lock (hw/README.md), so those paths exist after `bender checkout` and
+  # not before. A clause citing them is citing a pinned revision either way —
+  # ara/Bender.lock fixes which CVA6 this is.
+  authoritative:
+    - designs/cva6-ara/hw/soc/cva6ara_soc.sv      # SoC top, CVA6 config overrides, memory map
+    - designs/cva6-ara/hw/soc/cva6ara_system.sv   # the CPU complex — CVA6 + Ara + AXI glue
+    - designs/cva6-ara/hw/spec/variants/baseline_cva6.hjson   # memory map, single source of truth
+    - designs/cva6-ara/hw/ara/hardware/include/ara_pkg.sv     # Ara sizing and latencies
+    - designs/cva6-ara/hw/ara/hardware/src/ara.sv             # Ara top level
+    - designs/cva6-ara/hw/ara/hardware/deps/cva6/core/include/cv64a6_imafdcv_sv39_config_pkg.sv
+    - designs/cva6-ara/hw/ara/hardware/deps/cva6/core/acc_dispatcher.sv   # the coupling
+    - designs/cva6-ara/hw/ara-patches/README.md  # the build-time patches, and what each is for
   reference:                             # prose that describes the design but is not authority
     - ../../NDF.md                               # the NDF conventions this tree follows
+    - designs/cva6-ara/build/soc/variants/baseline_cva6/cva6ara_soc_pkg.sv   # GENERATED from the
+      # hjson above by hw/tools/gen-soc.sh — the map the SoC top compiles against. Reference and
+      # never authority: it cannot disagree with its own input, so citing it would move the
+      # authority for the memory map off the spec that owns it.
     - soc-workspace:docs/adr/0002-vector-core-ara.md
     - soc-workspace:docs/architecture/cva6ara-soc-top.md
     - soc-workspace:docs/report/report.tex

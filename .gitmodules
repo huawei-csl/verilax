@@ -8,3 +8,10 @@
 	path = toolchains/pycircuit
 	url = https://github.com/huawei-csl/pyCircuit.git
 	branch = pnr
+[submodule "designs/cva6-ara/hw/ara"]
+	path = designs/cva6-ara/hw/ara
+	url = https://github.com/pulp-platform/ara.git
+	ignore = dirty
+[submodule "designs/cva6-ara/hw/opentitan"]
+	path = designs/cva6-ara/hw/opentitan
+	url = https://github.com/lowRISC/opentitan.git

@@ -29,9 +29,20 @@ Clauses here state what **this configuration** guarantees.
    architecture (Sv39, M/S/U). These own programmer-visible state, instruction
    semantics, legality, faults, and memory ordering. This tree does not redefine
    them; where a clause names something the ISA does not have, it says so.
-2. **Microarchitecture authority — the SoC workspace's RTL and configuration packages**,
-   listed under `sources.authoritative` in [`ndf.yaml`](ndf.yaml). The RTL is the
+2. **Microarchitecture authority — the RTL and configuration packages**, listed
+   under `sources.authoritative` in [`ndf.yaml`](ndf.yaml). The RTL is the
    design; the prose describing it is not.
+
+   That RTL is now **vendored in this repository**, under
+   [`../hw/`](../hw/README.md): upstream Ara as a pinned submodule plus the patch
+   set that reproduces the SoC workspace's simulation RTL, and the SoC workspace's own SoC top,
+   system and memory-map spec beside it. What a clause cites, a reader can open.
+   It does not move the authority: the SoC workspace integrates this complex, and where
+   its integrated tree and this one disagree — the synthesis-compatibility
+   rewrites its synth flow applies are the known delta — **the SoC workspace's is still
+   the design of record**, because the design of record is the thing that gets
+   taped out and that is theirs. [`../hw/README.md`](../hw/README.md) measures
+   the delta rather than asserting there is none.
 3. **Reference only — the SoC workspace's prose.** `docs/adr/`, `docs/architecture/`,
    `docs/report/report.tex`, the synthesis result documents. Used for rationale
    and for measured numbers, never as a tie-breaker against RTL.
