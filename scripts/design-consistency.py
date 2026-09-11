@@ -23,7 +23,7 @@ already determined — `designs/<name>/rtl`, `designs/<name>/tests`,
 `designs/<name>/build`, `designs/<name>/ndf-lint-budget.tsv` — so a manifest
 states them to be checkable, not to choose them. A design that needs a
 different answer does not get a special case in the reader; it gets a
-`not-applicable:` entry with the reason, which is a thing the gate can print.
+`flow:` row with the reason, which is a thing the gate can print.
 
 Verdicts, and the difference between the last two is the point:
 
@@ -182,7 +182,7 @@ def check_design(name: str) -> list[Finding]:
 
     # -- the pyCircuit source. `n/a` when the design declares no generator at
     #    all: rv32i is a specification and cva6-ara projects somebody else's
-    #    RTL, and both say so in `not-applicable:`.
+    #    RTL, and both say so with an `n/a` row in `flow:`.
     na_rtl = d.not_applicable.get("rtl") or d.not_applicable.get("impl")
     if not d.rtl_root:
         if na_rtl:
@@ -499,8 +499,11 @@ def cmd_scaffold(args) -> int:
 #      build: {want['build']}
 #      tests: {want['tests']}
 #      surface: {surface_map(want['tests'])}
-#      not-applicable:
-#        <stage>: <why this design does not have it>""")
+#      flow:                  # every stage, in the order the flow runs them
+#        deps: run
+#        spec: run
+#        <stage>: n/a  <why this design does not have it>
+#        <stage>: unserved  <why the repository cannot serve it, though it is owed>""")
     print(f"\n# 3. a README at the head of every tree it owns")
     for rel in (want["ndf"], want["rtl"], want["tests"]):
         print(f"#    {rel}/README.md")

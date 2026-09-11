@@ -274,6 +274,54 @@ def test_a_designs_figure_draws_only_the_stages_of_its_own_run():
                for _, _, stage in edges)
 
 
+# ------------------------------------------------- every design answers for it
+
+def test_every_design_answers_for_every_stage():
+    """The property the `flow:` table exists for.
+
+    A design used to say only which stages it does NOT run, so a stage added to
+    the flow was run by every design until each one said why not — and a stage
+    left out of the list by accident ran and reported MISSING, which is at least
+    loud. Inverting it to the stages a design DOES run would have made silence
+    mean "skip", so the table answers for all 23 and `design.py check` refuses a
+    manifest with a row missing (TODO #91).
+    """
+    for name in DM.known_designs():
+        design = DM.load(name)
+        assert set(design.flow) == set(STAGES), (
+            name, set(design.flow) ^ set(STAGES))
+        assert list(design.flow) == list(STAGES), f"{name}: rows out of flow order"
+        assert not design.legacy, (name, design.legacy)
+
+
+def test_every_skip_is_a_claim_with_grounds():
+    """`n/a` and `unserved` are different claims and neither is worth anything
+    without its reason — the flow prints it, and a role that inherits the `n/a`
+    prints it too, in the words of whoever decided it."""
+    for name in DM.known_designs():
+        design = DM.load(name)
+        for stage, verdict in design.flow.items():
+            assert verdict in DM.VERDICTS, (name, stage, verdict)
+            if verdict != DM.RUN:
+                assert design.stage_verdict(stage)[1].strip(), (name, stage)
+
+
+def test_the_two_derived_rows_agree_with_the_field_that_decides_them():
+    """`params` needs a surface map and `unit` a test root, and both facts are
+    already in the manifest. The row is checked against the field rather than
+    trusted, because stating one fact twice is how the copies come to differ."""
+    for name in DM.known_designs():
+        design = DM.load(name)
+        assert bool(design.surface) == (design.flow["params"] == DM.RUN), name
+        assert bool(design.tests) == (design.flow["unit"] == DM.RUN), name
+
+
+def test_a_manifest_that_answers_for_nothing_fails_its_own_check():
+    """The gate, not just the convention."""
+    bare = DM.read_manifest("design: x\nndf: designs/fir/ndf\nbuild: designs/x/build\n", "x")
+    assert any("flow" in one for one in DM.problems(bare))
+
+
 # ---------------------------------------------------------------- the driver
 
 def test_stage_env_is_evaluable_and_covers_every_stage():

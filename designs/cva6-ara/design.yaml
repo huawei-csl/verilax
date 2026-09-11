@@ -22,22 +22,45 @@ build: designs/cva6-ara/build
 tests:
 surface:
 
-not-applicable:
-  impl: the implementation is the SoC workspace's vendored SystemVerilog; this tree projects it (D-0004), it does not generate it
-  rtl: same — there is no pyCircuit source to lower, and emitting one would fork upstream Ara
-  backends: same
-  verify-rtl: same
-  cppsim: D-0004 draws the boundary at configuration and integration — the SoC workspace owns the
-    verification of what it vendors (Q-006), so no program harness is owed to this design here;
-    that this repository has none either is true but is not the reason
-  verify-sys: same boundary (D-0004) — the program-driven verification leg is upstream's to run
-  sweep: same boundary (D-0004)
-  activity: same boundary (D-0004)
-  synth: the SoC workspace owns this design's synthesis; Q-002 records that its PPA numbers already describe a different netlist from the one that passes its tests
-  lec: needs a netlist this repository does not produce
-  pnr: the SoC workspace owns this design's physical implementation
-  signoff: same
-  isa: the conformance target is the RISC-V unprivileged and vector specifications, which are not in this repository
-  area: the SoC workspace owns this design's floorplan; no workbook here describes it
-  cycle: no cycle model in this repository models this design
-  model: model/tests exercises that cycle model
+# What the flow does for this design, stage by stage, in the order it runs them.
+# Every stage `harness.yaml` declares has a row here and `scripts/design.py
+# check` refuses a manifest that is missing one: a stage added to the flow is a
+# question every design has to answer, and silence would answer it by skipping.
+#
+#   run        the flow runs it. Whether it SUCCEEDS is a question for the run
+#   n/a        this design has no need of what the stage does, with the reason
+#   unserved   it is owed what the stage does and this repository cannot provide
+#              it — the flow skips it either way, and `scripts/harness.py` reads
+#              the two apart, so an unserved stage never excuses a harness role
+flow:
+  deps:          run
+  spec:          run
+  params:        n/a       no clause-to-code surface map is declared for this design
+  unit:          n/a       no test root is declared for this design
+  impl:          n/a       the implementation is the SoC workspace's vendored SystemVerilog; this tree
+    projects it (D-0004), it does not generate it
+  rtl:           n/a       same — there is no pyCircuit source to lower, and emitting one would fork
+    upstream Ara
+  conform-rtl:   run
+  backends:      n/a       same as rtl — there is no pyCircuit source to lower
+  verify-rtl:    n/a       same as rtl — there is no pyCircuit source to lower
+  cppsim:        n/a       D-0004 draws the boundary at configuration and integration — the SoC workspace
+    owns the verification of what it vendors (Q-006), so no program harness
+    is owed to this design here; that this repository has none either is true
+    but is not the reason
+  verify-sys:    n/a       same boundary (D-0004) — the program-driven verification leg is
+    upstream's to run
+  sweep:         n/a       same boundary (D-0004)
+  activity:      n/a       same boundary (D-0004)
+  isa:           n/a       the conformance target is the RISC-V unprivileged and vector
+    specifications, which are not in this repository
+  synth:         n/a       the SoC workspace owns this design's synthesis; Q-002 records that its PPA numbers
+    already describe a different netlist from the one that passes its tests
+  lec:           n/a       needs a netlist this repository does not produce
+  conform-synth: run
+  pnr:           n/a       the SoC workspace owns this design's physical implementation
+  conform-pnr:   run
+  signoff:       n/a       same as pnr — the SoC workspace owns this design's physical implementation
+  area:          n/a       the SoC workspace owns this design's floorplan; no workbook here describes it
+  cycle:         n/a       no cycle model in this repository models this design
+  model:         n/a       model/tests exercises that cycle model

@@ -31,10 +31,12 @@ carries them, so a value it does not recognise is not an error here; it is
 point.
 
 A skipped stage is one of two different claims, and the manifest states which
-(TODO #87). `not-applicable:` means the design does not need what the stage
-does — fir has no program to run. `unserved:` means it does and the repository
-cannot provide it, because no stage here does what that design is owed — rv32i
-is owed a program runner and this repository has none.
+(TODO #87), and the `flow:` table's verdict is which. `n/a` means the design
+does not need what the stage does — fir has no program to run. `unserved` means
+it does and the repository cannot provide it, because no stage here does what
+that design is owed — rv32i is owed a program runner and this repository has
+none. Every stage `harness.yaml` declares has a row, so a stage nobody answered
+for fails `check` rather than being skipped in silence (TODO #91).
 The flow skips both the same way; `scripts/harness.py` reads them apart, so an
 unserved stage never excuses a missing harness role.
 
@@ -94,6 +96,11 @@ STAGES = _stages()
 
 RUN = "run"
 NA = "n/a"
+UNSERVED = "unserved"
+
+# What a `flow:` row may say. `run` needs no reason; the other two are claims
+# about why the flow skips the stage and are useless without one.
+VERDICTS = (RUN, NA, UNSERVED)
 
 
 @dataclass
@@ -113,6 +120,11 @@ class Design:
     lec_timeout_s: str = ""
     harness_class: str = ""
     harness: dict[str, str] = field(default_factory=dict)
+    # The manifest's `flow:` table, stage -> verdict, in the manifest's order.
+    # The two dicts under it are that table split by verdict, which is the shape
+    # every reader here and in `harness.py` already asked for.
+    flow: dict[str, str] = field(default_factory=dict)
+    legacy: list[str] = field(default_factory=list)     # pre-#91 block names found
     not_applicable: dict[str, str] = field(default_factory=dict)
     unserved: dict[str, str] = field(default_factory=dict)
     path: Path | None = None
@@ -171,11 +183,11 @@ class Design:
         map, `unit` needs a test root. A manifest that names neither says so
         once, by leaving the field empty.
 
-        An `unserved:` stage is `n/a` HERE — the flow must skip a stage whose
-        script is another design's harness — but the two blocks are different
-        claims and `harness.py` reads them apart: `not-applicable:` means the
-        design does not need what the stage does, `unserved:` means it does and
-        the repository's stage cannot provide it (TODO #87).
+        An `unserved` row is `n/a` HERE — the flow must skip a stage nothing
+        here can run — but the two verdicts are different claims and
+        `harness.py` reads them apart: `n/a` means the design does not need what
+        the stage does, `unserved` means it does and the repository's stage
+        cannot provide it (TODO #87).
         """
         if stage in self.not_applicable:
             return NA, self.not_applicable[stage]
@@ -198,7 +210,7 @@ def read_manifest(text: str, name: str) -> Design:
 
     A reader for this file's shape, not a YAML implementation: two-space
     nesting, `key: value` scalars, one nested `rtl:` block and the
-    `not-applicable:`, `unserved:` and `harness:` blocks. Values are taken
+    the `flow:` table and the `harness:` block. Values are taken
     verbatim after the FIRST colon — a skip reason is an English sentence and
     may contain colons of its own. In the two skip blocks a line indented
     DEEPER than the block's entries continues the previous reason, folded with
@@ -218,10 +230,12 @@ def read_manifest(text: str, name: str) -> Design:
         key, _, value = raw.strip().partition(":")
         key, value = key.strip(), value.strip()
         # A trailing `# comment` is not part of a path or a name. Reasons under
-        # `not-applicable:` are prose and keep theirs, so this only runs above.
+        # `flow:` are prose and keep theirs, so this only runs above.
         if indent == 0:
             section = key if not value else None
             entry_indent, last_skip = None, None
+            if key in ("not-applicable", "unserved") and not value:
+                design.legacy.append(f"`{key}:` is the old two-block form")
             if key == "design":
                 design.name = value or name
             elif key == "title":
@@ -251,18 +265,31 @@ def read_manifest(text: str, name: str) -> Design:
                 design.entry = _strip_comment(value)
         elif section == "harness" and value:
             design.harness[key] = _strip_comment(value)
-        elif section in ("not-applicable", "unserved"):
-            block = (design.not_applicable if section == "not-applicable"
-                     else design.unserved)
+        elif section == "flow":
+            # One row per stage: the verdict, then the reason for anything that
+            # is not `run`. A reason may wrap, like the blocks this replaced.
             if entry_indent is None:
                 entry_indent = indent
             if indent > entry_indent and last_skip is not None:
-                block[last_skip] += " " + raw.strip()
+                _extend_reason(design, last_skip, raw.strip())
             elif value:
-                block[key] = value
+                verdict, _, reason = value.partition(" ")
+                design.flow[key] = verdict.strip()
+                if verdict.strip() == NA:
+                    design.not_applicable[key] = reason.strip()
+                elif verdict.strip() == UNSERVED:
+                    design.unserved[key] = reason.strip()
                 last_skip = key
 
     return design
+
+
+def _extend_reason(design: Design, stage: str, text: str) -> None:
+    """A wrapped reason, appended to whichever half of the table holds it."""
+    for block in (design.not_applicable, design.unserved):
+        if stage in block:
+            block[stage] = (block[stage] + " " + text).strip()
+            return
 
 
 def _strip_comment(value: str) -> str:
@@ -315,15 +342,42 @@ def problems(design: Design, root: Path | None = None) -> list[str]:
     elif not (base / design.ndf).is_dir():
         out.append(f"ndf: {design.ndf} does not exist")
 
-    for stage in design.not_applicable:
-        if stage not in STAGES:
-            out.append(f"not-applicable: {stage!r} is not a stage (see scripts/flow.sh --list)")
-    for stage in design.unserved:
-        if stage not in STAGES:
-            out.append(f"unserved: {stage!r} is not a stage (see scripts/flow.sh --list)")
-        if stage in design.not_applicable:
-            out.append(f"{stage!r} is both not-applicable and unserved — the design "
-                       "either needs what the stage does or it does not")
+    # The `flow:` table, against the stage list it answers for. Complete, because
+    # a stage added to `harness.yaml` is a question every design has to answer
+    # and silence would answer it by skipping; and every row a real verdict with
+    # a reason, because `n/a` and `unserved` are claims and a claim with no
+    # grounds is a suppression.
+    if design.legacy:
+        out.append(f"{', '.join(design.legacy)} — the flow is one `flow:` table now, "
+                   f"a row per stage saying run, n/a or unserved (TODO #91)")
+    elif not design.flow:
+        out.append("no flow: table — nothing says which stages this design runs")
+    else:
+        for stage in STAGES:
+            if stage not in design.flow:
+                out.append(f"flow: no row for {stage!r} — every stage needs an answer")
+        for stage, verdict in design.flow.items():
+            if stage not in STAGES:
+                out.append(f"flow: {stage!r} is not a stage (see scripts/flow.sh --list)")
+            if verdict not in VERDICTS:
+                out.append(f"flow: {stage} says {verdict!r}, which is not one of "
+                           f"{', '.join(VERDICTS)}")
+            elif verdict != RUN and not design.stage_verdict(stage)[1]:
+                out.append(f"flow: {stage} is {verdict} with no reason — an unexplained "
+                           f"skip is a suppression")
+
+        # Two stages are decided by a field this manifest already has, so their
+        # row is checked against it rather than trusted: stating the same fact
+        # twice is how the two copies come to disagree.
+        for stage, field_name, value in (("params", "surface:", design.surface),
+                                         ("unit", "tests:", design.tests)):
+            said = design.flow.get(stage)
+            if said == RUN and not value:
+                out.append(f"flow: {stage} says run and {field_name} is empty — "
+                           f"the stage has nothing to act on")
+            elif said == NA and value:
+                out.append(f"flow: {stage} says n/a and {field_name} names "
+                           f"{value} — one of the two is wrong")
 
     if design.rtl_root:
         if not design.top:

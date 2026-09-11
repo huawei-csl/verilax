@@ -119,8 +119,8 @@ not work owed: generating pyCircuit for it would fork upstream Ara, so its
 manifest marks them `n/a` with that reason and the flow prints it.
 
 A skipped stage is one of two claims, and the manifest states which (TODO #87).
-`not-applicable:` means the design has no need of what the stage does —
-cva6-ara's case, by D-0004. `unserved:` means the design is owed it and this
+`n/a` means the design has no need of what the stage does —
+cva6-ara's case, by D-0004. `unserved` means the design is owed it and this
 repository has no stage that can provide it — rv32i's case for `cppsim`,
 `verify-sys`, `sweep`, `activity` and `isa`, none of which exists here in a form
 that can run a program against this design. The flow skips both the same way;
@@ -176,19 +176,27 @@ rtl:
 build: designs/<name>/build         # this design's, exclusively
 tests: designs/<name>/tests
 surface:                            # a clause-to-code map, when there is one
-not-applicable:
-  <stage>: <why this design does not have it>
-unserved:
-  <stage>: <why the repository's stage cannot serve this design, though it is owed one>
+flow:                               # every stage, in the order the flow runs them
+  deps: run
+  spec: run
+  <stage>: n/a       <why this design has no need of what the stage does>
+  <stage>: unserved  <why the repository cannot serve it, though it is owed one>
 ```
 
-`not-applicable:` and `unserved:` are the only two things a design says about the
-flow. Which stages exist, what each one runs and what each one writes are
+The `flow:` table is the only thing a design says about the flow, and it says it
+for **every** stage: `scripts/design.py check` refuses a manifest with a row
+missing, because a stage added to the flow is a question every design has to
+answer and silence would answer it by skipping. Two rows are cross-checked
+rather than trusted — `params` against `surface:` and `unit` against `tests:`,
+since the fact that decides them is already in the manifest.
+
+Which stages exist, what each one runs and what each one writes are
 [`harness.yaml`](../harness.yaml)'s `stages:` and `artifacts:` blocks, one copy
 for every design — so a new tree gets a flow, and a report drawn from the stages
 it actually ran, without an edit to [`scripts/flow.sh`](../scripts/README.md).
-`scripts/harness.py stages` prints the map. A design that needs a stage nobody
-has written yet is the one case that adds to that block.
+`scripts/harness.py stages` prints the map, and `scripts/design.py stages <name>`
+prints one design's answer to it. A design that needs a stage nobody has written
+yet is the one case that adds to that block.
 
 Then:
 

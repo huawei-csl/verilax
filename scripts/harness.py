@@ -29,7 +29,7 @@ A role is `n/a` when every `flow.sh` stage that consumes it is `n/a` for that
 design, WITH the reason the design's own manifest gives. Derived rather than
 declared, for `scripts/design.py:stage_verdict()`'s reason: the fact is already
 in `design.yaml` and a second copy of it would eventually disagree with the first.
-An `unserved:` stage does not excuse a role the way a `not-applicable:` one does
+An `unserved` row does not excuse a role the way an `n/a` one does
 — the design is owed what the stage does and the repository's stage cannot
 provide it — so the role falls through to its bindings and reports `unbound` or
 MISSING, which is the true state (TODO #87 closed the `n/a` these rows used to
@@ -194,7 +194,7 @@ def na_reason(design, role: dict) -> str:
     flow never reaches for this design is not a hole in the design, and the
     manifest already said why in the words of whoever decided it.
 
-    An `unserved:` stage is skipped by the flow but does NOT excuse the role:
+    An `unserved` stage is skipped by the flow but does NOT excuse the role:
     the design's manifest says it is owed what the stage does and the
     repository's stage cannot provide it, so the role resolves through its
     bindings and reports the gap — `unbound` or MISSING — instead of an `n/a`
@@ -287,7 +287,7 @@ def resolve(design, name: str, role: dict) -> dict:
 
     # A `repository:` binding is one script shared by every design THROUGH the
     # stage that runs it. A design none of whose consuming stages actually runs
-    # — every one `unserved:` — is not served by the script either, and letting
+    # — every one `unserved` — is not served by the script either, and letting
     # the binding resolve would report another design's harness as this one's
     # artifact.
     stages = stages_of(role)

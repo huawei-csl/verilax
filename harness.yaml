@@ -89,13 +89,13 @@ verdicts:
     program against a design at all, and `rv32i` inherited an `n/a` on compute
     roles it is genuinely owed. TODO #87 closed it
     by making the design's own manifest state which of two claims a skip is: a
-    stage under `not-applicable:` means the design has no need of what the stage
-    does, and its roles are `n/a`; one under `unserved:` means the design is owed
+    stage whose `flow:` row says `n/a` means the design has no need of what the
+    stage does, and its roles are `n/a`; one that says `unserved` means it is owed
     it and the repository's stage cannot provide it — the flow still skips the
     stage, but the role falls through to its bindings and reports `unbound` or
-    MISSING, which is the true state. cva6-ara keeps `not-applicable:` because
-    D-0004 places verification of what the SoC workspace vendors with the SoC workspace; rv32i
-    carries `unserved:` because nothing placed its verification anywhere else.
+    MISSING, which is the true state. cva6-ara says `n/a` because D-0004 places
+    verification of what the SoC workspace vendors with the SoC workspace; rv32i says `unserved`
+    because nothing placed its verification anywhere else.
 
 # How `harness.py` resolves a role to a path, in the order the role lists them.
 # First hit wins; `check` fails when two of them resolve and disagree, because two
@@ -131,7 +131,7 @@ bindings:
 
     Shared THROUGH the stage that runs it: the binding resolves only for a design
     at least one of whose consuming stages actually runs. A design whose consuming
-    stages are all `unserved:` is not served by the script either — a shared
+    stages are all `unserved` is not served by the script either — a shared
     driver existing does not give rv32i a program runner, and before this rule
     the report would have said it did.
 
@@ -495,7 +495,7 @@ roles:
     why: |
       One driver source compiled against either backend, run over the corpus and
       emitting the stream the comparator joins. Nothing here is one, which is
-      what `rv32i`'s `unserved: cppsim` says from the manifest's side, and the
+      what `rv32i`'s `cppsim: unserved` row says from the design's side, and the
       role reports `unbound` until something is.
 
       What a driver of this shape establishes on its own, pointed at two
@@ -518,7 +518,7 @@ roles:
       accounting checkable and state updates, memory events, legality and faults
       not; what the comparator owes in that case is a report that says so, rather
       than a green verdict over the obligations its interface cannot reach.
-      Nothing here compares a stream yet — `rv32i`'s `unserved: isa` is the same
+      Nothing here compares a stream yet — `rv32i`'s `isa: unserved` row is the same
       fact from the manifest's side.
 
   liveness:
@@ -552,7 +552,7 @@ roles:
       compared interface must be enumerated from the emitted netlist's own module
       header rather than listed in the harness, so an output added to the design
       cannot leave the comparison silently. No measurement here does it, and
-      `rv32i`'s `unserved: activity` says the same.
+      `rv32i`'s `activity: unserved` row says the same.
 
 # ------------------------------------------------------------- the generators
 
@@ -653,9 +653,10 @@ generators:
 # design's paths (TODO #91).
 #
 # Which stages a given design RUNS is still its own manifest's business, not this
-# one's: `not-applicable:` and `unserved:` in `designs/<name>/design.yaml` decide
-# that, and `design.py:stage_verdict()` reads them apart. This block says what a
-# stage IS; that one says whether this design has it.
+# one's: the `flow:` table in `designs/<name>/design.yaml` answers for every
+# stage below with `run`, `n/a` or `unserved`, and `design.py:stage_verdict()`
+# reads the last two apart. This block says what a stage IS; that table says
+# whether this design has it.
 #
 # Fields, and every one of them was a hand-written line in `flow.sh` before:
 #
@@ -841,7 +842,7 @@ stages:
       Each runs a PROGRAM on the design and compares what came out, and none of the four
       harness roles that would take is bound here: `program-runner`, `stream-comparator`,
       `liveness` and `coverage` report `unbound`, and rv32i's manifest says the same from
-      its side with `unserved:`, which is not the same claim as `not-applicable:`.
+      its side with an `unserved` row, which is not the same claim as `n/a`.
 
       Every design in the tree today marks all five skipped, so the loop never reaches
       these bodies. They are declared for the design that does not: a stage nobody
@@ -986,7 +987,7 @@ stages:
       descriptions of a design that exist BESIDE the flow rather than in it, and neither
       is in this tree. Unlike the five program-driven stages they are owed to no harness
       role — a design can be complete without either — which is why every manifest here
-      marks them `not-applicable:` and not `unserved:`.
+      marks them `n/a` and not `unserved`.
 
   cycle:
     title: a cycle model (side path)

@@ -25,21 +25,46 @@ surface:
 harness:
   program-corpus: designs/rv32i/tests/rv32i_corpus.py     # VER-CORPUS-001 — emits programs + expected streams
 
-# Stages the flow must skip NOT because this design has no need of them but
-# because this repository has no stage that serves it. `scripts/harness.py`
-# reads this block apart from `not-applicable:` — an unserved stage never
-# excuses a harness role, so the compute roles these stages consume report
-# `unbound`/MISSING, which is the state of the gap.
-unserved:
-  cppsim: no C++ trace simulator exists here; this design is owed a program runner and has none
-  verify-sys: no program-driven verification leg exists in this repository
-  sweep: sweeping a corpus needs the program runner cppsim would provide
-  activity: no port-coverage measurement exists in this repository
-  isa: this design's authority is the RISC-V unprivileged ISA (text at docs/rv32i_v2.1/,
-    D-0007); its golden model is designs/rv32i/tests/rv32i_model.py (VER-MODEL-001) and no
-    stage runs it against an implementation yet
-
-not-applicable:
-  area: no floorplan workbook in this repository describes this design
-  cycle: no cycle model in this repository models this design
-  model: model/tests exercises that cycle model
+# Five stages below are `unserved` and not `n/a`: this design HAS need of what
+# they do and this repository has no stage that serves it. `scripts/harness.py`
+# reads the two verdicts apart — an unserved stage never excuses a harness role,
+# so the compute roles those stages consume report `unbound`/MISSING, which is
+# the state of the gap.
+# What the flow does for this design, stage by stage, in the order it runs them.
+# Every stage `harness.yaml` declares has a row here and `scripts/design.py
+# check` refuses a manifest that is missing one: a stage added to the flow is a
+# question every design has to answer, and silence would answer it by skipping.
+#
+#   run        the flow runs it. Whether it SUCCEEDS is a question for the run
+#   n/a        this design has no need of what the stage does, with the reason
+#   unserved   it is owed what the stage does and this repository cannot provide
+#              it — the flow skips it either way, and `scripts/harness.py` reads
+#              the two apart, so an unserved stage never excuses a harness role
+flow:
+  deps:          run
+  spec:          run
+  params:        n/a       no clause-to-code surface map is declared for this design
+  unit:          run
+  impl:          run
+  rtl:           run
+  conform-rtl:   run
+  backends:      run
+  verify-rtl:    run
+  cppsim:        unserved  no C++ trace simulator exists here; this design is owed a program runner
+    and has none
+  verify-sys:    unserved  no program-driven verification leg exists in this repository
+  sweep:         unserved  sweeping a corpus needs the program runner cppsim would provide
+  activity:      unserved  no port-coverage measurement exists in this repository
+  isa:           unserved  this design's authority is the RISC-V unprivileged ISA (text at
+    docs/rv32i_v2.1/, D-0007); its golden model is
+    designs/rv32i/tests/rv32i_model.py (VER-MODEL-001) and no stage runs it
+    against an implementation yet
+  synth:         run
+  lec:           run
+  conform-synth: run
+  pnr:           run
+  conform-pnr:   run
+  signoff:       run
+  area:          n/a       no floorplan workbook in this repository describes this design
+  cycle:         n/a       no cycle model in this repository models this design
+  model:         n/a       model/tests exercises that cycle model

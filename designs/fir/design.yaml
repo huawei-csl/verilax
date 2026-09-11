@@ -70,12 +70,40 @@ clock-ns: 2.0
 # Measured: mac_cell TIMEOUTs at 300 s and PROVES at 1128 s (TODO #65).
 lec-timeout-s: 2400
 
-not-applicable:
-  cppsim: a program-trace simulator has nothing to run — this block executes no programs
-  verify-sys: same — system verification replays program traces against an interface this block does not have
-  sweep: same — there is no program corpus to sweep
-  activity: same — port coverage is measured over that harness
-  isa: CHR-SCOPE-002 — this block has no programmer-visible architecture, so there is nothing to conform to
-  area: no floorplan workbook in this repository describes this design
-  cycle: no cycle model in this repository models this design
-  model: model/tests exercises that cycle model
+# What the flow does for this design, stage by stage, in the order it runs them.
+# Every stage `harness.yaml` declares has a row here and `scripts/design.py
+# check` refuses a manifest that is missing one: a stage added to the flow is a
+# question every design has to answer, and silence would answer it by skipping.
+#
+#   run        the flow runs it. Whether it SUCCEEDS is a question for the run
+#   n/a        this design has no need of what the stage does, with the reason
+#   unserved   it is owed what the stage does and this repository cannot provide
+#              it — the flow skips it either way, and `scripts/harness.py` reads
+#              the two apart, so an unserved stage never excuses a harness role
+flow:
+  deps:          run
+  spec:          run
+  params:        run
+  unit:          run
+  impl:          run
+  rtl:           run
+  conform-rtl:   run
+  backends:      run
+  verify-rtl:    run
+  cppsim:        n/a       a program-trace simulator has nothing to run — this block executes no
+    programs
+  verify-sys:    n/a       same — system verification replays program traces against an interface
+    this block does not have
+  sweep:         n/a       same — there is no program corpus to sweep
+  activity:      n/a       same — port coverage is measured over that harness
+  isa:           n/a       CHR-SCOPE-002 — this block has no programmer-visible architecture, so
+    there is nothing to conform to
+  synth:         run
+  lec:           run
+  conform-synth: run
+  pnr:           run
+  conform-pnr:   run
+  signoff:       run
+  area:          n/a       no floorplan workbook in this repository describes this design
+  cycle:         n/a       no cycle model in this repository models this design
+  model:         n/a       model/tests exercises that cycle model
