@@ -15,6 +15,23 @@ $EDITOR .githooks/forbidden-terms.local.txt
 Hooks are per-clone config, so every collaborator must run this. The term list
 is not tracked, so it has to be shared out of band.
 
+## Protecting a vendored submodule (once per clone, per submodule)
+
+```sh
+.githooks/protect-submodule.sh                  # every initialised submodule
+.githooks/protect-submodule.sh designs/cva6-ara/hw/ara
+```
+
+A vendored submodule's working tree is modified on purpose — `designs/cva6-ara`
+applies a patch set to Ara — and that diff must stay a patch: a commit inside
+the submodule forks somebody else's repository into a state no rebase carries.
+The script disables pushing (a push URL with no transport) and installs a
+`pre-commit` hook in the submodule's own git directory that refuses. Fetch is
+left working, because moving a pin needs it. Both are per-clone, like
+`core.hooksPath` above, and neither survives a fresh clone —
+[`designs/cva6-ara/hw/README.md`](../designs/cva6-ara/hw/README.md) carries the
+procedure for moving a pin.
+
 ## Auditing the whole repo
 
 ```sh
