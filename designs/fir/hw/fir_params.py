@@ -10,6 +10,14 @@ PRM-TAPS-001, PRM-WIDTH-001 and PRM-ACCW-001 describe a design space. The values
 here are their stated defaults; `acc_widths()` carries the second point of
 PRM-ACCW-001's space as well, because that clause is `level=tbd` and [[Q-005]]
 says what would close it is one synthesis point with *both* options built.
+
+Written by `scripts/ndf2rtl.py` from `designs/fir/ndf/`, in one round against
+that script's five-gate acceptance test (TODO #63). Committed source, not a
+build artifact: nothing in the flow regenerates this file, `designs/fir/build/`
+is where generated files go, and it is read, reviewed and edited exactly as if a
+person had typed it — which for its purposes is what happened. Re-running the
+generator does not reproduce it byte for byte; what reproduces is the verdict,
+and `scripts/flow.sh --design fir impl-gate` is the stage that re-measures it.
 """
 
 from __future__ import annotations

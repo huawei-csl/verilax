@@ -19,7 +19,7 @@ one to go was the last one.
 
 **The canonical shape is a function of the design's name and nothing else.**
 That is the whole invariant. Given `<name>`, every path this repository needs is
-already determined — `designs/<name>/rtl`, `designs/<name>/tests`,
+already determined — `designs/<name>/hw`, `designs/<name>/tests`,
 `designs/<name>/build`, `designs/<name>/ndf-lint-budget.tsv` — so a manifest
 states them to be checkable, not to choose them. A design that needs a
 different answer does not get a special case in the reader; it gets a
@@ -103,7 +103,7 @@ def canonical(name: str) -> dict[str, str]:
     """Every path a design of this name is supposed to use. The whole contract."""
     return {
         "ndf": f"designs/{name}/ndf",
-        "rtl": f"designs/{name}/rtl",
+        "hw": f"designs/{name}/hw",
         "tests": f"designs/{name}/tests",
         "build": f"designs/{name}/build",
         "budget": f"designs/{name}/ndf-lint-budget.tsv",
@@ -193,10 +193,10 @@ def check_design(name: str) -> list[Finding]:
             # design that is a specification and says so.
             add("rtl-root", PENDING,
                 f"no rtl: block — the impl stage reports MISSING; the canonical "
-                f"location when one is written is {want['rtl']}")
-    elif d.rtl_root != want["rtl"]:
+                f"location when one is written is {want['hw']}")
+    elif d.rtl_root != want["hw"]:
         add("rtl-root", DIVERGES, f"rtl.root: {d.rtl_root}",
-            f"the canonical location is {want['rtl']}")
+            f"the canonical location is {want['hw']}")
     elif not _exists(d.rtl_root):
         add("rtl-root", PENDING, f"{d.rtl_root} is declared but not on disk")
     else:
@@ -214,7 +214,7 @@ def check_design(name: str) -> list[Finding]:
         named = Path(d.entry).name == f"{d.top}.py" if d.top else True
         if not d.entry:
             add("rtl-entry", DIVERGES, "rtl.root is set but rtl.entry is not",
-                f"nothing names the file to run — set `entry: {want['rtl']}/{d.top or '<top>'}.py`")
+                f"nothing names the file to run — set `entry: {want['hw']}/{d.top or '<top>'}.py`")
         elif not under:
             add("rtl-entry", DIVERGES, f"entry: {d.entry} is outside rtl.root {d.rtl_root}",
                 "the file the flow runs belongs inside the tree the design owns")
@@ -294,7 +294,7 @@ def check_design(name: str) -> list[Finding]:
     # -- a README at the head of every tree the design owns. `designs/README.md`
     #    makes directory READMEs the canonical navigation layer, so a tree
     #    without one is unreachable from GitHub.
-    for check, rel in (("readme-ndf", d.ndf), ("readme-rtl", d.rtl_root),
+    for check, rel in (("readme-ndf", d.ndf), ("readme-hw", d.rtl_root),
                        ("readme-tests", d.tests)):
         if not rel:
             add(check, NA, "no such tree")
@@ -482,7 +482,7 @@ def cmd_scaffold(args) -> int:
     print(f"# Scaffold for a design named `{name}`. Every path is determined by")
     print("# the name; nothing here is a choice.\n")
     print(f"mkdir -p {want['ndf']}/{{{','.join(m for m in NDF_MEMBERS if '.' not in m)}}}")
-    print(f"mkdir -p {want['rtl']} {want['tests']}/data\n")
+    print(f"mkdir -p {want['hw']} {want['tests']}/data\n")
     print("# 1. the specification. `ndf-spec` walks the clause-authoring workflow.")
     for member in NDF_MEMBERS:
         if "." in member:
@@ -493,9 +493,9 @@ def cmd_scaffold(args) -> int:
 #      title: <one line>
 #      ndf: {want['ndf']}
 #      rtl:
-#        root: {want['rtl']}
+#        root: {want['hw']}
 #        top: <top_module>
-#        entry: {want['rtl']}/<top_module>.py
+#        entry: {want['hw']}/<top_module>.py
 #      build: {want['build']}
 #      tests: {want['tests']}
 #      surface: {surface_map(want['tests'])}
@@ -505,7 +505,7 @@ def cmd_scaffold(args) -> int:
 #        <stage>: n/a  <why this design does not have it>
 #        <stage>: unserved  <why the repository cannot serve it, though it is owed>""")
     print(f"\n# 3. a README at the head of every tree it owns")
-    for rel in (want["ndf"], want["rtl"], want["tests"]):
+    for rel in (want["ndf"], want["hw"], want["tests"]):
         print(f"#    {rel}/README.md")
     print(f"\n# 4. the surface map and the test that asserts it")
     print(f"#    {surface_map(want['tests'])}")

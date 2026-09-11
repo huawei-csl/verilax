@@ -207,7 +207,7 @@ def _gate_model(gate: Gate, d, python: str, env: dict) -> None:
 def _docstring_nodes(tree: ast.Module) -> set[int]:
     """The ids of every docstring Constant, so prose ABOUT the rule passes it.
 
-    fir's own oracle says "this module imports nothing from designs/fir/rtl/"
+    fir's own oracle says "this module imports nothing from designs/fir/hw/"
     in its docstring; a textual scan would fail the worked example on the
     sentence that states its independence.
     """

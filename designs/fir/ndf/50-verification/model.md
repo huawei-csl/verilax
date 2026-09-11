@@ -50,7 +50,7 @@ Four properties MUST hold of it, and each is a way an oracle stops being one:
    ([[FIR-EXACT-001]]). An oracle computing in 32 bits would wrap exactly where a
    defective implementation wraps, and the two would then agree.
 2. **Independence.** It MUST NOT read the implementation: no import that
-   resolves under `designs/fir/rtl/`, no width, count or constant taken from the
+   resolves under `designs/fir/hw/`, no width, count or constant taken from the
    generated Verilog, and no value derived from a simulation of either. A number
    the oracle takes from the thing under test is a number it cannot disagree
    about.
@@ -310,7 +310,7 @@ A test MUST establish the seven contracts above, and MUST do so without the
 device under test wherever the property is one of the model alone:
 
 1. **Independence** ([[VER-MODEL-001]]). Nothing the model imports resolves
-   under `designs/fir/rtl/`, and no constant in it is read from the generated
+   under `designs/fir/hw/`, and no constant in it is read from the generated
    Verilog. This is checked structurally, on the module itself.
 2. **Unboundedness** ([[VER-MODEL-001]]). Given coefficients and samples outside
    the block's alphabet, chosen so the exact result exceeds `2^31`, the model

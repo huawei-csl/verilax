@@ -1,4 +1,4 @@
-# `designs/fir/rtl/` — the generator
+# `designs/fir/hw/` — the generator
 
 The pyCircuit source for the 6-tap fixed-point systolic FIR. This directory is a
 Python package root: `hdl/scripts/gen-rtl.sh --design fir` puts it on

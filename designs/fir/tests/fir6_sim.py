@@ -406,7 +406,7 @@ def write_tally(passed: int, failed: int, path: Path | None = None) -> Path | No
     rows = dict(TALLY)
     # What the comparisons were made against. `independent` is a claim about the
     # oracle, and VER-MODEL-001 is what licenses it: the golden model imports
-    # nothing that resolves under `designs/fir/rtl/` and takes no constant from
+    # nothing that resolves under `designs/fir/hw/` and takes no constant from
     # the generated Verilog, so a disagreement here is a finding about the
     # design rather than two descriptions of one source drifting apart. Stated
     # rather than left to the reader's default, so the claim stays traceable to

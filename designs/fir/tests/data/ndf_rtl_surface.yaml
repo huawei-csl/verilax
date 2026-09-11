@@ -31,7 +31,7 @@ version: 1
 # parameter module a row means when it names no other; without them a map has no
 # way to say which design's code its rows are about.
 code:
-  root: designs/fir/rtl
+  root: designs/fir/hw
   module: fir_params
 
 facts:

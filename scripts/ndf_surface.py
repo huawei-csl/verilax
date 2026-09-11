@@ -6,7 +6,7 @@
     scripts/ndf_surface.py --coverage       # clause and code-symbol inventory only
     scripts/ndf_surface.py --verdict diverges   # one verdict class
 
-`designs/<name>/ndf/` owns the numbers; `designs/<name>/rtl/` implements them; nothing
+`designs/<name>/ndf/` owns the numbers; `designs/<name>/hw/` implements them; nothing
 compared the two, which is how eleven divergences — one against a `level=must`
 clause — survived into every published area and cycle number (report F20).
 
@@ -16,7 +16,7 @@ This module is the comparison. It reads three things:
     anchors, `<!-- ndf: k=v -->` metadata, ```` ```text ndf:normative ```` blocks;
   * `designs/<name>/tests/data/ndf_rtl_surface.yaml`, the map: which clause owns which
     fact, which code symbol implements it, and the verdict recorded last time;
-  * the code itself — `designs/fir/rtl/fir_params.py` and friends, imported,
+  * the code itself — `designs/fir/hw/fir_params.py` and friends, imported,
     plus a path/symbol probe for structures that have no parameter at all.
 
 A map names the tree it measures in its own `code:` block — `root:`, the import
@@ -61,7 +61,7 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 NDF_ROOT = REPO_ROOT / "designs" / "fir" / "ndf"
-CODE_ROOT = REPO_ROOT / "designs" / "fir" / "rtl"
+CODE_ROOT = REPO_ROOT / "designs" / "fir" / "hw"
 MAP_PATH = REPO_ROOT / "designs" / "fir" / "tests" / "data" / "ndf_rtl_surface.yaml"
 
 DEFAULT_MODULE = "fir_params"
@@ -301,7 +301,7 @@ def probe_code(probe: dict[str, Any], code_root: Path | None = None) -> list[str
 
     `paths` are globs that must resolve to a file; `symbols` are whole words
     grepped inside `within` (default: every module under the code root). `root`
-    is `code` — the map's own code root, `designs/fir/rtl/` unless it says otherwise —
+    is `code` — the map's own code root, `designs/fir/hw/` unless it says otherwise —
     or `repo`, which is how the `VER-*` rows ask whether any verification
     artifact in the tree cites their clause id.
     """

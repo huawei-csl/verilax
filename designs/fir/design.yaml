@@ -17,9 +17,9 @@ ndf: designs/fir/ndf
 class: dataflow
 
 rtl:
-  root: designs/fir/rtl
+  root: designs/fir/hw
   top: fir6_top
-  entry: designs/fir/rtl/fir6_top.py
+  entry: designs/fir/hw/fir6_top.py
 
 build: designs/fir/build
 tests: designs/fir/tests

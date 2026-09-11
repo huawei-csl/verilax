@@ -20,6 +20,14 @@ that shifts and multiplies at one edge has no defined coefficient for that
 product. Nothing in this file enforces that — it is a contract on the producer,
 and `tests/test_coef.py` checks that the testbench's interface assertion flags a
 violation rather than the hardware giving it a defined result.
+
+Written by `scripts/ndf2rtl.py` from `designs/fir/ndf/`, in one round against
+that script's five-gate acceptance test (TODO #63). Committed source, not a
+build artifact: nothing in the flow regenerates this file, `designs/fir/build/`
+is where generated files go, and it is read, reviewed and edited exactly as if a
+person had typed it — which for its purposes is what happened. Re-running the
+generator does not reproduce it byte for byte; what reproduces is the verdict,
+and `scripts/flow.sh --design fir impl-gate` is the stage that re-measures it.
 """
 
 from __future__ import annotations

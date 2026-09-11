@@ -107,7 +107,7 @@ discovering it as a file-not-found.
 
 | Design | Manifest | pyCircuit source | Stages that apply | Where the implementation is |
 | --- | --- | --- | ---: | --- |
-| `fir` | [`design.yaml`](fir/design.yaml) | `designs/fir/rtl/` → `fir6_top` | 15 / 23 | in this repository, written **from** its NDF ([`scripts/ndf2rtl.py`](../scripts/README.md#ndf2rtlpy)) |
+| `fir` | [`design.yaml`](fir/design.yaml) | `designs/fir/hw/` → `fir6_top` | 15 / 23 | in this repository, written **from** its NDF ([`scripts/ndf2rtl.py`](../scripts/README.md#ndf2rtlpy)) |
 | `rv32i` | [`design.yaml`](rv32i/design.yaml) | — | 14 / 23 | nothing implements it yet; `impl` reports the gap — but its golden model and program corpus exist ([`tests/`](rv32i/tests/)), so the gate a future `ndf2rtl` run needs is already standing (TODO #87) |
 | `cva6-ara` | [`design.yaml`](cva6-ara/design.yaml) | — | 5 / 23 | the SoC workspace's vendored SystemVerilog; this tree projects it and does not generate it ([`D-0004`](cva6-ara/ndf/decisions/D-0004.md)) |
 
@@ -170,9 +170,9 @@ design: <name>
 title: <one line>
 ndf: designs/<name>/ndf
 rtl:
-  root: designs/<name>/rtl          # omit the whole block for a specification
+  root: designs/<name>/hw           # omit the whole block for a specification
   top: <top_module>
-  entry: designs/<name>/rtl/<top_module>.py
+  entry: designs/<name>/hw/<top_module>.py
 build: designs/<name>/build         # this design's, exclusively
 tests: designs/<name>/tests
 surface:                            # a clause-to-code map, when there is one
@@ -213,7 +213,9 @@ scripts/ndf2rtl.py --design <name>              # write the implementation, gate
 ## One shape, and no exceptions
 
 Every path a design needs is a function of its name and nothing else:
-`designs/<name>/{ndf,rtl,tests,build}`,
+`designs/<name>/{ndf,hw,tests,build}` — `hw/` for hand-crafted or vendored
+hardware source, whoever wrote it, and `build/` for everything a stage
+generates —
 `designs/<name>/ndf-lint-budget.tsv`,
 `designs/<name>/tests/data/ndf_rtl_surface.yaml`, and
 `designs/<name>/tests/test_ndf_surface.py`. A `design.yaml` states those paths to

@@ -44,13 +44,13 @@ from fir6_model import (
 
 HERE = Path(__file__).resolve().parent
 DESIGN = HERE.parent
-RTL = DESIGN / "rtl"
+HW = DESIGN / "hw"
 
 
 # ── 1. Independence — VER-MODEL-001 ──────────────────────────────────────
 
 def test_the_oracle_imports_nothing_from_the_implementation():
-    """"No import that resolves under `designs/fir/rtl/`" — VER-MODEL-001.
+    """"No import that resolves under `designs/fir/hw/`" — VER-MODEL-001.
 
     `conftest.py` puts that directory on `sys.path` so `test_params.py` can read
     the generator's parameter table, which means an import of `widths` or
@@ -70,9 +70,9 @@ def test_the_oracle_imports_nothing_from_the_implementation():
         origin = getattr(spec, "origin", None)
         if origin in (None, "built-in", "frozen"):
             continue
-        assert RTL not in Path(origin).resolve().parents, (
+        assert HW not in Path(origin).resolve().parents, (
             f"the oracle imports {name!r}, which resolves to {origin} under "
-            "designs/fir/rtl/ — VER-MODEL-001 makes it independent of the "
+            "designs/fir/hw/ — VER-MODEL-001 makes it independent of the "
             "implementation, and a number it takes from the block is a number "
             "it cannot disagree about")
 

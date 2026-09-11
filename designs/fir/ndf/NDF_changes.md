@@ -12,6 +12,29 @@ bump as needing explicit human approval.
 
 ---
 
+## 2026-09-11 — the implementation this tree specifies moved to `hw/`
+
+**What changed.** Paths, in one clause file and three `open/Q-*` files, and no
+substance. This design's pyCircuit source is `designs/fir/hw/` and no longer
+`designs/fir/rtl/`. Hand-crafted source sits under a design's own `hw/` (with
+`sw/` and `fw/` beside it where a design has them) and `build/` holds what a
+flow stage generates — a distinction the old name blurred, because nothing in
+the flow regenerates this source. `scripts/ndf2rtl.py` wrote these four files
+and they now say so in their own headers: an agent wrote them against a fixed
+gate, once, and they are read and edited as though a person had.
+
+[[VER-MODEL-001]] and [[VER-SELF-001]] name that directory in their criteria —
+"no import that resolves under it" is what makes the oracle independent of the
+block — so both now name `hw/`. The criterion is the one it was, against the
+same directory under a new name, and `designs/fir/tests/test_model.py` asserts
+it unchanged. [`Q-005`](open/Q-005.md), [`Q-006`](open/Q-006.md) and
+[`Q-007`](open/Q-007.md) cite the implementation as their source and follow it.
+
+No clause's substance, `since=` or status changed, and this tree's baseline is
+where it was.
+
+---
+
 ## 2026-09-10 — the SDC this tree cites moved into the design
 
 **What changed.** One path, in one `open/Q-*` file, and no clause.

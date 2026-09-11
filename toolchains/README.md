@@ -30,7 +30,7 @@ taking it to a netlist needs anything under this directory. What that costs is
 
 `pycircuit/` pins [`huawei-csl/pyCircuit`][pyc] at commit **`6986756`** (branch
 `pnr`). It is where the whole hardware path starts: the Python DSL that a
-design's `rtl/` is written in — [`../designs/fir/rtl/`](../designs/fir/rtl/README.md)
+design's `rtl/` is written in — [`../designs/fir/hw/`](../designs/fir/hw/README.md)
 is the worked example here — and `pycc`, which lowers the MLIR that DSL emits to
 either C++ or Verilog.
 
@@ -69,7 +69,7 @@ no-op truncation an error rather than a silent identity. Since `pyc.add`,
 `pyc.sub` and `pyc.mul` all return an operand's width and never widen, code that
 defensively truncated to the operand width has to stop doing so, or route the
 call through a helper that truncates only when there is something to remove.
-[`../designs/fir/rtl/widths.py`](../designs/fir/rtl/widths.py) is where that rule
+[`../designs/fir/hw/widths.py`](../designs/fir/hw/widths.py) is where that rule
 is written down on this side, along with the matching case for `sext`.
 
 The halves still cannot be mixed. `51e404b` widened `pyc.mux`'s assembly format,

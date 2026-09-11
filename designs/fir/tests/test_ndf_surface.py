@@ -1,6 +1,6 @@
 """The generator against the clauses its numbers came from — the fir surface map.
 
-`designs/fir/rtl/` was written *from* `designs/fir/ndf/` in one round
+`designs/fir/hw/` was written *from* `designs/fir/ndf/` in one round
 (TODO #63), so unlike a map laid over a generator that predates its NDF, this
 one did not start with divergences to burn down: it starts green. That is the whole reason it has to run. An
 agreement nothing re-checks is a coincidence with a good reputation, and the

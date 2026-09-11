@@ -1,11 +1,11 @@
 # `hdl/` — RTL generation and the hardware flows
 
 A design here is written in Python (the pyCircuit cycle-aware DSL, under
-`designs/<name>/rtl/`). **There is no `.v` or `.sv` file committed anywhere in
+`designs/<name>/hw/`). **There is no `.v` or `.sv` file committed anywhere in
 this repository**: Verilog is a build product two tool-hops away.
 
 ```text
-designs/fir/rtl/fir6_top.py  --hierarchical-->  fir6_top.mlir
+designs/fir/hw/fir6_top.py  --hierarchical-->  fir6_top.mlir
                         pycc --emit=verilog -->  fir6_top.v  --> yosys / ORFS
 ```
 

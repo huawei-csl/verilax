@@ -72,6 +72,11 @@ import design as design_mod                                    # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 
+# What a file this script is responsible for has to name. One spelling, shared by
+# the `source` gate that checks for it and the brief that asks for it, because two
+# spellings of one rule is the rule not holding.
+SELF = "scripts/ndf2rtl.py"
+
 # ---------------------------------------------------------------- presentation
 
 class C:
@@ -127,7 +132,8 @@ def gates_for(d: design_mod.Design, python: str) -> list[Gate]:
     return [
         Gate("source", f"{d.entry} exists",
              ["python-internal:source"],
-             "there is no pyCircuit source for this design at all"),
+             f"there is no pyCircuit source for this design at all, or a file under "
+             f"{d.rtl_root} does not name {SELF} as what wrote it"),
         Gate("mlir", f"gen-rtl.sh --design {d.name} --mlir-only",
              ["bash", "hdl/scripts/gen-rtl.sh", "--design", d.name, "--mlir-only"],
              "the Python DSL does not elaborate — a Python error, or pyCircuit rejecting the circuit"),
@@ -150,10 +156,22 @@ def run_gate(gate: Gate, d: design_mod.Design, env: dict) -> Gate:
     t0 = time.time()
     if gate.cmd == ["python-internal:source"]:
         entry = REPO / d.entry if d.entry else None
-        files = list((REPO / d.rtl_root).rglob("*.py")) if d.rtl_root else []
-        ok = bool(entry and entry.is_file()) and bool(files)
+        files = sorted((REPO / d.rtl_root).rglob("*.py")) if d.rtl_root else []
+        # Every file this script is responsible for says so, in its own header.
+        # The source root is where HAND-CRAFTED source lives -- a design's `hw/`,
+        # beside `sw/` and `fw/`, with `build/` for what a stage generates -- so
+        # a reader opening one of these cannot otherwise tell that an agent wrote
+        # it against a gate rather than a person writing it against the clauses.
+        # The brief asks for the line and this is what makes the ask hold: a
+        # regenerated file that omits it fails here, before anything is lowered.
+        unmarked = [f for f in files if SELF not in f.read_text(errors="replace")]
+        ok = bool(entry and entry.is_file()) and bool(files) and not unmarked
         gate.output = (f"{len(files)} .py under {d.rtl_root}, entry "
-                       f"{'present' if entry and entry.is_file() else 'MISSING'}")
+                       f"{'present' if entry and entry.is_file() else 'MISSING'}"
+                       f", {len(files) - len(unmarked)}/{len(files)} naming {SELF}")
+        if unmarked:
+            gate.output += ("\n  no provenance header, so a reader cannot tell who wrote it:\n"
+                            + "\n".join(f"    {f.relative_to(REPO)}" for f in unmarked))
         gate.status = "ok" if ok else "fail"
         gate.seconds = time.time() - t0
         return gate
@@ -212,21 +230,21 @@ def run_all_gates(d: design_mod.Design, python: str, on_change=None) -> list[Gat
 # regenerates the design these files belong to prints the section it has earned
 # and no more — which is the state of a from-scratch proof run.
 HOUSE_STYLE = [
-    ("designs/fir/rtl/mac_cell.py", "the smallest complete module: the `_in` helper over "
+    ("designs/fir/hw/mac_cell.py", "the smallest complete module: the `_in` helper over "
                                     "`cas(domain, m.input(...), cycle=0)`, "
                                     "`domain.signal(..., reset_value=)`, "
                                     "`sig.assign(v, when=c)`, and the `inputs is None` "
                                     "standalone/composed split"),
-    ("designs/fir/rtl/fir6_top.py", "composition and the entry point: `domain.call(...)` over a "
+    ("designs/fir/hw/fir6_top.py", "composition and the entry point: `domain.call(...)` over a "
                                     "chain of submodules, `cas(domain, m.const(...), cycle=0)` "
                                     "for a tied-off input, `sig <<= value`, "
                                     "`__pycircuit_name__`, and the `__main__` block a top "
                                     "module must have — `--hierarchical`, and it writes "
                                     "`<top>.mlir` into the CURRENT DIRECTORY"),
-    ("designs/fir/rtl/widths.py", "why a widening helper exists at all — pyc.add/sub/mul return "
+    ("designs/fir/hw/widths.py", "why a widening helper exists at all — pyc.add/sub/mul return "
                                   "one operand's width and never widen, so every extension is "
                                   "written out"),
-    ("designs/fir/rtl/fir_params.py", "every constant naming the clause that owns it, which is "
+    ("designs/fir/hw/fir_params.py", "every constant naming the clause that owns it, which is "
                                       "the citation rule below in its finished form"),
 ]
 
@@ -330,6 +348,12 @@ then reports green over a hole.
 - `designs/{d.name}/ndf/` is ground truth. Quote parameters from the clause that
   owns them and **cite the clause ID in a comment** where a number appears in the
   code, so the value stays checkable. `.agents/rules/repository.md` requires this.
+- **Every file you write under `{d.rtl_root}` names `{SELF}` in its module
+  docstring**, and says that the file is committed source rather than a build
+  artifact. That root holds a design's hand-crafted hardware source — `build/` is
+  where generated files go — so nothing else tells a reader that an agent wrote
+  it against a gate. The `source` gate checks for it, which means a file without
+  it fails before anything is lowered.
 - Never diverge from a clause silently. If the NDF does not state a fact you
   need, or states two that conflict, record it — an open question under
   `designs/{d.name}/ndf/open/` or a decision under `decisions/` — and say so in

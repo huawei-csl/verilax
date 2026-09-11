@@ -86,7 +86,7 @@ def test_canonical_is_a_function_of_the_name_alone():
         want = DC.canonical(name)
         assert want == {
             "ndf": f"designs/{name}/ndf",
-            "rtl": f"designs/{name}/rtl",
+            "hw": f"designs/{name}/hw",
             "tests": f"designs/{name}/tests",
             "build": f"designs/{name}/build",
             "budget": f"designs/{name}/ndf-lint-budget.tsv",

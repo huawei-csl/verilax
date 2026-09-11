@@ -25,6 +25,14 @@ Partial sums travel from cell 5 towards cell 0 and cell 0's accumulator is the
 result, so the loop below runs `k = 5 … 0` and threads two signals down it: the
 accumulator `r[k+1]` and the coefficient `c[k+1]`. Cell 5's upstream operands
 are the port `c_in` and the constant zero (MAC-REC-001 line 1).
+
+Written by `scripts/ndf2rtl.py` from `designs/fir/ndf/`, in one round against
+that script's five-gate acceptance test (TODO #63). Committed source, not a
+build artifact: nothing in the flow regenerates this file, `designs/fir/build/`
+is where generated files go, and it is read, reviewed and edited exactly as if a
+person had typed it — which for its purposes is what happened. Re-running the
+generator does not reproduce it byte for byte; what reproduces is the verdict,
+and `scripts/flow.sh --design fir impl-gate` is the stage that re-measures it.
 """
 
 from __future__ import annotations

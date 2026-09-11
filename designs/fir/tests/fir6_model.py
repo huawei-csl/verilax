@@ -14,7 +14,7 @@ the point it is used. What checks that this file is a faithful transcription is
 `test_model.py`, which is VER-SELF-001 — and criterion 1 there is the one no
 test of the hardware could ever catch: an oracle that read the implementation
 would agree with it by construction, so this module imports nothing from
-`designs/fir/rtl/` and takes no constant from the generated Verilog.
+`designs/fir/hw/` and takes no constant from the generated Verilog.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ def fir6(coefs: Sequence[int], xs: Sequence[int], taps: int = N_TAPS) -> list[in
     `test_model.py` drives it past `2^31` to prove it.
 
     *Independent* — one comprehension over its two arguments. No width, no
-    count and no constant reaches it from `designs/fir/rtl/` or from the
+    count and no constant reaches it from `designs/fir/hw/` or from the
     emitted Verilog.
 
     *No special case for the start-up* — the `n - k >= 0` guard IS the

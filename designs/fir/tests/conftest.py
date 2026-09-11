@@ -1,7 +1,7 @@
 """Test bootstrap for the 6-tap FIR.
 
 Three roots go on `sys.path`: this directory, so the tests can import the golden
-model and the harness; `designs/fir/rtl/`, so `test_params.py` can import the
+model and the harness; `designs/fir/hw/`, so `test_params.py` can import the
 generator's own parameter table and check it against the clause that owns it;
 and the pyCircuit frontend, so the tapered configuration can be elaborated.
 Nothing outside `designs/fir/` and the declared toolchain is imported — the
@@ -16,7 +16,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
-RTL = HERE.parent / "rtl"
+HW = HERE.parent / "hw"
 
 
 def _pycircuit_frontend() -> Path | None:
@@ -36,7 +36,7 @@ def _pycircuit_frontend() -> Path | None:
     return None
 
 
-for _root in (HERE, RTL, _pycircuit_frontend()):
+for _root in (HERE, HW, _pycircuit_frontend()):
     if _root is not None and str(_root) not in sys.path:
         sys.path.insert(0, str(_root))
 

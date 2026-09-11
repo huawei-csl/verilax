@@ -18,7 +18,7 @@ design owns exclusively, and the stages it does not have, with the reason.
 Two rules the whole scheme rests on:
 
 **Every path is repo-relative.** No `../..`, no design-dir-relative form, no
-resolution order to remember. `designs/fir/rtl` in fir's manifest is the same
+resolution order to remember. `designs/fir/hw` in fir's manifest is the same
 string as in `git grep`, which is the point. It also used to be the one place a
 layout exception could hide — a design whose source lived outside its own tree,
 in a top-level `srcs/` — and TODO #85 closed that: every path a design needs

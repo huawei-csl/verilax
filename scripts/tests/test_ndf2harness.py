@@ -83,7 +83,7 @@ def test_a_non_docstring_string_naming_the_build_tree_fails(tmp_path):
 
 
 def test_a_docstring_naming_the_forbidden_path_passes(tmp_path):
-    """fir's oracle SAYS "imports nothing from designs/fir/rtl/" in prose."""
+    """fir's oracle SAYS "imports nothing from designs/fir/hw/" in prose."""
     d = _fake_design(tmp_path, (
         f'"""This module imports nothing from {tmp_path / "rtl"}/."""\n'
         "def golden(c, x):\n"
