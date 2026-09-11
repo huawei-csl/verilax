@@ -566,7 +566,7 @@ generators:
     reads: [designs/<name>/ndf, designs/<name>/design.yaml]
     writes: [impl]
     gate: source → mlir → verilog → elab → golden
-    evidence: hdl/build/<name>/ndf2rtl/gates.tsv
+    evidence: designs/<name>/build/ndf2rtl/gates.tsv
     note: |
       A loop around a gate, not a code generator. "The agent said it was done" is
       not a result; `gen-rtl.sh --check` elaborating under yosys and the golden
@@ -578,7 +578,7 @@ generators:
     reads: [designs/<name>/ndf/50-verification, designs/<name>/design.yaml]
     writes: [oracle, cycle-reference, stimulus-vocabulary, stimulus-generator, sim-harness, bulk-engine, model-selfcheck]
     gate: bound → model → independent → selfcheck → dut
-    evidence: hdl/build/<name>/ndf2harness/gates.tsv
+    evidence: designs/<name>/build/ndf2harness/gates.tsv
     note: |
       Was the hole this manifest existed to name; TODO #88 wrote it. `ndf2rtl.py`
       closes the `impl` stage by writing the design and measuring it against an
@@ -768,6 +768,39 @@ stages:
       Counts the source it found and names the top module, or reports the gap with
       the manifest as the evidence. It runs no tool at all, which is why it is not
       an `owner` line.
+
+  impl-gate:
+    title: the implementation against the NDF's own gate
+    map: scripts/ndf2rtl.py --gate-only
+    tier: verification
+    run: python
+    needs-impl: required
+    owner: scripts/ndf2rtl.py --design <name> --gate-only
+    gap: scripts/ndf2rtl.py --design <name>
+    on-fail: soft
+    why: |
+      `impl` counts the source it found and names the top module. Nothing asked
+      whether that source still implements the clauses it was written from --
+      which is the one question the generator itself answers, and then only on
+      the day it ran. This stage is `scripts/ndf2rtl.py`'s own gate with no agent
+      spawned: source, mlir, verilog, elab, golden, each blocked rather than
+      failed when the one before it failed. `generators: ndf2rtl` names the same
+      five, and the `agentic` provenance says why the VERDICT is the part that
+      reproduces.
+
+      The NDF reaches it through the last gate rather than by being parsed here:
+      `golden` runs the design's whole test root, and it is those tests --
+      `test_ndf_surface.py`, `test_params.py` -- that hold a clause against the
+      code. So a divergence between a clause and the implementation fails this
+      stage without this stage owning an opinion about either.
+
+      `on-fail: soft`, and that is the interesting choice. Its five gates re-run
+      what `rtl` and `conform-rtl` do, so a hard stop here would replace a
+      specific downstream verdict -- which module has two drivers, how many of
+      six million comparisons disagreed -- with the general one. Letting the run
+      continue means a failure is reported twice, once as "the implementation no
+      longer satisfies the gate it was accepted by" and once by the stage that
+      can say what broke.
 
   rtl:
     title: Python DSL -> MLIR -> Verilog
@@ -974,6 +1007,13 @@ stages:
       path it looked for. A `requires` line could express the test but not the
       four-line answer.
 
+      PARTIAL IS THIS STAGE'S CEILING ON ASAP7, not a symptom (TODO #75). One of
+      its three legs cannot be made by anything: the platform as vendored in ORFS
+      ships no LVS deck and no cell CDL, and this repository accepts that gap
+      rather than writing one — `hdl/README.md` argues it once and says what it
+      costs. So a run in which everything checkable passes still exits 2, and
+      `on-exit-2: partial` is what keeps that from reading as a failure.
+
   area:
     title: workbook floorplan (side path)
     map: no floorplan workbook here
@@ -1064,6 +1104,27 @@ artifacts:
     from: ndf
     by: impl
     at: 0 1
+
+  implgate:
+    title: ndf2rtl/gates.tsv
+    path: <build>/ndf2rtl/gates.tsv
+    kind: report
+    note: five gates, source to golden
+    from: [ndf, src]
+    by: impl-gate
+    collect: keep
+    why: |
+      The verdict the implementation was accepted by, re-measured. Two inputs for
+      the reason `lecrep` has two: the gate is a claim about a PAIR -- these
+      clauses and this pyCircuit source -- and an arrow from either one alone
+      would read as a check of that file. The source side is what is being
+      gated; the NDF side enters through the `golden` gate's suite, which is
+      where a clause is held against the code.
+
+      Not drawn from the emitted Verilog, though the middle three gates produce
+      it: this stage runs before `rtl`, so an arrow from `<top>.v` would point
+      backwards from a file that does not exist yet when the gate starts. What
+      the gate makes on the way, `rtl` is the stage that owns.
 
   lint:
     title: ndf-lint.txt

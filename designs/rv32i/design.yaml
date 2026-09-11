@@ -46,6 +46,7 @@ flow:
   params:        n/a       no clause-to-code surface map is declared for this design
   unit:          run
   impl:          run
+  impl-gate:     run
   rtl:           run
   conform-rtl:   run
   backends:      run

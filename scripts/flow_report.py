@@ -903,6 +903,12 @@ def graph_notes(run_dir: Path, statuses: dict | None = None,
                         # whether this is a floorplan to fix or a deck to argue
                         # with. Every other leg has no number to give.
                         bits.append(f"{facts['drc_violations_total']} {short}")
+                    elif leg == "lvs" and v == "unsupported":
+                        # "no LVS" alone reads as an omission. It is a decision
+                        # (TODO #75): ASAP7 ships no deck, and this repository
+                        # carries the gap rather than writing one. Eleven
+                        # characters is what that costs in a 186 px box.
+                        bits.append(f"no {short} (accepted)")
                     elif v in SIGNOFF_NOT_MADE:
                         bits.append(f"no {short}")
                     else:
@@ -1097,6 +1103,34 @@ def read_signoff(path: Path) -> tuple[dict[str, tuple[str, str]], dict[str, str]
     return legs, facts
 
 
+def read_gates(path: Path) -> str:
+    """`ndf2rtl/gates.tsv` as the one line the `impl-gate` row needs.
+
+    From the file the stage wrote, for the reason `read_signoff` gives: the
+    script already decided each gate's verdict, and the console table it prints
+    is that decision formatted. The gates are ordered and each is blocked by the
+    one before, so the useful thing when they do not all pass is WHICH one
+    stopped -- a count alone would read as five independent checks.
+    """
+    if not path.is_file():
+        return ""
+    rows = [line.split("\t") for line in path.read_text().splitlines()
+            if line and not line.startswith("#")]
+    gates = [(cols[0], cols[1]) for cols in rows if len(cols) >= 2]
+    if not gates:
+        return ""
+    tally: dict[str, int] = {}
+    for _, verdict in gates:
+        tally[verdict] = tally.get(verdict, 0) + 1
+    if tally.get("ok") == len(gates):
+        return (f"{len(gates)} of {len(gates)} gates ok — "
+                + " → ".join(name for name, _ in gates))
+    stopped = next((name for name, verdict in gates if verdict == "fail"), "")
+    bits = [f"{n} {verdict}" for verdict, n in sorted(tally.items()) if verdict != "ok"]
+    lead = f"FAILED at {stopped}" if stopped else "did not pass"
+    return f"{lead} — {tally.get('ok', 0)} ok, " + ", ".join(bits)
+
+
 def signoff_block(path: Path) -> tuple[str, list[str]]:
     """(headline, markdown lines) for the `signoff` stage, from signoff.txt.
 
@@ -1133,7 +1167,14 @@ def signoff_block(path: Path) -> tuple[str, list[str]]:
     elif len(passed) == 3:
         L.append("**Signed off.** All three checks were made and all three passed.")
     else:
-        notmade = [k for k, (v, _) in legs.items() if v in SIGNOFF_NOT_MADE]
+        # The LVS leg is pulled out of `notmade` because it is not the same
+        # kind of fact. The other two are "this run did not answer it"; this one
+        # is "nothing on this platform can, and we decided to live with that"
+        # (TODO #75). Listing them together would make a standing decision look
+        # like a run that came up short.
+        lvs_gap = legs.get("lvs", ("", ""))[0] == "unsupported"
+        notmade = [k for k, (v, _) in legs.items()
+                   if v in SIGNOFF_NOT_MADE and not (k == "lvs" and lvs_gap)]
         failed = [k for k, (v, _) in legs.items() if v in SIGNOFF_FAILED and v != "disagrees"]
         say = "**Not signed off.** "
         if failed:
@@ -1141,6 +1182,12 @@ def signoff_block(path: Path) -> tuple[str, list[str]]:
         if notmade:
             say += ("`" + "`, `".join(notmade) + "` "
                     + ("was" if len(notmade) == 1 else "were") + " not made at all. ")
+        if lvs_gap:
+            say += ("`lvs` could not be made by anything: ASAP7 as vendored in ORFS ships "
+                    "no LVS deck and no cell CDL, so **the connectivity in this GDS is "
+                    "taken on trust from the tool that wrote it**. That gap is accepted "
+                    "rather than open — `hdl/README.md` says what it costs and what would "
+                    "close it — and it caps every signoff on this platform at PARTIAL. ")
         say += ("A GDS with two of three answers is not a signed-off GDS, which is why "
                 "this stage records **PARTIAL** however clean the answers it did get.")
         L.append(say)
@@ -1559,6 +1606,7 @@ def main() -> int:
     lec_head, lec_rows = lec_block(build / "lec" / "lec.tsv",
                                    meta.get("design_top") or "top")
     signoff_head, signoff_rows = signoff_block(signoff_txt)
+    gate_head = read_gates(build / "ndf2rtl" / "gates.tsv")
     # The three conformance legs, from the row `conform.sh` wrote rather than
     # from its console output: the stage that made the measurement is the one
     # that states it, which is why synth reads area.txt and lec reads lec.tsv.
@@ -1773,6 +1821,8 @@ def main() -> int:
             hl = lec_head
         elif s == "signoff" and signoff_head:
             hl = signoff_head
+        elif s == "impl-gate" and gate_head:
+            hl = gate_head
         elif s in conform_head:
             hl = conform_head[s]
         else:

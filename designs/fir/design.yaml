@@ -86,6 +86,7 @@ flow:
   params:        run
   unit:          run
   impl:          run
+  impl-gate:     run
   rtl:           run
   conform-rtl:   run
   backends:      run

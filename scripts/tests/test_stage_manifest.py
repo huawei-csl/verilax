@@ -147,12 +147,16 @@ def test_every_template_key_reaches_a_variable_the_driver_sets():
 def test_the_policy_lists_are_the_ones_the_driver_used_to_hold():
     soft = [n for n, s in STAGES.items() if s.get("on-fail") == "soft"]
     partial = [n for n, s in STAGES.items() if s.get("on-exit-2") == "partial"]
-    assert set(soft) == {"spec", "lec", "isa"}
+    assert set(soft) == {"spec", "lec", "isa", "impl-gate"}
     assert set(partial) == {"spec", "lec", "isa", "pnr", "signoff"}
     # Soft-fail is about a FAIL not stopping the run and partial is about exit 2
-    # not being a FAIL at all, so every soft-fail stage being partial too is a
-    # fact about these five and not a rule.
-    assert set(soft) <= set(partial)
+    # not being a FAIL at all. The two sets used to nest, and `impl-gate` is
+    # what separated them: it is soft because its five gates re-run what `rtl`
+    # and `conform-rtl` do, so the specific verdict is the downstream one --
+    # while `ndf2rtl.py --gate-only` returns 0 or 1 and never the exit 2 a
+    # partial describes. Which of the two a stage carries is a fact about its
+    # script, and not a rule in either direction.
+    assert set(soft) & set(partial) == {"spec", "lec", "isa"}
 
 
 # ---------------------------------------------------------------- the artifacts
@@ -187,7 +191,7 @@ def test_a_collected_artifact_says_which_stage_wrote_it():
     and collecting it would put a stale artifact in a report that never made
     one. Without `by` there is nothing to ask."""
     collected = [(n, a) for n, a in ARTIFACTS.items() if a.get("collect")]
-    assert len(collected) == 17
+    assert len(collected) == 18
     for name, art in collected:
         assert art["by"] in STAGES, name
         assert art["collect"] in ("keep", "stamp"), name
@@ -236,6 +240,18 @@ def test_layout_is_derived_when_the_manifest_states_none():
     assert len(edges) == 4
     # Deterministic: the same manifest lays out the same way every time.
     assert HM.graph(fixture)[0] == place
+
+
+def test_no_two_drawn_artifacts_share_a_coordinate():
+    """One box per slot, over the REAL manifest. The derivation places a row by
+    a per-column high-water mark and `at:` states a slot outright, so the two
+    can meet — and when they do, the figure draws one box on top of another and
+    says nothing. Which is what `impl-gate`'s `gates.tsv` did to `<top>.v`."""
+    place, _ = HM.graph(HM.load())
+    seen: dict[tuple[int, int], str] = {}
+    for name, pos in place.items():
+        assert pos not in seen, (pos, seen[pos], name)
+        seen[pos] = name
 
 
 def test_an_at_override_wins_over_the_derivation():

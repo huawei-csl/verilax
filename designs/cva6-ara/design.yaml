@@ -41,6 +41,9 @@ flow:
     projects it (D-0004), it does not generate it. The RTL is vendored at designs/cva6-ara/hw/ —
     Ara pinned at ab4158ae plus the patch set under hw/ara-patches/, which reproduces the SoC workspace's
     simulation RTL; see hw/README.md for what is still upstream's and what the measured delta is
+  impl-gate:     n/a       this gate is pyCircuit's own (scripts/ndf2rtl.py drives a DSL
+    through pycc); this design's implementation is hand-crafted SystemVerilog, so what it is
+    owed is a gate that holds RTL against the NDF, and that is a different stage from this one
   rtl:           n/a       same — there is no pyCircuit source to lower, and emitting one would fork
     upstream Ara
   conform-rtl:   run

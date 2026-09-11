@@ -455,6 +455,19 @@ def graph(manifest: dict) -> tuple[dict[str, tuple[int, int]], list[tuple[str, s
 
     place: dict[str, tuple[int, int]] = {}
     used: dict[int, int] = {}
+    # Every slot the manifest states outright, collected BEFORE any row is
+    # derived. `used` is a high-water mark per column filled in declaration
+    # order, so a derived artifact declared EARLIER than the `at:` that claims
+    # its slot used to take that slot and be drawn underneath it: `implgate`
+    # derived (2, 0) and `verilog` states `at: 2 0`, two boxes at one
+    # coordinate. Stepping over a stated slot is what keeps "leave `at:` off"
+    # true for the next artifact as well.
+    taken: set[tuple[int, int]] = set()
+    for art in arts.values():
+        at = art.get("at", "")
+        if at:
+            col, row = (int(one) for one in at.split())
+            taken.add((col, row))
     for name, art in arts.items():
         at = art.get("at", "")
         if at:
@@ -462,6 +475,8 @@ def graph(manifest: dict) -> tuple[dict[str, tuple[int, int]], list[tuple[str, s
         else:
             col = depth_of(name)
             row = used.get(col, 0)
+            while (col, row) in taken:
+                row += 1
         used[col] = max(used.get(col, 0), row + 1)
         place[name] = (col, row)
     return place, edges
