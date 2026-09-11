@@ -22,7 +22,10 @@
 #          LVS deck -- KLAYOUT_LVS_FILE is unset and the Makefile writes
 #          "LVS not supported on this platform" into 6_lvs.lvsdb -- so this
 #          leg reports UNSUPPORTED, with ORFS's own answer as the evidence.
-#          It is never reported as a pass. There is no LVS on this platform.
+#          It is never reported as a pass. The gap is ACCEPTED rather than open
+#          (TODO #75): hdl/README.md argues it once, this leg warns and points
+#          there instead of re-arguing it every run. It still ASKS make for a
+#          deck each time, so it starts running by itself if a tag ships one.
 #   glsim  the routed netlist, simulated, against the design's own functional
 #          gate -- the same golden model or C++ backend the RTL is checked
 #          against, driven through 6_final.v plus ASAP7's behavioural cell
@@ -53,6 +56,11 @@
 #   2  PARTIAL -- ran and could not sign the design off: DRC violations, LVS
 #      unsupported, glsim blocked by a stale netlist. The stage produced real
 #      measurements; it cannot conclude "signed off" from them.
+#      ON ASAP7 THIS IS THE CEILING, not a symptom: with no LVS deck on the
+#      platform, a run in which everything checkable passes still exits 2, and
+#      that is the BEST outcome available here. The exit code cannot tell that
+#      apart from a DRC violation or a --skip; the last line of the console and
+#      the lvs row in signoff.txt both can, and say which it was.
 #   1  FAIL -- the gate-level simulation DISAGREES with the model. That is a
 #      disproof, not an unanswered question: the thing on the mask computes
 #      something else, and every number after it is meaningless.
@@ -362,6 +370,12 @@ leg_drc() {
 #
 # So this leg can never pass, and saying so is the point. A signoff report that
 # omitted LVS would read as though the check had been made.
+#
+# ACCEPTED, NOT OPEN (TODO #75). The decision -- write no deck, and live with an
+# unchecked connectivity until a mask is the next step -- is argued once, in
+# hdl/README.md, with what it costs. What belongs here is one line of warning and
+# the address of that argument; a leg that restated the whole case every run
+# would be the repetition the decision exists to end.
 leg_lvs() {
     local t0=${SECONDS}
     if [ "${DRY}" = 1 ]; then
@@ -375,10 +389,10 @@ leg_lvs() {
     local secs=$((SECONDS - t0))
     if [ -z "${deck}" ]; then
         record lvs unsupported "${secs}" \
-            "ORFS defines no KLAYOUT_LVS_FILE for asap7 — the platform ships no LVS deck and no cell CDL"
+            "ORFS defines no KLAYOUT_LVS_FILE for asap7 — no LVS deck and no cell CDL; accepted gap, hdl/README.md"
         warn "lvs      UNSUPPORTED — asap7 has no LVS deck in ORFS $(git -C "${REPO_DIR}/toolchains/openroad" describe --tags --always 2>/dev/null || echo '?')"
-        warn "         layout-vs-schematic is NOT checked for this design, by anything"
-        EXTRA_ROWS+=("lvs_deck	(none — asap7 defines no KLAYOUT_LVS_FILE)")
+        warn "         an ACCEPTED gap, not an open one — hdl/README.md says what it costs"
+        EXTRA_ROWS+=("lvs_deck	(none — asap7 defines no KLAYOUT_LVS_FILE; accepted, hdl/README.md)")
         return 0
     fi
     step "lvs      make lvs — ${deck}"
@@ -566,7 +580,8 @@ fi
     printf '# Three legs over %s:\n' "${GDS#"${REPO_DIR}/"}"
     printf '#   drc    KLayout + ASAP7 asap7.lydrc over the DRAWN SHAPES. Independent of\n'
     printf '#          pnr.txt drc_violations, which is TritonRoute over the abstract LEF.\n'
-    printf '#   lvs    ASAP7 in ORFS ships no LVS deck. Never a pass on this platform.\n'
+    printf '#   lvs    ASAP7 in ORFS ships no LVS deck. Never a pass on this platform,\n'
+    printf '#          and accepted as such (TODO #75) — hdl/README.md says what that costs.\n'
     printf '#   glsim  the ROUTED netlist simulated against this design own oracle.\n'
     printf '# A leg that could not run says so. Nothing here is inferred from another leg.\n'
     printf '# provenance: this repository %s%s + pyCircuit %s + ORFS %s\n' \
@@ -597,14 +612,24 @@ step "numbers  ${SIGNOFF_TXT#"${REPO_DIR}/"}"
 # Read back out of the file that was just written, so the verdict and the record
 # rest on the same bytes. See the header for the 0/1/2 split.
 rc=0
-declare -a unmet=() unavailable=() notrun=() seen=()
+declare -a unmet=() unavailable=() accepted=() notrun=() seen=()
 while IFS=$'\t' read -r leg verdict _ note; do
     printf '%s\n' "${ALL_LEGS[@]}" | grep -qxF "${leg}" || continue
     seen+=("${leg}")
     case "${verdict}" in
         pass)             ;;
         disagrees)        rc=1; unmet+=("${leg}: ${note}") ;;
-        unsupported|n/a)  unavailable+=("${leg}: ${note}") ;;
+        unsupported|n/a)
+            # An accepted gap and an open one are both "no answer", and only one
+            # of them is still a question. ASAP7 shipping no LVS deck was DECIDED
+            # (TODO #75, argued once in hdl/README.md) rather than merely found,
+            # so it is the one reason this script can be short about; anything
+            # else unavailable is a hole nobody has written down yet.
+            if [ "${leg}" = lvs ] && [ "${verdict}" = unsupported ]; then
+                accepted+=("${leg}: ${note}")
+            else
+                unavailable+=("${leg}: ${note}")
+            fi ;;
         skipped|dry)      notrun+=("${leg}: ${verdict}") ;;
         *)                unmet+=("${leg}: ${verdict} — ${note}")
                           [ "${rc}" = 1 ] || rc=2 ;;
@@ -622,12 +647,15 @@ for leg in "${ALL_LEGS[@]}"; do
     fi
 done
 
-# A leg the platform cannot make, and a leg this invocation did not ask for, are
-# both reasons the design is not signed off -- three legs and fewer than three
-# answers. They are kept apart because only one of them is a fact about the
-# design: `--skip drc` is the operator's choice and says nothing, while ASAP7
-# having no LVS deck is permanent and belongs in the record.
-if [ "${#unavailable[@]}" -gt 0 ] || [ "${#notrun[@]}" -gt 0 ]; then
+# A leg the platform cannot make, a leg nobody has decided about, and a leg this
+# invocation did not ask for are all reasons the design is not signed off --
+# three legs and fewer than three answers. They are kept in three arrays because
+# they are three different facts: `--skip drc` is the operator's choice and says
+# nothing about the design; `glsim n/a` is a hole in what this repository can
+# check; and ASAP7 having no LVS deck is permanent, decided, and written down
+# (TODO #75). All three cost the run its exit 0, and only the last of them is
+# the ceiling rather than a shortfall.
+if [ "${#unavailable[@]}" -gt 0 ] || [ "${#accepted[@]}" -gt 0 ] || [ "${#notrun[@]}" -gt 0 ]; then
     [ "${rc}" = 0 ] && rc=2
 fi
 
@@ -638,18 +666,31 @@ if [ "${rc}" = 1 ]; then
 elif [ "${#unmet[@]}" -gt 0 ]; then
     warn "NOT SIGNED OFF — ${#unmet[@]} check(s) ran and did not pass:"
     for u in "${unmet[@]}"; do warn "  ${u}"; done
-    for u in "${unavailable[@]:-}" "${notrun[@]:-}"; do
+    for u in "${unavailable[@]:-}" "${accepted[@]:-}" "${notrun[@]:-}"; do
         if [ -n "${u}" ]; then warn "  (and ${u})"; fi
     done
     warn "the numbers are in ${SIGNOFF_TXT#"${REPO_DIR}/"}"
 elif [ "${#notrun[@]}" -gt 0 ]; then
     warn "NOT SIGNED OFF — this run did not make every check:"
     for u in "${notrun[@]}"; do warn "  ${u}"; done
-    for u in "${unavailable[@]:-}"; do if [ -n "${u}" ]; then warn "  ${u}"; fi; done
+    for u in "${unavailable[@]:-}" "${accepted[@]:-}"; do
+        if [ -n "${u}" ]; then warn "  ${u}"; fi
+    done
 elif [ "${#unavailable[@]}" -gt 0 ]; then
     good "every signoff check this platform CAN make, ${TOP}/${VARIANT} passes."
     warn "it is still NOT signed off — ${#unavailable[@]} of the three cannot be made here:"
     for u in "${unavailable[@]}"; do warn "  ${u}"; done
+    for u in "${accepted[@]:-}"; do if [ -n "${u}" ]; then warn "  ${u}"; fi; done
+elif [ "${#accepted[@]}" -gt 0 ]; then
+    # The best outcome ASAP7 allows, and it must not read as a run that went
+    # wrong: everything checkable was checked and passed, and the one leg left
+    # is a gap this repository decided to carry. PARTIAL is the ceiling, not a
+    # shortfall -- but it is still not a signoff, and the second half of that
+    # sentence is the half a reader skimming a green line would drop.
+    good "every signoff check ASAP7 CAN make, ${TOP}/${VARIANT} passes — PARTIAL is the ceiling here."
+    warn "still NOT signed off, and it never will be on this platform:"
+    for u in "${accepted[@]}"; do warn "  ${u}"; done
+    warn "  nothing checks that the GDS's connectivity is the netlist's — hdl/README.md"
 else
     good "SIGNED OFF — ${TOP}/${VARIANT}: DRC clean over the drawn shapes, LVS clean,"
     good "             and the routed netlist does what the model says."

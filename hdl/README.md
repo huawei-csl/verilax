@@ -33,6 +33,42 @@ Nothing here is run directly in normal use —
 records what each stage produced. Each script also stands alone with
 `--design <name>`, which is what makes a single stage re-runnable.
 
+## No LVS, for any design here, by anything
+
+**Layout-versus-schematic is not checked in this repository, and on ASAP7 it
+cannot be.** The connectivity in every GDS below is taken on trust from the same
+tool that wrote it. This is the one place that says so; `signoff.sh` warns and
+points here rather than re-arguing it every run.
+
+The evidence is ORFS's own, asked of it rather than asserted here — `make -pn`
+prints the flow's whole variable database for a design config, and for ASAP7 as
+vendored at tag `26Q2` `KLAYOUT_LVS_FILE` has no value. The platform ships no
+LVS rule deck and no CDL of the standard cells to compare a netlist against, and
+the ORFS Makefile's own else-branch writes *"LVS not supported on this platform"*
+into `6_lvs.lvsdb`. The hook exists — sky130 and gf180 both have a deck — so what
+is missing is the deck, not the plumbing.
+
+**It is accepted rather than fixed** (TODO #75), which is a decision and not a
+measurement: writing a deck means deriving a cell CDL from the SPICE netlists
+`asap7sc7p5t_28` publishes and then maintaining it against a PDK nobody here
+owns, to re-check a netlist that yosys, OpenROAD and the `lec` stage have already
+related to the RTL three other ways. That is worth doing when a mask is the next
+step and not before.
+
+What it costs, stated plainly so no run has to imply it:
+
+- **`signoff` can never exit 0 on ASAP7.** Two of three legs passing is PARTIAL,
+  permanently, and PARTIAL is the *best* outcome available here — not a run that
+  went wrong. The `lvs` row stays in every `signoff.txt` because a record that
+  omitted it would read as though the check had been made.
+- **Nothing checks that the routed GDS's connectivity is the netlist's.** The
+  gate-level `glsim` leg simulates `6_final.v`, which is what OpenROAD says it
+  routed; if the shapes and that netlist disagree, no check here would notice.
+
+It closes the day a later ORFS tag ships an ASAP7 LVS deck. `signoff.sh` asks
+`make` for the deck on every run rather than caching the answer, so the leg
+starts running by itself when one appears.
+
 ## `scripts/local.env`
 
 Git-ignored, per-clone, sourced first by `flow.sh` and by the scripts above;
