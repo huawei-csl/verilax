@@ -60,7 +60,7 @@ decoder `$pmux` and sees a cycle through `ara_req`:
 `ara_req.stride → popcount → is_stride_np2 → ara_req.is_stride_np2 → ara_req`.
 It is **false** — `stride` and `is_stride_np2` are different struct fields that
 never truly feed each other; this is the same whole-struct aliasing class as the
-divsqrt loops ([TIMING-RESULTS.md](../../syn/designs/cva6ara_soc/TIMING-RESULTS.md)
+divsqrt loops (the SoC workspace's `hw/syn/designs/cva6ara_soc/TIMING-RESULTS.md`
 Appendix A). Verilator waives it (`-Wno-UNOPTFLAT`) and yosys proceeds, but OpenSTA
 cannot trace an arc through it.
 
@@ -130,7 +130,7 @@ reduction handshake and deadlocking the core (CVA6 commits stop at a loop
 Verified both ways on `ara_tb_verilator` (2 lanes, VLEN=2048): auto-vectorized
 `fw/hello_world` and the directed reproducer `fw/ara_deadlock_test` T11
 (mask-compare loop + `vredsum` epilogue) hang the pristine pin and pass with the
-patch. Regression: `make -C hw/sim test-masku` (11 variants; T1–T10 probe the
+patch. Regression: the SoC workspace's `make -C hw/sim test-masku` (11 variants; T1–T10 probe the
 surrounding mask/compare/load space and pass either way).
 
 **Adjacent fixes carried along (not triggered by our workloads):**
@@ -151,11 +151,11 @@ reproducer (T11) to upstream #451 — it is a clean, minimal trigger.
 
 **Ours, not a fork import.** Two independent defects in `masku.sv`'s `vfirst.m`,
 both present at the pin *with 0001 applied*. Found by root-causing the wrong
-string lengths [`fw/attention/RESULTS.md` §5.2](../../../fw/attention/RESULTS.md)
+string lengths the SoC workspace's `fw/attention/RESULTS.md` §5.2
 saw from GCC 15's inline RVV `strlen` expansion for `rv64gcv` (`vle8ff.v` +
 `vmseq.vi` + `csrr vl` + `vfirst.m`). **`vle8ff.v` turned out to be innocent** —
 the full evidence chain, and the reproducer that produced it, are in
-[`fw/ara_vle8ff_test/README.md`](../../../fw/ara_vle8ff_test/README.md).
+the SoC workspace's `fw/ara_vle8ff_test/README.md`.
 
 **(A) Stranded MASKU operands after `vfirst.m`'s early exit.** `vfirst.m` ended
 the instruction the moment it found its first set bit — three
@@ -197,11 +197,11 @@ only because those strings are shorter than 16 bytes.
 **Verified** on `ara_tb_verilator` (2 lanes, VLEN=2048): every phase of
 `fw/ara_vle8ff_test` goes FAIL/HANG → PASS, including the GCC-compiled idiom
 itself (probe P9) and the 10-point index sweep (0, 1, 15, 16, 17, 31, 32, 33, 100,
-255 — all exact). No regressions: `make -C hw/sim test-masku` (the #12 suite, 11
+255 — all exact). No regressions: the SoC workspace's `make -C hw/sim test-masku` (the #12 suite, 11
 variants) all PASS, and `fw/hello_world` is **bit-identical** at 7625 cycles /
-3751 instret. Regression target: `make -C hw/sim test-vle8ff`.
+3751 instret. Regression target: the SoC workspace's `make -C hw/sim test-vle8ff`.
 
-> **Scope note.** Like 0001, this patch is applied by `hw/sim`'s `patches` target
+> **Scope note.** Like 0001, this patch is applied by the SoC workspace's `hw/sim` `patches` target
 > (all three flavors: `ara_soc`, `cva6ara`, `systolic`), **not** by the synth
 > `gen-sources.sh` — which applies only the two idempotent *scripts* and otherwise
 > reads whatever the shared Ara working tree holds. So a netlist built after a sim

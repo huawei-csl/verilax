@@ -144,6 +144,28 @@ DESIGN_ENV="$("${PYTHON}" "${REPO_DIR}/scripts/design.py" env "${DESIGN}")" \
 eval "${DESIGN_ENV}"
 TOP="${TOP:-${DESIGN_TOP}}"
 OUT_DIR="${OUT_DIR:-${REPO_DIR}/${DESIGN_BUILD}}"
+
+# A design whose RTL this repository does not generate synthesises through ORFS's
+# own slang front-end rather than the yosys mapping below. Its sources are
+# hundreds of SystemVerilog files and its `pnr/config.mk` already declares them,
+# so there is nothing here to point yosys at — `<top>.v` is a pyCircuit artifact
+# and this design has none.
+#
+# Delegating rather than declaring the stage n/a keeps ONE `synth` row meaning
+# one thing for both kinds of design: RTL to a gate netlist, with cells and area.
+# The source set is regenerated first, because it names the generated register
+# blocks and the memory-map package, and those move when the spec does.
+if [ -z "${DESIGN_TOP}" ] && [ -f "${REPO_DIR}/${DESIGN_DIR}/pnr/config.mk" ] \
+       && grep -q '^export VERILOG_FILES' "${REPO_DIR}/${DESIGN_DIR}/pnr/config.mk"; then
+    step "design   ${DESIGN} — SystemVerilog, synthesised by ORFS's slang front-end"
+    GEN="${REPO_DIR}/designs/${DESIGN}/hw/syn/gen-sources.sh"
+    if [ -x "${GEN}" ]; then
+        step "sources  ${GEN#"${REPO_DIR}/"}"
+        bash "${GEN}" "${REPO_DIR}/${DESIGN_BUILD}/syn" >/dev/null || \
+            die "the source set could not be assembled — run ${GEN#"${REPO_DIR}/"} to see why"
+    fi
+    exec bash "${REPO_DIR}/hdl/scripts/pnr.sh" --design "${DESIGN}" --to synth
+fi
 [ -n "${TOP}" ] || die "design '${DESIGN}' declares no top module — it is a specification, \
 not a generator. scripts/design.py show ${DESIGN}"
 step "design   ${DESIGN} — top ${TOP}"

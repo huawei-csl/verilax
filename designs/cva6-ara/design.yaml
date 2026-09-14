@@ -62,11 +62,10 @@ flow:
   activity:      n/a       same boundary (D-0004)
   isa:           n/a       the conformance target is the RISC-V unprivileged and vector
     specifications, which are not in this repository
-  synth:         n/a       the SoC workspace owns this design's synthesis; Q-002 records that its PPA numbers
-    already describe a different netlist from the one that passes its tests
+  synth:         run
   lec:           n/a       needs a netlist this repository does not produce
   conform-synth: run
-  pnr:           n/a       the SoC workspace owns this design's physical implementation
+  pnr:           run
   conform-pnr:   run
   signoff:       n/a       same as pnr — the SoC workspace owns this design's physical implementation
   area:          n/a       the SoC workspace owns this design's floorplan; no workbook here describes it

@@ -95,7 +95,15 @@ done
 
 eval "$("${PYTHON:-python3}" "${REPO_DIR}/scripts/design.py" env "${DESIGN}")" \
     || die "no such design: ${DESIGN} (try scripts/flow.sh --designs)"
-[ "${DESIGN_HAS_IMPL:-0}" = 1 ] || die "${DESIGN} has no RTL implementation to place and route"
+# Two ways a design can have something to place and route, and `has_impl` only
+# knows the first: a pyCircuit implementation this repository generates, or
+# SystemVerilog it vendors and whose `pnr/config.mk` names the sources itself.
+# The guard is about having RTL at all, not about who wrote it.
+if [ "${DESIGN_HAS_IMPL:-0}" != 1 ] \
+   && ! grep -q '^export VERILOG_FILES' "${REPO_DIR}/${DESIGN_DIR}/pnr/config.mk" 2>/dev/null; then
+    die "${DESIGN} has no RTL to place and route — no pyCircuit implementation, and no
+     pnr/config.mk naming its own sources"
+fi
 
 TOP="${DESIGN_TOP}"
 BUILD="${REPO_DIR}/${DESIGN_BUILD}"
@@ -106,7 +114,18 @@ WORK="${BUILD}/pnr"
 [ -d "${ORFS}" ]     || die "no ORFS at ${ORFS#"${REPO_DIR}/"} — git submodule update --init toolchains/openroad"
 [ -f "${CONFIG}" ]   || die "no ${CONFIG#"${REPO_DIR}/"} — this design has no P&R config yet"
 [ -f "${SDC}" ]      || die "no ${SDC#"${REPO_DIR}/"} — P&R needs a clock"
-[ -f "${BUILD}/${TOP}.v" ] || die "no ${DESIGN_BUILD}/${TOP}.v — run hdl/scripts/gen-rtl.sh --design ${DESIGN} first"
+# The emitted-netlist precondition applies to the pyCircuit path only. A design
+# whose config.mk names its own sources has no `<top>.v` to wait for -- ORFS
+# reads its SystemVerilog directly -- and what it needs instead is the source
+# set the synth stage assembles.
+if [ "${DESIGN_HAS_IMPL:-0}" = 1 ]; then
+    [ -f "${BUILD}/${TOP}.v" ] || die "no ${DESIGN_BUILD}/${TOP}.v — run hdl/scripts/gen-rtl.sh --design ${DESIGN} first"
+else
+    [ -s "${BUILD}/syn/${DESIGN_TOP:-cva6ara_soc}.files.f" ] 2>/dev/null || \
+        [ -n "$(ls "${BUILD}"/syn/*.files.f 2>/dev/null)" ] || \
+        die "no source set under ${DESIGN_BUILD}/syn — run hdl/scripts/synth.sh --design ${DESIGN},
+     which assembles it before calling this script"
+fi
 
 : "${OPENROAD_EXE:?OPENROAD_EXE is unset — set it in hdl/scripts/local.env or the environment}"
 [ -x "${OPENROAD_EXE}" ] || die "OPENROAD_EXE=${OPENROAD_EXE} is not executable"
@@ -181,8 +200,21 @@ fi
 # ORFS's yosys needs the include path or it stops at "Can't open include file
 # `pyc_reg.v'". Read it out of the filelist gen-rtl.sh writes rather than naming it
 # again here: one source of truth, and it cannot drift from what actually built.
-INCDIRS=$(grep -oE '^\+incdir\+.*' "${BUILD}/${TOP}.f" 2>/dev/null | sed 's/^+incdir+//' | tr '\n' ' ' || true)
-[ -n "${INCDIRS}" ] || warn "no +incdir+ in ${DESIGN_BUILD}/${TOP}.f — ORFS may fail on \`include"
+# A design whose config.mk carries its own VERILOG_FILES/INCLUDE_DIRS -- the
+# SystemVerilog path, where ORFS reads the sources itself through slang -- has no
+# pyCircuit filelist and must not be handed an EMPTY one: these travel as make
+# COMMAND-LINE arguments, and a command-line assignment beats the makefile's, so
+# passing `VERILOG_INCLUDE_DIRS=` would silently erase the include path the
+# config just set and the read would stop at the first `include.
+INCDIRS=""
+if [ -f "${BUILD}/${TOP}.f" ]; then
+    INCDIRS=$(grep -oE '^\+incdir\+.*' "${BUILD}/${TOP}.f" 2>/dev/null | sed 's/^+incdir+//' | tr '\n' ' ' || true)
+    [ -n "${INCDIRS}" ] || warn "no +incdir+ in ${DESIGN_BUILD}/${TOP}.f — ORFS may fail on \`include"
+elif grep -q 'VERILOG_INCLUDE_DIRS' "${CONFIG}"; then
+    step "sources  from ${DESIGN_DIR}/pnr/config.mk — the design reads its own SystemVerilog"
+else
+    warn "neither ${DESIGN_BUILD}/${TOP}.f nor VERILOG_INCLUDE_DIRS in config.mk"
+fi
 
 # Tool paths travel as make COMMAND-LINE arguments, never as environment: every
 # ORFS stage runs through UNSET_AND_MAKE, which unsets ~250 exported variables
@@ -194,12 +226,12 @@ make_args=(
     -C "${ORFS}"
     DESIGN_CONFIG="${CONFIG}"
     WORK_HOME="${WORK}"
-    VERILOG_INCLUDE_DIRS="${INCDIRS% }"
     NUM_CORES="${CORES}"
     OPENROAD_EXE="${OPENROAD_EXE}"
     YOSYS_EXE="${YOSYS_EXE}"
     -j "${JOBS}"
 )
+[ -n "${INCDIRS}" ] && make_args+=(VERILOG_INCLUDE_DIRS="${INCDIRS% }")
 [ -n "${OPENSTA_EXE:-}" ] && make_args+=(OPENSTA_EXE="${OPENSTA_EXE}")
 [ -n "${KLAYOUT_CMD:-}" ] && make_args+=(KLAYOUT_CMD="${KLAYOUT_CMD}")
 [ -n "${UTIL}" ] && make_args+=(CORE_UTILIZATION="${UTIL}")
@@ -238,7 +270,10 @@ dirty=$(git -C "${REPO_DIR}/toolchains/openroad" status --porcelain 2>/dev/null 
 # rest of this flow exists to prevent. Compare against the marker written at start.
 gds="${WORK}/results/asap7/${TOP}/${VARIANT}/6_final.gds"
 if [ ! -f "${gds}" ]; then
-    warn "no 6_final.gds after ${secs}s — the flow did not reach finish"
+    # Only when the whole flow was asked for. `--to synth` reaching synth and no
+    # further is the run doing what it was told, and warning that it "did not
+    # reach finish" reads as a failure of a run that had no such ambition.
+    [ -n "${TO}" ] || warn "no 6_final.gds after ${secs}s — the flow did not reach finish"
 elif [ "${gds}" -nt "${STAMP}" ]; then
     step "GDS      ${gds#"${REPO_DIR}/"} ($(du -h "${gds}" | cut -f1)) in ${secs}s"
 else
