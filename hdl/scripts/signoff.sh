@@ -295,14 +295,38 @@ leg_drc() {
     local baseline="${REPO_DIR}/build/asap7-drc/gcd/control.tsv"
     local counts
     counts=$("${PYTHON:-python3}" "${HERE}/drc_breakdown.py" \
-                 "${lyrdb}" "${TOP}" "${tsv}" --baseline "${baseline}")
+                 "${lyrdb}" "${TOP}" "${tsv}" --baseline "${baseline}") || {
+        record drc error $((SECONDS - t0)) \
+            "drc_breakdown.py could not read ${lyrdb#"${REPO_DIR}/"}"
+        bad "DRC ran but its report could not be parsed"
+        return 0
+    }
+    # FIVE reads over a stream that is ONE line when no baseline was found --
+    # the four attribution lines are printed only when drc-control.sh has been
+    # run. `read` returns 1 at EOF, and under `set -e` that ended the whole
+    # script here, silently: the lyrdb and drc.tsv were on disk, the console
+    # stopped mid-leg, and signoff.txt -- written after every leg -- was never
+    # written at all, so the run had no record and no verdict while the work
+    # behind both had actually been done. `|| true` is the statement that a
+    # short stream is the DOCUMENTED case: the unread variables stay empty and
+    # `[ -n "${ref:-}" ]` below takes the unattributed branch by itself.
     local total design library shared only ref platform_families unmatched_families
     { read -r total design library
       read -r shared only
       IFS=$'\t' read -r _ ref
       IFS=$'\t' read -r _ platform_families
       IFS=$'\t' read -r _ unmatched_families
-    } <<< "${counts}"
+    } <<< "${counts}" || true
+    # ...but the FIRST line is not optional, and `|| true` would swallow its
+    # absence too. A non-numeric total means the parser printed something this
+    # reader does not understand, which is an error to record, not to guess at.
+    case "${total:-}" in
+        ''|*[!0-9]*)
+            record drc error $((SECONDS - t0)) \
+                "drc_breakdown.py printed no violation count for ${lyrdb#"${REPO_DIR}/"}"
+            bad "DRC ran but its report could not be parsed"
+            return 0 ;;
+    esac
     EXTRA_ROWS+=("drc_violations_total	${total}")
     EXTRA_ROWS+=("drc_violations_design	${design}")
     EXTRA_ROWS+=("drc_violations_library	${library}")
