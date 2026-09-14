@@ -9,6 +9,7 @@
 #   scripts/flow.sh --to sweep           # stop where the repository stops
 #   scripts/flow.sh rtl backends         # only these stages
 #   scripts/flow.sh --from verify-rtl    # resume from a stage
+#   scripts/flow.sh --exclude pnr        # every stage BUT these
 #   scripts/flow.sh --dry-run            # print the commands, run nothing
 #   scripts/flow.sh --clock-ns 10        # measure at an EXPLORATORY clock
 #   scripts/flow.sh --relax-clock        # relax the clock until it CLOSES
@@ -211,6 +212,7 @@ WRITE_REPORT=1
 LIST_DESIGNS=0
 FROM=""
 TO=""
+EXCLUDE=()
 # Empty means "the clock the design states". Anything else is an exploration and
 # every stage below that consumes a clock says so — see the --clock-ns note above.
 CLOCK_NS=""
@@ -239,6 +241,8 @@ Options:
       --list            print the stage map and exit
       --from <stage>    start here
       --to <stage>      stop here (inclusive)
+      --exclude <stage> drop it from whatever else was selected; repeatable,
+                        and takes a comma-separated list
       --dry-run         print each command instead of running it
   -k, --keep-going      do not stop at the first failing stage
       --allow-missing   exit 0 even though stages are unimplemented
@@ -630,6 +634,8 @@ while [ $# -gt 0 ]; do
         --list)          "${PYTHON}" "${REPO_DIR}/scripts/harness.py" stages; exit $? ;;
         --from)          FROM=${2:?}; shift 2 ;;
         --to)            TO=${2:?};   shift 2 ;;
+        --exclude)       IFS=, read -ra ex <<< "${2:?--exclude needs a stage name}"
+                         EXCLUDE+=("${ex[@]}"); shift 2 ;;
         --clock-ns)      CLOCK_NS=${2:?--clock-ns needs a period in nanoseconds}; shift 2 ;;
         --relax-clock)   RELAX_CLOCK=1; shift ;;
         --dry-run)       DRY_RUN=1;   shift ;;
@@ -902,8 +908,9 @@ stimulus_summary() {
     done
 }
 
-known() { local s; for s in "${STAGES[@]}"; do [ "$s" = "$1" ] && return 0; done; return 1; }
-for s in "${WANT[@]:-}" ${FROM:-} ${TO:-}; do
+has()   { local n="$1" e; shift; for e in "$@"; do [ "$e" = "$n" ] && return 0; done; return 1; }
+known() { has "$1" "${STAGES[@]}"; }
+for s in "${WANT[@]:-}" "${EXCLUDE[@]:-}" ${FROM:-} ${TO:-}; do
     [ -z "$s" ] && continue
     known "$s" || die "unknown stage: $s (see --list)"
 done
@@ -929,6 +936,28 @@ else
         SELECTED+=("$s")
         [ -n "${TO}" ] && [ "$s" = "${TO}" ] && break
     done
+fi
+
+# --exclude SUBTRACTS, from whatever the lines above selected -- the whole flow,
+# a --from/--to window, or a named list. Subtraction rather than a mode of its
+# own, because "everything except pnr" is not a window --from and --to can spell,
+# and it is the shape a re-run has after one stage was fixed: the run that proves
+# the fix is still the whole flow, minus the three-quarter-hour stage whose
+# artifacts are already on disk and still good.
+#
+# It never turns a stage into a skip the report can be read as excusing: an
+# excluded stage is simply not in this run, exactly as `--to` leaves the stages
+# after it, and stages_selected is what the figure and the artifact collector
+# both read. n/a, unserved and MISSING are claims about the DESIGN and the
+# repository; --exclude is a claim about one invocation and outlives nothing.
+if [ "${#EXCLUDE[@]}" -gt 0 ]; then
+    for x in "${EXCLUDE[@]}"; do
+        has "$x" "${SELECTED[@]}" || warn "--exclude ${x}: this run was not going to run it"
+    done
+    kept=()
+    for s in "${SELECTED[@]}"; do has "$s" "${EXCLUDE[@]}" || kept+=("$s"); done
+    SELECTED=("${kept[@]}")
+    [ "${#SELECTED[@]}" -gt 0 ] || die "--exclude left no stages to run"
 fi
 
 # ---------------------------------------------------------------- provenance

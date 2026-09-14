@@ -21,14 +21,21 @@ will refuse the tree until every design has answered for the new stage.
 ## Running it
 
 ```sh
-scripts/flow.sh --design fir              # every stage in order, gaps reported
-scripts/flow.sh --designs                 # what --design accepts, and what each can run
-scripts/flow.sh --list                    # the stage map (= scripts/harness.py stages)
-scripts/flow.sh --design fir --to rtl     # stop after a stage
-scripts/flow.sh --design fir --from synth # resume from one
-scripts/flow.sh --design fir rtl backends # only these, in the manifest's order
-scripts/flow.sh --design fir --dry-run    # print each stage's command, run nothing
+scripts/flow.sh --design fir                # every stage in order, gaps reported
+scripts/flow.sh --designs                   # what --design accepts, and what each can run
+scripts/flow.sh --list                      # the stage map (= scripts/harness.py stages)
+scripts/flow.sh --design fir --to rtl       # stop after a stage
+scripts/flow.sh --design fir --from synth   # resume from one
+scripts/flow.sh --design fir rtl backends   # only these, in the manifest's order
+scripts/flow.sh --design fir --exclude pnr  # everything but these
+scripts/flow.sh --design fir --dry-run      # print each stage's command, run nothing
 ```
+
+`--exclude` subtracts from whatever else was selected — the whole flow, a
+`--from`/`--to` window or a named list — and it repeats and takes a
+comma-separated list. It is an invocation's own claim and nothing more: an
+excluded stage is simply not in the run, the way the stages after `--to` are
+not, and it never becomes an `n/a` in a report.
 
 Also `-k/--keep-going` (do not stop at the first failure), `--allow-missing`
 (exit 0 despite unimplemented stages), `--no-report`, and the two clock flags —
