@@ -49,12 +49,15 @@ flow:
   conform-rtl:   run
   backends:      n/a       same as rtl — there is no pyCircuit source to lower
   verify-rtl:    n/a       same as rtl — there is no pyCircuit source to lower
-  cppsim:        n/a       D-0004 draws the boundary at configuration and integration — the SoC workspace
-    owns the verification of what it vendors (Q-006), so no program harness
-    is owed to this design here; that this repository has none either is true
-    but is not the reason
-  verify-sys:    n/a       same boundary (D-0004) — the program-driven verification leg is
-    upstream's to run
+  soc:           run
+  fw:            run
+  cppsim:        run
+  fwsim:         run
+  verify-sys:    unserved  the model runs the programs now (fwsim), but this stage is a
+    different claim: an architectural event stream compared against an INDEPENDENT model. The
+    programs here check themselves, so nothing yet compares this design against something that
+    is not itself. D-0004 puts tape-out verification upstream; this gap is about what THIS
+    repository can establish
   sweep:         n/a       same boundary (D-0004)
   activity:      n/a       same boundary (D-0004)
   isa:           n/a       the conformance target is the RISC-V unprivileged and vector

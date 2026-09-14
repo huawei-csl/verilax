@@ -192,14 +192,33 @@ together or the pair is a lie.
 
 ## What the flow does with this
 
-Nothing yet, and the manifest says so rather than implying otherwise.
-[`../design.yaml`](../design.yaml) marks `impl`, `rtl`, `backends` and
-`impl-gate` `n/a`: this repository does not generate this design's RTL, and
-`impl-gate` is pyCircuit's own gate, which cannot act on SystemVerilog. What this
-design is owed is a gate that holds *this* RTL against the clauses — the
-`params`-shaped check, whose surface map cva6-ara does not have yet, and whose
-extractor would have to read SystemVerilog parameters rather than Python
-constants.
+Two stages, and neither of them is the one that matters yet.
+
+`spec` lints the NDF that projects this RTL, and **`fw`** builds the programs in
+[`../fw/`](../fw/README.md) against the headers `gen-soc.sh` generates from
+`spec/` — so a `scripts/flow.sh --design cva6-ara` run now compiles
+`hello_world.elf` from this design's own memory map. That is the first half of
+"test the RTL against the programs" and it is honest about being only the half:
+a compiled program has been checked for compiling.
+
+The other half now runs too. **`cppsim`** verilates this SoC —
+[`soc/lint.f`](soc/lint.f), the Bender flist for Ara and CVA6, and
+[`soc/cva6ara_rtl.f`](soc/cva6ara_rtl.f), in that order — and **`fwsim`** executes
+the programs on the result. `hello_world` boots, prints over this SoC's UART,
+runs an RVV kernel on Ara and reports `Core Test *** SUCCESS *** (exit code = 0)`
+in 11 236 cycles. The model build is lease-class (~9 GiB, minutes); the script
+caps parallelism at half the host's cores.
+
+What is still owed is `verify-sys`: these programs check themselves, so nothing
+yet compares this design against a model that is not itself.
+
+The generation half stays `n/a` and always will: [`../design.yaml`](../design.yaml)
+marks `impl`, `rtl`, `backends` and `impl-gate` `n/a` because this repository
+does not generate this design's RTL, and `impl-gate` is pyCircuit's own gate,
+which cannot act on SystemVerilog. What would close *that* gap is a gate holding
+this RTL against the clauses — the `params`-shaped check, whose surface map
+cva6-ara does not have yet, and whose extractor would have to read SystemVerilog
+parameters rather than Python constants.
 
 [ara]: https://github.com/pulp-platform/ara
 [ot]: https://github.com/lowRISC/opentitan

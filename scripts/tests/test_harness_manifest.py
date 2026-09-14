@@ -214,13 +214,33 @@ def test_a_repository_binding_does_not_resolve_through_an_unserved_stage():
 
 
 def test_earned_na_survives_the_unserved_mechanics():
-    """cva6-ara's skips cite D-0004 — verification of what the SoC workspace vendors is
-    the SoC workspace's — so its compute roles stay `n/a`, in the manifest's own words."""
+    """cva6-ara's compute roles split, and the split is the mechanic working.
+
+    Its skips used to cite D-0004 uniformly — verification of what the SoC workspace
+    vendors is the SoC workspace's — and every compute role was `n/a`. Then the programs
+    and the RTL were both vendored here, and `cppsim`/`verify-sys` became
+    `unserved`: this design IS owed a program run, and what is missing is a SoC
+    model this repository cannot build. An `unserved` stage never excuses a
+    role, so the roles those stages consume are owed and say so.
+
+    What must NOT move is the other half. `isa` and `activity` are still `n/a`
+    on D-0004's own terms, so `stream-comparator` and `coverage` keep the n/a
+    they earned — a reclassification that leaked into every role would mean the
+    derivation was reading the design and not its stages.
+    """
     ara = DM.load("cva6-ara")
     manifest = HM.load()
-    resolved = HM.resolve(ara, "program-runner", manifest["roles"]["program-runner"])
-    assert resolved["verdict"] == HM.NA
-    assert "D-0004" in resolved["detail"]
+    for role in ("program-runner", "liveness"):
+        resolved = HM.resolve(ara, role, manifest["roles"][role])
+        assert resolved["verdict"] == HM.UNBOUND, (role, resolved)
+    for role, cited in (("stream-comparator", "isa:"), ("coverage", "D-0004")):
+        resolved = HM.resolve(ara, role, manifest["roles"][role])
+        assert resolved["verdict"] == HM.NA, (role, resolved)
+        # Each keeps the reason of the stage that earned it, and they are not the
+        # same reason: `isa` is n/a because the conformance target is a
+        # specification this repository does not hold, `activity` because of the
+        # boundary itself. A shared string here would hide that.
+        assert cited in resolved["detail"], (role, resolved["detail"])
 
 
 def test_the_ndf_binds_firs_oracle_and_the_manifest_does_not_have_to():

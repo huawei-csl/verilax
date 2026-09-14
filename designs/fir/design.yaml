@@ -91,8 +91,13 @@ flow:
   conform-rtl:   run
   backends:      run
   verify-rtl:    run
+  soc:           n/a       no SoC and no register map — this block is a datapath with a
+    streaming interface, and CHR-SCOPE-002 says it has no programmer-visible architecture
+  fw:            n/a       CHR-SCOPE-002 — this block executes no programs, so there are none
+    to build
   cppsim:        n/a       a program-trace simulator has nothing to run — this block executes no
     programs
+  fwsim:         n/a       same — there are no programs to execute, and no SoC to execute them on
   verify-sys:    n/a       same — system verification replays program traces against an interface
     this block does not have
   sweep:         n/a       same — there is no program corpus to sweep

@@ -23,6 +23,8 @@
 # Two host prerequisites, neither in this repository:
 #   * the opentitan submodule, for `util/regtool.py` (reggen)
 #   * Python modules hjson, mako, tabulate, semantic_version, yaml, mistletoe
+#     and, for reggen at this opentitan pin, systemrdl-compiler,
+#     peakrdl-systemrdl and pycryptodome
 # Missing either is reported and nothing is written — a generator that half-ran
 # leaves a build tree nobody can reason about.
 #
@@ -66,7 +68,9 @@ fi
 missing="$("${PYTHON}" - <<'PY'
 import importlib.util
 print(" ".join(m for m in ("hjson", "mako", "tabulate", "semantic_version",
-                           "yaml", "mistletoe")
+                           "yaml", "mistletoe",
+                           # reggen at this opentitan pin, beyond the SoC workspace's list:
+                           "systemrdl", "peakrdl_systemrdl", "Crypto")
                 if importlib.util.find_spec(m) is None))
 PY
 )"

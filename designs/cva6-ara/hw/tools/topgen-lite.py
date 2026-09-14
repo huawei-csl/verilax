@@ -6,11 +6,16 @@ structural top-level RTL, which contradicts ADR-0003's "hand-rolled SoC top"
 decision.  This script only emits the constants that *must* stay in sync
 across SV, C, and human docs:
 
-    hw/rtl/soc/cva6ara_soc_pkg.sv   — SV localparam base addresses + IRQ IDs
-    sw/include/memory_map.h        — matching C constants
-    docs/architecture/memory-map.md — markdown table for humans
-    docs/architecture/schematic.md  — Mermaid high-level block diagram
-    docs/architecture/schematic.dot — Graphviz DOT (rendered to PDF by `make spec`)
+Every output path is a command-line argument, so the caller decides where they
+land. In this repository that caller is hw/tools/gen-soc.sh and they land under
+the design's build root, because a file generated from a spec is a build
+artifact:
+
+    <build>/soc/variants/<variant>/cva6ara_soc_pkg.sv   — SV localparams, base addresses + IRQ IDs
+    <build>/soc/sw/variants/<variant>/memory_map.h     — matching C constants
+    <build>/soc/doc/variants/<variant>/memory-map.md   — markdown table for humans
+    <build>/soc/doc/variants/<variant>/schematic.md    — Mermaid high-level block diagram
+    <build>/soc/doc/variants/<variant>/schematic.dot   — Graphviz DOT
 
 All outputs carry a "DO NOT EDIT" banner and `make spec-check` will fail if
 they drift from the Hjson source of truth.

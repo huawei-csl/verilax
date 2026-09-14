@@ -51,8 +51,15 @@ flow:
   conform-rtl:   run
   backends:      run
   verify-rtl:    run
-  cppsim:        unserved  no C++ trace simulator exists here; this design is owed a program runner
-    and has none
+  soc:           n/a       this design is a core, not a system: no hw/spec, no register
+    blocks, and its memory interface is the NDF's to state rather than a map to generate
+  fw:            n/a       its corpus is emitted by tests/rv32i_corpus.py as instruction words,
+    not compiled from C — VER-CORPUS-001 owns it and the unit stage runs it
+  cppsim:        unserved  the stage exists now (hdl/scripts/cppsim.sh) and cannot serve this
+    design: it verilates an SoC from designs/<name>/hw/soc, and this design has no implementation
+    at all yet, let alone a system to run a program on. Owed, not inapplicable — VER-CONF-001
+    asks for exactly this
+  fwsim:         unserved  the same gap — nothing to execute its corpus on
   verify-sys:    unserved  no program-driven verification leg exists in this repository
   sweep:         unserved  sweeping a corpus needs the program runner cppsim would provide
   activity:      unserved  no port-coverage measurement exists in this repository

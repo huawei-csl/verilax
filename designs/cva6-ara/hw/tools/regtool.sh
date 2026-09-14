@@ -32,7 +32,8 @@ export PYTHONPATH="$OT_UTIL:${PYTHONPATH:-}"
 missing="$(python3 - <<'PY'
 import importlib.util
 print(" ".join(m for m in ("hjson", "mako", "tabulate", "semantic_version",
-                          "yaml", "mistletoe")
+                          "yaml", "mistletoe",
+                          "systemrdl", "peakrdl_systemrdl", "Crypto")
                 if importlib.util.find_spec(m) is None))
 PY
 )"

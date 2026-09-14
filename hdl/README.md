@@ -87,3 +87,12 @@ export KLAYOUT_CMD=/path/to/klayout
 `pycc` is the one tool this repository builds rather than finds. It comes from
 the pinned pyCircuit checkout and needs an LLVM/MLIR 19.1.7 prefix to build
 against — see [`../toolchains/README.md`](../toolchains/README.md).
+
+## `scripts/cppsim.sh` — the SoC model, and the programs on it
+
+Two stages: `cppsim` verilates a design's SoC from its own file lists plus the
+Bender flist for its vendored dependencies, and `fwsim` runs every ELF the `fw`
+stage built on that model, passing only on the program's own end-of-test marker.
+`designs/cva6-ara` is the worked example — its `hw/README.md` has the setup, and
+the build is lease-class (~9 GiB, minutes), capped at half the host's cores by
+default and overridable with `CPPSIM_JOBS`.

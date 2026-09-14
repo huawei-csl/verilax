@@ -862,26 +862,117 @@ stages:
       PASS — sixteen cycles and six million are the same word and not the same claim,
       and this stage is the small one.
 
-  cppsim:
-    title: build a program-trace simulator
-    map: no program runner here
-    owed: [program-runner]
+  soc:
+    title: the SoC's register blocks and memory map, generated
+    map: designs/<name>/hw/tools/gen-soc.sh
+    run: bash
+    owner: designs/<name>/hw/tools/gen-soc.sh
+    gap: designs/<name>/hw/tools/gen-soc.sh
+    requires: <repo>/designs/<name>/hw/spec
     missing: |
-      build a program-trace simulator from <gen>
-      no program runner exists here — harness.yaml's program-runner is unbound
-      a compute design is owed one driver source, compiled against either backend
+      designs/<name>/hw/tools/gen-soc.sh
+      <name> has no designs/<name>/hw/spec, and its manifest says it runs this stage
+      the spec is the hand-written source the register blocks and the memory map are generated FROM
     why: |
-      One of the five program-driven stages, none of which this repository implements.
-      Each runs a PROGRAM on the design and compares what came out, and none of the four
-      harness roles that would take is bound here: `program-runner`, `stream-comparator`,
-      `liveness` and `coverage` report `unbound`, and rv32i's manifest says the same from
-      its side with an `unserved` row, which is not the same claim as `n/a`.
+      The one place a design's memory map is written down is its
+      `hw/spec/variants/<variant>.hjson`, and three artifacts are generated from
+      it: the SystemVerilog package the SoC compiles against, the C header its
+      firmware compiles against, and the documentation. They went into
+      `<build>/` rather than beside the source because a file a script writes
+      from a spec is not source — which is the same rule `designs/<name>/hw/`
+      states from the other side.
 
-      Every design in the tree today marks all five skipped, so the loop never reaches
-      these bodies. They are declared for the design that does not: a stage nobody
-      implemented must report MISSING and name the role it is owed, not fail with a
-      file-not-found from a path no script here writes. That is the whole difference
-      between a gap and a bug.
+      It runs before `fw` and before `cppsim` because both consume it: the
+      firmware includes the generated header, the model compiles the generated
+      package. Until this stage existed, running either meant remembering to run
+      a script by hand, and forgetting it produced a compiler error about a
+      missing include rather than a flow that said which stage had not run.
+
+  fw:
+    title: the design's test programs, compiled
+    map: scripts/fw.sh
+    run: bash
+    owner: scripts/fw.sh --design <name>
+    gap: scripts/fw.sh --design <name>
+    requires: <repo>/designs/<name>/fw
+    missing: |
+      scripts/fw.sh --design <name>
+      <name> has no designs/<name>/fw tree, and its manifest says it runs this stage
+      one directory per program, each with its own Makefile — designs/cva6-ara/fw is the worked example
+    why: |
+      A `compute` design is judged by what the hardware does when it executes a
+      program, and until there is a program there is nothing to execute. This
+      stage builds them: one directory per program under `designs/<name>/fw/`,
+      hand-crafted source, output under `<build>/fw/` like everything a stage
+      writes.
+
+      It is placed immediately before the program-driven group because that is
+      what consumes it, and it is deliberately NOT one of them. Compiling a
+      program establishes that it compiles. `cppsim` and `verify-sys` are where
+      "and the hardware does what it says" lands, and they are MISSING here --
+      so this stage's honest claim is that the artifact those stages are owed
+      now exists, and no more than that.
+
+      The cross compiler is a host prerequisite, like verilator and pycc, and
+      the stage names it rather than letting each program's Makefile fail in its
+      own way.
+
+  cppsim:
+    title: a Verilator model of the design's SoC
+    map: hdl/scripts/cppsim.sh
+    run: bash
+    owner: hdl/scripts/cppsim.sh --design <name> --build
+    gap: hdl/scripts/cppsim.sh --design <name> --build
+    requires: <repo>/designs/<name>/hw/soc
+    missing: |
+      hdl/scripts/cppsim.sh --design <name> --build
+      <name> has no designs/<name>/hw/soc to verilate, and its manifest says it runs this stage
+      a program runner needs a system to run the program ON — an SoC, its file lists and a testbench
+    needs:
+      verilator: the model is Verilator's, and it is a host prerequisite
+      bender: the vendored CVA6 this SoC instantiates is a Bender dependency of Ara
+    why: |
+      **This stage used to be MISSING, and what it says about a design changed when
+      it stopped being.** It builds the thing the other program-driven stages need:
+      a cycle-accurate model of the SoC, from three file lists in the one order that
+      elaborates — the OpenTitan subset and generated register blocks first, so
+      OpenTitan's `prim_assert.sv` wins the include guard it shares with pulp's; the
+      Bender flist next, which declares `ara_pkg`; the design's own RTL last, because
+      it wildcard-imports that package.
+
+      It binds `program-runner` for a design that has an SoC here, and for no other:
+      the role is about being able to RUN a program, and a design whose RTL this
+      repository only projects still cannot.
+
+      LEASE-CLASS, and the manifest should say so where somebody reads it before
+      starting one: 3.5 GiB peak RSS and 15 minutes at -j 16, measured from
+      `sacct` rather than recalled. The SoC workspace's ~9 GiB for their own configuration
+      was the only figure available until this flow ran somewhere that records
+      MaxRSS. The script caps parallelism at half the host's cores.
+
+  fwsim:
+    title: the design's programs, executed on that model
+    map: hdl/scripts/cppsim.sh --run
+    tier: verification
+    run: bash
+    owner: hdl/scripts/cppsim.sh --design <name> --run
+    gap: hdl/scripts/cppsim.sh --design <name> --run
+    why: |
+      The question `fw` deliberately does not answer: what the hardware does when it
+      executes the program. Every ELF under `<build>/fw/` is run on the model and the
+      run counts as a pass only when the program's own end-of-test marker is in the
+      log — three failures told apart, because they mean different things: the model
+      died, the program never finished (a deadlock, and the timeout is what catches
+      it), or it ran to completion and the program was not satisfied.
+
+      **What a pass here is NOT.** These programs are self-checking: `hello_world`
+      computes a kernel on Ara and compares it against a scalar reference IT computed,
+      on the same machine. So this establishes that the RTL executes a real program
+      to completion and that the program agreed with itself. It is not `verify-sys`,
+      which compares an architectural event stream against an INDEPENDENT model —
+      a defect the vector and scalar paths share passes this stage and fails that
+      one. They stay separate stages for exactly that reason, and `verify-sys`
+      remains MISSING rather than being quietly declared satisfied by this.
 
   verify-sys:
     title: a program-driven interface comparison
@@ -1164,6 +1255,70 @@ artifacts:
     by: rtl
     collect: stamp
     at: 2 1
+
+  fwelf:
+    title: fw/*.elf
+    path: <build>/fw
+    kind: dir
+    note: the compiled test programs
+    from: [ndf, socpkg]
+    by: fw
+    collect: stamp
+    why: |
+      The programs a `compute` design is verified WITH, drawn from the clauses
+      rather than from the RTL: what a program has to exercise is a statement
+      the NDF's verification layer makes, and the hardware it runs on is not an
+      input to compiling it. The directory is the artifact because the count is
+      the design's, not this file's -- one box whatever a design carries.
+
+      `collect: stamp` rather than `keep`: an ELF is large, regenerable from
+      source this repository holds, and what a report needs from it is that it
+      existed and which bytes it was.
+
+  socpkg:
+    title: soc/cva6ara_soc_pkg.sv
+    path: <build>/soc
+    kind: dir
+    note: generated from hw/spec
+    by: soc
+    collect: stamp
+    why: |
+      The head of the SoC chain, and it has no `from:` because what it is
+      generated from — `designs/<name>/hw/spec/` — is hand-written source, and
+      the only hand-written source this figure has a node for is the NDF. Drawing
+      an arrow from the clauses would be a different claim: the clauses say what
+      the design must be, and this file says where its registers live, which the
+      spec says and the NDF does not.
+
+  simmodel:
+    title: sim/V<top>
+    path: <build>/sim
+    kind: dir
+    note: the SoC, verilated
+    from: socpkg
+    by: cppsim
+    collect: stamp
+    why: |
+      A root box with no `from:`, and that is the honest shape rather than an
+      omission: this model is built from the design's vendored SystemVerilog and
+      its file lists, and no artifact in this manifest stands for those. The
+      pyCircuit path has `src` because this repository writes it; a design whose
+      RTL it only projects has no such node, and inventing one would draw an
+      edge from a file no stage here produces.
+
+  fwrun:
+    title: fwsim/*.run.log
+    path: <build>/fwsim
+    kind: dir
+    note: each program's own verdict
+    from: [simmodel, fwelf]
+    by: fwsim
+    collect: keep
+    why: |
+      Two inputs, for the reason `lecrep` and `implgate` have two: the claim is
+      about a PAIR — this model and this program — and an arrow from either
+      alone would read as a property of that file. The model on its own executes
+      nothing; the ELF on its own is a file that compiled.
 
   cpp:
     title: <top>.cpp

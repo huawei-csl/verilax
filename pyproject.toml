@@ -56,16 +56,22 @@ testpaths = ["designs", "scripts"]
 norecursedirs = [
   "*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}",
   "docs", "toolchains",
-  # A design's vendored upstream tree, which is the one foreign suite that does
-  # NOT sit under `docs/` or `toolchains/`: `designs/cva6-ara/hw/ara` is a
-  # submodule, and it is inside `testpaths`. Ara itself carries no file matching
-  # pytest's patterns, so this excludes nothing today -- but CVA6 arrives under
-  # it, `ara/hardware/deps/cva6`, whenever somebody runs `bender checkout`, and
-  # brings 12 of them (`gen_csr_test.py`, googletest's own `gtest_*_test.py`).
-  # A bare `pytest` would then start collecting another project's verification
-  # scripts against this rootdir. Add a sibling entry when a design vendors a
-  # second upstream; naming them is what keeps `designs/` otherwise ours.
+  # A design's vendored upstream trees, the foreign suites that do NOT sit under
+  # `docs/` or `toolchains/`: both of these are submodules under a design's
+  # `hw/`, which is inside `testpaths`. Ara brings CVA6 under itself
+  # (`ara/hardware/deps/cva6`) on a `bender checkout` — 12 files matching
+  # pytest's patterns, `gen_csr_test.py` through googletest's own
+  # `gtest_*_test.py` — and OpenTitan carries 10 of its own under `util/`, which
+  # is in the sparse set because `regtool.py` lives there. Collecting either
+  # means running another project's tests against this rootdir; OpenTitan's fail
+  # at import (`No module named 'util'`), which is the polite version.
+  #
+  # Named one by one rather than as `designs/*/hw/*`, because a design's OWN
+  # source lives under `hw/` too and a blanket exclusion would quietly cover a
+  # test someone put beside it. A third vendored tree is the point at which that
+  # trade is worth revisiting.
   "designs/*/hw/ara",
+  "designs/*/hw/opentitan",
 ]
 # -ra keeps the xfail reasons visible: a design's test_ndf_surface.py carries one
 # strict xfail per open NDF<->RTL gap, and its reasons are the gap list.

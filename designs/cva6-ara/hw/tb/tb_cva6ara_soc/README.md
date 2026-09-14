@@ -4,25 +4,28 @@ The SoC workspace's Verilator testbench for the `baseline_cva6` SoC, adopted wit
 it drives: `cva6ara_tb_verilator.sv` (the SV top), `cva6ara_tb.cpp` (the C++ main
 and the UART/memory hookup) and the `Makefile` that builds them.
 
-**Nothing in this repository runs it, and the `Makefile` will not work here as
-it stands.** Its first act is `SIM := $(abspath ../../sim)` — the SoC workspace's
-`hw/sim`, the Verilator full-system flow that produces the Bender file list,
-applies the patch set, builds the model and owns the `simutil` C++ that
-`cva6ara_tb.cpp` links against. That tree is not adopted: it is a build
-infrastructure for a simulation no stage here asks for, and
-[`../../../design.yaml`](../../design.yaml) marks this design's
-simulation-driven stages `n/a` — the SoC workspace owns the verification of what it
-vendors (`Q-006`).
+**The sources are used; the `Makefile` is not.**
+[`hdl/scripts/cppsim.sh`](../../../../../hdl/README.md) verilates
+`cva6ara_tb_verilator.sv` with `cva6ara_tb.cpp` as its `--exe`, so this testbench
+is what the `cppsim` stage builds a model from and what `fwsim` runs programs
+on. Measured 2026-09-14: the model builds in 669 s and `hello_world` reports
+`Core Test *** SUCCESS *** (exit code = 0)` on it.
 
-So the files are here as **the record of how this design is exercised**, which is
-what a `compute`-class design's NDF needs to be able to point at, and not as a
-runnable target. Running it takes three things this repository does not have:
+What is NOT used is the `Makefile`. Its first act is
+`SIM := $(abspath ../../sim)` — the SoC workspace's `hw/sim`, the Verilator full-system
+flow that produces the Bender file list, applies the patch set, builds the model
+and owns the `simutil` C++ that `cva6ara_tb.cpp` links against. That tree is not
+adopted: `cppsim.sh` does those four jobs instead, from this repository's own
+file lists, and it is the thing to read rather than this `Makefile`. The
+`Makefile` is kept as the record of how the SoC workspace drives the same sources.
+
+Three things the model build needs, none of them in this repository:
 
 | Needed | Why |
 | --- | --- |
-| the SoC workspace's `hw/sim` | the flist, the model build and the `simutil` C++ this links against |
-| `bender` + a CVA6 checkout | the RTL under test — see [`../../README.md`](../../README.md) |
-| Verilator, and the patch set applied | `apply.sh` first, or the model compiles code the clauses do not describe |
+| `bender`, and a `bender checkout` | CVA6 and Ara's other deps — see [`../../README.md`](../../README.md) |
+| the patch set applied, AFTER that checkout | a checkout reverts the CVA6-side fixups |
+| Verilator, and libelf from the same prefix | the testbench loads the program image out of an ELF |
 
 If a simulation leg is ever owed to this design here, the honest order is: a
 flist built from `../../soc/lint.f` and `../../soc/cva6ara_rtl.f` (which is why

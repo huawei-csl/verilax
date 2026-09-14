@@ -61,13 +61,19 @@ HEADLINE = {
     "pnr": r"reached 6_final.gds",        # overridden by pnr_block() when pnr.txt is readable
     "signoff": r"SIGNED OFF",             # overridden by signoff_block() when signoff.txt is readable
     "lec": r"^\[lec\] PROVEN",
+    # The three program stages, each answering its own question rather than
+    # falling through to the generic pattern — which matched verilator's
+    # "Built from 0.000 MB sources in 0 modules" for `cppsim`, a line that is
+    # true, about nothing a reader wants, and reads like the model is empty.
+    "fw": r"\d+ program\(s\) built",
+    "cppsim": r"^\[cppsim\] model\s",
+    "fwsim": r"\d+ passed, \d+ failed",
     "params": r"mapped facts",
     "unit": r"\d+ passed",
     "impl": r"source ",
     "rtl": r"elaboration ok",
     "backends": r"multi-driven nets",
     "verify-rtl": r"^(PASS|FAIL)",
-    "cppsim": r"built ",
     "verify-sys": r"(PASS|FAIL) —",
     "sweep": r"^PASS \d+",
     "activity": r"UNION",
@@ -367,7 +373,12 @@ def _detail(path, kind, note, repo: Path):
         return note or "not produced", False
     if kind == "dir":
         n = sum(1 for _ in p.rglob("*") if _.is_file()) if p.is_dir() else 0
-        return (f"{n} files" + (f" · {note}" if note else ""), n > 0)
+        # A note here is a MEASUREMENT of what the directory holds -- "1/1 passed
+        # · 15 473 cycles" -- and it answers the question the file count was
+        # standing in for. So it replaces the count rather than following it:
+        # "516 files · verilated · 49.4 MB" put the least useful number first,
+        # and "1 files" is not even grammatical.
+        return (note or f"{n} files", n > 0) if n else (note or "not produced", False)
     if kind == "clauses":
         files = list(p.rglob("*.md")) if p.is_dir() else []
         ids = set()
@@ -567,6 +578,21 @@ def artifact_graph(statuses: dict, repo: Path, meta: dict | None = None,
                           'stroke-linejoin="round"', f'fill="{c}"'):
                 s.append(f'<text x="{lx:.0f}" y="{ly:.0f}" font-size="10" '
                          f'font-family="monospace" {extra}>{_xt(stage)}</text>')
+
+    # `drawn` and its filters live in graph_for(); here the survivors are the keys
+    # of `nodes`, and a box with no incoming arrow is one no edge could label.
+    targets = {dst for _, dst, _ in edges}
+    for node in nodes:
+        writer = GRAPH_BY.get(node)
+        if not writer or node in targets:
+            continue
+        nx, ny = nodes[node][0], nodes[node][1]
+        bx = MARGIN + nx * CPITCH
+        by = MARGIN + ny * RPITCH
+        for extra in ('fill="none" stroke="#ffffff" stroke-width="3" '
+                      'stroke-linejoin="round"', f'fill="{COLOUR.get(statuses.get(writer, "not-run"), COLOUR["not-run"])}"'):
+            s.append(f'<text x="{bx + NW:.0f}" y="{by - 7:.0f}" font-size="10" '
+                     f'text-anchor="end" font-family="monospace" {extra}>{_xt(writer)}</text>')
 
     # A file is worth exactly what the stage that wrote it will say about it, and
     # two verdicts are worth less than the plain box. FAIL: the file exists and
@@ -772,6 +798,41 @@ def graph_notes(run_dir: Path, statuses: dict | None = None,
     """
     out: dict[str, str] = {}
     meta = meta or {}
+    build = Path(meta.get("design_build", "")) if meta.get("design_build") else None
+
+    # The three program boxes. A directory's file count is not what a reader
+    # came for either: what they want off `fw` is how many programs and how big,
+    # off the model that it is a model, and off the run WHETHER THE HARDWARE RAN
+    # THE PROGRAM and for how long. Measured from this run's own artifacts.
+    if build is not None:
+        elves = sorted(build.glob("fw/*/*.elf"))
+        if elves:
+            total = sum(e.stat().st_size for e in elves)
+            out["fwelf"] = (f"{len(elves)} program(s) · {_human(total)}"
+                            if len(elves) > 1 else
+                            f"{elves[0].stem} · {_human(elves[0].stat().st_size)}")
+        pkg = sorted(build.glob("soc/variants/*/cva6ara_soc_pkg.sv"))
+        if pkg:
+            blocks = len(sorted(build.glob("soc/blocks/*_reg_top.sv")))
+            out["socpkg"] = f"{pkg[0].parent.name} · {blocks} register block(s)"
+        model = next(iter(sorted(build.glob("sim/V*"))), None)
+        if model is not None and model.is_file():
+            out["simmodel"] = f"verilated · {_human(model.stat().st_size)}"
+        logs = sorted(build.glob("fwsim/*.run.log"))
+        if logs:
+            # The program's own end-of-test marker is the verdict -- the same
+            # string `cppsim.sh --run` gates on, read from the same file, so the
+            # figure cannot disagree with the stage. Cycles come off the model's
+            # own statistics line and are the one number worth a reader's eye.
+            passed = sum(1 for l in logs
+                         if "exit code = 0" in l.read_text(errors="replace"))
+            cycles = ""
+            for l in logs:
+                m = re.search(r"Executed cycles:\s*([0-9a-f]+)", l.read_text(errors="replace"))
+                if m:
+                    cycles = f" · {int(m.group(1), 16):,} cycles".replace(",", " ")
+                    break
+            out["fwrun"] = f"{passed}/{len(logs)} passed{cycles}"
 
     if (statuses or {}).get("synth") in ("ok", "FAIL"):
         area = (Path(meta.get("repo", ".")) / meta.get("design_build", "build")

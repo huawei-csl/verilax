@@ -23,3 +23,10 @@ __pycache__/
 *.pyc
 *.egg-info/
 .pytest_cache/
+
+# CVA6's instruction tracer, which names its own file and writes it relative to
+# the simulator's working directory. `fwsim` now runs from <build>/fwsim/ so it
+# lands with the run log it describes (hdl/scripts/cppsim.sh); this line is for
+# a model run by hand from anywhere else. It must never be in the tree identity:
+# 400 KB that a run rewrites is a tree that moves under its own measurement.
+trace_hart_0.dasm

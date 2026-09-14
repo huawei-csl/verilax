@@ -10,16 +10,20 @@
 //   3. cva6ara_rtl.f LAST: the cva6ara modules wildcard-import ara_pkg, which
 //      must already be declared.
 //
-//   $ verilator --lint-only -f designs/cva6-ara/hw/soc/lint.f -f hw/sim/build/flist.f \
+//   $ verilator --lint-only -f designs/cva6-ara/hw/soc/lint.f \
+//       -f designs/cva6-ara/build/sim/flist.f \
 //       -f designs/cva6-ara/hw/soc/cva6ara_rtl.f \
 //       -Wno-fatal -Wno-PINCONNECTEMPTY -Wno-BLKANDNBLK -Wno-CASEINCOMPLETE \
 //       -Wno-CMPCONST -Wno-LATCH -Wno-LITENDIAN -Wno-UNOPTFLAT -Wno-UNPACKED \
 //       -Wno-UNSIGNED -Wno-WIDTH -Wno-WIDTHCONCAT -Wno-ENUMVALUE -Wno-COMBDLY \
 //       --top-module cva6ara_soc
 //
-// The -Wno set is the hw/sim/Makefile waiver list for third-party RTL.
+// The -Wno set is the SoC workspace's sim waiver list for third-party RTL, and the same
+// one hdl/scripts/cppsim.sh passes -- it is not a lint of that RTL.
+// The flist above is what `cppsim --build` writes; scripts/flow.sh --design
+// cva6-ara --to cppsim produces it.
 
-// --- OpenTitan TL-UL / prim subset (sparse checkout, see hw/vendor/AGENTS.md)
+// --- OpenTitan TL-UL / prim subset (sparse checkout, see ../README.md)
 +incdir+designs/cva6-ara/hw/opentitan/hw/ip/prim/rtl
 
 designs/cva6-ara/hw/opentitan/hw/top_earlgrey/rtl/top_pkg.sv

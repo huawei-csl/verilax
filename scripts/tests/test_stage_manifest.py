@@ -112,7 +112,12 @@ def test_a_stage_nobody_implemented_reports_the_role_it_is_owed():
     """The distinction TODO #87 drew: a gap names what it would need, and the
     role it names has to be a role this file declares."""
     unimplemented = [n for n, s in STAGES.items() if not HM.implemented(s)]
-    assert unimplemented == ["cppsim", "verify-sys", "sweep", "activity", "isa",
+    # `cppsim` was the first of the five program-driven stages to leave this
+    # list: a design vendored an SoC, so a model of it can be built and the
+    # programs can be run on it (`fwsim`). The four below it stay, and the pin is
+    # here so that implementing one is a deliberate act rather than a side
+    # effect — `verify-sys` in particular, which `fwsim` does NOT satisfy.
+    assert unimplemented == ["verify-sys", "sweep", "activity", "isa",
                              "area", "cycle", "model"]
     for name in unimplemented:
         assert HM.lines_of(STAGES[name], "missing"), name
@@ -191,7 +196,7 @@ def test_a_collected_artifact_says_which_stage_wrote_it():
     and collecting it would put a stale artifact in a report that never made
     one. Without `by` there is nothing to ask."""
     collected = [(n, a) for n, a in ARTIFACTS.items() if a.get("collect")]
-    assert len(collected) == 18
+    assert len(collected) == 22
     for name, art in collected:
         assert art["by"] in STAGES, name
         assert art["collect"] in ("keep", "stamp"), name
