@@ -5,7 +5,7 @@ outside themselves.
 
 | File | What it is |
 | --- | --- |
-| [`ndf_rtl_surface.yaml`](ndf_rtl_surface.yaml) | The clause-to-code surface map: every fact `designs/fir/ndf/` owns, the constant in [`../../rtl/fir_params.py`](../../rtl/fir_params.py) that implements it, and the verdict |
+| [`ndf_rtl_surface.yaml`](ndf_rtl_surface.yaml) | The clause-to-code surface map: every fact `designs/fir/ndf/` owns, the constant in [`../../hw/fir_params.py`](../../hw/fir_params.py) that implements it, and the verdict |
 
 The format is three sections, four verdicts, and one rule that matters more
 than the rest: **no NDF value is written down in the map.** A row names the
@@ -18,7 +18,7 @@ A surface map normally exists because a generator predates its NDF: nothing
 compared the two, and the divergences reach every published area and cycle
 number. `fir` is the opposite case. Its RTL was written *from* these clauses by
 `scripts/ndf2rtl.py` in one round (TODO #63), and
-[`fir_params.py`](../../rtl/fir_params.py) cites the owning clause beside every
+[`fir_params.py`](../../hw/fir_params.py) cites the owning clause beside every
 constant, so the map started green and stayed green.
 
 That is exactly why it has to run on every flow. The two sides move

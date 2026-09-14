@@ -8,7 +8,7 @@ so the modules import each other by bare name.
 [`../ndf/`](../ndf/README.md) is the authority for every fact here. Each number
 in this directory names the clause that owns it, so a value can be checked
 against the specification without reading the generator
-([`.agents/rules/repository.md`](../../../.agents/rules/repository.md), Design
+(`.agents/rules/repository.md` (in the repository this tree was scrubbed from), Design
 Ground Truth). Where the tree and the implementation disagreed, the disagreement
 is an `open/Q-*` — [`Q-006`](../ndf/open/Q-006.md) and
 [`Q-007`](../ndf/open/Q-007.md) — and not a silent choice.
