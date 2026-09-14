@@ -126,6 +126,7 @@ from __future__ import annotations
 import argparse
 import difflib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -523,12 +524,53 @@ def _git(*args: str) -> str:
     return result.stdout
 
 
+def _owner_repo(path: Path) -> Path | None:
+    """The git repository that tracks `path` — not necessarily this one.
+
+    A design may sit under `designs/` as a clone of its own rather than a tree
+    this repository carries: its history belongs to that repository and is
+    pushed there, so `git ls-files` run *here* cannot see one file of it and the
+    whole tree would read as untracked — every clause stranded, every reference
+    dangling, on a tree that is fully committed where it lives. Asking the path
+    which repository owns it is what makes `tracked` mean one thing for every
+    design, which is what `--design` promises.
+    """
+    result = subprocess.run(["git", "-C", str(path), "rev-parse", "--show-toplevel"],
+                            capture_output=True, text=True)
+    if result.returncode != 0:
+        return None
+    return Path(result.stdout.strip())
+
+
+def _ls_files(base: Path, rel: str, *flags: str) -> list[str]:
+    """`git ls-files` over `rel`, run in whichever repository owns it.
+
+    Paths come back relative to `base` whoever answered, because every caller
+    reads them as `base / path` and prints them as the location of a finding.
+    """
+    owner = _owner_repo(base / rel)
+    if owner is None:
+        return []
+    inner = os.path.relpath(base / rel, owner)
+    result = subprocess.run(["git", "-C", str(owner), "ls-files", *flags, "--", inner],
+                            capture_output=True, text=True)
+    if result.returncode != 0:
+        return []
+    prefix = os.path.relpath(owner, base)
+    return [line if prefix == "." else os.path.normpath(f"{prefix}/{line}")
+            for line in result.stdout.split("\n") if line]
+
+
 def load(root: Path | None = None, rev: str = "") -> Tree:
     """The tree, from the working copy (tracked files) or from a git ref.
 
     Tracked files only, via `git ls-files` / `git ls-tree`: an untracked clause
     file is invisible by construction, the same contract `review/tools/` states.
     Pass `--root` for a worktree at another commit if you would rather not.
+
+    Tracked *by the repository that owns the tree*, which is not always this one
+    — see `_owner_repo`. The rule is about whether a clause is committed, never
+    about which history it was committed to.
 
     Invisible to the *rules*, that is. The anchors in an untracked file are still
     collected, into `Tree.untracked`, because "invisible" and "silently
@@ -543,10 +585,7 @@ def load(root: Path | None = None, rev: str = "") -> Tree:
         base = None
     else:
         base = (root or REPO_ROOT).resolve()
-        listing = subprocess.run(
-            ["git", "-C", str(base), "ls-files", NDF_REL],
-            capture_output=True, text=True, check=True).stdout
-        files = sorted(p for p in listing.split("\n") if p.endswith(".md"))
+        files = sorted(p for p in _ls_files(base, NDF_REL) if p.endswith(".md"))
         read = lambda path: (base / path).read_text(encoding="utf-8", errors="replace")  # noqa: E731
 
     if not files:
@@ -586,13 +625,8 @@ def _untracked_markdown(base: Path) -> list[str]:
     `--exclude-standard` so an ignored file stays ignored: the point is the file a
     person wrote and has not added yet, not build output that happens to land here.
     """
-    result = subprocess.run(
-        ["git", "-C", str(base), "ls-files", "--others", "--exclude-standard",
-         "--", NDF_REL],
-        capture_output=True, text=True)
-    if result.returncode != 0:
-        return []
-    return sorted(p for p in result.stdout.split("\n") if p.endswith(".md"))
+    return sorted(p for p in _ls_files(base, NDF_REL, "--others", "--exclude-standard")
+                  if p.endswith(".md"))
 
 
 # ---------------------------------------------------------------- rules
@@ -740,15 +774,27 @@ def classify_target(tree: Tree, target: str, sources: list[str], *,
 
 
 def _ever_existed(tree: Tree, clause_id: str) -> bool:
-    """Did `{#ID}` ever exist under this design's `ndf/`? `git log -S` knows."""
+    """Did `{#ID}` ever exist under this design's `ndf/`? `git log -S` knows.
+
+    Whichever repository holds that history. A design that is its own clone
+    keeps its own, and asking this one would answer `never` for every clause
+    such a tree has ever retired — turning `retired` into `unknown`, which is
+    the one verdict a reader cannot act on.
+    """
     if tree.root is None and not tree.rev:
         return False
-    try:
-        log = _git("log", "-S", f"{{#{clause_id}}}", "--all", "--format=%H",
-                   "--", NDF_REL)
-    except NdfError:
-        return False
-    return bool(log.strip())
+    if tree.rev:
+        owner, inner = REPO_ROOT, NDF_REL
+    else:
+        base = tree.root or REPO_ROOT
+        found = _owner_repo(base / NDF_REL)
+        if found is None:
+            return False
+        owner, inner = found, os.path.relpath(base / NDF_REL, found)
+    result = subprocess.run(
+        ["git", "-C", str(owner), "log", "-S", f"{{#{clause_id}}}", "--all",
+         "--format=%H", "--", inner], capture_output=True, text=True)
+    return result.returncode == 0 and bool(result.stdout.strip())
 
 
 def rule_dangling_ref(tree: Tree, use_history: bool = True) -> list[Finding]:

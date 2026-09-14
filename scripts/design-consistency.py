@@ -47,6 +47,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import re
+import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -67,6 +68,22 @@ def _load_design_module():
 
 
 DM = _load_design_module()
+
+
+def _carried(name: str) -> bool:
+    """Does *this* repository track the design's manifest?
+
+    A design may sit under `designs/` as a clone of its own rather than a tree
+    this repository carries — `designs/README.md` ("A design this repository
+    does not carry") states the arrangement and why it exists. It is a design
+    like any other to the flow, which finds it by the same glob and runs it by
+    the same stages. What it is not is a tree this repository can publish a row
+    about, and `designs-index` is the one check that asks for exactly that.
+    """
+    result = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "ls-files", "--error-unmatch", "--",
+         f"designs/{name}/{DM.MANIFEST}"], capture_output=True, text=True)
+    return result.returncode == 0
 
 # ---------------------------------------------------------------- the shape
 
@@ -352,12 +369,28 @@ def check_repository() -> list[Finding]:
         add("distinct-build-roots", OK, f"{len(roots)} roots for {len(names)} designs")
 
     # A design nobody can find from `designs/README.md` is a design outside the
-    # navigation layer the documentation rules pin.
+    # navigation layer the documentation rules pin — for every design this
+    # repository CARRIES. A design that is a clone of its own cannot be in that
+    # index and must not be: the index is published, and not publishing the name
+    # is the entire reason such a design is a clone rather than a tree here. The
+    # navigation layer still closes for it; it closes in its own tree, where its
+    # README and its TODO live.
+    #
+    # Counted, not named, and deliberately: this is a repository-level finding,
+    # so it is the line that reaches `report`'s Markdown and from there TODO.md,
+    # which is tracked and scanned. A count says everything a reader needs and
+    # cannot carry a name into a file that is about to be published.
     index = (REPO_ROOT / "designs" / "README.md").read_text()
-    absent = [n for n in names if n not in index]
+    carried = [n for n in names if _carried(n)]
+    external = len(names) - len(carried)
+    absent = [n for n in carried if n not in index]
     if absent:
         add("designs-index", DIVERGES, f"designs/README.md does not name {', '.join(absent)}",
             "add a row to its design table")
+    elif external:
+        add("designs-index", OK,
+            f"all {len(carried)} carried designs are listed; {external} indexed "
+            f"in the clone that owns it")
     else:
         add("designs-index", OK, f"all {len(names)} designs are listed")
 

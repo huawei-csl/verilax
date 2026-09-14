@@ -21,9 +21,9 @@ Each design may also carry a **`design.yaml`** beside its `ndf/`: the
 implementation manifest. Where the NDF says what a design *is*, that file says
 where its pyCircuit source, its build tree and its tests live, and which flow
 stages apply to it — which is what lets
-[`scripts/flow.sh --design <name>`](../scripts/README.md#flowsh) run one design
+[`scripts/flow.sh --design <name>`](../scripts/flow.sh) run one design
 without touching another's artifacts. See
-[`scripts/design.py`](../scripts/README.md#designpy) for the schema.
+[`scripts/design.py`](../scripts/design.py) for the schema.
 
 That manifest also declares the design's **class** — `dataflow` or `compute` —
 which decides what its verification harness has to contain. A dataflow block's
@@ -32,7 +32,7 @@ differential test against an architecture model that hands over code to run and
 the stream running it must produce. [`../harness.yaml`](../harness.yaml) states
 both, names the roles each class requires, and records which of them a script in
 this repository generates rather than a person; read it with
-[`scripts/harness.py`](../scripts/README.md#harnesspy).
+[`scripts/harness.py`](../scripts/harness.py).
 
 ## The designs
 
@@ -107,7 +107,7 @@ discovering it as a file-not-found.
 
 | Design | Manifest | pyCircuit source | Stages that apply | Where the implementation is |
 | --- | --- | --- | ---: | --- |
-| `fir` | [`design.yaml`](fir/design.yaml) | `designs/fir/hw/` → `fir6_top` | 15 / 23 | in this repository, written **from** its NDF ([`scripts/ndf2rtl.py`](../scripts/README.md#ndf2rtlpy)) |
+| `fir` | [`design.yaml`](fir/design.yaml) | `designs/fir/hw/` → `fir6_top` | 15 / 23 | in this repository, written **from** its NDF ([`scripts/ndf2rtl.py`](../scripts/ndf2rtl.py)) |
 | `rv32i` | [`design.yaml`](rv32i/design.yaml) | — | 14 / 23 | nothing implements it yet; `impl` reports the gap — but its golden model and program corpus exist ([`tests/`](rv32i/tests/)), so the gate a future `ndf2rtl` run needs is already standing (TODO #87) |
 | `cva6-ara` | [`design.yaml`](cva6-ara/design.yaml) | — | 5 / 23 | SystemVerilog this repository does not generate ([`D-0004`](cva6-ara/ndf/decisions/D-0004.md)). Vendored here: [`cva6-ara/hw/`](cva6-ara/hw/README.md) pins upstream Ara at `ab4158ae` (the SoC workspace's own pin) and carries the patch set that turns it into the simulation RTL the clauses describe; CVA6 comes from Ara's Bender lock rather than a submodule. The synthesis-compat rewrites the SoC workspace applies are the measured delta, and the SoC workspace owns the SoC top that sets the configuration |
 
@@ -124,7 +124,7 @@ cva6-ara's case, by D-0004. `unserved` means the design is owed it and this
 repository has no stage that can provide it — rv32i's case for `cppsim`,
 `verify-sys`, `sweep`, `activity` and `isa`, none of which exists here in a form
 that can run a program against this design. The flow skips both the same way;
-[`scripts/harness.py`](../scripts/README.md#harnesspy) reads them apart, so an
+[`scripts/harness.py`](../scripts/harness.py) reads them apart, so an
 unserved stage never lets a missing harness role report `n/a`.
 
 **One build root per design.** `designs/<name>/build/` and nothing else — the
@@ -141,7 +141,7 @@ that has to be looked up in three trees. Both are gitignored.
 
 ## Checking a tree
 
-[`scripts/ndf.py`](../scripts/README.md#ndfpy) lints and queries any of them:
+[`scripts/ndf.py`](../scripts/ndf.py) lints and queries any of them:
 
 ```sh
 scripts/ndf.py designs                    # the trees that carry a manifest
@@ -159,9 +159,10 @@ Create `designs/<name>/ndf/` with `ndf.yaml` (ID prefixes, layers, edges, lint
 config), `README.md` (authority, layout, conventions, status) and
 `NDF_changes.md` (the change log). [`NDF.md`](NDF.md) is what the new tree
 inherits and what its `ndf.yaml` names under `sources: reference:`;
-`scripts/ndf.py designs` will pick it up as soon as the manifest exists. The
-[`ndf-spec`](../.agents/skills/ndf-spec/SKILL.md) skill walks the
-clause-authoring workflow.
+`scripts/ndf.py designs` will pick it up as soon as the manifest exists. The clause-authoring workflow itself is not written down here yet: the
+`ndf-spec` skill this line used to point at belongs to the repository this tree
+was scrubbed from and was not carried over. [`NDF.md`](NDF.md) is the authority
+in the meantime.
 
 To make it runnable by the flow as well, add `designs/<name>/design.yaml`:
 
@@ -210,17 +211,56 @@ scripts/ndf2harness.py --design <name>          # write the verification harness
 scripts/ndf2rtl.py --design <name>              # write the implementation, gated by it
 ```
 
+## A design this repository does not carry
+
+A design may sit at `designs/<name>/` as a **clone of its own repository** — not
+a submodule, and not a tree here. Its history belongs to that repository and is
+pushed there; nothing about it is ever committed to this one. The arrangement
+exists for a design whose *name* cannot be published, which is the same problem
+`.githooks/forbidden-terms.local.txt` solves and is solved the same way: the
+path is named in `.git/info/exclude`, per clone, and never in `.gitignore` —
+that file is published, so naming the path there would leak exactly the name the
+pre-commit hook exists to keep out. The hook is the backstop either way: the
+scan reads staged paths as well as staged content, so a stray `git add` of such
+a tree is refused rather than merely discouraged.
+
+**To the flow it is a design like any other, and that is the requirement.**
+Discovery is the `designs/*/design.yaml` glob, so `scripts/flow.sh --design
+<name>` runs one with no edit to `flow.sh`, to [`../harness.yaml`](../harness.yaml),
+or to this file — and an edit naming it would be the one thing that cannot
+happen. Two places had to learn the difference, and neither of them names
+anything:
+
+- [`../scripts/ndf.py`](../scripts/ndf.py) asks which repository *owns* a tree
+  before it calls a clause untracked (`_owner_repo`). `git ls-files` run here
+  cannot see one file of a clone, so the whole tree used to read as untracked —
+  every clause stranded and every reference dangling, on a tree fully committed
+  where it lives. `git log -S`, which tells `retired` from `unknown`, goes
+  through the same door for the same reason.
+- `designs-index` in [`../scripts/design-consistency.py`](../scripts/design-consistency.py)
+  asks for a row in the table above **only for the designs this repository
+  carries**. Such a design's row, its README and its `TODO.md` live in its own
+  tree, so the navigation layer still closes — it closes there. The check
+  reports the rest as a count rather than a name, because that finding is what
+  reaches `report`'s Markdown and from there `TODO.md`, which is scanned.
+
+Everything else already held: one build root per design, the canonical shape as
+a function of the name, `flow:` answering for every stage. A clone gets no
+exemption from any of it — `design.py check` and `design-consistency.py check`
+run over it unchanged, and its `ndf/` lints under the same rules.
+
 ## One shape, and no exceptions
 
 Every path a design needs is a function of its name and nothing else:
-`designs/<name>/{ndf,hw,tests,build}` — `hw/` for hand-crafted or vendored
-hardware source, whoever wrote it, and `build/` for everything a stage
+`designs/<name>/{ndf,hw,fw,tests,build}` — `hw/` for hand-crafted or vendored
+hardware source, whoever wrote it, `fw/` for the programs a `compute` design is
+judged by (one directory per program), and `build/` for everything a stage
 generates —
 `designs/<name>/ndf-lint-budget.tsv`,
 `designs/<name>/tests/data/ndf_rtl_surface.yaml`, and
 `designs/<name>/tests/test_ndf_surface.py`. A `design.yaml` states those paths to
 make them **checkable**, not to choose them, and
-[`scripts/design-consistency.py`](../scripts/README.md#design-consistencypy) is
+[`scripts/design-consistency.py`](../scripts/design-consistency.py) is
 what says so — 13 checks over every design, where `n/a` requires the manifest's
 reason and a divergence fails.
 
@@ -231,5 +271,6 @@ until one of them silently excludes a *sibling* — a `testpaths` pointing at on
 design's tests means a bare `pytest` runs that suite and none of the others.
 The divergence baseline is therefore empty and asserted by set equality: a new
 divergence fails, and so does a baseline row that has quietly started passing.
-The [`design-consistency`](../.agents/skills/design-consistency/SKILL.md) skill
+The `design-consistency` skill — in the repository this tree was scrubbed from,
+not carried here —
 carries the procedure for adding a design and for relocating one.
