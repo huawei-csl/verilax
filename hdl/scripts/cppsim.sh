@@ -68,6 +68,8 @@ TBV="${ARA_HW}/tb/verilator"
 TB="${HW}/tb/tb_cva6ara_soc"
 VTOP=cva6ara_tb_verilator
 MODEL="${SIM}/V${VTOP}"
+# Which host filled ${SIM}; see the clearing block in --build.
+MARKER="${SIM}/.build-host"
 NR_LANES="${NR_LANES:-2}"
 VLEN="${VLEN:-2048}"
 SIM_TIMEOUT="${SIM_TIMEOUT:-1800}"
@@ -79,9 +81,47 @@ die()  { printf '\033[31m[cppsim] %s\033[0m\n' "$*" >&2; exit 1; }
 
 need() { command -v "$1" >/dev/null 2>&1 || die "$1 is not on PATH — $2"; }
 
+# WHAT MAKES AN OBJECT DIR HOST-SHAPED. Everything a .d, a .o, a precompiled
+# header or the model's -rpath carries by absolute path or by binary format, and
+# nothing else: a dir whose answer to all four still matches can be built on
+# incrementally, and a dir whose answer to any of them has changed cannot.
+#
+# The HOSTNAME is deliberately not one of the four. Every compute node mounts the
+# same checkout and the same conda env at the same absolute paths, so comparing
+# names would throw away a good fifteen-minute build every time SLURM scheduled
+# the next job on a different node. It is recorded as a comment instead, because
+# "which host" is the question whoever opens this file is actually asking, and
+# `uname -m` carries the part of it that decides: cluster.env keeps ARM and
+# ARM partitions in reach, and objects from those are not this host's.
+host_identity() {
+    printf 'root\t%s\n'      "${REPO}"
+    printf 'arch\t%s\n'      "$(uname -m)"
+    printf 'verilator\t%s\n' "$(command -v verilator) $(verilator --version 2>/dev/null)"
+    printf 'cxx\t%s\n'       "$(g++ --version 2>/dev/null | head -1)"
+}
+
+# What the dir SAYS about itself, its comment lines dropped so they can never
+# decide anything, or empty for an object dir that predates this marker. The
+# three modes read that empty answer differently and on purpose: --build treats
+# "will not say" as "not this host" and clears the dir, because being wrong
+# there costs the rebuild it was about to do anyway, while --run and --check
+# refuse nothing on a silence, because being wrong THERE costs the user a model
+# that was very likely fine.
+built_by() { [ -f "${MARKER}" ] && grep -v '^#' "${MARKER}" || :; }
+
+# The marker as a person reads it, indented under the warning that prints it --
+# the hostname comment included, since that line is the whole point of showing it.
+show_marker() { sed 's/\t/  /; s/^/           /' "${MARKER}"; }
+
 # ---------------------------------------------------------------- check ------
 if [ "${MODE}" = check ]; then
     rc=0
+    prev="$(built_by)"
+    if [ -n "${prev}" ] && [ "${prev}" != "$(host_identity)" ]; then
+        warn "${SIM#"${REPO}/"} was filled by another host — run --build"
+        show_marker
+        rc=1
+    fi
     [ -x "${MODEL}" ] || { warn "no model at ${MODEL#"${REPO}/"} — run --build"; rc=1; }
     for elf in "${BUILD}"/fw/*/*.elf; do
         [ -f "${elf}" ] || { warn "no programs built — run the fw stage"; rc=1; break; }
@@ -102,6 +142,76 @@ if [ "${MODE}" = build ]; then
         die "the patch set is not fully applied — run designs/${DESIGN}/hw/ara-patches/apply.sh"
 
     mkdir -p "${SIM}"
+
+    # AN OBJECT DIR IS SIZED TO ITS HOST AS WELL AS TO THE DESIGN, and nothing in
+    # it used to say which host. Verilator rewrites V<top>.mk with this host's
+    # paths at every verilate, so that file is never the problem -- but
+    # verilated.mk ends with `DEPS := $(wildcard *.d)` / `include $(DEPS)`, and a
+    # .d names its source by ABSOLUTE path. One cluster run whose build tree came
+    # back through scripts/slurm/pull.sh (RESULT_GLOBS carries designs/*/build
+    # whole, object dir included) therefore leaves .d files here rooted at the
+    # cluster's checkout, and make stops on the first one it reads:
+    #
+    #   No rule to make target '<cluster>/.../dpi_memutil.cc', needed by 'dpi_memutil.o'
+    #
+    # --MP cannot rescue that: verilator emits phony targets for the HEADERS a .d
+    # lists, never for the primary source. The .o files beside them are another
+    # host's toolchain output and the model another host's -rpath, so none of it
+    # is worth keeping either.
+    #
+    # So the dir records the host that filled it, and a disagreement empties it.
+    # ALL of it, not a list of suffixes: beside the .d and .o files sit two
+    # precompiled headers, which are one g++ version's binary and nothing else's,
+    # and V<top>__verFiles.dat, which is verilator's own --skip-identical cache
+    # of the last command line -- absolute paths and all. A wipe that named
+    # extensions would have to be kept in step with whatever verilator writes
+    # next; emptying the directory needs no such list and leaves nothing behind.
+    # Only build products are in here, and this invocation is about to remake
+    # every one of them.
+    #
+    # A dir holding anything at all with NO marker is foreign as far as this can
+    # tell -- it predates the marker -- and is cleared on the same terms: the
+    # cost of being wrong is a rebuild this invocation was about to do anyway.
+    prev="$(built_by)"
+    want="$(host_identity)"
+    stale=no
+    # Only if the dir actually holds something, so a first build into an empty
+    # one says nothing, and a re-verilate of a dir this host already owns stays
+    # incremental.
+    if [ "${prev}" != "${want}" ] && [ -n "$(ls -A "${SIM}" 2>/dev/null)" ]; then
+        stale=yes
+    fi
+    if [ "${stale}" = yes ]; then
+        # An rm -rf earns one assertion about what it is pointed at. ${SIM} comes
+        # from design.py's DESIGN_BUILD, and a manifest is a file somebody edits.
+        case "${SIM}" in
+            "${REPO}"/designs/*/build/sim) ;;
+            *) die "refusing to clear ${SIM} — that is not a design's build/sim" ;;
+        esac
+        if [ -n "${prev}" ]; then
+            warn "${SIM#"${REPO}/"} was filled by another host, not this one:"
+            show_marker
+        else
+            warn "${SIM#"${REPO}/"} holds a build that never recorded which host made it"
+        fi
+        warn "  its *.d name their sources by absolute path, and make reads every one of them"
+        warn "  clearing $(find "${SIM}" -type f | wc -l) file(s) — rebuilding all of it"
+        rm -rf "${SIM}"
+        mkdir -p "${SIM}"
+    fi
+    # Written BEFORE the build rather than after it. From here the directory is
+    # either empty or already this host's, so the claim is true as it is made --
+    # and a build that dies half way then leaves objects the next invocation can
+    # still pick up, instead of a dir that cannot say whose they are and gets
+    # cleared for it.
+    if [ "${prev}" != "${want}" ]; then
+        { printf '%s\n' "${want}"
+          printf '# %s filled this directory on %s\n' \
+              "$(uname -n)" "$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+          printf '# It is host-shaped: hdl/scripts/cppsim.sh --build empties it when this changes.\n'
+        } > "${MARKER}"
+    fi
+
     say "flist    bender script flist-plus (Ara + CVA6, cv64a6_imafdcv_sv39)"
     ( cd "${ARA_HW}" && bender script flist-plus \
         -t rtl -t cv64a6_imafdcv_sv39 \
@@ -150,6 +260,16 @@ if [ "${MODE}" = build ]; then
 fi
 
 # ------------------------------------------------------------------ run ------
+# A model that came back from the cluster in a pulled build tree is an ELF that
+# exists, is executable, and dies on its own -rpath. Say that, rather than let
+# the loader say it.
+prev="$(built_by)"
+if [ -n "${prev}" ] && [ "${prev}" != "$(host_identity)" ]; then
+    warn "the model in ${SIM#"${REPO}/"} was not built on this host:"
+    show_marker
+    die "it links against that host's libraries and would die on its own -rpath. Rebuild it:
+     hdl/scripts/cppsim.sh --design ${DESIGN} --build"
+fi
 [ -x "${MODEL}" ] || die "no model — run hdl/scripts/cppsim.sh --design ${DESIGN} --build"
 shopt -s nullglob
 elves=("${BUILD}"/fw/*/*.elf)

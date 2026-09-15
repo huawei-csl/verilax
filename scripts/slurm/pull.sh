@@ -176,6 +176,15 @@ pull_rel "designs/*/reports/status/*" "flow reports"
 # it grows to gigabytes once synth and the sweep have run. The job logs and the
 # reports above are what answers "what happened"; this is for when you need the
 # artifact itself.
+#
+# IT COMES BACK WHOLE, `build/sim/` included, and an object directory is shaped
+# to the host that filled it: a `.d` names its source by absolute path, so the
+# ones landing here name the cluster's checkout and `make` stops on the first it
+# reads (TODO #95). Nothing is filtered out on this side -- the model and its
+# objects are legitimately what someone asks for when they ask for the build
+# tree -- and nothing needs to be: `hdl/scripts/cppsim.sh --build` reads the
+# `.build-host` marker it leaves in that directory and empties it when the
+# answer is not this host.
 if [ "${WANT_BUILD}" = yes ]; then
     pull_rel "designs/${DESIGN}/build" "build tree (${DESIGN})"
 fi
