@@ -227,7 +227,31 @@ META_KEYS = {
     # edge keys — validated as ID lists by edge-target
     "refines", "depends-on", "conflicts-with", "verifies", "derived-from",
     "affects", "blocks", "couples-with",
+    # --- NDF format 0.2 ---
+    "modality", "refinement", "domain", "superseded-by",
+    # Cross-project contract edges. Their targets are `ndf://project/ID`
+    # identities in a LOCKED dependency graph, not clauses of this tree, so
+    # they are known keys here and deliberately not in EDGE_KEYS: resolving
+    # them is the pinned NDF compiler's job, against `ndf.lock`, and a rule
+    # here that tried would report every one of them as dangling.
+    "conforms-to", "tracks", "expected",
 }
+
+# Two dialects, one vocabulary. A tree whose design is maintained upstream on
+# NDF format 0.2 is written in 0.2 — the spellings the format itself defines
+# (normative_language.md §4, and the compiler's NodeKind / LifecycleStatus
+# enums) — so that its clauses diff against their upstream twins without a
+# translation step; a tree with no such upstream keeps the short forms this
+# file grew up with. Rather than teach every rule both, `_canonicalise` folds
+# a 0.2 block into the short forms below, once, at parse time, so a rule reads
+# `level=` and gets an answer whichever spelling the file on disk used. A value
+# in NEITHER dialect is passed through untouched, so `metadata-schema` still
+# reports it verbatim.
+DIALECT_KEYS = {"modality": "level", "refinement": "layer"}
+DIALECT_KINDS = {"requirement": "req", "definition": "def",
+                 "architecture": "arch", "verification": "verif",
+                 "information": "info"}
+DIALECT_STATUSES = {"active": "stable"}
 EDGE_KEYS = ("refines", "depends-on", "conflicts-with", "verifies", "affects",
              "blocks", "couples-with")
 
@@ -423,6 +447,32 @@ def read_manifest(text: str) -> Manifest:
 
 # ---------------------------------------------------------------- loading
 
+def _canonicalise(meta: dict[str, str]) -> dict[str, str]:
+    """Fold an NDF 0.2 metadata block into the short forms the rules read.
+
+    The 0.2 key keeps its place beside the short one rather than being renamed
+    away, so `metadata-schema`'s unknown-key check still sees what the file
+    actually wrote and a repair message can name it.
+
+    `status=superseded superseded-by=ID` is the one that is not a rename: 0.2
+    splits into two keys what this file has always read as one value, and the
+    packed form is what `SUPERSEDED` matches. Folding it back here keeps the
+    supersession rules reading one shape.
+    """
+    for foreign, local in DIALECT_KEYS.items():
+        if foreign in meta and local not in meta:
+            meta[local] = meta[foreign]
+    kind = meta.get("kind")
+    if kind in DIALECT_KINDS:
+        meta["kind"] = DIALECT_KINDS[kind]
+    status = meta.get("status")
+    if status in DIALECT_STATUSES:
+        meta["status"] = DIALECT_STATUSES[status]
+    if meta.get("status") == "superseded" and "superseded-by" in meta:
+        meta["status"] = f"superseded-by={meta['superseded-by']}"
+    return meta
+
+
 def _parse_file(path: str, text: str) -> tuple[list[Clause], list[Ref], list[Tombstone]]:
     """Split one markdown file into clauses, and collect every `[[ref]]` in it.
 
@@ -456,7 +506,7 @@ def _parse_file(path: str, text: str) -> tuple[list[Clause], list[Ref], list[Tom
                 break
         body = text[start:end]
         metadata = META.search(body)
-        meta = dict(META_KV.findall(metadata.group(1))) if metadata else {}
+        meta = _canonicalise(dict(META_KV.findall(metadata.group(1)))) if metadata else {}
         if metadata:
             body = body[metadata.end():]
         clauses.append(Clause(

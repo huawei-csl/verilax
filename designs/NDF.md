@@ -58,6 +58,30 @@ whitespace, wrapping onto continuation lines as needed.
 | `model=` | path | binds a verification clause to the executable that does the checking |
 | `date=` `author=` | — | on `decisions/D-*` and `open/Q-*` |
 
+### Two spellings of this table
+
+The upstream format — [NDF 0.2](../toolchains/normative_language/normative_language.md)
+§4, the one the Rust compiler in `toolchains/normative_language/` parses — writes
+four of these keys and five of these values the long way: `modality=` for
+`level=`, `refinement=` for `layer=`, `status=active` for `status=stable`, and
+`requirement` `definition` `architecture` `verification` `information` for
+`req` `def` `arch` `verif` `info`. It also splits `status=superseded-by=ID`
+into `status=superseded superseded-by=ID`, and requires YAML front matter
+(`doc_id`, `status`, `authority`, `owner`) on every file.
+
+A tree may be written either way and **`scripts/ndf.py` reads both**: it folds
+0.2 into the short forms above once, at parse time, so every rule in it asks
+one question. Which spelling a tree uses is the tree's own business — one that
+projects a design whose upstream is on 0.2 should be on 0.2, so a clause can be
+compared with the upstream clause it came from without a translation step in
+between. A tree with no such upstream has no reason to prefer either.
+
+0.2 adds two keys with no short form, because they have no meaning in a single
+tree: `conforms-to=` and `tracks=` take `ndf://project/ID` identities in another
+project, resolved against the exact revisions `ndf.lock` pins. `scripts/ndf.py`
+accepts them and does not resolve them — that is the pinned compiler's job, and
+a local rule that tried would call every one of them dangling.
+
 ## The refinement ladder
 
 `L0` intent → `L1` contract → `L2` mechanism → `L3` executable, linked by
