@@ -93,12 +93,27 @@ need() { command -v "$1" >/dev/null 2>&1 || die "$1 is not on PATH — $2"; }
 # "which host" is the question whoever opens this file is actually asking, and
 # `uname -m` carries the part of it that decides: cluster.env keeps ARM and
 # ARM partitions in reach, and objects from those are not this host's.
+#
+# A FIELD THIS HOST CANNOT READ IS OMITTED, not recorded empty. `root` and
+# `arch` need nothing installed, but the other two are answers from tools that
+# may not be here at all, and "verilator is not on this PATH" is ignorance, not
+# a verilator that differs. Writing it down as an empty string made the two
+# indistinguishable, and compare_to_marker below could only read the difference
+# as disagreement -- see TODO #99 and the comment there.
 host_identity() {
-    printf 'root\t%s\n'      "${REPO}"
-    printf 'arch\t%s\n'      "$(uname -m)"
-    printf 'verilator\t%s\n' "$(command -v verilator) $(verilator --version 2>/dev/null)"
-    printf 'cxx\t%s\n'       "$(g++ --version 2>/dev/null | head -1)"
+    local tool
+    printf 'root\t%s\n' "${REPO}"
+    printf 'arch\t%s\n' "$(uname -m)"
+    tool="$(command -v verilator || :)"
+    [ -n "${tool}" ] && printf 'verilator\t%s\n' "${tool} $(verilator --version 2>/dev/null)"
+    tool="$(command -v g++ || :)"
+    [ -n "${tool}" ] && printf 'cxx\t%s\n' "$(g++ --version 2>/dev/null | head -1)"
+    :
 }
+
+# Computed once: nothing below this line changes what this host can answer, and
+# --build's `need verilator` only asserts an answer it has already read.
+HERE="$(host_identity)"
 
 # What the dir SAYS about itself, its comment lines dropped so they can never
 # decide anything, or empty for an object dir that predates this marker. The
@@ -106,21 +121,95 @@ host_identity() {
 # "will not say" as "not this host" and clears the dir, because being wrong
 # there costs the rebuild it was about to do anyway, while --run and --check
 # refuse nothing on a silence, because being wrong THERE costs the user a model
-# that was very likely fine.
+# that was very likely fine. compare_to_marker applies the same split to a
+# marker that is only PARTLY silent -- one field of it this host cannot read.
 built_by() { [ -f "${MARKER}" ] && grep -v '^#' "${MARKER}" || :; }
 
 # The marker as a person reads it, indented under the warning that prints it --
 # the hostname comment included, since that line is the whole point of showing it.
 show_marker() { sed 's/\t/  /; s/^/           /' "${MARKER}"; }
 
+# WHY THE MARKER IS COMPARED FIELD BY FIELD AND NOT AS ONE STRING (TODO #99).
+# host_identity used to record `verilator` and `cxx` as whatever the tools said,
+# empty string included, and the three modes compared the whole block with `!=`.
+# --build could get away with that because `need verilator` has already run by
+# the time it asks. --check and --run have not: on a host with no verilator
+# installed those fields came back empty, the block differed, and --run refused
+# a model whose `root` line -- printed directly underneath the refusal -- named
+# this very checkout. It read a question it was in no position to ask as a
+# failed answer.
+#
+# So a field is compared only when BOTH sides carry a value for it. `root` and
+# `arch` always do, on any host, so the identity never degrades to nothing and
+# the checkout path that caused #95 is still checked everywhere.
+#
+# Sets DIFFERS to the first field the two genuinely disagree about -- in the
+# MARKER's order, so `root`, the one that carries #95, is the one reported when
+# a whole foreign checkout walks in -- and UNCOMPARED to the fields that could
+# not be held against each other at all. Those are looked for in both
+# directions: a field this host cannot read, and a field the marker never
+# recorded (an older marker, or one written where the tool was missing). Either
+# way the check did not happen, and the two are the same fact from opposite
+# sides.
+#
+# The modes read that second list exactly as they already read a marker that is
+# missing altogether: --build counts it against the directory, because being
+# wrong costs the rebuild it was about to do anyway, while --check and --run do
+# not, because being wrong THERE costs the user a model that was very likely
+# fine. They do say which check went unrun, since an -rpath nobody verified is
+# the failure this whole block exists to pre-empt.
+DIFFERS="" UNCOMPARED=""
+uncompared_add() {
+    case ", ${UNCOMPARED}, " in *", $1, "*) return 0 ;; esac
+    UNCOMPARED="${UNCOMPARED}${UNCOMPARED:+, }$1"
+}
+compare_to_marker() {
+    local prev="$1" name recorded field value mine
+    DIFFERS="" UNCOMPARED=""
+    # A marker that says nothing at all is not a partial answer, it is silence,
+    # and silence is `built_by`'s case above -- listing all four fields as
+    # unchecked would turn every unmarked directory into two warning lines.
+    [ -n "${prev}" ] || return 0
+    while IFS=$'\t' read -r name recorded; do
+        [ -n "${name}" ] || continue
+        mine=""
+        while IFS=$'\t' read -r field value; do
+            [ "${field}" = "${name}" ] && mine="${value}"
+        done <<< "${HERE}"
+        if [ -z "${mine}" ] || [ -z "${recorded}" ]; then
+            uncompared_add "${name}"
+        elif [ "${mine}" != "${recorded}" ] && [ -z "${DIFFERS}" ]; then
+            DIFFERS="${name}"
+        fi
+    done <<< "${prev}"
+    while IFS=$'\t' read -r name mine; do
+        [ -n "${name}" ] || continue
+        recorded=""
+        while IFS=$'\t' read -r field value; do
+            [ "${field}" = "${name}" ] && recorded="${value}"
+        done <<< "${prev}"
+        [ -n "${recorded}" ] || uncompared_add "${name}"
+    done <<< "${HERE}"
+}
+
+# The one line that says a check did not run, for the two modes that let it not
+# run. Deliberately not a die: the fields that DID compare are this host's.
+say_uncompared() {
+    warn "${SIM#"${REPO}/"}: ${UNCOMPARED} went unchecked — the marker and this host do not both name one"
+    warn "  what did compare is this host's; if the model's -rpath is not, the loader will say so"
+}
+
 # ---------------------------------------------------------------- check ------
 if [ "${MODE}" = check ]; then
     rc=0
     prev="$(built_by)"
-    if [ -n "${prev}" ] && [ "${prev}" != "$(host_identity)" ]; then
-        warn "${SIM#"${REPO}/"} was filled by another host — run --build"
+    compare_to_marker "${prev}"
+    if [ -n "${DIFFERS}" ]; then
+        warn "${SIM#"${REPO}/"} was filled by another host — its ${DIFFERS} is not this one's — run --build"
         show_marker
         rc=1
+    elif [ -n "${UNCOMPARED}" ]; then
+        say_uncompared
     fi
     [ -x "${MODEL}" ] || { warn "no model at ${MODEL#"${REPO}/"} — run --build"; rc=1; }
     for elf in "${BUILD}"/fw/*/*.elf; do
@@ -172,13 +261,17 @@ if [ "${MODE}" = build ]; then
     # A dir holding anything at all with NO marker is foreign as far as this can
     # tell -- it predates the marker -- and is cleared on the same terms: the
     # cost of being wrong is a rebuild this invocation was about to do anyway.
+    # A marker that answers for only SOME of the identity is the same case one
+    # field down, and gets the same terms, which is where this mode parts
+    # company with --check and --run: see compare_to_marker.
     prev="$(built_by)"
-    want="$(host_identity)"
+    compare_to_marker "${prev}"
     stale=no
     # Only if the dir actually holds something, so a first build into an empty
     # one says nothing, and a re-verilate of a dir this host already owns stays
     # incremental.
-    if [ "${prev}" != "${want}" ] && [ -n "$(ls -A "${SIM}" 2>/dev/null)" ]; then
+    if [ -n "$(ls -A "${SIM}" 2>/dev/null)" ] &&
+       { [ -z "${prev}" ] || [ -n "${DIFFERS}" ] || [ -n "${UNCOMPARED}" ]; }; then
         stale=yes
     fi
     if [ "${stale}" = yes ]; then
@@ -188,8 +281,11 @@ if [ "${MODE}" = build ]; then
             "${REPO}"/designs/*/build/sim) ;;
             *) die "refusing to clear ${SIM} — that is not a design's build/sim" ;;
         esac
-        if [ -n "${prev}" ]; then
-            warn "${SIM#"${REPO}/"} was filled by another host, not this one:"
+        if [ -n "${DIFFERS}" ]; then
+            warn "${SIM#"${REPO}/"} was filled by another host, not this one — its ${DIFFERS} differs:"
+            show_marker
+        elif [ -n "${UNCOMPARED}" ]; then
+            warn "${SIM#"${REPO}/"} cannot account for its ${UNCOMPARED} — treating it as another host's:"
             show_marker
         else
             warn "${SIM#"${REPO}/"} holds a build that never recorded which host made it"
@@ -204,8 +300,13 @@ if [ "${MODE}" = build ]; then
     # and a build that dies half way then leaves objects the next invocation can
     # still pick up, instead of a dir that cannot say whose they are and gets
     # cleared for it.
-    if [ "${prev}" != "${want}" ]; then
-        { printf '%s\n' "${want}"
+    #
+    # Rewritten on any TEXTUAL difference, not on the field-wise verdict above:
+    # writing costs nothing, and a marker that merely fell short of the identity
+    # -- one this host can now answer for more completely than whoever wrote it
+    # -- should stop being the reason the next build clears the directory.
+    if [ "${prev}" != "${HERE}" ]; then
+        { printf '%s\n' "${HERE}"
           printf '# %s filled this directory on %s\n' \
               "$(uname -n)" "$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
           printf '# It is host-shaped: hdl/scripts/cppsim.sh --build empties it when this changes.\n'
@@ -264,11 +365,14 @@ fi
 # exists, is executable, and dies on its own -rpath. Say that, rather than let
 # the loader say it.
 prev="$(built_by)"
-if [ -n "${prev}" ] && [ "${prev}" != "$(host_identity)" ]; then
-    warn "the model in ${SIM#"${REPO}/"} was not built on this host:"
+compare_to_marker "${prev}"
+if [ -n "${DIFFERS}" ]; then
+    warn "the model in ${SIM#"${REPO}/"} was not built on this host — its ${DIFFERS} is not this one's:"
     show_marker
     die "it links against that host's libraries and would die on its own -rpath. Rebuild it:
      hdl/scripts/cppsim.sh --design ${DESIGN} --build"
+elif [ -n "${UNCOMPARED}" ]; then
+    say_uncompared
 fi
 [ -x "${MODEL}" ] || die "no model — run hdl/scripts/cppsim.sh --design ${DESIGN} --build"
 shopt -s nullglob
