@@ -226,6 +226,42 @@ def gds_clock_note(meta: dict) -> str:
     return f"{meta.get('clock_ns', '?')} ns exploration"
 
 
+def moved_paths_cell(meta: dict, budget: int = 88) -> str:
+    """What the working tree changed into, as one line of Markdown.
+
+    A run whose two provenance snapshots disagree withdraws every number it
+    measured, and the first thing its reader needs is which files moved: the
+    flow rewriting something under itself and a parallel session editing a
+    script beside it are the same two patch ids and completely different
+    findings. Reading that out of `patches/` means diffing two patch files,
+    which is a diff, not a read (TODO #98).
+
+    `flow.sh` records every path; a table cell holds a handful. So this names
+    as many as fit and then says how many it did not name -- "(+37 more)" is a
+    reader's cue to open the patches, and its absence is the assurance that
+    there is nothing else to open. An empty list is not an empty cell: two
+    patch ids can differ over trees that do not, and a blank there reads as
+    "not recorded" rather than "nothing".
+    """
+    n, raw = meta.get("moved_paths_n", ""), meta.get("moved_paths", "")
+    if not n and not raw:
+        return ""
+    paths = [p for p in raw.split(", ") if p]
+    total = int(n) if n.isdigit() else len(paths)
+    if total == 0:
+        return "none — the two snapshots differ by patch id, not by path"
+    shown, used = [], 0
+    for p in paths:
+        if shown and used + len(p) + 2 > budget:
+            break
+        used += len(p) + 2
+        shown.append(p)
+    cell = ", ".join(f"`{p}`" for p in shown)
+    if len(shown) < total:
+        cell += f" (+{total - len(shown)} more)"
+    return cell
+
+
 def graph_for(meta: dict, statuses: dict) -> tuple[dict, list]:
     """This design's nodes and edges: templates filled, `n/a` stages removed.
 
@@ -1696,6 +1732,11 @@ def main() -> int:
     design = meta.get("design", "unknown")
     reached = ok[-1] if ok else "nothing"
     dirty = meta.get("dirty", "no") == "yes"
+    # Rendered once and used twice — in the verdict that withdraws the numbers
+    # and in the provenance row that records them — because a reader who meets
+    # the disclaimer and a reader who scrolls to provenance must not be told
+    # two different things about what moved.
+    moved_cell = moved_paths_cell(meta)
     name = meta.get("name", "status")
     total = sum(int(sec) for _, _, sec in stages if sec.isdigit())
 
@@ -1891,10 +1932,21 @@ def main() -> int:
         # flow.sh snapshots the tree before stage 1 and again after the last
         # stage; this run's two snapshots differ, so no single tree state owns
         # its numbers — the one claim this file must never make silently.
+        #
+        # And a disclaimer that names no path is half a disclaimer: it says the
+        # numbers are unattributable without saying what did it, which is the
+        # difference between "the flow moved under itself" and "someone saved a
+        # script in another window" (TODO #98). The full list is the provenance
+        # row; this is the same line, in the place a reader meets the problem.
         verdict += (
             "**The working tree changed while this run was measuring it**: it started as "
             f"`{meta.get('patchid') or 'clean'}` and ended as `{meta.get('patchid_end') or 'clean'}` "
-            "(patches under `patches/` beside this report). No number above can be attributed to a single "
+            "(patches under `patches/` beside this report). "
+        )
+        if moved_cell:
+            verdict += f"What moved: {moved_cell}. "
+        verdict += (
+            "No number above can be attributed to a single "
             "tree state — re-run on a tree that holds still before citing any of them. "
         )
     elif dirty:
@@ -2176,6 +2228,11 @@ def main() -> int:
         ("pnr_variant", "P&R variant"), ("clock_ns", "Clock measured (ns)"),
         ("branch", "Branch"), ("commit", "Commit"), ("dirty", "Uncommitted changes"),
         ("patchid", "Patch id"), ("patch", "Patch file"),
+        # Only present on a run whose two snapshots disagreed, and then it is
+        # the row that turns "no number here is attributable" into something a
+        # reader can act on. It carries its own Markdown — the generic cell
+        # below would wrap "(+37 more)" in backticks and then truncate it away.
+        ("moved_paths", "Paths that changed during the run"),
         ("pycircuit_root", "pyCircuit checkout"), ("pycircuit_rev", "pyCircuit revision"),
         ("pycircuit_pin", "pyCircuit gitlink (pin)"), ("pycc", "pycc"),
         ("isa", "isa submodule"), ("python", "Python"), ("yosys", "yosys"),
@@ -2187,6 +2244,10 @@ def main() -> int:
     ]
     for key, label in order:
         val = meta.get(key, "")
+        if key == "moved_paths":
+            if moved_cell:
+                A(f"| {label} | {moved_cell} |")
+            continue
         if not val and key in ("design_rtl", "design_top"):
             val = "— none declared; this design is a specification"
         if val:

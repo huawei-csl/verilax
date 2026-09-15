@@ -93,7 +93,11 @@
 # again after the last stage, because a run takes twenty minutes and the tree
 # is editable the whole time. If the snapshots differ the run is renamed
 # status_<design>_<sha>_moved_<start>_<end>, both patches are kept, and the
-# report says its numbers belong to no single tree state (TODO #58).
+# report says its numbers belong to no single tree state (TODO #58). Each
+# snapshot is a Git tree object as well as a patch, so the run also records
+# WHICH paths moved between the two (`moved_paths` in meta.tsv) — a report that
+# withdraws its own numbers has to name what did it, or its reader is left
+# diffing two patch files to find out (TODO #98).
 #
 # One live run per design: every artifact path under a design's build root is
 # fixed, so a second concurrent run would garble the first's evidence while
@@ -967,25 +971,45 @@ fi
 # excluded, or every run would change its own patch id. A function because it
 # runs twice: here, and again after the last stage, to catch a tree that was
 # edited while the run measured it (TODO #58).
-snapshot_tree() {   # $1: file for the patch. Prints the patch id; nothing if clean.
-    local out="$1" tmp_index id
+#
+# It prints TWO fields, `<tree-sha> <patch-id>`, because the two snapshots have
+# two different jobs. The patch id answers "did the tree move?" — it is the
+# run's identity and its name. The tree object answers "WHICH paths moved?":
+# `git diff-tree` between the two trees is the list of files that were edited
+# while the run measured, and that list is what a report withdrawing its own
+# numbers has to name, or a reader is left diffing two patch files to find out
+# whether the flow moved under itself or a parallel session touched one script
+# (TODO #98). The patch id field is empty when the tree is clean.
+snapshot_tree() {   # $1: file for the patch
+    # `id` is initialised and not merely declared: `local id` leaves it UNSET,
+    # and the last line reads it whether or not the clean-tree path assigned it
+    # — which under this script's `set -u` is an unbound variable, i.e. every
+    # run over a clean tree dying in provenance.
+    local out="$1" tmp_index tree id=""
     tmp_index="$(mktemp)"
     GIT_INDEX_FILE="${tmp_index}" git read-tree HEAD
+    # The `/*` is load-bearing: a wildcard pathspec is wildmatch'd against the
+    # whole path, so `:(exclude)designs/*/reports/status` matches the directory
+    # and nothing inside it — the exclusion this comment claims was being done
+    # by .gitignore alone. No tracked file lives under there, so adding it
+    # changes no id today; it makes the guard real if one ever does.
     GIT_INDEX_FILE="${tmp_index}" git add -A -- . \
-        ':(exclude)designs/*/reports/status' >/dev/null 2>&1 || true
+        ':(exclude)designs/*/reports/status/*' >/dev/null 2>&1 || true
+    tree="$(GIT_INDEX_FILE="${tmp_index}" git write-tree 2>/dev/null || true)"
     GIT_INDEX_FILE="${tmp_index}" git diff --cached --binary HEAD > "${out}" || true
     rm -f "${tmp_index}"
-    [ -s "${out}" ] || return 0
-    id="$(git patch-id --stable < "${out}" 2>/dev/null | awk '{print substr($1,1,12)}')"
-    [ -n "${id}" ] || id="$(sha1sum "${out}" | cut -c1-12)"
-    printf '%s' "${id}"
+    if [ -s "${out}" ]; then
+        id="$(git patch-id --stable < "${out}" 2>/dev/null | awk '{print substr($1,1,12)}')"
+        [ -n "${id}" ] || id="$(sha1sum "${out}" | cut -c1-12)"
+    fi
+    printf '%s %s' "${tree}" "${id}"
 }
 
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 COMMIT="$(git rev-parse --short HEAD)"
 PATCH_FILE=""
 WT_PATCH="$(mktemp)"
-PATCH_ID="$(snapshot_tree "${WT_PATCH}")"
+read -r START_TREE PATCH_ID <<<"$(snapshot_tree "${WT_PATCH}")"
 if [ -n "${PATCH_ID}" ]; then
     DIRTY=yes
     NAME="status_${DESIGN}${VARIANT_TAG}_${COMMIT}_dirty${PATCH_ID}"
@@ -1264,14 +1288,43 @@ collect_run() {
 # it moved, the run is renamed so the name itself says what happened — both
 # patches are kept, and the report states that its numbers belong to no single
 # tree state (TODO #58).
+#
+# The rename says THAT it moved; `moved_paths` says WHAT moved. Two patch ids
+# are opaque, and the first question a reader of a withdrawn report asks is
+# whether the flow rewrote something under itself or a parallel session edited
+# a script beside it — one list of paths answers that without diffing the two
+# patch files (TODO #98).
 if [ "${DRY_RUN}" = 0 ]; then
     END_PATCH="$(mktemp)"
-    END_PATCH_ID="$(snapshot_tree "${END_PATCH}")"
+    read -r END_TREE END_PATCH_ID <<<"$(snapshot_tree "${END_PATCH}")"
     if [ "${END_PATCH_ID}" != "${PATCH_ID}" ]; then
         OLD_NAME="${NAME}"
         NAME="status_${DESIGN}${VARIANT_TAG}_${COMMIT}_moved_${PATCH_ID:-clean}_${END_PATCH_ID:-clean}"
         warn "the working tree CHANGED DURING THIS RUN: ${PATCH_ID:-clean} → ${END_PATCH_ID:-clean}"
         warn "no single tree state owns these numbers — the run is renamed ${NAME}"
+        MOVED=()
+        if [ -n "${START_TREE}" ] && [ -n "${END_TREE}" ]; then
+            mapfile -t MOVED < <(git diff-tree -r --name-only \
+                "${START_TREE}" "${END_TREE}" 2>/dev/null)
+        fi
+        MOVED_N="${#MOVED[@]}"
+        # Recorded in full, one line, `, `-joined: meta.tsv is the run's own
+        # record and keeps every path, and flow_report.py decides how many of
+        # them fit in a table cell. The count is recorded separately so a cell
+        # that shows three of forty can still say it is showing three of forty.
+        meta moved_paths_n "${MOVED_N}"
+        if [ "${MOVED_N}" -gt 0 ]; then
+            meta moved_paths "$(printf '%s, ' "${MOVED[@]}" | sed 's/, $//')"
+            if [ "${MOVED_N}" -gt 6 ]; then
+                warn "paths that changed (${MOVED_N}): $(printf '%s ' "${MOVED[@]:0:6}")…"
+            else
+                warn "paths that changed (${MOVED_N}): $(printf '%s ' "${MOVED[@]}")"
+            fi
+        else
+            # Two patch ids that differ over trees that do not: nothing to name,
+            # and saying so beats an empty row a reader reads as "not recorded".
+            warn "the two snapshots name no differing path — the ids differ, the trees do not"
+        fi
         meta name        "${NAME}"
         meta tree_moved  yes
         meta dirty_end   "$([ -n "${END_PATCH_ID}" ] && echo yes || echo no)"
