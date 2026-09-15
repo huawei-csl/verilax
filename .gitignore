@@ -30,3 +30,27 @@ __pycache__/
 # a model run by hand from anywhere else. It must never be in the tree identity:
 # 400 KB that a run rewrites is a tree that moves under its own measurement.
 trace_hart_0.dasm
+
+# The private half of this work, and every link into it.
+#
+# `verilax-private/` is a separate clone that lives inside this working tree,
+# deliberately NOT a submodule: a submodule would write that repository's URL
+# and a commit id of it into this public history, which is precisely the fact
+# the split exists to keep out. It is a sibling that happens to sit here.
+#
+# Below it, one line per symlink that points into that clone. `docs/` holds the
+# published documents; `docs/reports-internal` is a link to
+# `verilax-private/reports-internal`, whose contents are never published.
+#
+# Both halves must be ignored, and ignoring the clone does not ignore the link:
+# they are separate paths, and a symlink is a file git will happily commit --
+# committing it would publish the path and, worse, invite the next person to
+# `git add -f` what it points at. Ignoring also keeps them out of the tree
+# identity, which covers untracked files (scripts/slurm/sync.sh): an ignored
+# path is neither hashed into that identity nor carried in the patch that
+# sync.sh applies on the cluster, so private material cannot travel there.
+#
+# Add a line here for each new link; the target itself needs no line, being
+# already inside the ignored clone.
+verilax-private/
+docs/reports-internal
