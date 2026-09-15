@@ -11,6 +11,7 @@
 #   hdl/scripts/synth.sh --reuse-log        # re-read the last log, do not re-map
 #   hdl/scripts/synth.sh --derate 1.0       # do not over-constrain (default 0.9)
 #   hdl/scripts/synth.sh --sdc <file>       # constraints (default designs/<name>/pnr/constraint.sdc)
+#   hdl/scripts/synth.sh --max-fanout 32    # fanout yardstick for the STA report (default 16)
 #   hdl/scripts/synth.sh --block scalar_rs  # harden ONE module of the design, alone
 #   hdl/scripts/synth.sh --top other_top    # a second top in the same build root
 #
@@ -20,7 +21,8 @@
 #   synth.ys                the exact script that produced it
 #   synth.log               the full yosys log
 #   area.txt                cells, area, sequential share, per-module breakdown,
-#                           and the measured timing (WNS, TNS, fmax, critical path)
+#                           and the measured timing (WNS, TNS, fmax, critical path,
+#                           the path's dominant hop, and the netlist's worst fanout)
 #   sta.tcl / sta.log       the OpenSTA run behind those timing numbers
 #
 # --block PUTS ITS ARTIFACTS SOMEWHERE ELSE, and that is the point (TODO #17).
@@ -114,6 +116,13 @@ REUSE_LOG=0
 # not a measurement -- #27 is what turns it into one.
 DERATE="${SYNTH_DERATE:-0.9}"
 SDC=""
+# A YARDSTICK, NOT A CONSTRAINT. Nothing in this flow buffers anything, so this
+# number changes no netlist -- ASAP7's liberty declares no fanout limit at all,
+# and OpenSTA will not run a max_fanout check until some limit exists. Setting one
+# is purely what turns the check on; the LOAD COUNT it then reports is the same
+# whatever the limit is, and only the MET/VIOLATED label moves. 16 is where an x1
+# drive in a 7nm library has stopped being a driver and become a problem for P&R.
+MAX_FANOUT="${SYNTH_MAX_FANOUT:-16}"
 PLATFORM="${ASAP7_PLATFORM:-${REPO_DIR}/toolchains/openroad/flow/platforms/asap7}"
 
 while [ $# -gt 0 ]; do
@@ -129,6 +138,7 @@ while [ $# -gt 0 ]; do
         --reuse-log)    REUSE_LOG=1; shift ;;
         --derate)       DERATE=${2:?--derate needs a factor}; shift 2 ;;
         --sdc)          SDC=${2:?--sdc needs a path}; shift 2 ;;
+        --max-fanout)   MAX_FANOUT=${2:?--max-fanout needs a count}; shift 2 ;;
         -h|--help)      usage; exit 0 ;;
         *)              die "unknown argument $1 (try --help)" ;;
     esac
@@ -442,7 +452,38 @@ fi
 #
 # Skipped, not faked, when there is no STA binary or no period: a timing number
 # nobody measured is worse than none.
+#
+# ── AND WHY THE SLACK ALONE IS NOT READABLE (TODO #94) ────────────────────
+# This stage maps with one abc pass, sets no max_fanout and no max_capacitance,
+# and buffers nothing afterwards -- so every broadcast in the netlist is a single
+# x1 cell driving its whole cone. OpenSTA then charges that cone's capacitance to
+# one hop, and the WNS that comes back can be a statement about FANOUT rather
+# than about logic depth. A design in this tree reported WNS -509.39 ns at a 1 ns
+# target, of which 489.40 ns was ONE hop: an INVx1 with 8265 loads. The forty
+# gates after it cost 1.2 ns between them. "fmax 2.0 MHz" as a headline is not
+# wrong so much as unreadable -- the reader cannot tell it from a design that is
+# genuinely forty levels deep, and P&R, which does buffer, came back 250x better.
+#
+# So the same OpenSTA run is asked two more questions, and they cost two lines:
+#
+#   * `report_checks -fields {fanout capacitance slew}` puts a Fanout and a Cap
+#     column beside every hop of the reported path, so the DOMINANT HOP -- the
+#     single largest Delay on it -- can be named with its load count.
+#   * `report_check_types -max_fanout -max_capacitance` names the worst-fanout
+#     pin in the whole netlist and its load count, and the pin most over the
+#     drive its own liberty cell declares. Reported whether or not they violate:
+#     without `-violators` OpenSTA prints the worst of each kind either way.
+#
+# The verdict those two settle is `timing_limited_by` in area.txt. It says
+# `fanout` when ONE hop is at least half the arrival time AND its net has more
+# loads than the yardstick -- one gate costing more than the whole rest of the
+# path put together, because of what it drives. Otherwise `logic`. Both numbers
+# are printed in either case; only the word depends on a threshold.
 WNS=""; TNS=""; STA_PATH=""; STA_NOTE=""
+HOP_PIN=""; HOP_CELL=""; HOP_NS=""; HOP_FANOUT=""; HOP_SHARE=""; ARRIVAL_NS=""
+WF_PIN=""; WF_LIMIT=""; WF_LOADS=""
+WC_PIN=""; WC_LIMIT_PF=""; WC_PF=""
+LIMITED_BY=""
 STA="${OPENSTA_EXE:-sta}"
 if [ -z "${period}" ]; then
     STA_NOTE="no clock period — nothing to measure against"
@@ -473,7 +514,17 @@ else
         printf 'set_output_delay 0 -clock clk [all_outputs]\n'
         printf 'report_worst_slack -max\n'
         printf 'report_tns\n'
-        printf 'report_checks -path_delay max -group_path_count 1 -digits 4\n'
+        # The fields are the point, not decoration: Fanout and Cap beside each
+        # hop's Delay are what tell a deep path from an unbuffered net.
+        printf 'report_checks -path_delay max -group_path_count 1 -digits 4 -fields {fanout capacitance slew}\n'
+        # A limit has to exist before OpenSTA will run the max_fanout check at
+        # all -- ASAP7 declares none. It changes no netlist and no slack, and the
+        # load count reported below is the same whatever it is set to. The
+        # capacitance check needs no such line: ASAP7's cells carry their own
+        # max_capacitance, which is the library's own word for "past this I am
+        # not a driver any more".
+        printf 'set_max_fanout %s [current_design]\n' "${MAX_FANOUT}"
+        printf 'report_check_types -max_fanout -max_capacitance -digits 4\n'
     } > "${STA_TCL}"
     if "${STA}" -no_init -exit "${STA_TCL}" > "${STA_LOG}" 2>&1; then
         WNS=$(sed -nE 's/^worst slack max +(-?[0-9.]+).*/\1/p' "${STA_LOG}" | head -1)
@@ -483,6 +534,60 @@ else
         ep=$(sed -nE 's/^Endpoint: (\S+).*/\1/p' "${STA_LOG}" | head -1)
         [ -n "${sp}" ] && STA_PATH="${sp} -> ${ep}"
         [ -n "${WNS}" ] || STA_NOTE="OpenSTA ran but reported no slack — see $(basename "${STA_LOG}")"
+
+        # The dominant hop, and the arrival it is a share of. Read out of the
+        # FIRST path block only: `-group_path_count 1` is one path per group,
+        # and the groups after the first are other clocks' worst paths, not more
+        # of this one. `done` is what stops the second Startpoint from reopening
+        # the scan, and it is also why `data arrival time` is matched inside the
+        # block -- the summary at the foot of the report says it a second time,
+        # negated.
+        #
+        # A row of the path table with the fanout fields on is
+        #     18   0.0083   0.0751   0.0434   0.0902 ^ cell1/.../_38_/Y (INVx1_...)
+        # ie fanout, cap, slew, delay, arrival, edge, pin, cell. Matched on the
+        # SHAPE of those fields rather than on a regex over the whole line: the
+        # clock rows carry three numbers and no fanout, and an integer first
+        # field plus a ^/v sixth is what separates them cleanly.
+        read -r HOP_PIN HOP_CELL HOP_NS HOP_FANOUT ARRIVAL_NS <<< "$(awk '
+            /^Startpoint:/          { if (done) exit; inpath = 1; next }
+            inpath && NF >= 8 && $1 ~ /^[0-9]+$/ && ($6 == "^" || $6 == "v") {
+                if ($4 + 0 > best + 0) { best = $4 + 0; pin = $7; cell = $8; fo = $1 }
+            }
+            inpath && $2 == "data" && $3 == "arrival" && $4 == "time" {
+                arr = $1 + 0; done = 1; inpath = 0
+            }
+            END { if (pin != "") printf "%s %s %.4f %s %.4f\n", pin, cell, best, fo, arr }
+        ' "${STA_LOG}")" || true
+
+        # The netlist's worst fanout and its worst capacitance overload, from
+        # the two report_check_types tables. One data row each (no -violators),
+        # so the first line under a section header whose 2nd and 3rd fields are
+        # numbers IS the answer; the "Pin Limit Fanout Slack" header and the
+        # rule beneath it both fail that test.
+        read -r WF_PIN WF_LIMIT WF_LOADS <<< "$(awk '
+            /^max fanout$/       { sect = 1; next }
+            /^max capacitance$/  { sect = 0; next }
+            sect && NF >= 4 && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ { print $1, $2, $3; exit }
+        ' "${STA_LOG}")" || true
+        read -r WC_PIN WC_LIMIT_PF WC_PF <<< "$(awk '
+            /^max capacitance$/  { sect = 1; next }
+            /^max fanout$/       { sect = 0; next }
+            sect && NF >= 4 && $2 ~ /^[0-9.]+$/ && $3 ~ /^[0-9.]+$/ { print $1, $2, $3; exit }
+        ' "${STA_LOG}")" || true
+
+        # Half the arrival in one hop, on a net with more loads than the
+        # yardstick. Both conditions, because either alone means something else:
+        # a hop that is half the path on a fanout of 2 is a genuinely slow cell,
+        # and a 9000-load net that is not on the critical path has not cost this
+        # run anything yet.
+        if [ -n "${HOP_NS}" ] && [ -n "${ARRIVAL_NS}" ]; then
+            HOP_SHARE=$(awk -v h="${HOP_NS}" -v a="${ARRIVAL_NS}" \
+                'BEGIN{ if (a+0 > 0) printf "%.1f%%", 100.0*h/a; else printf "?" }')
+            LIMITED_BY=$(awk -v h="${HOP_NS}" -v a="${ARRIVAL_NS}" \
+                             -v f="${HOP_FANOUT:-0}" -v y="${MAX_FANOUT}" \
+                'BEGIN{ if (a+0 > 0 && h/a >= 0.5 && f+0 > y+0) print "fanout"; else print "logic" }')
+        fi
     else
         STA_NOTE="OpenSTA failed — see ${STA_LOG#"${REPO_DIR}/"}"
         warn "${STA_NOTE}"
@@ -533,6 +638,17 @@ PER_MODULE=$(awk '/^=== design hierarchy ===/ {seen++} seen==1' "${LOG}" \
     printf '#\n# timing — OpenSTA on the mapped netlist, PRE-LAYOUT and therefore optimistic:\n'
     printf '# zero wire load, zero clock uncertainty, I/O delay budgeted at 0. A bound and a\n'
     printf '# regression detector, not a signoff number. No P&R has been run.\n'
+    printf '#\n# NOTHING HERE IS BUFFERED. This stage sets no max_fanout and no max_capacitance\n'
+    printf '# and inserts no buffers, so a broadcast net is one cell driving its whole cone and\n'
+    printf '# its delay lands on a single hop. critical_hop_* and worst_fanout_* are what let a\n'
+    printf '# reader tell that apart from logic depth, and timing_limited_by is the verdict:\n'
+    printf '# `fanout` = one hop is >= half the arrival AND drives more than %s loads.\n' "${MAX_FANOUT}"
+    if [ "${LIMITED_BY}" = "fanout" ]; then
+        printf '#\n# >>> THIS WNS IS A FANOUT NUMBER, NOT A LOGIC ONE. %s of the critical path is\n' "${HOP_SHARE}"
+        printf '# >>> one hop, %s, driving %s loads. P&R buffers that net and this\n' "${HOP_PIN}" "${HOP_FANOUT}"
+        printf '# >>> stage does not, so the two numbers are not comparable and this one is not\n'
+        printf '# >>> a bound on the other. Read fmax from pnr, or re-map with a buffered flow.\n'
+    fi
     if [ -n "${period}" ]; then
         printf 'clock_period_ps\t%s\n' "${period}"
         printf 'clock_period_from\t%s\n' "${period_src:-unknown}"
@@ -545,6 +661,24 @@ PER_MODULE=$(awk '/^=== design hierarchy ===/ {seen++} seen==1' "${LOG}" \
         printf 'fmax_mhz\t%s\n' "$(awk -v p="${period}" -v w="${WNS}" \
             'BEGIN{d=p/1000.0-w; if (d>0) printf "%.1f", 1000.0/d; else printf "?"}')"
         printf 'critical_path\t%s\n' "${STA_PATH:-—}"
+        if [ -n "${HOP_PIN}" ]; then
+            printf 'critical_hop\t%s %s\n' "${HOP_PIN}" "${HOP_CELL}"
+            printf 'critical_hop_ns\t%s\n' "${HOP_NS}"
+            printf 'critical_hop_share\t%s\n' "${HOP_SHARE:-—}"
+            printf 'critical_hop_fanout\t%s\n' "${HOP_FANOUT:-—}"
+            printf 'arrival_ns\t%s\n' "${ARRIVAL_NS}"
+        fi
+        if [ -n "${WF_PIN}" ]; then
+            printf 'worst_fanout_pin\t%s\n' "${WF_PIN}"
+            printf 'worst_fanout_loads\t%s\n' "${WF_LOADS}"
+        fi
+        if [ -n "${WC_PIN}" ]; then
+            printf 'worst_cap_pin\t%s\n' "${WC_PIN}"
+            printf 'worst_cap_pf\t%s\n' "${WC_PF}"
+            printf 'worst_cap_limit_pf\t%s\n' "${WC_LIMIT_PF}"
+        fi
+        printf 'max_fanout_yardstick\t%s\n' "${MAX_FANOUT}"
+        printf 'timing_limited_by\t%s\n' "${LIMITED_BY:-unknown}"
     else
         printf 'wns_ns\t—\t%s\n' "${STA_NOTE:-not measured}"
     fi
@@ -565,6 +699,17 @@ if [ -n "${WNS}" ]; then
     step "timing   WNS ${WNS} ns at $(awk -v p="${period}" 'BEGIN{printf "%.2f", p/1000}') ns — $(awk -v p="${period}" -v w="${WNS}" \
         'BEGIN{d=p/1000.0-w; if (d>0) printf "fmax %.1f MHz", 1000.0/d; else printf "fmax ?"}'), critical path ${STA_PATH:-—}"
     step "         pre-layout: no wire load, no clock uncertainty, I/O budgeted at 0 — a bound, not a signoff number"
+    if [ -n "${HOP_PIN}" ]; then
+        step "         worst hop ${HOP_NS} ns (${HOP_SHARE:-?} of the ${ARRIVAL_NS} ns arrival) at ${HOP_PIN} ${HOP_CELL}, driving ${HOP_FANOUT} loads"
+    fi
+    if [ -n "${WF_PIN}" ]; then
+        step "         worst fanout in the netlist ${WF_LOADS} loads on ${WF_PIN} — nothing here is buffered (yardstick ${MAX_FANOUT})"
+    fi
+    if [ "${LIMITED_BY}" = "fanout" ]; then
+        warn "timing   THIS WNS IS A FANOUT NUMBER, NOT A LOGIC ONE: ${HOP_SHARE} of the path is one hop"
+        warn "         driving ${HOP_FANOUT} loads. synth buffers nothing; P&R does. Do not read this as a bound"
+        warn "         on the post-route number — see timing_limited_by in ${SYNTH_DIR#"${REPO_DIR}/"}/area.txt"
+    fi
 elif [ -n "${STA_NOTE}" ]; then
     warn "timing   ${STA_NOTE}"
 fi

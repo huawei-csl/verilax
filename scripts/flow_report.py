@@ -165,7 +165,10 @@ BOX_CAPTION = {
     "mapped": "The gate-netlist box carries what synthesis <em>measured</em> — fmax, worst "
               "slack and area — rather than its size, because that is the question a reader "
               "brings to it; the slack is pre-layout and therefore optimistic (see the "
-              "<code>synth</code> stage detail).",
+              "<code>synth</code> stage detail). <em>fanout, not depth</em> there means the "
+              "stage measured one hop of the critical path carrying most of it, on a net "
+              "nothing has buffered yet — the number describes a broadcast, not the logic, "
+              "and P&amp;R's fmax is the one to read.",
     "mlir": "Everything the equivalence checks compare descends from one "
             "<code>{top}.mlir</code> and can only ever agree with it.",
     "gds": "<code>6_final.gds</code> does not descend from the measured netlist: "
@@ -855,6 +858,15 @@ def graph_notes(run_dir: Path, statuses: dict | None = None,
                 bits.append(f"{float(facts['area_um2']):,.0f} µm²")
             except ValueError:
                 bits.append(f"{facts['area_um2']} µm²")
+        # An fmax the stage itself has declared unreadable does not get to stand
+        # in the box as a bare number (TODO #94). `synth` buffers nothing, so a
+        # broadcast net's whole cone lands on one hop, and the figure that comes
+        # back is then a statement about fanout rather than about logic depth --
+        # 250x off what P&R measures for the same netlist. The tag is short
+        # because the box is 186 px wide; the `synth` stage detail carries the
+        # load count and the hop it is on.
+        if facts.get("timing_limited_by") == "fanout":
+            bits.append("fanout, not depth")
         if bits:
             out["mapped"] = " · ".join(bits)
         elif facts.get("cells"):
@@ -1072,21 +1084,56 @@ def synth_block(area: Path) -> tuple[str, list[str]]:
                  f"`abc -D {facts.get('abc_target_ps', '?')}` ps, honoured: "
                  f"{facts.get('abc_target_honoured', '?')} |")
     wns = facts.get("wns_ns")
+    limited_by = facts.get("timing_limited_by", "")
     if wns and wns != "—":
         met = "MET" if not wns.startswith("-") else "**VIOLATED**"
         L.append(f"| **Worst slack** | {wns} ns ({met}), TNS {facts.get('tns_ns', '—')} ns |")
         L.append(f"| **fmax** | {facts.get('fmax_mhz', '—')} MHz |")
         L.append(f"| **Critical path** | `{facts.get('critical_path', '—')}` |")
+        # What the slack is made of, not just what it is (TODO #94). Nothing in
+        # this stage buffers, so a single hop can carry almost the whole path and
+        # the WNS then says more about one net's load count than about the logic.
+        # The two rows below are how a reader tells those apart without opening
+        # sta.log; they are measured in the same OpenSTA run as the slack itself.
+        if facts.get("critical_hop"):
+            L.append(f"| **Dominant hop** | `{facts['critical_hop']}` — "
+                     f"{facts.get('critical_hop_ns', '?')} ns, "
+                     f"{facts.get('critical_hop_share', '?')} of the "
+                     f"{facts.get('arrival_ns', '?')} ns arrival, driving "
+                     f"{facts.get('critical_hop_fanout', '?')} loads |")
+        if facts.get("worst_fanout_pin"):
+            cap = ""
+            if facts.get("worst_cap_pin"):
+                cap = (f"; worst drive overload `{facts['worst_cap_pin']}` at "
+                       f"{facts.get('worst_cap_pf', '?')} pF against a "
+                       f"{facts.get('worst_cap_limit_pf', '?')} pF library limit")
+            L.append(f"| **Worst fanout** | {facts.get('worst_fanout_loads', '?')} loads on "
+                     f"`{facts['worst_fanout_pin']}` — nothing in this stage buffers{cap} |")
         headline = (f"{facts.get('cells', '?')} cells, "
                     f"{num('area_um2', ' µm²', ',.0f')}, "
                     f"WNS {wns} ns, fmax {facts.get('fmax_mhz', '?')} MHz")
+        if limited_by == "fanout":
+            headline += (f" — fanout, not depth: {facts.get('critical_hop_share', '?')} of the "
+                         f"path is one hop driving {facts.get('critical_hop_fanout', '?')} loads")
     else:
         L.append("| **Timing** | not measured |")
         headline = f"{facts.get('cells', '?')} cells, {num('area_um2', ' µm²', ',.0f')}, timing not measured"
 
     L.append("")
+    if limited_by == "fanout":
+        L.append(f"**This WNS is a fanout number, not a logic one.** "
+                 f"{facts.get('critical_hop_share', '?')} of the critical path is one hop, "
+                 f"`{facts.get('critical_hop', '?')}`, driving "
+                 f"{facts.get('critical_hop_fanout', '?')} loads. This stage sets no "
+                 f"`max_fanout` and inserts no buffers; P&R does both, so the two fmax "
+                 f"figures are not comparable and this one is not a bound on that one.")
+        L.append("")
     for n in notes:
         if n.lower().startswith(("timing", "yosys:", "fir6")) or "mapped to" in n:
+            continue
+        # The `>>>` block is area.txt's own loud version of the callout above,
+        # already rendered — echoing it as blockquote prose would say it twice.
+        if n.startswith(">>>"):
             continue
         L.append(f"> {n}")
     if notes:

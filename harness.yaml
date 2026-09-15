@@ -1030,6 +1030,16 @@ stages:
       FIRST check pass, before any optimisation — `synth.sh`'s header says why the second
       one is worthless for this purpose.
 
+      The slack it reports comes with what the slack is MADE OF (TODO #94). Nothing here
+      buffers, so a broadcast net is one cell driving its whole cone and the whole cone's
+      delay lands on a single hop — one design's `WNS -509.39 ns, fmax 2.0 MHz` was
+      489.40 ns of one INVx1 with 8265 loads, and P&R came back 250x better. `area.txt`
+      names the critical path's dominant hop with its load count, the netlist's worst
+      fanout, and the pin furthest past the drive its own liberty cell declares; when one
+      hop is at least half the arrival AND drives past the yardstick, `timing_limited_by`
+      says `fanout` and the stage says so on the console. The area figures are untouched
+      by any of this and remain what they were.
+
   lec:
     title: netlist == RTL, module by module
     map: hdl/scripts/lec.sh

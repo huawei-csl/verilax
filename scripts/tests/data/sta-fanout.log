@@ -1,0 +1,47 @@
+# Captured from a real OpenSTA 3.1.0 run of hdl/scripts/synth.sh over a netlist
+# whose worst path is one DFF output driving 4096 loads with nothing between them
+# (TODO #94). The tool banner and the liberty's ten 'timing group from output port'
+# warnings are cut; every number below is the run's own.
+worst slack max -16.76
+tns max -68667.40
+Startpoint: _28085_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: _24581_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout       Cap      Slew     Delay      Time   Description
+-------------------------------------------------------------------------------------
+                    0.0000    0.0000    0.0000   clock clk (rise edge)
+                              0.0000    0.0000   clock network delay (ideal)
+                    0.0000    0.0000    0.0000 ^ _28085_/CLK (DFFHQNx1_ASAP7_75t_R)
+  4096    4.0128   34.5192   15.8585   15.8585 ^ _28085_/QN (DFFHQNx1_ASAP7_75t_R)
+     1    0.0003    2.5467    2.6301   18.4886 ^ _24550_/Y (XOR2xp5_ASAP7_75t_R)
+     1    0.0006    0.3269    0.2357   18.7243 v _24551_/Y (NOR2xp33_ASAP7_75t_R)
+                    0.3269    0.0000   18.7243 v _24581_/D (DFFHQNx1_ASAP7_75t_R)
+                                       18.7243   data arrival time
+
+                    0.0000    2.0000    2.0000   clock clk (rise edge)
+                              0.0000    2.0000   clock network delay (ideal)
+                              0.0000    2.0000   clock reconvergence pessimism
+                                        2.0000 ^ _24581_/CLK (DFFHQNx1_ASAP7_75t_R)
+                             -0.0405    1.9595   library setup time
+                                        1.9595   data required time
+-------------------------------------------------------------------------------------
+                                        1.9595   data required time
+                                      -18.7243   data arrival time
+-------------------------------------------------------------------------------------
+                                      -16.7649   slack (VIOLATED)
+
+
+max fanout
+
+Pin                                   Limit Fanout  Slack
+---------------------------------------------------------
+rst                                      16   4097  -4081 (VIOLATED)
+
+max capacitance
+
+Pin                                      Limit       Cap     Slack
+------------------------------------------------------------------
+_28085_/QN                              0.0461    4.0213   -3.9752 (VIOLATED)
+
