@@ -110,6 +110,25 @@
 # KILLED in run.tsv. A second signal escalates to SIGKILL. Only `kill -9` of
 # the driver itself still orphans the running stage: nothing forwards a KILL.
 #
+# A run also stops ITSELF when the host runs out of memory (TODO #100). `pnr`'s
+# detailed route was measured climbing 6.3 -> 66.9 GiB in thirteen minutes on a
+# 91 GiB machine; it was killed 86 minutes in and took three background shells
+# belonging to another project on the same host with it. Those shells were not
+# the memory hog and nothing chose them for their size: `systemd-oomd` watches
+# memory PRESSURE on the whole user slice and kills within it, so a run that
+# exhausts the host picks off its own neighbours. --mem-floor stops the run
+# while there is still room to stop cleanly: a background watcher polls
+# MemAvailable every 5 s and, below the floor, sends the driver the same TERM a
+# human would, so the stage is recorded KILLED, run.tsv keeps the reason and the
+# run ends on its own terms rather than being chosen by something else. Like any
+# stopped run it writes no report: its measurement ended mid-stage.
+# It fires EARLIER than pressure does, which is the whole point -- once oomd is
+# choosing victims, a victim is what the run has already become. The floor is
+# armed by default because this finding's lesson is that a guard only binds the
+# side that agreed to it, and a default-off floor agrees to nothing. It is off
+# under SLURM: /proc/meminfo there reports the compute node and not the job's
+# own cgroup, so another job's memory would stop ours for it.
+#
 # This is a driver, not an implementation: each stage calls the script that
 # already owns that step, in the directory that owns it. Stages the repository
 # has not implemented are present as a commented-out call plus the reason they
@@ -214,6 +233,13 @@ KEEP_GOING=0
 ALLOW_MISSING=0
 WRITE_REPORT=1
 LIST_DESIGNS=0
+# The host-memory floor, in GiB, and how often the watcher looks (TODO #100).
+# 4 GiB is chosen to be a stopping budget and not a working one: it is what the
+# driver needs to kill a stage, collect run.tsv and write the report, on a host
+# whose remaining memory is already being fought over. 0 disarms.
+MEM_FLOOR_GIB=4
+MEM_FLOOR_POLL_S=5
+MEM_FLOOR_PID=""
 FROM=""
 TO=""
 EXCLUDE=()
@@ -253,6 +279,9 @@ Options:
       --clock-ns <ns>   measure at this EXPLORATORY clock, beside the target
       --relax-clock     if it does not close, retry slower until it does
       --no-report       do not write designs/<name>/reports/status/status_*.html
+      --mem-floor <GiB> stop the run when the host's available memory falls
+                        below this (default 4; 0 disarms). Off under SLURM
+      --no-mem-floor    do not watch host memory at all
   -h, --help            this text
 EOF
 }
@@ -646,6 +675,8 @@ while [ $# -gt 0 ]; do
         -k|--keep-going) KEEP_GOING=1; shift ;;
         --allow-missing) ALLOW_MISSING=1; shift ;;
         --no-report)     WRITE_REPORT=0; shift ;;
+        --mem-floor)     MEM_FLOOR_GIB=${2:?--mem-floor needs a size in GiB}; shift 2 ;;
+        --no-mem-floor)  MEM_FLOOR_GIB=0; shift ;;
         -h|--help)       usage; exit 0 ;;
         -*)              usage >&2; die "unknown option: $1" ;;
         *)               WANT+=("$1"); shift ;;
@@ -772,7 +803,90 @@ trap 'on_stop INT'  INT
 trap 'on_stop TERM' TERM
 trap 'on_stop HUP'  HUP
 
+# ------------------------------------------------------------ the memory floor
+# The other half of stopping a run: the host runs out of memory and something
+# else decides who dies (TODO #100). See the --mem-floor note in the header for
+# the measurement that prompted this and why the floor is armed by default.
+#
+# The watcher does NOT kill the stage itself. It signals the DRIVER, exactly as
+# a human's `kill` would, and everything after that is the path above: on_stop
+# forwards TERM to the stage's process group, the stage is recorded KILLED in
+# run.tsv, the sequence stops and the lock is released. A second kill path would
+# have to re-derive all of that and would be the one that rots, because nothing
+# routine exercises it.
+#
+# Why a file and not a variable: the watcher is a background subshell, so what
+# it learns cannot reach the driver by assignment. The reason file is also what
+# separates "the host ran out" from "somebody pressed ^C" in the report — both
+# arrive as STOPPED=TERM and they are not the same finding.
+mem_avail_kib() { awk '/^MemAvailable:/ { print $2; exit }' /proc/meminfo 2>/dev/null; }
+
+mem_floor_gib_fmt() { awk -v k="$1" 'BEGIN { printf "%.1f", k / 1048576 }'; }
+
+# Off, and SAYING SO, beats a floor that silently never fires. Each refusal
+# names itself so `meta mem_floor` can carry the reason into the report.
+mem_floor_why_off() {
+    case "${MEM_FLOOR_GIB}" in
+        0|0.0|0.00) printf 'off (--mem-floor 0)'; return 0 ;;
+    esac
+    [ -n "${SLURM_JOB_ID:-}" ] && {
+        printf 'off (SLURM_JOB_ID=%s — /proc/meminfo reports the node, not this job)' \
+            "${SLURM_JOB_ID}"; return 0; }
+    [ -n "$(mem_avail_kib)" ] || { printf 'off (no MemAvailable in /proc/meminfo)'; return 0; }
+    return 1
+}
+
+mem_floor_arm() {
+    local why floor_kib
+    if why="$(mem_floor_why_off)"; then
+        meta mem_floor "${why}"
+        step "mem-floor: ${why}"
+        return 0
+    fi
+    floor_kib="$(awk -v g="${MEM_FLOOR_GIB}" 'BEGIN { printf "%d", g * 1048576 }')"
+    [ "${floor_kib}" -gt 0 ] 2>/dev/null \
+        || die "--mem-floor was given '${MEM_FLOOR_GIB}', which is not a size in GiB"
+    meta mem_floor "${MEM_FLOOR_GIB} GiB"
+    step "mem-floor: armed at ${MEM_FLOOR_GIB} GiB (host has $(mem_floor_gib_fmt "$(mem_avail_kib)") GiB now)"
+    # $$ inside a subshell is the DRIVER's pid, not the subshell's — which is
+    # the pid this wants. The watcher outlives no run: cleanup kills it, and it
+    # also stops itself the moment the reason file exists, so a driver that is
+    # already shutting down is not signalled twice.
+    (
+        trap '' INT HUP
+        while :; do
+            sleep "${MEM_FLOOR_POLL_S}"
+            [ -e "${RUN_DIR}/.mem-floor" ] && exit 0
+            avail="$(mem_avail_kib)"
+            [ -n "${avail}" ] || continue
+            [ "${avail}" -ge "${floor_kib}" ] && continue
+            printf '%s\t%s\n' "$(mem_floor_gib_fmt "${avail}")" "${MEM_FLOOR_GIB}" \
+                > "${RUN_DIR}/.mem-floor"
+            kill -TERM "$$" 2>/dev/null
+            exit 0
+        done
+    ) &
+    MEM_FLOOR_PID=$!
+    return 0
+}
+
+mem_floor_disarm() {
+    [ -n "${MEM_FLOOR_PID:-}" ] || return 0
+    kill -TERM "${MEM_FLOOR_PID}" 2>/dev/null
+    MEM_FLOOR_PID=""
+    return 0
+}
+
+# "" when the run was stopped by anything else, so the caller can tell the two
+# apart without knowing how the watcher records itself.
+mem_floor_fired() {
+    [ -e "${RUN_DIR}/.mem-floor" ] || return 1
+    cut -f1 "${RUN_DIR}/.mem-floor" 2>/dev/null
+    return 0
+}
+
 cleanup() {
+    mem_floor_disarm
     [ -n "${STAGE_PGID:-}" ] && kill -TERM -- "-${STAGE_PGID}" 2>/dev/null
     [ -n "${WT_PATCH:-}" ] && rm -f "${WT_PATCH}"
     [ "${OWN_LOCK:-0}" = 1 ] && rm -f "${LOCK}"
@@ -1088,6 +1202,11 @@ FAILED=0
 MISSING_N=0
 NA_N=0
 PARTIAL_N=0
+# Armed here and not earlier: everything above this line is argument parsing and
+# provenance, which costs seconds and no memory, and a floor that fired during it
+# would stop a run that had not yet started measuring anything.
+rm -f "${RUN_DIR}/.mem-floor"
+mem_floor_arm
 for s in "${SELECTED[@]}"; do
     [ -n "${STOPPED}" ] && break     # a stop that landed between two stages
     # A stage this design does not have. Reported by name and with the reason,
@@ -1124,9 +1243,31 @@ for s in "${SELECTED[@]}"; do
     if [ -n "${STOPPED}" ]; then
         wait "$!" 2>/dev/null        # reap the group on_stop just killed
         STAGE_PGID=""
+        mem_floor_disarm
         SECS[$s]=$((SECONDS - t0))
         STATUS[$s]=KILLED
-        printf '%s\t%s\t%s\n' "$s" "KILLED" "${SECS[$s]}" >> "${RUN_DIR}/run.tsv"
+        # A stop the host forced and a stop a human asked for both arrive as
+        # SIGTERM, and a run.tsv that cannot tell them apart makes the first one
+        # look like somebody changing their mind. The reason goes in the fourth
+        # column, where `n/a` already puts one.
+        KILLED_WHY=""
+        if avail="$(mem_floor_fired)"; then
+            KILLED_WHY="host memory fell to ${avail} GiB, below the ${MEM_FLOOR_GIB} GiB --mem-floor"
+            warn "mem-floor: ${KILLED_WHY} — stopped ${s} after ${SECS[$s]}s"
+            warn "  The run stopped ITSELF. Nothing was OOM-killed and no neighbouring process"
+            warn "  was touched, which is the whole difference this makes: run.tsv, meta.tsv and"
+            warn "  every stage log are intact and name the cause. Like any stopped run it"
+            warn "  writes no report — its measurement ends mid-stage (see the note below)."
+            warn "  --mem-floor 0 disarms it, and a host that then runs out is left to"
+            warn "  systemd-oomd, which kills on pressure across the whole user slice and not"
+            warn "  only this run — that is how one run took three of another project's"
+            warn "  shells with it (TODO #100)."
+        fi
+        if [ -n "${KILLED_WHY}" ]; then
+            printf '%s\t%s\t%s\t%s\n' "$s" "KILLED" "${SECS[$s]}" "${KILLED_WHY}" >> "${RUN_DIR}/run.tsv"
+        else
+            printf '%s\t%s\t%s\n' "$s" "KILLED" "${SECS[$s]}" >> "${RUN_DIR}/run.tsv"
+        fi
         break
     fi
     STAGE_PGID=""
@@ -1162,6 +1303,12 @@ for s in "${SELECTED[@]}"; do
     [ "$s" = pnr ] && [ "${RELAX_CLOCK}" = 1 ] && adopt_relax_variant || true
 done
 
+# Every stage is done and what remains is the summary, the second provenance
+# snapshot and the report — seconds of work, and the part of a run that must not
+# be lost (TODO #101). A floor that fired here would take the evidence with it,
+# which is the failure the floor exists to prevent.
+mem_floor_disarm
+
 # ---------------------------------------------------------------- summary
 printf '\n\033[1;36m[flow] ── summary ──\033[0m\n'
 reached=""
@@ -1196,7 +1343,22 @@ stimulus_summary
 # logs and run.tsv — the KILLED row included — stay behind for whoever asks
 # what the run had established when it was stopped.
 if [ -n "${STOPPED}" ]; then
-    warn "stopped by SIG${STOPPED} — no report written; the partial record is ${RUN_DIR#"${REPO_DIR}/"}"
+    # Named, not merely reported: "stopped by SIGTERM" over a run nobody signalled
+    # sends its reader looking for a human who does not exist. The exit code stays
+    # 143, because the floor stops the run the way a TERM does and rc_word already
+    # calls that KILLED; what the floor adds is in run.tsv and meta.tsv, which is
+    # where a reader asking WHY a run ended looks anyway.
+    if avail="$(mem_floor_fired)"; then
+        # Recorded HERE and not in the KILLED branch above, because a floor can
+        # also fire in the gap between two stages — the loop breaks at its top
+        # then and writes no KILLED row at all. Both paths arrive here.
+        meta mem_floor_fired "${avail} GiB, below ${MEM_FLOOR_GIB} GiB${reached:+, after ${reached}}"
+        warn "stopped by the ${MEM_FLOOR_GIB} GiB --mem-floor (host was at ${avail} GiB), not by a signal from anyone"
+    else
+        warn "stopped by SIG${STOPPED}"
+    fi
+    warn "  no report written — the measurement ends mid-stage; the partial record, the"
+    warn "  KILLED row and its reason are ${RUN_DIR#"${REPO_DIR}/"}"
     case "${STOPPED}" in INT) exit 130 ;; HUP) exit 129 ;; *) exit 143 ;; esac
 fi
 
