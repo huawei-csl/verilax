@@ -60,8 +60,17 @@ module cva6ara_tb_verilator #(
    *  EOC  *
    *********/
 
+  // `rst_ni &&`, for the same reason the UART sink above has it. At RTL every
+  // register comes out of the simulator at zero, so `exit_o` reads 0 through
+  // reset whether or not anyone looked. A GATE netlist has no such courtesy:
+  // ASAP7's flops present QN, so a netlist powered up all-QN-low is a design
+  // whose `exit_o` is ALL ONES before it has been clocked, and this block used
+  // to read that as the program finishing with exit code 0x7fff_ffff on the
+  // very first edge -- `Executed cycles: 0`, before the async reset that is
+  // about to clear it. Both power-up states are honest; sampling end-of-test
+  // during reset is what was not well posed (the same finding as TODO #28).
   always @(posedge clk_i) begin
-    if (exit_o[0]) begin
+    if (rst_ni && exit_o[0]) begin
       if (exit_o >> 1) begin
         $write("Core Test *** FAILURE *** (exit code = %0d)\n", exit_o >> 1);
       end else begin

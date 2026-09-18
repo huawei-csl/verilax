@@ -17,10 +17,16 @@
 // Modelling notes (predictive ASAP7 flow, ADR-0005 — not a real PDK):
 //   * All reachable instances are single-port (NumPorts==1); see
 //     MEMORY-INVENTORY.md. Port index 0 is wired through.
-//   * be_i (byte-enable) is dropped: the fakeram macros are whole-word SRAMs.
-//     Byte-write granularity is therefore not modelled. This is fine for
-//     area/timing/P&R; the RAM path drives full 64b words and the ROM never
-//     writes. rst_ni is unused (the macros have no reset).
+//   * be_i (byte-enable) is wired through to the macro's `w_mask_in`, which is
+//     the same signal under the generator's name: one bit per byte, ceil
+//     (DataWidth/8) wide, the top bit covering a partial byte at 46 and 47 bits.
+//     It was dropped here once, on the claim that the RAM path drives full 64b
+//     words. It does not: CVA6 write-throughs a `sw` as a 4-byte AXI strobe, its
+//     dcache data array is BYTE_ACCESS(1), and Ara's VRF banks write under a
+//     mask. With be_i dropped each of those wrote the whole word and clobbered
+//     the bytes beside it, which is what `conform-synth` caught -- a netlist
+//     disagreeing with firmware the `rtl` leg passes. rst_ni is still unused
+//     (the macros have no reset).
 //   * Latency==1 matches the fakeram single-cycle synchronous read.
 module tc_sram #(
   parameter int unsigned NumWords    = 32'd1024,
@@ -47,38 +53,46 @@ module tc_sram #(
   if (NumWords == 32'd32768 && DataWidth == 32'd64) begin : g_ram
     fakeram7_32768x64 i_macro (
       .clk(clk_i), .ce_in(req_i[0]), .we_in(we_i[0]),
-      .addr_in(addr_i[0]), .wd_in(wdata_i[0]), .rd_out(rdata_o[0]));
+      .addr_in(addr_i[0]), .wd_in(wdata_i[0]), .rd_out(rdata_o[0]),
+      .w_mask_in(be_i[0]));
   end else if (NumWords == 32'd8192 && DataWidth == 32'd64) begin : g_rom
     fakeram7_8192x64 i_macro (
       .clk(clk_i), .ce_in(req_i[0]), .we_in(we_i[0]),
-      .addr_in(addr_i[0]), .wd_in(wdata_i[0]), .rd_out(rdata_o[0]));
+      .addr_in(addr_i[0]), .wd_in(wdata_i[0]), .rd_out(rdata_o[0]),
+      .w_mask_in(be_i[0]));
   end else if (NumWords == 32'd64 && DataWidth == 32'd256) begin : g_dcache_data
     fakeram7_64x256 i_macro (
       .clk(clk_i), .ce_in(req_i[0]), .we_in(we_i[0]),
-      .addr_in(addr_i[0]), .wd_in(wdata_i[0]), .rd_out(rdata_o[0]));
+      .addr_in(addr_i[0]), .wd_in(wdata_i[0]), .rd_out(rdata_o[0]),
+      .w_mask_in(be_i[0]));
   end else if (NumWords == 32'd64 && DataWidth == 32'd128) begin : g_icache_data
     fakeram7_64x128 i_macro (
       .clk(clk_i), .ce_in(req_i[0]), .we_in(we_i[0]),
-      .addr_in(addr_i[0]), .wd_in(wdata_i[0]), .rd_out(rdata_o[0]));
+      .addr_in(addr_i[0]), .wd_in(wdata_i[0]), .rd_out(rdata_o[0]),
+      .w_mask_in(be_i[0]));
   end else if (NumWords == 32'd64 && DataWidth == 32'd64) begin : g_vrf
     fakeram7_64x64 i_macro (
       .clk(clk_i), .ce_in(req_i[0]), .we_in(we_i[0]),
-      .addr_in(addr_i[0]), .wd_in(wdata_i[0]), .rd_out(rdata_o[0]));
+      .addr_in(addr_i[0]), .wd_in(wdata_i[0]), .rd_out(rdata_o[0]),
+      .w_mask_in(be_i[0]));
   end else if (NumWords == 32'd64 && DataWidth == 32'd47) begin : g_tag47
     fakeram7_64x47 i_macro (
       .clk(clk_i), .ce_in(req_i[0]), .we_in(we_i[0]),
-      .addr_in(addr_i[0]), .wd_in(wdata_i[0]), .rd_out(rdata_o[0]));
+      .addr_in(addr_i[0]), .wd_in(wdata_i[0]), .rd_out(rdata_o[0]),
+      .w_mask_in(be_i[0]));
   end else if (NumWords == 32'd64 && DataWidth == 32'd46) begin : g_tag46
     fakeram7_64x46 i_macro (
       .clk(clk_i), .ce_in(req_i[0]), .we_in(we_i[0]),
-      .addr_in(addr_i[0]), .wd_in(wdata_i[0]), .rd_out(rdata_o[0]));
+      .addr_in(addr_i[0]), .wd_in(wdata_i[0]), .rd_out(rdata_o[0]),
+      .w_mask_in(be_i[0]));
   end else if (NumWords == 32'd512 && DataWidth == 32'd32) begin : g_spad
     // systolic tile scratchpad bank (#61.6): 64x of this 512x32 macro make the
     // 128 KiB tile-local TCDM. Distinct from the SoC set (cva6ara_soc has no
     // 512x32); its fakeram view lives in hw/syn/designs/systolic_tile/{lef,lib}.
     fakeram7_512x32 i_macro (
       .clk(clk_i), .ce_in(req_i[0]), .we_in(we_i[0]),
-      .addr_in(addr_i[0]), .wd_in(wdata_i[0]), .rd_out(rdata_o[0]));
+      .addr_in(addr_i[0]), .wd_in(wdata_i[0]), .rd_out(rdata_o[0]),
+      .w_mask_in(be_i[0]));
   end else begin : g_unmapped
     // Drift guard: an instance with no macro. Elaboration of THIS branch fails
     // on the undeclared module below (untaken branches are not elaborated).

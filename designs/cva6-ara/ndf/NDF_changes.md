@@ -12,6 +12,41 @@ bump as needing explicit human approval.
 
 ---
 
+## 2026-09-18 — the synthesised memories model the byte enable, and the netlist runs firmware
+
+- **Author:** ndf-projection · **Commit:** uncommitted
+- **Scope:** `30-interfaces/soc.md`, `decisions/D-0009.md` · prefixes `SOC`, `D` · baseline `spec-v0.1`
+- **Kind:** refined · decision
+- **Source:** the `conform-synth` run of 2026-09-18 against
+  `build/pnr/results/asap7/cva6ara_soc/base/1_2_yosys.v` — first DISAGREES, then
+  pass — and `hw/syn/{gen-srams.sh,tc_sram.sv,fakeram_bb.sv}`
+- **Clauses added:** [[D-0009]]
+- **Clauses modified:** [[SOC-PERIPH-001]] — the FakeRAM2.0 macros no longer
+  "drop the byte-enable input", and the consequence the clause drew from that
+  drop ("**not** byte-accurate, so no functional claim MAY rest on the
+  synthesized memory model") is replaced by what now holds: a `be_i`-driven byte
+  write mask is required of the macros, and a functional claim about the
+  synthesised memories is admissible on [[VER-BOOT-001]]'s program run against
+  the netlist, as narrowly as [[VER-SYNTH-001]] allows. `since=` unchanged; no
+  baseline bump, so no approval was needed or sought.
+- **Invalidates:** every physical number that descends from the old netlist.
+  `fakeram7_64x256` grew 25.200 → 28.000 um for its 32 mask pins (four
+  instances), so [[CON-AREA-001]]'s figure moves; the P&R results tree under
+  `build/pnr/`, `6_final.gds` included, is a leftover of the netlist before this
+  change and the run that measured it said so. No surface-map row: this tree has
+  no `ndf_rtl_surface.yaml`.
+
+**What the clause was wrong about, and why it took a simulation to find.** The
+dropped byte enable was recorded as a modelling simplification with a stated
+consequence, and the consequence was correct — it just had never been paid.
+Nothing simulated the synthesised netlist until `conform-synth` did, and when it
+did, the netlist disagreed with the same firmware the `rtl` leg passes: exactly
+half the FP elements wrong, each even-indexed one overwritten by the 4-byte store
+to the odd one beside it. The fix is [[D-0009]]; what is worth keeping is the
+shape. A caveat that nothing exercises reads like a boundary on the model and is
+in fact a defect waiting for its first reader.
+
+
 ## 2026-09-11 — the design of record became readable from this tree
 
 **What changed.** Paths, in `ndf.yaml` and in this tree's Authority section, and

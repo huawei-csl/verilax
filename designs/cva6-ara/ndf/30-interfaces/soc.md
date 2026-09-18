@@ -237,10 +237,20 @@ on the MMIO downsizer is a deliberate restriction against known
 `axi_dw_converter` reordering behaviour and MUST NOT be raised without
 re-qualifying that path.
 
-The `tc_sram` instances are modelled in synthesis by FakeRAM2.0 ASAP7 macros,
-which drop the byte-enable input and the reset. They are adequate for area,
-timing and place-and-route ([[CON-AREA-001]]) and are **not** byte-accurate, so
-no functional claim MAY rest on the synthesized memory model.
+The `tc_sram` instances are modelled in synthesis by FakeRAM2.0 ASAP7 macros.
+Those macros MUST carry a byte write mask driven from `be_i`, because every
+write path above drives one — the main RAM from `axi_to_mem`'s strobe, the
+D-cache data array at `BYTE_ACCESS(1)`, Ara's register-file banks under an
+element mask — and a macro without it writes whole words and corrupts the bytes
+beside every sub-word store ([[D-0009]]). They still drop the reset, which no
+instance uses.
+
+So modelled, they are adequate for area, timing and place-and-route
+([[CON-AREA-001]]) *and* byte-accurate. A functional claim about the synthesised
+memories is therefore admissible, and what makes it so is [[VER-BOOT-001]]'s
+program run against the netlist rather than against the RTL — the one reading
+[[VER-SYNTH-001]] allows as evidence about the synthesized design. It stays as
+narrow as that clause says: one program, boot to exit.
 
 ## The vendored ara_soc is a different SoC {#SOC-VARIANT-001}
 <!-- ndf: kind=info level=may layer=L1 status=draft since=0.1
