@@ -5,7 +5,8 @@
 #   hdl/scripts/synth.sh                    # map, gate on the first CHECK, write stats
 #   hdl/scripts/synth.sh --design fir       # a sibling design (default: fir)
 #   hdl/scripts/synth.sh --corner SS        # liberty corner: TT (default), FF, SS
-#   hdl/scripts/synth.sh --vt LVT           # threshold flavour: RVT (default), LVT, SLVT
+#   hdl/scripts/synth.sh --vt LVT           # threshold flavour: RVT, LVT, SLVT
+#                                           # (default: the design's `vt:`, else RVT)
 #   hdl/scripts/synth.sh --flatten          # flatten before mapping (loses per-module area)
 #   hdl/scripts/synth.sh --keep-script      # write the .ys and stop
 #   hdl/scripts/synth.sh --reuse-log        # re-read the last log, do not re-map
@@ -104,7 +105,10 @@ OUT_DIR="${OUT_DIR:-}"
 TOP="${TOP:-}"
 BLOCK=""
 CORNER="${SYNTH_CORNER:-TT}"
-VT="${SYNTH_VT:-RVT}"
+# Empty means "whatever the design's manifest says", resolved after the
+# design.yaml eval below; SYNTH_VT and --vt both still win over it, and a design
+# that names no `vt:` falls back to RVT exactly as before.
+VT="${SYNTH_VT:-}"
 YOSYS="${YOSYS_EXE:-yosys}"
 NICE="${SYNTH_NICE:-15}"
 FLATTEN=0
@@ -154,6 +158,12 @@ DESIGN_ENV="$("${PYTHON}" "${REPO_DIR}/scripts/design.py" env "${DESIGN}")" \
 eval "${DESIGN_ENV}"
 TOP="${TOP:-${DESIGN_TOP}}"
 OUT_DIR="${OUT_DIR:-${REPO_DIR}/${DESIGN_BUILD}}"
+# The threshold flavour is the design's, for the same reason the clock is: it is
+# a property of what the design is FOR, not of this script. fir names SLVT
+# because NDF CON-TECH-001 does, and its pnr/config.mk names the same flavour to
+# ORFS -- two files, one number, and a synthesis leg measured against a library
+# P&R did not use is the thing that keeps them in step.
+VT="${VT:-${DESIGN_VT:-RVT}}"
 
 # A design whose RTL this repository does not generate synthesises through ORFS's
 # own slang front-end rather than the yosys mapping below. Its sources are

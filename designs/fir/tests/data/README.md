@@ -37,8 +37,8 @@ scripts/flow.sh --design fir --from params --to params       # both, as the flow
 
 | | |
 | --- | --- |
-| 26 mapped facts | 25 agree, 0 diverge, 0 unimplemented, 1 `spec-tbd` |
-| 55 clauses | 15 `fact`, 6 `subsumed`, 20 `behavioral`, 7 `hole`, 7 `meta` |
+| 28 mapped facts | 28 agree, 0 diverge, 0 unimplemented, **0 `spec-tbd`** |
+| 78 clauses | 27 `fact`, 6 `subsumed`, 21 `behavioral`, 11 `hole`, 13 `meta` |
 | 6 constants in `fir_params.py` | 6 compared, **0 `unowned`** |
 
 Three of those are worth naming.
@@ -47,23 +47,34 @@ Three of those are worth naming.
 clause states. An unowned constant is a place a divergence can hide, because a
 fact nobody owns cannot be compared with anything. `test_every_constant_is_owned_by_a_clause` holds it.
 
-**`CON-RES-001` predicted 241 flip-flops and ASAP7 mapped 241 sequential
-cells.** That is the one number in this repository a clause fixed before the
-hardware existed and silicon-side tooling then measured, with nothing tuned to
-make it agree. Two rows carry it: `flip-flops-total` compares the clause with
+**`CON-RES-001` predicted the flip-flop count and ASAP7 mapped exactly it.**
+That is the one number in this repository a clause fixed before the hardware
+existed and silicon-side tooling then measured, with nothing tuned to make it
+agree — 241 against 241 under the uniform option, and 153 against 153 under the
+tapered one that replaced it as the default on 2026-09-18. Two rows carry it:
+`flip-flops-total` compares the clause's uniform column with
 `N_TAPS * ACC_W_DEFAULT + N_TAPS * COEF_W + 1`, and
-`test_predicted_flip_flops_match_the_synthesised_netlist` compares the same
-clause with `hdl/build/fir/synth/area.txt` — a different question, which is why
-it is the one test here that needs the flow to have run and skips when it has
-not.
+`test_predicted_flip_flops_match_the_synthesised_netlist` compares the default
+column with `designs/fir/build/synth/area.txt` — a different question, which is
+why it is the one test here that needs the flow to have run.
 
-**One `spec-tbd`, and it is the honest one.** `CON-TIME-001` states no target
-frequency; `designs/fir/pnr/constraint.sdc` and `designs/fir/design.yaml` both
-say 2.0 ns, synthesis met it with +0.69 ns and the router with +0.774 ns. None
-of that is normative — the number was chosen so `synth` would report a slack
-against *something* — and [`Q-005`](../../ndf/open/Q-005.md) owns closing it.
-The row exists so the gap between a measured number and a specified one stays
-visible instead of closing by habit.
+It skips in two cases rather than one. There is nothing to read in a fresh
+checkout, and an `area.txt` *older* than the emitted Verilog describes a netlist
+the tree no longer generates — `params` runs sixteen stages before `synth`, so
+the first run after a configuration change would otherwise fail at stage 3 over
+the previous run's number. Changing `PRM-ACCW-001`'s default is what first made
+that reachable.
+
+**No `spec-tbd` rows, since [`Q-005`](../../ndf/open/Q-005.md) closed.**
+`CON-TIME-001` stated no target frequency until 2026-09-18 and the 2.0 ns in
+`designs/fir/pnr/constraint.sdc` answered to nothing; the clause now requires
+500 ps against `CON-TECH-001`'s technology, and the SDC and `design.yaml` follow
+it rather than the other way round. The `clock-period` and `threshold-flavour`
+rows are `present` probes, because a probe cannot parse a number out of Tcl or
+Make — `test_the_sdc_period_is_the_one_con_time_001_requires` and
+`test_both_tools_are_told_con_tech_001s_threshold` do the real comparison, and
+they exist so the two tool-facing files cannot drift from the clause or from
+each other.
 
 ## Why so many clauses are `subsumed`
 

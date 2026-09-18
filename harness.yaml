@@ -163,6 +163,23 @@ classes:
       says why every tree now carries one (TODO #87): an unspecified oracle lets
       every VER-* clause report green over nothing, and no test of the block can
       catch it (VER-SELF-001).
+
+      And the LATENCY, in cycles from an accepted input to the result it
+      produces. A dataflow block's contract is a function of its input history,
+      so throughput and latency are separable and both are part of what the block
+      IS: `fir` states one cycle in FIR-LAT-001 and full rate in FIR-RATE-001,
+      and a consumer needs both to use it. A tree that states a rate and leaves
+      latency to be inferred from a pipeline diagram has not specified the
+      interface.
+
+      The flow MEASURES it rather than reading it back out of the clause — one
+      accepted sample into an idle block, counting cycles to the result — and
+      reports it beside area, timing and power. That is deliberate and it is
+      about a change nobody has made: latency is the first thing a pipeline stage
+      moves, and an asserted latency turns that into a failing test with no
+      number in it. `fir`'s D-0009 rejected pipelining its multiplier precisely
+      because of FIR-LAT-001 and left the route open, so this class's designs are
+      exactly the ones where the figure is expected to move.
   compute:
     title: a design that executes a program
     example: rv32i
@@ -1115,6 +1132,56 @@ stages:
       costs. So a run in which everything checkable passes still exits 2, and
       `on-exit-2: partial` is what keeps that from reading as a failure.
 
+  power:
+    title: post-layout power from simulated activity
+    map: hdl/scripts/power.sh
+    tier: verification
+    needs-stage: pnr
+    run: bash
+    owner: hdl/scripts/power.sh --design <name>
+    gap: hdl/scripts/power.sh --design <name>
+    why: |
+      NO `needs:` LINE, for signoff's reason: OpenROAD reaches this repository
+      through `OPENROAD_EXE` in hdl/scripts/local.env and is not expected on PATH,
+      so a PATH probe would fail every run on a host that is correctly configured.
+      `power.sh` resolves the binary the way `pnr.sh` and `signoff.sh` do and says
+      so itself when it cannot.
+
+      A power number already exists without this stage and it is a guess. OpenROAD
+      reports power at the end of P&R from its DEFAULT switching assumption — a flat
+      toggle rate over every net, which is an assumption about the design that nobody
+      made and nobody checked. On `fir` that default reads 5.29 mW where the annotated
+      answer is 3.81 mW, so it is not a conservative bound either: it is a different
+      number, and which way it errs depends on the design.
+
+      So this stage drives the ROUTED netlist through the design's own stimulus,
+      records a VCD and annotates it with `read_vcd` before `report_power`. The
+      stimulus is not invented for power — it is the same vocabulary, the same PRNG
+      and the same per-stream trace the design's oracle checks that netlist against,
+      so the power figure and the `conform-pnr` verdict describe one run of one
+      design rather than two workloads.
+
+      `needs-stage: pnr` for signoff's reason exactly: this measures a layout, and a
+      P&R that did not close is not one. Measuring the power of a netlist whose
+      timing nothing vouches for answers a question nobody can act on.
+
+      THE TIME BASE IS THE TRAP, and it is why this stage gates rather than warns. A
+      VCD carries no notion of the SDC's clock, so the tool infers the period from
+      the trace's own edges; a driver dumping one tick per half cycle writes a 2-tick
+      period and every toggle RATE is computed against it. Measured on `fir`: at
+      10 ps/tick against a 500 ps clock OpenSTA warned `vcd period 20.000 differs
+      from SDC clock period 500.000` and reported 60.6 mW, sixteen times the right
+      answer — as a WARNING, with a perfectly presentable number beside it.
+      `power.sh` reads the period out of the design's own SDC, hands it to the
+      driver, and treats that warning as a failure. It also fails on an annotation
+      count of zero, which is what a mismatched VCD scope looks like: `read_vcd`
+      exits 0 having annotated nothing, and the report silently becomes the default.
+
+      The driver is per design, like signoff's `glsim` leg and for the same reason —
+      activity needs stimulus and stimulus is the design's own. A design this
+      repository has no driver for reports MISSING rather than a number from a
+      default, which is the guess this stage exists to replace.
+
   area:
     title: workbook floorplan (side path)
     map: no floorplan workbook here
@@ -1443,6 +1510,20 @@ artifacts:
   # of them is a box: a figure with a row per TSV would say nothing the stage
   # table does not. `flow.sh` used to carry this list twice, as `keep` and
   # `stamp` arrays tagged with the writing stage.
+
+  power:
+    title: power/power.txt
+    path: <build>/power/power.txt
+    kind: report
+    note: watts, from a measured trace
+    from: finalv
+    by: power
+    collect: keep
+    why: |
+      `from: finalv` and not the GDS beside it: what this stage simulates is the
+      routed netlist, the same file `conform-pnr` opens. It also reads the routed
+      database for the parasitics, which no artifact row models — the figure names
+      it in its own provenance line instead.
 
   verify-rtl-stimulus:
     path: <build>/verify-rtl/stimulus.tsv

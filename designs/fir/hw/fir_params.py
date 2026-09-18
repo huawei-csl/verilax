@@ -34,20 +34,33 @@ PRODUCT_W = COEF_W + SAMPLE_W
 # proves sufficient — the surplus bits are sign extension, not information.
 RESULT_W = 32
 
-# PRM-ACCW-001: accumulator width W(k), default=32, explore=tapered.
+# PRM-ACCW-001: accumulator width W(k), default=tapered, explore=32.
+#
+# The default moved from uniform to tapered on 2026-09-18, when Q-005 closed on
+# the measurement it had asked for since the tree was written: tapered is 1.53x
+# faster on the critical path, 0.63x the flip-flops and 0.79x the mapped area,
+# and CON-TIME-001's 500 ps is a period the uniform option misses by 239 ps.
+# D-0009 is the decision and names what it cost. ACC_W_DEFAULT is the width of
+# the *uniform* option, which is now the explore point rather than the default,
+# and it stays because mac_cell still needs a width when called with no chain
+# around it.
 ACC_W_DEFAULT = 32
 ACC_UNIFORM = "uniform"
 ACC_TAPERED = "tapered"
+ACC_MODE_DEFAULT = ACC_TAPERED
 
 
-def acc_widths(mode: str = ACC_UNIFORM, *, taps: int = N_TAPS,
+def acc_widths(mode: str = ACC_MODE_DEFAULT, *, taps: int = N_TAPS,
                sample_w: int = SAMPLE_W, coef_w: int = COEF_W) -> list[int]:
     """Accumulator width `W(k)` for `k = 0 .. taps-1`, per PRM-ACCW-001.
 
-    `uniform` is the default configuration: one width for every cell, so the six
-    cells are the identical cell MAC-CELL-001 describes.
+    `uniform` is the clause's explore point: one width for every cell, so the
+    six cells are identical down to the width and not only in composition
+    (MAC-CELL-001). It is what this tree specified until 2026-09-18 and every
+    measurement taken before that date is against it.
 
-    `tapered` is the clause's own formula, not a table copied from it:
+    `tapered` is the default, and it is the clause's own formula rather than a
+    table copied from it:
 
         W(k) = ceil( log2( m * 2^(Wc+Wx-2) + 1 ) ) + 1,   m = N - k
 

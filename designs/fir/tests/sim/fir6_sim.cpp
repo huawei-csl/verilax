@@ -5,12 +5,13 @@
 // `yosys` elaborates, rather than a Python re-description of it: a golden-model
 // comparison against a second model of the same source would establish nothing.
 //
-// Three modes, all speaking binary files so Python owns the stimulus and the
+// Four modes, all speaking binary files so Python owns the stimulus and the
 // checking wherever it can afford to:
 //
 //   run       <stim> <out>                          drive a cycle vector, report y
 //   stimulus  <seed> <streams> <min> <max> <out>    emit the PRNG's streams, no DUT
 //   golden    <seed> <streams> <min> <max> <fail>   drive AND check, in C++
+//   activity  <seed> <streams> <min> <max> <vcd> <ps>  drive and record a VCD
 //
 // `golden` exists because VER-GOLD-001 requires 10^6 random streams and the
 // interpreter this repository's flows use (.venv, see hdl/scripts/local.env) has
@@ -28,6 +29,9 @@
 
 #include "Vfir6_top.h"
 #include "verilated.h"
+#if VM_TRACE
+#include "verilated_vcd_c.h"
+#endif
 
 #include <cstdint>
 #include <cstdio>
@@ -50,6 +54,23 @@ struct Dut {
     // agreeing with the clause after the driving had stopped matching it.
     int64_t clocks = 0;
 
+#if VM_TRACE
+    // Only ever set by `activity`. A VCD is written from the SAME cycle
+    // protocol every other mode drives, so the switching the power run
+    // annotates is the switching the oracle checked -- see mode_activity.
+    VerilatedVcdC *tfp = nullptr;
+    uint64_t stamp = 0;
+    // VCD ticks per half clock period. A VCD carries no notion of the SDC's
+    // clock, so the power tool infers the period from the trace's own edges:
+    // dump one tick per half cycle and it reads a 2-tick period, computes every
+    // toggle RATE against that, and reports a power figure scaled by the ratio
+    // to the real period. Measured: at 10 ps/tick against a 500 ps clock,
+    // OpenSTA warned `vcd period 20.000 differs from SDC clock period 500.000`
+    // and reported 60.6 mW where the annotated answer is a twenty-fifth of it.
+    // So the driver is told the period and the trace is written in real time.
+    uint64_t half = 1;
+#endif
+
     void cycle(uint8_t rst, uint8_t x_valid, int8_t x_data,
                uint8_t c_shift, int8_t c_in,
                uint8_t *y_valid_out, int32_t *y_data_out) {
@@ -60,10 +81,16 @@ struct Dut {
         top.c_in    = static_cast<uint8_t>(c_in);
         top.clk = 0;
         top.eval();
+#if VM_TRACE
+        if (tfp) { tfp->dump(stamp); stamp += half; }
+#endif
         if (y_valid_out) *y_valid_out = static_cast<uint8_t>(top.y_valid);
         if (y_data_out)  *y_data_out  = static_cast<int32_t>(top.y_data);
         top.clk = 1;
         top.eval();
+#if VM_TRACE
+        if (tfp) { tfp->dump(stamp); stamp += half; }
+#endif
         ++clocks;
     }
 };
@@ -257,6 +284,63 @@ int mode_golden(uint64_t seed, int64_t streams, int min_len, int max_len,
     return (mismatches || valid_errors) ? 1 : 0;
 }
 
+// ── activity: the same traffic, recorded ──────────────────────────────────
+//
+// Writes a VCD of the block being driven, for `hdl/scripts/power.sh` to hand to
+// OpenSTA's `read_power_activities`. Without one, a power number rests on the
+// tool's DEFAULT toggle assumption, which is a guess about this design that
+// nobody made and nobody checked.
+//
+// It drives VER-BULK-001's trace exactly — one reset, a six-cycle coefficient
+// load, `len` accepted samples, one tail cycle — from the same `draw_stream`
+// and the same seed as `golden`. That is the point rather than a convenience:
+// the switching this records is the switching the oracle proved the netlist
+// correct over, so the power figure and the conformance verdict describe one
+// run of one design, not two different workloads.
+//
+// It checks nothing. `golden` is what checks, over 10^6 streams; this drives a
+// few hundred, because a VCD is ~2 KB per cycle of gate netlist and the
+// activity ratios converge long before the stream count does.
+#if VM_TRACE
+int mode_activity(uint64_t seed, int64_t streams, int min_len, int max_len,
+                  const char *vcd_path, int64_t period_ps) {
+    Verilated::traceEverOn(true);
+    uint64_t s = seed;
+    Dut dut;
+    VerilatedVcdC tfp;
+    dut.half = static_cast<uint64_t>(period_ps / 2);
+    if (dut.half == 0) return die("clock period must be at least 2 ps of VCD time");
+    dut.top.trace(&tfp, 99);
+    tfp.open(vcd_path);
+    if (!tfp.isOpen()) return die("cannot open the VCD for writing");
+    dut.tfp = &tfp;
+
+    std::vector<int8_t> xs(static_cast<size_t>(max_len));
+    int8_t coefs[MAX_TAPS];
+    uint8_t yv; int32_t yd;
+    int64_t samples = 0;
+
+    for (int64_t i = 0; i < streams; ++i) {
+        const int len = draw_stream(s, min_len, max_len, coefs, xs.data());
+        dut.cycle(1, 0, 0, 0, 0, &yv, &yd);                       // ARCH-RESET-001
+        for (int k = 0; k < MAX_TAPS; ++k)
+            dut.cycle(0, 0, 0, 1, coefs[k], &yv, &yd);            // IO-COEF-001
+        for (int n = 0; n < len; ++n)
+            dut.cycle(0, 1, xs[n], 0, 0, &yv, &yd);
+        dut.cycle(0, 0, 0, 0, 0, &yv, &yd);                       // tail: y[len-1]
+        samples += len;
+    }
+    tfp.close();
+
+    std::printf("streams=%lld cycles=%lld samples=%lld period_ps=%lld vcd=%s\n",
+                static_cast<long long>(streams),
+                static_cast<long long>(dut.clocks),
+                static_cast<long long>(samples),
+                static_cast<long long>(period_ps), vcd_path);
+    return 0;
+}
+#endif
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -276,6 +360,17 @@ int main(int argc, char **argv) {
         if (argc != 7) return die("usage: fir6_sim golden <seed> <streams> <min> <max> <fail>");
         return mode_golden(std::strtoull(argv[2], nullptr, 10), std::strtoll(argv[3], nullptr, 10),
                            std::atoi(argv[4]), std::atoi(argv[5]), argv[6]);
+    }
+    if (!std::strcmp(argv[1], "activity")) {
+#if VM_TRACE
+        if (argc != 8) return die("usage: fir6_sim activity <seed> <streams> <min> <max> <vcd> <period_ps>");
+        return mode_activity(std::strtoull(argv[2], nullptr, 10), std::strtoll(argv[3], nullptr, 10),
+                             std::atoi(argv[4]), std::atoi(argv[5]), argv[6],
+                             std::strtoll(argv[7], nullptr, 10));
+#else
+        return die("this binary was built without --trace, so it can write no VCD; "
+                   "rebuild with FIR6_VERILATOR_ARGS=--trace (hdl/scripts/power.sh does)");
+#endif
     }
     return die("unknown mode");
 }

@@ -118,11 +118,16 @@ OUT="${BUILD}/conform/${AGAINST}"
 # default `fast` policy and under `--x-initial unique` alike. The flags are here
 # so the verdict does not rest on a simulator's X policy at all (D-0008).
 GATE_FLAGS="--x-assign 0 --x-initial 0 -Wno-MULTIDRIVEN -Wno-PINMISSING"
-CELL_V=("${CELLS}/asap7sc7p5t_AO_RVT_TT_201020.v"
-        "${CELLS}/asap7sc7p5t_INVBUF_RVT_TT_201020.v"
-        "${CELLS}/asap7sc7p5t_OA_RVT_TT_201020.v"
-        "${CELLS}/asap7sc7p5t_SIMPLE_RVT_TT_201020.v"
-        "${CELLS}/dff.v" "${CELLS}/empty.v")
+# The ASAP7 behavioural models, for the flavour this design actually built at.
+# hdl/scripts/asap7-cells.sh owns which files and why a non-RVT design needs
+# derived ones; it is shared with power.sh rather than repeated, on the same
+# grounds D-0008 gives for not writing a gate-level setup down twice.
+. "${HERE}/asap7-cells.sh"
+asap7_cell_models "${REPO_DIR}" "${BUILD}/conform/cells-${DESIGN_VT:-RVT}" "${DESIGN_VT:-RVT}" \
+    || die "could not assemble the ASAP7 cell models for vt: ${DESIGN_VT:-RVT}"
+CELL_V=("${ASAP7_CELL_V[@]}")
+[ "${ASAP7_VT_TAG}" = R ] || \
+    step "cells    derived ${DESIGN_VT} models from the platform's RVT set — ${BUILD#"${REPO_DIR}/"}/conform/cells-${DESIGN_VT}"
 
 case "${AGAINST}" in
     rtl)

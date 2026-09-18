@@ -64,3 +64,39 @@ def drive_stream(sim, coefs: Sequence[int], xs: Sequence[int],
                  *, drain: bool = False) -> list[int]:
     """One stream. See `drive_streams`."""
     return drive_streams(sim, [(coefs, xs)], drain=drain)[0]
+
+
+def measure_latency(sim, *, coefs: Sequence[int] = (1, 0, 0, 0, 0, 0),
+                    x: int = 1, settle: int = 16) -> int:
+    """Cycles from an accepted sample to its result — FIR-LAT-001, MEASURED.
+
+    The clause says one, and `test_stream.py` asserts it by predicting
+    `y_valid[t] == x_valid[t-1]` for a whole trace. That is the right check and
+    it is not a measurement: it encodes the answer in what it expects, so a block
+    whose latency changed fails the assertion without ever saying what the
+    latency became.
+
+    This drives one sample into an otherwise idle block and counts the cycles
+    until the result appears, so the number comes out of the hardware. It is the
+    figure the flow reports beside area, timing and power, and the one that would
+    move — visibly, in the report, rather than only as a red test — if the
+    multiplier were ever pipelined (D-0009 rejected that route and left it open).
+
+    `coefs` defaults to the unit impulse `c[0] = 1`, so the expected result is
+    `x` itself and the measurement does not depend on the arithmetic being right:
+    what is timed is when `y_valid` rises, not what rode with it. `settle` bounds
+    the search — a block that never answers is a failure, not a hang.
+
+    Returns the latency in cycles. Raises if no result appears within `settle`.
+    """
+    cycles = [reset_cycle()] + load_cycles(coefs)
+    at = len(cycles)                      # the cycle the sample is presented in
+    cycles += sample_cycles([x]) + idle_cycles(settle)
+    trace = sim.run(cycles)
+
+    for offset, valid in enumerate(trace.y_valid[at:], start=0):
+        if valid:
+            return offset
+    raise AssertionError(
+        f"no result within {settle} cycles of an accepted sample — FIR-LAT-001 "
+        f"requires one, and a block that never answers has no latency to report")

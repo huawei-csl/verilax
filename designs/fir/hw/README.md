@@ -25,12 +25,24 @@ is an `open/Q-*` — [`Q-006`](../ndf/open/Q-006.md) and
 `fir6_top` takes the three `kind=option` parameters of
 [`40-constraints/constraints.md`](../ndf/40-constraints/constraints.md) as
 keyword arguments, at their stated defaults: `taps=6`, `sample_w=8`,
-`coef_w=8`, `acc_mode="uniform"`. The `"tapered"` accumulator mode is
-`PRM-ACCW-001`'s other explore point — 18, 18, 18, 17, 17, 16 bits instead of
-six times 32 — and it is the second half of what [`Q-005`](../ndf/open/Q-005.md)
-needs to close: one synthesis point with both options built. Under `uniform` the
-six cells are one `mac_cell` module instantiated six times; under `tapered` they
-are five modules, because cells 0 and 1 share a width shape and the rest do not.
+`coef_w=8`, `acc_mode="tapered"` — 18, 18, 18, 17, 17, 16 accumulator bits.
+
+`acc_mode` defaulted to `"uniform"`, six times 32, until 2026-09-18.
+[`Q-005`](../ndf/open/Q-005.md) had asked since the tree was written for one
+synthesis point with both options built; both were built, tapered won on every
+axis at once, and [`D-0009`](../ndf/decisions/D-0009.md) records the move and
+what it cost. `"uniform"` is now `PRM-ACCW-001`'s explore point and stays
+buildable:
+
+```sh
+PYTHONPATH=... python designs/fir/hw/fir6_top.py --hierarchical --acc-mode uniform
+```
+
+Under `tapered` the six cells are five modules, because cells 0 and 1 share a
+width shape and the rest do not; under `uniform` they are one `mac_cell`
+instantiated six times. `ARCH-BLOCK-001` and `MAC-CELL-001` require the cells be
+identical in *composition* — the same four elements wired the same way — which
+is what admits both.
 
 The result port stays 32 bits either way ([`D-0004`](../ndf/decisions/D-0004.md)).
 

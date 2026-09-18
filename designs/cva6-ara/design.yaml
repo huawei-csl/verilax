@@ -68,6 +68,8 @@ flow:
   pnr:           run
   conform-pnr:   run
   signoff:       n/a       same as pnr — the SoC workspace owns this design's physical implementation
+  power:         n/a       same as pnr and signoff — the SoC workspace owns this design's physical
+    implementation, so there is no layout here whose power this repository could measure
   area:          n/a       the SoC workspace owns this design's floorplan; no workbook here describes it
   cycle:         n/a       no cycle model in this repository models this design
   model:         n/a       model/tests exercises that cycle model

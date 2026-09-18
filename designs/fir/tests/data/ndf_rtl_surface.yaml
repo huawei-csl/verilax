@@ -15,7 +15,7 @@
 # Three sections, the same three:
 #
 #   facts:        one row per owned fact — clause, extraction, code symbol, verdict
-#   clauses:      all 70 clause ids, bucketed, so "not compared" is visible
+#   clauses:      all 78 clause ids, bucketed, so "not compared" is visible
 #   code_symbols: every constant in fir_params.py, so a number no clause owns is
 #                 visible too. There are none: all six are `fact`.
 #
@@ -36,9 +36,10 @@ code:
 
 facts:
 
-  # ── The three design-space options. PRM-TAPS-001 and PRM-WIDTH-001 are
-  #    `level=should`, PRM-ACCW-001 `level=tbd`; the code takes each clause's
-  #    stated default, which is what `default=` in a normative block means. ──
+  # ── The three design-space options, all three `level=should` since
+  #    2026-09-18, when PRM-ACCW-001 left `level=tbd` and its default moved from
+  #    uniform to tapered (Q-005, D-0009). The code takes each clause's stated
+  #    default, which is what `default=` in a normative block means. ──
 
   - id: tap-count
     fact: Tap count N
@@ -75,16 +76,20 @@ facts:
     fact: Accumulator width W(k), uniform option
     unit: bits
     clause: PRM-ACCW-001
-    ndf: {block: {row: 'accumulator width W(k)', nth: 0}}
+    ndf: {regex: 'accumulator width W\(k\)[^\n]*explore=(\d+)'}
     code: {symbol: ACC_W_DEFAULT}
     relation: eq
     verdict: agrees
     note: >
-      The default, not the choice: PRM-ACCW-001 is `level=tbd` and Q-005 holds
-      it open. `acc_widths(ACC_TAPERED)` carries the clause's own formula for
-      the second point of the space, and ../test_params.py checks that table
-      against the clause literally — a six-element list is not a scalar this
-      map can extract.
+      The explore point, not the default. PRM-ACCW-001 read
+      `default=32 explore=tapered` until 2026-09-18 and now reads
+      `default=tapered explore=32`, so the uniform width this row compares moved
+      from one side of that line to the other — the extraction names `explore=`
+      rather than taking the row's first number, so a further move breaks the
+      row instead of silently reading the other option. `acc_widths()` carries
+      the clause's own formula for the default, and ../test_params.py checks
+      that table against the clause literally: a six-element list is not a
+      scalar this map can extract.
 
   # ── The cell, MAC-CELL-001's four elements. ──
 
@@ -141,16 +146,22 @@ facts:
     relation: eq
     verdict: agrees
 
-  # ── CON-RES-001's resource table, uniform column. This is the block the
-  #    synthesised netlist agrees with: 241 sequential cells against 241
-  #    predicted flip-flops, checked separately in ../test_ndf_surface.py
-  #    against synth's own area.txt when the flow has produced one. ──
+  # ── CON-RES-001's resource table, uniform column — the RIGHT-hand column
+  #    since 2026-09-18, when the table's two columns swapped so the default
+  #    reads first. The `nth:` indices below count numbers along a row, so each
+  #    of them moved with the swap and each still names the uniform figure it
+  #    always named: a row that silently started reading the other column would
+  #    agree with the code for the wrong reason.
+  #
+  #    The netlist the flow now builds is the TAPERED column, so the
+  #    clause-against-synthesis check in ../test_ndf_surface.py reads `nth: 0`
+  #    and compares 153 rather than the 241 it compared before. ──
 
   - id: flip-flops-total
     fact: Total flip-flops, uniform option
     unit: bits
     clause: CON-RES-001
-    ndf: {block: {row: 'total flip-flops', nth: 0}}
+    ndf: {block: {row: 'total flip-flops', nth: 1}}
     code: {expr: 'N_TAPS * ACC_W_DEFAULT + N_TAPS * COEF_W + 1'}
     relation: eq
     verdict: agrees
@@ -163,7 +174,7 @@ facts:
     fact: Accumulator flip-flops, uniform option
     unit: bits
     clause: CON-RES-001
-    ndf: {block: {row: 'accumulator flip-flops', nth: 2}}
+    ndf: {block: {row: 'accumulator flip-flops', nth: 9}}
     code: {expr: 'N_TAPS * ACC_W_DEFAULT'}
     relation: eq
     verdict: agrees
@@ -208,7 +219,7 @@ facts:
     fact: Adder width summed over cells, uniform option
     unit: bits
     clause: CON-RES-001
-    ndf: {block: {row: 'adder width, summed over cells', nth: 2}}
+    ndf: {block: {row: 'adder width, summed over cells', nth: 8}}
     code: {expr: '(N_TAPS - 1) * ACC_W_DEFAULT'}
     relation: eq
     verdict: agrees
@@ -248,29 +259,59 @@ facts:
       at N=16, Wc=Wx=16 the bound is 2^34 and widening IO-SIG-001 becomes part
       of the change rather than a consequence of it.
 
-  # ── The one ⟨TBD⟩ with a number in the flow behind it. ──
+  # ── The ⟨TBD⟩ that closed. Kept as a row rather than deleted: what it used to
+  #    record is that a period existed in the flow and not in the tree, and what
+  #    it records now is the same two files agreeing. ──
 
-  - id: frequency-target
-    fact: Target frequency
-    clause: CON-TIME-001
-    ndf: {regex: 'Target frequency (⟨TBD[^⟩]*⟩)'}
+  - id: threshold-flavour
+    fact: ASAP7 threshold flavour
+    clause: CON-TECH-001
+    ndf: {regex: 'threshold\s+(\w+)'}
     code:
       probe:
-        label: the SDC period the flow actually uses
+        label: the two files that name a threshold to a tool
+        root: repo
+        paths: ['designs/fir/pnr/config.mk', 'designs/fir/design.yaml']
+    relation: present
+    verdict: agrees
+    note: >
+      CON-TECH-001 names SLVT and two files have to say so independently:
+      designs/fir/design.yaml's `vt:` for hdl/scripts/synth.sh and
+      designs/fir/pnr/config.mk's ASAP7_USE_VT for ORFS. Synthesis and P&R
+      measuring against different libraries is the failure the pair exists to
+      catch, and it is the reason this is one row over two files rather than two
+      rows.
+
+      `present` and not `eq`, for the same reason as clock-period below: a probe
+      reports that a file exists. A symbol probe would match the word SLVT in
+      either file's own comments, which is precisely the false positive
+      `code_only` was written to prevent and cannot prevent outside Python. The
+      three-way comparison is done for real in ../test_ndf_surface.py.
+
+  - id: clock-period
+    fact: Target clock period
+    unit: ps
+    clause: CON-TIME-001
+    ndf: {block: {row: 'clock period', nth: 0}}
+    code:
+      probe:
+        label: the SDC the flow builds against
         root: repo
         paths: ['designs/fir/pnr/constraint.sdc']
-    relation: eq
-    verdict: spec-tbd
-    owner: 'Q-005 — one synthesis point with both accumulator options built'
+    relation: present
+    verdict: agrees
     note: >
-      The clause states no frequency and Q-005 owns closing it, so nothing here
-      can agree or diverge. What exists instead is a 2.0 ns period in
-      designs/fir/pnr/constraint.sdc and in designs/fir/design.yaml, which
-      synthesis met with +0.69 ns of slack (763 MHz, TODO #67) and the router
-      with +0.774 ns. That number is a probe, not a target: it was chosen so
-      `synth` would report a slack against something. This row exists so the
-      gap between a measured number and a normative one stays visible, and it
-      stops being `spec-tbd` the day Q-005 closes.
+      `spec-tbd` until 2026-09-18, when Q-005 closed and CON-TIME-001 stopped
+      saying ⟨TBD⟩ and started saying 500 ps as a MUST — against CON-TECH-001's
+      technology, which is what made a period statable at all. The clause is now
+      the authority and designs/fir/pnr/constraint.sdc is what the physical flow
+      builds against.
+
+      `present` and not `eq`, because a probe reports that a file exists and
+      cannot read a number out of a Tcl file. The two numbers are compared for
+      real in ../test_ndf_surface.py, which parses `set clk_period` out of the
+      SDC and asserts it against this same clause — an SDC that drifts from
+      CON-TIME-001 fails there, not here.
 
   # ── The eight VER-* acceptance criteria against the tests that discharge
   #    them. Presence
@@ -442,13 +483,14 @@ clauses:
   CHR-SCOPE-002: behavioral     # conformance is arithmetic equality; no external authority
   CHR-GOAL-001: meta
 
-  # 00-charter/glossary.md — VER-COV-001 names these five as the tree's whole
-  # deliberate coverage gap: a definition fixes a spelling, not a behaviour.
+  # 00-charter/glossary.md — VER-COV-001 names these six as deliberate coverage
+  # gaps: a definition fixes a spelling, not a behaviour.
   DEF-TAP-001: {bucket: subsumed, by: tap-count}
   DEF-CELL-001: {bucket: subsumed, by: tap-count}
   DEF-SAMPLE-001: behavioral
   DEF-TRANSPOSED-001: behavioral
   DEF-DRAIN-001: behavioral
+  DEF-VT-001: meta               # names a library flavour, not anything the block does
 
   # 10-architecture/chain.md
   ARCH-BLOCK-001: {bucket: subsumed, by: tap-count}    # six cells + the one FF in flip-flops-total
@@ -479,6 +521,8 @@ clauses:
   # 40-constraints/constraints.md
   CON-RATE-001: behavioral      # initiation interval 1, unconditionally
   CON-TIME-001: fact
+  CON-TECH-001: fact           # ASAP7 TT/SLVT; the technology every figure is measured at
+  CON-PWR-001: behavioral      # how a power figure is to be obtained; the `power` stage does it
   CON-RES-001: fact
   PRM-TAPS-001: fact
   PRM-WIDTH-001: fact
@@ -519,17 +563,21 @@ clauses:
   D-0006: meta                  # why the bulk golden runs in a second language
   D-0007: meta                  # why a cycle reference exists, and stays subordinate
   D-0008: meta                  # one oracle over three artifacts, and the gate legs' X flags
+  D-0009: meta                  # 500 ps by tapered accumulators and SLVT, and what each cost
+  D-0010: meta                  # power annotated from the oracle's own trace, not a default
 
   # open/ — every one of these is a hole by construction
   Q-001: hole                   # should the hardware discharge the coefficient-change obligation
   Q-002: hole                   # coefficient symmetry, which would halve multiplier-count
   Q-003: hole                   # a rounding and saturating output stage
   Q-004: hole                   # should the block ever gain back-pressure
-  Q-005: hole                   # uniform or tapered accumulators — owns frequency-target
+  Q-005: hole                   # CLOSED 2026-09-18; tapered, on the ratio it asked for
   Q-006: hole                   # VER-GOLD-001's unrepresentable +128
   Q-007: hole                   # does IO-SIG-001's "51 bits" count clk and rst
   Q-008: hole                   # VER-PRNG-001 pins a PRNG into a normative clause
   Q-009: hole                   # VER-REF-001's five rules need two facts they do not state
+  Q-010: hole                   # the 500 ps closure: 3 % margin, one corner, no derate
+  Q-011: hole                   # SLVT's leakage is stated; the delta against RVT is not
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Every constant fir_params.py declares. This section is where the numbers

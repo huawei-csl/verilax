@@ -207,32 +207,112 @@ def test_predicted_flip_flops_match_the_synthesised_netlist() -> None:
     """CON-RES-001 predicts a flip-flop count; ASAP7 mapped one. Compare them.
 
     This is the one number in this repository a clause predicted *before* the
-    hardware existed and silicon-side tooling then measured: 241 flip-flops
-    against 241 sequential cells, exactly, with nothing tuned to make it agree
-    (TODO #63, #66). It is a different question from the rest of this file —
-    those rows compare a clause to the generator's parameters, and this one
-    compares a clause to what yosys actually built — so it is the only test
-    here that needs the flow to have run.
+    hardware existed and silicon-side tooling then measured: 153 flip-flops
+    against 153 sequential cells, exactly, with nothing tuned to make it agree
+    (TODO #63, #66) — and 241 against 241 under the uniform option, which is
+    what it compared until 2026-09-18. It is a different question from the rest
+    of this file — those rows compare a clause to the generator's parameters,
+    and this one compares a clause to what yosys actually built — so it is the
+    only test here that needs the flow to have run.
 
-    Skipped rather than failed when `synth` has not run: `params` comes eight
-    stages before `synth`, so in a fresh checkout there is nothing to read.
+    Skipped rather than failed when there is nothing valid to read, which is two
+    cases and not one. `params` comes sixteen stages before `synth`, so in a
+    fresh checkout there is no area.txt at all — and, less obviously, an
+    area.txt OLDER than the emitted Verilog describes a netlist this tree no
+    longer generates. That second case used to be unreachable because the
+    configuration never changed between runs; changing PRM-ACCW-001's default
+    made it reachable, and it failed the whole flow at stage 3 over a 241 that
+    belonged to the previous run's uniform build.
     """
     area = DESIGN / "build" / "synth" / "area.txt"
+    verilog = DESIGN / "build" / "fir6_top.v"
     if not area.is_file():
         pytest.skip(f"no synthesised netlist yet: {area} — run scripts/flow.sh "
                     f"--design fir --to synth")
+    if verilog.is_file() and area.stat().st_mtime < verilog.stat().st_mtime:
+        pytest.skip(
+            f"{area.relative_to(REPO_ROOT)} is older than "
+            f"{verilog.relative_to(REPO_ROOT)}, so it describes a netlist the "
+            f"`rtl` stage has since replaced — `synth` re-measures it later in "
+            f"this same run")
     measured = SEQUENTIAL.search(area.read_text(encoding="utf-8"))
     assert measured is not None, f"{area} has no sequential_cells line"
 
     clause = CLAUSES["CON-RES-001"]
+    # `nth: 0` is the table's LEFT column, which is the default — tapered since
+    # 2026-09-18, when the columns swapped with PRM-ACCW-001's default. The
+    # index did not move; what it names did, and it names the built option in
+    # both eras, which is the property this test needs.
     predicted = SURFACE.extract(clause, {"block": {"row": "total flip-flops", "nth": 0}})
     assert int(measured.group(1)) == predicted, (
         f"CON-RES-001 ({clause.path}) predicts {predicted} flip-flops for the "
-        f"uniform option; synthesis mapped {measured.group(1)} sequential cells "
-        f"({area.relative_to(REPO_ROOT)}). Under the tapered option the clause "
-        f"predicts 153 instead, so check which one was built before treating "
-        f"this as a defect in either side."
+        f"default option; synthesis mapped {measured.group(1)} sequential cells "
+        f"({area.relative_to(REPO_ROOT)}). The clause's other column is the "
+        f"uniform option, so check which one was built — designs/fir/hw/"
+        f"fir_params.py `ACC_MODE_DEFAULT` — before treating this as a defect "
+        f"in either side."
     )
+
+
+CLK_PERIOD = re.compile(r"^set\s+clk_period\s+(\d+)\s*$", re.M)
+
+
+def test_the_sdc_period_is_the_one_con_time_001_requires() -> None:
+    """CON-TIME-001 states a period; the SDC is what P&R builds against.
+
+    Two files carrying one number is exactly the drift the SDC's own header
+    warns about, and until 2026-09-18 there was nothing to compare: the clause
+    said ⟨TBD⟩ and the 2.0 ns in the SDC was a probe that answered to nothing.
+    Now the clause is the authority and this is the assertion that keeps the
+    build honest to it.
+
+    The surface map's `clock-period` row cannot do this — a probe reports that a
+    file exists and cannot parse Tcl — so the real comparison lives here.
+    """
+    sdc = DESIGN / "pnr" / "constraint.sdc"
+    found = CLK_PERIOD.search(sdc.read_text(encoding="utf-8"))
+    assert found is not None, f"{sdc} has no `set clk_period <ps>` line"
+
+    clause = CLAUSES["CON-TIME-001"]
+    required = SURFACE.extract(clause, {"block": {"row": "clock period", "nth": 0}})
+    assert int(found.group(1)) == required, (
+        f"CON-TIME-001 ({clause.path}) requires {required} ps and "
+        f"{sdc.relative_to(REPO_ROOT)} builds at {found.group(1)} ps. The clause "
+        f"is the authority: move it first and the SDC second."
+    )
+
+
+ORFS_VT = re.compile(r"^export\s+ASAP7_USE_VT\s*=\s*(\w+)\s*$", re.M)
+MANIFEST_VT = re.compile(r"^vt:\s*(\w+)\s*$", re.M)
+
+
+def test_both_tools_are_told_con_tech_001s_threshold() -> None:
+    """CON-TECH-001 names one threshold flavour; two files have to repeat it.
+
+    `hdl/scripts/synth.sh` reads designs/fir/design.yaml's `vt:` and ORFS reads
+    designs/fir/pnr/config.mk's ASAP7_USE_VT, so the synthesis leg and the
+    place-and-route leg pick their libraries independently. A synthesis number
+    measured against a library P&R did not use is worse than no number at all,
+    and nothing else in the flow would notice — both legs would run clean and
+    report figures that cannot be compared.
+
+    The surface map's `threshold-flavour` row can only say the two files exist.
+    This is the comparison.
+    """
+    clause = CLAUSES["CON-TECH-001"]
+    required = SURFACE.extract(clause, {"regex": r"threshold\s+(\w+)"})
+
+    for path, pattern, what in (
+        (DESIGN / "design.yaml", MANIFEST_VT, "`vt:`"),
+        (DESIGN / "pnr" / "config.mk", ORFS_VT, "ASAP7_USE_VT"),
+    ):
+        found = pattern.search(path.read_text(encoding="utf-8"))
+        assert found is not None, (
+            f"{path.relative_to(REPO_ROOT)} names no {what}, so it falls back to "
+            f"the platform default (RVT) rather than CON-TECH-001's {required}")
+        assert found.group(1) == required, (
+            f"CON-TECH-001 ({clause.path}) names {required} and "
+            f"{path.relative_to(REPO_ROOT)}'s {what} says {found.group(1)}")
 
 
 def test_the_parameter_module_cites_its_clauses() -> None:

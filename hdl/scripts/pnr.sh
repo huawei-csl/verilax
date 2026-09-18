@@ -252,6 +252,35 @@ step "make     make ${make_args[*]}"
 
 if [ "${DRY}" = 1 ]; then step "--dry-run: stopping"; exit 0; fi
 
+# ── A CACHED klayout.lyt CAN OUTLIVE THE LIBRARY IT NAMES ─────────────────
+# ORFS generates <objects>/klayout.lyt with the standard-cell LEF written into
+# it, and its make rule depends on the TECH lef alone -- $(SC_LEF) reaches the
+# recipe but is not a prerequisite. So a build root that switched threshold
+# flavour keeps a .lyt naming the old library, and make has no reason to think
+# it stale. Everything downstream of it still runs: place, route and STA all use
+# OpenROAD's own database and close normally, and only the final GDS merge
+# fails, because KLayout reads the routed DEF's `..._SL` macros through an RVT
+# LEF. `def2stream` then says `Macro not found in LEF file` and the run has a
+# full set of timing numbers and no layout.
+#
+# Measured here on 2026-09-18, switching this design from RVT to SLVT: a
+# klayout.lyt from an RVT run three weeks earlier, a clean route, and no GDS.
+# Dropping the stale file is enough -- make regenerates it from the current
+# SC_LEF -- and it is dropped rather than patched because it is a generated
+# object in our own WORK_HOME, never anything in the vendored submodule.
+sc_lef=$(make "${make_args[@]}" --eval='print-sc-lef: ; @echo $(SC_LEF)' \
+             print-sc-lef -s 2>/dev/null | tail -1 || true)
+if [ -n "${sc_lef}" ]; then
+    for lyt in "${WORK}"/objects/*/"${TOP}"/"${VARIANT}"/klayout.lyt; do
+        [ -f "${lyt}" ] || continue
+        if ! grep -qF "$(basename "${sc_lef}")" "${lyt}"; then
+            warn "${lyt#"${REPO_DIR}/"} names a different standard-cell LEF than"
+            warn "  ${sc_lef#"${REPO_DIR}/"} — regenerating it, or the GDS merge reads the wrong library"
+            rm -f "${lyt}"
+        fi
+    done
+fi
+
 t0=${SECONDS}
 set +e
 make "${make_args[@]}"

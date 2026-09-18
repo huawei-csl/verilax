@@ -19,7 +19,13 @@ from pathlib import Path
 
 import pytest
 
-from fir6_netlist import module_body, register_widths, source, verilog_ports
+from fir6_netlist import (
+    cell_instances,
+    cell_port,
+    module_body,
+    register_widths,
+    verilog_ports,
+)
 from fir_params import (
     ACC_TAPERED,
     ACC_UNIFORM,
@@ -84,17 +90,53 @@ def test_reset_is_synchronous():
 
 
 def test_the_block_is_six_cells_and_one_flip_flop():
-    """ARCH-BLOCK-001: a chain of six identical cells, the broadcast net, one FF.
+    """ARCH-BLOCK-001: six cells identical in composition, the net, one FF.
 
     "There is no control logic beyond that: no state machine, no counter, no
-    arbiter, no queue." Six instances of one module, and exactly one register in
-    the top level — `y_valid` — is that statement in the netlist.
+    arbiter, no queue." Six cell instances and exactly one register in the top
+    level — `y_valid` — is that statement in the netlist.
+
+    The clause said *identical in structure* until 2026-09-18 and this test read
+    it as "six instances of one module". Under PRM-ACCW-001's tapered default
+    that is false and the block is still conforming: the cells take five width
+    shapes, differing in the one integer the clause now excepts (D-0009). What
+    is asserted here is what survived the narrowing — six cells, numbered along
+    the chain, each a cell module and nothing else.
     """
-    cells = re.findall(r"^mac_cell\s+(\w+)\s*\(", source(), re.M)
-    assert sorted(cells) == [f"cell{k}" for k in range(N_TAPS)], (
-        "six cells, one module, one instance each — ARCH-CHAIN-001")
+    instances = cell_instances()
+    assert sorted(inst for _, inst in instances) == [
+        f"cell{k}" for k in range(N_TAPS)], (
+        "six cells, one instance each, numbered along the chain — ARCH-CHAIN-001")
     assert register_widths("fir6_top") == [1], (
         "the top level holds exactly one register, the y_valid pipeline stage")
+
+
+def test_the_cells_are_identical_in_composition():
+    """MAC-CELL-001: the same four elements, differing only in W(k).
+
+    The narrowed clause is stronger than "six instances of one module" in one
+    direction and weaker in the other, so it needs its own test rather than an
+    edit to the count above. Weaker: the module symbols may differ. Stronger:
+    every cell must hold exactly one coefficient register of `Wc` bits, one
+    accumulator of `W(k)`, one product and one adder — and nothing else — which
+    a shared symbol used to make true by construction and now does not.
+    """
+    widths = acc_widths()
+    by_instance = {inst: mod for mod, inst in cell_instances()}
+
+    for k in range(N_TAPS):
+        module = by_instance[f"cell{k}"]
+        regs = sorted(register_widths(module))
+        assert regs == sorted([COEF_W, widths[k]]), (
+            f"cell{k} is one {COEF_W}-bit coefficient register and one "
+            f"{widths[k]}-bit accumulator, and nothing else — MAC-CELL-001")
+
+    # The composition is the same for every cell even where the widths are not:
+    # each module carries one product and one adder, checked in
+    # `test_arithmetic_is_six_multipliers_and_six_adders`. What this asserts is
+    # that no cell gained or lost a register when the shapes diverged.
+    assert len({len(register_widths(mod)) for mod, _ in cell_instances()}) == 1, (
+        "every cell holds the same NUMBER of registers — ARCH-BLOCK-001")
 
 
 def test_the_sample_net_is_the_only_broadcast():
@@ -108,33 +150,54 @@ def test_the_sample_net_is_the_only_broadcast():
     none for `r_up`, whose only constant source is cell 5's zero.
     """
     top = module_body("fir6_top")
-    for port, driver in (("mac_cell_x_data", "x_data"),
-                         ("mac_cell_x_valid", "x_valid"),
-                         ("mac_cell_c_shift", "c_shift")):
-        hits = re.findall(rf"\.{port}\((\w+)\)", top)
-        assert hits == [driver] * N_TAPS, f"{port} is not a broadcast of {driver}"
+    assert len(cell_instances()) == N_TAPS
+    # DISTINCT modules, because a search for one module's port spelling already
+    # finds every instantiation of it — and two of the six cells share a shape
+    # under the tapered default, `(18,18)` at cells 0 and 1. Iterating the
+    # per-instance list would count those two twice.
+    modules = list(dict.fromkeys(mod for mod, _ in cell_instances()))
 
-    c_in_sources = re.findall(r"\.mac_cell_c_in\((\w+)\)", top)
+    for key, driver in (("x_data", "x_data"),
+                        ("x_valid", "x_valid"),
+                        ("c_shift", "c_shift")):
+        # A cell's ports carry its own module's name, so under the tapered
+        # default there is no single port spelling to count across the six —
+        # the broadcast is gathered per module and totals the tap count.
+        hits = [h for mod in modules
+                for h in re.findall(rf"\.{cell_port(mod, key)}\((\w+)\)", top)]
+        assert hits == [driver] * N_TAPS, f"{key} is not a broadcast of {driver}"
+
+    c_in_sources = [h for mod in modules
+                    for h in re.findall(rf"\.{cell_port(mod, 'c_in')}\((\w+)\)", top)]
     assert c_in_sources.count("c_in") == 1, (
         "only cell 5 takes c_in from the port; the other five take their "
         "neighbour's coefficient register (IO-COEF-001, D-0003)")
 
 
-def test_flip_flop_count_is_con_res_001s_uniform_column():
-    """CON-RES-001: 192 accumulator + 48 coefficient + 1 y_valid = 241 bits.
+def test_flip_flop_count_is_con_res_001s_tapered_column():
+    """CON-RES-001: 104 accumulator + 48 coefficient + 1 y_valid = 153 bits.
 
     Counted from the netlist rather than from the parameter table, because the
     clause is a statement about the block and not about the generator. The
-    tapered column, 153, is what PRM-ACCW-001's other option would give;
-    `test_tapered_widths_match_prm_accw_001` checks that arithmetic separately.
+    left-hand column since 2026-09-18, when PRM-ACCW-001's default moved; the
+    uniform column's 241 is what the other option gives and
+    `test_uniform_widths_are_prm_accw_001s_explore_point` checks that
+    arithmetic separately.
     """
-    per_cell = register_widths("mac_cell")
-    assert sorted(per_cell) == [COEF_W, ACC_W_DEFAULT], (
-        "a cell is one coefficient register and one accumulator (MAC-CELL-001)")
+    widths = acc_widths()
+    by_instance = {inst: mod for mod, inst in cell_instances()}
+    accumulators = sum(sum(register_widths(by_instance[f"cell{k}"])) - COEF_W
+                       for k in range(N_TAPS))
 
-    total = N_TAPS * sum(per_cell) + sum(register_widths("fir6_top"))
-    assert N_TAPS * ACC_W_DEFAULT == 192 and N_TAPS * COEF_W == 48
-    assert total == 241, f"CON-RES-001 counts 241 flip-flops at W=32, netlist has {total}"
+    assert accumulators == 104, "CON-RES-001: 16+17+17+18+18+18 = 104 bits"
+    assert accumulators == sum(widths)
+    assert N_TAPS * COEF_W == 48
+
+    total = accumulators + N_TAPS * COEF_W + sum(register_widths("fir6_top"))
+    assert total == 153, (
+        f"CON-RES-001 counts 153 flip-flops tapered, netlist has {total}")
+    assert N_TAPS * ACC_W_DEFAULT + N_TAPS * COEF_W + 1 == 241, (
+        "and 241 at the uniform explore point — the right-hand column")
 
 
 def test_arithmetic_is_six_multipliers_and_six_adders():
@@ -142,21 +205,32 @@ def test_arithmetic_is_six_multipliers_and_six_adders():
 
     The clause counts five adders because cell 5's has the constant zero as one
     operand and "an implementation MAY reduce it to sign extension of the
-    product". This one does not reduce it in the generator — all six cells are
-    the identical module MAC-CELL-001 requires — so the netlist carries six
-    adders and synthesis constant-folds the sixth.
+    product". This one does not reduce it in the generator — every cell is the
+    same four elements MAC-CELL-001 requires — so the netlist carries six adders
+    and synthesis constant-folds the sixth.
+
+    The product is `Wc + Wx` in every cell and the adder is `W(k)`, so under the
+    tapered default the six adders are not one width. That is the whole of what
+    differs between the cells, which is what makes the composition identical.
     """
-    cell = module_body("mac_cell")
-    assert len(re.findall(r"wire \[15:0\] pyc_mul_\d+;", cell)) == 1, (
-        f"one {PRODUCT_W}-bit product per cell — MAC-CELL-001")
-    assert len(re.findall(r"wire \[31:0\] pyc_add_\d+;", cell)) == 1, (
-        "one accumulator-width adder per cell — MAC-CELL-001")
+    widths = acc_widths()
+    by_instance = {inst: mod for mod, inst in cell_instances()}
+
+    for k in range(N_TAPS):
+        cell = module_body(by_instance[f"cell{k}"])
+        assert len(re.findall(rf"wire \[{PRODUCT_W - 1}:0\] pyc_mul_\d+;", cell)) == 1, (
+            f"one {PRODUCT_W}-bit product in cell{k} — MAC-CELL-001")
+        assert len(re.findall(rf"wire \[{widths[k] - 1}:0\] pyc_add_\d+;", cell)) == 1, (
+            f"one {widths[k]}-bit adder in cell{k} — MAC-CELL-001, PRM-ACCW-001")
 
 
-def test_uniform_widths_are_the_prm_accw_001_default():
-    """PRM-ACCW-001: "accumulator width W(k) : default=32"."""
+def test_uniform_widths_are_prm_accw_001s_explore_point():
+    """PRM-ACCW-001: "accumulator width W(k) : default=tapered explore=32"."""
     assert acc_widths(ACC_UNIFORM) == [ACC_W_DEFAULT] * N_TAPS
     assert ACC_W_DEFAULT == 32
+    assert acc_widths() == acc_widths(ACC_TAPERED), (
+        "the no-argument default is the clause's default, which moved to "
+        "tapered on 2026-09-18 (D-0009)")
 
 
 def test_tapered_widths_match_prm_accw_001():

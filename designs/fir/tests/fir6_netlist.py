@@ -43,6 +43,35 @@ def verilog_ports(module: str) -> dict[str, tuple[str, int]]:
             for direction, hi, lo, name in _PORT.findall(header[module])}
 
 
+_CELL_INST = re.compile(r"^(mac_cell\w*)\s+(cell\d+)\s*\(", re.M)
+
+
+def cell_instances() -> list[tuple[str, str]]:
+    """`[(module, instance)]` for every cell the top level instantiates.
+
+    One helper rather than a literal `mac_cell` in each test, because
+    PRM-ACCW-001's two options differ in exactly this: under the tapered default
+    the six cells take five width shapes and each carries its own module name
+    (`mac_cell_w18_17`), under the uniform explore point there is one module
+    instantiated six times. ARCH-BLOCK-001 requires the cells be identical in
+    composition, not that they share a symbol, so a test that asserts the symbol
+    is asserting more than the clause.
+
+    The instance names — `cell0` … `cell5` — are the same under both, and they
+    are what carries the chain order DEF-CELL-001 numbers.
+    """
+    return [(m.group(1), m.group(2)) for m in _CELL_INST.finditer(source())]
+
+
+def cell_port(module: str, key: str) -> str:
+    """The port name cell module `module` gives signal `key`.
+
+    `mac_cell()` prefixes every port with the module's own name, so the width
+    shape is visible at the instantiation as well as in the module header.
+    """
+    return f"{module}_{key}"
+
+
 def register_widths(module: str) -> list[int]:
     """The width of every `pyc_reg` instantiated directly in `module`.
 

@@ -48,6 +48,8 @@ from pycircuit import (
 )
 
 from fir_params import (
+    ACC_MODE_DEFAULT,
+    ACC_TAPERED,
     ACC_UNIFORM,
     COEF_W,
     N_TAPS,
@@ -70,12 +72,17 @@ def _cell_module(name: str, acc_w: int, up_w: int, coef_w: int, sample_w: int):
     specialisations of one function collide with `duplicate module symbol`.
     Giving each width shape its own callable is what keeps them apart.
 
-    Under PRM-ACCW-001's uniform default there is exactly one shape, the module
-    is `mac_cell` and it is instantiated six times — MAC-CELL-001's "the six
-    cells MUST be identical in structure", held structurally. Under the tapered
-    option the shapes differ and each gets its own name, which is that clause's
-    "the six cells stop being identical" made visible in the netlist rather than
-    hidden behind a shared symbol.
+    Under PRM-ACCW-001's tapered default the shapes differ and each gets its own
+    name — five of them at N=6, because two of the six `(W(k), W(k+1))` pairs
+    coincide. That is MAC-CELL-001's "identical in composition" made visible in
+    the netlist rather than hidden behind a shared symbol: every cell holds the
+    same four elements wired the same way, and the name carries the one integer
+    that differs.
+
+    Under the uniform explore point there is exactly one shape, the module is
+    `mac_cell` and it is instantiated six times — identity down to the width
+    rather than only in composition, which is what this design emitted until
+    2026-09-18 (D-0009).
     """
     key = (name, acc_w, up_w, coef_w, sample_w)
     if key not in _CELL_MODULES:
@@ -111,7 +118,7 @@ def fir6_top(
     sample_w: int = SAMPLE_W,         # PRM-WIDTH-001: Wx, default=8
     coef_w: int = COEF_W,             # PRM-WIDTH-001: Wc, default=8
     result_w: int = RESULT_W,         # IO-SIG-001: y_data is 32 bits (D-0004)
-    acc_mode: str = ACC_UNIFORM,      # PRM-ACCW-001: W(k), default=32 uniform
+    acc_mode: str = ACC_MODE_DEFAULT,  # PRM-ACCW-001: W(k), default=tapered
     prefix: str = "",
 ) -> dict:
     widths = acc_widths(acc_mode, taps=taps, sample_w=sample_w, coef_w=coef_w)
@@ -172,10 +179,10 @@ def fir6_top(
 
     # ── The result ───────────────────────────────────────────────────
     # `y_data` is cell 0's accumulator sign-extended to 32 bits (IO-RES-001).
-    # Under PRM-ACCW-001's uniform default the accumulator is already 32 wide
-    # and this is a no-op; under the tapered option it is 18 and the upper 14
-    # bits are combinational sign extension, not storage — which is exactly
-    # D-0004's reading of the surplus.
+    # Under PRM-ACCW-001's tapered default the accumulator is 18 bits and the
+    # upper 14 are combinational sign extension, not storage — which is exactly
+    # D-0004's reading of the surplus. Under the uniform explore point it is
+    # already 32 wide and this is a no-op.
     y_data = sext_to(r_up, result_w)
 
     outs = {"y_valid": y_valid, "y_data": y_data}
@@ -193,12 +200,25 @@ fir6_top.__pycircuit_name__ = "fir6_top"
 if __name__ == "__main__":
     hier = "--hierarchical" in sys.argv or "-H" in sys.argv
 
+    # `--acc-mode uniform` builds PRM-ACCW-001's explore point rather than its
+    # default. It is here so the clause's other column stays buildable without
+    # editing this file: Q-005 was closed by measuring both, CON-RES-001 states
+    # both, and a column nobody can rebuild is a number that rots.
+    acc_mode = ACC_MODE_DEFAULT
+    if "--acc-mode" in sys.argv:
+        acc_mode = sys.argv[sys.argv.index("--acc-mode") + 1]
+        if acc_mode not in (ACC_TAPERED, ACC_UNIFORM):
+            raise SystemExit(
+                f"--acc-mode takes {ACC_TAPERED!r} or {ACC_UNIFORM!r} "
+                f"(PRM-ACCW-001), got {acc_mode!r}")
+
     circ = compile_cycle_aware(
         fir6_top, eager=True, name="fir6_top", hierarchical=hier,
+        acc_mode=acc_mode,
     )
     mlir = circ.emit_mlir()
     print(f"fir6_top: {len(mlir):,} chars MLIR"
-          f" ({'hierarchical' if hier else 'flat'})")
+          f" ({'hierarchical' if hier else 'flat'}, acc_mode={acc_mode})")
     out_file = "fir6_top.mlir"
     with open(out_file, "w") as f:
         f.write(mlir)

@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import pytest
 
-from fir6_drive import drive_stream
+from fir6_drive import drive_stream, measure_latency
 from fir6_model import (
     N_TAPS,
     SplitMix64,
@@ -33,7 +33,7 @@ from fir6_model import (
     sample_cycles,
     simulate_reference,
 )
-from fir6_sim import env_scale
+from fir6_sim import env_scale, record_fact
 
 # VER-STREAM-001: "x_valid held high for 10^6 consecutive cycles".
 BURST = 1_000_000
@@ -217,3 +217,26 @@ def test_no_back_pressure_signal_exists():
     from fir6_netlist import verilog_ports
     ports = verilog_ports("fir6_top")
     assert not [p for p in ports if "ready" in p or "stall" in p or "back" in p]
+
+
+def test_latency_is_one_cycle_measured_not_predicted(sim):
+    """FIR-LAT-001's one cycle, read out of the block rather than assumed.
+
+    `assert_valid_is_x_valid_delayed` above already holds the clause over whole
+    traces, and it does so by predicting where `y_valid` lands. This asks the
+    block instead: one sample into an idle chain, count the cycles until the
+    result appears. The two are not redundant — the prediction is the stronger
+    check and this is the one that produces a NUMBER.
+
+    The number is recorded for the flow report, which states it beside area,
+    timing and power. That matters for a change nobody has made yet: D-0009
+    rejected pipelining the multiplier because it would cost this clause its
+    one cycle, and left the route open. If it is ever taken, the latency moves
+    and the report says what it moved to, instead of a failing assertion being
+    the only evidence.
+    """
+    measured = measure_latency(sim)
+    assert measured == 1, (
+        f"FIR-LAT-001 requires the result in the cycle after the sample is "
+        f"accepted; this block answered {measured} cycle(s) later")
+    record_fact("latency_cycles", measured)

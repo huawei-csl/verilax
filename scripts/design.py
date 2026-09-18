@@ -117,6 +117,7 @@ class Design:
     tests: str = ""
     surface: str = ""
     clock_ns: str = ""
+    vt: str = ""
     lec_timeout_s: str = ""
     harness_class: str = ""
     harness: dict[str, str] = field(default_factory=dict)
@@ -250,6 +251,8 @@ def read_manifest(text: str, name: str) -> Design:
                 design.surface = _strip_comment(value)
             elif key == "clock-ns":
                 design.clock_ns = _strip_comment(value)
+            elif key == "vt":
+                design.vt = _strip_comment(value)
             elif key == "lec-timeout-s":
                 design.lec_timeout_s = _strip_comment(value)
             elif key == "class":
@@ -473,6 +476,8 @@ def cmd_show(args) -> int:
     print(f"  budget     {d.budget}")
     if d.clock_ns:
         print(f"  clock      {d.clock_ns} ns")
+    if d.vt:
+        print(f"  vt         {d.vt}")
     if d.lec_timeout_s:
         print(f"  lec cap    {d.lec_timeout_s} s per module")
     for role, path in d.harness.items():
@@ -519,6 +524,7 @@ def cmd_env(args) -> int:
         ("DESIGN_SURFACE_TEST", d.surface_test),
         ("DESIGN_BUDGET", d.budget),
         ("DESIGN_CLOCK_NS", d.clock_ns),
+        ("DESIGN_VT", d.vt),
         ("DESIGN_LEC_TIMEOUT_S", d.lec_timeout_s),
         ("DESIGN_NA", na),
         ("DESIGN_UNSERVED", " ".join(s for s in STAGES if s in d.unserved)),

@@ -53,21 +53,49 @@ harness:
   sim-harness: designs/fir/tests/fir6_sim.py              # builds once into <build>/sim/
   bulk-engine: designs/fir/tests/sim/fir6_sim.cpp         # VER-PIN-001 is what admits it
 
-# No target technology has been chosen — CON-TIME-001 states the critical path
-# and leaves the frequency as a ⟨TBD⟩ that Q-005 owns. 2 ns began as a synthesis
-# probe: a number chosen so `synth` would report a slack against something.
+# 500 ps IS the target, and since 2026-09-18 it is normative: CON-TIME-001 states
+# it as a MUST against the technology CON-TECH-001 names, which is what closing
+# Q-005 made statable. The 2.0 ns this field carried before was a synthesis probe
+# and never a target — a number chosen so `synth` would report a slack against
+# something.
 #
-# It is now also what designs/fir/pnr/constraint.sdc states, and the SDC takes
+# It is also what designs/fir/pnr/constraint.sdc states, and the SDC takes
 # precedence — synth.sh reads this field only when a design has no SDC. Kept in
 # step with it deliberately: two clock numbers that can disagree is the thing
-# ONE SDC exists to prevent. Measured at 2.0 ns: synthesis +0.69 ns, post-route
-# +0.774 ns, 0 DRC. Still not normative — closing Q-005 is what would do that.
-clock-ns: 2.0
+# ONE SDC exists to prevent. Measured at 0.5 ns with tapered accumulators on
+# SLVT: post-route +0.015 ns, TNS 0, 0 DRC, 348 µm². The margin is 3 % and
+# Q-010 owns what it does not cover.
+clock-ns: 0.5
+
+# ASAP7's threshold flavour, read by hdl/scripts/synth.sh. NDF CON-TECH-001 makes
+# this normative rather than a tuning knob: every timing and area figure the tree
+# states is against SLVT, and RVT misses the period by 239 ps. D-0009 is why, and
+# what it costs. designs/fir/pnr/config.mk says the same thing to ORFS as
+# ASAP7_USE_VT — synthesis and P&R measuring against different libraries is the
+# failure this pair exists to avoid.
+vt: SLVT
 
 # hdl/scripts/lec.sh's per-module cap. The 300 s default is calibrated on
 # control logic; this design is one 8x8 signed multiplier repeated six times,
 # and a mapped multiplier is the hard case for equivalence-by-SAT.
 # Measured: mac_cell TIMEOUTs at 300 s and PROVES at 1128 s (TODO #65).
+#
+# The tapered default (PRM-ACCW-001, since 2026-09-18) makes this five proofs
+# rather than one: the six cells take five width shapes, so `lec` proves
+# mac_cell_w18_18, w18_17, w17_17, w17_16 and w16_16 separately.
+#
+# MEASURED on 2026-09-18 with the per-module cap set to 100 s: w17_17 and
+# w18_18 PROVEN at ~129 s each (SAT times out, ABC decides it); w16_16, w17_16
+# and w18_17 TIMEOUT, and w16_16 still TIMEOUTs at --timeout 300 (364 s), so
+# the stage reports PARTIAL with 3 of 5 cells unproven. Smaller cells did not
+# turn out to be easier ones — SAT on a mapped multiplier is not monotone in
+# width.
+#
+# Raising the cap is the obvious response to those three and it is deliberately
+# not what this design leans on: D-0008 rejected `lec` as the mapped netlist's
+# evidence precisely because an unconverged proof answers nothing, and
+# `conform-synth` answers the same question by running the oracle over that
+# netlist — 6 499 015 results, all matched, in 93 s.
 lec-timeout-s: 2400
 
 # What the flow does for this design, stage by stage, in the order it runs them.
@@ -110,6 +138,7 @@ flow:
   pnr:           run
   conform-pnr:   run
   signoff:       run
+  power:         run
   area:          n/a       no floorplan workbook in this repository describes this design
   cycle:         n/a       no cycle model in this repository models this design
   model:         n/a       model/tests exercises that cycle model

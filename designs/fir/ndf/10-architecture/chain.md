@@ -7,11 +7,22 @@ recurrence is the transfer function of [[FIR-TF-001]].
 ## Block decomposition {#ARCH-BLOCK-001}
 <!-- ndf: kind=arch level=must layer=L1 status=draft since=0.1 refines=CHR-SCOPE-001 -->
 
-The block MUST consist of exactly three things: a chain of six identical cells
-([[DEF-CELL-001]]), the net that presents the current sample to all six of them,
-and a one-bit pipeline register that delays `x_valid` by one cycle to form
-`y_valid`. There is no control logic beyond that: no state machine, no counter,
-no arbiter, no queue.
+The block MUST consist of exactly three things: a chain of six cells identical in
+composition ([[DEF-CELL-001]], [[MAC-CELL-001]]), the net that presents the
+current sample to all six of them, and a one-bit pipeline register that delays
+`x_valid` by one cycle to form `y_valid`. There is no control logic beyond that:
+no state machine, no counter, no arbiter, no queue.
+
+*Identical in composition* and not identical in structure, narrowed on
+2026-09-18 when [[PRM-ACCW-001]]'s default moved to tapered accumulators. Every
+cell holds the same four elements wired the same way; what differs between them
+is one integer, the accumulator width `W(k)`, which [[PRM-ACCW-001]] derives per
+stage and [[FIR-RANGE-001]] proves carries no value in the bits it removes. Six
+cells that differ only in a width are still one cell repeated in every sense this
+clause was written to assert — no cell gains an element, loses one, or connects
+differently — and the narrower wording is what makes that sayable. The cost is
+that a netlist no longer carries one `mac_cell` module instantiated six times but
+five width shapes, which [[D-0009]] records.
 
 The absence of a control path is what makes [[FIR-RATE-001]] unconditional. A
 block with nothing to arbitrate has no condition under which it could stall, so
@@ -67,7 +78,8 @@ outputs from the first sample rather than after a fill.
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-CHAIN-001 depends-on=FIR-ADV-001 -->
 
 Every cell MUST contain exactly these four elements, and the six cells MUST be
-identical in structure:
+identical in composition — the same four elements, wired the same way, differing
+only in the accumulator width `W(k)` ([[ARCH-BLOCK-001]]):
 
 ```text ndf:normative
 coefficient register  8b signed   c[k]      enable = c_shift
@@ -83,10 +95,13 @@ The two enables MUST be independent and MUST never be asserted in the same cycle
 cell that shifts and multiplies in one cycle has no defined coefficient for that
 product.
 
-`W(k)` is the accumulator width, `32` in the default configuration and per-stage
-in the tapered one ([[PRM-ACCW-001]]). Cell 5's upstream operand is the constant
-zero, so its adder has one constant input and an implementation MAY reduce it to
-sign extension of the product ([[CON-RES-001]]).
+`W(k)` is the accumulator width, per-stage in the default tapered configuration
+and a uniform `32` in the other ([[PRM-ACCW-001]]). It is the one number a cell
+may differ from its neighbour in, and the only one: at the default the six cells
+take five width shapes, `(W(k), W(k+1))` of `(18,18)`, `(18,17)`, `(17,17)`,
+`(17,16)` and `(16,16)`. Cell 5's upstream operand is the constant zero, so its
+adder has one constant input and an implementation MAY reduce it to sign
+extension of the product ([[CON-RES-001]]).
 
 Driving the accumulator enable from `x_valid` — rather than clocking freely and
 gating the data — is what makes the block data-driven: cell state advances

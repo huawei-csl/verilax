@@ -60,6 +60,7 @@ HEADLINE = {
     "synth": r"cells, .* sequential",     # overridden by synth_block() when area.txt is readable
     "pnr": r"reached 6_final.gds",        # overridden by pnr_block() when pnr.txt is readable
     "signoff": r"SIGNED OFF",             # overridden by signoff_block() when signoff.txt is readable
+    "power": r"W total",                  # overridden by power_block() when power.txt is readable
     "lec": r"^\[lec\] PROVEN",
     # The three program stages, each answering its own question rather than
     # falling through to the generic pattern — which matched verilator's
@@ -1492,6 +1493,100 @@ def pnr_block(pnr: Path) -> tuple[str, list[str]]:
     return " · ".join(head), L
 
 
+def _watts(v: str) -> str:
+    """`2.48e-03` as `2.48 mW`. Engineering units, because a column of
+    exponents is a column nobody compares at a glance — and power spans six
+    decades across the groups of one small design."""
+    try:
+        w = float(v)
+    except (TypeError, ValueError):
+        return v or "—"
+    for scale, unit in ((1.0, "W"), (1e-3, "mW"), (1e-6, "µW"), (1e-9, "nW")):
+        if abs(w) >= scale:
+            return f"{w / scale:.3g} {unit}"
+    return f"{w:.3g} W"
+
+
+def read_power_groups(path: Path) -> list[tuple[str, str, str, str, str]]:
+    """The `group_*` rows of power.txt, which `read_area` flattens to one field."""
+    out = []
+    if not path.is_file():
+        return out
+    for line in path.read_text(errors="replace").splitlines():
+        if not line.startswith("group_"):
+            continue
+        key, _, rest = line.partition("\t")
+        cols = rest.split("\t")
+        if len(cols) == 4:
+            out.append((key[len("group_"):], *cols))
+    return out
+
+
+def power_block(power: Path) -> tuple[str, list[str]]:
+    """(headline, markdown lines) for the `power` stage, from power.txt.
+
+    Same shape and same reason as `synth_block` and `pnr_block`: `power.sh`
+    already decided what the numbers are and wrote down what they rest on, so
+    this renders that file rather than forming a second opinion.
+
+    The one thing this block insists on saying is where the ACTIVITY came from.
+    A power figure annotated from a simulated trace and one taken from the
+    tool's default toggle rate are different numbers of the same name — on
+    `fir`, 3.81 mW against 5.29 mW — and a table that prints either without
+    saying which is inviting the reader to compare two designs' guesses.
+    """
+    facts, _, notes = read_area(power)
+    if not facts:
+        return "", []
+
+    total = facts.get("total_w", "")
+    measured = facts.get("activity") == "simulated"
+    L = ["| | |", "| --- | --- |"]
+    L.append(f"| **Total** | {_watts(total)} |")
+    for key, label in (("internal_w", "Internal"), ("switching_w", "Switching"),
+                       ("leakage_w", "Leakage")):
+        if facts.get(key):
+            share = ""
+            try:
+                share = f" ({float(facts[key]) / float(total) * 100:.1f} %)"
+            except (TypeError, ValueError, ZeroDivisionError):
+                pass
+            L.append(f"| **{label}** | {_watts(facts[key])}{share} |")
+    if facts.get("clock_period_ps"):
+        L.append(f"| **At** | {facts['clock_period_ps']} ps, "
+                 f"{facts.get('corner', '?')}/{facts.get('vt', '?')} |")
+    if measured:
+        drove = []
+        for key, unit in (("activity_streams", "streams"), ("activity_cycles", "cycles"),
+                          ("activity_samples", "samples")):
+            if facts.get(key):
+                drove.append(f"{thin(int(facts[key]))} {unit}")
+        L.append("| **Activity** | simulated — "
+                 + (", ".join(drove) if drove else "a recorded trace")
+                 + f", {thin(int(facts.get('activity_pins', 0) or 0))} pin activities annotated |")
+    else:
+        L.append("| **Activity** | **the tool's default toggle rate — not a measurement "
+                 "of this design** |")
+
+    groups = read_power_groups(power)
+    if groups:
+        L.append("")
+        L.append("| Group | Internal | Switching | Leakage | Total |")
+        L.append("| --- | --: | --: | --: | --: |")
+        for name, i, s, lk, tot in groups:
+            if tot in ("0.00e+00", "0", ""):
+                continue
+            L.append(f"| {name} | {_watts(i)} | {_watts(s)} | {_watts(lk)} | {_watts(tot)} |")
+    if notes:
+        L.append("")
+        L += [f"> {n}" for n in notes if n]
+
+    head = f"{_watts(total)} total"
+    head += (f" — {_watts(facts.get('leakage_w', ''))} leakage, from a simulated trace"
+             if measured else " — from the tool's DEFAULT activity, not a measurement")
+    return head, L
+
+
 def read_lec(path: Path) -> list[dict]:
     """`lec/lec.tsv` as a list of row dicts, keyed by its own header.
 
@@ -1755,6 +1850,8 @@ def main() -> int:
     lec_head, lec_rows = lec_block(build / "lec" / "lec.tsv",
                                    meta.get("design_top") or "top")
     signoff_head, signoff_rows = signoff_block(signoff_txt)
+    power_txt = build / "power" / "power.txt"
+    power_head, power_rows = power_block(power_txt)
     gate_head = read_gates(build / "ndf2rtl" / "gates.tsv")
     # The three conformance legs, from the row `conform.sh` wrote rather than
     # from its console output: the stage that made the measurement is the one
@@ -1990,6 +2087,8 @@ def main() -> int:
             hl = lec_head
         elif s == "signoff" and signoff_head:
             hl = signoff_head
+        elif s == "power" and power_head:
+            hl = power_head
         elif s == "impl-gate" and gate_head:
             hl = gate_head
         elif s in conform_head:
@@ -2006,6 +2105,85 @@ def main() -> int:
     A("")
     A(f"Invocation: `{meta.get('invocation', 'scripts/flow.sh')}`")
     A("")
+
+    # ------------------------------------------------------------------ QoR
+    # The three numbers a hardware reader comes for, in one place and against
+    # each other. They are spread over three stages and three files otherwise —
+    # area in synth and again in pnr, timing in pnr, power in power — and a
+    # reader comparing two runs had to open six tables to find six figures.
+    #
+    # Post-layout wherever there is a post-layout number: synthesis area is a
+    # pre-layout estimate of a thing pnr then measures, so the column says which
+    # it is rather than letting the larger number win by being first.
+    _p_facts, _, _ = read_area(pnr_txt)
+    _s_facts, _, _ = read_area(build / "synth" / "area.txt")
+    _w_facts, _, _ = read_area(power_txt)
+    if _p_facts or _s_facts or _w_facts:
+        A("# Area, timing, latency and power")
+        A("")
+        A("| | | |")
+        A("| --- | --- | --- |")
+        if _p_facts.get("design_area_um2"):
+            _u = _p_facts.get("utilization_pct")
+            A(f"| **Area** | {_p_facts['design_area_um2']} µm²"
+              f"{' at ' + _u + ' % utilisation' if _u else ''} | post-route |")
+        if _s_facts.get("area_um2"):
+            A(f"| | {float(_s_facts['area_um2']):.1f} µm² of cells"
+              f"{', ' + _s_facts['cells'] + ' of them' if _s_facts.get('cells') else ''} | "
+              f"mapped, pre-layout |")
+        if _s_facts.get("sequential_cells"):
+            A(f"| | {_s_facts['sequential_cells']} sequential | flip-flops |")
+        _per = _p_facts.get("clock_period_ps") or _w_facts.get("clock_period_ps")
+        if _per:
+            A(f"| **Timing** | {_per} ps target | {_period_ns(_per)} |")
+        if _p_facts.get("setup_slack_ns"):
+            _wns = _p_facts["setup_slack_ns"]
+            A(f"| | {_wns} ns setup slack | "
+              f"{'MET' if not _wns.startswith('-') else '**VIOLATED**'}, post-route |")
+        if _p_facts.get("fmax_mhz"):
+            A(f"| | {_p_facts['fmax_mhz']} MHz | fmax |")
+        # Latency, from whichever artifact measured it last — the routed netlist
+        # is the one to quote when it exists, because a latency is a property of
+        # the hardware and the later artifact is the more real one. It is the
+        # same number on all three today; it would stop being so the moment a
+        # retiming or a pipeline stage landed, which is the case this prefers.
+        _lat, _lat_from = None, ""
+        for _st in ("conform-pnr", "conform-synth", "conform-rtl"):
+            _tal = stimulus_by_stage.get(_st) or {}
+            if _tal.get("latency_cycles") is not None:
+                _lat, _lat_from = _tal["latency_cycles"], _st
+                break
+        if _lat is not None:
+            A(f"| **Latency** | {_lat} cycle{'' if _lat == 1 else 's'} | "
+              f"input to output, measured on `{_lat_from}` |")
+            if _per:
+                try:
+                    A(f"| | {float(_per) * _lat / 1000:.2f} ns | "
+                      f"{_lat} x {_per} ps, at the target period |")
+                except (TypeError, ValueError):
+                    pass
+        if _w_facts.get("total_w"):
+            _meas = _w_facts.get("activity") == "simulated"
+            A(f"| **Power** | {_watts(_w_facts['total_w'])} total | "
+              + ("from a simulated trace" if _meas
+                 else "**tool default activity — not a measurement**") + " |")
+            for _k, _lab in (("internal_w", "internal"), ("switching_w", "switching"),
+                             ("leakage_w", "leakage")):
+                if _w_facts.get(_k):
+                    A(f"| | {_watts(_w_facts[_k])} {_lab} | |")
+        elif "power" in {s_ for s_, _, _ in stages}:
+            A("| **Power** | not measured | "
+              "the `power` stage did not produce a figure in this run |")
+        A("")
+        A("Area and timing are post-route where a post-route number exists; the mapped "
+          "figures beside them are a pre-layout bound, not a second opinion. Latency is "
+          "measured out of the block — one sample into an idle chain, counting cycles to "
+          "the result — rather than taken from the clause that requires it, so a design "
+          "whose latency changed would report the new number here. Power is annotated "
+          "from a recorded trace of this design's own stimulus — see the `power` stage "
+          "below for what was driven.")
+        A("")
+
 
     # ---------------------------------------------------------------- stimulus
     # The question the table above cannot answer. Every row of it says whether a
@@ -2187,6 +2365,13 @@ def main() -> int:
         # can render without dropping one of the three.
         if s == "signoff" and signoff_rows:
             for row in signoff_rows:
+                A(row)
+            continue
+        # And `power`, for `pnr`'s reason plus one of its own: the figure is
+        # meaningless without the activity it was annotated from, and a console
+        # tail shows the watts and drops the trace.
+        if s == "power" and power_rows:
+            for row in power_rows:
                 A(row)
             continue
         ev = evidence(lines)

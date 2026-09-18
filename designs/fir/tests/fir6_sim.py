@@ -86,6 +86,23 @@ TALLY = {
     "valid_errors": 0,  # y_valid in a cycle IO-RES-001 does not put it in
 }
 
+# Measured properties of the block, as opposed to counters of what was driven.
+# A second dict rather than more TALLY keys, because the two combine differently
+# and silently: TALLY is summed across every call in a session, and summing a
+# latency across four measurements gives four times the latency. These are set,
+# and a second measurement that disagrees with the first is a contradiction
+# rather than an addition — `record_fact` refuses it.
+FACTS: dict[str, int | str] = {}
+
+
+def record_fact(key: str, value) -> None:
+    """Record a measured property. Re-recording the same value is fine."""
+    if key in FACTS and FACTS[key] != value:
+        raise HarnessError(
+            f"{key} was measured as {FACTS[key]!r} and then as {value!r} in one "
+            f"session — a measured property of one artifact cannot be two things")
+    FACTS[key] = value
+
 
 class HarnessError(RuntimeError):
     """The simulator could not be built or run — a failure, never a skip.
@@ -416,5 +433,7 @@ def write_tally(passed: int, failed: int, path: Path | None = None) -> Path | No
     rows["matched"] = compared - bad
     rows["tests_passed"] = passed
     rows["tests_failed"] = failed
+    # Measured facts last, so a counter and a property never collide on a name.
+    rows.update(FACTS)
     out.write_text("".join(f"{k}\t{v}\n" for k, v in rows.items()))
     return out

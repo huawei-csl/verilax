@@ -71,3 +71,22 @@ so a drain costs five accepted samples and cannot be had by waiting. A sixth zer
 sample additionally makes `r[0]` — and hence the next `y` — zero. Draining is what
 software does before a coefficient load when it wants a clean switch rather than
 the mixed window ([[IO-COEF-002]]).
+
+## Threshold flavour {#DEF-VT-001}
+<!-- ndf: kind=def level=must layer=L1 status=draft since=0.1 -->
+
+A **threshold flavour** is one of the standard-cell libraries a technology ships
+that differ in transistor threshold voltage and in nothing else a design sees.
+ASAP7 ships three, named by the suffix on every cell: **RVT** (regular, the
+platform default, `..._ASAP7_75t_R`), **LVT** (low, `_L`) and **SLVT**
+(super-low, `_SL`). A lower threshold switches faster and leaks more.
+
+The flavours are interchangeable in function and only in function. Checked
+against the platform's own liberty rather than assumed: the three declare the
+same cells with the same pins, the same directions and the same boolean
+functions, and differ in their timing and power tables. So a netlist may be
+re-mapped from one to another without changing what it computes, and may not be
+re-mapped without changing what it closes at — which is why [[CON-TECH-001]]
+names one and every timing and area figure in this tree is read against it.
+
+This tree used RVT until 2026-09-18 and specifies SLVT now ([[D-0009]]).

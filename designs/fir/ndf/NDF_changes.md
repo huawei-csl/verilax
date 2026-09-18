@@ -12,6 +12,263 @@ bump as needing explicit human approval.
 
 ---
 
+## 2026-09-18 — latency, measured rather than predicted
+
+**What changed.** No clause acquired a new obligation on the block and no number
+about it moved. What changed is where the flow gets the latency from: it is now
+read out of the hardware and reported, where before it was only asserted against.
+
+**Clauses modified.** Two, both adding a measurement requirement to a clause
+whose substance is unchanged.
+
+- **[[VER-STREAM-001]]** — its existing check holds [[FIR-LAT-001]] by
+  *predicting* where `y_valid` lands across a whole trace. That is the stronger
+  check and it produces no number: a block whose latency changed fails the
+  prediction without stating what the latency became. The clause now also
+  requires the direct measurement — one accepted sample into an idle block,
+  counting cycles to the result — reported and asserted against the one.
+- **[[FIR-LAT-001]]** — records that latency is a reported figure and not only a
+  requirement, and that the flow states the measured count rather than reading
+  this clause back.
+
+**Why now, and it is not about this design as it stands.** The two agree at 1 and
+cost nothing while they do. The reason to separate them is a change nobody has
+made: latency is the first thing a pipeline stage moves, and [[D-0009]] rejected
+pipelining the multiplier *because* of [[FIR-LAT-001]] while leaving the route
+open. With latency asserted only, taking that route produces a red test. With it
+measured, it produces a number in the report and a clause to reconcile against —
+which is the difference between a specification that notices a change and one
+that merely refuses it.
+
+**Where the substance came from.** This tree, and the measurement itself. The
+figure is 1 cycle on the emitted Verilog, the mapped netlist and the routed
+netlist alike — the measurement runs against every artifact [[VER-DUT-001]]
+names, so a latency that changed under mapping or placement would show as a
+disagreement between the three legs rather than as a number nobody compared. No
+source design document exists ([[CHR-SCOPE-002]]).
+
+**`since=`.** Unchanged, and no baseline was bumped. Both edits state how an
+existing obligation is to be checked rather than adding one, so no clause's
+`since=` moved and no approval to bump was needed.
+
+**What it invalidates.** Nothing measured, and one thing stated: a reader who
+took the report's silence about latency to mean it was not checked. It was —
+[[VER-STREAM-001]] has held it since the tree's first baseline — but the figure
+never left the test. Beyond this tree, `harness.yaml`'s `dataflow` class now
+names latency among what such a tree must specify, so the requirement is the
+class's rather than this design's: a block whose contract is a function of its
+input history has throughput and latency as separable facts, and a tree stating
+a rate while leaving latency to a pipeline diagram has not specified its
+interface.
+
+**What changed.** The flow gained a `power` stage and this tree gained the
+figure it produces. The entry below it, landed the same day, chose SLVT for speed
+and named leakage as the cost it could not state; this one states it.
+
+**Clauses added.** One, plus a decision and a question.
+
+- **[[CON-PWR-001]]**, *Power, and what a power figure has to be measured from*
+  (`kind=constraint level=should layer=L2 refines=CON-TECH-001`). It states **no
+  budget** — nobody has given this block one, and a limit invented here would be
+  a requirement with no source. What it states is how a figure is to be
+  obtained: annotated from a recorded trace, naming the stimulus, and never from
+  a tool's default switching assumption. The measurement is in its normative
+  block: 3.81 mW total, 28.7 µW of it leakage, at [[CON-TECH-001]]'s technology
+  and [[CON-TIME-001]]'s period.
+- **[[D-0010]]**, why the figure is annotated rather than assumed, and what that
+  cost.
+- **[[Q-011]]**, holding what [[CON-PWR-001]] does not settle: the leakage figure
+  is SLVT's alone, so the *delta* [[D-0009]] asserted as the cost of the
+  threshold choice is still unmeasured.
+
+**Clauses modified.** Two.
+
+- **[[CON-TECH-001]]** — it said "this tree states no power figure because
+  nothing in the repository measures one". That is no longer true and the
+  sentence is replaced by the figure, with the comparison it still lacks named
+  as [[Q-011]].
+- **[[Q-010]]** — opened three days' work ago holding a margin gap, a corner gap
+  and a power gap. The power gap is answered, struck through in place rather
+  than deleted, and the question retitled to the two it still holds.
+
+**Where the substance came from.** Measurement, on this host on 2026-09-18.
+`hdl/scripts/power.sh` drives the routed netlist through [[VER-STIM-001]]'s own
+vocabulary, records a VCD and annotates it with `read_vcd` before
+`report_power`. No source design document exists ([[CHR-SCOPE-002]]).
+
+**`since=`.** [[CON-PWR-001]] and [[Q-011]] enter at `since=0.1`, the baseline
+every other clause in this tree carries, on the reading that they state how a
+measurement is to be made rather than imposing a new obligation on the filter.
+**Approved by the user on 2026-09-18**, in the exchange that asked for the stage;
+`baseline: spec-v0.1` in [`ndf.yaml`](ndf.yaml) is unchanged.
+
+**What it invalidates.**
+
+- **The power number that was already there, and nothing else.** OpenROAD has
+  reported power at the end of every P&R this design has ever had, from its
+  default toggle rate, and that figure is in `6_finish.rpt`. It reads **5.29 mW**
+  against the annotated **3.81 mW** — 39 % high, and not a bound in either
+  direction, which is the whole reason [[CON-PWR-001]] forbids reporting it as a
+  measurement. Any earlier reading of that file is superseded.
+- **Nothing physical.** No clause about what the block computes, how fast it
+  runs or how large it is moved; the netlist, the layout and the timing are the
+  ones the entry below established.
+- **The `flow:` table of every design.** A stage is a question each design has to
+  answer: `fir` runs it; the other designs placed and routed here are `unserved`,
+  because being routed is what makes a design owed a power figure and none of
+  them has a driver to record activity from; and a design whose physical
+  implementation another repository owns is `n/a`, for the reason its `pnr` and
+  `signoff` rows already give.
+- **The status report**, which now leads with an *Area, timing and power*
+  table. That is the reason the stage was asked for: the three numbers were
+  spread over three files and a reader comparing two runs opened six tables to
+  find six figures.
+
+---
+
+## 2026-09-18 — a target period, the technology it is measured at, and tapered accumulators
+
+**What changed.** The tree states a clock period for the first time. Everything
+below follows from one request — this block is to run at 500 ps — and from the
+measurement that answered it.
+
+**Clauses added.** Three.
+
+- **[[DEF-VT-001]]**, *Threshold flavour*, in the glossary. ASAP7's three
+  libraries differ in transistor threshold voltage and in nothing else a design
+  sees, and naming one of them made "RVT" a term of art in three clauses with no
+  definition behind it — which is what the tree's own `glossary-drift` lint
+  reported. It records the property the rest of this change rests on: the
+  flavours are interchangeable in function and only in function.
+
+- **[[CON-TECH-001]]**, *Reference technology* (`kind=constraint level=must
+  layer=L2 refines=CON-RATE-001`). ASAP7 7.5-track, TT corner, SLVT threshold.
+  It exists because [[Q-005]] was right that a frequency without a library is not
+  a claim: naming a technology is what turns [[CON-TIME-001]]'s 500 ps into
+  something a reader can check and an implementation can fail. It also states
+  what the threshold choice buys — 1.285 / 0.984 / 0.834 ns arrival for RVT /
+  LVT / SLVT on one netlist — and that its cost, leakage, is unmeasured.
+- **[[Q-010]]**, holding what the closure does not cover: a 3 % margin, no
+  derate, no multi-corner run, and no power figure for SLVT. Opened deliberately
+  rather than leaving the three implicit in a clause that reads like signoff.
+
+**Clauses modified.** Six, and two of them are narrowings rather than additions.
+[[VER-COV-001]] additionally gained [[DEF-VT-001]] as a sixth deliberate
+glossary gap, which is the one place in the tree where that list is load-bearing:
+the lint derives the reported gap set from the IDs that clause names.
+
+- **[[CON-TIME-001]]** — the target-frequency ⟨TBD⟩ becomes `500 ps` as a MUST,
+  with the I/O budget in a normative block, the measured closure beside it
+  (+15 ps setup slack, TNS 0, no violation on any of six axes, 348 µm² at 50 %
+  utilisation), and `depends-on=CON-TECH-001`. The four paths and the sentence
+  foreclosing a pipelined multiplier are untouched.
+- **[[CON-RES-001]]** — the area ⟨TBD⟩ becomes 348 µm² post-route; the normative
+  table's columns swap so the tapered one reads first as the requirement, and
+  the flip-flop total this clause asserts becomes 153. `depends-on=CON-TECH-001`.
+- **[[PRM-ACCW-001]]** — `level=tbd` → `level=should`, `default=32` →
+  `default=tapered`. This tree now carries no `tbd` clause.
+- **[[ARCH-BLOCK-001]]** and **[[MAC-CELL-001]]** — *identical in structure* is
+  narrowed to *identical in composition*. This is the substantive edit and it is
+  a weakening: under tapered accumulators the netlist carries five width shapes
+  rather than one `mac_cell` instantiated six times, so the wider wording and the
+  new default cannot both stand. What the clauses were written to assert survives
+  intact — no cell gains an element, loses one, or connects differently, and the
+  only thing that varies is one integer [[PRM-ACCW-001]] derives and
+  [[FIR-RANGE-001]] proves is slack.
+- **[[VER-COV-001]]** — the two ⟨TBD⟩ markers it describes are gone, so the note
+  now says why [[CON-TIME-001]] and [[CON-RES-001]] stay in the reported gap
+  anyway (nothing in `50-verification/` drives a build and reads its slack back)
+  and records [[CON-TECH-001]] as a newly opened one.
+
+**Questions closed.** [[Q-005]], which asked for one synthesis point with both
+accumulator options built and said the ratio was what mattered. Both were built;
+the ratio is 0.79x cells, 0.63x flip-flops, 0.65x critical path, 0.90x post-route
+area, and −239 ps against +15 ps of setup slack at 500 ps. Its `blocks=` is kept
+rather than cleared so the three clauses it held can be read back to it.
+
+**Decision recorded.** [[D-0009]], which carries the two rejected routes and the
+two things that were spent. The route not taken is the obvious one: a product
+register inserted uniformly in all six cells delays the output by one cycle
+without disturbing [[MAC-REC-001]]'s recurrence, and would have cost exactly
+[[FIR-LAT-001]]'s one-cycle latency — a clause [[D-0001]] gives as the transposed
+form's distinguishing property, that [[VER-STREAM-001]] asserts, and that
+[[VER-BULK-001]]'s `8 + len` cycle count is written in terms of. It stays
+available and was not needed.
+
+**Where the substance came from.** Measurement, on this host on 2026-09-18, with
+`scripts/flow.sh --design fir` and the scripts under `hdl/scripts/`. No source
+design document exists ([[CHR-SCOPE-002]]). The figures are reproducible from the
+run records under `designs/fir/reports/status/`.
+
+**`since=`.** [[CON-TECH-001]] and [[Q-010]] enter at `since=0.1`, the baseline
+every other clause in this tree carries, on the reading that they state facts
+about a technology choice made now rather than a new obligation on the filter
+itself — and [[CON-TECH-001]] *is* a new obligation, which is the argument
+against that reading. **Approved by the user on 2026-09-18**, in the exchange
+that approved the plan this change implements; the proposal put to them was
+`since=0.1` with `baseline: spec-v0.1` unchanged, and `ndf.yaml` is unchanged.
+
+**What it invalidates.** A good deal, all of it deliberate.
+
+- **Every timing and area number this tree stated before today.** They were
+  measured against uniform 32-bit accumulators at RVT and at a 2.0 ns probe. The
+  probe is gone: `designs/fir/pnr/constraint.sdc` and `designs/fir/design.yaml`
+  now say 500 ps, and the SDC's header no longer says the period has no clause
+  behind it, because it now has one.
+- **The uniform configuration as the thing this tree specifies.** It remains an
+  explore point of [[PRM-ACCW-001]] and the right column of [[CON-RES-001]], and
+  every measurement taken before today is against it, which is why neither was
+  deleted.
+- **Four tests in `designs/fir/tests/test_params.py`** —
+  `test_the_block_is_six_cells_and_one_flip_flop`,
+  `test_the_sample_net_is_the_only_broadcast`,
+  `test_flip_flop_count_is_con_res_001s_uniform_column` and
+  `test_arithmetic_is_six_multipliers_and_six_adders` — asserted the wider
+  reading of [[ARCH-BLOCK-001]] and [[MAC-CELL-001]] against the emitted Verilog
+  and fail on a tapered netlist. They were rewritten with the clauses. Nothing
+  arithmetic failed: the tapered netlist matched the oracle on 6 499 015 of
+  6 499 015 results with no mismatch, over [[VER-GOLD-001]]'s full stimulus.
+- **The clause-to-code surface map**, which gained [[CON-TECH-001]] and follows
+  the two narrowed architecture clauses.
+- **The gate-level conformance legs, which could not run at all at first.**
+  ASAP7 publishes behavioural Verilog for RVT alone, so the moment
+  [[CON-TECH-001]] named SLVT every `..._ASAP7_75t_SL` cell became a module
+  Verilator could not find, and `conform-synth` failed at elaboration having
+  measured nothing. `hdl/scripts/conform.sh` now derives the models it needs
+  from the platform's RVT set by renaming, which is sound for the reason the
+  clause states and no further: the flavours differ in timing and power, and the
+  platform's own liberty declares the same 169 cells with the same 956 pin
+  facts — every direction and every boolean `function` identical across them.
+  A Verilator run is zero-delay and reads exactly that part. Checked rather than
+  assumed, and the check is what the comment in that script records.
+- **The GDS, which for two runs did not exist.** ORFS writes the standard-cell
+  LEF into a generated `klayout.lyt` whose make rule does not depend on it, so a
+  build root that changed threshold flavour kept one naming the RVT library.
+  Place, route and STA were unaffected — they use OpenROAD's own database — and
+  only the final KLayout merge failed, leaving a full set of timing numbers and
+  no layout. `hdl/scripts/pnr.sh` now drops a `klayout.lyt` that names a
+  different library than the run's own. The stage had reported `PARTIAL` rather
+  than claiming the stale file, which is the check that caught it.
+- **The signoff DRC count, which improved.** 29 violations against 51 before
+  this change, 20 of them design-side against 40. [[CON-TIME-001]] states both
+  DRC numbers apart, because the router's 0 and the signoff deck's 29 are
+  different checks and reading the first as the second is the mistake
+  `hdl/scripts/signoff.sh` warns about on the console.
+- **`lec`, which is now PARTIAL rather than `ok`.** One 32-bit `mac_cell` proof
+  became five narrower ones, and three of the five do not converge — at the
+  design's 100 s cap or at 300 s. The cap was deliberately not raised: [[D-0008]]
+  rejected `lec` as the mapped netlist's evidence on exactly this ground, and
+  `conform-synth` answers the same question by running the oracle over that
+  netlist. This is a loss of a secondary check, recorded rather than papered
+  over.
+- **Nothing behavioural.** [[FIR-TF-001]], [[FIR-EXACT-001]], [[FIR-RANGE-001]],
+  [[FIR-RATE-001]], [[FIR-LAT-001]], [[FIR-ADV-001]], [[FIR-RESET-001]],
+  [[MAC-REC-001]], [[MAC-EQV-001]] and every `IO-*` clause are untouched, so the
+  golden model, the cycle reference and the bulk engine did not move. That is the
+  property this route was chosen for.
+
+---
+
 ## 2026-09-11 — the implementation this tree specifies moved to `hw/`
 
 **What changed.** Paths, in one clause file and three `open/Q-*` files, and no

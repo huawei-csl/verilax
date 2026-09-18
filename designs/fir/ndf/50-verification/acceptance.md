@@ -128,6 +128,23 @@ presented sample is refused MUST find none — there is no `ready`, so the failu
 mode to look for is a dropped or duplicated result rather than a de-asserted
 handshake ([[D-0002]]).
 
+**The latency MUST also be measured, and not only predicted.** The check above
+holds [[FIR-LAT-001]] by predicting where `y_valid` lands for a whole trace,
+which is the stronger check and produces no number: a block whose latency
+changed fails the prediction without stating what the latency became. So a test
+MUST additionally drive one accepted sample into an otherwise idle block and
+count the cycles until the result appears, report that count, and assert it
+against this clause's one.
+
+The two are not redundant and the second is not a weaker copy of the first. This
+one exists because the figure is expected to move: [[D-0009]] rejected pipelining
+the multiplier because it would cost [[FIR-LAT-001]] its one cycle and left that
+route open, so the day it is taken the flow should report the new latency rather
+than only a red assertion. The measurement runs against every artifact
+[[VER-DUT-001]] names, so a latency that changed under mapping or placement —
+which would be a defect in a tool, not in this tree — is visible as a
+disagreement between the three legs.
+
 ## Idle cycles do not advance the chain {#VER-IDLE-001}
 <!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=FIR-ADV-001,IO-SAMP-001 -->
 
@@ -197,16 +214,34 @@ result is the one that proves the block is data-driven rather than time-driven
 ## Coverage note {#VER-COV-001}
 <!-- ndf: kind=info level=may layer=L3 status=draft since=0.1 -->
 
-Deliberate gaps at `spec-v0.1`. The five glossary clauses
+Deliberate gaps at `spec-v0.1`. The six glossary clauses
 ([[DEF-TAP-001]], [[DEF-CELL-001]], [[DEF-SAMPLE-001]], [[DEF-TRANSPOSED-001]],
-[[DEF-DRAIN-001]]) are `layer=L1 level=must` in house style and carry no
-acceptance criterion, because a definition fixes a spelling rather than a
-behaviour; they are the whole of this tree's reported coverage gap and closing
-them is not intended.
+[[DEF-DRAIN-001]], [[DEF-VT-001]]) are `layer=L1 level=must` in house style and
+carry no acceptance criterion, because a definition fixes a spelling rather than
+a behaviour; closing them is not intended. [[DEF-VT-001]] joined them on
+2026-09-18 with [[CON-TECH-001]], which introduced a term of art this tree had
+not needed before.
 
-Two constraints carry ⟨TBD⟩ markers instead of numbers — [[CON-TIME-001]] for
-frequency and [[CON-RES-001]] for area — because no technology has been chosen.
-Both clauses name the question that owns them, and `ndf coverage` should keep
-reporting them until a synthesis point exists. The three `kind=option` parameters
-([[PRM-TAPS-001]], [[PRM-WIDTH-001]], [[PRM-ACCW-001]]) are open by intent: they
-describe the design space rather than a chosen point.
+Three constraints are reported and none of them is closeable here.
+[[CON-TIME-001]] and [[CON-RES-001]] carried ⟨TBD⟩ markers instead of numbers
+until 2026-09-18, because no technology had been chosen; one now is, the
+question that owned both closed on the measurement, and each states a figure.
+They stay in the reported gap for a better reason than before: a period and an
+area are claims about a *build*, and nothing in this directory drives a build and
+reads its slack back. [[CON-TECH-001]] joins them and is the one gap here that is
+newly opened rather than inherited — it is `level=must`, and no criterion
+verifies that a build used the library, corner and threshold it names. Closing
+any of the three means an acceptance criterion over `scripts/flow.sh`'s own
+output, which this tree does not have;
+[`../open/Q-010.md`](../open/Q-010.md) holds that, together with what the
+2026-09-18 closure does not cover.
+
+The three `kind=option` parameters ([[PRM-TAPS-001]], [[PRM-WIDTH-001]],
+[[PRM-ACCW-001]]) are open by intent: they describe the design space rather than
+a chosen point. The last of the three left `level=tbd` on 2026-09-18, so this
+tree now carries no `tbd` clause at all.
+
+Questions are not counted here. A `Q-*` file records something undecided and a
+gap in this note is a clause nobody verifies; the linter derives the gap list
+from the IDs this clause names, so naming a question in it would report an open
+question as an unverified contract.

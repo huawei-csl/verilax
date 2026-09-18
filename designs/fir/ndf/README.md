@@ -64,9 +64,18 @@ scripts/ndf.py --design fir check
 
 ## Status
 
-Baseline `spec-v0.1`, `status=draft` throughout. The one contract that is genuinely
-unsettled is what happens to the sample stream across a coefficient change
-([[IO-COEF-002]], [[Q-001]]): the transposed structure holds partial sums computed
-with the old coefficients, so a mid-stream load produces a defined window of mixed
-outputs rather than a clean switch. The tree states the window precisely instead
-of forbidding the case.
+Baseline `spec-v0.1`, `status=draft` throughout, and no `level=tbd` clause since
+2026-09-18.
+
+The contract that is genuinely unsettled is what happens to the sample stream
+across a coefficient change ([[IO-COEF-002]], [[Q-001]]): the transposed structure
+holds partial sums computed with the old coefficients, so a mid-stream load
+produces a defined window of mixed outputs rather than a clean switch. The tree
+states the window precisely instead of forbidding the case.
+
+The tree also states a clock period now — 500 ps, [[CON-TIME-001]], against the
+technology [[CON-TECH-001]] names — where it stated ⟨TBD⟩ before. That closed
+[[Q-005]] and opened [[Q-010]], which is a question about a *measurement* rather
+than about the filter: the closure has a 3 % margin, one corner and no power
+figure. Nothing behavioural moved to reach the period, which is the property
+[[D-0009]] chose it for.

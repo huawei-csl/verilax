@@ -102,6 +102,16 @@ cycle sample `n` arrives ([[MAC-REC-001]]). A filter of the same six taps built
 in direct form registers the sample six times before the sum is complete
 ([[D-0001]]).
 
+**Latency is a reported figure and not only a requirement.** [[VER-STREAM-001]]
+requires it be measured out of the block — one accepted sample into an idle
+chain, counting cycles to the result — and the flow states the count beside
+area, timing and power rather than reading this clause back. The distinction
+costs nothing while the two agree and is the whole point when they stop: this is
+the number a pipeline stage moves first, [[D-0009]] left that route open, and a
+latency that has changed should appear as a figure rather than as a failed
+assertion. Measured 1 on the emitted Verilog, the mapped netlist and the routed
+netlist alike.
+
 ## Data-driven advance {#FIR-ADV-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-INTENT-001 -->
 
