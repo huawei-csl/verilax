@@ -74,9 +74,12 @@
 #   drc-metal.{lyrdb,tsv}, asap7-metal.lydrc
 #                        a --drc-deck metal run's own names (#77) — a subset
 #                        answer never sits where the full deck's would be read
-#   drc-metal-tiled.{lyrdb,tsv}, asap7-metal-tiled.lydrc
+#   drc-metal-tiled.{lyrdb,tsv,log}, asap7-metal-tiled.lydrc
 #                        and a --drc-engine tiled run's, for the same reason
-#                        one step further in: its counts are per INSTANCE
+#                        one step further in: its counts are per INSTANCE.
+#                        The log is separate too — KLayout writes the lyrdb
+#                        only on a complete deck, so a stopped run's log is
+#                        the only record it leaves
 #   glsim/               the gate-level harness and its log
 #
 # -- and under <build>/signoff/<variant>/ for a --variant run, because those three
@@ -301,12 +304,13 @@ leg_drc() {
     # include them. Measured cost on fir6_top: 165 rules against 152, 72.9 s
     # against 60.1 s deep, and no violation either engine had not already found.
     local keep_sections='^(M[1-9]|V[0-9])$'
-    local subset_name=asap7-metal report_name=drc-metal
+    local subset_name=asap7-metal report_name=drc-metal log_name=drc.log
     local -a engine_args=()
     local tile_um=""
     if [ "${DRC_ENGINE}" = tiled ]; then
         subset_name=asap7-metal-tiled
         report_name=drc-metal-tiled
+        log_name=drc-metal-tiled.log
         # The tile has to be sized to THIS die, which is the mistake the vendored
         # deck makes: it asks for 1 mm tiles, and every die in this repository is
         # smaller than one, so tiling cut it into a single tile and nothing was
@@ -360,9 +364,14 @@ leg_drc() {
             EXTRA_ROWS+=("drc_engine	deep — the deck's own, hierarchical, one core; counts are per cell variant")
             step "drc      KLayout over the GDS with the metal-stack subset (${kept} of $((kept + dropped)) rules — #77)"
         fi
+        # The tiled run keeps its own log. KLayout writes the .lyrdb only when the
+        # whole deck completes, so for a run that is stopped the verbose log is
+        # the ONLY evidence of what it had already measured -- and a second run
+        # landing on the first one's drc.log would destroy exactly that.
         { "${KLAYOUT_CMD:-klayout}" -v && \
           "${KLAYOUT_CMD:-klayout}" -zz -rd in_gds="${GDS}" \
-              -rd report_file="${lyrdb}" -r "${subset}"; } > "${OUT}/drc.log" 2>&1 || rc=$?
+              -rd report_file="${lyrdb}" -r "${subset}"; } \
+              > "${OUT}/${log_name}" 2>&1 || rc=$?
     else
         EXTRA_ROWS+=("drc_deck	${deck#"${REPO_DIR}/"} — the platform's full deck")
         step "drc      make drc — KLayout over the GDS with platforms/asap7/drc/asap7.lydrc"
@@ -370,7 +379,7 @@ leg_drc() {
     fi
     local secs=$((SECONDS - t0))
     if [ "${rc}" != 0 ] || [ ! -f "${lyrdb}" ]; then
-        record drc error "${secs}" "the DRC run exited ${rc}; see ${OUT#"${REPO_DIR}/"}/drc.log"
+        record drc error "${secs}" "the DRC run exited ${rc}; see ${OUT#"${REPO_DIR}/"}/${log_name}"
         bad "DRC did not produce a report database (exited ${rc})"
         return 0
     fi
