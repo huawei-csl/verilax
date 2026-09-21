@@ -1375,32 +1375,106 @@ stages:
 
   area:
     title: workbook floorplan (side path)
-    map: no floorplan workbook here
+    map: designs/<name>/area/generate_floorplan.py
+    run: python
+    requires: <repo>/designs/<name>/area/generate_floorplan.py
+    owner: |
+      designs/<name>/area/generate_floorplan.py --out-svg <build>/area/floorplan.svg --out-html <build>/area/floorplan.html
+    gap: designs/<name>/area/generate_floorplan.py
+    on-fail: soft
     missing: |
       project this design's floorplan
-      no floorplan workbook in this repository describes any design here
-      synth/area.txt is the area number the flow does measure
+      <name> brings no area/generate_floorplan.py, and its manifest says it runs this stage
+      the workbook and the projection are the design's — synth/area.txt is the area this flow measures for every design
     why: |
-      One of the two side paths this repository does not implement either. `area` is a
-      floorplan projected from a workbook and `cycle` is a cycle model; both are
-      descriptions of a design that exist BESIDE the flow rather than in it, and neither
-      is in this tree. Unlike the five program-driven stages they are owed to no harness
-      role — a design can be complete without either — which is why every manifest here
-      marks them `n/a` and not `unserved`.
+      One of the two side paths, and the first of them a design here actually brought.
+      `area` is a floorplan projected from a workbook and `cycle` is a cycle model; both
+      are descriptions of a design that exist BESIDE the flow rather than in it. They are
+      owed to no harness role — a design can be complete without either, which is why
+      `fir`, `rv32i` and `cva6-ara` mark all three `n/a` and are not incomplete for it.
+
+      WHAT THAT PARAGRAPH USED TO SAY, AND WHY IT CHANGED. It ended "which is why every
+      manifest here marks them `n/a` and not `unserved`". That was a true sentence about
+      three designs with no workbook and no cycle model, written as though it were a
+      sentence about the stages, and a compute design falsified it by arriving with
+      both: a design that brings the artifact IS owed what the stage does, so `unserved`
+      was the honest row for it and stayed there until this stage had a command. The roles half
+      of the claim still holds — nothing under `roles:` binds either side path — and that
+      is what keeps these three `derived:` bindings instead of a fourth harness role.
+
+      SO THE COMMAND IS A FUNCTION OF `<name>` AND NOTHING ELSE, and a design without the
+      script reports `missing` rather than this stage reaching into a tree with no
+      floorplan in it. The outputs go under `<build>/area/` and not beside the workbook:
+      a floorplan generator's defaults write its SVG and HTML beside the workbook, in a
+      tracked directory, and a stage that dirties the tree it ran over is not a stage.
 
   cycle:
     title: a cycle model (side path)
-    map: no cycle model here
+    map: designs/<name>/model/scripts/cycle_model.py
+    run: python
+    needs:
+      cmake: the stage builds the design's cycle-model binary before replaying anything at it
+    requires: <repo>/designs/<name>/model/scripts/cycle_model.py
+    owner: designs/<name>/model/scripts/cycle_model.py cycle-model corpus --out-dir <build>/cycle
+    gap: designs/<name>/model/scripts/cycle_model.py cycle-model corpus
+    on-fail: soft
     missing: |
       run this design's cycle model
-      no cycle model in this repository models any design here
+      <name> brings no model/scripts/cycle_model.py, and its manifest says it runs this stage
+      the model is the design's — a cycle count is a claim about a microarchitecture, and this repository holds none of its own
+    why: |
+      The cycle model's own answer about this design, over the whole committed corpus
+      rather than a sample of it. `cycle-model corpus` builds the model's simulator,
+      replays every captured trace in the design's fixtures through it, and writes one
+      summary each plus a `corpus.tsv` that totals them. Measured on the one compute
+      design here that brings a model: 35 traces, 273 123 records, 2 663 390 simulated
+      cycles, about 12 s.
+
+      WHY A SUBCOMMAND AND NOT A TRACE NAMED HERE. A stage command is templated on
+      `<name>`, `<build>` and ten other keys, and a trace file name is none of them.
+      Writing `examples_intermediate_softmax.pto.trace` into this file would put one
+      design's fixture in the manifest every design reads, and the next design with a
+      cycle model would inherit a path that does not exist in its tree. WHICH traces the
+      corpus holds is the design's business; THAT the stage replays all of them is this
+      file's, and the design's entry point is the seam between the two.
+
+      IT IS NOT THE SAME RUN AS `model`, deliberately. The test suite below replays a
+      bounded subset — three traces — because a test run should not pay for 69 MB of
+      fixture to learn the simulator still behaves. This stage asks the other question,
+      what the model SAYS about the design, and an answer over three kernels of
+      thirty-five is not one.
+
+      Non-zero if any trace fails to replay, and that is the whole of its verdict: this
+      stage has no oracle and records no tally, because a cycle count is a measurement
+      and not a comparison. A total over a corpus the run did not finish is a smaller
+      number reported as the whole, which is the one way it could lie.
 
   model:
     title: the cycle model's own tests
-    map: same
+    map: pytest designs/<name>/model/tests
+    tier: verification
+    run: python
+    needs:
+      cmake: the suite builds the cycle-model binary it tests
+    requires: <repo>/designs/<name>/model/tests
+    owner: -m pytest designs/<name>/model/tests -q -rN
+    gap: pytest designs/<name>/model/tests
     missing: |
       run the cycle model's own tests
+      <name> brings no model/tests, and its manifest says it runs this stage
       there is no cycle model here for them to be tests of — see the cycle stage
+    why: |
+      `tier: verification` for `model-selfcheck`'s reason, one tier up. Everything the
+      stage above reports is a claim the model makes, and a model that is wrong reports a
+      confident cycle count that nothing else in this flow can contradict — no stage here
+      compares a cycle number against anything. Its own tests are the only check there is.
+
+      The whole suite, with no `-m` selection — unlike `unit`, whose markers hold back the
+      tests that need an artifact the flow has not built at that point. Nothing under
+      `model/tests/` reads emitted Verilog or a netlist; what it needs, it builds. That is
+      also why it is not `on-fail: soft` while the two stages above it are: those two
+      describe a design beside the flow and a failure in either says nothing about the
+      other, but this one is the last word on whether the description is worth reading.
 
 # What `harness.py stages` prints under the table. Here rather than in `flow.sh`'s
 # comment header, where `--list` used to awk it back out of the file's own source.
