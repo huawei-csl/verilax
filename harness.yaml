@@ -1164,7 +1164,7 @@ stages:
     tier: verification
     run: bash
     needs-impl: required
-    owner: designs/<name>/sim/verif/verify_isa.sh --design <name>
+    owner: designs/<name>/sim/verif/verify_isa.sh --design <name> --max-cycles 60000
     requires: <repo>/designs/<name>/sim/verif/verify_isa.sh
     gap: designs/<name>/sim/verif/verify_isa.sh --design <name>
     on-fail: soft
@@ -1188,6 +1188,27 @@ stages:
       interface cannot see. A design whose corpus is captured traces is in that
       position by construction — the trace is stimulus with no expected
       response — so PARTIAL is the true answer and not a degraded one.
+
+      IT SWEEPS THE CORPUS, and the cap is in the command for the same reason
+      `sweep`'s is. This stage used to replay whichever trace sorted first and
+      judge that one, so a design whose corpus is dozens of programs recorded a
+      verdict about one of them and wore the same `run` as the stage beside it
+      that drives them all. A stage that answers one trace of a corpus is not a
+      paler green than one that answers all of them, it is a different
+      question. The cap is `sweep`'s, and matching it buys more than the clock:
+      the two stages then drive the SAME stimulus, so a disagreement between
+      what they report is about what each judges and not about how far each was
+      let run.
+
+      A SHORTFALL IS ONLY A FINDING ON A RUN THAT DRAINED, which is why the cap
+      being visible matters. Fewer completions than the program has records
+      means either the design dropped them or the budget ended the run first,
+      and the second is a fact about this row's own `--max-cycles`. The
+      comparator is told whether the program was fully delivered and whether
+      the machine had gone quiet, and reports an undrained shortfall as
+      undetermined — counted, named, and landing here as PARTIAL — rather than
+      as a nonconformity. Raising the cap turns undetermined rows into answers,
+      at a cost the table can then see.
 
   synth:
     title: Verilog -> ASAP7 gate netlist + area
@@ -1329,7 +1350,7 @@ stages:
     tier: verification
     needs-stage: pnr
     run: bash
-    owner: hdl/scripts/power.sh --design <name>
+    owner: hdl/scripts/power.sh --design <name> --variant <variant>
     gap: hdl/scripts/power.sh --design <name>
     why: |
       NO `needs:` LINE, for signoff's reason: OpenROAD reaches this repository
@@ -1372,6 +1393,15 @@ stages:
       activity needs stimulus and stimulus is the design's own. A design this
       repository has no driver for reports MISSING rather than a number from a
       default, which is the guess this stage exists to replace.
+
+      `--variant <variant>` for `conform-pnr`'s reason, added with TODO #106. A
+      `--clock-ns` run routes into a variant directory and this stage read `base`,
+      so an exploration's power described whatever layout happened to be sitting
+      at the target's path — a stale one, or none. It is `base` on an ordinary run,
+      which is what it always measured. What the flag also buys is the clock:
+      `power.sh` now takes the period from the variant's own derived SDC rather
+      than from the committed one, so the trace, the constraints and the layout
+      are three descriptions of one design instead of two and a half.
 
   area:
     title: workbook floorplan (side path)
