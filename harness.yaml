@@ -324,6 +324,30 @@ roles:
       which cell models and which simulator flags, and written down twice they
       drift. Never a skip — a skipped leg is a failure, not a gap in a green run.
 
+      WHAT IS SHARED AND WHAT IS NOT. The script is `repository`-scoped because
+      those three lines are, and an oracle is not: `conform.sh` resolves which
+      netlist, which ASAP7 cell models and which simulator flags a leg needs, and
+      dispatches on the ORACLE KIND it derives from the design — never on a
+      design's name, which would be a second address for a fact the manifest
+      already carries. Three kinds. `golden` is an acceptance suite against a
+      golden model. `firmware` is the design's own self-checking programs run on
+      the artifact. `differential` is a program replayed through the artifact
+      with its event stream compared against an architecture authority outside
+      the flow, and the design brings that leg at
+      `designs/<name>/sim/verif/conform_gate.sh` — the same `<name>` template
+      that reaches its `verify-sys` harness, and design-scoped for the same
+      reason that one is: the harness binds the design's own ports and the
+      authority is the design's own. A design with none says 42, and 42 is a
+      MISSING stage rather than a pass.
+
+      A `differential` leg's per-cycle comparison is typically against a model
+      co-generated with the design, and a design in that position must say
+      `oracle=co-generated` in its `stimulus.tsv`: what such a leg establishes
+      is independence from SYNTHESIS AND PLACEMENT, which is the question these
+      two stages ask, and not independence from the source both descend from.
+      `scripts/flow_report.py` subtotals the two kinds apart so the wider number
+      cannot read as the stronger one.
+
   constraints:
     title: the timing constraints the physical flow is run against
     classes: [dataflow, compute]
@@ -504,16 +528,27 @@ roles:
   program-runner:
     title: run a program on the design and emit its observable stream
     classes: [compute]
-    scope: repository
+    scope: design
     bound-by: [manifest:harness.program-runner]
     stages: [cppsim, verify-sys, sweep]
     generator: none
     provenance: hand
     why: |
       One driver source compiled against either backend, run over the corpus and
-      emitting the stream the comparator joins. Nothing here is one, which is
-      what `rv32i`'s `cppsim: unserved` row says from the design's side, and the
-      role reports `unbound` until something is.
+      emitting the stream the comparator joins.
+
+      `scope: design`, corrected from `repository` when the first design to bind
+      this role arrived carrying one. The driver binds the design's top-level
+      ports BY NAME — 86 of them in that first case — so no version of it could
+      be shared, and calling it the repository's would have been a claim the
+      file itself refutes. The scripts that build and run it are the design's
+      too, at `designs/<name>/sim/`: they are written against the trace format
+      and the dump that design emits, and a second compute design would start
+      from them rather than inherit them. What the REPOSITORY owns is the stage
+      — its place in the order, its failure policy, and the `<name>` template
+      that reaches any design carrying one, exactly as `soc` reaches
+      `designs/<name>/hw/tools/gen-soc.sh`. `rv32i`'s `cppsim: unserved` row is
+      the same fact seen from a design that has no driver yet.
 
       What a driver of this shape establishes on its own, pointed at two
       lowerings of one `.mlir`, is BACKEND EQUIVALENCE — a real question and not
@@ -523,8 +558,8 @@ roles:
   stream-comparator:
     title: join the design's stream to the architecture model's
     classes: [compute]
-    scope: repository
-    bound-by: [manifest:harness.stream-comparator]
+    scope: design
+    bound-by: [derived:designs/<name>/sim/verif/verify_isa.py]
     stages: [isa]
     generator: none
     provenance: hand
@@ -535,13 +570,20 @@ roles:
       accounting checkable and state updates, memory events, legality and faults
       not; what the comparator owes in that case is a report that says so, rather
       than a green verdict over the obligations its interface cannot reach.
-      Nothing here compares a stream yet — `rv32i`'s `isa: unserved` row is the same
-      fact from the manifest's side.
+      A design that is differential-tested against an architecture model brings
+      one, at `designs/<name>/sim/verif/verify_isa.py`: it reads the contract
+      headers of the model its own NDF names as the authority and joins them to
+      its retire stream, checking catalog acceptance, completion conservation
+      and engine binding — and stating in its own report which obligations a
+      retire-only interface cannot reach, which is what the paragraph above asks
+      of it. The comparator is the design's because the model is: `rv32i`'s
+      authority is a different ISA entirely, which is why its `isa: unserved`
+      row stays true rather than being served by somebody else's comparator.
 
   liveness:
     title: the independent verdict that the design is still running
     classes: [compute]
-    scope: repository
+    scope: design
     bound-by: [manifest:harness.liveness]
     stages: [verify-sys, sweep]
     generator: none
@@ -556,11 +598,18 @@ roles:
       verdict for a reason — a machine that never retired anything has
       `stalled_at=0`, which `!= 0` would read as healthy.
 
+      `scope: design` for the same reason as `program-runner`: the flag is
+      emitted by the driver, from inside the design's own port bindings, so a
+      design binds this role to that same file. What the repository owns is the
+      POLICY — `verify_system.sh` fails on a nonzero `stalled_at` before it
+      looks at the dumps, so the loud failure is the true one, and
+      `sweep_traces.sh` counts a stalled trace as a failure and not a pass.
+
   coverage:
     title: how much of the interface a run exercised
     classes: [compute]
-    scope: repository
-    bound-by: [manifest:harness.coverage]
+    scope: design
+    bound-by: [derived:designs/<name>/sim/verif/port_activity.py]
     stages: [activity]
     generator: none
     provenance: hand
@@ -568,8 +617,13 @@ roles:
       A pass over an interface that never toggled is a pass over nothing. The
       compared interface must be enumerated from the emitted netlist's own module
       header rather than listed in the harness, so an output added to the design
-      cannot leave the comparison silently. No measurement here does it, and
-      `rv32i`'s `activity: unserved` row says the same.
+      cannot leave the comparison silently.
+
+      A design that carries a program-driven harness carries this with it, at
+      `designs/<name>/sim/verif/port_activity.py`, for the reason the whole
+      harness is the design's: it is written against the trace format, the
+      driver and the dump that design emits. `rv32i`'s `activity: unserved` row
+      stays true until something runs a program on it.
 
 # ------------------------------------------------------------- the generators
 
@@ -687,8 +741,13 @@ generators:
 #                 before it succeeded
 #   needs         tool on PATH -> why this stage needs it. A missing tool is a
 #                 FAIL and never a skip
-#   needs-impl    `required` — the stage cannot act on a design with no pyCircuit
-#                 source, and reports MISSING rather than failing four scripts deep
+#   needs-impl    what kind of source the stage needs. Without one it reports
+#                 MISSING rather than failing four scripts deep.
+#                 `required` — a pyCircuit source. The stage acts on what this
+#                 repository emits from a DSL, so no other provenance will do
+#                 `rtl` — RTL of any provenance: a pyCircuit source, or
+#                 SystemVerilog the design vendors and names itself. The
+#                 physical stages map RTL to cells and do not care who wrote it
 #   gap           what to CALL the stage when it reports one, where the command
 #                 with every flag it needs would answer a question nobody asked.
 #                 Defaults to the command itself
@@ -781,10 +840,24 @@ stages:
     title: a pyCircuit implementation of the NDF
     map: scripts/ndf2rtl.py
     body: shell
+    reuse: never
+    reuse-why: |
+      it counts hand-written source and runs no tool, so there is nothing of its
+      own to reuse and nothing it will rewrite
     why: |
       Counts the source it found and names the top module, or reports the gap with
       the manifest as the evidence. It runs no tool at all, which is why it is not
       an `owner` line.
+
+      `reuse: never` for that same reason, and it is the only stage in the flow
+      that needs to say so. Its `src` artifact is an INPUT to the flow wearing a
+      `by:` -- the pyCircuit source a person wrote -- so the freshness check
+      cannot treat it as this stage's product in either direction: `current`
+      would be a claim about the author rather than about a run, and `stale`
+      would dirty every stage below it over a file `impl` is never going to
+      write. What the clauses moving under that source actually means is a
+      question for `impl-gate`, which is the stage that holds the two together,
+      and it goes stale on its own.
 
   impl-gate:
     title: the implementation against the NDF's own gate
@@ -837,7 +910,7 @@ stages:
     map: hdl/scripts/conform.sh
     gap: hdl/scripts/conform.sh --design <name> --against rtl
     tier: verification
-    needs-impl: required
+    needs-impl: rtl        # vendored or emitted, the leg reads the design's own RTL
     needs:
       verilator: the artifact is simulated against the design's own oracle
     run: bash
@@ -993,51 +1066,134 @@ stages:
 
   verify-sys:
     title: a program-driven interface comparison
-    map: no system harness here
+    map: designs/<name>/sim/verif/verify_system.sh
     tier: verification
-    owed: [program-runner, liveness]
+    needs:
+      verilator: the Verilog side of the comparison is verilated
+      g++: the C++ side is one large translation unit
+    run: bash
+    needs-impl: required
+    owner: designs/<name>/sim/verif/verify_system.sh --design <name>
+    requires: <repo>/designs/<name>/sim/verif/verify_system.sh
+    gap: designs/<name>/sim/verif/verify_system.sh --design <name>
     missing: |
-      replay a program corpus against the emitted interface
-      no system harness exists here — it needs the program runner cppsim would build
-      harness.yaml: program-runner, liveness
+      designs/<name>/sim/verif/verify_system.sh
+      <name> carries no program-driven harness, and its manifest says it runs this stage
+      the harness is the design's: one driver bound to its ports, and the script that replays a program against both backends of its own MLIR
+
+    why: |
+      Replays one program from the design's corpus through BOTH pycc backends of
+      the same `.mlir` and diffs every top-level output every cycle. What it
+      establishes is BACKEND EQUIVALENCE, not correctness — two lowerings of one
+      `.mlir` are identically whatever the design is, so a design wrong in both
+      passes cleanly. The stage is here anyway because that is a real question
+      and nothing else in the flow asks it of a whole design.
+
+      Its second verdict is the one that is about the design: LIVENESS. Two
+      backends agree perfectly on a machine that has stopped dead, so the driver
+      reports the cycle progress stopped at and this stage fails on it BEFORE it
+      looks at the dumps. A deadlock has crossed every gate of a program-driven
+      leg that way.
+
+      The script is the repository's and the driver it builds is the design's —
+      `program-runner`, named in the design's own manifest. Nothing in
+      `designs/<name>/sim/verif/` knows a port name: the compared list is extracted from the
+      emitted module header per run, so an output added to a design cannot leave
+      the comparison quietly.
 
   sweep:
     title: the same across a program corpus
-    map: no corpus runner here
+    map: designs/<name>/sim/verif/sweep_traces.sh
     tier: verification
-    owed: [program-corpus, program-runner]
+    run: bash
+    needs-impl: required
+    owner: designs/<name>/sim/verif/sweep_traces.sh --design <name> --max-cycles 60000
+    requires: <repo>/designs/<name>/sim/verif/sweep_traces.sh
+    gap: designs/<name>/sim/verif/sweep_traces.sh --design <name>
     missing: |
-      sweep the program corpus
-      nothing runs one program here, so nothing sweeps a corpus of them
-      harness.yaml: program-corpus + program-runner
+      designs/<name>/sim/verif/sweep_traces.sh
+      <name> carries no program-driven harness, and its manifest says it runs this stage
+      the harness is the design's: one driver bound to its ports, and the script that sweeps that comparison across a program corpus
+
+    on-exit-2: partial
+    why: |
+      `verify-sys` for every program in the design's corpus rather than one, with
+      a per-trace row and a summary. Coverage is bounded by a cycle cap, and a
+      capped row is reported as capped rather than as a pass — which is why exit
+      2 lands as PARTIAL here: a sweep that drained some traces and capped others
+      answered part of its question and says which part.
+
+      THE CAP IS THE FLOW'S POLICY AND IS WRITTEN HERE, not left to the script's
+      own default. A full drain is a measured several hours; 60000 cycles is the
+      number a run of this stage is actually worth, and putting it in the command
+      means a reader of this table can see what the green row cost. `SWEEP_TRACES`
+      trims the corpus for a faster answer; the script's own higher default is
+      for a deliberate long sweep by hand.
+
+      It reuses the two binaries `verify-sys` built rather than rebuilding them,
+      so the two stages measure the same pair.
 
   activity:
     title: how much of the interface that exercised
-    map: no port-coverage tool here
+    map: designs/<name>/sim/verif/port_activity.sh
     tier: verification
-    owed: [coverage]
+    run: bash
+    needs-impl: required
+    owner: designs/<name>/sim/verif/port_activity.sh --design <name>
+    requires: <repo>/designs/<name>/sim/verif/port_activity.sh
+    gap: designs/<name>/sim/verif/port_activity.sh --design <name>
     missing: |
-      measure how much of the interface a run exercised
-      no port-coverage measurement exists here — harness.yaml's coverage is unbound
-      a pass over an interface that never toggled is a pass over nothing
+      designs/<name>/sim/verif/port_activity.sh
+      <name> carries no program-driven harness, and its manifest says it runs this stage
+      the harness is the design's: one driver bound to its ports, and the script that measures how much of the compared interface a run exercised
+
+    on-fail: soft
+    why: |
+      A pass over an interface that never toggled is a pass over nothing, and the
+      two stages above cannot tell the difference — a port stuck at its reset
+      value agrees with itself in both backends forever. This replays one program
+      and reports which of the compared outputs ever moved.
+
+      `on-fail: soft` deliberately: low coverage is a fact about the corpus and
+      the design, not a broken gate, and a run that stops at it would hide the
+      stages after it. The number is the finding.
 
   isa:
     title: retire stream vs an architecture model
-    map: no stream comparator here
+    map: designs/<name>/sim/verif/verify_isa.sh
     tier: verification
-    owed: [arch-model, stream-comparator, program-corpus]
+    run: bash
+    needs-impl: required
+    owner: designs/<name>/sim/verif/verify_isa.sh --design <name>
+    requires: <repo>/designs/<name>/sim/verif/verify_isa.sh
+    gap: designs/<name>/sim/verif/verify_isa.sh --design <name>
     on-fail: soft
     on-exit-2: partial
     missing: |
       compare the design's event stream against its architecture model
-      no stream comparator exists here — harness.yaml's stream-comparator is unbound
-      rv32i's model and corpus are written (designs/rv32i/tests/); nothing runs them against hardware
+      the comparator that joins its stream to that model is the design's, and there is none here
+      so is the model: a design that needs one documents how its tree gets checked out
+    why: |
+      The only check in the flow whose authority is outside the emitted pair.
+      Everything else here compares the design against another description of
+      itself; this joins its retire stream to a pinned architecture model — the
+      `PTO-INSTRUCTION` contract headers under the `isa/` submodule — and checks
+      catalog acceptance, completion conservation and engine binding.
+
+      `on-exit-2: partial` is load-bearing, and the honest verdict for most of
+      what this can reach today. A retire event of (cycle, unit, physical tag)
+      with no architectural values leaves completion accounting checkable and
+      state updates, memory events, legality and faults NOT; the comparator says
+      so in its own report rather than returning green over obligations its
+      interface cannot see. A design whose corpus is captured traces is in that
+      position by construction — the trace is stimulus with no expected
+      response — so PARTIAL is the true answer and not a degraded one.
 
   synth:
     title: Verilog -> ASAP7 gate netlist + area
     map: hdl/scripts/synth.sh
     gap: hdl/scripts/synth.sh --design <name>
-    needs-impl: required
+    needs-impl: rtl
     needs:
       yosys: this stage maps the design to ASAP7 cells; install it with 'mamba install yosys'
     run: bash
@@ -1056,6 +1212,16 @@ stages:
       hop is at least half the arrival AND drives past the yardstick, `timing_limited_by`
       says `fanout` and the stage says so on the console. The area figures are untouched
       by any of this and remain what they were.
+
+      `needs-impl: rtl` and not `required`, corrected when the first design arrived
+      whose RTL this repository does not generate (TODO #97). What this stage needs is
+      RTL to map, and it does not care who wrote it — `synth.sh` already branches on
+      exactly that, taking the yosys path for a pyCircuit `<top>.v` and delegating to
+      ORFS's slang front-end for a design whose `pnr/config.mk` names its own
+      SystemVerilog. The strict gate asked the narrower question and answered MISSING
+      over a design carrying hundreds of source files, which is the one verdict that was
+      never true of it. `lec`, `conform-synth` and `conform-pnr` keep `required`, because
+      each of them compares the mapped netlist against something only pyCircuit emits.
 
   lec:
     title: netlist == RTL, module by module
@@ -1084,7 +1250,7 @@ stages:
     map: hdl/scripts/conform.sh
     gap: hdl/scripts/conform.sh --design <name> --against synth
     tier: verification
-    needs-impl: required
+    needs-impl: rtl        # the leg reads a NETLIST, whoever wrote the RTL
     needs:
       verilator: the artifact is simulated against the design's own oracle
     run: bash
@@ -1094,6 +1260,7 @@ stages:
     title: RTL -> ORFS synth, placed, routed, GDS
     map: hdl/scripts/pnr.sh + ORFS
     body: shell
+    needs-impl: rtl
     on-exit-2: partial
     why: |
       Two bodies in one stage. `--relax-clock` is a search — up to four ORFS runs,
@@ -1102,12 +1269,19 @@ stages:
       five things on disk and prints what is present beside what is not. Neither
       is a command.
 
+      Its `needs-impl: rtl` is declared here although `run_stage` never reads it for a
+      `body: shell` stage — `stage_pnr` asks for it by name, so the gate this stage
+      applies is in the table with every other stage's rather than only in the function
+      (TODO #97). `rtl` for `synth`'s reason, and `pnr.sh` already draws the same line
+      itself: a design with no pyCircuit source and no `VERILOG_FILES` in its
+      `pnr/config.mk` is the one it refuses.
+
   conform-pnr:
     title: the same oracle vs the ROUTED netlist
     map: hdl/scripts/conform.sh
     gap: hdl/scripts/conform.sh --design <name> --against pnr
     tier: verification
-    needs-impl: required
+    needs-impl: rtl        # the leg reads a NETLIST, whoever wrote the RTL
     needs:
       verilator: the artifact is simulated against the design's own oracle
     run: bash
@@ -1118,8 +1292,25 @@ stages:
     map: hdl/scripts/signoff.sh
     tier: verification
     body: shell
+    needs-stage: pnr
     on-exit-2: partial
     why: |
+      `needs-stage: pnr` because every one of its three legs is a check ON a layout
+      that P&R stands behind, and a P&R that did not close is not one. The GDS being
+      on disk is not the same claim: `pnr` records PARTIAL for a design it ROUTED and
+      did not close, and that design has a 450 MB GDS whose timing nothing vouches
+      for. Signing that off spends hours to answer a question nobody can act on until
+      the design closes -- on 2026-09-17 it spent 3h31m of KLayout DRC on one design's
+      non-closing layout before the host killed the run, and the run lost its report.
+      So the gate is `pnr` returned ok, not `6_final.gds` exists.
+
+      It is the RUN's verdict and not a file, which is why it is a `needs-stage` and
+      not a `requires`. A run that does not include `pnr` at all -- `--from signoff`,
+      or `flow.sh --design d signoff` -- has no verdict to gate on and is an explicit
+      request for this stage, so it proceeds to the artifact test below. That is the
+      same rule `--exclude` follows: an invocation's own claim is the invocation's to
+      make.
+
       Its predicate is an artifact and not a tool — the variant-qualified GDS this
       run is about — and the reasons it prints when there is no layout name the
       path it looked for. A `requires` line could express the test but not the
@@ -1240,6 +1431,15 @@ stage-notes:
 # sentence as data. A stage's outputs are every artifact whose `by` names it, so
 # nothing is written down twice.
 #
+# THE SAME TWO FIELDS ANSWER A SECOND QUESTION, and it is worth knowing before
+# editing a row here. Walked with the clock rather than a pen, `from` and `by`
+# say whether what a stage last wrote is still CURRENT: every output present,
+# and none of them older than anything it was made from. That is what
+# `scripts/harness.py freshness` prints and what `scripts/flow.sh --reuse` acts
+# on (TODO #104). So a `from:` left off a row is not only a missing arrow in a
+# figure — it is a stage the check can no longer answer for, which it reports
+# `unknown` and runs. Adding one is the cheaper of the two.
+#
 #   path     repo-relative, templated on the design
 #   kind     clauses | pyloc | file | report | measured — HOW to describe the box.
 #            An artifact with no `kind` is not drawn: it is collected into the run
@@ -1256,6 +1456,33 @@ stage-notes:
 #   collect  keep | stamp — kept in the run's own directory, or fingerprinted
 #            there because it is large and regenerable
 #   records  `stimulus` — this file is a stimulus tally, and the summary totals it
+#   presence `optional` — the stage writes this only under a flag the flow does
+#            not always pass, so its ABSENCE is not evidence of anything. Read
+#            by the freshness check (`harness.py freshness`, TODO #104), which
+#            would otherwise report the stage `absent` forever over a file no
+#            run of this flow has ever written. One row carries it today and a
+#            second should be argued for: an artifact whose absence says nothing
+#            is an artifact the graph is nearly not describing
+#   when     pycircuit | vendored — which KIND of design writes this file. Absent
+#            means every design does, which is the common case and the one to
+#            prefer. It exists because `synth` is one stage over two paths: a
+#            design this repository generates RTL for is mapped by
+#            `hdl/scripts/synth.sh`'s own yosys into `<build>/synth/`, and one
+#            whose SystemVerilog is vendored is handed to ORFS's slang front-end
+#            and comes back under `<build>/pnr/`. Same stage, same question, two
+#            different files — and the discriminator is whether this design's
+#            `rtl` stage RUNS, which its own `flow:` table states. Not whether
+#            its pyCircuit source exists yet: `rv32i` declares the generator path
+#            and has not written it, and `<build>/<top>.v` is still the file its
+#            `synth` is going to map.
+#
+#            NOT a general per-design override, and it must not become one. A
+#            stage that does not apply to a design is answered by that design's
+#            own `flow:` row, and its artifacts drop out with it; this key is for
+#            the narrower case where the stage DOES run and writes elsewhere.
+#            `1_2_yosys.v` is the reason it cannot be a path template: that path
+#            exists for `fir` too, where it is an ORFS intermediate belonging to
+#            `pnr`, and attributing it to `synth` there would be a lie.
 artifacts:
 
   ndf:
@@ -1411,14 +1638,23 @@ artifacts:
     path: <build>/pnr/results/asap7/<top>/<variant>/6_final.gds
     kind: measured
     note: <gdsnote>
-    from: verilog
+    from: [verilog, synthv]
     by: pnr
     at: 5 0
     why: |
-      `from: verilog`, not `from: mapped`. The design's own pnr/config.mk points
-      ORFS at the emitted RTL and ORFS runs its own yosys over it, so the GDS does
-      not descend from synth.sh's netlist — which is also why the two report
-      different areas and why neither stage waits on the other.
+      Two sources, and unlike `lec`'s two they are ALTERNATIVES rather than a pair:
+      `when:` makes `verilog` and `synthv` mutually exclusive, so exactly one of
+      them is ever drawn and this artifact takes whichever one its design has. No
+      new machinery — an edge whose source is not drawn is already dropped.
+
+      `from: verilog`, not `from: mapped`, on the pyCircuit path. The design's own
+      pnr/config.mk points ORFS at the emitted RTL and ORFS runs its own yosys over
+      it, so the GDS does not descend from synth.sh's netlist — which is also why
+      the two report different areas and why neither stage waits on the other.
+
+      On the vendored path that separation does not exist and the arrow must not
+      pretend it does: `synth` there IS `pnr.sh --to synth`, so the layout continues
+      from the very netlist the synth stage stood behind.
 
   mapped:
     title: <top>.mapped.v
@@ -1427,6 +1663,7 @@ artifacts:
     note: ASAP7 cells
     from: verilog
     by: synth
+    when: pycircuit
     collect: stamp
     at: 5 1
     why: |
@@ -1434,6 +1671,44 @@ artifacts:
       the emitted Verilog and neither reads the other, so they are two boxes in one
       column rather than a chain, and the row-0 spine that ends at the GDS stays
       the path that actually reaches it.
+
+      `when: pycircuit` because this is the netlist `hdl/scripts/synth.sh` maps
+      itself, out of the `<top>.v` the `rtl` stage emitted. A design whose RTL is
+      vendored has no such file and never will: its `synth` delegates to ORFS,
+      and what it produces is `synthv` below.
+
+  synthv:
+    title: 1_2_yosys.v
+    path: <build>/pnr/results/asap7/<top>/<variant>/1_2_yosys.v
+    kind: measured
+    note: ASAP7 cells, ORFS front-end
+    from: socpkg
+    by: synth
+    when: vendored
+    collect: stamp
+    why: |
+      The same claim `mapped` makes — this design, mapped to cells — for the
+      designs whose RTL this repository does not generate. `hdl/scripts/synth.sh`
+      hands those to `pnr.sh --to synth`, so the gate netlist comes back in ORFS's
+      own results tree rather than in `<build>/synth/`, and a figure that drew only
+      `mapped` showed a green four-thousand-second stage with no output at all.
+
+      `from: socpkg`, and it is the honest arrow rather than a convenient one. ORFS
+      reads the source set `hw/syn/gen-sources.sh` assembles, and what makes that
+      set a function of this repository is the generated register blocks and the
+      memory-map package — `synth.sh` regenerates it first for exactly that reason.
+      The hundreds of vendored SystemVerilog files it also names have no node here,
+      because nothing in this repository writes them.
+
+  synthstat:
+    path: <build>/pnr/reports/asap7/<top>/<variant>/synth_stat.txt
+    by: synth
+    when: vendored
+    collect: keep
+    why: |
+      `area.txt`'s counterpart on the vendored path — yosys's own `stat` over the
+      netlist beside it, which is where the cell count and the chip area come from
+      when `synth.sh` did not do the mapping itself.
 
   lecrep:
     title: lec/lec.tsv
@@ -1453,14 +1728,15 @@ artifacts:
     path: <build>/pnr/results/asap7/<top>/<variant>/6_final.v
     kind: file
     note: the routed netlist
-    from: verilog
+    from: [verilog, synthv]
     by: pnr
     at: 6 0
     why: |
       `conform-pnr` reads this and not the GDS beside it. A figure of what each
       stage reads has to name the file the simulator opens, and nothing in this
       flow simulates a GDS. Both come out of ORFS in the same step, which is why
-      they share a producer and neither descends from the other.
+      they share a producer and neither descends from the other — and why the two
+      alternative sources the GDS box explains are this box's as well.
 
   confrtl:
     title: conform/rtl/pytest.log
@@ -1478,7 +1754,38 @@ artifacts:
     note: the same oracle, mapped
     from: mapped
     by: conform-synth
+    when: pycircuit
     at: 6 6
+
+  confsynfw:
+    title: conform/synth/run.log
+    path: <build>/conform/synth/run.log
+    kind: report
+    note: the firmware, on the netlist
+    from: [synthv, fwelf]
+    by: conform-synth
+    when: vendored
+    collect: keep
+    why: |
+      `confsyn`'s counterpart for a design whose oracle is its own firmware rather
+      than an acceptance suite against a golden model. Same stage, same question —
+      does this description of the design still do what the design is for — and a
+      different log because a different thing was run: `hdl/scripts/cppsim.sh
+      --leg synth` builds a model out of the gate netlist and executes the very
+      ELFs the `fwsim` stage ran against the RTL.
+
+      TWO INPUTS, and the second was missing until the freshness check asked for
+      it (TODO #104). The sentence above says this log is what happened when
+      THESE programs ran on THAT netlist — the same pair `fwrun` draws both
+      edges for — and a graph that named only the netlist let `--reuse` report
+      the stage current over firmware a `fw` re-run was about to rebuild. The
+      arrow is what the paragraph above already claimed; it just was not drawn.
+
+      What it does NOT carry is a `compared`/`matched` tally. Those count
+      comparisons against an INDEPENDENT oracle, and these programs check
+      themselves; a number there would make a self-check read as a differential
+      test. `verify-sys` is the stage that would earn those columns, and this
+      design's manifest says why nothing here can serve it yet.
 
   confpnr:
     title: conform/pnr/pytest.log
@@ -1573,13 +1880,23 @@ artifacts:
     path: <build>/<top>.split/compile_stats.json
     by: rtl
     collect: keep
+    presence: optional
+    why: |
+      `pycc` drops this beside the per-module Verilog, and only under
+      `gen-rtl.sh --split` -- the flow's `rtl` stage emits one file and does not
+      pass it. So the path is real, it is worth collecting when a split run left
+      one, and its absence says nothing about the stage: `presence: optional` is
+      what stops the freshness check reporting every `rtl` ABSENT forever over a
+      file no run of this flow has ever written.
 
   area-txt:
     path: <build>/synth/area.txt
     by: synth
+    when: pycircuit
     collect: keep
 
   synth-log:
     path: <build>/synth/synth.log
     by: synth
+    when: pycircuit
     collect: stamp

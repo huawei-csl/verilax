@@ -30,6 +30,13 @@
 #   2   the harness could not run (a missing tool, a build failure)
 #   42  this design has no oracle to point at an artifact — a MISSING stage
 #
+# WHICH DESIGNS THIS SERVES is not a list in this file. The oracle kind is
+# derived from the manifest and from what the design carries, and the dispatch
+# at the bottom is on the KIND — so a design that grows an oracle is served by
+# the script the moment it has one, and a design that has none says 42 without
+# ever being named here. Three kinds today: `golden`, `firmware`, `differential`
+# (see "WHICH ORACLE THIS DESIGN HAS" below).
+#
 # Never a skip. A conformance run that skips reports green over a hole, which is
 # the one outcome the whole gate exists to prevent (fir's VER-DUT-001).
 #
@@ -108,6 +115,64 @@ BUILD="${REPO_DIR}/${DESIGN_BUILD}"
 CELLS="${REPO_DIR}/toolchains/openroad/flow/platforms/asap7/verilog/stdcell"
 OUT="${BUILD}/conform/${AGAINST}"
 
+# WHERE THIS LEG'S PROGRAM LOGS LAND, which is cppsim.sh's choice and not this
+# script's. The `rtl` leg is the one `cppsim`/`fwsim` already run, and it keeps
+# every path it had so fwsim's published cycle count does not move
+# (hdl/scripts/cppsim.sh, "WHERE THE LEG WRITES"); a gate leg gets its own
+# subtree, which is OUT. Mirrored here rather than re-derived, because the
+# firmware oracle reads back the logs cppsim wrote and must look where it wrote.
+case "${AGAINST}" in
+    rtl)       RUN_DIR="${BUILD}/fwsim" ;;
+    synth|pnr) RUN_DIR="${OUT}" ;;
+esac
+
+# WHICH ORACLE THIS DESIGN HAS, decided before anything is pointed at an artifact.
+# An oracle is per design, and the two here are different in kind:
+#
+#   golden    an acceptance suite compared against a golden model. fir's, and
+#             CHR-SCOPE-002 is what makes it conformance for that design.
+#   firmware  the design's own self-checking programs, run on the artifact. A
+#             `compute` design that boots: the program computes a kernel and
+#             checks it, and a leg passes when the program's own end-of-test
+#             marker says so. `fwsim` is that run against the RTL; these legs
+#             are the same programs against the netlists.
+#   differential  a `compute` design whose conformance is a DIFFERENTIAL test:
+#             a program replayed through the artifact and its ordered
+#             architectural event stream compared against an authority outside
+#             the flow. The harness is the design's, because the ports it binds
+#             and the architecture model it is judged against are; what is
+#             shared is this seam, the netlists, the cell models and the
+#             simulator flags. A design brings one at
+#             designs/<name>/sim/verif/conform_gate.sh — the same `<name>`
+#             template that reaches its verify-sys harness — and it must offer
+#             this script's exit codes, because they are the whole contract.
+#
+# Derived from what the design carries rather than declared a second time: a
+# gate leg means the third, a test root means the first, a running `fwsim` means
+# the second. The gate leg is asked FIRST and deliberately: a differential
+# design has a pytest tree too, and that tree is its unit and integration suite,
+# not an oracle anything can point at a netlist. The design that brings a script
+# whose whole job is to be pointed at one has already said which is which.
+GATE_LEG="${REPO_DIR}/designs/${DESIGN}/sim/verif/conform_gate.sh"
+if [ -f "${GATE_LEG}" ]; then
+    ORACLE=differential
+elif [ -n "${DESIGN_TESTS}" ]; then
+    ORACLE=golden
+elif case " ${DESIGN_NA:-} ${DESIGN_UNSERVED:-} " in *" fwsim "*) false ;; *) true ;; esac; then
+    ORACLE=firmware
+else
+    ORACLE=none
+fi
+
+# The log each kind leaves behind, so the reuse path below can name the file a
+# reader should open without knowing which kind ran.
+case "${ORACLE}" in
+    golden)       LEG_LOG=pytest.log ;;
+    firmware)     LEG_LOG=run.log ;;
+    differential) LEG_LOG=conform_gate.log ;;
+    *)            LEG_LOG=pytest.log ;;
+esac
+
 # The three legs, and the only three lines that differ between them.
 #
 # --x-assign 0 --x-initial 0: ASAP7's flip-flops have no reset pin — a
@@ -136,6 +201,20 @@ case "${AGAINST}" in
         VFLAGS=""
         WHAT="the emitted Verilog"
         WRITER="hdl/scripts/gen-rtl.sh --design ${DESIGN}"
+        # A design this repository does not emit RTL for still HAS RTL: it is
+        # vendored in the tree, and `cppsim.sh --leg rtl` has always built a
+        # model from it -- that is exactly what the `cppsim`/`fwsim` stages run.
+        # So the artifact this leg is about is the design's own filelist, the
+        # last `-f` cppsim hands verilator, and not a file `gen-rtl.sh` would
+        # have written. Same shape as the synth leg's redirect below, and for
+        # the same reason: without it the leg pointed at a generator with
+        # nothing to generate from and failed for want of an artifact that is
+        # sitting in the tree.
+        if [ "${ORACLE}" = firmware ]; then
+            NETLIST="${REPO_DIR}/designs/${DESIGN}/hw/soc/cva6ara_rtl.f"
+            WHAT="the vendored RTL"
+            WRITER="vendored in designs/${DESIGN}/hw -- see its README"
+        fi
         # The one leg that also carries the structural clauses. IO-SIG-001's
         # port list and CON-RES-001's flip-flop count are claims about THIS
         # file, and no gate netlist can answer them (designs/fir/tests/conftest.py).
@@ -143,6 +222,11 @@ case "${AGAINST}" in
         ;;
     synth)
         NETLIST="${BUILD}/synth/${DESIGN_TOP}.mapped.v"
+        # A design this repository does not emit RTL for is synthesised by ORFS's
+        # slang front-end (`synth.sh` execs `pnr.sh --to synth`), so its gate
+        # netlist is in ORFS's own results tree and there is no `.mapped.v`.
+        [ "${ORACLE}" = firmware ] && \
+            NETLIST="${BUILD}/pnr/results/asap7/${DESIGN_TOP}/${VARIANT}/1_2_yosys.v"
         EXTRA_V=("${CELL_V[@]}")
         VFLAGS="${GATE_FLAGS}"
         WHAT="the synthesised netlist, ASAP7 cells"
@@ -163,7 +247,10 @@ esac
 # from this flow — that is a MISSING stage, not a failing one. Asked before the
 # artifact check, so the message names the real gap rather than pointing at a
 # generator that has nothing to generate from.
-if [ "${DESIGN_HAS_IMPL:-0}" != 1 ]; then
+# Asked of the GENERATOR path only. A firmware-oracle design has no pyCircuit
+# source by definition — its RTL is vendored — and it has a netlist all the
+# same, so this gate would refuse the very legs that can run.
+if [ "${ORACLE}" != firmware ] && [ "${DESIGN_HAS_IMPL:-0}" != 1 ]; then
     printf '\033[33m  # %s\033[0m\n' "${WRITER}"
     printf '    \033[33m↳\033[0m %s\n' \
         "${DESIGN} has no pyCircuit implementation, so there is no ${AGAINST} artifact to check" \
@@ -187,8 +274,39 @@ stamp_now() {
     {
         printf '%s\n' "${DESIGN}" "${AGAINST}" "${VFLAGS}" "${SELECT}"
         sha256sum "${NETLIST}" "${EXTRA_V[@]}" 2>/dev/null
-        find "${REPO_DIR}/${DESIGN_TESTS}" -type f -name '*.py' -o -type f -name '*.cpp' \
-            | sort | xargs sha256sum 2>/dev/null
+        # WHAT COUNTS AS "the oracle itself" IS PER KIND, and getting it wrong
+        # is wrong in both directions: too wide and the verdict is busted by
+        # edits that cannot reach the leg, too narrow and a changed oracle keeps
+        # answering with the old verdict.
+        #
+        # Only when there IS a test root. An empty DESIGN_TESTS made this
+        # `find ${REPO_DIR}/`, which walked the whole repository -- 6 600 files,
+        # toolchains included -- so a firmware design's stamp was a function of
+        # every .py and .cpp in the tree and was busted by changes that cannot
+        # reach the leg. A firmware oracle's inputs are its programs, and
+        # cppsim.sh is what stamps those.
+        case "${ORACLE}" in
+            differential)
+                # NOT the pytest tree, which for such a design is its unit and
+                # integration suite and reaches no netlist. The inputs that
+                # decide this leg are the harness it builds and the pinned
+                # architecture authority it is judged against.
+                find "${REPO_DIR}/designs/${DESIGN}/sim" -type f \
+                     \( -name '*.sh' -o -name '*.py' -o -name '*.cpp' -o -name '*.hpp' \) \
+                    | sort | xargs sha256sum 2>/dev/null
+                # Collapsed to one line: the authority is hundreds of files and
+                # the stamp is a hash either way, but a stamp input that is
+                # itself hundreds of lines is slower to compute than the leg it
+                # guards is to describe.
+                find "${REPO_DIR}/designs/${DESIGN}/isa" -type f -name '*.asl' \
+                    | sort | xargs sha256sum 2>/dev/null | sha256sum
+                ;;
+            *)
+                [ -n "${DESIGN_TESTS}" ] && \
+                    find "${REPO_DIR}/${DESIGN_TESTS}" -type f -name '*.py' -o -type f -name '*.cpp' \
+                        | sort | xargs sha256sum 2>/dev/null
+                ;;
+        esac
     } | sha256sum | cut -d' ' -f1
 }
 
@@ -244,7 +362,7 @@ if [ "${FORCE}" = 0 ] && [ "${DRY}" = 0 ] && [ -f "${OUT}/stamp" ] \
    && { [ "${prior}" = "pass" ] || [ "${prior}" = "disagrees" ]; }; then
     line="$(cut -f5 "${OUT}/verdict.tsv" 2>/dev/null | tail -1)"
     step "${AGAINST}   reusing the verdict for this exact artifact and oracle — ${line}"
-    step "         ${OUT#"${REPO_DIR}/"}/pytest.log · --force re-runs it"
+    step "         ${OUT#"${REPO_DIR}/"}/${LEG_LOG} · --force re-runs it"
     [ -f "${OUT}/deselected.tsv" ] && step "         $(awk -F'\t' 'NF { print $1 " (" $2 ")" }' \
         "${OUT}/deselected.tsv" | sort | uniq -c \
         | awk '{ c = $1; $1 = ""; sub(/^ /, "");
@@ -295,9 +413,11 @@ record() {                       # leg status seconds headline
     printf '%s\n' "${STAMP}" > "${OUT}/stamp"
 }
 
-# The oracle, per design — because an oracle is per design. A design not listed
-# here has none to re-point, and says so as a MISSING stage rather than a pass.
-conform_fir() {
+# The oracle, per KIND — because an oracle is per design and the kinds are what
+# this file can know about one. Named for the kind and not for `fir`, which is
+# the worked example of it and not the only design that can have one; a design
+# whose kind is none says so as a MISSING stage rather than as a pass.
+conform_golden() {
     local t0="${SECONDS}" rc=0
     local desel n_sel n_all by
     desel="$(deselection_report)"
@@ -367,15 +487,194 @@ conform_fir() {
     return 1
 }
 
-case "${DESIGN}" in
-    fir) conform_fir; exit $? ;;
+# The firmware oracle: the design's own self-checking programs, on this artifact.
+#
+# WHAT A PASS HERE MEANS, and it is narrower than the golden-model legs'. The
+# programs check themselves — hello_world computes a kernel on Ara and compares
+# it against a scalar reference IT computed — so a green leg says the netlist
+# executed a real program to completion and the program was satisfied with what
+# it computed. A defect the vector and scalar paths share would pass. That is
+# the same claim `fwsim` makes for the RTL, which is exactly the point: three
+# descriptions of one design, one oracle, and the only thing that varies is
+# which description ran.
+#
+# So this leg writes NO `compared`/`matched` tally. Those columns count
+# comparisons against an INDEPENDENT oracle (this script's header), and there is
+# no independent oracle here — writing a number into them would make a
+# self-check look like a differential test. What the run does establish goes in
+# the design's own context fields instead.
+conform_firmware() {
+    local t0="${SECONDS}" rc=0
+    mkdir -p "${OUT}"
+    local cppsim="${REPO_DIR}/hdl/scripts/cppsim.sh"
+
+    step "${AGAINST}   building a model of ${WHAT}"
+    if ! bash "${cppsim}" --design "${DESIGN}" --leg "${AGAINST}" --build \
+             > "${OUT}/build.log" 2>&1; then
+        record blocked "$((SECONDS - t0))" "the model could not be built — see build.log"
+        bad "${AGAINST}   the gate-level model could not be built"
+        bad "         $(tail -3 "${OUT}/build.log" | tr '\n' ' ')"
+        bad "         ${OUT#"${REPO_DIR}/"}/build.log"
+        return 2
+    fi
+
+    bash "${cppsim}" --design "${DESIGN}" --leg "${AGAINST}" --run \
+        > "${OUT}/run.log" 2>&1 || rc=$?
+    local secs=$((SECONDS - t0))
+
+    # The programs' own verdicts, counted from their logs rather than from
+    # cppsim's summary line, so this cannot disagree with the evidence it keeps.
+    local logs passed total cycles=""
+    shopt -s nullglob
+    logs=("${RUN_DIR}"/*.run.log)
+    total=${#logs[@]}
+    passed=0
+    for l in "${logs[@]}"; do
+        grep -q 'exit code = 0' "$l" && passed=$((passed + 1))
+    done
+    for l in "${logs[@]}"; do
+        cycles=$(grep -oE 'Executed cycles:[[:space:]]*[0-9a-f]+' "$l" | head -1 | grep -oE '[0-9a-f]+$')
+        [ -n "${cycles}" ] && break
+    done
+    [ -n "${cycles}" ] && cycles=$((16#${cycles}))
+
+    { printf 'programs\t%s\n' "${total}"
+      printf 'passed\t%s\n'   "${passed}"
+      [ -n "${cycles}" ] && printf 'cycles\t%s\n' "${cycles}"
+      printf 'subject\t%s\n'  "${WHAT}"
+    } > "${OUT}/stimulus.tsv"
+
+    local headline="${passed}/${total} program(s) passed"
+    [ -n "${cycles}" ] && headline="${headline}, ${cycles} cycles"
+
+    if [ "${rc}" = 0 ] && [ "${total}" -gt 0 ] && [ "${passed}" = "${total}" ]; then
+        record pass "${secs}" "${headline}"
+        good "${AGAINST}   ${WHAT} runs ${DESIGN}'s firmware — ${headline}"
+        good "         ${OUT#"${REPO_DIR}/"}/"
+        return 0
+    fi
+    if [ "${total}" = 0 ]; then
+        record blocked "${secs}" "the model ran no programs — see run.log"
+        bad "${AGAINST}   no program produced a log — the model ran nothing"
+        bad "         ${OUT#"${REPO_DIR}/"}/run.log"
+        return 2
+    fi
+    record disagrees "${secs}" "${headline}"
+    bad "${AGAINST}   ${WHAT} did NOT satisfy ${DESIGN}'s firmware — ${headline}"
+    bad "         ${OUT#"${REPO_DIR}/"}/run.log and each program's own *.run.log"
+    return 1
+}
+
+# The differential oracle: the design's own program-driven harness, pointed at
+# this artifact, and the architecture authority it is judged against.
+#
+# WHAT A PASS HERE MEANS, and like the firmware leg it is narrower than the
+# golden-model legs' — in a different direction, and the difference matters
+# enough to be written down where a reader will meet it.
+#
+# The design's harness replays a program through the netlist and through a model
+# of the same design, and compares the whole output interface every cycle. Both
+# descend from one source, so this cannot catch a defect that is IN that source;
+# what it is independent of is everything the netlist went through on the way
+# here, which is precisely what `conform-synth` and `conform-pnr` are for. A
+# divergence is a finding about MAPPING or PLACEMENT. Beside it the design joins
+# the artifact's own event stream to an authority outside the flow, and that
+# comparison is independent and narrow.
+#
+# So the tally this leg writes is the design's to get right, and a design whose
+# wide comparison is not against an independently written model must say
+# `oracle=co-generated` in `stimulus.tsv` — the field `scripts/flow_report.py`
+# totals separately, so that a million co-generated cycles cannot read as a
+# million checks of the design.
+#
+# Everything a gate-level run must not have two definitions of is resolved HERE
+# and handed over: which netlist, which cell models, which artifact the stamp is
+# a function of. The design's script decides only what it drives and what a pass
+# means, which is the half of the question only it can answer.
+conform_differential() {
+    local t0="${SECONDS}" rc=0
+    # The RTL leg of a differential design is not this script's. Its harness
+    # already drives the emitted Verilog every run — that is what the manifest
+    # says when it marks `conform-rtl` n/a and the design's own system stage
+    # `run` — so pointing this at it would be a second address for one
+    # comparison, which is the thing the whole file is arranged against.
+    if [ "${AGAINST}" = rtl ]; then
+        printf '\033[33m  # hdl/scripts/conform.sh --design %s --against rtl\033[0m\n' "${DESIGN}"
+        printf '    \033[33m↳\033[0m %s\n' \
+            "${DESIGN}'s RTL leg is its own system harness, not this script" \
+            "see its design.yaml: conform-rtl is n/a and names the stage that does it"
+        return 42
+    fi
+
+    local -a cellargs=()
+    local v
+    for v in "${EXTRA_V[@]}"; do cellargs+=(--cell-file "${v}"); done
+
+    if [ "${DRY}" = 1 ]; then
+        bash "${GATE_LEG}" --design "${DESIGN}" --against "${AGAINST}" \
+            --netlist "${NETLIST}" "${cellargs[@]:+${cellargs[@]}}" \
+            --out "${OUT}" --variant "${VARIANT}" --dry-run
+        return 0
+    fi
+
+    mkdir -p "${OUT}"
+    # This leg's tally, or none — the same rule the golden leg follows. A run
+    # whose harness never got going must not inherit the last run's figures.
+    rm -f "${OUT}/stimulus.tsv"
+    step "${AGAINST}   designs/${DESIGN}/sim/verif/conform_gate.sh against ${WHAT}"
+    step "         ${NETLIST#"${REPO_DIR}/"}"
+    bash "${GATE_LEG}" --design "${DESIGN}" --against "${AGAINST}" \
+        --netlist "${NETLIST}" "${cellargs[@]:+${cellargs[@]}}" \
+        --out "${OUT}" --variant "${VARIANT}" \
+        > "${OUT}/${LEG_LOG}" 2>&1 || rc=$?
+    local secs=$((SECONDS - t0))
+
+    # The headline is READ, not parsed out of the log: the design's script writes
+    # one line saying what it found, because scraping a verdict out of coloured
+    # output is how a report comes to disagree with the run it describes.
+    local headline stim
+    headline=$(head -1 "${OUT}/headline.txt" 2>/dev/null)
+    stim="$(stimulus_line)"
+
+    case "${rc}" in
+        0)
+            record pass "${secs}" "${headline:-conform_gate.sh exited 0}"
+            good "${AGAINST}   ${WHAT} satisfies ${DESIGN}'s conformance harness — ${headline}"
+            [ -n "${stim}" ] && good "         ${stim}"
+            good "         ${OUT#"${REPO_DIR}/"}/"
+            return 0 ;;
+        1)
+            record disagrees "${secs}" "${headline:-conform_gate.sh exited 1}"
+            bad "${AGAINST}   ${WHAT} DISAGREES with ${DESIGN}'s oracle — ${headline}"
+            [ -n "${stim}" ] && bad "         ${stim}"
+            bad "         ${OUT#"${REPO_DIR}/"}/${LEG_LOG}"
+            return 1 ;;
+        *)
+            # Same distinction the golden leg draws and for the same reason: a
+            # harness that never ran has proved nothing, and calling that a
+            # disproof of a netlist is the worst thing this script can do.
+            record blocked "${secs}" "the harness could not run: ${headline:-see the log}"
+            bad "${AGAINST}   the harness could not be built or run — ${headline:-see the log}"
+            bad "         ${OUT#"${REPO_DIR}/"}/${LEG_LOG}"
+            return 2 ;;
+    esac
+}
+
+# The dispatch is on the ORACLE KIND and not on the design's name. A name list
+# here would be a second address for a fact the manifest already carries, and
+# the kind is derived from it above — so a design that grows an oracle is served
+# the moment it has one, and a design with none says 42 without being named.
+case "${ORACLE}" in
+    golden)       conform_golden; exit $? ;;
+    firmware)     conform_firmware; exit $? ;;
+    differential) conform_differential; exit $? ;;
     *)
         printf '\033[33m  # hdl/scripts/conform.sh --design %s --against %s\033[0m\n' \
             "${DESIGN}" "${AGAINST}"
         printf '    \033[33m↳\033[0m %s\n' \
             "${DESIGN} has no oracle this script can point at an artifact" \
             "fir has one because CHR-SCOPE-002 defines conformance as equality with a golden model" \
-            "a compute design's is a differential test against its architecture model, which nothing here runs"
+            "a compute design's is a differential test against its architecture model, and it brings the harness that runs it"
         exit 42
         ;;
 esac

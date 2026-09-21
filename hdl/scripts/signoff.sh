@@ -40,9 +40,16 @@
 # netlist" -- a functional verdict needs stimulus and an oracle, and each design
 # has its own. `fir` has VER-GOLD-001, an equality against a six-line integer
 # convolution, so its whole VER-* suite is re-pointed at the routed netlist and
-# re-run. A compute design's would be a program replayed against its
-# architecture model, which nothing in this repository runs. A design with no
-# oracle reports `n/a`, not a pass.
+# re-run. A compute design's is a program replayed against its architecture
+# model, and the design brings the harness that does it. A design with no oracle
+# reports `n/a`, not a pass.
+#
+# WHICH IT IS IS NOT DECIDED HERE. `hdl/scripts/conform.sh --against pnr` is the
+# one place that knows what a design's oracle is, and this leg calls it and
+# reads the answer: exit 42 means there is none, and that is the `n/a`. A list
+# of design names in this file would be a second address for the same fact, and
+# the one that goes stale, because a design grows an oracle without editing
+# signoff.
 #
 # THE STALENESS GATE, and why it is the first thing glsim does. A GDS is a
 # snapshot of the RTL that was on disk when P&R started, and the RTL moves. On
@@ -604,93 +611,139 @@ leg_glsim() {
     step "glsim    port lists agree ($(wc -l < "${OUT}/glsim/ports.rtl")) — the routed netlist is of this RTL"
 
     # The functional gate. Per design, because the oracle is per design; see the
-    # header. Anything not listed here has no oracle and reports n/a rather than
-    # a pass, which is the same rule design.yaml's not-applicable list follows.
-    case "${DESIGN}" in
-        fir)     glsim_fir "${t0}" ;;
-        *)       record glsim n/a 0 \
-                   "${DESIGN} has no functional gate to re-point at a netlist (fir has VER-GOLD-001)" ;;
-    esac
+    # header. A design whose oracle this flow cannot point at a netlist reports
+    # n/a rather than a pass, which is the same rule design.yaml's
+    # not-applicable list follows -- and conform.sh, not this file, is what says
+    # which designs those are.
+    glsim_conform "${t0}"
 }
 
-# `fir`'s VER-* suite, driven through the routed netlist instead of the generated
-# Verilog -- which is the `pnr` leg of hdl/scripts/conform.sh, and this calls it
-# rather than repeating it. That script owns which netlist, which ASAP7 cell
-# models and which verilator flags each leg needs, because a gate-level run whose
-# setup is written down twice drifts from the RTL run it is supposed to be
-# identical to.
+# The design's own acceptance oracle, driven through the routed netlist instead
+# of the generated Verilog -- which is the `pnr` leg of hdl/scripts/conform.sh,
+# and this calls it rather than repeating it. That script owns which netlist,
+# which ASAP7 cell models and which verilator flags each leg needs, because a
+# gate-level run whose setup is written down twice drifts from the RTL run it is
+# supposed to be identical to. It also owns WHICH ORACLE a design has, which is
+# why this function needs no design name: 42 back means there is none.
 #
 # It is also why this leg is nearly free in a full flow: `conform-pnr` ran three
 # stages earlier over this same netlist and this same oracle, and conform.sh
 # reuses that verdict unless one of them has changed since.
-glsim_fir() {
+glsim_conform() {
     local t0="$1"
     if [ "${DRY}" = 1 ]; then
         printf '\033[35m  $\033[0m %s\n' \
-            "hdl/scripts/conform.sh --design fir --against pnr --variant ${VARIANT}"
+            "hdl/scripts/conform.sh --design ${DESIGN} --against pnr --variant ${VARIANT}"
         record glsim dry 0 "--dry-run"; return 0
     fi
-    step "glsim    hdl/scripts/conform.sh --against pnr (VER-GOLD-001 and the rest)"
+    step "glsim    hdl/scripts/conform.sh --against pnr (this design's acceptance oracle)"
     local rc=0
-    bash "${REPO_DIR}/hdl/scripts/conform.sh" --design fir --against pnr \
+    bash "${REPO_DIR}/hdl/scripts/conform.sh" --design "${DESIGN}" --against pnr \
         --variant "${VARIANT}" > "${OUT}/glsim/conform.log" 2>&1 || rc=$?
     local secs=$((SECONDS - t0))
     local report="${REPO_DIR}/${DESIGN_BUILD}/conform/pnr"
+    # 42 IS NOT A FAILURE AND NOT A PASS. It is conform.sh saying this design has
+    # no oracle to point at an artifact -- a MISSING stage -- and that is exactly
+    # what `n/a` means here. Asked before anything else is read, because there is
+    # no verdict row to read.
+    if [ "${rc}" = 42 ]; then
+        record glsim n/a "${secs}" \
+            "${DESIGN} has no functional gate to re-point at a netlist (fir has VER-GOLD-001)"
+        local said
+        said=$(sed -E 's/\x1b\[[0-9;]*m//g' "${OUT}/glsim/conform.log" 2>/dev/null \
+                   | grep -m1 '↳' | sed 's/.*↳ *//')
+        step "glsim    n/a — ${said:-see ${OUT#"${REPO_DIR}/"}/glsim/conform.log}"
+        return 0
+    fi
     # The verdict row conform.sh wrote, not a second reading of the same log: one
     # claim, one owner. Its columns are leg, status, seconds, artifact, headline.
     local tail_line
     tail_line=$(cut -f5 "${report}/verdict.tsv" 2>/dev/null | tail -1)
-    [ -f "${report}/pytest.log" ] && cp -f "${report}/pytest.log" "${OUT}/glsim/pytest.log"
-    EXTRA_ROWS+=("glsim_oracle	designs/fir/tests — VER-GOLD-001, a six-line integer convolution")
+    # Whichever log the design's oracle left behind. The name is the oracle
+    # kind's, so it is looked for rather than assumed.
+    local leg_log=""
+    for f in pytest.log conform_gate.log run.log; do
+        [ -f "${report}/${f}" ] && { cp -f "${report}/${f}" "${OUT}/glsim/${f}"; leg_log="${f}"; break; }
+    done
+    # `fir`'s oracle gets named in words because a clause id and a sentence say
+    # more than a path does; every other design's is whatever its own tally
+    # recorded it compared against, and the design's tests directory when it
+    # recorded nothing.
+    local oracle_row
+    case "${DESIGN}" in
+        fir) oracle_row="designs/fir/tests — VER-GOLD-001, a six-line integer convolution" ;;
+        *)   oracle_row=$(awk -F'\t' '$1 == "subject" { print $2 }' "${report}/stimulus.tsv" 2>/dev/null)
+             oracle_row="${oracle_row:-${DESIGN_TESTS:-designs/${DESIGN}}}" ;;
+    esac
+    EXTRA_ROWS+=("glsim_oracle	${oracle_row}")
     EXTRA_ROWS+=("glsim_driver	hdl/scripts/conform.sh --against pnr (VER-DUT-001)")
-    EXTRA_ROWS+=("glsim_log	${OUT#"${REPO_DIR}/"}/glsim/pytest.log")
+    EXTRA_ROWS+=("glsim_log	${OUT#"${REPO_DIR}/"}/glsim/${leg_log:-conform.log}")
     if [ "${rc}" = 0 ]; then
-        record glsim pass "${secs}" "${tail_line:-pytest exited 0}"
-        good "glsim    the routed netlist satisfies fir's own acceptance suite — ${tail_line}"
+        record glsim pass "${secs}" "${tail_line:-the oracle exited 0}"
+        good "glsim    the routed netlist satisfies ${DESIGN}'s own acceptance oracle — ${tail_line}"
         return 0
     fi
     # A NON-ZERO EXIT IS NOT YET A DISPROOF, and conflating the two is the worst
     # thing this leg can do: `disagrees` is the only verdict in this script that
     # exits 1, and it asserts the thing on the mask computes something else.
-    # pytest distinguishes them and the distinction is exactly the one needed --
-    # an ERROR is raised at fixture setup, so the experiment never ran, while a
-    # FAILURE means it ran and the answer was wrong. designs/fir/tests raises
-    # HarnessError for missing tooling on purpose rather than skipping, so a host
-    # without verilator on PATH lands here with errors and no failures.
+    # An experiment that never ran is not an answer.
     #
     # Found on 2026-09-02 (TODO #76) doing exactly that: a shell whose PATH
     # lacked the miniforge base env produced "96 errors in 0.39s" -- far too fast
     # to have simulated anything -- and the leg called it a disproof of a netlist
     # #28 had already shown to be correct 115 times.
-    local failed errors
-    failed=$(sed -nE 's/.*[^0-9]([0-9]+) failed.*/\1/p;s/^([0-9]+) failed.*/\1/p' \
-                 "${OUT}/glsim/pytest.log" | tail -1)
-    errors=$(sed -nE 's/.*[^0-9]([0-9]+) errors?.*/\1/p;s/^([0-9]+) errors?.*/\1/p' \
-                 "${OUT}/glsim/pytest.log" | tail -1)
-    if [ -n "${errors:-}" ] && [ "${errors:-0}" -gt 0 ] && [ "${failed:-0}" = 0 ]; then
+    #
+    # conform.sh draws the same line and writes which side it landed on into
+    # column 2 of its verdict row, so that is read rather than re-derived -- one
+    # claim, one owner, the same rule ${tail_line} follows. Its exit code says it
+    # too (2 = the harness could not run), and either is enough.
+    local glsim_log="${OUT#"${REPO_DIR}/"}/glsim/${leg_log:-conform.log}"
+    local status why
+    status=$(cut -f2 "${report}/verdict.tsv" 2>/dev/null | tail -1)
+    why=""
+
+    # The pytest-shaped second opinion, and it earns its place rather than
+    # duplicating the column above: conform.sh calls a run `blocked` only when
+    # the log says `HarnessError`, and a suite that dies at import -- or on a
+    # host missing a tool it does not name that way -- reaches here as
+    # `disagrees` with zero failures and a pile of errors, which is not a
+    # disproof of anything. Asked only of a pytest log, because only pytest
+    # prints those two counts.
+    if [ "${leg_log}" = pytest.log ]; then
+        local failed errors
+        failed=$(sed -nE 's/.*[^0-9]([0-9]+) failed.*/\1/p;s/^([0-9]+) failed.*/\1/p' \
+                     "${OUT}/glsim/pytest.log" | tail -1)
+        errors=$(sed -nE 's/.*[^0-9]([0-9]+) errors?.*/\1/p;s/^([0-9]+) errors?.*/\1/p' \
+                     "${OUT}/glsim/pytest.log" | tail -1)
+        if [ -n "${errors:-}" ] && [ "${errors:-0}" -gt 0 ] && [ "${failed:-0}" = 0 ]; then
+            status=blocked
+            why="${errors} pytest errors at setup, 0 failures: $(grep -oE 'HarnessError: [^\n]*' \
+                    "${OUT}/glsim/pytest.log" | head -1 | cut -c1-160 || true)"
+        fi
+    fi
+
+    if [ "${status}" = blocked ] || [ "${rc}" = 2 ]; then
         # The harness could not run. Name the reason if it named itself.
-        local why
-        why=$(grep -oE 'HarnessError: [^\n]*' "${OUT}/glsim/pytest.log" \
-                  | head -1 | cut -c1-160 || true)
-        record glsim blocked "${secs}" \
-            "the harness could not run — ${errors} pytest errors at setup, 0 failures: ${why:-see the log}"
+        why="${why:-${tail_line:-see the log}}"
+        record glsim blocked "${secs}" "the harness could not run — ${why}"
         bad "glsim    BLOCKED — the harness never ran, so nothing was proved either way"
-        bad "         ${errors} errors at setup and 0 failures: ${why:-see the log}"
-        bad "         ${OUT#"${REPO_DIR}/"}/glsim/pytest.log"
+        bad "         ${why}"
+        bad "         ${glsim_log}"
         return 0
     fi
-    record glsim disagrees "${secs}" "pytest exited ${rc}: ${tail_line:-see the log}"
+    record glsim disagrees "${secs}" "the oracle exited ${rc}: ${tail_line:-see the log}"
     bad "glsim    the ROUTED netlist does not do what the model says — ${tail_line}"
-    bad "         ${OUT#"${REPO_DIR}/"}/glsim/pytest.log"
+    bad "         ${glsim_log}"
 }
 
-# A compute design's gate-level oracle would go here: a program replayed
-# through an architecture model, its event stream diffed against the routed
-# netlist's, cycle for cycle. There is no such oracle in this repository --
-# harness.yaml's program-runner and stream-comparator are both unbound -- so
-# the case above falls through to `n/a` rather than to a function that would
-# have to invent one. A design that grows one adds a `glsim_<design>` beside
-# `glsim_fir` and one line to the case.
+# A compute design's gate-level oracle is no longer a hole in this file. It is a
+# program replayed through the routed netlist and its event stream compared --
+# against a model of the same design for the whole output interface, and against
+# an architecture authority outside the flow for the part that authority can
+# reach. It is not written here, because it cannot be: the harness binds the
+# design's own ports and the authority is the design's own. What is written here
+# is the seam -- conform.sh --against pnr -- and a design that grows an oracle is
+# served by this leg without either file learning its name.
 
 # ---------------------------------------------------------------- the run ----
 for leg in "${ALL_LEGS[@]}"; do
