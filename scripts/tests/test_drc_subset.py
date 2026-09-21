@@ -9,6 +9,15 @@ name); the report title must say it is a subset, so a .lyrdb can never be read
 as the full deck's answer; and a --drop-rule that matches nothing must fail
 loudly rather than "drop" a rule that was never there.
 
+A fourth arrived with `--engine tiled`. The vendored deck asks for `deep`,
+`tiles(1000.um)` and `threads(8)` together, and KLayout honours only the first:
+deep neither tiles nor threads, so the deck ran on one core of any host. Tiling
+is the only thing that threads it, and it is correct ONLY while the tile border
+covers the longest distance a kept rule reaches across — so the generator
+measures that reach over the kept rules and refuses a border under it. It also
+changes what the answer MEANS (per instance, no cell attribution), which is why
+the engine is stamped into the report title beside the section list.
+
 These tests run on a synthetic deck, not the vendored one: the property under
 test is the generator's, and the vendored deck's own shape is pinned by the
 fir6_top validation recorded in TODO #77 (every kept rule reports the same
@@ -37,7 +46,18 @@ DECK = """<?xml version="1.0" encoding="utf-8"?>
 if $report_file
   report("SYNTH DRC runset", $report_file)
 end
+
+# Use a tile size of 1mm
+tiles(1000.um)
+# Use a tile border of 10 micron:
+tile_borders(1.um)
+#no_borders
+
+# Hierachical
 deep
+
+# Use 4 CPU cores
+threads(8)
 m1 = input(19, 0)
 active = input(11, 0)
 gate = input(7, 0)
@@ -149,8 +169,8 @@ def test_the_generator_refuses_a_no_op(tmp_path: Path) -> None:
 
 def test_a_clean_subset_drc_is_not_a_signoff(tmp_path: Path) -> None:
     """A `--drc-deck metal` run with 0 violations records `clean-subset`, and
-    signoff.sh's gate must read that as NOT signed off (exit 2): 114 rules
-    never ran on this design. The gate block is lifted verbatim out of
+    signoff.sh's gate must read that as NOT signed off (exit 2): the rules
+    outside the kept sections never ran on this design. The gate block is lifted verbatim out of
     signoff.sh and executed against a synthetic record, the same technique
     (and the same anchor) as test_signoff_gate.run_gate — self-contained here
     so this file pins every #77 property on its own."""
@@ -183,3 +203,144 @@ def test_a_clean_subset_drc_is_not_a_signoff(tmp_path: Path) -> None:
     assert proc.returncode == 2
     assert "NOT SIGNED OFF" in out
     assert "metal-stack subset" in out
+
+
+# --------------------------------------------------------------- the engine ---
+#
+# The vendored deck's engine block asks for three things KLayout does not do
+# together. Measured on fir6_top's GDS with the metal-stack subset: deep runs at
+# 104 % CPU with threads(8), 92 % with threads(1) and 110 % with threads(32) --
+# and at 100 % under KLayout 0.30.7 as well, so the pinned 0.28.12 is not what
+# makes it serial. Dropping `deep` is not enough either: 1 mm tiles over a die a
+# few hundred um across is ONE tile, and that measured 96 %. Only flat with a
+# tile that actually cuts the die threads -- 11.4 s at 1654 % against deep's
+# 60.1 s at 111 %, same host, same subset, 26 violations against 1743. It holds
+# at scale too: on a 337 090-instance layout, 260 s of wall to the V1/M1
+# enclosure rule against deep's 1 038 s over the same ten deck lines.
+
+def test_the_default_engine_leaves_the_decks_own_block_alone(tmp_path: Path) -> None:
+    """Every number this repository has recorded came from the deep engine.
+    Generating a subset must not quietly move that floor."""
+    _, _, _, out = run(DECK, "--keep-sections", "^M1$", tmp_path=tmp_path)
+    text = out.read_text(encoding="utf-8")
+    assert "\ndeep\n" in text
+    assert "tiles(1000.um)" in text and "threads(8)" in text
+    assert "PER INSTANCE" not in text
+
+
+def test_engine_tiled_replaces_the_whole_block_and_says_so(tmp_path: Path) -> None:
+    _, _, _, out = run(DECK, "--keep-sections", "^M1$",
+                       "--engine", "tiled", "--tile-um", "20", "--threads", "32",
+                       tmp_path=tmp_path)
+    text = out.read_text(encoding="utf-8")
+    assert "\ndeep\n" not in text, "the deep engine must be gone, not merely outvoted"
+    assert "tiles(20.um)" in text and "tiles(1000.um)" not in text
+    assert "threads(32)" in text and "threads(8)" not in text
+    # ...and the title carries it, so a .lyrdb can never be read as a deep run's.
+    assert "engine tiled 20um/1um x32, counts PER INSTANCE" in text
+
+
+def test_engine_tiled_refuses_a_border_under_a_kept_rules_reach(tmp_path: Path) -> None:
+    """The whole correctness condition in one line. A tile border shorter than
+    the longest distance a rule reaches across is wrong at every tile edge and
+    reports nothing about it -- which is how ACTIVE.LUP.1, whose 30 um sizing
+    is 30x the border the vendored deck sets, would have silently lied."""
+    deck = DECK.replace('m1.space(25.nm).output("M1.S.2", "min spacing")',
+                        'm1.sized(30.um).output("M1.LUP.1", "a rule that reaches far")')
+    rc, _, stderr, _ = run(deck, "--keep-sections", "^M1$", "--engine", "tiled",
+                           tmp_path=tmp_path)
+    assert rc != 0
+    assert "tile border of at least 30 um" in stderr
+    assert "M1.LUP.1" in stderr, "the message has to name the rule that asks for it"
+
+
+def test_the_reach_is_measured_over_the_KEPT_rules_only(tmp_path: Path) -> None:
+    """The same far-reaching rule in a section this subset drops must not veto
+    it -- that is the point of carving the deck in the first place."""
+    deck = DECK.replace('active.width(27.nm).output("ACTIVE.W.1", "min width")',
+                        'active.sized(30.um).output("ACTIVE.LUP.1", "far")')
+    rc, _, stderr, out = run(deck, "--keep-sections", "^M1$", "--engine", "tiled",
+                             tmp_path=tmp_path)
+    assert rc == 0, stderr
+    assert "tiles(" in out.read_text(encoding="utf-8")
+
+
+def test_a_shape_filter_is_not_a_reach(tmp_path: Path) -> None:
+    """`with_length(36.nm..100.mm)` bounds a shape's own edge, it does not make
+    the rule look 100 mm away. Counting it would make every tiled run refuse."""
+    deck = DECK.replace('m1.space(25.nm).output("M1.S.2", "min spacing")',
+                        'm1.space(25.nm).polygons.not_interacting('
+                        'm1.edges.with_length(36.nm..100.mm)).output("M1.S.2", "s")')
+    rc, _, stderr, _ = run(deck, "--keep-sections", "^M1$", "--engine", "tiled",
+                           tmp_path=tmp_path)
+    assert rc == 0, stderr
+
+
+def test_a_deck_whose_engine_block_is_not_the_known_one_fails_loudly(
+        tmp_path: Path) -> None:
+    """Rewriting an engine block this script has not read would emit a deck that
+    is half one engine and half the other. Refuse instead."""
+    deck = DECK.replace("# Hierachical\ndeep\n", "# Hierachical\ndeep\nflat\n")
+    rc, _, stderr, _ = run(deck, "--keep-sections", "^M1$", "--engine", "tiled",
+                           tmp_path=tmp_path)
+    assert rc != 0
+    assert "engine block" in stderr
+
+
+# ------------------------------------------------- the engine, read back in ---
+#
+# The other half of the same property: a report the flat engine wrote cannot
+# answer the question signoff.txt's drc_violations_design/library rows ask. Deep
+# names the cell a violation sits in; flat names the top cell for every item and
+# repeats the item once per instance. Measured on fir6_top: 26 against 1743,
+# agreeing exactly on the rules whose violations really are in the top cell
+# (M1.S.2 6, M1.S.6 2, M4.S.5 8) and multiplying by the placement count where
+# they are not (V4.M5.AUX.2 2 -> 980).
+
+DRC_BREAKDOWN = REPO_ROOT / "hdl" / "scripts" / "drc_breakdown.py"
+
+LYRDB = """<?xml version="1.0" encoding="utf-8"?>
+<report-database>
+ <top-cell>probe_top</top-cell>
+ <categories>
+  <category>
+   <name>M1.S.2</name>
+   <description>M1.S.2 : min spacing</description>
+  </category>
+ </categories>
+ <items>
+  <item><category>'M1.S.2'</category><cell>probe_top</cell></item>
+  <item><category>'M1.S.2'</category><cell>probe_top</cell></item>
+  <item><category>'M1.S.2'</category><cell>VENDOR_CELL_X</cell></item>
+ </items>
+</report-database>
+"""
+
+
+def run_breakdown(*args: str, tmp_path: Path) -> tuple[int, str, str]:
+    lyrdb = tmp_path / "drc.lyrdb"
+    lyrdb.write_text(LYRDB, encoding="utf-8")
+    tsv = tmp_path / "drc.tsv"
+    proc = subprocess.run(
+        [sys.executable, str(DRC_BREAKDOWN), str(lyrdb), "probe_top", str(tsv), *args],
+        capture_output=True, text=True)
+    return proc.returncode, proc.stdout, tsv.read_text(encoding="utf-8") if tsv.exists() else ""
+
+
+def test_a_deep_report_still_splits_design_from_library(tmp_path: Path) -> None:
+    rc, stdout, tsv = run_breakdown(tmp_path=tmp_path)
+    assert rc == 0
+    assert stdout.split("\n")[0].split() == ["3", "2", "1"]
+    assert "vendored ASAP7 geometry" in tsv
+
+
+def test_a_flat_report_reports_the_split_as_unknown_not_as_zero(
+        tmp_path: Path) -> None:
+    """`-`, not 0. Under the flat engine every item names the top cell, so a
+    numeric split would read as "all of them are this design's" — the one
+    conclusion the report cannot support."""
+    rc, stdout, tsv = run_breakdown("--flat-engine", tmp_path=tmp_path)
+    assert rc == 0
+    assert stdout.split("\n")[0].split() == ["3", "-", "-"]
+    assert "FLAT ENGINE" in tsv and "per INSTANCE" in tsv
+    assert "vendored ASAP7 geometry" not in tsv

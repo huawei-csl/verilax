@@ -9,11 +9,22 @@ the same way, so counting them twice in two scripts is the one thing this file
 exists to prevent.
 
     drc_breakdown.py <lyrdb> <top-cell> <out.tsv> [--baseline <control.tsv>]
+                     [--flat-engine]
 
 Writes the TSV and prints `<total> <design> <library>` on stdout, plus, when a
 baseline is given, `<families_platform> <families_design_only>` and one
 `family<TAB>...` line per rule family. `signoff.sh` reads those back into
 signoff.txt rows.
+
+--flat-engine SAYS THE CELL COLUMN CANNOT BE TRUSTED. KLayout's deep engine
+reports a violation once per cell variant and names the cell it is in; its flat
+one (which is what `signoff.sh --drc-engine tiled` runs, because only the flat
+engine threads) reports the same violation once per INSTANCE and names the top
+cell every time. Measured on fir6_top: 26 items against 1743, agreeing exactly
+where the violations really are in the top cell and multiplying by the instance
+count where they are not. So under --flat-engine the design-versus-library split
+is not "0 in the library", it is UNKNOWN, and this prints `-` for both rather
+than a number that would read as "all of them are this design's".
 
 WHY THE RULE NAME HAS TO BE RECOVERED. `asap7.lydrc:296` passes `"  "` as
 M1.S.2's category, so 18 of fir6_top's 40 violations arrive with a blank rule
@@ -112,11 +123,15 @@ def main(argv: list[str]) -> int:
     # `--reference` marks this run as the control itself: the TSV then also
     # carries `design-rule` rows, which is the shape read_baseline() consumes.
     is_reference = "--reference" in argv
+    # The engine that WROTE the lyrdb, not a request: a flat report's <cell> is
+    # the top cell for every item, so no split can be made from it.
+    flat_engine = "--flat-engine" in argv
 
     by_rule, by_cell, desc, total = parse(lyrdb, top)
     mine = design_rules(lyrdb, top)
     design = sum(v for k, v in by_cell.items() if k == top)
     library = sum(by_cell.values()) - design
+    split = ("-", "-") if flat_engine else (str(design), str(library))
 
     ref_families: set[str] = set()
     ref_name = "?"
@@ -125,8 +140,15 @@ def main(argv: list[str]) -> int:
 
     with out.open("w", encoding="utf-8") as f:
         f.write("# per-rule and per-cell breakdown of %s\n" % lyrdb)
-        f.write("# `cell` is where the shape is: %s is this design's routing,\n" % top)
-        f.write("# anything else is inside a vendored ASAP7 cell or via array.\n")
+        if flat_engine:
+            f.write("# FLAT ENGINE. Every item names the top cell, so the `cell` rows below say\n")
+            f.write("# nothing about where the geometry is and no design/library split can be\n")
+            f.write("# made. Counts are per INSTANCE: a violation inside a cell placed N times\n")
+            f.write("# is N items here and ONE item in a deep-engine report. Do not compare\n")
+            f.write("# these totals with any run that did not carry this line.\n")
+        else:
+            f.write("# `cell` is where the shape is: %s is this design's routing,\n" % top)
+            f.write("# anything else is inside a vendored ASAP7 cell or via array.\n")
         if is_reference:
             f.write("# reference-top\t%s\n" % top)
             f.write("# `design-rule` rows are the families THIS reference violates in its own\n")
@@ -139,12 +161,20 @@ def main(argv: list[str]) -> int:
             f.write("#                 'ours': the reference is far smaller, so a family it never\n")
             f.write("#                 exercised lands here too. An unmatched family needs its own\n")
             f.write("#                 look — bracket it with hdl/scripts/drc-bracket.drc (TODO #76).\n")
+            if flat_engine:
+                f.write("#   under the flat engine this attribution runs over EVERY violation, not\n")
+                f.write("#   just the top cell's, because the report cannot tell them apart. A\n")
+                f.write("#   `platform` label still holds — the reference violates that family too,\n")
+                f.write("#   whatever engine either side used. An `unmatched` one is weaker than\n")
+                f.write("#   usual: it may be a family that lives only inside a vendored cell, which\n")
+                f.write("#   a deep-engine report would have kept out of this list altogether.\n")
         f.write("kind\tname\tcount\twhat the deck calls it\n")
         for k, v in by_rule.most_common():
             f.write("rule\t%s\t%d\t%s\n" % (k, v, desc.get(k, "")))
         for k, v in by_cell.most_common():
             f.write("cell\t%s\t%d\t%s\n"
-                    % (k, v, "this design's routing" if k == top else "vendored ASAP7 geometry"))
+                    % (k, v, "the flat engine names the top cell for everything" if flat_engine
+                       else "this design's routing" if k == top else "vendored ASAP7 geometry"))
         if is_reference:
             for k, n in sorted(mine.items()):
                 f.write("design-rule\t%s\t%d\t%s\n" % (k, n, desc.get(k, "")))
@@ -153,7 +183,7 @@ def main(argv: list[str]) -> int:
                 where = "platform" if k in ref_families else "unmatched"
                 f.write("attribution\t%s\t%s\t%s\n" % (k, where, desc.get(k, "")))
 
-    print("%d %d %d" % (total, design, library))
+    print("%d %s %s" % (total, split[0], split[1]))
     if ref_families:
         shared = sorted(k for k in mine if k in ref_families)
         only = sorted(k for k in mine if k not in ref_families)

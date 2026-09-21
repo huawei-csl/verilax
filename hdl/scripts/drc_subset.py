@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Carve a subset out of a KLayout .lydrc DRC deck, without editing the deck (TODO #77).
 
-    drc_subset.py <in.lydrc> <out.lydrc> --keep-sections '^[MV][1-9]$'
+    drc_subset.py <in.lydrc> <out.lydrc> --keep-sections '^(M[1-9]|V[0-9])$'
     drc_subset.py <in.lydrc> <out.lydrc> --drop-rule ACTIVE.LUP.1
+    drc_subset.py <in.lydrc> <out.lydrc> --keep-sections ... --engine tiled
 
 WHY THIS EXISTS. ASAP7's own deck does not converge on a 181 MB GDS
 on a workstation: the run dies inside ACTIVE.LUP.1, the latch-up rule, which
@@ -10,7 +11,7 @@ sizes every ACTIVE polygon by 30 um and then asks for non-interaction — on a
 die a few hundred um across that makes every sized polygon overlap thousands of
 others, and memory grows without bound (measured: killed at 29 GiB, and again
 at 4.4 GiB, both inside the same rule). The rules a ROUTER can actually violate
-are the metal-stack ones (M1..M9, V1..V9); the front-end rules read layers only
+are the metal-stack ones (M1..M9, V0..V9); the front-end rules read layers only
 the vendored cells draw, so their verdict is a property of the cell library,
 identical in every design that instantiates it, and already measured on designs
 small enough to run the full deck (fir, and ORFS's own gcd — TODO #76).
@@ -35,11 +36,48 @@ line carrying a --drop-rule name. Two guards keep the subset honest:
 Deep mode evaluates every rule independently, so a kept rule's counts are the
 same as in a full-deck run; validated on fir6_top, where the full deck runs.
 
+--engine, AND WHY ITS DEFAULT IS deep. The vendored deck's engine block asks for
+three things that do not compose: `tiles(1000.um)`, `deep`, and `threads(8)`.
+KLayout's deep engine does not tile and does not thread -- measured on fir6_top's
+GDS, where this subset runs at 104 % CPU with threads(8), 92 % with threads(1)
+and 110 % with threads(32), all reporting the identical 26 violations, and again
+at 100 % under KLayout 0.30.7, so the pinned 0.28.12 is not what makes it serial.
+Nor is dropping `deep` enough on its own: 1 mm tiles over a die a few hundred um
+across is ONE tile, and flat-with-one-tile measured 96 % CPU. Only flat with a
+tile small enough to cut the die threads at all -- 5 um tiles, 32 threads, 702 %
+CPU, 27 s against the deep engine's 108 s on the same GDS.
+
+It holds at scale: on a 337 090-instance ASAP7 layout, tiled-32 reached the V1/M1
+enclosure rule in 260 s of wall where deep took 1 038 s over the same ten deck
+lines -- 4x, on a layer of 15 758 475 drawn and 3 825 hierarchical polygons, so
+the cores win even where the hierarchy is worth four thousand to one. (Time such
+a run from OUTSIDE: KLayout's verbose `Elapsed:` is wall time under deep and
+aggregated THREAD time under tiled, and 2 311 s of it fitted in those 260 s.)
+
+`--engine tiled` is OPT-IN all the same, because it is not the same answer. A
+violation inside a cell instantiated N times is reported ONCE by the deep engine
+and N times by the flat one, and the flat one names the top cell for every item.
+Measured on fir6_top: 26 against 1743, agreeing exactly where the violations are
+in the top cell (M1.S.2 6, M1.S.6 2, M4.S.5 8) and multiplying by the instance
+count where they are not (V4.M5.AUX.2 2 -> 980). So a tiled run cannot answer
+`drc_breakdown.py`'s design-versus-library split at all -- pass it --flat-engine
+and it says so -- and its totals are not comparable with any deep run's.
+
+Tiling is only CORRECT when the tile border covers the largest distance a kept
+rule reaches across, so the script measures that reach over the kept lines and
+refuses a border smaller than it. The metal stack reaches 1.0 um (m8.sized(-1.um)),
+exactly what the vendored deck's own tile_borders(1.um) covers. The full deck
+reaches 1 mm, in GATE.AUX.2's gate.sized(1.dbu,1.mm), and ACTIVE.LUP.1 alone
+reaches 30 um -- so the deck as shipped would be wrong at every tile edge if it
+ever did tile, which is a second reason the subset is the thing to tile and the
+full deck is not.
+
 Prints `kept dropped` rule counts on stdout.
 """
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
 from pathlib import Path
@@ -48,6 +86,48 @@ SECTION_RE = re.compile(r"^###(?!#)\s*(\S.*?)\s*$")  # '###   M1', '### ACTIVE'
 BANNER_RE = re.compile(r"^#{5,}\s*$")                # ends the rule-section area
 ASSIGN_RE = re.compile(r"^\s*(?:\(\s*(\w+)\s*,\s*(\w+)\s*\)|(\w+))\s*=[^=]")
 OUTPUT_RE = re.compile(r'\.output\(')
+
+# The engine block the ASAP7 deck ships. Matched as a unit rather than line by
+# line so that a deck whose block has been edited fails loudly here instead of
+# emitting a deck that is half one engine and half the other.
+ENGINE_RE = re.compile(
+    r"^# Use a tile size of 1mm\n"
+    r"tiles\([^)]*\)\n"
+    r"# Use a tile border of [^\n]*\n"
+    r"tile_borders\([^)]*\)\n"
+    r"#no_borders\n"
+    r"\n"
+    r"# Hierachical\n"
+    r"deep\n"
+    r"\n"
+    r"# Use [^\n]*\n"
+    r"threads\([^)]*\)$", re.M)
+
+STRING_RE = re.compile(r'"(?:[^"\\]|\\.)*"')
+# .with_length(36.nm..100.mm) and .without_length(...) are FILTERS on a shape's
+# own dimensions, not distances the rule reaches across, so their literals must
+# not be mistaken for a reach.
+FILTER_RE = re.compile(r"\.with(?:out)?_\w+\s*\([^()]*\)")
+DIST_RE = re.compile(r"(\d+(?:\.\d+)?)\.(nm|um|mm)\b")
+UM = {"nm": 1e-3, "um": 1.0, "mm": 1e3}
+
+
+def max_reach_um(body: str) -> tuple[float, str]:
+    """The largest distance the kept rules reach across, and the line carrying it.
+
+    A tile border smaller than this makes a tiled run WRONG at every tile edge,
+    silently -- so this is what --engine tiled is checked against. Strings go
+    first (a rule's description quotes its own dimensions in prose) and the
+    with_*/without_* filters after them.
+    """
+    best, where = 0.0, ""
+    for line in body.splitlines():
+        stripped = FILTER_RE.sub("", STRING_RE.sub('""', line))
+        for value, unit in DIST_RE.findall(stripped):
+            um = float(value) * UM[unit]
+            if um > best:
+                best, where = um, line.strip()
+    return best, where
 
 
 def main(argv: list[str]) -> int:
@@ -58,10 +138,22 @@ def main(argv: list[str]) -> int:
                     help="keep only rule sections whose header name matches")
     ap.add_argument("--drop-rule", action="append", default=[], metavar="NAME",
                     help="drop every line carrying this rule name (repeatable)")
+    ap.add_argument("--engine", choices=("deep", "tiled"), default="deep",
+                    help="deep (the deck's own, hierarchical, one core) or tiled "
+                         "(flat, threaded, a DIFFERENT answer -- read the header)")
+    ap.add_argument("--tile-um", type=float, default=20.0, metavar="UM",
+                    help="tiled: tile size (default 20); the die must be several "
+                         "tiles across or nothing is parallelised")
+    ap.add_argument("--tile-border-um", type=float, default=1.0, metavar="UM",
+                    help="tiled: tile border (default 1, the deck's own); must "
+                         "cover the largest distance a kept rule reaches across")
+    ap.add_argument("--threads", type=int, default=0, metavar="N",
+                    help="tiled: worker threads (default: every core this host has)")
     args = ap.parse_args(argv[1:])
     if args.keep_sections is None and not args.drop_rule:
         ap.error("nothing to do: give --keep-sections and/or --drop-rule")
     keep = re.compile(args.keep_sections) if args.keep_sections else None
+    threads = args.threads or os.cpu_count() or 1
 
     lines = args.deck.read_text(encoding="utf-8").splitlines(keepends=True)
     t0 = next(i for i, l in enumerate(lines) if l.strip() == "<text>")
@@ -144,17 +236,51 @@ def main(argv: list[str]) -> int:
                     sys.exit("drc_subset: dropped section %s defines '%s', which a "
                              "kept rule references — this subset would not run" % (name, ident))
 
+    # The engine block, rewritten or left exactly as the deck wrote it. Nothing
+    # here touches a rule: `deep` and `tiles` are the two mutually exclusive
+    # engines KLayout offers and the vendored block asks for both, so choosing
+    # one is choosing which of the deck's own statements to honour.
+    if args.engine == "tiled":
+        reach, line = max_reach_um(kept_text)
+        if reach > args.tile_border_um:
+            sys.exit("drc_subset: --engine tiled needs a tile border of at least "
+                     "%g um for these rules, not %g — a border under the longest "
+                     "distance a rule reaches across is wrong at every tile edge, "
+                     "and silently. The rule that asks for it:\n  %s"
+                     % (reach, args.tile_border_um, line))
+        engine = ("# ENGINE: flat + tiles, written by drc_subset.py --engine tiled.\n"
+                  "# The deck's own `deep` is dropped: KLayout's deep engine neither\n"
+                  "# tiles nor threads, so the deck's tiles() and threads() were dead\n"
+                  "# beside it. Counts here are PER INSTANCE and every item names the\n"
+                  "# top cell — not the same answer as a deep run, by construction.\n"
+                  "tiles(%g.um)\n"
+                  "tile_borders(%g.um)\n"
+                  "threads(%d)" % (args.tile_um, args.tile_border_um, threads))
+        def swap_engine(text: str) -> tuple[str, int]:
+            return ENGINE_RE.subn(lambda m: engine, text)
+    else:
+        def swap_engine(text: str) -> tuple[str, int]:
+            return text, 1
+
     # Stamp the report title so the .lyrdb names what it is.
     desc = []
     if keep:
         desc.append("sections %s" % args.keep_sections)
     if args.drop_rule:
         desc.append("minus %s" % ",".join(args.drop_rule))
+    if args.engine == "tiled":
+        desc.append("engine tiled %gum/%gum x%d, counts PER INSTANCE"
+                    % (args.tile_um, args.tile_border_um, threads))
     stamp = "subset: " + "; ".join(desc)
     stamped, n_rep = re.subn(r'report\("([^"]*)"', r'report("\1 (%s)"' % stamp,
                              "".join(kept_prologue))
     if n_rep == 0:
         sys.exit("drc_subset: no report(...) line found in the deck's prologue")
+    stamped, n_eng = swap_engine(stamped)
+    if n_eng != 1:
+        sys.exit("drc_subset: the deck's engine block is not the one this script "
+                 "knows how to rewrite (matched %d times in %s) — read it before "
+                 "asking for --engine tiled" % (n_eng, args.deck))
 
     body = stamped + "".join(l for _, b in kept_sections for l in b) + "".join(epilogue)
     banner = ("# GENERATED by hdl/scripts/drc_subset.py from %s — DO NOT EDIT.\n"
