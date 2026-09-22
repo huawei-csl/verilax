@@ -160,8 +160,19 @@ stage as well.
 ```
 
 Leave `at:` off. Placement is derived — column by depth in the `from` graph, row
-by order within it. The fifteen artifacts that predate the derivation carry the
-coordinates the figure was hand-tuned to, and only so it did not move.
+by order within it. Fifteen artifacts predate the derivation and carry the
+coordinates the figure was hand-tuned to, only so it did not move.
+
+**One case needs a stated `at:` anyway, and it is not a matter of taste: a stage
+whose input sits on the row-0 spine.** Depth is computed from the `from` graph
+and never reads an `at:`, so a box descending from `gds`, `finalv` or `signoff`
+— whose columns are stated, and further right than their depth — is derived to a
+column the spine has already run past, and its arrow is drawn BACKWARDS into it.
+`power` arrived that way and ran 186 px through the `gds` box before TODO #103
+gave it `at: 7 1`. `scripts/tests/test_pnr_gate.py`'s
+`test_a_box_is_never_drawn_behind_the_box_it_reads` fails the run when it happens
+again and names the box to place, so this is a gate rather than a thing to
+remember.
 
 **3. Every `designs/*/design.yaml`, `flow:` — a row for the new stage.** The
 table answers for *every* stage, in the flow's order, and `design.py check`

@@ -23,7 +23,8 @@ the figure sweep runs on are read from the manifests instead of copied here,
 `PARTIAL_STAGES` is asserted at both ends now that `harness.yaml` owns it
 (TODO #91), and the lone-edge case is built rather than named, the stage that
 used to supply it having left the figure. The sweep also found one open routing
-gap on its first run here — see `OPEN_GAP` below.
+gap on its first run here — `finalv -> power`, closed by TODO #103 with an `at:`
+on the `power` artifact row, and the sweeps carry no exemption now.
 """
 from __future__ import annotations
 
@@ -395,20 +396,16 @@ def not_applicable() -> dict[str, set[str]]:
     return out
 
 
-# One pair of edges the router does not yet place correctly, found by the two
-# sweeps below on this file's first run in this repository. `power` arrived as a
-# stage without an `at:` of its own, so the figure puts its box at column 4 —
-# one column LEFT of `finalv`, the file it reads. The edge therefore runs
-# backwards, straight through the `gds` box at column 4, and shares 29 px with
-# `gds -> signoff` on the way. Every other figure the flow can draw is clean, so
-# the two sweeps stay in force over all of them and skip exactly this pair;
-# `test_the_open_routing_gap_is_still_open` fails the moment it is fixed, which
-# is what makes the skip removable rather than permanent. TODO #103.
-OPEN_GAP = ("finalv", "power")
-
-
-def _is_open_gap(*edges) -> bool:
-    return any((e[0], e[1]) == OPEN_GAP for e in edges)
+# There was one pair the sweeps below were allowed to skip, and this is where the
+# exemption lived: `finalv -> power`, found on this file's first run in this
+# repository. `power` had arrived as a stage with no `at:` of its own, so depth
+# put its box one column LEFT of the `finalv` it reads and the edge ran backwards
+# through `gds` for 186 px, sharing 29 px with `gds -> signoff`. TODO #103 closed
+# it with `at: 7 1` on the artifact row, and the strict xfail that guarded the
+# skip reported XPASS the moment it landed — which is what made the exemption
+# removable rather than permanent, and why nothing here excuses an edge today.
+# A future gap belongs in the same shape: a named pair, a skip, and a strict
+# xfail that fails the run when the pair stops needing it.
 
 
 def _segments(d: str) -> list[tuple[tuple[float, float], tuple[float, float]]]:
@@ -512,7 +509,7 @@ def test_arrows_from_different_sources_are_never_drawn_on_top_of_each_other(
         for i in range(len(drawn)):
             for j in range(i + 1, len(drawn)):
                 (e1, d1), (e2, d2) = drawn[i], drawn[j]
-                if e1[0] == e2[0] or _is_open_gap(e1, e2):
+                if e1[0] == e2[0]:
                     continue
                 shared = max((_shared_length(s, t) for s in _segments(d1)
                               for t in _segments(d2)), default=0.0)
@@ -557,8 +554,6 @@ def test_no_arrow_runs_through_a_box_it_does_not_touch(tmp_path: Path) -> None:
     for name, statuses, meta in figures():
         drawn, boxes, _svg = arrows(statuses, meta, tmp_path)
         for (edge, d) in drawn:
-            if _is_open_gap(edge):
-                continue
             for seg in _segments(d):
                 for key, (bx, by) in boxes.items():
                     if key in (edge[0], edge[1]):
@@ -594,27 +589,30 @@ def test_every_arrow_stays_on_the_canvas_and_on_its_boxes(tmp_path: Path) -> Non
                 assert by <= point[1] <= by + REPORT.NH, f"{name}: {edge} at {key}"
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "`power` has no `at:` in harness.yaml, so its box lands one column left of "
-    "the `finalv` it reads: the edge runs backwards through the `gds` box and "
-    "shares 29 px with gds->signoff. TODO #103 — remove this test AND the "
-    "_is_open_gap skips above once the box is placed."))
-def test_the_open_routing_gap_is_still_open(tmp_path: Path) -> None:
-    """The one pair the two sweeps above are allowed to skip, asserted alone.
+def test_a_box_is_never_drawn_behind_the_box_it_reads() -> None:
+    """A stated column and a derived one may not disagree about direction.
 
-    Strict, so a fix reports XPASS and fails the run rather than leaving two
-    sweeps quietly excusing an edge that no longer needs it. This is the same
-    bookkeeping a design's `test_ndf_surface.py` does for an open NDF-to-RTL
-    gap: the xfail list is the gap list, and it shortens by being noticed.
+    What replaces the `finalv -> power` xfail, and it is deliberately the general
+    statement rather than that pair again: the defect was not about `power`, it
+    was about a box whose column is DERIVED descending from one whose column is
+    STATED. Depth is computed from the `from` graph and never reads an `at:`, so
+    a stage arriving downstream of the stated row-0 spine lands at a depth the
+    spine has already run past, and its arrow points backwards — every box
+    honest, the picture wrong (TODO #71, #103).
+
+    The three sweeps above would catch that only when the backwards edge happens
+    to strike a box or share a line. This asks the question directly, so the next
+    stage to arrive behind its own input is named here rather than wherever its
+    arrow first collided with something.
     """
-    statuses = {s: "ok" for s in {e[2] for e in REPORT.GRAPH_EDGES}}
-    meta = {"design_build": "designs/large/build", "design_top": "large_top"}
-    drawn, boxes, _svg = arrows(statuses, meta, tmp_path)
-    (edge, d), = [(e, p) for e, p in drawn if (e[0], e[1]) == OPEN_GAP]
-    through = max((_through_box(seg, *boxes[key])
-                   for seg in _segments(d)
-                   for key in boxes if key not in (edge[0], edge[1])), default=0.0)
-    assert through <= 0.01, f"{edge} runs {through:.1f} px through another box"
+    for name, statuses, meta in figures():
+        nodes, edges = REPORT.graph_for(meta, statuses)
+        for src, dst, stage in edges:
+            if nodes[src][0] > nodes[dst][0]:
+                raise AssertionError(
+                    f"{name}: {src}→{dst} ({stage}) is drawn from column "
+                    f"{nodes[src][0]} to column {nodes[dst][0]} — backwards. "
+                    f"Give {dst} an `at:` right of {src} in harness.yaml.")
 
 
 def test_a_lone_edge_is_drawn_exactly_where_it_always_was(tmp_path: Path) -> None:
