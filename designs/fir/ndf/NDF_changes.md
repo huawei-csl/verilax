@@ -12,6 +12,68 @@ bump as needing explicit human approval.
 
 ---
 
+## 2026-09-21 — the power figure was 12 % measured, and now it is 100 %
+
+**What changed.** One number this tree publishes, and one thing the clause that
+publishes it now has to say. [[CON-PWR-001]]'s recorded measurement moves from
+**3.81 mW to 2.42 mW** — not because the block changed, but because the trace
+the figure is annotated from was reaching 12 % of the netlist and is now
+reaching all of it. [[D-0011]] holds the finding, the cause and the cost.
+
+**Clauses modified.**
+
+- **[[CON-PWR-001]]** — the `ndf:normative` block is restated at the 2026-09-21
+  measurement: 1.64 mW internal, 751 µW switching, 28.3 µW leakage, 2.42 mW
+  total, and a `seeded` row saying 9 556 of 9 556 pins. The clause also gains a
+  `SHOULD`: a reported figure states what fraction of the netlist's pins the
+  trace seeded, measured rather than assumed. And it now names a third thing
+  the measurement does not settle — the trace is zero-delay, so it carries no
+  glitch power.
+- **[[Q-011]]** — the leakage figure it is written around is restated, 28.7 µW
+  and 0.8 % of total becoming 28.3 µW and 1.2 %. Its argument is untouched:
+  a small share of this design's power at this activity still says nothing
+  about the price of the threshold choice, and 1.2 % is the same shape of fact
+  that gets quoted as if it did.
+- **[[Q-010]]** — its already-answered power paragraph is restated at the new
+  figure and points at [[D-0011]] for why it moved. The question's live part is
+  unaffected.
+- **[[CON-TECH-001]]** — the leakage figure it quotes from [[CON-PWR-001]]
+  follows the same restatement.
+
+**Decisions added.** [[D-0011]], *The trace [[D-0010]] annotates from reached
+12 % of the netlist*. `read_vcd` seeds a pin activity by matching the VCD's
+scoped names against the routed database and seeds nothing where the match
+fails; OpenSTA then propagates activity to the rest, so a figure seeded at 12 %
+and one seeded at 100 % print identically and neither is flagged. Yosys names
+every cell `_1234_`, verilator traces no underscore-prefixed name unless asked,
+and `--trace-underscore` was the whole fix. `hdl/scripts/power.sh` now reads
+`report_activity_annotation` and records the coverage beside the watts.
+
+**What is NOT changed, deliberately.** [[D-0010]] keeps its numbers. It is the
+record of what was decided on 2026-09-18 with what was known then, and its
+argument — that a default-activity figure is a different number of the same
+name — does not depend on the annotated value. Read against today's
+measurement the gap it cites is wider, not narrower: 5.29 mW against 2.42 mW is
+119 % high where the record says 39 %. [[D-0011]] says so rather than
+rewriting it.
+
+**Invalidates.** Every published 3.81 mW for this block: the `power` stage's
+own `power.txt`, the flow report's power block and summary row, and
+`designs/fir/experiments/clock-sweep/`'s energy-per-sample curve, which was
+drawn from annotated figures whose coverage moved with the x-axis (that is how
+the defect was found — TODO #107, raised as #108). The experiment's nine points
+are re-measured in the same change. No surface-map row moves: `CON-PWR-001` is
+`behavioral` in `designs/fir/tests/data/ndf_rtl_surface.yaml`, so no extraction
+reads the block.
+
+**`since=`.** Unchanged, and no baseline bump. [[CON-PWR-001]] stays at
+`since=0.1`: the clause's substance is the *obligation*, which is the same
+obligation it has carried since it entered — the recorded measurement under it
+is provenance, and [[D-0011]] is where the restatement is accounted for.
+
+**Author:** verilax-108 · **Source:** this tree, TODO #108, and the runs of
+2026-09-21 at OpenROAD `26Q1-2938-g0e2d771c5e`.
+
 ## 2026-09-18 — latency, measured rather than predicted
 
 **What changed.** No clause acquired a new obligation on the block and no number

@@ -172,10 +172,28 @@ BOX_CAPTION = {
               "and P&amp;R's fmax is the one to read.",
     "mlir": "Everything the equivalence checks compare descends from one "
             "<code>{top}.mlir</code> and can only ever agree with it.",
-    "gds": "<code>6_final.gds</code> does not descend from the measured netlist: "
-           "<code>synth</code> and ORFS each run their own yosys over the same "
-           "<code>{top}.v</code>, which is why the two report different areas and why "
-           "neither stage waits on the other.",
+    "gds": {
+        # Which of these is TRUE depends on which path the design's `synth` took,
+        # and they are opposite claims about the same box. A caption that states
+        # one of them unconditionally is wrong for half the designs — and it was
+        # the half whose GDS this figure had stopped drawing at all.
+        "pycircuit":
+            "<code>6_final.gds</code> does not descend from the measured netlist: "
+            "<code>synth</code> and ORFS each run their own yosys over the same "
+            "<code>{top}.v</code>, which is why the two report different areas and why "
+            "neither stage waits on the other.",
+        "vendored":
+            "<code>6_final.gds</code> DOES descend from the netlist beside it, which is "
+            "the opposite of what this figure says for a design whose RTL this "
+            "repository emits: <code>synth</code> here is ORFS's own front-end "
+            "(<code>pnr.sh --to synth</code>), so there is one yosys run and the layout "
+            "continues from it. One area, measured once.",
+    },
+    "synthv":
+        "The gate-netlist box carries what yosys counted — cells and chip area — and "
+        "deliberately no fmax: nothing measured this netlist's speed before placement, "
+        "and inventing a pre-layout number for a box that has none would be the one "
+        "figure a reader would quote. <code>pnr</code>'s box is where speed is answered.",
     "lecrep": "<code>lec</code> is the one stage that reads <em>two</em> files and compares "
               "them, so it has two arrows: the gold side is the emitted <code>{top}.v</code> "
               "and the gate side is the mapped netlist, and the box's note says which way the "
@@ -202,6 +220,11 @@ BOX_CAPTION = {
 # about a node: whether to draw it at all when its producer is not in this run.
 GRAPH_BY = {key: art.get("by", "")
             for key, art in HM.artifacts(HM.load()).items()}
+
+# Which kind of design writes each box, for the one stage that runs over two
+# paths. Empty means every design does; see `harness.yaml`'s artifacts header.
+GRAPH_WHEN = {key: art.get("when", "")
+              for key, art in HM.artifacts(HM.load()).items()}
 
 
 def gds_clock_note(meta: dict) -> str:
@@ -263,6 +286,13 @@ def moved_paths_cell(meta: dict, budget: int = 88) -> str:
     return cell
 
 
+def _caption(entry, vendored: bool) -> str:
+    """One box's caption, for the path this design's `synth` took."""
+    if isinstance(entry, str):
+        return entry
+    return entry["vendored" if vendored else "pycircuit"]
+
+
 def graph_for(meta: dict, statuses: dict) -> tuple[dict, list]:
     """This design's nodes and edges: templates filled, `n/a` stages removed.
 
@@ -315,16 +345,38 @@ def graph_for(meta: dict, statuses: dict) -> tuple[dict, list]:
         return (statuses.get(stage, "not-run") != "n/a"
                 and (not selected or stage in selected))
 
+    # A third reason, and it is about the DESIGN rather than about the run: one
+    # stage can write different files for different kinds of design. `synth` maps
+    # `<top>.v` with its own yosys where this repository emits that Verilog, and
+    # delegates to ORFS's slang front-end where it does not, so `mapped` and
+    # `synthv` are the same claim over two paths and only one of them is this
+    # design's. `harness.yaml`'s `when:` says which; the question it asks is
+    # whether `rtl` is a stage this design runs.
+    gen_rtl = in_run("rtl")
+
+    def is_ours(key: str) -> bool:
+        when = GRAPH_WHEN.get(key, "")
+        return not when or when == ("pycircuit" if gen_rtl else "vendored")
+
     # Asked of the WRITER, not of the edge. `gds` and `finalv` are `pnr`'s, and
     # for a design whose `pnr` is n/a they used to survive as the tail of
     # `signoff`'s two arrows — two dashed boxes with no stage named above them,
     # which is the claim this filter exists to refuse.
     drawn = {k for k in GRAPH_NODES
-             if not GRAPH_BY.get(k) or in_run(GRAPH_BY[k])}
+             if is_ours(k) and (not GRAPH_BY.get(k) or in_run(GRAPH_BY[k]))}
     keep_edges = [e for e in GRAPH_EDGES
                   if in_run(e[2]) and e[0] in drawn and e[1] in drawn]
-    used = {k for src, dst, _ in keep_edges for k in (src, dst)}
-    nodes = {k: v for k, v in GRAPH_NODES.items() if k in used}
+
+    # A BOX IS ITS STAGE'S, NOT ITS ARROWS'. Selecting nodes by the edges that
+    # survived drops a file whose own stage ran and whose INPUT was dropped —
+    # and an edge dies on its source as readily as on its target. cva6-ara's RTL
+    # is vendored, so `verilog` is `rtl`'s and `rtl` is n/a there; every arrow
+    # into the `synth` and `pnr` boxes started at that node, so all three boxes
+    # went with it and the figure showed five stages for a run whose `synth` and
+    # `pnr` had just spent 18 098 of its 18 104 seconds. A stage that ran is owed
+    # its box whether or not this repository has a node for what it read: drawn
+    # with no arrow into it, which says exactly that.
+    nodes = {k: v for k, v in GRAPH_NODES.items() if k in drawn}
 
     # Close up the grid: an empty column or row is a dropped stage, not a gap.
     cols = sorted({v[0] for v in nodes.values()})
@@ -337,6 +389,18 @@ def graph_for(meta: dict, statuses: dict) -> tuple[dict, list]:
         out[key] = (cmap[col], rmap[row], sub(title), sub(path), kind, sub(note))
     return out, keep_edges
 NW, NH, CPITCH, RPITCH, MARGIN = 186, 46, 244, 82, 24
+# The note line: the size it is drawn at, the room it has between the box's two
+# 8 px gutters, the leading between two lines of it, and the point past which a
+# box stops growing and starts eliding.
+#
+# `NH` is what a box needs for a title and ONE note line, and it used to be what
+# every box got. An SVG `<text>` does not wrap, so a note that did not fit was
+# simply drawn through the side of its box and on across the figure — `signoff`'s
+# verdict is the one that does it every run, because that box has three legs to
+# report and 170 px to do it in. A box now takes DLINE more height per extra
+# line, downward, and the rows below it move down with it: the channel between
+# two rows stays RPITCH − NH px wide whatever the boxes above it had to say.
+DETAIL_SIZE, DETAIL_W, DLINE, DETAIL_MAX = 9.5, NW - 16, 13, 3
 # How far apart two arrows sharing a gutter, a channel or a box edge are placed.
 # Wide enough that they read as two lines at figure scale, and capped by the span
 # they are spread across, so crowding narrows the lanes instead of overflowing.
@@ -347,8 +411,26 @@ LANE_STEP = 11
 # RTL-to-lec.tsv run. Channel lanes get the rest.
 LABEL_BAND = 15
 GRAPH_ALT = "File dependencies between the flow stages"
+# The verdicts under which a file at an artifact's path is one THIS report
+# describes, and may therefore be opened and quoted. `ok` and `FAIL` were spelled
+# out at eight call sites; `reused` joins them because that is exactly what
+# `--reuse` claims — the stage did not run and this run measured the file it
+# would have written against everything the manifest says it was made from
+# (TODO #104). `not-run` is the case this tuple exists to exclude: the paths are
+# fixed, so an earlier run's artifact is still on disk when this run never
+# reached the stage, and reading it would put another run's numbers here.
+STOOD_BEHIND = ("ok", "FAIL", "reused")
 COLOUR = {"ok": "#1f8a3b", "MISSING": "#b8860b", "FAIL": "#C7000B",
+          # A stage this run did not re-measure, and vouched for by date rather
+          # than by running. Blue-green: not the green of a stage that ran, and
+          # emphatically not the grey of one that did not happen, because the
+          # file it stands for is real and the report quotes it.
+          "reused": "#0b8281",
           "PARTIAL": "#a35b00", "not-run": "#9aa0a6", "n/a": "#c4c7c5",
+          # A stage this run has not reached YET, and the one it is in. Grey like
+          # not-run because neither has a result; the table and the bottom line
+          # are where the difference is stated.
+          "pending": "#9aa0a6", "running": "#1a73e8",
           # A signalled run records KILLED, and the arrow used to ask for
           # `url(#a-KILLED)` — a marker nothing had generated, so it lost its
           # head. Grey for `not-run`'s reason: the stage did not answer.
@@ -378,6 +460,99 @@ def _xt(text: str) -> str:
     figure, so every measured string goes through here.
     """
     return html.escape(str(text), quote=False)
+
+
+# Advance widths for the note line, in thousandths of the font size. An SVG
+# `<text>` does not wrap and nothing in this figure is laid out by a browser, so
+# the only thing standing between a forty-character note and a line drawn out
+# through the side of its own box is knowing how wide that note will be before
+# it is written. These are Helvetica's advances — the metrics Arial and
+# Liberation Sans were drawn to match, which is what a renderer resolves
+# `sans-serif` to — so the measurement is a glyph table rather than an average
+# character width. It has to be: `NOT SIGNED OFF` and `no lvs (accepted)` are
+# both seventeen characters and differ by a fifth of the box.
+_ADV = {c: 556 for c in "0123456789"}
+_ADV.update(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+                (667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833,
+                 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611)))
+_ADV.update(zip("abcdefghijklmnopqrstuvwxyz",
+                (556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833,
+                 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500)))
+_ADV.update({" ": 278, "!": 278, '"': 355, "#": 556, "$": 556, "%": 889,
+             "&": 667, "'": 191, "(": 333, ")": 333, "*": 389, "+": 584,
+             ",": 278, "-": 333, ".": 278, "/": 278, ":": 278, ";": 278,
+             "<": 584, "=": 584, ">": 584, "?": 556, "@": 1015, "[": 278,
+             "\\": 278, "]": 278, "^": 469, "_": 556, "`": 333, "{": 334,
+             "|": 260, "}": 334, "~": 584,
+             # The glyphs this repository's own notes are actually written with:
+             # an em dash leading a verdict, `·` between two facts, µm², and the
+             # thin space `thin()` groups digits with.
+             "—": 1000, "–": 556, "·": 333, "…": 1000, "×": 584, "≡": 584,
+             "≥": 549, "≤": 549, "µ": 556, "²": 333, "³": 333, "⟨": 333,
+             "⟩": 333, "✓": 604, "\u2009": 200, "\u00a0": 278})
+# A glyph the table does not carry is measured as a lowercase letter, which errs
+# toward breaking a line early rather than letting it run out of the box.
+_ADV_DEFAULT = 556
+# Every face a renderer picks for `font-family="monospace"` — DejaVu Sans Mono,
+# Liberation Mono, Courier — advances 0.6 em, and the title line is drawn in one.
+_MONO_ADV = 600
+
+
+def _tw(text: str, size: float, mono: bool = False) -> float:
+    """How wide `text` comes out, in px, at `size`."""
+    if mono:
+        return len(text) * size * _MONO_ADV / 1000
+    return sum(_ADV.get(c, _ADV_DEFAULT) for c in text) * size / 1000
+
+
+def _wrap(text: str, width: float, size: float, maxlines: int) -> list[str]:
+    """`text` as the lines it will be drawn on: greedy, broken on spaces.
+
+    On U+0020 and nothing else. `thin()` groups digits with a thin space, and a
+    break there would leave `19 497` on one line and `077` on the next — a
+    different number, drawn as two.
+
+    A separator stays with the text before it: a line that begins `· 386 µm²`
+    reads as a fragment of something, and one that ends `4877 cells ·` reads as
+    what it is.
+    """
+    words: list[str] = []
+    for word in text.split(" "):
+        if words and word in ("·", "—", "–", "-"):
+            words[-1] += " " + word
+        else:
+            words.append(word)
+
+    lines: list[str] = []
+    cur = ""
+    for word in words:
+        trial = f"{cur} {word}" if cur else word
+        if cur and _tw(trial, size) > width:
+            lines.append(cur)
+            cur = word
+        else:
+            cur = trial
+        # A single token wider than the box — a path, a long module name — has no
+        # space to break at, so it is broken between characters instead. Without
+        # this the loop above would hand it back untouched and the box would
+        # overflow exactly as it did before anything here was measured.
+        while _tw(cur, size) > width and len(cur) > 1:
+            keep = len(cur)
+            while keep > 1 and _tw(cur[:keep], size) > width:
+                keep -= 1
+            lines.append(cur[:keep])
+            cur = cur[keep:]
+    if cur:
+        lines.append(cur)
+    if len(lines) <= maxlines:
+        return lines or [""]
+    # Past the cap the box would start crowding the row beneath it, so the note
+    # is elided — and says so. A note that simply stops reads as the whole note,
+    # and these notes are verdicts.
+    last = lines[maxlines - 1]
+    while last and _tw(last + " …", size) > width:
+        last = last[:-1]
+    return lines[:maxlines - 1] + [last.rstrip() + " …"]
 
 
 def _human(n: int) -> str:
@@ -450,11 +625,31 @@ def artifact_graph(statuses: dict, repo: Path, meta: dict | None = None,
     cols = max(c for c, *_ in nodes.values()) + 1
     rows = max(r for _, r, *_ in nodes.values()) + 1
     W = MARGIN * 2 + (cols - 1) * CPITCH + NW
-    H = MARGIN * 2 + (rows - 1) * RPITCH + NH + 34          # +34 for the legend
+
+    # Every box is measured before any of them is placed: a note that needs two
+    # lines makes its own box taller, and a taller box moves the rows below it
+    # down. `_detail` reads the disk, so it is called once per box here and the
+    # answer carried to the drawing pass rather than asked for twice.
+    detail: dict[str, tuple[list[str], bool]] = {}
+    for key, (_c, _r, _title, path, kind, note) in nodes.items():
+        text, exists = _detail(path, kind, notes.get(key, note), repo)
+        detail[key] = (_wrap(text, DETAIL_W, DETAIL_SIZE, DETAIL_MAX), exists)
+    node_h = {key: NH + (len(lines) - 1) * DLINE for key, (lines, _e) in detail.items()}
+
+    # A row is as tall as its tallest box, and the white space between two rows
+    # is the constant the router counts on — see the channel comment below.
+    row_h = [NH] * rows
+    for key, (_c, r, *_rest) in nodes.items():
+        row_h[r] = max(row_h[r], node_h[key])
+    row_y, _y = [], MARGIN
+    for r in range(rows):
+        row_y.append(_y)
+        _y += row_h[r] + (RPITCH - NH)
+    H = row_y[-1] + row_h[-1] + MARGIN + 34                 # +34 for the legend
 
     def box(key):
         col, row, *_ = nodes[key]
-        return MARGIN + col * CPITCH, MARGIN + row * RPITCH
+        return MARGIN + col * CPITCH, row_y[row]
 
     s = ['<?xml version="1.0" encoding="UTF-8"?>',
          f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" '
@@ -562,14 +757,14 @@ def artifact_graph(statuses: dict, repo: Path, meta: dict | None = None,
     for src, dst, stage in edges:
         st = statuses.get(stage, "not-run")
         c = COLOUR.get(st, COLOUR["not-run"])
-        dash = ' stroke-dasharray="5 3"' if st != "ok" else ""
+        dash = ' stroke-dasharray="5 3"' if st not in ("ok", "reused") else ""
         x1, y1 = box(src)
         x2, y2 = box(dst)
         e = (src, dst, stage)
         kind, vcol, chan, gut = routes[e]
         if kind == "vertical":                                    # same column
             lx0 = lane(("vcol", vcol), src, NW)
-            sx, sy, tx, ty = x1 + lx0, y1 + NH, x2 + lx0, y2
+            sx, sy, tx, ty = x1 + lx0, y1 + node_h[src], x2 + lx0, y2
             path = f"M{sx},{sy} L{tx},{ty}"
         else:
             sx = x1 + NW
@@ -581,7 +776,7 @@ def artifact_graph(statuses: dict, repo: Path, meta: dict | None = None,
                 gx = x1 + NW + lane(("gut", nodes[src][0]), src, CPITCH - NW)
                 # The channel below row `chan`, entered on the target's side,
                 # and above the band that row's labels are written in.
-                chy = MARGIN + chan * RPITCH + NH + lane(
+                chy = row_y[chan] + row_h[chan] + lane(
                     ("chan", chan), src, RPITCH - NH - LABEL_BAND)
                 path = f"M{sx},{sy} H{gx} V{chy} H{mx} V{ty} H{tx}"
             else:
@@ -628,7 +823,7 @@ def artifact_graph(statuses: dict, repo: Path, meta: dict | None = None,
             continue
         nx, ny = nodes[node][0], nodes[node][1]
         bx = MARGIN + nx * CPITCH
-        by = MARGIN + ny * RPITCH
+        by = row_y[ny]
         for extra in ('fill="none" stroke="#ffffff" stroke-width="3" '
                       'stroke-linejoin="round"', f'fill="{COLOUR.get(statuses.get(writer, "not-run"), COLOUR["not-run"])}"'):
             s.append(f'<text x="{bx + NW:.0f}" y="{by - 7:.0f}" font-size="10" '
@@ -650,19 +845,21 @@ def artifact_graph(statuses: dict, repo: Path, meta: dict | None = None,
             verdict[dst] = st
 
     for key, (col, row, title, path, kind, note) in nodes.items():
-        note = notes.get(key, note)
         x, y = box(key)
-        detail, exists = _detail(path, kind, note, repo)
+        lines, exists = detail[key]
         bad = verdict.get(key)
         stroke = COLOUR[bad] if bad else ("#3c4043" if exists else COLOUR["MISSING"])
         dash = "" if exists else ' stroke-dasharray="5 3"'
         fill = BOX_FILL[bad] if bad else ("#f8f9fa" if exists else "#fffbe6")
-        s.append(f'<rect x="{x}" y="{y}" width="{NW}" height="{NH}" rx="3" fill="{fill}" '
-                 f'stroke="{stroke}" stroke-width="{1.8 if bad else 1.2}"{dash}/>')
+        s.append(f'<rect x="{x}" y="{y}" width="{NW}" height="{node_h[key]}" rx="3" '
+                 f'fill="{fill}" stroke="{stroke}" '
+                 f'stroke-width="{1.8 if bad else 1.2}"{dash}/>')
         s.append(f'<text x="{x + 8}" y="{y + 19}" font-size="11" font-family="monospace" '
                  f'fill="{COLOUR[bad] if bad else "#202124"}">{_xt(title)}</text>')
-        s.append(f'<text x="{x + 8}" y="{y + 34}" font-size="9.5" font-family="sans-serif" '
-                 f'fill="{COLOUR[bad] if bad else "#5f6368"}">{_xt(detail)}</text>')
+        for i, line in enumerate(lines):
+            s.append(f'<text x="{x + 8}" y="{y + 34 + i * DLINE}" font-size="{DETAIL_SIZE}" '
+                     f'font-family="sans-serif" '
+                     f'fill="{COLOUR[bad] if bad else "#5f6368"}">{_xt(line)}</text>')
 
     ly = H - 12
     lx = MARGIN
@@ -670,6 +867,11 @@ def artifact_graph(statuses: dict, repo: Path, meta: dict | None = None,
     # extra entry costs 132 px of a width that comes from the column count -- a
     # design with few stages has a narrow figure and the legend already crowds it.
     legend = [("stage ran", "ok"), ("stage missing", "MISSING")]
+    # Same rule as PARTIAL below: only where this run has one. A figure whose
+    # arrows are half a different colour has to say what that colour means, and
+    # one whose arrows are all one colour must not spend 132 px saying so.
+    if "reused" in statuses.values():
+        legend.append(("reused, not re-run", "reused"))
     if "PARTIAL" in statuses.values():
         legend.append(("stage incomplete", "PARTIAL"))
     legend += [("stage failed", "FAIL"), ("not run", "not-run")]
@@ -815,7 +1017,7 @@ def read_all_stimulus(build: Path, statuses: dict | None) -> list[tuple[str, dic
     """
     out = []
     for stage, rel in STIMULUS_STAGES.items():
-        if (statuses or {}).get(stage) not in ("ok", "FAIL"):
+        if (statuses or {}).get(stage) not in STOOD_BEHIND:
             continue
         tally = read_stimulus(build / rel)
         if tally:
@@ -874,7 +1076,7 @@ def graph_notes(run_dir: Path, statuses: dict | None = None,
                     break
             out["fwrun"] = f"{passed}/{len(logs)} passed{cycles}"
 
-    if (statuses or {}).get("synth") in ("ok", "FAIL"):
+    if (statuses or {}).get("synth") in STOOD_BEHIND:
         area = (Path(meta.get("repo", ".")) / meta.get("design_build", "build")
                 / "synth" / "area.txt")
         facts, _, _ = read_area(area)
@@ -911,7 +1113,28 @@ def graph_notes(run_dir: Path, statuses: dict | None = None,
             # rather than falling back to a byte count that answers neither.
             out["mapped"] = f"{facts['cells']} cells · timing not measured"
 
-    if (statuses or {}).get("pnr") in ("ok", "FAIL", "PARTIAL"):
+        # The vendored path's own box. `synth` there is ORFS's slang front-end
+        # (`pnr.sh --to synth`), so there is no `area.txt` and no OpenSTA run of
+        # this stage's own — what it leaves is yosys's `stat`, and the cell count
+        # and chip area on it are the two facts a reader comes to the box for.
+        # No fmax, and the box must not imply one: nothing measured this netlist's
+        # speed before placement, and `pnr`'s own box is where speed is answered.
+        stat = (Path(meta.get("repo", ".")) / meta.get("design_build", "build")
+                / "pnr" / "reports" / "asap7" / (meta.get("design_top") or "top")
+                / (meta.get("pnr_variant") or "base") / "synth_stat.txt")
+        if not out.get("mapped") and stat.is_file():
+            text = stat.read_text(errors="replace")
+            bits = []
+            m = re.search(r"^\s*(\d+)\s+\S+\s+cells\s*$", text, re.M)
+            if m:
+                bits.append(f"{int(m.group(1)):,} cells".replace(",", " "))
+            m = re.search(r"Chip area for module .*?:\s*([0-9.]+)", text)
+            if m:
+                bits.append(f"{float(m.group(1)):,.0f} µm²".replace(",", " "))
+            if bits:
+                out["synthv"] = " · ".join(bits)
+
+    if (statuses or {}).get("pnr") in (*STOOD_BEHIND, "PARTIAL"):
         _variant = meta.get("pnr_variant") or "base"
         facts, _, _ = read_area(
             Path(meta.get("repo", ".")) / meta.get("design_build", "build") / "pnr"
@@ -952,7 +1175,7 @@ def graph_notes(run_dir: Path, statuses: dict | None = None,
     # `lecrep`: the verdict, not the size of the table. A reader's question at that
     # box is whether the netlist is proven, and the answer is a conjunction over
     # the module tree that only `lec_transitive` can state.
-    if (statuses or {}).get("lec") in ("ok", "FAIL", "PARTIAL"):
+    if (statuses or {}).get("lec") in (*STOOD_BEHIND, "PARTIAL"):
         top = meta.get("design_top") or "top"
         rows = read_lec(Path(meta.get("repo", ".")) / meta.get("design_build", "build")
                         / "lec" / "lec.tsv")
@@ -969,7 +1192,7 @@ def graph_notes(run_dir: Path, statuses: dict | None = None,
     # the stage that made the measurement is the one that gets to state it.
     build = Path(meta.get("repo", ".")) / meta.get("design_build", "build")
     for leg, key in (("rtl", "confrtl"), ("synth", "confsyn"), ("pnr", "confpnr")):
-        if (statuses or {}).get(f"conform-{leg}") not in ("ok", "FAIL"):
+        if (statuses or {}).get(f"conform-{leg}") not in STOOD_BEHIND:
             continue
         row = (build / "conform" / leg / "verdict.tsv")
         if not row.is_file():
@@ -989,7 +1212,7 @@ def graph_notes(run_dir: Path, statuses: dict | None = None,
     # declining to answer it at the one place it can. The stage records PARTIAL
     # whenever a leg was not made, so the box leads with that word: two passes
     # and a hole reads as a signoff to anyone skimming.
-    if (statuses or {}).get("signoff") in ("ok", "FAIL", "PARTIAL"):
+    if (statuses or {}).get("signoff") in (*STOOD_BEHIND, "PARTIAL"):
         _variant = meta.get("pnr_variant") or "base"
         legs, facts = read_signoff(build / "signoff"
                                    / ("" if _variant == "base" else _variant)
@@ -1522,6 +1745,28 @@ def read_power_groups(path: Path) -> list[tuple[str, str, str, str, str]]:
     return out
 
 
+def _coverage(facts: dict[str, str]) -> tuple[float, int, int, float | None] | None:
+    """(percent, seeded pins, total pins, floor) from a power.txt, or None.
+
+    `power.sh` writes the percent as well as the two counts, and this recomputes
+    it from the counts rather than trusting the string, for the same reason the
+    stage reads the denominator out of `report_activity_annotation` instead of
+    grepping wires: the two disagreed by 2.7x the last time anyone assumed.
+    """
+    try:
+        pins = int(facts["activity_pins_total"])
+        seeded = int(facts["activity_pins"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if pins <= 0:
+        return None
+    try:
+        floor: float | None = float(facts["activity_coverage_floor_pct"])
+    except (KeyError, TypeError, ValueError):
+        floor = None
+    return 100.0 * seeded / pins, seeded, pins, floor
+
+
 def power_block(power: Path) -> tuple[str, list[str]]:
     """(headline, markdown lines) for the `power` stage, from power.txt.
 
@@ -1532,8 +1777,16 @@ def power_block(power: Path) -> tuple[str, list[str]]:
     The one thing this block insists on saying is where the ACTIVITY came from.
     A power figure annotated from a simulated trace and one taken from the
     tool's default toggle rate are different numbers of the same name — on
-    `fir`, 3.81 mW against 5.29 mW — and a table that prints either without
+    `fir`, 2.42 mW against 5.29 mW — and a table that prints either without
     saying which is inviting the reader to compare two designs' guesses.
+
+    "Simulated" is not one answer but a range, so the block prints the COVERAGE
+    beside it: the fraction of the netlist's pins the trace seeded, which is
+    what `power.sh` reads out of `report_activity_annotation`. OpenSTA
+    propagates activity to the pins the trace did not reach, so a partly seeded
+    figure is part measurement and part the tool's model of the design, in a
+    ratio nothing but this number states (TODO #108, where the ratio was 12 %
+    and moved with the layout).
     """
     facts, _, notes = read_area(power)
     if not facts:
@@ -1561,9 +1814,23 @@ def power_block(power: Path) -> tuple[str, list[str]]:
                           ("activity_samples", "samples")):
             if facts.get(key):
                 drove.append(f"{thin(int(facts[key]))} {unit}")
-        L.append("| **Activity** | simulated — "
-                 + (", ".join(drove) if drove else "a recorded trace")
-                 + f", {thin(int(facts.get('activity_pins', 0) or 0))} pin activities annotated |")
+        cov = _coverage(facts)
+        drove_said = ", ".join(drove) if drove else "a recorded trace"
+        if cov is None:
+            # A power.txt from before the coverage was recorded: the annotation
+            # count is all it has, and it is not a fraction of anything.
+            drove_said += (f", {thin(int(facts.get('activity_pins', 0) or 0))} "
+                           "pin activities annotated")
+        L.append(f"| **Activity** | simulated — {drove_said} |")
+        if cov is not None:
+            pct, seeded, pins, floor = cov
+            short = floor is not None and pct < floor
+            said = (f"{pct:.1f} % of the netlist — {thin(seeded)} of {thin(pins)} "
+                    f"pins seeded from the trace")
+            if short:
+                said = (f"**{said}**; OpenSTA propagated the rest, so the figure "
+                        f"above is part measurement and part model")
+            L.append(f"| **Coverage** | {said} |")
     else:
         L.append("| **Activity** | **the tool's default toggle rate — not a measurement "
                  "of this design** |")
@@ -1582,8 +1849,13 @@ def power_block(power: Path) -> tuple[str, list[str]]:
         L += [f"> {n}" for n in notes if n]
 
     head = f"{_watts(total)} total"
-    head += (f" — {_watts(facts.get('leakage_w', ''))} leakage, from a simulated trace"
-             if measured else " — from the tool's DEFAULT activity, not a measurement")
+    if measured:
+        head += f" — {_watts(facts.get('leakage_w', ''))} leakage, from a simulated trace"
+        cov = _coverage(facts)
+        if cov is not None:
+            head += f" seeding {cov[0]:.0f} % of the pins"
+    else:
+        head += " — from the tool's DEFAULT activity, not a measurement"
     return head, L
 
 
@@ -1632,6 +1904,141 @@ def lec_transitive(rows: list[dict], top: str) -> tuple[str, str]:
         return "PROVEN", m
 
     return walk(top)
+
+
+_LINT_FINDING = re.compile(
+    r"^(?P<where>\S+?): (?P<sev>error|owed|warning)\[(?P<rule>[a-z-]+)\] (?P<rest>.*)$")
+_CLAUSE_ID = re.compile(r"^[A-Z][A-Z0-9-]*[A-Z0-9]$")
+
+
+def read_ndf_lint(path: Path) -> tuple[list[dict], list[dict], list[str]]:
+    """`ndf-lint.txt` as (per-rule budget rows, findings, coverage lines).
+
+    Read from the file and not from the console for `synth_block`'s reason:
+    `ndf-check.sh` already decided what each rule's verdict IS, against a budget
+    this report does not carry and must not second-guess.
+    """
+    rules: list[dict] = []
+    findings: list[dict] = []
+    coverage: list[str] = []
+    if not path.is_file():
+        return rules, findings, coverage
+    where = "rules"
+    for raw in path.read_text().splitlines():
+        line = raw.rstrip()
+        if line.startswith("# findings"):
+            where = "findings"
+            continue
+        if line.startswith("# coverage"):
+            where = "coverage"
+            continue
+        if where == "coverage":
+            # The section is written through `sed 's/^/# /'`, so every line of it
+            # carries a marker that is not part of what it says.
+            coverage.append(re.sub(r"^#\s?", "", line))
+            continue
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if where == "rules":
+            c = line.split("\t")
+            if len(c) >= 8:
+                rules.append(dict(zip(
+                    ("rule", "err", "max_err", "owed", "max_owed",
+                     "warn", "max_warn", "verdict"), c)))
+            continue
+        m = _LINT_FINDING.match(line.strip())
+        if m:
+            rest = m.group("rest")
+            # `Finding.render` puts the clause before the message and omits it
+            # entirely when the finding is not about one, so a blind split would
+            # promote the first words of a message to an ID.
+            head, _, tail = rest.partition(": ")
+            clause = head if _CLAUSE_ID.match(head) else ""
+            findings.append({"where": m.group("where"), "sev": m.group("sev"),
+                             "rule": m.group("rule"), "clause": clause,
+                             "message": tail if clause else rest})
+    return rules, findings, coverage
+
+
+def spec_block(path: Path) -> tuple[str, list[str]]:
+    """(headline, markdown lines) for the `spec` stage, from ndf-lint.txt.
+
+    The stage used to report one line — `0 error(s), 29 owed, 44 warning(s)` —
+    and that is three numbers with no way to act on any of them. It does not say
+    which rules produced them, whether each is at its budget or over it, or which
+    clause in which file a reader should go and open. All of that was computed;
+    none of it was kept.
+
+    This is the SUMMARY: the rules that fired, each against its budget, and the
+    clauses owed, by ID. The full finding text — every message, every file and
+    line — is in `ndf-lint.txt` and in the stage's own log, because a report that
+    inlined 73 findings would bury the three that matter under the seventy that
+    are at budget by design.
+    """
+    rules, findings, coverage = read_ndf_lint(path)
+    if not rules and not findings:
+        return "", []
+
+    def total(key: str) -> int:
+        return sum(int(r[key]) for r in rules if r[key].isdigit())
+
+    err, owed, warn = total("err"), total("owed"), total("warn")
+    fired = [r for r in rules if any(r[k] != "0" for k in ("err", "owed", "warn"))]
+    off = [r for r in rules if r["verdict"] not in ("at budget", "under")]
+    head = f"{err} errors · {owed} owed · {warn} warnings"
+    head += f" — {len(fired)} of {len(rules)} rules fired"
+    head += f", {len(off)} over budget" if off else ", all at budget"
+
+    L: list[str] = []
+    # What the three numbers MEAN, once, above the table that breaks them down.
+    # `owed` is the one a reader most needs told: it is the only count here that
+    # is not a defect, and a row of three numbers invites reading it as three
+    # kinds of the same thing.
+    # The PARTIAL clause only where it is true: a tree that owes nothing has a
+    # green `spec`, and explaining an amber verdict under a green row sends a
+    # reader looking for a finding that is not there.
+    owed_why = ("a clause nobody has written yet, which is a gap the tree records "
+                "rather than a defect" + (", and the reason this stage reports "
+                "PARTIAL rather than green or red" if owed else ""))
+    L.append(f"**{err} error(s)** — something the tree says that is wrong. "
+             f"**{owed} owed** — {owed_why}. **{warn} warning(s)** — "
+             f"within budget and worth tightening.")
+    L.append("")
+    if fired:
+        L.append("| Rule | Errors | Owed | Warnings | Against budget |")
+        L.append("| --- | --: | --: | --: | :-- |")
+        for r in fired:
+            L.append(f"| `{r['rule']}` | {r['err']} / {r['max_err']} "
+                     f"| {r['owed']} / {r['max_owed']} "
+                     f"| {r['warn']} / {r['max_warn']} | {r['verdict']} |")
+        clean = len(rules) - len(fired)
+        if clean:
+            L.append("")
+            L.append(f"{clean} further rule(s) found nothing and are omitted.")
+        L.append("")
+
+    # The clauses themselves, by ID, which is the thing a reader leaves with. An
+    # error is actionable now and an owed clause is work to schedule, so they are
+    # listed and the warnings — at budget by construction — are counted.
+    for sev, label in (("error", "Errors"), ("owed", "Clauses owed")):
+        rows = [f for f in findings if f["sev"] == sev]
+        if not rows:
+            continue
+        L.append(f"**{label} ({len(rows)})**")
+        L.append("")
+        by_rule: dict[str, list[dict]] = {}
+        for f in rows:
+            by_rule.setdefault(f["rule"], []).append(f)
+        for rule, group in by_rule.items():
+            ids = [f["clause"] or Path(f["where"].split(":")[0]).name for f in group]
+            L.append(f"* `{rule}` ({len(group)}) — " + ", ".join(f"`{i}`" for i in ids))
+        L.append("")
+
+    gap = [c for c in coverage if c.strip().startswith("gap:")]
+    if gap:
+        L.append(f"Coverage (VER-COV-001): {gap[0].strip()}")
+        L.append("")
+    return head, L
 
 
 def lec_block(lec: Path, top: str) -> tuple[str, list[str]]:
@@ -1815,17 +2222,65 @@ def main() -> int:
     stages = [(r[0], r[1], r[2] if len(r) > 2 else "0") for r in rows_]
     # flow.sh writes the manifest's reason as a fourth column on an n/a row.
     na_why = {r[0]: r[3] for r in rows_ if len(r) > 3 and r[1] == "n/a"}
+    # It writes one on a KILLED and a not-run row too. Three different causes end
+    # up here -- a stage cut off mid-measurement, a stage the run was stopped
+    # before, and a stage skipped because the predecessor its manifest names did
+    # not stand behind its result -- and the row's own reason is the only thing
+    # that tells them apart, which is why it is carried rather than re-derived.
+    # Kept apart from na_why because an n/a reason EXCUSES a stage and these do the
+    # opposite: they are what the report owes a reader asking why a stage that was
+    # selected, and does apply to this design, has no number.
+    no_verdict_why = {r[0]: r[3] for r in rows_ if len(r) > 3 and r[1] in ("KILLED", "not-run")}
+    # A reused row's fourth column is the evidence it rests on -- when the file
+    # was written, and which of the two tests said it was still current. Kept
+    # apart from both maps above because it neither excuses a stage nor reports
+    # the absence of one: it is the reason a reader is allowed to believe the
+    # numbers this report quotes from a file nothing here ran.
+    reuse_why = {r[0]: r[3] for r in rows_ if len(r) > 3 and r[1] == "reused"}
     if not stages:
         print("[flow-report] no run.tsv — nothing to render", file=sys.stderr)
         return 1
 
     ok = [s for s, st, _ in stages if st == "ok"]
+    # Stages this run did NOT run, whose artifacts it read anyway because
+    # `--reuse` found them current against everything the manifest says they
+    # were made from (TODO #104). Counted apart from `ok` on purpose: what the
+    # two claims have in common is that the file is good, and what they do not
+    # have in common is whether anything measured it today.
+    reused = [s for s, st, _ in stages if st == "reused"]
     miss = [s for s, st, _ in stages if st == "MISSING"]
     fail = [s for s, st, _ in stages if st == "FAIL"]
     na = [s for s, st, _ in stages if st == "n/a"]
     partial = [s for s, st, _ in stages if st == "PARTIAL"]
+    killed = [s for s, st, _ in stages if st == "KILLED"]
+    notrun = [s for s, st, _ in stages if st == "not-run"]
+    # Set by flow.sh before each stage starts and cleared when the loop ends, so
+    # its presence is exactly "this run has not finished". The rows below are
+    # DERIVED and never written into run.tsv: they are transient, and each becomes
+    # a real row the moment its stage starts. Without them a report rendered eight
+    # stages in reads as a design whose flow has eight stages.
+    running = meta.get("running", "")
+    pending: list[str] = []
+    if running:
+        seen = {s for s, _, _ in stages}
+        for s in meta.get("stages_selected", "").split():
+            if s in seen:
+                continue
+            stages.append((s, "running" if s == running else "pending", "0"))
+            if s != running:
+                pending.append(s)
+    # Set by flow.sh only on a run that was signalled or stopped by its own
+    # --mem-floor. Its presence is what makes this a report about a PARTIAL run,
+    # and every claim below that counts stages has to say so.
+    stopped = meta.get("stopped", "")
+    stopped_stage = meta.get("stopped_stage", "")
     design = meta.get("design", "unknown")
-    reached = ok[-1] if ok else "nothing"
+    # The furthest point the flow GOT TO, which a reused stage is as much as a
+    # stage that ran: the artifact is there and the run stands behind it. Taken
+    # in the run's own order rather than off the end of `ok`, or a run whose
+    # last two stages were reused reports having reached the one before them.
+    _got = [s for s, st, _ in stages if st in ("ok", "reused")]
+    reached = _got[-1] if _got else "nothing"
     dirty = meta.get("dirty", "no") == "yes"
     # Rendered once and used twice — in the verdict that withdraws the numbers
     # and in the provenance row that records them — because a reader who meets
@@ -1845,6 +2300,7 @@ def main() -> int:
     pnr_txt = build / "pnr" / ("pnr.txt" if variant == "base" else f"pnr-{variant}.txt")
     signoff_txt = (build / "signoff" / "signoff.txt" if variant == "base"
                    else build / "signoff" / variant / "signoff.txt")
+    spec_head, spec_rows = spec_block(build / "ndf-lint.txt")
     synth_head, synth_rows = synth_block(build / "synth" / "area.txt")
     pnr_head, pnr_rows = pnr_block(pnr_txt)
     lec_head, lec_rows = lec_block(build / "lec" / "lec.tsv",
@@ -1913,15 +2369,93 @@ def main() -> int:
 
     # ---------------------------------------------------------------- bluf
     A("::: bluf")
-    verdict = f"**Bottom line.** This run measured **`{design}`** "
+    verdict = "**Bottom line.** "
+    # BEFORE the counts rather than after them, unlike every other qualifier here,
+    # because these counts are counts of what has happened SO FAR. "none failed"
+    # is true of a run that has not yet reached the stage that fails, and a reader
+    # who meets it first has already been told the wrong thing -- by the time the
+    # correction arrives they have the answer they came for.
+    if running:
+        verdict += (
+            f"**This report is NOT FINAL — the run is still going, and `{running}` is "
+            f"running now.** It was written as that stage started, so nothing below "
+            f"describes it, and every count is a count of what has happened so far"
+            + (f"; {len(pending)} further stage(s) have not been reached and are listed "
+               "as pending" if pending else "")
+            + ". The report is rewritten before each stage, so re-reading it gives the "
+            "run's own latest answer and the last of them is the final one. "
+        )
+    verdict += f"This run measured **`{design}`** "
     verdict += f"(`{meta.get('design_ndf', '?')}` → `{meta.get('design_build', '?')}`)"
     verdict += f" on **`{_host}`**" if _host else ""
     verdict += ". "
     verdict += f"{len(ok)} stage(s) ran green, {len(miss)} are unimplemented"
+    if reused:
+        verdict += f", {len(reused)} were REUSED and not re-measured by this run"
     verdict += f", {len(fail)} failed" if fail else ", none failed"
     if partial:
         verdict += f", {len(partial)} answered only part of the question"
     verdict += f"; the flow reached **`{reached}`** in {total} s of tool time. "
+    # FIRST after the counts, and before anything this run measured, because it
+    # changes what every number below it is a number ABOUT. A reader who takes a
+    # stopped run's board for a finished one reads twelve green stages as a flow
+    # that got to the end, and the stage that was still running when the host
+    # took it away is the one they came to ask about. The counts above are
+    # honest and incomplete at once -- "none failed" is true of a run that never
+    # reached the stage that would have failed -- so the sentence that follows
+    # them has to say which stages were never put.
+    if stopped:
+        verdict += (
+            f"**This run was STOPPED, not finished: {stopped}"
+            + (f", during `{stopped_stage}`" if stopped_stage else ", between two stages")
+            + ".** Everything above was established *before* the stop and stands on its own; "
+            "nothing below is a claim about a complete flow. "
+        )
+        if notrun:
+            verdict += (
+                f"{len(notrun)} selected stage(s) were never reached — "
+                + ", ".join(f"`{s}`" for s in notrun)
+                + " — and are recorded as `not-run` rather than left out: they are not `n/a`, "
+                "and this run says nothing about them either way. "
+            )
+        if killed:
+            verdict += (
+                "`" + "`, `".join(killed) + "` was cut off mid-measurement, so it has no verdict "
+                "at all — not a pass, not a failure. Its stage detail below is the log as far as "
+                "it got. "
+            )
+    # A run that finished, with a stage it deliberately did not run. Different from
+    # the branch above in the one way that matters to a reader: nothing went wrong
+    # with the RUN. The flow declined to spend the stage, because the predecessor
+    # its manifest names did not stand behind its result, and a check ON that result
+    # would have measured something nobody can act on yet. Saying only "not-run"
+    # would read as the run having been cut short, which is the opposite.
+    elif notrun:
+        verdict += (
+            f"{len(notrun)} stage(s) did **not run** — "
+            + ", ".join(f"`{s}`" for s in notrun)
+            + " — because a stage each depends on did not stand behind its result; the row for "
+            "each names which. That is a skip the flow chose, not a gap and not a failure: "
+            "nothing here claims they would have passed, and re-running them is a matter of "
+            "fixing what they wait on. "
+        )
+    # After the counts and before anything measured, for the reason the stopped
+    # branch is there: it changes what every number below it is a number ABOUT.
+    # A board of fifteen green stages where six of them are last Tuesday's is
+    # not the board it looks like, and a reader who acts on the GDS line without
+    # having been told is the reader the 2026-09-01 defect caught.
+    if reused:
+        verdict += (
+            f"**{len(reused)} stage(s) were reused, not run** — "
+            + ", ".join(f"`{s}`" for s in reused)
+            + ". `scripts/flow.sh --reuse` found each one's outputs already on disk and "
+            "current against every file `harness.yaml` says they were made from, so this "
+            "run skipped them and reads what they left. Their rows carry the date each "
+            "artifact was written and which test vouched for it. Everything quoted from "
+            "them is as old as that date; nothing here re-measured it. "
+            "`scripts/flow.sh --design " + design + " --freshness` is the same check, "
+            "asked without running anything. "
+        )
     # Before the GDS sentence, because it changes what that sentence MEANS. A
     # reader who takes "closed on every axis" for "the design meets its clock"
     # has been misled by a report that was accurate line by line, which is the
@@ -2071,14 +2605,43 @@ def main() -> int:
     for s, st, sec in stages:
         lines = stage_log(run_dir, s)
         mark = {"ok": "✅ ok", "MISSING": "⚠️ MISSING", "FAIL": "❌ FAIL",
-                "PARTIAL": "◐ PARTIAL", "n/a": "— n/a"}.get(st, st)
+                "PARTIAL": "◐ PARTIAL", "n/a": "— n/a",
+                # Not a tick. A tick is what this run measured, and the whole
+                # point of the word is that this one did not.
+                "reused": "♻ reused",
+                "KILLED": "⛔ KILLED", "not-run": "· not-run",
+                "running": "▶ running", "pending": "· pending"}.get(st, st)
         # A failed stage used to read "—", which is the one status where the reader
         # most needs the number: `spec` FAIL with no headline says the lint gate
         # refused the tree but not that it refused it over 30 errors.
         if st == "MISSING":
             hl = "not implemented"
+        # Before the per-stage branches below, for the reason KILLED is: those
+        # read a stage log for a number, and a reused stage's log is one line
+        # saying it was not run. What the row owes a reader is the evidence the
+        # skip rested on, which is what flow.sh wrote into the fourth column.
+        elif st == "reused":
+            hl = reuse_why.get(s, "already current; this run did not re-run it")
         elif st == "n/a":
             hl = na_why.get(s, "does not apply to this design")
+        # Before the per-stage headline branches below, all of which read a log
+        # for a number. A KILLED stage's log stops mid-sentence and a not-run
+        # stage has no log at all, so those branches would either mine a partial
+        # log for a headline the stage never stood behind, or print the "—" that
+        # says nothing. What a reader needs in this cell is why there is no
+        # number, and flow.sh already wrote it into the row.
+        elif st == "KILLED":
+            hl = no_verdict_why.get(s) or (f"cut off mid-measurement — {stopped}" if stopped
+                                     else "stopped mid-measurement — no verdict")
+        elif st == "not-run":
+            hl = no_verdict_why.get(s) or (f"never reached — the run was stopped by {stopped}" if stopped
+                                     else "the run was stopped before this stage")
+        elif st == "running":
+            hl = "running now — this report was written as it started"
+        elif st == "pending":
+            hl = "not reached yet; this run is still going"
+        elif s == "spec" and spec_head:
+            hl = spec_head
         elif s == "synth" and synth_head:
             hl = synth_head
         elif s == "pnr" and pnr_head:
@@ -2164,9 +2727,13 @@ def main() -> int:
                     pass
         if _w_facts.get("total_w"):
             _meas = _w_facts.get("activity") == "simulated"
-            A(f"| **Power** | {_watts(_w_facts['total_w'])} total | "
-              + ("from a simulated trace" if _meas
-                 else "**tool default activity — not a measurement**") + " |")
+            _cov = _coverage(_w_facts) if _meas else None
+            _said = ("from a simulated trace" if _meas
+                     else "**tool default activity — not a measurement**")
+            if _cov is not None:
+                _said += (f" seeding {_cov[0]:.0f} % of the netlist's "
+                          f"{thin(_cov[2])} pins")
+            A(f"| **Power** | {_watts(_w_facts['total_w'])} total | {_said} |")
             for _k, _lab in (("internal_w", "internal"), ("switching_w", "switching"),
                              ("leakage_w", "leakage")):
                 if _w_facts.get(_k):
@@ -2183,7 +2750,6 @@ def main() -> int:
           "from a recorded trace of this design's own stimulus — see the `power` stage "
           "below for what was driven.")
         A("")
-
 
     # ---------------------------------------------------------------- stimulus
     # The question the table above cannot answer. Every row of it says whether a
@@ -2295,7 +2861,12 @@ def main() -> int:
         "A red box is a file its producing stage failed to stand behind — it "
         "exists, but the stage that wrote it refused this tree; an amber box is one the stage "
         "stood behind only in part, and the box's own note says which part. "
-        + " ".join(BOX_CAPTION[k] for k in BOX_CAPTION if k in drawn_boxes)
+        # A caption may be one sentence or one per path — `synth` runs over two,
+        # and the two have opposite things to say about where the GDS came from.
+        # Selected by the box that was actually drawn, not by a second reading of
+        # the manifest, so the caption cannot disagree with the figure above it.
+        + " ".join(_caption(BOX_CAPTION[k], "synthv" in drawn_boxes)
+                   for k in BOX_CAPTION if k in drawn_boxes)
     ).replace("{top}", top)
     if na:
         cap += (
@@ -2317,6 +2888,40 @@ def main() -> int:
         if st == "n/a":
             A(f"Does not apply to `{design}`: {na_why.get(s, 'see its manifest')}"
               f" (`designs/{design}/design.yaml`).")
+            A("")
+            continue
+        # A stage the run never reached. It has no log, so everything below would
+        # find nothing and print "No output captured." -- which is what a stage
+        # that ran and said nothing prints, and these two are not the same claim.
+        if st == "not-run":
+            A(f"Never ran: {no_verdict_why.get(s) or stopped or 'the run was stopped before this stage'}. "
+              "This report makes no claim about it in either direction.")
+            A("")
+            continue
+        # A stage this run skipped because what it writes was already current.
+        # Its log is the one line flow.sh wrote saying so, so the branches below
+        # would find no numbers in it and print "No output captured." -- which is
+        # what a stage that RAN and said nothing prints, and the two are not the
+        # same claim. The numbers this report does quote for such a stage come
+        # from its artifacts, which are on disk and which `--reuse` measured;
+        # this section is where the measurement itself is stated.
+        if st == "reused":
+            A(f"Not run by this run: {reuse_why.get(s, 'its outputs were already current')}. "
+              f"`--reuse` compared what `{s}` writes against every file `harness.yaml` says "
+              "it is made from and found nothing newer, so the flow skipped it and read what "
+              "was there. Anything quoted from it elsewhere in this report is as old as that "
+              f"date. To measure it again: `scripts/flow.sh --design {design} {s}`.")
+            A("")
+            continue
+        # The run has not got here. Its log either does not exist or is being
+        # written right now, so quoting it would show a stage mid-sentence and
+        # label the fragment a result.
+        if st in ("running", "pending"):
+            A("Running now — this report was written as this stage started, so its "
+              "result is not in it."
+              if st == "running" else
+              "Not reached yet. This run is still going; re-read this report when "
+              "it has finished.")
             A("")
             continue
         if st == "MISSING":
@@ -2353,6 +2958,14 @@ def main() -> int:
             for row in pnr_rows:
                 A(row)
             continue
+        # The one line this stage prints is three numbers, and a reader cannot act
+        # on any of them: not which rules produced them, not whether each is at
+        # its budget, not which clause to go and open. The block says all three
+        # from the file the stage already wrote.
+        if s == "spec" and spec_rows:
+            for row in spec_rows:
+                A(row)
+            continue
         # Same reason again, plus one of its own: the console prints a count of
         # verdicts, and a count cannot say which rows stand alone and which are
         # conditional on a child's row.
@@ -2380,6 +2993,26 @@ def main() -> int:
             for e in ev:
                 A(e)
             A("```")
+            A("")
+        # A killed stage is the one a reader of a stopped run came for, and
+        # evidence() is the wrong filter for it: it keeps lines that carry a
+        # number or a verdict, and a stage cut off mid-measurement has neither --
+        # `signoff` announced its GDS, its netlist and the DRC it was about to
+        # run, and every one of those lines was dropped, leaving "No output
+        # captured." over a log that says exactly how far it got. The tail is the
+        # answer to "where did it stop", so print it verbatim.
+        elif st == "KILLED":
+            A(f"Cut off mid-measurement: {no_verdict_why.get(s) or stopped or 'the run was stopped'}. "
+              "No verdict — the stage neither passed nor failed. Its log as far as it got:")
+            A("")
+            tail = [l.rstrip() for l in lines if l.strip()][-14:]
+            if tail:
+                A("```text")
+                for l in tail:
+                    A(l)
+                A("```")
+            else:
+                A("The stage was stopped before it wrote anything.")
             A("")
         else:
             A("No output captured.")

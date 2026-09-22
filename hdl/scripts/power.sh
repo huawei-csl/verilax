@@ -5,24 +5,62 @@
 #   hdl/scripts/power.sh                      # the default design
 #   hdl/scripts/power.sh --design fir         # a sibling design
 #   hdl/scripts/power.sh --variant clk8000ps  # measure an exploration's layout
+#   hdl/scripts/power.sh --period-ps 485      # measure it at the period it ACHIEVED
 #   hdl/scripts/power.sh --streams 200        # longer trace (default 40)
 #   hdl/scripts/power.sh --seed 7             # a different draw of the same vocabulary
 #   hdl/scripts/power.sh --default-activity   # skip the VCD; report the tool's guess
+#   hdl/scripts/power.sh --min-coverage 95    # warn below this % of pins annotated
 #   hdl/scripts/power.sh --dry-run            # print what it would run
 #
-# Outputs, under <build>/power/:
-#   power.txt      the numbers, key<TAB>value, the shape pnr.txt and area.txt use
+# Outputs, under <build>/power/ for the design's own layout and under
+# <build>/power/<variant>/ for an exploration's:
+#   power.txt      the numbers, key<TAB>value, the shape pnr.txt and area.txt use,
+#                  including the fraction of the netlist's pins the trace seeded
 #   activity.vcd   the trace the numbers were annotated from
 #   power.tcl      the exact OpenROAD script, so a figure is reproducible by hand
 #   openroad.log   its full output
 #   sim/           the traced gate-level harness
+# The decompressed liberty and the ASAP7 cell models stay shared at
+# <build>/power/, being a function of the corner and the threshold flavour and
+# of nothing this flag changes.
+#
+# ── A VARIANT IS A DIFFERENT DESIGN'S CLOCK, AND IT USED NOT TO BE ────────
+# `--variant` names a layout `pnr.sh` built against a period that is NOT the
+# committed SDC's, which is the whole reason it exists. Until TODO #106 this
+# script read the period out of designs/<name>/pnr/constraint.sdc regardless,
+# so `--variant clk300ps` annotated a 300 ps layout with a trace and an SDC that
+# both said 500 ps -- and STA-1452 stayed silent, because the two agree with
+# each other while disagreeing with the thing being measured. It also wrote
+# every artifact into <build>/power/, so an exploration replaced the target
+# run's power.txt, VCD and log: the clobber `pnr.sh` grew `pnr-<variant>.txt`
+# to prevent.
+#
+# The period now comes from the first of these that answers, and power.txt
+# records WHICH, the way area.txt records where its clock came from:
+#   1. --period-ps
+#   2. <build>/pnr/sdc/constraint-<variant>.sdc, the file `pnr.sh --clock-ns` derived
+#   3. the clk<ps>ps tag in the variant's own name
+#   4. designs/<name>/pnr/constraint.sdc -- the design's target, and the only
+#      answer for `base`
+# Whatever that period is, the SDC handed to read_sdc is made to state it: a
+# period-swapped copy is derived beside the run when the file on disk says
+# something else, exactly as pnr.sh derives one for ORFS.
+#
+# ── --period-ps IS FOR THE PERIOD A LAYOUT ACHIEVED ───────────────────────
+# A layout asked for 500 ps and closing with 15 ps to spare runs at 485 ps, and
+# 485 ps is the honest x-coordinate for its power: energy per cycle is what the
+# netlist spends, and the frequency it is spent at is the one the layout can
+# actually be clocked at. Neither SDC states that number -- it is target minus
+# slack, and only the P&R report knows the slack -- so it is an argument.
+# The caller owns that arithmetic; this script owns making the VCD, the SDC and
+# the report agree about whatever it is told.
 #
 # ── WHY A SIMULATION AND NOT A `report_power` ─────────────────────────────
 # OpenROAD already reports power at the end of P&R and that number is in
 # 6_finish.rpt. It rests on the tool's DEFAULT switching assumption -- a flat
 # toggle rate applied to every net, which is a guess about this design that
 # nobody made and nobody checked. On fir it reads 5.29 mW where the annotated
-# answer is 3.81 mW, so the default is not a conservative bound either: it is
+# answer is 2.42 mW, so the default is not a conservative bound either: it is
 # simply a different number, and which way it errs depends on the design.
 #
 # So this stage drives the ROUTED netlist through the design's own stimulus,
@@ -46,6 +84,43 @@
 # base disagrees with the clock is not a worse measurement, it is a different
 # design's measurement.
 #
+# ── THE SECOND TRAP: A TRACE THE TOOL CAN ONLY PARTLY READ ────────────────
+# `read_vcd` matches by PIN PATH NAME -- a VCD variable is annotated onto the
+# pin `sdc_network_->findPin()` returns for its scoped name, and onto nothing if
+# that lookup fails. Verilator does not trace a signal or a scope whose name
+# begins with an underscore unless it is told to, and yosys names every cell and
+# every internal net it creates `_1234_`. So the trace arrived carrying the 153
+# flops, the ports and the ~325 cells P&R had inserted under its OWN names
+# (place*, rebuffer*, clkbuf_*, input*, output*) -- and not one of the 2484
+# yosys-named cells, every one of them combinational. 1162 of fir's 9556
+# leaf pins, 12 %.
+#
+# It is not silent and it is not a crash: OpenSTA PROPAGATES activity forward
+# from whatever it was given, so the unannotated pins get a computed number
+# rather than a flat default, and `report_power` prints a plausible figure
+# either way. What moves is the SEED SET, and the seed set was mostly the cells
+# a particular layout happened to insert -- so the figure moved with the layout
+# for a reason that has nothing to do with the design (TODO #108, found by #107).
+# Measured across three of fir's nine sweep layouts with the old trace: 706,
+# 1162 and 2038 pins seeded, 7.8 % / 12.2 % / 19.5 %, while the UNANNOTATED
+# count was 8394 at all three -- identical to the pin, because the hole is the
+# yosys-named cells and yosys emits the same 2484 at every period.
+#
+# `--trace-underscore` is the whole fix: 1477 variables become 19857, 480 scopes
+# become 2964, and the annotation goes from 1162/9556 pins to 9556/9556. On
+# fir's own layout that is 3.81 mW -> 2.42 mW, most of it combinational
+# (2.79 -> 1.40 mW): the propagated estimate for the unseeded 88 % was high.
+# `-fno-inline` and `--public-flat-rw` do nothing here, which is what made this
+# look like an inlining problem for as long as it did.
+#
+# The coverage is measured rather than assumed, by `report_activity_annotation`,
+# and power.txt carries `activity_pins`, `activity_pins_total` and
+# `activity_coverage_pct` so that every figure the flow prints says what
+# fraction of it was seeded from the trace. Below POWER_MIN_COVERAGE (default
+# 95 %) the run warns and power.txt says so; it is not a failure, because a
+# partly seeded number is a qualified measurement and not a wrong one -- unlike
+# a wrong time base, which is the trap above.
+#
 # ── WHAT IT IS NOT ────────────────────────────────────────────────────────
 # Not signoff power. No IR drop, no electromigration, one corner (the liberty
 # the design built at), and the activity is of one stimulus rather than of a
@@ -68,6 +143,11 @@ SEED="${POWER_SEED:-12345}"
 DEFAULT_ACTIVITY=0
 DRY=0
 CORNER="${POWER_CORNER:-TT}"
+PERIOD_OVERRIDE=""
+# The fraction of the netlist's pins the trace has to seed before the figure is
+# reported without a caveat. 95 and not 100 because a pin the tool declines to
+# count (a tie cell, an unconnected spare) is not a hole in the trace.
+MIN_COVERAGE="${POWER_MIN_COVERAGE:-95}"
 
 step() { printf '\033[36m[power]\033[0m %s\n' "$*"; }
 good() { printf '\033[32m[power]\033[0m %s\n' "$*"; }
@@ -79,10 +159,12 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --design)  DESIGN="$2"; shift 2 ;;
         --variant) VARIANT="$2"; shift 2 ;;
+        --period-ps) PERIOD_OVERRIDE="$2"; shift 2 ;;
         --streams) STREAMS="$2"; shift 2 ;;
         --seed)    SEED="$2"; shift 2 ;;
         --corner)  CORNER="$2"; shift 2 ;;
         --default-activity) DEFAULT_ACTIVITY=1; shift ;;
+        --min-coverage) MIN_COVERAGE="$2"; shift 2 ;;
         --dry-run) DRY=1; shift ;;
         -h|--help) awk 'NR>1 && /^#/ { sub(/^# ?/, ""); print; next } NR>1 { exit }' "$0"; exit 0 ;;
         *) die "unknown option: $1" ;;
@@ -94,7 +176,12 @@ eval "$(python3 scripts/design.py env "${DESIGN}")" \
 
 BUILD="${REPO_DIR}/${DESIGN_BUILD}"
 TOP="${DESIGN_TOP}"
-OUT="${BUILD}/power"
+# An exploration writes beside the target run and never over it. SHARED holds
+# what is a function of the corner and the VT alone -- the decompressed liberty
+# and the cell models -- so a sweep of ten periods decompresses one set.
+SHARED="${BUILD}/power"
+OUT="${SHARED}"
+[ "${VARIANT}" = base ] || OUT="${SHARED}/${VARIANT}"
 RES="${BUILD}/pnr/results/asap7/${TOP}/${VARIANT}"
 GATE_V="${RES}/6_final.v"
 ODB="${RES}/6_final.odb"
@@ -122,15 +209,67 @@ esac
 [ -f "${ODB}" ]    || die "no ${ODB#"${REPO_DIR}/"} — the routed database is what carries the parasitics"
 [ -f "${SDC}" ]    || die "no ${SDC#"${REPO_DIR}/"} — the clock period is read from it"
 
-PERIOD_PS=$(sed -nE 's/^set[[:space:]]+clk_period[[:space:]]+([0-9]+).*/\1/p' "${SDC}" | head -1)
+sdc_period() { sed -nE 's/^set[[:space:]]+clk_period[[:space:]]+([0-9.]+).*/\1/p' "$1" | head -1; }
+
+PERIOD_PS=$(sdc_period "${SDC}")
 [ -n "${PERIOD_PS}" ] || die "no \`set clk_period\` in ${SDC#"${REPO_DIR}/"} — the VCD has no time base without it"
+PERIOD_FROM="${SDC#"${REPO_DIR}/"}"
+
+# ── The clock this measurement is AT — see the header ─────────────────────
+# Four answers in falling order of authority, and the one that answers is
+# recorded in power.txt beside the number it produced.
+if [ "${VARIANT}" != base ]; then
+    var_sdc="${BUILD}/pnr/sdc/constraint-${VARIANT}.sdc"
+    # pnr.sh names the derived file after the CLOCK tag alone, so a combined
+    # variant (clk300ps_u65) still finds it.
+    clk_tag=$(printf '%s' "${VARIANT}" | tr '_' '\n' | grep -E '^clk[0-9]+ps$' | head -1)
+    [ -f "${var_sdc}" ] || [ -z "${clk_tag}" ] || var_sdc="${BUILD}/pnr/sdc/constraint-${clk_tag}.sdc"
+    if [ -f "${var_sdc}" ] && [ -n "$(sdc_period "${var_sdc}")" ]; then
+        SDC="${var_sdc}"
+        PERIOD_PS=$(sdc_period "${SDC}")
+        PERIOD_FROM="${SDC#"${REPO_DIR}/"}"
+    elif [ -n "${clk_tag}" ]; then
+        PERIOD_PS="${clk_tag#clk}"; PERIOD_PS="${PERIOD_PS%ps}"
+        PERIOD_FROM="the variant name ${VARIANT}"
+    else
+        warn "variant ${VARIANT} names no clock and pnr.sh derived no SDC for it —"
+        warn "  measuring at the design's own ${PERIOD_PS} ps, which this layout may not be"
+    fi
+fi
+if [ -n "${PERIOD_OVERRIDE}" ]; then
+    case "${PERIOD_OVERRIDE}" in
+        ''|*[!0-9]*) die "--period-ps wants whole picoseconds, got '${PERIOD_OVERRIDE}'" ;;
+    esac
+    [ "${PERIOD_OVERRIDE}" -gt 0 ] || die "--period-ps ${PERIOD_OVERRIDE} is not a period"
+    PERIOD_PS="${PERIOD_OVERRIDE}"
+    PERIOD_FROM="--period-ps"
+fi
 
 mkdir -p "${OUT}"
 
+# read_sdc must state the period the VCD is written at, or every toggle rate is
+# scaled by the ratio of the two. A swap and not a rewrite, exactly as pnr.sh
+# derives one for ORFS: the I/O budget follows $clk_period and everything else
+# is reused verbatim.
+if [ "$(sdc_period "${SDC}")" != "${PERIOD_PS}" ]; then
+    swapped="${OUT}/constraint-${PERIOD_PS}ps.sdc"
+    {
+        printf '# GENERATED by hdl/scripts/power.sh. Do not edit; do not commit.\n'
+        printf '# %s with clk_period %s ps -> %s ps, because the measurement is at\n' \
+            "${SDC#"${REPO_DIR}/"}" "$(sdc_period "${SDC}")" "${PERIOD_PS}"
+        printf '# %s ps and the VCD, the SDC and the layout must agree on one clock.\n' "${PERIOD_PS}"
+        sed -E "s/^(set[[:space:]]+clk_period[[:space:]]+)[0-9.]+/\\1${PERIOD_PS}/" "${SDC}"
+    } > "${swapped}"
+    [ "$(sdc_period "${swapped}")" = "${PERIOD_PS}" ] \
+        || die "the derived SDC has no 'set clk_period ${PERIOD_PS}' — the swap did not take"
+    SDC="${swapped}"
+fi
+
 step "design   ${DESIGN} · top ${TOP} · variant ${VARIANT}"
 step "netlist  ${GATE_V#"${REPO_DIR}/"}"
-step "clock    ${PERIOD_PS} ps, from ${SDC#"${REPO_DIR}/"}"
+step "clock    ${PERIOD_PS} ps, from ${PERIOD_FROM}"
 step "library  ASAP7 ${CORNER}/${VT}"
+step "out      ${OUT#"${REPO_DIR}/"}"
 
 # ── The liberty, decompressed ─────────────────────────────────────────────
 # OpenSTA does not read .lib.gz. synth.sh decompresses the same set into
@@ -138,7 +277,7 @@ step "library  ASAP7 ${CORNER}/${VT}"
 # it: `power` needs `pnr`, not `synth`, and a stage that silently needs an
 # earlier one's side effect is a stage that breaks when someone runs --from.
 LIB_SRC="${REPO_DIR}/toolchains/openroad/flow/platforms/asap7/lib/NLDM"
-LIB_DIR="${OUT}/lib"
+LIB_DIR="${SHARED}/lib"
 mkdir -p "${LIB_DIR}"
 lib_names=(
     "asap7sc7p5t_AO_${VT}_${CORNER}_nldm_211120"
@@ -174,16 +313,20 @@ fi
 ACT_LINE=""
 if [ "${DEFAULT_ACTIVITY}" = 0 ]; then
     . "${HERE}/asap7-cells.sh"
-    asap7_cell_models "${REPO_DIR}" "${OUT}/cells-${VT}" "${VT}" \
+    asap7_cell_models "${REPO_DIR}" "${SHARED}/cells-${VT}" "${VT}" \
         || die "could not assemble the ASAP7 cell models for vt: ${VT}"
 
     step "1/2 building the traced gate-level harness"
     # --timescale 1ps/1ps so the driver's tick IS a picosecond and the period it
     # writes is the period the SDC states. See THE TIME BASE above.
+    # --trace-underscore because yosys names every cell and every internal net
+    # it creates `_1234_`, and verilator traces no such name unless told to:
+    # without it the trace carries 12 % of the pins and read_vcd can seed no
+    # more than that. See THE SECOND TRAP above.
     EXE=$(FIR6_VERILOG="${GATE_V}" \
           FIR6_EXTRA_V="${ASAP7_CELL_V[*]}" \
           FIR6_SIM_DIR="${OUT}/sim" \
-          FIR6_VERILATOR_ARGS="--trace --timescale 1ps/1ps --x-assign 0 --x-initial 0 -Wno-MULTIDRIVEN -Wno-PINMISSING" \
+          FIR6_VERILATOR_ARGS="--trace --trace-underscore --timescale 1ps/1ps --x-assign 0 --x-initial 0 -Wno-MULTIDRIVEN -Wno-PINMISSING" \
           PYTHONPATH="${REPO_DIR}/${DESIGN_TESTS}" \
           "${PYTHON:-python3}" -c 'import fir6_sim; print(fir6_sim.build_harness())' 2>&1 | tail -1)
     [ -x "${EXE}" ] || die "could not build the traced harness: ${EXE}"
@@ -210,6 +353,12 @@ fi
         # while still exiting 0 — the count printed below is what catches that.
         printf 'read_vcd -scope TOP/%s %s\n' "${TOP}" "${VCD}"
     fi
+    # The denominator, from the tool rather than from a grep over the netlist:
+    # `vcd`/`saif`/`input`/`unannotated` counts over every leaf pin OpenSTA will
+    # ask for an activity. A wire count is not this number -- fir has 3540 wires
+    # and 9556 pins, so grepping one and reporting the other overstated the
+    # coverage by 2.7x for as long as anyone was grepping.
+    printf 'report_activity_annotation\n'
     printf 'report_power\n'
 } > "${TCL}"
 
@@ -234,6 +383,37 @@ if [ "${DEFAULT_ACTIVITY}" = 0 ]; then
         bad "  read_vcd -scope TOP/${TOP} found nothing; the report would be the default guess"
         exit 1
     }
+fi
+
+# ── How much of the netlist the trace actually seeded ─────────────────────
+# report_activity_annotation prints one row per activity ORIGIN and a final
+# `unannotated`, and prints a row only where the count is non-zero -- so the
+# total is the sum of whatever rows appeared, and the coverage is every row but
+# the last over that total. Reading it this way rather than off the `vcd` row
+# alone keeps a future `read_saif` or `set_power_activity -input` counted.
+ann_row() { awk -v k="$1" '$1==k && NF==2 {print $2; exit}' "${LOG}"; }
+PIN_VCD=$(ann_row vcd);   PIN_SAIF=$(ann_row saif)
+PIN_INPUT=$(ann_row input); PIN_UNANN=$(ann_row unannotated)
+PIN_TOTAL=$(awk -v a="${PIN_VCD:-0}" -v b="${PIN_SAIF:-0}" -v c="${PIN_INPUT:-0}" \
+                -v d="${PIN_UNANN:-0}" 'BEGIN{print a+b+c+d}')
+PIN_SEEDED=$(awk -v a="${PIN_VCD:-0}" -v b="${PIN_SAIF:-0}" -v c="${PIN_INPUT:-0}" \
+                 'BEGIN{print a+b+c}')
+COVERAGE=$(awk -v a="${PIN_SEEDED}" -v b="${PIN_TOTAL}" \
+               'BEGIN{ if (b+0 > 0) printf "%.1f", 100*a/b }')
+# `activity_pins` is the coverage's NUMERATOR, so it has to be counted the same
+# way the denominator was. Identical to read_vcd's own `Annotated N` today,
+# because the VCD is the only origin; the fallback is for a log that carries the
+# one line and not the report.
+[ -n "${COVERAGE}" ] && ANNOTATED="${PIN_SEEDED}"
+COVERAGE_NOTE=""
+if [ "${DEFAULT_ACTIVITY}" = 0 ] && [ -n "${COVERAGE}" ]; then
+    if awk -v c="${COVERAGE}" -v m="${MIN_COVERAGE}" 'BEGIN{exit !(c < m)}'; then
+        COVERAGE_NOTE="only ${COVERAGE} % of ${PIN_TOTAL} pins were seeded from the trace"
+        warn "${COVERAGE_NOTE} (floor ${MIN_COVERAGE} %)"
+        warn "  OpenSTA propagates activity to the rest, so the figure below is a"
+        warn "  measurement of ${COVERAGE} % of the netlist and the tool's model of the rest."
+        warn "  check --trace-underscore is still on the verilator line — see THE SECOND TRAP."
+    fi
 fi
 
 # ── power.txt ─────────────────────────────────────────────────────────────
@@ -262,10 +442,15 @@ group_row() { awk -v g="$1" '$1==g {print $2"\t"$3"\t"$4"\t"$5}' "${LOG}" | tail
     printf 'corner\t%s\n' "${CORNER}"
     printf 'vt\t%s\n' "${VT}"
     printf 'clock_period_ps\t%s\n' "${PERIOD_PS}"
+    printf 'clock_period_from\t%s\n' "${PERIOD_FROM}"
     if [ "${DEFAULT_ACTIVITY}" = 0 ]; then
         printf 'activity\tsimulated\n'
         printf 'activity_vcd\t%s\n' "${VCD#"${REPO_DIR}/"}"
         printf 'activity_pins\t%s\n' "${ANNOTATED}"
+        printf 'activity_pins_total\t%s\n' "${PIN_TOTAL}"
+        [ -n "${COVERAGE}" ] && printf 'activity_coverage_pct\t%s\n' "${COVERAGE}"
+        printf 'activity_coverage_floor_pct\t%s\n' "${MIN_COVERAGE}"
+        [ -n "${COVERAGE_NOTE}" ] && printf '# QUALIFIED: %s.\n' "${COVERAGE_NOTE}"
         printf 'activity_seed\t%s\n' "${SEED}"
         for kv in ${ACT_LINE}; do
             case "${kv}" in
@@ -276,6 +461,9 @@ group_row() { awk -v g="$1" '$1==g {print $2"\t"$3"\t"$4"\t"$5}' "${LOG}" | tail
         done
     else
         printf 'activity\tdefault\n'
+        printf 'activity_pins\t0\n'
+        printf 'activity_pins_total\t%s\n' "${PIN_TOTAL}"
+        printf 'activity_coverage_pct\t0.0\n'
     fi
     printf '#\n'
     printf 'internal_w\t%s\n'  "${t_int}"
@@ -294,7 +482,8 @@ group_row() { awk -v g="$1" '$1==g {print $2"\t"$3"\t"$4"\t"$5}' "${LOG}" | tail
 
 good "power    ${t_total} W total — ${t_int} internal, ${t_sw} switching, ${t_leak} leakage"
 if [ "${DEFAULT_ACTIVITY}" = 0 ]; then
-    step "         annotated from ${ANNOTATED} pin activities over ${VCD#"${REPO_DIR}/"}"
+    step "         seeded from ${ANNOTATED} of ${PIN_TOTAL} pins (${COVERAGE:-?} %)"\
+" over ${VCD#"${REPO_DIR}/"}"
 fi
 step "numbers  ${OUT#"${REPO_DIR}/"}/power.txt"
 exit 0

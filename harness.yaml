@@ -1363,7 +1363,7 @@ stages:
       reports power at the end of P&R from its DEFAULT switching assumption — a flat
       toggle rate over every net, which is an assumption about the design that nobody
       made and nobody checked. On `fir` that default reads 5.29 mW where the annotated
-      answer is 3.81 mW, so it is not a conservative bound either: it is a different
+      answer is 2.42 mW, so it is not a conservative bound either: it is a different
       number, and which way it errs depends on the design.
 
       So this stage drives the ROUTED netlist through the design's own stimulus,
@@ -1388,6 +1388,21 @@ stages:
       driver, and treats that warning as a failure. It also fails on an annotation
       count of zero, which is what a mismatched VCD scope looks like: `read_vcd`
       exits 0 having annotated nothing, and the report silently becomes the default.
+
+      HOW MUCH OF THE NETLIST THE TRACE REACHED is the other thing that used to be
+      invisible, and it is recorded rather than gated. `read_vcd` seeds the pins
+      whose scoped names it matches and OpenSTA propagates activity to the rest, so
+      a figure seeded at 12 % of the pins and one seeded at 100 % print identically
+      — on `fir`, 3.81 mW against 2.42 mW, with nothing between them a reader could
+      see. The cause was one verilator flag: yosys names every cell `_1234_` and
+      verilator traces no underscore-prefixed name unless asked, so
+      `--trace-underscore` took the annotation from 1 162 of 9 556 pins to all of
+      them (TODO #108, D-0011 in the `fir` tree). `power.sh` now reads
+      `report_activity_annotation` and writes `activity_pins`,
+      `activity_pins_total` and `activity_coverage_pct` into power.txt; the report
+      prints the fraction beside the watts and marks a figure seeded below 95 %.
+      A warning and not a gate, because a partly seeded figure is a qualified
+      measurement where a wrong time base is a different design's measurement.
 
       The driver is per design, like signoff's `glsim` leg and for the same reason —
       activity needs stimulus and stimulus is the design's own. A design this
@@ -1926,7 +1941,7 @@ artifacts:
     title: power/power.txt
     path: <build>/power/power.txt
     kind: report
-    note: watts, from a measured trace
+    note: watts, and their coverage
     from: finalv
     by: power
     collect: keep
@@ -1935,6 +1950,11 @@ artifacts:
       routed netlist, the same file `conform-pnr` opens. It also reads the routed
       database for the parasitics, which no artifact row models — the figure names
       it in its own provenance line instead.
+
+      The file carries `activity_coverage_pct` beside the watts because "annotated
+      from a trace" is a range and not an answer: a trace that reached 12 % of the
+      pins and one that reached all of them produce figures that print identically
+      (TODO #108). Read the watts and the coverage together or neither.
 
   verify-rtl-stimulus:
     path: <build>/verify-rtl/stimulus.tsv

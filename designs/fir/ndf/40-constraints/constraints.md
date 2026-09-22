@@ -114,7 +114,7 @@ pre-layout arrival is 1.285 ns (RVT), 0.984 ns (LVT) and 0.834 ns (SLVT) on the
 uniform accumulator chain, and 0.838 / 0.663 / 0.573 ns on the tapered one.
 SLVT is 1.54x faster than RVT on both, and is what brings 500 ps within reach at
 all. What it costs is leakage. [[CON-PWR-001]] now states that figure —
-28.7 µW, 0.8 % of this block's total at its own traffic — where this clause said
+28.3 µW, 1.2 % of this block's total at its own traffic — where this clause said
 until 2026-09-18 that nothing in the repository measured one. What is still
 unmeasured is the *comparison*: the leakage of the same design at RVT was never
 built, so the flavours' delta is [[Q-011]] rather than a number. [[D-0009]] is
@@ -138,33 +138,43 @@ being driven, and SHOULD name the stimulus it was driven with. A figure taken
 from a tool's default switching assumption is not a measurement of this design
 and MUST NOT be reported as one.
 
+A trace does not reach a netlist uniformly, and a figure annotated from one that
+reaches part of it is part measurement and part the tool's model of the rest. So
+a reported figure SHOULD also state **what fraction of the netlist's pins the
+trace seeded**, measured rather than assumed. [[D-0011]] is why: the figure this
+clause carried until 2026-09-21 was seeded at 12 % of the pins, and nothing in
+the tool's output said so.
+
 ```text ndf:normative
-measured 2026-09-18, at CON-TECH-001's technology and CON-TIME-001's 500 ps,
+measured 2026-09-21, at CON-TECH-001's technology and CON-TIME-001's 500 ps,
 annotated from a simulated trace of VER-STIM-001's own vocabulary:
 
-  internal     2.48 mW    65 %
-  switching    1.30 mW    34 %
-  leakage     28.7 uW      0.8 %
-  total        3.81 mW
+  internal     1.64 mW    68 %
+  switching     751 uW    31 %
+  leakage      28.3 uW     1.2 %
+  total        2.42 mW
 
-  by group     sequential 524 uW, combinational 2.79 mW, clock 495 uW
-  driven       40 streams, 635 cycles, 315 accepted samples, 1162 pins annotated
+  by group     sequential 524 uW, combinational 1.40 mW, clock 495 uW
+  driven       40 streams, 635 cycles, 315 accepted samples
+  seeded       9556 of 9556 pins, 100 % of the netlist
 ```
 
 The difference the clause is about is not small and is not conservative. The
 same netlist under the same tool reports **5.29 mW** from the default toggle
-rate against **3.81 mW** annotated — the default is 39 % high here, and on
+rate against **2.42 mW** annotated — the default is 119 % high here, and on
 another design it would be low. Neither number bounds the other, so a figure
 that does not say which it is cannot be compared with anything.
 
-Two things this measurement does not settle. It is one stimulus: uniformly
+Three things this measurement does not settle. It is one stimulus: uniformly
 random samples over the whole `int8` alphabet ([[VER-PRNG-001]]), which is the
 traffic the oracle checks and not a workload anybody promised, and a filter's
 switching depends on its input statistics. And the leakage figure is SLVT's
 alone — [[D-0009]] took that flavour for speed and named leakage as its cost, and
-0.8 % of total is what the cost comes to at this activity, but the RVT
+1.2 % of total is what the cost comes to at this activity, but the RVT
 comparison was never built so the delta between the flavours is still unmeasured
-([[Q-011]]).
+([[Q-011]]). And the trace is zero-delay, so the seeded activity counts the
+transitions the logic requires and not the glitches a real layout adds
+([[D-0011]]).
 
 ## Resource count {#CON-RES-001}
 <!-- ndf: kind=constraint level=must layer=L2 status=draft since=0.1 refines=ARCH-CHAIN-001 depends-on=CON-TECH-001 -->
