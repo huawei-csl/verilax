@@ -11,9 +11,15 @@
 #   scripts/ndf-check.sh --strict         # any error fails — what flow.sh runs
 #
 # Writes <the design's build root>/ndf-lint.txt (NDF_LINT_REPORT to move it): the per-rule counts
-# against their budget plus the coverage summary. The flow's figure has always had a
-# node for this report; until TODO #33 it was drawn as "no such report", because
-# there wasn't one.
+# against their budget, then EVERY finding grouped by severity and rule, then the
+# coverage summary. The flow's figure has always had a node for this report; until
+# TODO #33 it was drawn as "no such report", because there wasn't one.
+#
+# The findings section is what makes this file's own PARTIAL message true. It had
+# always said `ndf-lint.txt names each one` of the owed clauses, and the file held
+# nothing but counts -- so the one sentence pointing a reader at an answer pointed
+# at a file that did not contain it. The console gets the same listing, because the
+# flow tees this stage into `spec.log` and a log reading "29 owed" names nothing.
 #
 # Why a budget and not "must be clean". The linter reports twelve rules and nine
 # are non-zero on this tree, so wiring `ndf.py check` in unfiltered would fail
@@ -157,6 +163,43 @@ sev_of() {
     printf '%s\n' "${sev}" | awk -F'\t' -v r="$1" -v k="$2" '$1==r && $2==k {print $3; f=1} END {if(!f) print 0}'
 }
 
+# ---- the findings themselves, and why they were ever thrown away -------------
+# `ndf.py check --all` produces every finding with its file, line, clause and
+# message. This script has always captured all of it in ${report} -- it has to,
+# because the severity split is counted out of those lines -- and then printed
+# `tail -3` and dropped the rest. So a run reported "29 owed, 44 warning(s)" and
+# named not one of the 73, and `ndf-lint.txt`, whose own PARTIAL message promised
+# it "names each one", carried per-rule COUNTS and no finding at all.
+#
+# A count answers how much a tree owes. Only the list answers WHICH clause, in
+# which file, at which line -- and that is the whole of what a reader needs in
+# order to go and close one. Both consumers get the same rendering from here: the
+# console (and so the flow's spec.log) and the report file.
+
+findings_of() {                        # severity -> its finding lines, unindented
+    printf '%s\n' "${report}" | sed -n "/: $1\[/{s/^[[:space:]]*//;p;}"
+}
+
+rules_of() {                           # severity -> the rules that produced one
+    findings_of "$1" | sed -E 's/.*: [a-z]+\[([a-z-]+)\].*/\1/' | sort -u
+}
+
+# Grouped severity -> rule -> finding, each rule carrying its own count so a
+# reader can see which rule owns the bulk of a number before reading any of it.
+# `$2` prefixes every line, which is what lets one renderer serve both the
+# console and the file without a second copy of the layout drifting from this one.
+emit_findings() {                      # severity, line prefix
+    local sev="$1" pre="$2" rule n total
+    total=$(findings_of "${sev}" | grep -c . || true)
+    [ "${total}" -gt 0 ] || return 0
+    printf '%s%s — %s\n' "${pre}" "${sev}" "${total}"
+    for rule in $(rules_of "${sev}"); do
+        n=$(findings_of "${sev}" | grep -cF "${sev}[${rule}]" || true)
+        printf '%s  %s (%s)\n' "${pre}" "${rule}" "${n}"
+        findings_of "${sev}" | grep -F "${sev}[${rule}]" | sed "s|^|${pre}    |"
+    done
+}
+
 if [ -z "${counts}" ]; then
     bad "error" "scripts/ndf.py check produced no per-rule counts — did its output format change?"
     printf '%s\n' "${report}" | tail -20 >&2
@@ -286,6 +329,27 @@ while IFS= read -r line; do
     fi
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "${rule}" "${ne}" "${me}" "${no}" "${mo}" "${nw}" "${mw}" "${v}" >> "${REPORT}"
 done <<< "${counts}"
+
+# Every finding, to the console and to the report -- the console because the
+# flow tees this stage into `spec.log` and a log that says "29 owed" without
+# naming one sends its reader back to a tool they have to know to re-run, the
+# report because its own PARTIAL message has always claimed it "names each one".
+if [ -n "$(findings_of error)$(findings_of owed)$(findings_of warning)" ]; then
+    step "findings — every one, by severity then rule"
+    for _sev in error owed warning; do
+        emit_findings "${_sev}" "  "
+    done
+fi
+{
+    printf '\n# findings — every one this run produced, by severity then rule.\n'
+    printf '# error   something the tree says that is wrong\n'
+    printf '# owed    a clause nobody has written yet -- a gap the tree records, not a defect\n'
+    printf '# warning within budget and worth tightening\n'
+    printf '#\n'
+    for _sev in error owed warning; do
+        emit_findings "${_sev}" ""
+    done
+} >> "${REPORT}"
 
 if [ "${COVERAGE}" = 1 ]; then
     step "coverage (VER-COV-001)"
