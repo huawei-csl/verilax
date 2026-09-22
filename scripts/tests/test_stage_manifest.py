@@ -114,13 +114,35 @@ def test_a_stage_nobody_implemented_reports_the_role_it_is_owed():
     unimplemented = [n for n, s in STAGES.items() if not HM.implemented(s)]
     # `cppsim` was the first of the five program-driven stages to leave this
     # list: a design vendored an SoC, so a model of it can be built and the
-    # programs can be run on it (`fwsim`). The four below it stay, and the pin is
-    # here so that implementing one is a deliberate act rather than a side
-    # effect — `verify-sys` in particular, which `fwsim` does NOT satisfy.
-    assert unimplemented == ["verify-sys", "sweep", "activity", "isa",
-                             "area", "cycle", "model"]
-    for name in unimplemented:
+    # programs can be run on it (`fwsim`).
+    #
+    # The other four left together, and deliberately: a compute design arrived
+    # carrying the harness they were owed, and `sim/verif/` is that harness with
+    # the design taken out of it — the scripts take `--design`, read the paths
+    # out of `scripts/design.py env`, and extract the compared port list from
+    # the emitted module header rather than listing it, so none of them knows a
+    # port or a design. `program-runner` and `liveness` moved to `scope: design`
+    # in the same change, because the DRIVER those scripts build binds the
+    # design's ports by name and no version of it could be shared.
+    #
+    # THE LIST IS EMPTY NOW, and `area`, `cycle` and `model` are the three that
+    # emptied it (TODO #9). They were a different kind of gap from the five: no
+    # harness role is owed them — `harness.yaml` still says a design can be
+    # complete without either side path — so what they were waiting for was not
+    # a role but an ADDRESS, and the design carrying a workbook and a cycle
+    # model already had all three at paths that are a function of its name.
+    #
+    # An empty list is not this test going quiet. Every stage now has a command
+    # AND a `missing:` body, because all three arrived with `requires:`, where
+    # `missing:` stops meaning "nobody implemented this" and starts meaning
+    # "this design did not bring the artifact" — so the loop below moved to
+    # every stage that guards a path, which is where the claim now lives.
+    assert unimplemented == []
+    guarded = [n for n, s in STAGES.items() if s.get("requires")]
+    assert guarded, "requires: is what a `missing:` body means once a stage has a command"
+    for name in guarded:
         assert HM.lines_of(STAGES[name], "missing"), name
+        assert HM.implemented(STAGES[name]), name
         for role in HM.listed(STAGES[name], "owed"):
             assert role in MANIFEST["roles"], (name, role)
 
@@ -152,8 +174,9 @@ def test_every_template_key_reaches_a_variable_the_driver_sets():
 def test_the_policy_lists_are_the_ones_the_driver_used_to_hold():
     soft = [n for n, s in STAGES.items() if s.get("on-fail") == "soft"]
     partial = [n for n, s in STAGES.items() if s.get("on-exit-2") == "partial"]
-    assert set(soft) == {"spec", "lec", "isa", "impl-gate"}
-    assert set(partial) == {"spec", "lec", "isa", "pnr", "signoff"}
+    assert set(soft) == {"spec", "lec", "isa", "impl-gate", "activity",
+                         "area", "cycle"}
+    assert set(partial) == {"spec", "lec", "isa", "pnr", "signoff", "sweep"}
     # Soft-fail is about a FAIL not stopping the run and partial is about exit 2
     # not being a FAIL at all. The two sets used to nest, and `impl-gate` is
     # what separated them: it is soft because its five gates re-run what `rtl`
@@ -161,6 +184,24 @@ def test_the_policy_lists_are_the_ones_the_driver_used_to_hold():
     # while `ndf2rtl.py --gate-only` returns 0 or 1 and never the exit 2 a
     # partial describes. Which of the two a stage carries is a fact about its
     # script, and not a rule in either direction.
+    #
+    # `activity` and `sweep` joined one list each when the program-driven
+    # stages landed, and on the same principle. `activity` is soft because low
+    # interface coverage is a measurement and not a broken gate — stopping the
+    # run there would hide the stages after it, and the number IS the finding.
+    # `sweep` is partial because its cap is real: a sweep that drained some
+    # traces and capped others answered part of its question and reports which
+    # part, which is what exit 2 means everywhere else in this table.
+    #
+    # `area` and `cycle` joined the soft list when the two side paths got stage
+    # bodies (TODO #9), and the reason is ORDER and not softness. They are the
+    # last three stages, so halting there discards nothing downstream -- except
+    # each other: a broken area workbook failing hard would take `cycle` and
+    # `model` with it, and a floorplan projection says nothing about whether the
+    # cycle model still runs. `model` is deliberately NOT soft. Nothing follows
+    # it, and it is the only check in the flow that can contradict the stage
+    # above it -- no stage here compares a cycle count against anything, so the
+    # model's own tests failing is the one verdict of the three that gates.
     assert set(soft) & set(partial) == {"spec", "lec", "isa"}
 
 
@@ -196,13 +237,39 @@ def test_a_collected_artifact_says_which_stage_wrote_it():
     and collecting it would put a stale artifact in a report that never made
     one. Without `by` there is nothing to ask."""
     collected = [(n, a) for n, a in ARTIFACTS.items() if a.get("collect")]
-    # 22 until 2026-09-18, when `power` added power/power.txt. The count is
+    # 25 until 2026-09-18, when `power` added power/power.txt. The count is
     # asserted rather than derived so that adding a collected artifact is a
     # deliberate act: a run's report is built from exactly these files.
-    assert len(collected) == 23
+    assert len(collected) == 26
     for name, art in collected:
         assert art["by"] in STAGES, name
         assert art["collect"] in ("keep", "stamp"), name
+
+
+def test_a_when_splits_one_stage_over_two_paths_and_never_strands_a_design():
+    """`when:` says which KIND of design writes an artifact, and the two values
+    have to partition: a design matching neither would have `synth` collect
+    nothing and draw no box, which is the defect the key was added to fix."""
+    tagged = {n: a for n, a in ARTIFACTS.items() if a.get("when")}
+    assert tagged, "the key is documented in harness.yaml; something uses it"
+    for name, art in tagged.items():
+        assert art["when"] in ("pycircuit", "vendored"), name
+        # The stages that run over two paths. `synth` maps `<top>.v` with its own
+        # yosys or hands the SystemVerilog to ORFS; `conform-synth` points either
+        # an acceptance suite or the design's own firmware at whichever netlist
+        # that left. A third stage needing the key is a real change, and should
+        # have to come through this assertion.
+        assert art["by"] in ("synth", "conform-synth"), name
+    # Per STAGE, not just overall. A stage tagged on one path and not the other
+    # has a leg writing nothing anyone declared, which is how a green stage comes
+    # to collect no artifacts and draw no box — the defect this key was added for.
+    for stage in sorted({a["by"] for a in tagged.values()}):
+        for path in ("pycircuit", "vendored"):
+            got = {n for n, a in tagged.items()
+                   if a["when"] == path and a["by"] == stage}
+            assert got, f"{stage} writes nothing on the {path} path"
+            assert any(ARTIFACTS[n].get("kind") for n in got), \
+                f"{stage} has no DRAWN artifact on the {path} path — its box would vanish"
 
 
 def test_a_tally_belongs_to_a_stage_with_an_independent_oracle():
@@ -296,6 +363,71 @@ def test_a_designs_figure_draws_only_the_stages_of_its_own_run():
     assert {"ndf", "src", "mlir", "verilog", "confrtl"} <= set(nodes)
     assert all(stage not in ("pnr", "synth", "lec", "signoff")
                for _, _, stage in edges)
+
+
+def test_a_note_too_wide_for_its_box_is_wrapped_into_it():
+    """An SVG `<text>` does not wrap.
+
+    So a note wider than its box is not clipped and not shrunk — it is drawn
+    straight out through the side of the box and on across whatever the figure
+    has there. `signoff`'s verdict did it on every run that was not a signoff,
+    because that box has three legs to report and 170 px to report them in.
+    """
+    note = "NOT SIGNED OFF — 51 DRC, no LVS (accepted)"
+    assert FR._tw(note, FR.DETAIL_SIZE) > FR.DETAIL_W, "the case this test is about"
+    lines = FR._wrap(note, FR.DETAIL_W, FR.DETAIL_SIZE, FR.DETAIL_MAX)
+    assert len(lines) > 1
+    assert all(FR._tw(line, FR.DETAIL_SIZE) <= FR.DETAIL_W for line in lines)
+    # Wrapped, not truncated: the words that went in are the words that come out.
+    assert " ".join(lines) == note
+
+
+def test_a_grouped_number_is_never_broken_across_two_lines():
+    """`thin()` groups digits with U+2009, which `str.split()` treats as a space.
+
+    Broken there, `19 497 077` comes out as `19 497` on one line and `077` on the
+    next — a different number, drawn as two.
+    """
+    n = FR.thin(19497077)
+    lines = FR._wrap(f"{n} compared, 100.000 % matched",
+                     FR.DETAIL_W, FR.DETAIL_SIZE, FR.DETAIL_MAX)
+    assert any(n in line for line in lines), lines
+
+
+def test_a_token_with_nowhere_to_break_is_broken_anyway():
+    """A path or a module name has no space in it, and a box it does not fit in
+    is still a box it has to stay inside."""
+    lines = FR._wrap("designs/x/build/pnr/results/asap7/a_very_long_top/base/6_final.gds",
+                     FR.DETAIL_W, FR.DETAIL_SIZE, FR.DETAIL_MAX)
+    assert all(FR._tw(line, FR.DETAIL_SIZE) <= FR.DETAIL_W for line in lines)
+
+
+def test_no_note_in_a_rendered_figure_is_written_outside_its_box():
+    """The whole figure, with every box given a note too long for it.
+
+    Measured off the SVG rather than off `_wrap`, because the box also has to
+    have grown the height to hold what the wrap produced: a second line drawn
+    below the bottom edge is the same bug pointed downward.
+    """
+    meta = {"design_build": "designs/x/build", "design_top": "t",
+            "design_ndf": "designs/x/ndf", "design_rtl": "designs/x/rtl"}
+    long = "NOT SIGNED OFF — 51 DRC violations, no LVS deck (accepted)"
+    svg = FR.artifact_graph({s: "ok" for s in STAGES}, REPO_ROOT, meta,
+                            notes={k: long for k in FR.GRAPH_NODES})
+    assert svg
+    boxes = [tuple(float(g) for g in m.groups()) for m in re.finditer(
+        r'<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"', svg)]
+    seen = 0
+    for m in re.finditer(
+            rf'<text x="([\d.]+)" y="([\d.]+)" font-size="{FR.DETAIL_SIZE}" '
+            r'font-family="sans-serif" [^>]*>([^<]*)</text>', svg):
+        x, y, text = float(m.group(1)), float(m.group(2)), m.group(3)
+        owner = [b for b in boxes if b[0] <= x <= b[0] + b[2] and b[1] <= y <= b[1] + b[3]]
+        assert owner, f"{text!r} is drawn inside no box at all"
+        bx, by, bw, bh = owner[0]
+        assert x + FR._tw(text, FR.DETAIL_SIZE) <= bx + bw, f"{text!r} runs out of its box"
+        seen += 1
+    assert seen > len(boxes), "every box should have taken more than one note line"
 
 
 # ------------------------------------------------- every design answers for it

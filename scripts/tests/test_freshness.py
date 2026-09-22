@@ -1,0 +1,421 @@
+"""Freshness: whether what a stage last wrote is still worth the disk it is on.
+
+`harness.yaml`'s `artifacts:` block already names the file every stage WRITES
+and the files it was MADE FROM. Walked with the clock instead of a pen, that
+same graph answers a second question — a stage all of whose outputs are present
+and none of them older than any input has nothing left to compute — and
+`scripts/flow.sh --reuse` skips exactly those (TODO #104).
+
+WHAT THIS FILE IS GUARDING IS A FALSEHOOD, NOT A FEATURE. On 2026-09-01 ORFS's
+own `make` reported the routed artifacts up to date over a netlist carrying 142
+ports against the RTL's 96, and the `pnr.txt` it wrote three minutes before the
+RTL changed said so; every number in the report that followed described a design
+that had stopped existing, and nothing in it said so. Every assertion below is
+one of the four rules that came out of that, in the direction that matters:
+
+* an empty build root has NOTHING current — an absent output is never evidence;
+* `stale` propagates, so a netlist newer than the Verilog beside it is still
+  stale when the stage above is going to rewrite that Verilog;
+* a stage whose inputs the manifest does not name is `unknown` and runs;
+* the skip is refused where it cannot be trusted — a `--relax-clock` run
+  rewrites the variant the snapshot was taken against, and the `needs-stage`
+  gate outranks a snapshot taken before the failure it is reading.
+
+The mtime tie-break is asserted in both directions too, because it is the one
+place this check is deliberately WEAKER than mtime alone: a `git checkout` or a
+`scripts/slurm/pull.sh` moves mtimes over bytes that did not change, and a stage
+that re-runs for that costs three quarters of an hour on a relaxation search.
+
+The shell half is lifted out of `scripts/flow.sh` by pattern rather than
+retyped, the rule `test_needs_stage.py` set: a copy of a mechanism is not a test
+of one, and an edit that renames or deletes the real thing must fail the lift
+instead of quietly passing against a stale transcription.
+"""
+from __future__ import annotations
+
+import dataclasses
+import importlib.util
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+FLOW_SH = REPO_ROOT / "scripts" / "flow.sh"
+HARNESS_PY = REPO_ROOT / "scripts" / "harness.py"
+
+SPEC = importlib.util.spec_from_file_location("harness_freshness", HARNESS_PY)
+assert SPEC is not None and SPEC.loader is not None
+HM = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = HM               # dataclasses resolve through sys.modules
+SPEC.loader.exec_module(HM)
+
+MANIFEST = HM.load()
+FIR = HM.DM.load("fir")                   # the pyCircuit path: this repo emits its RTL
+VENDORED = HM.DM.load("cva6-ara")         # the other path: the RTL is vendored
+
+OLD = time.time() - 30 * 24 * 3600
+NEW = time.time()
+
+
+def _touch(path: Path, mtime: float, body: bytes = b"x") -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(body)
+    os.utime(path, (mtime, mtime))
+    return path
+
+
+def _at(where: str) -> Path:
+    """An artifact path as `freshness` resolves it — absolute roots win, which
+    is what lets a test measure a build root outside the repository."""
+    return REPO_ROOT / where
+
+
+# ---------------------------------------------------------------- primitives
+
+def test_an_absent_path_has_no_age_and_an_empty_directory_is_absent(tmp_path: Path) -> None:
+    """A directory is its newest file, so a directory with no files is not an
+    artifact. A half-cleaned build root must report `absent` and not a date."""
+    assert HM.age(tmp_path / "nothing-here") is None
+    (tmp_path / "empty").mkdir()
+    assert HM.age(tmp_path / "empty") is None
+    _touch(tmp_path / "d" / "a", OLD)
+    newest = _touch(tmp_path / "d" / "b", NEW)
+    got = HM.age(tmp_path / "d")
+    assert got is not None
+    assert got["witness"] == newest, "a directory's age is its NEWEST file"
+    assert got["files"] == 2
+
+
+def test_a_touch_does_not_move_a_digest_and_an_edit_does(tmp_path: Path) -> None:
+    """The whole reason the check is not mtime alone. `git checkout`, `git
+    stash` and `scripts/slurm/pull.sh` all move mtimes over unchanged bytes."""
+    one = _touch(tmp_path / "f.v", OLD, b"module top; endmodule\n")
+    before = HM.digest(one)
+    os.utime(one, (NEW, NEW))
+    assert HM.digest(one) == before, "a touch changed the fingerprint"
+    one.write_bytes(b"module top; wire w; endmodule\n")
+    assert HM.digest(one) != before, "an edit did not change the fingerprint"
+
+
+def test_a_directory_digest_sees_a_file_added_removed_or_renamed(tmp_path: Path) -> None:
+    """`<ndf>` and `<src>` are directories, and they are exactly the trees a
+    checkout moves. A digest that only hashed contents would miss a deletion."""
+    root = tmp_path / "ndf"
+    _touch(root / "a.md", OLD, b"clause A\n")
+    _touch(root / "b.md", OLD, b"clause B\n")
+    base = HM.digest(root)
+    assert base
+    _touch(root / "c.md", OLD, b"clause C\n")
+    added = HM.digest(root)
+    assert added != base
+    (root / "c.md").rename(root / "d.md")
+    assert HM.digest(root) != added, "a rename left the digest unchanged"
+    (root / "d.md").unlink()
+    assert HM.digest(root) == base
+
+
+def test_a_path_over_the_cap_is_not_digested_at_all(tmp_path: Path) -> None:
+    """`<build>/sim` is 974 MB and `<build>/pnr` is 22 GB. "" is the honest
+    answer that mtime is all this check can afford there, and the row says so
+    rather than the check quietly costing more than the stage it saves."""
+    big = _touch(tmp_path / "big.gds", NEW, b"0" * 4096)
+    assert HM.digest(big, cap=1024) == ""
+    assert HM.digest(big, cap=1 << 20)
+
+
+def test_a_stamp_round_trips_and_a_corrupt_one_reads_as_absent(tmp_path: Path) -> None:
+    """A half-written stamp must not be able to make a stale stage look current,
+    so anything unparseable is treated the way a missing one is: fall back to
+    the mtime, which is what `fw.sh --check` has always done."""
+    src = _touch(tmp_path / "in" / "a.py", OLD, b"x = 1\n")
+    out = _touch(tmp_path / "out" / "a.v", NEW)
+    where = HM.write_stamp(
+        FIR, "unit-test",
+        {"in": [str(src)], "out": [str(out)]}, {"run": "r1"}, build=str(tmp_path))
+    got = HM.read_stamp(where)
+    assert got["meta"]["run"] == "r1"
+    assert got["in"][str(src)]["sha256"] == HM.digest(src)
+    assert str(out) in got["out"]
+    where.write_text("# role\tpath\nnonsense\n", encoding="utf-8")
+    assert HM.read_stamp(where) == {}
+    assert HM.read_stamp(tmp_path / "never-written.tsv") == {}
+
+
+# ---------------------------------------------------------------- the graph
+
+def test_a_stage_is_not_its_own_input() -> None:
+    """`rtl` writes the MLIR, the Verilog lowered from it and the elaboration
+    log read from that: two of its three `from:` arrows start and end inside the
+    stage. Counting them made every `rtl` stale against itself."""
+    io = HM.stage_io(MANIFEST, FIR, "rtl")
+    assert io["out"], "rtl declares no artifacts — the manifest moved"
+    assert not (set(io["in"]) & set(io["out"])), io
+
+
+def test_the_two_synth_paths_do_not_borrow_each_others_files() -> None:
+    """`when:` splits `synth` between its own yosys and ORFS's front-end. A
+    design must never be held against the other path's netlist."""
+    mine = HM.stage_io(MANIFEST, FIR, "synth")["out"]
+    theirs = HM.stage_io(MANIFEST, VENDORED, "synth")["out"]
+    assert any("mapped" in p for p in mine), mine
+    assert not any("mapped" in p for p in theirs), theirs
+    assert any("1_2_yosys" in p for p in theirs), theirs
+
+
+def test_the_firmware_leg_is_held_against_the_programs_it_runs() -> None:
+    """The check found this one. `conform-synth`'s log is what happened when
+    THESE programs ran on THAT netlist, and the graph named only the netlist —
+    so `--reuse` reported the stage current over firmware a stale `fw` was
+    about to rebuild. The artifact's own `why:` had claimed the pair all along;
+    the arrow was simply not drawn."""
+    ins = HM.stage_io(MANIFEST, VENDORED, "conform-synth")["in"]
+    fw = HM.stage_io(MANIFEST, VENDORED, "fw")["out"]
+    assert fw and set(fw) <= set(ins), (ins, fw)
+
+
+def test_an_input_from_a_stage_this_design_does_not_run_is_dropped() -> None:
+    """The GDS is made from `verilog` OR `synthv` — alternatives, not a pair.
+    Holding a vendored design's layout against a `<top>.v` no stage of it emits
+    would report every routed design stale forever."""
+    assert VENDORED.stage_verdict("rtl")[0] != HM.DM.RUN, "cva6-ara now emits RTL"
+    ins = HM.stage_io(MANIFEST, VENDORED, "pnr")["in"]
+    assert not any(p.endswith(".v") and "1_2_yosys" not in p for p in ins), ins
+
+
+# ---------------------------------------------------------------- the verdicts
+
+def test_an_empty_build_root_has_nothing_current(tmp_path: Path) -> None:
+    """The first rule, and the one the 2026-09-01 defect broke: an output that is
+    not there is never evidence of anything."""
+    rows = HM.freshness(MANIFEST, FIR, build=str(tmp_path))
+    current = [n for n, r in rows.items() if r["verdict"] == HM.CURRENT]
+    assert current == [], current
+    assert any(r["verdict"] == HM.ABSENT for r in rows.values())
+
+
+def test_stale_propagates_to_a_stage_whose_own_files_look_newer(tmp_path: Path) -> None:
+    """The second rule. `synth`'s netlist can be newer than the `<top>.v` beside
+    it and still be stale, because `rtl` is going to rewrite that file before
+    `synth` would ever read it. A table that read each stage in isolation would
+    say exactly the wrong thing about the second one — which is the shape of the
+    defect this whole model exists to refuse."""
+    rtl = HM.stage_io(MANIFEST, FIR, "rtl", build=str(tmp_path))
+    synth = HM.stage_io(MANIFEST, FIR, "synth", build=str(tmp_path))
+    for where in rtl["out"]:
+        _touch(_at(where), OLD)           # older than designs/fir/hw, so rtl is stale
+    for where in synth["out"]:
+        _touch(_at(where), NEW)           # newer than everything rtl wrote
+
+    rows = HM.freshness(MANIFEST, FIR, build=str(tmp_path))
+    assert rows["rtl"]["verdict"] == HM.STALE, rows["rtl"]
+    assert rows["synth"]["verdict"] == HM.STALE, rows["synth"]
+    assert "after rtl" in rows["synth"]["why"], rows["synth"]["why"]
+
+
+def test_a_touched_input_leaves_the_stage_current_and_says_which_test_answered(
+        tmp_path: Path) -> None:
+    """The tie-break, end to end: the stage's own stamp is what lets a checkout
+    that moved an mtime over unchanged bytes stop costing a re-run — and the row
+    has to say that is what happened, or `current` is once again a word with
+    nothing behind it."""
+    io = HM.stage_io(MANIFEST, FIR, "spec", build=str(tmp_path))
+    assert io["in"] == [FIR.ndf], io       # the clauses, and nothing else
+    for where in io["out"]:
+        _touch(_at(where), NEW)
+    HM.write_stamp(FIR, "spec", io, {"run": "t"}, build=str(tmp_path))
+
+    rows = HM.freshness(MANIFEST, FIR, build=str(tmp_path))
+    assert rows["spec"]["verdict"] == HM.CURRENT, rows["spec"]
+
+    # Now the clauses look newer than the lint report, with the same bytes.
+    newest = HM.age(_at(FIR.ndf))["witness"]
+    was = newest.stat().st_mtime
+    try:
+        os.utime(newest, (NEW + 60, NEW + 60))
+        row = HM.freshness(MANIFEST, FIR, build=str(tmp_path))["spec"]
+        assert row["verdict"] == HM.CURRENT, row
+        assert "did not change" in row["why"], row["why"]
+    finally:
+        os.utime(newest, (was, was))
+
+
+def test_a_stage_the_manifest_cannot_answer_for_is_unknown_and_never_current(
+        tmp_path: Path) -> None:
+    """The third rule. `verify-rtl` writes a tally with no `from:`, so nothing on
+    disk can say whether it still holds — and a verification stage that skips
+    reports green over a hole."""
+    io = HM.stage_io(MANIFEST, FIR, "verify-rtl", build=str(tmp_path))
+    assert io["out"] and not io["in"], io
+    for where in io["out"]:
+        _touch(_at(where), NEW)
+    rows = HM.freshness(MANIFEST, FIR, build=str(tmp_path))
+    assert rows["verify-rtl"]["verdict"] == HM.UNKNOWN, rows["verify-rtl"]
+    for name in ("deps", "params", "unit"):
+        assert rows[name]["verdict"] == HM.UNKNOWN, rows[name]
+
+
+def test_impl_is_never_reusable_and_never_dirties_anything_below_it(
+        tmp_path: Path) -> None:
+    """`impl` counts hand-written pyCircuit source and runs no tool, so its
+    `src` artifact is an INPUT to the flow wearing a `by:`. `current` there
+    would be a claim about the author, and `stale` would dirty the whole flow
+    over a file the stage is never going to write. Declared, not guessed."""
+    assert HM.stages(MANIFEST)["impl"].get("reuse") == "never"
+    assert HM.stages(MANIFEST)["impl"].get("reuse-why")
+    rows = HM.freshness(MANIFEST, FIR, build=str(tmp_path))
+    assert rows["impl"]["verdict"] == HM.ALWAYS, rows["impl"]
+    assert "after impl" not in rows["rtl"]["why"], rows["rtl"]["why"]
+
+
+def test_an_output_with_no_input_on_disk_is_not_current(tmp_path: Path) -> None:
+    """`current` means "newer than everything it was made from", and a
+    comparison against nothing establishes that vacuously — which is the shape
+    of every false "up to date" this model exists to refuse. It happens
+    honestly: `rv32i` declares the whole generator path and has written no
+    pyCircuit source, so `<src>` is an address and not a tree."""
+    # A design whose clauses are declared and not written. Built by replacing
+    # the one field rather than by inventing a manifest, so what is measured is
+    # the real reader over the real `artifacts:` block.
+    unwritten = dataclasses.replace(FIR, ndf="designs/fir/ndf-that-is-not-there")
+    io = HM.stage_io(MANIFEST, unwritten, "spec", build=str(tmp_path))
+    assert io["in"] == [unwritten.ndf] and not _at(unwritten.ndf).exists(), io
+    for where in io["out"]:
+        _touch(_at(where), NEW)
+    row = HM.freshness(MANIFEST, unwritten, build=str(tmp_path))["spec"]
+    assert row["verdict"] == HM.UNKNOWN, row
+    assert "is on disk" in row["why"], row["why"]
+
+    # And the same stage, with the clauses where they really are, IS current —
+    # so what the assertion above caught is the absent input and not the setup.
+    assert HM.freshness(MANIFEST, FIR, build=str(tmp_path))["spec"]["verdict"] \
+        == HM.CURRENT
+
+
+def test_a_stale_input_outside_the_repository_is_still_named(tmp_path: Path) -> None:
+    """`--build /tmp/try7` puts a run's artifacts outside the tree. The row has
+    to name the file that went stale there, not raise trying to shorten it."""
+    rtl = HM.stage_io(MANIFEST, FIR, "rtl", build=str(tmp_path))
+    conform = HM.stage_io(MANIFEST, FIR, "conform-rtl", build=str(tmp_path))
+    for where in rtl["out"]:
+        _touch(_at(where), NEW)           # newer than designs/fir/hw: rtl current
+    for where in conform["out"]:
+        _touch(_at(where), OLD)           # older than the Verilog it read
+    row = HM.freshness(MANIFEST, FIR, build=str(tmp_path))["conform-rtl"]
+    assert row["verdict"] == HM.STALE, row
+    assert str(tmp_path) in row["witness"], row
+    assert "changed since" in row["why"], row["why"]
+
+
+def test_an_optional_output_absent_is_not_an_absent_stage(tmp_path: Path) -> None:
+    """`<top>.split/compile_stats.json` exists only under `gen-rtl.sh --split`,
+    which this flow does not pass. Counting its absence reported every `rtl`
+    ABSENT forever, over a file no run of this flow has ever written."""
+    art = HM.artifacts(MANIFEST)["compile-stats"]
+    assert art.get("presence") == "optional" and art.get("why")
+    io = HM.stage_io(MANIFEST, FIR, "rtl", build=str(tmp_path))
+    optional = io["optional"]
+    assert optional and all(o in io["out"] for o in optional)
+    for where in io["out"]:
+        if where not in optional:
+            _touch(_at(where), NEW)
+    assert HM.freshness(MANIFEST, FIR, build=str(tmp_path))["rtl"]["verdict"] \
+        == HM.CURRENT
+
+
+def test_every_stage_a_design_skips_is_reported_with_the_designs_own_reason() -> None:
+    """The table answers for every stage in the flow, the way `design.yaml`'s
+    own `flow:` table has to. A stage missing from it is a stage a reader has to
+    go and ask about somewhere else."""
+    rows = HM.freshness(MANIFEST, FIR)
+    assert list(rows) == list(HM.stages(MANIFEST))
+    for name, row in rows.items():
+        verdict, why = FIR.stage_verdict(name)
+        if verdict == HM.DM.NA:
+            assert row["verdict"] == HM.NA, (name, row)
+            # Folded to one line, because a reason reaches `run.tsv` and a shell
+            # block that cannot hold a second one. The words must still be the
+            # design's own, not a summary of them.
+            assert row["why"] == " ".join(why.split()), name
+
+
+# ---------------------------------------------------------------- the driver
+
+def _flow_source() -> str:
+    return FLOW_SH.read_text(encoding="utf-8")
+
+
+def test_the_reuse_skip_sits_after_the_needs_stage_gate() -> None:
+    """Order, and it is the correctness point rather than a tidiness one. The
+    snapshot was taken before the run; the gate reads THIS run's verdicts. A
+    `signoff` whose `pnr` FAILED must not be reused on the strength of a
+    snapshot that predates the failure, so the gate has to get there first."""
+    src = _flow_source()
+    gate = src.index('need_var="FLOW_AFTER_${s//-/_}"')
+    skip = src.index('if [ "${REUSE}" = 1 ] && [ "$(fresh_of "$s")" = current ]; then')
+    stage = src.index('{ ( set -e; run_stage "$s" ); ')
+    assert gate < skip < stage, "the reuse skip moved out from between the two"
+    assert '[ "${STATUS[$need_stage]}" != reused ]' in src, (
+        "the needs-stage gate no longer lets a REUSED predecessor through, so "
+        "`signoff` after a reused `pnr` would be recorded not-run")
+
+
+def test_reuse_and_relax_clock_are_refused_together() -> None:
+    """`--relax-clock` rewrites ${PNR_VARIANT} while the run is going, and every
+    verdict in the snapshot was measured against the variant that was true
+    before it started. Reusing a physical stage under it would sign off
+    whichever directory happened to be current when the run began."""
+    out = subprocess.run(
+        ["bash", str(FLOW_SH), "--design", "fir", "--reuse", "--relax-clock",
+         "--dry-run", "--no-report"],
+        cwd=REPO_ROOT, capture_output=True, text=True, timeout=120)
+    assert out.returncode != 0, out.stdout
+    assert "--reuse and --relax-clock" in out.stderr, out.stderr
+
+
+def test_a_run_that_skips_a_stale_stage_says_so_without_refusing_it(
+        tmp_path: Path) -> None:
+    """`--from` and `--exclude` are the invocation's own claim and this file has
+    never disputed either. What it can do is say when the claim is false — which
+    is the whole of what nobody could do on 2026-09-01 — and then run anyway."""
+    out = subprocess.run(
+        ["bash", str(FLOW_SH), "--design", "fir", "--from", "signoff",
+         "--build", str(tmp_path), "--dry-run", "--no-report"],
+        cwd=REPO_ROOT, capture_output=True, text=True, timeout=300)
+    assert "whose artifacts are NOT current" in out.stderr, out.stderr
+    assert "--freshness is the whole picture" in out.stderr
+    # WARNED, and then run: the banner and the stage list are printed after the
+    # warning, so their presence is the whole assertion. The exit code is not —
+    # an empty build root has no GDS for `signoff` to sign, and MISSING is that
+    # question's answer rather than a refusal to ask it.
+    assert "NDF → GDS" in out.stdout, out.stdout
+    assert "stages: signoff" in out.stdout, out.stdout
+
+
+def test_freshness_is_read_only_and_runs_without_a_build_root(
+        tmp_path: Path) -> None:
+    """It is a question, not a run: it takes no lock, writes nothing, and
+    answers for a root that does not exist yet. A check that had to be run
+    before it could be trusted would be the thing it is replacing."""
+    before = sorted(p.name for p in tmp_path.iterdir())
+    out = subprocess.run(
+        ["bash", str(FLOW_SH), "--design", "fir", "--build", str(tmp_path),
+         "--freshness"],
+        cwd=REPO_ROOT, capture_output=True, text=True, timeout=300)
+    assert out.returncode == 0, out.stderr
+    assert "0 stage(s) current" in out.stdout, out.stdout
+    assert not (tmp_path / ".flow.pid").exists(), "it took the build root's lock"
+    assert sorted(p.name for p in tmp_path.iterdir()) == before
+
+
+@pytest.mark.parametrize("verdict", ["current", "stale", "absent", "unknown",
+                                     "always"])
+def test_every_verdict_the_model_can_return_is_explained_in_one_place(
+        verdict: str) -> None:
+    """`FRESHNESS` is what the table's own footer and this repository's prose
+    are written from. A verdict the model can return and the vocabulary does not
+    carry is a word a reader meets with nowhere to look it up."""
+    assert verdict in HM.FRESHNESS and HM.FRESHNESS[verdict]

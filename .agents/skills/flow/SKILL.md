@@ -29,6 +29,9 @@ scripts/flow.sh --design fir --from synth   # resume from one
 scripts/flow.sh --design fir rtl backends   # only these, in the manifest's order
 scripts/flow.sh --design fir --exclude pnr  # everything but these
 scripts/flow.sh --design fir --dry-run      # print each stage's command, run nothing
+scripts/flow.sh --design fir,rv32i          # each design in turn, one whole run each
+scripts/flow.sh --design fir --freshness    # what each stage last wrote, and whether it still holds
+scripts/flow.sh --design fir --reuse        # run only what is not already current
 ```
 
 `--exclude` subtracts from whatever else was selected — the whole flow, a
@@ -51,6 +54,88 @@ design — two runs share every artifact path under that root and would garble e
 other's evidence. **Never kill a lock holder without asking**; check it is really
 stale with `ps -p <pid>` first.
 
+**A comma-separated `--design` is N runs, not one run over N designs.**
+`--design cva6-ara,fir` (the flag repeats, and takes a list, the way `--exclude`
+does) invokes `flow.sh` once per design, in the order given, waits for each, and
+exits with the worst code any of them returned — the run's own ranking, `1` FAIL
+over `2` MISSING over `3` PARTIAL over `0`. Every run in it is a run in the full
+sense above: its own lock, its own build root, its own record, its own report.
+A failing design does **not** stop the sequence — designs are unordered where
+the stages inside a run are not — and a signalled one does, with the designs
+after it reported as `not-run` rather than as anything about themselves.
+
+**A run executes a copy of `flow.sh`, not the file in the tree** (TODO #101), so
+editing the script while a run is in progress no longer splices new bytes into
+its interpreter's old offset — the copy is kept in the run's record as
+`<build>/flow-logs/<run>/flow.sh` and collected beside its report. Installing a
+change to `flow.sh` while a run is live is still a `mv` over the path and never a
+write in place: a rename leaves the running interpreter reading the old inode,
+where a truncating write is the very thing the copy protects the *next* run from.
+
+## Continuing a run — `--freshness` and `--reuse`
+
+`--from pnr` has always let a run start from a netlist that is already there.
+What it could not say is whether that netlist is any good. `--freshness` is that
+question, asked without running anything, and `--reuse` is the flow acting on the
+answer.
+
+```sh
+scripts/flow.sh --design fir --freshness              # a row per stage
+scripts/flow.sh --design fir --freshness --artifacts  # a row per file, with its own date
+scripts/harness.py freshness fir                      # the same table, from the reader that owns it
+```
+
+| Verdict | What it claims |
+| --- | --- |
+| `current` | every output is present and none of them is older than anything it was made from. The only verdict `--reuse` skips |
+| `stale` | an input changed, or a stage above it will rewrite one. The row names the file and both dates |
+| `absent` | an output the manifest declares was never written |
+| `unknown` | the manifest names nothing on disk that could answer, so the stage runs. Every verification stage whose tally has no `from:` reports this |
+| `always` | `reuse: never` in the manifest — the stage writes nothing of its own. `impl` only |
+| `n/a` / `MISSING` | the flow's own two words, unchanged |
+
+**Nothing is declared for this.** `artifacts:` already says which file each stage
+writes (`by:`) and which files it was made from (`from:`), and freshness is that
+graph walked with the clock. The consequence for anyone adding a stage: **a row
+with no `from:` is a stage the check cannot answer for.** It reports `unknown`
+and runs, forever. Declaring the edge is cheaper than explaining the hole.
+
+**`--reuse` records `reused`, which is a fourth claim and not a quieter `ok`.**
+The row carries the date the artifact was written and which test vouched for it;
+the report leads with the count and renders the stage `♻ reused`; `MANIFEST.tsv`
+marks those files `kept=reused`. A board of fifteen green stages six of which
+this run did not measure has to say so on its face.
+
+**Two tests, and the second is why this is not `make`.** The mtime decides
+first. When an input merely *looks* newer, its content is compared against the
+fingerprint the stage left in `<build>/.flow-stamps/<stage>.tsv` when it last
+returned `ok` — identical bytes leave the stage `current` and the row says that
+is what happened. A `git checkout`, a `git stash` and `scripts/slurm/pull.sh` all
+move mtimes over unchanged bytes, and a relaxation attempt is three quarters of
+an hour. No stamp is not an error: the check falls back to the mtime.
+
+Directories over 64 MiB are not fingerprinted — `<build>/sim` is 974 MB and
+`<build>/pnr` is 22 GB — so they are mtime-only and the row says which test
+answered.
+
+**What it refuses.** `--reuse` does not combine with `--relax-clock`, which
+rewrites the pnr variant underneath the snapshot. It never overrides the
+`needs-stage:` gate: a `signoff` whose `pnr` FAILED *in this run* is `not-run`,
+not reused, because the snapshot predates the failure. And `stale` **propagates**
+— `synth` is not current merely because its netlist is newer than the `<top>.v`
+that `rtl` is about to rewrite.
+
+**Why it is this careful.** On 2026-09-01 ORFS's own `make` found the routed
+artifacts up to date over a netlist with 142 ports against the RTL's 96, and the
+`pnr.txt` written three minutes before the RTL changed said so. Every number in
+that report described a design that had stopped existing and nothing in it said
+so. Hence: opt-in, propagating, and every `current` row carrying the two dates
+and the file that holds the newer one, so a reader can disagree with it.
+
+`--from` and `--exclude` are unchanged and still the invocation's own claim to
+make — but a run that skips a stage whose artifacts are **not** current now says
+so, by name, before it starts. It warns; it never refuses.
+
 **Verdicts, and the distinctions the flow never collapses:**
 
 | Verdict | What it claims |
@@ -62,9 +147,35 @@ stale with `ps -p <pid>` first.
 | `n/a` | this design has no need of what the stage does, with its own manifest's reason |
 | `unserved` | it IS owed what the stage does and this repository cannot provide it (skipped like `n/a`, but it never excuses a harness role) |
 | `KILLED` | the run was signalled |
+| `pending` / `running` | only in an intermediate report: selected and not reached yet, and the stage being run as that report was written. Neither is in `run.tsv` |
+| `reused` | `--reuse` did NOT run it: what it writes was already on disk and current against everything the manifest says it was made from, and the row carries the dates that rests on. The report quotes those artifacts; nothing in this run re-measured them |
+| `not-run` | it was selected and never ran — either the run was stopped before it, or the stage its `needs-stage:` names did not return `ok`. The row says which. It is not a gap and not an `n/a`: the report claims nothing about it either way |
 
 Run exit: `1` any FAIL, `2` any MISSING (unless `--allow-missing`), `3` any
-PARTIAL, `0` otherwise.
+PARTIAL, `0` otherwise — and a stopped run exits on its signal (`130`/`129`/`143`)
+ahead of all of them. `not-run` never contributes: what caused it already has.
+
+**A stopped run still writes its report**, and the report leads with the stop,
+names the stage it died in and carries a `not-run` row per stage it never
+reached. What a run measured before it was stopped is not withdrawn by the stop.
+
+**The report is rewritten before every stage**, so a run can be read while it
+runs — a two-hour `pnr` is two hours in which everything before it has already
+answered. An intermediate report leads with `NOT FINAL`, names the stage running
+now, and renders every stage it has not reached as `pending` (derived from
+`stages_selected`, never written into `run.tsv`). `meta.tsv`'s `running` is what
+carries that; `flow.sh` clears it after the loop, which is what makes the last of
+those renders the final report. `--no-report` suppresses these too, and a render
+that fails never fails the run.
+
+**A stage can decline to run on a predecessor that did not stand behind itself.**
+`needs-stage: <stage>` in `harness.yaml` skips it as `not-run` when that stage
+ran in this run and returned anything but `ok`. `signoff` declares `needs-stage:
+pnr`: a `pnr` that ROUTED and did not CLOSE still writes a GDS, and hours of DRC
+on a layout whose timing nothing vouches for answers a question nobody can act
+on. A predecessor that is `n/a`, or simply not in this run — `--from signoff`, or
+a named-stage invocation — does not gate: there is no verdict to read, and naming
+the stage is the invocation's own claim to make.
 
 **Host prerequisites**, none of them in the repository: `hdl/scripts/local.env`
 (sourced first if present; real environment variables win) sets `PYTHON` — an
@@ -118,6 +229,9 @@ disagree with it. A stage that checks the one above it carries
     gap: hdl/scripts/<owner>.sh --design <name>   # what to CALL it when it reports a gap
     on-fail: soft                        # a FAIL here does not stop the run
     on-exit-2: partial                   # exit 2 means "answered part of its question"
+    reuse: never                         # it writes nothing of its own; --reuse never skips it
+    reuse-why: |                         # required with `reuse:` — --freshness prints it
+      why there is nothing here to reuse
     why: |
       Why it is where it is, and why its policy is what it is.
 ```
@@ -157,6 +271,7 @@ stage as well.
     by: <the stage that writes it>
     collect: keep                 # keep | stamp — into the run's own record
     records: stimulus             # this file is a tally the summary totals
+    presence: optional            # written only under a flag; its absence says nothing
 ```
 
 Leave `at:` off. Placement is derived — column by depth in the `from` graph, row
@@ -241,6 +356,7 @@ with a real parser over the whole file. So, in `harness.yaml`:
 
 ```sh
 scripts/harness.py check                     # the manifest against the flow it drives
+scripts/harness.py freshness fir             # the new stage answers for its own artifacts
 scripts/design.py check                      # every design's manifest against the tree
 scripts/design-consistency.py check          # the designs against each other
 python -m pytest scripts/tests               # the manifests, their readers, and the READMEs

@@ -1,0 +1,154 @@
+"""Where a run writes, when that is not where the design's manifest says.
+
+`scripts/flow.sh --build <dir>` moves one run's whole build root. The rule it
+qualifies is the one the flow is built around -- one design, one build root,
+every artifact at a fixed path under it -- and the rule's reason is that two
+runs sharing those paths garble each other's evidence. Moving the root keeps
+that reason intact: the run still owns every path it writes, they are simply
+somewhere else, and the design's own `build/` and `reports/status/` are not
+opened at all.
+
+Three things have to hold for that to be true rather than nearly true, and this
+file holds one test each:
+
+* **every stage follows.** Nine stage scripts derive a build root, and all nine
+  derive it from `scripts/design.py env`. So the override lives there and
+  nowhere else -- the alternative is nine derivations and a run that writes
+  half its evidence into the design's own tree. `check` is deliberately NOT
+  overridden: what a design *declares* is what no two designs may share, and a
+  run that wrote elsewhere for an afternoon has not changed that declaration.
+* **it is refused where it would collide**, before either run starts: one root
+  named against several designs, and a root that contains this repository.
+* **the run's own output is not the tree moving.** `flow.sh` snapshots the
+  working tree before and after and renames the run `_moved_` when the two
+  disagree. A `--build` root the tree has no ignore rule about would be written
+  by the run that is measuring it, so every such run would withdraw numbers
+  that nothing was wrong with. The exclusion is lifted out of `flow.sh` here
+  rather than retyped -- a copy of a mechanism is not a test of one.
+"""
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+FLOW_SH = REPO_ROOT / "scripts" / "flow.sh"
+DESIGN_PY = REPO_ROOT / "scripts" / "design.py"
+
+
+def _run(*args: str, env: dict | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(args, cwd=REPO_ROOT, capture_output=True, text=True,
+                          env={**os.environ, **(env or {})})
+
+
+# ── every stage asks design.py, so design.py is where the override lives ────
+
+def test_env_reports_the_overridden_root_and_check_does_not():
+    plain = _run(sys.executable, str(DESIGN_PY), "env", "fir")
+    assert plain.returncode == 0, plain.stderr
+    assert "DESIGN_BUILD=designs/fir/build" in plain.stdout
+
+    moved = _run(sys.executable, str(DESIGN_PY), "env", "fir",
+                 env={"FLOW_BUILD_ROOT": "build/elsewhere"})
+    assert moved.returncode == 0, moved.stderr
+    assert "DESIGN_BUILD=build/elsewhere" in moved.stdout
+    assert "DESIGN_BUILD=designs/fir/build" not in moved.stdout
+
+    # Everything else the block says is about the design and not about this
+    # run, so nothing else may move with it.
+    def without_build(out: str) -> list[str]:
+        return [ln for ln in out.splitlines() if not ln.startswith("DESIGN_BUILD=")]
+    assert without_build(plain.stdout) == without_build(moved.stdout)
+
+    # The manifest still says what the manifest says. `check` is what refuses
+    # two designs one build root, and an afternoon's run is not a declaration.
+    checked = _run(sys.executable, str(DESIGN_PY), "check",
+                   env={"FLOW_BUILD_ROOT": "designs/rv32i/build"})
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+
+
+# ── the two collisions, refused before anything runs ────────────────────────
+
+def test_one_root_is_refused_for_several_designs():
+    r = _run("bash", str(FLOW_SH), "--design", "fir,rv32i", "--build", "/tmp/whatever")
+    assert r.returncode != 0
+    assert "--build names ONE root" in r.stderr
+    # Refused, not half-run: no design got as far as announcing itself.
+    assert "NDF → GDS" not in r.stdout
+
+
+def test_a_root_containing_the_repository_is_refused():
+    r = _run("bash", str(FLOW_SH), "--design", "fir", "--build", str(REPO_ROOT.parent))
+    assert r.returncode != 0
+    assert "contains this repository" in r.stderr
+
+
+def test_the_repository_itself_is_such_a_root():
+    r = _run("bash", str(FLOW_SH), "--design", "fir", "--build", str(REPO_ROOT))
+    assert r.returncode != 0
+    assert "contains this repository" in r.stderr
+
+
+# ── the run's record goes with its artifacts, and the design keeps its own ──
+
+def test_a_run_writes_under_the_given_root_and_not_under_the_design(tmp_path):
+    own_build = REPO_ROOT / "designs" / "fir" / "build"
+    own_reports = REPO_ROOT / "designs" / "fir" / "reports" / "status"
+    before = {p: p.stat().st_mtime_ns for p in own_build.rglob("*")} if own_build.exists() else {}
+    reports_before = sorted(p.name for p in own_reports.iterdir()) if own_reports.exists() else []
+
+    root = tmp_path / "run7"
+    r = _run("bash", str(FLOW_SH), "--design", "fir", "--build", str(root),
+             "--to", "deps", "--dry-run")
+    # Not the exit code: `deps` probes host tools this test does not require.
+    # Where the run put itself is the claim.
+    assert (root / "flow-logs").is_dir(), r.stdout + r.stderr
+    records = list((root / "flow-logs").iterdir())
+    assert len(records) == 1, records
+    assert (records[0] / "meta.tsv").is_file()
+
+    # The record says where it measured, in the words a reader would type.
+    meta = dict(
+        line.split("\t", 1) for line in
+        (records[0] / "meta.tsv").read_text().splitlines() if "\t" in line)
+    assert meta["design_build"] == str(root)
+
+    after = {p: p.stat().st_mtime_ns for p in own_build.rglob("*")} if own_build.exists() else {}
+    assert after == before, "the design's own build root was written during a --build run"
+    reports_after = sorted(p.name for p in own_reports.iterdir()) if own_reports.exists() else []
+    assert reports_after == reports_before
+
+
+# ── the run's own output is not the tree moving ─────────────────────────────
+
+_EXCLUDE = re.compile(r"^TREE_EXCLUDE=\(.*?^esac", re.S | re.M)
+
+
+def _tree_exclude(build_root: str, flow_build_root: str) -> list[str]:
+    """flow.sh's own exclusion list, lifted and asked what it holds."""
+    found = _EXCLUDE.search(FLOW_SH.read_text())
+    assert found, "no TREE_EXCLUDE block in flow.sh — it was renamed or removed"
+    script = ('set -u\nBUILD_ROOT="$1"\nFLOW_BUILD_ROOT="$2"\n'
+              + found.group(0) + '\nprintf "%s\\n" "${TREE_EXCLUDE[@]}"\n')
+    r = subprocess.run(["bash", "-c", script, "_", build_root, flow_build_root],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    return r.stdout.splitlines()
+
+
+def test_a_default_run_excludes_only_the_status_directory():
+    assert _tree_exclude("", "") == [":(exclude)designs/*/reports/status/*"]
+
+
+def test_an_in_tree_build_root_is_excluded_from_the_tree_identity():
+    got = _tree_exclude("/anywhere", "scratch-run")
+    assert ":(exclude)scratch-run/*" in got
+
+
+def test_a_root_outside_the_tree_adds_nothing():
+    # `git add -A` never reaches it, and a ../-walk is not a pathspec.
+    assert _tree_exclude("/tmp/run7", "../../tmp/run7") == [
+        ":(exclude)designs/*/reports/status/*"]

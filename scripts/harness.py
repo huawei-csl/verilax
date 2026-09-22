@@ -6,6 +6,7 @@
     scripts/harness.py show fir           # one design, every role of its class resolved
     scripts/harness.py report             # what is missing to regenerate — every design, every role
     scripts/harness.py stages             # the stage map: order, owner, and what each stage writes
+    scripts/harness.py freshness fir      # per stage: is what it last wrote still current?
     scripts/harness.py check              # exit non-zero if a manifest lies
 
 `designs/<name>/ndf/` says what a design is. `designs/<name>/design.yaml` says
@@ -44,10 +45,13 @@ contract `scripts/design.py`, `scripts/ndf.py` and
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
+import os
 import re
 import shlex
 import sys
+import time
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -363,6 +367,31 @@ SQ_IN_SQ = "'\\''"                # a single quote, quoted, inside single quotes
 
 KINDS = ("clauses", "pyloc", "file", "report", "measured", "dir", "none")
 
+# Which kind of design writes an artifact, for the one stage that runs over two
+# paths. See the `when` entry in `harness.yaml`'s artifacts header for why this
+# is not a general per-design override.
+WHENS = ("pycircuit", "vendored")
+
+
+def applies(art: dict, gen_rtl: bool) -> bool:
+    """Whether this artifact is one THIS design writes.
+
+    No `when:` means every design writes it, which is every artifact but the four
+    that split `synth` between its own yosys and ORFS's slang front-end.
+
+    `gen_rtl` is whether this design's `rtl` stage RUNS — not whether its
+    pyCircuit source is on disk yet. The two come apart at exactly the design
+    that matters: `rv32i` declares the whole generator path and has not written
+    a line of it, so `DESIGN_HAS_IMPL` is 0 there while `<build>/<top>.v` is
+    still the file its `synth` will map. What decides which path `synth` takes
+    is whether anything in this repository emits that Verilog at all, and the
+    design's own `flow:` table is where that is stated.
+    """
+    when = art.get("when", "")
+    if not when:
+        return True
+    return when == ("pycircuit" if gen_rtl else "vendored")
+
 
 def stages(manifest: dict) -> dict[str, dict]:
     """Every stage, in run order — the key order of the manifest's own block."""
@@ -482,6 +511,444 @@ def graph(manifest: dict) -> tuple[dict[str, tuple[int, int]], list[tuple[str, s
     return place, edges
 
 
+# ---------------------------------------------------------------- freshness
+#
+# Whether what a stage last wrote is still worth the disk it is on. Nothing new
+# is declared for this: the `artifacts:` block already names the file each stage
+# WRITES and the files it was MADE FROM, and that graph answers a second
+# question for free — a stage all of whose outputs are present and none of them
+# older than any input has nothing left to compute. `scripts/flow.sh
+# --freshness` prints the answer and `--reuse` acts on it (TODO #104).
+#
+# THE 2026-09-01 DEFECT IS WHY THIS IS CAREFUL, AND IT IS IN THIS FILE'S OWN
+# HISTORY. ORFS's `make` reported the routed artifacts up to date over a netlist
+# with 142 ports against the RTL's 96, and every number in that report described
+# a design that had stopped existing. Three rules follow from it, and not one of
+# them is a matter of taste:
+#
+#   * A stage whose inputs this manifest does not name reports `unknown`, never
+#     `current`. `verify-rtl` writes a tally with no `from:`, so nothing on disk
+#     can say whether it still holds — and a verification stage that skips
+#     reports green over a hole, which is the same rule `need` follows.
+#   * `stale` PROPAGATES. `synth`'s netlist may be newer than the `<top>.v`
+#     beside it today and still be stale, because `rtl` is about to rewrite that
+#     file before `synth` would ever read it. A freshness table that reads each
+#     stage in isolation says exactly the wrong thing about the second one.
+#   * `current` is EVIDENCE and never an assertion. Every row carries both
+#     timestamps and the file that carries the newer one, so a reader can
+#     disagree with it — which is the whole of what `make` would not let anyone
+#     do that afternoon.
+#
+# WHY A HASH AND NOT ONLY AN MTIME. `git checkout`, `git stash` and
+# `scripts/slurm/pull.sh` all move mtimes over bytes that did not change, and
+# this repository does all three daily; a period-search `pnr` costs three
+# quarters of an hour. So when an input LOOKS newer, its content is compared
+# against the fingerprint the stage left behind when it last ran, and identical
+# bytes leave the stage `current` with the row saying so. The fingerprint is the
+# only thing here that is written rather than derived — `<build>/.flow-stamps/`,
+# one file per stage — and its absence is not a failure: a tree that has never
+# run under `--reuse` simply falls back to the mtime, which is what `fw.sh
+# --check` has always done.
+
+CURRENT, STALE, ABSENT, UNKNOWN, ALWAYS = (
+    "current", "stale", "absent", "unknown", "always")
+
+# The verdicts in the order the table explains them, and what each one claims.
+# `n/a` and MISSING are the flow's own words for the same two facts and are
+# reported here unchanged rather than translated into a third vocabulary.
+FRESHNESS = {
+    CURRENT: "every output is present and no input is newer — `--reuse` skips it",
+    STALE:   "an input changed, or a stage above it will rewrite one",
+    ABSENT:  "an output the manifest declares was never written",
+    UNKNOWN: "the manifest names nothing on disk that could answer — it runs",
+    ALWAYS:  "the stage writes nothing of its own, so there is nothing to reuse",
+    NA:      "this design has no need of what the stage does",
+    MISSING: "this repository does not implement the stage",
+}
+
+# A directory is fingerprinted only when reading it costs less than the stage it
+# might save. `designs/<name>/ndf` and the pyCircuit source are kilobytes and are
+# exactly the trees a checkout touches; `<build>/sim` is 974 MB and `<build>/pnr`
+# is 22 GB, and a freshness check that walks those is a stage of its own. Over
+# the cap the row falls back to the mtime and says which it used.
+DIGEST_CAP = 64 * 1024 * 1024
+
+# Where a stage records what it read and wrote. Under the BUILD root and not the
+# design's own tree, for the reason everything else a run generates is: it is an
+# artifact of the run, it is gitignored with the rest of the root, and a
+# `--build /tmp/try7` run fingerprints its own artifacts rather than overwriting
+# the claims the design's real evidence rests on.
+STAMP_DIR = ".flow-stamps"
+
+
+def fill(design, text: str, build: str = "", variant: str = "base") -> str:
+    """`<...>` resolved to a path this file can STAT.
+
+    `shell()`'s counterpart, and a second function rather than a parameter on
+    that one, because the two have opposite obligations: `shell()` must NOT
+    evaluate — `${PNR_VARIANT}` is rewritten mid-run by the relax-clock search,
+    so a value baked in here would be the one that was true when the run started
+    — and this one must, because a path with a `${}` left in it cannot be
+    stat'd. The run passes the variant it actually settled on.
+
+    `<signoffdir>` is resolved here and not in SHELL_VARS because it is not a
+    shell variable: `signoff.sh` keeps the base run at the top of `signoff/` and
+    gives an exploration a subdirectory, and `flow_report.py` already spells that
+    same split out for the figure.
+    """
+    values = {
+        "name": design.name,
+        "ndf": design.ndf,
+        "src": design.rtl_root,
+        "top": design.top or "top",
+        "build": build or design.build,
+        "tests": design.tests,
+        "surface": design.surface,
+        "surface-test": design.surface_test,
+        "variant": variant,
+        "repo": str(REPO_ROOT),
+        "signoffdir": "signoff" if variant == "base" else f"signoff/{variant}",
+    }
+    for key, value in values.items():
+        text = text.replace(f"<{key}>", value or "")
+    return text
+
+
+def _files(path: Path) -> list[tuple[Path, object]]:
+    """Every regular file at or under a path, each with its one `stat`.
+
+    One stat per file and not three: `<build>/sim` is a verilated model tree and
+    the difference is measurable on a check that is supposed to be free.
+    """
+    try:
+        if path.is_file():
+            return [(path, path.stat())]
+        if path.is_dir():
+            out = []
+            for p in sorted(path.rglob("*")):
+                try:
+                    if p.is_file():
+                        out.append((p, p.stat()))
+                except OSError:
+                    continue
+            return out
+    except OSError:
+        return []
+    return []
+
+
+def age(path: Path) -> dict | None:
+    """When a path was last written, and by which file — or None if it is not there.
+
+    A directory's age is its NEWEST file, because that is when the stage that
+    owns it last wrote there, and an EMPTY directory is not an artifact: it
+    reports absent, which is what a half-cleaned build root deserves.
+    """
+    files = _files(path)
+    if not files:
+        return None
+    witness, st = max(files, key=lambda ps: ps[1].st_mtime)
+    return {"mtime": st.st_mtime, "witness": witness, "files": len(files),
+            "bytes": sum(s.st_size for _, s in files)}
+
+
+def digest(path: Path, cap: int = DIGEST_CAP) -> str:
+    """A fingerprint of a path's CONTENT, or "" when it is too big to be worth one.
+
+    A file is its own sha256. A directory is the sha256 of its sorted
+    `relpath size sha256` lines, so a file added, removed, renamed or edited
+    anywhere under it moves the digest and a touch does not. "" is not a
+    failure — it is the honest answer that mtime is all this check can afford
+    here, and every row that rests on it says which it used.
+    """
+    files = _files(path)
+    if not files or sum(s.st_size for _, s in files) > cap:
+        return ""
+    if len(files) == 1 and files[0][0] == path:
+        return _sha256(path)
+    h = hashlib.sha256()
+    for p, st in files:
+        h.update(f"{p.relative_to(path)}\0{st.st_size}\0{_sha256(p)}\n".encode())
+    return h.hexdigest()
+
+
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    try:
+        with path.open("rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                h.update(chunk)
+    except OSError:
+        return ""
+    return h.hexdigest()
+
+
+def stamp_path(design, stage: str, build: str = "") -> Path:
+    return REPO_ROOT / (build or design.build) / STAMP_DIR / f"{stage}.tsv"
+
+
+def read_stamp(path: Path) -> dict:
+    """A stage's own record of what it read and wrote, as `{meta, in, out}`.
+
+    Missing or unreadable is `{}` and never an error: the fingerprint is an
+    optimisation over the mtime and a tree that has never run under `--reuse`
+    has none. Anything this cannot parse is treated as absent for the same
+    reason — a half-written stamp must not be able to make a stale stage look
+    current.
+    """
+    got: dict = {"meta": {}, "in": {}, "out": {}}
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    for line in text.splitlines():
+        if line.startswith("# ") and "\t" in line:
+            key, _, value = line[2:].partition("\t")
+            got["meta"][key] = value
+            continue
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        if len(parts) != 5 or parts[0] not in ("in", "out"):
+            return {}
+        role, where, mtime, size, sha = parts
+        got[role][where] = {"mtime": mtime, "bytes": size, "sha256": sha}
+    return got
+
+
+def write_stamp(design, stage: str, io: dict[str, list[str]], meta: dict,
+                build: str = "") -> Path:
+    """What this stage read and wrote, fingerprinted, for the next run to read.
+
+    Written after the stage returned `ok` and never before: a stamp is a claim
+    that these bytes produced those bytes, and a stage that failed halfway has
+    not earned one. Inputs carry a digest where one is affordable and outputs
+    carry size and mtime only — `collect_run` already hashes the outputs into
+    the run's own MANIFEST.tsv, and the question this file answers is about the
+    INPUTS: did what this stage read change since it read it.
+    """
+    out = stamp_path(design, stage, build)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    lines = [f"# scripts/flow.sh — what `{stage}` read and wrote when it last returned ok.",
+             "# Rewritten by the next ok of this stage; delete it and the check falls",
+             "# back to mtimes alone, which is not an error.",
+             *(f"# {k}\t{v}" for k, v in meta.items()),
+             "# role\tpath\tmtime\tbytes\tsha256"]
+    for role in ("in", "out"):
+        for where in io.get(role, []):
+            got = age(REPO_ROOT / where)
+            if not got:
+                continue
+            sha = digest(REPO_ROOT / where) if role == "in" else ""
+            lines.append(f"{role}\t{where}\t{got['mtime']:.6f}\t{got['bytes']}\t{sha or '-'}")
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return out
+
+
+def stage_io(manifest: dict, design, stage: str, build: str = "",
+             variant: str = "base") -> dict[str, list[str]]:
+    """The paths one stage writes and the paths it was made from, for this design.
+
+    Both sides come out of the `artifacts:` block and neither is declared twice:
+    outputs are the artifacts whose `by:` names this stage, inputs are the
+    `from:` of those artifacts. `applies` drops the four rows that split `synth`
+    between its own yosys and ORFS's front-end, so a design never counts the
+    other path's files among its own.
+
+    An input whose producing stage is `n/a` for this design is dropped too. The
+    GDS is made from `verilog` OR `synthv` — alternatives, not a pair — and
+    holding a vendored design's layout against a `<top>.v` no stage of it emits
+    would report every routed design stale forever.
+    """
+    arts = artifacts(manifest)
+    gen_rtl = design.flow.get("rtl") == DM.RUN
+    outs, ins, optional = [], [], []
+    for name in writes_of(manifest, stage):
+        art = arts[name]
+        if not applies(art, gen_rtl):
+            continue
+        where = fill(design, art["path"], build, variant)
+        outs.append(where)
+        if art.get("presence") == "optional":
+            optional.append(where)
+        for src in listed(art, "from"):
+            source = arts.get(src, {})
+            if not applies(source, gen_rtl):
+                continue
+            by = source.get("by")
+            if by and design.stage_verdict(by)[0] != DM.RUN:
+                continue
+            source_at = fill(design, source.get("path", ""), build, variant)
+            if source_at and source_at not in ins:
+                ins.append(source_at)
+    # A stage's own outputs are not its inputs, however the graph draws them.
+    # `rtl` writes the MLIR, the Verilog lowered from it and the elaboration log
+    # read from that, so two of its three arrows start and end inside the stage;
+    # counting them made every `rtl` stale against itself.
+    return {"out": outs, "in": [w for w in ins if w not in outs],
+            "optional": optional}
+
+
+def freshness(manifest: dict, design, build: str = "",
+              variant: str = "base") -> dict[str, dict]:
+    """Every stage of one design: is what it last wrote still current?
+
+    In the manifest's own order, which is the run order, which is also a
+    topological order of the artifact graph — so a stage is always reached after
+    everything that feeds it and `stale` can propagate in one pass.
+    """
+    arts = artifacts(manifest)
+    every = stages(manifest)
+    # Artifacts a stage EARLIER in this table is going to rewrite. The whole of
+    # the propagation, and the reason it is a set of artifacts and not of stages:
+    # what makes `synth` stale is that `<top>.v` is about to change, and the row
+    # should be able to say so by name.
+    doomed: dict[str, str] = {}
+    rows: dict[str, dict] = {}
+    for name, stage in every.items():
+        io = stage_io(manifest, design, name, build, variant)
+        row = {"stage": name, "outputs": io["out"], "inputs": io["in"],
+               "out_time": None, "in_time": None, "witness": "",
+               "stamp": read_stamp(stamp_path(design, name, build)),
+               "verdict": UNKNOWN, "why": FRESHNESS[UNKNOWN]}
+        rows[name] = row
+        verdict_now = design.stage_verdict(name)[0]
+        if verdict_now != DM.RUN:
+            row["verdict"] = NA if verdict_now == DM.NA else verdict_now
+            row["why"] = design.stage_verdict(name)[1] or FRESHNESS.get(NA, "")
+            continue
+        if not implemented(stage):
+            row["verdict"] = MISSING
+            row["why"] = (lines_of(stage, "missing") or [FRESHNESS[MISSING]])[0]
+            continue
+        if stage.get("reuse") == "never":
+            # Declared, not guessed. `impl` counts hand-written pyCircuit source
+            # and runs no tool, so its `src` artifact is an INPUT to the flow
+            # wearing a `by:` — a `current` verdict there would be a claim about
+            # the author, and propagating a `stale` one would dirty the whole
+            # flow over a file the stage is never going to rewrite.
+            row["verdict"] = ALWAYS
+            row["why"] = (stage.get("reuse-why") or FRESHNESS[ALWAYS]).strip()
+            continue
+        if not io["out"]:
+            row["why"] = f"{name} declares no artifact; nothing on disk can answer for it"
+            continue
+        if not io["in"]:
+            row["why"] = (f"{io['out'][0]} is written by no input this manifest names, "
+                          f"so nothing can say whether it still holds")
+            continue
+
+        ages = {where: age(REPO_ROOT / where) for where in io["out"] + io["in"]}
+        gone = [w for w in io["out"] if not ages[w] and w not in io["optional"]]
+        if gone:
+            row["verdict"] = ABSENT
+            row["why"] = f"{_short(gone[0])} was never written" + (
+                f", and {len(gone) - 1} more" if len(gone) > 1 else "")
+            doomed.update({w: name for w in io["out"]})
+            continue
+        # An output the stage writes only under a flag this flow does not pass
+        # is not evidence of anything and must not be compared: `<top>.split/`
+        # exists only for `gen-rtl.sh --split`, and holding every `rtl` against a
+        # file no run of it has ever written reported the stage absent forever.
+        for where in io["optional"]:
+            if not ages[where]:
+                io["out"] = [w for w in io["out"] if w != where]
+        if not io["out"]:
+            row["why"] = f"{name} wrote none of its optional artifacts; nothing can answer for it"
+            continue
+        # The OLDEST output and the NEWEST input: the weakest link on each side,
+        # so a stage with one output from this morning and one from Tuesday is
+        # not reported current on the strength of the fresher half.
+        oldest = min((ages[w]["mtime"] for w in io["out"]))
+        row["out_time"] = oldest
+        present = [w for w in io["in"] if ages[w]]
+        row["in_time"] = max((ages[w]["mtime"] for w in present), default=None)
+        # Outputs with nothing on disk to hold them against. Not `current`: that
+        # verdict is "newer than everything it was made from", and a comparison
+        # against nothing establishes it vacuously -- which is the shape of every
+        # false "up to date" this model exists to refuse. It can happen honestly:
+        # `rv32i` declares the whole generator path and has written no pyCircuit
+        # source, so `<src>` is an address and not a tree.
+        if not present and not [w for w in io["in"] if w in doomed]:
+            row["why"] = (f"none of the {len(io['in'])} input(s) {name} is made from is on "
+                          f"disk, so nothing can say whether its output still holds")
+            continue
+
+        upstream = [w for w in io["in"] if w in doomed]
+        if upstream:
+            row["verdict"] = STALE
+            row["why"] = (f"after {doomed[upstream[0]]}, which will rewrite "
+                          f"{_short(upstream[0])}")
+            doomed.update({w: name for w in io["out"]})
+            continue
+
+        newer = [w for w in present if ages[w]["mtime"] > oldest]
+        touched = []
+        for where in newer:
+            was = row["stamp"].get("in", {}).get(where, {})
+            now = digest(REPO_ROOT / where)
+            if was.get("sha256") and was["sha256"] != "-" and now and was["sha256"] == now:
+                touched.append(where)          # newer mtime, same bytes
+                continue
+            row["verdict"] = STALE
+            row["witness"] = _rel(ages[where]["witness"])
+            row["why"] = f"{_short(row['witness'])} changed since {_short(io['out'][0])}"
+            doomed.update({w: name for w in io["out"]})
+            break
+        else:
+            row["verdict"] = CURRENT
+            row["why"] = (f"{len(io['out'])} output(s) newer than "
+                          f"{len(present)} input(s)")
+            if touched:
+                row["why"] = (f"{_short(touched[0])} was touched and its bytes did "
+                              f"not change" + (f" (+{len(touched) - 1} more)"
+                                               if len(touched) > 1 else ""))
+    # ONE LINE, always. A reason reaches three places that cannot hold a second
+    # one: `run.tsv`, where a `reused` row's fourth column is tab-separated and a
+    # newline would end the record early; the shell block `flow.sh` evals; and
+    # the table above, which is a column of dates. Two of the sources here are
+    # `|` blocks a person wrapped at 79 columns -- a stage's `reuse-why:` and a
+    # design's own reason for an `n/a` -- so the folding is done once, here,
+    # rather than at each of the three readers.
+    for row in rows.values():
+        row["why"] = " ".join(row["why"].split())
+    return rows
+
+
+def _rel(path: Path) -> str:
+    """A path as this repository names it, or as itself when it is not in it.
+
+    `--build /tmp/try7` puts a run's artifacts outside the tree, and
+    `relative_to` raises there rather than returning something. A row that
+    cannot name the file it is talking about is worse than a long path.
+    """
+    try:
+        return str(path.relative_to(REPO_ROOT))
+    except ValueError:
+        return str(path)
+
+
+def _short(where: str) -> str:
+    """A path as a reader of this table knows it — the build root's own name for
+    it, because every row of the table shares the prefix and none of them needs
+    to spell it."""
+    return where.split("/build/", 1)[-1] if "/build/" in where else where
+
+
+def when(mtime: float | None) -> str:
+    return "—" if not mtime else time.strftime("%Y-%m-%d %H:%M", time.localtime(mtime))
+
+
+def clip(text: str, width: int) -> str:
+    """One line, at most `width` columns. Cut at a word where there is one, so a
+    truncated reason still ends on something a reader can search the manifest for."""
+    one = " ".join(text.split())
+    if len(one) <= width:
+        return one
+    cut = one[:width - 1]
+    return (cut[:cut.rfind(" ")] if " " in cut[width // 2:] else cut).rstrip(" ,;") + "…"
+
+
 def cmd_stages(args) -> int:
     """The stage map — what `scripts/flow.sh --list` prints."""
     manifest = load()
@@ -561,7 +1028,14 @@ def cmd_stage_env(args) -> int:
         if cmd:
             emit(f"FLOW_CMD_{var}", "\n".join(words(one) for one in cmd))
         if stage.get("needs-impl"):
-            emit(f"FLOW_IMPL_{var}", "1")
+            # The VALUE, not a flag: `required` and `rtl` are two different
+            # questions about a design's sources and `flow.sh` gates on which.
+            emit(f"FLOW_IMPL_{var}", stage["needs-impl"])
+        if stage.get("needs-stage"):
+            # The stage this one cannot act without, by name. `flow.sh` reads it
+            # against THIS RUN's verdicts, so what is emitted is the dependency
+            # and never an answer about it.
+            emit(f"FLOW_AFTER_{var}", stage["needs-stage"])
         # What to call the gap when there is no implementation to run the stage
         # against. The command with every flag it needs answers a question
         # nobody asked; `gap` names the tool and the design.
@@ -591,15 +1065,123 @@ def cmd_stage_env(args) -> int:
                 emit("FLOW_SDC", got["path"])
     # The run record's own manifest: what to keep, what to fingerprint, and the
     # stage that wrote each one. `flow.sh` carried this list twice.
+    # `applies`, because a run record that lists a file this design's flow cannot
+    # write reports it `absent` forever: cva6-ara's `synth` delegates to ORFS and
+    # never creates `<build>/synth/`, so three rows there were addressing a
+    # directory no run of that design has ever made.
+    gen_rtl = (DM.load(args.design).flow.get("rtl") == DM.RUN) if args.design else True
     for group in ("keep", "stamp"):
         rows = [f"{art['by']}\t{shell(art['path'])}"
                 for art in arts.values()
-                if art.get("collect") == group and art.get("by")]
+                if art.get("collect") == group and art.get("by")
+                and applies(art, gen_rtl)]
         emit(f"FLOW_COLLECT_{group.upper()}", "\n".join(rows))
     return 0
 
 
 # ---------------------------------------------------------------- commands
+
+def cmd_freshness(args) -> int:
+    """Every stage of one design, with the dates the verdict rests on.
+
+    The table `scripts/flow.sh --freshness` prints. Two columns of clock time,
+    because "when was this written" and "when did what it was written from last
+    change" are the two facts a reader needs to disagree with the verdict, and
+    a single "up to date" is precisely what nobody could disagree with on
+    2026-09-01.
+    """
+    manifest = load()
+    design = DM.load(args.design)
+    build = args.build or os.environ.get("FLOW_BUILD_ROOT") or design.build
+    rows = freshness(manifest, design, build, args.variant)
+
+    if args.shell:
+        def emit(key: str, value: str) -> None:
+            print(f"{SQ}".join((f"{key}=", value.replace(SQ, SQ_IN_SQ), "")))
+        emit("FLOW_CURRENT", " ".join(n for n, r in rows.items()
+                                      if r["verdict"] == CURRENT))
+        for name, row in rows.items():
+            var = name.replace("-", "_")
+            emit(f"FLOW_FRESH_{var}", row["verdict"])
+            emit(f"FLOW_FRESHWHY_{var}", row["why"])
+            emit(f"FLOW_FRESHAT_{var}", when(row["out_time"]))
+        return 0
+
+    paint_fresh = {CURRENT: c.green, STALE: c.yellow, ABSENT: c.yellow,
+                   UNKNOWN: c.grey, ALWAYS: c.grey, NA: c.grey, MISSING: c.yellow}
+    head = ("stage", "verdict", "written", "newest input", "why")
+    body, plain = [], []
+    for name, row in rows.items():
+        # The n/a reasons are paragraphs -- a design's manifest argues its case
+        # there and `flow.sh`'s summary prints the whole of it. This table is a
+        # column of dates and the sentence has to fit beside them.
+        cells = (name, row["verdict"], when(row["out_time"]),
+                 when(row["in_time"]), clip(row["why"], 76))
+        plain.append(cells)
+        colour = paint_fresh.get(row["verdict"], "")
+        body.append((name, f"{colour}{row['verdict']}{c.reset}", cells[2], cells[3],
+                     f"{c.grey}{cells[4]}{c.reset}"))
+    print(f"{c.bold}{design.name}{c.reset} — {build}/ against "
+          f"{design.ndf or '⟨no NDF⟩'}"
+          f"{', ' + design.rtl_root if design.rtl_root else ''}\n")
+    table(head, body, plain)
+
+    reusable = [n for n, r in rows.items() if r["verdict"] == CURRENT]
+    print(f"\n  {c.green}{len(reusable)}{c.reset} stage(s) current — "
+          f"`scripts/flow.sh --design {design.name} --reuse` skips them and says so "
+          f"in its report.")
+    print(f"  {c.grey}A `current` row is evidence, not a promise: it names both dates and "
+          f"the file\n  that carries the newer one. Nothing here is reused unless "
+          f"--reuse is given.{c.reset}")
+
+    if args.artifacts:
+        print(f"\n{c.bold}Per artifact{c.reset} — every path the verdicts above were "
+              f"measured over.\n")
+        arows, aplain = [], []
+        for name, row in rows.items():
+            if row["verdict"] in (NA, MISSING):
+                continue      # a path this design's flow never opens
+            for role in ("out", "in"):
+                for where in row["outputs" if role == "out" else "inputs"]:
+                    got = age(REPO_ROOT / where)
+                    size = f"{got['bytes']:,}" if got else "—"
+                    files = str(got["files"]) if got else "—"
+                    cells = (name, "writes" if role == "out" else "reads",
+                             _short(where), when(got["mtime"] if got else None),
+                             files, size)
+                    aplain.append(cells)
+                    arows.append((f"{c.grey}{name}{c.reset}", cells[1], cells[2],
+                                  cells[3], cells[4], cells[5]))
+        if arows:
+            table(("stage", "", "path", "written", "files", "bytes"), arows, aplain)
+        else:
+            print("  nothing — this design's stages declare no artifacts")
+    return 0
+
+
+def cmd_stamp(args) -> int:
+    """Fingerprint what one stage just read and wrote, for the next run to read.
+
+    Called by `flow.sh` after a stage returns `ok`, and by nothing else. Here
+    rather than in bash because this file already knows which paths the stage
+    touches and already has to hash them the same way the check will — two
+    implementations of one fingerprint is how the check comes to disagree with
+    the thing it checks.
+    """
+    manifest = load()
+    design = DM.load(args.design)
+    build = args.build or os.environ.get("FLOW_BUILD_ROOT") or design.build
+    io = stage_io(manifest, design, args.stage, build, args.variant)
+    if not io["out"]:
+        return 0                      # nothing declared, nothing to stand behind
+    meta = {"run": args.run, "commit": args.commit,
+            "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    out = write_stamp(design, args.stage, io, {k: v for k, v in meta.items() if v},
+                      build)
+    if args.verbose:
+        print(out.relative_to(REPO_ROOT))
+    return 0
+
 
 def cmd_classes(args) -> int:
     manifest = load()
@@ -811,10 +1393,35 @@ def cmd_check(args) -> int:
         for field, allowed in (("run", tuple(RUNNERS)), ("body", ("shell",)),
                                ("on-fail", ("soft",)), ("on-exit-2", ("partial",)),
                                ("tier", ("verification",)),
-                               ("needs-impl", ("required",))):
+                               ("reuse", ("never",)),
+                               ("needs-impl", ("required", "rtl"))):
             value = stage.get(field)
             if value and value not in allowed:
                 print(f"stage {name}: {field} {value!r} is not one of {allowed}")
+                bad += 1
+        # `reuse: never` takes a stage out of the freshness model in both
+        # directions -- it is never `current` and it never makes anything below
+        # it stale -- and a claim that strong states its reason in the row that
+        # makes it, where `--freshness` prints it, rather than in prose a reader
+        # has to go and find.
+        if stage.get("reuse") and not stage.get("reuse-why"):
+            print(f"stage {name}: reuse: {stage['reuse']} and no reuse-why: — "
+                  f"--freshness prints that line as the verdict's reason")
+            bad += 1
+        if stage.get("reuse-why") and not stage.get("reuse"):
+            print(f"stage {name}: reuse-why: with no reuse: — it explains nothing")
+            bad += 1
+        # A dependency that names a stage AFTER this one, or a stage that does not
+        # exist, is a gate that can never be satisfied -- and because an unmet gate
+        # skips silently rather than failing, nothing downstream would ever say so.
+        need_stage = stage.get("needs-stage")
+        if need_stage:
+            order = list(every)
+            if need_stage not in every:
+                print(f"stage {name}: needs-stage {need_stage!r} is not a stage in this file")
+                bad += 1
+            elif order.index(need_stage) >= order.index(name):
+                print(f"stage {name}: needs-stage {need_stage!r} does not run before it")
                 bad += 1
         for role in listed(stage, "owed"):
             if role not in manifest["roles"]:
@@ -841,7 +1448,8 @@ def cmd_check(args) -> int:
                 print(f"artifact {name}: made from {src!r}, which is not an artifact")
                 bad += 1
         for field, allowed in (("kind", KINDS), ("collect", ("keep", "stamp")),
-                               ("records", ("stimulus",))):
+                               ("records", ("stimulus",)), ("when", WHENS),
+                               ("presence", ("optional",))):
             value = art.get(field)
             if value and value not in allowed:
                 print(f"artifact {name}: {field} {value!r} is not one of {allowed}")
@@ -855,6 +1463,13 @@ def cmd_check(args) -> int:
             bad += 1
         if art.get("collect") and not art.get("by"):
             print(f"artifact {name}: collected, and nothing says which stage wrote it")
+            bad += 1
+        # `presence: optional` says a stage writes this only under a flag the
+        # flow does not always pass, and the freshness check reads it as "an
+        # absence here is not evidence". A row that says so without saying WHY
+        # is a hole the next reader has to re-derive from the stage's script.
+        if art.get("presence") == "optional" and not art.get("why"):
+            print(f"artifact {name}: presence: optional and no why: — say what writes it")
             bad += 1
 
     # A cycle would make the figure's own layout meaningless, and `graph`'s depth
@@ -927,6 +1542,21 @@ def main(argv=None) -> int:
     sub.add_parser("stages", help="the stage map, and what each stage owns")
     p = sub.add_parser("stage-env", help="the stage map as shell assignments")
     p.add_argument("design", nargs="?")
+    p = sub.add_parser("freshness",
+                       help="per stage: is what it last wrote still current?")
+    p.add_argument("design")
+    p.add_argument("--build", default="", help="the root to measure (default: the manifest's)")
+    p.add_argument("--variant", default="base", help="the pnr variant this run measures")
+    p.add_argument("--artifacts", action="store_true", help="every path, with its own date")
+    p.add_argument("--shell", action="store_true", help="the verdicts as shell assignments")
+    p = sub.add_parser("stamp", help="fingerprint what one stage read and wrote")
+    p.add_argument("design")
+    p.add_argument("stage")
+    p.add_argument("--build", default="")
+    p.add_argument("--variant", default="base")
+    p.add_argument("--run", default="")
+    p.add_argument("--commit", default="")
+    p.add_argument("-v", "--verbose", action="store_true")
     for cmd, helptext in (("report", "what is missing to regenerate"),
                           ("check", "verify the manifest against the tree")):
         p = sub.add_parser(cmd, help=helptext)
@@ -938,7 +1568,8 @@ def main(argv=None) -> int:
         return 2
     return {"classes": cmd_classes, "roles": cmd_roles, "show": cmd_show,
             "report": cmd_report, "check": cmd_check, "stages": cmd_stages,
-            "stage-env": cmd_stage_env}[args.cmd](args)
+            "stage-env": cmd_stage_env, "freshness": cmd_freshness,
+            "stamp": cmd_stamp}[args.cmd](args)
 
 
 if __name__ == "__main__":

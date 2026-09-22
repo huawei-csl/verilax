@@ -4,6 +4,7 @@
 #
 #   scripts/flow.sh                      # every stage in order, gaps reported
 #   scripts/flow.sh --design fir         # a sibling design (default: fir)
+#   scripts/flow.sh --design fir,rv32i   # each of them, one whole run after another
 #   scripts/flow.sh --designs            # what --design accepts, and what each can run
 #   scripts/flow.sh --list               # the stage map and what exists today
 #   scripts/flow.sh --to sweep           # stop where the repository stops
@@ -14,6 +15,9 @@
 #   scripts/flow.sh --clock-ns 10        # measure at an EXPLORATORY clock
 #   scripts/flow.sh --relax-clock        # relax the clock until it CLOSES
 #   scripts/flow.sh --no-report           # skip the HTML status report
+#   scripts/flow.sh --build /tmp/try7     # write this whole run somewhere else
+#   scripts/flow.sh --freshness           # what each stage last wrote, and when
+#   scripts/flow.sh --reuse               # do not re-run what is still current
 #
 # ONE DESIGN PER RUN, AND ONE BUILD ROOT PER DESIGN. Every artifact path below
 # is derived from designs/<name>/design.yaml (scripts/design.py) rather than
@@ -23,6 +27,102 @@
 # reports would not say so. So each design owns designs/<name>/build/
 # exclusively: every file a run generates lands under the design that produced
 # it, beside the ndf/, rtl/ and tests/ it was produced from (TODO #60).
+#
+# --build MOVES THAT ROOT; IT NEVER ADDS A SECOND ONE. The rule above is that one
+# design's evidence lives at one fixed set of paths, and the reason is that two
+# runs sharing them garble each other. Neither claim says the root has to be the
+# one the manifest declares, and a run that must not disturb the design's own
+# evidence -- an experiment, a branch measured beside main, a run somebody wants
+# to keep while the next one happens -- has nowhere else to put itself today:
+#
+#   scripts/flow.sh --design fir --build build/try7
+#   scripts/flow.sh --design fir --build /tmp/try7
+#
+# Everything follows the root, because everything already derives it from one
+# place. `scripts/design.py env` is where this file and all nine stage scripts
+# ask where a design builds, and --build is that question's answer for this run
+# (FLOW_BUILD_ROOT, substituted for the manifest's `build:` in the block they
+# all eval). So the stages write there, the pid lock is taken there, and the
+# run's record and its HTML report go to <build>/reports/status/ rather than to
+# designs/<name>/reports/status/. designs/<name>/build/ is not opened at all:
+# the design's own evidence and its own report directory are exactly as the run
+# found them. The lock moving with the root is what lets such a run go on
+# beside the design's own -- they share no path, which is the whole of what the
+# lock was defending.
+#
+# It is ONE root, so it is one run: --build with a comma-separated --design is
+# refused rather than quietly pointing several designs at one directory, which
+# is the collision the paragraph above exists to prevent. And a root that
+# CONTAINS this repository is refused too -- a build root holds what a run
+# generates, and one that holds the sources as well cannot be told apart from
+# them.
+#
+# A COMMA-SEPARATED --design IS N RUNS, NOT ONE RUN OVER N DESIGNS. `--design
+# cva6-ara,fir` invokes this script once per design, in the order given, waits
+# for each, and exits with the worst code any of them returned. Nothing else
+# changes: each design still takes its own lock, writes its own record under its
+# own build root and gets its own report. The alternative -- a loop around the
+# body below -- would hold several designs' state in one process at once, which
+# is the arrangement the paragraph above exists to refuse.
+#
+# A FAILING DESIGN DOES NOT STOP THE SEQUENCE; A SIGNALLED ONE DOES. The stages
+# inside a run are ordered -- a failed verify-sys makes every number after it
+# meaningless, which is why FAIL halts a run -- and designs are not: nothing
+# cva6-ara does changes what fir measures, so stopping at the first red design
+# would throw away the rest of a matrix somebody asked for and waited for. ^C is
+# the other claim entirely -- it asks for this to stop -- so a run that ends
+# 129/130/143 ends the sequence where it stands, with the designs after it
+# reported as not run rather than as anything about themselves.
+#
+# --freshness ANSWERS A QUESTION WITHOUT RUNNING ANYTHING, AND --reuse ACTS ON
+# THE ANSWER. `harness.yaml` already names the file each stage WRITES and the
+# files it was MADE FROM -- that is the `artifacts:` block, and it is what the
+# report's figure is drawn from. Walked with the clock instead of a pen, the same
+# graph says whether what a stage last wrote is still worth the disk it is on:
+#
+#   scripts/flow.sh --design fir --freshness              # a row per stage
+#   scripts/flow.sh --design fir --freshness --artifacts  # a row per file
+#
+#   stage   verdict  written           newest input      why
+#   rtl     current  2026-09-18 16:28  2026-09-18 13:06  4 output(s) newer than 1 input(s)
+#   synth   current  2026-09-18 16:28  2026-09-18 16:28  3 output(s) newer than 1 input(s)
+#   pnr     stale    2026-09-18 16:43  2026-09-21 09:14  fir6_top.v changed since 6_final.gds
+#
+# `current` means every output is there and none of them is older than anything
+# it was made from; `stale` means one input moved, or a stage above it is going
+# to rewrite one; `absent` means an output was never written; `unknown` means
+# the manifest names nothing on disk that could answer, which is how every
+# verification stage reports -- a tally with no `from:` cannot say whether it
+# still holds, so it runs. `--reuse` skips exactly the `current` ones, records
+# them `reused` with the dates they rest on, and runs everything else.
+#
+# THIS IS WHERE `make` WENT WRONG ON 2026-09-01 AND THE DESIGN IS SHAPED AROUND
+# IT. That afternoon ORFS's own `make` found the routed artifacts up to date over
+# a netlist carrying 142 ports against the RTL's 96, and pnr.txt -- written three
+# minutes before the RTL changed -- said so. Every number in it described a design
+# that no longer existed and nothing in the report said so. So: staleness
+# PROPAGATES, so `synth` is not current merely because its netlist is newer than
+# the `<top>.v` that `rtl` is about to rewrite; a stage whose inputs the manifest
+# does not name is never `current`; the skip is OPT-IN, so an unadorned run is
+# still a run; and every `reused` row carries both dates and the file that
+# carries the newer one, so a reader can disagree with it.
+#
+# AN MTIME IS NOT THE WHOLE TEST. `git checkout`, `git stash` and
+# `scripts/slurm/pull.sh` all move mtimes over bytes that did not change, and a
+# relaxation search is three quarters of an hour per attempt. So each stage that
+# returns ok leaves <build>/.flow-stamps/<stage>.tsv -- what it read, with a
+# sha256 where one is affordable -- and an input that merely LOOKS newer is
+# compared against it. Identical bytes leave the stage current and the row says
+# which of the two tests answered. No stamp is not an error: the check falls back
+# to the mtime, which is what `fw.sh --check` has always done.
+#
+# WHAT --reuse DOES NOT DO. It does not combine with --relax-clock, which
+# rewrites the pnr variant underneath the snapshot. It never reuses a stage the
+# `needs-stage:` gate has already refused -- a `signoff` whose `pnr` FAILED in
+# this run is not reused on the strength of a snapshot taken before that failure.
+# And it changes no verdict's meaning: `reused` is its own word in run.tsv, in
+# the summary and in the report, and a board of six green stages four of which
+# this run did not measure says so on its face.
 #
 # A stage a design does not have is `n/a` with the reason its manifest gives —
 # `fir` has no ISA to conform to, `cva6-ara` has no pyCircuit source because its
@@ -121,7 +221,8 @@
 # MemAvailable every 5 s and, below the floor, sends the driver the same TERM a
 # human would, so the stage is recorded KILLED, run.tsv keeps the reason and the
 # run ends on its own terms rather than being chosen by something else. Like any
-# stopped run it writes no report: its measurement ended mid-stage.
+# stopped run it still writes a report, and that report leads with the stop: what
+# the run measured before the floor fired is exactly what the floor exists to save.
 # It fires EARLIER than pressure does, which is the whole point -- once oomd is
 # choosing victims, a victim is what the run has already become. The floor is
 # armed by default because this finding's lesson is that a guard only binds the
@@ -156,8 +257,61 @@
 
 set -uo pipefail
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# ----------------------------------------------------------- the file a run runs
+# A run executes a COPY of this script, never the script. Bash reads a script
+# incrementally, from a byte offset it carries between commands, so a second
+# session saving `scripts/flow.sh` while a run is in progress does not hand that
+# run the new script -- it splices the new file's bytes in at the old file's
+# offset. On 2026-09-15 a run reached its `pnr` failure handler 46 minutes after
+# such a save, parsed the middle of a word (`line 1140: es: command not found`,
+# then a syntax error four lines on) and died before writing its report.
+# `bash -n scripts/flow.sh` was clean the whole time: the file was never broken,
+# only the interpreter's view of it. And what is lost is exactly what a run
+# exists to produce -- run.tsv survived because the stages append to it as they
+# go, the report did not, because it is written at the end (TODO #101).
+#
+# The copy is taken here, before anything else in this file has been read,
+# because the window it closes is the whole rest of the file. It is kept in the
+# run's own record as well (${RUN_DIR}/flow.sh, collected beside run.tsv), so a
+# later reader has the bytes that produced the numbers and not just the path
+# they came from.
+#
+# The test is "am I the copy?", not "is FLOW_SELF set": a stage that invoked
+# flow.sh again would inherit the variable, skip its own copy and run the tree's
+# file unprotected, which is this bug one level down.
+FLOW_SELF="${FLOW_SELF:-}"
+if [ "${BASH_SOURCE[0]}" != "${FLOW_SELF}" ]; then
+    FLOW_ORIGIN="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
+    # `bash <copy>` rather than execute the copy: the point is to survive an
+    # edit, and a /tmp mounted noexec would make the cure the new failure.
+    if FLOW_SELF="$(mktemp "${TMPDIR:-/tmp}/flow.sh.$$.XXXXXX" 2>/dev/null)" \
+       && cat "${FLOW_ORIGIN}" > "${FLOW_SELF}" 2>/dev/null; then
+        export FLOW_SELF FLOW_ORIGIN
+        exec "${BASH:-bash}" "${FLOW_SELF}" "$@"
+    fi
+    # A host with nowhere to put the copy still gets its run, and is told what
+    # it is not getting rather than finding out at minute 46.
+    [ -n "${FLOW_SELF}" ] && rm -f "${FLOW_SELF}"
+    FLOW_SELF=""
+    printf '\033[33m[flow] warn:\033[0m no copy of this script could be made in %s\n' "${TMPDIR:-/tmp}" >&2
+    printf '       -- editing scripts/flow.sh during this run can still corrupt it (TODO #101)\n' >&2
+fi
+# The copy belongs to this process and goes with it. Declared here rather than
+# left to cleanup() below, which is not installed until four hundred lines on:
+# everything that can exit before then -- an unknown option, a design with no
+# manifest -- would otherwise leave the copy behind.
+flow_self_rm() { [ -n "${FLOW_SELF}" ] && rm -f "${FLOW_SELF}"; return 0; }
+trap flow_self_rm EXIT
+
+# Where this file came from, which after the exec above is no longer where it
+# is. Everything below resolves against the repository and not against $0.
+HERE="$(dirname "${FLOW_ORIGIN:-${BASH_SOURCE[0]}}")"
 REPO_DIR="$(cd "${HERE}/.." && pwd)"
+# Where the invocation was typed, taken before the cd below eats it: a relative
+# --build is relative to the terminal it was typed in and not to the repository
+# root this script spends the rest of its life in. `cd designs/fir && flow.sh
+# --build scratch` means designs/fir/scratch, which is what it looks like.
+INVOKED_FROM="${PWD}"
 cd "${REPO_DIR}"
 
 # The flow's own host configuration. The hdl/ scripts source this themselves;
@@ -255,7 +409,20 @@ RELAX_CLOCK=0
 RELAX_ATTEMPTS=4
 RELAX_FLOOR_NS=100
 RELAX_MARGIN=1.05
+# Where this run writes, when that is not where the design's manifest says (see
+# --build in the header). Empty is designs/<name>/build/ and everything under it.
+# BUILD_SHOWN is the same directory written the way a reader would type it --
+# see the resolution below for why the two are not always the same string.
+BUILD_ROOT=""
+BUILD_SHOWN=""
 WANT=()
+# Reuse what an earlier run already wrote, where the artifact graph says it is
+# still current (TODO #104). Opt-in, and deliberately so: an unadorned run is a
+# run, and a report that measured nothing must not be able to look like one.
+# SHOW_FRESHNESS is the same question asked without running anything.
+REUSE=0
+SHOW_FRESHNESS=0
+FRESH_ARTIFACTS=0
 
 die()   { printf '\033[31m[flow] error:\033[0m %s\n' "$*" >&2; exit 1; }
 head1() { printf '\n\033[1;36m[flow] ── %s ──\033[0m %s\n' "$1" "${2:-}"; }
@@ -266,19 +433,30 @@ usage() {
     awk 'NR>2 && /^#/ { sub(/^# ?/, ""); print; next } NR>2 { exit }' "$0"
     cat <<'EOF'
 Options:
-      --design <name>   which design under designs/ (default: fir)
+      --design <name>   which design under designs/ (default: fir). Repeats, and
+                        takes a comma-separated list: each design is run in full,
+                        one after another
       --designs         list the designs and what each can run, then exit
       --list            print the stage map and exit
       --from <stage>    start here
       --to <stage>      stop here (inclusive)
       --exclude <stage> drop it from whatever else was selected; repeatable,
                         and takes a comma-separated list
+      --freshness       print what each stage last wrote, when, and whether it
+                        is still current against what it was made from; exit
+      --artifacts       with --freshness: a row per file instead of per stage
+      --reuse           skip the stages the line above calls `current`, and
+                        record them `reused` with the dates they rest on
       --dry-run         print each command instead of running it
   -k, --keep-going      do not stop at the first failing stage
       --allow-missing   exit 0 even though stages are unimplemented
       --clock-ns <ns>   measure at this EXPLORATORY clock, beside the target
       --relax-clock     if it does not close, retry slower until it does
       --no-report       do not write designs/<name>/reports/status/status_*.html
+      --build <dir>     write this whole run under <dir> -- stages, lock,
+                        record and report -- instead of the design's own build
+                        root, which is then not touched at all. One root is one
+                        run, so it does not combine with a multi-design --design
       --mem-floor <GiB> stop the run when the host's available memory falls
                         below this (default 4; 0 disarms). Off under SLURM
       --no-mem-floor    do not watch host memory at all
@@ -311,6 +489,26 @@ need() {
     return 1
 }
 
+# What a stage just read and wrote, fingerprinted so the next run's freshness
+# check can tell a file that CHANGED from one a checkout merely touched. Written
+# only after the stage returned ok: a stamp is the claim that these bytes
+# produced those bytes, and a stage that died halfway has not earned one.
+#
+# Never fails the run, for the reason a failed report render does not: the
+# fingerprint is an optimisation over re-running the stage, and a tree with no
+# stamps falls back to comparing mtimes, which is what `fw.sh --check` has always
+# done. `harness.py` does the hashing because `harness.py` is what will read it
+# back -- two implementations of one fingerprint is how a check comes to
+# disagree with the thing it checks.
+stamp_stage() {
+    [ "${DRY_RUN}" = 1 ] && return 0
+    "${PYTHON}" "${REPO_DIR}/scripts/harness.py" stamp "${DESIGN}" "$1" \
+        --build "${DESIGN_BUILD}" --variant "${PNR_VARIANT}" \
+        --run "${NAME}" --commit "${COMMIT}" >/dev/null 2>&1 \
+        || warn "could not fingerprint ${1}'s inputs — the next --reuse falls back to mtimes"
+    return 0
+}
+
 # ---------------------------------------------------------------- the stages
 stage_deps() {
     [ -d "${PYCIRCUIT_ROOT}/compiler/frontend" ] || die \
@@ -337,7 +535,7 @@ stage_deps() {
     step "design       ${DESIGN} — ${DESIGN_TITLE}"
     step "  ndf        ${DESIGN_NDF}"
     step "  rtl        ${DESIGN_RTL_ROOT:-— none declared}${DESIGN_TOP:+ → }${DESIGN_TOP}"
-    step "  build      ${DESIGN_BUILD}"
+    step "  build      ${BUILD_SHOWN}"
     "${PYTHON}" scripts/design.py check "${DESIGN}" || return 1
 }
 
@@ -373,6 +571,30 @@ needs_impl() {
     return 42
 }
 
+# The wider gate, for the stages that map RTL to cells (TODO #97). They need RTL
+# and not a particular provenance of it: a design that vendors SystemVerilog and
+# names its own sources has as much to synthesise as one this repository emits,
+# and `synth.sh` and `pnr.sh` each branch on exactly that. Asking `needs_impl`
+# here is what reported MISSING over a design carrying hundreds of source files.
+needs_rtl() {
+    [ "${DESIGN_HAS_RTL}" = 1 ] && return 0
+    missing "$1" \
+        "${DESIGN} has no RTL to map — no pyCircuit source (see the impl stage above), and no SystemVerilog of its own" \
+        "either implement it:  scripts/ndf2rtl.py --design ${DESIGN}" \
+        "or have the design name its own sources in designs/${DESIGN}/pnr/config.mk (export VERILOG_FILES)"
+    return 42
+}
+
+# Which of the two a stage's manifest asked for. An absent or unrecognised value
+# takes the STRICT gate on purpose: a gate that guesses wide is the one that
+# turns an honest MISSING into a file-not-found four scripts deep.
+needs_source() {
+    case "$1" in
+        rtl) needs_rtl "$2" ;;
+        *)   needs_impl "$2" ;;
+    esac
+}
+
 # ---------------------------------------------------------------- dispatch
 
 # One stage, out of `harness.yaml`. Four stages have `body: shell` there because
@@ -406,9 +628,10 @@ run_stage() {
         return 42
     fi
 
-    # Every stage below `impl` needs an implementation to act on, and a design
-    # nobody has implemented is a gap the repository owes rather than a failure.
-    [ -n "${impl}" ] && { eval "needs_impl ${gap}" || return 42; }
+    # Every stage below `impl` needs a source to act on, and a design that has
+    # none is a gap the repository owes rather than a failure. Which source —
+    # pyCircuit's, or RTL of any provenance — is the manifest's `needs-impl`.
+    [ -n "${impl}" ] && { eval "needs_source ${impl} ${gap}" || return 42; }
 
     # A tool the stage cannot run without. A warning and rc 1, never a skip: a
     # verification stage that skips reports green over a hole.
@@ -567,7 +790,7 @@ stage_pnr() {
     # list below says which files it is.
     if [ -f hdl/scripts/pnr.sh ] && [ -f "${DESIGN_DIR}/pnr/config.mk" ] \
        && [ -f "${DESIGN_DIR}/pnr/constraint.sdc" ]; then
-        needs_impl "hdl/scripts/pnr.sh --design ${DESIGN}" || return 42
+        needs_source "${FLOW_IMPL_pnr:-}" "hdl/scripts/pnr.sh --design ${DESIGN}" || return 42
         need make "ORFS is a Makefile flow" || return 1
         # --clock-ns is passed through, not re-derived: pnr.sh owns the SDC swap
         # and the variant name, and this driver only has to agree with it about
@@ -658,23 +881,176 @@ stage_signoff() {
         "planned as TODO.md #28"
 }
 
+# ------------------------------------------- several designs, one at a time
+# `--design a,b,c` runs a, then b, then c. Each is a separate invocation of this
+# script and a separate run in every sense the rest of this file means the word:
+# its own lock, its own build root, its own record, its own report and its own
+# exit code. Everything here is the sequencer around them and nothing else.
+#
+# It re-invokes ${FLOW_ORIGIN}, the file in the tree, and never ${FLOW_SELF},
+# this process's copy of it: the copy belongs to the process that made it and is
+# removed when that process exits, so a run reading it would be a run whose bytes
+# can be deleted out from under it. Each design therefore takes a copy of its own
+# as it starts, exactly as a hand-typed invocation would (TODO #101) -- which
+# also means a flow.sh edited mid-sequence reaches the designs after it. That is
+# recorded rather than prevented: every run keeps the bytes it executed in
+# <build>/flow-logs/<run>/flow.sh, so two designs of one sequence that disagree
+# can be asked whether they ran the same driver.
+
+# A run's exit code, in the words the summary already uses. `1` is both "a stage
+# FAILED" and "the run died before it reached one" -- die() exits 1 as well --
+# so the word is FAIL and the run's own error is on the terminal above it, where
+# it was printed as it happened.
+rc_word() {
+    case "$1" in
+        0)           printf 'ok'      ;;
+        1)           printf 'FAIL'    ;;
+        2)           printf 'MISSING' ;;
+        3)           printf 'PARTIAL' ;;
+        129|130|143) printf 'KILLED'  ;;
+        *)           printf 'exit %s' "$1" ;;
+    esac
+}
+rc_colour() {
+    case "$1" in
+        0) printf 32 ;; 1|129|130|143) printf 31 ;; 2|3) printf 33 ;; *) printf 31 ;;
+    esac
+}
+
+# How the sequence ranks its runs' codes, to pick the one it exits with. A
+# single run ranks its own stages 1 FAIL > 2 MISSING > 3 PARTIAL > 0, and the
+# sequence inherits that ranking rather than inventing a second one. A code this
+# file does not issue -- 126/127 from a bash that could not start the script at
+# all -- outranks every one of them and is passed through unchanged: giving it a
+# meaning here would be a guess, and the flow states what it measured.
+rc_severity() {
+    case "$1" in
+        0) printf 0 ;; 3) printf 1 ;; 2) printf 2 ;; 1) printf 3 ;; *) printf 4 ;;
+    esac
+}
+
+# The sequence, from DESIGNS and the arguments every run in it shares (REST).
+# Never returns: it exits with the sequence's own code.
+run_sequence() {
+    local n="${#DESIGNS[@]}" i=0 rc=0 worst=0 worst_sev=0 sev t0 t_all d seen=" " err
+    local -a code=() secs=()
+
+    # Every name first, before the first stage of the first design. A typo in
+    # the third name is otherwise found after two complete runs -- an hour of
+    # somebody's evening spent to be told there is no manifest for `fr`.
+    for d in "${DESIGNS[@]}"; do
+        [ -n "${d}" ] || die "--design was given an empty name — a stray comma in '${DESIGNS[*]}'"
+        case "${seen}" in
+            *" ${d} "*) die "--design names '${d}' twice, and the second run would overwrite the
+       first's evidence under designs/${d}/build/. One run per design; a
+       sequence is not an exception to that, it is several of them." ;;
+        esac
+        seen+="${d} "
+        err="$("${PYTHON}" "${REPO_DIR}/scripts/design.py" env "${d}" 2>&1 >/dev/null)" || {
+            printf '%s\n' "${err}" >&2
+            die "no design manifest for '${d}' — scripts/flow.sh --designs"
+        }
+    done
+
+    # A stop aimed at the sequencer rather than at the terminal. Bash holds a
+    # trapped signal until the foreground child returns, so this never cuts a
+    # run in half: the design that is running finishes, and the sequence ends
+    # there instead of starting the next one. ^C needs none of this -- it goes
+    # to the whole foreground group, the run traps it itself, and it comes back
+    # here as the 130 below.
+    SEQ_STOPPED=""
+    trap 'SEQ_STOPPED=INT'  INT
+    trap 'SEQ_STOPPED=TERM' TERM
+    trap 'SEQ_STOPPED=HUP'  HUP
+
+    printf '\n\033[1;36m[flow] ── sequence ──\033[0m %s designs, one whole run each: %s\n' \
+        "${n}" "${DESIGNS[*]}"
+    t_all=${SECONDS}
+    for d in "${DESIGNS[@]}"; do
+        i=$((i + 1))
+        head1 "design ${i}/${n}" "${d}"
+        t0=${SECONDS}
+        "${BASH:-bash}" "${FLOW_ORIGIN}" --design "${d}" ${REST[@]+"${REST[@]}"}
+        rc=$?
+        code+=("${rc}")
+        secs+=("$((SECONDS - t0))")
+        sev="$(rc_severity "${rc}")"
+        [ "${sev}" -gt "${worst_sev}" ] && { worst_sev="${sev}"; worst="${rc}"; }
+        if [ "${rc}" -ge 128 ]; then
+            warn "${d} was signalled (exit ${rc}) — stopping the sequence here"
+            break
+        fi
+        if [ -n "${SEQ_STOPPED}" ]; then
+            warn "stopped by SIG${SEQ_STOPPED} after ${d} — the sequence ends here; ${d}'s own run finished"
+            [ "${worst_sev}" -lt 4 ] && case "${SEQ_STOPPED}" in
+                INT) worst=130 ;; HUP) worst=129 ;; *) worst=143 ;;
+            esac
+            worst_sev=4
+            break
+        fi
+    done
+
+    printf '\n\033[1;36m[flow] ── sequence summary ──\033[0m %s of %s design(s), %ss\n' \
+        "${#code[@]}" "${n}" "$((SECONDS - t_all))"
+    i=0
+    for d in "${DESIGNS[@]}"; do
+        if [ "${i}" -lt "${#code[@]}" ]; then
+            printf '  \033[%sm%-12s %-8s\033[0m %ss\n' \
+                "$(rc_colour "${code[$i]}")" "${d}" "$(rc_word "${code[$i]}")" "${secs[$i]}"
+        else
+            # Not a verdict about this design: nothing measured it. Saying so is
+            # the point — a design missing from the table reads as one that passed.
+            printf '  \033[90m%-12s %-8s %s\033[0m\n' "${d}" "not-run" "the sequence stopped before it"
+        fi
+        i=$((i + 1))
+    done
+    printf '  each run'"'"'s report: designs/<name>/reports/status/\n'
+    exit "${worst}"
+}
+
 # ---------------------------------------------------------------- arguments
 FLOW_ARGS="$*"
+
+# --design is read first and on its own, because it is the one option that can
+# name more than one run. What it leaves behind is what every design in a
+# sequence is given verbatim — taking that list from the arguments themselves is
+# what stops an option added below from silently not reaching the second design.
+DESIGNS=()
+REST=()
 while [ $# -gt 0 ]; do
     case "$1" in
-        --design)        DESIGN=${2:?--design needs a name}; shift 2 ;;
+        --design) IFS=, read -ra _names <<< "${2:?--design needs a name}"
+                  DESIGNS+=("${_names[@]}"); shift 2 ;;
+        *)        REST+=("$1"); shift ;;
+    esac
+done
+set -- ${REST[@]+"${REST[@]}"}
+# No flag at all leaves the environment's DESIGN, or fir. It splits on the same
+# comma: an exported DESIGN=a,b asks for the sequence the flag would have.
+if [ "${#DESIGNS[@]}" -eq 0 ]; then
+    IFS=, read -ra _names <<< "${DESIGN}"
+    DESIGNS=("${_names[@]}")
+fi
+DESIGN="${DESIGNS[0]}"
+
+while [ $# -gt 0 ]; do
+    case "$1" in
         --designs)       LIST_DESIGNS=1; shift ;;
         --list)          "${PYTHON}" "${REPO_DIR}/scripts/harness.py" stages; exit $? ;;
         --from)          FROM=${2:?}; shift 2 ;;
         --to)            TO=${2:?};   shift 2 ;;
         --exclude)       IFS=, read -ra ex <<< "${2:?--exclude needs a stage name}"
                          EXCLUDE+=("${ex[@]}"); shift 2 ;;
+        --freshness)     SHOW_FRESHNESS=1; shift ;;
+        --artifacts)     FRESH_ARTIFACTS=1; shift ;;
+        --reuse)         REUSE=1; shift ;;
         --clock-ns)      CLOCK_NS=${2:?--clock-ns needs a period in nanoseconds}; shift 2 ;;
         --relax-clock)   RELAX_CLOCK=1; shift ;;
         --dry-run)       DRY_RUN=1;   shift ;;
         -k|--keep-going) KEEP_GOING=1; shift ;;
         --allow-missing) ALLOW_MISSING=1; shift ;;
         --no-report)     WRITE_REPORT=0; shift ;;
+        --build)         BUILD_ROOT=${2:?--build needs a directory}; shift 2 ;;
         --mem-floor)     MEM_FLOOR_GIB=${2:?--mem-floor needs a size in GiB}; shift 2 ;;
         --no-mem-floor)  MEM_FLOOR_GIB=0; shift ;;
         -h|--help)       usage; exit 0 ;;
@@ -686,6 +1062,67 @@ done
 if [ "${LIST_DESIGNS}" = 1 ]; then
     "${PYTHON}" "${REPO_DIR}/scripts/design.py" list
     exit $?
+fi
+
+# One root is one run. `--design a,b --build x` would point two designs at one
+# directory -- the collision the build-root rule exists to prevent -- and it
+# would be a quiet one, because the second run would find the first's artifacts
+# already at every path it was about to write and collect them as its own.
+[ -n "${BUILD_ROOT}" ] && [ "${#DESIGNS[@]}" -gt 1 ] && die \
+    "--build names ONE root and --design names ${#DESIGNS[@]} runs.
+       Two designs under one root overwrite each other's evidence, and the
+       second would report the first's artifacts as its own. Give each run
+       its own:  scripts/flow.sh --design <name> --build <dir>"
+
+# More than one design named, so this process sequences runs instead of being
+# one. Below this line the file is about a single design again, and only ever
+# reached with exactly one name in DESIGNS.
+[ "${#DESIGNS[@]}" -gt 1 ] && run_sequence
+
+# --------------------------------------------------------- the root this writes
+# --build, resolved once and exported, so that this file and the nine stage
+# scripts below it get the same answer from the same place. `design.py env` is
+# where each of them asks where the design builds; FLOW_BUILD_ROOT is that
+# question's answer for this run, and design.py hands it back in place of the
+# manifest's `build:` in the block they all eval. Resolving it here and not in
+# each of them is the same rule the rest of this file follows: one derivation of
+# a directory name, because two are two chances to write a run's evidence in
+# halves.
+#
+# What they are given is relative to the repository root, because that is what
+# every consumer composes -- `BUILD="${REPO_DIR}/${DESIGN_BUILD}"`, in nine
+# scripts -- so a root outside the tree reaches them as a ../-walk back out of
+# it. That string is correct and unreadable, which is what BUILD_SHOWN is for:
+# the same directory as a reader would type it, and what the terminal and the
+# report say. Nothing composes BUILD_SHOWN with anything.
+if [ -n "${BUILD_ROOT}" ]; then
+    case "${BUILD_ROOT}" in
+        /*) ;;
+        *)  BUILD_ROOT="${INVOKED_FROM}/${BUILD_ROOT}" ;;
+    esac
+    mkdir -p "${BUILD_ROOT}" 2>/dev/null \
+        || die "--build ${BUILD_ROOT}: that directory cannot be created"
+    BUILD_ABS="$(cd "${BUILD_ROOT}" && pwd)"
+    # A root that contains this repository would have the run write its output
+    # over the sources it measured, and the tree snapshot below could no longer
+    # tell a tree that MOVED from a tree that was written to by the run
+    # measuring it. The pattern matches equality too, `*` matching the empty
+    # string: --build over the repository root itself is this same refusal.
+    case "${REPO_DIR}/" in
+        "${BUILD_ABS}"/*) die "--build ${BUILD_ABS} contains this repository.
+       A build root holds what a run GENERATES; one that holds the tree as well
+       cannot be told apart from it, and the run would write over the sources
+       it measured." ;;
+    esac
+    FLOW_BUILD_ROOT="$("${PYTHON}" -c \
+        'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' \
+        "${BUILD_ABS}" "${REPO_DIR}")" \
+        || die "--build ${BUILD_ABS}: cannot be expressed relative to ${REPO_DIR}"
+    export FLOW_BUILD_ROOT
+    case "${FLOW_BUILD_ROOT}" in
+        ..*) BUILD_SHOWN="${BUILD_ABS}" ;;
+        *)   BUILD_SHOWN="${FLOW_BUILD_ROOT}" ;;
+    esac
 fi
 
 # ---------------------------------------------------------------- the design
@@ -721,13 +1158,35 @@ for s in ${FLOW_BODY_SHELL}; do
         || die "harness.yaml gives ${s} a shell body and stage_${s//-/_}() is not in this file"
 done
 
-OUT_DIR="${OUT_DIR:-${REPO_DIR}/${DESIGN_BUILD}}"
+# ${BUILD_ABS} when --build named one: the same directory that
+# ${REPO_DIR}/${DESIGN_BUILD} resolves to, written without the ../-walk back out
+# of the tree, so that everything this file derives from it -- the lock, the
+# run's record, the GDS it looks for, every path it prints -- reads as the
+# directory a person named. The stage scripts compose their own from
+# ${DESIGN_BUILD}, which is why that one has to stay relative to the repository.
+OUT_DIR="${OUT_DIR:-${BUILD_ABS:-${REPO_DIR}/${DESIGN_BUILD}}}"
 GEN_DIR="${GEN_DIR:-${OUT_DIR}/backends}"
+# What the terminal and the report call the build root. Identical to
+# ${DESIGN_BUILD} for every run but one written outside the tree, where that
+# variable is the ../-walk the stage scripts need and this is the path a reader
+# would type. Set here for the default root; --build set it already.
+BUILD_SHOWN="${BUILD_SHOWN:-${DESIGN_BUILD}}"
+
 # Where this run's own record goes: under the design that produced it, beside
 # the build root whose artifacts it describes. Repo-relative, because both
 # collect_run and flow_report.py write into it and a report that names an
 # absolute path is a report only this host can read.
-REPORTS_DIR="${REPORTS_DIR:-${DESIGN_DIR}/reports/status}"
+#
+# It follows --build for the reason the artifacts do. A run written to another
+# root is not a measurement of what designs/<name>/build/ holds, and filing its
+# report with the runs that ARE would put a report about another tree at the top
+# of the design's own status directory -- where status_archive.py sorts by time
+# and the newest is read as the current state of the design.
+if [ -n "${BUILD_ROOT}" ]; then
+    REPORTS_DIR="${REPORTS_DIR:-${BUILD_SHOWN}/reports/status}"
+else
+    REPORTS_DIR="${REPORTS_DIR:-${DESIGN_DIR}/reports/status}"
+fi
 mkdir -p "${OUT_DIR}"
 export DESIGN OUT_DIR GEN_DIR
 # scripts/ndf-check.sh writes here; without this it would write one design's copy
@@ -779,6 +1238,67 @@ if [ -n "${CLOCK_NS}" ]; then
        --clock-ns ${CLOCK_NS} measures AT ${CLOCK_NS} ns and reports whether it closed there;
        --relax-clock starts from ${DESIGN_SDC}'s own target and searches for a clock
        that closes. Pick one."
+fi
+
+# ------------------------------------------------------------- what is current
+# What an earlier run already wrote, and whether it still stands. `harness.yaml`
+# already names the file every stage WRITES and the files it was MADE FROM, so
+# the answer is a walk of that graph and not a new declaration: a stage whose
+# outputs are all present and none of them older than any input has nothing left
+# to compute (TODO #104). `scripts/harness.py freshness` is the whole of the
+# model, for the reason every other manifest question is answered there -- one
+# reader, and no second opinion about which file a stage owns.
+#
+# MEASURED ONCE, HERE, AND NOT AGAIN. The verdicts have to describe the tree the
+# run STARTED from: a stage re-measured after `rtl` had rewritten the Verilog
+# would find its own inputs newer and call itself stale for the rest of time,
+# and one re-measured after `synth` would call itself current on a netlist this
+# run had just invalidated. The snapshot is also what makes the report
+# reproducible -- it is the same list the reused rows were written from.
+#
+# --relax-clock is why this is below the clock section and not above it: the
+# variant decides which directory `pnr` and `signoff` write into, so a snapshot
+# taken before it would stat `base` and answer for a run measuring clk8000ps.
+# The search's own re-targeting mid-run cannot be anticipated here, which is
+# exactly why a relax run does not reuse `pnr` -- see the refusal below.
+fresh_of()  { local v="FLOW_FRESH_${1//-/_}";    printf '%s' "${!v:-unknown}"; }
+fresh_why() { local v="FLOW_FRESHWHY_${1//-/_}"; printf '%s' "${!v:-}"; }
+fresh_at()  { local v="FLOW_FRESHAT_${1//-/_}";  printf '%s' "${!v:-—}"; }
+
+[ "${FRESH_ARTIFACTS}" = 1 ] && [ "${SHOW_FRESHNESS}" = 0 ] \
+    && warn "--artifacts says how to print --freshness and this run was not asked for one"
+
+# `--relax-clock` rewrites ${PNR_VARIANT} mid-run, and every verdict below was
+# measured against the variant this line can see. Reusing a physical stage under
+# it would sign off whichever directory happened to be current when the run
+# started -- the same class of mistake as sorting a named stage list by hand
+# (TODO #91) -- so the search and the reuse do not combine.
+if [ "${REUSE}" = 1 ] && [ "${RELAX_CLOCK}" = 1 ]; then
+    die "--reuse and --relax-clock ask incompatible things of the same directory:
+       the search rewrites the pnr variant while the run is going, and the
+       freshness snapshot --reuse acts on was taken against ${PNR_VARIANT}.
+       Run the search, then reuse what it settled on."
+fi
+
+if [ "${SHOW_FRESHNESS}" = 1 ] || [ "${REUSE}" = 1 ] || [ -n "${FROM}" ] \
+   || [ "${#WANT[@]}" -gt 0 ] || [ "${#EXCLUDE[@]}" -gt 0 ]; then
+    FRESH_ARGS=(--build "${DESIGN_BUILD}" --variant "${PNR_VARIANT}")
+    if [ "${SHOW_FRESHNESS}" = 1 ]; then
+        [ "${FRESH_ARTIFACTS}" = 1 ] && FRESH_ARGS+=(--artifacts)
+        "${PYTHON}" "${REPO_DIR}/scripts/harness.py" freshness "${DESIGN}" "${FRESH_ARGS[@]}"
+        exit $?
+    fi
+    # A freshness check that cannot run is a warning and never a failure: it is
+    # an optimisation over running the stage, and the fallback -- run it -- is
+    # the behaviour every invocation had before this existed.
+    if ! FRESH_ENV="$("${PYTHON}" "${REPO_DIR}/scripts/harness.py" freshness \
+                      "${DESIGN}" "${FRESH_ARGS[@]}" --shell 2>&1)"; then
+        printf '%s\n' "${FRESH_ENV}" >&2
+        warn "freshness could not be measured — nothing is reused and nothing is vouched for"
+        FRESH_ENV=""
+        REUSE=0
+    fi
+    eval "${FRESH_ENV}"
 fi
 
 # ---------------------------------------------------------------- stop safety
@@ -890,6 +1410,7 @@ cleanup() {
     [ -n "${STAGE_PGID:-}" ] && kill -TERM -- "-${STAGE_PGID}" 2>/dev/null
     [ -n "${WT_PATCH:-}" ] && rm -f "${WT_PATCH}"
     [ "${OWN_LOCK:-0}" = 1 ] && rm -f "${LOCK}"
+    flow_self_rm
     return 0
 }
 trap cleanup EXIT
@@ -905,7 +1426,7 @@ OWN_LOCK=0
 if [ -f "${LOCK}" ]; then
     OTHER="$(cat "${LOCK}" 2>/dev/null)"
     if [ -n "${OTHER}" ] && grep -aq flow.sh "/proc/${OTHER}/cmdline" 2>/dev/null; then
-        die "another flow run (pid ${OTHER}) is measuring ${DESIGN_BUILD} right now.
+        die "another flow run (pid ${OTHER}) is measuring ${BUILD_SHOWN} right now.
        Two runs of one design share every artifact path under that root and
        garble each other's evidence. Wait for it — or stop it with
        'kill ${OTHER}', which also stops the stage it is running."
@@ -1078,6 +1599,42 @@ if [ "${#EXCLUDE[@]}" -gt 0 ]; then
     [ "${#SELECTED[@]}" -gt 0 ] || die "--exclude left no stages to run"
 fi
 
+# WHAT THIS RUN SKIPS, AND WHETHER THE FILES IT WILL READ INSTEAD ARE ANY GOOD.
+# `--from pnr` says "the netlist is already there"; `--exclude synth` says "that
+# one is still good". Both are the invocation's own claim and this file has
+# never disputed either, which is right -- naming a stage is the caller's call.
+# What it can do is say when the claim is false, because the alternative is the
+# defect of 2026-09-01: ORFS reported its routed artifacts up to date over a
+# netlist with 142 ports against the RTL's 96, and every number in the report
+# that followed described a design that had stopped existing.
+#
+# Only the stages BEFORE the last selected one. The stages after `--to rtl` are
+# not being stood on by anything in this run, and warning about them would be
+# noise loud enough to hide this. A warning and never a refusal: the run goes
+# ahead, and its report says which stages it rested on without measuring.
+if [ -n "${FRESH_ENV:-}" ] && [ "${#SELECTED[@]}" -gt 0 ]; then
+    STALE_SKIPPED=()
+    last=""
+    for s in "${STAGES[@]}"; do has "$s" "${SELECTED[@]}" && last="$s"; done
+    for s in "${STAGES[@]}"; do
+        [ "$s" = "${last}" ] && break
+        has "$s" "${SELECTED[@]}" && continue
+        case "$(fresh_of "$s")" in
+            stale|absent) STALE_SKIPPED+=("$s") ;;
+        esac
+    done
+    if [ "${#STALE_SKIPPED[@]}" -gt 0 ]; then
+        warn "this run skips ${#STALE_SKIPPED[@]} stage(s) whose artifacts are NOT current:"
+        for s in "${STALE_SKIPPED[@]}"; do
+            warn "  ${s} — $(fresh_why "$s")"
+        done
+        warn "  The stages below them will read what is on disk. Nothing here refuses"
+        warn "  that — it is what --from and --exclude are for — but the numbers this"
+        warn "  run produces describe those files and not the tree they came from."
+        warn "  scripts/flow.sh --design ${DESIGN} --freshness is the whole picture."
+    fi
+fi
+
 # ---------------------------------------------------------------- provenance
 # The whole working tree as one patch against HEAD, built in a throwaway index
 # so the real one is untouched. Untracked files are included — most of a
@@ -1094,6 +1651,20 @@ fi
 # numbers has to name, or a reader is left diffing two patch files to find out
 # whether the flow moved under itself or a parallel session touched one script
 # (TODO #98). The patch id field is empty when the tree is clean.
+# What a snapshot must not see: this run's own output. `git add -A` already
+# skips whatever .gitignore skips, which covers designs/*/build and
+# designs/*/reports/status; the first entry makes that guard this file's rather
+# than .gitignore's, and a --build root the tree has no ignore rule about needs
+# the same. Without it a run writing into an unignored directory rewrites the
+# tree it is measuring, the two snapshots disagree for that reason alone, and
+# every such run renames its own report `_moved_` and withdraws numbers that
+# nothing was wrong with.
+TREE_EXCLUDE=(':(exclude)designs/*/reports/status/*')
+[ -n "${BUILD_ROOT}" ] && case "${FLOW_BUILD_ROOT:-}" in
+    ..*|'') ;;                       # outside the tree: git never looks there
+    *)      TREE_EXCLUDE+=(":(exclude)${FLOW_BUILD_ROOT}/*") ;;
+esac
+
 snapshot_tree() {   # $1: file for the patch
     # `id` is initialised and not merely declared: `local id` leaves it UNSET,
     # and the last line reads it whether or not the clean-tree path assigned it
@@ -1108,7 +1679,7 @@ snapshot_tree() {   # $1: file for the patch
     # by .gitignore alone. No tracked file lives under there, so adding it
     # changes no id today; it makes the guard real if one ever does.
     GIT_INDEX_FILE="${tmp_index}" git add -A -- . \
-        ':(exclude)designs/*/reports/status/*' >/dev/null 2>&1 || true
+        "${TREE_EXCLUDE[@]}" >/dev/null 2>&1 || true
     tree="$(GIT_INDEX_FILE="${tmp_index}" git write-tree 2>/dev/null || true)"
     GIT_INDEX_FILE="${tmp_index}" git diff --cached --binary HEAD > "${out}" || true
     rm -f "${tmp_index}"
@@ -1145,9 +1716,41 @@ fi
 # target run keeps the plain name it has always had.
 RUN_DIR="${RUN_DIR:-${OUT_DIR}/flow-logs/${NAME}}"
 mkdir -p "${RUN_DIR}"
+# The bytes this run is executing, kept beside the numbers they produce. The
+# interpreter is reading ${FLOW_SELF} and not this file, which is the point:
+# this one is a record, and a record is something a later run may overwrite.
+# 644 for the reason the patch file below is: mktemp made it 0600, and a run's
+# record is read by whoever reads the report.
+[ -n "${FLOW_SELF}" ] && { cp -f "${FLOW_SELF}" "${RUN_DIR}/flow.sh"
+                           chmod 644 "${RUN_DIR}/flow.sh"; }
 : > "${RUN_DIR}/run.tsv"
 
 meta() { printf '%s\t%s\n' "$1" "$2" >> "${RUN_DIR}/meta.tsv"; }
+
+# ---- the report, as the run goes --------------------------------------------
+# Re-rendered before each stage starts, from the rows already in run.tsv, so the
+# evidence a run has established is readable WHILE it runs rather than only after
+# it ends. A full `pnr` is two and a half hours during which the twelve stages
+# before it had already answered and nothing showed them; the same is true of any
+# run someone wants to look in on.
+#
+# `running` is what makes the intermediate file honest: flow_report.py leads with
+# it, and derives a `pending` row for every selected stage run.tsv has not reached
+# yet, so a half-finished report cannot be read as a flow with fewer stages in it.
+# It is cleared after the loop, which is what turns the last of these into the
+# final report.
+#
+# A render costs ~0.2 s against stages measured in minutes, so it is not worth a
+# flag of its own -- `--no-report` already says "no report" and is honoured here.
+# It can never fail the run: a report that cannot be written is not a finding
+# about the design, and the run is the thing worth protecting.
+live_report() {
+    [ "${WRITE_REPORT}" = 1 ] && [ "${DRY_RUN}" = 0 ] || return 0
+    meta running "${1:-}"
+    "${PYTHON}" scripts/flow_report.py --run-dir "${RUN_DIR}" \
+        --out-dir "${REPORTS_DIR}" >/dev/null 2>&1 || true
+    return 0
+}
 : > "${RUN_DIR}/meta.tsv"
 meta name           "${NAME}"
 meta design         "${DESIGN}"
@@ -1155,7 +1758,7 @@ meta design_title   "${DESIGN_TITLE}"
 meta design_ndf     "${DESIGN_NDF}"
 meta design_rtl     "${DESIGN_RTL_ROOT}"
 meta design_top     "${DESIGN_TOP}"
-meta design_build   "${DESIGN_BUILD}"
+meta design_build   "${BUILD_SHOWN}"
 # Which P&R directory this run's numbers came out of. flow_report.py reads
 # pnr.txt for `base` and pnr-<variant>.txt otherwise, so this one row is what
 # stops the report quoting the target run's slack under an exploration's name.
@@ -1169,7 +1772,16 @@ meta dirty          "${DIRTY}"
 [ "${DIRTY}" = yes ] && { meta patchid "${PATCH_ID}"; meta patch "${PATCH_FILE}"; }
 meta date           "$(date -u '+%Y-%m-%d %H:%M UTC')"
 meta invocation     "scripts/flow.sh ${FLOW_ARGS:-}"
+# Whether this run read a copy of flow.sh or the tree's own file (TODO #101).
+# `no` is the run a mid-run edit can still corrupt, and it is the run whose
+# record holds no flow.sh to compare against.
+meta flow_copy      "$([ -n "${FLOW_SELF}" ] && echo yes || echo no)"
 meta stages_selected "${SELECTED[*]}"
+# Whether this run was allowed to skip a stage on the strength of what an
+# earlier one left on disk. The report leads with it, because "every stage is
+# green" and "every stage is green and four of them are last week's" are
+# different claims about the same board (TODO #104).
+meta reuse          "$([ "${REUSE}" = 1 ] && echo yes || echo no)"
 meta pycircuit_root "${PYCIRCUIT_ROOT}"
 meta pycircuit_rev  "$(git -C "${PYCIRCUIT_ROOT}" rev-parse --short HEAD 2>/dev/null || echo '?')"
 meta pycircuit_pin  "$(git rev-parse --short :toolchains/pycircuit 2>/dev/null || echo 'not pinned')"
@@ -1190,7 +1802,7 @@ printf '\033[1;36m[flow]\033[0m %s: NDF → GDS · %s @ %s%s\n' \
     "${DESIGN}" "${BRANCH}" "${COMMIT}" "$([ "${DIRTY}" = yes ] && echo " (dirty, patch ${PATCH_ID})")"
 step "design: ${DESIGN_TITLE}"
 step "stages: ${SELECTED[*]}"
-step "build:  ${DESIGN_BUILD}"
+step "build:  ${BUILD_SHOWN}"
 step "logs:   ${RUN_DIR#"${REPO_DIR}/"}"
 if [ -n "${CLOCK_NS}" ]; then
     warn "EXPLORATORY clock ${CLOCK_NS} ns (${CLOCK_PS} ps), not ${DESIGN_SDC}'s ${CLOCK_TARGET_PS} ps target"
@@ -1202,6 +1814,7 @@ FAILED=0
 MISSING_N=0
 NA_N=0
 PARTIAL_N=0
+REUSED_N=0
 # Armed here and not earlier: everything above this line is argument parsing and
 # provenance, which costs seconds and no memory, and a floor that fired during it
 # would stop a run that had not yet started measuring anything.
@@ -1220,6 +1833,62 @@ for s in "${SELECTED[@]}"; do
         printf '%s\t%s\t%s\t%s\n' "$s" "n/a" "0" "$(na_reason "$s")" >> "${RUN_DIR}/run.tsv"
         continue
     fi
+    # A stage whose manifest names a predecessor it cannot act without, where that
+    # predecessor ran in THIS run and did not stand behind its result. Recorded
+    # not-run and skipped: `signoff` on a layout `pnr` routed and did not close
+    # spends hours to answer a question the design cannot act on yet, and it is the
+    # stage that took a run down with it on 2026-09-17.
+    #
+    # Only a verdict from this run gates. A run that does not include the
+    # predecessor at all -- `--from signoff`, or a named-stage invocation -- has no
+    # verdict to read and is an explicit request for this stage, so it proceeds and
+    # meets the stage's own artifact test instead. `n/a` does not gate either: a
+    # design that does not do P&R has no GDS, and `signoff` reporting MISSING against
+    # the path it looked for is the more useful of the two answers.
+    need_var="FLOW_AFTER_${s//-/_}"
+    need_stage="${!need_var:-}"
+    if [ -n "${need_stage}" ] \
+       && [ -n "${STATUS[$need_stage]:-}" ] \
+       && [ "${STATUS[$need_stage]}" != ok ] \
+       && [ "${STATUS[$need_stage]}" != reused ] \
+       && [ "${STATUS[$need_stage]}" != "n/a" ]; then
+        blocked_why="${need_stage} returned ${STATUS[$need_stage]} in this run, and ${s} cannot act on a ${need_stage} its own stage did not stand behind"
+        head1 "$s" "not-run"
+        printf '\033[90m  ↳ %s\033[0m\n' "${blocked_why}" | tee "${RUN_DIR}/${s}.log"
+        STATUS[$s]="not-run"; SECS[$s]=0
+        printf '%s\t%s\t%s\t%s\n' "$s" "not-run" "0" "${blocked_why}" >> "${RUN_DIR}/run.tsv"
+        continue
+    fi
+    # A stage whose outputs are already on disk and still current against
+    # everything the manifest says they were made from (TODO #104). Skipped, and
+    # recorded `reused` -- which is a fourth claim and not a quieter `ok`:
+    #
+    #   ok       this run ran the stage and it stood behind its result
+    #   reused   this run did NOT run it; the files it would have written were
+    #            there, and the freshness check vouched for them with the dates
+    #            it vouched on. The row carries those dates, because the one
+    #            thing the 2026-09-01 defect could not be argued with about was
+    #            a bare "up to date" with nothing behind it
+    #   not-run  it was selected and never ran, and the report claims nothing
+    #   n/a      the design has no need of what it does
+    #
+    # After the needs-stage gate above, deliberately: a `signoff` whose `pnr`
+    # FAILED in THIS run must not be reused on the strength of a snapshot taken
+    # before that failure. The gate reads this run's verdicts and outranks the
+    # snapshot; the snapshot only ever answers for a stage the gate let through.
+    if [ "${REUSE}" = 1 ] && [ "$(fresh_of "$s")" = current ]; then
+        reuse_why="written $(fresh_at "$s") — $(fresh_why "$s")"
+        head1 "$s" "reused"
+        printf '\033[90m  ↳ %s\033[0m\n' "${reuse_why}" | tee "${RUN_DIR}/${s}.log"
+        STATUS[$s]="reused"; SECS[$s]=0; REUSED_N=$((REUSED_N + 1))
+        printf '%s\t%s\t%s\t%s\n' "$s" "reused" "0" "${reuse_why}" >> "${RUN_DIR}/run.tsv"
+        continue
+    fi
+    # Before the stage, not after it: what a reader wants during a two-hour `pnr`
+    # is everything that came before it, under a line saying `pnr` is what they
+    # are waiting on. The row for this stage reaches the report at the next
+    # stage's render, or at the final one.
+    live_report "$s"
     head1 "$s"
     t0=${SECONDS}
     # Each stage runs in a subshell with -e (one failing step aborts its stage)
@@ -1257,7 +1926,8 @@ for s in "${SELECTED[@]}"; do
             warn "  The run stopped ITSELF. Nothing was OOM-killed and no neighbouring process"
             warn "  was touched, which is the whole difference this makes: run.tsv, meta.tsv and"
             warn "  every stage log are intact and name the cause. Like any stopped run it"
-            warn "  writes no report — its measurement ends mid-stage (see the note below)."
+            warn "  still writes a report, and it leads with this stop — what the run had"
+            warn "  measured before the floor fired is exactly what the floor exists to save."
             warn "  --mem-floor 0 disarms it, and a host that then runs out is left to"
             warn "  systemd-oomd, which kills on pressure across the whole user slice and not"
             warn "  only this run — that is how one run took three of another project's"
@@ -1275,6 +1945,7 @@ for s in "${SELECTED[@]}"; do
     rm -f "${RUN_DIR}/.stage-rc"
     if [ "${rc}" = 0 ]; then
         STATUS[$s]=ok
+        stamp_stage "$s"
     elif [ "${rc}" = 42 ]; then
         STATUS[$s]=MISSING; MISSING_N=$((MISSING_N + 1))
     elif [ "${rc}" = 2 ] && printf '%s\n' "${PARTIAL_STAGES[@]}" | grep -qxF "$s"; then
@@ -1303,6 +1974,11 @@ for s in "${SELECTED[@]}"; do
     [ "$s" = pnr ] && [ "${RELAX_CLOCK}" = 1 ] && adopt_relax_variant || true
 done
 
+# Nothing is running any more. meta.tsv is append-and-last-wins, so this is what
+# the final report reads and it is what stops it leading with a stage that has
+# already finished.
+meta running ""
+
 # Every stage is done and what remains is the summary, the second provenance
 # snapshot and the report — seconds of work, and the part of a run that must not
 # be lost (TODO #101). A floor that fired here would take the evidence with it,
@@ -1316,6 +1992,7 @@ for s in "${SELECTED[@]}"; do
     st="${STATUS[$s]:-not-run}"
     case "${st}" in
         ok)      colour=32; reached="$s" ;;
+        reused)  colour=36; reached="$s" ;;
         MISSING) colour=33 ;;
         PARTIAL) colour=33 ;;
         FAIL)    colour=31 ;;
@@ -1324,6 +2001,9 @@ for s in "${SELECTED[@]}"; do
     esac
     if [ "${st}" = "n/a" ]; then
         printf '  \033[90m%-12s %-8s\033[0m %s\n' "$s" "${st}" "$(na_reason "$s")"
+    elif [ "${st}" = reused ]; then
+        printf '  \033[36m%-12s %-8s\033[0m %s\n' "$s" "${st}" \
+            "written $(fresh_at "$s") — not re-run"
     else
         printf '  \033[%sm%-12s %-8s\033[0m %ss\n' "${colour}" "$s" "${st}" "${SECS[$s]:-0}"
         # What the stage drove, under the verdict it drove it for. Only a stage
@@ -1338,10 +2018,28 @@ printf '  reached: %s\n' "${reached:-nothing}"
 stimulus_summary
 [ "${NA_N}" -gt 0 ] && printf '  \033[90m%s stage(s) do not apply to %s — see designs/%s/design.yaml\033[0m\n' \
     "${NA_N}" "${DESIGN}" "${DESIGN}"
+# Said out loud in the summary and not only in the rows, because it is the one
+# sentence that changes what the rest of the summary MEANS: a green board where
+# six of the stages were not run by this run is a different board, and a reader
+# who skims to `reached:` has to be told before they act on it.
+[ "${REUSED_N}" -gt 0 ] && printf '  \033[36m%s stage(s) reused — this run did not re-measure them; scripts/flow.sh --design %s --freshness shows what they rest on\033[0m\n' \
+    "${REUSED_N}" "${DESIGN}"
 
-# A stopped run writes no report: its measurement ends mid-stage. The stage
-# logs and run.tsv — the KILLED row included — stay behind for whoever asks
-# what the run had established when it was stopped.
+# A stopped run writes a report too, and that is a change of mind. The old rule
+# was that its measurement ends mid-stage, so there was nothing to publish. This
+# is the third time the same loss has been paid for -- TODO #101 was a run that
+# died before writing its report, and the fix there was to stop corrupting the
+# interpreter, not to stop losing the report. What it actually cost is what a run
+# exists to produce: a run of 2026-09-17 spent 2h36m reaching a routed 450 MB GDS, then lost every
+# number it had established because KLayout's DRC was killed 3h31m into
+# `signoff`. Twelve green stages, a routed design and its slack were all on disk
+# in run.tsv and nothing rendered them. A stopped run HAS measured everything
+# before the stage it stopped in, and a stop is not a reason to withhold it.
+#
+# What the old rule was right about is that such a report must not read as a
+# complete flow, and that is bought here rather than by silence: meta.tsv carries
+# `stopped` and `stopped_stage`, and every stage the run never reached gets a
+# not-run row with its reason. flow_report.py leads the bottom line with the stop.
 if [ -n "${STOPPED}" ]; then
     # Named, not merely reported: "stopped by SIGTERM" over a run nobody signalled
     # sends its reader looking for a human who does not exist. The exit code stays
@@ -1352,14 +2050,36 @@ if [ -n "${STOPPED}" ]; then
         # Recorded HERE and not in the KILLED branch above, because a floor can
         # also fire in the gap between two stages — the loop breaks at its top
         # then and writes no KILLED row at all. Both paths arrive here.
+        STOP_WHY="the ${MEM_FLOOR_GIB} GiB --mem-floor (host was at ${avail} GiB), not a signal from anyone"
         meta mem_floor_fired "${avail} GiB, below ${MEM_FLOOR_GIB} GiB${reached:+, after ${reached}}"
-        warn "stopped by the ${MEM_FLOOR_GIB} GiB --mem-floor (host was at ${avail} GiB), not by a signal from anyone"
     else
-        warn "stopped by SIG${STOPPED}"
+        STOP_WHY="SIG${STOPPED}"
     fi
-    warn "  no report written — the measurement ends mid-stage; the partial record, the"
-    warn "  KILLED row and its reason are ${RUN_DIR#"${REPO_DIR}/"}"
-    case "${STOPPED}" in INT) exit 130 ;; HUP) exit 129 ;; *) exit 143 ;; esac
+    warn "stopped by ${STOP_WHY}"
+    meta stopped "${STOP_WHY}"
+    # The stage the run died IN, which is the one carrying the KILLED row. A floor
+    # that fires in the gap between two stages writes no KILLED row at all, so this
+    # stays empty and the report says the run stopped between stages rather than
+    # naming an innocent one.
+    STOP_STAGE=""
+    for s in "${SELECTED[@]}"; do
+        [ "${STATUS[$s]:-}" = KILLED ] && STOP_STAGE="$s"
+    done
+    [ -n "${STOP_STAGE}" ] && meta stopped_stage "${STOP_STAGE}"
+    # Every stage the run never reached, recorded rather than left out. Absence
+    # from run.tsv is indistinguishable from a stage that was never selected, so a
+    # report that simply omits `area`, `cycle` and `model` reads as a design that
+    # has no such stages instead of a run that was stopped before them. The reason
+    # goes in the fourth column, where `n/a` and KILLED already put one.
+    for s in "${SELECTED[@]}"; do
+        [ -n "${STATUS[$s]:-}" ] && continue
+        STATUS[$s]="not-run"
+        printf '%s\t%s\t%s\t%s\n' "$s" "not-run" "0" \
+            "the run was stopped by ${STOP_WHY}${STOP_STAGE:+ during ${STOP_STAGE}} before this stage" \
+            >> "${RUN_DIR}/run.tsv"
+    done
+    warn "  the report covers what the run established BEFORE the stop — it is not a complete flow"
+    warn "  the partial record and its reason are ${RUN_DIR#"${REPO_DIR}/"}"
 fi
 
 # ---------------------------------------------------------------- collection
@@ -1378,7 +2098,10 @@ collect_run() {
     local dest="${REPORTS_DIR}/${NAME}"
     mkdir -p "${dest}/logs"
     cp -f "${RUN_DIR}"/*.log "${dest}/logs/" 2>/dev/null || true
-    for f in run.tsv meta.tsv; do
+    # flow.sh is the copy this run executed, not the tree's current file: a
+    # report is read long after the script has moved on, and "which flow.sh
+    # produced this" is a question only the run itself can answer (TODO #101).
+    for f in run.tsv meta.tsv flow.sh; do
         [ -f "${RUN_DIR}/${f}" ] && cp -f "${RUN_DIR}/${f}" "${dest}/${f}"
     done
 
@@ -1418,7 +2141,9 @@ collect_run() {
         printf '# kept=yes is in this directory; kept=no is fingerprinted only, because it is\n'
         printf '# large and regenerable. Compare the hash to check a file you still have.\n'
         printf '# A file whose writing stage did not run in THIS run is listed not-run and not\n'
-        printf '# collected, however recently an earlier run left one on disk.\n'
+        printf '# collected, however recently an earlier run left one on disk. The one\n'
+        printf '# exception is kept=reused: --reuse measured that exact file against what the\n'
+        printf '# manifest says it was made from, and run.tsv carries the dates it rests on.\n'
         printf '#\n# artifact\tstage\tbytes\tsha256\tkept\n'
         for entry in "${keep[@]}" "${stamp[@]}"; do
             local st="${entry%%:*}" f="${entry#*:}"
@@ -1426,6 +2151,22 @@ collect_run() {
             case " ${keep[*]} " in *" ${entry} "*) kept=yes ;; esac
             case "${STATUS[$st]:-not-run}" in
                 ok|FAIL) ;;
+                # Not written by this run, and named by it anyway: --reuse
+                # looked at this exact file, found it current against
+                # everything the manifest says it was made from, and the report
+                # above quotes its numbers. The `kept` column says `reused`
+                # rather than yes/no so a reader can tell the two apart without
+                # opening run.tsv, and the file is still copied when it is one
+                # of the small ones.
+                reused)
+                    if [ -f "${f}" ]; then
+                        local h="-"; [ -n "${sha}" ] && h=$(${sha} "${f}" | cut -d' ' -f1)
+                        printf '%s\t%s\t%s\t%s\treused\n' "${f}" "${st}" "$(stat -c %s "${f}")" "${h}"
+                        [ "${kept}" = yes ] && cp -f "${f}" "${dest}/$(basename "${f}")"
+                    else
+                        printf '%s\t%s\t-\t-\tabsent\n' "${f}" "${st}"
+                    fi
+                    continue ;;
                 *) printf '%s\t%s\t-\t-\tnot-run\n' "${f}" "${st}"; continue ;;
             esac
             if [ -f "${f}" ]; then
@@ -1503,6 +2244,14 @@ if [ "${DRY_RUN}" = 0 ]; then
            && mv "${RUN_DIR}" "${OUT_DIR}/flow-logs/${NAME}" 2>/dev/null; then
             RUN_DIR="${OUT_DIR}/flow-logs/${NAME}"
         fi
+        # The intermediate reports this run wrote as it went were named for the
+        # tree it STARTED in, and that name has just been withdrawn. Left behind
+        # they are a second, older-looking report about a run that now publishes
+        # under `_moved_` -- and status_archive.py would file them as a separate
+        # run of this design rather than as the same one under its former name.
+        if [ "${WRITE_REPORT}" = 1 ] && [ -n "${OLD_NAME}" ]; then
+            rm -f "${REPORTS_DIR}/${OLD_NAME}.md" "${REPORTS_DIR}/${OLD_NAME}.html"
+        fi
     fi
     rm -f "${END_PATCH}"
 fi
@@ -1552,6 +2301,13 @@ fi
 if [ "${PARTIAL_N}" -gt 0 ]; then
     printf '  \033[33m%s stage(s) answered part of their question — see the stage detail for which part\033[0m\n' \
         "${PARTIAL_N}"
+fi
+# The stop outranks every verdict below it. A run stopped inside `signoff` may
+# have no FAIL and no MISSING in it at all, and exiting 0 or 3 on that would tell
+# a caller the flow ran to the end. The codes are the shell's own for a signalled
+# process, unchanged from when this exited here directly.
+if [ -n "${STOPPED}" ]; then
+    case "${STOPPED}" in INT) exit 130 ;; HUP) exit 129 ;; *) exit 143 ;; esac
 fi
 [ "${FAILED}" -gt 0 ] && exit 1
 [ "${MISSING_N}" -gt 0 ] && [ "${ALLOW_MISSING}" = 0 ] && exit 2
