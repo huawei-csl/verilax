@@ -51,6 +51,7 @@ before anything has been installed.
 from __future__ import annotations
 
 import argparse
+import os
 import shlex
 import sys
 from dataclasses import dataclass, field
@@ -154,6 +155,25 @@ class Design:
         description the tree states.
         """
         return f"{self.dir}/ndf-lint-budget.tsv"
+
+    @property
+    def experiments(self) -> str:
+        """Where this design's experiments live — derived, like `budget`.
+
+        An experiment is a run the design is not FOR: a sweep beside the target,
+        a variant measured against main, a question asked once. The tree holds
+        its question, its script and its recorded answer; everything it
+        generates goes under `<build>/experiments/<slug>/`, which is the build
+        root the design already owns exclusively.
+
+        Not a manifest field, deliberately. `designs/README.md` ("One shape, and
+        no exceptions") makes every path a function of the name, and a
+        declaration a design could get wrong is a declaration this reader would
+        have to carry an `if` for. Empty is never the answer here: the property
+        names where experiments WOULD live, and whether any have been run is a
+        question about the directory, not about the manifest.
+        """
+        return f"{self.dir}/experiments"
 
     @property
     def surface_test(self) -> str:
@@ -426,6 +446,31 @@ def has_impl(design: Design, root: Path | None = None) -> bool:
     return bool(design.entry) and (base / design.entry).is_file()
 
 
+def has_rtl(design: Design, root: Path | None = None) -> bool:
+    """Is there RTL to map at all — whoever wrote it (TODO #97).
+
+    `has_impl` asks the narrower question, and it is the right one for every
+    stage that consumes what pyCircuit emits. The physical stages ask this one
+    instead: they map RTL to cells and a design that vendors SystemVerilog has
+    as much to map as a design this repository generates.
+
+    The second half is the design NAMING ITS OWN SOURCES, which is what an
+    `export VERILOG_FILES` line in `pnr/config.mk` is. That predicate is not
+    invented here — `hdl/scripts/synth.sh` and `hdl/scripts/pnr.sh` each branch
+    on exactly it to take the SystemVerilog path, so a gate that asked anything
+    else could let a stage through that those two then refuse, which would trade
+    a wrong MISSING for a wrong FAIL.
+    """
+    if has_impl(design, root):
+        return True
+    base = (root or REPO_ROOT).resolve()
+    config = base / DESIGNS_REL / design.name / "pnr" / "config.mk"
+    if not config.is_file():
+        return False
+    return any(line.startswith("export VERILOG_FILES")
+               for line in config.read_text(errors="replace").splitlines())
+
+
 # ---------------------------------------------------------------- commands
 
 def cmd_list(args) -> int:
@@ -509,6 +554,16 @@ def cmd_env(args) -> int:
     """One `eval`-able block, so a shell stage makes one call and not twelve."""
     d = load(args.design)
     na = " ".join(s for s in STAGES if d.stage_verdict(s)[0] == NA)
+    # Where this run builds: the manifest's `build:`, unless the flow was told
+    # to use another root (`scripts/flow.sh --build`). The override belongs in
+    # this block because this block is where every stage script asks the
+    # question -- nine scripts deriving a build root apiece is nine chances for
+    # one run to write half its evidence into the design's own tree.
+    #
+    # `env` only. `check` still reads the manifest, because what a design
+    # DECLARES is what no two designs may share, and a run that wrote somewhere
+    # else for an afternoon has not changed that declaration.
+    build = os.environ.get("FLOW_BUILD_ROOT") or d.build
     pairs = [
         ("DESIGN_NAME", d.name),
         ("DESIGN_TITLE", d.title),
@@ -517,21 +572,32 @@ def cmd_env(args) -> int:
         ("DESIGN_RTL_ROOT", d.rtl_root),
         ("DESIGN_TOP", d.top),
         ("DESIGN_ENTRY", d.entry),
-        ("DESIGN_BUILD", d.build),
+        ("DESIGN_BUILD", build),
         ("DESIGN_CLASS", d.harness_class),
         ("DESIGN_TESTS", d.tests),
         ("DESIGN_SURFACE", d.surface),
         ("DESIGN_SURFACE_TEST", d.surface_test),
         ("DESIGN_BUDGET", d.budget),
+        ("DESIGN_EXPERIMENTS", d.experiments),
         ("DESIGN_CLOCK_NS", d.clock_ns),
         ("DESIGN_VT", d.vt),
         ("DESIGN_LEC_TIMEOUT_S", d.lec_timeout_s),
         ("DESIGN_NA", na),
         ("DESIGN_UNSERVED", " ".join(s for s in STAGES if s in d.unserved)),
         ("DESIGN_HAS_IMPL", "1" if has_impl(d) else "0"),
+        ("DESIGN_HAS_RTL", "1" if has_rtl(d) else "0"),
     ]
     for key, value in pairs:
         print(f"{key}={shlex.quote(value)}")
+    # The `harness:` block, one variable per role. A repository-scope harness
+    # script is generic by construction — it takes `--design` and nothing about
+    # one design is written into it — but it still has to find THIS design's
+    # corpus, and the manifest is where that binding already lives. Emitting it
+    # here keeps the rule that a manifest has one reader: the alternative is a
+    # second parse of design.yaml inside a shell script.
+    for role, path in sorted(d.harness.items()):
+        var = "DESIGN_HARNESS_" + role.upper().replace("-", "_")
+        print(f"{var}={shlex.quote(path)}")
     # The reasons, one variable per stage, so the flow can print why it skipped.
     for stage in STAGES:
         verdict, reason = d.stage_verdict(stage)
