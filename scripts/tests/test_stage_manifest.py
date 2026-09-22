@@ -307,7 +307,7 @@ def test_every_design_answers_for_every_stage():
     the flow was run by every design until each one said why not — and a stage
     left out of the list by accident ran and reported MISSING, which is at least
     loud. Inverting it to the stages a design DOES run would have made silence
-    mean "skip", so the table answers for all 23 and `design.py check` refuses a
+    mean "skip", so the table answers for all 28 and `design.py check` refuses a
     manifest with a row missing (TODO #91).
     """
     for name in DM.known_designs():

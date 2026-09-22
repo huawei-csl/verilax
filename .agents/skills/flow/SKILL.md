@@ -91,13 +91,13 @@ scripts/harness.py roles           # every role a design is owed, its binding, i
 scripts/harness.py report          # the gap list, every design × every role
 scripts/harness.py show fir        # one design, every role resolved to a path
 scripts/harness.py check           # exit non-zero if the manifest lies
-scripts/design.py stages fir       # one design's answer for all 23 stages
+scripts/design.py stages fir       # one design's answer for all 28 stages
 scripts/design.py env fir          # the shell assignments flow.sh evals
 ```
 
 ## Adding or changing a stage
 
-In this order. Steps 1–3 are always required; step 4 almost never is.
+In this order. Steps 1–4 are always required; step 5 almost never is.
 
 **1. `harness.yaml`, `stages:` — put the entry where it belongs in the order.**
 The block's key order *is* the run order; there is no separate `order:` field to
@@ -192,7 +192,22 @@ Pick the verdict honestly. `n/a` and `unserved` are different claims and
 `harness.py` reads them apart — an `unserved` stage never lets a harness role
 report `n/a`. A skip with no reason fails `check`.
 
-**4. Only if the stage's logic is not a command**, add `stage_<name>()` to
+**4. `README.md` — the stage table and the counts.** The root README's stage
+table is the flow's shape restated for a reader who has not opened
+`harness.yaml`, so it is part of the same edit: a row for the stage, in the
+manifest's order, in column 1 if it carries the design forward and in column 3
+of its parent's row if it is `tier: verification`. The prose counts beside it
+(the stage total, the 11 + 17 split, the number with a body in `flow.sh`) and
+the per-design `N / 28` figures in **both** `README.md` and
+`designs/README.md` move with it.
+
+`scripts/tests/test_readme_flow.py` checks every one of those against the
+manifest, so this step is a gate and not a courtesy — the numbers sat at *23
+stages* through five additions before it existed, and no reader could tell. The
+HTML comments around the two tables are what it reads; do not remove them to
+silence a failure.
+
+**5. Only if the stage's logic is not a command**, add `stage_<name>()` to
 `flow.sh` and `body: shell` to its manifest entry, with `why:` saying what makes
 it more than a command. Four stages qualify today: `deps` (four probes, four
 different messages), `impl` (counts source, runs no tool), `pnr` (the relax-clock
@@ -228,7 +243,7 @@ with a real parser over the whole file. So, in `harness.yaml`:
 scripts/harness.py check                     # the manifest against the flow it drives
 scripts/design.py check                      # every design's manifest against the tree
 scripts/design-consistency.py check          # the designs against each other
-python -m pytest scripts/tests               # the manifests and their readers
+python -m pytest scripts/tests               # the manifests, their readers, and the READMEs
 scripts/flow.sh --design fir --dry-run       # every stage's actual command
 ```
 

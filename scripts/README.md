@@ -61,7 +61,7 @@ What that buys a design that does not exist yet: its `design.yaml` decides which
 stages it runs, and its report draws the stages it ran rather than another
 design's. A stage nobody has written yet needs a `stages:` entry and nothing
 else — a body in `flow.sh` only when its logic is not a command, which is true
-of four of the twenty-three today (`deps`, `impl`, `pnr`, `signoff`).
+of four of the twenty-eight today (`deps`, `impl`, `pnr`, `signoff`).
 
 ## Tests
 
@@ -72,6 +72,12 @@ The repository-level tools have tests of their own, in
 design's — a design's tree is the wrong home for a test of `harness.py` — so
 `pyproject.toml`'s `testpaths` names `scripts` alongside `designs`, and a bare
 `pytest` collects them.
+
+`test_readme_flow.py` is the newest and the odd one out: it checks the root
+[`../README.md`](../README.md)'s stage table and both files' per-design counts
+against `harness.yaml` and `design.py`, so a stage added to the flow fails a gate
+until the front page describes it. The counts said *23 stages* through five
+additions before it existed.
 
 What each one is for is stated at the head of the file. The two that carry the
 most weight: the hand-rolled `harness.yaml` reader is checked against a real

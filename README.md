@@ -1,0 +1,251 @@
+# verilax
+
+**A hardware design written as a normative description, and the flow that takes
+one of those to GDS.**
+
+A design here starts as an **NDF tree** — numbered clauses with typed metadata, a
+refinement ladder from intent to mechanism, explicit provenance for every
+borrowed fact, and explicit holes where nothing has been decided yet. It is not
+documentation of a design; it *is* the design, in a form that can be cited,
+refined, contradicted and checked. [`scripts/flow.sh`](scripts/flow.sh) is
+what carries such a tree down to a routed layout: an implementation, a
+verification harness, Verilog, a gate netlist, a GDS, and a report saying what
+each stage actually measured — and what it did not.
+
+That is the claim. The repository measures it rather than asserting it:
+
+```console
+$ scripts/harness.py report
+  2 of 4 named generators exist; they own 8 of 19 roles.
+  8 of 19 roles survive a new NDF; the other 11 arrive with a human.
+```
+
+Eleven of nineteen is the distance left to go, and each one is a named row in
+[`harness.yaml`](harness.yaml) rather than an omission. The habit that number
+comes from runs through everything below: **a gap is reported, never skipped.**
+`n/a` ("this design has no need of what the stage does") and `unserved` ("it is
+owed this and nothing here can provide it") are different claims, and no verdict
+in this repository collapses them.
+
+## Quick start
+
+Everything that reads a specification is stdlib-only Python — deliberately, so
+the shell stages can call it before anything has been installed. Linting and
+querying a design needs no install at all:
+
+```sh
+scripts/ndf.py designs                  # the trees that carry a manifest
+scripts/ndf.py --design fir check       # every lint rule; exit 1 on an error
+scripts/ndf.py --design fir coverage    # must-level L1 contracts vs verified
+scripts/ndf.py --design cva6-ara status # open questions, grouped by blocks=
+scripts/harness.py stages               # the flow's stage map
+scripts/flow.sh --designs               # what --design accepts, and what each runs
+scripts/flow.sh --design fir --dry-run  # every stage's command, running none of them
+```
+
+The gates want `pytest` and `pyyaml`:
+
+```sh
+python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+.venv/bin/python -m pytest scripts/tests    # this repository's own tooling
+.venv/bin/python -m pytest                  # that, plus every design's suite
+```
+
+Running the flow for real wants external tools — pyCircuit's `pycc`, yosys,
+OpenROAD, KLayout, Verilator — none of which this repository vendors as
+binaries. [`toolchains/README.md`](toolchains/README.md) is how to get them, and
+the git-ignored `hdl/scripts/local.env` is where a host's paths go. The `deps`
+stage names whichever one is absent, up front, instead of letting a later stage
+die on it.
+
+```sh
+scripts/flow.sh --design fir              # every stage in order, gaps reported
+scripts/flow.sh --design fir --to rtl     # stop after a stage
+scripts/flow.sh --design fir --freshness  # what each stage last wrote, and whether it still holds
+scripts/flow.sh --design fir --reuse      # run only what is not already current
+```
+
+## Layout
+
+| Path | What lives there |
+| --- | --- |
+| [`designs/`](designs/README.md) | one directory per design — its NDF tree, its manifest, its hardware source, its tests, its build root |
+| [`designs/NDF.md`](designs/NDF.md) | the authority on the format itself: clause anatomy, metadata, the refinement ladder, provenance, the change-log protocol |
+| [`harness.yaml`](harness.yaml) | the flow's shape and the harness skeleton, in one file — stages, artifacts, roles, design classes |
+| [`scripts/`](scripts/README.md) | the flow driver and every tool that reads the trees. Stdlib-only Python and plain bash |
+| [`hdl/`](hdl/README.md) | the RTL-generation and physical flows the stages call, and the checks that ask whether the result still means what the Python did |
+| [`toolchains/`](toolchains/README.md) | the external tools, pinned as submodules: pyCircuit and `pycc`, OpenROAD-flow-scripts and the ASAP7 PDK |
+| [`docs/`](docs/) | the published documents |
+| [`.githooks/`](.githooks/README.md) | the scan that keeps unpublishable content out of a public repository |
+| [`.agents/skills/`](.agents/skills/) | the operating manuals: [`flow`](.agents/skills/flow/SKILL.md) for running and changing the flow, `ndf` for authoring a tree |
+| [`TODO.md`](TODO.md) | the running list, carrying the stable `#N` ids the rest of the tree cites |
+
+Directory READMEs are this repository's navigation layer, and
+`scripts/design-consistency.py` requires one at the head of every tree a design
+owns.
+
+## The designs
+
+Three, and the spread between them is the most useful thing about having more
+than one: `fir` and `rv32i` are trees whose clauses *are* the design, while
+`cva6-ara` projects RTL another repository owns. A format that only ever ran in
+one mode would not have been tested.
+
+<!-- designs: checked against scripts/design.py by scripts/tests/test_readme_flow.py -->
+
+| Design | What it is | Class | Stages that apply |
+| --- | --- | --- | ---: |
+| [`fir`](designs/fir/ndf/README.md) | a 6-tap fixed-point systolic FIR — one `int8` sample per clock, `int32` exact result, no processor. The smallest tree, and the only design here whose RTL was written *from* its normative description | `dataflow` | 17 / 28 |
+| [`rv32i`](designs/rv32i/ndf/README.md) | a minimal RV32I core — single-cycle, Harvard, no CSRs, no traps, no privilege modes. A specification with a golden model and a program corpus, and no implementation yet | `compute` | 15 / 28 |
+| [`cva6-ara`](designs/cva6-ara/ndf/README.md) | a CVA6 + Ara vector CPU complex, `cv64a6_imafdcv_sv39` hosting Ara at 2 lanes / VLEN 2048. Clauses read out of somebody else's configuration packages, honestly labelled as interpretation | `compute` | 11 / 28 |
+
+<!-- /designs -->
+
+A design's **class** decides what its verification harness must contain, and the
+two are genuinely different questions. A `dataflow` block's conformance is an
+equality against a golden model; a `compute` design's is a differential test
+against an architecture model that hands over the code to run *and* the ordered
+event stream that running it must produce.
+
+`fir` first if you are learning the format — its whole refinement ladder fits on
+a couple of screens. Then `rv32i`, which adds an external ISA to conform to and
+a real scope restriction to declare honestly. Then `cva6-ara`, the only tree
+here that projects rather than defines.
+
+[`designs/README.md`](designs/README.md) has the rest: the per-tree scale
+figures, how to add a design, the one canonical shape every design's paths are a
+function of, and the arrangement for a design whose own repository — and whose
+name — cannot be published here.
+
+## The flow
+
+`scripts/flow.sh --design <name>` runs **28 stages** in order — 11 of them carry
+the design forward, and the other 17 are `tier: verification`: they check what
+the stage above them just produced, and `flow.sh --list` indents them under it.
+
+<!-- stages: checked against harness.yaml by scripts/tests/test_readme_flow.py -->
+
+| Stage | What it does | Verification that follows it |
+| --- | --- | --- |
+| `deps` | submodules and `pycc` present, before anything is attempted | `spec`, `params`, `unit` |
+| `impl` | a pyCircuit implementation of the NDF | `impl-gate` |
+| `rtl` | Python DSL → MLIR → Verilog | `conform-rtl` |
+| `backends` | one MLIR, lowered to both C++ and Verilog | `verify-rtl` |
+| `soc` | the SoC's register blocks and memory map, generated | — |
+| `fw` | the design's test programs, compiled | — |
+| `cppsim` | a Verilator model of the design's SoC | `fwsim`, `verify-sys`, `sweep`, `activity`, `isa` |
+| `synth` | Verilog → ASAP7 gate netlist, area and a pre-layout timing bound | `lec`, `conform-synth` |
+| `pnr` | ORFS to a placed, routed GDS, one clock per run | `conform-pnr`, `signoff`, `power` |
+| `area` | a workbook floorplan (side path) | — |
+| `cycle` | a cycle model (side path) | `model` |
+
+<!-- /stages -->
+
+`scripts/harness.py stages` prints the same map with each stage's owner, and
+`scripts/design.py stages <name>` prints one design's answer for every row of
+it.
+
+**A verdict is a claim, and the flow keeps the claims apart.** `ok` and `FAIL`
+are the stage standing behind a result or refusing the tree. `PARTIAL` is a
+stage that answered part of its question and said which part. `MISSING` means
+this repository owes the design the stage and has not written it; `n/a` means
+the design has no need of it, in the words of its own manifest; `unserved` means
+it is owed and nothing here can serve it. `reused` means `--reuse` did not run
+the stage because what it writes was already current, and the row carries the
+dates that rests on. `not-run` claims nothing either way. The
+[`flow` skill](.agents/skills/flow/SKILL.md) is the full table, and the operating
+manual for all of this.
+
+**Every stage with an independent oracle also records how much it drove** — a
+`stimulus.tsv` beside its verdict, counting comparisons made and comparisons
+agreeing. `ok` is otherwise the same word for a check that compared sixteen
+cycles and one that compared six and a half million, and the difference is the
+whole question a verification stage is asked.
+
+**One design per run, one build root per design.** Everything a run generates
+lands under `designs/<name>/build/` and its record under
+`designs/<name>/reports/status/`; both are gitignored, because a run's record is
+an artifact of the tree rather than a change to it. A pid lock refuses a second
+concurrent run of the same design.
+
+### Three manifests, and what each one owns
+
+| File | Question it answers | Read it with |
+| --- | --- | --- |
+| `designs/<name>/ndf/ndf.yaml` | what the design **is** — normatively | `scripts/ndf.py` |
+| `designs/<name>/design.yaml` | where its things **live**, and which stages it **runs** | `scripts/design.py` |
+| [`harness.yaml`](harness.yaml) | what a design of each class is **owed**, and what the flow **does** | `scripts/harness.py` |
+
+Never parse any of them a second time: each has exactly one reader.
+
+### Changing the flow
+
+**The flow's shape is data, and there is one copy of it.** `harness.yaml`'s
+`stages:` block is the order, each stage's command, the tools it needs and its
+fail policy; its `artifacts:` block is every file the flow writes, what it was
+made `from` and the stage that wrote it `by` — which is also what the report's
+figure and the `--freshness` check are derived from. `flow.sh` reads all of it
+through one `harness.py stage-env` eval. Only 4 stages keep a bash body in the
+driver, because their logic is not a command; the other 24 have none.
+
+So a request to add, remove or change a stage is a change to `harness.yaml` and
+to **every** `designs/*/design.yaml` — a new stage is a question each design has
+to answer, and `scripts/design.py check` refuses a manifest that stays silent.
+Editing `flow.sh` is the exception, not the starting point.
+
+**And it is a change to this file.** The stage table above and the per-design
+counts in [The designs](#the-designs) are checked against `harness.yaml` and
+`scripts/design.py` by
+[`scripts/tests/test_readme_flow.py`](scripts/tests/test_readme_flow.py), so a
+stage added to the flow fails `pytest scripts/tests` until the front door
+describes it. That gate exists because the alternative was tried: the counts in
+three READMEs said *23 stages* for as long as it took five more to be added, and
+nobody reading them could tell. The [`flow` skill](.agents/skills/flow/SKILL.md)
+carries the whole edit, in the order to do it in.
+
+## Gates
+
+```sh
+scripts/ndf.py --design <name> check        # the NDF lint rules, against a per-tree budget
+scripts/harness.py check                    # the manifest against the flow it drives
+scripts/design.py check                     # every design's manifest against the tree
+scripts/design-consistency.py check         # the designs against each other, 13 checks
+python -m pytest scripts/tests              # the repository's own tooling
+python -m pytest                            # that, plus every design's own suite
+.githooks/scan-forbidden.sh --all           # every tracked file, before going public
+```
+
+`scripts/design-consistency.py` is the one worth explaining: it holds every
+design to **one** canonical shape, with every path a function of the design's
+name and nothing else, and it greps the manifest reader itself for a per-design
+`if`. Its divergence baseline is empty and asserted by set equality — a new
+divergence fails, and so does a baseline row that has quietly started passing.
+
+## Publishing
+
+This repository is meant to be public, and two of its mechanisms exist only
+because of that.
+
+`.githooks/` scans staged content, staged **paths** and commit messages against
+a term list that is deliberately not tracked — publishing the list of words you
+are hiding defeats the purpose. It fails closed: with no list present, commits
+are refused. Set it up once per clone:
+
+```sh
+git config core.hooksPath .githooks
+cp .githooks/forbidden-terms.example.txt .githooks/forbidden-terms.local.txt
+$EDITOR .githooks/forbidden-terms.local.txt
+```
+
+And `.gitignore` carries the private half — a separate clone that sits inside
+this working tree and is deliberately *not* a submodule, since a submodule would
+write that repository's URL and a commit id of it into this public history,
+which is precisely the fact the split exists to keep out.
+[`.githooks/README.md`](.githooks/README.md) has both, including how to protect
+a vendored submodule whose working tree is patched on purpose.
+
+## License
+
+[The Clear BSD License](LICENSE). Copyright (c) 2024-2026 Huawei Technologies
+Switzerland AG. The submodules under `toolchains/` and under a design's `hw/` are
+separate projects under their own licenses.
