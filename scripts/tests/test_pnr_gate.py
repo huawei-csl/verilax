@@ -269,8 +269,13 @@ def test_a_partial_pnr_still_has_a_gds() -> None:
     src = FLOW_REPORT.read_text(encoding="utf-8")
     line = next(l for l in src.splitlines() if l.strip().startswith("reached_gds ="))
     assert "partial" in line, line
-    # ...and the figure's `gds` box keeps its numbers on a PARTIAL run.
-    assert 'get("pnr") in ("ok", "FAIL", "PARTIAL")' in src
+    # ...and the figure's `gds` box keeps its numbers on a PARTIAL run. The
+    # tuple gained `reused` when --reuse landed (TODO #104) and is now spelled
+    # `(*STOOD_BEHIND, "PARTIAL")`; what this asserts is unchanged — PARTIAL is
+    # among the verdicts under which the box is read — so the check follows the
+    # constant rather than pinning the literal it used to be written out as.
+    assert '"reused"' in src.split("STOOD_BEHIND = ", 1)[1].split("\n", 1)[0]
+    assert 'get("pnr") in (*STOOD_BEHIND, "PARTIAL")' in src
 
 
 def test_partial_prose_is_not_lec_specific() -> None:
