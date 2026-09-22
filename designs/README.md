@@ -157,6 +157,58 @@ scripts/ndf.py --design cva6-ara status   # open questions, grouped by blocks=
 The linter reads **git-tracked files only**, so a newly written clause file is
 invisible to it until `git add`.
 
+## Experiments
+
+`designs/<name>/experiments/<slug>/` is where a run the design is **not for**
+keeps its question, its script and its answer — a period sweep beside the
+target, a threshold flavour compared against the one the manifest names, a
+rewrite measured against what it replaced.
+
+The flow does not have such runs and should not: it measures a design at the
+numbers it is FOR, and [`scripts/flow_report.py`](../scripts/flow_report.py)
+reads `pnr.txt` and only `pnr.txt` precisely so that an exploration can never
+become the headline. What was missing was anywhere for the exploration to live.
+`scripts/flow.sh --build /tmp/try7` already names the case — "an experiment, a
+branch measured beside main, a run somebody wants to keep" — and left the three
+parts of it wherever whoever ran it happened to put them (TODO #105).
+
+```sh
+scripts/experiment.py list                     # every experiment, and when it last ran
+scripts/experiment.py show fir/clock-sweep     # its question, and its last run
+scripts/experiment.py run fir/clock-sweep      # run it, logged under the build root
+```
+
+An experiment is a directory carrying two files the runner requires — a
+`README.md` stating the question, the method and the **recorded result**, and an
+executable `run.sh` — beside whatever helpers it needs of its own. The runner
+resolves the design the way every stage script does (`scripts/design.py env`),
+puts the child at the repository root, passes arguments after `--` through,
+streams and tees the log, and writes a `run.tsv` with the exit code and the
+commit. It refuses to start while a `flow.sh` run holds the design's build-root
+lock, for the reason that lock exists.
+
+**The tree keeps the question and the answer; the build root keeps the
+evidence.** Everything a run generates goes to
+`designs/<name>/build/experiments/<slug>/`, already gitignored — so a rerun
+overwrites its own evidence and never the tree, and what survives is the number
+written back into the experiment's README with its date and commit. An
+experiment whose README says only what it *would* do has not been run.
+
+**It is not a stage**, and the difference is the one this file draws everywhere
+else. A stage is a question every design must answer for, with a row in
+[`harness.yaml`](../harness.yaml) and a row in every `design.yaml`; an
+experiment is a question one person had once. So a design with no experiments
+owes no reason for that — `scripts/design-consistency.py` reports `n/a` and not
+`pending`, the only member of the canonical shape that works that way. What it
+does gate is the shape of the ones that exist, because a directory
+`experiment.py` cannot run is a directory nobody re-runs.
+
+| Design | Experiments |
+| --- | --- |
+| [`fir/`](fir/experiments/README.md) | [`clock-sweep/`](fir/experiments/clock-sweep/README.md) — area, power and energy per sample across nine target periods |
+| [`rv32i/`](rv32i/experiments/README.md) | none — it is a specification, so there is nothing yet to measure |
+| [`cva6-ara/`](cva6-ara/experiments/README.md) | none — what it would measure is upstream's design, against upstream's pin |
+
 ## Adding a design
 
 Create `designs/<name>/ndf/` with `ndf.yaml` (ID prefixes, layers, edges, lint
@@ -256,10 +308,10 @@ run over it unchanged, and its `ndf/` lints under the same rules.
 ## One shape, and no exceptions
 
 Every path a design needs is a function of its name and nothing else:
-`designs/<name>/{ndf,hw,fw,tests,build}` — `hw/` for hand-crafted or vendored
-hardware source, whoever wrote it, `fw/` for the programs a `compute` design is
-judged by (one directory per program), and `build/` for everything a stage
-generates —
+`designs/<name>/{ndf,hw,fw,tests,experiments,build}` — `hw/` for hand-crafted or
+vendored hardware source, whoever wrote it, `fw/` for the programs a `compute`
+design is judged by (one directory per program), `experiments/` for the runs the
+design is *not* for (below), and `build/` for everything a stage generates —
 `designs/<name>/ndf-lint-budget.tsv`,
 `designs/<name>/tests/data/ndf_rtl_surface.yaml`, and
 `designs/<name>/tests/test_ndf_surface.py`. A `design.yaml` states those paths to

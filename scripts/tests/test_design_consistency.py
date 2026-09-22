@@ -90,6 +90,11 @@ def test_canonical_is_a_function_of_the_name_alone():
             "tests": f"designs/{name}/tests",
             "build": f"designs/{name}/build",
             "budget": f"designs/{name}/ndf-lint-budget.tsv",
+            # TODO #105. A design's experiments are a member of the shape for
+            # the same reason its build root is: `scripts/experiment.py` finds
+            # them by the name and nothing declared, so a design that kept them
+            # elsewhere would need an `if` in a reader.
+            "experiments": f"designs/{name}/experiments",
         }
         assert DC.surface_map(want["tests"]) == f"designs/{name}/tests/data/ndf_rtl_surface.yaml"
         assert DC.surface_test(want["tests"]) == f"designs/{name}/tests/test_ndf_surface.py"

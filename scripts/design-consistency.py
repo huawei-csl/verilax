@@ -20,8 +20,9 @@ one to go was the last one.
 **The canonical shape is a function of the design's name and nothing else.**
 That is the whole invariant. Given `<name>`, every path this repository needs is
 already determined — `designs/<name>/hw`, `designs/<name>/tests`,
-`designs/<name>/build`, `designs/<name>/ndf-lint-budget.tsv` — so a manifest
-states them to be checkable, not to choose them. A design that needs a
+`designs/<name>/build`, `designs/<name>/ndf-lint-budget.tsv`,
+`designs/<name>/experiments` — so a manifest states them to be checkable, not to
+choose them. A design that needs a
 different answer does not get a special case in the reader; it gets a
 `flow:` row with the reason, which is a thing the gate can print.
 
@@ -46,6 +47,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import os
 import re
 import subprocess
 import sys
@@ -124,7 +126,51 @@ def canonical(name: str) -> dict[str, str]:
         "tests": f"designs/{name}/tests",
         "build": f"designs/{name}/build",
         "budget": f"designs/{name}/ndf-lint-budget.tsv",
+        "experiments": f"designs/{name}/experiments",
     }
+
+
+# What an experiment directory carries. `README.md` is the question, the method
+# and the recorded result; `run.sh` is what `scripts/experiment.py run` invokes.
+# Anything else beside them is the experiment's own business — a collector, a
+# plotting script, a fixed input — and not this gate's.
+RUNNER = "run.sh"
+EXPERIMENT_MEMBERS = ("README.md", RUNNER)
+
+# A slug is a directory name and it is also a path under the build root
+# (`<build>/experiments/<slug>/`), so it is spelled the way every other
+# generated name here is.
+SLUG = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+
+
+def experiment_problems(root: Path) -> list[str]:
+    """What an `experiments/` tree carries that `scripts/experiment.py` cannot run.
+
+    A directory and nothing else, so the rules are testable without a
+    repository around them — and so the runner and the gate cannot drift into
+    two readings of one convention.
+    """
+    slugs = sorted(one.name for one in root.iterdir()
+                   if one.is_dir() and one.name != "__pycache__")
+    loose = sorted(one.name for one in root.iterdir()
+                   if one.is_file() and one.name != "README.md")
+    bad_slug = [s for s in slugs if not SLUG.match(s)]
+    incomplete = [f"{s}/{m}" for s in slugs for m in EXPERIMENT_MEMBERS
+                  if not (root / s / m).exists()]
+    unrunnable = [f"{s}/{RUNNER}" for s in slugs
+                  if (root / s / RUNNER).exists()
+                  and not os.access(root / s / RUNNER, os.X_OK)]
+
+    out: list[str] = []
+    if loose:
+        out.append(f"{', '.join(loose)} sits beside the experiments rather than inside one")
+    if bad_slug:
+        out.append(f"{', '.join(bad_slug)} is not a lowercase slug")
+    if incomplete:
+        out.append(f"missing {', '.join(incomplete)}")
+    if unrunnable:
+        out.append(f"{', '.join(unrunnable)} is not executable")
+    return out
 
 
 def surface_map(tests: str) -> str:
@@ -308,11 +354,47 @@ def check_design(name: str) -> list[Finding]:
     else:
         add("lint-budget", OK, d.budget)
 
+    # -- the experiments tree. Absent is `n/a` and not `pending`: an experiment
+    #    is a question somebody had, not work the repository owes, and a design
+    #    that has not needed one owes no reason for that. What IS checkable is
+    #    the shape of the ones that exist — `scripts/experiment.py` finds them
+    #    by it, and a directory it cannot run is a directory nobody reruns.
+    want_exp = want["experiments"]
+    if d.experiments != want_exp:
+        add("experiments-root", DIVERGES, f"design.py derives {d.experiments}",
+            f"the canonical location is {want_exp} — it follows from the name, "
+            "the way the build root does")
+        add("experiments-shape", NA, "the tree is not where it would be checked")
+    elif not _exists(want_exp):
+        add("experiments-root", NA, "no experiments have been run for this design")
+        # Emitted anyway, and not skipped: a check that is absent for some
+        # designs measures nothing for any of them
+        # (`test_every_check_runs_for_every_design`).
+        add("experiments-shape", NA, "no experiments tree to check")
+    else:
+        root = REPO_ROOT / want_exp
+        slugs = sorted(one.name for one in root.iterdir()
+                       if one.is_dir() and one.name != "__pycache__")
+        add("experiments-root", OK, f"{want_exp} — {len(slugs)} experiment(s)")
+
+        detail = experiment_problems(root)
+        if detail:
+            add("experiments-shape", DIVERGES, "; ".join(detail),
+                "an experiment is a directory named <slug> carrying "
+                f"{' and '.join(EXPERIMENT_MEMBERS)} — see `rules`")
+        elif not slugs:
+            add("experiments-shape", PENDING, f"{want_exp} exists and holds none yet")
+        else:
+            add("experiments-shape", OK, f"{len(slugs)} × ({', '.join(EXPERIMENT_MEMBERS)})")
+
     # -- a README at the head of every tree the design owns. `designs/README.md`
     #    makes directory READMEs the canonical navigation layer, so a tree
-    #    without one is unreachable from GitHub.
+    #    without one is unreachable from GitHub. The experiments tree is in the
+    #    list only once it exists, for the reason above.
     for check, rel in (("readme-ndf", d.ndf), ("readme-hw", d.rtl_root),
-                       ("readme-tests", d.tests)):
+                       ("readme-tests", d.tests),
+                       ("readme-experiments",
+                        want_exp if _exists(want_exp) else "")):
         if not rel:
             add(check, NA, "no such tree")
         elif not _exists(rel):
@@ -495,10 +577,14 @@ def cmd_rules(args) -> int:
     print(__doc__.split("Stdlib only")[0].rstrip())
     print("\nThe canonical shape, for a design named <name>:\n")
     for key, value in canonical("<name>").items():
-        print(f"  {key:<8} {value}")
-    print(f"  {'surface':<8} {surface_map('designs/<name>/tests')}")
-    print(f"  {'s-test':<8} {surface_test('designs/<name>/tests')}")
+        print(f"  {key:<11} {value}")
+    print(f"  {'surface':<11} {surface_map('designs/<name>/tests')}")
+    print(f"  {'s-test':<11} {surface_test('designs/<name>/tests')}")
     print(f"\n  the ndf/ tree carries: {', '.join(NDF_MEMBERS)}")
+    print(f"  an experiment is designs/<name>/experiments/<slug>/, carrying "
+          f"{', '.join(EXPERIMENT_MEMBERS)}")
+    print(f"  and it writes to designs/<name>/build/experiments/<slug>/, "
+          f"which is gitignored")
     print(f"\n  a bare `pytest` must collect designs/<name>/tests — "
           f"pyproject testpaths is currently {_testpaths()}")
     return 0
@@ -547,7 +633,11 @@ def cmd_scaffold(args) -> int:
           "or confirm a parent covers it")
     print(f"# 6. add a row for `{name}` to designs/README.md")
     print(f"# 7. its own NDF lint budget — {want['budget']} — seeded by the "
-          "first command below\n")
+          "first command below")
+    print(f"# 8. NOT now: {want['experiments']}/ — one directory per experiment,")
+    print("#    each carrying README.md and run.sh. It is the one member of the")
+    print("#    shape a design owes nothing for: it appears when there is a")
+    print(f"#    question to ask, and `scripts/experiment.py run {name}/<slug>` runs it\n")
     print(f"scripts/ndf-check.sh --design {name} --update   # seed its lint budget")
     print(f"scripts/design.py check {name}                  # the manifest against the tree")
     print(f"scripts/design-consistency.py check {name}      # the shape against every other design")
