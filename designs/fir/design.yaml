@@ -84,19 +84,19 @@ vt: SLVT
 # rather than one: the six cells take five width shapes, so `lec` proves
 # mac_cell_w18_18, w18_17, w17_17, w17_16 and w16_16 separately.
 #
-# MEASURED on 2026-09-18 with the per-module cap set to 100 s: w17_17 and
-# w18_18 PROVEN at ~129 s each (SAT times out, ABC decides it); w16_16, w17_16
-# and w18_17 TIMEOUT, and w16_16 still TIMEOUTs at --timeout 300 (364 s), so
-# the stage reports PARTIAL with 3 of 5 cells unproven. Smaller cells did not
-# turn out to be easier ones — SAT on a mapped multiplier is not monotone in
-# width.
+# MEASURED at this 100 s cap, 2026-09-18: w17_17 and w18_18 PROVEN at ~129 s
+# each (SAT times out, ABC decides it); w16_16, w17_16 and w18_17 TIMEOUT, and
+# w16_16 still TIMEOUTs at --timeout 300 (364 s). The stage is PARTIAL, which
+# is 3 of 5 cells with no equivalence verdict. Smaller cells did not turn out to
+# be easier ones — SAT on a mapped multiplier is not monotone in width.
 #
-# Raising the cap is the obvious response to those three and it is deliberately
-# not what this design leans on: D-0008 rejected `lec` as the mapped netlist's
-# evidence precisely because an unconverged proof answers nothing, and
-# `conform-synth` answers the same question by running the oracle over that
-# netlist — 6 499 015 results, all matched, in 93 s.
-lec-timeout-s: 2400
+# Raising the cap is the obvious response and it is deliberately NOT taken here:
+# D-0008 rejected `lec` as the mapped netlist's evidence precisely because an
+# unconverged proof answers nothing, and `conform-synth` answers the same
+# question by running the oracle over the mapped netlist — 6 499 015 results,
+# all matched, in 93 s. A cap that makes this green would cost more than the
+# check it would replace.
+lec-timeout-s: 100
 
 # What the flow does for this design, stage by stage, in the order it runs them.
 # Every stage `harness.yaml` declares has a row here and `scripts/design.py
