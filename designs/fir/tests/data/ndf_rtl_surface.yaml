@@ -565,6 +565,7 @@ clauses:
   D-0008: meta                  # one oracle over three artifacts, and the gate legs' X flags
   D-0009: meta                  # 500 ps by tapered accumulators and SLVT, and what each cost
   D-0010: meta                  # power annotated from the oracle's own trace, not a default
+  D-0011: meta                  # that trace reached 12 % of the netlist, and what was measured
 
   # open/ — every one of these is a hole by construction
   Q-001: hole                   # should the hardware discharge the coefficient-change obligation
