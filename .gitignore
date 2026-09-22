@@ -11,6 +11,15 @@ designs/*/reports/status/
 hdl/scripts/local.env
 .venv/
 
+# Assembler and ISA tooling that a design clones rather than this repository
+# vendoring it. Not submodules deliberately: a submodule pins a commit into this
+# repository's own history, and these are a design's build-time tools rather
+# than anything this tree is a description of. The design that needs them
+# carries the script that clones them and the commits it wants; absent that,
+# these directories simply are not here, and nothing in the flow asks for them.
+toolchains/ptoas/
+toolchains/pto-isa/
+
 # Where an LLVM/MLIR 19.1.7 prefix goes if one is installed to build pycc. Not
 # present by default and not needed to run anything — see toolchains/README.md.
 # Ignored so that installing one there can never stage 1.7 GB of binaries.
