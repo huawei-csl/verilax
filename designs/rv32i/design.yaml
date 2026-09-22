@@ -60,13 +60,21 @@ flow:
     at all yet, let alone a system to run a program on. Owed, not inapplicable — VER-CONF-001
     asks for exactly this
   fwsim:         unserved  the same gap — nothing to execute its corpus on
-  verify-sys:    unserved  no program-driven verification leg exists in this repository
-  sweep:         unserved  sweeping a corpus needs the program runner cppsim would provide
-  activity:      unserved  no port-coverage measurement exists in this repository
-  isa:           unserved  this design's authority is the RISC-V unprivileged ISA (text at
-    docs/rv32i_v2.1/, D-0007); its golden model is
-    designs/rv32i/tests/rv32i_model.py (VER-MODEL-001) and no stage runs it
-    against an implementation yet
+  verify-sys:    unserved  the stage exists now and reaches a harness the DESIGN provides
+    (designs/<name>/sim/verif/verify_system.sh, the way soc reaches hw/tools/gen-soc.sh).
+    This design carries none, and could not yet: the harness builds a driver bound to the
+    top module's ports, and there is no implementation to have ports
+  sweep:         unserved  the same gap one level up — its corpus exists
+    (tests/rv32i_corpus.py, 594 programs) and nothing can run one of them against this
+    design yet
+  activity:      unserved  the stage exists now and measures a per-cycle dump of the
+    compared interface; nothing produces one for this design, for the reason verify-sys
+    gives
+  isa:           unserved  the stage exists now and reaches a comparator the design
+    provides, because the comparator is a function of the model: this design's authority is
+    the RISC-V unprivileged ISA (text at docs/rv32i_v2.1/, D-0007) and its golden model is
+    designs/rv32i/tests/rv32i_model.py (VER-MODEL-001). Nothing joins that model to a
+    retire stream, and nothing could until there is an implementation to produce one
   synth:         run
   lec:           run
   conform-synth: run
