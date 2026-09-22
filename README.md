@@ -97,7 +97,7 @@ one mode would not have been tested.
 | --- | --- | --- | ---: |
 | [`fir`](designs/fir/ndf/README.md) | a 6-tap fixed-point systolic FIR — one `int8` sample per clock, `int32` exact result, no processor. The smallest tree, and the only design here whose RTL was written *from* its normative description | `dataflow` | 17 / 28 |
 | [`rv32i`](designs/rv32i/ndf/README.md) | a minimal RV32I core — single-cycle, Harvard, no CSRs, no traps, no privilege modes. A specification with a golden model and a program corpus, and no implementation yet | `compute` | 15 / 28 |
-| [`cva6-ara`](designs/cva6-ara/ndf/README.md) | a CVA6 + Ara vector CPU complex, `cv64a6_imafdcv_sv39` hosting Ara at 2 lanes / VLEN 2048. Clauses read out of somebody else's configuration packages, honestly labelled as interpretation | `compute` | 11 / 28 |
+| [`cva6-ara`](designs/cva6-ara/ndf/README.md) | a CVA6 + Ara vector CPU complex, `cv64a6_imafdcv_sv39` hosting Ara at 2 lanes / VLEN 2048. Clauses read out of somebody else's configuration packages, honestly labelled as interpretation | `compute` | 10 / 28 |
 
 <!-- /designs -->
 

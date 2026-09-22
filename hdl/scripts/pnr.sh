@@ -121,7 +121,7 @@ WORK="${BUILD}/pnr"
 if [ "${DESIGN_HAS_IMPL:-0}" = 1 ]; then
     [ -f "${BUILD}/${TOP}.v" ] || die "no ${DESIGN_BUILD}/${TOP}.v — run hdl/scripts/gen-rtl.sh --design ${DESIGN} first"
 else
-    [ -s "${BUILD}/syn/${DESIGN_TOP:-cva6ara_soc}.files.f" ] 2>/dev/null || \
+    [ -s "${BUILD}/syn/${TOP}.files.f" ] 2>/dev/null || \
         [ -n "$(ls "${BUILD}"/syn/*.files.f 2>/dev/null)" ] || \
         die "no source set under ${DESIGN_BUILD}/syn — run hdl/scripts/synth.sh --design ${DESIGN},
      which assembles it before calling this script"

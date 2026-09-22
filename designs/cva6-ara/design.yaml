@@ -17,6 +17,18 @@ ndf: designs/cva6-ara/ndf
 # configuration and integration, and the SoC workspace owns the verification of what it
 # vendors (Q-006 records that it is directed simulation with no ISA co-simulation).
 class: compute
+
+# A top module and nothing else. `root:`/`entry:` name the pyCircuit source that
+# lowers to `<top>.v`, and there is none here — `impl` and `rtl` are n/a above
+# and say why. But `cva6ara_soc` is a fact about this design all the same: it is
+# what `pnr/config.mk` sets DESIGN_NAME to, what ORFS names its results tree
+# after, and what the physical stages actually hardened. Leaving it blank did
+# not make the design topless, it just made every `<top>` template in
+# `harness.yaml` resolve to a placeholder — so the report's figure looked for a
+# GDS at `pnr/results/asap7/<top>/base/` and drew a file that exists as missing.
+rtl:
+  top: cva6ara_soc
+
 build: designs/cva6-ara/build
 
 tests:
@@ -66,7 +78,11 @@ flow:
   lec:           n/a       needs a netlist this repository does not produce
   conform-synth: run
   pnr:           run
-  conform-pnr:   run
+  conform-pnr:   unserved  the same firmware oracle as conform-synth, one artifact later,
+    against ORFS's own 6_final.v — everything it needs now exists (the SRAM models, the cell
+    models, the backdoor path, which is the same string for both netlists). It is not on yet
+    because the synth leg is being proved first, and a routed netlist is a second multi-hour
+    model build; turning this row to `run` is the whole change
   signoff:       n/a       same as pnr — the SoC workspace owns this design's physical implementation
   power:         n/a       same as pnr and signoff — the SoC workspace owns this design's physical
     implementation, so there is no layout here whose power this repository could measure

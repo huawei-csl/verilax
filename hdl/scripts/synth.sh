@@ -175,7 +175,15 @@ VT="${VT:-${DESIGN_VT:-RVT}}"
 # one thing for both kinds of design: RTL to a gate netlist, with cells and area.
 # The source set is regenerated first, because it names the generated register
 # blocks and the memory-map package, and those move when the spec does.
-if [ -z "${DESIGN_TOP}" ] && [ -f "${REPO_DIR}/${DESIGN_DIR}/pnr/config.mk" ] \
+#
+# The test is the design's `rtl` row, not an empty `DESIGN_TOP`. A top module is
+# what ORFS hardens and what its results tree is named for, so a vendored design
+# has every reason to declare one -- and until it did, this branch was reading
+# that declaration as the pyCircuit path and sending yosys after a `<top>.v`
+# nothing writes. It is also not `DESIGN_HAS_IMPL`: `rv32i` declares the whole
+# generator path with no source on disk yet, and its `synth` still belongs here.
+case " ${DESIGN_NA:-} " in *" rtl "*) GENERATES_RTL=0 ;; *) GENERATES_RTL=1 ;; esac
+if [ "${GENERATES_RTL}" = 0 ] && [ -f "${REPO_DIR}/${DESIGN_DIR}/pnr/config.mk" ] \
        && grep -q '^export VERILOG_FILES' "${REPO_DIR}/${DESIGN_DIR}/pnr/config.mk"; then
     step "design   ${DESIGN} — SystemVerilog, synthesised by ORFS's slang front-end"
     GEN="${REPO_DIR}/designs/${DESIGN}/hw/syn/gen-sources.sh"
