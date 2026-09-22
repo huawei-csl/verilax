@@ -37,17 +37,28 @@
 # against pulp's, then the Bender flist so ara_pkg is declared, then our RTL,
 # which wildcard-imports it.
 #
-# Usage:  hdl/scripts/cppsim.sh --design <name> (--build | --run | --check)
+# THE SAME PROGRAMS, AGAINST A NETLIST. `--leg synth` and `--leg pnr` build the
+# model out of a GATE NETLIST instead of the RTL and run the same ELFs on it —
+# `conform-synth` and `conform-pnr` for a design whose oracle is its firmware.
+# `hdl/scripts/conform.sh` is what calls them; this is where the three lines that
+# differ live, and they are the three conform.sh's header names: which netlist,
+# which cell models, which verilator flags. Everything else — the testbench, the
+# ELFs, the pass condition, the object-dir host check — is shared, because a
+# gate-level run that drifts from the RTL run is not a comparison of the two.
+#
+# Usage:  hdl/scripts/cppsim.sh --design <name> [--leg rtl|synth|pnr]
+#                               (--build | --run | --check)
 
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 [ -f "${REPO}/hdl/scripts/local.env" ] && . "${REPO}/hdl/scripts/local.env"
 
-DESIGN="" MODE=""
+DESIGN="" MODE="" LEG=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --design) DESIGN=${2:?--design needs a name}; shift 2 ;;
+        --leg)    LEG=${2:?--leg needs rtl, synth or pnr}; shift 2 ;;
         --build)  MODE=build; shift ;;
         --run)    MODE=run; shift ;;
         --check)  MODE=check; shift ;;
@@ -67,7 +78,54 @@ ARA_HW="${HW}/ara/hardware"
 TBV="${ARA_HW}/tb/verilator"
 TB="${HW}/tb/tb_cva6ara_soc"
 VTOP=cva6ara_tb_verilator
+# WHERE THE LEG WRITES. `rtl` is the default and keeps every path it had, so the
+# `cppsim`/`fwsim` stages are untouched. A gate leg gets its own subtree under
+# conform/, which is where conform.sh's other artifacts already go — one model
+# and one set of run logs per leg, never overwriting the RTL run's.
+LEG="${LEG:-rtl}"
+case "${LEG}" in
+    rtl)   LEG_DIR="${BUILD}";               RUN_DIR="${BUILD}/fwsim" ;;
+    synth|pnr) LEG_DIR="${BUILD}/conform/${LEG}"; RUN_DIR="${LEG_DIR}" ;;
+    *) echo "cppsim.sh: --leg wants rtl, synth or pnr, got '${LEG}'" >&2; exit 2 ;;
+esac
+SIM="${LEG_DIR}/sim"
 MODEL="${SIM}/V${VTOP}"
+
+# The gate legs' three inputs: the netlist this leg is about, the ASAP7 cell
+# models, and the SRAM macro bodies. The netlist is ORFS's own output — `synth`
+# here IS `pnr.sh --to synth`, so both legs read out of the same results tree.
+ORFS_OUT="${BUILD}/pnr/results/asap7/${DESIGN_TOP:-top}/${PNR_VARIANT:-base}"
+case "${LEG}" in
+    synth) NETLIST="${ORFS_OUT}/1_2_yosys.v" ;;
+    pnr)   NETLIST="${ORFS_OUT}/6_final.v"   ;;
+    *)     NETLIST="" ;;
+esac
+CELLS="${REPO}/toolchains/openroad/flow/platforms/asap7/verilog/stdcell"
+SRAMS="${REPO}/designs/${DESIGN}/pnr/verilog"
+
+# WHERE THE PROGRAM IMAGE GOES IN. The testbench loads it by hierarchical path,
+# and the path is not the same after synthesis: `tc_sram` is gone and its array
+# is inside the macro it mapped to. What survives is the RTL hierarchy, kept by
+# yosys in the macro's INSTANCE NAME and not renamed by P&R, so the gate path is
+# the RTL one plus the tc_sram generate block and the macro inside it — and the
+# same string serves both gate legs. The testbench defaults to the RTL pair when
+# these are unset, so the `rtl` leg passes them and changes nothing.
+DUT_SCOPE="TOP.cva6ara_tb_verilator.dut"
+case "${LEG}" in
+    rtl) ROM_SCOPE="${DUT_SCOPE}.i_rom.i_tc_sram"
+         RAM_SCOPE="${DUT_SCOPE}.i_ram.i_tc_sram" ;;
+    *)   ROM_SCOPE="${DUT_SCOPE}.i_rom.i_tc_sram.g_rom.i_macro"
+         RAM_SCOPE="${DUT_SCOPE}.i_ram.i_tc_sram.g_ram.i_macro" ;;
+esac
+
+# When the power-on reset lands. The RTL leg keeps the testbench's own 5-cycle
+# delay so `fwsim`'s published cycle count does not move; a gate netlist has no
+# zero-initialised registers to free-run through and needs reset before the
+# first edge, which is what real silicon gets.
+case "${LEG}" in
+    rtl) RESET_DELAY=5 ;;
+    *)   RESET_DELAY=0 ;;
+esac
 # Which host filled ${SIM}; see the clearing block in --build.
 MARKER="${SIM}/.build-host"
 NR_LANES="${NR_LANES:-2}"
@@ -279,6 +337,7 @@ if [ "${MODE}" = build ]; then
         # from design.py's DESIGN_BUILD, and a manifest is a file somebody edits.
         case "${SIM}" in
             "${REPO}"/designs/*/build/sim) ;;
+            "${REPO}"/designs/*/build/conform/*/sim) ;;
             *) die "refusing to clear ${SIM} — that is not a design's build/sim" ;;
         esac
         if [ -n "${DIFFERS}" ]; then
@@ -313,16 +372,87 @@ if [ "${MODE}" = build ]; then
         } > "${MARKER}"
     fi
 
-    say "flist    bender script flist-plus (Ara + CVA6, cv64a6_imafdcv_sv39)"
-    ( cd "${ARA_HW}" && bender script flist-plus \
-        -t rtl -t cv64a6_imafdcv_sv39 \
-        -t tech_cells_generic_include_tc_sram \
-        -t tech_cells_generic_include_tc_clk \
-        -t exclude_first_pass_decoder \
-        -t ara_test -t cva6_test -t verilator \
-        -t tech_cells_generic_exclude_deprecated \
-        --define COMMON_CELLS_ASSERTS_OFF ) > "${SIM}/flist.f"
-    say "         $(wc -l < "${SIM}/flist.f") lines"
+    # ---- what this leg points verilator at ---------------------------------
+    # conform.sh's header: "the differences between the legs are exactly three
+    # lines -- which netlist, which cell models, which verilator flags". This is
+    # those three lines, and nothing below this block knows which leg it is on.
+    if [ "${LEG}" = rtl ]; then
+        say "flist    bender script flist-plus (Ara + CVA6, cv64a6_imafdcv_sv39)"
+        ( cd "${ARA_HW}" && bender script flist-plus \
+            -t rtl -t cv64a6_imafdcv_sv39 \
+            -t tech_cells_generic_include_tc_sram \
+            -t tech_cells_generic_include_tc_clk \
+            -t exclude_first_pass_decoder \
+            -t ara_test -t cva6_test -t verilator \
+            -t tech_cells_generic_exclude_deprecated \
+            --define COMMON_CELLS_ASSERTS_OFF ) > "${SIM}/flist.f"
+        say "         $(wc -l < "${SIM}/flist.f") lines"
+        DUT=( -f "${HW}/soc/lint.f" -f "${SIM}/flist.f" -f "${HW}/soc/cva6ara_rtl.f" )
+        LEG_FLAGS=()
+    else
+        [ -f "${NETLIST}" ] || die "no ${NETLIST#"${REPO}/"} — this leg reads ORFS's own
+     output, so run the ${LEG} stage first: scripts/flow.sh --design ${DESIGN} --to ${LEG}"
+
+        # TWO PARAMETERS THE NETLIST LOST. The testbench instantiates
+        # `cva6ara_soc #(.NrLanes, .VLEN)`, and an elaborated netlist has no
+        # parameters at all, so verilator refuses the override. Declaring two
+        # unused ones puts the override back in range without touching the
+        # testbench -- which is the SoC workspace's file, and a gate-level fork of it is
+        # exactly the drift this script exists to avoid. Both netlists are a
+        # single flat module ending on `endmodule`, so this is an append.
+        #
+        # The VALUES are already baked into the netlist: it was synthesised at
+        # NrLanes=2 / VLEN=2048. These carry nothing and are never read; they
+        # exist so a named port-and-parameter connection elaborates.
+        mkdir -p "${SIM}"
+        if [ ! -s "${SIM}/dut.v" ] || [ "${NETLIST}" -nt "${SIM}/dut.v" ]; then
+            say "netlist  ${NETLIST#"${REPO}/"} ($(du -h "${NETLIST}" | cut -f1))"
+            { head -n -1 "${NETLIST}"
+              printf '\n  // hdl/scripts/cppsim.sh --leg %s: two unused parameters, so the\n' "${LEG}"
+              printf '  // testbench'"'"'s #(.NrLanes, .VLEN) override has something to bind to.\n'
+              printf '  parameter NrLanes = 0;\n  parameter VLEN = 0;\nendmodule\n'
+            } > "${SIM}/dut.v"
+        fi
+
+        # ASAP7's own cell models, and the two files ORFS ships BESIDE them
+        # rather than instead of them: the vendor's SEQ file is 1995 UDP tables
+        # verilator will not implement (verilator#5243), so dff.v re-implements
+        # the DFFHQN flops and empty.v the filler/tap/decap cells. TODO #28
+        # established this set; conform.sh reads the same one.
+        CELL_V=("${CELLS}/asap7sc7p5t_AO_RVT_TT_201020.v"
+                "${CELLS}/asap7sc7p5t_INVBUF_RVT_TT_201020.v"
+                "${CELLS}/asap7sc7p5t_OA_RVT_TT_201020.v"
+                "${CELLS}/asap7sc7p5t_SIMPLE_RVT_TT_201020.v"
+                "${CELLS}/dff.v" "${CELLS}/empty.v"
+                # And the two ORFS does not re-implement, because no design it
+                # exercises resets asynchronously. This one does: 63 266 of this
+                # netlist's flops are DFFASRHQNx1. See the file's own header.
+                "${REPO}/hdl/verilog/asap7/seq.v")
+        for v in "${CELL_V[@]}"; do
+            [ -f "$v" ] || die "cell model missing: ${v#"${REPO}/"} — the ASAP7 platform is not populated"
+        done
+        SRAM_V=("${SRAMS}"/fakeram7_*.v)
+        [ ${#SRAM_V[@]} -gt 0 ] || die "no SRAM models in ${SRAMS#"${REPO}/"} — the netlist
+     instantiates black boxes and nothing can simulate them. Generate them:
+     designs/${DESIGN}/hw/syn/gen-srams.sh"
+        say "cells    $(( ${#CELL_V[@]} )) ASAP7 file(s) + ${#SRAM_V[@]} SRAM macro model(s)"
+
+        DUT=( "${SIM}/dut.v" "${CELL_V[@]}" "${SRAM_V[@]}" +incdir+"${SRAMS}" )
+        # `--x-assign 0 --x-initial 0` is load-bearing, not tidiness: ASAP7's
+        # flops have no reset pin, so an uninitialised mapped netlist starts
+        # every register at X and stays there (TODO #28). `--language` because
+        # the SRAM models are `.v` and carry the SystemVerilog DPI exports the
+        # firmware backdoor needs.
+        # SPECIFYIGN: every SRAM model carries a `specify` block of SDF
+        # back-annotation placeholders. Verilator ignores them, and it is right
+        # to -- this leg asks whether the netlist COMPUTES the right thing, not
+        # whether it meets timing, which is what `pnr`'s own stage answers.
+        # TIMESCALEMOD: ASAP7's cell models carry a timescale and the netlist
+        # does not. Nothing here is delay-annotated, so there is one unit of
+        # time in this simulation and no two modules can disagree about it.
+        LEG_FLAGS=(--x-assign 0 --x-initial 0 --language 1800-2017
+                   -Wno-SPECIFYIGN -Wno-TIMESCALEMOD)
+    fi
 
     # Ara waives these for its own (third-party) RTL; this stage is not a lint.
     WARN=(-Wno-fatal -Wno-PINCONNECTEMPTY -Wno-BLKANDNBLK -Wno-CASEINCOMPLETE
@@ -332,13 +462,12 @@ if [ "${MODE}" = build ]; then
     # program image out of an ELF rather than a hex dump.
     PREFIX="$(command -v verilator)"; PREFIX="${PREFIX%/bin/verilator}"
 
-    say "verilate NrLanes=${NR_LANES} VLEN=${VLEN} top ${VTOP}"
+    say "verilate leg ${LEG} — NrLanes=${NR_LANES} VLEN=${VLEN} top ${VTOP}"
     ( cd "${REPO}" && verilator \
-        -f "${HW}/soc/lint.f" \
-        -f "${SIM}/flist.f" \
-        -f "${HW}/soc/cva6ara_rtl.f" \
+        "${DUT[@]}" \
         "${TB}/cva6ara_tb_verilator.sv" \
         -GNrLanes="${NR_LANES}" -GVLEN="${VLEN}" \
+        "${LEG_FLAGS[@]}" \
         -O3 "${WARN[@]}" "${TBV}/waiver.vlt" --MP --compiler gcc \
         -CFLAGS "-DTOPLEVEL_NAME=${VTOP}" -CFLAGS "-DNR_LANES=${NR_LANES}" \
         -CFLAGS -I"${TBV}/lowrisc_dv_verilator_memutil_dpi/cpp" \
@@ -375,6 +504,37 @@ elif [ -n "${UNCOMPARED}" ]; then
     say_uncompared
 fi
 [ -x "${MODEL}" ] || die "no model — run hdl/scripts/cppsim.sh --design ${DESIGN} --build"
+
+# THE SCOPE IS READ OUT OF THE MODEL, not constructed. Verilator registers the
+# SRAM macros' scopes WITHOUT the `TOP.` prefix the RTL leg's path carries --
+# `cva6ara_tb_verilator.dut.i_rom.i_tc_sram.g_rom.i_macro`, as a SCOPE_OTHER in
+# V<top>__Syms.cpp -- and `svGetScopeFromName` matches the string exactly. A
+# constructed path was wrong on its first try for exactly that reason, and the
+# cost of being wrong is a run that dies at startup after a build measured in
+# tens of minutes. So the built model is asked what it called them.
+#
+# The fallback is the constructed pair, so this degrades to a guess rather than
+# to nothing if verilator ever stops emitting the table in this shape.
+if [ "${LEG}" != rtl ]; then
+    shopt -s nullglob
+    syms=("${SIM}"/V"${VTOP}"__Syms*.cpp)
+    if [ ${#syms[@]} -gt 0 ]; then
+        # `TOP.` back on the front. Verilator REGISTERS these without it --
+        # `cva6ara_tb_verilator.dut.…` in the VerilatedScope table -- and
+        # svGetScopeFromName is called WITH it; the RTL leg has always passed
+        # `TOP.cva6ara_tb_verilator.dut.i_rom.i_tc_sram` against a registration
+        # that reads the same way. Taking the registered string verbatim looks
+        # like the careful thing and is wrong: it is the half of the name the
+        # table stores, not the name the lookup wants.
+        found=$(grep -ohE '"[^"]*\.i_rom\.i_tc_sram\.[^"]*i_macro"' "${syms[@]}" | head -1 | tr -d '"')
+        [ -n "${found}" ] && ROM_SCOPE="TOP.${found}"
+        found=$(grep -ohE '"[^"]*\.i_ram\.i_tc_sram\.[^"]*i_macro"' "${syms[@]}" | head -1 | tr -d '"')
+        [ -n "${found}" ] && RAM_SCOPE="TOP.${found}"
+    fi
+    say "backdoor rom ${ROM_SCOPE}"
+    say "         ram ${RAM_SCOPE}"
+fi
+
 shopt -s nullglob
 elves=("${BUILD}"/fw/*/*.elf)
 [ ${#elves[@]} -gt 0 ] || die "no programs — run the fw stage (scripts/fw.sh --design ${DESIGN})"
@@ -384,8 +544,8 @@ for elf in "${elves[@]}"; do
     name="$(basename "${elf}" .elf)"
     # The run's evidence goes in its own directory, not beside the model: two
     # stages, two artifacts, and a report collects them apart.
-    mkdir -p "${BUILD}/fwsim"
-    log="${BUILD}/fwsim/${name}.run.log"
+    mkdir -p "${RUN_DIR}"
+    log="${RUN_DIR}/${name}.run.log"
     say "run      ${name}"
     set +e
     # Run FROM the run's own directory. CVA6's tracer writes trace_hart_0.dasm
@@ -396,14 +556,16 @@ for elf in "${elves[@]}"; do
     # stage moved the tree under itself: job 4800386's report renamed itself
     # status_..._moved_7fdb6d2b01d0_871404f763c9 and disclaimed its own numbers.
     # ${MODEL}, ${elf} and ${log} are all absolute, so the cd reaches nothing else.
-    ( cd "${BUILD}/fwsim" && timeout "${SIM_TIMEOUT}" stdbuf -o0 \
+    ( cd "${RUN_DIR}" && CVA6ARA_ROM_SCOPE="${ROM_SCOPE}" CVA6ARA_RAM_SCOPE="${RAM_SCOPE}" \
+        CVA6ARA_RESET_DELAY="${RESET_DELAY}" \
+        timeout "${SIM_TIMEOUT}" stdbuf -o0 \
         "${MODEL}" -E "${elf}" ) > "${log}" 2>&1
     st=$?
     set -e
     # One trace per program, named like its log. The tracer's filename is fixed,
     # so without the rename the last program to run is the only one with a trace.
-    if [ -f "${BUILD}/fwsim/trace_hart_0.dasm" ]; then
-        mv "${BUILD}/fwsim/trace_hart_0.dasm" "${BUILD}/fwsim/${name}.dasm"
+    if [ -f "${RUN_DIR}/trace_hart_0.dasm" ]; then
+        mv "${RUN_DIR}/trace_hart_0.dasm" "${RUN_DIR}/${name}.dasm"
     fi
     # Three different failures, three different messages: the program never
     # finished, the model died, or it ran and the program was not satisfied.
