@@ -568,6 +568,12 @@ def main(argv: list[str] | None = None) -> int:
                         help="the clause-to-code map (default: fir's)")
     parser.add_argument("--ndf", type=Path, default=NDF_ROOT,
                         help="the NDF tree the map refers to (default: fir's)")
+    # The whole table, every verdict, to a file — whatever this invocation prints.
+    # It is what gives the flow's `params` stage an artifact: a box in the report
+    # figure, a stamp `--reuse` can read, and a run-to-run record of how much was
+    # compared, which a summary line on the console is not (TODO #112).
+    parser.add_argument("--tsv", type=Path, metavar="PATH",
+                        help="also write the full table, as tsv, to PATH")
     args = parser.parse_args(argv)
 
     if not args.map.is_file():
@@ -581,6 +587,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ndf_surface: {error}", file=sys.stderr)
         return 2
     cov = coverage(surface, clauses)
+    if args.tsv:
+        args.tsv.parent.mkdir(parents=True, exist_ok=True)
+        args.tsv.write_text(render(results, "tsv") + "\n")
     if not args.coverage:
         shown = [r for r in results if args.verdict in (None, r.verdict)]
         print(render(shown, args.format))

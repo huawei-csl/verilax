@@ -254,8 +254,18 @@ def test_a_stage_the_manifest_cannot_answer_for_is_unknown_and_never_current(
         _touch(_at(where), NEW)
     rows = HM.freshness(MANIFEST, FIR, build=str(tmp_path))
     assert rows["verify-rtl"]["verdict"] == HM.UNKNOWN, rows["verify-rtl"]
-    for name in ("deps", "params", "unit"):
+    for name in ("deps", "unit"):
         assert rows[name]["verdict"] == HM.UNKNOWN, rows[name]
+
+
+def test_params_answers_for_itself_since_it_writes_a_file(tmp_path: Path) -> None:
+    """`params` was the third stage in the list above until TODO #112 gave it
+    `params/surface.tsv`. Now its output against the NDF and the code root it
+    compares, like every stage whose rows say where they came from."""
+    io = HM.stage_io(MANIFEST, FIR, "params", build=str(tmp_path))
+    assert io["out"] and io["in"], io
+    rows = HM.freshness(MANIFEST, FIR, build=str(tmp_path))
+    assert rows["params"]["verdict"] == HM.ABSENT, rows["params"]
 
 
 def test_impl_is_never_reusable_and_never_dirties_anything_below_it(

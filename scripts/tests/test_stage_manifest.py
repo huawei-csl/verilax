@@ -237,10 +237,11 @@ def test_a_collected_artifact_says_which_stage_wrote_it():
     and collecting it would put a stale artifact in a report that never made
     one. Without `by` there is nothing to ask."""
     collected = [(n, a) for n, a in ARTIFACTS.items() if a.get("collect")]
-    # 25 until 2026-09-18, when `power` added power/power.txt. The count is
+    # 25 until 2026-09-18, when `power` added power/power.txt; 27 since
+    # 2026-09-24, when `params` added params/surface.tsv (TODO #112). The count is
     # asserted rather than derived so that adding a collected artifact is a
     # deliberate act: a run's report is built from exactly these files.
-    assert len(collected) == 26
+    assert len(collected) == 27
     for name, art in collected:
         assert art["by"] in STAGES, name
         assert art["collect"] in ("keep", "stamp"), name

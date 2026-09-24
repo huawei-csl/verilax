@@ -792,7 +792,7 @@ stages:
     tier: verification
     run: python
     owner: |
-      scripts/ndf_surface.py --coverage --map <repo>/<surface> --ndf <repo>/<ndf>
+      scripts/ndf_surface.py --coverage --map <repo>/<surface> --ndf <repo>/<ndf> --tsv <build>/params/surface.tsv
       -m pytest <surface-test> -q -rN
     why: |
       The map first — it prints what the whole surface looks like in four lines, and its
@@ -1649,6 +1649,38 @@ artifacts:
     by: spec
     collect: keep
     at: 1 0
+
+  surfacemap:
+    title: params/surface.tsv
+    path: <build>/params/surface.tsv
+    kind: report
+    note: clause vs code, per fact
+    from: [ndf, src]
+    by: params
+    collect: keep
+    why: |
+      Every fact the surface map compares, one row each with both values and the
+      verdict -- `scripts/ndf_surface.py --tsv`, the whole table and not only the
+      four-line summary the stage prints. It is the only stage that holds a
+      design's clauses against the code implementing them, and until this file
+      it wrote nothing: no box in the figure, no stamp for `--reuse`, and no
+      record from one run to the next of HOW MUCH it compared -- the doctrine
+      every stage with an independent oracle already follows with its
+      `stimulus.tsv` (TODO #112). `spec`'s `ndf-lint.txt` is the same shape of
+      stage and was always drawn.
+
+      Two inputs for `implgate`'s reason: the verdict is a claim about a pair.
+      `src` is the design's code root, the directory the map's own `code:` block
+      imports from; a design with no pyCircuit source reaches the freshness
+      check with only `ndf` behind it, and the map's own file is an input the
+      manifest does not draw.
+
+      No `at:`, checked rather than assumed. The derived slot is (2, 4), under
+      `implgate`, the other box that reads the same pair, and in `fir`'s figure
+      it lands there with its two arrows sharing `implgate`'s gutter. The
+      only thing it displaces is `fwrun` and `confsynfw` one row down, and in
+      `cva6-ara`'s figure, where `params` is n/a, the renderer compacts the row
+      it would have held, so nothing visible moves.
 
   mlir:
     title: <top>.mlir
