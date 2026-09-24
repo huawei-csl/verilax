@@ -28,6 +28,37 @@
 
 export PLATFORM        = asap7
 
+# PVT corner. The vendored asap7 platform defaults to `CORNER ?= BC`, which is
+# the FF (fast) liberty PVT_0P77V_0C -- not a typical-case view. TC is the TT
+# liberty, PVT_0P7V_25C, and it is the corner this SoC's own SRAM macro views
+# are characterised at: designs/cva6-ara/pnr/lib/fakeram7_*.lib declare
+# `operating_conditions(tt_1.0_25.0)`, nom_voltage 0.7, nom_temperature 25. Left
+# at BC the flow timed TT macros against FF standard cells, which is not a corner
+# at all.
+#
+# This moves the design's numbers and is meant to. NDF CON-FREQ-001 already
+# records that the 117.4 MHz artifact of record is the FF figure and MUST NOT be
+# quoted as this design's frequency, with the same routed database at -1.875 ns
+# WNS at TT; a run under this line reports the TT view directly instead of
+# needing that caveat. The recorded FF numbers are not re-derived by this change
+# -- they stay what they were measured at until the design is re-run.
+export CORNER          = TC
+
+# NO SECOND CORNER HERE YET, AND THE REASON IS THE MACROS. hdl/scripts/pnr.sh
+# warns on every run of this design that one corner cannot bound both setup and
+# hold, and that warning is correct and currently unanswerable. fir declares
+# `CORNERS = tc bc`; this design cannot, because its 34 SRAM macro instances have
+# exactly one timing view between them: designs/cva6-ara/pnr/lib/fakeram7_*.lib
+# is 7 files, all `operating_conditions(tt_1.0_25.0)`, with no FF or SS flavour.
+# Declaring a `bc` corner would leave every macro without liberty in it, and the
+# hold analysis would then be blind on precisely the memory-interface paths that
+# hold violations actually live on -- worse than the honest single corner, because
+# it would look like a two-corner run.
+#
+# What would close it: an FF (and ideally SS) view per geometry from the macro
+# generator, after which `CORNERS = tc bc` and the two aliases fir carries can be
+# added here unchanged.
+
 export DESIGN_NAME     = cva6ara_soc
 export DESIGN_NICKNAME = cva6ara_soc
 

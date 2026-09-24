@@ -258,6 +258,67 @@ if [ "${DRY}" = 1 ]; then step "--dry-run: stopping"; exit 0; fi
 # recipe but is not a prerequisite. So a build root that switched threshold
 # flavour keeps a .lyt naming the old library, and make has no reason to think
 # it stale. Everything downstream of it still runs: place, route and STA all use
+# ── WHICH CORNER(S), ASKED RATHER THAN ASSUMED ─────────────────────
+# Setup is worst where the silicon is slow and hold is worst where it is fast, so
+# ONE corner cannot answer both and a single-corner run gets one of them right by
+# accident. The vendored asap7 platform defaults to `CORNER ?= BC` -- the FF, fast
+# liberty -- which made hold incidentally right and every setup number optimistic.
+# fir closed at +15 ps that way on 2026-09-18 and its NDF read it as a TT closure.
+#
+# So both are resolved back OUT of make and reported: CORNER, which the
+# single-corner consumers read (yosys maps against LIB_FILES, PWR_NETS_VOLTAGES
+# against VOLTAGE), and CORNERS, ORFS's multi-corner list, which is what the STA
+# and `repair_timing` actually analyse against. Resolved with a minimal argument
+# list rather than "${make_args[@]}" on purpose -- make_args carries the `--to`
+# goal, and a query that drags a build target along would place and route to
+# answer a question about a variable.
+corner_lib() {  # ORFS corner tag -> the name the liberty spells it with
+    case "$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')" in
+        TC) printf 'TT' ;; BC) printf 'FF' ;; WC) printf 'SS' ;;
+        *)  printf '%s' "$1" ;;
+    esac
+}
+CORNER_Q=$(make -C "${ORFS}" DESIGN_CONFIG="${CONFIG}" WORK_HOME="${WORK}" \
+                --eval='print-corner: ; @echo "$(CORNER)|$(VOLTAGE)|$(CORNERS)"' \
+                print-corner -s 2>/dev/null | tail -1 || true)
+CORNER_EFF=${CORNER_Q%%|*}
+CORNER_V=$(printf '%s' "${CORNER_Q}" | cut -d'|' -f2)
+CORNERS_EFF=$(printf '%s' "${CORNER_Q}" | cut -d'|' -f3)
+
+# Which corner BOUNDS each check, which is the only thing worth reporting. With
+# several corners defined OpenSTA's max analysis reports the worst setup across
+# all of them and its min analysis the worst hold, so the slowest library bounds
+# setup and the fastest bounds hold. Ordered SS slower than TT slower than FF.
+SETUP_CORNER="" HOLD_CORNER=""
+if [ -n "${CORNERS_EFF}" ]; then
+    for c in ${CORNERS_EFF}; do
+        l=$(corner_lib "${c}")
+        case "${l}" in
+            SS) SETUP_CORNER=SS ;;
+            TT) [ "${SETUP_CORNER}" = SS ] || SETUP_CORNER=TT ;;
+            FF) [ -n "${SETUP_CORNER}" ] || SETUP_CORNER=FF ;;
+        esac
+        case "${l}" in
+            FF) HOLD_CORNER=FF ;;
+            TT) [ "${HOLD_CORNER}" = FF ] || HOLD_CORNER=TT ;;
+            SS) [ -n "${HOLD_CORNER}" ] || HOLD_CORNER=SS ;;
+        esac
+    done
+    step "corner   setup ${SETUP_CORNER} · hold ${HOLD_CORNER} — ORFS corners '${CORNERS_EFF}', map ${CORNER_EFF}/${CORNER_V}V"
+    [ "${HOLD_CORNER}" = FF ] || warn "hold is analysed at ${HOLD_CORNER}, not at a fast corner — it is not bounded here"
+elif [ -n "${CORNER_EFF}" ]; then
+    SETUP_CORNER=$(corner_lib "${CORNER_EFF}")
+    HOLD_CORNER="${SETUP_CORNER}"
+    warn "ONE corner (${CORNER_EFF} = ${SETUP_CORNER}, ${CORNER_V}V): setup AND hold are both read at it."
+    warn "  Setup is bounded by the SLOW corner and hold by the FAST one, so at most one"
+    warn "  of the two numbers below means anything. Declare both with \`export CORNERS = tc bc\`"
+    warn "  in the design's pnr/config.mk."
+    [ "${SETUP_CORNER}" = TT ] || warn "  ${SETUP_CORNER} is also not the typical case, so the figures are not a typical-part view."
+else
+    warn "the ORFS corner could not be resolved — this run's timing numbers"
+    warn "  will not say which library produced them"
+fi
+
 # OpenROAD's own database and close normally, and only the final GDS merge
 # fails, because KLayout reads the routed DEF's `..._SL` macros through an RVT
 # LEF. `def2stream` then says `Macro not found in LEF file` and the run has a
@@ -408,6 +469,15 @@ if [ "${coherent}" = 1 ]; then
         rpeak=$(sed -nE 's/.*peak = ([0-9.]+) \(MB\).*/\1/p' "${route_log}" 2>/dev/null \
             | sort -n | tail -1 || true)
         [ -n "${rpeak}" ] && printf 'route_peak_mb\t%s\n' "${rpeak}"
+        # The corners, spelled the way the LIBERTY spells them rather than the way
+        # ORFS labels them, so these rows and power.txt's `corner` row are the
+        # same vocabulary and a reader can see whether the legs agree. Two rows
+        # because setup and hold are bounded by different corners and one row
+        # claiming a single one would be false on a multi-corner run: `corner` is
+        # the corner every SETUP figure below (slack, TNS, Fmax) belongs to, and
+        # `hold_corner` the one hold_violations was counted at.
+        [ -n "${SETUP_CORNER}" ] && printf 'corner\t%s\n' "${SETUP_CORNER}"
+        [ -n "${HOLD_CORNER}" ]  && printf 'hold_corner\t%s\n' "${HOLD_CORNER}"
         [ -n "${period}" ]    && printf 'clock_period_ps\t%s\n' "${period}"
         # The floorplan this was BUILT for, beside the one it ACHIEVED below.
         # `--util` overrides config.mk, so without this the record cannot say
