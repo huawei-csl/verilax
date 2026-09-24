@@ -244,20 +244,6 @@ if [ "${VARIANT}" != base ]; then
 fi
 [ -n "${TO}" ]   && make_args+=("${TO}")
 
-step "design   ${DESIGN} · top ${TOP} · clock ${CLOCK_NS:-${DESIGN_CLOCK_NS:-?}} ns"
-step "config   ${CONFIG#"${REPO_DIR}/"}"
-step "sdc      ${SDC_EFF#"${REPO_DIR}/"}"
-step "work     ${WORK#"${REPO_DIR}/"}  (the submodule stays clean)"
-step "make     make ${make_args[*]}"
-
-if [ "${DRY}" = 1 ]; then step "--dry-run: stopping"; exit 0; fi
-
-# ── A CACHED klayout.lyt CAN OUTLIVE THE LIBRARY IT NAMES ─────────────────
-# ORFS generates <objects>/klayout.lyt with the standard-cell LEF written into
-# it, and its make rule depends on the TECH lef alone -- $(SC_LEF) reaches the
-# recipe but is not a prerequisite. So a build root that switched threshold
-# flavour keeps a .lyt naming the old library, and make has no reason to think
-# it stale. Everything downstream of it still runs: place, route and STA all use
 # ── WHICH CORNER(S), ASKED RATHER THAN ASSUMED ─────────────────────
 # Setup is worst where the silicon is slow and hold is worst where it is fast, so
 # ONE corner cannot answer both and a single-corner run gets one of them right by
@@ -319,6 +305,20 @@ else
     warn "  will not say which library produced them"
 fi
 
+step "design   ${DESIGN} · top ${TOP} · clock ${CLOCK_NS:-${DESIGN_CLOCK_NS:-?}} ns"
+step "config   ${CONFIG#"${REPO_DIR}/"}"
+step "sdc      ${SDC_EFF#"${REPO_DIR}/"}"
+step "work     ${WORK#"${REPO_DIR}/"}  (the submodule stays clean)"
+step "make     make ${make_args[*]}"
+
+if [ "${DRY}" = 1 ]; then step "--dry-run: stopping"; exit 0; fi
+
+# ── A CACHED klayout.lyt CAN OUTLIVE THE LIBRARY IT NAMES ─────────────────
+# ORFS generates <objects>/klayout.lyt with the standard-cell LEF written into
+# it, and its make rule depends on the TECH lef alone -- $(SC_LEF) reaches the
+# recipe but is not a prerequisite. So a build root that switched threshold
+# flavour keeps a .lyt naming the old library, and make has no reason to think
+# it stale. Everything downstream of it still runs: place, route and STA all use
 # OpenROAD's own database and close normally, and only the final GDS merge
 # fails, because KLayout reads the routed DEF's `..._SL` macros through an RVT
 # LEF. `def2stream` then says `Macro not found in LEF file` and the run has a
@@ -455,6 +455,15 @@ if [ "${coherent}" = 1 ]; then
         fi
         printf '#\n'
         printf 'orfs_target\t%s\n' "${TO:-finish}"
+        # The corners, spelled the way the LIBERTY spells them rather than the way
+        # ORFS labels them, so these rows and power.txt's `corner` row are the
+        # same vocabulary and a reader can see whether the legs agree. Two rows
+        # because setup and hold are bounded by different corners and one row
+        # claiming a single one would be false on a multi-corner run: `corner` is
+        # the corner every SETUP figure below (slack, TNS, Fmax) belongs to, and
+        # `hold_corner` the one hold_violations was counted at.
+        [ -n "${SETUP_CORNER}" ] && printf 'corner\t%s\n' "${SETUP_CORNER}"
+        [ -n "${HOLD_CORNER}" ]  && printf 'hold_corner\t%s\n' "${HOLD_CORNER}"
         # ORFS's summed stage time when it is readable; this invocation's clock only
         # as a fallback, and never as the headline for work it did not do.
         if [ -n "${orfs_total}" ]; then
@@ -469,15 +478,6 @@ if [ "${coherent}" = 1 ]; then
         rpeak=$(sed -nE 's/.*peak = ([0-9.]+) \(MB\).*/\1/p' "${route_log}" 2>/dev/null \
             | sort -n | tail -1 || true)
         [ -n "${rpeak}" ] && printf 'route_peak_mb\t%s\n' "${rpeak}"
-        # The corners, spelled the way the LIBERTY spells them rather than the way
-        # ORFS labels them, so these rows and power.txt's `corner` row are the
-        # same vocabulary and a reader can see whether the legs agree. Two rows
-        # because setup and hold are bounded by different corners and one row
-        # claiming a single one would be false on a multi-corner run: `corner` is
-        # the corner every SETUP figure below (slack, TNS, Fmax) belongs to, and
-        # `hold_corner` the one hold_violations was counted at.
-        [ -n "${SETUP_CORNER}" ] && printf 'corner\t%s\n' "${SETUP_CORNER}"
-        [ -n "${HOLD_CORNER}" ]  && printf 'hold_corner\t%s\n' "${HOLD_CORNER}"
         [ -n "${period}" ]    && printf 'clock_period_ps\t%s\n' "${period}"
         # The floorplan this was BUILT for, beside the one it ACHIEVED below.
         # `--util` overrides config.mk, so without this the record cannot say
