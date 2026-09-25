@@ -95,6 +95,9 @@
 # never publish a 10 ns design's DRC under the 1 ns design's name. Same rule
 # pnr.sh keeps for pnr.txt, and for the same reason.
 #
+{   # Bash parses this whole group before it runs a line of it, and `}; exit` at
+    # the bottom is the last thing it reads from this file, so an edit saved while
+    # this runs cannot splice into it (TODO #113a, scripts/tests/test_parse_whole.py).
 set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -886,3 +889,4 @@ else
     good "             and the routed netlist does what the model says."
 fi
 exit ${rc}
+}; exit

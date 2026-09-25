@@ -103,6 +103,9 @@
 #
 # Do not run this against a pre-F13-fix netlist: multi-driven nets have no defined
 # semantics, so there is nothing for the mapped netlist to be equivalent TO.
+{   # Bash parses this whole group before it runs a line of it, and `}; exit` at
+    # the bottom is the last thing it reads from this file, so an edit saved while
+    # this runs cannot splice into it (TODO #113a, scripts/tests/test_parse_whole.py).
 
 set -euo pipefail
 
@@ -506,3 +509,4 @@ fi
 # apart too: exit 1 is FAIL, exit 2 is PARTIAL.
 [ "${n_unproven}" = 0 ] && [ "${n_error}" = 0 ] || exit 1
 [ "${n_timeout}" = 0 ] || { warn "${n_timeout} module(s) did not converge in ${TIMEOUT}s — the table names them"; exit 2; }
+}; exit

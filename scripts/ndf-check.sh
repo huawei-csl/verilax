@@ -39,6 +39,9 @@
 # with lint errors is not, however well-budgeted those errors are. So `spec` is
 # red until the standing errors are decided, and flow.sh treats it as soft-fail
 # so the rest of the board still runs.
+{   # Bash parses this whole group before it runs a line of it, and `}; exit` at
+    # the bottom is the last thing it reads from this file, so an edit saved while
+    # this runs cannot splice into it (TODO #113a, scripts/tests/test_parse_whole.py).
 
 set -euo pipefail
 
@@ -402,3 +405,4 @@ if [ "${under}" = 1 ]; then
 else
     step "PASS — every rule within budget"
 fi
+}; exit

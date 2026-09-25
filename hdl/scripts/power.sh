@@ -126,6 +126,9 @@
 # the design built at), and the activity is of one stimulus rather than of a
 # workload anybody promised. It is a measured number where there was an
 # assumed one, which is the whole of the claim.
+{   # Bash parses this whole group before it runs a line of it, and `}; exit` at
+    # the bottom is the last thing it reads from this file, so an edit saved while
+    # this runs cannot splice into it (TODO #113a, scripts/tests/test_parse_whole.py).
 
 set -uo pipefail
 
@@ -487,3 +490,4 @@ if [ "${DEFAULT_ACTIVITY}" = 0 ]; then
 fi
 step "numbers  ${OUT#"${REPO_DIR}/"}/power.txt"
 exit 0
+}; exit

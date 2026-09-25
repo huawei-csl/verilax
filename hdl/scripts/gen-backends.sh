@@ -21,6 +21,9 @@
 #   PYTHON          interpreter with click + pyyaml
 #   MLIR_PREFIX     LLVM/MLIR 19.1.7 prefix; only needed if pycc is not
 #                   self-contained
+{   # Bash parses this whole group before it runs a line of it, and `}; exit` at
+    # the bottom is the last thing it reads from this file, so an edit saved while
+    # this runs cannot splice into it (TODO #113a, scripts/tests/test_parse_whole.py).
 
 set -euo pipefail
 
@@ -210,3 +213,4 @@ v    sha256 $(sha256sum "${VERILOG}" | cut -d' ' -f1)
 EOF
 
 step "done. provenance in ${OUT_DIR}/provenance.txt"
+}; exit

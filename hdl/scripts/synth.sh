@@ -82,6 +82,9 @@
 # The ASAP7 dont-use set is applied to `dfflibmap` but not to `abc`, which yosys
 # has no flag for -- ORFS marks those cells in its own liberty copies. Treat the
 # area here as a floor for comparison across runs, not as a signed-off number.
+{   # Bash parses this whole group before it runs a line of it, and `}; exit` at
+    # the bottom is the last thing it reads from this file, so an edit saved while
+    # this runs cannot splice into it (TODO #113a, scripts/tests/test_parse_whole.py).
 
 set -euo pipefail
 
@@ -742,3 +745,4 @@ else
     echo "  gate is upstream of this one and catches the usual cause." >&2
     exit 1
 fi
+}; exit

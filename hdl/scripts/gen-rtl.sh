@@ -27,6 +27,9 @@
 #
 # Persist local paths in hdl/scripts/local.env (git-ignored); it is sourced
 # first and real environment variables still win.
+{   # Bash parses this whole group before it runs a line of it, and `}; exit` at
+    # the bottom is the last thing it reads from this file, so an edit saved while
+    # this runs cannot splice into it (TODO #113a, scripts/tests/test_parse_whole.py).
 
 set -euo pipefail
 
@@ -378,3 +381,4 @@ fi
 # which also moves ASAP7 area from 9 430.72 to 12 184.97 um2 — the broken netlist was
 # letting synthesis prune five of every six mux cones and delete the flops behind them.
 step "done."
+}; exit

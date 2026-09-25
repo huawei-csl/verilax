@@ -36,6 +36,9 @@
 # the RTL rather than of a cell library's compound gates, so two runs are
 # comparable even if the liberty moves. Expect roughly 0.7-1.0 mapped ASAP7
 # stages per generic gate.
+{   # Bash parses this whole group before it runs a line of it, and `}; exit` at
+    # the bottom is the last thing it reads from this file, so an edit saved while
+    # this runs cannot splice into it (TODO #113a, scripts/tests/test_parse_whole.py).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -124,3 +127,4 @@ done
 # Deepest first, header kept at the top.
 { head -4 "${OUT}"; tail -n +5 "${OUT}" | sort -k1,1nr; } > "${OUT}.tmp" && mv "${OUT}.tmp" "${OUT}"
 step "wrote    ${OUT#"${REPO_DIR}/"}"
+}; exit

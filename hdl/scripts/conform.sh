@@ -69,6 +69,9 @@
 # for the run twice: `conform-pnr` did it three stages earlier over the same
 # inputs, and re-running would not ask a different question. `--force` overrides,
 # and a stamp that does not match re-runs without being asked.
+{   # Bash parses this whole group before it runs a line of it, and `}; exit` at
+    # the bottom is the last thing it reads from this file, so an edit saved while
+    # this runs cannot splice into it (TODO #113a, scripts/tests/test_parse_whole.py).
 
 set -uo pipefail
 
@@ -678,3 +681,4 @@ case "${ORACLE}" in
         exit 42
         ;;
 esac
+}; exit

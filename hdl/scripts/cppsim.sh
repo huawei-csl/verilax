@@ -48,6 +48,9 @@
 #
 # Usage:  hdl/scripts/cppsim.sh --design <name> [--leg rtl|synth|pnr]
 #                               (--build | --run | --check)
+{   # Bash parses this whole group before it runs a line of it, and `}; exit` at
+    # the bottom is the last thing it reads from this file, so an edit saved while
+    # this runs cannot splice into it (TODO #113a, scripts/tests/test_parse_whole.py).
 
 set -euo pipefail
 
@@ -584,3 +587,4 @@ done
 
 say "${pass} passed, ${fail} failed"
 [ "${fail}" = 0 ] || exit 1
+}; exit

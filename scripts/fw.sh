@@ -17,6 +17,9 @@
 # Usage:  scripts/fw.sh --design <name> [--check]
 #         --check reports what would be built and builds nothing (exit 1 if a
 #         program is missing or older than its source).
+{   # Bash parses this whole group before it runs a line of it, and `}; exit` at
+    # the bottom is the last thing it reads from this file, so an edit saved while
+    # this runs cannot splice into it (TODO #113a, scripts/tests/test_parse_whole.py).
 
 set -euo pipefail
 
@@ -88,3 +91,4 @@ if [ "${CHECK}" = 1 ]; then
     exit $(( stale > 0 ? 1 : 0 ))
 fi
 say "${built} program(s) built into ${OUT#"${REPO}/"}"
+}; exit

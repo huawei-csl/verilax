@@ -50,6 +50,9 @@
 # needs its own tie cells, dont-use handling and abc setup to hand a legal netlist
 # to placement. Both start from the same emitted RTL. If their areas disagree,
 # that is a finding about the two setups, not a bug in either.
+{   # Bash parses this whole group before it runs a line of it, and `}; exit` at
+    # the bottom is the last thing it reads from this file, so an edit saved while
+    # this runs cannot splice into it (TODO #113a, scripts/tests/test_parse_whole.py).
 
 set -euo pipefail
 
@@ -606,3 +609,4 @@ fi
 # numbers to judge and its rc is the finding, not a missing constraint report.
 [ "${rc}" = 0 ] || exit ${rc}
 exit ${gate_rc}
+}; exit

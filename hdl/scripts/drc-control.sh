@@ -33,6 +33,9 @@
 #
 # This is NOT a signoff leg and it grades nothing about this repository's
 # designs. It measures the deck.
+{   # Bash parses this whole group before it runs a line of it, and `}; exit` at
+    # the bottom is the last thing it reads from this file, so an edit saved while
+    # this runs cannot splice into it (TODO #113a, scripts/tests/test_parse_whole.py).
 set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -162,3 +165,4 @@ else
     printf '\n'
     awk -F'\t' '$1=="design-rule" { printf "    %-18s %3d  %s\n", $2, $3, substr($4,1,72) }' "${CONTROL}"
 fi
+}; exit
