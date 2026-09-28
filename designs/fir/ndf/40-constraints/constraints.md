@@ -63,11 +63,14 @@ output delay      100 ps          20 % of the period, on every output
 
 **This clause is not met by the current build, and the number that said it was
 had been measured at the wrong corner.** Place-and-route on 2026-09-23, at
-[[CON-TECH-001]]'s technology with [[PRM-ACCW-001]]'s tapered accumulators:
+[[CON-TECH-001]]'s technology with [[PRM-ACCW-001]]'s tapered accumulators, and
+reproduced to the picosecond on 2026-09-28 by a full run from committed tree
+`45812fb` (report `status_fir_45812fb`, clean). The 2026-09-23 tree was never
+committed, so the 2026-09-28 run is the one these figures rest on:
 
 ```text ndf:normative
 setup   TT   -63 ps worst slack, TNS -1203 ps, 33 violating endpoints   FAIL
-hold    FF     0 violating endpoints                                     MET
+hold    FF     0 violating endpoints, worst slack +33 ps                 MET
 Fmax    TT   1775.89 MHz   = 563 ps minimum period
 area         379 um^2 at 55 % utilisation
 DRC          0 over the abstract LEF the router routes against
@@ -231,7 +234,8 @@ this tree carried until 2026-09-18, every measurement before that date is agains
 it, and [[PRM-ACCW-001]] still admits it as an explore point.
 
 Area, at [[CON-TECH-001]]'s technology and no other: **379 µm²** post-route at
-55 % utilisation, measured 2026-09-23.
+55 % utilisation, measured 2026-09-23 and reproduced on 2026-09-28 from committed
+tree `45812fb`.
 
 It was **348 µm² at 50 %** from 2026-09-18 — the figure that closed [[Q-005]] —
 and that figure was measured at the FF corner rather than at the TT corner

@@ -12,6 +12,32 @@ bump as needing explicit human approval.
 
 ---
 
+## 2026-09-28 — the TT figures reproduced from a committed tree
+
+**What changed.** Nothing in the design or the requirement. The figures the
+2026-09-23 entry below put into [[CON-TIME-001]] and [[CON-RES-001]] came from a run
+on a working tree that was never committed, so no one could reproduce them. A full
+`scripts/flow.sh --design fir` from committed `45812fb`, in a detached worktree
+nothing moved during the run, produced report `status_fir_45812fb` (clean, not
+`_moved_`). Its `pnr.txt` carries `corner TT` and `hold_corner FF`, and the finish
+report reads max paths at `tc` and min paths at `bc`. Every figure matches: setup
+−63 ps, TNS −1203 ps, 33 violating endpoints, Fmax 1775.89 MHz, 379 µm² at 55 %,
+0 DRC, 0 hold violations. `pnr` returns PARTIAL on the setup miss, so `signoff`
+and `power` are `not-run` in that report.
+
+**Clauses modified.**
+
+- **[[CON-TIME-001]]** — the paragraph before the measured block names the
+  committed run as the one the figures rest on, and the hold row gains its worst
+  slack at FF, +33 ps. No number changed.
+- **[[CON-RES-001]]** — the area line names the same reproducing run. The figure
+  is unchanged.
+
+**Open questions / decisions.** None raised. [[D-0012]] still holds why TT is the
+corner. [[Q-010]] still holds the −63 ps miss and whether to relax the target.
+
+---
+
 ## 2026-09-23 — place-and-route had never run at the corner this tree names
 
 **What changed.** Not the design. [[CON-TECH-001]] states `corner TT, nominal
