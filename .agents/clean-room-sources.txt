@@ -1,0 +1,12 @@
+# Clean-room source bans, enforced by .agents/hooks/clean-room.py (PreToolUse).
+#
+# One case-insensitive regex per line. A tool call is refused when it would
+# read a *repository* whose name matches a pattern: a URL on a code host, a git
+# remote, a `gh` call, or a local directory that is a git checkout.
+#
+# Why (2026-09-28, the user): designs/mempool re-derives the MemPool manycore
+# from its TC 2023 paper alone. No repository with "mempool" in its name may be
+# read -- above all github.com/pulp-platform/mempool -- so the design stays a
+# clean-room reproduction. The paper (a PDF, not a repository) stays allowed,
+# and so does this repository's own designs/mempool/ tree.
+mempool

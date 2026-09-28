@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json.schemastore.org/agent-code-settings.json",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${AGENT_PROJECT_DIR:-.}/.agents/hooks/load-skills.sh\" how-to-work-here flow",
+            "timeout": 10,
+            "statusMessage": "Loading the how-to-work-here and flow skills"
+          },
+          {
+            "type": "command",
+            "command": "\"${AGENT_PROJECT_DIR:-.}/scripts/chat_sync.py\" hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${AGENT_PROJECT_DIR:-.}/.agents/hooks/load-skills.sh\" how-to-work-here",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "WorktreeCreate": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"${AGENT_PROJECT_DIR:-.}\" && scripts/wt.sh hook-create",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "WorktreeRemove": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"${AGENT_PROJECT_DIR:-.}\" && scripts/wt.sh hook-remove",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${AGENT_PROJECT_DIR:-.}/scripts/chat_sync.py\" hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "WebFetch|WebSearch|Bash|Read|Grep|Glob|Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${AGENT_PROJECT_DIR:-.}/.agents/hooks/clean-room.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
