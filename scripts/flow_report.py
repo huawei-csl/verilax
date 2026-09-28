@@ -207,6 +207,15 @@ BOX_CAPTION = {
                "<em>would this survive a mask shop</em> is answered — and it is answered only "
                "when all three of its legs were made and all three passed, so its note names "
                "the leg that was not.",
+    "power": "The <code>power</code> box carries the only numbers in this figure that are "
+             "neither a size nor a verdict, and they come with the two things that decide what they "
+             "are worth: the corner and period they were measured at, and the fraction of "
+             "the netlist's pins the recorded trace actually seeded. That fraction is not a "
+             "footnote. OpenSTA propagates activity to every pin the trace did not reach, so "
+             "a partly seeded figure is part measurement and part the tool's model of this "
+             "design — and a figure taken from the tool's default toggle rate instead of a "
+             "trace prints in the same units and is not a bound on it, which is why that "
+             "case leads the note rather than appearing in it.",
     "confrtl": "The bottom row is one suite pointed at three artifacts: the "
                "<code>conform-*</code> stages run the design's own acceptance oracle against "
                "the emitted <code>{top}.v</code>, against the mapped netlist and against the "
@@ -1247,6 +1256,48 @@ def graph_notes(run_dir: Path, statuses: dict | None = None,
                     else:
                         bits.append(f"{short} {v}")
                 out["signoff"] = "NOT SIGNED OFF — " + ", ".join(bits)
+
+    # `power`: the watts, and the two things that decide what they are worth.
+    # A byte count here answers nothing — power.txt is a kilobyte whatever the
+    # design draws — and the number a reader comes to this box for is the total.
+    # It never travels alone. A figure annotated from a trace and one taken from
+    # the tool's DEFAULT toggle rate print in the same units and differ by more
+    # than 2x on `fir` (2.42 mW against 5.29 mW), and a trace that seeded 12 %
+    # of the pins is part measurement and part OpenSTA's model of the design.
+    # So the corner and the coverage ride with the watts or none of them does
+    # (TODO #108, D-0011 in the `fir` tree) — which is the same rule the stage
+    # block and the area/timing table already follow, stated in 186 px.
+    if (statuses or {}).get("power") in STOOD_BEHIND:
+        facts, _, _ = read_area(build / "power" / "power.txt")
+        if facts.get("total_w"):
+            bits = [_watts(facts["total_w"])]
+            if facts.get("leakage_w"):
+                bits.append(f"{_watts(facts['leakage_w'])} leakage")
+            if facts.get("clock_period_ps"):
+                bits.append(f"{facts['clock_period_ps']} ps "
+                            f"{facts.get('corner', '?')}/{facts.get('vt', '?')}")
+            if facts.get("activity") != "simulated":
+                # The one lead this box exists to prevent: a default-activity
+                # number wearing the same units as a measured one. It takes the
+                # room the coverage would have had, because there is no trace to
+                # state a coverage of.
+                out["power"] = "TOOL DEFAULT ACTIVITY — " + " · ".join(bits)
+            else:
+                cov = _coverage(facts)
+                if cov is None:
+                    # A power.txt from before the denominator was recorded: the
+                    # annotation count is not a fraction of anything, so it is
+                    # said as the count it is rather than dressed as coverage.
+                    if facts.get("activity_pins"):
+                        bits.append(f"{thin(int(facts['activity_pins']))} pins seeded")
+                elif cov[3] is not None and cov[0] < cov[3]:
+                    # Below the floor the stage itself set. "12 %" alone reads as
+                    # a statistic; what a reader has to take away is that most of
+                    # the figure above it came from the tool and not the trace.
+                    bits.append(f"only {cov[0]:.0f} % of pins seeded — part model")
+                else:
+                    bits.append(f"{cov[0]:.0f} % of pins seeded")
+                out["power"] = " · ".join(bits)
 
     # Three counts, and the box says all three: `owed` is the one a reader most
     # needs off this box, because it is the only number here that is not a

@@ -260,6 +260,100 @@ def test_coverage_helper_declines_rather_than_divides(tmp_path: Path, facts):
     assert REPORT._coverage(facts) is None
 
 
+# ── and the box in the figure, which is where a skimmer stops ─────────────
+#
+# The stage block and the area/timing table both carry the watts and the
+# coverage together. The figure did not: its `power` box said "watts, from a
+# measured trace" — a label, true of every run this repository will ever do, on
+# the one box a reader who skims the figure instead of the tables will stop at.
+# The numbers are in the file the box is drawn from; these pin them onto it.
+
+
+def build_with_power(tmp_path: Path, **facts: str) -> dict:
+    """A `meta` whose build root holds a power.txt, for `graph_notes`."""
+    build = tmp_path / "b" / "power"
+    build.mkdir(parents=True, exist_ok=True)
+    (build / "power.txt").write_text(
+        power_txt(tmp_path, **facts).read_text(encoding="utf-8"), encoding="utf-8")
+    return {"repo": str(tmp_path), "design_build": "b", "design_top": "fir6_top"}
+
+
+def box_note(tmp_path: Path, **facts: str) -> str:
+    meta = build_with_power(tmp_path, **facts)
+    return REPORT.graph_notes(tmp_path, {"power": "ok"}, meta)["power"]
+
+
+def test_the_box_carries_the_watts_and_what_they_rest_on(tmp_path: Path):
+    note = box_note(tmp_path, activity_pins=str(FIR_PINS),
+                    activity_pins_total=str(FIR_PINS),
+                    activity_coverage_pct="100.0", activity_coverage_floor_pct="95")
+    assert "2.42 mW" in note
+    assert "28.3 µW leakage" in note
+    # The corner and the period, because 2.42 mW at 500 ps TT/SLVT and 2.42 mW
+    # at some other corner are two different claims wearing one number.
+    assert "500 ps TT/SLVT" in note
+    assert "100 % of pins seeded" in note
+
+
+def test_the_box_says_when_most_of_the_figure_came_from_the_tool(tmp_path: Path):
+    """12 % is the state #108 found, and the box has to look different in it."""
+    note = box_note(tmp_path, total_w="3.81e-03", activity_pins=str(FIR_SEEDED_BEFORE),
+                    activity_pins_total=str(FIR_PINS), activity_coverage_pct="12.2",
+                    activity_coverage_floor_pct="95")
+    assert "3.81 mW" in note
+    assert "12 % of pins seeded" in note
+    assert "part model" in note, (
+        "a bare fraction reads as a statistic; what a reader has to take off "
+        "this box is that most of the watts beside it are OpenSTA's model"
+    )
+
+
+def test_the_box_leads_with_a_default_activity_figure(tmp_path: Path):
+    """The two print in the same units and differ by more than 2x on fir."""
+    note = box_note(tmp_path, activity="default", total_w="5.29e-03")
+    assert note.startswith("TOOL DEFAULT ACTIVITY — ")
+    assert "5.29 mW" in note
+    assert "seeded" not in note, "there is no trace, so there is no coverage to state"
+
+
+def test_the_box_says_the_count_when_that_is_all_it_was_told(tmp_path: Path):
+    """A power.txt from before the denominator: a count, not a fraction of it."""
+    note = box_note(tmp_path, total_w="3.81e-03", leakage_w="2.87e-05",
+                    activity_pins=str(FIR_SEEDED_BEFORE))
+    assert "3.81 mW" in note
+    assert f"{FIR_SEEDED_BEFORE:,}".replace(",", "\u2009") in note
+    assert "%" not in note
+
+
+def test_no_power_txt_leaves_the_manifest_note_alone(tmp_path: Path):
+    """No figure this run, so the box falls back to what harness.yaml says."""
+    (tmp_path / "b" / "power").mkdir(parents=True)
+    meta = {"repo": str(tmp_path), "design_build": "b", "design_top": "fir6_top"}
+    assert "power" not in REPORT.graph_notes(tmp_path, {"power": "ok"}, meta)
+
+
+@pytest.mark.parametrize("facts", [
+    {"activity_pins": str(FIR_PINS), "activity_pins_total": str(FIR_PINS),
+     "activity_coverage_pct": "100.0", "activity_coverage_floor_pct": "95"},
+    {"total_w": "3.81e-03", "activity_pins": str(FIR_SEEDED_BEFORE),
+     "activity_pins_total": str(FIR_PINS), "activity_coverage_pct": "12.2",
+     "activity_coverage_floor_pct": "95"},
+    {"activity": "default", "total_w": "5.29e-03"},
+])
+def test_the_note_fits_the_box_it_is_drawn_in(tmp_path: Path, facts):
+    """186 px wide and three lines; past that `_wrap` elides, and a note that
+    ends in an ellipsis is a verdict a reader cannot act on."""
+    lines = REPORT._wrap(box_note(tmp_path, **facts),
+                         REPORT.DETAIL_W, REPORT.DETAIL_SIZE, REPORT.DETAIL_MAX)
+    assert len(lines) <= REPORT.DETAIL_MAX
+    assert not lines[-1].endswith("…")
+
+
+def test_the_caption_explains_the_fraction_on_the_box(tmp_path: Path):
+    """A number on a box and no word for what it means is decoration."""
+    assert "propagates activity" in REPORT.BOX_CAPTION["power"]
+
+
 # ── and the prose, which is the only place the cause is written down ──────
 
 def test_the_script_explains_the_underscore(tmp_path: Path):

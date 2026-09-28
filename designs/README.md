@@ -298,6 +298,17 @@ it actually ran, without an edit to [`scripts/flow.sh`](../scripts/README.md).
 prints one design's answer to it. A design that needs a stage nobody has written
 yet is the one case that adds to that block.
 
+A design that places and routes adds `designs/<name>/pnr/config.mk`, and that
+file **must** say `export CORNER = TC`. The vendored asap7 platform defaults to
+`CORNER ?= BC`, the FF liberty, so a config that says nothing synthesises,
+places and repairs setup against the fast corner and reports optimistic timing.
+FF is the right corner for hold and nothing else. Declare it as a second corner
+next to TT (`export CORNERS = tc bc`, plus `TC_LIB_FILES` and `BC_LIB_FILES`
+aliases, as [`fir/pnr/config.mk`](fir/pnr/config.mk) does) so OpenSTA reads
+setup at TT and hold at FF. `hdl/scripts/pnr.sh` refuses a run that maps at
+anything but TC or that bounds setup at FF, and
+`scripts/tests/test_pnr_corner.py` checks every config before a run.
+
 Then:
 
 ```sh
