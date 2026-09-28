@@ -1,0 +1,172 @@
+# NDF change log — `designs/xiangshan/ndf/`
+
+**One entry per landed change to [this tree](.), newest first.**
+
+The protocol is the one [`../../NDF.md`](../../NDF.md) sets out under
+**The change log**, and that file is the authority on it — read it there rather
+than having it restated here. In short: write the entry in the same change as the
+clause edits; never edit an earlier entry except to append a
+`Correction (YYYY-MM-DD):` line; name the `open/Q-*` or `decisions/D-*` that
+records any divergence from a source; and treat `since=` and any baseline bump as
+needing explicit human approval.
+
+One rule of this tree's own, from [[CFG-PIN-001]]: **a XiangShan pin move is a
+change to this tree's inputs** and gets an entry, even when no clause moves —
+because a clause that did not move may have stopped being true.
+
+---
+
+## 2026-09-23 — the design is vendored, and the tree is gated against it
+
+- **Author:** ndf-projection · **Commit:** uncommitted
+- **Scope:** `ndf.yaml`, `00-charter/`, `10-architecture/configuration.md`,
+  `20-behavior/{frontend,backend,memory}.md`, `50-verification/`,
+  `decisions/{D-0002,D-0003,D-0004,D-0006}.md`, `open/{Q-002,Q-003}.md` ·
+  prefixes `CHR` `CFG` `FE` `BE` `MEM` `VER` `D` `Q` · baseline `spec-v0.1`
+- **Kind:** refined · superseded · decision · question · manifest
+- **Source:** the vendored tree itself —
+  `designs/xiangshan/hw/xiangshan` at `a355c552`, with `rocket-chip`
+  (`a2df1a42`), its `cde` (`52768c97`), `XSCache` (`e491e177`), `difftest`
+  (`45638f51`) and `ready-to-run` (`e884041b`).
+- **Clauses added:** [[D-0006]]
+- **Clauses modified:** [[CFG-DIVERGE-001]] — the third column, which tabulated
+  the pyCircuit reimplementation's parameter set, is **withdrawn**; the clause now
+  states two readings of one pinned source and both are machine-checked.
+  [[VER-PARAM-001]] rewritten: its code side is the Chisel rather than a second
+  description, and its `verifies=` moves from [[CFG-DIVERGE-001]] to
+  [[CHR-SCOPE-003]]. [[VER-SAME-001]] gains a `model=` and its static half moves
+  from *elsewhere* to **here**. [[CHR-000]], [[CHR-GOAL-001]], [[CHR-NG-001]],
+  [[CHR-EVID-001]], [[FE-WIDTH-001]], [[FE-BPU-002]], [[MEM-SQ-001]],
+  [[BE-EXU-001]], [[BE-SNAP-001]], [[VER-MODEL-002]], [[D-0002]], [[D-0004]]
+  (amended) — all re-worded off the withdrawn comparison and onto the vendored
+  source. [[DEF-PYC-001]] → `status=deprecated`. [[D-0003]] →
+  `status=superseded-by=D-0006`, kept in full. `since=` unchanged throughout; no
+  baseline bump, so no approval was needed or sought.
+- **Invalidates:** the previous surface map in its entirety — 30 rows against
+  `XiangShan-pyc/top/parameters.py`, 14 of them recorded `diverges`. Replaced by
+  41 rows against the vendored Chisel, all agreeing. Nothing published rested on
+  the old rows; what they recorded was the distance to a description this tree no
+  longer references.
+
+**What changed, and why it is a reversal rather than an extension.** [[D-0003]],
+eight days old, decided *not* to vendor and to check this tree against the
+pyCircuit reimplementation the toolchain already carried. [[D-0006]] supersedes
+it. One leg of the old reasoning survived intact and is still the live
+constraint — vendoring a Chisel tree does not make it buildable, and the
+toolchain is still absent ([[Q-003]]). The leg that did not survive is the
+conclusion drawn from it: *because* it is unbuildable, do not carry it, and check
+against something else instead.
+
+Checking against something else was the real defect. The old map compared this
+tree with an independent reimplementation at a third parameter point, so every
+row measured the distance between two descriptions and none of them said anything
+about whether **this tree states what its source states**. That is what the new
+map asks, of all 41 parameter facts, on every run.
+
+**The gate has a property the old one could not have.** Neither side is written
+down twice: `designs/xiangshan/hw/xs_params.py` *parses* the Chisel at import
+rather than tabulating it, and the map holds extractions rather than values. A
+map of transcriptions agrees forever, including after a pin move that changed the
+design. `test_the_reader_transcribes_no_parameter_value` enforces that
+structurally, because it is exactly the shortcut a tired edit would take.
+
+**Two findings landed while wiring it up**, both from the reader disagreeing with
+a hand reading:
+
+1. **An unscoped parse read the wrong class.** `coupledL2/L2Param.scala` declares
+   `L1Param` thirty lines above `L2Param`, with its own `sets`/`ways`, so the
+   first reader made the L2 default 16 KiB instead of 32. It failed loudly
+   because the value was wrong; a collision whose two values happened to agree
+   would have failed never. Every default lookup is now scoped to its owning
+   case class.
+2. **`CFG-DIVERGE-001`'s second column was wrong in two rows**, and the gate is
+   what would now catch it. The L1 data cache and L2 entries had been written
+   from `DefaultConfig`'s composition rather than from the case-class defaults
+   the column is about — 128 and 512 where the source says 64 and 32. Corrected
+   in the same change, with the clause now saying explicitly that those two rows
+   are weaker than the other thirteen and what `DefaultConfig` itself composes.
+
+**A role that was a gap is now a path.** `harness.yaml`'s `arch-model` role — the
+executable architecture model a `compute` design is differential-tested against —
+is bound by a clause's `model=` key, and this tree had nothing to bind it to.
+[[VER-MODEL-001]] now carries it, pointing at the prebuilt NEMU object vendored
+with the design. The harness gate found this the hard way: two gates had been
+given `model=` keys, `harness.py check` refused *"two addresses for one
+artifact"*, and it was right to — neither a surface map nor an instruction
+counter is an architecture model. Both keys are gone; the criteria name their
+runners in their own normative blocks instead.
+
+**Q-002 is closed without being answered**, which the closure says in its first
+line: the pyCircuit parameter set still matches no XiangShan this project holds,
+and that is no longer a question this tree is blocked on.
+
+**What the `fw` half added.** `designs/xiangshan/fw/coremark/` carries the
+benchmark [[CON-IPC-001]] was measured on, and building it here reproduced the
+campaign's static witness exactly — **2,819 instruction encodings across the five
+translation units**, from source rather than cited. [[VER-SAME-001]] is the
+criterion that now holds it, and `tests/test_fw_stream.py` is what runs it,
+including the per-unit non-zero assertion that the campaign's own first attempt
+at this check would have failed.
+
+## 2026-09-22 — the tree, from the campaign in the neighbouring repository
+
+- **Author:** ndf-projection · **Commit:** uncommitted
+- **Scope:** the whole tree · prefixes `CHR` `DEF` `ARCH` `CFG` `FE` `BE` `MEM`
+  `ISA` `SOC` `CON` `PRM` `VER` `D` `Q` · baseline `spec-v0.1`
+- **Kind:** added · decision · question · manifest
+- **Source:** `xiangshan:src/main/scala/top/Configs.scala`,
+  `xiangshan:src/main/scala/xiangshan/Parameters.scala`,
+  `xiangshan:src/main/scala/xiangshan/frontend/**`,
+  `xiangshan:rocket-chip/cde/cde/src/chipsalliance/rocketchip/config.scala` and
+  `xiangshan:Makefile`, all at pin `a355c552`; the measurement of record in
+  `soc-workspace:models/xiangshan/RESULTS.md`; and, for the comparison only,
+  `toolchains/pycircuit/designs/XiangShan-pyc/`.
+- **Clauses added:** the initial tree — `CHR-000`, `CHR-GOAL-001`,
+  `CHR-SCOPE-001`…`003`, `CHR-NG-001`, `CHR-EVID-001`; the `DEF-*` glossary;
+  `ARCH-TOP-001`, `ARCH-TILE-001`, `ARCH-CORE-001`, `ARCH-CLK-001`,
+  `ARCH-HART-001`, `ARCH-NOC-001`; `CFG-PIN-001`, `CFG-SEL-001`, `CFG-PREC-001`,
+  `CFG-DIVERGE-001`; `FE-*`; `BE-*`; `MEM-*`; `ISA-*`; `SOC-*`; `CON-*`, `PRM-*`;
+  `VER-*`; `D-0001`…`D-0005`; `Q-001`…`Q-007`.
+- **Clauses modified:** none — first baseline. `since=0.1` throughout is
+  tentative and was not approved by a human; `baseline: spec-v0.1` in
+  [`ndf.yaml`](ndf.yaml) is likewise the initial value rather than a bump.
+- **Invalidates:** nothing existing. It **establishes** one comparison that did
+  not exist before: `../tests/data/ndf_rtl_surface.yaml` compares this tree's
+  parameter clauses against `XiangShan-pyc/top/parameters.py` on every flow run
+  ([[VER-PARAM-001]]), and several of its rows record `diverges` from the first
+  run onward. Those are findings, not regressions — [[Q-002]] owns them.
+
+**What this change is, and what it is not.** It is a projection of XiangShan at
+the one configuration this project has evidence for, written from the Chisel at
+its pin rather than from prose about it. It is **not** a port of the design into
+this repository: no Chisel is vendored, no toolchain is added, and
+`designs/xiangshan/hw/` holds a README and nothing else ([[D-0003]]).
+
+**Three findings landed with it**, all made while reading the sources rather than
+the documents describing them, and all recorded as questions rather than
+asserted:
+
+1. **`MinimalConfig` sets the L1 data cache twice**, in two terms of one
+   composition, to geometries differing in associativity and in miss-entry count
+   by a factor of four. cde's precedence rule says the leftmost wins, so the
+   block carrying the explanatory comment is the dead one — which is the reverse
+   of how it reads. [[Q-001]], and [[MEM-DC-002]] stays `level=tbd` because a
+   rule read out of a library is not a structure read out of a netlist.
+2. **The pyCircuit reimplementation's parameter set matches no XiangShan this
+   project holds.** Over the fifteen parameters [[CFG-DIVERGE-001]] tabulates it
+   matches the pin's defaults on ten and contradicts them on five, and outside
+   that table it also contradicts the store-buffer threshold, two more load
+   queues, the TAGE geometry, and a micro-BTB that no longer exists at this pin.
+   Its own docstring says it was extracted from the file it disagrees with.
+   [[Q-002]], and [[CFG-DIVERGE-001]] states the spread without attributing it.
+3. **The vector register file is larger at `MinimalConfig` than at the
+   default** — 160 entries against 128 — in the same `alter` block that cuts the
+   integer file from 224 to 64. Any reading of this configuration as "the
+   default, scaled down" is falsified by that one row ([[BE-PRF-001]]).
+
+**What was deliberately not written.** The execution-unit mix
+([[BE-EXU-001]]) and the redirect recovery path ([[BE-SNAP-001]]) are
+`level=tbd`. The pyCircuit set states both confidently and adopting either would
+have promoted a value of unknown provenance ([[Q-002]]) into a clause of this
+tree, which is what [[D-0002]]'s boundary forbids. [[Q-003]] is what would close
+them, and it is the same thing that would close [[Q-001]].

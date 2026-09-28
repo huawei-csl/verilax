@@ -1,0 +1,128 @@
+# Implementation manifest for XiangShan Kunminghu at MinimalConfig.
+# Schema: scripts/design.py. Every path is repo-relative.
+#
+# This tree projects a design that lives in another project, in a language this
+# repository cannot build. Since D-0006 it VENDORS that design — the Chisel, the
+# co-simulation harness and the prebuilt golden model are submodules under hw/,
+# at the pins the measurement of record used — and the distinction that matters
+# is between having the sources and being able to run them. Vendoring moved the
+# sources. The Chisel toolchain (Mill, Scala, firtool) is still absent, which is
+# Q-003, and it is why every stage below that needs a netlist, a simulator or an
+# executed program is `unserved` rather than `run`.
+#
+# Two rows are the interesting ones. `params` RUNS: it re-reads every parameter
+# out of the vendored Chisel and compares it against the clause that states it
+# (VER-PARAM-001) — 41 comparisons, all agreeing, and a pin move turns them red.
+# `fw` RUNS: it builds the CoreMark port CON-IPC-001's figure was measured on, so
+# CON-SAME-001's static precondition is re-established here rather than cited
+# (VER-SAME-001).
+design: xiangshan
+title: XiangShan Kunminghu — MinimalConfig, 8-wide out-of-order RV64GCVH at a 48-entry ROB
+
+ndf: designs/xiangshan/ndf
+
+# harness.yaml's design class. `compute` — the conformance target is the RISC-V
+# unprivileged, vector and privileged specifications (ISA-CONF-001). No
+# `harness:` block: the roles a compute design's harness names are all bound in
+# the repository that ran the measurement, not here, and Q-006 records that the
+# binding cannot be reproduced in this one. An empty block would claim otherwise.
+class: compute
+
+# A top module and nothing else. `root:`/`entry:` name the pyCircuit source that
+# lowers to `<top>.v`, and there is none here — `impl` and `rtl` are n/a below
+# and say why. `XSTop` is a fact about the design all the same (ARCH-TOP-001):
+# it is what the tapeout-side generator main emits. The measurement of record
+# ran on `SimTop` instead, which wraps the same tile in co-simulation and
+# console plumbing — SOC-SIM-001 is that distinction, and it is why a physical
+# stage here would have to say which top it meant before it could run at all.
+rtl:
+  top: XSTop
+
+build: designs/xiangshan/build
+
+tests: designs/xiangshan/tests
+
+# The clause-to-code surface map: every parameter this tree states that the
+# pyCircuit reimplementation also declares, compared on every run.
+#
+# Since D-0006 the code side is the vendored Chisel itself, read by
+# designs/xiangshan/hw/xs_params.py, which parses rather than tabulates. So
+# neither side of a row is written down twice: the clause value is extracted
+# from the clause and the source value from the Chisel, both at run time. It
+# starts green and is meant to stay green — a divergence here is a defect in a
+# clause or an unrecorded pin move, not a finding.
+surface: designs/xiangshan/tests/data/ndf_rtl_surface.yaml
+
+# What the flow does for this design, stage by stage, in the order it runs them.
+# Every stage `harness.yaml` declares has a row here and `scripts/design.py
+# check` refuses a manifest that is missing one: a stage added to the flow is a
+# question every design has to answer, and silence would answer it by skipping.
+#
+#   run        the flow runs it. Whether it SUCCEEDS is a question for the run
+#   n/a        this design has no need of what the stage does, with the reason
+#   unserved   it is owed what the stage does and this repository cannot provide
+#              it — the flow skips it either way, and `scripts/harness.py` reads
+#              the two apart, so an unserved stage never excuses a harness role
+#
+# The split between the two is drawn once, here, and every row below follows it.
+# A GENERATOR stage is `n/a`: emitting pyCircuit for this design would fork the
+# XiangShan reimplementation the pinned pyCircuit toolchain already carries, and
+# D-0003 rejects that for the same reason cva6-ara's D-0004 rejects forking Ara.
+# A CONSUMER stage — anything that needs a netlist, a simulator or a program —
+# is `unserved`: this design is genuinely owed it, and what is missing is the
+# Chisel toolchain that would produce the input (Q-003), not the willingness.
+flow:
+  deps:          run
+  spec:          run
+  params:        run
+  unit:          run
+  impl:          n/a       the implementation is OpenXiangShan's Chisel, vendored at
+    designs/xiangshan/hw/xiangshan at pin a355c552; this tree projects it (D-0002), it does not
+    generate it. Emitting a pyCircuit description from these clauses would fork upstream's
+    generator, which is the trade cva6-ara's D-0004 refuses for Ara
+  impl-gate:     n/a       this gate is pyCircuit's own (scripts/ndf2rtl.py drives a DSL
+    through pycc), and there is no DSL source for this design to gate — same reason as impl
+  rtl:           n/a       same — there is no pyCircuit source to lower, and emitting one
+    would fork the Chisel this design is
+  conform-rtl:   unserved  it is owed an oracle run against this design's emitted Verilog.
+    The Verilog would come from elaborating the vendored Chisel, which needs the toolchain
+    Q-003 records as absent, and the only independent oracle this design has is the
+    DiffTest/NEMU pair — vendored at hw/xiangshan/{difftest,ready-to-run} and equally unbuildable
+    here (VER-DIFF-001, Q-006)
+  backends:      n/a       same as rtl — there is no pyCircuit source to lower
+  verify-rtl:    n/a       same as rtl — there is no pyCircuit source to lower
+  soc:           n/a       no register blocks and no memory map are generated for this
+    design here, and none need to be: the SoC is IN the vendored Chisel — XSTop for tapeout,
+    SimTop for the simulator the measurement ran on (ARCH-TOP-001, SOC-SIM-001)
+  fw:            run
+  cppsim:        unserved  a Verilator model of this design is what the measurement was
+    made on, and building one needs a Chisel elaboration this repository cannot perform:
+    Mill 0.12.17, Scala 2.13.17, Chisel 7.13.0 and firtool 1.149.0, none of them here even
+    though the sources now are (Q-003). CON-HOST-001 records what the run costs when it can
+    be made
+  fwsim:         unserved  same — the programs are built here now (fw above) and there is
+    no model to execute them on
+  verify-sys:    unserved  same, and a stricter claim: this stage compares an architectural
+    event stream against an INDEPENDENT model. That comparison has been made for this design
+    (VER-DIFF-001, 663689 instructions against NEMU) and was made elsewhere; the harness and
+    the model are vendored here and cannot be built here (Q-006)
+  sweep:         unserved  same — no model, and no program corpus beyond the one program
+  activity:      unserved  same — interface coverage is measured over that harness
+  isa:           unserved  the retire stream against an architecture model is exactly what
+    DiffTest does for this design. Both halves are now vendored — difftest at 45638f51 and
+    NEMU as the prebuilt object in ready-to-run at e884041b — and neither can be built here
+    (VER-MODEL-001, Q-006)
+  synth:         unserved  Q-004: this design has no operating point anywhere in this
+    project, so seconds, energy, area and power are undefined for it rather than unmeasured.
+    Closing that starts here, and it needs a netlist that only an elaboration produces (Q-003)
+  lec:           unserved  needs both a netlist and the RTL it was mapped from, and this
+    repository produces neither for this design
+  conform-synth: unserved  same oracle problem as conform-rtl, one artifact later
+  pnr:           unserved  same as synth — no netlist, and Q-004 is what it would close
+  conform-pnr:   unserved  same as conform-synth, one artifact later
+  signoff:       unserved  same as pnr — there is no layout of this design to sign off
+  power:         unserved  same as pnr and signoff — no layout, so no activity to measure
+    power from, which is half of why CON-NOSIGNOFF-001 forbids stating one
+  area:          n/a       no floorplan workbook in this repository describes this design
+  cycle:         n/a       no cycle model in this repository models this design
+  model:         n/a       model/tests exercises that cycle model

@@ -41,34 +41,45 @@ this repository generates rather than a person; read it with
 | [`cva6-ara/`](cva6-ara/ndf/README.md) | CVA6 + Ara vector CPU complex as integrated in [`../../soc-workspace`](../../soc-workspace/README.md) — `cv64a6_imafdcv_sv39` hosting Ara at 2 lanes / VLEN 2048 | External RISC-V specifications for architecture; **the SoC workspace's RTL and configuration packages** for microarchitecture |
 | [`rv32i/`](rv32i/ndf/README.md) | A minimal RV32I core — single-cycle, Harvard, no CSRs, no traps, no privilege modes | The RISC-V unprivileged ISA for architecture; **this tree itself** for everything else |
 | [`fir/`](fir/ndf/README.md) | A 6-tap fixed-point systolic FIR — one `int8` sample per clock, `int32` exact result, no processor | **This tree itself.** There is no ISA and no external authority |
+| [`xiangshan/`](xiangshan/ndf/README.md) | XiangShan Kunminghu at `MinimalConfig` — an 8-wide out-of-order RV64GCVH core, 48-entry reorder buffer, L1I 16 KB / L1D 32 KB / L2 128 KB behind a 4 MB LLC | External RISC-V specifications for architecture; **the OpenXiangShan Chisel configuration at pin `a355c552`** for microarchitecture. Not vendored here — [`D-0003`](xiangshan/ndf/decisions/D-0003.md) |
 
 ### Scale
 
-Measured by `scripts/ndf.py --design <name> check` and `coverage`, 2026-08-25:
+Measured by `scripts/ndf.py --design <name> check` and `coverage`, 2026-09-22:
 
 | Design | Clauses | Refs | `D-*` | `Q-*` | L1 `must` contracts verified | `ndf check` |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| `cva6-ara` | 145 | 527 | 8 | 12 | 13 / 68 (19 %) | clean, 2 warnings |
-| `rv32i` | 76 | 341 | 6 | 7 | 22 / 35 (63 %) | clean |
-| `fir` | 53 | 236 | 5 | 5 | 16 / 21 (76 %) | clean |
+| `cva6-ara` | 149 | 583 | 9 | 12 | 13 / 71 (18 %) | clean, 2 warnings |
+| `xiangshan` | 108 | 559 | 6 | 7 | 4 / 50 (8 %) | clean, 1 warning |
+| `rv32i` | 90 | 529 | 7 | 8 | 28 / 41 (68 %) | clean |
+| `fir` | 79 | 690 | 11 | 11 | 23 / 29 (79 %) | clean |
 
 Two columns are worth reading against each other. **Refs per clause** rises as
-the trees get smaller — 3.6 on `cva6-ara`, 4.5 on both small trees — because a
-tree written in one pass can afford to be connected, while one grown over
-several baselines accumulates clauses nobody linked back into. And the
-**verified fraction** is not a quality ranking: it is close to a measure of how
-much hardware exists. `fir` and `rv32i` can verify most of their contracts because
-their contracts are small and nothing has been built yet to contradict them;
-`cva6-ara` sits at 19 % because the SoC workspace's verification is directed simulation with
-no ISA co-simulation ([`Q-006`](cva6-ara/ndf/open/Q-006.md)), and the tree records
-that rather than inventing criteria for it.
+the trees get smaller — 3.9 on `cva6-ara`, 4.5 on `xiangshan`, 5.9 and 8.7 on the
+two small ones — because a tree written in one pass can afford to be connected,
+while one grown over several baselines accumulates clauses nobody linked back
+into. And the **verified fraction** is not a quality ranking: it is close to a
+measure of how much hardware exists, and of how much of it is reachable from
+here. `fir` and `rv32i` verify most of their contracts because their contracts
+are small and nothing has been built yet to contradict them; `cva6-ara` sits at
+18 % because the SoC workspace's verification is directed simulation with no ISA
+co-simulation ([`Q-006`](cva6-ara/ndf/open/Q-006.md)).
 
-All three trees lint clean. The two residual warnings are `CoreMark` and `RISC`
+`xiangshan`'s 8 % is the lowest and is the most informative number in the
+column. Its design *has* been co-simulated against a golden model, over 663,689
+instructions, with no divergence — and that happened in another repository, on a
+toolchain this one does not carry, so four of its six acceptance criteria are
+still marked met **elsewhere** ([`Q-003`](xiangshan/ndf/open/Q-003.md)). The
+fraction is measuring what this repository can establish, which is the honest
+thing for it to measure — and it is what moves when the two that *can* run here
+are added to.
+
+All four trees lint clean. The three residual warnings are `CoreMark` and `RISC`
 (from the hyphen in "RISC-V"), neither of which wants a glossary entry.
 
 ## Two modes of authority, and why the spread matters
 
-The three trees are not three instances of the same activity, and the difference
+The four trees are not four instances of the same activity, and the difference
 is the most useful thing about having them side by side:
 
 - **`cva6-ara` projects RTL another repository owns.** There is no prose to
@@ -78,6 +89,23 @@ is the most useful thing about having them side by side:
   configuration packages and module instantiations, most of them are honestly
   labelled `origin-status=interpretation`, and the hard question is where to stop
   ([`D-0004`](cva6-ara/ndf/decisions/D-0004.md)).
+- **`xiangshan` projects a *configuration* rather than RTL**, and it is the case
+  that shows where the first mode's comfort came from. `cva6-ara` vendors
+  SystemVerilog it could in principle simulate. This one vendors Chisel it
+  cannot build: elaborating it needs a toolchain three years newer than the one
+  this project's family already carries, and vendoring the sources did not change
+  that ([`D-0006`](xiangshan/ndf/decisions/D-0006.md),
+  [`Q-003`](xiangshan/ndf/open/Q-003.md)). So the tree projects the *elaborated
+  parameter surface* at a named configuration and states in its charter that
+  nothing here has ever elaborated the design.
+  What it does instead is **gate**: `designs/xiangshan/hw/xs_params.py` parses
+  the vendored Chisel at import and the `params` stage holds all 41 parameter
+  facts against the clauses that state them, so a pin move turns rows red
+  rather than going unnoticed. Neither side of that comparison is written down
+  twice, which is what stops it agreeing forever.
+  The awkwardness is the finding: the same sources elaborate two very different
+  machines, and [`CFG-DIVERGE-001`](xiangshan/ndf/10-architecture/configuration.md)
+  is the clause that exists only because of it.
 - **`rv32i` and `fir` project nothing.** There is no source and no
   implementation; the clauses *are* the design. A disagreement between a clause
   and any future RTL is a defect in the RTL.
@@ -95,7 +123,9 @@ conventions" into something with evidence behind it.
 whole refinement ladder fits on a couple of screens. Then `rv32i/`, which adds an
 external ISA to conform to and a real scope restriction to declare honestly. Then
 `cva6-ara/` for what projection looks like when the source is somebody else's
-RTL — the deep end, and the only tree here that projects rather than defines.
+RTL. Then `xiangshan/`, for what it looks like when you cannot even hold the
+source: a tree whose hardest question is not *what does this design do* but
+*which of the machines called by this name is the number about*.
 
 ## Specification, implementation, and the line between them
 
@@ -112,15 +142,27 @@ discovering it as a file-not-found.
 | `fir` | [`design.yaml`](fir/design.yaml) | `designs/fir/hw/` → `fir6_top` | 17 / 28 | in this repository, written **from** its NDF ([`scripts/ndf2rtl.py`](../scripts/ndf2rtl.py)) |
 | `rv32i` | [`design.yaml`](rv32i/design.yaml) | — | 15 / 28 | nothing implements it yet; `impl` reports the gap — but its golden model and program corpus exist ([`tests/`](rv32i/tests/)), so the gate a future `ndf2rtl` run needs is already standing (TODO #87) |
 | `cva6-ara` | [`design.yaml`](cva6-ara/design.yaml) | — | 10 / 28 | SystemVerilog this repository does not generate ([`D-0004`](cva6-ara/ndf/decisions/D-0004.md)). Vendored here: [`cva6-ara/hw/`](cva6-ara/hw/README.md) pins upstream Ara at `ab4158ae` (the SoC workspace's own pin) and carries the patch set that turns it into the simulation RTL the clauses describe; CVA6 comes from Ara's Bender lock rather than a submodule. The synthesis-compat rewrites the SoC workspace applies are the measured delta, and the SoC workspace owns the SoC top that sets the configuration |
+| `xiangshan` | [`design.yaml`](xiangshan/design.yaml) | — | 5 / 28 | Chisel this repository cannot build, vendored anyway ([`D-0006`](xiangshan/ndf/decisions/D-0006.md)): [`xiangshan/hw/xiangshan`](xiangshan/hw/README.md) pins OpenXiangShan at `a355c552` with the nested trees the clauses cite, the DiffTest harness and the prebuilt NEMU golden model. The SoC arrives with it — `XSTop` and `SimTop` are upstream's. What vendoring buys is the `params` row: [`xs_params.py`](xiangshan/hw/xs_params.py) parses the Chisel and 41 parameter clauses are checked against it on every run |
 
 <!-- /designs -->
 
-Two things follow from the last column that are worth stating plainly. `fir` is
+Three things follow from the last column that are worth stating plainly. `fir` is
 the only design here whose RTL was written from a normative description rather
 than the other way round, which is the only configuration in which "the clause
-wins" is testable rather than aspirational. And `cva6-ara`'s missing stages are
-not work owed: generating pyCircuit for it would fork upstream Ara, so its
-manifest marks them `n/a` with that reason and the flow prints it.
+wins" is testable rather than aspirational. `cva6-ara`'s missing stages are not
+work owed: generating pyCircuit for it would fork upstream Ara, so its manifest
+marks them `n/a` with that reason and the flow prints it.
+
+And `xiangshan`'s **5 of 28** is the lowest count here by some distance, which is
+exactly why its manifest is worth reading rather than skipping. Its rows split
+along a line the other designs never had to draw: a *generator* stage is `n/a`
+because emitting pyCircuit for it would fork the Chisel the design already is,
+while every *consumer* stage — anything wanting a netlist or a simulator — is
+`unserved`, because the design is genuinely owed it and what is missing is the
+toolchain that would produce the input
+([`Q-003`](xiangshan/ndf/open/Q-003.md)). Twenty-three skipped stages, each
+carrying which of the two claims it is making — and `fw` is `run`, because
+building the program a number was measured on needs no elaboration at all.
 
 A skipped stage is one of two claims, and the manifest states which (TODO #87).
 `n/a` means the design has no need of what the stage does —
@@ -208,6 +250,7 @@ does gate is the shape of the ones that exist, because a directory
 | [`fir/`](fir/experiments/README.md) | [`clock-sweep/`](fir/experiments/clock-sweep/README.md) — area, power and energy per sample across nine target periods |
 | [`rv32i/`](rv32i/experiments/README.md) | none — it is a specification, so there is nothing yet to measure |
 | [`cva6-ara/`](cva6-ara/experiments/README.md) | none — what it would measure is upstream's design, against upstream's pin |
+| `xiangshan/` | none, and none is possible here yet — an experiment runs something, and nothing in this repository can run this design ([`Q-003`](xiangshan/ndf/open/Q-003.md)) |
 
 ## Adding a design
 

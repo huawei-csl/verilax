@@ -1,0 +1,94 @@
+# NDF manifest for XiangShan Kunminghu, at the configuration this project measured.
+# See README.md for the conventions this tree uses (NDF v0.1), and in particular
+# for why the Chisel sources are cited with `origin=` rather than `derived-from=`,
+# and for what "the configuration of record" selects.
+project: xiangshan
+title: XiangShan Kunminghu — Normative Microarchitecture Projection at MinimalConfig
+baseline: spec-v0.1
+
+# This tree projects a design that lives in another project, written in Chisel
+# this repository does not own and elaborated in a repository this one cannot
+# read. Both facts shape the authority order below, and neither is the same
+# shape as cva6-ara's: there the RTL was vendorable, here it is not.
+sources:
+  architecture-authoritative:            # external — cited with origin=, not a path
+    - RISC-V Unprivileged ISA, RV64IMAFDC (the scalar base the measured workload uses)
+    - RISC-V "V" Vector Extension v1.0 — VLEN 128, ELEN 64
+    - RISC-V Privileged Architecture — Sv39/Sv48, M/S/U, and the H extension
+  # The design of record, now READABLE HERE. These were `xiangshan:`-prefixed
+  # paths in a project this repository did not carry; the Chisel is vendored as a
+  # submodule at designs/xiangshan/hw/xiangshan, pinned a355c552 (branch
+  # kunminghu-v3, 2026-09-01), so what a clause cites and what a reader can open
+  # are the same file. D-0006 is the decision; D-0003 is what it superseded.
+  #
+  # The `xiangshan:` prefix STAYS in clause `origin=` keys and now resolves under
+  # that submodule — README.md, "Citing the source". A pin move is a change to
+  # this tree's inputs and gets a change-log entry even when no clause moves.
+  authoritative:
+    - designs/xiangshan/hw/xiangshan/src/main/scala/top/Configs.scala     # MinimalConfig, the point of record
+    - designs/xiangshan/hw/xiangshan/src/main/scala/xiangshan/Parameters.scala  # the defaults it overrides
+    - designs/xiangshan/hw/xiangshan/src/main/scala/xiangshan/frontend/FrontendParameters.scala
+    - designs/xiangshan/hw/xiangshan/src/main/scala/top/Top.scala         # XSTop, the SoC top
+    - designs/xiangshan/hw/xiangshan/src/main/scala/xiangshan/XSCore.scala   # the core
+    - designs/xiangshan/hw/xiangshan/src/main/scala/xiangshan/XSTile.scala   # the tile
+    - designs/xiangshan/hw/xiangshan/src/main/scala/system/SoC.scala      # SoC-side address decode
+    - designs/xiangshan/hw/xiangshan/rocket-chip/cde/cde/src/chipsalliance/rocketchip/config.scala
+    - designs/xiangshan/hw/xiangshan/Makefile                             # CONFIG=, SIM_TOP=, ISSUE=
+  reference:                             # describes the design but is not authority
+    - ../../NDF.md                                               # the NDF conventions this tree follows
+    # The measurement of record, and the only run behind any number here. It is
+    # REFERENCE and not authority on purpose: it reports what a run produced, and
+    # a run cannot overrule the configuration that produced it (D-0001, D-0005).
+    - soc-workspace:models/xiangshan/RESULTS.md
+    - soc-workspace:tools/lease-jobs.tsv                              # the measured host budgets
+    - soc-workspace:hw/vendor/AGENTS.md                               # the pin and its nested pins
+    # The reader that turns the authoritative sources above into a checkable
+    # comparison: it parses them at import and the surface map compares every
+    # value against the clause that states it (VER-PARAM-001). Reference, not
+    # authority — it holds no numbers of its own, which is the whole point.
+    - designs/xiangshan/hw/xs_params.py
+
+# Per-area clause ID prefixes (PREFIX-AREA-NUMBER, e.g. BE-ROB-001).
+id-prefixes:
+  - CHR      # charter / intent / scope / what has been measured
+  - DEF      # glossary definitions
+  - ARCH     # SoC, tile and core topology
+  - CFG      # the configuration of record, and how a configuration is selected
+  - FE       # frontend — BPU, FTQ, ICache, IFU, IBuffer, decode
+  - BE       # backend — rename, RAB, ROB, physical register files, issue, execution
+  - MEM      # memory subsystem — load/store pipelines, queues, D-cache, TLB, L2, LLC
+  - ISA      # RV64GCVH conformance surface and its holes
+  - SOC      # the simulation SoC the measurement ran on
+  - CON      # constraints — what a number may be compared with, and what it costs to produce
+  - PRM      # kind=option design-space parameters
+  - VER      # verification / acceptance criteria
+  - D        # decision records
+  - Q        # open questions
+
+# Refinement layer ladder (L0 intent -> L3 executable).
+layers:
+  L0: intent
+  L1: contract
+  L2: mechanism
+  L3: executable
+
+edges:
+  - refines
+  - depends-on
+  - conflicts-with
+  - verifies
+  - derived-from
+  - affects
+  - blocks
+
+# No groups. The H extension, the vector unit and the CHI issue level look like
+# optional layers and are not: they are compiled in or out by a configuration
+# that also moves the ROB, the queues and the cache hierarchy, so there is no
+# view of this tree a reader could select. Every clause here is baseline, and
+# what varies across configurations is stated as PRM-* options instead.
+# See README.md, Conventions.
+groups: {}
+
+lint:
+  ban-words: [appropriately, as needed, etc., handle, support]
+  require-keyword-in-req: true

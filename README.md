@@ -86,10 +86,16 @@ owns.
 
 ## The designs
 
-Three, and the spread between them is the most useful thing about having more
+Four, and the spread between them is the most useful thing about having more
 than one: `fir` and `rv32i` are trees whose clauses *are* the design, while
-`cva6-ara` projects RTL another repository owns. A format that only ever ran in
-one mode would not have been tested.
+`cva6-ara` and `xiangshan` project designs other repositories own. A format that
+only ever ran in one mode would not have been tested — and the two projections
+are not the same exercise either. Both vendor what they project; the difference
+is what that buys. `cva6-ara` vendors SystemVerilog it could in principle
+simulate. `xiangshan` vendors Chisel it cannot build, so it projects a
+*configuration* and gates every clause against the source it was read from — 41
+parameters re-parsed on every run — while stating plainly that nothing here has
+elaborated the design.
 
 <!-- designs: checked against scripts/design.py by scripts/tests/test_readme_flow.py -->
 
@@ -98,6 +104,7 @@ one mode would not have been tested.
 | [`fir`](designs/fir/ndf/README.md) | a 6-tap fixed-point systolic FIR — one `int8` sample per clock, `int32` exact result, no processor. The smallest tree, and the only design here whose RTL was written *from* its normative description | `dataflow` | 17 / 28 |
 | [`rv32i`](designs/rv32i/ndf/README.md) | a minimal RV32I core — single-cycle, Harvard, no CSRs, no traps, no privilege modes. A specification with a golden model and a program corpus, and no implementation yet | `compute` | 15 / 28 |
 | [`cva6-ara`](designs/cva6-ara/ndf/README.md) | a CVA6 + Ara vector CPU complex, `cv64a6_imafdcv_sv39` hosting Ara at 2 lanes / VLEN 2048. Clauses read out of somebody else's configuration packages, honestly labelled as interpretation | `compute` | 10 / 28 |
+| [`xiangshan`](designs/xiangshan/ndf/README.md) | XiangShan Kunminghu at `MinimalConfig` — an 8-wide out-of-order RV64GCVH core with a 48-entry reorder buffer, measured once at 1.389 instructions per cycle. The Chisel is vendored and cannot be built here, so every parameter clause is gated against it instead | `compute` | 5 / 28 |
 
 <!-- /designs -->
 
@@ -109,8 +116,13 @@ event stream that running it must produce.
 
 `fir` first if you are learning the format — its whole refinement ladder fits on
 a couple of screens. Then `rv32i`, which adds an external ISA to conform to and
-a real scope restriction to declare honestly. Then `cva6-ara`, the only tree
-here that projects rather than defines.
+a real scope restriction to declare honestly. Then `cva6-ara` for what projection
+looks like when the source is somebody else's RTL. Then `xiangshan`, which is the
+awkward case the others do not cover: the thing being projected is a *generator*,
+the same sources elaborate two very different machines, and only one of them has
+ever been run — so most of what that tree states is a statement about which
+machine a number belongs to, and its `params` stage is what re-checks that
+against the generator on every run.
 
 [`designs/README.md`](designs/README.md) has the rest: the per-tree scale
 figures, how to add a design, the one canonical shape every design's paths are a

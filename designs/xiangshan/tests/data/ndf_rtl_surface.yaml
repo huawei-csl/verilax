@@ -1,0 +1,606 @@
+# The xiangshan NDF <-> RTL surface: every parameter this tree states, against
+# the vendored Chisel it was read out of.
+#
+# Read by scripts/ndf_surface.py and asserted by ../test_ndf_surface.py, which
+# scripts/flow.sh runs as this design's `params` stage. See ./README.md for the
+# conventions and ../../ndf/README.md for the authority this map serves.
+#
+# WHAT IS COMPARED, AND WHY IT IS A GATE RATHER THAN A COMPARISON.
+#
+# The code side is `designs/xiangshan/hw/xs_params.py`, which is not a parameter
+# table: it PARSES `designs/xiangshan/hw/xiangshan/` — OpenXiangShan at pin
+# a355c552 (CFG-PIN-001) — at import and exposes what it finds. So neither side
+# of a row here is written down twice. The clause value is extracted from the
+# clause when the test runs; the source value is read out of the Chisel when the
+# reader imports.
+#
+# That is what makes this a gate on THIS tree rather than a comparison between
+# two descriptions. A map of transcribed numbers would agree forever, including
+# after a pin move that changed the design; this one goes red.
+#
+# It checks CONFIGURATION, not ELABORATION. A row agreeing says a clause states
+# what the pinned Chisel configures. It says nothing about what elaborating that
+# Chisel builds — nothing here elaborates it (Q-003), and where the two could
+# differ the tree says so rather than guessing (MEM-DC-002, Q-001).
+#
+# THREE FAMILIES OF ROW.
+#
+#   <name>           a clause at the configuration of record, against what
+#                    MinimalConfig sets or inherits for it
+#   <name>-default   CFG-DIVERGE-001's second column, against the case-class
+#                    default the same parameter carries — so both columns of
+#                    that clause's table are machine-checked, not just one
+#   xlen/vlen/elen   the architectural surface, inherited rather than configured
+#
+# All of them are expected to AGREE. This map has no recorded divergences and
+# should not acquire one: a `diverges` row means this tree and the source it
+# projects have come apart, which is a defect in one of them.
+#
+# NO NDF VALUE IS WRITTEN DOWN HERE. Every row names an extraction — a regex, or
+# a row of the clause's ```text ndf:normative``` block — and the value is read out
+# of the clause when the test runs.
+
+version: 1
+
+# The tree this map measures: the reader, and through it the submodule. `root`
+# is the import root and `module` the module a row means when it names no other.
+code:
+  root: designs/xiangshan/hw
+  module: xs_params
+
+facts:
+
+  # ── The configuration of record: each clause against the value the
+  #    vendored Chisel configures for it. All expected to agree — the
+  #    clauses were read out of this source, and this is what re-asks. ──
+
+  - id: decode-width
+    fact: Decode width
+    unit: instructions per cycle
+    clause: FE-DEC-001
+    ndf: {regex: 'MUST decode \*\*(\d+)\*\*'}
+    code: {symbol: MINIMAL_DECODE_WIDTH}
+    relation: eq
+    verdict: agrees
+
+  - id: rob-entries
+    fact: Reorder buffer entries
+    unit: entries
+    clause: BE-ROB-001
+    ndf: {block: {row: 'reorder buffer entries', nth: 0}}
+    code: {symbol: MINIMAL_ROB_SIZE}
+    relation: eq
+    verdict: agrees
+
+  - id: rob-commit-width
+    fact: Retirement width
+    unit: instructions per cycle
+    clause: BE-ROB-001
+    ndf: {block: {row: 'retirement width', nth: 0}}
+    code: {symbol: MINIMAL_ROB_COMMIT_WIDTH}
+    relation: eq
+    verdict: agrees
+
+  - id: rab-entries
+    fact: Rename buffer entries
+    unit: entries
+    clause: BE-RAB-001
+    ndf: {regex: 'MUST hold \*\*(\d+)\*\* entries'}
+    code: {symbol: MINIMAL_RAB_SIZE}
+    relation: eq
+    verdict: agrees
+
+  - id: issue-queue
+    fact: Issue queue depth
+    unit: entries per queue
+    clause: BE-IQ-001
+    ndf: {block: {row: 'issue queue size', nth: 0}}
+    code: {symbol: MINIMAL_ISSUE_QUEUE_SIZE}
+    relation: eq
+    verdict: agrees
+
+  - id: issue-queue-comp
+    fact: Compressed issue entries
+    unit: entries
+    clause: BE-IQ-001
+    ndf: {block: {row: 'compressed entry size', nth: 0}}
+    code: {symbol: MINIMAL_ISSUE_QUEUE_COMP_ENTRY_SIZE}
+    relation: eq
+    verdict: agrees
+
+  - id: int-prf
+    fact: Integer physical register file
+    unit: entries
+    clause: BE-PRF-001
+    ndf: {block: {row: 'integer', nth: 0}}
+    code: {symbol: MINIMAL_INT_PHYS_REGS}
+    relation: eq
+    verdict: agrees
+
+  - id: fp-prf
+    fact: Floating-point physical register file
+    unit: entries
+    clause: BE-PRF-001
+    ndf: {block: {row: 'floating-point', nth: 0}}
+    code: {symbol: MINIMAL_FP_PHYS_REGS}
+    relation: eq
+    verdict: agrees
+
+  - id: vec-prf
+    fact: Vector physical register file
+    unit: entries
+    clause: BE-PRF-001
+    ndf: {block: {row: 'vector', nth: 0}}
+    code: {symbol: MINIMAL_VF_PHYS_REGS}
+    relation: eq
+    verdict: agrees
+
+  - id: virtual-load-queue
+    fact: Virtual load queue depth
+    unit: entries
+    clause: MEM-LQ-001
+    ndf: {block: {row: 'virtual load queue', nth: 0}}
+    code: {symbol: MINIMAL_VIRTUAL_LOAD_QUEUE_SIZE}
+    relation: eq
+    verdict: agrees
+
+  - id: load-queue-rar
+    fact: Read-after-read queue depth
+    unit: entries
+    clause: MEM-LQ-001
+    ndf: {block: {row: 'read-after-read queue', nth: 0}}
+    code: {symbol: MINIMAL_LOAD_QUEUE_RAR_SIZE}
+    relation: eq
+    verdict: agrees
+
+  - id: load-queue-raw
+    fact: Read-after-write queue depth
+    unit: entries
+    clause: MEM-LQ-001
+    ndf: {block: {row: 'read-after-write queue', nth: 0}}
+    code: {symbol: MINIMAL_LOAD_QUEUE_RAW_SIZE}
+    relation: eq
+    verdict: agrees
+
+  - id: store-queue
+    fact: Store queue entries
+    unit: entries
+    clause: MEM-SQ-001
+    ndf: {block: {row: 'entries', nth: 0}}
+    code: {symbol: MINIMAL_STORE_QUEUE_SIZE}
+    relation: eq
+    verdict: agrees
+
+  - id: store-buffer
+    fact: Store buffer entries
+    unit: entries
+    clause: MEM-SBUF-001
+    ndf: {block: {row: 'store buffer entries', nth: 0}}
+    code: {symbol: MINIMAL_STORE_BUFFER_SIZE}
+    relation: eq
+    verdict: agrees
+
+  - id: store-buffer-threshold
+    fact: Store buffer drain threshold
+    unit: entries
+    clause: MEM-SBUF-001
+    ndf: {block: {row: 'drain threshold', nth: 0}}
+    code: {symbol: MINIMAL_STORE_BUFFER_THRESHOLD}
+    relation: eq
+    verdict: agrees
+
+  - id: fetch-block
+    fact: Fetch block size
+    unit: bytes
+    clause: FE-WIDTH-001
+    ndf: {block: {row: 'fetch block size', nth: 0}}
+    code: {symbol: MINIMAL_FETCH_BLOCK_SIZE}
+    relation: eq
+    verdict: agrees
+
+  - id: l1i-capacity
+    fact: L1 instruction cache capacity
+    unit: KiB
+    clause: FE-ICACHE-001
+    ndf: {block: {row: 'capacity', nth: 0}}
+    code: {symbol: MINIMAL_ICACHE_TOTAL_KB}
+    relation: eq
+    verdict: agrees
+
+  - id: l1d-capacity
+    fact: L1 data cache capacity
+    unit: KiB
+    clause: MEM-DC-001
+    ndf: {block: {row: 'capacity', nth: 0}}
+    code: {symbol: MINIMAL_DCACHE_TOTAL_KB}
+    relation: eq
+    verdict: agrees
+
+  - id: l2-capacity
+    fact: L2 cache capacity
+    unit: KiB
+    clause: MEM-L2-001
+    ndf: {block: {row: 'capacity', nth: 0}}
+    code: {symbol: MINIMAL_L2_TOTAL_KB}
+    relation: eq
+    verdict: agrees
+
+  - id: llc-capacity
+    fact: Last-level cache capacity
+    unit: MiB
+    clause: MEM-LLC-001
+    ndf: {block: {row: 'capacity', nth: 0}}
+    code: {expr: MINIMAL_LLC_TOTAL_KB // 1024}
+    relation: eq
+    verdict: agrees
+
+  - id: ftq-depth
+    fact: Fetch target queue depth
+    unit: entries
+    clause: FE-FTQ-001
+    ndf: {regex: 'MUST hold \*\*(\d+)\*\* entries'}
+    code: {symbol: MINIMAL_FTQ_SIZE}
+    relation: eq
+    verdict: agrees
+
+  - id: ibuffer-depth
+    fact: Instruction buffer depth
+    unit: instructions
+    clause: FE-IBUF-001
+    ndf: {regex: 'MUST hold \*\*(\d+)\*\* instructions'}
+    code: {symbol: MINIMAL_IBUFFER_SIZE}
+    relation: eq
+    verdict: agrees
+
+  - id: tlb-ways
+    fact: First-level TLB associativity
+    unit: ways
+    clause: MEM-TLB-001
+    ndf: {block: {row: 'itlb', nth: 0}}
+    code: {symbol: MINIMAL_TLB_WAYS}
+    relation: eq
+    verdict: agrees
+
+  # ── CFG-DIVERGE-001's second column: the case-class default each of
+  #    those parameters carries before a configuration overrides it. ──
+
+  - id: decode-width-default
+    fact: decode / rename width — the default the configuration overrides
+    unit: instructions per cycle
+    clause: CFG-DIVERGE-001
+    ndf: {block: {row: 'decode / rename width', nth: 1}}
+    code: {symbol: DEFAULT_DECODE_WIDTH}
+    relation: eq
+    verdict: agrees
+
+  - id: rob-entries-default
+    fact: reorder buffer entries — the default the configuration overrides
+    unit: entries
+    clause: CFG-DIVERGE-001
+    ndf: {block: {row: 'reorder buffer entries', nth: 1}}
+    code: {symbol: DEFAULT_ROB_SIZE}
+    relation: eq
+    verdict: agrees
+
+  - id: rab-entries-default
+    fact: rename buffer entries — the default the configuration overrides
+    unit: entries
+    clause: CFG-DIVERGE-001
+    ndf: {block: {row: 'rename buffer entries', nth: 1}}
+    code: {symbol: DEFAULT_RAB_SIZE}
+    relation: eq
+    verdict: agrees
+
+  - id: issue-queue-default
+    fact: issue queue depth — the default the configuration overrides
+    unit: entries per queue
+    clause: CFG-DIVERGE-001
+    ndf: {block: {row: 'issue queue depth', nth: 1}}
+    code: {symbol: DEFAULT_ISSUE_QUEUE_SIZE}
+    relation: eq
+    verdict: agrees
+
+  - id: int-prf-default
+    fact: integer physical regs — the default the configuration overrides
+    unit: entries
+    clause: CFG-DIVERGE-001
+    ndf: {block: {row: 'integer physical regs', nth: 1}}
+    code: {symbol: DEFAULT_INT_PHYS_REGS}
+    relation: eq
+    verdict: agrees
+
+  - id: virtual-load-queue-default
+    fact: virtual load queue — the default the configuration overrides
+    unit: entries
+    clause: CFG-DIVERGE-001
+    ndf: {block: {row: 'virtual load queue', nth: 1}}
+    code: {symbol: DEFAULT_VIRTUAL_LOAD_QUEUE_SIZE}
+    relation: eq
+    verdict: agrees
+
+  - id: load-queue-rar-default
+    fact: load queue RAR — the default the configuration overrides
+    unit: entries
+    clause: CFG-DIVERGE-001
+    ndf: {block: {row: 'load queue RAR', nth: 1}}
+    code: {symbol: DEFAULT_LOAD_QUEUE_RAR_SIZE}
+    relation: eq
+    verdict: agrees
+
+  - id: store-queue-default
+    fact: store queue entries — the default the configuration overrides
+    unit: entries
+    clause: CFG-DIVERGE-001
+    ndf: {block: {row: 'store queue entries', nth: 1}}
+    code: {symbol: DEFAULT_STORE_QUEUE_SIZE}
+    relation: eq
+    verdict: agrees
+
+  - id: store-buffer-default
+    fact: store buffer entries — the default the configuration overrides
+    unit: entries
+    clause: CFG-DIVERGE-001
+    ndf: {block: {row: 'store buffer entries', nth: 1}}
+    code: {symbol: DEFAULT_STORE_BUFFER_SIZE}
+    relation: eq
+    verdict: agrees
+
+  - id: fetch-block-default
+    fact: fetch block bytes — the default the configuration overrides
+    unit: bytes
+    clause: CFG-DIVERGE-001
+    ndf: {block: {row: 'fetch block bytes', nth: 1}}
+    code: {symbol: DEFAULT_FETCH_BLOCK_SIZE}
+    relation: eq
+    verdict: agrees
+
+  - id: l1i-capacity-default
+    fact: L1 instruction cache KB — the default the configuration overrides
+    unit: KiB
+    clause: CFG-DIVERGE-001
+    ndf: {block: {row: 'L1 instruction cache KB', nth: 1}}
+    code: {symbol: DEFAULT_ICACHE_TOTAL_KB}
+    relation: eq
+    verdict: agrees
+
+  - id: l1d-capacity-default
+    fact: L1 data cache KB — the default the configuration overrides
+    unit: KiB
+    clause: CFG-DIVERGE-001
+    ndf: {block: {row: 'L1 data cache KB', nth: 1}}
+    code: {symbol: DEFAULT_DCACHE_TOTAL_KB}
+    relation: eq
+    verdict: agrees
+
+  - id: l2-capacity-default
+    fact: L2 cache KB — the default the configuration overrides
+    unit: KiB
+    clause: CFG-DIVERGE-001
+    ndf: {block: {row: 'L2 cache KB', nth: 1}}
+    code: {symbol: DEFAULT_L2_TOTAL_KB}
+    relation: eq
+    verdict: agrees
+
+  - id: ftq-depth-default
+    fact: fetch target queue — the default the configuration overrides
+    unit: entries
+    clause: CFG-DIVERGE-001
+    ndf: {block: {row: 'fetch target queue', nth: 1}}
+    code: {symbol: DEFAULT_FTQ_SIZE}
+    relation: eq
+    verdict: agrees
+
+  - id: ibuffer-depth-default
+    fact: instruction buffer — the default the configuration overrides
+    unit: instructions
+    clause: CFG-DIVERGE-001
+    ndf: {block: {row: 'instruction buffer', nth: 1}}
+    code: {symbol: DEFAULT_IBUFFER_SIZE}
+    relation: eq
+    verdict: agrees
+
+  # ── The architectural surface, inherited rather than configured. ──
+
+  - id: xlen
+    fact: Register width
+    unit: bits
+    clause: ISA-BASE-001
+    ndf: {block: {row: 'XLEN', nth: 0}}
+    code: {symbol: XLEN}
+    relation: eq
+    verdict: agrees
+
+  - id: vlen
+    fact: Vector register width
+    unit: bits
+    clause: ISA-VLEN-001
+    ndf: {block: {row: 'VLEN', nth: 0}}
+    code: {symbol: VLEN}
+    relation: eq
+    verdict: agrees
+
+  - id: elen
+    fact: Vector element width
+    unit: bits
+    clause: ISA-VLEN-001
+    ndf: {block: {row: 'ELEN', nth: 0}}
+    code: {symbol: ELEN}
+    relation: eq
+    verdict: agrees
+
+# Every clause in the tree, bucketed, so "not compared" is visible rather than
+# absent. `fact` is compared by a row above; `subsumed` names the row that covers
+# the same number; `hole` is a level=tbd clause with nothing yet to compare;
+# `behavioral` states something no parameter can settle; `meta` is charter,
+# glossary, configuration identity, decisions and questions.
+clauses:
+  ARCH-CLK-001: behavioral
+  ARCH-CORE-001: behavioral
+  ARCH-HART-001: behavioral
+  ARCH-NOC-001: behavioral
+  ARCH-TILE-001: behavioral
+  ARCH-TOP-001: behavioral
+  BE-EXU-001: hole
+  BE-IQ-001: fact
+  BE-PRF-001: fact
+  BE-RAB-001: fact
+  BE-RENAME-001: {bucket: subsumed, by: decode-width}
+  BE-ROB-001: fact
+  BE-SNAP-001: hole
+  CFG-DIVERGE-001: fact
+  CFG-PIN-001: meta
+  CFG-PREC-001: meta
+  CFG-SEL-001: meta
+  CHR-000: meta
+  CHR-EVID-001: meta
+  CHR-GOAL-001: meta
+  CHR-NG-001: meta
+  CHR-SCOPE-001: meta
+  CHR-SCOPE-002: meta
+  CHR-SCOPE-003: meta
+  CON-HOST-001: behavioral
+  CON-IPC-001: behavioral
+  CON-NOSIGNOFF-001: behavioral
+  CON-SAME-001: behavioral
+  CON-WINDOW-001: behavioral
+  D-0001: meta
+  D-0002: meta
+  D-0003: meta
+  D-0004: meta
+  D-0005: meta
+  D-0006: meta
+  DEF-BPU-001: meta
+  DEF-CDE-001: meta
+  DEF-CHI-001: meta
+  DEF-CM-001: meta
+  DEF-DIFF-001: meta
+  DEF-FTQ-001: {bucket: subsumed, by: ftq-depth}
+  DEF-IBUF-001: {bucket: subsumed, by: ibuffer-depth}
+  DEF-IQ-001: {bucket: subsumed, by: issue-queue}
+  DEF-KMH-001: meta
+  DEF-L2LLC-001: {bucket: subsumed, by: l2-capacity}
+  DEF-LSQ-001: {bucket: subsumed, by: virtual-load-queue}
+  DEF-MIN-001: meta
+  DEF-MSHR-001: meta
+  DEF-OOO-001: meta
+  DEF-PRF-001: {bucket: subsumed, by: int-prf}
+  DEF-PYC-001: meta
+  DEF-RAB-001: {bucket: subsumed, by: rab-entries}
+  DEF-RAS-001: meta
+  DEF-ROB-001: {bucket: subsumed, by: rob-entries}
+  DEF-TAGE-001: meta
+  DEF-TLB-001: {bucket: subsumed, by: tlb-ways}
+  DEF-XS-001: meta
+  FE-BPU-001: behavioral
+  FE-BPU-002: behavioral
+  FE-DEC-001: fact
+  FE-FTQ-001: fact
+  FE-IBUF-001: fact
+  FE-ICACHE-001: fact
+  FE-WIDTH-001: fact
+  ISA-BASE-001: fact
+  ISA-CONF-001: behavioral
+  ISA-CONF-002: behavioral
+  ISA-PRIV-001: behavioral
+  ISA-VLEN-001: fact
+  MEM-DC-001: fact
+  MEM-DC-002: hole
+  MEM-L2-001: fact
+  MEM-LLC-001: fact
+  MEM-LQ-001: fact
+  MEM-LSU-001: behavioral
+  MEM-SBUF-001: fact
+  MEM-SQ-001: fact
+  MEM-TLB-001: fact
+  MEM-VEC-001: behavioral
+  PRM-CONFIG-001: behavioral
+  PRM-CORES-001: behavioral
+  PRM-DECODE-001: {bucket: subsumed, by: decode-width}
+  PRM-L1D-001: {bucket: subsumed, by: l1d-capacity}
+  PRM-L2-001: {bucket: subsumed, by: l2-capacity}
+  PRM-LLC-001: {bucket: subsumed, by: llc-capacity}
+  PRM-PRF-001: {bucket: subsumed, by: int-prf}
+  PRM-ROB-001: {bucket: subsumed, by: rob-entries}
+  Q-001: meta
+  Q-002: meta
+  Q-003: meta
+  Q-004: meta
+  Q-005: meta
+  Q-006: meta
+  Q-007: meta
+  SOC-ABSENT-001: behavioral
+  SOC-MEM-001: behavioral
+  SOC-SIM-001: behavioral
+  SOC-UART-001: behavioral
+  VER-BOOT-001: behavioral
+  VER-CM-001: behavioral
+  VER-DIFF-001: behavioral
+  VER-GAP-001: behavioral
+  VER-MODEL-001: behavioral
+  VER-MODEL-002: behavioral
+  VER-PARAM-001: behavioral
+  VER-REF-001: behavioral
+  VER-SAME-001: behavioral
+  VER-WINDOW-001: behavioral
+
+
+# Every constant the reader exposes, bucketed. `unowned` here means the reader
+# parses something no clause states — nine of them, and each is deliberate: the
+# two rename widths, which BE-RENAME-001 states in prose rather than in a block,
+# four defaults whose clauses carry them only as an aside, and the three sizes
+# DefaultConfig itself composes, which PRM-L1D-001/PRM-L2-001/PRM-LLC-001 quote
+# and no row extracts. `AVAILABLE` is the reader's own "is the submodule here"
+# flag, not a design parameter, and is bucketed `derived` for that reason.
+code_symbols:
+  xs_params:
+    AVAILABLE: derived
+    DEFAULT_CFG_DCACHE_TOTAL_KB: unowned
+    DEFAULT_CFG_L2_TOTAL_KB: unowned
+    DEFAULT_CFG_LLC_TOTAL_KB: unowned
+    DEFAULT_DCACHE_TOTAL_KB: fact
+    DEFAULT_DECODE_WIDTH: fact
+    DEFAULT_FETCH_BLOCK_SIZE: fact
+    DEFAULT_FP_PHYS_REGS: unowned
+    DEFAULT_FTQ_SIZE: fact
+    DEFAULT_IBUFFER_SIZE: fact
+    DEFAULT_ICACHE_TOTAL_KB: fact
+    DEFAULT_INT_PHYS_REGS: fact
+    DEFAULT_ISSUE_QUEUE_SIZE: fact
+    DEFAULT_L2_TOTAL_KB: fact
+    DEFAULT_LOAD_QUEUE_RAR_SIZE: fact
+    DEFAULT_RAB_SIZE: fact
+    DEFAULT_RENAME_WIDTH: unowned
+    DEFAULT_ROB_SIZE: fact
+    DEFAULT_STORE_BUFFER_SIZE: fact
+    DEFAULT_STORE_BUFFER_THRESHOLD: unowned
+    DEFAULT_STORE_QUEUE_SIZE: fact
+    DEFAULT_TLB_WAYS: unowned
+    DEFAULT_VF_PHYS_REGS: unowned
+    DEFAULT_VIRTUAL_LOAD_QUEUE_SIZE: fact
+    ELEN: fact
+    MINIMAL_DCACHE_TOTAL_KB: fact
+    MINIMAL_DECODE_WIDTH: fact
+    MINIMAL_FETCH_BLOCK_SIZE: fact
+    MINIMAL_FP_PHYS_REGS: fact
+    MINIMAL_FTQ_SIZE: fact
+    MINIMAL_IBUFFER_SIZE: fact
+    MINIMAL_ICACHE_TOTAL_KB: fact
+    MINIMAL_INT_PHYS_REGS: fact
+    MINIMAL_ISSUE_QUEUE_COMP_ENTRY_SIZE: fact
+    MINIMAL_ISSUE_QUEUE_SIZE: fact
+    MINIMAL_L2_TOTAL_KB: fact
+    MINIMAL_LLC_TOTAL_KB: fact
+    MINIMAL_LOAD_QUEUE_RAR_SIZE: fact
+    MINIMAL_LOAD_QUEUE_RAW_SIZE: fact
+    MINIMAL_RAB_SIZE: fact
+    MINIMAL_RENAME_WIDTH: unowned
+    MINIMAL_ROB_COMMIT_WIDTH: fact
+    MINIMAL_ROB_SIZE: fact
+    MINIMAL_STORE_BUFFER_SIZE: fact
+    MINIMAL_STORE_BUFFER_THRESHOLD: fact
+    MINIMAL_STORE_QUEUE_SIZE: fact
+    MINIMAL_TLB_WAYS: fact
+    MINIMAL_VF_PHYS_REGS: fact
+    MINIMAL_VIRTUAL_LOAD_QUEUE_SIZE: fact
+    VLEN: fact
+    XLEN: fact
