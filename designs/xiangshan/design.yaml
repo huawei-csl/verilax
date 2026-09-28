@@ -84,11 +84,6 @@ flow:
     through pycc), and there is no DSL source for this design to gate — same reason as impl
   rtl:           n/a       same — there is no pyCircuit source to lower, and emitting one
     would fork the Chisel this design is
-  conform-rtl:   unserved  it is owed an oracle run against this design's emitted Verilog.
-    The Verilog would come from elaborating the vendored Chisel, which needs the toolchain
-    Q-003 records as absent, and the only independent oracle this design has is the
-    DiffTest/NEMU pair — vendored at hw/xiangshan/{difftest,ready-to-run} and equally unbuildable
-    here (VER-DIFF-001, Q-006)
   backends:      n/a       same as rtl — there is no pyCircuit source to lower
   verify-rtl:    n/a       same as rtl — there is no pyCircuit source to lower
   soc:           n/a       no register blocks and no memory map are generated for this
@@ -102,6 +97,11 @@ flow:
     be made
   fwsim:         unserved  same — the programs are built here now (fw above) and there is
     no model to execute them on
+  conform-rtl:   unserved  it is owed an oracle run against this design's emitted Verilog.
+    The Verilog would come from elaborating the vendored Chisel, which needs the toolchain
+    Q-003 records as absent, and the only independent oracle this design has is the
+    DiffTest/NEMU pair — vendored at hw/xiangshan/{difftest,ready-to-run} and equally unbuildable
+    here (VER-DIFF-001, Q-006)
   verify-sys:    unserved  same, and a stricter claim: this stage compares an architectural
     event stream against an INDEPENDENT model. That comparison has been made for this design
     (VER-DIFF-001, 663689 instructions against NEMU) and was made elsewhere; the harness and
