@@ -237,32 +237,104 @@ cmd_sync() {
   note "rebased onto $MAIN@$(git rev-parse --short "$MAIN")"
 }
 
-# The fast-forward refuses a path the main checkout has modified but not
-# staged (or holds untracked), even when that content IS what is landing — the case `adopt`
-# produces. Staging such a path loses nothing, so do that, and only that: the
-# working file must equal the landing blob, and the index must hold either the
-# old commit's blob (nothing staged) or the landing one. Anything else is
-# somebody's different work, and stays refused.
-stage_identical() {
-  local old=$1 new=$2 p want have idx base staged=0
+# The fast-forward refuses any path the main checkout holds uncommitted edits
+# to — and TODO.md, README.md and friends nearly always hold some, a peer's
+# claim line or the user's half-written paragraph. Refusing on those would mean
+# nothing that touches a shared file could land until every peer had. So the
+# edits are carried across the fast-forward, file by file, the way `git stash;
+# git merge; git stash pop` would, but without the shared stash stack:
+#
+#   for each path both the landing range changes and the main checkout has
+#   modified (unstaged, staged or untracked), 3-way merge the working copy and
+#   the staged copy onto the landing blob with `git merge-file`. Any conflict,
+#   any add/delete or symlink it cannot reason about, and nothing is touched.
+#   Otherwise: back up the working copies under $COMMON/wt-carry/, check none
+#   changed since they were read, reset the paths, fast-forward, and write the
+#   merged working copy and staged copy back.
+#
+# The owner's edit survives on top of the new commit, still uncommitted and
+# still theirs. The one window is the milliseconds between the re-check and the
+# reset; the backup covers it.
+carry_forward() {
+  local old=$1 new=$2 p O N I L Mw Mi mode tmp bk n=0
+  local -a plan=()
+  tmp=$(mktemp -d)
+  merge3() {  # merge3 <cur-blob-or-file> <base-blob> <other-blob> -> blob id, or fail
+    local cur=$1
+    [ -f "$cur" ] || { git cat-file blob "$cur" > "$tmp/cur"; cur=$tmp/cur; }
+    git cat-file blob "$2" > "$tmp/base"; git cat-file blob "$3" > "$tmp/other"
+    cp "$cur" "$tmp/merged"
+    git merge-file -q "$tmp/merged" "$tmp/base" "$tmp/other" || return 1
+    git hash-object -w "$tmp/merged"
+  }
   while IFS= read -r p; do
     [ -n "$p" ] || continue
-    want=$(git rev-parse --quiet --verify "$new:$p" || echo gone)
-    base=$(git rev-parse --quiet --verify "$old:$p" || echo gone)
-    if [ -e "$PRIMARY/$p" ] || [ -L "$PRIMARY/$p" ]; then
-      have=$(git -C "$PRIMARY" hash-object --path="$p" -- "$p")
-    else
-      have=gone
+    O=$(git rev-parse --quiet --verify "$old:$p" || true)
+    N=$(git rev-parse --quiet --verify "$new:$p" || true)
+    I=$(git -C "$PRIMARY" ls-files -s -- "$p" | awk '{print $2}')
+    if [ -L "$PRIMARY/$p" ] || { [ -e "$PRIMARY/$p" ] && [ ! -f "$PRIMARY/$p" ]; }; then
+      note "cannot carry $p: not a regular file"; rm -rf "$tmp"; return 1
     fi
-    idx=$(git -C "$PRIMARY" ls-files -s -- "$p" | awk '{print $2}'); idx=${idx:-gone}
-    [ "$have" = "$want" ] || return 1
-    [ "$idx" = "$base" ] || [ "$idx" = "$want" ] || return 1
-    git -C "$PRIMARY" add -A -- "$p"; staged=$((staged + 1))
+    L=gone; [ -f "$PRIMARY/$p" ] && L=$(git -C "$PRIMARY" hash-object --path="$p" -- "$p")
+    if [ -z "$O" ] || [ -z "$N" ] || [ "$L" = gone ]; then
+      # An add or a delete on either side: carry it only when both sides agree.
+      if [ "$L" = "${N:-gone}" ] && { [ -z "$I" ] || [ "$I" = "$O" ] || [ "$I" = "$N" ]; }; then
+        plan+=("$p	$L	${N:-gone}	$L"); continue
+      fi
+      note "cannot carry $p: added or deleted on one side only"; rm -rf "$tmp"; return 1
+    fi
+    case $L in "$O"|"$N") Mw=$N ;; *) Mw=$(merge3 "$PRIMARY/$p" "$O" "$N") ||
+      { note "cannot carry $p: the main checkout's edit conflicts with what lands"; rm -rf "$tmp"; return 1; } ;; esac
+    case ${I:-$O} in "$O"|"$N") Mi=$N ;; "$L") Mi=$Mw ;; *) Mi=$(merge3 "$I" "$O" "$N") ||
+      { note "cannot carry $p: its staged copy conflicts with what lands"; rm -rf "$tmp"; return 1; } ;; esac
+    plan+=("$p	$Mw	$Mi	$L")
   done < <(comm -12 <(git diff --name-only "$old" "$new" | sort) \
                     <({ git -C "$PRIMARY" diff --name-only
+                        git -C "$PRIMARY" diff --cached --name-only
                         git -C "$PRIMARY" ls-files --others --exclude-standard; } | sort -u))
-  [ $staged -gt 0 ] && note "staged $staged path(s) in the main checkout that already held what lands"
-  [ $staged -gt 0 ]
+  rm -rf "$tmp"
+  [ ${#plan[@]} -gt 0 ] || return 1
+
+  bk="$COMMON/wt-carry/$(date +%Y%m%d-%H%M%S)-$$"
+  local -a paths=()
+  for line in "${plan[@]}"; do
+    IFS=$'\t' read -r p Mw Mi L <<<"$line"
+    paths+=("$p")
+    if [ "$L" != gone ]; then
+      [ "$(git -C "$PRIMARY" hash-object --path="$p" -- "$p")" = "$L" ] ||
+        { note "$p changed while landing; not touching it"; return 1; }
+      mkdir -p "$(dirname "$bk/$p")"; cp -p "$PRIMARY/$p" "$bk/$p"
+    fi
+  done
+  # Back to the old commit's state for exactly these paths, so the
+  # fast-forward has nothing in its way; then the merged copies go back on top.
+  for p in "${paths[@]}"; do
+    if git cat-file -e "$old:$p" 2>/dev/null; then
+      git -C "$PRIMARY" restore --source="$old" --staged --worktree -- "$p"
+    else
+      git -C "$PRIMARY" rm -q --cached --ignore-unmatch -- "$p"; rm -f "$PRIMARY/$p"
+    fi
+  done
+  if ! git -C "$PRIMARY" merge --ff-only --quiet "$new" >&2; then
+    for p in "${paths[@]}"; do [ -f "$bk/$p" ] && cp -p "$bk/$p" "$PRIMARY/$p"; done
+    note "fast-forward still refused; working copies restored from $bk (staged copies of these paths are now unstaged)"
+    return 1
+  fi
+  for line in "${plan[@]}"; do
+    IFS=$'\t' read -r p Mw Mi L <<<"$line"
+    [ "$Mw" = gone ] && continue
+    mode=$(git ls-tree "$new" -- "$p" | awk '{print $1}'); mode=${mode:-100644}
+    git cat-file blob "$Mw" > "$PRIMARY/$p"
+    [ "$mode" = 100755 ] && chmod +x "$PRIMARY/$p"
+    [ "$Mi" = gone ] || git -C "$PRIMARY" update-index --cacheinfo "$mode,$Mi,$p"
+    [ "$Mw" != "$(git rev-parse "$new:$p" 2>/dev/null)" ] && n=$((n + 1))
+  done
+  if [ $n -gt 0 ]; then
+    note "carried $n uncommitted edit(s) in the main checkout across the fast-forward (backup: ${bk#"$PRIMARY/"})"
+  else
+    note "the main checkout already held what landed for ${#plan[@]} path(s); they are clean there now"
+  fi
+  return 0
 }
 
 cmd_adopt() {
@@ -280,7 +352,7 @@ cmd_adopt() {
     fi
     note "adopted $p"
   done
-  note "the main checkout keeps its copy; land stages it there once it equals what lands"
+  note "the main checkout keeps its copy; land carries it across, and it then matches what landed"
 }
 
 cmd_land() {
@@ -312,11 +384,10 @@ cmd_land() {
       refuse_if_live "$PRIMARY" "moving $MAIN"
       # A fast-forward keeps every unrelated local change in the main checkout,
       # staged or not, and refuses rather than overwrite one it would touch.
-      if ! out=$(git -C "$PRIMARY" merge --ff-only --quiet "$head" 2>&1) &&
-         ! { stage_identical "$old" "$head" && out=$(git -C "$PRIMARY" merge --ff-only --quiet "$head" 2>&1); }; then
+      if ! out=$(git -C "$PRIMARY" merge --ff-only --quiet "$head" 2>&1) && ! carry_forward "$old" "$head"; then
         flock -u 9
         printf '%s\n' "$out" >&2
-        WT_RC=5 die "the main checkout has uncommitted edits to paths this lands on. $MAIN did not move. Tell the user; do not touch the main checkout's files."
+        WT_RC=5 die "the main checkout has uncommitted edits that conflict with what this lands. $MAIN did not move. Tell the user which paths; do not touch the main checkout's files."
       fi
     else
       git update-ref "refs/heads/$MAIN" "$head" "$old"

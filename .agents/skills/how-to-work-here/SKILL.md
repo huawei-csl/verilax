@@ -86,8 +86,12 @@ a stage is proven by running the stage, not by these gates.
 3. takes the land lock (so concurrent lands take turns), re-checks that `main`
    has not moved — if it has, goes round again from 1;
 4. fast-forwards `main`. The main checkout is updated with `git merge
-   --ff-only`, which keeps every unrelated uncommitted change the user has
-   there and refuses rather than overwrite one.
+   --ff-only`, which keeps every unrelated uncommitted change there. An
+   uncommitted edit to a path you also land on (a peer's claim line in
+   `TODO.md`, the user's paragraph in `README.md`) is carried across with a
+   3-way merge and stays uncommitted on top of the new `main`, just as `git
+   stash; git merge; git stash pop` would leave it. Working copies are backed
+   up under `.git/wt-carry/` first.
 
 It never pushes. Pushing to `origin` (public) or `bz` is the user's call, each
 time. `land` exits with a code that says what stopped it:
@@ -97,7 +101,7 @@ time. `land` exits with a code that says what stopped it:
 | 2 | a gate failed | fix it, commit, `land` again |
 | 3 | the rebase stopped on a conflict | resolve (below), `git add`, `git rebase --continue`, `land` again |
 | 4 | a live flow run / experiment would be renamed `_moved_` | wait for it, or ask the user; never kill it |
-| 5 | the main checkout has uncommitted edits to a path you land on | tell the user which paths; do not touch their files |
+| 5 | an uncommitted edit in the main checkout conflicts with what you land | tell the user which paths; do not touch their files |
 
 ## Resolving a conflict with a peer
 
@@ -157,10 +161,11 @@ git add -A && git commit ...         # only once it is really yours and complete
 scripts/wt.sh verify && scripts/wt.sh land
 ```
 
-`land` then finds those paths modified in the main checkout with exactly the
-content it is landing, stages them there (which loses nothing), and
-fast-forwards. A path whose main-checkout content differs from what you land
-is somebody else's newer work, and `land` refuses (exit 5) instead.
+`land` then finds those paths in the main checkout already holding what it
+lands, and carries them across, so the main checkout ends up clean for them.
+If someone edited one of them there again since you adopted it, their newer
+edit is carried on top as an uncommitted change. If it conflicts, `land`
+refuses (exit 5).
 
 If it is **not** yours, it is not yours to move, commit, revert or delete —
 whatever it looks like. Ask the user.

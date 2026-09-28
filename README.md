@@ -221,6 +221,53 @@ name and nothing else, and it greps the manifest reader itself for a per-design
 `if`. Its divergence baseline is empty and asserted by set equality — a new
 divergence fails, and so does a baseline row that has quietly started passing.
 
+## Making a change: one worktree each
+
+Several agents change this repository at once. When they shared one working tree
+they shared one index, so one agent's commit could carry another's half-finished
+edit, and any commit renamed whatever flow run was live in that tree. So nobody
+edits the main checkout (the clone's own directory, where `main` is checked out).
+Every change is made in a worktree of its own, and
+[`scripts/wt.sh`](scripts/wt.sh) is the only thing that moves `main`:
+
+```sh
+scripts/wt.sh new fir-hold-corner   # .agents/worktrees/fir-hold-corner, on branch wt/fir-hold-corner
+cd .agents/worktrees/fir-hold-corner
+#   ...edit, and commit as often as you like; the index is this worktree's alone
+scripts/wt.sh verify                # the gates above, on the committed tree (under a minute)
+scripts/wt.sh land                  # rebase onto main, re-verify if it moved, fast-forward main
+scripts/wt.sh rm fir-hold-corner    # once it has landed
+```
+
+- **`land` does the merging.** It rebases onto whatever `main` is by then. If the
+  rebase stops on a conflict, you resolve it keeping both sides' intent, `git
+  rebase --continue`, and run `land` again, which re-verifies the merged tree
+  before it moves `main`. Two lands at once take turns under a lock; the second
+  rebases onto the first. It never pushes: pushing is a separate, deliberate step.
+- **The main checkout is left alone.** `main` is moved there with a fast-forward.
+  An uncommitted edit that the landing commits also touch is carried across by
+  a 3-way merge, and stays uncommitted on top of the new `main`. Only a real
+  textual conflict stops the land. `land` also refuses while a `flow.sh` run or
+  an experiment is live in the main checkout, since moving `HEAD` under a run
+  renames it `_moved_`.
+- **A worktree starts light.** It links what the main checkout ignores (`.venv`,
+  `hdl/scripts/local.env`, the forbidden-term list) and nothing more.
+  Submodules come on request (`scripts/wt.sh sub toolchains/pycircuit`, offline,
+  from the main checkout's own copy), and `designs/*/build` starts empty, so a
+  flow run in a worktree starts cold.
+- **Work already sitting in the main checkout** moves with `scripts/wt.sh adopt
+  <path>...` from inside a worktree. Then commit and land as usual.
+
+`scripts/wt.sh ls` shows every worktree: its branch, how far ahead of or behind
+`main` it is, and whether a run is live in it. Exit codes: 2 a gate failed, 3 the
+rebase conflicted, 4 a live run would be moved, 5 the main checkout's edit
+conflicts with what lands. For the agent sessions, `wt.sh` can also be the
+`WorktreeCreate`/`WorktreeRemove` hook (`scripts/wt.sh hook-create` and
+`hook-remove`, set in the untracked `.agents/settings.json`), so `EnterWorktree`, `agent --worktree` and a subagent's
+`isolation: "worktree"` all produce the same kind of worktree. The agents'
+version of this section is
+[`.agents/skills/how-to-work-here`](.agents/skills/how-to-work-here/SKILL.md).
+
 ## Publishing
 
 This repository is meant to be public, and two of its mechanisms exist only
