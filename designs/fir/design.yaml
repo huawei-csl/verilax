@@ -118,7 +118,6 @@ flow:
   impl:          run
   impl-gate:     run
   rtl:           run
-  conform-rtl:   run
   backends:      run
   verify-rtl:    run
   soc:           n/a       no SoC and no register map — this block is a datapath with a
@@ -128,6 +127,7 @@ flow:
   cppsim:        n/a       a program-trace simulator has nothing to run — this block executes no
     programs
   fwsim:         n/a       same — there are no programs to execute, and no SoC to execute them on
+  conform-rtl:   run
   verify-sys:    n/a       same — system verification replays program traces against an interface
     this block does not have
   sweep:         n/a       same — there is no program corpus to sweep

@@ -905,28 +905,6 @@ stages:
       one: the per-module single-driver gate, then `yosys hierarchy -check` on the
       result, which is why it has a row of its own in the stage map.
 
-  conform-rtl:
-    title: the design's oracle vs the emitted Verilog
-    map: hdl/scripts/conform.sh
-    gap: hdl/scripts/conform.sh --design <name> --against rtl
-    tier: verification
-    needs-impl: rtl        # vendored or emitted, the leg reads the design's own RTL
-    needs:
-      verilator: the artifact is simulated against the design's own oracle
-    run: bash
-    owner: hdl/scripts/conform.sh --design <name> --against rtl --variant <variant>
-    why: |
-      One suite, three artifacts, one script. The stage passes the leg and nothing else:
-      which netlist, which cell models and which verilator flags each leg needs are
-      `hdl/scripts/conform.sh`'s to know, and writing them down a second time here is how
-      a gate run drifts from the RTL run it is supposed to be identical to.
-
-      Exit codes come back unchanged, which is why the three read as one line: 0 pass,
-      1 the artifact disagrees with the oracle (or is not there), 2 the harness could not
-      run, 42 this design has no oracle to point at an artifact. Never a skip — `fir`'s
-      VER-DUT-001 makes an unavailable simulator a failure, because a conformance stage
-      that skips reports green over a hole.
-
   backends:
     title: one MLIR -> C++ and Verilog
     map: hdl/scripts/gen-backends.sh
@@ -1063,6 +1041,35 @@ stages:
       a defect the vector and scalar paths share passes this stage and fails that
       one. They stay separate stages for exactly that reason, and `verify-sys`
       remains MISSING rather than being quietly declared satisfied by this.
+
+  conform-rtl:
+    title: the design's oracle vs the emitted Verilog
+    map: hdl/scripts/conform.sh
+    gap: hdl/scripts/conform.sh --design <name> --against rtl
+    tier: verification
+    needs-impl: rtl        # vendored or emitted, the leg reads the design's own RTL
+    needs:
+      verilator: the artifact is simulated against the design's own oracle
+    run: bash
+    owner: hdl/scripts/conform.sh --design <name> --against rtl --variant <variant>
+    why: |
+      One suite, three artifacts, one script. The stage passes the leg and nothing else:
+      which netlist, which cell models and which verilator flags each leg needs are
+      `hdl/scripts/conform.sh`'s to know, and writing them down a second time here is how
+      a gate run drifts from the RTL run it is supposed to be identical to.
+
+      It runs after `fwsim`, not after `rtl`, because a design whose oracle is its
+      firmware (cva6-ara) answers this leg by building and running a cppsim model of
+      its vendored RTL, and that needs `soc`'s generated package and `fw`'s programs.
+      Placed after `rtl` it passed only on a build tree an earlier run had left behind,
+      and failed on a fresh one (TODO #113, 2026-09-28). A design whose leg reads the
+      emitted Verilog loses nothing by the move: `rtl` still runs first.
+
+      Exit codes come back unchanged, which is why the three read as one line: 0 pass,
+      1 the artifact disagrees with the oracle (or is not there), 2 the harness could not
+      run, 42 this design has no oracle to point at an artifact. Never a skip — `fir`'s
+      VER-DUT-001 makes an unavailable simulator a failure, because a conformance stage
+      that skips reports green over a hole.
 
   verify-sys:
     title: a program-driven interface comparison

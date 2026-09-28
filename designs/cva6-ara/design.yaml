@@ -58,13 +58,13 @@ flow:
     owed is a gate that holds RTL against the NDF, and that is a different stage from this one
   rtl:           n/a       same — there is no pyCircuit source to lower, and emitting one would fork
     upstream Ara
-  conform-rtl:   run
   backends:      n/a       same as rtl — there is no pyCircuit source to lower
   verify-rtl:    n/a       same as rtl — there is no pyCircuit source to lower
   soc:           run
   fw:            run
   cppsim:        run
   fwsim:         run
+  conform-rtl:   run
   verify-sys:    unserved  the model runs the programs now (fwsim), but this stage is a
     different claim: an architectural event stream compared against an INDEPENDENT model. The
     programs here check themselves, so nothing yet compares this design against something that

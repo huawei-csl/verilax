@@ -48,7 +48,6 @@ flow:
   impl:          run
   impl-gate:     run
   rtl:           run
-  conform-rtl:   run
   backends:      run
   verify-rtl:    run
   soc:           n/a       this design is a core, not a system: no hw/spec, no register
@@ -60,6 +59,7 @@ flow:
     at all yet, let alone a system to run a program on. Owed, not inapplicable — VER-CONF-001
     asks for exactly this
   fwsim:         unserved  the same gap — nothing to execute its corpus on
+  conform-rtl:   run
   verify-sys:    unserved  the stage exists now and reaches a harness the DESIGN provides
     (designs/<name>/sim/verif/verify_system.sh, the way soc reaches hw/tools/gen-soc.sh).
     This design carries none, and could not yet: the harness builds a driver bound to the

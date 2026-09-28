@@ -141,11 +141,11 @@ the stage above them just produced, and `flow.sh --list` indents them under it.
 | --- | --- | --- |
 | `deps` | submodules and `pycc` present, before anything is attempted | `spec`, `params`, `unit` |
 | `impl` | a pyCircuit implementation of the NDF | `impl-gate` |
-| `rtl` | Python DSL → MLIR → Verilog | `conform-rtl` |
+| `rtl` | Python DSL → MLIR → Verilog | — |
 | `backends` | one MLIR, lowered to both C++ and Verilog | `verify-rtl` |
 | `soc` | the SoC's register blocks and memory map, generated | — |
 | `fw` | the design's test programs, compiled | — |
-| `cppsim` | a Verilator model of the design's SoC | `fwsim`, `verify-sys`, `sweep`, `activity`, `isa` |
+| `cppsim` | a Verilator model of the design's SoC | `fwsim`, `conform-rtl`, `verify-sys`, `sweep`, `activity`, `isa` |
 | `synth` | Verilog → ASAP7 gate netlist, area and a pre-layout timing bound | `lec`, `conform-synth` |
 | `pnr` | ORFS to a placed, routed GDS, one clock per run | `conform-pnr`, `signoff`, `power` |
 | `area` | a workbook floorplan (side path) | — |
