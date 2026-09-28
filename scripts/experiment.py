@@ -36,7 +36,9 @@ its `build/`, applied one level down.
 either a `flow.sh` run or another experiment holds that root, and takes
 `<build>/.experiment.pid` for its own duration. Both checks read
 `/proc/<pid>/cmdline` rather than sending signal 0, the way `flow.sh` does, so a
-pid that has been reused holds nothing. `--force` runs without taking a lock:
+pid that has been reused holds nothing. `flow.sh` reads the same lock back and
+refuses to start under a live experiment, unless the experiment is its own
+ancestor — a `run.sh` that calls the flow. `--force` runs without taking a lock:
 that flag is already a statement that the caller knows what else is in the root.
 
 **An experiment is not a stage.** It has no row in `harness.yaml`, no row in any

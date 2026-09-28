@@ -202,7 +202,8 @@
 # One live run per design: every artifact path under a design's build root is
 # fixed, so a second concurrent run would garble the first's evidence while
 # both still write it. The build root holds a pid lock (.flow.pid) while a run
-# is live; a lock left behind by a dead run is detected and taken over.
+# is live; a lock left behind by a dead run is detected and taken over. A live
+# experiment's lock (.experiment.pid, scripts/experiment.py) refuses a run too.
 #
 # Stopping a run: ^C, or TERM/HUP to this driver, stops the stage that is
 # running WITH the driver — each stage runs in a process group of its own, the
@@ -1432,6 +1433,28 @@ if [ -f "${LOCK}" ]; then
        'kill ${OTHER}', which also stops the stage it is running."
     fi
     [ -n "${OTHER}" ] && warn "stale lock ${LOCK#"${REPO_DIR}/"} (pid ${OTHER} is gone) — taking it over"
+fi
+# An experiment writes the same paths (`scripts/experiment.py`, TODO #116), and
+# it already refuses to start under a live flow run; this is the other
+# direction. The one holder that is not a collision is an ancestor: an
+# experiment whose run.sh calls this script is the writer, not a rival.
+EXP_LOCK="${OUT_DIR}/.experiment.pid"
+if [ -f "${EXP_LOCK}" ]; then
+    OTHER="$(cat "${EXP_LOCK}" 2>/dev/null)"
+    if [ -n "${OTHER}" ] && grep -aq experiment.py "/proc/${OTHER}/cmdline" 2>/dev/null; then
+        anc=$$
+        while [ -n "${anc}" ] && [ "${anc}" -gt 1 ] && [ "${anc}" != "${OTHER}" ]; do
+            anc="$(awk '/^PPid:/ {print $2}' "/proc/${anc}/status" 2>/dev/null)"
+        done
+        [ "${anc}" = "${OTHER}" ] || die "an experiment (pid ${OTHER}) is measuring ${BUILD_SHOWN} right now.
+       It writes the same artifact paths under that root a run does, so the
+       two would garble each other's evidence. Wait for it — or stop it with
+       'kill ${OTHER}' — or give this run a root of its own with --build."
+    else
+        # Not ours to keep, and experiment.py removes only a lock it still holds.
+        [ -n "${OTHER}" ] && warn "stale lock ${EXP_LOCK#"${REPO_DIR}/"} (pid ${OTHER} is gone) — removing it"
+        rm -f "${EXP_LOCK}"
+    fi
 fi
 printf '%s\n' "$$" > "${LOCK}"
 OWN_LOCK=1

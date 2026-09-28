@@ -284,6 +284,56 @@ def test_one_experiment_at_a_time_in_a_build_root(tmp_path):
     assert not lock.exists(), "the lock outlived the run that took it"
 
 
+FLOW_SH = REPO_ROOT / "scripts" / "flow.sh"
+
+
+def _flow(build: Path) -> subprocess.CompletedProcess:
+    """A flow run that gets as far as the lock and no further than a dry run."""
+    return subprocess.run(
+        ["bash", str(FLOW_SH), "--design", "fir", "--build", str(build),
+         "--dry-run", "--no-report", "rtl"],
+        cwd=REPO_ROOT, capture_output=True, text=True, timeout=120)
+
+
+def test_flow_sh_refuses_a_root_a_live_experiment_holds(tmp_path):
+    """The other half of the interlock (TODO #116). An experiment refused to
+    start under a flow run; the flow did not read the experiment's lock, so a
+    run started mid-sweep took the root out from under it."""
+    lock = tmp_path / ".experiment.pid"
+    holder = _sleeper("experiment.py")
+    try:
+        lock.write_text(f"{holder.pid}\n")
+        held = _flow(tmp_path)
+        assert held.returncode != 0
+        assert "an experiment" in held.stderr, held.stderr
+        assert not (tmp_path / ".flow.pid").exists(), "it took the lock it was refused"
+    finally:
+        holder.kill(); holder.wait()
+
+    # Once the experiment is gone its lock is not one, and the run clears it.
+    stale = _flow(tmp_path)
+    assert stale.returncode == 0, stale.stderr
+    assert "stale lock" in stale.stderr
+    assert not lock.exists()
+
+
+def test_flow_sh_runs_under_the_experiment_that_called_it(tmp_path):
+    """An experiment whose run.sh calls the flow is the root's one writer, not
+    a rival: the holder is this run's own ancestor."""
+    lock = tmp_path / ".experiment.pid"
+    parent = subprocess.Popen(
+        [sys.executable, "-c",
+         "import subprocess, sys; sys.stdin.read(); "
+         f"sys.exit(subprocess.run(['bash', {str(FLOW_SH)!r}, '--design', 'fir', "
+         f"'--build', {str(tmp_path)!r}, '--dry-run', '--no-report', 'rtl'], "
+         "capture_output=True).returncode)  # experiment.py"],
+        cwd=REPO_ROOT, stdin=subprocess.PIPE)
+    lock.write_text(f"{parent.pid}\n")
+    parent.communicate(b"", timeout=120)
+    assert parent.returncode == 0
+    assert lock.exists(), "the flow removed a live experiment's lock"
+
+
 def test_the_lock_is_taken_for_the_duration_and_names_this_process(tmp_path):
     repo, design = _fake_repo(tmp_path, body="""
 cat "${DESIGN_BUILD_ABS:-$PWD/designs/probe/build}/.experiment.pid" > "${EXPERIMENT_OUT}/held.txt" 2>/dev/null || true
