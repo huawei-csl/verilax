@@ -272,6 +272,13 @@ carry_forward() {
     O=$(git rev-parse --quiet --verify "$old:$p" || true)
     N=$(git rev-parse --quiet --verify "$new:$p" || true)
     I=$(git -C "$PRIMARY" ls-files -s -- "$p" | awk '{print $2}')
+    # A submodule the main checkout already stages at the commit that lands has
+    # nothing to carry: the fast-forward keeps an index entry equal to its
+    # target, and the directory behind it is the submodule's own checkout.
+    if [ -n "$N" ] && [ "$I" = "$N" ] &&
+       [ "$(git ls-tree "$new" -- "$p" | awk '{print $1}')" = 160000 ]; then
+      continue
+    fi
     if [ -L "$PRIMARY/$p" ] || { [ -e "$PRIMARY/$p" ] && [ ! -f "$PRIMARY/$p" ]; }; then
       note "cannot carry $p: not a regular file"; rm -rf "$tmp"; return 1
     fi
