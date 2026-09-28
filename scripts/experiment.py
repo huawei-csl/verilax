@@ -31,6 +31,14 @@ conclusion survives in the README where a reader can find it without rerunning
 anything. That is the same split `designs/README.md` draws between a design and
 its `build/`, applied one level down.
 
+**One writer per build root.** An experiment writes the paths a flow run writes
+— `<build>/pnr/results/…`, `<build>/power/` — so `run` refuses to start while
+either a `flow.sh` run or another experiment holds that root, and takes
+`<build>/.experiment.pid` for its own duration. Both checks read
+`/proc/<pid>/cmdline` rather than sending signal 0, the way `flow.sh` does, so a
+pid that has been reused holds nothing. `--force` runs without taking a lock:
+that flag is already a statement that the caller knows what else is in the root.
+
 **An experiment is not a stage.** It has no row in `harness.yaml`, no row in any
 design's `flow:` table, and no verdict in any report. A stage is something every
 design must answer for; an experiment is a question one person had once, and the
@@ -73,6 +81,7 @@ def _load_design_module():
 DM = _load_design_module()
 
 RUNNER = "run.sh"
+LOCK_FILE = ".experiment.pid"
 DESCRIPTION = "README.md"
 META = "run.tsv"
 LOG = "run.log"
@@ -179,26 +188,48 @@ def resolve(ref: str) -> Experiment:
 
 # ---------------------------------------------------------------- running
 
-def _flow_lock(build: str) -> str:
-    """A live `scripts/flow.sh` run in this build root, or "".
+def _held_by(lock: Path, needle: str) -> str:
+    """The pid holding `lock`, if it is alive AND still the process that took it.
 
-    An experiment writes under the same build root a run does, which is the
-    thing that root's pid lock exists to keep one writer over. The flow refuses
-    a second concurrent run of a design for that reason and this refuses for the
-    same one — a stale lock (no such pid) is not a refusal, the way it is not
-    one there. The root, not the design: `--build` moves the lock with
-    everything else, so a run measuring elsewhere is not one this collides with.
+    Liveness alone is not enough and `flow.sh` already knows it: that script
+    checks `/proc/<pid>/cmdline` for its own name rather than sending signal 0,
+    because a pid outlives its process and the next thing to get that number
+    would inherit the lock. Same check here, same reason — a stale lock is not a
+    refusal, and neither is a pid that now belongs to somebody's editor.
     """
-    lock = REPO_ROOT / build / ".flow.pid"
     try:
         pid = int(lock.read_text().split()[0])
     except (OSError, ValueError, IndexError):
         return ""
     try:
-        os.kill(pid, 0)
-    except OSError:
+        cmdline = Path(f"/proc/{pid}/cmdline").read_bytes()
+    except OSError:                                   # no such process
         return ""
-    return f"{lock.relative_to(REPO_ROOT)} (pid {pid})"
+    if needle.encode() not in cmdline:                # the pid was reused
+        return ""
+    return str(pid)
+
+
+def _locks(build: str) -> list[str]:
+    """Whoever is already writing this build root — a flow run, or an experiment.
+
+    One writer per build root is the invariant `--design` exists to hold, and an
+    experiment writes the same paths a run does: `<build>/pnr/results/...` and
+    `<build>/power/`. `flow.sh` has enforced it against itself since the
+    beginning; this file did not enforce it at all until 2026-09-28, when two
+    experiment runs came within one courtesy message of interleaving their P&R.
+
+    The root and not the design: `--build` moves the lock with everything else,
+    so a run measuring elsewhere is not one this collides with.
+    """
+    out = []
+    for name, needle, what in ((".flow.pid", "flow.sh", "a flow run"),
+                               (LOCK_FILE, "experiment.py", "another experiment")):
+        lock = REPO_ROOT / build / name
+        pid = _held_by(lock, needle)
+        if pid:
+            out.append(f"{what} (pid {pid}) holds {lock.relative_to(REPO_ROOT)}")
+    return out
 
 
 def _provenance() -> dict[str, str]:
@@ -229,16 +260,26 @@ def cmd_run(args) -> int:
                          f"`chmod +x {exp.runner}`")
 
     build = _build_root(design)
-    held = _flow_lock(build)
+    held = _locks(build)
     if held and not args.force:
         raise SystemExit(
-            f"experiment: a flow run holds {held}\n"
+            "experiment: " + "; ".join(held) + "\n"
             f"  it writes under {build} and so does this — one writer per build\n"
             f"  root, which is what that lock is for. Wait for it, or --force if you\n"
             f"  know the two do not share a path.")
 
     out = REPO_ROOT / exp.out
     out.mkdir(parents=True, exist_ok=True)
+
+    # Take the lock before the first byte is written, and drop it however this
+    # exits. `--force` runs without taking one: it is already a statement that
+    # the caller knows what else is in the root, and writing a lock in that case
+    # would evict a holder this run has just agreed to coexist with.
+    lock = REPO_ROOT / build / LOCK_FILE
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    took_lock = not args.force
+    if took_lock:
+        lock.write_text(f"{os.getpid()}\n")
 
     # The child gets the design resolved, the way every stage script does, plus
     # where it is and where it writes. `run.sh` therefore derives no path of its
@@ -296,6 +337,13 @@ def cmd_run(args) -> int:
             ("repo", prov["repo"]), ("branch", prov["branch"]), ("host", prov["host"]),
         ):
             handle.write(f"{key}\t{value}\n")
+
+    if took_lock:
+        try:
+            if _held_by(lock, "experiment.py") == str(os.getpid()):
+                lock.unlink()
+        except OSError:                               # pragma: no cover - raced
+            pass
 
     mark = "\033[32m[experiment]\033[0m" if rc == 0 else "\033[31m[experiment]\033[0m"
     print(f"{mark} exit {rc} in {seconds}s — {exp.out}/{LOG}")

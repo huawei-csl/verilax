@@ -235,7 +235,10 @@ def fig_energy_vs_delay(points, out: Path, target_ps):
     ax.set_xlabel("achieved clock period  (ps)")
     ax.set_ylabel("energy per sample  (pJ)")
     ax.set_title("Energy per sample against delay — the ET curve", color=INK)
-    ax.legend(loc="lower right", fontsize=8)
+    # `best` and not a fixed corner: the two curves sit 2x apart in level, so
+    # which corner is free depends on the data. The direct label below the
+    # minimum is what a fixed `lower right` collided with.
+    ax.legend(loc="best", fontsize=8)
     return _save(fig, out, "energy-vs-delay")
 
 
@@ -429,8 +432,9 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--tsv", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
-    ap.add_argument("--target-ps", type=float, default=500.0,
-                    help="the design's own period, drawn as a reference (default 500)")
+    ap.add_argument("--target-ps", type=float, default=600.0,
+                    help="the design's own period, drawn as a reference — "
+                         "CON-TIME-001, 600 ps since D-0013 (2026-09-28)")
     args = ap.parse_args(argv)
 
     points = read(args.tsv)

@@ -50,47 +50,61 @@ cell 0 under the default tapered option against 32 under the uniform one
 ([[PRM-ACCW-001]]) — tapering shortens the carry chain as well as saving
 registers.
 
-**Target period.** The clock period MUST be 500 ps — 2 GHz — at the technology
-[[CON-TECH-001]] names. The number is a requirement on the block and not a
-report of what one build achieved, so an implementation that closes only slower
-is non-conforming however small the miss.
+**Target period.** The clock period MUST be 600 ps — 1.667 GHz — at the
+technology [[CON-TECH-001]] names. The number is a requirement on the block and
+not a report of what one build achieved, so an implementation that closes only
+slower is non-conforming however small the miss.
 
 ```text ndf:normative
-clock period      500 ps          = 2 GHz, one accepted sample per cycle
-input delay       100 ps          20 % of the period, on every non-clock input
-output delay      100 ps          20 % of the period, on every output
+clock period      600 ps          = 1.667 GHz, one accepted sample per cycle
+input delay       120 ps          20 % of the period, on every non-clock input
+output delay      120 ps          20 % of the period, on every output
 ```
 
-**This clause is not met by the current build, and the number that said it was
-had been measured at the wrong corner.** Place-and-route on 2026-09-23, at
-[[CON-TECH-001]]'s technology with [[PRM-ACCW-001]]'s tapered accumulators, and
-reproduced to the picosecond on 2026-09-28 by a full run from committed tree
-`45812fb` (report `status_fir_45812fb`, clean). The 2026-09-23 tree was never
-committed, so the 2026-09-28 run is the one these figures rest on:
+It was 500 ps from 2026-09-18 until 2026-09-28 and is 600 ps by [[D-0013]]. The
+600 ps is not a relaxation of a period this block was reaching: 500 ps was never
+met at this clause's own corner, and no target below 600 ps is measured to close
+at all. [[D-0013]] records the choice, what it costs, and the one route to a
+faster period this tree has deliberately left shut.
+
+**This clause is met by the current build, by 15 ps.** Place-and-route on
+2026-09-28 at [[CON-TECH-001]]'s technology with [[PRM-ACCW-001]]'s tapered
+accumulators, setup read at TT and hold at FF:
 
 ```text ndf:normative
-setup   TT   -63 ps worst slack, TNS -1203 ps, 33 violating endpoints   FAIL
-hold    FF     0 violating endpoints, worst slack +33 ps                 MET
-Fmax    TT   1775.89 MHz   = 563 ps minimum period
-area         379 um^2 at 55 % utilisation
+setup   TT   +15 ps worst slack, TNS 0 ps, 0 violating endpoints        MET
+hold    FF     0 violating endpoints                                     MET
+Fmax    TT   1710.53 MHz   = 585 ps minimum period
+area         358 um^2 at 52 % utilisation
 DRC          0 over the abstract LEF the router routes against
 ```
 
-The block misses 500 ps by 63 ps, 13 % of the period, and this clause's own
-wording decides what that means: the period is a requirement on the block and an
-implementation that closes only slower is non-conforming however small the miss.
-So the build is non-conforming, and states it here rather than reporting a number
-that agrees with the requirement.
+**The margin is 15 ps, which is 2.5 %, and that is the same thin margin
+[[Q-010]] has held open since 2026-09-18 at the previous period.** Moving the
+target made the block conforming; it did not make the closure comfortable, and
+this clause does not read as though it did. The nearest measured period with
+real headroom is the 700 ps target, which closes at 664 ps with +36 ps. What the
+2.5 % does not cover — no on-chip variation, no derate, one RC corner under both
+timing corners — is [[Q-010]]'s, unchanged by the move.
 
-**What changed is the measurement, not the design.** Until 2026-09-23 this clause
-recorded setup slack **+15 ps**, TNS 0, no violation on any axis and 348 µm² at
-50 % utilisation, measured 2026-09-18, and read that as closure at
-[[CON-TECH-001]]'s corner. It was not: the vendored place-and-route flow
-defaulted to the **FF** liberty of the library [[CON-TECH-001]] names — the fast
-corner — so the +15 ps described a
-corner this clause does not name and no run had ever been taken at the corner it
-does. The RTL, the floorplan and the accumulator option are unchanged.
-[[D-0012]] records the correction and what it cost.
+At 500 ps the same netlist missed by 63 ps, 13 % of the period, with TNS
+−1203 ps over 33 violating endpoints and 379 µm² at 55 % utilisation, measured
+2026-09-23 and reproduced from committed tree `45812fb` on 2026-09-28
+(report `status_fir_45812fb`, clean). Those figures are what [[D-0013]] acted
+on; they are superseded as a statement about this clause and remain true as a
+statement about 500 ps.
+
+**Twice now this clause has read +15 ps, and only the second one is this
+corner's.** Until 2026-09-23 it recorded setup slack +15 ps, TNS 0, no violation
+on any axis and 348 µm² at 50 % utilisation against a **500 ps** target,
+measured 2026-09-18, and read that as closure at [[CON-TECH-001]]'s corner. It
+was not: the vendored place-and-route flow defaulted to the **FF** liberty of the
+library [[CON-TECH-001]] names — the fast corner — so that +15 ps described a
+corner this clause does not name, and no run had ever been taken at the corner it
+does ([[D-0012]]). The +15 ps above is at TT, against 600 ps, on the same RTL,
+the same floorplan and the same accumulator option. A reader comparing the two
+numbers is comparing two different corners and two different periods; only the
+coincidence of the digits is shared.
 
 Setup is now read at TT and hold at FF, each at the corner that bounds it. The
 hold result is a real MET and the first one this tree has been entitled to: it
@@ -233,17 +247,20 @@ tapered. The right column is kept rather than deleted: it is the configuration
 this tree carried until 2026-09-18, every measurement before that date is against
 it, and [[PRM-ACCW-001]] still admits it as an explore point.
 
-Area, at [[CON-TECH-001]]'s technology and no other: **379 µm²** post-route at
-55 % utilisation, measured 2026-09-23 and reproduced on 2026-09-28 from committed
-tree `45812fb`.
+Area, at [[CON-TECH-001]]'s technology and no other: **358 µm²** post-route at
+52 % utilisation, measured 2026-09-28 against the 600 ps period
+[[CON-TIME-001]] now states.
 
-It was **348 µm² at 50 %** from 2026-09-18 — the figure that closed [[Q-005]] —
-and that figure was measured at the FF corner rather than at the TT corner
-this clause names, because the place-and-route flow defaulted to it ([[D-0012]]).
-The 9 % increase is not a design change: it is what the same netlist costs when
-the resizer has to meet the period against the typical-case library instead of
-the fast one. The flip-flop and multiplier counts above are structural and did
-not move.
+Two earlier figures, both superseded and both worth keeping straight. It was
+**348 µm² at 50 %** from 2026-09-18 — the figure that closed [[Q-005]] — measured
+at the FF corner rather than the TT one this clause names, because
+place-and-route defaulted to it ([[D-0012]]). It was then **379 µm² at 55 %**,
+the same netlist at TT against a 500 ps target it could not meet. The 358 µm²
+above is that netlist at TT against a period it does meet: the resizer stops
+buying speed it cannot deliver, and 21 µm² of it goes away. The flip-flop and
+multiplier counts are structural and did not move through any of this — what
+moved is drive strength and buffering, which is [[D-0013]]'s subject and not
+[[ARCH-CHAIN-001]]'s.
 
 The clean comparison between the two columns is the pre-layout one, because it
 holds the clock target and the threshold flavour fixed and varies only the

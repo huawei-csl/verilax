@@ -1,15 +1,19 @@
 # fir6_top timing constraints — ASAP7.
 #
-# 500 ps = 2 GHz. This period IS an NDF clause: CON-TIME-001 states it as a MUST
-# against the technology CON-TECH-001 names (ASAP7, TT, SLVT), and D-0009 records
-# why that pair and not a pipelined multiplier. designs/fir/design.yaml's
-# `clock-ns: 0.5` is kept in step with it; the clause is the source, this file is
-# what the physical flow builds against, and the manifest is the fallback for a
-# design that has no SDC.
+# 600 ps = 1.667 GHz. This period IS an NDF clause: CON-TIME-001 states it as a
+# MUST against the technology CON-TECH-001 names (ASAP7, TT, SLVT), and D-0009
+# records why a tapered accumulator and not a pipelined multiplier.
+# designs/fir/design.yaml's `clock-ns: 0.6` is kept in step with it; the clause is
+# the source, this file is what the physical flow builds against, and the manifest
+# is the fallback for a design that has no SDC.
 #
-# It was 2000 ps until 2026-09-18, as a synthesis probe with no clause behind it.
-# Moving it meant moving the clause first and this file second, which is the rule
-# the old header stated and this change followed.
+# It was 2000 ps until 2026-09-18 (a synthesis probe with no clause behind it),
+# then 500 ps until 2026-09-28. 500 ps was never met at the corner CON-TECH-001
+# names: D-0012 found that place-and-route had been running at the FF liberty, and
+# at TT the block missed by 63 ps with no target below 600 ps closing at all.
+# D-0013 moved the requirement to the fastest period the block is measured to
+# reach. Moving it meant moving the clause first and this file second, which is
+# the rule this header has stated throughout.
 #
 # `set clk_period <ps>` spelling matters: ORFS scrapes it with a regex to derive
 # the synthesis delay target (flow/scripts/variables.mk).
@@ -18,7 +22,7 @@ current_design fir6_top
 
 set clk_name        core_clock
 set clk_port_name   clk
-set clk_period      500
+set clk_period      600
 set clk_io_pct      0.2
 
 set clk_port [get_ports $clk_port_name]

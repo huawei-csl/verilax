@@ -303,9 +303,10 @@ facts:
     note: >
       `spec-tbd` until 2026-09-18, when Q-005 closed and CON-TIME-001 stopped
       saying ⟨TBD⟩ and started saying 500 ps as a MUST — against CON-TECH-001's
-      technology, which is what made a period statable at all. The clause is now
-      the authority and designs/fir/pnr/constraint.sdc is what the physical flow
-      builds against.
+      technology, which is what made a period statable at all. It says **600 ps**
+      since 2026-09-28 (D-0013): 500 ps was never met at that technology's TT
+      corner and nothing below 600 ps closes. The clause is the authority and
+      designs/fir/pnr/constraint.sdc is what the physical flow builds against.
 
       `present` and not `eq`, because a probe reports that a file exists and
       cannot read a number out of a Tcl file. The two numbers are compared for
@@ -567,6 +568,7 @@ clauses:
   D-0010: meta                  # power annotated from the oracle's own trace, not a default
   D-0011: meta                  # that trace reached 12 % of the netlist, and what was measured
   D-0012: meta                  # P&R ran at FF, not TT; now TC for setup, BC held for hold
+  D-0013: meta                  # the target moved 500 -> 600 ps, the fastest period it closes at
 
   # open/ — every one of these is a hole by construction
   Q-001: hole                   # should the hardware discharge the coefficient-change obligation
@@ -578,7 +580,7 @@ clauses:
   Q-007: hole                   # does IO-SIG-001's "51 bits" count clk and rst
   Q-008: hole                   # VER-PRNG-001 pins a PRNG into a normative clause
   Q-009: hole                   # VER-REF-001's five rules need two facts they do not state
-  Q-010: hole                   # the 500 ps closure: 3 % margin, one corner, no derate
+  Q-010: hole                   # 600 ps closes by 2.5 %: one corner, no derate, no OCV
   Q-011: hole                   # SLVT's leakage is stated; the delta against RVT is not
 
 # ─────────────────────────────────────────────────────────────────────────────

@@ -12,6 +12,64 @@ bump as needing explicit human approval.
 
 ---
 
+### 2026-09-28 — the target period moves to 600 ps, and the block meets it
+
+- **Author:** andri · **Commit:** uncommitted
+- **Scope:** `40-constraints/constraints.md`, `decisions/D-0013.md`,
+  `open/Q-010.md`, and outside this tree `designs/fir/pnr/constraint.sdc` and
+  `designs/fir/design.yaml` · prefixes `CON` `D` `Q` · baseline `spec-v0.1`
+- **Kind:** decision + refined
+- **Source:** the user's instruction of 2026-09-28 — *"let's first set it to
+  600ps. later, we might want to apply architectural changes to reach higher
+  frequency."* — acting on the nine-point clock sweep of the same day (TODO
+  #114) and on the base place-and-route run at the new target.
+- **Clauses added:** `D-0013`
+- **Clauses modified:**
+  `CON-TIME-001` (target period 500 → **600 ps**, I/O delays 100 → 120 ps at the
+  same 20 %; the measured block restated from the 2026-09-28 base run — +15 ps
+  setup at TT, TNS 0, 0 violating endpoints, 0 hold violations, Fmax
+  1710.53 MHz, 358 µm², 0 DRC — and the clause now reads MET where it read FAIL;
+  `since=` **not** bumped, no approval sought for one);
+  `CON-RES-001` (area 379 → **358 µm²**, utilisation 55 → 52 %, same netlist at a
+  period it meets);
+  `Q-010` (title, a head admonition, reading 2 marked TAKEN, the closing criteria
+  struck where [[D-0013]] settled them — **still `status=open`**, because the
+  2.5 % margin, the missing OCV and derate, the single RC corner and the bulk DRC
+  attribution are all untouched by the decision).
+- **Invalidates:** every figure denominated in this block's clock. 2 GHz becomes
+  1.667 GHz and one sample per cycle becomes 1.667 GS/s, so any statement of this
+  design's throughput outside this tree is stale. The −63 ps / 379 µm² / 55 %
+  figures remain true of a 500 ps target and are no longer true of the clause.
+  `designs/fir/experiments/clock-sweep/` is unaffected in substance — it measured
+  nine targets, of which 600 ps is one — but its prose refers to 500 ps as "the
+  design's own period" and is restated in the same change.
+
+**A note on the two `+15 ps`.** This clause has now read +15 ps twice, at two
+different corners against two different periods: 2026-09-18 at FF against 500 ps,
+which [[D-0012]] retired, and 2026-09-28 at TT against 600 ps, which is this
+entry. They are unrelated measurements that happen to share a digit, and both are
+in the clause with their corners named for that reason.
+
+### 2026-09-28 — the clock sweep re-measured at TT, and what it tells Q-010
+
+**What changed.** Nothing in the design or in any clause. The nine-point clock
+sweep was re-run at TT with hold at FF (TODO #114). Before this it had only been
+measured at the FF corner [[D-0012]] retired. [[Q-010]] now carries what the new
+curve says about the −63 ps miss. No target closes at 500 ps. The achieved period
+stops moving at about 551 ps. The fastest period that closes is about 585 ps (the
+600 ps target, +15 ps). The FF-era "10 % margin costs 5.5 % area" is withdrawn.
+
+**Clauses modified.** None. *(Superseded within the day by the entry above, which
+moved `CON-TIME-001` on the evidence this entry describes. Kept rather than
+rewritten: the sweep and the decision are two changes, and the log says so.)*
+
+**Open questions / decisions.** [[Q-010]] gains a sweep section and a line under
+readings 2 and 3. It stays open and still holds the choice between them.
+**[[CON-TIME-001]] is untouched at 500 ps.** Whether to relax it is a product
+decision for a human, and this change does not take it.
+
+---
+
 ## 2026-09-28 — the TT figures reproduced from a committed tree
 
 **What changed.** Nothing in the design or the requirement. The figures the

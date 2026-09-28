@@ -53,22 +53,21 @@ harness:
   sim-harness: designs/fir/tests/fir6_sim.py              # builds once into <build>/sim/
   bulk-engine: designs/fir/tests/sim/fir6_sim.cpp         # VER-PIN-001 is what admits it
 
-# 500 ps IS the target, and since 2026-09-18 it is normative: CON-TIME-001 states
-# it as a MUST against the technology CON-TECH-001 names, which is what closing
-# Q-005 made statable. The 2.0 ns this field carried before was a synthesis probe
-# and never a target — a number chosen so `synth` would report a slack against
-# something.
+# 600 ps IS the target, and it is normative: CON-TIME-001 states it as a MUST
+# against the technology CON-TECH-001 names. It was 500 ps from 2026-09-18 until
+# 2026-09-28, and 2.0 ns before that as a synthesis probe with no clause behind
+# it. 500 ps was never met at the corner the clause names — D-0012 found the
+# flow had been placing and routing at FF — and D-0013 moved the requirement to
+# 600 ps, the fastest period this block is measured to close at.
 #
 # It is also what designs/fir/pnr/constraint.sdc states, and the SDC takes
 # precedence — synth.sh reads this field only when a design has no SDC. Kept in
 # step with it deliberately: two clock numbers that can disagree is the thing
 # ONE SDC exists to prevent. Measured at 0.5 ns with tapered accumulators on
-# SLVT, place-and-route 2026-09-23: post-route -0.063 ns setup at TT, TNS
-# -1.203 ns, 33 violating endpoints, 0 DRC, 379 µm². The block does NOT meet
-# this period; NDF CON-TIME-001 records the miss and D-0012 records why the
-# figure moved -- P&R had been running at the FF corner, not the TT one
-# CON-TECH-001 names. Q-010 owns what is still not modelled.
-clock-ns: 0.5
+# SLVT. CON-TIME-001 carries the measured figures and D-0013 the move to this
+# period; Q-010 owns what is still not modelled -- no OCV, no derate, one RC
+# corner under both timing corners.
+clock-ns: 0.6
 
 # ASAP7's threshold flavour, read by hdl/scripts/synth.sh. NDF CON-TECH-001 makes
 # this normative rather than a tuning knob: every timing and area figure the tree

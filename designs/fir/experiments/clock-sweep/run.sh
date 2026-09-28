@@ -88,7 +88,8 @@ good() { printf '\033[32m[sweep]\033[0m %s\n' "$*"; }
 warn() { printf '\033[33m[sweep] warn:\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[31m[sweep]\033[0m %s\n' "$*" >&2; exit 1; }
 
-# The default ladder: four points slower than the design's 500 ps target, the
+# The default ladder: three points slower than the design's 600 ps target (500 ps
+# until D-0013 moved it on 2026-09-28, which is why the ladder straddles both), the
 # target itself, and four faster, the last two of which are not expected to
 # close. A curve needs both sides of the knee to have one.
 PERIODS="1000,850,700,600,500,450,400,350,300"
@@ -158,6 +159,20 @@ value() { awk -F'\t' -v k="$2" '$1==k {print $2; exit}' "$1" 2>/dev/null; }
     printf 'energy_default_pj\tpower_ok\n'
 } > "${TSV}"
 
+# The design's own period, read from the SDC the way pnr.sh reads it. A sweep
+# target equal to it is NOT an exploration: hdl/scripts/pnr.sh says so in as many
+# words -- "no swap, no variant" -- and runs into `base`, which is the design's
+# own layout and its own pnr.txt. This experiment must not write there; its whole
+# contract is that the design's evidence is exactly as the run found it.
+#
+# So that point is READ rather than re-measured, from the base run that owns it
+# (TODO #115). One measurement, one place. Learned the hard way on 2026-09-28:
+# before this, the 500 ps point silently reported the stale FF record left by an
+# earlier sweep while its P&R quietly overwrote the design's base pnr.txt.
+DESIGN_SDC="${REPO_DIR}/${DESIGN_DIR}/pnr/constraint.sdc"
+TARGET_PS=$(sed -nE 's/^set[[:space:]]+clk_period[[:space:]]+([0-9.]+).*/\1/p' "${DESIGN_SDC}" 2>/dev/null | head -1)
+[ -n "${TARGET_PS}" ] && step "target   ${TARGET_PS} ps is this design's own period — that point is read, not re-run"
+
 IFS=',' read -r -a LADDER <<< "${PERIODS}"
 step "design   fir · ${DESIGN_TOP} · ASAP7 ${DESIGN_VT:-RVT}"
 step "rtl      ${RTL#"${REPO_DIR}/"} (not regenerated)"
@@ -172,10 +187,27 @@ for ps in "${LADDER[@]}"; do
     ns=$(awk -v ps="${ps}" 'BEGIN{printf "%g", ps/1000}')
     variant="clk${ps}ps"
     pnr_txt="${BUILD}/pnr/pnr-${variant}.txt"
+    own_period=0
+    if [ -n "${TARGET_PS}" ] \
+       && [ "$(awk -v a="${ps}" -v b="${TARGET_PS}" 'BEGIN{print (a==b)?1:0}')" = 1 ]; then
+        own_period=1
+        variant="base"
+        pnr_txt="${BUILD}/pnr/pnr.txt"
+    fi
     printf '\033[1;36m[sweep] ── %s ps (%s/%s) ──\033[0m\n' "${ps}" "${point}" "${#LADDER[@]}"
 
     # ---- 1. place and route at this period --------------------------------
-    if [ "${REUSE}" = 1 ] && [ -f "${pnr_txt}" ] && [ "${pnr_txt}" -nt "${RTL}" ]; then
+    if [ "${own_period}" = 1 ]; then
+        if [ ! -f "${pnr_txt}" ] || [ -z "$(value "${pnr_txt}" corner)" ]; then
+            warn "${ps} ps is this design's own period and ${pnr_txt#"${REPO_DIR}/"} is"
+            warn "  missing or carries no \`corner\` row — that point belongs to the base"
+            warn "  run (TODO #115), not to this sweep. Skipping it rather than overwriting"
+            warn "  the design's own evidence with an exploration."
+            failed=$((failed + 1))
+            continue
+        fi
+        step "base     ${ps} ps IS the design's period — reading ${pnr_txt#"${REPO_DIR}/"}, not re-running it"
+    elif [ "${REUSE}" = 1 ] && [ -f "${pnr_txt}" ] && [ "${pnr_txt}" -nt "${RTL}" ]; then
         step "reuse    ${pnr_txt#"${REPO_DIR}/"} is newer than the RTL"
     else
         bash hdl/scripts/pnr.sh --design fir --clock-ns "${ns}" \
@@ -226,6 +258,7 @@ for ps in "${LADDER[@]}"; do
     pins="" pins_total="" coverage="" p_def="" energy_def=""
     if [ "${SKIP_POWER}" = 0 ]; then
         ptxt="${BUILD}/power/${variant}/power.txt"
+        [ "${own_period}" = 1 ] && ptxt="${BUILD}/power/power.txt"
         # The uniform model first, because the annotated run overwrites it in
         # place: its answer is copied out to the experiment's own directory.
         if bash hdl/scripts/power.sh --design fir --variant "${variant}" \

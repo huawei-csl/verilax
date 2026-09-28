@@ -23,7 +23,8 @@ So the two halves are tested against each other here:
 The runner's own contract, held below: the child runs at the repository root
 with the design resolved into its environment, its arguments and its exit code
 pass through untouched, the log and the `run.tsv` land under the build root, and
-a live `flow.sh` lock on that root refuses the run.
+**one writer per build root** — a live `flow.sh` run refuses it, and so does a
+live experiment, which is the half that was missing until 2026-09-28.
 """
 from __future__ import annotations
 
@@ -206,19 +207,28 @@ def test_the_out_dir_follows_a_moved_build_root(tmp_path):
         "the design's own build root was opened by a run that was told not to")
 
 
+def _sleeper(tag: str) -> subprocess.Popen:
+    """A live process whose /proc cmdline contains `tag`."""
+    return subprocess.Popen([sys.executable, "-c", f"import time; time.sleep(60)  # {tag}"])
+
+
 def test_a_live_flow_run_holds_the_root_and_a_dead_one_does_not(tmp_path):
     repo, design = _fake_repo(tmp_path, body=BODY)
     lock = design / "build" / ".flow.pid"
     lock.parent.mkdir(parents=True)
 
-    lock.write_text(f"{os.getpid()}\n")
-    held = _run(repo, "run", "probe/echo")
-    assert held.returncode != 0
-    assert "holds" in held.stderr, held.stderr
-    assert "--force" in held.stderr
+    holder = _sleeper("flow.sh")
+    try:
+        lock.write_text(f"{holder.pid}\n")
+        held = _run(repo, "run", "probe/echo")
+        assert held.returncode != 0
+        assert "a flow run" in held.stderr, held.stderr
+        assert "--force" in held.stderr
 
-    forced = _run(repo, "run", "probe/echo", "--force")
-    assert forced.returncode == 0, forced.stdout + forced.stderr
+        forced = _run(repo, "run", "probe/echo", "--force")
+        assert forced.returncode == 0, forced.stdout + forced.stderr
+    finally:
+        holder.kill(); holder.wait()
 
     # A lock left behind by a run that is gone is not a lock, the way it is not
     # one in flow.sh.
@@ -227,6 +237,63 @@ def test_a_live_flow_run_holds_the_root_and_a_dead_one_does_not(tmp_path):
     lock.write_text(f"{dead.pid}\n")
     stale = _run(repo, "run", "probe/echo")
     assert stale.returncode == 0, stale.stdout + stale.stderr
+
+
+def test_a_pid_that_was_reused_is_not_a_lock(tmp_path):
+    """Liveness alone would let any process inherit the lock by pid number.
+
+    flow.sh reads /proc/<pid>/cmdline for its own name rather than sending
+    signal 0, and this does the same: the pid below is alive and is not a flow
+    run, so it holds nothing.
+    """
+    repo, design = _fake_repo(tmp_path, body=BODY)
+    lock = design / "build" / ".flow.pid"
+    lock.parent.mkdir(parents=True)
+    other = _sleeper("something-else-entirely")
+    try:
+        lock.write_text(f"{other.pid}\n")
+        done = _run(repo, "run", "probe/echo")
+        assert done.returncode == 0, done.stdout + done.stderr
+    finally:
+        other.kill(); other.wait()
+
+
+def test_one_experiment_at_a_time_in_a_build_root(tmp_path):
+    """The gap that nearly cost a measurement on 2026-09-28.
+
+    Two experiment runs write the same `<build>/pnr/results/.../clk*ps/` and
+    `<build>/power/` paths. `flow.sh` has always refused a second run of one
+    design; this file refused a flow run and not a second experiment, so the
+    only thing standing between two sweeps was one of them asking first.
+    """
+    repo, design = _fake_repo(tmp_path, body=BODY)
+    lock = design / "build" / ".experiment.pid"
+    lock.parent.mkdir(parents=True)
+
+    holder = _sleeper("experiment.py")
+    try:
+        lock.write_text(f"{holder.pid}\n")
+        held = _run(repo, "run", "probe/echo")
+        assert held.returncode != 0
+        assert "another experiment" in held.stderr, held.stderr
+    finally:
+        holder.kill(); holder.wait()
+
+    # And it is released when the run ends, or the next one inherits a refusal.
+    assert _run(repo, "run", "probe/echo").returncode == 0
+    assert not lock.exists(), "the lock outlived the run that took it"
+
+
+def test_the_lock_is_taken_for_the_duration_and_names_this_process(tmp_path):
+    repo, design = _fake_repo(tmp_path, body="""
+cat "${DESIGN_BUILD_ABS:-$PWD/designs/probe/build}/.experiment.pid" > "${EXPERIMENT_OUT}/held.txt" 2>/dev/null || true
+echo held
+""")
+    done = _run(repo, "run", "probe/echo")
+    assert done.returncode == 0, done.stdout + done.stderr
+    seen = (design / "build" / "experiments" / "echo" / "held.txt").read_text().strip()
+    assert seen.isdigit(), f"no pid was written while the run was in flight: {seen!r}"
+    assert not (design / "build" / ".experiment.pid").exists()
 
 
 def test_an_unknown_experiment_says_what_there_is(tmp_path):
