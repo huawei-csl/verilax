@@ -171,6 +171,17 @@ export MACRO_PLACE_CHANNEL   = 12 12
 export HAS_IO_CONSTRAINTS    = 1
 export PLACE_PINS_ARGS       = -exclude left:* -exclude right:*
 export CTS_BUF_CELL          = BUFx8_ASAP7_75t_R
+
+# Repair margins (TODO #113e). The TC route (status_cva6-ara_7e8c39d) left 90 pins over
+# the 320 ps max-slew limit and 1 over max cap. 76 of the pins sit on five buffered
+# select/enable trunks that repair_design sized at placement and global route, and
+# detailed route then made longer. The worst is 401 ps, 25 % over. These make
+# repair_design aim that far BELOW the liberty limits (ORFS passes -slew_margin /
+# -cap_margin, its 'overfix'). The limits themselves are untouched, so a violation
+# still reports against 320 ps. Never relax the limit instead: that is TODO #71's
+# failure mode.
+export SLEW_MARGIN           = 25
+export CAP_MARGIN            = 10
 export CELL_PAD_IN_SITES_GLOBAL_PLACEMENT = 3
 export CELL_PAD_IN_SITES_DETAIL_PLACEMENT = 2
 
