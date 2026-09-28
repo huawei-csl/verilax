@@ -63,3 +63,8 @@ trace_hart_0.dasm
 # already inside the ignored clone.
 verilax-private/
 docs/reports-internal
+
+# One worktree per agent (scripts/wt.sh, .agents/skills/how-to-work-here/).
+# Ignored, so a run's tree snapshot in the main checkout never hashes a peer's
+# checkout, and no `git add -A` there can pick one up as an embedded repository.
+.agents/worktrees/

@@ -1,0 +1,195 @@
+---
+name: how-to-work-here
+description: How every agent works in this repository — its own git worktree, commits there, verifies there, and lands onto main through `scripts/wt.sh land`, which rebases, re-verifies and fast-forwards. Use at the start of ANY task that will change a tracked file, before the first edit; when claiming a TODO item; when a rebase conflicts with a peer's work; when `land` refuses; and whenever you are tempted to edit, stage or commit in the main checkout.
+---
+
+# How to work here: one worktree per agent, one door onto main
+
+Several agents change this repository at the same time. When they shared one
+working tree they shared one index, and every failure the memories describe
+followed from that: a peer's `git commit` landed half-finished work, `git
+commit -- <paths>` took a peer's edits to a shared file, a phantom revert sat
+staged after a temp-index commit, a sweep committed work the user had not seen,
+and any commit renamed a live flow run `_moved_`.
+
+So the rule is structural, not a matter of care:
+
+> **Nobody edits, stages or commits in the main checkout** — the clone's
+> own directory, where `main` is checked out; `dirname $(git rev-parse
+> --path-format=absolute --git-common-dir)` names it from anywhere. That tree is
+> the user's. Every agent works in its own worktree under `.agents/worktrees/<slug>`
+> on branch `wt/<slug>`, and `main` moves only through `scripts/wt.sh land`.
+
+Reading files in the main checkout is fine. Writing them is not — not even
+`TODO.md`, not even one line.
+
+## The cycle
+
+```sh
+scripts/wt.sh new <slug>                 # prints the path; branch wt/<slug> from local main
+#   -> EnterWorktree with path=<that path>, or cd there for every command
+#   edit, then commit on wt/<slug> as often as you like (hooks run as usual)
+scripts/wt.sh verify                     # the gates; stamps the tree that passed
+scripts/wt.sh land                       # rebase onto main, re-verify if it moved, fast-forward main
+scripts/wt.sh rm <slug>                  # once landed
+```
+
+**Start.** Pick a slug that says what the work is (`fir-hold-corner`,
+`todo-118`). From a session: run `scripts/wt.sh new <slug>` and then call the
+`EnterWorktree` tool with `path` set to the printed directory, so every tool
+call runs there. `EnterWorktree` with a `name`, `agent --worktree`, and a
+subagent launched with `isolation: "worktree"` all route through the same
+script (it is the `WorktreeCreate` hook), so those are equivalent. If you are
+not in a worktree, you are not ready to edit. Check with `git rev-parse
+--show-toplevel` — it must end in `.agents/worktrees/<slug>`.
+
+A new worktree has the tracked tree, plus symlinks to the host-local, gitignored
+things the gates and the flow need (`.venv`, `hdl/scripts/local.env`, the
+forbidden-term list, `verilax-private`, `docs/reports-internal`, the slurm
+env). It does **not** have:
+
+- **Submodules.** Add the ones your task reads: `scripts/wt.sh sub
+  toolchains/pycircuit` (offline, from the main checkout's module store, ~1 s;
+  vendored ones get the push/commit locks). `new <slug> --sub <path>` does it
+  at creation.
+- **Build roots** (`designs/*/build`). A flow run in a worktree starts cold. For
+  a long run, either accept that, or run it on the cluster (its own skill covers that),
+  or ask the user to run it in the main checkout.
+- **The nested design clone** that is its own repository (the one this
+  repository never names; see `designs/README.md` § "A design this repository
+  does not carry"). Work on that design happens in a worktree of *its* repo,
+  not this one.
+
+**Commit** in the worktree freely. The commit is yours alone: the index is the
+worktree's own, so `git add -A` and `git commit -a` are safe here and nothing
+of a peer's can ride along. The forbidden-term hooks still run on every
+commit; never `--no-verify`. Write messages the way `git log` here reads — a
+subject that states the finding, a body that says why. End them with the
+attribution line the session gives you.
+
+**Verify** runs, against the committed tree, everything in README.md's
+"Gates" except the design suites: the forbidden-term scan over every tracked
+file and over the messages of your commits, `harness.py check`, `design.py
+check`, `design-consistency.py check`, `ndf.py --design <d> check` for every
+NDF tree your diff touches, and `pytest scripts/tests` — under a minute in
+total. It refuses an uncommitted tree, because it stamps a *commit*. A design's
+own suite (`designs/<d>/tests`) needs that design's generated `build/`; if your
+change touches a design, run its suite where a build exists and say in the
+commit message that you did. Verification is also yours to extend: a change to
+a stage is proven by running the stage, not by these gates.
+
+**Land** is the only way onto `main`, and it does the merge work:
+
+1. rebases `wt/<slug>` onto the current local `main`;
+2. if that changed the tree since the last `verify` (new commits, or main
+   moved underneath you), re-runs `verify` on the rebased tree;
+3. takes the land lock (so concurrent lands take turns), re-checks that `main`
+   has not moved — if it has, goes round again from 1;
+4. fast-forwards `main`. The main checkout is updated with `git merge
+   --ff-only`, which keeps every unrelated uncommitted change the user has
+   there and refuses rather than overwrite one.
+
+It never pushes. Pushing to `origin` (public) or `bz` is the user's call, each
+time. `land` exits with a code that says what stopped it:
+
+| exit | meaning | what you do |
+|---|---|---|
+| 2 | a gate failed | fix it, commit, `land` again |
+| 3 | the rebase stopped on a conflict | resolve (below), `git add`, `git rebase --continue`, `land` again |
+| 4 | a live flow run / experiment would be renamed `_moved_` | wait for it, or ask the user; never kill it |
+| 5 | the main checkout has uncommitted edits to a path you land on | tell the user which paths; do not touch their files |
+
+## Resolving a conflict with a peer
+
+A conflict means a peer landed first and touched the same lines. **You** own
+the resolution — do not abort, do not ask them to redo theirs, and never
+resolve by taking your side wholesale (`git checkout --ours/--theirs` on a
+whole file is almost always wrong here).
+
+- Read what they landed: `git log -p $(git merge-base ORIG_HEAD main)..main --
+  <file>` — understand their intent before editing.
+- Keep **both** intents. Their lines stay unless yours genuinely supersede them,
+  and then the commit message says so.
+- **`TODO.md`** conflicts most. Each hunk is usually two agents' items side by
+  side: keep both. Status lines of items you do not own are never yours to
+  change. If you both allocated the same `#N`, the one landing second — you —
+  renumbers to the next free id and bumps the counter.
+- NDF clause IDs, `D-`/`Q-` numbers and change-log entries collide the same
+  way; the second lander renumbers and updates every reference.
+- After resolving: `git rebase --continue`, then `land` again; it re-verifies
+  the merged result, which is the point — a clean textual merge can still
+  break a gate.
+
+## Claiming a TODO item
+
+Claims have to be visible to peers, and a claim sitting in your worktree is
+visible to nobody. So a claim is a tiny commit landed immediately:
+
+```sh
+scripts/wt.sh new todo-118
+# in the worktree: flip #118 to [~] with "— ~ <user>, session <id8>, <date>"
+# (and allocate new ids / bump "Next free id" in the same commit if you add items)
+git commit -am "TODO: claim #118" && scripts/wt.sh verify && scripts/wt.sh land
+```
+
+Then do the work in that same worktree. If `land` of the claim loses a race
+(the rebase shows someone else claimed it), the item is taken: drop your
+commit and step down. The other checks in the memories still apply before you
+start — a live `[~]` claim, a **DO NOT DISPATCH** banner, and ListAgents plus a
+message to the claimant for anything ambiguous.
+
+`meridian report` still writes relative to the cwd: run it from the main
+checkout, `(cd "$(dirname "$(git rev-parse --path-format=absolute
+--git-common-dir)")" && meridian report "...")`, so the master sees it.
+That writes only under `.meridian/`, which is ignored — not an edit to the
+main checkout.
+
+## Work that is already in the main checkout
+
+The tree may still hold uncommitted work from before this workflow. If some of
+it is **yours** (your session made it and still holds it):
+
+```sh
+scripts/wt.sh new <slug>
+# in the worktree:
+scripts/wt.sh adopt <path>...        # copies the main checkout's version of each path here
+git add -A && git commit ...         # only once it is really yours and complete
+scripts/wt.sh verify && scripts/wt.sh land
+```
+
+`land` then finds those paths modified in the main checkout with exactly the
+content it is landing, stages them there (which loses nothing), and
+fast-forwards. A path whose main-checkout content differs from what you land
+is somebody else's newer work, and `land` refuses (exit 5) instead.
+
+If it is **not** yours, it is not yours to move, commit, revert or delete —
+whatever it looks like. Ask the user.
+
+## Everything else that used to be ritual
+
+These stop being procedures and become facts of the worktree:
+
+- **Commit-only-your-paths, temp-index commits, phantom-revert repairs:** not
+  needed. Your index holds only your work.
+- **A peer sweep landing your cold, green work:** cannot happen; it is on your
+  branch, not in a shared tree. It lands when *you* land it — and only once the
+  user has approved it, if the task is one they review.
+- **A commit renaming a live run:** a run in your own worktree is renamed only
+  if *you* rebase it mid-run (`sync`/`land` refuse while one is live). Runs in
+  the main checkout are protected by `land`'s exit 4.
+- **Testing a prospective commit in a detached worktree:** that is just
+  `verify`.
+
+## Housekeeping
+
+- `scripts/wt.sh ls` — every worktree, its branch, commits ahead of/behind
+  main, uncommitted count, and whether a run is live in it.
+- `scripts/wt.sh rm <slug>` removes a worktree whose branch is on `main`. It
+  refuses one holding unlanded commits or uncommitted edits; `--force`
+  discards them and is for the user to ask for, never for you to reach for.
+- Never `git stash` bare — the stash stack is shared by every worktree. Park
+  work as a WIP commit on your branch instead.
+- Never `git checkout main` or `git switch` in a worktree: `main` belongs to
+  the main checkout, and git will refuse anyway.
+- A worktree that is left behind is cheap. A worktree removed with work in it
+  is not recoverable. When in doubt, leave it and say so.
