@@ -61,12 +61,39 @@ input delay       100 ps          20 % of the period, on every non-clock input
 output delay      100 ps          20 % of the period, on every output
 ```
 
-Measured closure, at [[CON-TECH-001]]'s technology with [[PRM-ACCW-001]]'s
-tapered accumulators, place-and-route on 2026-09-18: setup slack **+15 ps**, TNS
-0, no setup, hold, slew, fan-out or capacitance violation, 348 µm² at 50 %
-utilisation. The margin is 3 % of the period and is stated because it is thin:
-this closure carries no on-chip variation and no derate, so a reader MUST NOT
-read it as headroom. [[Q-010]] owns what a signoff-grade margin would need.
+**This clause is not met by the current build, and the number that said it was
+had been measured at the wrong corner.** Place-and-route on 2026-09-23, at
+[[CON-TECH-001]]'s technology with [[PRM-ACCW-001]]'s tapered accumulators:
+
+```text ndf:normative
+setup   TT   -63 ps worst slack, TNS -1203 ps, 33 violating endpoints   FAIL
+hold    FF     0 violating endpoints                                     MET
+Fmax    TT   1775.89 MHz   = 563 ps minimum period
+area         379 um^2 at 55 % utilisation
+DRC          0 over the abstract LEF the router routes against
+```
+
+The block misses 500 ps by 63 ps, 13 % of the period, and this clause's own
+wording decides what that means: the period is a requirement on the block and an
+implementation that closes only slower is non-conforming however small the miss.
+So the build is non-conforming, and states it here rather than reporting a number
+that agrees with the requirement.
+
+**What changed is the measurement, not the design.** Until 2026-09-23 this clause
+recorded setup slack **+15 ps**, TNS 0, no violation on any axis and 348 µm² at
+50 % utilisation, measured 2026-09-18, and read that as closure at
+[[CON-TECH-001]]'s corner. It was not: the vendored place-and-route flow
+defaulted to the **FF** liberty of the library [[CON-TECH-001]] names — the fast
+corner — so the +15 ps described a
+corner this clause does not name and no run had ever been taken at the corner it
+does. The RTL, the floorplan and the accumulator option are unchanged.
+[[D-0012]] records the correction and what it cost.
+
+Setup is now read at TT and hold at FF, each at the corner that bounds it. The
+hold result is a real MET and the first one this tree has been entitled to: it
+was previously counted at whatever single corner the flow happened to load.
+[[Q-010]] owns what remains — no on-chip variation, no derate, and one RC corner
+under both timing corners.
 
 **Two DRC counts, and this clause claims only the first.** The router reports
 no design-rule violation over the abstract LEF it routes against. An independent
@@ -203,8 +230,16 @@ tapered. The right column is kept rather than deleted: it is the configuration
 this tree carried until 2026-09-18, every measurement before that date is against
 it, and [[PRM-ACCW-001]] still admits it as an explore point.
 
-Area, at [[CON-TECH-001]]'s technology and no other: **348 µm²** post-route at
-50 % utilisation, measured 2026-09-18 — the figure that closed [[Q-005]].
+Area, at [[CON-TECH-001]]'s technology and no other: **379 µm²** post-route at
+55 % utilisation, measured 2026-09-23.
+
+It was **348 µm² at 50 %** from 2026-09-18 — the figure that closed [[Q-005]] —
+and that figure was measured at the FF corner rather than at the TT corner
+this clause names, because the place-and-route flow defaulted to it ([[D-0012]]).
+The 9 % increase is not a design change: it is what the same netlist costs when
+the resizer has to meet the period against the typical-case library instead of
+the fast one. The flip-flop and multiplier counts above are structural and did
+not move.
 
 The clean comparison between the two columns is the pre-layout one, because it
 holds the clock target and the threshold flavour fixed and varies only the

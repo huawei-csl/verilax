@@ -12,6 +12,74 @@ bump as needing explicit human approval.
 
 ---
 
+## 2026-09-23 — place-and-route had never run at the corner this tree names
+
+**What changed.** Not the design. [[CON-TECH-001]] states `corner TT, nominal
+voltage and temperature` as a MUST and says every timing and area figure here is
+read against it. Synthesis and power honoured that; place-and-route did not. The
+vendored OpenROAD flow's ASAP7 platform defaults to `CORNER ?= BC`, which is the
+**FF** liberty — the fast corner — and nothing in this repository overrode it, so
+every post-route number this tree published described a corner it does not name.
+Run at TT, the block **misses its 500 ps period by 63 ps** and [[CON-TIME-001]]'s
+own wording makes that non-conforming. [[D-0012]] holds the finding, the evidence
+and the cost.
+
+**Clauses modified.**
+
+- **[[CON-TIME-001]]** — the measured-closure paragraph is replaced by an
+  `ndf:normative` block at the 2026-09-23 run: setup −63 ps at TT, TNS −1203 ps,
+  33 violating endpoints, FAIL; hold 0 endpoints at FF, MET; Fmax 1775.89 MHz;
+  379 µm² at 55 %; 0 DRC. It states plainly that the build is non-conforming, and
+  keeps the superseded +15 ps on the page with the reason it was wrong. The
+  **requirement itself is untouched at 500 ps**.
+- **[[CON-RES-001]]** — area moves from **348 µm² at 50 %** to **379 µm² at 55 %**.
+  The 9 % is what the same netlist costs when the resizer meets the period against
+  the typical-case library instead of the fast one; the structural counts the
+  clause states did not move.
+- **[[Q-010]]** — rewritten around what is now true. Its "margin is 15 ps"
+  section is struck: there is no margin, the block misses the period, and the
+  question it asked is moot. Its corner gap is half closed — TT and FF are both
+  declared now — and what remains is named: no SS corner, no derate, no on-chip
+  variation, and one RC corner under both timing corners. Its three readings are
+  rewritten around the miss, and relaxing the period is listed as the product
+  decision it is rather than taken here.
+
+**Decisions added.** [[D-0012]], *Every place-and-route number this tree stated
+was measured at the fast corner*. It records the evidence (950 `_FF_` liberty
+reads and `Supply voltage 7.70e-01 V` in the 2026-09-18 run), the fix, and the
+four things it cost — the period, 9 % of area, 288 MHz of Fmax, and 7 ps of setup
+spent to make the hold result mean anything.
+
+**What is NOT changed, deliberately.** [[D-0009]] keeps its numbers and gains only
+a correction note pointing at [[D-0012]]: what it decided and why are unchanged,
+and only the evidence it cited was taken at the wrong corner. [[CON-TIME-001]]'s
+500 ps is **not** relaxed to the period the block reaches — that is a change to
+what the design is for, it needs its own decision, and it must not be made in the
+change that discovered the miss. [[Q-010]] holds it.
+
+**Also changed, outside this tree.** `designs/fir/pnr/config.mk` sets
+`CORNER = TC` and declares `CORNERS = tc bc` so setup is read at TT and hold at
+FF, each at the corner that bounds it. `hdl/scripts/pnr.sh` resolves the corners
+out of make, reports which bounds what on every run, warns when one corner is
+being asked to answer both, and records `corner` and `hold_corner` in `pnr.txt`
+— so no future figure can be quoted without the corner that produced it.
+`designs/cva6-ara/pnr/config.mk` takes the same `CORNER = TC` and records why it
+cannot yet take the second corner: its SRAM macro views exist at TT only.
+
+**Invalidates.** Every post-route number published for this block before
+2026-09-23, all of which are FF figures: +15 ps setup slack, TNS 0, 348 µm² at
+50 % utilisation, and 2063.25 MHz Fmax. Specifically — the comment in
+`designs/fir/design.yaml` beside `clock-ns`, which is corrected in this change;
+`designs/fir/experiments/clock-sweep/README.md`, whose whole sweep is measured at
+FF and which is **not** corrected here because it is another session's in-flight
+work; the nine `designs/fir/build/pnr/pnr-clk*.txt` variant records that sweep
+rests on, every one of which predates the corner row and is an FF figure — read
+a missing `corner` row as "FF", not as "unknown". The sweep wants **re-running,
+not discarding**: all nine ran at one corner, so comparison between its points is
+still like-for-like, and it is the absolute figures and every period-stated
+conclusion that are FF claims; and every `designs/fir/reports/status/archive/` report quoting 348 µm² or
+2063.25 MHz, which are run records and stand as what was measured then.
+
 ## 2026-09-21 — the power figure was 12 % measured, and now it is 100 %
 
 **What changed.** One number this tree publishes, and one thing the clause that

@@ -63,8 +63,11 @@ harness:
 # precedence — synth.sh reads this field only when a design has no SDC. Kept in
 # step with it deliberately: two clock numbers that can disagree is the thing
 # ONE SDC exists to prevent. Measured at 0.5 ns with tapered accumulators on
-# SLVT: post-route +0.015 ns, TNS 0, 0 DRC, 348 µm². The margin is 3 % and
-# Q-010 owns what it does not cover.
+# SLVT, place-and-route 2026-09-23: post-route -0.063 ns setup at TT, TNS
+# -1.203 ns, 33 violating endpoints, 0 DRC, 379 µm². The block does NOT meet
+# this period; NDF CON-TIME-001 records the miss and D-0012 records why the
+# figure moved -- P&R had been running at the FF corner, not the TT one
+# CON-TECH-001 names. Q-010 owns what is still not modelled.
 clock-ns: 0.5
 
 # ASAP7's threshold flavour, read by hdl/scripts/synth.sh. NDF CON-TECH-001 makes

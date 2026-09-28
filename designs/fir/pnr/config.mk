@@ -26,6 +26,69 @@ export SDC_FILE               = $(dir $(DESIGN_CONFIG))constraint.sdc
 # number at all.
 export ASAP7_USE_VT           = SLVT
 
+# ASAP7's PVT corner, and it is NDF CON-TECH-001 rather than a tuning knob.
+#
+# ORFS labels its corners BC/TC/WC and the vendored asap7 platform defaults to
+# `CORNER ?= BC` (flow/platforms/asap7/config.mk). BC is the *FF* liberty --
+# PVT_0P77V_0C, the FAST corner. Left at that default this design placed, sized,
+# built its clock tree, repaired setup and repaired hold all against a fast
+# library, and every timing figure it reported was optimistic by that much. The
+# 2026-09-18 closing run did exactly that: 950 `_FF_` liberty reads in
+# <build>/pnr/logs, none at TT, and 6_report.log's `Supply voltage 7.70e-01 V`.
+#
+# TC is the TT liberty, PVT_0P7V_25C, which is the corner NDF CON-TECH-001 states as
+# a MUST -- "corner TT, nominal voltage and temperature" -- and against which
+# every timing and area figure in that tree is read. hdl/scripts/synth.sh and
+# hdl/scripts/power.sh already default to TT; this is the leg that did not.
+#
+# It is set HERE, not in the platform, because flow/Makefile includes the design
+# config at :89 and only reaches the platform's `?=` at :154 via variables.mk, so
+# a plain `=` here wins. hdl/scripts/pnr.sh resolves the value back out of make
+# and says which corner a run is at, so a design that omits this line cannot
+# inherit BC in silence.
+#
+# Hold is the one thing TT is the wrong corner for. That wants a second corner
+# beside this one (ORFS `CORNERS` -> define_corners), not a different single one,
+# and nothing here does it yet -- Q-010 is where that gap is held.
+export CORNER                 = TC
+
+# ── AND THE SECOND CORNER, WHICH IS WHAT HOLD IS ANALYSED AT ───────────
+# `CORNER` above picks ONE library, and one library cannot answer both timing
+# questions: setup is worst where the silicon is slow and hold is worst where it
+# is fast. A single-corner run therefore gets one of the two right by accident.
+# Until this line the flow ran entirely at BC/FF, so hold was incidentally right
+# and setup was wrong; setting CORNER=TC alone would have traded that the other
+# way round, which is why these arrive together.
+#
+# `CORNERS` is ORFS's own multi-corner mechanism: flow/scripts/read_liberty.tcl
+# calls `define_corners` with this list and then reads <UPPER>_LIB_FILES per
+# corner, and load.tcl sources it, so every OpenROAD stage sees both. The aliases
+# below exist because the asap7 platform names its sets TC_NLDM_LIB_FILES /
+# BC_NLDM_LIB_FILES and read_liberty.tcl looks for TC_LIB_FILES / BC_LIB_FILES.
+# They are `=` (lazy) on purpose -- the platform is included AFTER this file, so
+# the right-hand side must not be expanded until use.
+#
+# What this buys, and it is not a setting but the semantics of the STA: OpenSTA's
+# max analysis reports the worst setup across every defined corner (tc, the slow
+# one) and its min analysis the worst hold (bc, the fast one). `repair_timing`
+# in 4_1_cts and 5_1_grt then repairs each against the corner that actually
+# bounds it, and report_metrics.tcl's `endpoint_violation_count max|min` counts
+# them the same way. Nothing here selects which corner fixes what; declaring both
+# is what makes the question well posed.
+#
+# CORNER stays TC because it is what the SINGLE-corner consumers read: yosys maps
+# against LIB_FILES and DFF_LIB_FILE, and PWR_NETS_VOLTAGES against VOLTAGE.
+# Synthesis at the typical corner is what NDF CON-TECH-001 asks for.
+#
+# What this does NOT buy: parasitics are still extracted at one RC corner
+# (flow/scripts/final_report.tcl defines process corner `X` alone) and the
+# platform's setRC.tcl states one set of layer RC, so both timing corners are
+# read against the same wire model. That is a real remaining approximation and
+# Q-010 holds it.
+export CORNERS                = tc bc
+export TC_LIB_FILES           = $(TC_NLDM_LIB_FILES)
+export BC_LIB_FILES           = $(BC_NLDM_LIB_FILES)
+
 # Floorplan. 45 % is a starting point, not a result: the right utilisation is
 # whatever routes, and finding it is part of the first run rather than something to
 # assert up front. Raise it once a run completes and reports slack to spare.
