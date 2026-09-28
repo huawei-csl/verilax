@@ -1,0 +1,108 @@
+# NDF — MemPool
+
+This folder is the **normative description** of MemPool: a cluster of 256
+independently programmable 32-bit RISC-V cores sharing one 1 MiB, 1024-bank L1
+scratchpad, reachable from every core in at most five cycles without contention,
+with a per-tile instruction cache hierarchy, a hierarchical AXI tree with a
+read-only cache, and a distributed DMA. The goal is to rebuild the design the
+paper describes and to **reproduce the results it reports** ([[CHR-GOAL-001]]).
+
+## Authority — one paper, a clean room, and this tree for the rest
+
+This tree projects a design that exists elsewhere, but it may read only one
+description of it. That shapes every clause.
+
+1. **The RISC-V Unprivileged ISA** (`riscv-unpriv`) — external and normative
+   for RV32IMA semantics, the fence instructions and the RVWMO memory model.
+   A clause here MUST NOT redefine any of it.
+2. **The paper** (`tc23`) — Riedel, Cavalcante, Andri, Benini, *"MemPool: A
+   Scalable Manycore Architecture With a Low-Latency Shared L1 Memory,"* IEEE
+   Trans. Computers 72(12), Dec. 2023, doi:10.1109/TC.2023.3307796. It owns
+   every architectural fact and every number this tree restates. A local copy
+   lives in the private half (`docs/reports-internal/papers/`), which is why no
+   clause carries a `derived-from=` path into it: a public clone could not
+   resolve one.
+3. **This tree**, for everything the paper leaves unstated. Each such fact is
+   either a clause marked `origin-status=interpretation`, a `level=tbd` hole, or
+   an `open/Q-*` — never a recollection of the reference implementation.
+
+**The clean-room rule** ([[CHR-CLEAN-001]], [[D-0001]]). The paper's authors
+published their RTL. **No repository with "mempool" in its name may be read**
+— above all its upstream — nor any fork, mirror or raw file of one. The ban is
+enforced for agents by `.agents/hooks/clean-room.py` against the list in
+`.agents/clean-room-sources.txt`. Where the paper is silent, the gap becomes a
+question here; it is never closed from that code. The papers the paper cites
+(the core, the ISA extension, the DMA engine) are *not* banned by name, but
+consulting any of them is a decision to record, since each reintroduces a source
+([[Q-001]], [[Q-002]], [[Q-006]]).
+
+A tie between the paper and this tree is not possible by construction: where
+the paper states a fact, the clause restates it; where the tree must go further,
+it says so with `interpretation`. A tie between the paper and the ISA is a
+declared deviation ([[ISA-DEV-001]]).
+
+## Layout
+
+```text
+ndf/
+  ndf.yaml              manifest: ID prefixes, layers, sources, lint config
+  NDF_changes.md        change log: one entry per landed change to this tree
+  00-charter/
+    charter.md          CHR-*    intent, scope, non-goals, the clean-room rule, results to reproduce
+    glossary.md         DEF-*    the hierarchy's vocabulary and the paper's units
+  10-architecture/
+    hierarchy.md        ARCH-*   system, cluster, group, tile — what each level holds
+  20-behavior/
+    core.md             CORE-*   the processing element and its integer processing unit
+    l1-interconnect.md  ICN-*    tile crossbar, TopH group crossbars, latency, ordering
+    addressing.md       ADDR-*   word interleaving and the hybrid scrambler
+    spm.md              BANK-*   banks, bank controllers, atomics, LR/SC
+    icache.md           IC-*     private L0 and shared L1 instruction caches
+    axi.md              AXI-*, ROC-*   the AXI tree and its read-only cache
+    dma.md              DMA-*    frontend, splitter, distributors, backends
+    sync.md             SYNC-*   fences, sleep and wake-up, barriers
+  30-interfaces/
+    isa.md              ISA-*    RV32IMAXpulpimg surface and declared deviations
+    system.md           SYS-*    L2, control registers, boot ROM, AXI ports
+    software.md         RT-*     toolchain, runtimes, and the benchmark kernels
+  40-constraints/
+    constraints.md      CON-*    technology, timing, area, power, floorplan
+    parameters.md       PRM-*    the parametric knobs and the paper's values
+  50-verification/
+    acceptance.md       VER-*    the functional checks and every result to replicate
+    model.md            VER-*    traffic generator, kernels, and the golden ISA model
+  decisions/            D-*      decision records (the "why")
+  open/                 Q-*      open questions — every fact the paper does not give
+```
+
+## Conventions
+
+Identical to [`../../NDF.md`](../../NDF.md), except:
+
+- **Citation shape.** A clause restating the paper carries
+  `origin=tc23#<target>` with `origin-status=`. Targets: a section as the
+  paper numbers it (`tc23#III-B`, `tc23#VIII-B-1`), a figure (`tc23#fig12`), a
+  table (`tc23#tab1`), the abstract (`tc23#abstract`) or the conclusion
+  (`tc23#X`). A number read off a plot rather than out of the text is
+  `origin-status=interpretation`, because the reading has a precision the
+  paper does not state; the clause says so.
+- **No `derived-from=`** into the paper, for the reason under Authority.
+- **No groups** — the paper evaluates one configuration.
+
+Lint this tree with:
+
+```sh
+python3 scripts/ndf.py --design mempool check
+```
+
+## Status
+
+Baseline `spec-v0.1`, `status=draft` throughout. The architecture is stated to
+the depth the paper gives, and every results figure and table the paper reports
+is a `VER-*` criterion. What is genuinely unsettled is everything the paper
+does not state: the core's internals and the exact Xpulpimg subset
+([[Q-001]], [[Q-002]]), the sequential-region size ([[Q-003]]), the memory map
+([[Q-004]]), where the interconnect's pipeline registers sit ([[Q-005]]), the
+DMA's programming interface ([[Q-006]]), the technology this repository can
+implement it in ([[Q-007]]), and what counts as a replicated number
+([[Q-008]]). `ndf.py status` lists them by the clauses they block.

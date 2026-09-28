@@ -1,0 +1,71 @@
+# NDF manifest for MemPool — a 256-core RISC-V cluster sharing a 1 MiB L1.
+# See README.md for this tree's authority order and its one hard rule: the
+# design is re-derived from its published paper ALONE (clean room, D-0001).
+project: mempool
+title: MemPool — a 256-core shared-L1 RISC-V manycore cluster, from its paper
+baseline: spec-v0.1
+
+sources:
+  architecture-authoritative:
+    # The RISC-V ISA owns programmer-visible semantics for RV32IMA, the fence
+    # instructions and the RVWMO memory model. It is not copied into this tree:
+    # the base RV32I chapter is at ../../../docs/rv32i_v2.1/ and the M and A
+    # chapters are cited by name. Clauses cite it as `origin=riscv-unpriv#<chapter>`.
+    - riscv-unpriv                       # RISC-V Unprivileged ISA, ratified
+  authoritative:
+    # The single source document. Riedel, Cavalcante, Andri, Benini, "MemPool: A
+    # Scalable Manycore Architecture With a Low-Latency Shared L1 Memory", IEEE
+    # Trans. Computers 72(12):3561-3575, Dec. 2023, doi:10.1109/TC.2023.3307796.
+    # Local copy (private half, not in the public tree):
+    # docs/reports-internal/papers/MemPool_A_Scalable_Manycore_Architecture_With_a_Low-Latency_Shared_L1_Memory.pdf
+    # Clauses cite it as `origin=tc23#<target>`; the target shapes are in README.md.
+    - tc23
+    - this tree                          # every fact the paper does not state; see README.md, Authority
+  reference:
+    - ../../NDF.md                       # the NDF conventions this tree follows
+
+# Per-area clause ID prefixes (PREFIX-AREA-NUMBER, e.g. ICN-LAT-001).
+id-prefixes:
+  - CHR      # charter / intent / scope / the clean-room rule
+  - DEF      # glossary definitions
+  - ARCH     # the hierarchy: system, cluster, group, tile, and what each holds
+  - CORE     # the processing element: the Snitch-class core and its IPU
+  - ICN      # the L1 data interconnect: tile crossbar, group crossbars, latency
+  - ADDR     # the L1 address map: interleaving and the hybrid scrambler
+  - BANK     # SPM banks and their controllers, including the atomic ALU
+  - IC       # the instruction path inside a tile: L0 and L1 instruction caches
+  - AXI      # the hierarchical AXI tree from tiles to the system
+  - ROC      # the read-only cache on the AXI tree
+  - DMA      # the distributed DMA: frontend, splitter, distributors, backends
+  - SYNC     # sleep, wake-up, fences, and synchronization primitives
+  - ISA      # the instruction set surface and declared deviations
+  - SYS      # the evaluation system around the cluster: L2, control, boot ROM
+  - RT       # the software the results depend on: toolchain, runtimes, kernels
+  - CON      # constraints: technology, timing, area, power, physical design
+  - PRM      # kind=option design-space parameters
+  - VER      # verification / acceptance criteria — the results to replicate
+  - D        # decision records
+  - Q        # open questions
+
+layers:
+  L0: intent
+  L1: contract
+  L2: mechanism
+  L3: executable
+
+edges:
+  - refines
+  - depends-on
+  - conflicts-with
+  - verifies
+  - derived-from
+  - affects
+  - blocks
+  - couples-with
+
+# No groups. The paper's design point is one configuration; every clause is baseline.
+groups: {}
+
+lint:
+  ban-words: [appropriately, as needed, etc., handle, support]
+  require-keyword-in-req: true

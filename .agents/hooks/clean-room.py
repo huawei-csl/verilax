@@ -47,12 +47,36 @@ def patterns():
     return [re.compile(p, re.I) for p in lines if p]
 
 
+def common_dir(checkout):
+    """The git common dir of a checkout: `<x>/.git`, or what a worktree's `.git` file points into."""
+    dot = os.path.join(checkout, ".git")
+    if os.path.isdir(dot):
+        return os.path.realpath(dot)
+    try:
+        with open(dot) as f:
+            gitdir = f.read().split("gitdir:", 1)[1].strip()
+    except (OSError, IndexError):
+        return None
+    gitdir = os.path.realpath(os.path.join(checkout, gitdir))
+    head, tail = os.path.split(os.path.dirname(gitdir))
+    return head if tail == "worktrees" else gitdir
+
+
+OWN = common_dir(ROOT)
+
+
 def banned_repo_dir(path, pats, cwd):
-    """The matching git checkout that contains `path`, or None."""
+    """The matching git checkout that contains `path`, or None.
+
+    A worktree of this repository (`.agents/worktrees/<slug>`) is never banned,
+    whatever its slug says: its common dir is this repository's own.
+    """
     p = os.path.abspath(os.path.join(cwd, os.path.expanduser(path)))
     while True:
         name = os.path.basename(p)
-        if name and any(r.search(name) for r in pats) and os.path.exists(os.path.join(p, ".git")):
+        if (name and any(r.search(name) for r in pats)
+                and os.path.exists(os.path.join(p, ".git"))
+                and common_dir(p) != OWN):
             return p
         parent = os.path.dirname(p)
         if parent == p:

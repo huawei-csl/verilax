@@ -1,0 +1,42 @@
+# NDF change log — MemPool
+
+Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change log.
+
+---
+
+### 2026-09-28 — tree created at `spec-v0.1`, from the paper alone
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** the whole tree · every prefix in `ndf.yaml` · baseline `spec-v0.1`
+- **Kind:** added
+- **Source:** `tc23` — Riedel, Cavalcante, Andri, Benini, IEEE TC 72(12), 2023
+  — every section, Tables I and II, Figs. 1–17 (figure values read at
+  300 dpi); the RISC-V Unprivileged ISA for RV32IMA and RVWMO.
+- **Clauses added:** all — charter and glossary, architecture, nine behavior
+  areas, three interface files, constraints and parameters, 21 acceptance
+  criteria and 4 model clauses; decisions [[D-0001]] – [[D-0005]]; questions
+  [[Q-001]] – [[Q-012]].
+- **Clauses modified:** none — there was no prior state.
+- **Invalidates:** nothing.
+
+**The clean-room rule** is the first decision ([[D-0001]]): on the user's
+instruction no repository named *mempool* was, or may be, read. Every fact the
+paper omits is a Q-* or an `interpretation` clause, never a recollection. The
+same change adds the enforcing hook, `.agents/hooks/clean-room.py`, and its
+list, `.agents/clean-room-sources.txt`.
+
+**Checked against the paper** by a second, independent pass that had the
+paper only. It confirmed the scrambler's bit formula, the DMA line
+arithmetic, the group directions against Fig. 1, and every Table I, Fig. 12,
+Fig. 16 and Fig. 17 value. It found, and this entry already carries, five
+errors (a headline IPC and stall share put under Fig. 14; the IPU credited
+with `M`; tile energy stated two ways; one of two power-saving figures
+dropped; D-0004 claiming the final cache dominated outright) and a dozen
+provenance labels that claimed more than the paper says, now downgraded.
+Where the paper contradicts itself — stalls "< 2 %" and "4 %", savings of
+6.2/4.5 mW and 5.9/4.4 mW, 123 and 115 kGE for one cache — the clause names
+both values ([[IC-COST-001]], [[VER-BRK-001]], [[Q-008]]).
+
+**`since=`.** Every clause carries `since=0.1` and `status=draft`.
+`spec-v0.1` is the tree's first baseline, not a bump, so no approval to bump
+was needed; promoting any clause to `status=stable` still needs one.

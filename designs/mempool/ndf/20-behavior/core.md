@@ -1,0 +1,91 @@
+# Behavior — the processing element
+
+The core is "Snitch", a published design the paper cites and then modifies.
+The paper states the properties MemPool needs from it and the modifications it
+makes; it does not describe Snitch's internals. This file states the first two
+and holds the third open ([[Q-001]]).
+
+## What the core must be {#CORE-PE-001}
+<!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 origin=tc23#II-A origin-status=paraphrase refines=CHR-SCOPE-001 -->
+
+Each core MUST be:
+
+- a **32-bit RISC-V core** executing RV32IMAXpulpimg ([[ISA-SET-001]]);
+- **single-stage**, with no pipelined instruction fetch, so that the
+  instruction-cache lookup sits in series with the core's own path
+  ([[IC-L0-001]]);
+- **single-issue** — at most one instruction issued per cycle;
+- equipped with a **scoreboard** that tracks destination registers of
+  instructions still in flight, so that issue continues past an outstanding load
+  or offloaded instruction and stalls only on a read-after-write dependency on
+  one ([[CORE-SB-001]]);
+- equipped with an **accelerator port** through which it offloads instructions
+  to pipelined functional units and continues issuing ([[CORE-IPU-001]]).
+
+Its area MUST be small enough that four of them with their IPUs fit a tile's
+share of the area budget ([[CON-AREA-002]]).
+
+## Outstanding transactions {#CORE-SB-001}
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 origin=tc23#II-A origin-status=paraphrase refines=CORE-PE-001 depends-on=PRM-OUTST-001 -->
+
+The core's load-store unit MUST allow **eight outstanding memory
+transactions** ([[PRM-OUTST-001]]). That issue MUST NOT stall while fewer than
+eight are outstanding, except on a read-after-write hazard on a register one of
+them will write, is this tree's reading of the scoreboard's purpose.
+
+The paper's reason: eight hides the L1's five-cycle worst-case zero-load
+latency ([[ICN-LAT-001]]) with headroom for load-induced latency, provided the
+compiler schedules loads early enough ([[RT-TOOL-001]]).
+
+## Out-of-order load retirement {#CORE-OOO-001}
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 origin=tc23#II-A origin-status=paraphrase refines=CORE-PE-001 depends-on=ICN-ORD-001 -->
+
+The L1 interconnect does not return responses in request order
+([[ICN-ORD-001]]). The core MUST therefore accept load responses in any order
+and MUST write each to the register its load named, retiring loads out of
+order.
+
+This is legal only because nothing in the design can fault after issue: the
+interconnect never returns an error, there is no virtual memory and there are no
+external interrupts ([[CHR-SCOPE-002]]). The paper notes that a reorder buffer
+in the load-store unit could restore in-order retirement; its design point has
+none, and neither does this one ([[ISA-DEV-001]]).
+
+## Register file ports {#CORE-RF-001}
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 origin=tc23#II-A origin-status=paraphrase refines=CORE-PE-001 -->
+
+The integer register file MUST have **three read ports** — so a MAC can read
+its two operands and its accumulator in one cycle — and **two write ports**, "to
+reduce contention when retiring instructions with different latencies".
+
+Which writer wins when more than two results are ready in one cycle, and how the
+losers wait, is not stated ([[Q-001]]).
+
+## Integer processing unit {#CORE-IPU-001}
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 origin=tc23#II-A origin-status=paraphrase refines=CORE-PE-001 depends-on=ISA-XPULP-001 -->
+
+Each core MUST have one **pipelined** integer processing unit on its
+accelerator port that executes the Xpulpimg instructions ([[ISA-XPULP-001]]),
+including multiply-accumulate. It MUST accept one instruction per cycle — the
+paper's energy figures assume "all instructions, including multi-cycle ones,
+are fully pipelined" and one instruction per cycle per core ([[VER-EPI-001]]).
+
+Its pipeline depth, and whether it or the core executes the `M` extension's
+multiply and divide, are not stated ([[Q-001]]). The paper's deepest logic path
+— 35 gates — is in the IPU ([[CON-TIME-003]]).
+
+## Area of the processing element {#CORE-AREA-001}
+<!-- ndf: kind=constraint level=should layer=L2 status=draft since=0.1 origin=tc23#fig12 origin-status=verbatim refines=CORE-PE-001 -->
+
+In the paper's implementation one core with its IPU occupies **54 kGE**:
+Snitch 26 kGE (48 %), IPU 25 kGE (46 %), the rest 3 kGE (6 %). A reproduction
+SHOULD land in the same proportions ([[VER-AREA-001]]).
+
+## The core internals are an open source question {#CORE-OPEN-001}
+<!-- ndf: kind=req level=tbd layer=L2 status=draft since=0.1 refines=CORE-PE-001 -->
+
+Snitch's decoder, its scoreboard organization, its load-store unit, the
+accelerator-port protocol, its control-and-status registers (in particular how
+a core learns its own ID), and its sleep instruction are not described in the
+paper. [[Q-001]] holds the choice between designing them fresh from the
+properties above and admitting the Snitch paper as a source.
