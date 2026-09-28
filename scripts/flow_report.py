@@ -3014,6 +3014,20 @@ def main() -> int:
             else:
                 A("The stage was stopped before it wrote anything.")
             A("")
+        # A FAIL is the other stage a reader came for, and evidence() misses it
+        # the same way whenever the failing line is a word it has no pattern
+        # for: `params` exits 1 on "UNTRIAGED clauses: D-0012" and printed "No
+        # output captured." over a log that names the clause. "No output" is a
+        # claim about the log, so it is only made when the log is empty.
+        elif st == "FAIL" and (tail := [l.rstrip() for l in lines
+                                        if l.strip() and not l.strip().startswith("$ ")][-14:]):
+            A("No line matched the report's evidence filter. The end of the stage's log:")
+            A("")
+            A("```text")
+            for l in tail:
+                A(l)
+            A("```")
+            A("")
         else:
             A("No output captured.")
             A("")

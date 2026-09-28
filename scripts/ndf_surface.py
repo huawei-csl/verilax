@@ -523,7 +523,8 @@ def render(results: list[Result], fmt: str) -> str:
     return "\n".join(out)
 
 
-def summarise(results: list[Result], cov: dict[str, Any]) -> str:
+def summarise(results: list[Result], cov: dict[str, Any],
+              map_path: Path | None = None) -> str:
     counts = {v: sum(1 for r in results if r.verdict == v) for v in VERDICTS}
     stale = [r for r in results if r.verdict != r.recorded]
     lines = [
@@ -544,6 +545,13 @@ def summarise(results: list[Result], cov: dict[str, Any]) -> str:
     untriaged = cov["clauses_in_tree"] - cov["clauses_triaged"]
     if untriaged:
         lines.append(f"UNTRIAGED clauses: {', '.join(sorted(untriaged))}")
+        # The bare ID is not something a reader can act on: it does not say
+        # that the fix is a row in the map, nor that the row is a triage claim
+        # the clause's author owes, nor what the choices are.
+        lines.append(
+            f"  each needs a row in {map_path or 'the surface map'}, bucketed as one of "
+            f"{' | '.join(CLAUSE_BUCKETS)}; the clause's author owes it"
+        )
     if stale:
         lines.append(
             "map is stale for: "
@@ -596,7 +604,7 @@ def main(argv: list[str] | None = None) -> int:
         if not args.quiet:
             print()
     if not args.quiet:
-        print(summarise(results, cov))
+        print(summarise(results, cov, args.map))
     stale = [r for r in results if r.verdict != r.recorded]
     untriaged = cov["clauses_in_tree"] - cov["clauses_triaged"]
     return 1 if (stale or untriaged) else 0
