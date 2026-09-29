@@ -180,8 +180,10 @@ export CTS_BUF_CELL          = BUFx8_ASAP7_75t_R
 # -cap_margin, its 'overfix'). The limits themselves are untouched, so a violation
 # still reports against 320 ps. Never relax the limit instead: that is TODO #71's
 # failure mode.
-export SLEW_MARGIN           = 25
-export CAP_MARGIN            = 10
+# 25/10 took slew from 90 pins to 2 and left cap at 1 (status_cva6-ara_100470f): three
+# nets that detailed route lengthened past the margin. Hence 40/30.
+export SLEW_MARGIN           = 40
+export CAP_MARGIN            = 30
 export CELL_PAD_IN_SITES_GLOBAL_PLACEMENT = 3
 export CELL_PAD_IN_SITES_DETAIL_PLACEMENT = 2
 
