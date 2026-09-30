@@ -247,8 +247,8 @@ scripts/wt.sh new fir-hold-corner   # .agents/worktrees/fir-hold-corner, on bran
 cd .agents/worktrees/fir-hold-corner
 #   ...edit, and commit as often as you like; the index is this worktree's alone
 scripts/wt.sh verify                # the gates above, on the committed tree (under a minute)
-scripts/wt.sh land                  # rebase onto main, re-verify if it moved, fast-forward main
-scripts/wt.sh rm fir-hold-corner    # once it has landed
+scripts/wt.sh land                  # rebase onto main, re-verify if it moved, fast-forward main,
+                                    #   then remove the worktree (--keep: leave it)
 ```
 
 - **`land` does the merging.** It rebases onto whatever `main` is by then. If the

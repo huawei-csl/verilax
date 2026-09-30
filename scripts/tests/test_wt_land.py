@@ -1,0 +1,180 @@
+"""`wt.sh land` cleans up after itself, and `wt.sh rm` can remove what it made.
+
+On 2026-09-30 `.agents/worktrees/` held seven worktrees, five of them landed a
+day or more earlier: `land` fast-forwarded `main` and then only suggested
+`wt.sh rm`, which nobody ran. And `rm` could not have removed two of the five
+anyway: git refuses a worktree with a submodule checked out unless given
+`--force`, so every `wt.sh new --sub` worktree was stranded.
+
+So `land` now removes the worktree and its branch once `main` has moved, after
+copying its untracked (not ignored) files into the main checkout, where they
+stay untracked. It never overwrites: if a path already exists there with
+different content, nothing is copied and the worktree stays. `--keep` leaves it.
+`rm` passes git its `--force` for submodules only after checking each one is
+clean, at the recorded commit, and that the commit is in the main checkout's
+module store, because the submodule's git dir goes with the worktree.
+
+Each test builds a scratch repository and runs the real script in it. The
+gates are skipped by writing `verify`'s stamp directly; they are the repo's,
+not this scratch repo's.
+"""
+from __future__ import annotations
+
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+WT_SH = Path(__file__).resolve().parents[2] / "scripts" / "wt.sh"
+
+ENV = {
+    **os.environ,
+    "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t",
+    "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "protocol.file.allow", "GIT_CONFIG_VALUE_0": "always",
+}
+
+
+def git(cwd: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=cwd, env=ENV, check=True,
+                          capture_output=True, text=True).stdout.strip()
+
+
+def wt(cwd: Path, *args: str, ok: bool = True) -> subprocess.CompletedProcess[str]:
+    r = subprocess.run(["bash", str(WT_SH), *args], cwd=cwd, env=ENV, capture_output=True, text=True)
+    if ok:
+        assert r.returncode == 0, r.stderr
+    return r
+
+
+def stamp(tree: Path) -> None:
+    """Mark the worktree's HEAD tree as verified, as `wt.sh verify` would."""
+    gd = Path(git(tree, "rev-parse", "--path-format=absolute", "--git-dir"))
+    (gd / "wt-verified").write_text(git(tree, "rev-parse", "HEAD^{tree}") + "\n")
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    r = tmp_path / "repo"
+    r.mkdir()
+    git(r, "init", "-q", "-b", "main")
+    (r / ".gitignore").write_text(".agents/worktrees/\nbuild/\n")
+    (r / "a.txt").write_text("a\n")
+    git(r, "add", ".")
+    git(r, "commit", "-qm", "init")
+    return r
+
+
+def new(repo: Path, slug: str, *args: str) -> Path:
+    return Path(wt(repo, "new", slug, *args).stdout.strip())
+
+
+def commit_in(tree: Path, name: str, text: str) -> None:
+    (tree / name).write_text(text)
+    git(tree, "add", name)
+    git(tree, "commit", "-qm", name)
+
+
+def test_land_removes_the_worktree_and_carries_untracked_files(repo: Path) -> None:
+    t = new(repo, "job")
+    commit_in(t, "b.txt", "b\n")
+    (t / "notes").mkdir()
+    (t / "notes" / "scratch.md").write_text("keep me\n")
+    (t / "build").mkdir()
+    (t / "build" / "out.log").write_text("ignored, so not carried\n")
+    stamp(t)
+    r = wt(t, "land")
+    assert "landed" in r.stderr
+    assert not t.exists()
+    assert git(repo, "branch", "--list", "wt/job") == ""
+    assert (repo / "b.txt").read_text() == "b\n"                  # main moved, and checked out
+    assert (repo / "notes" / "scratch.md").read_text() == "keep me\n"
+    assert "notes/scratch.md" in git(repo, "status", "--porcelain", "-uall")  # untracked
+    assert not (repo / "build").exists()
+
+
+def test_a_differing_untracked_file_keeps_the_worktree(repo: Path) -> None:
+    t = new(repo, "job")
+    commit_in(t, "b.txt", "b\n")
+    (t / "x.md").write_text("worktree's\n")
+    (t / "y.md").write_text("would be copied, but is not\n")
+    (repo / "x.md").write_text("main checkout's\n")
+    stamp(t)
+    r = wt(t, "land")
+    assert "landed" in r.stderr and "x.md" in r.stderr
+    assert t.exists() and (t / "x.md").exists()
+    assert (repo / "x.md").read_text() == "main checkout's\n"
+    assert not (repo / "y.md").exists()                            # all or nothing
+    assert (repo / "b.txt").exists()                               # main moved regardless
+
+
+def test_an_identical_untracked_file_is_no_obstacle(repo: Path) -> None:
+    t = new(repo, "job")
+    commit_in(t, "b.txt", "b\n")
+    (t / "x.md").write_text("same\n")
+    (repo / "x.md").write_text("same\n")
+    stamp(t)
+    wt(t, "land")
+    assert not t.exists()
+
+
+def test_keep_leaves_the_worktree(repo: Path) -> None:
+    t = new(repo, "job")
+    commit_in(t, "b.txt", "b\n")
+    stamp(t)
+    wt(t, "land", "--keep")
+    assert t.exists() and (repo / "b.txt").exists()
+
+
+def test_a_branch_already_on_main_is_removed_too(repo: Path) -> None:
+    t = new(repo, "job")
+    r = wt(t, "land")
+    assert "nothing to land" in r.stderr
+    assert not t.exists()
+
+
+def test_rm_refuses_untracked_files(repo: Path) -> None:
+    t = new(repo, "job")
+    (t / "x.md").write_text("x\n")
+    r = wt(repo, "rm", "job", ok=False)
+    assert r.returncode != 0 and "untracked" in r.stderr
+    assert t.exists()
+
+
+@pytest.fixture
+def with_sub(repo: Path, tmp_path: Path) -> Path:
+    s = tmp_path / "sub"
+    s.mkdir()
+    git(s, "init", "-q", "-b", "main")
+    (s / "s.txt").write_text("s\n")
+    git(s, "add", ".")
+    git(s, "commit", "-qm", "sub")
+    git(repo, "submodule", "add", "-q", str(s), "vendor/sub")
+    git(repo, "commit", "-qm", "add sub")
+    return repo
+
+
+def test_rm_removes_a_worktree_with_a_clean_submodule(with_sub: Path) -> None:
+    t = new(with_sub, "job", "--sub", "vendor/sub")
+    assert (t / "vendor" / "sub" / "s.txt").exists()
+    wt(with_sub, "rm", "job")
+    assert not t.exists()
+
+
+def test_rm_refuses_a_dirty_submodule(with_sub: Path) -> None:
+    t = new(with_sub, "job", "--sub", "vendor/sub")
+    (t / "vendor" / "sub" / "new.txt").write_text("work\n")
+    r = wt(with_sub, "rm", "job", ok=False)
+    assert r.returncode != 0 and "vendor/sub" in r.stderr
+    assert t.exists()
+
+
+def test_rm_refuses_a_submodule_commit_only_the_worktree_has(with_sub: Path) -> None:
+    t = new(with_sub, "job", "--sub", "vendor/sub")
+    commit_in(t / "vendor" / "sub", "more.txt", "more\n")
+    git(t, "commit", "-qam", "bump sub")
+    git(with_sub, "merge", "-q", "--ff-only", "wt/job")            # as if landed
+    r = wt(with_sub, "rm", "job", ok=False)
+    assert r.returncode != 0 and "module store lacks" in r.stderr
+    assert t.exists()

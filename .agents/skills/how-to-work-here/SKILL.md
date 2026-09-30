@@ -30,8 +30,8 @@ scripts/wt.sh new <slug>                 # prints the path; branch wt/<slug> fro
 #   -> EnterWorktree with path=<that path>, or cd there for every command
 #   edit, then commit on wt/<slug> as often as you like (hooks run as usual)
 scripts/wt.sh verify                     # the gates; stamps the tree that passed
-scripts/wt.sh land                       # rebase onto main, re-verify if it moved, fast-forward main
-scripts/wt.sh rm <slug>                  # once landed
+scripts/wt.sh land                       # rebase onto main, re-verify if it moved, fast-forward main,
+                                         #   then remove this worktree and its branch (--keep: leave it)
 ```
 
 **Start.** Pick a slug that says what the work is (`fir-hold-corner`,
@@ -91,7 +91,16 @@ a stage is proven by running the stage, not by these gates.
    `TODO.md`, the user's paragraph in `README.md`) is carried across with a
    3-way merge and stays uncommitted on top of the new `main`, just as `git
    stash; git merge; git stash pop` would leave it. Working copies are backed
-   up under `.git/wt-carry/` first.
+   up under `.git/wt-carry/` first;
+5. removes the worktree and its branch, since everything committed is now on
+   `main`. Untracked files (not ignored ones: builds, the host-local links) are
+   copied into the main checkout first, where they stay untracked for the user
+   to keep or delete. Nothing is overwritten: if a path there already holds
+   something different, nothing is copied and the worktree stays, as it does
+   for a live run or a submodule with work in it. `land --keep` skips this
+   step — for a land mid-task, like a claim. Once it is gone your shell's
+   directory is gone too, and the agent puts you back in the main checkout:
+   for more work, `wt.sh new` again; never edit there.
 
 It never pushes. Pushing to `origin` (public) or `bz` is the user's call, each
 time. `land` exits with a code that says what stopped it:
@@ -133,10 +142,10 @@ visible to nobody. So a claim is a tiny commit landed immediately:
 scripts/wt.sh new todo-118
 # in the worktree: flip #118 to [~] with "— ~ <user>, session <id8>, <date>"
 # (and allocate new ids / bump "Next free id" in the same commit if you add items)
-git commit -am "TODO: claim #118" && scripts/wt.sh verify && scripts/wt.sh land
+git commit -am "TODO: claim #118" && scripts/wt.sh verify && scripts/wt.sh land --keep
 ```
 
-Then do the work in that same worktree. If `land` of the claim loses a race
+Then do the work in that same worktree — `--keep` is what leaves it there. If `land` of the claim loses a race
 (the rebase shows someone else claimed it), the item is taken: drop your
 commit and step down. The other checks in the memories still apply before you
 start — a live `[~]` claim, a **DO NOT DISPATCH** banner, and ListAgents plus a
@@ -189,8 +198,10 @@ These stop being procedures and become facts of the worktree:
 
 - `scripts/wt.sh ls` — every worktree, its branch, commits ahead of/behind
   main, uncommitted count, and whether a run is live in it.
-- `scripts/wt.sh rm <slug>` removes a worktree whose branch is on `main`. It
-  refuses one holding unlanded commits or uncommitted edits; `--force`
+- `scripts/wt.sh rm <slug>` removes a worktree whose branch is on `main` — what
+  `land` does by itself unless `--keep`. It refuses one holding unlanded
+  commits, uncommitted edits, untracked files the main checkout has no copy of,
+  or a submodule that is dirty or at a commit only the worktree has; `--force`
   discards them and is for the user to ask for, never for you to reach for.
 - Never `git stash` bare — the stash stack is shared by every worktree. Park
   work as a WIP commit on your branch instead.

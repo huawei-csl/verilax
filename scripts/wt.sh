@@ -14,8 +14,10 @@
 #   scripts/wt.sh adopt <path>...                copy your in-flight edits out of the main checkout
 #   scripts/wt.sh sync                           rebase this branch onto main
 #   scripts/wt.sh verify                         run the gates; stamp the tree that passed
-#   scripts/wt.sh land                           sync, re-verify if main moved, fast-forward main
-#   scripts/wt.sh ls                             every worktree, and where it stands
+#   scripts/wt.sh land [--keep]                  sync, re-verify if main moved, fast-forward main,
+#                                                then copy untracked files to the main checkout
+#                                                and remove this worktree (--keep: leave it)
+#   scripts/wt.sh ls                            every worktree, and where it stands
 #   scripts/wt.sh rm <slug> [--force]            remove a landed worktree and its branch
 #
 # The agent's own worktrees (EnterWorktree, `agent --worktree`, a subagent's
@@ -111,6 +113,11 @@ link_host_local() {
   done
 }
 
+sub_name() {  # sub_name <top> <path> -> the submodule's name in .gitmodules
+  git -C "$1" config -f .gitmodules --get-regexp '^submodule\..*\.path$' |
+    awk -v p="$2" '$2==p {sub(/^submodule\./,"",$1); sub(/\.path$/,"",$1); print $1}'
+}
+
 # Submodules from the main checkout's own module store: no network, objects
 # hardlinked. A vendored one gets the same push/commit locks as in the main
 # checkout, since its git dir here is new and has neither.
@@ -119,8 +126,7 @@ init_subs() {
   local p name
   for p in "$@"; do
     p=${p%/}
-    name=$(git -C "$top" config -f .gitmodules --get-regexp '^submodule\..*\.path$' |
-           awk -v p="$p" '$2==p {sub(/^submodule\./,"",$1); sub(/\.path$/,"",$1); print $1}')
+    name=$(sub_name "$top" "$p")
     [ -n "$name" ] || die "no submodule at $p (see .gitmodules)"
     [ -d "$COMMON/modules/$name" ] || die "$p is not initialised in the main checkout either"
     git -C "$top" -c protocol.file.allow=always -c "submodule.$name.url=$COMMON/modules/$name" \
@@ -363,13 +369,16 @@ cmd_adopt() {
 }
 
 cmd_land() {
+  local keep=0
+  case ${1:-} in --keep) keep=1 ;; "") ;; *) die "usage: wt.sh land [--keep]" ;; esac
   need_worktree
   local top br head old tries=0 stamp
   top=$(here_top); br=$(branch)
   [ -z "$(git status --porcelain --untracked-files=no)" ] || die "uncommitted changes; commit first"
-  [ -n "$(git status --porcelain --untracked-files=normal | grep '^??' || true)" ] &&
-    note "warning: untracked files stay behind: $(git status --porcelain | grep '^??' | cut -c4- | tr '\n' ' ')"
-  git merge-base --is-ancestor HEAD "$MAIN" && { note "nothing to land: $br has no commits $MAIN lacks"; return 0; }
+  if git merge-base --is-ancestor HEAD "$MAIN"; then
+    note "nothing to land: $br has no commits $MAIN lacks"
+    finish_worktree "$top" "$br" "$keep"; return 0
+  fi
 
   exec 9>"$COMMON/wt-land.lock"
   while :; do
@@ -403,7 +412,61 @@ cmd_land() {
     break
   done
   note "landed: $MAIN is now $(git rev-parse --short "$MAIN") ($(git rev-list --count "$old..$head") commit(s) from $br). Not pushed."
-  note "done with this worktree? scripts/wt.sh rm ${br#wt/}"
+  finish_worktree "$top" "$br" "$keep"
+}
+
+# Untracked files in a worktree (not ignored ones: builds, the host-local
+# links) go to the main checkout before the worktree is removed, so removing it
+# loses nothing. A path the main checkout already holds is left alone when it is
+# identical; when it differs, nothing is copied at all and the caller keeps the
+# worktree. The copies arrive untracked, for the user to commit or delete.
+carry_untracked() {
+  local top=$1 p d
+  local -a files clash=()
+  mapfile -d '' -t files < <(git -C "$top" ls-files -z --others --exclude-standard)
+  [ ${#files[@]} -gt 0 ] || return 0
+  for p in "${files[@]}"; do
+    d=$(dirname "$PRIMARY/$p")
+    while [ ! -e "$d" ] && [ "$d" != "$PRIMARY" ]; do d=$(dirname "$d"); done
+    if [ ! -d "$d" ]; then clash+=("$p")
+    elif [ -e "$PRIMARY/$p" ] || [ -L "$PRIMARY/$p" ]; then
+      cmp -s "$top/$p" "$PRIMARY/$p" || clash+=("$p")
+    fi
+  done
+  if [ ${#clash[@]} -gt 0 ]; then
+    note "untracked files here differ from what the main checkout has at the same path; copied none:"
+    printf '  %s\n' "${clash[@]}" >&2
+    return 1
+  fi
+  local -a copied=()
+  for p in "${files[@]}"; do
+    [ -e "$PRIMARY/$p" ] || [ -L "$PRIMARY/$p" ] && continue
+    mkdir -p "$(dirname "$PRIMARY/$p")"; cp -a "$top/$p" "$PRIMARY/$p"; copied+=("$p")
+  done
+  if [ ${#copied[@]} -gt 0 ]; then
+    note "copied ${#copied[@]} untracked file(s) to the main checkout, where they stay untracked:"
+    printf '  %s\n' "${copied[@]}" >&2
+  fi
+  return 0
+}
+
+# A landed worktree has done its job: its untracked files go to the main
+# checkout, then it goes with its branch. Anything in the way keeps it on disk,
+# and says why; main has moved either way.
+finish_worktree() {
+  local top=$1 br=$2 keep=$3 slug=${2#wt/}
+  if [ "$keep" = 1 ]; then note "kept $top (--keep); scripts/wt.sh rm $slug when done"; return 0; fi
+  [ "$top" = "$WT_ROOT/$slug" ] || { note "kept $top: not $WT_ROOT/$slug, so not wt.sh's to remove"; return 0; }
+  # What would make rm refuse is checked before anything is copied, so a
+  # refusal never leaves the untracked files in both trees.
+  local subs runs; subs=$(checked_out_subs "$top"); runs=$(live_runs "$top")
+  [ -z "$runs" ] || note "a run is live here: $runs"
+  if [ -z "$runs" ] && { [ -z "$subs" ] || ( subs_disposable "$top" "$subs" ); } &&
+     carry_untracked "$top" && ( cmd_rm "$slug" ); then
+    note "this worktree is gone, and your shell's directory with it. More work: scripts/wt.sh new <slug> — never the main checkout"
+  else
+    note "kept $top; resolve the above, then scripts/wt.sh rm $slug"
+  fi
 }
 
 cmd_ls() {
@@ -432,15 +495,46 @@ cmd_rm() {
   [ "${2:-}" = --force ] && force=1
   local dir="$WT_ROOT/$slug" br="wt/$slug"
   [ -d "$dir" ] || die "no worktree at $dir"
+  local subs untracked lost
+  subs=$(checked_out_subs "$dir"); untracked=$(git -C "$dir" ls-files --others --exclude-standard)
   if [ $force = 0 ]; then
     git merge-base --is-ancestor "$br" "$MAIN" || die "$br has commits not on $MAIN; land it, or --force to discard them"
     [ -z "$(git -C "$dir" status --porcelain --untracked-files=no)" ] || die "$dir has uncommitted changes; --force discards them"
+    lost=$(while IFS= read -r p; do
+             [ -n "$p" ] && ! cmp -s "$dir/$p" "$PRIMARY/$p" && printf '  %s\n' "$p"
+           done <<<"$untracked"; true)
+    [ -z "$lost" ] ||
+      die "$dir has untracked files the main checkout lacks (land copies them there); --force discards them:
+$lost"
+    [ -z "$subs" ] || subs_disposable "$dir" "$subs"
   fi
   [ -z "$(live_runs "$dir")" ] || die "$dir has a live run"
-  git -C "$PRIMARY" worktree remove $([ $force = 1 ] && echo --force) "$dir"
+  # git will not remove a worktree with a submodule checked out, clean or not,
+  # or with untracked files, without --force. The checks above are what make
+  # that --force safe: each submodule is disposable, each file has a copy.
+  git -C "$PRIMARY" worktree remove $({ [ $force = 1 ] || [ -n "$subs$untracked" ]; } && echo --force) "$dir" ||
+    die "git would not remove $dir"
   git -C "$PRIMARY" branch -q $([ $force = 1 ] && echo -D || echo -d) "$br"
   note "removed $dir and $br"
 }
+
+# A submodule checkout in a worktree has its own git dir, which goes with the
+# worktree. So each must be clean, at the commit the superproject records, and
+# that commit must be in the main checkout's module store.
+subs_disposable() {
+  local dir=$1 line sha p name
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    read -r sha p _ <<<"${line:1}"
+    case ${line:0:1} in " ") ;; *) die "$dir/$p is not at the commit $dir records; --force discards it" ;; esac
+    [ -z "$(git -C "$dir/$p" status --porcelain)" ] || die "$dir/$p has uncommitted or untracked files; --force discards them"
+    name=$(sub_name "$dir" "$p")
+    git --git-dir="$COMMON/modules/$name" cat-file -e "$sha^{commit}" 2>/dev/null ||
+      die "$dir/$p is at ${sha:0:9}, which the main checkout's module store lacks; --force discards it"
+  done <<<"$2"
+}
+
+checked_out_subs() { git -C "$1" submodule status 2>/dev/null | grep -v '^-' || true; }
 
 # The agent's WorktreeCreate hook: JSON on stdin, the new path on stdout.
 cmd_hook_create() {
@@ -466,7 +560,7 @@ case ${1:-} in
   adopt) shift; cmd_adopt "$@" ;;
   sync) shift; cmd_sync ;;
   verify) shift; cmd_verify "$@" ;;
-  land) shift; cmd_land ;;
+  land) shift; cmd_land "$@" ;;
   ls) cmd_ls ;;
   rm) shift; cmd_rm "$@" ;;
   hook-create) cmd_hook_create ;;
