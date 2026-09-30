@@ -163,6 +163,15 @@ export SYNTH_HIERARCHICAL    = 0
 # dir for reference only; it is no longer wired in.
 # RTLMP_* tuning knobs (max/min inst & macro, weights) can be set here if the
 # native placement needs steering for this macro count — left at ORFS defaults.
+#
+# ONE EXCEPTION (#113e, the user's call on 2026-09-30): the system RAM `i_ram` is
+# pinned in the top-right corner before HierRTLMP runs. HierRTLMP placed it between
+# the left macro column and the logic, and the three max-slew pins that
+# SLEW_MARGIN/CAP_MARGIN could not close were all repeater hops across it
+# (status_cva6-ara_66cec4c). macro_pin_ram.tcl places that one macro only. ORFS sources
+# this file ahead of rtl_macro_placer, not in place of it, so the double-placing
+# described above does not arise.
+export MACRO_PLACEMENT_TCL   = $(abspath $(DESIGN_DIR)/pnr/macro_pin_ram.tcl)
 export MACRO_PLACE_HALO      = 10 10
 export MACRO_PLACE_CHANNEL   = 12 12
 
