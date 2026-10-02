@@ -193,6 +193,16 @@ export CTS_BUF_CELL          = BUFx8_ASAP7_75t_R
 # nets that detailed route lengthened past the margin. Hence 40/30.
 export SLEW_MARGIN           = 40
 export CAP_MARGIN            = 30
+# 40/30 plus i_ram in the corner (status_cva6-ara_f053d31) closed cap, but left two
+# slew pins: 147 um hops that detailed route put on M3, which global route had not
+# expected. Hence a length cap at placement, repair_long_wires.tcl (#113e fourth try).
+export POST_RESIZE_TCL       = $(abspath $(DESIGN_DIR)/pnr/repair_long_wires.tcl)
+# The same run had 0 hold violations after global route but 53 after detailed route
+# (worst -46 ps, mostly data into the VRF SRAMs, whose clock pins CTS delays by up to
+# 1.13 ns). Make hold repair overfix by 60 ps (ASAP7 time unit is ps), so the
+# detailed-route parasitics have something to eat into. This is a repair target, not a
+# constraint: hold is still checked against 0.
+export HOLD_SLACK_MARGIN     = 60
 export CELL_PAD_IN_SITES_GLOBAL_PLACEMENT = 3
 export CELL_PAD_IN_SITES_DETAIL_PLACEMENT = 2
 
