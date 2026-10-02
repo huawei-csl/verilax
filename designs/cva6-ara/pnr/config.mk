@@ -203,6 +203,11 @@ export POST_RESIZE_TCL       = $(abspath $(DESIGN_DIR)/pnr/repair_long_wires.tcl
 # detailed-route parasitics have something to eat into. This is a repair target, not a
 # constraint: hold is still checked against 0.
 export HOLD_SLACK_MARGIN     = 60
+# 60 left 23 hold violations after detailed route (worst -15.04 ps, into a VRF SRAM,
+# status_cva6-ara_da40722), after global route's repair had reached +60.03 ps. Detailed
+# route moves those paths by up to ~75 ps. hold_margin_grt.tcl raises the target to
+# 110 ps for the post-global-route repair only (#113e fifth try).
+export PRE_GLOBAL_ROUTE_TCL  = $(abspath $(DESIGN_DIR)/pnr/hold_margin_grt.tcl)
 export CELL_PAD_IN_SITES_GLOBAL_PLACEMENT = 3
 export CELL_PAD_IN_SITES_DETAIL_PLACEMENT = 2
 
