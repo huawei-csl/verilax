@@ -30,7 +30,9 @@
 #   filelist.f                           every .sv/.v in it, sorted (what synthesis reads)
 #   elaborate.tsv                        key<TAB>value: wall, peak, pins, command
 #   elaborate.log                        the full Mill/Chisel/firtool log
-{   # parsed whole before it runs (TODO #113a)
+{   # Bash parses this whole group before it runs a line of it, and `}; exit` at
+    # the bottom is the last thing it reads from this file, so an edit saved while
+    # this runs cannot splice into it (TODO #113a, scripts/tests/test_parse_whole.py).
 
 set -euo pipefail
 

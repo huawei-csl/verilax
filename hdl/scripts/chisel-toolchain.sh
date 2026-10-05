@@ -39,7 +39,9 @@
 # last upgraded to. The elaboration is a JVM program; its memory behaviour
 # (the RSS the flow records) is a property of the JVM, and a run must be
 # reproducible on a host that has a different one.
-{   # parsed whole before it runs (TODO #113a)
+{   # Bash parses this whole group before it runs a line of it, and `}; exit` at
+    # the bottom is the last thing it reads from this file, so an edit saved while
+    # this runs cannot splice into it (TODO #113a, scripts/tests/test_parse_whole.py).
 
 set -euo pipefail
 
