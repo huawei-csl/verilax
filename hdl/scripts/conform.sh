@@ -81,6 +81,7 @@ REPO_DIR="$(cd "${HDL_DIR}/.." && pwd)"
 cd "${REPO_DIR}"
 
 [ -f hdl/scripts/local.env ] && . hdl/scripts/local.env
+. "${REPO_DIR}/hdl/scripts/toolchains.sh"   # own submodules, else the main checkout's
 
 DESIGN="${DESIGN:-fir}"
 AGAINST=""
@@ -115,7 +116,7 @@ eval "$(python3 scripts/design.py env "${DESIGN}")" \
     || die "no manifest for ${DESIGN} — see scripts/design.py list"
 
 BUILD="${REPO_DIR}/${DESIGN_BUILD}"
-CELLS="${REPO_DIR}/toolchains/openroad/flow/platforms/asap7/verilog/stdcell"
+CELLS="${ORFS_DIR}/platforms/asap7/verilog/stdcell"
 OUT="${BUILD}/conform/${AGAINST}"
 
 # WHERE THIS LEG'S PROGRAM LOGS LAND, which is cppsim.sh's choice and not this

@@ -1,0 +1,46 @@
+# Where this checkout's toolchains are — sourced, never run.
+#
+#   . "${REPO_DIR}/hdl/scripts/toolchains.sh"     # needs REPO_DIR
+#
+# Sets and exports, each only if the caller has not set it already:
+#
+#   PYCIRCUIT_ROOT   the pyCircuit checkout (frontend, runtime/verilog, pycc)
+#   OPENROAD_ROOT    the ORFS checkout
+#   ORFS_DIR         ${OPENROAD_ROOT}/flow — what make -C and the platform paths read
+#
+# A checkout's own `toolchains/<name>` wins when it is populated. A git worktree
+# of this repository (scripts/wt.sh new) has its submodules UNinitialised — an
+# empty directory each — and cloning ORFS (1.1 GB of ASAP7) and rebuilding pycc
+# into every agent's worktree is neither cheap nor useful: the tools are read,
+# never written (ORFS works under the design's build root; pnr.sh checks the
+# submodule stays clean). So an empty one falls back to the MAIN checkout's —
+# the directory the shared git dir belongs to — and the flow's provenance
+# records the path and revision it actually used, which is what makes a run
+# reproducible when that revision is not the gitlink's.
+#
+# Not a symlink over the submodule path: git would show the gitlink as a type
+# change, and `wt.sh verify` refuses an uncommitted tree.
+
+_tc_main=""
+if _tc_common="$(git -C "${REPO_DIR}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; then
+    _tc_main="$(dirname "${_tc_common}")"
+fi
+
+# toolchain_dir <name> — the populated toolchains/<name>, own checkout first.
+toolchain_dir() {
+    local own="${REPO_DIR}/toolchains/$1"
+    if [ -n "$(ls -A "${own}" 2>/dev/null)" ]; then
+        printf '%s\n' "${own}"
+    elif [ -n "${_tc_main}" ] && [ "${_tc_main}" != "${REPO_DIR}" ] \
+         && [ -n "$(ls -A "${_tc_main}/toolchains/$1" 2>/dev/null)" ]; then
+        printf '%s\n' "${_tc_main}/toolchains/$1"
+    else
+        printf '%s\n' "${own}"        # unpopulated everywhere: callers say so
+    fi
+}
+
+PYCIRCUIT_ROOT="${PYCIRCUIT_ROOT:-$(toolchain_dir pycircuit)}"
+OPENROAD_ROOT="${OPENROAD_ROOT:-$(toolchain_dir openroad)}"
+ORFS_DIR="${ORFS_DIR:-${OPENROAD_ROOT}/flow}"
+export PYCIRCUIT_ROOT OPENROAD_ROOT ORFS_DIR
+unset _tc_common

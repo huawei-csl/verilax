@@ -17,6 +17,16 @@ The submodules are not populated by a plain `git clone`. Fetch them with:
 git submodule update --init toolchains/pycircuit toolchains/openroad
 ```
 
+**In a git worktree** (`scripts/wt.sh new`) the submodules stay uninitialised,
+and that is fine: `hdl/scripts/toolchains.sh`, which `scripts/flow.sh` and every
+`hdl/scripts/*.sh` source, resolves `PYCIRCUIT_ROOT`, `OPENROAD_ROOT` and
+`ORFS_DIR` to the checkout's own `toolchains/<name>` when it is populated and to
+the main checkout's otherwise. The tools are only read, so one built `pycc` and
+one ORFS serve every worktree. A run's provenance records the path and revision
+it used next to the gitlink, so a main checkout whose submodule has moved off
+the pin shows up in the report. An explicit `PYCIRCUIT_ROOT` / `ORFS_DIR` still
+wins.
+
 `--init` without a path is also fine, but do **not** add `--recursive`: ORFS
 keeps its compilers as nested submodules and this repository deliberately leaves
 them uninitialized (see [`openroad/`](#openroad--the-physical-flow) below).

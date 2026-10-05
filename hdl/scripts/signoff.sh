@@ -113,9 +113,10 @@ bad()  { printf '\033[31m[signoff]\033[0m %s\n' "$*"; }
 usage() { awk 'NR>2 && /^#/ { sub(/^# ?/, ""); print; next } NR>2 { exit }' "$0"; }
 
 [ -f "${HERE}/local.env" ] && . "${HERE}/local.env"
+. "${REPO_DIR}/hdl/scripts/toolchains.sh"   # own submodules, else the main checkout's
 
 DESIGN="${DESIGN:-fir}"
-ORFS="${ORFS_DIR:-${REPO_DIR}/toolchains/openroad/flow}"
+ORFS="${ORFS_DIR}"
 VARIANT=base
 DRY=0
 DRC_DECK=full
@@ -182,7 +183,7 @@ RPT="${WORK}/reports/asap7/${TOP}/${VARIANT}"
 GDS="${RES}/6_final.gds"
 GATE_V="${RES}/6_final.v"
 RTL_V="${BUILD}/${TOP}.v"
-CELLS="${REPO_DIR}/toolchains/openroad/flow/platforms/asap7/verilog/stdcell"
+CELLS="${ORFS_DIR}/platforms/asap7/verilog/stdcell"
 
 [ -d "${ORFS}" ]   || die "no ORFS at ${ORFS#"${REPO_DIR}/"} — git submodule update --init toolchains/openroad"
 [ -f "${CONFIG}" ] || die "no ${CONFIG#"${REPO_DIR}/"} — this design has no P&R config, so it has never been routed"
@@ -540,7 +541,7 @@ leg_lvs() {
     if [ -z "${deck}" ]; then
         record lvs unsupported "${secs}" \
             "ORFS defines no KLAYOUT_LVS_FILE for asap7 — no LVS deck and no cell CDL; accepted gap, hdl/README.md"
-        warn "lvs      UNSUPPORTED — asap7 has no LVS deck in ORFS $(git -C "${REPO_DIR}/toolchains/openroad" describe --tags --always 2>/dev/null || echo '?')"
+        warn "lvs      UNSUPPORTED — asap7 has no LVS deck in ORFS $(git -C "${OPENROAD_ROOT}" describe --tags --always 2>/dev/null || echo '?')"
         warn "         an ACCEPTED gap, not an open one — hdl/README.md says what it costs"
         EXTRA_ROWS+=("lvs_deck	(none — asap7 defines no KLAYOUT_LVS_FILE; accepted, hdl/README.md)")
         return 0
@@ -783,8 +784,8 @@ fi
     printf '# provenance: this repository %s%s + pyCircuit %s + ORFS %s\n' \
         "$(git -C "${REPO_DIR}" rev-parse --short HEAD 2>/dev/null || echo '?')" \
         "$([ -n "$(git -C "${REPO_DIR}" status --porcelain 2>/dev/null | head -1)" ] && echo '-dirty')" \
-        "$(git -C "${REPO_DIR}/toolchains/pycircuit" rev-parse --short HEAD 2>/dev/null || echo '?')" \
-        "$(git -C "${REPO_DIR}/toolchains/openroad" describe --tags --always 2>/dev/null || echo '?')"
+        "$(git -C "${PYCIRCUIT_ROOT}" rev-parse --short HEAD 2>/dev/null || echo '?')" \
+        "$(git -C "${OPENROAD_ROOT}" describe --tags --always 2>/dev/null || echo '?')"
     printf '#\n'
     printf 'design\t%s\n' "${DESIGN}"
     printf 'top\t%s\n' "${TOP}"

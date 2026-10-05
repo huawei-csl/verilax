@@ -41,7 +41,7 @@
 # <vt> is RVT / LVT / SLVT, or empty for the platform default (RVT).
 asap7_cell_models() {
     local repo="$1" derive="$2" vt="${3:-RVT}"
-    local cells="${repo}/toolchains/openroad/flow/platforms/asap7/verilog/stdcell"
+    local cells="${ORFS_DIR:-${repo}/toolchains/openroad/flow}/platforms/asap7/verilog/stdcell"
 
     local -a base=(
         "${cells}/asap7sc7p5t_AO_RVT_TT_201020.v"

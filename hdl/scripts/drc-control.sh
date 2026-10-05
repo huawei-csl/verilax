@@ -50,8 +50,9 @@ good() { printf '\033[32m[drc-control]\033[0m %s\n' "$*"; }
 usage() { awk 'NR>2 && /^#/ { sub(/^# ?/, ""); print; next } NR>2 { exit }' "$0"; }
 
 [ -f "${HERE}/local.env" ] && . "${HERE}/local.env"
+. "${REPO_DIR}/hdl/scripts/toolchains.sh"   # own submodules, else the main checkout's
 
-ORFS="${ORFS_DIR:-${REPO_DIR}/toolchains/openroad/flow}"
+ORFS="${ORFS_DIR}"
 REF=gcd
 DRY=0
 REUSE=0
@@ -137,7 +138,7 @@ router=$(sed -nE 's/.*Number of violations = ([0-9]+).*/\1/p' \
     printf '# below is the deck disagreeing with the LEF the router routes against —\n'
     printf '# not a floorplan or config.mk choice of ours.\n'
     printf '# provenance: ORFS %s + KLayout %s\n' \
-        "$(git -C "${REPO_DIR}/toolchains/openroad" describe --tags --always 2>/dev/null || echo '?')" \
+        "$(git -C "${OPENROAD_ROOT}" describe --tags --always 2>/dev/null || echo '?')" \
         "$("${KLAYOUT_CMD:-klayout}" -v 2>&1 | head -1 || echo '?')"
     printf 'reference\t%s\n' "asap7/${REF}"
     printf 'deck_violations_total\t%s\n' "${total}"

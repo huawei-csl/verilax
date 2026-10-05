@@ -78,6 +78,7 @@ if [ -f "${LOCAL_ENV}" ]; then
     [ -n "${_root_pre}" ] && PYCIRCUIT_ROOT="${_root_pre}"
 fi
 PYTHON="${PYTHON:-python3}"
+. "${REPO_DIR}/hdl/scripts/toolchains.sh"   # own submodules, else the main checkout's
 PYCIRCUIT_ROOT="${PYCIRCUIT_ROOT:-${REPO_DIR}/toolchains/pycircuit}"
 
 DESIGN_ENV="$("${PYTHON}" "${REPO_DIR}/scripts/design.py" env "${DESIGN}")" \

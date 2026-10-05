@@ -120,6 +120,7 @@ warn() { printf '\033[33m[lec] warn:\033[0m %s\n' "$*" >&2; }
 usage() { awk 'NR>2 && /^#/ { sub(/^# ?/, ""); print; next } NR>2 { exit }' "$0"; }
 
 [ -f "${HERE}/local.env" ] && . "${HERE}/local.env"
+. "${REPO_DIR}/hdl/scripts/toolchains.sh"   # own submodules, else the main checkout's
 
 # The design decides the top module and the build root it reads from; both come
 # from designs/<name>/design.yaml (TODO #61). TOP and OUT_DIR still win when set
@@ -200,7 +201,7 @@ LIB_DIR="${OUT_DIR}/asap7-lib"
 libs=$(ls "${LIB_DIR}"/*.lib 2>/dev/null || true)
 [ -n "${libs}" ] || die "no decompressed liberty in ${LIB_DIR#"${REPO_DIR}/"} — run hdl/scripts/synth.sh first"
 
-INCDIR="${REPO_DIR}/toolchains/pycircuit/runtime/verilog"
+INCDIR="${PYCIRCUIT_ROOT}/runtime/verilog"
 LEC_DIR="${OUT_DIR}/lec"
 mkdir -p "${LEC_DIR}"
 

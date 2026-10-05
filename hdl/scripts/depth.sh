@@ -51,6 +51,7 @@ step() { printf '\033[36m[depth]\033[0m %s\n' "$*"; }
 usage() { awk 'NR>2 && /^#/ { sub(/^# ?/, ""); print; next } NR>2 { exit }' "$0"; }
 
 [ -f "${HERE}/local.env" ] && . "${HERE}/local.env"
+. "${REPO_DIR}/hdl/scripts/toolchains.sh"   # own submodules, else the main checkout's
 
 DESIGN="${DESIGN:-fir}"
 OUT_DIR="${OUT_DIR:-}"
@@ -79,7 +80,7 @@ VERILOG="${BUILD}/${TOP}.v"
 YOSYS="${YOSYS_EXE:-yosys}"
 command -v "${YOSYS}" >/dev/null 2>&1 || [ -x "${YOSYS}" ] || die "yosys not found (set YOSYS_EXE)"
 
-INC="${REPO_DIR}/toolchains/pycircuit/runtime/verilog"
+INC="${PYCIRCUIT_ROOT}/runtime/verilog"
 WORK="${BUILD}/depth"
 mkdir -p "${WORK}"
 OUT="${BUILD}/depth.txt"

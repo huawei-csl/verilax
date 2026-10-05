@@ -98,6 +98,7 @@ def sandbox(tmp_path: Path) -> Path:
     ):
         (repo / d).mkdir(parents=True)
     shutil.copy(CPPSIM, repo / "hdl/scripts/cppsim.sh")
+    shutil.copy(CPPSIM.parent / "toolchains.sh", repo / "hdl/scripts/toolchains.sh")
     (repo / "designs/x/build/soc/variants/baseline_cva6/cva6ara_soc_pkg.sv").touch()
     # One program, so --run and --check get past "no programs" to the verdict
     # the host gate is actually being asked for.

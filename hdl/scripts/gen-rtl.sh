@@ -71,6 +71,7 @@ EOF
 
 [ -f "${HERE}/local.env" ] && . "${HERE}/local.env"
 
+. "${REPO_DIR}/hdl/scripts/toolchains.sh"   # own submodules, else the main checkout's
 PYCIRCUIT_ROOT="${PYCIRCUIT_ROOT:-${REPO_DIR}/toolchains/pycircuit}"
 # The revision this flow is verified against is the submodule pin itself, read
 # from the gitlink rather than hardcoded — so it cannot go stale when the pin

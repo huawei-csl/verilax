@@ -68,9 +68,10 @@ warn() { printf '\033[33m[pnr] warn:\033[0m %s\n' "$*" >&2; }
 usage() { awk 'NR>2 && /^#/ { sub(/^# ?/, ""); print; next } NR>2 { exit }' "$0"; }
 
 [ -f "${HERE}/local.env" ] && . "${HERE}/local.env"
+. "${REPO_DIR}/hdl/scripts/toolchains.sh"   # own submodules, else the main checkout's
 
 DESIGN="${DESIGN:-fir}"
-ORFS="${ORFS_DIR:-${REPO_DIR}/toolchains/openroad/flow}"
+ORFS="${ORFS_DIR}"
 TO=""
 UTIL=""
 CLOCK_NS=""
@@ -390,7 +391,7 @@ secs=$((SECONDS - t0))
 
 # The submodule must be untouched. This is the invariant TODO #15 established and
 # the one a P&R flow is most likely to break, so it is checked rather than trusted.
-dirty=$(git -C "${REPO_DIR}/toolchains/openroad" status --porcelain 2>/dev/null | head -5 || true)
+dirty=$(git -C "${OPENROAD_ROOT}" status --porcelain 2>/dev/null | head -5 || true)
 [ -z "${dirty}" ] || { warn "the ORFS submodule is no longer clean:"; printf '%s\n' "${dirty}" >&2; }
 
 # A GDS on disk is not evidence THIS run made one. The first version of this script
@@ -478,7 +479,7 @@ if [ "${coherent}" = 1 ]; then
         printf '# provenance: this repository %s%s + pyCircuit %s at P&R time -- a GDS labelled\n' \
             "$(git -C "${REPO_DIR}" rev-parse --short HEAD 2>/dev/null || echo '?')" \
             "$([ -n "$(git -C "${REPO_DIR}" status --porcelain 2>/dev/null | head -1)" ] && echo '-dirty')" \
-            "$(git -C "${REPO_DIR}/toolchains/pycircuit" rev-parse --short HEAD 2>/dev/null || echo '?')"
+            "$(git -C "${PYCIRCUIT_ROOT}" rev-parse --short HEAD 2>/dev/null || echo '?')"
         printf '# with one commit of the two is unreproducible.\n'
         if [ "${VARIANT}" != base ]; then
             printf '# EXPLORATORY CLOCK, not this design'\''s target. The clock below is %s ps,\n' "${period}"

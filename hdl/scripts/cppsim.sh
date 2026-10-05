@@ -56,6 +56,7 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 [ -f "${REPO}/hdl/scripts/local.env" ] && . "${REPO}/hdl/scripts/local.env"
+REPO_DIR="${REPO}" . "${REPO}/hdl/scripts/toolchains.sh"   # own submodules, else the main checkout's
 
 DESIGN="" MODE="" LEG=""
 while [ $# -gt 0 ]; do
@@ -103,7 +104,7 @@ case "${LEG}" in
     pnr)   NETLIST="${ORFS_OUT}/6_final.v"   ;;
     *)     NETLIST="" ;;
 esac
-CELLS="${REPO}/toolchains/openroad/flow/platforms/asap7/verilog/stdcell"
+CELLS="${ORFS_DIR}/platforms/asap7/verilog/stdcell"
 SRAMS="${REPO}/designs/${DESIGN}/pnr/verilog"
 
 # WHERE THE PROGRAM IMAGE GOES IN. The testbench loads it by hierarchical path,

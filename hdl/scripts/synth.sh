@@ -99,6 +99,7 @@ warn() { printf '\033[33m[synth] warn:\033[0m %s\n' "$*" >&2; }
 usage() { awk 'NR>2 && /^#/ { sub(/^# ?/, ""); print; next } NR>2 { exit }' "$0"; }
 
 [ -f "${HERE}/local.env" ] && . "${HERE}/local.env"
+. "${REPO_DIR}/hdl/scripts/toolchains.sh"   # own submodules, else the main checkout's
 
 # The design decides the top module and the build root it reads from; both come
 # from designs/<name>/design.yaml (TODO #61). TOP and OUT_DIR still win when set
@@ -130,7 +131,7 @@ SDC=""
 # whatever the limit is, and only the MET/VIOLATED label moves. 16 is where an x1
 # drive in a 7nm library has stopped being a driver and become a problem for P&R.
 MAX_FANOUT="${SYNTH_MAX_FANOUT:-16}"
-PLATFORM="${ASAP7_PLATFORM:-${REPO_DIR}/toolchains/openroad/flow/platforms/asap7}"
+PLATFORM="${ASAP7_PLATFORM:-${ORFS_DIR}/platforms/asap7}"
 
 while [ $# -gt 0 ]; do
     case "$1" in

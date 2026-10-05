@@ -338,9 +338,12 @@ cd "${REPO_DIR}"
 # doing it here too is what lets the sim/ and python stages — which do not —
 # see the same PYTHON, MLIR_PREFIX and pyCircuit as the RTL stages.
 [ -f hdl/scripts/local.env ] && . hdl/scripts/local.env
+# pyCircuit and ORFS: this checkout's submodules when populated, else the main
+# checkout's (a worktree's are empty). Exported, so every stage and every
+# hdl/ script it calls resolves the same two directories.
+. hdl/scripts/toolchains.sh
 
 PYTHON="${PYTHON:-python3}"
-PYCIRCUIT_ROOT="${PYCIRCUIT_ROOT:-${REPO_DIR}/toolchains/pycircuit}"
 PYCC="${PYCC:-${PYCIRCUIT_ROOT}/.pycircuit_out/toolchain/install/bin/pycc}"
 DESIGN="${DESIGN:-fir}"
 export PYTHON PYCIRCUIT_ROOT PYCC
@@ -549,10 +552,11 @@ stage_deps() {
     # uninitialised in a fresh clone. A warning and not a die: every stage above
     # `synth` runs perfectly well without a PDK, and saying so here is cheaper
     # than a make failure seventeen stages down.
-    case "$(git submodule status toolchains/openroad 2>/dev/null)" in
-        -*|'') warn "toolchains/openroad is not initialised (pnr and signoff cannot run)" ;;
-        *) step "orfs         toolchains/openroad @ $(git -C toolchains/openroad rev-parse --short HEAD 2>/dev/null || echo '?')" ;;
-    esac
+    if [ -d "${ORFS_DIR}/platforms/asap7" ]; then
+        step "orfs         ${OPENROAD_ROOT} @ $(git -C "${OPENROAD_ROOT}" rev-parse --short HEAD 2>/dev/null || echo '?')"
+    else
+        warn "toolchains/openroad is not initialised here or in the main checkout (pnr and signoff cannot run)"
+    fi
     step "python       $(${PYTHON} --version 2>&1)"
     step "design       ${DESIGN} — ${DESIGN_TITLE}"
     step "  ndf        ${DESIGN_NDF}"
@@ -853,7 +857,7 @@ stage_pnr() {
     [ -f "${OUT_DIR}/${top}.v" ] \
         && have+=("${DESIGN_BUILD}/${top}.v — the RTL ORFS synthesises and places") \
         || why+=("${DESIGN_BUILD}/${top}.v — run the rtl stage first")
-    [ -d "${REPO_DIR}/toolchains/openroad/flow/platforms/asap7" ] \
+    [ -d "${ORFS_DIR}/platforms/asap7" ] \
         && have+=("ORFS + ASAP7, vendored and verified on ORFS's own gcd reference") \
         || why+=("toolchains/openroad is not initialised")
 
@@ -1846,7 +1850,8 @@ meta pycircuit_root "${PYCIRCUIT_ROOT}"
 meta pycircuit_rev  "$(git -C "${PYCIRCUIT_ROOT}" rev-parse --short HEAD 2>/dev/null || echo '?')"
 meta pycircuit_pin  "$(git rev-parse --short :toolchains/pycircuit 2>/dev/null || echo 'not pinned')"
 meta pycc           "${PYCC}"
-meta orfs           "$(git submodule status toolchains/openroad 2>/dev/null | awk '{print substr($1,1,8)" "$2}')"
+meta orfs           "$(git -C "${OPENROAD_ROOT}" rev-parse --short=8 HEAD 2>/dev/null || echo '?') ${OPENROAD_ROOT#"${REPO_DIR}/"}"
+meta orfs_pin       "$(git rev-parse --short=8 :toolchains/openroad 2>/dev/null || echo 'not pinned')"
 meta python         "$(${PYTHON} --version 2>&1)"
 meta yosys          "$(yosys -V 2>/dev/null | head -1 | sed 's/ (git sha1.*//' || echo 'not on PATH')"
 meta verilator      "$(verilator --version 2>/dev/null || echo 'not on PATH')"
@@ -2162,7 +2167,9 @@ fi
 collect_run() {
     local dest="${REPORTS_DIR}/logs/runs/${NAME}"
     mkdir -p "${dest}/logs"
-    cp -f "${RUN_DIR}"/*.log "${dest}/logs/" 2>/dev/null || true
+    # -p: a stage log's mtime is when the stage finished, and a board rebuilt
+    # from this record (scripts/slurm/pull.sh) dates the stage by it.
+    cp -fp "${RUN_DIR}"/*.log "${dest}/logs/" 2>/dev/null || true
     # flow.sh is the copy this run executed, not the tree's current file: a
     # report is read long after the script has moved on, and "which flow.sh
     # produced this" is a question only the run itself can answer (TODO #101).
@@ -2244,6 +2251,10 @@ collect_run() {
             fi
         done
     } > "${dest}/MANIFEST.tsv"
+    # This run folded itself into the board as it went. scripts/slurm/pull.sh
+    # folds every record WITHOUT this marker -- one pushed back or pulled from
+    # the cluster -- and never copies the marker across.
+    : > "${dest}/.folded"
 
     step "artifacts ${dest}/ ($(du -sh "${dest}" | cut -f1), $(grep -cv '^#' "${dest}/MANIFEST.tsv") artifact(s), $(ls "${dest}/logs" | wc -l) stage log(s))"
 }

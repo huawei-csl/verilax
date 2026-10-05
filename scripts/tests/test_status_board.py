@@ -122,3 +122,30 @@ def test_flow_sh_rerenders_after_every_finished_stage():
     assert 'live_report ""' in after.split("done\n", 1)[0]
     # And the per-run report and its archiver are gone from the run.
     assert "status_archive.py" not in body.split("# ---------------------------------------------------------------- report", 1)[1]
+
+
+def test_a_pulled_record_is_folded_into_the_local_board(tmp_path):
+    # What scripts/slurm/pull.sh brings back: a collected record whose stage logs
+    # sit under logs/ and whose meta names the CLUSTER's checkout. Rebuilt here
+    # with --repo, it reads this checkout's files and keeps the local rows for
+    # the stages the job did not run.
+    _build(tmp_path, synth_age=50, rtl_age=100)
+    _render(tmp_path, _run(tmp_path, "local1", [("rtl", "ok"), ("synth", "ok")], "2026-10-01 10:00 UTC"))
+    rec = tmp_path / "status" / "logs" / "runs" / "cluster1"
+    (rec / "logs").mkdir(parents=True)
+    (rec / "meta.tsv").write_text("".join(f"{k}\t{v}\n" for k, v in (
+        ("name", "cluster1"), ("design", "fir"), ("design_build", "build"),
+        ("repo", "/storage/nowhere/verilax"), ("date", "2026-10-03 10:00 UTC"),
+        ("invocation", "scripts/flow.sh --design fir pnr"))))
+    (rec / "run.tsv").write_text("pnr\tPARTIAL\t900\n")
+    (rec / "logs" / "pnr.log").write_text("[pnr] routed on the cluster\n")
+    out = tmp_path / "status"
+    r = subprocess.run(["python3", str(FLOW_REPORT), "--run-dir", str(rec), "--repo", str(tmp_path),
+                        "--out-dir", str(out), "--no-html"],
+                       capture_output=True, text=True, cwd=REPO_ROOT)
+    assert r.returncode == 0, r.stderr
+    md = (out / "status.md").read_text()
+    assert "◐ PARTIAL" in _row(md, "pnr") and "(this run)" in _row(md, "pnr")
+    assert "✅ ok" in _row(md, "synth")
+    assert "routed on the cluster" in (out / "logs" / "pnr.log").read_text()
+    assert "/storage/nowhere" not in _row(md, "synth")

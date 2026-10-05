@@ -138,6 +138,7 @@ REPO_DIR="$(cd "${HDL_DIR}/.." && pwd)"
 cd "${REPO_DIR}"
 
 [ -f hdl/scripts/local.env ] && . hdl/scripts/local.env
+. "${REPO_DIR}/hdl/scripts/toolchains.sh"   # own submodules, else the main checkout's
 
 DESIGN="${DESIGN:-fir}"
 VARIANT="base"
@@ -279,7 +280,7 @@ step "out      ${OUT#"${REPO_DIR}/"}"
 # <build>/asap7-lib, and this deliberately does its own rather than depending on
 # it: `power` needs `pnr`, not `synth`, and a stage that silently needs an
 # earlier one's side effect is a stage that breaks when someone runs --from.
-LIB_SRC="${REPO_DIR}/toolchains/openroad/flow/platforms/asap7/lib/NLDM"
+LIB_SRC="${ORFS_DIR}/platforms/asap7/lib/NLDM"
 LIB_DIR="${SHARED}/lib"
 mkdir -p "${LIB_DIR}"
 lib_names=(

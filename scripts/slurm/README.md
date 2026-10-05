@@ -7,7 +7,7 @@ whether it is running the code you think it is.
 |--------|--------------|
 | [`submit.sh`](submit.sh) | Sync, then queue a job. The entry point — everything else is called by it. |
 | [`sync.sh`](sync.sh) | Make the cluster checkout identical to this working tree, and prove it with a tree hash. Pushes only. |
-| [`pull.sh`](pull.sh) | Bring results back: job logs, flow reports, optionally the build tree. Pulls only. |
+| [`pull.sh`](pull.sh) | Bring results back: job logs, run records and the files their MANIFEST created, optionally the whole build tree; then rebuild each design's status board locally from those records. Pulls only. |
 | [`pushback.sh`](pushback.sh) | Runs **on the cluster**, at the end of a job: delivers what the run wrote back to the developer host, so nobody has to remember to fetch it. |
 | [`setup.sh`](setup.sh) | Build the cluster side from nothing: repo, submodules, conda env, `pycc`, `local.env`. Idempotent, so it is also the repair tool. |
 | [`batch.sh`](batch.sh) | The job script itself. Runs on the compute node; activates the environment and records provenance in the log. |
@@ -112,7 +112,7 @@ Nothing returns automatically. `submit.sh` returns when the job is *queued*, so
 the run ends with:
 
 ```sh
-scripts/slurm/pull.sh                  # job logs + flow reports
+scripts/slurm/pull.sh                  # job logs + run records + the files they created; boards rebuilt here
 scripts/slurm/pull.sh --build --design fir   # + designs/fir/build/ (MLIR, Verilog, netlist)
 scripts/slurm/pull.sh --job 4633522    # one job's log
 scripts/slurm/pull.sh --list           # what is over there

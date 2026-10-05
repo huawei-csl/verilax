@@ -14,6 +14,7 @@ the source would confirm the generator agrees with itself.
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
@@ -82,8 +83,9 @@ def test_reset_is_synchronous():
     this pins which one was built. `pyc_reg` is the only sequential primitive in
     the netlist and its sensitivity list is `posedge clk` alone.
     """
-    primitive = (Path(__file__).resolve().parents[3] / "toolchains" / "pycircuit"
-                 / "runtime" / "verilog" / "pyc_reg.v").read_text()
+    root = (Path(os.environ["PYCIRCUIT_ROOT"]) if os.environ.get("PYCIRCUIT_ROOT")
+            else Path(__file__).resolve().parents[3] / "toolchains" / "pycircuit")
+    primitive = (root / "runtime" / "verilog" / "pyc_reg.v").read_text()
     assert "always @(posedge clk)" in primitive
     assert "posedge rst" not in primitive
     assert "if (rst)" in primitive

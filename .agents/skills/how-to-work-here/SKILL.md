@@ -48,10 +48,15 @@ things the gates and the flow need (`.venv`, `hdl/scripts/local.env`, the
 forbidden-term list, `verilax-private`, `docs/reports-internal`, the slurm
 env). It does **not** have:
 
-- **Submodules.** Add the ones your task reads: `scripts/wt.sh sub
-  toolchains/pycircuit` (offline, from the main checkout's module store, ~1 s;
-  vendored ones get the push/commit locks). `new <slug> --sub <path>` does it
-  at creation.
+- **Submodules.** The flow does not need them: `hdl/scripts/toolchains.sh`
+  points `PYCIRCUIT_ROOT` and `ORFS_DIR` at the main checkout's
+  `toolchains/pycircuit` and `toolchains/openroad` (built `pycc` included)
+  whenever the worktree's own are empty, and the run records which it used.
+  Add one only when your task changes it or needs it at the pin rather than
+  wherever the main checkout has it: `scripts/wt.sh sub toolchains/pycircuit`
+  (offline, from the main checkout's module store, ~1 s; vendored ones get the
+  push/commit locks; a fresh one has no `pycc` built). `new <slug> --sub <path>`
+  does it at creation.
 - **Build roots** (`designs/*/build`). A flow run in a worktree starts cold. For
   a long run, either accept that, or run it on the cluster (its own skill covers that),
   or ask the user to run it in the main checkout.

@@ -4,7 +4,7 @@
 # deliberately a separate script: sync.sh only ever pushes, this only ever pulls,
 # and no invocation of either can be talked into going the wrong way.
 #
-#   scripts/slurm/pull.sh                 # job logs + flow reports (the default)
+#   scripts/slurm/pull.sh                 # job logs + run records; boards rebuilt here (default)
 #   scripts/slurm/pull.sh --build         # + the design's build tree
 #   scripts/slurm/pull.sh --build --design fir
 #   scripts/slurm/pull.sh --all           # everything a run writes
@@ -81,7 +81,7 @@ if [ "${LIST}" = yes ]; then
     step "on ${REMOTE}:${RDIR}"
     ssh -o BatchMode=yes "${REMOTE}" "cd ${RDIR}; \
         echo '-- job logs --'; ls -1t ${SLURM_LOGDIR}/*.out 2>/dev/null | head -20; \
-        echo '-- reports --'; ls -1t designs/*/reports/status/*.html 2>/dev/null | head -10; \
+        echo '-- run records --'; ls -1dt designs/*/reports/status/logs/runs/*/ 2>/dev/null | head -10; \
         echo '-- build trees --'; du -sh designs/*/build/ 2>/dev/null" | sed 's/^/  /'
     exit 0
 fi
@@ -166,13 +166,62 @@ fi
 pull_one "${SLURM_LOGDIR}/*.out" "${REPO_DIR}/${SLURM_LOGDIR}" "job logs"
 
 # ----------------------------------------------------------------- reports
-# Each design's status board (status.md/.html) and everything behind it --
-# logs/stages.tsv, the stage logs, the run records and patches under logs/ --
-# all under reports/status/, which is the path sync.sh protects from its clean;
-# keep the two saying the same thing. The board is one file per design, so the
-# newer side wins whole (--update): a cluster run's board is the cluster tree's,
-# and that tree is kept identical to this one.
-pull_rel "designs/*/reports/status/*" "flow reports"
+# What comes back is each run's RECORD -- reports/status/logs/runs/<run>/: its
+# meta.tsv, run.tsv, stage logs, MANIFEST.tsv and the flow.sh it executed -- the
+# patch it measured, and the files its MANIFEST says it created (the ones with a
+# sha256: what a stage that ran wrote). The status board does NOT come back.
+# status.md/.html, logs/stages.tsv and logs/<stage>.log are rebuilt HERE, by
+# folding each new record into this checkout's board, oldest first, over the
+# files that actually ended up on this side. A board copied from the cluster
+# describes the cluster's tree; one rebuilt here describes this one, and it keeps
+# whatever this checkout's board already knew about the stages the job did not run.
+#
+# WHICH RECORDS ARE NEW is a marker, not a listing: a record this checkout has
+# folded carries logs/runs/<run>/.folded (flow.sh writes it for its own runs,
+# this script for the ones it folds), and the marker never crosses the wire. So
+# a record that pushback.sh already delivered is folded here just the same.
+# Folding is order-independent besides: a row is never replaced by an older one.
+PY="${REPO_DIR}/.venv/bin/python"; [ -x "${PY}" ] || PY=python3
+RSYNC+=(--exclude .folded)
+pull_rel "designs/*/reports/status/logs/runs" "run records"
+pull_rel "designs/*/reports/status/logs/patches" "patches"
+NEW_RUNS=()
+for r in "${REPO_DIR}"/designs/*/reports/status/logs/runs/*/; do
+    [ -d "${r}" ] && [ ! -e "${r}.folded" ] && NEW_RUNS+=("$(r="${r%/}"; echo "${r#"${REPO_DIR}/"}")")
+done
+
+if [ "${#NEW_RUNS[@]}" = 0 ]; then
+    step "no new runs — the local status boards are left as they are"
+else
+    # Oldest first, so the board ends on the newest run's rows.
+    mapfile -t NEW_RUNS < <(for r in "${NEW_RUNS[@]}"; do
+        d="$( { [ -f "${REPO_DIR}/${r}/meta.tsv" ] && awk -F'\t' '$1=="date"{print $2}' "${REPO_DIR}/${r}/meta.tsv"; } | tail -1)"
+        printf '%s\t%s\n' "${d:-0}" "${r}"
+    done | sort | cut -f2)
+    for r in "${NEW_RUNS[@]}"; do
+        man="${REPO_DIR}/${r}/MANIFEST.tsv"
+        if [ "${DRY}" = yes ] || [ ! -f "${man}" ]; then
+            step "${r##*/}: would pull the files its MANIFEST created and rebuild its board"
+            continue
+        fi
+        files="$(awk -F'\t' '!/^#/ && $4 ~ /^[0-9a-f]{64}$/ {print $1}' "${man}")"
+        if [ -n "${files}" ]; then
+            out="$(printf '%s\n' "${files}" | "${RSYNC[@]}" --files-from=- \
+                    "${REMOTE}:${RDIR}/" "${REPO_DIR}/" 2>&1)" \
+                || warn "${r##*/}: some created files could not be pulled"
+            report_transfers "${out}" "${r##*/}: created files"
+        fi
+        design_dir="${r%%/reports/status/*}"
+        if "${PY}" "${REPO_DIR}/scripts/flow_report.py" --run-dir "${REPO_DIR}/${r}" \
+               --repo "${REPO_DIR}" --out-dir "${REPO_DIR}/${design_dir}/reports/status" \
+               >/dev/null 2>&1; then
+            : > "${REPO_DIR}/${r}/.folded"
+            ok "${r##*/}: folded into ${design_dir}/reports/status/status.html"
+        else
+            warn "${r##*/}: the status board could not be rebuilt from this record"
+        fi
+    done
+fi
 
 # -------------------------------------------------------------- build tree
 # Opt-in: this is the netlist, the MLIR, the Verilog and the per-stage logs, and

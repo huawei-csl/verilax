@@ -27,7 +27,7 @@
 # repository someone is working in. So the destinations are FIXED IN THIS FILE
 # and are never computed from anything the job produced:
 #
-#   designs/<name>/reports/status/   the design's status board and its logs/
+#   designs/<name>/reports/status/logs/{runs,patches}/   run records, never the board
 #   build/slurm/                     the job log
 #
 # Both are gitignored on both sides, so a delivery can never modify tracked
@@ -130,10 +130,21 @@ send() {   # <local source> <remote destination dir> <label>
 # ---- the run's own reports, per design that actually has one --------------
 # Iterated over the designs on disk rather than taking a design name from the
 # environment: the destination must not be something the job can choose.
+# Run RECORDS only -- logs/runs/<run>/ and the patches they name -- never the
+# board. status.md/.html, logs/stages.tsv and logs/<stage>.log describe the tree
+# they were rendered in; the developer host rebuilds its own board from these
+# records, over the files that ended up there, when scripts/slurm/pull.sh runs
+# (which also fetches the files each record's MANIFEST created; those live under
+# build/, outside the two destinations this script may write). .folded is this
+# side's bookkeeping and stays here.
+RSYNC+=(--exclude .folded)
 for d in designs/*/; do
     d="${d%/}"; name="${d##*/}"
-    [ -d "${d}/reports/status" ] || continue
-    send "${d}/reports/status/" "${DEST}/designs/${name}/reports/status" "reports (${name})"
+    for sub in runs patches; do
+        [ -d "${d}/reports/status/logs/${sub}" ] || continue
+        send "${d}/reports/status/logs/${sub}/" "${DEST}/designs/${name}/reports/status/logs/${sub}" \
+             "${sub} (${name})"
+    done
 done
 
 # ---- the job log, best effort and honest about it -------------------------
@@ -151,6 +162,7 @@ if [ "${DRY}" = yes ]; then
     step "dry run — ${SENT} file(s) would be delivered to ${HOST}"
 else
     step "${SENT} file(s) delivered to ${HOST}:${DEST}"
-    [ "${SENT}" = 0 ] && step "nothing new to deliver — this run wrote no report"
+    [ "${SENT}" = 0 ] && step "nothing new to deliver — this run wrote no record"
+    [ "${SENT}" != 0 ] && step "on ${HOST}: scripts/slurm/pull.sh folds them into the status board and fetches the files they created"
 fi
 exit 0

@@ -2241,6 +2241,8 @@ def _lec_head(rows: list[dict], top: str, tv: str, tw: str) -> str:
 
 def stage_log(run_dir: Path, stage: str) -> list[str]:
     p = run_dir / f"{stage}.log"
+    if not p.is_file():
+        p = run_dir / "logs" / f"{stage}.log"
     return clean(p.read_text()).splitlines() if p.is_file() else []
 
 
@@ -2358,8 +2360,18 @@ def sync_state(out_dir: Path, run_dir: Path, meta: dict, order: list[str]) -> di
         stage, verdict = r[0], r[1]
         if verdict not in STATE_REPLACES and stage in state:
             continue
+        # A live run's working directory holds <stage>.log; a collected record
+        # (logs/runs/<run>/, which is what a pull brings back) holds logs/<stage>.log.
         log = run_dir / f"{stage}.log"
+        if not log.is_file():
+            log = run_dir / "logs" / f"{stage}.log"
         ran = log.stat().st_mtime if log.is_file() else (run_dir / "run.tsv").stat().st_mtime
+        # Never older over newer: a record folded late (pulled from the cluster
+        # after a local run moved on) must not take a row back in time. Both
+        # sides are "YYYY-MM-DD HH:MM UTC", which sorts as it reads.
+        prev = state.get(stage)
+        if prev and prev.get("run") != meta.get("name", "") and prev.get("ran_at", "") > _utc(ran):
+            continue
         state[stage] = {"stage": stage, "verdict": verdict,
                         "secs": r[2] if len(r) > 2 else "0",
                         "why": r[3] if len(r) > 3 else "",
@@ -2369,6 +2381,7 @@ def sync_state(out_dir: Path, run_dir: Path, meta: dict, order: list[str]) -> di
                         "host": meta.get("host", "")}
         if log.is_file():
             dest = logs / f"{stage}{tag}.log"
+            # (only reached when this record's row won, so the log matches the row)
             if not dest.exists() or dest.stat().st_mtime < log.stat().st_mtime:
                 import shutil
                 shutil.copy2(log, dest)
@@ -2511,10 +2524,16 @@ def main() -> int:
     ap.add_argument("--out-dir", type=Path, default=None,
                     help="default: designs/<design>/reports/status, from the run's own meta.tsv")
     ap.add_argument("--no-html", action="store_true")
+    ap.add_argument("--repo", type=Path, default=None,
+                    help="the checkout whose build root the files are in, when it is not "
+                         "the one the run recorded — a run pulled from the cluster "
+                         "(scripts/slurm/pull.sh) names the cluster's path")
     args = ap.parse_args()
 
     run_dir: Path = args.run_dir
     meta = {k: v for k, *rest in read_tsv(run_dir / "meta.tsv") for v in [rest[0] if rest else ""]}
+    if args.repo:
+        meta["repo"] = str(args.repo.resolve())
     # Derived from the run rather than defaulted to a fixed path: a report
     # belongs beside the design it measured, and the run record is the only
     # thing here that knows which design that was.
@@ -3456,6 +3475,7 @@ def main() -> int:
         ("moved_paths", "Paths that changed during the run"),
         ("pycircuit_root", "pyCircuit checkout"), ("pycircuit_rev", "pyCircuit revision"),
         ("pycircuit_pin", "pyCircuit gitlink (pin)"), ("pycc", "pycc"),
+        ("orfs", "ORFS checkout"), ("orfs_pin", "ORFS gitlink (pin)"),
         ("isa", "isa submodule"), ("python", "Python"), ("yosys", "yosys"),
         ("verilator", "verilator"), ("gpp", "g++"), ("cmake", "cmake"),
         ("pandoc", "pandoc"),
