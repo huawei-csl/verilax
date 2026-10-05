@@ -160,6 +160,14 @@ and the file that holds the newer one, so a reader can disagree with it.
 make — but a run that skips a stage whose artifacts are **not** current now says
 so, by name, before it starts. It warns; it never refuses.
 
+**Its report shows what it skipped.** Every stage before the run's last one that
+the run did not run gets a `↩` row on the report's board, in flow order: the
+verdict of the earlier run that wrote the files still on disk — found by the
+sha256 in that run's collected `MANIFEST.tsv`, not by date — a link to that
+run's report, and what `--freshness` says of the stage now. Bytes no collected
+run matches are `↩ unrecorded`. A carried FAIL or a stale carried stage is named
+in the bottom line. None of it counts toward this run's own verdicts.
+
 **Verdicts, and the distinctions the flow never collapses:**
 
 | Verdict | What it claims |
