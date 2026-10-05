@@ -187,6 +187,10 @@ export MACRO_PLACE_CHANNEL   = 12 12
 export HAS_IO_CONSTRAINTS    = 1
 export PLACE_PINS_ARGS       = -exclude left:* -exclude right:*
 export CTS_BUF_CELL          = BUFx8_ASAP7_75t_R
+# CTS left 128 um clock stars whose far leaves arrived 250 ps late, and at FF that was
+# hold that 54,883 hold buffers could not repair. cts_cap_clock_wires.tcl splits every
+# clock wire over 60 um before hold repair runs (#113e sixth try).
+export PRE_CTS_TCL           = $(abspath $(DESIGN_DIR)/pnr/cts_cap_clock_wires.tcl)
 
 # Repair margins (TODO #113e). The TC route (status_cva6-ara_7e8c39d) left 90 pins over
 # the 320 ps max-slew limit and 1 over max cap. 76 of the pins sit on five buffered
