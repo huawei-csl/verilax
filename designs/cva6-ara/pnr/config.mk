@@ -44,20 +44,27 @@ export PLATFORM        = asap7
 # -- they stay what they were measured at until the design is re-run.
 export CORNER          = TC
 
-# NO SECOND CORNER HERE YET, AND THE REASON IS THE MACROS. hdl/scripts/pnr.sh
-# warns on every run of this design that one corner cannot bound both setup and
-# hold, and that warning is correct and currently unanswerable. fir declares
-# `CORNERS = tc bc`; this design cannot, because its 34 SRAM macro instances have
-# exactly one timing view between them: designs/cva6-ara/pnr/lib/fakeram7_*.lib
-# is 7 files, all `operating_conditions(tt_1.0_25.0)`, with no FF or SS flavour.
-# Declaring a `bc` corner would leave every macro without liberty in it, and the
-# hold analysis would then be blind on precisely the memory-interface paths that
-# hold violations actually live on -- worse than the honest single corner, because
-# it would look like a two-corner run.
+# THE SECOND CORNER, WHICH IS WHAT HOLD IS READ AT (TODO #113, the user's call on
+# 2026-10-05: hold closes at FF, not only at TT). fir's block explains the mechanism:
+# read_liberty.tcl defines one STA corner per CORNERS entry and reads
+# <UPPER>_LIB_FILES into each, so max analysis reports setup at tc and min analysis
+# reports hold at bc, and every repair_timing repairs each against the corner that
+# bounds it. CORNER stays TC for the single-corner consumers (yosys, VOLTAGE).
 #
-# What would close it: an FF (and ideally SS) view per geometry from the macro
-# generator, after which `CORNERS = tc bc` and the two aliases fir carries can be
-# added here unchanged.
+# The macros. Their 34 instances have 7 views, pnr/lib/fakeram7_*.lib, all TT, and
+# FakeRAM2.0 characterises nothing, so the bc views in pnr/lib_ff/ are DERIVED by
+# hw/syn/derate-fakeram-ff.py: clk->q, output transition and setup x0.72 (ASAP7's own
+# stdcell FF/TT ratio), hold kept at TT's 50 ps, which is pessimistic for hold on both
+# sides of the macro. They live outside pnr/lib/ so ADDITIONAL_LIBS, which yosys and
+# the single-corner LIB_FILES read, stays TT. Both aliases are `=` (lazy): the platform
+# is included after this file.
+#
+# Not bought: one RC corner still serves both (Q-010, as for fir), and there is no SS
+# view, so setup is read at TT as before.
+export CORNERS         = tc bc
+export TC_LIB_FILES    = $(TC_NLDM_LIB_FILES) $(ADDITIONAL_LIBS)
+export BC_LIB_FILES    = $(BC_NLDM_LIB_FILES) \
+                         $(sort $(wildcard $(abspath $(DESIGN_DIR)/pnr/lib_ff)/*.lib))
 
 export DESIGN_NAME     = cva6ara_soc
 export DESIGN_NICKNAME = cva6ara_soc
@@ -205,9 +212,12 @@ export POST_RESIZE_TCL       = $(abspath $(DESIGN_DIR)/pnr/repair_long_wires.tcl
 export HOLD_SLACK_MARGIN     = 60
 # 60 left 23 hold violations after detailed route (worst -15.04 ps, into a VRF SRAM,
 # status_cva6-ara_da40722), after global route's repair had reached +60.03 ps. Detailed
-# route moves those paths by up to ~75 ps. hold_margin_grt.tcl raises the target to
-# 110 ps for the post-global-route repair only (#113e fifth try).
-export PRE_GLOBAL_ROUTE_TCL  = $(abspath $(DESIGN_DIR)/pnr/hold_margin_grt.tcl)
+# route moves those paths by up to ~75 ps. The fifth try raised the post-global-route
+# target to 110 ps and spent three days in hold repair, reaching +76.7 ps after 20.6k
+# iterations. So no global-route estimate is trusted further: hold_eco_drt.tcl repairs
+# hold after detailed route, on OpenRCX-extracted wires, and routes the change (#113e
+# sixth try).
+export POST_DETAIL_ROUTE_TCL = $(abspath $(DESIGN_DIR)/pnr/hold_eco_drt.tcl)
 export CELL_PAD_IN_SITES_GLOBAL_PLACEMENT = 3
 export CELL_PAD_IN_SITES_DETAIL_PLACEMENT = 2
 

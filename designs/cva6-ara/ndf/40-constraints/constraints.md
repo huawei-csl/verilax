@@ -26,14 +26,16 @@ synthesis      yosys 0.63 with the yosys-slang front end
                SYNTH_ARGS = -noshare  (the SAT share pass exceeds the 91 GiB host)
 floorplan      CORE_UTILIZATION 30, aspect 1, margin 4, HierRTLMP macro placement
 memories       FakeRAM2.0 macros: 34 instances, 7 geometries
-               single nominal .lib -- no FF/TT/SS variants
+               one TT .lib each; the FF view is derived from it, not
+               characterised -- delays x0.72, hold unchanged ([[D-0010]])
 parasitics     one RCX ruleset, one SPEF reused at every corner
 derating       no SI / crosstalk, no OCV, no MMMC
 ```
 
 Three of these bite specifically. The FakeRAM macros are 42 % of total power and
-do not scale across corners, so the corner spread in every power figure is the
-standard-cell part alone. One SPEF for all corners means interconnect delay is
+their power does not scale across corners, so the corner spread in every power
+figure is the standard-cell part alone; their FF timing is a derivation
+([[D-0010]]). One SPEF for all corners means interconnect delay is
 identical across them, which makes cross-corner hold numbers approximate. And a
 predictive PDK gives model estimates: the absolute picoseconds, milliwatts and
 square micrometres are useful for comparison between two of these runs and for

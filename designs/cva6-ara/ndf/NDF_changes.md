@@ -12,6 +12,19 @@ bump as needing explicit human approval.
 
 ---
 
+## 2026-10-05 — hold is read at FF, and the macros' FF view is derived
+
+- **Author:** agent-7d6f8274 · **Commit:** uncommitted
+- **Scope:** `decisions/D-0010.md`, `40-constraints/constraints.md` · prefixes `D`, `CON` · baseline `spec-v0.1`
+- **Kind:** decision · refined
+- **Source:** the user's answers of 2026-10-05 (TODO #113); ASAP7's TT and FF
+  standard-cell liberty; `hw/syn/derate-fakeram-ff.py`
+- **Clauses added:** [[D-0010]]
+- **Clauses modified:** [[CON-PDK-001]] (the memories line: one TT `.lib` per
+  geometry plus a derived FF view, where it said no variants). `since=` unchanged.
+- **Invalidates:** every hold figure of a single-corner (TT) run of this design,
+  including the 2026-10-02 route's 23 violations. They were read at the wrong corner.
+
 ## 2026-09-18 — the synthesised memories model the byte enable, and the netlist runs firmware
 
 - **Author:** ndf-projection · **Commit:** uncommitted
