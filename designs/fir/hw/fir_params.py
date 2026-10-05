@@ -34,33 +34,39 @@ PRODUCT_W = COEF_W + SAMPLE_W
 # proves sufficient — the surplus bits are sign extension, not information.
 RESULT_W = 32
 
-# PRM-ACCW-001: accumulator width W(k), default=tapered, explore=32.
+# PRM-ACCW-001: accumulator width W, default=18, explore=32.
 #
-# The default moved from uniform to tapered on 2026-09-18, when Q-005 closed on
-# the measurement it had asked for since the tree was written: tapered is 1.53x
-# faster on the critical path, 0.63x the flip-flops and 0.79x the mapped area,
-# and CON-TIME-001's 500 ps is a period the uniform option misses by 239 ps.
-# D-0009 is the decision and names what it cost. ACC_W_DEFAULT is the width of
-# the *uniform* option, which is now the explore point rather than the default,
-# and it stays because mac_cell still needs a width when called with no chain
-# around it.
+# Three eras. Uniform 32 until 2026-09-18; tapered per stage (18,18,18,17,17,16)
+# from then, when Q-005 closed and D-0009 took it for the shorter carry chain;
+# and since 2026-10-05 one width for every cell again, the narrowest that holds
+# cell 0 — 18 — because the carry-save cell of D-0014 registers its partial sum
+# as a (sum, carry) pair, and a pair cannot be sign-extended half by half: only
+# the SUM of the halves is bounded, so a narrower cell's halves cannot be widened
+# into a wider neighbour. The tapered formula survives as what it always was, the
+# per-cell bound, and its largest value is the uniform width (ACC_W_MIN).
+#
+# ACC_W_DEFAULT is the 32-bit explore point's width — named for the era when it
+# was the default, and kept under that name because the surface map binds it.
 ACC_W_DEFAULT = 32
 ACC_UNIFORM = "uniform"
 ACC_TAPERED = "tapered"
-ACC_MODE_DEFAULT = ACC_TAPERED
+ACC_MINIMUM = "minimum"
+ACC_MODE_DEFAULT = ACC_MINIMUM
 
 
 def acc_widths(mode: str = ACC_MODE_DEFAULT, *, taps: int = N_TAPS,
                sample_w: int = SAMPLE_W, coef_w: int = COEF_W) -> list[int]:
     """Accumulator width `W(k)` for `k = 0 .. taps-1`, per PRM-ACCW-001.
 
-    `uniform` is the clause's explore point: one width for every cell, so the
-    six cells are identical down to the width and not only in composition
-    (MAC-CELL-001). It is what this tree specified until 2026-09-18 and every
-    measurement taken before that date is against it.
+    `minimum` is the default since 2026-10-05 (D-0014): every cell at the
+    largest per-cell bound, 18 bits at the defaults, because a carry-save pair
+    cannot taper. `uniform` is the clause's explore point, 32 for every cell —
+    what this tree specified until 2026-09-18.
 
-    `tapered` is the default, and it is the clause's own formula rather than a
-    table copied from it:
+    `tapered` is the per-cell requirement, and was the default from 2026-09-18
+    to 2026-10-05 (D-0009). It is no longer a buildable option — `fir6_top`
+    refuses it — but it is the clause's own formula, and `minimum` is its
+    maximum:
 
         W(k) = ceil( log2( m * 2^(Wc+Wx-2) + 1 ) ) + 1,   m = N - k
 
@@ -71,14 +77,17 @@ def acc_widths(mode: str = ACC_MODE_DEFAULT, *, taps: int = N_TAPS,
     pair `c[5] = x[n] = -128`. `(v - 1).bit_length()` is `ceil(log2(v))` exactly,
     with no float rounding to distrust at those three powers of two.
 
-    At the defaults this returns `[18, 18, 18, 17, 17, 16]` for k = 0..5, which
+    At the defaults `tapered` returns `[18, 18, 18, 17, 17, 16]` for k = 0..5, which
     is PRM-ACCW-001's table read bottom-up; `tests/test_params.py` checks it
     against the clause literally.
     """
     if mode == ACC_UNIFORM:
         return [ACC_W_DEFAULT] * taps
+    if mode == ACC_MINIMUM:
+        return [max(acc_widths(ACC_TAPERED, taps=taps, sample_w=sample_w,
+                               coef_w=coef_w))] * taps
     if mode != ACC_TAPERED:
-        raise ValueError(f"accumulator width mode must be "
+        raise ValueError(f"accumulator width mode must be {ACC_MINIMUM!r}, "
                          f"{ACC_UNIFORM!r} or {ACC_TAPERED!r} (PRM-ACCW-001), got {mode!r}")
     widths = []
     for k in range(taps):
@@ -102,3 +111,8 @@ def acc_bounds(k: int, *, taps: int = N_TAPS,
     hi = 1 << (coef_w + sample_w - 2)               # 16384 at the defaults
     lo = hi - (1 << (coef_w - 1))                   # 16256 at the defaults
     return -m * lo, m * hi
+
+
+# The width of both halves of every cell's carry-save pair at the defaults:
+# PRM-ACCW-001's per-cell bound at cell 0, the widest (D-0014).
+ACC_W_MIN = max(acc_widths(ACC_TAPERED))

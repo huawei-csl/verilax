@@ -26,7 +26,7 @@ scripts/ndf2rtl.py --design fir --gate-only   # this, behind the four gates befo
 | [`test_reset.py`](test_reset.py) | `VER-RESET-001` | one `rst` cycle clears everything from any reachable state; the first six results are already exact |
 | [`test_coef.py`](test_coef.py) | `VER-COEF-001` | the impulse response reads the cells back in order; partial loads rotate; `c_shift` with `x_valid` is flagged |
 | [`test_coef_window.py`](test_coef_window.py) | `VER-COEF-002` | the five-result mixed window term for term, its edges, the drain, and that idling is not a drain |
-| [`test_params.py`](test_params.py) | `IO-SIG-001`, `ARCH-BLOCK-001`, `CON-RES-001`, `PRM-ACCW-001` | the port list, six cells and one flip-flop, 241 flip-flops, the tapered width table |
+| [`test_params.py`](test_params.py) | `IO-SIG-001`, `ARCH-BLOCK-001`, `CON-RES-001`, `PRM-ACCW-001` | the port list, six cells, one flip-flop and one adder, 265 flip-flops, no multiplier or adder in a cell, the per-cell width table |
 | [`test_model.py`](test_model.py) | `VER-SELF-001` | the verification model against its own clauses — the oracle imports nothing from `../rtl/` and computes past 2³¹, the mixed oracle reduces to it, the cycle reference agrees with it from `n = 0`, every stimulus pattern matches its clause, the generator is `splitmix64`, and a count below a clause's floor raises |
 | [`test_ndf_surface.py`](test_ndf_surface.py) | all 78, bucketed | the clause-to-code surface map — 27 facts read out of their clauses at run time, every constant owned, 153 predicted against 153 synthesised |
 

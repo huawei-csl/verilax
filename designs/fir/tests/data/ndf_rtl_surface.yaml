@@ -38,7 +38,8 @@ facts:
 
   # ── The three design-space options, all three `level=should` since
   #    2026-09-18, when PRM-ACCW-001 left `level=tbd` and its default moved from
-  #    uniform to tapered (Q-005, D-0009). The code takes each clause's stated
+  #    uniform to tapered (Q-005, D-0009); it moved again on 2026-10-05, to one
+  #    18-bit width for every cell (D-0014). The code takes each clause's stated
   #    default, which is what `default=` in a normative block means. ──
 
   - id: tap-count
@@ -73,38 +74,53 @@ facts:
     verdict: agrees
 
   - id: acc-width-default
-    fact: Accumulator width W(k), uniform option
+    fact: Accumulator width W, 32-bit option
     unit: bits
     clause: PRM-ACCW-001
-    ndf: {regex: 'accumulator width W\(k\)[^\n]*explore=(\d+)'}
+    ndf: {regex: 'accumulator width W :[^\n]*explore=(\d+)'}
     code: {symbol: ACC_W_DEFAULT}
     relation: eq
     verdict: agrees
     note: >
       The explore point, not the default. PRM-ACCW-001 read
-      `default=32 explore=tapered` until 2026-09-18 and now reads
-      `default=tapered explore=32`, so the uniform width this row compares moved
-      from one side of that line to the other — the extraction names `explore=`
-      rather than taking the row's first number, so a further move breaks the
-      row instead of silently reading the other option. `acc_widths()` carries
-      the clause's own formula for the default, and ../test_params.py checks
-      that table against the clause literally: a six-element list is not a
-      scalar this map can extract.
+      `default=32 explore=tapered` until 2026-09-18, `default=tapered
+      explore=32` until 2026-10-05, and `default=18 explore=32` since (D-0014).
+      The symbol keeps the name it had when 32 was the default; the extraction
+      names `explore=` rather than taking the row's first number, so a further
+      move breaks the row instead of silently reading the other option.
+
+  - id: acc-width-minimum
+    fact: Accumulator width W, the default
+    unit: bits
+    clause: PRM-ACCW-001
+    ndf: {regex: 'accumulator width W :[^\n]*default=(\d+)'}
+    code: {symbol: ACC_W_MIN}
+    relation: eq
+    verdict: agrees
+    note: >
+      One width for every cell and both halves of every carry-save pair, since
+      2026-10-05 (D-0014). ACC_W_MIN is computed, not written: it is the maximum
+      of the clause's per-cell formula, which `acc_widths()` carries and
+      ../test_params.py checks against the clause's table literally. So this row
+      is what catches the stated default and the derived bound disagreeing.
 
   # ── The cell, MAC-CELL-001's four elements. ──
 
   - id: product-width
-    fact: Multiplier product width
+    fact: Partial-product array width
     unit: bits
     clause: MAC-CELL-001
-    ndf: {block: {row: 'multiplier', nth: 2}}
+    ndf: {block: {row: 'multiply-add tree', nth: 2}}
     code: {symbol: PRODUCT_W}
     relation: eq
     verdict: agrees
     note: >
       `8x8 -> 16b signed`, the third number in that row. PRODUCT_W is defined as
       COEF_W + SAMPLE_W, so it moves with PRM-WIDTH-001 and this row is what
-      catches the two clauses disagreeing.
+      catches the two clauses disagreeing. The row was the cell's `multiplier`
+      until 2026-10-05; since D-0014 the product is a partial-product array
+      inside the multiply-add tree and never a signal, but its width is still
+      the bound FIR-RANGE-001 reasons from.
 
   - id: coef-register-width
     fact: Coefficient register width
@@ -146,36 +162,54 @@ facts:
     relation: eq
     verdict: agrees
 
-  # ── CON-RES-001's resource table, uniform column — the RIGHT-hand column
-  #    since 2026-09-18, when the table's two columns swapped so the default
-  #    reads first. The `nth:` indices below count numbers along a row, so each
-  #    of them moved with the swap and each still names the uniform figure it
-  #    always named: a row that silently started reading the other column would
-  #    agree with the code for the wrong reason.
+  # ── CON-RES-001's resource table. Its columns are W = 18 (the default, left)
+  #    and W = 32 (the explore point, right) since 2026-10-05 (D-0014); before
+  #    that they were tapered and uniform-32 for a cell with a multiplier and an
+  #    adder. The `nth:` indices count numbers along a row, so each one names
+  #    the column it means — a row that silently started reading the other
+  #    column would agree with the code for the wrong reason.
   #
-  #    The netlist the flow now builds is the TAPERED column, so the
+  #    The netlist the flow builds is the LEFT column, so the
   #    clause-against-synthesis check in ../test_ndf_surface.py reads `nth: 0`
-  #    and compares 153 rather than the 241 it compared before. ──
+  #    and compares 265. ──
 
   - id: flip-flops-total
-    fact: Total flip-flops, uniform option
+    fact: Total flip-flops, 32-bit option
     unit: bits
     clause: CON-RES-001
     ndf: {block: {row: 'total flip-flops', nth: 1}}
-    code: {expr: 'N_TAPS * ACC_W_DEFAULT + N_TAPS * COEF_W + 1'}
+    code: {expr: 'N_TAPS * 2 * ACC_W_DEFAULT + N_TAPS * COEF_W + 1'}
     relation: eq
     verdict: agrees
     note: >
-      192 accumulator + 48 coefficient + 1 y_valid. The `+ 1` is the only
-      literal in this map's arithmetic and it is ARCH-BLOCK-001's one-bit
-      pipeline register — the block has no other state.
+      384 accumulator + 48 coefficient + 1 y_valid. The `2` is the carry-save
+      pair (MAC-CELL-001) and the `+ 1` is ARCH-BLOCK-001's one-bit pipeline
+      register — the block has no other state.
 
-  - id: accumulator-flip-flops
-    fact: Accumulator flip-flops, uniform option
+  - id: flip-flops-total-default
+    fact: Total flip-flops, the default
     unit: bits
     clause: CON-RES-001
-    ndf: {block: {row: 'accumulator flip-flops', nth: 9}}
-    code: {expr: 'N_TAPS * ACC_W_DEFAULT'}
+    ndf: {block: {row: 'total flip-flops', nth: 0}}
+    code: {expr: 'N_TAPS * 2 * ACC_W_MIN + N_TAPS * COEF_W + 1'}
+    relation: eq
+    verdict: agrees
+
+  - id: accumulator-flip-flops
+    fact: Accumulator flip-flops, 32-bit option
+    unit: bits
+    clause: CON-RES-001
+    ndf: {block: {row: 'accumulator flip-flops', nth: 7}}
+    code: {expr: 'N_TAPS * 2 * ACC_W_DEFAULT'}
+    relation: eq
+    verdict: agrees
+
+  - id: accumulator-flip-flops-default
+    fact: Accumulator flip-flops, the default
+    unit: bits
+    clause: CON-RES-001
+    ndf: {block: {row: 'accumulator flip-flops', nth: 3}}
+    code: {expr: 'N_TAPS * 2 * ACC_W_MIN'}
     relation: eq
     verdict: agrees
 
@@ -189,38 +223,41 @@ facts:
     verdict: agrees
 
   - id: multiplier-count
-    fact: 8x8 -> 16b signed multipliers
-    unit: multipliers
+    fact: Multiply-add compressor trees
+    unit: trees
     clause: CON-RES-001
-    ndf: {block: {row: '8x8 -> 16b signed multipliers', nth: 0}}
+    ndf: {block: {row: 'multiply-add compressor trees', nth: 0}}
     code: {symbol: N_TAPS}
     relation: eq
     verdict: agrees
     note: >
-      One per cell and one cell per tap (MAC-CELL-001), so the multiplier count
-      is N. Halving it is Q-002's coefficient symmetry, which would break this
-      row deliberately.
+      One per cell and one cell per tap (MAC-CELL-001), so the count is N —
+      the multiplier count of the structure before D-0014, under its new name.
+      Halving it is Q-002's coefficient symmetry, which would break this row
+      deliberately.
 
-  - id: adder-count
-    fact: Signed adders
-    unit: adders
+  - id: adder-width
+    fact: Carry-propagate adder width, the default
+    unit: bits
     clause: CON-RES-001
-    ndf: {block: {row: 'signed adders', nth: 0}}
-    code: {expr: 'N_TAPS - 1'}
+    ndf: {block: {row: 'carry-propagate adder width', nth: 0}}
+    code: {symbol: ACC_W_MIN}
     relation: eq
     verdict: agrees
     note: >
-      N-1, because cell 5's upstream operand is the constant 0 (MAC-REC-001
-      line 1) and the clause permits reducing its adder to sign extension. The
-      generator feeds a literal zero and leaves that reduction to synthesis, so
-      the RTL has N adders and the netlist has N-1.
+      The block's one carry-propagate adder resolves cell 0's pair into y_data
+      (ARCH-BLOCK-001), so its width is W. Until 2026-10-05 this map counted
+      N-1 adders summing to (N-1) x 32 bits at the uniform option; the count is
+      now the literal 1 the clause states, which is a structural fact
+      ../test_params.py asserts against the emitted Verilog rather than a
+      parameter this map could compare.
 
-  - id: adder-width-total
-    fact: Adder width summed over cells, uniform option
+  - id: adder-width-uniform
+    fact: Carry-propagate adder width, 32-bit option
     unit: bits
     clause: CON-RES-001
-    ndf: {block: {row: 'adder width, summed over cells', nth: 8}}
-    code: {expr: '(N_TAPS - 1) * ACC_W_DEFAULT'}
+    ndf: {block: {row: 'carry-propagate adder width', nth: 1}}
+    code: {symbol: ACC_W_DEFAULT}
     relation: eq
     verdict: agrees
 
@@ -303,9 +340,9 @@ facts:
     note: >
       `spec-tbd` until 2026-09-18, when Q-005 closed and CON-TIME-001 stopped
       saying ⟨TBD⟩ and started saying 500 ps as a MUST — against CON-TECH-001's
-      technology, which is what made a period statable at all. It says **600 ps**
-      since 2026-09-28 (D-0013): 500 ps was never met at that technology's TT
-      corner and nothing below 600 ps closes. The clause is the authority and
+      technology, which is what made a period statable at all. It said 600 ps
+      from 2026-09-28 (D-0013) and says **400 ps** since 2026-10-05 (D-0014),
+      when carry-save accumulators replaced the structure 600 ps had walled. The clause is the authority and
       designs/fir/pnr/constraint.sdc is what the physical flow builds against.
 
       `present` and not `eq`, because a probe reports that a file exists and
@@ -569,6 +606,7 @@ clauses:
   D-0011: meta                  # that trace reached 12 % of the netlist, and what was measured
   D-0012: meta                  # P&R ran at FF, not TT; now TC for setup, BC held for hold
   D-0013: meta                  # the target moved 500 -> 600 ps, the fastest period it closes at
+  D-0014: meta                  # carry-save accumulators, and the target moved 600 -> 400 ps
 
   # open/ — every one of these is a hole by construction
   Q-001: hole                   # should the hardware discharge the coefficient-change obligation
@@ -580,13 +618,13 @@ clauses:
   Q-007: hole                   # does IO-SIG-001's "51 bits" count clk and rst
   Q-008: hole                   # VER-PRNG-001 pins a PRNG into a normative clause
   Q-009: hole                   # VER-REF-001's five rules need two facts they do not state
-  Q-010: hole                   # 600 ps closes by 2.5 %: one corner, no derate, no OCV
+  Q-010: hole                   # a thin closure: one corner, no derate, no OCV
   Q-011: hole                   # SLVT's leakage is stated; the delta against RVT is not
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Every constant fir_params.py declares. This section is where the numbers
 # nobody owns show up — on a generator written before its NDF they are the
-# majority. Here there are none: all six are compared by a row above, which is
+# majority. Here there are none: all seven are compared by a row above, which is
 # what writing the RTL from the clauses rather than the other way round buys.
 code_symbols:
 
@@ -597,3 +635,4 @@ code_symbols:
     PRODUCT_W: fact
     RESULT_W: fact
     ACC_W_DEFAULT: fact
+    ACC_W_MIN: fact
