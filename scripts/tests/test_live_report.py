@@ -58,7 +58,7 @@ def _render(tmp_path: Path, run_dir: Path) -> str:
                         "--out-dir", str(out), "--no-html"],
                        capture_output=True, text=True, cwd=REPO_ROOT)
     assert r.returncode == 0, r.stderr
-    return (out / "status_x.md").read_text()
+    return (out / "status.md").read_text()
 
 
 def test_an_in_progress_report_says_so_before_anything_else(tmp_path):

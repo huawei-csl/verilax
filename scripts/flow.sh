@@ -130,17 +130,25 @@
 # not a quiet skip and not a MISSING: MISSING means the repository owes this
 # design that stage, and n/a means it does not.
 #
-# Every run writes an HTML report into the design's own reports/status/ --
+# Every run updates the design's one status file in its own reports/status/ --
 # gitignored, because a run's own record is an artifact of the tree and not a
-# change to it:
+# change to it. It is rewritten before and after each stage, and each stage's
+# row keeps its latest verdict and the date and run that produced it:
 #
-#   designs/<name>/reports/status/status_<design>_<sha>.html       clean tree
-#   designs/<name>/reports/status/status_<design>_<sha>_dirty<id>.html  uncommitted changes
-#   designs/<name>/reports/status/patches/<patchid>.patch          the exact diff measured
+#   designs/<name>/reports/status/status.{md,html}             the board
+#   designs/<name>/reports/status/logs/stages.tsv              the state behind it
+#   designs/<name>/reports/status/logs/<stage>.log             each stage's latest log
+#   designs/<name>/reports/status/logs/runs/<run>/             each run's record
+#   designs/<name>/reports/status/logs/patches/<patchid>.patch the exact diff measured
+#
+# Tool output and intermediates stay under the build root (<build>/flow-logs/<run>/
+# is the run's working directory). An exploratory clock writes status-<variant>.*
+# and stages-<variant>.tsv beside them. The run id, status_<design>_<sha> or
+# status_<design>_<sha>_dirty<patchid>, names the record:
 #
 # <patchid> is `git patch-id --stable` over the whole working tree against HEAD
 # (untracked files included, previous status artifacts excluded), so an
-# unchanged set of edits keeps its id and a re-run overwrites its own report and
+# unchanged set of edits keeps its id and a re-run overwrites its own record and
 # patch instead of accumulating near-duplicates.
 #
 # --clock-ns MEASURES A CLOCK; it does not retarget the design. The clock a
@@ -464,7 +472,7 @@ Options:
       --allow-missing   exit 0 even though stages are unimplemented
       --clock-ns <ns>   measure at this EXPLORATORY clock, beside the target
       --relax-clock     if it does not close, retry slower until it does
-      --no-report       do not write designs/<name>/reports/status/status_*.html
+      --no-report       do not update designs/<name>/reports/status/status.html
       --build <dir>     write this whole run under <dir> -- stages, lock,
                         record and report -- instead of the design's own build
                         root, which is then not touched at all. One root is one
@@ -1743,7 +1751,7 @@ read -r START_TREE PATCH_ID <<<"$(snapshot_tree "${WT_PATCH}")"
 if [ -n "${PATCH_ID}" ]; then
     DIRTY=yes
     NAME="status_${DESIGN}${VARIANT_TAG}_${COMMIT}_dirty${PATCH_ID}"
-    PATCH_FILE="${REPORTS_DIR}/patches/${PATCH_ID}.patch"
+    PATCH_FILE="${REPORTS_DIR}/logs/patches/${PATCH_ID}.patch"
 else
     DIRTY=no
     NAME="status_${DESIGN}${VARIANT_TAG}_${COMMIT}"
@@ -1815,6 +1823,13 @@ meta branch         "${BRANCH}"
 meta commit         "${COMMIT}"
 meta dirty          "${DIRTY}"
 [ "${DIRTY}" = yes ] && { meta patchid "${PATCH_ID}"; meta patch "${PATCH_FILE}"; }
+# Written now and not at the end: the status file is live from the first stage,
+# and it names this patch from the first render on.
+if [ "${DIRTY}" = yes ] && [ "${WRITE_REPORT}" = 1 ] && [ "${DRY_RUN}" = 0 ]; then
+    mkdir -p "${REPORTS_DIR}/logs/patches"
+    cp "${WT_PATCH}" "${PATCH_FILE}"
+    chmod 644 "${PATCH_FILE}"          # mktemp gives 0600; this is a shared artifact
+fi
 meta date           "$(date -u '+%Y-%m-%d %H:%M UTC')"
 meta invocation     "scripts/flow.sh ${FLOW_ARGS:-}"
 # Whether this run read a copy of flow.sh or the tree's own file (TODO #101).
@@ -2014,6 +2029,10 @@ for s in "${SELECTED[@]}"; do
     fi
     SECS[$s]=$((SECONDS - t0))
     printf '%s\t%s\t%s\n' "$s" "${STATUS[$s]}" "${SECS[$s]}" >> "${RUN_DIR}/run.tsv"
+    # And after it: the status says what this stage just established the moment
+    # it is established, not when the next stage starts (or, for the last one,
+    # after the summary and the collection).
+    live_report ""
     # Which variant the rest of the run measures, decided by --relax-clock's
     # search inside the subshell that has just exited. Must happen before
     # conform-pnr and signoff, and it does: they come after pnr in STAGES.
@@ -2141,7 +2160,7 @@ fi
 # deterministic) but "is the netlist I am holding the one this report measured",
 # and a hash answers that for 64 bytes instead of 7 MB.
 collect_run() {
-    local dest="${REPORTS_DIR}/${NAME}"
+    local dest="${REPORTS_DIR}/logs/runs/${NAME}"
     mkdir -p "${dest}/logs"
     cp -f "${RUN_DIR}"/*.log "${dest}/logs/" 2>/dev/null || true
     # flow.sh is the copy this run executed, not the tree's current file: a
@@ -2183,7 +2202,7 @@ collect_run() {
     command -v sha256sum >/dev/null 2>&1 && sha=sha256sum
 
     {
-        printf '# Artifacts behind %s/%s.html — collected %s\n' "${REPORTS_DIR}" "${NAME}" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+        printf '# Artifacts of run %s, behind %s/status%s.html — collected %s\n' "${NAME}" "${REPORTS_DIR}" "${STATUS_TAG}" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
         printf '# kept=yes is in this directory; kept=no is fingerprinted only, because it is\n'
         printf '# large and regenerable. Compare the hash to check a file you still have.\n'
         printf '# A file whose writing stage did not run in THIS run is listed not-run and not\n'
@@ -2280,23 +2299,23 @@ if [ "${DRY_RUN}" = 0 ]; then
         if [ -n "${END_PATCH_ID}" ]; then
             meta patchid_end "${END_PATCH_ID}"
             if [ "${WRITE_REPORT}" = 1 ]; then
-                mkdir -p "${REPORTS_DIR}/patches"
-                cp "${END_PATCH}" "${REPORTS_DIR}/patches/${END_PATCH_ID}.patch"
-                chmod 644 "${REPORTS_DIR}/patches/${END_PATCH_ID}.patch"
-                meta patch_end "${REPORTS_DIR}/patches/${END_PATCH_ID}.patch"
+                mkdir -p "${REPORTS_DIR}/logs/patches"
+                cp "${END_PATCH}" "${REPORTS_DIR}/logs/patches/${END_PATCH_ID}.patch"
+                chmod 644 "${REPORTS_DIR}/logs/patches/${END_PATCH_ID}.patch"
+                meta patch_end "${REPORTS_DIR}/logs/patches/${END_PATCH_ID}.patch"
             fi
         fi
         if [ "${RUN_DIR}" = "${OUT_DIR}/flow-logs/${OLD_NAME}" ] \
            && mv "${RUN_DIR}" "${OUT_DIR}/flow-logs/${NAME}" 2>/dev/null; then
             RUN_DIR="${OUT_DIR}/flow-logs/${NAME}"
         fi
-        # The intermediate reports this run wrote as it went were named for the
-        # tree it STARTED in, and that name has just been withdrawn. Left behind
-        # they are a second, older-looking report about a run that now publishes
-        # under `_moved_` -- and status_archive.py would file them as a separate
-        # run of this design rather than as the same one under its former name.
+        # The status rows this run wrote as it went name the run it STARTED as,
+        # and that name has just been withdrawn: every row the run contributed
+        # now answers to the `_moved_` name, which is what the board must say.
         if [ "${WRITE_REPORT}" = 1 ] && [ -n "${OLD_NAME}" ]; then
-            rm -f "${REPORTS_DIR}/${OLD_NAME}.md" "${REPORTS_DIR}/${OLD_NAME}.html"
+            for _st in "${REPORTS_DIR}"/logs/stages*.tsv; do
+                [ -f "${_st}" ] && sed -i "s/\t${OLD_NAME}\t/\t${NAME}\t/" "${_st}"
+            done
         fi
     fi
     rm -f "${END_PATCH}"
@@ -2307,25 +2326,20 @@ fi
 # is false and there is no way back to what was actually measured.
 if [ "${WRITE_REPORT}" = 1 ] && [ "${DRY_RUN}" = 0 ]; then
     if [ "${DIRTY}" = yes ]; then
-        mkdir -p "${REPORTS_DIR}/patches"
-        cp "${WT_PATCH}" "${PATCH_FILE}"
-        chmod 644 "${PATCH_FILE}"          # mktemp gives 0600; this is a shared artifact
         step "patch    ${PATCH_FILE} — $(grep -c '^diff --git' "${PATCH_FILE}") file(s), id ${PATCH_ID}"
     fi
+    # The board this run writes: status.md for the design at its own clock,
+    # status-<variant>.md for an exploration (flow_report.py derives the same
+    # name from meta.tsv's pnr_variant, which --relax-clock may have moved).
+    STATUS_TAG=""
+    [ "${PNR_VARIANT:-base}" != base ] && STATUS_TAG="-${PNR_VARIANT}"
+    # The run's record first, so the final render can link it from the history.
+    collect_run
     if "${PYTHON}" scripts/flow_report.py --run-dir "${RUN_DIR}" --out-dir "${REPORTS_DIR}"; then
-        [ -f "${REPORTS_DIR}/${NAME}.html" ] && step "report   ${REPORTS_DIR}/${NAME}.html"
+        [ -f "${REPORTS_DIR}/status${STATUS_TAG}.html" ] && step "status   ${REPORTS_DIR}/status${STATUS_TAG}.html"
     else
         warn "status report could not be written"
     fi
-    collect_run
-    # The newest run at the top of the design's reports/status/, every older one
-    # under archive/. Sixteen runs accumulated in two weeks once, and the current
-    # state of the design was somewhere in the middle of forty-five loose files,
-    # which is the opposite of what a status directory is for. Nothing is deleted,
-    # and a directory that cannot be tidied is not a reason to fail a run that
-    # measured.
-    "${PYTHON}" scripts/status_archive.py --out-dir "${REPORTS_DIR}" --quiet \
-        || warn "${REPORTS_DIR} could not be tidied — the report itself is written"
 fi
 # "does not reach GDS" was true of every run until 2026-08-28 and is now a claim
 # that has to be checked rather than asserted: `fir` reaches 6_final.gds with

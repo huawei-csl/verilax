@@ -175,8 +175,9 @@ cycles and one that compared six and a half million, and the difference is the
 whole question a verification stage is asked.
 
 **One design per run, one build root per design.** Everything a run generates
-lands under `designs/<name>/build/` and its record under
-`designs/<name>/reports/status/`; both are gitignored, because a run's record is
+lands under `designs/<name>/build/`; the design's one status board,
+`designs/<name>/reports/status/status.{md,html}`, is rewritten after each stage,
+with logs and run records under `reports/status/logs/`. Both are gitignored, because a run's record is
 an artifact of the tree rather than a change to it. A pid lock refuses a second
 concurrent run of the same design.
 

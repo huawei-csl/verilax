@@ -27,7 +27,7 @@
 # repository someone is working in. So the destinations are FIXED IN THIS FILE
 # and are never computed from anything the job produced:
 #
-#   designs/<name>/reports/status/   the run's own report
+#   designs/<name>/reports/status/   the design's status board and its logs/
 #   build/slurm/                     the job log
 #
 # Both are gitignored on both sides, so a delivery can never modify tracked

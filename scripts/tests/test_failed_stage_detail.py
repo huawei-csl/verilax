@@ -35,7 +35,7 @@ def _render(tmp_path: Path, log: str | None) -> str:
                         "--out-dir", str(out), "--no-html"],
                        capture_output=True, text=True, cwd=REPO_ROOT)
     assert r.returncode == 0, r.stderr
-    return (out / "status_x.md").read_text().split("# Stage detail", 1)[1]
+    return (out / "status.md").read_text().split("# Stage detail", 1)[1]
 
 
 def test_a_failed_stage_shows_the_line_that_failed_it(tmp_path):

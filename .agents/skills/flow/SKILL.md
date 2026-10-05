@@ -47,8 +47,8 @@ Also `-k/--keep-going` (do not stop at the first failure), `--allow-missing`
 searches for a period the design closes at. The two are mutually exclusive.
 
 **One design per run, one build root per design.** Everything a run generates
-lands in `designs/<name>/build/`, its record in
-`designs/<name>/reports/status/`; both are gitignored, because a run's record is
+lands in `designs/<name>/build/`, and its record and the design's one status
+board in `designs/<name>/reports/status/` (see "The status file" below); both are gitignored, because a run's record is
 an artifact of the tree and not a change to it. A pid lock at
 `designs/<name>/build/.flow.pid` refuses a second concurrent run of the same
 design — two runs share every artifact path under that root and would garble each
@@ -160,13 +160,45 @@ and the file that holds the newer one, so a reader can disagree with it.
 make — but a run that skips a stage whose artifacts are **not** current now says
 so, by name, before it starts. It warns; it never refuses.
 
-**Its report shows what it skipped.** Every stage before the run's last one that
-the run did not run gets a `↩` row on the report's board, in flow order: the
-verdict of the earlier run that wrote the files still on disk — found by the
-sha256 in that run's collected `MANIFEST.tsv`, not by date — a link to that
-run's report, and what `--freshness` says of the stage now. Bytes no collected
-run matches are `↩ unrecorded`. A carried FAIL or a stale carried stage is named
-in the bottom line. None of it counts toward this run's own verdicts.
+## The status file
+
+A design has **one** status board, not one report per run:
+
+| Path under `designs/<name>/reports/status/` | What it is |
+| --- | --- |
+| `status.md`, `status.html` | the board: every stage's latest verdict, whichever run produced it |
+| `logs/stages.tsv` | the state the board is drawn from — verdict, when it ran, run id, commit, patch, host |
+| `logs/<stage>.log` | that stage's latest log |
+| `logs/runs/<run>/` | each run's `meta.tsv`, `run.tsv`, `MANIFEST.tsv`, the `flow.sh` it executed |
+| `logs/patches/<id>.patch` | the diff a dirty run measured |
+| `archive/` | per-run reports from before this layout, kept read-only for now |
+
+Tool output and intermediates stay under the build root;
+`<build>/flow-logs/<run>/` is the run's working directory. An exploratory clock
+(`--clock-ns`, `--relax-clock`) writes `status-<variant>.*` over
+`stages-<variant>.tsv`, laid over the base board, so the target run's `pnr` row
+is never replaced by an experiment.
+
+**Rewritten before and after every stage**, through a temporary file and a
+rename. After stage 1 finishes the board already shows its verdict.
+
+**A row changes only when its stage ran.** `ok`, `FAIL`, `PARTIAL`, `MISSING`,
+`KILLED` and `n/a` replace it. `reused` and `not-run` do not, because the files
+on disk are still the ones the earlier run wrote. So a `--from pnr` run keeps
+`synth`'s row from the run that synthesised, with that run's date and a link to
+its record. Each row shows **Last ran** (when the stage finished, which run) and
+**Output written** (the oldest declared output on disk).
+
+**Out of sync.** A stage is out of sync when a file it reads changed after its
+own oldest output was written, unless the stamp shows the bytes are the same.
+Example: stage1 → stage2 → stage3, with stage2 re-run and stage3 not yet. The
+row says which file moved and when. The figure draws that arrow **dashed red**,
+and the bottom line names the stage. This is asked directly of each stage's own
+inputs. `--freshness`'s propagated `stale` ("after rtl, which will rewrite …")
+is not counted, because that stage agrees with the files it read.
+
+A design's first board is seeded from its old per-run records (`<name>/run.tsv`,
+`archive/*/run.tsv`), replayed oldest first. It does not start one stage long.
 
 **Verdicts, and the distinctions the flow never collapses:**
 

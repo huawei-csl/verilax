@@ -443,7 +443,11 @@ COLOUR = {"ok": "#1f8a3b", "MISSING": "#b8860b", "FAIL": "#C7000B",
           # A signalled run records KILLED, and the arrow used to ask for
           # `url(#a-KILLED)` — a marker nothing had generated, so it lost its
           # head. Grey for `not-run`'s reason: the stage did not answer.
-          "KILLED": "#9aa0a6"}
+          "KILLED": "#9aa0a6",
+          # An arrow whose source changed after the stage it feeds last ran --
+          # red like FAIL and always dashed, so it reads as a warning about the
+          # arrow and not as a verdict on the stage.
+          "stale": "#d93025"}
 
 
 def marker(status: str) -> str:
@@ -621,7 +625,7 @@ def _detail(path, kind, note, repo: Path):
 
 
 def artifact_graph(statuses: dict, repo: Path, meta: dict | None = None,
-                   notes: dict | None = None) -> str | None:
+                   notes: dict | None = None, sync: dict | None = None) -> str | None:
     """`notes` overrides a node's static note with something measured this run.
 
     A static note can only describe what a file *is*; the useful thing about the
@@ -631,6 +635,29 @@ def artifact_graph(statuses: dict, repo: Path, meta: dict | None = None,
     nodes, edges = graph_for(meta or {}, statuses)
     if not nodes:
         return None
+    # OUT OF SYNC: an arrow whose source file was rewritten after the stage at
+    # its head last wrote its own output. stage1 -> stage2 -> stage3 with stage2
+    # re-run and stage3 not yet: the arrow from stage2's file into stage3's is
+    # drawn dashed red, because stage3's box describes a stage2 that no longer
+    # exists. Only for a stage out_of_sync_now() names, so a touch that left the
+    # bytes alone (it compares fingerprints) is not drawn as one.
+    sync = sync or {}
+    _ages: dict[str, float | None] = {}
+
+    def _age(path: str) -> float | None:
+        if path not in _ages:
+            a_ = HM.age(repo / path) if path and not path.startswith("⟨") else None
+            _ages[path] = a_["mtime"] if a_ else None
+        return _ages[path]
+
+    stale_edges = set()
+    for src, dst, stage in edges:
+        row_ = sync.get(stage) or {}
+        if not row_.get("out_time"):
+            continue
+        t_ = _age(nodes[src][3])
+        if t_ is not None and t_ > row_["out_time"]:
+            stale_edges.add((src, dst, stage))
     cols = max(c for c, *_ in nodes.values()) + 1
     rows = max(r for _, r, *_ in nodes.values()) + 1
     W = MARGIN * 2 + (cols - 1) * CPITCH + NW
@@ -767,6 +794,8 @@ def artifact_graph(statuses: dict, repo: Path, meta: dict | None = None,
         st = statuses.get(stage, "not-run")
         c = COLOUR.get(st, COLOUR["not-run"])
         dash = ' stroke-dasharray="5 3"' if st not in ("ok", "reused") else ""
+        if (src, dst, stage) in stale_edges:
+            st, c, dash = "stale", COLOUR["stale"], ' stroke-dasharray="6 3"'
         x1, y1 = box(src)
         x2, y2 = box(dst)
         e = (src, dst, stage)
@@ -884,9 +913,12 @@ def artifact_graph(statuses: dict, repo: Path, meta: dict | None = None,
     if "PARTIAL" in statuses.values():
         legend.append(("stage incomplete", "PARTIAL"))
     legend += [("stage failed", "FAIL"), ("not run", "not-run")]
+    if stale_edges:
+        legend.append(("out of sync", "stale"))
     for label, st in legend:
+        _d = ' stroke-dasharray="6 3"' if st == "stale" else ""
         s.append(f'<line x1="{lx}" y1="{ly - 4}" x2="{lx + 22}" y2="{ly - 4}" '
-                 f'stroke="{COLOUR[st]}" stroke-width="1.6"/>')
+                 f'stroke="{COLOUR[st]}" stroke-width="1.6"{_d}/>')
         s.append(f'<text x="{lx + 28}" y="{ly}" font-size="10" font-family="sans-serif" '
                  f'fill="#5f6368">{_xt(label)}</text>')
         lx += 132
@@ -2254,152 +2286,223 @@ def headline(stage: str, lines: list[str]) -> str:
     return "—"
 
 
-# A verdict a stage stood behind in some run. `reused` is not one of them on its
-# own: a run that reused a stage measured nothing, so it is a fallback when no run
-# that actually ran the stage holds the same bytes.
-CARRIED_RAN = ("ok", "PARTIAL", "FAIL")
+# ------------------------------------------------------------------ status
+# One status file per design (and per exploratory clock), not one report per run.
+# Each worktree has its own build root and its own reports/status/, so the run
+# names and patch ids that once kept concurrent runs' reports apart are no longer
+# what a reader needs; what they need is the design's state: every stage's latest
+# verdict, whichever run produced it, when it last ran and when what it wrote last
+# changed, and which stages are out of sync with what feeds them.
+#
+#   reports/status/status.md, status.html      the board, rewritten as a run goes
+#   reports/status/logs/stages.tsv              the state the board is drawn from
+#   reports/status/logs/<stage>.log             that stage's latest log
+#   reports/status/logs/runs/<run>/             each run's meta, run.tsv, manifest
+#   reports/status/logs/patches/<id>.patch      the diff a dirty run measured
+#
+# An exploration (`--clock-ns`) keeps a board of its own -- status-<variant>.md,
+# stages-<variant>.tsv -- over the base board's rows, so the target run's pnr row
+# is never overwritten by a 10 ns experiment.
+
+STATE_COLS = ("stage", "verdict", "secs", "why", "ran_at", "run", "commit", "patchid", "host")
+# Verdicts that say something about the stage's artifacts and so replace the row.
+# `reused` and `not-run` do not: the files are still the ones an earlier run wrote,
+# and that run's row is the one that answers for them.
+STATE_REPLACES = ("ok", "FAIL", "PARTIAL", "MISSING", "KILLED", "n/a", "unserved")
 
 
-def _run_records(out_dir: Path, exclude: str) -> list[dict]:
-    """Every collected run beside this report and under archive/, newest first.
-
-    A record is what `collect_run` left: run.tsv, meta.tsv and MANIFEST.tsv in
-    `<out_dir>/<name>/`, which status_archive.py moves whole into archive/.
-    """
-    recs = []
-    for run_tsv in list(out_dir.glob("*/run.tsv")) + list(out_dir.glob("archive/*/run.tsv")):
-        d = run_tsv.parent
-        if d.name == exclude:
-            continue
-        meta_ = {r[0]: (r[1] if len(r) > 1 else "") for r in read_tsv(d / "meta.tsv")}
-        rows = {r[0]: (r[1], r[3] if len(r) > 3 else "") for r in read_tsv(run_tsv) if len(r) > 1}
-        hashed: dict[str, list[tuple[str, str]]] = defaultdict(list)
-        for r in read_tsv(d / "MANIFEST.tsv"):
-            if len(r) > 3 and re.fullmatch(r"[0-9a-f]{64}", r[3]):
-                hashed[r[1]].append((r[0], r[3]))
-        recs.append({"name": d.name, "dir": d,
-                     "archived": d.parent.name == "archive" and d.parent.parent == out_dir,
-                     "date": meta_.get("date", ""),
-                     "invocation": meta_.get("invocation", ""),
-                     "variant": meta_.get("pnr_variant") or "base",
-                     "mtime": run_tsv.stat().st_mtime,
-                     "rows": rows, "hashed": hashed})
-    recs.sort(key=lambda r: (r["date"], r["mtime"]), reverse=True)
-    return recs
+def status_tag(meta: dict) -> str:
+    v = meta.get("pnr_variant") or "base"
+    return "" if v == "base" else f"-{v}"
 
 
-_SHA_CACHE: dict[tuple, str] = {}
-
-
-def _sha256_of(path: Path) -> str:
-    import hashlib
-    st = path.stat()
-    key = (str(path), st.st_size, st.st_mtime_ns)
-    if key not in _SHA_CACHE:
-        h = hashlib.sha256()
-        with path.open("rb") as fh:
-            for chunk in iter(lambda: fh.read(1 << 20), b""):
-                h.update(chunk)
-        _SHA_CACHE[key] = h.hexdigest()
-    return _SHA_CACHE[key]
-
-
-def carried_stages(meta: dict, stages: list[tuple[str, str, str]], out_dir: Path,
-                   repo: Path) -> list[dict]:
-    """The stages this run read and did not run, and which earlier run wrote them.
-
-    `--from pnr` routes a netlist that `synth` left on disk some days before, and
-    a report that lists only `pnr` reads as a design whose flow is one stage. So
-    for every stage that comes before this run's last one in the manifest's order
-    and is absent from this run, find the run record that wrote what is on disk.
-
-    The tie is the sha256 the earlier run's MANIFEST.tsv recorded, against the
-    file as it stands now. The newest record whose hashes all match is the run
-    that made these bytes — whatever it says about them, FAIL included. A stage
-    with nothing on disk to hash (n/a, or directory artifacts) falls back to the
-    newest record that has a row for it, and says that is all it is. Bytes no
-    record matches are said to be unrecorded rather than credited to a run that
-    did not write them.
-    """
-    try:
-        order = list(HM.stages(HM.load()))
-    except SystemExit:
-        return []
-    here = {s for s, _, _ in stages} | set(meta.get("stages_selected", "").split())
-    idx = [order.index(s) for s in here if s in order]
-    if not idx:
-        return []
-    upstream = [s for s in order[:max(idx)] if s not in here]
-    if not upstream:
-        return []
-    recs = _run_records(out_dir, meta.get("name", ""))
-    # What `--freshness` would say of each one now. The sha ties a file to the
-    # run that wrote it; only this says whether that file still answers for
-    # what it was made from — a verification stage can match its own record
-    # byte for byte and still be about last week's netlist. A design this
-    # checkout cannot load answers nothing here rather than failing the report.
-    try:
-        fresh = HM.freshness(HM.load(), HM.DM.load(meta.get("design", "")),
-                             str(repo / meta.get("design_build", "")),
-                             meta.get("pnr_variant") or "base")
-    except (SystemExit, Exception):
-        fresh = {}
-    out = []
-    for s in upstream:
-        _f = fresh.get(s) or {}
-        if _f.get("verdict") in ("n/a", "unserved"):
-            # The design's own answer, not a run's: no record to link.
-            out.append({"stage": s, "run": None, "verdict": _f["verdict"],
-                        "why": _f.get("why", ""), "evidence": _f.get("why", ""),
-                        "fresh": None})
-            continue
-        paths = next((sorted({p for p, _ in r["hashed"][s]}) for r in recs if r["hashed"].get(s)), [])
-        now = {}
-        for p in paths:
-            f = repo / p
-            if f.is_file():
-                now[p] = _sha256_of(f)
-        row = {"stage": s, "run": None, "verdict": "", "why": "", "evidence": "",
-               "fresh": (_f["verdict"], _f.get("why", "")) if _f.get("verdict") else None}
-        if now:
-            def _matches(r):
-                h = dict(r["hashed"].get(s, []))
-                return h and all(h.get(p) == sha for p, sha in now.items())
-            hit = (next((r for r in recs if r["rows"].get(s, ("",))[0] in CARRIED_RAN and _matches(r)), None)
-                   or next((r for r in recs if r["rows"].get(s, ("",))[0] == "reused" and _matches(r)), None))
-            if hit:
-                row.update(run=hit, verdict=hit["rows"][s][0], why=hit["rows"][s][1],
-                           evidence=f"sha256 of {len(now)} file(s) on disk matches its MANIFEST")
-            else:
-                newest = max((repo / p).stat().st_mtime for p in now)
-                from datetime import datetime, timezone
-                row.update(verdict="unrecorded", evidence=(
-                    f"the {len(now)} file(s) on disk (written "
-                    f"{datetime.fromtimestamp(newest, timezone.utc):%Y-%m-%d %H:%M UTC}) match no "
-                    "collected run's MANIFEST — no record says which run made them"))
-        else:
-            hit = next((r for r in recs if s in r["rows"] and r["rows"][s][0] != "not-run"), None)
-            if hit:
-                row.update(run=hit, verdict=hit["rows"][s][0], why=hit["rows"][s][1],
-                           evidence="latest record; nothing on disk to fingerprint against it")
-            else:
-                row.update(verdict="unrecorded", evidence="no collected run records this stage")
-        out.append(row)
+def read_state(path: Path) -> dict[str, dict]:
+    out = {}
+    for r in read_tsv(path):
+        if r and r[0] and not r[0].startswith("#"):
+            out[r[0]] = dict(zip(STATE_COLS, r + [""] * (len(STATE_COLS) - len(r))))
     return out
 
 
-def carried_link(rec: dict, variant: str) -> str:
-    """A link from this report, as it will sit once the run finishes.
+def write_state(path: Path, state: dict[str, dict], order: list[str]) -> None:
+    pos = {s: i for i, s in enumerate(order)}
+    lines = ["# " + "\t".join(STATE_COLS)]
+    for s in sorted(state, key=lambda k: pos.get(k, 1 << 30)):
+        lines.append("\t".join(" ".join(str(state[s].get(c, "")).split()) for c in STATE_COLS))
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text("\n".join(lines) + "\n")
+    tmp.replace(path)
 
-    status_archive.py runs right after this report is written and moves every
-    older report of the slot into archive/, so a record still at the top now is
-    linked where it is about to be. Links are relative and resolve from
-    `reports/status/`; the repo path is given beside them for when this report is
-    itself archived. Another clock's report keeps its own slot at the top.
+
+def _utc(ts: float) -> str:
+    from datetime import datetime, timezone
+    return datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+
+
+def sync_state(out_dir: Path, run_dir: Path, meta: dict, order: list[str]) -> dict[str, dict]:
+    """Fold this run's finished rows into the design's state, and copy their logs.
+
+    Idempotent: called at every render, it rewrites the same rows with the same
+    values. A row's `ran_at` is when its stage log was last written, which is when
+    the stage finished. Returns the board -- for an exploration, its own rows over
+    the base board's.
     """
-    if rec["archived"] or rec["variant"] == variant:
-        return f"archive/{rec['name']}.html"
-    return f"{rec['name']}.html"
+    tag = status_tag(meta)
+    logs = out_dir / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    path = logs / f"stages{tag}.tsv"
+    state = read_state(path) if path.is_file() else seed_state(out_dir, tag)
+    for r in read_tsv(run_dir / "run.tsv"):
+        if len(r) < 2:
+            continue
+        stage, verdict = r[0], r[1]
+        if verdict not in STATE_REPLACES and stage in state:
+            continue
+        log = run_dir / f"{stage}.log"
+        ran = log.stat().st_mtime if log.is_file() else (run_dir / "run.tsv").stat().st_mtime
+        state[stage] = {"stage": stage, "verdict": verdict,
+                        "secs": r[2] if len(r) > 2 else "0",
+                        "why": r[3] if len(r) > 3 else "",
+                        "ran_at": _utc(ran), "run": meta.get("name", ""),
+                        "commit": meta.get("commit", ""),
+                        "patchid": meta.get("patchid", "") if meta.get("dirty") == "yes" else "",
+                        "host": meta.get("host", "")}
+        if log.is_file():
+            dest = logs / f"{stage}{tag}.log"
+            if not dest.exists() or dest.stat().st_mtime < log.stat().st_mtime:
+                import shutil
+                shutil.copy2(log, dest)
+    write_state(path, state, order)
+    if tag:
+        board = read_state(logs / "stages.tsv")
+        board.update(state)
+        return board
+    return state
+
+
+def seed_state(out_dir: Path, tag: str) -> dict[str, dict]:
+    """The board a design already had, before it had a state file.
+
+    Every run before this layout left a report of its own and a record beside
+    it (`<name>/run.tsv`, under archive/ once superseded). Replayed oldest
+    first under the same rules as sync_state, they give the board each stage's
+    latest verdict and the run that recorded it, so the first status a design
+    gets is not one stage long. Their logs are copied as the stage's latest.
+    """
+    import shutil
+    recs = []
+    for run_tsv in list(out_dir.glob("*/run.tsv")) + list(out_dir.glob("archive/*/run.tsv")):
+        d = run_tsv.parent
+        m = {r[0]: (r[1] if len(r) > 1 else "") for r in read_tsv(d / "meta.tsv")}
+        if status_tag(m) != tag:
+            continue
+        recs.append((m.get("date", ""), run_tsv.stat().st_mtime, d, m))
+    state: dict[str, dict] = {}
+    for date, _mt, d, m in sorted(recs, key=lambda t: (t[0], t[1])):
+        for r in read_tsv(d / "run.tsv"):
+            if len(r) < 2 or (r[1] not in STATE_REPLACES and r[0] in state):
+                continue
+            state[r[0]] = {"stage": r[0], "verdict": r[1], "secs": r[2] if len(r) > 2 else "0",
+                           "why": r[3] if len(r) > 3 else "", "ran_at": date,
+                           "run": m.get("name", d.name), "commit": m.get("commit", ""),
+                           "patchid": m.get("patchid", "") if m.get("dirty") == "yes" else "",
+                           "host": m.get("host", "")}
+            log = d / "logs" / f"{r[0]}.log"
+            if log.is_file():
+                shutil.copy2(log, out_dir / "logs" / f"{r[0]}{tag}.log")
+    return state
+
+
+def stage_log_of(out_dir: Path, run_dir: Path, meta: dict, stage: str) -> list[str]:
+    """A stage's latest log: the copy under logs/, else this run's own."""
+    tag = status_tag(meta)
+    for p in (out_dir / "logs" / f"{stage}{tag}.log", out_dir / "logs" / f"{stage}.log"):
+        if p.is_file():
+            return clean(p.read_text()).splitlines()
+    return stage_log(run_dir, stage)
+
+
+def freshness_now(meta: dict) -> dict[str, dict]:
+    """What `--freshness` says of every stage now; {} for a design this checkout cannot load."""
+    try:
+        return HM.freshness(HM.load(), HM.DM.load(meta.get("design", "")),
+                            str(Path(meta.get("repo", ".")) / meta.get("design_build", "")),
+                            meta.get("pnr_variant") or "base")
+    except (SystemExit, Exception):
+        return {}
+
+
+def out_of_sync_now(meta: dict, stages_: list[str]) -> dict[str, dict]:
+    """Stages a file they were made from changed after they last wrote.
+
+    stage1 -> stage2 -> stage3, stage2 re-run and stage3 not yet: stage3 is out
+    of sync, because its output is older than stage2's new one. Asked directly of
+    each stage's own inputs, unlike `--freshness`, which stops at the first
+    stale stage upstream and calls everything below it stale by propagation --
+    the right answer for "what must --reuse re-run", and the wrong one for "which
+    arrow is broken": stage3 would then be blamed for stage1's change, and the
+    stage whose input really moved would lose its witness. A newer input whose
+    bytes match the stage's stamp (a checkout, a pull) is not a change.
+
+    Returns {stage: {"why", "out_time"}}; {} when the design cannot be loaded.
+    """
+    try:
+        manifest = HM.load()
+        design = HM.DM.load(meta.get("design", ""))
+    except (SystemExit, Exception):
+        return {}
+    build = str(Path(meta.get("repo", ".")) / meta.get("design_build", ""))
+    variant = meta.get("pnr_variant") or "base"
+    out: dict[str, dict] = {}
+    for name in stages_:
+        try:
+            io = HM.stage_io(manifest, design, name, build, variant)
+        except Exception:
+            continue
+        outs = [w for w in io["out"] if HM.age(HM.REPO_ROOT / w)]
+        if not outs or not io["in"]:
+            continue
+        oldest = min(HM.age(HM.REPO_ROOT / w)["mtime"] for w in outs)
+        stamp = HM.read_stamp(HM.stamp_path(design, name, build)).get("in", {})
+        for w in io["in"]:
+            a = HM.age(HM.REPO_ROOT / w)
+            if not a or a["mtime"] <= oldest:
+                continue
+            was = stamp.get(w, {}).get("sha256")
+            if was and was != "-" and HM.digest(HM.REPO_ROOT / w) == was:
+                continue
+            out[name] = {"out_time": oldest, "why": (
+                f"{HM._short(HM._rel(a['witness']))} changed {_utc(a['mtime'])}, after "
+                f"{name} last wrote {HM._short(outs[0])} ({_utc(oldest)})")}
+            break
+    return out
+
+
+def run_history(out_dir: Path, run_dir: Path, meta: dict, cap: int = 20) -> list[dict]:
+    """Recent runs of this board, newest first: the collected ones and this one."""
+    tag = status_tag(meta)
+    seen, out = set(), []
+    # This run, the runs of this layout, and the runs from before it, which each
+    # kept a report and a record of their own (still at the top or under archive/).
+    dirs = ([run_dir] + sorted((out_dir / "logs" / "runs").glob("*/"))
+            + [p.parent for p in out_dir.glob("*/run.tsv")]
+            + [p.parent for p in out_dir.glob("archive/*/run.tsv")])
+    for d in dirs:
+        m = {r[0]: (r[1] if len(r) > 1 else "") for r in read_tsv(d / "meta.tsv")}
+        if not m or m.get("name") in seen or status_tag(m) != tag:
+            continue
+        seen.add(m.get("name"))
+        rows = [r for r in read_tsv(d / "run.tsv") if len(r) > 1]
+        _legacy = next((h_ for h_, p_ in ((f"archive/{d.name}.html", out_dir / "archive" / f"{d.name}.html"),
+                                           (f"{d.name}.html", out_dir / f"{d.name}.html")) if p_.is_file()), "")
+        out.append({"name": m.get("name", d.name), "date": m.get("date", ""),
+                    "href": (f"logs/runs/{d.name}/meta.tsv" if d.parent == out_dir / "logs" / "runs"
+                             else _legacy),
+                    "invocation": m.get("invocation", ""), "commit": m.get("commit", ""),
+                    "patchid": m.get("patchid", "") if m.get("dirty") == "yes" else "",
+                    "host": m.get("host", ""), "rows": rows})
+    out.sort(key=lambda h: h["date"], reverse=True)
+    return out[:cap]
 
 
 def main() -> int:
@@ -2436,9 +2539,36 @@ def main() -> int:
     # the absence of one: it is the reason a reader is allowed to believe the
     # numbers this report quotes from a file nothing here ran.
     reuse_why = {r[0]: r[3] for r in rows_ if len(r) > 3 and r[1] == "reused"}
-    if not stages:
+    if not stages and not meta.get("running"):
         print("[flow-report] no run.tsv — nothing to render", file=sys.stderr)
         return 1
+    # This run's own rows. The board below is the design's state, of which this
+    # run is the latest contribution; the stop, the reuse and the not-run notices
+    # are claims about the run and read these.
+    run_stages = list(stages)
+    run_status = {s_: st_ for s_, st_, _ in run_stages}
+    try:
+        order = list(HM.stages(HM.load()))
+    except SystemExit:
+        order = []
+    _pos = {s_: i for i, s_ in enumerate(order)}
+    state = sync_state(out_dir, run_dir, meta, order)
+    fresh = freshness_now(meta)
+    # A stage is out of sync when a file it was made from changed after it last
+    # ran -- freshness's `stale` with a witness, read off the files and not off
+    # the run order. Not the propagated kind ("after rtl, which will rewrite
+    # <top>.v"): that stage agrees with the files it read, and the one that
+    # does not is named on its own row.
+    sync = out_of_sync_now(meta, [s_ for s_, r_ in state.items()
+                                  if r_["verdict"] not in ("n/a", "unserved", "MISSING")])
+    out_of_sync = {s_: v_["why"] for s_, v_ in sync.items()}
+    stages = sorted(((s_, r_["verdict"], r_.get("secs") or "0") for s_, r_ in state.items()),
+                    key=lambda t: _pos.get(t[0], 1 << 30))
+    na_why.update({s_: r_["why"] for s_, r_ in state.items() if r_["verdict"] == "n/a" and r_["why"]})
+    no_verdict_why.update({s_: r_["why"] for s_, r_ in state.items()
+                           if r_["verdict"] in ("KILLED", "not-run") and r_["why"]})
+    reuse_why.update({s_: r_["why"] for s_, r_ in state.items()
+                      if r_["verdict"] == "reused" and r_["why"] and s_ not in reuse_why})
 
     ok = [s for s, st, _ in stages if st == "ok"]
     # Stages this run did NOT run, whose artifacts it read anyway because
@@ -2446,13 +2576,13 @@ def main() -> int:
     # were made from (TODO #104). Counted apart from `ok` on purpose: what the
     # two claims have in common is that the file is good, and what they do not
     # have in common is whether anything measured it today.
-    reused = [s for s, st, _ in stages if st == "reused"]
+    reused = [s for s, st, _ in run_stages if st == "reused"]
     miss = [s for s, st, _ in stages if st == "MISSING"]
     fail = [s for s, st, _ in stages if st == "FAIL"]
     na = [s for s, st, _ in stages if st == "n/a"]
     partial = [s for s, st, _ in stages if st == "PARTIAL"]
-    killed = [s for s, st, _ in stages if st == "KILLED"]
-    notrun = [s for s, st, _ in stages if st == "not-run"]
+    killed = [s for s, st, _ in run_stages if st == "KILLED"]
+    notrun = [s for s, st, _ in run_stages if st == "not-run"]
     # Set by flow.sh before each stage starts and cleared when the loop ends, so
     # its presence is exactly "this run has not finished". The rows below are
     # DERIVED and never written into run.tsv: they are transient, and each becomes
@@ -2461,13 +2591,15 @@ def main() -> int:
     running = meta.get("running", "")
     pending: list[str] = []
     if running:
-        seen = {s for s, _, _ in stages}
+        _show = dict((s_, (st_, sec_)) for s_, st_, sec_ in stages)
         for s in meta.get("stages_selected", "").split():
-            if s in seen:
+            if s in run_status:
                 continue
-            stages.append((s, "running" if s == running else "pending", "0"))
+            _show[s] = ("running" if s == running else "pending", "0")
             if s != running:
                 pending.append(s)
+        stages = sorted(((s_, st_, sec_) for s_, (st_, sec_) in _show.items()),
+                        key=lambda t: _pos.get(t[0], 1 << 30))
     # Set by flow.sh only on a run that was signalled or stopped by its own
     # --mem-floor. Its presence is what makes this a report about a PARTIAL run,
     # and every claim below that counts stages has to say so.
@@ -2478,7 +2610,7 @@ def main() -> int:
     # stage that ran: the artifact is there and the run stands behind it. Taken
     # in the run's own order rather than off the end of `ok`, or a run whose
     # last two stages were reused reports having reached the one before them.
-    _got = [s for s, st, _ in stages if st in ("ok", "reused")]
+    _got = [s for s, st, _ in run_stages if st in ("ok", "reused")]
     reached = _got[-1] if _got else "nothing"
     dirty = meta.get("dirty", "no") == "yes"
     # Rendered once and used twice — in the verdict that withdraws the numbers
@@ -2487,7 +2619,9 @@ def main() -> int:
     # two different things about what moved.
     moved_cell = moved_paths_cell(meta)
     name = meta.get("name", "status")
-    total = sum(int(sec) for _, _, sec in stages if sec.isdigit())
+    tag = status_tag(meta)
+    status_name = f"status{tag}"
+    total = sum(int(sec) for _, _, sec in run_stages if sec.isdigit())
 
     build = Path(meta.get("repo", ".")) / meta.get("design_build", "build")
     # WHICH P&R RUN THIS REPORT IS ABOUT. `base` is the design at its stated clock
@@ -2499,11 +2633,6 @@ def main() -> int:
     pnr_txt = build / "pnr" / ("pnr.txt" if variant == "base" else f"pnr-{variant}.txt")
     signoff_txt = (build / "signoff" / "signoff.txt" if variant == "base"
                    else build / "signoff" / variant / "signoff.txt")
-    # Stages this run read and did not run: a `--from pnr` report used to list
-    # `pnr` alone. Rendered as rows of their own, never counted with this run's
-    # verdicts, each naming the earlier run that wrote what is on disk.
-    carried = carried_stages(meta, stages, out_dir, Path(meta.get("repo", ".")))
-    carried_real = [c for c in carried if c["verdict"] not in ("n/a", "unserved")]
     spec_head, spec_rows = spec_block(build / "ndf-lint.txt")
     synth_head, synth_rows = synth_block(build / "synth" / "area.txt")
     pnr_head, pnr_rows = pnr_block(pnr_txt)
@@ -2586,20 +2715,25 @@ def main() -> int:
             f"describes it, and every count is a count of what has happened so far"
             + (f"; {len(pending)} further stage(s) have not been reached and are listed "
                "as pending" if pending else "")
-            + ". The report is rewritten before each stage, so re-reading it gives the "
-            "run's own latest answer and the last of them is the final one. "
+            + ". The status is rewritten before and after each stage, so re-reading it "
+            "gives the run's own latest answer and the last of them is the final one. "
         )
-    verdict += f"This run measured **`{design}`** "
-    verdict += f"(`{meta.get('design_ndf', '?')}` → `{meta.get('design_build', '?')}`)"
-    verdict += f" on **`{_host}`**" if _host else ""
-    verdict += ". "
-    verdict += f"{len(ok)} stage(s) ran green, {len(miss)} are unimplemented"
-    if reused:
-        verdict += f", {len(reused)} were REUSED and not re-measured by this run"
+    verdict += f"This is the status of **`{design}`** "
+    verdict += f"(`{meta.get('design_ndf', '?')}` → `{meta.get('design_build', '?')}`): "
+    verdict += ("every row is that stage's latest result, from whichever run produced it, "
+                "with the date it ran. ")
+    verdict += f"On the board {len(ok)} stage(s) ran green, {len(miss)} are unimplemented"
     verdict += f", {len(fail)} failed" if fail else ", none failed"
     if partial:
         verdict += f", {len(partial)} answered only part of the question"
-    verdict += f"; the flow reached **`{reached}`** in {total} s of tool time. "
+    verdict += ". "
+    _ran = [s_ for s_, st_, _ in run_stages if st_ not in ("n/a", "reused", "not-run")]
+    verdict += (f"The latest run, `{meta.get('invocation', 'scripts/flow.sh')}`"
+                + (f" on **`{_host}`**" if _host else "")
+                + f" at {meta.get('date', '?')}, ran {len(_ran)} stage(s)"
+                + (" — " + ", ".join(f"`{s_}`" for s_ in _ran) if 0 < len(_ran) <= 8 else "")
+                + (f", reused {len(reused)} without re-measuring them" if reused else "")
+                + f", and reached **`{reached}`** in {total} s of tool time. ")
     # FIRST after the counts, and before anything this run measured, because it
     # changes what every number below it is a number ABOUT. A reader who takes a
     # stopped run's board for a finished one reads twelve green stages as a flow
@@ -2660,33 +2794,17 @@ def main() -> int:
             "`scripts/flow.sh --design " + design + " --freshness` is the same check, "
             "asked without running anything. "
         )
-    # Same place and same reason as the reused paragraph: a board of one stage
-    # that routed a netlist nothing in this run made is not the board it looks
-    # like. Unlike `reused`, nothing checked these files against their inputs —
-    # all this says is which earlier run wrote them and what it thought of them.
-    if carried_real:
-        _first = next((s_ for s_, _, _ in stages), "")
+    # Same place and same reason as the reused paragraph: a green row whose
+    # inputs have moved since is not the green it looks like.
+    if out_of_sync:
         verdict += (
-            f"**{len(carried_real)} earlier stage(s) were not run by this run** — "
-            + ", ".join(f"`{c['stage']}`" for c in carried_real)
-            + (f" — and `{_first}` read what they left on disk" if _first else "")
-            + ". Their rows below are marked ↩ and carry the verdict of the earlier run "
-            "that wrote those files, tied by the sha256 in that run's MANIFEST.tsv where "
-            "one exists, with a link to it; nothing in this run re-measured them, and "
-            "nothing checked them against their own inputs (`--freshness` does that). "
+            f"**{len(out_of_sync)} stage(s) are out of sync** — "
+            + ", ".join(f"`{s_}`" for s_ in out_of_sync)
+            + " — something each was made from changed after it last ran, so its row "
+            "describes inputs that no longer exist. Their rows say which file moved, and "
+            "the figure draws the arrow from it dashed red. Re-running them (or "
+            "`--reuse` over the flow) brings them back in line. "
         )
-        _bad = [c for c in carried_real if c["verdict"] in ("FAIL", "PARTIAL", "unrecorded")]
-        if _bad:
-            verdict += "**Of those, " + "; ".join(
-                f"`{c['stage']}` was recorded **{c['verdict']}** by `{c['run']['name']}`"
-                if c["run"] else f"`{c['stage']}` is **unrecorded** — no collected run wrote "
-                "the bytes on disk" for c in _bad) + ".** "
-        _stale = [c for c in carried_real if c.get("fresh") and c["fresh"][0] in ("stale", "absent")]
-        if _stale:
-            verdict += ("**" + ", ".join(f"`{c['stage']}`" for c in _stale)
-                        + (" is" if len(_stale) == 1 else " are")
-                        + " stale by `--freshness`** — what it last wrote no longer answers "
-                        "for what it was made from; its row says which file moved. ")
     # Before the GDS sentence, because it changes what that sentence MEANS. A
     # reader who takes "closed on every axis" for "the design meets its clock"
     # has been misled by a report that was accurate line by line, which is the
@@ -2781,7 +2899,7 @@ def main() -> int:
             "Recorded as PARTIAL rather than FAIL deliberately, and the difference is "
             f"not cosmetic: {'this stage' if len(partial) == 1 else 'these stages'} "
             f"delivered part of {'its' if len(partial) == 1 else 'their'} answer, so "
-            "the run neither halts nor goes green — it exits 3. "
+            "a run that records it neither halts nor goes green — it exits 3. "
         )
     if na:
         verdict += (
@@ -2801,24 +2919,24 @@ def main() -> int:
         # script in another window" (TODO #98). The full list is the provenance
         # row; this is the same line, in the place a reader meets the problem.
         verdict += (
-            "**The working tree changed while this run was measuring it**: it started as "
+            "**The working tree changed while the latest run was measuring it**: it started as "
             f"`{meta.get('patchid') or 'clean'}` and ended as `{meta.get('patchid_end') or 'clean'}` "
-            "(patches under `patches/` beside this report). "
+            "(patches under `logs/patches/` beside this file). "
         )
         if moved_cell:
             verdict += f"What moved: {moved_cell}. "
         verdict += (
-            "No number above can be attributed to a single "
+            "No number that run produced can be attributed to a single "
             "tree state — re-run on a tree that holds still before citing any of them. "
         )
     elif dirty:
         verdict += (
-            f"This run measured a **dirty working tree**, not a commit: the exact diff is "
-            f"`patches/{meta.get('patchid', '?')}.patch`, beside this report, and re-running with the same "
-            "changes overwrites this file rather than adding another. "
+            f"The latest run measured a **dirty working tree**, not a commit: the exact diff is "
+            f"`logs/patches/{meta.get('patchid', '?')}.patch`, beside this file. Each row "
+            "names the commit and patch its own run measured. "
         )
     else:
-        verdict += f"Working tree clean at `{meta.get('commit', '?')}`. "
+        verdict += f"The latest run measured a clean tree at `{meta.get('commit', '?')}`. "
     verdict += (
         "For what each stage does and does not establish, see the stage map "
         "(`scripts/flow.sh --list`) and, for the artifacts a design of this class is "
@@ -2829,51 +2947,33 @@ def main() -> int:
     A("")
 
     # ---------------------------------------------------------------- summary
-    A("# What ran")
+    A("# Stages")
     A("")
-    A("| Stage | Status | Time | What it established |")
-    A("| --- | :-: | --: | --- |")
-    # The carried rows go where the manifest puts their stage, ahead of the stage
-    # of this run that comes after them, so the board reads in flow order.
-    try:
-        _order = list(HM.stages(HM.load()))
-    except SystemExit:
-        _order = []
-    _pos = {s_: i for i, s_ in enumerate(_order)}
-    board: list[tuple[str, str, str]] = []
-    _queue = list(carried)
-    for s_, st_, sec_ in stages:
-        while _queue and _pos.get(_queue[0]["stage"], -1) < _pos.get(s_, 1 << 30):
-            board.append((_queue.pop(0)["stage"], "carried", "—"))
-        board.append((s_, st_, sec_))
-    board += [(c["stage"], "carried", "—") for c in _queue]
-    carried_by = {c["stage"]: c for c in carried}
-    for s, st, sec in board:
-        if st == "carried":
-            c = carried_by[s]
-            rec = c["run"]
-            mark = f"↩ {c['verdict']}" if c["verdict"] not in ("n/a", "unserved") else f"— {c['verdict']}"
-            if not rec and c["verdict"] in ("n/a", "unserved"):
-                hl = c["why"] or "does not apply to this design"
-            elif rec:
-                _lines = stage_log(rec["dir"] / "logs", s)
-                _say = c["why"] or headline(s, _lines)
-                if c["verdict"] == "FAIL" and _say == "—":
-                    _ev = [l.strip() for l in _lines if re.search(r"error|FAIL", l)]
-                    _say = _ev[-1] if _ev else "—"
-                hl = (f"earlier run [`{rec['name']}`]({carried_link(rec, variant)}), "
-                      f"{rec['date'] or 'undated'} — {c['evidence']}"
-                      + ("" if _say in ("", "—") else f" · {_say}"))
-            else:
-                hl = c["evidence"]
-            if c.get("fresh") and c["fresh"][0] != "unknown":
-                _fv, _fw = c["fresh"]
-                _fv = f"**{_fv}**" if _fv in ("stale", "absent") else _fv
-                hl += f" · freshness now: {_fv}" + (f" — {_fw}" if _fw else "")
-            hl = hl.replace("|", "\\|")
-            A(f"| `{s}` | {mark} | — | {hl} |")
-            continue
-        lines = stage_log(run_dir, s)
+    A("| Stage | Status | Last ran | Output written | Time | What it established |")
+    A("| --- | :-: | --- | --- | --: | --- |")
+    for s, st, sec in stages:
+        row = state.get(s, {})
+        # When the stage last ran, and by which run. This run's rows say so in
+        # bold; an earlier run's link to its record under logs/runs/.
+        if st in ("running", "pending"):
+            when_ran = (f"last {row['verdict']} {row['ran_at']}" if row else "—")
+        elif row.get("run") == name:
+            when_ran = f"**{row.get('ran_at', '')}** (this run)"
+        elif row:
+            _rid = row.get("run", "")
+            # A run of this layout has its record under logs/runs/; one from
+            # before it has its own report, under archive/ or still at the top.
+            _href = next((h_ for h_, p_ in (
+                (f"logs/runs/{_rid}/meta.tsv", out_dir / "logs" / "runs" / _rid),
+                (f"archive/{_rid}.html", out_dir / "archive" / f"{_rid}.html"),
+                (f"{_rid}.html", out_dir / f"{_rid}.html")) if _rid and p_.exists()), "")
+            when_ran = (f"{row.get('ran_at', '')} ([run]({_href}))" if _href
+                        else row.get("ran_at", ""))
+        else:
+            when_ran = "—"
+        _f = fresh.get(s) or {}
+        when_out = _utc(_f["out_time"]) if _f.get("out_time") else "—"
+        lines = stage_log_of(out_dir, run_dir, meta, s)
         mark = {"ok": "✅ ok", "MISSING": "⚠️ MISSING", "FAIL": "❌ FAIL",
                 "PARTIAL": "◐ PARTIAL", "n/a": "— n/a",
                 # Not a tick. A tick is what this run measured, and the whole
@@ -2933,29 +3033,22 @@ def main() -> int:
                 _add = (f"{thin(_t['compared'])} compared, "
                         f"{stimulus_pct(_t['compared'], _t['matched'])} % matched")
                 hl = _add if hl == "—" else f"{hl} · {_add}"
+        if s in out_of_sync and st not in ("running", "pending"):
+            mark += " ⚠ out of sync"
+            hl = f"**out of sync** — {out_of_sync[s]} · {hl}"
+        _log = out_dir / "logs" / f"{s}{tag}.log"
+        if _log.is_file() and st not in ("running", "pending"):
+            when_ran += f" · [log](logs/{_log.name})"
         hl = hl.replace("|", "\\|")           # keep a pipe in tool output inside its table cell
-        A(f"| `{s}` | {mark} | {sec} s | {hl} |")
+        A(f"| `{s}` | {mark} | {when_ran} | {when_out} | {sec} s | {hl} |")
     A("")
-    A(f"Invocation: `{meta.get('invocation', 'scripts/flow.sh')}`")
+    A(f"Latest run: `{meta.get('invocation', 'scripts/flow.sh')}`")
     A("")
-    _runs = []
-    for c in carried:
-        if c["run"] and c["run"]["name"] not in [r["name"] for r in _runs]:
-            _runs.append(c["run"])
-    if carried:
-        A("↩ marks a stage this run did not run. Its verdict, and its numbers where the row "
-          "quotes any, are the earlier run's, about the files still on disk; open that run's "
-          "report for its stage detail. Earlier runs this board draws on:")
-        A("")
-        A("| Run | Date | Stages | Record |")
-        A("| --- | --- | --- | --- |")
-        for r in _runs:
-            _st = ", ".join(f"`{c['stage']}`" for c in carried if c["run"] is r)
-            _rel = carried_link(r, variant)[:-len(".html")]
-            A(f"| [`{r['name']}`]({carried_link(r, variant)}) | {r['date'] or '—'} | {_st} | "
-              f"`{meta.get('design_build', 'build').rsplit('/build', 1)[0]}/reports/status/{_rel}/` "
-              f"— `{r['invocation'] or '?'}` |")
-        A("")
+    A("**Last ran** is when the stage last finished and which run that was; **Output "
+      "written** is the oldest of the files it declares, as they stand on disk — usually "
+      "just before *last ran*; much earlier means that run found its outputs up to date "
+      "and rewrote nothing. A row whose inputs changed after it ran is marked out of sync.")
+    A("")
 
     # ------------------------------------------------------------------ QoR
     # The three numbers a hardware reader comes for, in one place and against
@@ -3115,19 +3208,19 @@ def main() -> int:
     # the one form all of them treat as a picture, and `build_report.py` inlines it
     # as a `data:` URI, so the HTML stays a single self-contained file either way.
     svg = artifact_graph(statuses, Path(meta.get("repo", ".")), meta=meta,
-                         notes=graph_notes(run_dir, statuses, meta))
+                         notes=graph_notes(out_dir / "logs", statuses, meta), sync=sync)
     if svg is None:
         A("<figure>")
         A("<p>No stage in this run produces a file.</p>")
     else:
         A('<figure class="figure-wide">')
-        asset = out_dir / name / "flow-graph.svg"
+        asset = out_dir / "logs" / f"flow-graph{tag}.svg"
         asset.parent.mkdir(parents=True, exist_ok=True)
         asset.write_text(svg + "\n", encoding="utf-8")
         # No width attribute: the `.svg` carries its own width/height, so the image
         # has an intrinsic size and the stylesheet's `max-width:100%` scales it down
         # to fit without ever blowing it up past the size it was laid out for.
-        A(f'<img src="{name}/flow-graph.svg" alt="{GRAPH_ALT}" />')
+        A(f'<img src="logs/flow-graph{tag}.svg" alt="{GRAPH_ALT}" />')
     top = meta.get("design_top", "top")
     # Which boxes this run actually drew — the same filter the figure used, asked
     # again so the caption can only describe what is above it.
@@ -3170,9 +3263,17 @@ def main() -> int:
     A("# Stage detail")
     A("")
     for s, st, sec in stages:
-        lines = stage_log(run_dir, s)
-        A(f"## `{s}` — {st} ({sec} s)")
+        lines = stage_log_of(out_dir, run_dir, meta, s)
+        _row = state.get(s, {})
+        _by = ("" if not _row or st in ("running", "pending") else
+               f", {_row.get('ran_at', '')}, "
+               + ("this run" if _row.get("run") == name else f"run `{_row.get('run', '?')}`"))
+        A(f"## `{s}` — {st} ({sec} s{_by})")
         A("")
+        if s in out_of_sync and st not in ("running", "pending"):
+            A(f"**Out of sync:** {out_of_sync[s]}. What follows describes the inputs this "
+              "stage had when it last ran, not the ones on disk now.")
+            A("")
         if st == "n/a":
             A(f"Does not apply to `{design}`: {na_why.get(s, 'see its manifest')}"
               f" (`designs/{design}/design.yaml`).")
@@ -3327,13 +3428,13 @@ def main() -> int:
         A("In flow order, what is still owed:")
         A("")
         for m in miss:
-            cmd, why = missing_block(stage_log(run_dir, m))
+            cmd, why = missing_block(stage_log_of(out_dir, run_dir, meta, m))
             first = why[0] if why else "not implemented"
             A(f"1. **`{m}`** — `{cmd}`: {first}")
         A("")
 
     # ---------------------------------------------------------------- provenance
-    A("# Provenance")
+    A("# Provenance of the latest run")
     A("")
     A("| Item | Value |")
     A("| --- | --- |")
@@ -3395,7 +3496,7 @@ def main() -> int:
         "oracle, and it covers a reproducer rather than this design's top module."
     )
     A("")
-    act = stage_log(run_dir, "activity")
+    act = stage_log_of(out_dir, run_dir, meta, "activity")
     union = next((re.sub(r"\s{2,}", " ", l.strip()) for l in act if "UNION" in l), "")
     if union:
         A(f"- Interface coverage this run: `{union}` — ports that never move contribute nothing.")
@@ -3413,7 +3514,25 @@ def main() -> int:
     A("")
 
     # ---------------------------------------------------------------- repro
-    A("# Reproducing this run")
+    # ------------------------------------------------------------------ history
+    hist = run_history(out_dir, run_dir, meta)
+    if hist:
+        A("# Recent runs")
+        A("")
+        A("| Date | Invocation | Tree | Host | Stages run |")
+        A("| --- | --- | --- | --- | --- |")
+        for h in hist:
+            _tree = f"`{h['commit']}`" + (f" + `{h['patchid']}`" if h["patchid"] else "")
+            _got = [r for r in h["rows"] if r[1] not in ("n/a", "not-run")]
+            _sum = ", ".join(f"{r[0]} {r[1]}" for r in _got[:10]) + (
+                f", … {len(_got) - 10} more" if len(_got) > 10 else "")
+            _inv = h["invocation"].replace("|", "\\|")
+            _rec = f" ([record]({h['href']}))" if h.get("href") else ""
+            A(f"| {h['date']}{' (this run)' if h['name'] == name else _rec} | `{_inv}` | "
+              f"{_tree} | {h['host'] or '—'} | {_sum or '—'} |")
+        A("")
+
+    A("# Reproducing the latest run")
     A("")
     A("```sh")
     if dirty:
@@ -3424,11 +3543,16 @@ def main() -> int:
     A(f"{meta.get('invocation', 'scripts/flow.sh')}")
     A("```")
     A("")
-    A(f"Stage logs for this run: `{run_dir}`.")
+    A(f"Each stage's latest log is `logs/<stage>.log` beside this file; the latest "
+      f"run's working directory, with every intermediate it kept, is `{run_dir}`.")
     A("")
 
-    md = out_dir / f"{name}.md"
-    md.write_text("\n".join(L) + "\n")
+    # Through a temporary name and a rename, so a reader opening the file while
+    # a run rewrites it after each stage never sees half of it.
+    md = out_dir / f"{status_name}.md"
+    _tmp = out_dir / f".{status_name}.md.tmp"
+    _tmp.write_text("\n".join(L) + "\n")
+    _tmp.replace(md)
     print(f"[flow-report] wrote {md}")
 
     if args.no_html:
@@ -3437,8 +3561,11 @@ def main() -> int:
     if not builder.is_file():
         print(f"[flow-report] {builder} missing — HTML not built", file=sys.stderr)
         return 0
-    html = out_dir / f"{name}.html"
-    r = subprocess.run([sys.executable, str(builder), "--md", str(md), "--out", str(html)])
+    html = out_dir / f"{status_name}.html"
+    _tmp_html = out_dir / f".{status_name}.html.tmp"
+    r = subprocess.run([sys.executable, str(builder), "--md", str(md), "--out", str(_tmp_html)])
+    if r.returncode == 0 and _tmp_html.is_file():
+        _tmp_html.replace(html)
     if r.returncode != 0:
         print("[flow-report] pandoc build failed — the Markdown is still there", file=sys.stderr)
         return 0

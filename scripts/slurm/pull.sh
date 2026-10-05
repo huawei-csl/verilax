@@ -166,9 +166,12 @@ fi
 pull_one "${SLURM_LOGDIR}/*.out" "${REPO_DIR}/${SLURM_LOGDIR}" "job logs"
 
 # ----------------------------------------------------------------- reports
-# The HTML/Markdown status boards, their artifact directories, and the exact
-# patch each one measured -- all under reports/status/, which is the path
-# sync.sh protects from its clean; keep the two saying the same thing.
+# Each design's status board (status.md/.html) and everything behind it --
+# logs/stages.tsv, the stage logs, the run records and patches under logs/ --
+# all under reports/status/, which is the path sync.sh protects from its clean;
+# keep the two saying the same thing. The board is one file per design, so the
+# newer side wins whole (--update): a cluster run's board is the cluster tree's,
+# and that tree is kept identical to this one.
 pull_rel "designs/*/reports/status/*" "flow reports"
 
 # -------------------------------------------------------------- build tree

@@ -12,9 +12,9 @@ plain bash: the shell stages call these before anything has been installed.
 | [`ndf-check.sh`](ndf-check.sh) | The `spec` stage: `ndf.py check` against a per-design budget, plus the coverage report `VER-COV-001` asks for. `--strict` (what the flow runs) refuses any error at all. The budget is the tree's own `designs/<name>/ndf-lint-budget.tsv` — one per tree, gating regression rather than demanding cleanliness, so standing debt stays visible and countable. |
 | [`fw.sh`](fw.sh) | The `fw` stage: build every program under `designs/<name>/fw/<program>/` into that design's build root. One directory per program, read off the tree rather than declared. Compiling is all it claims — running them is `cppsim`'s question. |
 | [`ndf_surface.py`](ndf_surface.py) | Compare every mapped NDF clause fact against the code that implements it — the `params` stage's measurement. Per design: `--map` names the map and the map names the code root. |
-| [`flow_report.py`](flow_report.py) | Render one run record into the design's own `reports/status/` — the stage table, the figure, and the evidence each verdict rests on. |
+| [`flow_report.py`](flow_report.py) | Fold one run's rows into its design's status state (`reports/status/logs/stages.tsv`) and render the board, `reports/status/status.{md,html}`: every stage's latest verdict and date, out-of-sync stages, the figure, and the evidence each verdict rests on. |
 | [`build_report.py`](build_report.py) | Markdown → one self-contained HTML file through pandoc, with [`report_theme.css`](report_theme.css) inlined. Used by `flow_report.py`; usable on any Markdown. |
-| [`status_archive.py`](status_archive.py) | Keep the newest report per design *and clock* at the top of that design's `reports/status/`, and move older runs into `archive/`. Run by `flow.sh` after every report; deletes nothing. |
+| [`status_archive.py`](status_archive.py) | Legacy: tidies the per-run reports written before the single status board (`archive/`). `flow.sh` no longer calls it. |
 | [`chat_sync.py`](chat_sync.py) | Back up the Agent session logs a design lists in `designs/<name>/chat/chats.json` into that `chat/`, which ignores itself. A log is copied only while the backup is a byte prefix of it; a vanished source is marked `missing` and its backup left alone, and a shrunk or rewritten one keeps the old copy as `.superseded-<stamp>`. `sync`, `add`, `list`; run daily by TODO #R6. A chat is listed for a design without anyone asking: `hook` runs on SessionStart and after every turn (`.agents/settings.json`), so every session here — a human's or a meridian agent's — lands in each design it wrote in, ran `--design` on, was started in, or read in three times; `discover` sweeps recent logs by the same rules. |
 | [`harness.py`](harness.py) | The reader for [`../harness.yaml`](../harness.yaml) — which artifacts a design of each class is owed, which of them a script here produces, and what each one is a function of, plus the flow's own shape: the stage order, each stage's command and every file it writes. `classes`, `roles`, `show`, `report`, `stages`, `stage-env`, `check`. `design.py` says where a design's things live; this says which of them anything here can write, and what the flow does with them. |
 | [`experiment.py`](experiment.py) | The experiments a design has been put through — `list`, `show`, `run`. An experiment is `designs/<name>/experiments/<slug>/` carrying its question (`README.md`) and its script (`run.sh`); this finds them by that shape, resolves the design into the child's environment the way a stage script does, and writes the log and a `run.tsv` under the design's build root. It refuses to start while a `flow.sh` run holds that root's lock. |
@@ -35,8 +35,10 @@ scripts/flow.sh --design fir --dry-run
 ```
 
 One design per run, and **one build root per design**: everything a run
-generates lands under `designs/<name>/build/`, and the run's own record under
-`designs/<name>/reports/status/`. Both are gitignored — a run's record is an
+generates lands under `designs/<name>/build/`; the design's one status board is
+`designs/<name>/reports/status/status.{md,html}`, rewritten after each stage, and
+each stage's latest log, the state behind it and every run's record are under
+`reports/status/logs/`. Both are gitignored — a run's record is an
 artifact of the tree, not a change to it.
 
 A stage a design does not have is `n/a` with the reason its manifest gives; a

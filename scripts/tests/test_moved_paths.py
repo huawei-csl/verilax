@@ -124,7 +124,7 @@ def test_two_snapshots_name_exactly_the_paths_edited_between_them(repo: Path):
         P1=$(mktemp); read -r T1 I1 <<<"$(snapshot_tree "$P1")"
         echo after > scripts/flow_report.py
         echo new > TODO.md
-        echo report > designs/d/reports/status/status_d_abc.md
+        echo report > designs/d/reports/status/status.md
         echo patch > designs/d/reports/status/patches/abc.patch
         P2=$(mktemp); read -r T2 I2 <<<"$(snapshot_tree "$P2")"
         [ "$I1" != "$I2" ] && echo MOVED
@@ -214,7 +214,7 @@ def _render(tmp_path: Path, meta: dict, extra_rows: str = "") -> str:
          "--run-dir", str(run_dir), "--out-dir", str(out_dir), "--no-html"],
         cwd=REPO_ROOT, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
-    return (out_dir / f"{meta['name']}.md").read_text()
+    return (out_dir / "status.md").read_text()
 
 
 _MOVED_META = {
@@ -249,6 +249,6 @@ def test_a_moved_run_recorded_before_this_existed_still_renders(tmp_path: Path):
     the honest shape of that.
     """
     md = _render(tmp_path, _MOVED_META)
-    assert "The working tree changed while this run was measuring it" in md
+    assert "The working tree changed while the latest run was measuring it" in md
     assert "What moved:" not in md
     assert "Paths that changed during the run" not in md
