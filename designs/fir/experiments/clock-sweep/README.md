@@ -15,6 +15,12 @@ things nobody could answer from it:
    This sweep measures the neighbourhood: which periods close, and what each one
    costs.
 
+> **The structure has changed since, and the sweep was re-run.** On 2026-10-05
+> [`D-0014`](../../ndf/decisions/D-0014.md) replaced the cell with a carry-save
+> one and moved the target to **400 ps**; the first RESULT section below is that
+> structure's sweep, and the second is the one this paragraph's successor
+> describes.
+>
 > **This sweep moved the design.** On 2026-09-28, on the strength of the nine
 > points below, [`D-0013`](../../ndf/decisions/D-0013.md) moved
 > [`CON-TIME-001`](../../ndf/40-constraints/constraints.md)'s target from 500 ps
@@ -28,7 +34,7 @@ things nobody could answer from it:
 It is an experiment and not a stage: nothing here re-targets the design; the
 decision above was a human's, taken on this evidence.
 [`CON-TIME-001`](../../ndf/40-constraints/constraints.md) owned 500 ps when this
-was measured and owns 600 ps now,
+was measured, 600 ps from 2026-09-28, and 400 ps since 2026-10-05,
 [`D-0009`](../../ndf/decisions/D-0009.md) owns SLVT, and every layout below is
 written to a variant directory that leaves the design's own alone.
 
@@ -85,7 +91,53 @@ designs/fir/experiments/clock-sweep/plot.py \
     --out designs/fir/build/experiments/clock-sweep/figures        # redraw without re-measuring
 ```
 
-## RESULT
+## RESULT — carry-save accumulators, 2026-10-05
+
+**Measured 2026-10-05** at `9ef4e17` (TODO #118e), ASAP7 TT with hold at FF,
+the same nine targets over the `build/fir6_top.v` the `rtl` stage emitted from
+the carry-save cell of [`D-0014`](../../ndf/decisions/D-0014.md). Every point
+routed with **0 DRC violations**; 100 % of pins seeded at every point. The
+400 ps row is the design's own base layout — 400 ps is its period since D-0014
+— read and not re-run.
+
+| Target | Achieved | Slack | Area | Power | Energy/sample | AT µm²·ns | EDP pJ·ns |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1000 ps | 525 ps | +475 ps | 321 µm² | 2.27 mW | 1.19 pJ | 168.5 | 0.626 |
+| 850 ps | 494 ps | +356 ps | 322 µm² | 2.44 mW | 1.21 pJ | 159.1 | 0.595 |
+| 700 ps | 464 ps | +236 ps | 322 µm² | 2.67 mW | 1.24 pJ | 149.4 | 0.575 |
+| 600 ps | 445 ps | +155 ps | 323 µm² | 2.74 mW | 1.22 pJ | 143.7 | 0.543 |
+| 500 ps | 424 ps | +76 ps | 323 µm² | 2.81 mW | 1.19 pJ | 137.0 | 0.505 |
+| 450 ps | 412 ps | +38 ps | 324 µm² | 2.89 mW | 1.19 pJ | 133.5 | 0.491 |
+| **400 ps** | **384 ps** | **+16 ps** | **327 µm²** | 3.07 mW | **1.18 pJ** | 125.6 | 0.453 |
+| 350 ps | 367 ps | −17 ps ✗ | 338 µm² | 3.33 mW | 1.22 pJ | 124.0 | 0.449 |
+| 300 ps | 350 ps | −50 ps ✗ | 360 µm² | 3.62 mW | 1.27 pJ | 126.0 | 0.443 |
+
+Power is at the achieved period, so the 400 ps row's 3.07 mW is at 384 ps; the
+`power` stage's 2.94 mW is the same layout at the 400 ps it is constrained to.
+
+**What moved.** Every target from 1000 ps to 400 ps closes, and the slowest of
+them now runs at 525 ps — faster than anything the previous structure reached
+at any target (551 ps). The wall is at about **350 ps**: asking for 350 ps gets
+367 ps and asking for 300 ps gets 350 ps, for 3 % and 10 % more area. That is
+the probe's `cs@350`/`cs@320` (357 and 351 ps) to within a layout's noise.
+
+**400 ps is the fastest target that closes, and nearly the cheapest.** Area is
+flat from 1000 ps to 400 ps (321 → 327 µm²) and the energy per sample is
+lowest at 400 ps (1.18 pJ). The area×time minimum is at the 350 ps target
+(124.0 against 125.6), and EDP keeps falling into the two points that miss —
+both by about 1 %, and both by layouts that do not meet the period they were
+asked for. So the user's 400 ps is the knee of this curve: the fastest
+conforming point, at no area premium.
+
+**The cost of the target is margin, not area.** +16 ps is 4 %; 450 ps would give
++38 ps (8 %) for 3 µm² less, 500 ps +76 ps (15 %). Q-010 owns that trade.
+
+Figures in `designs/fir/build/experiments/clock-sweep/figures/`.
+
+## RESULT — the multiplier-then-adder structure, 2026-09-28
+
+Everything from here to "What the numbers are worth" is about the structure
+D-0014 replaced, and stays true of it.
 
 **Measured 2026-09-28** at `45812fb-dirty` (the dirt is this experiment's own runner), ASAP7 **TT with hold at FF** (`CORNER = TC`,
 `CORNERS = tc bc`), nine targets from 1000 ps to 300 ps over `build/fir6_top.v`

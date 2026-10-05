@@ -16,6 +16,12 @@ we might want to apply architectural changes to reach higher frequency"* (TODO
    clause that closed the obvious route ([`D-0009`](../../ndf/decisions/D-0009.md)),
    only routes that keep it.
 
+> **Adopted 2026-10-05.** The user took the carry-save route at 400 ps (TODO
+> #118, [`D-0014`](../../ndf/decisions/D-0014.md)). `mac_cell.py` now builds
+> the `cs` structure in this probe's row order, and the implementation closes
+> 400 ps with **+16 ps at 327 µm²** against `cs@400`'s +18 ps at 323 µm². The
+> text below describes the experiment as it was run, before that.
+
 It is an experiment and not a change: the design's `mac_cell.py` is untouched,
 nothing here re-targets anything, and both restructurings would move clauses
 before they could be adopted (§4).
