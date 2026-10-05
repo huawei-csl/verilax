@@ -19,8 +19,9 @@ A tap is a term of the arithmetic. The hardware that evaluates it is a cell
 ## Cell {#DEF-CELL-001}
 <!-- ndf: kind=def level=must layer=L1 status=draft since=0.1 -->
 
-A **cell** is one stage of the chain: a coefficient register, one signed
-multiplier, one adder and one accumulator register ([[MAC-CELL-001]]). The block
+A **cell** is one stage of the chain: a coefficient register, one multiply-add
+compressor tree, and an accumulator register pair holding the cell's partial sum
+in carry-save form ([[MAC-CELL-001]]). The block
 has six cells, indexed `k = 0..5` to match the taps. Cell `k` reads the partial
 sum of cell `k+1`; cell 5 has no upstream neighbour and cell 0 produces the
 result.

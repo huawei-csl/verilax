@@ -7,22 +7,28 @@ recurrence is the transfer function of [[FIR-TF-001]].
 ## Block decomposition {#ARCH-BLOCK-001}
 <!-- ndf: kind=arch level=must layer=L1 status=draft since=0.1 refines=CHR-SCOPE-001 -->
 
-The block MUST consist of exactly three things: a chain of six cells identical in
+The block MUST consist of exactly four things: a chain of six cells identical in
 composition ([[DEF-CELL-001]], [[MAC-CELL-001]]), the net that presents the
-current sample to all six of them, and a one-bit pipeline register that delays
-`x_valid` by one cycle to form `y_valid`. There is no control logic beyond that:
-no state machine, no counter, no arbiter, no queue.
+current sample to all six of them, a one-bit pipeline register that delays
+`x_valid` by one cycle to form `y_valid`, and one signed adder of `W` bits that
+resolves cell 0's carry-save pair into `y_data` ([[IO-RES-001]]). There is no
+control logic beyond that: no state machine, no counter, no arbiter, no queue.
+
+**The output adder is the fourth thing since 2026-10-05** ([[D-0014]]). The cells
+hold their partial sums in carry-save form, so no cell resolves a carry, and the
+one carry-propagate adder left in the block sits after cell 0's registers, on the
+way to the port. It is combinational and adds no cycle, which is why
+[[FIR-LAT-001]] is untouched; it is arithmetic, not control, which is why the
+sentence above still holds.
 
 *Identical in composition* and not identical in structure, narrowed on
-2026-09-18 when [[PRM-ACCW-001]]'s default moved to tapered accumulators. Every
-cell holds the same four elements wired the same way; what differs between them
-is one integer, the accumulator width `W(k)`, which [[PRM-ACCW-001]] derives per
-stage and [[FIR-RANGE-001]] proves carries no value in the bits it removes. Six
-cells that differ only in a width are still one cell repeated in every sense this
-clause was written to assert — no cell gains an element, loses one, or connects
-differently — and the narrower wording is what makes that sayable. The cost is
-that a netlist no longer carries one `mac_cell` module instantiated six times but
-five width shapes, which [[D-0009]] records.
+2026-09-18 when [[PRM-ACCW-001]]'s default moved to tapered accumulators: every
+cell held the same four elements wired the same way and differed in one integer,
+the accumulator width `W(k)` ([[D-0009]]). Since 2026-10-05 every cell takes the
+same width ([[D-0014]]), so the six are again identical in structure — one
+`mac_cell` module instantiated six times — and the narrower wording stays because
+[[PRM-ACCW-001]] still admits a width per configuration, not because the default
+uses it.
 
 The absence of a control path is what makes [[FIR-RATE-001]] unconditional. A
 block with nothing to arbitrate has no condition under which it could stall, so
@@ -40,15 +46,16 @@ The six cells MUST be connected in transposed direct form ([[DEF-TRANSPOSED-001]
    │       │       │       │       │       │       │
    v       v       v       v       v       v
  ┌────┐  ┌────┐  ┌────┐  ┌────┐  ┌────┐  ┌────┐
- │cell│<-│cell│<-│cell│<-│cell│<-│cell│<-│cell│<- 0
+ │cell│<-│cell│<-│cell│<-│cell│<-│cell│<-│cell│<- (0, 0)
  │  0 │  │  1 │  │  2 │  │  3 │  │  4 │  │  5 │
  └────┘  └────┘  └────┘  └────┘  └────┘  └────┘
    │       r[1]    r[2]    r[3]    r[4]    r[5]
    v
- y_data = r[0]
+ y_data = r[0] = s[0] + k[0]          (the output adder, ARCH-BLOCK-001)
 
- cell k holds c[k];  partial sums travel one cell per accepted sample,
- from cell 5 towards cell 0;  cell 5's upstream input is the constant 0.
+ cell k holds c[k] and r[k] as a carry-save pair (s[k], k[k]);  partial sums
+ travel one cell per accepted sample, from cell 5 towards cell 0, still as
+ pairs;  cell 5's upstream input is the constant pair (0, 0).
 ```
 
 Two properties MUST hold of this wiring, and they are what the rest of the tree
@@ -62,14 +69,15 @@ utilisation and one-cycle latency ([[D-0001]], [[CON-TIME-001]]).
 ## Reset state {#ARCH-RESET-001}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=FIR-RESET-001 -->
 
-A cycle with `rst` high MUST load zero into all six accumulator registers and all
-six coefficient registers, synchronously, taking effect at the same clock edge.
+A cycle with `rst` high MUST load zero into all six accumulator register pairs —
+both halves of each — and all six coefficient registers, synchronously, taking
+effect at the same clock edge.
 One cycle of `rst` is sufficient; there is no reset sequence and no reset
 counter, because no register in the block depends on any other register's reset
 value ([[D-0005]]).
 
-The reset state is therefore unique and complete: 6 accumulators at zero, 6
-coefficients at zero, `y_valid` low. Every simulation and every formal run starts
+The reset state is therefore unique and complete: 6 accumulator pairs at zero,
+so every `r[k] = 0 + 0 = 0`, 6 coefficients at zero, `y_valid` low. Every simulation and every formal run starts
 from that one state, and it is a legal state of the filter — the exact zero
 filter over an all-zero history, which is why [[FIR-RESET-001]] can promise exact
 outputs from the first sample rather than after a fill.
@@ -79,29 +87,43 @@ outputs from the first sample rather than after a fill.
 
 Every cell MUST contain exactly these four elements, and the six cells MUST be
 identical in composition — the same four elements, wired the same way, differing
-only in the accumulator width `W(k)` ([[ARCH-BLOCK-001]]):
+at most in the accumulator width `W` ([[ARCH-BLOCK-001]]):
 
 ```text ndf:normative
-coefficient register  8b signed   c[k]      enable = c_shift
-                                            D = c_in (cell 5) or c[k-1] (cells 4..0)
-multiplier            8x8 -> 16b signed     p = c[k] * x_data, exact, combinational
-adder                 W(k) bits signed      s = sext(p) + r[k+1]
-accumulator register  W(k) bits signed      r[k]      enable = x_valid
-                                            D = s
+coefficient register    8b signed      c[k]      enable = c_shift
+                                                 D = c_in (cell 5) or c[k-1] (cells 4..0)
+multiply-add tree       8x8 -> 16b signed partial products of c[k] * x_data, and the
+                                       upstream pair (s[k+1], k[k+1]), reduced to two
+                                       W-bit rows (s', k') by carry-save (3:2) compression;
+                                       s' + k' = c[k]*x_data + s[k+1] + k[k+1]  mod 2^W;
+                                       combinational, no carry-propagate adder
+sum register            W bits         s[k]      enable = x_valid    D = s'
+carry register          W bits         k[k]      enable = x_valid    D = k'
 ```
 
-The two enables MUST be independent and MUST never be asserted in the same cycle
-([[IO-COEF-003]]): the coefficient register is an operand of the multiplier, so a
-cell that shifts and multiplies in one cycle has no defined coefficient for that
-product.
+The value of the pair is the cell's partial sum, `r[k] = s[k] + k[k]` read as a
+`W`-bit signed number. It is never formed inside a cell: only cell 0's is
+resolved, by the block's output adder ([[ARCH-BLOCK-001]]). Arithmetic modulo
+`2^W` is exact here because every `r[k]` fits `W` signed bits
+([[FIR-RANGE-001]], [[PRM-ACCW-001]]) — a carry a compressor drops above bit
+`W-1` carries no value of the sum, only of the halves ([[FIR-EXACT-001]]).
 
-`W(k)` is the accumulator width, per-stage in the default tapered configuration
-and a uniform `32` in the other ([[PRM-ACCW-001]]). It is the one number a cell
-may differ from its neighbour in, and the only one: at the default the six cells
-take five width shapes, `(W(k), W(k+1))` of `(18,18)`, `(18,17)`, `(17,17)`,
-`(17,16)` and `(16,16)`. Cell 5's upstream operand is the constant zero, so its
-adder has one constant input and an implementation MAY reduce it to sign
-extension of the product ([[CON-RES-001]]).
+Until 2026-10-05 the cell was a separate `8x8 -> 16b` multiplier, a `W(k)`-bit
+carry-propagate adder `s = sext(p) + r[k+1]` and one accumulator register. Two
+carry chains in series were the period wall, and [[D-0014]] is why the multiply
+and the add became one tree and the register a pair.
+
+The two enables MUST be independent and MUST never be asserted in the same cycle
+([[IO-COEF-003]]): the coefficient register is an operand of the multiply-add, so
+a cell that shifts and multiplies in one cycle has no defined coefficient for
+that product.
+
+`W` is the accumulator width, one value for every cell — 18 bits by default and
+32 in the other configuration ([[PRM-ACCW-001]]). It cannot differ between cells:
+only the sum of a pair is bounded, so neither half could be sign-extended into a
+wider neighbour. Cell 5's upstream operand is the constant pair `(0, 0)`, so two
+of its tree's rows are constant and an implementation MAY fold them away
+([[CON-RES-001]]).
 
 Driving the accumulator enable from `x_valid` — rather than clocking freely and
 gating the data — is what makes the block data-driven: cell state advances
@@ -122,7 +144,9 @@ y[n]    = r[0][n]
 
 Read as hardware: in the cycle sample `n` is accepted, every cell multiplies its
 own coefficient by the same `x[n]`, adds the value its upstream neighbour
-registered in the previous accepted cycle, and registers the sum. All six cells
+registered in the previous accepted cycle, and registers the sum — as the
+carry-save pair whose value is `r[k][n]` ([[MAC-CELL-001]]). The recurrence is
+over the values; `y[n] = r[0][n]` is the one place a pair is resolved. All six cells
 do this at once, so the chain performs six multiply-accumulates per accepted
 sample and every multiplier is busy on every accepted sample.
 

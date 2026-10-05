@@ -26,108 +26,95 @@ property rather than a scheduling result.
 ## Critical path {#CON-TIME-001}
 <!-- ndf: kind=constraint level=must layer=L2 status=draft since=0.1 refines=CON-RATE-001 depends-on=CON-TECH-001 -->
 
-The clock period MUST cover the longest of these paths, all of which start at a
-register output and end at a register input:
+The clock period MUST cover the longest of these paths. Each starts at a
+register output or at an input port and ends at a register input or at an output
+port; a path that touches a port carries that port's external delay, stated
+below:
 
 ```text ndf:normative
-sample path (dominant)  x_data -> broadcast net (fan-out 6)
-                               -> 8x8 signed multiplier
-                               -> W(k)-bit signed adder
-                               -> accumulator setup
+sample path             x_data port -> broadcast net (fan-out 6)
+                                    -> partial-product AND
+                                    -> multiply-add tree (3:2 compressors)
+                                    -> sum/carry register setup
 
-partial-sum path        r[k+1] -> W(k)-bit signed adder -> accumulator setup
+partial-sum path        s[k+1], k[k+1] -> the tree's last layers -> register setup
 
-coefficient path        c[k]   -> 8x8 signed multiplier -> adder -> accumulator setup
-                               (never concurrent with the sample path, IO-COEF-003)
+coefficient path        c[k] -> partial-product AND -> tree -> register setup
+                        (never concurrent with the sample path, IO-COEF-003)
+
+output path             s[0], k[0] -> W-bit carry-propagate adder -> y_data port
 
 control path            x_valid -> one flip-flop -> y_valid          (negligible)
 ```
 
-Two terms are worth naming. The broadcast net is the only non-local wire in the
+Three terms are worth naming. The broadcast net is the only non-local wire in the
 block and its delay grows with the tap count, so it is the term that will bound
-[[PRM-TAPS-001]] at large `N`. The adder width is the other, and it is 18 bits in
-cell 0 under the default tapered option against 32 under the uniform one
-([[PRM-ACCW-001]]) — tapering shortens the carry chain as well as saving
-registers.
+[[PRM-TAPS-001]] at large `N`. The tree's depth grows with the logarithm of its
+row count, and no carry crosses more than one bit anywhere in it
+([[MAC-CELL-001]]). The output adder is the one carry-propagate adder in the
+block, `W` bits wide ([[PRM-ACCW-001]]), and it sits between cell 0's registers
+and a port with an output delay on it: at this period it is the critical path.
 
-**Target period.** The clock period MUST be 600 ps — 1.667 GHz — at the
-technology [[CON-TECH-001]] names. The number is a requirement on the block and
-not a report of what one build achieved, so an implementation that closes only
-slower is non-conforming however small the miss.
+Until 2026-10-05 this list read differently in two ways ([[D-0014]]). The sample
+path ran through an `8x8` multiplier and then a `W(k)`-bit adder — two
+carry-propagate adders in series, the wall the block could not be clocked past —
+and the clause said every path started at a register output, which the dominant
+one never did: it starts at the `x_data` port, behind the input delay.
 
-```text ndf:normative
-clock period      600 ps          = 1.667 GHz, one accepted sample per cycle
-input delay       120 ps          20 % of the period, on every non-clock input
-output delay      120 ps          20 % of the period, on every output
-```
-
-It was 500 ps from 2026-09-18 until 2026-09-28 and is 600 ps by [[D-0013]]. The
-600 ps is not a relaxation of a period this block was reaching: 500 ps was never
-met at this clause's own corner, and no target below 600 ps is measured to close
-at all. [[D-0013]] records the choice, what it costs, and the one route to a
-faster period this tree has deliberately left shut.
-
-**This clause is met by the current build, by 15 ps.** Place-and-route on
-2026-09-28 at [[CON-TECH-001]]'s technology with [[PRM-ACCW-001]]'s tapered
-accumulators, setup read at TT and hold at FF:
+**Target period.** The clock period MUST be 400 ps — 2.5 GHz — at the technology
+[[CON-TECH-001]] names. The number is a requirement on the block and not a report
+of what one build achieved, so an implementation that closes only slower is
+non-conforming however small the miss.
 
 ```text ndf:normative
-setup   TT   +15 ps worst slack, TNS 0 ps, 0 violating endpoints        MET
-hold    FF     0 violating endpoints                                     MET
-Fmax    TT   1710.53 MHz   = 585 ps minimum period
-area         358 um^2 at 52 % utilisation
-DRC          0 over the abstract LEF the router routes against
+clock period      400 ps          = 2.5 GHz, one accepted sample per cycle
+input delay        80 ps          20 % of the period, on every non-clock input
+output delay       80 ps          20 % of the period, on every output
 ```
 
-**The margin is 15 ps, which is 2.5 %, and that is the same thin margin
-[[Q-010]] has held open since 2026-09-18 at the previous period.** Moving the
-target made the block conforming; it did not make the closure comfortable, and
-this clause does not read as though it did. The nearest measured period with
-real headroom is the 700 ps target, which closes at 664 ps with +36 ps. What the
-2.5 % does not cover — no on-chip variation, no derate, one RC corner under both
-timing corners — is [[Q-010]]'s, unchanged by the move.
+It was 500 ps from 2026-09-18, 600 ps from 2026-09-28 ([[D-0013]]), and is
+400 ps since 2026-10-05 by [[D-0014]], which moved the structure first and the
+period with it: the carry-save cell is what makes 400 ps reachable, and the
+user chose the target on the evidence of a probe of that structure.
 
-At 500 ps the same netlist missed by 63 ps, 13 % of the period, with TNS
-−1203 ps over 33 violating endpoints and 379 µm² at 55 % utilisation, measured
-2026-09-23 and reproduced from committed tree `45812fb` on 2026-09-28
-(report `status_fir_45812fb`, clean). Those figures are what [[D-0013]] acted
-on; they are superseded as a statement about this clause and remain true as a
-statement about 500 ps.
+**This clause is met by the current build, by ⟨SLACK⟩.** Place-and-route on
+⟨DATE⟩ at [[CON-TECH-001]]'s technology with [[PRM-ACCW-001]]'s 18-bit
+carry-save accumulators, setup read at TT and hold at FF:
 
-**Twice now this clause has read +15 ps, and only the second one is this
-corner's.** Until 2026-09-23 it recorded setup slack +15 ps, TNS 0, no violation
-on any axis and 348 µm² at 50 % utilisation against a **500 ps** target,
-measured 2026-09-18, and read that as closure at [[CON-TECH-001]]'s corner. It
-was not: the vendored place-and-route flow defaulted to the **FF** liberty of the
-library [[CON-TECH-001]] names — the fast corner — so that +15 ps described a
-corner this clause does not name, and no run had ever been taken at the corner it
-does ([[D-0012]]). The +15 ps above is at TT, against 600 ps, on the same RTL,
-the same floorplan and the same accumulator option. A reader comparing the two
-numbers is comparing two different corners and two different periods; only the
-coincidence of the digits is shared.
+```text ndf:normative
+⟨MEASURED⟩
+```
 
-Setup is now read at TT and hold at FF, each at the corner that bounds it. The
-hold result is a real MET and the first one this tree has been entitled to: it
-was previously counted at whatever single corner the flow happened to load.
-[[Q-010]] owns what remains — no on-chip variation, no derate, and one RC corner
-under both timing corners.
+**The margin is ⟨MARGIN⟩, and it is still thin.** [[Q-010]] holds what that
+figure does not cover — no on-chip variation, no derate, one RC corner under both
+timing corners — unchanged by the move. The carry-save structure's wall is
+about 351–357 ps, measured on the probe the decision rests on (TODO #117), so
+400 ps sits about 45 ps above it, not at it.
+
+**What the clause read before, at 600 ps.** The previous structure met 600 ps by
++15 ps at TT (Fmax 1710.53 MHz, 585 ps, 358 µm² at 52 %), and missed 500 ps by
+63 ps (TNS −1203 ps over 33 endpoints, 379 µm²); both stay true of that
+structure and neither is a statement about this clause any longer. Before
+2026-09-23 the clause read a +15 ps at **500 ps** that was measured at the FF
+corner, which this clause does not name ([[D-0012]]); the digits coincide with
+the 600 ps figure and nothing else does.
+
+Setup is read at TT and hold at FF, each at the corner that bounds it.
 
 **Two DRC counts, and this clause claims only the first.** The router reports
 no design-rule violation over the abstract LEF it routes against. An independent
-KLayout run of the platform's own deck over the drawn shapes reports 29 — 20 in
-this design's routing and 9 inside vendored ASAP7 cells — and every rule family
-in that 29 is one the platform's own reference design violates under the same
-deck, which makes it the deck disagreeing with the library rather than a fault
-in this floorplan. The count was 51 before this clause existed, at the uniform
-option and RVT. Neither number is a clean layout and this clause does not say
-otherwise; [[Q-010]] holds what would make it one.
+KLayout run of the platform's own deck over the drawn shapes reported 29 on the
+previous structure — 20 in this design's routing and 9 inside vendored ASAP7
+cells — every rule family in it one the platform's own reference design violates
+under the same deck, which makes it the deck disagreeing with the library rather
+than a fault in this floorplan. [[Q-010]] holds what would make it a clean
+layout.
 
-Two routes to the period were rejected and one clause records why
-([[D-0009]]). Pipelining the multiplier would break [[FIR-LAT-001]]'s one-cycle
-latency and is therefore not a route this tree leaves open. The uniform
-accumulator option does not reach the period — measured −239 ps post-route at
-RVT, the threshold flavour this design used before [[CON-TECH-001]] named one —
-which is what moved [[PRM-ACCW-001]]'s default.
+Two routes to a faster period were rejected and their records say why. Pipelining
+the multiplier would break [[FIR-LAT-001]]'s one-cycle latency ([[D-0009]]), and
+nothing since has reopened it. No synthesis option moves the previous
+structure's wall ([[D-0014]]): Booth multipliers with prefix adders and operator
+swapping land within 6 ps of it for 15 % and 29 % more area.
 
 ## Reference technology {#CON-TECH-001}
 <!-- ndf: kind=constraint level=must layer=L2 status=draft since=0.1 refines=CON-RATE-001 -->
@@ -227,58 +214,48 @@ The block MUST instantiate exactly the following, and an implementation that
 needs more has departed from [[ARCH-CHAIN-001]]:
 
 ```text ndf:normative
-                                    tapered W(k)        uniform W=32
+                                    W = 18              W = 32
                                     (the default)       (PRM-ACCW-001's
                                                          other option)
-  8x8 -> 16b signed multipliers            6                 6
-  signed adders                            5                 5     (cell 5's is degenerate)
-  adder width, summed over cells   18+18+18+17+17 = 88   5 x 32 = 160 bits
-  accumulator flip-flops         16+17+17+18+18+18 = 104  6 x 32 = 192 bits
+  multiply-add compressor trees            6                 6
+  carry-propagate adders                   1                 1     (the output adder)
+  carry-propagate adder width             18                32 bits
+  accumulator flip-flops         6 x 2 x 18 = 216    6 x 2 x 32 = 384 bits
   coefficient flip-flops               6 x 8 =  48     6 x 8 =  48 bits
   y_valid flip-flop                              1               1 bit
-  total flip-flops                             153             241
+  total flip-flops                             265             433
 
-  Cell 5's adder has the constant 0 as one operand (MAC-REC-001 line 1); an
-  implementation MAY reduce it to sign extension of the product.
+  Cell 5's upstream pair is the constant (0, 0) (MAC-REC-001 line 1); an
+  implementation MAY fold those two rows out of cell 5's tree.
 ```
 
-The left column is the requirement, because [[PRM-ACCW-001]] defaults to
-tapered. The right column is kept rather than deleted: it is the configuration
-this tree carried until 2026-09-18, every measurement before that date is against
-it, and [[PRM-ACCW-001]] still admits it as an explore point.
+The left column is the requirement, because [[PRM-ACCW-001]] defaults to 18. The
+right column is the explore point the same clause admits.
 
-Area, at [[CON-TECH-001]]'s technology and no other: **358 µm²** post-route at
-52 % utilisation, measured 2026-09-28 against the 600 ps period
-[[CON-TIME-001]] now states.
+Area, at [[CON-TECH-001]]'s technology and no other: ⟨AREA⟩
 
-Two earlier figures, both superseded and both worth keeping straight. It was
-**348 µm² at 50 %** from 2026-09-18 — the figure that closed [[Q-005]] — measured
-at the FF corner rather than the TT one this clause names, because
-place-and-route defaulted to it ([[D-0012]]). It was then **379 µm² at 55 %**,
-the same netlist at TT against a 500 ps target it could not meet. The 358 µm²
-above is that netlist at TT against a period it does meet: the resizer stops
-buying speed it cannot deliver, and 21 µm² of it goes away. The flip-flop and
-multiplier counts are structural and did not move through any of this — what
-moved is drive strength and buffering, which is [[D-0013]]'s subject and not
-[[ARCH-CHAIN-001]]'s.
+**What the table was until 2026-10-05**, kept so that the figures quoted against
+it stay readable ([[D-0014]]). Each cell held a separate `8x8 -> 16b` multiplier
+and a carry-propagate adder of `W(k)` bits; the default tapered the widths
+(18,18,18,17,17,16) for 104 accumulator flip-flops and 153 in all, against 241
+for a uniform 32-bit chain; five adders summing to 88 bits; **358 µm²** post-route
+at 52 % utilisation against 600 ps. The carry-save cell pays 112 more
+flip-flops than that and replaces six carry-propagate adders and six
+multipliers' final adders with one carry-propagate adder in the whole block.
 
-The clean comparison between the two columns is the pre-layout one, because it
-holds the clock target and the threshold flavour fixed and varies only the
-accumulator widths: **355.6 µm² and 3843 cells against 449.9 µm² and 4877**, and
-the mapped area is the same at all three flavours. The post-route 386 µm² this
-design last reported for the uniform column is *not* that comparison — it was
-built at RVT, at a 2 ns target and at 47 % utilisation, so three things differ
-from the 348 and only one of them is the accumulator width.
+Earlier figures of that structure, superseded with it: **348 µm² at 50 %** from
+2026-09-18, measured at the FF corner rather than TT ([[D-0012]]); **379 µm² at
+55 %**, TT against an unmet 500 ps target; and the pre-layout comparison of the
+two accumulator options, **355.6 µm² and 3843 cells tapered against 449.9 µm²
+and 4877 uniform**, which is what closed [[Q-005]].
 
-The ratio is what generalises and the absolute numbers are what do not: tapering
-removes 88 of 241 flip-flops, 37 % of the block's storage and 46 % of its
-accumulator storage, and shortens the widest adder from 32 bits to 18. The
-multiplier count is unchanged by every option in this tree except coefficient
-symmetry, which is [[Q-002]].
+The multiply-add count is unchanged by every option in this tree except
+coefficient symmetry, which is [[Q-002]].
 
-The 153 is a measurement as well as arithmetic. Synthesis of the uniform column
-reported exactly 241 sequential cells and of the tapered column exactly 153,
-which is this clause checked against a tool rather than against itself.
+The 265 is a measurement as well as arithmetic. Synthesis of the carry-save
+block reported exactly 265 sequential cells, which is this clause checked
+against a tool rather than against itself — as the 241 and 153 of the previous
+structure were in their day.
 
 ## Tap count {#PRM-TAPS-001}
 <!-- ndf: kind=option level=should layer=L2 status=draft since=0.1 refines=FIR-TF-001 unit=taps default=6 explore=4,6,8,16 couples-with=PRM-WIDTH-001,PRM-ACCW-001 -->
@@ -322,11 +299,17 @@ too. An explore point beyond `N * 2^(Wc+Wx-2) < 2^31` is a change to
 [[IO-SIG-001]], not only to this clause.
 
 ## Accumulator width: tapered or uniform {#PRM-ACCW-001}
-<!-- ndf: kind=option level=should layer=L2 status=draft since=0.1 refines=FIR-RANGE-001 unit=bits default=tapered explore=32,tapered couples-with=PRM-TAPS-001,PRM-WIDTH-001 -->
+<!-- ndf: kind=option level=should layer=L2 status=draft since=0.1 refines=FIR-RANGE-001 unit=bits default=18 explore=32 couples-with=PRM-TAPS-001,PRM-WIDTH-001 -->
 
 ```text ndf:normative
-accumulator width W(k) : default=tapered   explore=32   unit=bits
+accumulator width W : default=18   explore=32   unit=bits
 ```
+
+One width `W` for every cell, and for both halves of every cell's carry-save pair
+([[MAC-CELL-001]]). The default is the narrowest width that holds every partial
+sum the chain can form — `W(0)` of the per-cell bound below, 18 at the defaults.
+The table is still the bound on each `r[k]`; what it no longer is, since
+2026-10-05, is a list of widths to build ([[D-0014]]).
 
 Cell `k` accumulates only the `m = N - k` taps that have reached it, not all `N`
 ([[MAC-EQV-001]]), so its bound is `m` times the product bound rather than `N`
@@ -350,10 +333,8 @@ At N=6, Wc=Wx=8, so one product is bounded by 2^14 = 16384:
      2         4             65536              -65024            18
      1         5             81920              -81280            18
      0         6             98304              -97536            18
-                                                          total  104 bits
 
-   against a uniform 32-bit chain:  6 x 32 = 192 bits.  Saving 88 flip-flops,
-   46 % of the accumulator storage and 37 % of the block's total (CON-RES-001).
+   The uniform width that holds every cell is max W(k) = W(0) = 18.
 
    The "+1" inside the log matters.  The familiar shorthand
    ceil(log2(m * 2^14)) + 1 gives 15, 16, 17, 17, 18, 18 and is one bit short
@@ -362,24 +343,28 @@ At N=6, Wc=Wx=8, so one product is bounded by 2^14 = 16384:
    single input pair c[5] = x[n] = -128.
 ```
 
-The cost of tapering is that the six cells stop being identical, so a
-parameterised generator carries a per-stage width function and the layout carries
-five distinct cell shapes — `(18,18)`, `(18,17)`, `(17,17)`, `(17,16)` and
-`(16,16)` as `(W(k), W(k+1))` pairs. That cost is paid against
-[[ARCH-BLOCK-001]] and [[MAC-CELL-001]], which both had to be narrowed from
-*identical in structure* to *identical in composition* when this default moved.
+**Why the widths do not taper, since 2026-10-05.** A carry-save pair's halves
+are not individually bounded — only their sum is — so a cell cannot sign-extend
+a narrower neighbour's pair into its own width: each half's extension is right
+only for the sum, not for the halves. Arithmetic modulo `2^W` across the chain
+is exact precisely because one `W` covers every sum ([[FIR-EXACT-001]]). So the
+default is uniform again, at 18 bits rather than the 32 it was until 2026-09-18,
+and it costs flip-flops: two 18-bit registers per cell, 216 bits against the
+tapered option's 104 ([[CON-RES-001]]). [[D-0014]] is the decision and records
+what bought them back.
 
-**Why it is the default, since 2026-09-18.** [[Q-005]] asked for one synthesis
-point with both options built and said the ratio was what mattered. Both were
-built at [[CON-TECH-001]]'s technology and the ratio is decisive on all three
-axes at once: the critical path falls from 1.285 ns to 0.838 ns pre-layout
-(1.53x), the flip-flop count from 241 to 153, the mapped area from 449.9 µm² to
-355.6 µm². The uniform option misses [[CON-TIME-001]]'s 500 ps by 239 ps
-post-route and the tapered option meets it, so this is no longer a trade the tree
-can leave open. [[D-0009]] is the decision record.
+**The tapered default, 2026-09-18 to 2026-10-05.** [[Q-005]] asked for one
+synthesis point with both of the then-options built, and the ratio was decisive:
+the critical path fell from 1.285 ns to 0.838 ns pre-layout (1.53x), the
+flip-flop count from 241 to 153, the mapped area from 449.9 µm² to 355.6 µm²
+([[D-0009]]). Those figures describe a cell with a carry-propagate adder, which
+the block no longer has; they stay true of that cell and are not a statement
+about this one. The shorter carry chain tapering bought is what [[D-0014]]
+removed from the path altogether.
 
-Note that either choice satisfies [[FIR-RANGE-001]] exactly: tapering removes
-unused bits, never bits that carry value, so it changes no result. That is not
-only an argument — it is measured. The tapered netlist was run against the oracle
-over [[VER-GOLD-001]]'s full stimulus and matched on 6 499 015 of 6 499 015
-results with no mismatch.
+Note that every width this clause has admitted satisfies [[FIR-RANGE-001]]
+exactly: each holds every `r[k]`, so none changes a result. That is not only an
+argument — it is measured. The tapered netlist was run against the oracle over
+[[VER-GOLD-001]]'s full stimulus and matched on 6 499 015 of 6 499 015 results
+with no mismatch, and the carry-save one is held to the same oracle by the same
+tests.

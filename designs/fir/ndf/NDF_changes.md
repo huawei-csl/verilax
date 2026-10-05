@@ -12,6 +12,59 @@ bump as needing explicit human approval.
 
 ---
 
+### 2026-10-05 — carry-save accumulators, and the target period moves to 400 ps
+
+- **Author:** andri · **Commit:** uncommitted
+- **Scope:** `10-architecture/chain.md`, `20-behavior/filter.md`,
+  `00-charter/glossary.md`, `40-constraints/constraints.md`,
+  `decisions/D-0014.md`, `open/Q-010.md`, and outside this tree
+  `designs/fir/pnr/constraint.sdc`, `designs/fir/design.yaml`, `designs/fir/hw/`
+  and the surface map · prefixes `ARCH` `MAC` `DEF` `FIR` `PRM` `CON` `D` `Q` ·
+  baseline `spec-v0.1`
+- **Kind:** decision + refined
+- **Source:** the user's choice of 2026-10-05, asked to make the filter faster —
+  *carry-save, at a 400 ps target* (TODO #118, not #119) — on the evidence of the
+  arithmetic-routes experiment of 2026-09-28 (TODO #117), whose `cs@400` probe
+  routed with +18 ps at 323 µm².
+- **Clauses added:** `D-0014`
+- **Clauses modified:**
+  `MAC-CELL-001` (the multiplier and the adder become one multiply-add tree of
+  3:2 compressors over Baugh-Wooley partial products and the upstream pair; the
+  accumulator register becomes a (sum, carry) pair; one width for every cell);
+  `ARCH-BLOCK-001` (three things → four: the output adder `s[0] + k[0]`; the
+  cells are identical in structure again);
+  `ARCH-CHAIN-001` (the diagram carries pairs and the output adder);
+  `ARCH-RESET-001` (reset clears both halves of each pair);
+  `MAC-REC-001` (read as hardware over the pair's value; the recurrence itself
+  unchanged, so `MAC-EQV-001`'s proof stands);
+  `DEF-CELL-001` (the cell's elements renamed);
+  `FIR-EXACT-001` (exactness is of values: redundant form and arithmetic modulo
+  `2^W` are admitted where `FIR-RANGE-001` bounds the value — the old wording
+  "sign extension and never a discarded bit" would have forbidden the
+  compressors' dropped carries, which carry no value);
+  `FIR-RANGE-001` (one sentence: the per-cell bounds size the width, not "the
+  tapered widths");
+  `PRM-ACCW-001` (`default=tapered explore=32` → **`default=18 explore=32`**; the
+  per-cell table stays as the bound, and tapering is no longer admitted);
+  `CON-TIME-001` (target 600 → **400 ps**, I/O delays 120 → 80 ps; path list
+  rewritten with the output path, and corrected — the dominant path starts at
+  the `x_data` port, not a register; measured block restated from the
+  implementation's run);
+  `CON-RES-001` (six trees and one adder; 265 flip-flops at W = 18, 433 at
+  W = 32; area restated; the previous table kept as prose);
+  `Q-010` (a head admonition with the 400 ps margin — **still `status=open`**).
+  `since=` **not** bumped on any clause; no approval sought for one.
+- **Invalidates:** every figure denominated in this block's clock — 1.667 GHz
+  becomes 2.5 GHz and 1.667 GS/s becomes 2.5 GS/s. The 153-flip-flop count, the
+  tapered width table as a build, the five `mac_cell_w*` module shapes and the
+  five-proof `lec` comment in `design.yaml`. [[CON-PWR-001]]'s 2.42 mW, which was
+  measured on the previous structure at 500 ps and is now a statement about
+  neither the structure nor the period (it is left as written, with its date,
+  until a `power` run of this one replaces it). Surface-map rows
+  `acc-width-default`, `product-width`, `flip-flops-total`,
+  `accumulator-flip-flops`, `multiplier-count`, `adder-count` (now `adder-width`)
+  and `adder-width-total` (now `adder-width-uniform`) re-pointed; three rows added.
+
 ### 2026-09-28 — the target period moves to 600 ps, and the block meets it
 
 - **Author:** andri · **Commit:** uncommitted

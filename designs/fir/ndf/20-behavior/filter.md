@@ -33,9 +33,18 @@ Every arithmetic operation in the block MUST be exact over the integers. The
 block MUST apply no rounding, no truncation, no shifting, no scale factor and no
 saturation, at any point between `x_data` and `y_data`:
 
-- each product `c[k] * x[n-k]` is the full 16-bit signed product of its 8-bit factors;
-- each sum is the full-width signed sum of its operands, with sign extension and never a discarded bit;
+- each product `c[k] * x[n-k]` contributes the exact value of the full 16-bit signed product of its 8-bit factors;
+- each sum is the exact signed sum of its operands, never losing a bit of its value;
 - `y_data` is the mathematical value of [[FIR-TF-001]], sign-extended to 32 bits.
+
+Exactness is a property of values, not of how a value is carried. An
+implementation MAY hold a value in redundant form — as a carry-save pair whose sum
+is the value — and MAY compute modulo `2^W` wherever [[FIR-RANGE-001]] proves the
+value fits `W` signed bits, because a bit dropped above that width carries nothing
+of the value. That reading is explicit since 2026-10-05, when the cells moved to
+carry-save accumulation ([[D-0014]]); until then the clause said "the full 16-bit
+signed product" and "sign extension and never a discarded bit", which described
+the one carry-propagate arithmetic the block then had.
 
 The contract is an equality, so there is no error term to bound and no fixed-point
 scale to agree on. `c` and `x` are integers, `y` is their exact convolution, and
@@ -70,8 +79,8 @@ Does not fit in int17          98304  > 2^16 - 1 = 65535
 
 Eighteen bits therefore suffice for the result and the interface carries 32
 anyway; that gap is deliberate and recorded in [[D-0004]]. The per-cell bounds,
-which are tighter than the six-product bound and give the tapered accumulator
-widths, are derived in [[PRM-ACCW-001]].
+which are tighter than the six-product bound and size the accumulator width,
+are derived in [[PRM-ACCW-001]].
 
 ## Full rate, unconditionally {#FIR-RATE-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-GOAL-001 -->
