@@ -97,24 +97,45 @@ step "log ${LOG#"${REPO}/"}"
 PEAK_FILE="${OUT}.tmp/.peak"
 t0=$(date +%s)
 set +e
+# memory.peak counts page cache, and writing ~1800 files fills the cap with it
+# (the first run read exactly MemoryMax). The number that answers "how much
+# does this cost the host" is the anonymous memory, so that is sampled too.
+export NOOP_HOME="${OUT}.tmp/noop"     # difftest writes its generated headers here
+mkdir -p "${NOOP_HOME}"
+# TopMain writes its side files (XSTop.dts, .graphml, .json, .plusArgs) to a
+# hard-coded "./build" relative to the forked JVM's cwd, the workspace root
+# (top/Top.scala, utility FileRegisters). Upstream's Makefile creates that dir
+# as a side effect; here it is created, and emptied of those files afterwards
+# into <out>/aux, so the vendored tree keeps nothing of a run. `build` is in
+# XiangShan's own .gitignore.
+mkdir -p "${XS}/build"
 systemd-run --user --scope --quiet -p "MemoryMax=${MEM_MAX}" -p MemorySwapMax=0 \
     --unit "xs-elaborate-$$" -- bash -c '
         cg=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)
         cd "$1"; shift; peak="$1"; shift
+        ( m=0; while sleep 2; do
+              a=$(awk "\$1==\"anon\"{print \$2}" "$cg/memory.stat")
+              [ "${a:-0}" -gt "$m" ] && m=$a && echo "$m" > "$peak.anon"
+          done ) & sp=$!
         "$@"; rc=$?
-        cat "$cg/memory.peak" > "$peak" 2>/dev/null
-        grep -E "^(oom|oom_kill) " "$cg/memory.events" >> "$peak" 2>/dev/null
+        kill "$sp" 2>/dev/null
+        { echo "peak $(cat "$cg/memory.peak")"; echo "anon $(cat "$peak.anon" 2>/dev/null || echo 0)"
+          grep -E "^oom_kill " "$cg/memory.events"; } > "$peak" 2>/dev/null
+        rm -f "$peak.anon"
         exit $rc' _ "${XS}" "${PEAK_FILE}" "${MILL}" "${ARGS[@]}" >"${LOG}" 2>&1
 rc=$?
 set -e
 t1=$(date +%s)
-peak=$(head -1 "${PEAK_FILE}" 2>/dev/null || echo 0)
+peak=$(sed -n 's/^peak //p' "${PEAK_FILE}" 2>/dev/null); peak=${peak:-0}
+anon=$(sed -n 's/^anon //p' "${PEAK_FILE}" 2>/dev/null); anon=${anon:-0}
 ooms=$(sed -n 's/^oom_kill //p' "${PEAK_FILE}" 2>/dev/null || true)
 peak_gib=$(awk -v b="${peak}" 'BEGIN{printf "%.2f", b/1073741824}')
+anon_gib=$(awk -v b="${anon}" 'BEGIN{printf "%.2f", b/1073741824}')
 wall=$((t1 - t0))
-step "exit ${rc}, wall ${wall} s, peak ${peak_gib} GiB${ooms:+, oom_kill ${ooms}}"
+step "exit ${rc}, wall ${wall} s, anon peak ${anon_gib} GiB (cgroup peak incl. cache ${peak_gib} GiB)${ooms:+, oom_kill ${ooms}}"
 [ "${rc}" = 0 ] || { tail -30 "${LOG}" >&2; die "elaboration failed (exit ${rc}); the log is ${LOG}"; }
 [ -f "${OUT}.tmp/XSTop.sv" ] || die "elaboration exited 0 and wrote no XSTop.sv"
+mkdir -p "${OUT}.tmp/aux" && find "${XS}/build" -maxdepth 1 -name 'XSTop.*' -exec mv -t "${OUT}.tmp/aux" {} +
 
 ( cd "${OUT}.tmp" && find . -maxdepth 1 \( -name '*.sv' -o -name '*.v' \) -printf '%P\n' | LC_ALL=C sort ) \
     > "${OUT}.tmp/filelist.f"
@@ -125,6 +146,8 @@ step "exit ${rc}, wall ${wall} s, peak ${peak_gib} GiB${ooms:+, oom_kill ${ooms}
     printf 'wall_s\t%s\n' "${wall}"
     printf 'peak_bytes\t%s\n' "${peak}"
     printf 'peak_gib\t%s\n' "${peak_gib}"
+    printf 'anon_peak_bytes\t%s\n' "${anon}"
+    printf 'anon_peak_gib\t%s\n' "${anon_gib}"
     printf 'mem_max\t%s\n' "${MEM_MAX}"
     printf 'xmx\t%s\n' "${XMX}"
     printf 'files\t%s\n' "$(wc -l < "${OUT}.tmp/filelist.f")"

@@ -12,6 +12,7 @@ that turns it into a gate. Generated files never land here;
 | `xiangshan/difftest/` | Nested, at `45638f51` — the co-simulation harness [`VER-DIFF-001`](../ndf/50-verification/acceptance.md) names | upstream |
 | `xiangshan/ready-to-run/` | Nested, at `e884041b` — the **prebuilt** NEMU golden model ([`VER-MODEL-001`](../ndf/50-verification/model.md)) and upstream's own bare-metal images, 45 MB of binaries | upstream |
 | [`xs_params.py`](xs_params.py) | The reader: parses the Chisel above at import and exposes the configuration of record and the case-class defaults, so the surface map can compare each against the clause that states it | ours |
+| [`elaborate.sh`](elaborate.sh) | Upstream's `make verilog` with the pinned toolchain: `XSTop` at `MinimalConfig` to `build/rtl/`, measured | ours |
 
 **The SoC is in there.** `XSTop` is the tapeout-side top and `SimTop` the
 simulation one; [`ARCH-TOP-001`](../ndf/10-architecture/topology.md) and
@@ -19,11 +20,9 @@ simulation one; [`ARCH-TOP-001`](../ndf/10-architecture/topology.md) and
 measurement used. Nothing about this design's SoC is written in this repository,
 because upstream ships it.
 
-Two things are deliberately absent. The remaining nested submodules upstream's
-own `make init` fetches — `hardfloat`, `OpenNCB`, `utility`, `yunsuan`,
-`ChiselAIA`, `ChiselIOPMP` — are **declared, not fetched**: no clause cites one,
-and they cost bandwidth for nothing until something elaborates. And nothing
-generated is here.
+Nothing generated is here.
+
+**For reading**, four nested submodules are enough — the ones a clause cites:
 
 ```sh
 git submodule update --init designs/xiangshan/hw/xiangshan
@@ -33,13 +32,45 @@ git -C designs/xiangshan/hw/xiangshan/rocket-chip submodule update --init cde
 .githooks/protect-submodule.sh designs/xiangshan/hw/xiangshan
 ```
 
+**For elaborating**, every nested submodule upstream's `make init` fetches —
+`utility`, `yunsuan`, `ChiselAIA`, `ChiselIOPMP`, `rocket-chip/hardfloat`,
+`XSCache/OpenNCB` as well — because `build.mill` compiles all of them. All are
+pinned by the XiangShan commit itself, so this is no new pin:
+
+```sh
+git -C designs/xiangshan/hw/xiangshan submodule update --init --recursive
+```
+
+## Elaborating it (TODO #120, Q-003 reading 2)
+
+```sh
+hdl/scripts/chisel-toolchain.sh install            # once per host; see toolchains/README.md
+designs/xiangshan/hw/elaborate.sh                  # -> designs/xiangshan/build/rtl/
+```
+
+[`elaborate.sh`](elaborate.sh) is upstream's `make verilog` — `top.TopMain`
+with its release arguments, the tapeout-side `XSTop` with no difftest, perf
+prints or debug databases — spelled out so that the JDK, Mill and firtool are
+the pinned ones and the command is on record. It refuses a tree that is off the
+pin or modified, runs inside a systemd scope with a `MemoryMax`, and writes
+`elaborate.tsv` beside the Verilog: wall time, the scope's anonymous-memory
+peak, every tool version and the exact command.
+
+Measured 2026-10-05 on the local host, `MinimalConfig`, pin `a355c552`, JVM heap
+10 GiB: **299 s wall, 15.38 GiB anonymous peak** (Mill, the forked elaborator
+and firtool together), 1,805 files, 2.13 M lines. [`CON-HOST-001`](../ndf/40-constraints/constraints.md)'s
+29.6 GiB is `SimTop` with difftest under upstream's 40 GiB heap; the tapeout
+top under a smaller heap costs half. The Scala compile before it, once per
+checkout: 151 s, 5.0 GiB.
+
+What the elaboration does not do: build a simulator (`SimTop`, Verilator,
+45 GiB — `cppsim`, [`Q-006`](../ndf/open/Q-006.md)).
+
 ## What this repository can and cannot do with it
 
-**Cannot: build any of it.** Elaborating the Chisel needs Mill 0.12.17, Scala
-2.13.17, Chisel 7.13.0 and firtool 1.149.0; building the simulator needs that
-plus Verilator and 45 GiB. None of it is here. That is
-[`Q-003`](../ndf/open/Q-003.md), and vendoring did not touch it —
-[`D-0006`](../ndf/decisions/D-0006.md) says so in as many words.
+**Can: elaborate it**, above. **Cannot yet: simulate it.** Building the
+simulator needs `SimTop`, Verilator and 45 GiB, and DiffTest/NEMU to compare
+against ([`Q-006`](../ndf/open/Q-006.md)).
 
 **Can: read it, on every run.** [`xs_params.py`](xs_params.py) parses the
 sources and the surface map holds every parameter clause against what it finds:
