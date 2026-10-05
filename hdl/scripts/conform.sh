@@ -68,7 +68,9 @@
 # The stamp is why `signoff` can call this for the routed netlist without paying
 # for the run twice: `conform-pnr` did it three stages earlier over the same
 # inputs, and re-running would not ask a different question. `--force` overrides,
-# and a stamp that does not match re-runs without being asked.
+# and a stamp that does not match re-runs without being asked -- as does one
+# that matches but is older than any input it hashes, the rule `--reuse` and the
+# status board's out-of-sync mark apply to every stage.
 {   # Bash parses this whole group before it runs a line of it, and `}; exit` at
     # the bottom is the last thing it reads from this file, so an edit saved while
     # this runs cannot splice into it (TODO #113a, scripts/tests/test_parse_whole.py).
@@ -274,44 +276,76 @@ done
 # What the verdict is a function of. Everything that could change the answer and
 # nothing that could not: the artifact, the cell models it is read with, the
 # verilator flags, and every file of the oracle itself.
+#
+# WHAT COUNTS AS "the oracle itself" IS PER KIND, and getting it wrong is wrong
+# in both directions: too wide and the verdict is busted by edits that cannot
+# reach the leg, too narrow and a changed oracle keeps answering with the old
+# verdict.
+#
+# Only when there IS a test root. An empty DESIGN_TESTS made this `find
+# ${REPO_DIR}/`, which walked the whole repository -- 6 600 files, toolchains
+# included -- so a firmware design's stamp was a function of every .py and .cpp
+# in the tree and was busted by changes that cannot reach the leg. A firmware
+# oracle's inputs are its programs, and cppsim.sh is what stamps those.
+#
+# Two lists, because the stamp hashes them differently: `oracle_files` one
+# line per file, `oracle_authority` collapsed to one line. `stamp_inputs` is
+# both, plus the artifact, for the timestamp check below.
+oracle_files() {
+    case "${ORACLE}" in
+        differential)
+            # NOT the pytest tree, which for such a design is its unit and
+            # integration suite and reaches no netlist. The inputs that decide
+            # this leg are the harness it builds and the pinned architecture
+            # authority it is judged against.
+            find "${REPO_DIR}/designs/${DESIGN}/sim" -type f \
+                 \( -name '*.sh' -o -name '*.py' -o -name '*.cpp' -o -name '*.hpp' \) | sort ;;
+        *)
+            [ -n "${DESIGN_TESTS}" ] && \
+                find "${REPO_DIR}/${DESIGN_TESTS}" -type f -name '*.py' -o -type f -name '*.cpp' | sort
+            ;;
+    esac
+    return 0
+}
+
+oracle_authority() {
+    # Collapsed to one line: the authority is hundreds of files and the stamp
+    # is a hash either way, but a stamp input that is itself hundreds of lines
+    # is slower to compute than the leg it guards is to describe.
+    [ "${ORACLE}" = differential ] || return 0
+    find "${REPO_DIR}/designs/${DESIGN}/isa" -type f -name '*.asl' | sort
+}
+
+stamp_inputs() {
+    printf '%s\n' "${NETLIST}" "${EXTRA_V[@]}"
+    oracle_files
+    oracle_authority
+}
+
 stamp_now() {
     {
         printf '%s\n' "${DESIGN}" "${AGAINST}" "${VFLAGS}" "${SELECT}"
         sha256sum "${NETLIST}" "${EXTRA_V[@]}" 2>/dev/null
-        # WHAT COUNTS AS "the oracle itself" IS PER KIND, and getting it wrong
-        # is wrong in both directions: too wide and the verdict is busted by
-        # edits that cannot reach the leg, too narrow and a changed oracle keeps
-        # answering with the old verdict.
-        #
-        # Only when there IS a test root. An empty DESIGN_TESTS made this
-        # `find ${REPO_DIR}/`, which walked the whole repository -- 6 600 files,
-        # toolchains included -- so a firmware design's stamp was a function of
-        # every .py and .cpp in the tree and was busted by changes that cannot
-        # reach the leg. A firmware oracle's inputs are its programs, and
-        # cppsim.sh is what stamps those.
-        case "${ORACLE}" in
-            differential)
-                # NOT the pytest tree, which for such a design is its unit and
-                # integration suite and reaches no netlist. The inputs that
-                # decide this leg are the harness it builds and the pinned
-                # architecture authority it is judged against.
-                find "${REPO_DIR}/designs/${DESIGN}/sim" -type f \
-                     \( -name '*.sh' -o -name '*.py' -o -name '*.cpp' -o -name '*.hpp' \) \
-                    | sort | xargs sha256sum 2>/dev/null
-                # Collapsed to one line: the authority is hundreds of files and
-                # the stamp is a hash either way, but a stamp input that is
-                # itself hundreds of lines is slower to compute than the leg it
-                # guards is to describe.
-                find "${REPO_DIR}/designs/${DESIGN}/isa" -type f -name '*.asl' \
-                    | sort | xargs sha256sum 2>/dev/null | sha256sum
-                ;;
-            *)
-                [ -n "${DESIGN_TESTS}" ] && \
-                    find "${REPO_DIR}/${DESIGN_TESTS}" -type f -name '*.py' -o -type f -name '*.cpp' \
-                        | sort | xargs sha256sum 2>/dev/null
-                ;;
-        esac
+        oracle_files | xargs -r sha256sum 2>/dev/null
+        [ "${ORACLE}" = differential ] && \
+            oracle_authority | xargs -r sha256sum 2>/dev/null | sha256sum
     } | sha256sum | cut -d' ' -f1
+}
+
+# The first input written after the verdict was, or nothing. A matching hash
+# says the bytes are the same; it does not say the file is the one the verdict
+# was taken over. A rewrite of the artifact -- `rtl` regenerating fir6_top.v
+# with the same contents -- is a new artifact as far as every timestamp in the
+# flow is concerned, and the status board marks this leg out of sync against
+# it. A leg that reused its verdict across that rewrite would be green and out
+# of sync in the same row, so a newer input re-runs the leg instead.
+newer_input() {
+    [ -f "${OUT}/stamp" ] || return 0
+    local f
+    while IFS= read -r f; do
+        [ -n "$f" ] && [ "$f" -nt "${OUT}/stamp" ] && { printf '%s\n' "$f"; return 0; }
+    done < <(stamp_inputs)
+    return 0
 }
 
 # ── what the leg drove ───────────────────────────────────────────────────
@@ -361,8 +395,9 @@ prior=""
 # `--dry-run` is a question about what this invocation would do, so it does not
 # take the fast path either — an answer of "it would reuse" is not the answer
 # that was asked for.
+NEWER="$(newer_input)"
 if [ "${FORCE}" = 0 ] && [ "${DRY}" = 0 ] && [ -f "${OUT}/stamp" ] \
-   && [ "$(cat "${OUT}/stamp")" = "${STAMP}" ] \
+   && [ "$(cat "${OUT}/stamp")" = "${STAMP}" ] && [ -z "${NEWER}" ] \
    && { [ "${prior}" = "pass" ] || [ "${prior}" = "disagrees" ]; }; then
     line="$(cut -f5 "${OUT}/verdict.tsv" 2>/dev/null | tail -1)"
     step "${AGAINST}   reusing the verdict for this exact artifact and oracle — ${line}"
@@ -378,6 +413,8 @@ if [ "${FORCE}" = 0 ] && [ "${DRY}" = 0 ] && [ -f "${OUT}/stamp" ] \
     [ "${prior}" = "pass" ] && exit 0
     exit 1
 fi
+[ -n "${NEWER}" ] && [ "${FORCE}" = 0 ] && \
+    step "${AGAINST}   re-running: ${NEWER#"${REPO_DIR}/"} was written after the verdict in ${OUT#"${REPO_DIR}/"}/stamp"
 
 # What a leg leaves out, and to whom it belongs.
 #
