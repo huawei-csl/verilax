@@ -348,11 +348,19 @@ def graph_for(meta: dict, statuses: dict) -> tuple[dict, list]:
     #
     # A stage that WAS selected and did not get reached keeps its box, dashed:
     # that is how a run stopped by a failure shows how far it got.
+    #
+    # "Not selected" means not selected AND not on the board. `statuses` is the
+    # design's status board -- every stage's latest row, from whichever run
+    # wrote it -- so a `--from conform-rtl --to conform-rtl` run still has a
+    # row for `synth`, `pnr` and the rest, and the figure was drawing one box
+    # under a table of twenty-seven. A board row answers for its files whether
+    # or not this run asked about them; only a stage no run has reached is left
+    # out, and a `not-run` row is not a result.
     selected = (meta.get("stages_selected") or "").split()
 
     def in_run(stage: str) -> bool:
-        return (statuses.get(stage, "not-run") != "n/a"
-                and (not selected or stage in selected))
+        st = statuses.get(stage, "not-run")
+        return st != "n/a" and (not selected or stage in selected or st != "not-run")
 
     # A third reason, and it is about the DESIGN rather than about the run: one
     # stage can write different files for different kinds of design. `synth` maps

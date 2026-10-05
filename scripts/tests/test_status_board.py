@@ -83,6 +83,23 @@ def test_a_stage_this_run_skipped_keeps_the_row_of_the_run_that_ran_it(tmp_path)
     assert "in run2" in (tmp_path / "status" / "logs" / "pnr.log").read_text()
 
 
+def _boxes(tmp_path: Path) -> set[str]:
+    svg = (tmp_path / "status" / "logs" / "flow-graph.svg").read_text()
+    return set(re.findall(r">([a-z][a-z-]*)</text>", svg))
+
+
+def test_the_figure_draws_every_stage_on_the_board_not_only_this_runs(tmp_path):
+    # A one-stage run used to draw one box under a table of every stage: the
+    # figure filtered on what the RUN selected, the table on what the BOARD holds.
+    _build(tmp_path, synth_age=50, rtl_age=100)
+    _render(tmp_path, _run(tmp_path, "run1", [("rtl", "ok"), ("synth", "ok")], "2026-10-01 10:00 UTC"))
+    _render(tmp_path, _run(tmp_path, "run2", [("conform-rtl", "ok")], "2026-10-02 10:00 UTC"))
+    boxes = _boxes(tmp_path)
+    assert {"rtl", "synth", "conform-rtl"} <= boxes
+    # A stage no run has reached is still not drawn: the board says nothing of it.
+    assert "pnr" not in boxes
+
+
 def test_reused_and_not_run_never_overwrite_a_row(tmp_path):
     _build(tmp_path, synth_age=50, rtl_age=100)
     _render(tmp_path, _run(tmp_path, "run1", [("rtl", "ok"), ("synth", "FAIL")], "2026-10-01 10:00 UTC"))
