@@ -77,15 +77,25 @@ It was 500 ps from 2026-09-18, 600 ps from 2026-09-28 ([[D-0013]]), and is
 period with it: the carry-save cell is what makes 400 ps reachable, and the
 user chose the target on the evidence of a probe of that structure.
 
-**This clause is met by the current build, by ⟨SLACK⟩.** Place-and-route on
-⟨DATE⟩ at [[CON-TECH-001]]'s technology with [[PRM-ACCW-001]]'s 18-bit
+**This clause is met by the current build, by 16 ps.** Place-and-route on
+2026-10-05 at [[CON-TECH-001]]'s technology with [[PRM-ACCW-001]]'s 18-bit
 carry-save accumulators, setup read at TT and hold at FF:
 
 ```text ndf:normative
-⟨MEASURED⟩
+setup   TT   +16 ps worst slack, TNS 0 ps, 0 violating endpoints        MET
+hold    FF     0 violating endpoints                                     MET
+Fmax    TT   2603.53 MHz   = 384 ps minimum period
+area         327 um^2 at 47 % utilisation
+DRC          0 over the abstract LEF the router routes against
 ```
 
-**The margin is ⟨MARGIN⟩, and it is still thin.** [[Q-010]] holds what that
+The worst path is the output path: from cell 0's carry register, bit 6, through
+the output adder to `y_data[28]`, arriving at 304 ps against the 320 ps the
+80 ps output delay leaves. The probe the decision was taken on predicted +18 ps
+at 323 µm² for this point (`cs@400`); the implementation lands 2 ps and 4 µm²
+from it.
+
+**The margin is 16 ps — 4 % — and it is still thin.** [[Q-010]] holds what that
 figure does not cover — no on-chip variation, no derate, one RC corner under both
 timing corners — unchanged by the move. The carry-save structure's wall is
 about 351–357 ps, measured on the probe the decision rests on (TODO #117), so
@@ -145,7 +155,7 @@ pre-layout arrival is 1.285 ns (RVT), 0.984 ns (LVT) and 0.834 ns (SLVT) on the
 uniform accumulator chain, and 0.838 / 0.663 / 0.573 ns on the tapered one.
 SLVT is 1.54x faster than RVT on both, and is what brings 500 ps within reach at
 all. What it costs is leakage. [[CON-PWR-001]] now states that figure —
-28.3 µW, 1.2 % of this block's total at its own traffic — where this clause said
+23.5 µW, 0.8 % of this block's total at its own traffic — where this clause said
 until 2026-09-18 that nothing in the repository measured one. What is still
 unmeasured is the *comparison*: the leakage of the same design at RVT was never
 built, so the flavours' delta is [[Q-011]] rather than a number. [[D-0009]] is
@@ -177,21 +187,28 @@ clause carried until 2026-09-21 was seeded at 12 % of the pins, and nothing in
 the tool's output said so.
 
 ```text ndf:normative
-measured 2026-09-21, at CON-TECH-001's technology and CON-TIME-001's 500 ps,
-annotated from a simulated trace of VER-STIM-001's own vocabulary:
+measured 2026-10-05, at CON-TECH-001's technology and CON-TIME-001's 400 ps,
+on the carry-save structure of D-0014, annotated from a simulated trace of
+VER-STIM-001's own vocabulary:
 
-  internal     1.64 mW    68 %
-  switching     751 uW    31 %
-  leakage      28.3 uW     1.2 %
-  total        2.42 mW
+  internal     2.06 mW    70 %
+  switching     857 uW    29 %
+  leakage      23.5 uW     0.8 %
+  total        2.94 mW    = 1.18 pJ per cycle
 
-  by group     sequential 524 uW, combinational 1.40 mW, clock 495 uW
+  by group     sequential 1.00 mW, combinational 1.35 mW, clock 588 uW
   driven       40 streams, 635 cycles, 315 accepted samples
-  seeded       9556 of 9556 pins, 100 % of the netlist
+  seeded       8784 of 8784 pins, 100 % of the netlist
 ```
 
-The difference the clause is about is not small and is not conservative. The
-same netlist under the same tool reports **5.29 mW** from the default toggle
+The previous structure measured 2.42 mW at 500 ps on 2026-09-21 (seeded 9556 of
+9556 pins) and 2.12 mW at 600 ps on 2026-09-28 — 1.21 and 1.27 pJ per cycle. The
+carry-save block spends less energy per sample than either, at a faster clock;
+what grew is the sequential share, from 524 µW to 1.00 mW, which is the 112
+extra flip-flops [[D-0014]] names.
+
+The difference the clause is about is not small and is not conservative. On the
+previous structure, at 500 ps, the same netlist under the same tool reports **5.29 mW** from the default toggle
 rate against **2.42 mW** annotated — the default is 119 % high here, and on
 another design it would be low. Neither number bounds the other, so a figure
 that does not say which it is cannot be compared with anything.
@@ -201,7 +218,7 @@ random samples over the whole `int8` alphabet ([[VER-PRNG-001]]), which is the
 traffic the oracle checks and not a workload anybody promised, and a filter's
 switching depends on its input statistics. And the leakage figure is SLVT's
 alone — [[D-0009]] took that flavour for speed and named leakage as its cost, and
-1.2 % of total is what the cost comes to at this activity, but the RVT
+0.8 % of total is what the cost comes to at this activity, but the RVT
 comparison was never built so the delta between the flavours is still unmeasured
 ([[Q-011]]). And the trace is zero-delay, so the seeded activity counts the
 transitions the logic requires and not the glitches a real layout adds
@@ -232,7 +249,10 @@ needs more has departed from [[ARCH-CHAIN-001]]:
 The left column is the requirement, because [[PRM-ACCW-001]] defaults to 18. The
 right column is the explore point the same clause admits.
 
-Area, at [[CON-TECH-001]]'s technology and no other: ⟨AREA⟩
+Area, at [[CON-TECH-001]]'s technology and no other: **327 µm²** post-route at
+47 % utilisation, measured 2026-10-05 against the 400 ps period [[CON-TIME-001]]
+states — 9 % less than the previous structure's 358 µm² at 600 ps, despite 112
+more flip-flops. Synthesis maps 4589 cells, 419 µm² pre-layout.
 
 **What the table was until 2026-10-05**, kept so that the figures quoted against
 it stay readable ([[D-0014]]). Each cell held a separate `8x8 -> 16b` multiplier
@@ -240,8 +260,8 @@ and a carry-propagate adder of `W(k)` bits; the default tapered the widths
 (18,18,18,17,17,16) for 104 accumulator flip-flops and 153 in all, against 241
 for a uniform 32-bit chain; five adders summing to 88 bits; **358 µm²** post-route
 at 52 % utilisation against 600 ps. The carry-save cell pays 112 more
-flip-flops than that and replaces six carry-propagate adders and six
-multipliers' final adders with one carry-propagate adder in the whole block.
+flip-flops than that, and replaces every multiplier's final adder and every
+accumulate adder with one carry-propagate adder in the whole block.
 
 Earlier figures of that structure, superseded with it: **348 µm² at 50 %** from
 2026-09-18, measured at the FF corner rather than TT ([[D-0012]]); **379 µm² at

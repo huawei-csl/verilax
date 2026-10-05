@@ -52,15 +52,18 @@ bump as needing explicit human approval.
   implementation's run);
   `CON-RES-001` (six trees and one adder; 265 flip-flops at W = 18, 433 at
   W = 32; area restated; the previous table kept as prose);
-  `Q-010` (a head admonition with the 400 ps margin — **still `status=open`**).
+  `Q-010` (a head admonition with the 400 ps margin, retitled — **still
+  `status=open`**);
+  `CON-PWR-001` (the measured block restated from this structure's `power`
+  run at 400 ps — 2.94 mW, 1.18 pJ per cycle, 100 % of pins seeded; the
+  default-toggle comparison kept and marked as the previous structure's);
+  `CON-TECH-001` (the leakage figure it quotes, 28.3 µW → 23.5 µW).
   `since=` **not** bumped on any clause; no approval sought for one.
 - **Invalidates:** every figure denominated in this block's clock — 1.667 GHz
   becomes 2.5 GHz and 1.667 GS/s becomes 2.5 GS/s. The 153-flip-flop count, the
   tapered width table as a build, the five `mac_cell_w*` module shapes and the
-  five-proof `lec` comment in `design.yaml`. [[CON-PWR-001]]'s 2.42 mW, which was
-  measured on the previous structure at 500 ps and is now a statement about
-  neither the structure nor the period (it is left as written, with its date,
-  until a `power` run of this one replaces it). Surface-map rows
+  five-proof `lec` comment in `design.yaml`. `CON-PWR-001`'s 2.42 mW, now a
+  statement about the previous structure only. Surface-map rows
   `acc-width-default`, `product-width`, `flip-flops-total`,
   `accumulator-flip-flops`, `multiplier-count`, `adder-count` (now `adder-width`)
   and `adder-width-total` (now `adder-width-uniform`) re-pointed; three rows added.

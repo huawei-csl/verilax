@@ -82,8 +82,15 @@ vt: SLVT
 # and a mapped multiplier is the hard case for equivalence-by-SAT.
 # Measured: mac_cell TIMEOUTs at 300 s and PROVES at 1128 s (TODO #65).
 #
-# The tapered default (PRM-ACCW-001, since 2026-09-18) makes this five proofs
-# rather than one: the six cells take five width shapes, so `lec` proves
+# SINCE 2026-10-05 THE CAP DOES NOT BIND. The carry-save cell (D-0014) has no
+# multiplier for SAT to choke on — its tree is XOR/AND/OR — and the six cells are
+# one module again: `lec` PROVES mac_cell in 4 s and fir6_top in 1 s, and the
+# stage is `ok` for the first time. What follows is the history of the cap,
+# measured on the multiplier-then-adder cell, kept because it is why the cap
+# is 100 s and not more.
+#
+# The tapered default (PRM-ACCW-001, 2026-09-18 to 2026-10-05) made this five
+# proofs rather than one: the six cells took five width shapes, so `lec` proved
 # mac_cell_w18_18, w18_17, w17_17, w17_16 and w16_16 separately.
 #
 # MEASURED at this 100 s cap, 2026-09-18: w17_17 and w18_18 PROVEN at ~129 s
