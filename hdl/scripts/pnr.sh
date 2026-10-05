@@ -7,7 +7,8 @@
 #   hdl/scripts/pnr.sh --to floorplan       # stop early: synth floorplan place cts route finish
 #   hdl/scripts/pnr.sh --util 40            # core utilisation % (default from config.mk)
 #   hdl/scripts/pnr.sh --clock-ns 8         # run at an EXPLORATORY clock, beside the target
-#   hdl/scripts/pnr.sh --cores 8            # tool-internal threads (make itself stays -j 1)
+#   hdl/scripts/pnr.sh --cores 8            # tool-internal threads (make itself stays -j 1);
+#                                           #   default $PNR_CORES, else nproc. Lower it after an OOM
 #   hdl/scripts/pnr.sh --dry-run            # print the make invocation and stop
 #
 # Outputs land under <build>/pnr/, which is WORK_HOME for the ORFS make:

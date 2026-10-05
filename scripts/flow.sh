@@ -231,6 +231,17 @@
 # under SLURM: /proc/meminfo there reports the compute node and not the job's
 # own cgroup, so another job's memory would stop ours for it.
 #
+# The floor stops a run that is running out; --cores <n> is how the next run
+# avoids it. It caps the threads OpenROAD and ORFS's yosys/abc use (ORFS's
+# NUM_CORES, `openroad -threads <n>`) in synth, pnr and signoff alike, by
+# exporting PNR_CORES, which those scripts read. Unset, each takes every core
+# the host has (32 here), and several agents' runs at 32 threads each are what
+# exhausts the host. It lowers the peak of the thread-parallel phases (route
+# workers, repair, abc), not of the serial ones: the large design's
+# detailed-route ramp is serial and was measured thread-insensitive
+# (designs/cva6-ara/pnr/config.mk). So it is the cheap first lever after an
+# OOM, not a guarantee. The value goes into meta.tsv as `cores`.
+#
 # This is a driver, not an implementation: each stage calls the script that
 # already owns that step, in the directory that owns it. Stages the repository
 # has not implemented are present as a commented-out call plus the reason they
@@ -461,6 +472,8 @@ Options:
       --mem-floor <GiB> stop the run when the host's available memory falls
                         below this (default 4; 0 disarms). Off under SLURM
       --no-mem-floor    do not watch host memory at all
+      --cores <n>       cap OpenROAD/yosys threads at n (default: $PNR_CORES,
+                        else every core); the first thing to lower after an OOM
   -h, --help            this text
 EOF
 }
@@ -1054,11 +1067,20 @@ while [ $# -gt 0 ]; do
         --build)         BUILD_ROOT=${2:?--build needs a directory}; shift 2 ;;
         --mem-floor)     MEM_FLOOR_GIB=${2:?--mem-floor needs a size in GiB}; shift 2 ;;
         --no-mem-floor)  MEM_FLOOR_GIB=0; shift ;;
+        --cores)         PNR_CORES=${2:?--cores needs a thread count}; shift 2 ;;
         -h|--help)       usage; exit 0 ;;
         -*)              usage >&2; die "unknown option: $1" ;;
         *)               WANT+=("$1"); shift ;;
     esac
 done
+
+# Exported, not passed: synth.sh hands off to pnr.sh and signoff.sh drives ORFS
+# too, so the environment is the one route that reaches all three.
+if [ -n "${PNR_CORES:-}" ]; then
+    [[ "${PNR_CORES}" =~ ^[1-9][0-9]*$ ]] \
+        || die "--cores / PNR_CORES was given '${PNR_CORES}', which is not a positive thread count"
+    export PNR_CORES
+fi
 
 if [ "${LIST_DESIGNS}" = 1 ]; then
     "${PYTHON}" "${REPO_DIR}/scripts/design.py" list
@@ -1818,6 +1840,7 @@ meta cmake          "$(command -v cmake >/dev/null 2>&1 && cmake --version | hea
 meta pandoc         "$(pandoc --version 2>/dev/null | head -1 || echo 'not on PATH')"
 meta host           "$(uname -n)"
 meta kernel         "$(uname -sr)"
+meta cores          "${PNR_CORES:-$(nproc 2>/dev/null || echo '?') (every core; no --cores)}"
 
 
 # ---------------------------------------------------------------- run

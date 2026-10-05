@@ -32,6 +32,7 @@ scripts/flow.sh --design fir --dry-run      # print each stage's command, run no
 scripts/flow.sh --design fir,rv32i          # each design in turn, one whole run each
 scripts/flow.sh --design fir --freshness    # what each stage last wrote, and whether it still holds
 scripts/flow.sh --design fir --reuse        # run only what is not already current
+scripts/flow.sh --design fir --cores 8      # cap OpenROAD/yosys threads (memory; see below)
 ```
 
 `--exclude` subtracts from whatever else was selected — the whole flow, a
@@ -63,6 +64,29 @@ sense above: its own lock, its own build root, its own record, its own report.
 A failing design does **not** stop the sequence — designs are unordered where
 the stages inside a run are not — and a signalled one does, with the designs
 after it reported as `not-run` rather than as anything about themselves.
+
+**Memory: lower `--cores` first.** The host has 91 GiB and 32 cores, and
+several agents' runs share it. By default every OpenROAD and ORFS-yosys
+process takes all 32 threads. `--cores <n>` caps them through ORFS's
+`NUM_CORES` (`openroad -threads <n>`) in `synth`, `pnr` and `signoff`.
+`flow.sh` exports it as `PNR_CORES`, so `hdl/scripts/pnr.sh` and
+`signoff.sh` run by hand honour that variable too. The value is recorded as
+`cores` in `meta.tsv`. Use `--cores 8` (or lower) when:
+
+- a previous run died from OOM. That includes a `mem-floor` stop, and a stage
+  that just vanished: `systemd-oomd` kills on pressure and leaves nothing in
+  `journalctl -k`;
+- another heavy run is already live on the host (`ps`, `free -g`);
+- you are starting a run next to a peer's.
+
+Fewer threads lower the peak of the thread-parallel phases (route workers,
+repair, abc) and make the run slower. They do not lower the serial phases: the
+large design's detailed-route ramp was measured thread-insensitive (see the
+comment in `designs/cva6-ara/pnr/config.mk`). If it still runs out at a low
+`--cores`, threads are not the cause. Say so, and do not keep lowering them.
+`--mem-floor` (on by default, 4 GiB) is the safety net that stops a run cleanly.
+`--cores` is how you avoid needing it. On the cluster, `scripts/slurm/batch.sh`
+sets `PNR_CORES` to the job's `-c`.
 
 **A run executes a copy of `flow.sh`, not the file in the tree** (TODO #101), so
 editing the script while a run is in progress no longer splices new bytes into

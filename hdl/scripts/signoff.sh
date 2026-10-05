@@ -216,6 +216,9 @@ make_args=(
     WORK_HOME="${WORK}"
     -j 1
 )
+# Signoff's ORFS targets run OpenROAD too, and ORFS defaults NUM_CORES to every
+# core; PNR_CORES (scripts/flow.sh --cores) caps it here as it does in pnr.sh.
+[ -n "${PNR_CORES:-}" ]    && make_args+=(NUM_CORES="${PNR_CORES}")
 [ -n "${OPENROAD_EXE:-}" ] && make_args+=(OPENROAD_EXE="${OPENROAD_EXE}")
 [ -n "${YOSYS_EXE:-}" ]    && make_args+=(YOSYS_EXE="${YOSYS_EXE}")
 [ -n "${OPENSTA_EXE:-}" ]  && make_args+=(OPENSTA_EXE="${OPENSTA_EXE}")

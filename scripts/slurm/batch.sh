@@ -85,6 +85,8 @@ export PYTHON PYCIRCUIT_ROOT PYCC MLIR_PREFIX
 if [ -n "${SLURM_CPUS_PER_TASK:-}" ]; then
     export JOBS="${JOBS:-${SLURM_CPUS_PER_TASK}}"
     export MAKEFLAGS="${MAKEFLAGS:--j${SLURM_CPUS_PER_TASK}}"
+    # OpenROAD's own threads (pnr.sh, signoff.sh): nproc can see the whole node.
+    export PNR_CORES="${PNR_CORES:-${SLURM_CPUS_PER_TASK}}"
 fi
 
 # Provenance in the log itself. A result whose log cannot say which tree and
