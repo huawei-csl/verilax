@@ -59,7 +59,11 @@ def _row(md: str, stage: str) -> str:
 def _build(tmp_path: Path, synth_age: float, rtl_age: float) -> None:
     b = tmp_path / "build"
     (b / "synth").mkdir(parents=True, exist_ok=True)
-    now = time.time()
+    # An hour ahead, not now. A stage's inputs are resolved in the REAL checkout
+    # -- `rtl` reads designs/fir/hw/ -- and in a worktree made seconds ago those
+    # files are younger than a fixture output dated `now - 10`, so `rtl` was out
+    # of sync and the test failed exactly when `wt.sh verify` follows `wt.sh new`.
+    now = time.time() + 3600
     for rel, age in (("synth/fir6_top.mapped.v", synth_age), ("synth/area.txt", synth_age),
                      ("synth/synth.log", synth_age), ("fir6_top.v", rtl_age)):
         f = b / rel
