@@ -10,6 +10,7 @@ area over time.
 | --- | --- |
 | `pycircuit/` | Git submodule for PyCircuit: the hardware DSL frontend and the `pycc` backend — see below |
 | `openroad/` | Git submodule for OpenROAD-flow-scripts (RTL→GDS) and the ASAP7 PDK — see below |
+| *(none)* — Chisel | Not a submodule: JDK, Mill and firtool at pinned versions, installed host-locally by [`hdl/scripts/chisel-toolchain.sh`](../hdl/scripts/chisel-toolchain.sh) — see below |
 
 The submodules are not populated by a plain `git clone`. Fetch them with:
 
@@ -270,6 +271,30 @@ own 310 ps default clock — and that is the upstream reference's own
 characteristic, not a symptom of this vendoring.
 
 [orfs]: https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts
+
+## Chisel — for a vendored Chisel design (XiangShan)
+
+Elaborating `designs/xiangshan/hw/xiangshan` needs a JVM toolchain this
+directory does not carry as a submodule, because none of it is source: Temurin
+JDK 21.0.12.1+1, Mill 0.12.17, firtool 1.149.0, and the Scala 2.13.17 /
+Chisel 7.13.0 jars Mill resolves from XiangShan's own `build.mill` (TODO #120,
+Q-003 reading 2). One script installs and checks all of it:
+
+```sh
+hdl/scripts/chisel-toolchain.sh install                                 # ~400 MB download, sha-pinned
+hdl/scripts/chisel-toolchain.sh prefetch designs/xiangshan/hw/xiangshan  # Scala + Chisel into its coursier cache
+hdl/scripts/chisel-toolchain.sh check designs/xiangshan/hw/xiangshan     # every pin, read back
+```
+
+It installs under `${XDG_DATA_HOME:-~/.local/share}/verilax/chisel`
+(`CHISEL_PREFIX` overrides), outside the repository, so every worktree shares
+one copy and nothing large can be staged. Each download is checked against a
+pinned sha256 (sha1 for Mill, which is all Maven Central publishes), and `check`
+refuses a firtool whose `--version` is not exactly 1.149.0 — this host has a
+1.75.0 on `PATH` for another core, which is the trap Q-003 names — and a build
+that resolves any Scala or Chisel other than the pinned ones, or a Chisel whose
+own `BuildInfo` names another firtool. `env` prints the `JAVA_HOME` / `PATH` /
+`COURSIER_CACHE` an elaboration runs under, with this prefix first.
 
 ## Future Scope
 
