@@ -165,10 +165,11 @@ what was built or from what was measured, not merely unexercised:
 3. **A description of the Kunminghu core as shipped.** That is `DefaultConfig`,
    and it is a different machine at almost every number this tree states
    ([[CFG-DIVERGE-001]], [[PRM-CONFIG-001]]).
-4. **A built design.** The Chisel, the co-simulation harness and the golden
-   model are vendored ([[D-0006]]) and none of them is built here: no
-   elaboration, no simulator, no netlist. A clause states what the pinned source
-   configures, never what an elaboration produced ([[Q-001]], [[Q-003]]).
+4. **A simulated design.** The Chisel is elaborated here ([[D-0007]]) and
+   three clauses are read off that elaboration ([[MEM-DC-002]], [[BE-EXU-001]],
+   [[BE-SNAP-001]]); the co-simulation harness and the golden model are vendored
+   and still not built, so no simulator of this design runs here and nothing
+   here has executed a program on it ([[Q-006]]).
 5. **An independent verification of RV64GCVH conformance.** The design was
    co-simulated against a golden model in another repository, on one workload.
    Nothing in this repository can re-run that ([[ISA-CONF-002]], [[VER-DIFF-001]],
@@ -192,13 +193,11 @@ measured            CoreMark 1.0, 1 iteration, rv64gc -O2  239295 cycles, 333603
 throughput          per clock                              1.389 instructions per cycle
 ```
 
-All five rows are the SoC workspace's, at XiangShan pin `a355c552`. **This repository has
-elaborated nothing**, and that is still true now that the design is vendored
-here: `designs/xiangshan/hw/xiangshan` carries the Chisel, the co-simulation
-harness and the golden model at their pins, and none of them can be *built* —
-there is no Mill, no Scala and no firtool for this project's Chisel version
-([`../hw/README.md`](../hw/README.md), [[Q-003]]). Vendoring moved the sources,
-not the toolchain.
+All five rows are the SoC workspace's, at XiangShan pin `a355c552`. **Since 2026-10-05
+this repository elaborates the design too** ([[D-0007]], closing [[Q-003]]): the
+tapeout-side `XSTop`, not the `SimTop` above, in 299 s and 15.4 GiB, with the
+toolchain installed by `hdl/scripts/chisel-toolchain.sh`. Nothing here builds
+the *simulator*, so rows two to five are still the SoC workspace's alone ([[Q-006]]).
 
 What it did move is what can be **checked**. Every parameter in `20-behavior/`
 is now re-read out of that submodule on every flow run and compared against the

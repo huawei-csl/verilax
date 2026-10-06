@@ -431,7 +431,8 @@ facts:
 # Every clause in the tree, bucketed, so "not compared" is visible rather than
 # absent. `fact` is compared by a row above; `subsumed` names the row that covers
 # the same number; `hole` is a level=tbd clause with nothing yet to compare;
-# `behavioral` states something no parameter can settle; `meta` is charter,
+# `behavioral` states something no parameter can settle (BE-EXU-001 and
+# BE-SNAP-001 are read off the elaboration, D-0007, which xs_params.py does not see); `meta` is charter,
 # glossary, configuration identity, decisions and questions.
 clauses:
   ARCH-CLK-001: behavioral
@@ -440,13 +441,13 @@ clauses:
   ARCH-NOC-001: behavioral
   ARCH-TILE-001: behavioral
   ARCH-TOP-001: behavioral
-  BE-EXU-001: hole
+  BE-EXU-001: behavioral
   BE-IQ-001: fact
   BE-PRF-001: fact
   BE-RAB-001: fact
   BE-RENAME-001: {bucket: subsumed, by: decode-width}
   BE-ROB-001: fact
-  BE-SNAP-001: hole
+  BE-SNAP-001: behavioral
   CFG-DIVERGE-001: fact
   CFG-PIN-001: meta
   CFG-PREC-001: meta

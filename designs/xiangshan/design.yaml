@@ -6,9 +6,10 @@
 # co-simulation harness and the prebuilt golden model are submodules under hw/,
 # at the pins the measurement of record used — and the distinction that matters
 # is between having the sources and being able to run them. Vendoring moved the
-# sources. The Chisel toolchain (Mill, Scala, firtool) is still absent, which is
-# Q-003, and it is why every stage below that needs a netlist, a simulator or an
-# executed program is `unserved` rather than `run`.
+# sources. Since D-0007 (closing Q-003) the Chisel toolchain is here too
+# (hdl/scripts/chisel-toolchain.sh) and hw/elaborate.sh elaborates XSTop, so the
+# physical stages run. What is still `unserved` needs a SIMULATOR -- SimTop,
+# Verilator and DiffTest/NEMU, 45 GiB to build (Q-006) -- not an elaboration.
 #
 # Two rows are the interesting ones. `params` RUNS: it re-reads every parameter
 # out of the vendored Chisel and compares it against the clause that states it
@@ -68,9 +69,9 @@ surface: designs/xiangshan/tests/data/ndf_rtl_surface.yaml
 # A GENERATOR stage is `n/a`: emitting pyCircuit for this design would fork the
 # XiangShan reimplementation the pinned pyCircuit toolchain already carries, and
 # D-0003 rejects that for the same reason cva6-ara's D-0004 rejects forking Ara.
-# A CONSUMER stage — anything that needs a netlist, a simulator or a program —
-# is `unserved`: this design is genuinely owed it, and what is missing is the
-# Chisel toolchain that would produce the input (Q-003), not the willingness.
+# A CONSUMER stage is `run` when an elaboration is all it needs (synth, pnr,
+# signoff, power — D-0007), and `unserved` when it needs a simulator or a
+# DiffTest/NEMU oracle this repository does not yet build (Q-006).
 flow:
   deps:          run
   spec:          run
@@ -82,8 +83,10 @@ flow:
     generator, which is the trade cva6-ara's D-0004 refuses for Ara
   impl-gate:     n/a       this gate is pyCircuit's own (scripts/ndf2rtl.py drives a DSL
     through pycc), and there is no DSL source for this design to gate — same reason as impl
-  rtl:           n/a       same — there is no pyCircuit source to lower, and emitting one
-    would fork the Chisel this design is
+  rtl:           n/a       this stage lowers pyCircuit, and this design has none to lower:
+    its RTL is the ELABORATION of the vendored Chisel (hw/elaborate.sh, D-0007), which synth's
+    source step runs when build/rtl holds no elaboration of the pin — the same hook cva6-ara's
+    source list uses. Emitting pyCircuit from these clauses would fork the Chisel this design is
   backends:      n/a       same as rtl — there is no pyCircuit source to lower
   verify-rtl:    n/a       same as rtl — there is no pyCircuit source to lower
   soc:           n/a       no register blocks and no memory map are generated for this
@@ -91,15 +94,13 @@ flow:
     SimTop for the simulator the measurement ran on (ARCH-TOP-001, SOC-SIM-001)
   fw:            run
   cppsim:        unserved  a Verilator model of this design is what the measurement was
-    made on, and building one needs a Chisel elaboration this repository cannot perform:
-    Mill 0.12.17, Scala 2.13.17, Chisel 7.13.0 and firtool 1.149.0, none of them here even
-    though the sources now are (Q-003). CON-HOST-001 records what the run costs when it can
-    be made
+    made on. The toolchain that elaborates it is here now (D-0007), but the model is of
+    SimTop with DiffTest, not the XSTop the physical stages read, and building it costs the
+    45 GiB CON-HOST-001 records; nothing here drives that build yet (Q-006, TODO #120i)
   fwsim:         unserved  same — the programs are built here now (fw above) and there is
     no model to execute them on
   conform-rtl:   unserved  it is owed an oracle run against this design's emitted Verilog.
-    The Verilog would come from elaborating the vendored Chisel, which needs the toolchain
-    Q-003 records as absent, and the only independent oracle this design has is the
+    The Verilog is elaborated here now (D-0007), but the only independent oracle this design has is the
     DiffTest/NEMU pair — vendored at hw/xiangshan/{difftest,ready-to-run} and equally unbuildable
     here (VER-DIFF-001, Q-006)
   verify-sys:    unserved  same, and a stricter claim: this stage compares an architectural
@@ -112,17 +113,15 @@ flow:
     DiffTest does for this design. Both halves are now vendored — difftest at 45638f51 and
     NEMU as the prebuilt object in ready-to-run at e884041b — and neither can be built here
     (VER-MODEL-001, Q-006)
-  synth:         unserved  Q-004: this design has no operating point anywhere in this
-    project, so seconds, energy, area and power are undefined for it rather than unmeasured.
-    Closing that starts here, and it needs a netlist that only an elaboration produces (Q-003)
-  lec:           unserved  needs both a netlist and the RTL it was mapped from, and this
-    repository produces neither for this design
+  synth:         run
+  lec:           unserved  needs the RTL the netlist was mapped from in a form lec.sh reads,
+    and it reads pyCircuit's <top>.v; this design's RTL is 1,805 elaborated SystemVerilog files
+    with its memories swapped for macros (D-0008), which no equivalence flow here handles yet
   conform-synth: unserved  same oracle problem as conform-rtl, one artifact later
-  pnr:           unserved  same as synth — no netlist, and Q-004 is what it would close
+  pnr:           run
   conform-pnr:   unserved  same as conform-synth, one artifact later
-  signoff:       unserved  same as pnr — there is no layout of this design to sign off
-  power:         unserved  same as pnr and signoff — no layout, so no activity to measure
-    power from, which is half of why CON-NOSIGNOFF-001 forbids stating one
+  signoff:       run
+  power:         run
   area:          n/a       no floorplan workbook in this repository describes this design
   cycle:         n/a       no cycle model in this repository models this design
   model:         n/a       model/tests exercises that cycle model

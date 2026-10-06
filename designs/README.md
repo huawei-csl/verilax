@@ -142,7 +142,7 @@ discovering it as a file-not-found.
 | `fir` | [`design.yaml`](fir/design.yaml) | `designs/fir/hw/` → `fir6_top` | 17 / 28 | in this repository, written **from** its NDF ([`scripts/ndf2rtl.py`](../scripts/ndf2rtl.py)) |
 | `rv32i` | [`design.yaml`](rv32i/design.yaml) | — | 15 / 28 | nothing implements it yet; `impl` reports the gap — but its golden model and program corpus exist ([`tests/`](rv32i/tests/)), so the gate a future `ndf2rtl` run needs is already standing (TODO #87) |
 | `cva6-ara` | [`design.yaml`](cva6-ara/design.yaml) | — | 10 / 28 | SystemVerilog this repository does not generate ([`D-0004`](cva6-ara/ndf/decisions/D-0004.md)). Vendored here: [`cva6-ara/hw/`](cva6-ara/hw/README.md) pins upstream Ara at `ab4158ae` (the SoC workspace's own pin) and carries the patch set that turns it into the simulation RTL the clauses describe; CVA6 comes from Ara's Bender lock rather than a submodule. The synthesis-compat rewrites the SoC workspace applies are the measured delta, and the SoC workspace owns the SoC top that sets the configuration |
-| `xiangshan` | [`design.yaml`](xiangshan/design.yaml) | — | 5 / 28 | Chisel this repository cannot build, vendored anyway ([`D-0006`](xiangshan/ndf/decisions/D-0006.md)): [`xiangshan/hw/xiangshan`](xiangshan/hw/README.md) pins OpenXiangShan at `a355c552` with the nested trees the clauses cite, the DiffTest harness and the prebuilt NEMU golden model. The SoC arrives with it — `XSTop` and `SimTop` are upstream's. What vendoring buys is the `params` row: [`xs_params.py`](xiangshan/hw/xs_params.py) parses the Chisel and 41 parameter clauses are checked against it on every run |
+| `xiangshan` | [`design.yaml`](xiangshan/design.yaml) | — | 9 / 28 | Chisel vendored and, since [`D-0007`](xiangshan/ndf/decisions/D-0007.md), elaborated here ([`D-0006`](xiangshan/ndf/decisions/D-0006.md)): [`xiangshan/hw/xiangshan`](xiangshan/hw/README.md) pins OpenXiangShan at `a355c552` with the nested trees the clauses cite, the DiffTest harness and the prebuilt NEMU golden model. The SoC arrives with it — `XSTop` and `SimTop` are upstream's. What vendoring buys is the `params` row: [`xs_params.py`](xiangshan/hw/xs_params.py) parses the Chisel and 41 parameter clauses are checked against it on every run |
 
 <!-- /designs -->
 
@@ -153,15 +153,15 @@ wins" is testable rather than aspirational. `cva6-ara`'s missing stages are not
 work owed: generating pyCircuit for it would fork upstream Ara, so its manifest
 marks them `n/a` with that reason and the flow prints it.
 
-And `xiangshan`'s **5 of 28** is the lowest count here by some distance, which is
-exactly why its manifest is worth reading rather than skipping. Its rows split
-along a line the other designs never had to draw: a *generator* stage is `n/a`
-because emitting pyCircuit for it would fork the Chisel the design already is,
-while every *consumer* stage — anything wanting a netlist or a simulator — is
-`unserved`, because the design is genuinely owed it and what is missing is the
-toolchain that would produce the input
-([`Q-003`](xiangshan/ndf/open/Q-003.md)). Twenty-three skipped stages, each
-carrying which of the two claims it is making — and `fw` is `run`, because
+And `xiangshan`'s **9 of 28** is still the lowest count here, which is exactly
+why its manifest is worth reading rather than skipping. Its rows split along a
+line the other designs never had to draw: a *generator* stage is `n/a` because
+emitting pyCircuit for it would fork the Chisel the design already is, while a
+*consumer* stage runs when an elaboration is all it needs — `synth`, `pnr`,
+`signoff` and `power`, since the toolchain came here
+([`D-0007`](xiangshan/ndf/decisions/D-0007.md)) — and is `unserved` when it needs
+a simulator or the DiffTest/NEMU oracle, which this repository does not build
+yet ([`Q-006`](xiangshan/ndf/open/Q-006.md)). And `fw` is `run`, because
 building the program a number was measured on needs no elaboration at all.
 
 A skipped stage is one of two claims, and the manifest states which (TODO #87).

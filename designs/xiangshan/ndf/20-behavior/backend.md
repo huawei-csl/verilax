@@ -117,40 +117,60 @@ backend's execution-unit description, which this tree does not project
 ([[BE-EXU-001]], [[CHR-SCOPE-002]]).
 
 ## Execution units {#BE-EXU-001}
-<!-- ndf: kind=req level=tbd layer=L2 status=draft since=0.1 refines=BE-RENAME-001
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=BE-RENAME-001
      origin=xiangshan:src/main/scala/xiangshan/backend/BackendParams.scala#L1
      origin-status=interpretation -->
 
-⟨TBD: the count and mix of execution units at the configuration of record.⟩
+The backend MUST provide these **26** execution units, with these functional
+units in each:
 
-This clause exists as a hole rather than as a number, and the hole is deliberate.
-The execution-unit mix is assembled in `BackendParams` from per-unit
-configurations rather than written as a parameter a configuration overrides, so
-reading it is an elaboration question and not a source-reading one — and nothing
-in this repository elaborates this design ([[CHR-EVID-001]], [[Q-003]]).
+```text ndf:normative
+integer      ALU0 alu,csr,fence   ALU1 alu,div   ALU2 alu,i2f   ALU3 alu,bku,vset
+             ALU4 alu,mul         ALU5 alu,mul                         6 units
+branch       BJU0..BJU2 brh,jmp                                        3 units
+load         LDU0..LDU2 ldu                                            3 units
+store        STA0..STA1 sta,mou   STD0..STD1 std,moud                  4 units
+float        FEX0 falu,fmac,fcvt,fcmp   FEX1..FEX2 falu,fmac,fdiv
+             FEX3 falu,fmac                                            4 units
+vector       VFEX0 vialuFix,vmove   VFEX1..VFEX3 vialuFix              4 units
+vector store VSTD0..VSTD1 vstd                                         2 units
+```
 
-The Chisel is vendored ([[D-0006]]) and this clause is still a hole, which is the
-distinction worth taking from it: having the source is not having the
-elaboration. `BackendParams` assembles the mix from per-unit configurations that
-the composition supplies, so reading it off the file the way
-`designs/xiangshan/hw/xs_params.py` reads a parameter is not available here —
-the answer is produced by elaborating, not by parsing. [[Q-003]] is what would
-close it.
+The mix is assembled in `BackendParams` from per-unit configurations rather than
+written as a parameter a configuration overrides, so it was never readable off
+the source the way `designs/xiangshan/hw/xs_params.py` reads a parameter, and
+this clause was a hole until something elaborated the design. The table is the
+generator's own `[Backend] ExuConfigs` dump from the elaboration of 2026-10-05
+([[D-0007]]); the netlist agrees on the counts it can show (three `BranchUnit`,
+two `MulUnit`, one integer `DivUnit`, four `FloatFMA`, two `FloatDivider`).
+
+At this configuration the vector datapath carries integer and fixed-point ALUs
+only; nothing in the mix above executes a vector multiply-add or divide as a
+unit of its own. That is a fact about the elaborated `MinimalConfig`, not a
+claim about what the vector extension's instructions do — [[ISA-VLEN-001]]
+and [[Q-006]] are where conformance is held.
 
 ## Redirect recovery {#BE-SNAP-001}
-<!-- ndf: kind=req level=tbd layer=L2 status=draft since=0.1 refines=BE-RENAME-001
-     origin=xiangshan:src/main/scala/xiangshan/Parameters.scala#L114
-     origin-status=interpretation -->
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=BE-RENAME-001
+     origin=xiangshan:src/main/scala/xiangshan/Parameters.scala#L88,xiangshan:src/main/scala/top/Configs.scala#L104
+     origin-status=verbatim -->
 
-⟨TBD: the number of rename snapshots, and the recovery path a redirect takes.⟩
+A redirect MUST restore the rename map either from one of **4** rename
+snapshots or by walking the **96**-entry rename buffer:
+
+```text ndf:normative
+rename snapshots      4      RenameSnapshotNum, inherited default; 4 per SnapshotGenerator
+walk source           96     RabSize at MinimalConfig; 96 entries in RenameBuffer
+```
 
 A mispredicted branch or a memory-ordering violation redirects the frontend and
 must restore the rename map. Two mechanisms coexist upstream — checkpointed
-snapshots for the fast path and a walk of the rename buffer for the rest — and
-`MinimalConfig` overrides neither, so both carry inherited defaults.
+snapshots for the fast path and a walk of the rename buffer ([[BE-RAB-001]])
+for the rest — and `MinimalConfig` overrides the snapshot count not at all,
+which is why this clause waited for an elaboration rather than a reading: an
+inherited default is exactly the kind of value a reader can mis-attribute. The
+elaboration of 2026-10-05 ([[D-0007]]) shows the default in place.
 
-The clause is `level=tbd` rather than absent because the recovery cost is what
-turns the 48-entry window ([[BE-ROB-001]]) into a throughput number, and a tree
-that stated the window without stating what a misprediction costs would read as
-if the two were unrelated. [[Q-003]] closes this the same way it closes
-[[BE-EXU-001]]: by elaborating, not by reading further.
+The recovery cost is what turns the 48-entry window ([[BE-ROB-001]]) into a
+throughput number; how often the walk is taken rather than a snapshot is a
+property of the workload, not of this clause, and is not measured here.

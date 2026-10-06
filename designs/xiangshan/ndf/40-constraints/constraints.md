@@ -217,8 +217,9 @@ smallest ratio in this configuration, and worth noticing beside the reorder
 buffer's 7.3 ([[PRM-ROB-001]]): the core shrinks far harder than its L1 data
 cache does ([[MEM-DC-001]]).
 
-The capacity is settled; the geometry that reaches it is not, and that is
-[[MEM-DC-002]] and [[Q-001]] rather than a range here.
+The capacity was settled first; the geometry that reaches it — 128 sets of 4
+ways — was settled by elaborating ([[MEM-DC-002]], [[Q-001]] closed), and is
+not a range here.
 
 ## L2 cache capacity {#PRM-L2-001}
 <!-- ndf: kind=option level=may layer=L1 status=draft since=0.1 refines=PRM-CONFIG-001

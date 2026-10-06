@@ -121,35 +121,42 @@ reaches that capacity and the depth of the miss machinery, and that disagreement
 is [[MEM-DC-002]].
 
 ## The data cache's contested parameters {#MEM-DC-002}
-<!-- ndf: kind=req level=tbd layer=L2 status=draft since=0.1 refines=MEM-DC-001
-     origin=xiangshan:src/main/scala/top/Configs.scala#L282,xiangshan:src/main/scala/top/Configs.scala#L186
-     origin-status=interpretation -->
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=MEM-DC-001
+     origin=xiangshan:src/main/scala/top/Configs.scala#L80,xiangshan:src/main/scala/top/Configs.scala#L186
+     origin-status=verbatim -->
 
-⟨TBD: the elaborated associativity, set count and miss-machinery depth of the L1
-data cache.⟩
-
-`MinimalConfig` sets `dcacheParametersOpt` **twice**, in two terms of the same
-composition, to two different values:
+The L1 data cache MUST be **128 sets of 4 ways**, with **16** miss entries, **8**
+probe entries, **18** release entries and at most **6** prefetch entries in
+flight:
 
 ```text ndf:normative
-term 3   WithNKBL1D(32, ways = 4)     Configs.scala:80    128 sets, 4 ways
-         miss / probe / release / prefetch entries        16 / 8 / 18 / 6
-term 4   BaseConfig(n).alter(...)     Configs.scala:186    64 sets, 8 ways
-         miss / probe / release / prefetch entries         4 / 4 /  8 / 2
+sets                128        elaborated: DCacheSets, and 128-deep tag/data arrays
+ways                4          elaborated: DCacheWays
+miss entries        16         MissEntry instances under DCache
+probe entries       8          ProbeEntry instances
+release entries     18         WritebackEntry instances
+prefetch entries    6          elaborated: DcacheMaxPrefetchEntry
 ```
 
-Both reach 32 KiB, which is why [[MEM-DC-001]] can state the capacity. Neither
-the associativity nor the miss machinery survives that agreement, and the
-miss-entry count differs by a factor of four — which is a factor of four in how
-much memory-level parallelism the data cache can expose, on a design whose load
-queues are already the shallow part ([[MEM-LQ-001]]).
+These were contested, and the contest is worth keeping. `MinimalConfig` sets
+`dcacheParametersOpt` **twice**, in two terms of the same composition:
 
-[[CFG-PREC-001]] states the rule that decides it: the leftmost term wins, so term
-3 should be what elaborates and the explanatory `alter` block should be dead.
-This clause stays `level=tbd` anyway, because a rule read out of a library is not
-the same evidence as a structure read out of a netlist, and **nothing in this
-project has elaborated this design** ([[CHR-EVID-001]]). [[Q-001]] holds it, and
-names what would close it.
+```text
+term 3   WithNKBL1D(32, ways = 4)     Configs.scala:80    128 sets, 4 ways, 16 / 8 / 18 / 6
+term 4   BaseConfig(n).alter(...)     Configs.scala:186    64 sets, 8 ways,  4 / 4 /  8 / 2
+```
+
+Both reach 32 KiB, which is why [[MEM-DC-001]] could state the capacity before
+anything else. [[CFG-PREC-001]] said term 3 should win and the explanatory
+`alter` block should be dead, and this clause stayed `level=tbd` until that
+rule was checked against a structure rather than a library. The elaboration of
+2026-10-05 ([[D-0007]]) checked it: the generator's own configuration dump and
+the netlist's instance counts both give term 3, so [[Q-001]] is closed and the
+rule held.
+
+The factor of four in the miss machinery is what made the question matter: it
+is how much memory-level parallelism the data cache can expose, on a design
+whose load queues are already the shallow part ([[MEM-LQ-001]]).
 
 ## Address translation {#MEM-TLB-001}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=MEM-LSU-001

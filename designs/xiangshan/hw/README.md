@@ -13,6 +13,7 @@ that turns it into a gate. Generated files never land here;
 | `xiangshan/ready-to-run/` | Nested, at `e884041b` — the **prebuilt** NEMU golden model ([`VER-MODEL-001`](../ndf/50-verification/model.md)) and upstream's own bare-metal images, 45 MB of binaries | upstream |
 | [`xs_params.py`](xs_params.py) | The reader: parses the Chisel above at import and exposes the configuration of record and the case-class defaults, so the surface map can compare each against the clause that states it | ours |
 | [`elaborate.sh`](elaborate.sh) | Upstream's `make verilog` with the pinned toolchain: `XSTop` at `MinimalConfig` to `build/rtl/`, measured | ours |
+| [`syn/`](syn/gen-sources.sh) | `synth`'s source hook: elaborates if needed, derives the memory inventory (macros per D-0008, stubs per the proposed D-0010) and the fakeram views, and writes the one-file source set `pnr/config.mk` reads | ours |
 
 **The SoC is in there.** `XSTop` is the tapeout-side top and `SimTop` the
 simulation one; [`ARCH-TOP-001`](../ndf/10-architecture/topology.md) and

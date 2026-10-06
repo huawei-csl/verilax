@@ -16,6 +16,43 @@ because a clause that did not move may have stopped being true.
 
 ---
 
+## 2026-10-06 — the design elaborates here: Q-003 and Q-001 close, three holes fill
+
+- **Author:** andri (agent session ce671bee) · **Commit:** uncommitted
+- **Scope:** `decisions/{D-0007,D-0008,D-0009,D-0010}.md`, `open/{Q-001,Q-003}.md`,
+  `00-charter/charter.md`, `20-behavior/{memory,backend}.md`,
+  `40-constraints/constraints.md` · prefixes `D` `Q` `CHR` `MEM` `BE` `PRM` ·
+  baseline `spec-v0.1`
+- **Kind:** decision · question · refined
+- **Source:** the user's decision on TODO #120 (Q-003 reading 2, local host);
+  the first elaboration of `XSTop` at `MinimalConfig`, pin `a355c552`, run here
+  on 2026-10-05 — `designs/xiangshan/build/rtl/elaborate.tsv` and its log.
+- **Clauses added:** [[D-0007]] (the toolchain and the elaboration),
+  [[D-0008]] (which memories become ASAP7 macros), [[D-0009]] (a first-cut
+  1000 ps target, **proposed, awaiting the user's confirmation**), [[D-0010]]
+  (side-band storage stubbed out of the synthesised top, **proposed, awaiting
+  the user's confirmation** — a scope choice).
+- **Clauses modified:** [[MEM-DC-002]] `level=tbd` → `must` (128 sets, 4 ways,
+  16 / 8 / 18 / 6). [[BE-EXU-001]] `tbd` → `must` (26 execution units, the
+  generator's own dump). [[BE-SNAP-001]] `tbd` → `must` (4 snapshots, a 96-entry
+  walk). [[Q-001]] and [[Q-003]] → `status=closed`, each with its closing
+  section. [[CHR-EVID-001]] and [[CHR-NG-001]] item 4 re-worded: the design is
+  elaborated here, not simulated here. [[PRM-L1D-001]] prose. `since=`
+  unchanged throughout; no baseline bump, so no approval was needed or sought.
+- **Invalidates:** nothing published. The surface map's two `hole` buckets
+  (`BE-EXU-001`, `BE-SNAP-001`) move to `behavioral` — their values are read
+  off the elaboration, which the map's code side (`xs_params.py`, a source
+  parser) does not see.
+
+**Why the three holes could only be filled this way.** Each was `tbd` because
+its answer is produced by elaborating, not by parsing: a composition that
+sets a parameter twice ([[MEM-DC-002]]), a unit mix assembled from per-unit
+configurations ([[BE-EXU-001]]), and an inherited default ([[BE-SNAP-001]]).
+The elaboration printed all three and the netlist's instance counts agree
+with the print. [[CFG-PREC-001]]'s reading of cde's precedence rule, which
+this tree had refused to treat as evidence, turned out to be right.
+
+
 ## 2026-09-23 — the design is vendored, and the tree is gated against it
 
 - **Author:** ndf-projection · **Commit:** uncommitted
