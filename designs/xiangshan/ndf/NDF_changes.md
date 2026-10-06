@@ -16,6 +16,18 @@ because a clause that did not move may have stopped being true.
 
 ---
 
+## 2026-10-06 — a flat layout of XSTop does not fit; D-0011 proposes hardening by unit
+
+- **Author:** andri (agent session ce671bee) · **Commit:** uncommitted
+- **Scope:** `decisions/D-0011.md` · prefixes `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** synthesis run `status_xiangshan_31cda5e` (9.38 M cells, 2.43 mm², 6.4 h,
+  24.2 GiB) and the floorplan probe of the same evening (16.3 GiB, 2.4 h, stopped).
+- **Clauses added:** [[D-0011]], **proposed, awaiting the user** (TODO #120n).
+- **Clauses modified:** none. [[Q-004]] stays open, because a synthesis area gives no period.
+- **Invalidates:** nothing.
+
+
 ## 2026-10-06 — D-0010 confirmed: the stub stands, upstream's switches do not elaborate
 
 - **Author:** andri · **Commit:** uncommitted
