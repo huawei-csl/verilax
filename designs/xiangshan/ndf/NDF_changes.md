@@ -16,6 +16,28 @@ because a clause that did not move may have stopped being true.
 
 ---
 
+## 2026-10-06 — D-0010 confirmed: the stub stands, upstream's switches do not elaborate
+
+- **Author:** andri · **Commit:** uncommitted
+- **Scope:** `decisions/{D-0010,D-0008}.md` · prefix `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** the user's answers on TODO #120k; two elaborations of `XSTop`
+  at pin `a355c552` on 2026-10-06, one with `--imsic-bus-type NONE`
+  `--disable-always-basic-diff` and one with the second switch alone. Both
+  failed, and the logs were not kept.
+- **Clauses added:** none.
+- **Clauses modified:** [[D-0010]] — from proposed to confirmed. Alternative
+  (b) now records both upstream failures, with source lines. [[D-0008]]
+  prose: "proposes" → "stubs". `since=` unchanged; no baseline bump.
+- **Invalidates:** nothing. The flow already ran on the stub, so the netlist
+  synth reads changes only in the stub modules' header comment.
+
+The user first chose upstream's own scope switches, which are cleaner than a
+stub. Neither works at this pin. With bus type NONE or TL, the APLIC's AXI path
+to the IMSIC has no sink. With basic difftest off, the backend reads the vector
+length out of a difftest bundle. Fixing either would fork the vendored sources,
+so the user confirmed the stub.
+
 ## 2026-10-06 — the design elaborates here: Q-003 and Q-001 close, three holes fill
 
 - **Author:** andri (agent session ce671bee) · **Commit:** uncommitted

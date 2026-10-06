@@ -53,7 +53,7 @@ from pathlib import Path
 MIN_DEPTH = 64
 MIN_BITS = 2048
 
-# D-0010 (a scope choice, flagged for the user): owners whose large
+# D-0010 (a scope choice, confirmed by the user): owners whose large
 # combinational-read storage is stubbed rather than synthesised as flops.
 STUB_OWNERS = ("AXI4UserYanker", "DiffRatStateBuffer")
 
@@ -129,7 +129,7 @@ def stub(name: str, p: dict[str, tuple[str, int]]) -> str:
     decl = ",\n".join(f"  {d} {'[%d:0] ' % (w - 1) if w > 1 else ''}{n}" for n, (d, w) in p.items())
     outs = [n for n, (d, _) in p.items() if d == "output"]
     body = "\n".join(f"  assign {o} = '0;" for o in outs)
-    return (f"// {name} STUBBED by gen_sources.py (D-0010, awaiting the user's confirmation).\n"
+    return (f"// {name} STUBBED by gen_sources.py (D-0010).\n"
             f"// Debug/side-band storage outside the core's function; no storage, outputs 0.\n"
             f"module {name}(\n{decl}\n);\n{body}\nendmodule\n")
 
