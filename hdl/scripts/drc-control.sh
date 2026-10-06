@@ -89,7 +89,8 @@ fi
 # COMMAND_LINE_ARGS, so an exported KLAYOUT_CMD is discarded and the stage falls
 # back to `command -v klayout` -- /usr/bin's 0.30.7 here rather than the 0.28.12
 # #15 qualified. signoff.sh and pnr.sh learned this the same way.
-make_args=(-C "${ORFS}" DESIGN_CONFIG="${CONFIG}" WORK_HOME="${WORK}" -j 1)
+# ISSUE_VARIABLES: emptied for the reason hdl/scripts/pnr.sh gives (a 128 KiB exec limit).
+make_args=(-C "${ORFS}" DESIGN_CONFIG="${CONFIG}" WORK_HOME="${WORK}" ISSUE_VARIABLES= -j 1)
 [ -n "${OPENROAD_EXE:-}" ] && make_args+=(OPENROAD_EXE="${OPENROAD_EXE}")
 [ -n "${YOSYS_EXE:-}" ]    && make_args+=(YOSYS_EXE="${YOSYS_EXE}")
 [ -n "${OPENSTA_EXE:-}" ]  && make_args+=(OPENSTA_EXE="${OPENSTA_EXE}")

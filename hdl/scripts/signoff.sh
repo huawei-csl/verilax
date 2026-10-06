@@ -211,11 +211,13 @@ record() { VERDICT["$1"]="$2"; SECS["$1"]="${3:-0}"; NOTE["$1"]="${4:-}"; }
 # COMMAND_LINE_ARGS, so an exported KLAYOUT_CMD is discarded and the stage falls
 # back to `command -v klayout` -- which on this host is /usr/bin's 0.30.7 rather
 # than the 0.28.12 TODO #15 qualified. pnr.sh learned this the same way.
+# ISSUE_VARIABLES: emptied for the reason hdl/scripts/pnr.sh gives (a 128 KiB exec limit).
 make_args=(
     -C "${ORFS}"
     DESIGN_CONFIG="${CONFIG}"
     WORK_HOME="${WORK}"
     -j 1
+    ISSUE_VARIABLES=
 )
 # Signoff's ORFS targets run OpenROAD too, and ORFS defaults NUM_CORES to every
 # core; PNR_CORES (scripts/flow.sh --cores) caps it here as it does in pnr.sh.

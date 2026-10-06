@@ -235,6 +235,15 @@ else
     warn "neither ${DESIGN_BUILD}/${TOP}.f nor VERILOG_INCLUDE_DIRS in config.mk"
 fi
 
+# ISSUE_VARIABLES is emptied on the command line. ORFS's variables.mk exports it as ONE
+# string holding every make variable and its value, file lists included, for its `make
+# vars` bug-report helper (util/generate-vars.sh), which nothing here runs. It grows with
+# the checkout's path, and Linux refuses to exec with any single environment string over
+# 128 KiB (MAX_ARG_STRLEN): cva6-ara's is ~112 KB in the main checkout and 139 KB in a
+# .agents/worktrees/<slug> worktree, where every recipe then died with "/usr/bin/env:
+# Argument list too long" (2026-10-06, TODO #113g). A command-line value beats variables.mk's
+# `export ... :=`, and the variable stays exported, just empty.
+#
 # Tool paths travel as make COMMAND-LINE arguments, never as environment: every
 # ORFS stage runs through UNSET_AND_MAKE, which unsets ~250 exported variables
 # (OPENROAD_EXE and YOSYS_EXE included) and re-passes only COMMAND_LINE_ARGS to
@@ -248,6 +257,7 @@ make_args=(
     NUM_CORES="${CORES}"
     OPENROAD_EXE="${OPENROAD_EXE}"
     YOSYS_EXE="${YOSYS_EXE}"
+    ISSUE_VARIABLES=
     -j "${JOBS}"
 )
 [ -n "${INCDIRS}" ] && make_args+=(VERILOG_INCLUDE_DIRS="${INCDIRS% }")
