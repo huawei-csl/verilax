@@ -78,14 +78,10 @@ flow:
   lec:           n/a       needs a netlist this repository does not produce
   conform-synth: run
   pnr:           run
-  conform-pnr:   unserved  the same firmware oracle as conform-synth, one artifact later,
-    against ORFS's own 6_final.v — everything it needs now exists (the SRAM models, the cell
-    models, the backdoor path, which is the same string for both netlists). It is not on yet
-    because the synth leg is being proved first, and a routed netlist is a second multi-hour
-    model build; turning this row to `run` is the whole change
-  signoff:       n/a       same as pnr — the SoC workspace owns this design's physical implementation
-  power:         n/a       same as pnr and signoff — the SoC workspace owns this design's physical
-    implementation, so there is no layout here whose power this repository could measure
+  conform-pnr:   run
+  signoff:       run
+  power:         n/a       the SoC workspace owns this design's physical implementation, so there is
+    no layout here whose power this repository could measure
   area:          n/a       the SoC workspace owns this design's floorplan; no workbook here describes it
   cycle:         n/a       no cycle model in this repository models this design
   model:         n/a       model/tests exercises that cycle model
