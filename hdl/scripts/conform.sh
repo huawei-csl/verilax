@@ -546,8 +546,18 @@ conform_golden() {
 # the design's own context fields instead.
 conform_firmware() {
     local t0="${SECONDS}" rc=0
-    mkdir -p "${OUT}"
     local cppsim="${REPO_DIR}/hdl/scripts/cppsim.sh"
+
+    # The other two kinds print and return; this one used to fall through and
+    # start the multi-hour gate-level verilate it was asked only to describe.
+    if [ "${DRY}" = 1 ]; then
+        printf '\033[35m  $\033[0m %s\n' \
+            "hdl/scripts/cppsim.sh --design ${DESIGN} --leg ${AGAINST} --build" \
+            "hdl/scripts/cppsim.sh --design ${DESIGN} --leg ${AGAINST} --run"
+        step "         ${NETLIST#"${REPO_DIR}/"}"
+        return 0
+    fi
+    mkdir -p "${OUT}"
 
     step "${AGAINST}   building a model of ${WHAT}"
     if ! bash "${cppsim}" --design "${DESIGN}" --leg "${AGAINST}" --build \
