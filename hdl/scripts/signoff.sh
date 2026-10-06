@@ -170,7 +170,7 @@ wanted() {
 
 eval "$("${PYTHON:-python3}" "${REPO_DIR}/scripts/design.py" env "${DESIGN}")" \
     || die "no such design: ${DESIGN} (try scripts/flow.sh --designs)"
-[ "${DESIGN_HAS_IMPL:-0}" = 1 ] || die "${DESIGN} has no RTL implementation, so nothing was routed"
+[ "${DESIGN_HAS_RTL:-0}" = 1 ] || die "${DESIGN} has no RTL, so nothing was routed"
 
 TOP="${DESIGN_TOP}"
 BUILD="${REPO_DIR}/${DESIGN_BUILD}"
@@ -183,6 +183,16 @@ RPT="${WORK}/reports/asap7/${TOP}/${VARIANT}"
 GDS="${RES}/6_final.gds"
 GATE_V="${RES}/6_final.v"
 RTL_V="${BUILD}/${TOP}.v"
+# A design that vendors its RTL has no emitted <top>.v; the staleness gate reads
+# the vendored file that declares the top module instead. Looked for rather than
+# named, because the design already says which sources it has (pnr/config.mk) and
+# a second path here would be the one that goes stale (#121).
+if [ "${DESIGN_HAS_IMPL:-0}" != 1 ]; then
+    RTL_V=$(grep -rlE --include='*.sv' --include='*.v' --exclude-dir=build \
+                "^[[:space:]]*module[[:space:]]+${DESIGN_TOP}([^A-Za-z0-9_$]|$)" \
+                "${REPO_DIR}/${DESIGN_DIR}" 2>/dev/null | head -1)
+    RTL_V="${RTL_V:-${REPO_DIR}/${DESIGN_DIR}/<no file declares module ${DESIGN_TOP}>}"
+fi
 CELLS="${ORFS_DIR}/platforms/asap7/verilog/stdcell"
 
 [ -d "${ORFS}" ]   || die "no ORFS at ${ORFS#"${REPO_DIR}/"} — git submodule update --init toolchains/openroad"
@@ -575,11 +585,35 @@ gate_ports() {  # <file> — every port name in the top module's header
     "${PYTHON:-python3}" - "$1" "${TOP}" <<'PY'
 import re, sys
 text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
-m = re.search(r"^module\s+%s\s*\((.*?)\)\s*;" % re.escape(sys.argv[2]), text, re.S | re.M)
+text = re.sub(r"//[^\n]*|/\*.*?\*/", " ", text, flags=re.S)
+m = re.search(r"^\s*module\s+%s\b" % re.escape(sys.argv[2]), text, re.M)
 if not m:
     sys.exit("no module %s header in %s" % (sys.argv[2], sys.argv[1]))
+
+def group(i):  # the balanced (...) starting at text[i], and the index after it
+    depth = 0
+    for j in range(i, len(text)):
+        depth += {"(": 1, ")": -1}.get(text[j], 0)
+        if depth == 0:
+            return text[i + 1:j], j + 1
+    sys.exit("unbalanced module %s header in %s" % (sys.argv[2], sys.argv[1]))
+
+# A SystemVerilog header may carry `import p::*;` and a `#(...)` parameter list
+# before its ports; an emitted or routed netlist carries neither.
+i = m.end()
+while True:
+    rest = re.match(r"\s*(import\s[^;]*;|#\s*(?=\())", text[i:])
+    if not rest:
+        break
+    i += rest.end()
+    if rest.group(1).startswith("#"):
+        _, i = group(i)
+i += len(text[i:]) - len(text[i:].lstrip())
+if text[i:i + 1] != "(":
+    sys.exit("no port list for module %s in %s" % (sys.argv[2], sys.argv[1]))
+ports, _ = group(i)
 names = []
-for tok in m.group(1).split(","):
+for tok in ports.split(","):
     tok = re.sub(r"\[[^\]]*\]", " ", tok)          # widths, ANSI style
     tok = re.sub(r"\b(input|output|inout|wire|reg|logic|signed)\b", " ", tok)
     tok = tok.strip()
@@ -594,7 +628,7 @@ leg_glsim() {
     mkdir -p "${OUT}/glsim"
 
     [ -f "${RTL_V}" ] || {
-        record glsim blocked 0 "no ${DESIGN_BUILD}/${TOP}.v — nothing to compare the routed netlist against"
+        record glsim blocked 0 "no ${RTL_V#"${REPO_DIR}/"} — nothing to compare the routed netlist against"
         return 0
     }
     gate_ports "${GATE_V}" > "${OUT}/glsim/ports.gate" || {

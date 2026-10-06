@@ -1320,9 +1320,16 @@ stages:
     map: hdl/scripts/signoff.sh
     tier: verification
     body: shell
+    needs-impl: rtl
     needs-stage: pnr
     on-exit-2: partial
     why: |
+      `needs-impl: rtl` for `pnr`'s reason, and read by `stage_signoff` by name the
+      same way: every leg checks a layout, and a design that vendors its RTL has one
+      as much as a design this repository emits. It was `required` in effect until
+      `cva6-ara` asked for this stage (#121), and reported MISSING over a routed,
+      closed GDS for want of a pyCircuit source no leg reads.
+
       `needs-stage: pnr` because every one of its three legs is a check ON a layout
       that P&R stands behind, and a P&R that did not close is not one. The GDS being
       on disk is not the same claim: `pnr` records PARTIAL for a design it ROUTED and

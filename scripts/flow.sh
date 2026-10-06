@@ -896,7 +896,7 @@ stage_signoff() {
     local call="hdl/scripts/signoff.sh --design ${DESIGN}"
     [ "${PNR_VARIANT}" = base ] || call="${call} --variant ${PNR_VARIANT}"
     if [ -f hdl/scripts/signoff.sh ] && [ -f "${gds}" ]; then
-        needs_impl "${call}" || return 42
+        needs_rtl "${call}" || return 42
         need make "the DRC leg runs through ORFS's own make target" || return 1
         run bash hdl/scripts/signoff.sh --design "${DESIGN}" --variant "${PNR_VARIANT}"
         return $?
