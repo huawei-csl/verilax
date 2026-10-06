@@ -46,9 +46,16 @@ export SYNTH_ARGS             = -noshare
 # ram_15x422, 6,330 bits. The large combinational-read memories are stubbed
 # (D-0010): the first synthesis, with them as flops, ran 8.6 h and reached a
 # 44 GiB anonymous peak on the 65540x21 AXI4UserYanker queue before it had to
-# be stopped (#120j). The guard sits just above the largest flop memory, so a
-# memory that should have been a macro or a stub is refused, not mapped.
-export SYNTH_MEMORY_MAX_BITS = 8192
+# be stopped (#120j). The guard sits just above the largest inferred memory, so
+# a memory that should have been a macro or a stub is refused, not mapped.
+#
+# That largest one is not storage: TLToAXI4 on the peripheral bus carries a
+# 32768 x 7 CONSTANT table (`wire [32767:0][6:0] _GEN = {...}`, a source-ID
+# map sized by the same oversized TileLink source space as the yanker queues),
+# which yosys turns into a ROM: 229,376 bits. At 8192 the second synthesis
+# refused it after 3.4 h (#120l). It becomes decode logic, not flip-flops, so
+# it is allowed rather than stubbed.
+export SYNTH_MEMORY_MAX_BITS = 262144
 
 # --- floorplan + macro placement ------------------------------------------------
 export CORE_UTILIZATION       = 40
