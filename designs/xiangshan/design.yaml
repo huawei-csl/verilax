@@ -10,6 +10,8 @@
 # (hdl/scripts/chisel-toolchain.sh) and hw/elaborate.sh elaborates XSTop, so the
 # physical stages run. What is still `unserved` needs a SIMULATOR -- SimTop,
 # Verilator and DiffTest/NEMU, 45 GiB to build (Q-006) -- not an elaboration.
+# The drivers for it are written (hw/sim/emu.sh, sim/verif/verify_isa.sh, TODO
+# #120i); the build runs after GDS (TODO #120m).
 #
 # Two rows are the interesting ones. `params` RUNS: it re-reads every parameter
 # out of the vendored Chisel and compares it against the clause that states it
@@ -94,25 +96,33 @@ flow:
     SimTop for the simulator the measurement ran on (ARCH-TOP-001, SOC-SIM-001)
   fw:            run
   cppsim:        unserved  a Verilator model of this design is what the measurement was
-    made on. The toolchain that elaborates it is here now (D-0007), but the model is of
-    SimTop with DiffTest, not the XSTop the physical stages read, and building it costs the
-    45 GiB CON-HOST-001 records; nothing here drives that build yet (Q-006, TODO #120i)
-  fwsim:         unserved  same — the programs are built here now (fw above) and there is
-    no model to execute them on
+    made on, and the driver that builds it is here: hw/sim/emu.sh build elaborates SimTop
+    with DiffTest and verilates upstream's emu, in CON-HOST-001's 48 GiB at -O1 -j3 (TODO
+    #120i). It is not run yet, by the user's choice of 2026-10-06: the 45 GiB build waits
+    until after GDS (#120h) so it never shares the host with synth and pnr. Binding it also
+    needs the stage to reach it, and hdl/scripts/cppsim.sh requires a hw/soc this design does
+    not have (TODO #120m)
+  fwsim:         unserved  same — the programs are built here (fw above), hw/sim/emu.sh run
+    executes one on the model and tells a good trap, a bad trap, a cycle limit and a dead
+    model apart, and there is no model until cppsim runs (TODO #120m)
   conform-rtl:   unserved  it is owed an oracle run against this design's emitted Verilog.
     The Verilog is elaborated here now (D-0007), but the only independent oracle this design has is the
-    DiffTest/NEMU pair — vendored at hw/xiangshan/{difftest,ready-to-run} and equally unbuildable
-    here (VER-DIFF-001, Q-006)
-  verify-sys:    unserved  same, and a stricter claim: this stage compares an architectural
-    event stream against an INDEPENDENT model. That comparison has been made for this design
-    (VER-DIFF-001, 663689 instructions against NEMU) and was made elsewhere; the harness and
-    the model are vendored here and cannot be built here (Q-006)
-  sweep:         unserved  same — no model, and no program corpus beyond the one program
-  activity:      unserved  same — interface coverage is measured over that harness
+    DiffTest/NEMU pair — vendored at hw/xiangshan/{difftest,ready-to-run}, driven by
+    hw/sim/emu.sh and not yet run here (VER-DIFF-001, Q-006, TODO #120m)
+  verify-sys:    n/a       this stage replays a program through BOTH pycc backends of one
+    .mlir and diffs them — backend equivalence — and this design has no pyCircuit source and
+    so no pair to compare (impl above). The comparison against an independent model it was
+    once listed for is isa's question, and isa below is where this design answers it (user,
+    2026-10-06, TODO #120i)
+  sweep:         n/a       verify-sys across a corpus — same reason as verify-sys
+  activity:      n/a       interface coverage of the verify-sys pair — same reason
   isa:           unserved  the retire stream against an architecture model is exactly what
-    DiffTest does for this design. Both halves are now vendored — difftest at 45638f51 and
-    NEMU as the prebuilt object in ready-to-run at e884041b — and neither can be built here
-    (VER-MODEL-001, Q-006)
+    DiffTest does for this design, and the comparator is here: sim/verif/verify_isa.sh runs
+    the corpus (fw's CoreMark, upstream's microbench and two-iteration CoreMark) on the emu
+    with NEMU co-simulating — difftest at 45638f51, NEMU the prebuilt object in ready-to-run
+    at e884041b (VER-DIFF-001, VER-MODEL-001, Q-006). It waits on the model cppsim builds,
+    after GDS, and on the stage's needs-impl gate, which refuses a design without pyCircuit
+    (TODO #120m)
   synth:         run
   lec:           unserved  needs the RTL the netlist was mapped from in a form lec.sh reads,
     and it reads pyCircuit's <top>.v; this design's RTL is 1,805 elaborated SystemVerilog files

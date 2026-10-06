@@ -13,6 +13,7 @@ that turns it into a gate. Generated files never land here;
 | `xiangshan/ready-to-run/` | Nested, at `e884041b` — the **prebuilt** NEMU golden model ([`VER-MODEL-001`](../ndf/50-verification/model.md)) and upstream's own bare-metal images, 45 MB of binaries | upstream |
 | [`xs_params.py`](xs_params.py) | The reader: parses the Chisel above at import and exposes the configuration of record and the case-class defaults, so the surface map can compare each against the clause that states it | ours |
 | [`elaborate.sh`](elaborate.sh) | Upstream's `make verilog` with the pinned toolchain: `XSTop` at `MinimalConfig` to `build/rtl/`, measured | ours |
+| [`sim/emu.sh`](sim/emu.sh) | Upstream's `make sim-verilog` + `make -C difftest emu`, capped and measured: the DiffTest simulator, and one program run on it | ours |
 | [`syn/`](syn/gen-sources.sh) | `synth`'s source hook: elaborates if needed, derives the memory inventory (macros per D-0008, stubs per D-0010) and the fakeram views, and writes the one-file source set `pnr/config.mk` reads | ours |
 
 **The SoC is in there.** `XSTop` is the tapeout-side top and `SimTop` the
@@ -65,13 +66,38 @@ top under a smaller heap costs half. The Scala compile before it, once per
 checkout: 151 s, 5.0 GiB.
 
 What the elaboration does not do: build a simulator (`SimTop`, Verilator,
-45 GiB — `cppsim`, [`Q-006`](../ndf/open/Q-006.md)).
+45 GiB — `cppsim`, [`Q-006`](../ndf/open/Q-006.md)). That is the next section.
+
+## The simulator (TODO #120i, Q-006)
+
+```sh
+designs/xiangshan/hw/sim/emu.sh build                  # SimTop + difftest -> build/sim/xs/build/emu
+designs/xiangshan/hw/sim/emu.sh run --image <bin> --diff   # one program, NEMU at every commit
+designs/xiangshan/sim/verif/verify_isa.sh --design xiangshan   # the corpus against NEMU
+```
+
+[`sim/emu.sh`](sim/emu.sh) is upstream's `make sim-verilog` then `make -C
+difftest emu`, spelled out the way `elaborate.sh` spells out `make verilog`:
+`top.XiangShanSim` with `--enable-difftest`, the Makefile's two `sed`s over
+the output, then Verilator and g++ at
+[`CON-HOST-001`](../ndf/40-constraints/constraints.md)'s `OPT_FAST=-O1 -j3`,
+each step in its own capped systemd scope (36 GiB, then 48 GiB), measured into
+`build.tsv`. `NOOP_HOME` is the design's build root, so nothing is written
+into the vendored tree. `run` exits 0/1/2/3 for a good trap, a bad trap or
+divergence, a cycle limit, and a model that died; `classify` is that reading
+alone, and `tests/test_emu_classify.py` holds it.
+
+**Not run yet.** By the user's choice (2026-10-06) the 45 GiB build waits
+until after GDS, so it never shares the host with `synth` and `pnr`; binding it
+into the flow's `cppsim`/`fwsim`/`isa` rows is TODO #120m. The build also
+needs every nested submodule (§ Elaborating), plus the `xiangshan.test`
+sources' own dependencies, which the tapeout-side elaboration never compiled.
 
 ## What this repository can and cannot do with it
 
-**Can: elaborate it**, above. **Cannot yet: simulate it.** Building the
-simulator needs `SimTop`, Verilator and 45 GiB, and DiffTest/NEMU to compare
-against ([`Q-006`](../ndf/open/Q-006.md)).
+**Can: elaborate it**, above. **Has not yet: simulated it.** The drivers are
+written (§ The simulator); the 45 GiB build runs after GDS
+([`Q-006`](../ndf/open/Q-006.md), TODO #120m).
 
 **Can: read it, on every run.** [`xs_params.py`](xs_params.py) parses the
 sources and the surface map holds every parameter clause against what it finds:
