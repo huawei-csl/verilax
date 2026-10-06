@@ -228,6 +228,15 @@ make_args=(
     WORK_HOME="${WORK}"
     -j 1
     ISSUE_VARIABLES=
+    # Signoff checks the layout on disk and never makes a new one. `drc` and
+    # `lvs` hang off 6_final.gds and 6_final.v, and those off the whole pnr
+    # chain, so one P&R input with a newer mtime -- a later commit to a
+    # floorplan script, or just a checkout -- had `make drc` re-route the design
+    # first: on cva6-ara that was floorplan through finish, a day of tool time,
+    # over the layout this stage was asked to sign off (#121). `-o` holds both
+    # files old, so make remakes neither them nor anything they depend on.
+    -o "${GDS}"
+    -o "${GATE_V}"
 )
 # Signoff's ORFS targets run OpenROAD too, and ORFS defaults NUM_CORES to every
 # core; PNR_CORES (scripts/flow.sh --cores) caps it here as it does in pnr.sh.
