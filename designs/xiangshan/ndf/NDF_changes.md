@@ -16,6 +16,18 @@ because a clause that did not move may have stopped being true.
 
 ---
 
+## 2026-10-08 — D-0011 confirmed: XSTop is hardened by unit through ORFS BLOCKS
+
+- **Author:** andri · **Commit:** uncommitted
+- **Scope:** `decisions/D-0011.md` · prefix `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** the user's answers on TODO #120n, 2026-10-08: alternative (a), ORFS's
+  native `BLOCKS` flow, Frontend first under a 40 GiB cap.
+- **Clauses added:** none.
+- **Clauses modified:** [[D-0011]], from proposed to decided; it now records the mechanism.
+- **Invalidates:** nothing. [[Q-004]] stays open until a block has a layout.
+
+
 ## 2026-10-06 — a flat layout of XSTop does not fit; D-0011 proposes hardening by unit
 
 - **Author:** andri (agent session ce671bee) · **Commit:** uncommitted
