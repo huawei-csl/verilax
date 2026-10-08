@@ -6,6 +6,7 @@
 #   designs/xiangshan/hw/pnr/harden.sh Frontend --to floorplan # stop early
 #   designs/xiangshan/hw/pnr/harden.sh Frontend --cores 8 --mem-cap 40G
 #   designs/xiangshan/hw/pnr/harden.sh Frontend --dry-run
+#   designs/xiangshan/hw/pnr/harden.sh Frontend SKIP_INCREMENTAL_REPAIR=1   # ORFS variables pass through
 #
 # XSTop does not place and route flat on this host (D-0011), so it is built the
 # way ORFS's own hierarchical designs are: pnr/<Block>/config.mk per block, and
@@ -39,6 +40,7 @@ TO=generate_abstract
 CORES=8
 MEM_CAP=40G
 DRY=0
+EXTRA=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --to)      TO=${2:?--to needs an ORFS target}; shift 2 ;;
@@ -47,6 +49,7 @@ while [ $# -gt 0 ]; do
         --dry-run) DRY=1; shift ;;
         -h|--help) usage; exit 0 ;;
         -*)        die "unknown argument $1 (try --help)" ;;
+        *=*)       EXTRA+=("$1"); shift ;;
         *)         [ -z "$BLOCK" ] || die "one block at a time"; BLOCK=$1; shift ;;
     esac
 done
@@ -84,7 +87,7 @@ make_args=(
 )
 [ -n "${OPENSTA_EXE:-}" ] && make_args+=(OPENSTA_EXE="$OPENSTA_EXE")
 [ -n "${KLAYOUT_CMD:-}" ] && make_args+=(KLAYOUT_CMD="$KLAYOUT_CMD")
-make_args+=("$TO")
+make_args+=(${EXTRA[@]+"${EXTRA[@]}"} "$TO")
 
 # A transient user scope, so the cap and the peak are the kernel's, not ps's.
 UNIT="xs-harden-$BLOCK-$$"
@@ -92,7 +95,7 @@ run=(systemd-run --user --scope --quiet --unit="$UNIT"
      -p MemoryMax="$MEM_CAP" -p MemorySwapMax=0 make "${make_args[@]}")
 
 step "block    $BLOCK  ($CONFIG)"
-step "cap      $MEM_CAP, --cores $CORES, target $TO"
+step "cap      $MEM_CAP, --cores $CORES, target $TO${EXTRA[*]+  (${EXTRA[*]})}"
 step "log      $LOG"
 if [ "$DRY" = 1 ]; then printf '%q ' "${run[@]}"; echo; exit 0; fi
 
