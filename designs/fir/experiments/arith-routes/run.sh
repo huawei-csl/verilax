@@ -48,6 +48,7 @@ set -uo pipefail
 REPO_DIR="${REPO_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)}"
 cd "${REPO_DIR}"
 [ -f hdl/scripts/local.env ] && . hdl/scripts/local.env
+. hdl/scripts/toolchains.sh                  # own submodules, else the main checkout's (a worktree has none)
 
 step() { printf '\033[36m[arith]\033[0m %s\n' "$*"; }
 good() { printf '\033[32m[arith]\033[0m %s\n' "$*"; }
@@ -87,10 +88,10 @@ HERE="${REPO_DIR}/designs/fir/experiments/arith-routes"
 OUT="${EXPERIMENT_OUT}"
 BUILD="${REPO_DIR}/${DESIGN_BUILD}"
 RTL="${BUILD}/${DESIGN_TOP}.v"
-ORFS="${ORFS_DIR:-${REPO_DIR}/toolchains/openroad/flow}"
+ORFS="${ORFS_DIR}"
 CONFIG="${REPO_DIR}/designs/fir/pnr/config.mk"
 SDC="${REPO_DIR}/designs/fir/pnr/constraint.sdc"
-INC="${REPO_DIR}/toolchains/pycircuit/runtime/verilog"
+INC="${PYCIRCUIT_ROOT}/runtime/verilog"
 PY="${PYTHON:-python3}"
 TSV="${OUT}/routes.tsv"
 mkdir -p "${OUT}"

@@ -19,6 +19,7 @@ the answer it recorded:
 | --- | --- | --- |
 | [`clock-sweep/`](clock-sweep/README.md) | What does frequency cost this block in area and in energy per sample, and does 500 ps sit anywhere near the energy-delay minimum? | 2026-09-21 |
 | [`arith-routes/`](arith-routes/README.md) | Which structural change moves the block past its ~551 ps wall, how far, and at what area — without touching FIR-LAT-001? | 2026-09-28 |
+| [`pipeline-routes/`](pipeline-routes/README.md) | With FIR-LAT-001 released up to twenty cycles, which pipelining route closes 250 ps, with what margin, at the fewest cycles and least area — and what binds on each? | 2026-10-13 |
 
 ```sh
 scripts/experiment.py list --design fir        # this table, and when each last ran
