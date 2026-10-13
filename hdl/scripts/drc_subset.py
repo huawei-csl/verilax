@@ -4,6 +4,7 @@
     drc_subset.py <in.lydrc> <out.lydrc> --keep-sections '^(M[1-9]|V[0-9])$'
     drc_subset.py <in.lydrc> <out.lydrc> --drop-rule ACTIVE.LUP.1
     drc_subset.py <in.lydrc> <out.lydrc> --keep-sections ... --engine tiled
+    drc_subset.py <in.lydrc> <out.lydrc> --keep-rule ACTIVE.LUP.1 --engine tiled --tile-border-um 30
 
 WHY THIS EXISTS. ASAP7's own deck does not converge on a 181 MB GDS
 on a workstation: the run dies inside ACTIVE.LUP.1, the latch-up rule, which
@@ -35,6 +36,26 @@ line carrying a --drop-rule name. Two guards keep the subset honest:
 
 Deep mode evaluates every rule independently, so a kept rule's counts are the
 same as in a full-deck run; validated on fir6_top, where the full deck runs.
+
+--keep-rule NAME keeps only the named rules: within the kept sections every
+other output line goes, a section left with no rule goes entirely (and its
+definitions fall under the guard above), and a construction line in a
+surviving section that no kept line reads is dropped the way an unused
+prologue construction is. It exists for the one rule whose engine is not the
+deck's (TODO #122): ACTIVE.LUP.1 sizes every p-type active polygon by 30 um --
+a hundred cell pitches -- so on a 947 453-instance layout each sized shape
+crosses thousands of instances and the deep engine, which cannot keep
+hierarchy through that, ran 24 h past 260 GB and never finished the
+not_interacting; on fir6_top (12 024 active polygons) the same step is 21.7 s.
+Flat per tile the union is one merge and the memory is the tile's, so the
+rule is carved out alone and run `--engine tiled --tile-border-um 30` -- the
+border being its own reach, which the check below measures -- while the rest
+of the front end stays deep (`--keep-sections` for everything but the metal
+stack, `--drop-rule ACTIVE.LUP.1`). Tiling can only make this check stricter
+than the whole-die flat answer, never looser: a p-active passes when the
+merged blob it sits in touches a tap, and a tile sees at most the blob within
+the tile and its border. A tap-distance rule has no library component, so
+the flat engine's per-instance caveat does not apply to it.
 
 --engine, AND WHY ITS DEFAULT IS deep. The vendored deck's engine block asks for
 three things that do not compose: `tiles(1000.um)`, `deep`, and `threads(8)`.
@@ -138,6 +159,9 @@ def main(argv: list[str]) -> int:
                     help="keep only rule sections whose header name matches")
     ap.add_argument("--drop-rule", action="append", default=[], metavar="NAME",
                     help="drop every line carrying this rule name (repeatable)")
+    ap.add_argument("--keep-rule", action="append", default=[], metavar="NAME",
+                    help="keep only the rules with these names (repeatable); a "
+                         "section left with none goes with the dropped ones")
     ap.add_argument("--engine", choices=("deep", "tiled"), default="deep",
                     help="deep (the deck's own, hierarchical, one core) or tiled "
                          "(flat, threaded, a DIFFERENT answer -- read the header)")
@@ -150,8 +174,8 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--threads", type=int, default=0, metavar="N",
                     help="tiled: worker threads (default: every core this host has)")
     args = ap.parse_args(argv[1:])
-    if args.keep_sections is None and not args.drop_rule:
-        ap.error("nothing to do: give --keep-sections and/or --drop-rule")
+    if args.keep_sections is None and not args.drop_rule and not args.keep_rule:
+        ap.error("nothing to do: give --keep-sections, --keep-rule and/or --drop-rule")
     keep = re.compile(args.keep_sections) if args.keep_sections else None
     threads = args.threads or os.cpu_count() or 1
 
@@ -179,6 +203,41 @@ def main(argv: list[str]) -> int:
 
     dropped_sections = [(n, b) for n, b in sections if keep and not keep.search(n)]
     kept_sections = [(n, b) for n, b in sections if (n, b) not in dropped_sections]
+
+    def assigned(line: str) -> list[str]:
+        m = ASSIGN_RE.match(line)
+        return [g for g in (m.groups() if m else ()) if g]
+
+    # --keep-rule: only the named rules' output lines survive inside the kept
+    # sections. A section left with no rule is dropped whole, so its
+    # definitions fall under the dropped-section guard below; a construction
+    # inside a surviving section that no remaining line reads goes too, since
+    # it would be computed for nothing (the metal sections' m1long and the
+    # like each cost a spacing pass over the whole layer).
+    if args.keep_rule:
+        for r in args.keep_rule:
+            if not any('"%s"' % r in l for _, b in sections for l in b):
+                sys.exit("drc_subset: --keep-rule %s matches nothing in %s" % (r, args.deck))
+        survivors: list[tuple[str, list[str]]] = []
+        for name, body in kept_sections:
+            lines_kept = [l for l in body if not OUTPUT_RE.search(l)
+                          or any('"%s"' % r in l for r in args.keep_rule)]
+            if not any(OUTPUT_RE.search(l) for l in lines_kept):
+                dropped_sections.append((name, body))
+                continue
+            survivors.append((name, lines_kept))
+        rest = "".join(l for _, b in survivors for l in b) + "".join(epilogue)
+        kept_sections = []
+        for name, body in survivors:
+            pruned = []
+            for line in body:
+                names = assigned(line)
+                if names and not OUTPUT_RE.search(line):
+                    others = rest.replace(line, "", 1)
+                    if not any(re.search(r"\b%s\b" % re.escape(n), others) for n in names):
+                        continue
+                pruned.append(line)
+            kept_sections.append((name, pruned))
 
     def drop_rules(body: list[str]) -> tuple[list[str], int]:
         out, n = [], 0
@@ -212,10 +271,6 @@ def main(argv: list[str]) -> int:
     # input() layer definitions always survive regardless (the OFFGRID
     # epilogue names every layer). References are checked against the whole
     # emitted document minus the candidate line itself.
-    def assigned(line: str) -> list[str]:
-        m = ASSIGN_RE.match(line)
-        return [g for g in (m.groups() if m else ()) if g]
-
     anchor = next((i for i, l in enumerate(prologue) if 'info("DRC section")' in l),
                   len(prologue))
     kept_prologue: list[str] = list(prologue[:anchor + 1])
@@ -266,6 +321,8 @@ def main(argv: list[str]) -> int:
     desc = []
     if keep:
         desc.append("sections %s" % args.keep_sections)
+    if args.keep_rule:
+        desc.append("only %s" % ",".join(args.keep_rule))
     if args.drop_rule:
         desc.append("minus %s" % ",".join(args.drop_rule))
     if args.engine == "tiled":

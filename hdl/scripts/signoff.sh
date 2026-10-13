@@ -12,6 +12,10 @@
 #   hdl/scripts/signoff.sh --drc-deck metal --drc-engine tiled
 #                                         # ...on every core, at the cost of the
 #                                         # per-cell split and of comparability
+#   hdl/scripts/signoff.sh --drc-deck front   # every other section minus ACTIVE.LUP.1, deep (#122)
+#   hdl/scripts/signoff.sh --drc-deck lup --drc-engine tiled
+#                                         # ACTIVE.LUP.1 alone, flat and tiled with a
+#                                         # 30 um border: the only engine it finishes on
 #   hdl/scripts/signoff.sh --dry-run          # print what each leg would run
 #
 # THE THREE LEGS, and what each one is worth:
@@ -97,6 +101,16 @@
 #                        The log is separate too — KLayout writes the lyrdb
 #                        only on a complete deck, so a stopped run's log is
 #                        the only record it leaves
+#   drc-front.{lyrdb,tsv,log}, asap7-front.lydrc
+#   drc-lup-tiled.{lyrdb,tsv,log}, asap7-lup-tiled.lydrc
+#                        the two halves the rest of the deck splits into on a
+#                        layout the full deck does not finish on (#122): every
+#                        section but the metal stack minus the latch-up rule,
+#                        deep; and the latch-up rule alone, tiled with a 30 um
+#                        border. With drc-metal-tiled they cover all 266 rules
+#   signoff-<deck>[-tiled].txt
+#                        a subset run's record. Only the full deck writes
+#                        signoff.txt, for the reason the lyrdb names follow
 #   glsim/               the gate-level harness and its log
 #
 # -- and under <build>/signoff/<variant>/ for a --variant run, because those three
@@ -144,7 +158,7 @@ while [ $# -gt 0 ]; do
         --variant) VARIANT=${2:?--variant needs a name}; shift 2 ;;
         --only)    ONLY+=("${2:?--only needs a leg}"); shift 2 ;;
         --skip)    SKIP+=("${2:?--skip needs a leg}"); shift 2 ;;
-        --drc-deck) DRC_DECK=${2:?--drc-deck needs full or metal}; shift 2 ;;
+        --drc-deck) DRC_DECK=${2:?--drc-deck needs full, metal, front or lup}; shift 2 ;;
         --drc-engine) DRC_ENGINE=${2:?--drc-engine needs deep or tiled}; shift 2 ;;
         --cycles)  GLSIM_CYCLES=${2:?--cycles needs a number}; shift 2 ;;
         --dry-run) DRY=1; shift ;;
@@ -158,14 +172,30 @@ for l in "${ONLY[@]:-}" "${SKIP[@]:-}"; do
     printf '%s\n' "${ALL_LEGS[@]}" | grep -qxF "${l}" \
         || die "no such leg: ${l} (legs: ${ALL_LEGS[*]})"
 done
-case "${DRC_DECK}" in full|metal) ;; *) die "no such DRC deck: ${DRC_DECK} (full or metal)" ;; esac
+case "${DRC_DECK}" in full|metal|front|lup) ;; *) die "no such DRC deck: ${DRC_DECK} (full, metal, front or lup)" ;; esac
 case "${DRC_ENGINE}" in deep|tiled) ;; *) die "no such DRC engine: ${DRC_ENGINE} (deep or tiled)" ;; esac
-# The tiled engine is a property of a GENERATED deck, and only --drc-deck metal
-# generates one. Asking for it over the vendored deck would be asking this script
-# to edit the platform's file, which drc_subset.py exists not to do -- and the
-# full deck could not be tiled correctly anyway: its longest reach is 1 mm.
-[ "${DRC_ENGINE}" = deep ] || [ "${DRC_DECK}" = metal ] \
-    || die "--drc-engine tiled needs --drc-deck metal: the engine is written into the generated subset deck, not into the platform's own"
+# The tiled engine is a property of a GENERATED deck, and only a subset deck is
+# one. Asking for it over the vendored deck would be asking this script to edit
+# the platform's file, which drc_subset.py exists not to do -- and the full deck
+# could not be tiled correctly anyway: its longest reach is 1 mm. Which engine a
+# subset takes is not a free choice either, and each refusal names why:
+#   metal  deep or tiled -- the metal stack reaches 1 um, the deck's own border
+#   front  deep only -- GATE.AUX.2 reaches 1 mm, and no tile border covers that
+#   lup    tiled only -- ACTIVE.LUP.1 is the rule the deep engine does not
+#          finish: 24 h and more than 260 GB on a 947 453-instance layout,
+#          where flat tiles bound the work by the tile (#122, #123)
+case "${DRC_DECK}:${DRC_ENGINE}" in
+    full:tiled)  die "--drc-engine tiled needs a generated deck (--drc-deck metal or lup): the engine is written into the subset deck, not into the platform's own" ;;
+    front:tiled) die "--drc-deck front runs deep only: GATE.AUX.2 reaches 1 mm (gate.sized(1.dbu,1.mm)), and no tile border covers that" ;;
+    lup:deep)    die "--drc-deck lup needs --drc-engine tiled: ACTIVE.LUP.1 is the rule the deep engine never finishes (#122) — flat tiles with a 30 um border are what bound it" ;;
+esac
+# One tag names everything a subset run writes -- its deck, its report, its log
+# and its record -- so none of it can sit where the full deck's would be read.
+DRC_TAG=""
+if [ "${DRC_DECK}" != full ]; then
+    DRC_TAG="${DRC_DECK}"
+    [ "${DRC_ENGINE}" = tiled ] && DRC_TAG="${DRC_TAG}-tiled"
+fi
 
 wanted() {
     local leg="$1"
@@ -211,7 +241,9 @@ CELLS="${ORFS_DIR}/platforms/asap7/verilog/stdcell"
 [ -f "${GATE_V}" ] || die "no ${GATE_V#"${REPO_DIR}/"} — the routed netlist is what glsim simulates"
 
 mkdir -p "${OUT}"
-SIGNOFF_TXT="${OUT}/signoff.txt"
+# A subset run's record carries the subset's tag, so signoff.txt stays the full
+# deck's and one half of a split deck can never be read as the whole (#122).
+SIGNOFF_TXT="${OUT}/signoff${DRC_TAG:+-${DRC_TAG}}.txt"
 
 step "design   ${DESIGN} · top ${TOP} · variant ${VARIANT}"
 step "gds      ${GDS#"${REPO_DIR}/"} ($(du -h "${GDS}" | cut -f1))"
@@ -390,13 +422,40 @@ leg_drc() {
     # include them. Measured cost on fir6_top: 165 rules against 152, 72.9 s
     # against 60.1 s deep, and no violation either engine had not already found.
     local keep_sections='^(M[1-9]|V[0-9])$'
-    local subset_name=asap7-metal report_name=drc-metal log_name=drc.log
+    # The deck split (#122). On a layout the full deck does not finish on, its
+    # 266 rules are covered by three generated decks, each on the engine it
+    # needs, and the three records together are the DRC answer -- no single
+    # lyrdb is:
+    #   metal  M1..M9/V0..V9, tiled: the rules a router can violate (#77)
+    #   front  every other section minus ACTIVE.LUP.1, deep: the cell library's
+    #          rules, which converge hierarchically (52 GB and 5.5 h to the end
+    #          of ACTIVE on 947 453 instances) and whose counts split design
+    #          from library
+    #   lup    ACTIVE.LUP.1 alone, tiled with a 30 um border: the one rule the
+    #          deep engine never finishes, because sizing 7.75 M active polygons
+    #          by 30 um -- a hundred cell pitches -- crosses thousands of
+    #          instances per shape and the hierarchy is worth nothing (24 h,
+    #          more than 260 GB, killed by hand). Flat per tile it is one merge;
+    #          the border is the rule's own reach, which drc_subset.py measures
+    #          and refuses to undercut. A tap-distance rule has no library
+    #          component, so the flat engine's per-instance caveat does not
+    #          apply to it. DRC_TILE_UM is worth raising here (the border is
+    #          most of a 72 um tile); DRC_TILE_BORDER_UM never below 30.
+    local -a subset_args=() border_args=()
+    local label="" what=""
+    case "${DRC_DECK}" in
+        metal) subset_args=(--keep-sections "${keep_sections}")
+               label="metal-stack subset"; what="sections M1..M9/V0..V9" ;;
+        front) subset_args=(--keep-sections '^(?!(M[1-9]|V[0-9])$)' --drop-rule ACTIVE.LUP.1)
+               label="front-end subset"; what="every section but M1..M9/V0..V9, minus ACTIVE.LUP.1" ;;
+        lup)   subset_args=(--keep-rule ACTIVE.LUP.1)
+               label="latch-up rule alone"; what="ACTIVE.LUP.1 alone"
+               border_args=(--tile-border-um "${DRC_TILE_BORDER_UM:-30}") ;;
+    esac
+    local subset_name="asap7-${DRC_TAG}" report_name="drc-${DRC_TAG}" log_name="drc-${DRC_TAG}.log"
     local -a engine_args=()
     local tile_um=""
     if [ "${DRC_ENGINE}" = tiled ]; then
-        subset_name=asap7-metal-tiled
-        report_name=drc-metal-tiled
-        log_name=drc-metal-tiled.log
         # The tile has to be sized to THIS die, which is the mistake the vendored
         # deck makes: it asks for 1 mm tiles, and every die in this repository is
         # smaller than one, so tiling cut it into a single tile and nothing was
@@ -404,13 +463,13 @@ leg_drc() {
         # the end, from the DEF's own DIEAREA, and clamp: under ~2 um the border
         # is most of the tile, over 100 um there is nothing left to divide.
         tile_um=$(drc_tile_um "${DRC_THREADS:-$(nproc 2>/dev/null || echo 8)}")
-        engine_args=(--engine tiled --tile-um "${DRC_TILE_UM:-${tile_um}}")
+        engine_args=(--engine tiled --tile-um "${DRC_TILE_UM:-${tile_um}}" ${border_args[@]+"${border_args[@]}"})
         [ -n "${DRC_THREADS:-}" ] && engine_args+=(--threads "${DRC_THREADS}")
     fi
 
     if [ "${DRY}" = 1 ]; then
-        if [ "${DRC_DECK}" = metal ]; then
-            printf '\033[35m  $\033[0m %s\n' "drc_subset.py ${deck#"${REPO_DIR}/"} ${OUT#"${REPO_DIR}/"}/${subset_name}.lydrc --keep-sections '${keep_sections}' ${engine_args[*]-}"
+        if [ "${DRC_DECK}" != full ]; then
+            printf '\033[35m  $\033[0m %s\n' "drc_subset.py ${deck#"${REPO_DIR}/"} ${OUT#"${REPO_DIR}/"}/${subset_name}.lydrc ${subset_args[*]} ${engine_args[*]-}"
             printf '\033[35m  $\033[0m %s\n' "KLAYOUT_MEM_MAX=$("${KLAYOUT_CMD}" --cap) hdl/scripts/klayout-capped.sh -zz -rd in_gds=${GDS#"${REPO_DIR}/"} -rd report_file=${OUT#"${REPO_DIR}/"}/${report_name}.lyrdb -r ${OUT#"${REPO_DIR}/"}/${subset_name}.lydrc"
         else
             printf '\033[35m  $\033[0m %s\n' "make ${make_args[*]} drc"
@@ -428,7 +487,7 @@ leg_drc() {
     EXTRA_ROWS+=("drc_mem_cap	${mem_cap} of RAM and no swap — hdl/scripts/klayout-capped.sh, KLAYOUT_MEM_MAX (#123)")
 
     local rc=0
-    if [ "${DRC_DECK}" = metal ]; then
+    if [ "${DRC_DECK}" != full ]; then
         # Not through `make drc`: ORFS writes every deck's report to the one
         # name 6_drc.lyrdb, and a subset answer must never sit where the full
         # deck's would be read. The subset runs out of the signoff directory
@@ -438,20 +497,20 @@ leg_drc() {
         tsv="${OUT}/${report_name}.tsv"
         local counts
         counts=$("${PYTHON:-python3}" "${HERE}/drc_subset.py" "${deck}" "${subset}" \
-                     --keep-sections "${keep_sections}" ${engine_args[@]+"${engine_args[@]}"}) || {
-            record drc error $((SECONDS - t0)) "drc_subset.py could not derive the metal-stack deck from ${deck#"${REPO_DIR}/"}"
+                     "${subset_args[@]}" ${engine_args[@]+"${engine_args[@]}"}) || {
+            record drc error $((SECONDS - t0)) "drc_subset.py could not derive the ${label} (${what}) from ${deck#"${REPO_DIR}/"}"
             return 0
         }
         read -r kept dropped <<< "${counts}"
-        scope="metal-stack subset, ${kept} of $((kept + dropped)) rules: "
-        EXTRA_ROWS+=("drc_deck	${subset#"${REPO_DIR}/"} — ${kept} of $((kept + dropped)) rules (sections M1..M9/V0..V9), generated from ${deck#"${REPO_DIR}/"} (#77)")
+        scope="${label}, ${kept} of $((kept + dropped)) rules: "
+        EXTRA_ROWS+=("drc_deck	${subset#"${REPO_DIR}/"} — ${kept} of $((kept + dropped)) rules (${what}), generated from ${deck#"${REPO_DIR}/"} (#77, #122)")
         if [ "${DRC_ENGINE}" = tiled ]; then
-            scope="metal-stack subset, TILED, ${kept} of $((kept + dropped)) rules: "
-            EXTRA_ROWS+=("drc_engine	tiled — flat, ${DRC_TILE_UM:-${tile_um}} um tiles, ${DRC_THREADS:-$(nproc 2>/dev/null || echo 8)} threads; counts are PER INSTANCE and no cell attribution is possible. Not comparable with a deep run.")
-            step "drc      KLayout over the GDS with the metal-stack subset, TILED (${kept} of $((kept + dropped)) rules — #77), capped at ${mem_cap}"
+            scope="${label}, TILED, ${kept} of $((kept + dropped)) rules: "
+            EXTRA_ROWS+=("drc_engine	tiled — flat, ${DRC_TILE_UM:-${tile_um}} um tiles, ${border_args[1]:-1} um border, ${DRC_THREADS:-$(nproc 2>/dev/null || echo 8)} threads; counts are PER INSTANCE and no cell attribution is possible. Not comparable with a deep run.")
+            step "drc      KLayout over the GDS with the ${label}, TILED (${kept} of $((kept + dropped)) rules — #77), capped at ${mem_cap}"
         else
             EXTRA_ROWS+=("drc_engine	deep — the deck's own, hierarchical, one core; counts are per cell variant")
-            step "drc      KLayout over the GDS with the metal-stack subset (${kept} of $((kept + dropped)) rules — #77), capped at ${mem_cap}"
+            step "drc      KLayout over the GDS with the ${label} (${kept} of $((kept + dropped)) rules — #77), capped at ${mem_cap}"
         fi
         # The tiled run keeps its own log. KLayout writes the .lyrdb only when the
         # whole deck completes, so for a run that is stopped the verbose log is
@@ -477,7 +536,7 @@ leg_drc() {
             record drc error "${secs}" "KLayout was KILLED at its ${mem_cap} memory cap after ${secs} s (peak ${DRC_PEAK_GIB} GiB) — the deck does not fit this host; see ${OUT#"${REPO_DIR}/"}/${log_name}"
             bad "DRC was killed at the ${mem_cap} memory cap after ${secs} s, peak ${DRC_PEAK_GIB} GiB — the deck does not fit this host (#123)"
             if [ "${DRC_DECK}" = full ]; then
-                bad "         the levers are the deck's: --drc-deck metal, --drc-engine tiled (#77); raise KLAYOUT_MEM_MAX only if the host can give it"
+                bad "         the levers are the deck's: --drc-deck metal/front/lup, --drc-engine tiled (#77, #122 — three decks that cover every rule); raise KLAYOUT_MEM_MAX only if the host can give it"
             else
                 bad "         that was already the subset${DRC_ENGINE:+, ${DRC_ENGINE}}: the deck has to shrink further, or the host has to give more (KLAYOUT_MEM_MAX)"
             fi
@@ -548,14 +607,14 @@ leg_drc() {
         EXTRA_ROWS+=("drc_families_platform	${platform_families:--}")
         EXTRA_ROWS+=("drc_families_unmatched	${unmatched_families:--}")
     fi
-    if [ "${total}" = 0 ] && [ "${DRC_DECK}" = metal ]; then
+    if [ "${total}" = 0 ] && [ "${DRC_DECK}" != full ]; then
         # A clean subset is NOT the leg's pass: the dropped rules did not run
-        # (101 of the deck's 266 at the sections this leg keeps). The verdict
-        # lands in the gate's catch-all, so the exit code stays 2 and nothing
-        # downstream can read this record as the full deck's answer.
+        # (101 of the deck's 266 at the sections the metal deck keeps). The
+        # verdict lands in the gate's catch-all, so the exit code stays 2 and
+        # nothing downstream can read this record as the full deck's answer.
         record drc clean-subset "${secs}" \
-            "0 violations from the metal-stack subset — the front-end rules did not run on this design (#77)"
-        good "drc      0 violations from the metal-stack subset — not the full deck's answer (#77)"
+            "0 violations from the ${label} — the other ${dropped} rules did not run on this design (#77)"
+        good "drc      0 violations from the ${label} — not the full deck's answer (#77)"
     elif [ "${total}" = 0 ]; then
         record drc pass "${secs}" "0 violations from asap7.lydrc over the drawn shapes"
         good "drc      0 violations — ASAP7's own deck, over the GDS"
@@ -564,9 +623,9 @@ leg_drc() {
         [ "${DRC_ENGINE}" = tiled ] \
             && split="counted PER INSTANCE; the flat engine cannot say which are the library's"
         record drc violations "${secs}" "${scope}${total} violations (${split})"
-        if [ "${DRC_DECK}" = metal ]; then
-            warn "drc      ${total} violations from the METAL-STACK SUBSET of asap7.lydrc — ${split}"
-            warn "         the front-end rules did not run on this design (#77)"
+        if [ "${DRC_DECK}" != full ]; then
+            warn "drc      ${total} violations from the ${label^^} of asap7.lydrc — ${split}"
+            warn "         the other ${dropped} rules did not run on this design (#77)"
             [ "${DRC_ENGINE}" = tiled ] \
                 && warn "         tiled engine: not comparable with a deep run's total (#77)"
         else

@@ -95,8 +95,12 @@ launch (`signoff`'s DRC, `pnr`'s GDS merge) goes through
 before KLayout starts, and the scope's peak written to the stage log and to
 `signoff.txt` (`drc_mem_cap`, `drc_mem_peak`). A run that outgrows it is
 `KILLED at the 80G cap` in the log and an `error` row that says so. That means
-the deck does not fit, and the levers are `--drc-deck metal` and `--drc-engine
-tiled` (#77), not a bigger cap. The reason it exists is the reason the floor is
+the deck does not fit, and the levers are the deck's, not a bigger cap:
+`--drc-deck metal --drc-engine tiled` (#77) for the metal stack, and for the
+other 101 rules the split of #122, `--drc-deck front` (deep) plus `--drc-deck
+lup --drc-engine tiled` (the latch-up rule alone, the one the deep engine never
+finishes) — three records that together are the DRC answer, each under its
+own `signoff-<deck>[-tiled].txt`. The reason it exists is the reason the floor is
 not enough: this host's user slice is capped at 80 GiB of RAM with unlimited
 swap, so a process that outgrows the slice is paged rather than killed and
 `MemAvailable` never falls below the floor — a full-deck DRC reached 260 GB that

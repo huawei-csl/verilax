@@ -344,3 +344,91 @@ def test_a_flat_report_reports_the_split_as_unknown_not_as_zero(
     assert stdout.split("\n")[0].split() == ["3", "-", "-"]
     assert "FLAT ENGINE" in tsv and "per INSTANCE" in tsv
     assert "vendored ASAP7 geometry" not in tsv
+
+
+# ------------------------------------------------------------ one rule alone ---
+#
+# TODO #122. ACTIVE.LUP.1 is the one rule whose engine is not the deck's: it
+# sizes every p-type active polygon by 30 um, and on a 947 453-instance layout
+# the deep engine ran 24 h past 260 GB inside it and never finished, where every
+# other front-end rule converged at 52 GB. Flat per tile it is one merge, so the
+# rule is carved out alone (--keep-rule) and tiled with its own reach as the
+# border, while the rest of the front end stays deep (--drop-rule).
+
+LUP_DECK = DECK.replace(
+    'active.width(27.nm).output("ACTIVE.W.1", "min width")',
+    'active.width(27.nm).output("ACTIVE.W.1", "min width")\n'
+    '(active & gate).sized(30.um).not_interacting(active).size(-30.um)'
+    '.output("ACTIVE.LUP.1", "tap distance")')
+
+
+def test_keep_rule_keeps_exactly_the_named_rule_and_what_it_reads(tmp_path: Path) -> None:
+    rc, stdout, stderr, out = run(DECK, "--keep-rule", "ACTIVE.S.1", tmp_path=tmp_path)
+    assert rc == 0, stderr
+    text = out.read_text(encoding="utf-8")
+    assert 'output("ACTIVE.S.1"' in text
+    assert "ACTIVE.W.1" not in text and "M1.S.2" not in text
+    assert "helper = active - gate" in text, "the construction the kept rule reads stays"
+    assert "###   M1" not in text, "a section left with no rule goes whole"
+    assert stdout.split() == ["1", "2"]
+    assert 'report("SYNTH DRC runset (subset: only ACTIVE.S.1)"' in text
+
+
+def test_keep_rule_that_is_not_there_is_an_error(tmp_path: Path) -> None:
+    rc, _, stderr, _ = run(DECK, "--keep-rule", "NO.SUCH.RULE", tmp_path=tmp_path)
+    assert rc != 0
+    assert "NO.SUCH.RULE" in stderr
+
+
+def test_keep_rule_drops_an_in_section_construction_nobody_reads(tmp_path: Path) -> None:
+    """The metal sections build m1long and the like with a spacing pass over
+    the whole layer; a deck that keeps one rule of the section must not pay
+    for a construction no kept line reads."""
+    deck = DECK.replace(
+        'm1.space(25.nm).output("M1.S.2", "min spacing")',
+        'm1long = m1.space(20.nm).polygons\n'
+        'm1long.space(25.nm).output("M1.S.2", "min spacing")\n'
+        'm1.width(18.nm).output("M1.W.1", "min width")')
+    rc, stdout, stderr, out = run(deck, "--keep-rule", "M1.W.1", tmp_path=tmp_path)
+    assert rc == 0, stderr
+    text = out.read_text(encoding="utf-8")
+    assert 'output("M1.W.1"' in text and "M1.S.2" not in text
+    assert "m1long" not in text
+    assert stdout.split() == ["1", "3"]
+    rc, _, stderr, out = run(deck, "--keep-rule", "M1.S.2", tmp_path=tmp_path)
+    assert rc == 0, stderr
+    assert "m1long = m1.space(20.nm).polygons" in out.read_text(encoding="utf-8"), \
+        "...and must keep the one the kept rule does read"
+
+
+def test_the_latch_up_rule_alone_tiles_with_its_own_reach_as_the_border(tmp_path: Path) -> None:
+    """The deck kind signoff.sh calls `lup`: --keep-rule ACTIVE.LUP.1, tiled, a
+    30 um border. Under the deck's own 1 um border the generator refuses and
+    names the rule; at 30 um it writes the tiled engine block."""
+    rc, _, stderr, _ = run(LUP_DECK, "--keep-rule", "ACTIVE.LUP.1", "--engine", "tiled",
+                           tmp_path=tmp_path)
+    assert rc != 0
+    assert "tile border of at least 30 um" in stderr and "ACTIVE.LUP.1" in stderr
+    rc, stdout, stderr, out = run(LUP_DECK, "--keep-rule", "ACTIVE.LUP.1", "--engine", "tiled",
+                                  "--tile-border-um", "30", "--tile-um", "72", "--threads", "32",
+                                  tmp_path=tmp_path)
+    assert rc == 0, stderr
+    text = out.read_text(encoding="utf-8")
+    assert "tile_borders(30.um)" in text and "tiles(72.um)" in text and "\ndeep\n" not in text
+    assert 'output("ACTIVE.LUP.1"' in text and "ACTIVE.W.1" not in text
+    assert stdout.split() == ["1", "3"]
+    assert "only ACTIVE.LUP.1; engine tiled 72um/30um x32" in text
+
+
+def test_the_front_end_minus_the_latch_up_rule_stays_deep(tmp_path: Path) -> None:
+    """The other half of the split: every section but the metal stack, with
+    ACTIVE.LUP.1 dropped, on the deck's own engine."""
+    rc, stdout, stderr, out = run(LUP_DECK, "--keep-sections", "^(?!(M[1-9]|V[0-9])$)",
+                                  "--drop-rule", "ACTIVE.LUP.1", tmp_path=tmp_path)
+    assert rc == 0, stderr
+    text = out.read_text(encoding="utf-8")
+    assert 'output("ACTIVE.W.1"' in text and 'output("ACTIVE.S.1"' in text
+    assert 'output("ACTIVE.LUP.1"' not in text and "M1.S.2" not in text, \
+        "the rule is gone; its name stays in the title, which says what was dropped"
+    assert "\ndeep\n" in text
+    assert stdout.split() == ["2", "2"]
