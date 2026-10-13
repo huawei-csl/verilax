@@ -1,0 +1,520 @@
+#!/usr/bin/env bash
+#
+# Route one XSTop block's detailed route on the SLURM cluster, and bring the
+# routed ODB home (TODO #120n, D-0011).
+#
+#   designs/xiangshan/hw/pnr/offload-route.sh <Block> check    # preflight: payload, tools, remote queue
+#   designs/xiangshan/hw/pnr/offload-route.sh <Block> stage    # rsync the payload + tool tree to the cluster
+#   designs/xiangshan/hw/pnr/offload-route.sh <Block> smoke    # minutes: image, memory cap, binary, read_db
+#   designs/xiangshan/hw/pnr/offload-route.sh <Block> submit   # sbatch the route; job id -> build/pnr/.offload-<Block>-jobid
+#   designs/xiangshan/hw/pnr/offload-route.sh <Block> status   # squeue + sacct + done markers + log tails
+#   designs/xiangshan/hw/pnr/offload-route.sh <Block> fetch    # logs + reports always; 5_2_route.odb if it exists
+#   designs/xiangshan/hw/pnr/offload-route.sh <Block> cancel   # scancel the submitted job
+#
+#   Env: MEM_GB=256  CPUS=32  TIME=3-00:00:00  PART=<cluster.env SLURM_OFFLOAD_PARTITION>
+#        NODE=<pin one node>  EXCLUDE=<cluster.env SLURM_DOCKER_EXCLUDE>  DRY=1  RESUME=1
+#
+# WHY THIS EXISTS. A block of XSTop runs synth -> floorplan -> place -> CTS ->
+# global route on this host (hw/pnr/harden.sh, every stage of Frontend under
+# 24 GiB), and then its detailed route does not: Frontend's was killed at a
+# 40 GiB cap and again at 64 GiB, still in its first iteration, at 0.95 M cells
+# (TODO #120n). Route memory follows the cell count at roughly 70 GB per
+# million cells on this design, as on cva6-ara. The user chose (2026-10-12) to
+# run the block routes on the cluster's 1 TB nodes rather than cut XSTop into
+# ~25 blocks that fit under 40 GiB. So: the chain up to `5_1_grt.odb` runs
+# here as before, `5_2_route` runs there, and everything after it (fill, final
+# report, the abstract) runs here again on the fetched ODB, through harden.sh.
+#
+# HOW IT RUNS THERE. The OpenROAD this repository uses (hdl/scripts/local.env,
+# OPENROAD_EXE) is a from-source build against a newer glibc than the cluster
+# nodes have, so it cannot run on them directly. The sibling project that owns
+# that build runs it on the cluster inside a rootless Docker container of the
+# matching Ubuntu release, with the tool tree bind-mounted at the SAME absolute
+# path it has here, because the binary's RUNPATH is absolute. This script
+# follows that precedent exactly, and copies its hard-won job mechanics:
+# every docker command goes through `srun --overlap` (the batch step has no
+# user session, so the rootless daemon's socket is not there), the node-local
+# image store is rebuilt by the job (a nightly cleaner sweeps it), `--mem` is
+# a SLURM reservation while `docker run --memory` is the real cap (the
+# container is outside SLURM's cgroup), and a 5 s sampler of the container's
+# cgroup records the memory peak, because the nodes' kernel has no
+# memory.peak. The run's exit code and peak are what this script exists to
+# bring back; D-0011 is sized from them.
+#
+# WHAT GOES THERE. Three trees, each rsync'd relative to its root and mounted
+# in the container at the path it has here:
+#   the design payload  (this repository's root -> the same path in the container):
+#       the block's pnr/<Block>/{config.mk,constraint.sdc}, build/syn/views (the
+#       fakeram LEF/LIB the block instantiates), the ORFS objects dir, and the
+#       five result files detailed route reads (5_1_grt.odb/.sdc, route.guide,
+#       updated_clks.sdc, clock_period.txt);
+#   the ORFS flow       (toolchains/openroad/flow: Makefile, settings.mk, scripts,
+#       util, platforms/asap7), from wherever hdl/scripts/toolchains.sh resolves it;
+#   the tool tree       (hw/openroad/{tools/install,dependencies} of the sibling
+#       project, ~1.2 GB, mounted read-only), seeded by hard link from a tree
+#       already on the cluster when cluster.env names one (SLURM_OFFLOAD_TOOLS_SEED).
+#
+# This script names no host: the SLURM head node, the remote base directory,
+# the partitions and the nodes without a docker daemon all come from
+# scripts/slurm/cluster.env, which is untracked (see cluster.env.example).
+#
+# Nothing heavy runs locally here: stage/fetch are rsyncs, SLURM is the referee.
+{   # Parsed whole before it runs (TODO #113a): an edit saved mid-run cannot splice in.
+
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DESIGN_DIR="$(cd "$HERE/../.." && pwd)"
+REPO_DIR="$(cd "$DESIGN_DIR/../.." && pwd)"
+
+say()  { printf '\033[36m[offload]\033[0m %s\n' "$*"; }
+fail() { printf '\033[31m[offload] error:\033[0m %s\n' "$*" >&2; exit 2; }
+run()  { if [ "$DRY" = 1 ]; then printf 'DRY: %s\n' "$*"; else eval "$@"; fi; }
+usage() { awk 'NR>2 && /^#/ { sub(/^# ?/, ""); print; next } NR>2 { exit }' "$0"; }
+
+BLOCK="${1:-}"; CMD="${2:-}"
+[ -n "$BLOCK" ] && [ -n "$CMD" ] || { usage; exit 2; }
+case "$BLOCK" in -h|--help) usage; exit 0 ;; esac
+
+# --- the cluster, from cluster.env (untracked; names the host) -----------------
+CLUSTER_ENV="$REPO_DIR/scripts/slurm/cluster.env"
+[ -f "$CLUSTER_ENV" ] || fail "no $CLUSTER_ENV -- copy cluster.env.example and fill it in"
+# shellcheck disable=SC1090
+. "$CLUSTER_ENV"
+[ -n "${SLURM_HOST:-}" ] && [ -n "${SLURM_DIR:-}" ] || fail "cluster.env sets no SLURM_HOST / SLURM_DIR"
+REMOTE="$SLURM_HOST"
+REMOTE_BASE="${SLURM_OFFLOAD_BASE:-$(dirname "$SLURM_DIR")/verilax-offload}"
+REMOTE_ROOT="$REMOTE_BASE/$BLOCK/root"
+REMOTE_JOB="$REMOTE_BASE/$BLOCK/job"
+REMOTE_TOOLS="$REMOTE_BASE/tools/root"
+TOOLS_SEED="${SLURM_OFFLOAD_TOOLS_SEED:-}"
+
+MEM_GB="${MEM_GB:-256}"
+CPUS="${CPUS:-32}"
+TIME="${TIME:-3-00:00:00}"
+PART="${PART:-${SLURM_OFFLOAD_PARTITION:-${SLURM_PARTITION:-}}}"
+[ -n "$PART" ] || fail "no partition: set PART= or SLURM_OFFLOAD_PARTITION in cluster.env"
+NODE="${NODE-}"
+EXCLUDE="${EXCLUDE-${SLURM_DOCKER_EXCLUDE:-}}"
+DRY="${DRY:-0}"
+RESUME="${RESUME:-0}"
+IMAGE="${IMAGE:-verilax-orfs:24.04}"
+
+# --- the tools, from local.env / toolchains.sh ---------------------------------
+[ -f "$REPO_DIR/hdl/scripts/local.env" ] && . "$REPO_DIR/hdl/scripts/local.env"
+. "$REPO_DIR/hdl/scripts/toolchains.sh"
+[ -x "${OPENROAD_EXE:-}" ] || fail "OPENROAD_EXE=${OPENROAD_EXE:-} is not executable"
+[ -f "$ORFS_DIR/Makefile" ]  || fail "ORFS_DIR=$ORFS_DIR has no Makefile"
+# The binary's RUNPATH is absolute and points inside its own project tree, so
+# that tree is mounted in the container at the path it has here. The project
+# root is whatever precedes hw/openroad/ in OPENROAD_EXE.
+case "$OPENROAD_EXE" in
+    */hw/openroad/*) TOOLS_MOUNT="${OPENROAD_EXE%%/hw/openroad/*}" ;;
+    *) fail "OPENROAD_EXE=$OPENROAD_EXE is not under a <project>/hw/openroad/ tree; this script mounts that tree" ;;
+esac
+OR_REL="${OPENROAD_EXE#"$TOOLS_MOUNT"/}"
+YOSYS_REL=""
+case "${YOSYS_EXE:-}" in "$TOOLS_MOUNT"/*) YOSYS_REL="${YOSYS_EXE#"$TOOLS_MOUNT"/}" ;; esac
+CONTAINER_ROOT="$REPO_DIR"
+
+# --- the block --------------------------------------------------------------------
+CONFIG_REL="designs/xiangshan/pnr/$BLOCK/config.mk"
+[ -f "$REPO_DIR/$CONFIG_REL" ] || fail "no $CONFIG_REL -- a block is routed from its own config.mk"
+NICK="xiangshan_$BLOCK"
+WORK_REL="designs/xiangshan/build/pnr"
+RES_REL="$WORK_REL/results/asap7/$NICK/base"
+LOG_REL="$WORK_REL/logs/asap7/$NICK/base"
+REP_REL="$WORK_REL/reports/asap7/$NICK/base"
+OBJ_REL="$WORK_REL/objects/asap7/$NICK/base"
+SHIP="5_1_grt.odb 5_1_grt.sdc route.guide updated_clks.sdc clock_period.txt"
+GOALS="do-5_2_route"
+JOBID_FILE="$DESIGN_DIR/build/pnr/.offload-$BLOCK-jobid"
+TSV="$DESIGN_DIR/build/pnr/harden-$BLOCK.tsv"
+LOCAL_JOBDIR="$DESIGN_DIR/build/pnr/offload-$BLOCK"
+
+# ssh with the quoting that survives: the whole remote command is single-quoted
+# once, so no command below may contain a single quote of its own.
+rsh() { ssh -o BatchMode=yes "$REMOTE" bash -lc "'$*'"; }
+
+design_payload() {
+    printf '%s\n' "$CONFIG_REL" "designs/xiangshan/pnr/$BLOCK/constraint.sdc" \
+        "designs/xiangshan/build/syn/views" "$OBJ_REL"
+    local f
+    for f in xstop.files.f xstop.defines.f xstop.incdirs.f; do
+        [ -f "$REPO_DIR/designs/xiangshan/build/syn/$f" ] && printf '%s\n' "designs/xiangshan/build/syn/$f"
+    done
+    for f in $SHIP; do printf '%s\n' "$RES_REL/$f"; done
+}
+orfs_payload()  { printf '%s\n' Makefile settings.mk scripts util platforms/asap7; }
+tools_payload() { printf '%s\n' hw/openroad/tools/install hw/openroad/dependencies; }
+
+# Symlinks in the tool tree that resolve outside it arrive dangling on the
+# cluster and fail as a bare exit 127; they are re-sent dereferenced.
+escaping_symlinks() {
+    ( cd "$TOOLS_MOUNT" || return
+      tools_payload | while read -r d; do find "$d" -type l -print 2>/dev/null; done \
+      | while read -r l; do
+            t="$(readlink -f "$l" 2>/dev/null || true)"
+            case "$t" in "$TOOLS_MOUNT"/*) ;; *) printf '%s\n' "$l" ;; esac
+        done )
+}
+
+# --- the job files ------------------------------------------------------------------
+# Written into the staging tree, so a queued job is a self-contained snapshot
+# that an edit to this script cannot reach.
+write_job_files() {
+    local d="$1"
+    mkdir -p "$d"
+
+    # The image: the Ubuntu release the binary was built on, plus exactly the
+    # shared libraries `ldd openroad` resolves to outside the tool tree, and
+    # what ORFS's flow.sh shells out to. python3-yaml is load-bearing and its
+    # absence is silent: without it ORFS exports none of variables.yaml's
+    # defaults and dies on the first one it reads. Preflighted in-container.
+    cat >"$d/Dockerfile" <<'DOCKER'
+FROM ubuntu:24.04
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      libqt5charts5 libqt5widgets5t64 libqt5gui5t64 libqt5core5t64 \
+      libopengl0 libgl1 libglvnd0 libglx0 \
+      libgomp1 libyaml-cpp0.8 libbz2-1.0 libreadline8t64 libtinfo6 \
+      libtcl8.6 tcl-tclreadline \
+      libicu74 libpcre2-16-0 libpcre2-8-0 libpng16-16t64 libfreetype6 \
+      libharfbuzz0b libgraphite2-3 libdouble-conversion3 libmd4c0 \
+      libbrotli1 libbsd0 libmd0 libzstd1 libx11-6 libxau6 libxcb1 libxdmcp6 \
+      make bash coreutils time python3 python3-yaml \
+    && rm -rf /var/lib/apt/lists/*
+DOCKER
+
+    local ys="/bin/false"
+    [ -n "$YOSYS_REL" ] && ys="$TOOLS_MOUNT/$YOSYS_REL"
+    cat >"$d/in-container.sh" <<CONTAINER
+#!/usr/bin/env bash
+# Runs INSIDE the container: the goals, one ORFS stage each, with done markers
+# (a requeued job resumes at the interrupted stage) and a 5 s memory sampler
+# of this cgroup (the node kernel has no memory.peak; quote peaks as SAMPLED).
+set -euo pipefail
+ROOT=$CONTAINER_ROOT
+ORFS=\$ROOT/toolchains/openroad/flow
+CFG=\$ROOT/$CONFIG_REL
+WORK=\$ROOT/$WORK_REL
+OR=$TOOLS_MOUNT/$OR_REL
+export HOME=/tmp/home
+mkdir -p \$HOME /job/done
+JOB=\${OFFLOAD_JOB_ID:-nojob}
+START=\$(date '+%Y%m%d-%H%M%S')
+MEMCSV=/job/mem-\$JOB-\$START.csv
+STAGEF=/job/.stage-\$JOB
+
+echo "=== \$(date '+%F %T')  openroad -version  (\$OR)"
+\$OR -version
+n=\$(python3 \$ORFS/scripts/defaults.py 2>/dev/null | wc -l)
+echo "=== ORFS defaults exported: \$n"
+[ "\$n" -gt 50 ] || { echo "ERROR: defaults.py yielded \$n lines -- pyyaml missing?" >&2; exit 4; }
+
+echo "elapsed_s,goal,mem_current_gib" > "\$MEMCSV"
+echo "=== memory.max in this cgroup: \$(cat /sys/fs/cgroup/memory.max 2>/dev/null || echo unreadable)  trace: \$MEMCSV"
+( t0=\$(date +%s)
+  while :; do
+    c=\$(cat /sys/fs/cgroup/memory.current 2>/dev/null || echo 0)
+    s=\$(cat "\$STAGEF" 2>/dev/null || echo -)
+    printf '%d,%s,%.3f\n' \$(( \$(date +%s) - t0 )) "\$s" "\$(awk -v b="\$c" 'BEGIN{printf "%.3f", b/1073741824}')" >> "\$MEMCSV"
+    sleep 5
+  done ) &
+SAMPLER=\$!
+trap 'kill \$SAMPLER 2>/dev/null || true' EXIT
+
+rc=0
+for g in $GOALS; do
+  if [ -e "/job/done/\$g" ]; then
+    echo "=== \$(date '+%F %T')  \$g  SKIPPED (done marker from \$(cat /job/done/\$g))"
+    continue
+  fi
+  echo "\$g" > "\$STAGEF"
+  echo "=== \$(date '+%F %T')  \$g  (NUM_CORES=$CPUS)"
+  DISPLAY= QT_QPA_PLATFORM=offscreen \\
+  make -C "\$ORFS" DESIGN_CONFIG="\$CFG" WORK_HOME="\$WORK" \\
+    OPENROAD_EXE="\$OR" YOSYS_EXE="$ys" KLAYOUT_CMD=/bin/false \\
+    ISSUE_VARIABLES= NUM_CORES=$CPUS "\$g" || rc=\$?
+  pk=\$(awk -F, -v s="\$g" '\$2==s && \$3>m {m=\$3} END {printf "%.2f", m+0}' "\$MEMCSV")
+  echo "=== \$(date '+%F %T')  \$g rc=\$rc  sampled peak \$pk GiB (5 s cadence)"
+  [ "\$rc" = 0 ] || break
+  echo "job \$JOB \$(date '+%F %T')" > "/job/done/\$g"
+done
+echo "=== memory.events: \$(tr '\n' ' ' < /sys/fs/cgroup/memory.events 2>/dev/null || echo unreadable)"
+ls -la "\$ROOT/$RES_REL/" || true
+tail -5 "\$ROOT/$LOG_REL/5_2_route.log" 2>/dev/null || true
+exit \$rc
+CONTAINER
+    chmod +x "$d/in-container.sh"
+
+    # The smoke: everything that can fail in seconds instead of hours. The
+    # image builds, the memory cap is ENFORCED (allocate 1 GB under 256m and
+    # expect rc 137), the RUNPATH resolves in the bind mount, and the shipped
+    # ODB reads back. Exits non-zero when any leg failed.
+    cat >"$d/smoke.sh" <<SMOKE
+#!/usr/bin/env bash
+set -uo pipefail
+echo "=== \$(date '+%F %T')  node=\$(hostname)  docker build $IMAGE"
+docker build -t $IMAGE -f $REMOTE_JOB/Dockerfile $REMOTE_JOB 2>&1 | tail -15
+build_rc=\${PIPESTATUS[0]}
+echo "=== build rc=\$build_rc"
+echo "=== memory-cap enforcement probe (expect rc 137)"
+docker run --rm --memory=256m --memory-swap=256m $IMAGE \\
+  python3 -c "b=bytearray(); [b.extend(bytearray(50*1024*1024)) for _ in range(20)]; print('NOT CAPPED')"
+probe_rc=\$?
+echo "=== probe rc=\$probe_rc  (137 = cap enforced; 0 = CAP IGNORED, do not trust --memory)"
+echo "=== openroad -version"
+docker run --rm -v $REMOTE_TOOLS:$TOOLS_MOUNT:ro -e TERM=dumb $IMAGE $TOOLS_MOUNT/$OR_REL -version
+ver_rc=\$?
+echo "=== read_db 5_1_grt.odb"
+cat >$REMOTE_JOB/smoke.tcl <<'TCL'
+read_db \$::env(SMOKE_ODB)
+set b [ord::get_db_block]
+puts "SMOKE insts=[llength [\$b getInsts]] nets=[llength [\$b getNets]]"
+set d [\$b getDieArea]
+puts "SMOKE die=[\$d dx]x[\$d dy] dbu"
+puts "SMOKE cgroup memory.current=[exec cat /sys/fs/cgroup/memory.current] B"
+TCL
+docker run --rm --memory=32g --memory-swap=32g \\
+  -v $REMOTE_ROOT:$CONTAINER_ROOT -v $REMOTE_TOOLS:$TOOLS_MOUNT:ro -v $REMOTE_JOB:/job \\
+  -e TERM=dumb -e QT_QPA_PLATFORM=offscreen -e SMOKE_ODB=$CONTAINER_ROOT/$RES_REL/5_1_grt.odb \\
+  $IMAGE $TOOLS_MOUNT/$OR_REL -no_init -exit /job/smoke.tcl
+smoke_rc=\$?
+echo "=== smoke rc=\$smoke_rc"
+fail=0
+[ "\$build_rc" = 0 ]   || { echo "SMOKE FAIL: image build rc=\$build_rc"; fail=1; }
+[ "\$probe_rc" = 137 ] || { echo "SMOKE FAIL: memory cap NOT enforced (probe rc=\$probe_rc, want 137)"; fail=1; }
+[ "\$ver_rc" = 0 ]     || { echo "SMOKE FAIL: openroad -version rc=\$ver_rc"; fail=1; }
+[ "\$smoke_rc" = 0 ]   || { echo "SMOKE FAIL: read_db rc=\$smoke_rc"; fail=1; }
+[ "\$fail" = 0 ] && echo "SMOKE PASS: build + cap + binary + read_db all OK"
+exit \$fail
+SMOKE
+    chmod +x "$d/smoke.sh"
+
+    cat >"$d/route.sbatch" <<SBATCH
+#!/usr/bin/env bash
+#SBATCH --job-name=xs-$BLOCK-route
+#SBATCH --partition=$PART
+#SBATCH --mem=${MEM_GB}G
+#SBATCH --cpus-per-task=$CPUS
+#SBATCH --time=$TIME
+#SBATCH --output=$REMOTE_JOB/route-%j.out
+#SBATCH --error=$REMOTE_JOB/route-%j.out
+#SBATCH --open-mode=append
+$( if [ -n "$NODE" ]; then echo "#SBATCH --nodelist=$NODE"; elif [ -n "$EXCLUDE" ]; then echo "#SBATCH --exclude=$EXCLUDE"; fi )
+set -euo pipefail
+echo "=== \$(date '+%F %T')  node=\$(hostname) job=\$SLURM_JOB_ID restarts=\${SLURM_RESTART_COUNT:-0}"
+echo "=== block=$BLOCK mem=${MEM_GB}G cpus=$CPUS  (slurm reserves; docker --memory caps)"
+free -g | head -2
+
+# Every docker command goes through srun --overlap: the rootless daemon is a
+# lingering systemd user service, and the batch step has no user session.
+echo "=== \$(date '+%F %T')  waiting for rootless dockerd (via srun --overlap)"
+up=0
+for i in \$(seq 1 12); do
+  if srun --overlap bash -c 'docker info >/dev/null 2>&1'; then up=1; break; fi
+  echo "    attempt \$i: no docker yet"; sleep 5
+done
+[ \$up -eq 1 ] || { echo "ERROR: no usable rootless docker on \$(hostname) after 60 s (exclude this node: SLURM_DOCKER_EXCLUDE)" >&2; exit 3; }
+
+# A nightly cleaner sweeps the node-local image store, sometimes leaving layer
+# records without content; a base image that cannot exec a shell means the
+# store must be purged (docker's own cache, nothing of ours) and re-pulled.
+if ! srun --overlap bash -c 'docker run --rm ubuntu:24.04 /bin/sh -c true >/dev/null 2>&1'; then
+  echo "=== \$(date '+%F %T')  base image cannot exec /bin/sh -- purging the swept image store"
+  srun --overlap bash -c 'docker rmi -f ubuntu:24.04 $IMAGE; docker image prune -a -f; docker builder prune -a -f' || true
+  if ! srun --overlap docker pull ubuntu:24.04; then
+    echo "=== \$(date '+%F %T')  pull failed -- removing EMPTY layerdb records, then retrying"
+    srun --overlap bash -c 'r=\$(docker info -f "{{.DockerRootDir}}"); find "\$r/image/overlay2/layerdb/sha256" -mindepth 1 -maxdepth 1 -type d -empty -print -exec rmdir {} +' || true
+    srun --overlap docker pull ubuntu:24.04
+  fi
+fi
+
+echo "=== \$(date '+%F %T')  docker build $IMAGE"
+srun --overlap docker build -t $IMAGE -f $REMOTE_JOB/Dockerfile $REMOTE_JOB
+
+echo "=== \$(date '+%F %T')  docker run"
+rc=0
+srun --overlap docker run --rm \\
+  --memory=${MEM_GB}g --memory-swap=${MEM_GB}g \\
+  -v $REMOTE_ROOT:$CONTAINER_ROOT \\
+  -v $REMOTE_TOOLS:$TOOLS_MOUNT:ro \\
+  -v $REMOTE_JOB:/job \\
+  -e TERM=dumb -e OFFLOAD_JOB_ID=\$SLURM_JOB_ID \\
+  $IMAGE /job/in-container.sh || rc=\$?
+echo "=== \$(date '+%F %T')  container rc=\$rc"
+free -g | head -2
+exit \$rc
+SBATCH
+}
+
+push_job_files() {
+    local jd; jd="$(mktemp -d)"; write_job_files "$jd"
+    run "rsync -a '$jd/' '$REMOTE:$REMOTE_JOB/'"
+    rm -rf "$jd"
+}
+
+where_clause() {
+    if [ -n "$NODE" ]; then printf -- '--nodelist %s' "$NODE"
+    elif [ -n "$EXCLUDE" ]; then printf -- '--exclude %s' "$EXCLUDE"; fi
+}
+
+# --- commands -----------------------------------------------------------------------
+cmd_check() {
+    say "block    $BLOCK  ($CONFIG_REL)"
+    say "goals    $GOALS   mem ${MEM_GB}G  cpus $CPUS  time $TIME  partition $PART${NODE:+  node $NODE}${EXCLUDE:+  exclude $EXCLUDE}"
+    say "tools    $TOOLS_MOUNT  (openroad: $OR_REL${YOSYS_REL:+, yosys: $YOSYS_REL})"
+    say "orfs     $ORFS_DIR"
+    say "remote   $REMOTE:$REMOTE_BASE  ($BLOCK/root, $BLOCK/job, tools/root${TOOLS_SEED:+; seed $TOOLS_SEED})"
+    local missing=0 p
+    while read -r p; do
+        [ -e "$REPO_DIR/$p" ] || { echo "  MISSING $p"; missing=1; }
+    done < <(design_payload)
+    while read -r p; do
+        [ -e "$ORFS_DIR/$p" ] || { echo "  MISSING orfs $p"; missing=1; }
+    done < <(orfs_payload)
+    while read -r p; do
+        [ -e "$TOOLS_MOUNT/$p" ] || { echo "  MISSING tools $p"; missing=1; }
+    done < <(tools_payload)
+    [ "$missing" -eq 0 ] || fail "payload incomplete -- run the block to global route first (hw/pnr/harden.sh $BLOCK --to 5_1_grt)"
+    local odb="$REPO_DIR/$RES_REL/5_1_grt.odb"
+    printf '  5_1_grt.odb  %s B  %s\n' "$(stat -c%s "$odb")" "$(date -r "$odb" '+%F %T')"
+    say "payload size (design / orfs / tools)"
+    ( cd "$REPO_DIR"    && design_payload | tr '\n' '\0' | du -shc --files0-from=- 2>/dev/null | tail -1 )
+    ( cd "$ORFS_DIR"    && orfs_payload   | tr '\n' '\0' | du -shc --files0-from=- 2>/dev/null | tail -1 )
+    ( cd "$TOOLS_MOUNT" && tools_payload  | tr '\n' '\0' | du -shc --files0-from=- 2>/dev/null | tail -1 )
+    say "tool-tree symlinks that escape it (staged dereferenced)"
+    escaping_symlinks | while read -r p; do printf '  %s -> %s\n' "$p" "$(readlink "$TOOLS_MOUNT/$p")"; done
+    say "remote"
+    rsh "hostname; df -h $(dirname "$REMOTE_BASE") | tail -1; sinfo -p $PART -o %P,%N,%m,%c,%t,%e | head -12"
+    say "queue on $PART"
+    rsh "squeue -p $PART --noheader --format=%i,%u,%j,%T,%M,%m,%R | head -10"
+}
+
+cmd_stage() {
+    say "staging to $REMOTE:$REMOTE_ROOT"
+    rsh "mkdir -p $REMOTE_ROOT/toolchains/openroad/flow $REMOTE_JOB $REMOTE_TOOLS"
+    # The tool tree is seeded by hard link from a tree already on the cluster
+    # when cluster.env names one: byte-identical binaries, so the rsync after
+    # it moves only what differs, and rsync writes a changed file to a temp
+    # name and renames it over the link, so the seed tree is never modified.
+    if [ -n "$TOOLS_SEED" ]; then
+        rsh "if [ ! -e $REMOTE_TOOLS/hw/openroad ] && [ -d $TOOLS_SEED/hw/openroad/tools ]; then \
+                 echo seeding tool tree by hard link from $TOOLS_SEED; mkdir -p $REMOTE_TOOLS/hw/openroad; \
+                 cp -al $TOOLS_SEED/hw/openroad/tools $TOOLS_SEED/hw/openroad/dependencies $REMOTE_TOOLS/hw/openroad/; \
+             else echo seed: not needed; fi" || true
+    fi
+    # One rsync per entry, with the /./ marker and --relative, so each path is
+    # recreated under its remote root. Not --files-from: it turns recursion off.
+    local p
+    while read -r p; do
+        say "  design  $p"
+        run "rsync -a --relative --info=progress2 '$REPO_DIR/./$p' '$REMOTE:$REMOTE_ROOT/'"
+    done < <(design_payload)
+    while read -r p; do
+        say "  orfs    $p"
+        run "rsync -a --relative --info=progress2 '$ORFS_DIR/./$p' '$REMOTE:$REMOTE_ROOT/toolchains/openroad/flow/'"
+    done < <(orfs_payload)
+    while read -r p; do
+        say "  tools   $p"
+        run "rsync -a --relative --info=progress2 '$TOOLS_MOUNT/./$p' '$REMOTE:$REMOTE_TOOLS/'"
+    done < <(tools_payload)
+    while read -r p; do
+        [ -n "$p" ] || continue
+        say "  deref   $p -> $(readlink "$TOOLS_MOUNT/$p")"
+        run "rsync -aL --relative '$TOOLS_MOUNT/./$p' '$REMOTE:$REMOTE_TOOLS/'"
+    done < <(escaping_symlinks)
+    push_job_files
+    say "staged; job files in $REMOTE_JOB"
+}
+
+cmd_smoke() {
+    push_job_files
+    [ "$DRY" = 1 ] && { say "DRY: would srun $REMOTE_JOB/smoke.sh"; return 0; }
+    say "smoke on $PART${NODE:+ ($NODE)}: image build + cap probe + binary + read_db of 5_1_grt.odb"
+    rsh "srun --partition $PART $(where_clause) --mem 40G --cpus-per-task 4 --time 40 bash $REMOTE_JOB/smoke.sh"
+}
+
+cmd_submit() {
+    push_job_files
+    if [ "$RESUME" = 1 ]; then
+        say "RESUME=1: keeping done markers: $(rsh "ls $REMOTE_JOB/done 2>/dev/null | paste -sd, -")"
+    else
+        run "rsh 'rm -rf $REMOTE_JOB/done'"      # this job's own stage markers, nothing else
+    fi
+    [ "$DRY" = 1 ] && { say "DRY: would sbatch $REMOTE_JOB/route.sbatch"; return 0; }
+    local out; out="$(rsh "sbatch --parsable $REMOTE_JOB/route.sbatch")"
+    say "submitted job $out  (block $BLOCK, ${MEM_GB}G, $CPUS cores, $TIME, $PART)"
+    mkdir -p "$(dirname "$JOBID_FILE")"
+    echo "$out" > "$JOBID_FILE"
+    say "job id in $JOBID_FILE; watch with: $0 $BLOCK status"
+}
+
+cmd_status() {
+    local jid=""; [ -f "$JOBID_FILE" ] && jid="$(cat "$JOBID_FILE")"
+    say "queue"
+    rsh "squeue -u \$USER -o %.9i,%.24j,%.4t,%.10M,%.6D,%R | head -10"
+    [ -n "$jid" ] || { say "no job id recorded for $BLOCK"; return 0; }
+    say "job $jid"
+    rsh "sacct -j $jid --format=JobID,State,Elapsed,MaxRSS,ReqMem,NodeList,ExitCode -P 2>/dev/null | head -6"
+    say "done markers + last memory samples"
+    rsh "ls $REMOTE_JOB/done 2>/dev/null | paste -sd, -; \
+         f=\$(ls -t $REMOTE_JOB/mem-$jid-*.csv 2>/dev/null | head -1); [ -n \"\$f\" ] && tail -3 \$f; true"
+    say "tail $REMOTE_JOB/route-$jid.out, then the router log"
+    rsh "tail -20 $REMOTE_JOB/route-$jid.out 2>/dev/null; \
+         f=$REMOTE_ROOT/$LOG_REL/5_2_route.log; echo ---- \$f; \
+         grep -E \"DRT-0195|DRT-0199|Completing|elapsed time|DRT-0267|memory\" \$f 2>/dev/null | tail -12"
+}
+
+cmd_fetch() {
+    local jid=""; [ -f "$JOBID_FILE" ] && jid="$(cat "$JOBID_FILE")"
+    say "fetching logs and reports, then 5_2_route.odb if it exists"
+    mkdir -p "$REPO_DIR/$LOG_REL" "$REPO_DIR/$REP_REL" "$LOCAL_JOBDIR"
+    # Logs and reports first and unconditionally: a run that walls or is killed
+    # leaves no ODB, and its violation trajectory is then the evidence.
+    run "rsync -a --info=progress2 '$REMOTE:$REMOTE_ROOT/$LOG_REL/' '$REPO_DIR/$LOG_REL/'"
+    run "rsync -a --info=progress2 '$REMOTE:$REMOTE_ROOT/$REP_REL/' '$REPO_DIR/$REP_REL/'"
+    run "rsync -a --include='*.out' --include='*.csv' --include='*.sbatch' --include='*.sh' --exclude='*' '$REMOTE:$REMOTE_JOB/' '$LOCAL_JOBDIR/'"
+    if rsh "test -f $REMOTE_ROOT/$RES_REL/5_2_route.odb"; then
+        run "rsync -a --info=progress2 '$REMOTE:$REMOTE_ROOT/$RES_REL/5_2_route.odb' '$REPO_DIR/$RES_REL/'"
+        say "5_2_route.odb is home: $RES_REL/5_2_route.odb"
+        say "next, local: hw/pnr/harden.sh $BLOCK  (make continues from the routed ODB: fill, final, abstract)"
+    else
+        say "NO 5_2_route.odb on the cluster: the route did not finish. Read the trajectory:"
+        say "  grep -E 'DRT-0195|Completing' $LOG_REL/5_2_route.log"
+    fi
+    # The measurement row, beside harden.sh's local ones: wall from sacct, the
+    # exit code and sampled peak from the job log, as the cluster wrote them.
+    if [ -n "$jid" ] && [ "$DRY" != 1 ]; then
+        local acct started wall node rc peak out
+        acct="$(rsh "sacct -j $jid --format=Start,ElapsedRaw,NodeList,State -P -n 2>/dev/null | head -1")" || acct=""
+        started="${acct%%|*}"; wall="$(printf '%s' "$acct" | cut -d'|' -f2)"; node="$(printf '%s' "$acct" | cut -d'|' -f3)"
+        out="$LOCAL_JOBDIR/route-$jid.out"
+        rc="$(grep -o 'container rc=[0-9]*' "$out" 2>/dev/null | tail -1 | cut -d= -f2)"
+        peak="$(grep -o 'sampled peak [0-9.]* GiB' "$out" 2>/dev/null | tail -1 | awk '{print $3}')"
+        [ -f "$TSV" ] || printf 'started\tblock\ttarget\tcores\tcap\texit\twall_s\tpeak_gib\n' > "$TSV"
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "${started:-?}" "$BLOCK" "5_2_route@cluster:${node:-?}(sampled)" \
+            "$CPUS" "${MEM_GB}G" "${rc:-?}" "${wall:-?}" "${peak:-?}" >> "$TSV"
+        say "recorded in $TSV: job $jid on ${node:-?}, exit ${rc:-?}, ${wall:-?} s, sampled peak ${peak:-?} GiB"
+    fi
+}
+
+cmd_cancel() {
+    [ -f "$JOBID_FILE" ] || fail "no $JOBID_FILE"
+    local jid; jid="$(cat "$JOBID_FILE")"
+    run "ssh -o BatchMode=yes $REMOTE scancel $jid"
+    say "scancelled $jid"
+}
+
+case "$CMD" in
+    check)  cmd_check ;;
+    stage)  cmd_stage ;;
+    smoke)  cmd_smoke ;;
+    submit) cmd_submit ;;
+    status) cmd_status ;;
+    fetch)  cmd_fetch ;;
+    cancel) cmd_cancel ;;
+    *) usage; exit 2 ;;
+esac
+}; exit

@@ -16,6 +16,22 @@ because a clause that did not move may have stopped being true.
 
 ---
 
+## 2026-10-12 — D-0011: the block routes move to the cluster
+
+Frontend, the first block, measured what D-0011 said it would: every stage
+to global route fits this host in 24 GiB, and its detailed route does not,
+killed at a 40 GiB cap and again at 64 GiB in its first iteration at 0.95 M
+cells (TODO #120n). Route memory follows the cell count at roughly 70 GB per
+million cells, as on cva6-ara, so a block that routes under 40 GiB is at most
+~0.4 M cells and XSTop would be ~25 blocks, not five. Put to the user with the
+alternatives (split finer locally, a denser-floorplan measure first, the
+cluster for the routes, stop at synthesis), the user chose the cluster for the
+block routes. [[D-0011]] records the decision and the mechanism; the
+2026-10-05 instruction that kept the heavy stages local is lifted for `pnr`
+only. No clause changes: the shape of the physical implementation is a
+decision record, not a normative clause, and [[Q-004]] stays open until a
+block has a routed period.
+
 ## 2026-10-08 — D-0011 confirmed: XSTop is hardened by unit through ORFS BLOCKS
 
 - **Author:** andri · **Commit:** uncommitted
