@@ -16,6 +16,17 @@ because a clause that did not move may have stopped being true.
 
 ---
 
+## 2026-10-13 — D-0011: Frontend finished on the host; the first routed period
+
+The fetched ODB was taken through fill, final report, abstract and GDS by
+ORFS `do-` targets under a 64 GiB cap (TODO #120n). [[D-0011]] records the
+first routed timing on this design: 1930 ps minimum period inside the block
+(518 MHz), 2092 ps with the placeholder boundary paths, the worst internal
+paths ending at the ICache fakeram chip enables with up to 950 ps of clock
+skew to the macros. [[Q-004]] stays open: one block, an unconfirmed period,
+a placeholder budget; the entry is the evidence it will be closed against.
+No clause changes.
+
 ## 2026-10-13 — D-0011: Frontend's detailed route measured on the cluster
 
 The first block route under the 2026-10-12 decision finished: 0 violations in
