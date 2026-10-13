@@ -222,6 +222,31 @@ def test_status_enum_is_per_kind_and_superseded_by_must_resolve():
     assert "does not exist" in messages["CUBE-B-001"]
 
 
+def test_authority_names_a_rung_and_reference_binds_nothing():
+    tree = tree_of(
+        "## Encoded {#CUBE-E-001}\n"
+        "<!-- ndf: kind=req level=must layer=L1 authority=architecture "
+        "origin=isa#enc origin-status=verbatim -->\n\nMUST a.\n\n"
+        "## Chosen {#CUBE-C-001}\n"
+        "<!-- ndf: kind=req level=must layer=L1 authority=architecture "
+        "origin=isa#enc origin-status=interpretation -->\n\nMUST b.\n\n"
+        "## Measured {#CUBE-M-001}\n"
+        "<!-- ndf: kind=constraint level=must layer=L1 authority=reference -->\n\n"
+        "MUST c.\n\n"
+        "## Reported {#CUBE-R-001}\n"
+        "<!-- ndf: kind=info level=may layer=L1 authority=reference -->\n\n"
+        "A number.\n\n"
+        "## Nowhere {#CUBE-N-001}\n"
+        "<!-- ndf: kind=req level=must layer=L1 authority=upstream -->\n\nMUST d.\n"
+    )
+    messages = {f.clause: f.message for f in NDF.rule_metadata_schema(tree)}
+    assert "CUBE-E-001" not in messages          # the key is known, the value legal
+    assert "CUBE-R-001" not in messages          # info may restate reference
+    assert "not the architecture's" in messages["CUBE-C-001"]
+    assert "reference owns no fact" in messages["CUBE-M-001"]
+    assert "is not one of" in messages["CUBE-N-001"]
+
+
 def test_duplicate_id_points_at_the_first_definition():
     tree = tree_of(
         "## First {#CUBE-ACC-001}\n<!-- ndf: kind=req level=must layer=L1 -->\n\nMUST a.\n\n"

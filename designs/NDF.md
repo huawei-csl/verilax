@@ -50,6 +50,7 @@ whitespace, wrapping onto continuation lines as needed.
 | `status=` | `draft` `stable` `open` `resolved` | how settled the clause is |
 | `since=` | `0.N` | the baseline in which the current substance entered |
 | `refines=` | `ID` | the clause one rung up the ladder |
+| `authority=` | `architecture` `microarchitecture` `reference` | the rung of [Authority](#authority) that owns the fact the clause states |
 | `origin=` | `<repo>:<path>#<anchor>` | where a projected fact was read out of |
 | `origin-status=` | `verbatim` `paraphrase` `interpretation` | how far the clause is from that source |
 | `derived-from=` | path`#`target | a source *document* the clause restates |
@@ -67,7 +68,10 @@ four of these keys and five of these values the long way: `modality=` for
 `requirement` `definition` `architecture` `verification` `information` for
 `req` `def` `arch` `verif` `info`. It also splits `status=superseded-by=ID`
 into `status=superseded superseded-by=ID`, and requires YAML front matter
-(`doc_id`, `status`, `authority`, `owner`) on every file.
+(`doc_id`, `status`, `authority`, `owner`) on every file. That front-matter
+`authority:` — `normative`, `informative` or `generated` — grades a *file*'s
+standing and is not the clause key above, which names the owner of one fact;
+`scripts/ndf.py` reads no front matter and folds nothing between the two.
 
 A tree may be written either way and **`scripts/ndf.py` reads both**: it folds
 0.2 into the short forms above once, at parse time, so every rule in it asks
@@ -177,6 +181,19 @@ tie. `sources:` in `ndf.yaml` states it as a list the tooling can read —
 `architecture-authoritative:`, `authoritative:`, `reference:` — with `none` for
 an empty rung, `this tree` for the tree itself, a path for a document in this
 repository, and for one outside it the qualifier that `origin=` cites.
+
+**On the clause.** The order is restated per fact: `authority=` names the
+rung that owns the fact a clause states — `architecture`, `microarchitecture`
+or `reference` — so that a disagreement says which side is wrong before anyone
+reads the body, and so that the order can be read off a clause without the
+README. `origin=` and `origin-status=` then say how the clause stands to that
+owner, which is why two combinations are contradictions and `scripts/ndf.py`
+refuses them: `authority=architecture` with `origin-status=interpretation`,
+since a fact the architecture does not state is not the architecture's; and
+`authority=reference` on anything but a `kind=info` clause, since reference
+owns no fact a clause can bind on. The key is optional — no tree writes it
+yet — and a tree that adopts it writes it on every clause, so that its absence
+never has to be read as a claim.
 
 **Below the tree.** Within this repository the trees are the ground truth for
 microarchitecture and parametrization. When a number in RTL, a cycle model, an

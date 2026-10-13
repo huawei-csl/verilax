@@ -218,12 +218,14 @@ DSE_MARK = re.compile(r"⟨DSE[^⟩]*⟩")
 KINDS = {"req", "arch", "def", "info", "decision", "question", "verif",
          "constraint", "option"}
 LEVELS = {"must", "should", "may", "tbd"}
+# The rung of designs/NDF.md § Authority that owns the fact a clause states.
+AUTHORITIES = {"architecture", "microarchitecture", "reference"}
 STATUSES = {"draft", "stable", "deprecated"}
 QUESTION_STATUSES = {"open", "resolved", "closed"}
 SUPERSEDED = re.compile(r"^superseded-by=([A-Za-z0-9][A-Za-z0-9._-]*)$")
 META_KEYS = {
     "kind", "level", "layer", "status", "since", "author", "date", "model",
-    "origin", "origin-status", "unit", "default", "explore",
+    "origin", "origin-status", "authority", "unit", "default", "explore",
     # edge keys — validated as ID lists by edge-target
     "refines", "depends-on", "conflicts-with", "verifies", "derived-from",
     "affects", "blocks", "couples-with",
@@ -977,6 +979,33 @@ def rule_metadata_schema(tree: Tree) -> list[Finding]:
             out.append(Finding("metadata-schema", ERROR,
                                f"level={level} is not one of {', '.join(sorted(LEVELS))}",
                                clause.path, clause.line, clause.id))
+        authority = clause.meta.get("authority")
+        if authority is not None:
+            if authority not in AUTHORITIES:
+                out.append(Finding(
+                    "metadata-schema", ERROR,
+                    f"authority={authority} is not one of "
+                    f"{', '.join(sorted(AUTHORITIES))}",
+                    clause.path, clause.line, clause.id))
+            elif authority == "reference" and kind != "info":
+                # Reference material is read for rationale and numbers and
+                # never binds (NDF.md § Authority); a clause that binds on it
+                # has named the wrong owner, or is an info clause mislabelled.
+                out.append(Finding(
+                    "metadata-schema", ERROR,
+                    f"authority=reference on kind={kind}: reference owns no "
+                    "fact a clause can bind on; only kind=info may restate it",
+                    clause.path, clause.line, clause.id))
+            elif (authority == "architecture"
+                  and clause.meta.get("origin-status") == "interpretation"):
+                # `interpretation` means the source does not say it, and a
+                # fact the architecture does not state is the tree's own.
+                out.append(Finding(
+                    "metadata-schema", ERROR,
+                    "authority=architecture with origin-status=interpretation: "
+                    "a fact the architecture does not state is not the "
+                    "architecture's",
+                    clause.path, clause.line, clause.id))
         layer = clause.meta.get("layer")
         if layer is not None and layer not in layers:
             out.append(Finding("metadata-schema", ERROR,

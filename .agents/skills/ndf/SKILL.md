@@ -99,6 +99,7 @@ onto continuation lines as needed. The vocabulary `ndf.py` enforces:
 | `since=` | `0.N` — the baseline the current substance entered |
 | edges | `refines=` `depends-on=` `conflicts-with=` `verifies=` `derived-from=` `affects=` `blocks=` `couples-with=` |
 | provenance | `origin=` `origin-status=` (`verbatim` `paraphrase` `interpretation`) |
+| `authority=` | `architecture` `microarchitecture` `reference` — the rung of `NDF.md` § Authority that owns the fact. Optional; `reference` only on `kind=info`, and `architecture` never with `origin-status=interpretation` |
 | `kind=option` | `unit=` `default=` `explore=` |
 | other | `model=` (a verif clause's executable), `date=` `author=` (on D-\* and Q-\*) |
 
@@ -110,8 +111,10 @@ name a clause that exists.
 `architecture`/`verification`/`information`→`req`/`def`/`arch`/`verif`/`info`,
 `status=active`→`stable`, and `status=superseded superseded-by=ID` → the packed
 form. 0.2 also adds `domain=`, YAML front matter (`doc_id`, `status`,
-`authority`, `owner`), and `conforms-to=` / `tracks=` for `ndf://project/ID`
-identities in a locked dependency graph — `ndf.py` accepts those two keys and
+`owner`, and an `authority` that grades the file normative, informative or
+generated — the file's standing, not the clause key above), and
+`conforms-to=` / `tracks=` for `ndf://project/ID` identities in a locked
+dependency graph — `ndf.py` accepts those two keys and
 deliberately does **not** resolve them; that is the pinned compiler's job.
 
 Which spelling a tree uses is the tree's own business, and **you match the tree
