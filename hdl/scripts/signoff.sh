@@ -36,6 +36,16 @@
 #          check compares one description of the design to another one made
 #          BEFORE placement.
 #
+# THE DRC LEG IS CAPPED (TODO #123). KLayout runs through
+# hdl/scripts/klayout-capped.sh: a transient systemd scope of its own,
+# KLAYOUT_MEM_MAX (80G) of RAM and no swap, and the cap read back from inside the
+# scope before KLayout starts -- a cap that is not in force is a `blocked` row,
+# never an uncapped run. signoff.txt carries drc_mem_cap and drc_mem_peak, and a
+# run the kernel ended at the cap is an `error` row that says so, with the peak.
+# That is the answer to a full-deck run that paged 260 GB through this host over
+# a day (2026-10-13): the deck that does not fit is the finding, and the levers
+# are --drc-deck metal and --drc-engine tiled, not a bigger cap.
+#
 # WHAT `glsim` COSTS AND WHY IT IS PER DESIGN. There is no general "simulate the
 # netlist" -- a functional verdict needs stimulus and an oracle, and each design
 # has its own. `fir` has VER-GOLD-001, an equality against a six-line integer
@@ -244,7 +254,14 @@ make_args=(
 [ -n "${OPENROAD_EXE:-}" ] && make_args+=(OPENROAD_EXE="${OPENROAD_EXE}")
 [ -n "${YOSYS_EXE:-}" ]    && make_args+=(YOSYS_EXE="${YOSYS_EXE}")
 [ -n "${OPENSTA_EXE:-}" ]  && make_args+=(OPENSTA_EXE="${OPENSTA_EXE}")
-[ -n "${KLAYOUT_CMD:-}" ]  && make_args+=(KLAYOUT_CMD="${KLAYOUT_CMD}")
+# KLayout runs under a memory cap it cannot outgrow (hdl/scripts/klayout-capped.sh,
+# TODO #123): the real binary travels as KLAYOUT_BIN -- a KLAYOUT* name, which
+# UNSET_AND_MAKE keeps -- and KLAYOUT_CMD, the thing ORFS and this script launch,
+# is the wrapper. Always passed: a host with no KLayout is the leg's `blocked`
+# row below, asked of the wrapper, not ORFS's fallback to whatever PATH has.
+export KLAYOUT_BIN="${KLAYOUT_BIN:-${KLAYOUT_CMD:-}}"
+KLAYOUT_CMD="${HERE}/klayout-capped.sh"
+make_args+=(KLAYOUT_CMD="${KLAYOUT_CMD}")
 [ "${VARIANT}" = base ]    || make_args+=(FLOW_VARIANT="${VARIANT}")
 
 # A tile size for THIS die, in um: the die's own width over sqrt(4 x threads),
@@ -268,7 +285,39 @@ drc_tile_um() {
         }' "${def}" 2>/dev/null || echo 20
 }
 
+# What the capped launch reported, read back out of the leg's own log
+# (hdl/scripts/klayout-capped.sh, #123): the `done` line carries the scope's
+# memory.peak against the cap and whether the kernel killed at it, and a
+# `refused` line means KLayout never started because no cap could be put in
+# force. Sets DRC_PEAK_GIB, DRC_CAP_HIT and DRC_REFUSED, and records the peak
+# as a row of signoff.txt beside the cap, so the cost of a DRC run is on the
+# record whether or not the run finished.
+drc_cost_from() {
+    local log="$1" done_line peak oom
+    DRC_PEAK_GIB=""; DRC_CAP_HIT=0; DRC_REFUSED=""
+    done_line=$(grep -F '[klayout-capped] done ' "${log}" 2>/dev/null | tail -1 || true)
+    if [ -n "${done_line}" ]; then
+        peak=$(sed -nE 's/.* peak_bytes=([0-9]+).*/\1/p' <<< "${done_line}")
+        oom=$(sed -nE 's/.* oom_kill=([0-9]+).*/\1/p' <<< "${done_line}")
+        DRC_PEAK_GIB=$(awk -v b="${peak:-0}" 'BEGIN { printf "%.1f", b / 1073741824 }')
+        [ "${oom:-0}" -gt 0 ] && DRC_CAP_HIT=1
+        EXTRA_ROWS+=("drc_mem_peak	${DRC_PEAK_GIB} GiB — the scope's memory.peak, under a ${mem_cap:-?} cap")
+    fi
+    DRC_REFUSED=$(grep -F '[klayout-capped] refused: ' "${log}" 2>/dev/null | tail -1 \
+                      | sed 's/^\[klayout-capped\] refused: //' || true)
+}
+
 # ---------------------------------------------------------------- leg: drc ---
+#
+# EVERY RUN BELOW IS CAPPED. KLayout is launched through klayout-capped.sh: a
+# transient systemd scope of its own with MemoryMax=${KLAYOUT_MEM_MAX:-80G} and
+# no swap, the cap read back from inside the scope before KLayout starts, and
+# the scope's peak read after. On 2026-10-12/13 the full deck over cva6-ara's
+# 1.3 GB GDS ran 24 h and had to be killed by hand at more than 260 GB -- this
+# host's user slice caps RAM at 80 GiB and swap at nothing, so an uncapped
+# KLayout is paged, together with every neighbour, rather than stopped (#123).
+# A kill at the cap is recorded as such, with the peak; it means the deck does
+# not fit, and the levers are the two flags below, not the cap.
 #
 # ORFS's `make drc` runs KLayout over the merged GDS with the platform's own
 # .lydrc. That deck is the PDK's, not ours, and it reads the drawn shapes --
@@ -288,7 +337,9 @@ drc_tile_um() {
 # deck does not converge on a 181 MB GDS on a workstation (#77): the
 # run dies inside ACTIVE.LUP.1, the latch-up rule, which sizes every ACTIVE
 # polygon by 30 um and asks for non-interaction — on a die a few hundred um
-# across that is quadratic, and memory grows past 29 GiB with no end in sight.
+# across that is quadratic, and memory grows past 29 GiB with no end in sight
+# (and on cva6-ara's 1.3 GB GDS, 2026-10-13: 24 h and more than 260 GB through
+# swap inside that one rule's `not_interacting`, before a hand killed it -- #123).
 # The dropped front-end rules read layers only the vendored cells draw, so their
 # verdict is the cell library's, identical in every design, and already measured
 # where the full deck runs (fir, and ORFS's own gcd — #76). The subset is
@@ -360,18 +411,21 @@ leg_drc() {
     if [ "${DRY}" = 1 ]; then
         if [ "${DRC_DECK}" = metal ]; then
             printf '\033[35m  $\033[0m %s\n' "drc_subset.py ${deck#"${REPO_DIR}/"} ${OUT#"${REPO_DIR}/"}/${subset_name}.lydrc --keep-sections '${keep_sections}' ${engine_args[*]-}"
-            printf '\033[35m  $\033[0m %s\n' "\${KLAYOUT_CMD} -zz -rd in_gds=${GDS#"${REPO_DIR}/"} -rd report_file=${OUT#"${REPO_DIR}/"}/${report_name}.lyrdb -r ${OUT#"${REPO_DIR}/"}/${subset_name}.lydrc"
+            printf '\033[35m  $\033[0m %s\n' "KLAYOUT_MEM_MAX=$("${KLAYOUT_CMD}" --cap) hdl/scripts/klayout-capped.sh -zz -rd in_gds=${GDS#"${REPO_DIR}/"} -rd report_file=${OUT#"${REPO_DIR}/"}/${report_name}.lyrdb -r ${OUT#"${REPO_DIR}/"}/${subset_name}.lydrc"
         else
             printf '\033[35m  $\033[0m %s\n' "make ${make_args[*]} drc"
         fi
         record drc dry 0 "--dry-run"
         return 0
     fi
-    if [ -z "${KLAYOUT_CMD:-}" ] && ! command -v klayout >/dev/null 2>&1; then
+    if ! "${KLAYOUT_CMD}" --resolve >/dev/null 2>&1; then
         record drc blocked 0 "no klayout — set KLAYOUT_CMD in hdl/scripts/local.env (TODO #15 pins 0.28.12)"
         warn "DRC needs KLayout and none is configured"
         return 0
     fi
+    local mem_cap
+    mem_cap=$("${KLAYOUT_CMD}" --cap)
+    EXTRA_ROWS+=("drc_mem_cap	${mem_cap} of RAM and no swap — hdl/scripts/klayout-capped.sh, KLAYOUT_MEM_MAX (#123)")
 
     local rc=0
     if [ "${DRC_DECK}" = metal ]; then
@@ -394,28 +448,43 @@ leg_drc() {
         if [ "${DRC_ENGINE}" = tiled ]; then
             scope="metal-stack subset, TILED, ${kept} of $((kept + dropped)) rules: "
             EXTRA_ROWS+=("drc_engine	tiled — flat, ${DRC_TILE_UM:-${tile_um}} um tiles, ${DRC_THREADS:-$(nproc 2>/dev/null || echo 8)} threads; counts are PER INSTANCE and no cell attribution is possible. Not comparable with a deep run.")
-            step "drc      KLayout over the GDS with the metal-stack subset, TILED (${kept} of $((kept + dropped)) rules — #77)"
+            step "drc      KLayout over the GDS with the metal-stack subset, TILED (${kept} of $((kept + dropped)) rules — #77), capped at ${mem_cap}"
         else
             EXTRA_ROWS+=("drc_engine	deep — the deck's own, hierarchical, one core; counts are per cell variant")
-            step "drc      KLayout over the GDS with the metal-stack subset (${kept} of $((kept + dropped)) rules — #77)"
+            step "drc      KLayout over the GDS with the metal-stack subset (${kept} of $((kept + dropped)) rules — #77), capped at ${mem_cap}"
         fi
         # The tiled run keeps its own log. KLayout writes the .lyrdb only when the
         # whole deck completes, so for a run that is stopped the verbose log is
         # the ONLY evidence of what it had already measured -- and a second run
         # landing on the first one's drc.log would destroy exactly that.
-        { "${KLAYOUT_CMD:-klayout}" -v && \
-          "${KLAYOUT_CMD:-klayout}" -zz -rd in_gds="${GDS}" \
+        { "${KLAYOUT_CMD}" -v && \
+          "${KLAYOUT_CMD}" -zz -rd in_gds="${GDS}" \
               -rd report_file="${lyrdb}" -r "${subset}"; } \
               > "${OUT}/${log_name}" 2>&1 || rc=$?
     else
         EXTRA_ROWS+=("drc_deck	${deck#"${REPO_DIR}/"} — the platform's full deck")
-        step "drc      make drc — KLayout over the GDS with platforms/asap7/drc/asap7.lydrc"
+        step "drc      make drc — KLayout over the GDS with platforms/asap7/drc/asap7.lydrc, capped at ${mem_cap}"
         make "${make_args[@]}" drc > "${OUT}/drc.log" 2>&1 || rc=$?
     fi
     local secs=$((SECONDS - t0))
+    drc_cost_from "${OUT}/${log_name}"
     if [ "${rc}" != 0 ] || [ ! -f "${lyrdb}" ]; then
-        record drc error "${secs}" "the DRC run exited ${rc}; see ${OUT#"${REPO_DIR}/"}/${log_name}"
-        bad "DRC did not produce a report database (exited ${rc})"
+        if [ -n "${DRC_REFUSED}" ]; then
+            record drc blocked "${secs}" "KLayout was not started — ${DRC_REFUSED}"
+            bad "DRC did not run: no memory cap could be put in force, and KLayout is never run without one (#123)"
+            bad "         ${DRC_REFUSED}"
+        elif [ "${DRC_CAP_HIT}" = 1 ]; then
+            record drc error "${secs}" "KLayout was KILLED at its ${mem_cap} memory cap after ${secs} s (peak ${DRC_PEAK_GIB} GiB) — the deck does not fit this host; see ${OUT#"${REPO_DIR}/"}/${log_name}"
+            bad "DRC was killed at the ${mem_cap} memory cap after ${secs} s, peak ${DRC_PEAK_GIB} GiB — the deck does not fit this host (#123)"
+            if [ "${DRC_DECK}" = full ]; then
+                bad "         the levers are the deck's: --drc-deck metal, --drc-engine tiled (#77); raise KLAYOUT_MEM_MAX only if the host can give it"
+            else
+                bad "         that was already the subset${DRC_ENGINE:+, ${DRC_ENGINE}}: the deck has to shrink further, or the host has to give more (KLAYOUT_MEM_MAX)"
+            fi
+        else
+            record drc error "${secs}" "the DRC run exited ${rc}; see ${OUT#"${REPO_DIR}/"}/${log_name}"
+            bad "DRC did not produce a report database (exited ${rc})"
+        fi
         return 0
     fi
 

@@ -88,6 +88,21 @@ comment in `designs/cva6-ara/pnr/config.mk`). If it still runs out at a low
 `--cores` is how you avoid needing it. On the cluster, `scripts/slurm/batch.sh`
 sets `PNR_CORES` to the job's `-c`.
 
+**KLayout is capped by itself, and the floor cannot see swap.** Every KLayout
+launch (`signoff`'s DRC, `pnr`'s GDS merge) goes through
+`hdl/scripts/klayout-capped.sh`: a systemd scope of its own, `KLAYOUT_MEM_MAX`
+(default 80G) of RAM and no swap, the cap read back from inside the scope
+before KLayout starts, and the scope's peak written to the stage log and to
+`signoff.txt` (`drc_mem_cap`, `drc_mem_peak`). A run that outgrows it is
+`KILLED at the 80G cap` in the log and an `error` row that says so. That means
+the deck does not fit, and the levers are `--drc-deck metal` and `--drc-engine
+tiled` (#77), not a bigger cap. The reason it exists is the reason the floor is
+not enough: this host's user slice is capped at 80 GiB of RAM with unlimited
+swap, so a process that outgrows the slice is paged rather than killed and
+`MemAvailable` never falls below the floor — a full-deck DRC reached 260 GB that
+way over 24 h on 2026-10-13 (#123). OpenROAD has no such cap yet; `--cores` and
+the floor are still all it has.
+
 **A run executes a copy of `flow.sh`, not the file in the tree** (TODO #101), so
 editing the script while a run is in progress no longer splices new bytes into
 its interpreter's old offset — the copy is kept in the run's record as

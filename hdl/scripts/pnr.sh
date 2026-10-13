@@ -262,7 +262,14 @@ make_args=(
 )
 [ -n "${INCDIRS}" ] && make_args+=(VERILOG_INCLUDE_DIRS="${INCDIRS% }")
 [ -n "${OPENSTA_EXE:-}" ] && make_args+=(OPENSTA_EXE="${OPENSTA_EXE}")
-[ -n "${KLAYOUT_CMD:-}" ] && make_args+=(KLAYOUT_CMD="${KLAYOUT_CMD}")
+# KLayout -- the GDS merge, 6_1_merge -- runs under a memory cap it cannot
+# outgrow (hdl/scripts/klayout-capped.sh, TODO #123): the real binary travels as
+# KLAYOUT_BIN, a KLAYOUT* name UNSET_AND_MAKE keeps, and KLAYOUT_CMD, the thing
+# ORFS launches, is the wrapper. Always passed: a host with no KLayout at all is
+# the wrapper's exit 127 at the merge, with the same words ORFS would have used.
+export KLAYOUT_BIN="${KLAYOUT_BIN:-${KLAYOUT_CMD:-}}"
+KLAYOUT_CMD="${HERE}/klayout-capped.sh"
+make_args+=(KLAYOUT_CMD="${KLAYOUT_CMD}")
 [ -n "${UTIL}" ] && make_args+=(CORE_UTILIZATION="${UTIL}")
 # Command line, not environment, and for a second reason beyond UNSET_AND_MAKE:
 # config.mk assigns SDC_FILE with `=`, and only a command-line override beats a

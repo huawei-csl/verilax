@@ -84,6 +84,17 @@ export YOSYS_EXE=/path/to/yosys
 export KLAYOUT_CMD=/path/to/klayout
 ```
 
+`KLAYOUT_CMD` names the binary, and nothing launches it directly: every KLayout
+run — `signoff.sh`'s DRC, `pnr.sh`'s GDS merge, `drc-control.sh` — goes through
+[`scripts/klayout-capped.sh`](scripts/klayout-capped.sh), a transient systemd
+scope of its own with `MemoryMax=${KLAYOUT_MEM_MAX:-80G}` and no swap. The cap is
+read back from inside the scope before KLayout starts, and a cap that is not in
+force is a refusal, never an uncapped run. On 2026-10-13 an uncapped full-deck
+DRC paged more than 260 GB through this host over a day (TODO #123); a run that
+outgrows the cap now dies alone, at a number `signoff.txt` records
+(`drc_mem_cap`, `drc_mem_peak`). `KLAYOUT_MEM_MAX`, set here or in the
+environment, changes the cap.
+
 `pycc` is the one tool this repository builds rather than finds. It comes from
 the pinned pyCircuit checkout and needs an LLVM/MLIR 19.1.7 prefix to build
 against — see [`../toolchains/README.md`](../toolchains/README.md).

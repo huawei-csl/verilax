@@ -80,9 +80,13 @@ CONTROL="${OUT}/control.tsv"
 
 [ -d "${ORFS}" ]   || die "no ORFS at ${ORFS#"${REPO_DIR}/"} — git submodule update --init toolchains/openroad"
 [ -f "${CONFIG}" ] || die "ORFS ships no asap7/${REF} reference (looked for ${CONFIG#"${REPO_DIR}/"})"
-if [ -z "${KLAYOUT_CMD:-}" ] && ! command -v klayout >/dev/null 2>&1; then
-    die "the deck needs KLayout and none is configured — set KLAYOUT_CMD in hdl/scripts/local.env (#15 pins 0.28.12)"
-fi
+# KLayout runs under a memory cap it cannot outgrow (hdl/scripts/klayout-capped.sh,
+# TODO #123): the real binary travels as KLAYOUT_BIN, a KLAYOUT* name
+# UNSET_AND_MAKE keeps, and KLAYOUT_CMD, the thing ORFS launches, is the wrapper.
+export KLAYOUT_BIN="${KLAYOUT_BIN:-${KLAYOUT_CMD:-}}"
+KLAYOUT_CMD="${HERE}/klayout-capped.sh"
+"${KLAYOUT_CMD}" --resolve >/dev/null 2>&1 \
+    || die "the deck needs KLayout and none is configured — set KLAYOUT_CMD in hdl/scripts/local.env (#15 pins 0.28.12)"
 
 # Tool paths travel as make COMMAND-LINE arguments, never as environment: ORFS's
 # UNSET_AND_MAKE unsets ~250 exported variables and re-passes only
@@ -94,7 +98,7 @@ make_args=(-C "${ORFS}" DESIGN_CONFIG="${CONFIG}" WORK_HOME="${WORK}" ISSUE_VARI
 [ -n "${OPENROAD_EXE:-}" ] && make_args+=(OPENROAD_EXE="${OPENROAD_EXE}")
 [ -n "${YOSYS_EXE:-}" ]    && make_args+=(YOSYS_EXE="${YOSYS_EXE}")
 [ -n "${OPENSTA_EXE:-}" ]  && make_args+=(OPENSTA_EXE="${OPENSTA_EXE}")
-[ -n "${KLAYOUT_CMD:-}" ]  && make_args+=(KLAYOUT_CMD="${KLAYOUT_CMD}")
+make_args+=(KLAYOUT_CMD="${KLAYOUT_CMD}")
 
 step "reference  asap7/${REF} — ORFS's own, laid out by nobody here"
 step "deck       platforms/asap7/drc/asap7.lydrc, the same one signoff.sh uses"
@@ -140,7 +144,7 @@ router=$(sed -nE 's/.*Number of violations = ([0-9]+).*/\1/p' \
     printf '# not a floorplan or config.mk choice of ours.\n'
     printf '# provenance: ORFS %s + KLayout %s\n' \
         "$(git -C "${OPENROAD_ROOT}" describe --tags --always 2>/dev/null || echo '?')" \
-        "$("${KLAYOUT_CMD:-klayout}" -v 2>&1 | head -1 || echo '?')"
+        "$("${KLAYOUT_CMD}" -v 2>&1 | head -1 || echo '?')"
     printf 'reference\t%s\n' "asap7/${REF}"
     printf 'deck_violations_total\t%s\n' "${total}"
     printf 'deck_violations_design\t%s\n' "${design}"
