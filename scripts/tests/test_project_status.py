@@ -1,0 +1,307 @@
+"""`harness.py report`'s last two sections: `TODO.md` as data, and the worktrees judged.
+
+`report` is the first thing a reader of this repository runs, and from
+2026-10-13 it answers two questions the manifest does not: what is left on the
+list, and which trees under `.agents/worktrees` hold work that is not on `main`.
+Both are read, never recorded — `TODO.md` is the one list and git the one record
+— so what these tests pin down is the reading:
+
+* **an item's text ends where the next item, a heading, or an unindented line
+  begins.** A paragraph at the section's own indent is prose, and a date in it
+  must never become the item above it's `done` date.
+* **a claim is read as the convention writes it**, user, session and date, and
+  a `re-claimed` date supersedes the first.
+* **a need that is not in the file blocks nothing** — the numbering has gaps on
+  purpose, and a dropped prerequisite is not an unmet one.
+* **the verdict order is the order of harm**: a live run, then dirt, then
+  commits not on `main`, then a `todo-<id>` tree whose item is still in
+  progress — and only `landed` and `empty` are `wt.sh rm`'s to remove. A tree
+  that merely cites an item in a commit subject is not that item's tree.
+* **`committed` comes from the branch's reflog**, which is what tells a tree
+  that landed and was kept from one that never committed at all; both are
+  `+0` ahead of `main`.
+
+The worktree tests build a scratch clone and read it with the real functions.
+"""
+from __future__ import annotations
+
+import importlib.util
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = REPO_ROOT / "scripts" / "harness.py"
+
+SPEC = importlib.util.spec_from_file_location("harness_project", SCRIPT)
+assert SPEC is not None and SPEC.loader is not None
+HM = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = HM
+SPEC.loader.exec_module(HM)
+
+
+# ---------------------------------------------------------------- TODO.md
+
+FIXTURE = """\
+# x — TODO
+
+Convention:
+
+- `- [ ]` open · `- [x]` done · `- [~]` in progress · `- [-]` won't do / obsolete
+  `— ~ <user>, session <first-8-of-id>, YYYY-MM-DD` so parallel sessions can see who holds
+
+Next free id: **#7**
+Next recurring id: **#R2**
+
+---
+
+## 🛠 Tooling
+
+- [x] #1 **The first thing.** — done 2026-10-01, someone: by hand.
+- [~] #2 **The second thing.** (needs #1)
+  — ~ ada, session 0123abcd (subagent), 2026-10-02; re-claimed 2026-10-03 (session 4567efgh).
+  Two lines of its own prose, then its steps:
+  - [x] #2a **A step.** — done 2026-10-02, ada.
+  - [ ] #2b **The next step.** (needs #2a, #2c)
+    Its own continuation line.
+  - [ ] #2c **A step with no date yet.**
+  - [ ] a sub-item with no id
+- [ ] #3 **Open, and blocked.** (needs #2, #9)
+
+A paragraph of the section's own prose — done 2026-10-04 would be a lie if it were #3's.
+
+- [-] #4 **Not taken.** — not taken 2026-10-05, ada: superseded.
+
+## 🔁 Recurring
+
+- [ ] #R1 **A chore.** — every week; last 2026-10-06.
+"""
+
+
+@pytest.fixture(scope="module")
+def data() -> dict:
+    return HM.todo_items(FIXTURE)
+
+
+def test_items_their_states_and_their_sections(data):
+    top = [i for i in data["items"] if i["indent"] == 0]
+    assert [i["id"] for i in top] == ["1", "2", "3", "4", "R1"]
+    assert [i["state"] for i in top] == ["done", "in progress", "open", "dropped", "open"]
+    assert {i["section"] for i in top[:4]} == {"🛠 Tooling"}
+    assert top[4]["section"] == "🔁 Recurring"
+    assert data["next"] == {"free": "7", "recurring": "R2"}
+    assert HM.todo_tally(top) == {"done": 1, "in progress": 1, "open": 2, "dropped": 1}
+
+
+def test_the_convention_block_is_not_an_item(data):
+    """`- \\`- [ ]\\`` is an example of an item, and the claim template under it is
+    nobody's claim."""
+    assert all(i["line"] > 10 for i in data["items"])
+    assert all(i["who"] != "<user>" for i in data["items"])
+
+
+def test_sub_items_belong_to_the_item_above_them(data):
+    two = data["by_id"]["2"]
+    assert [s["id"] for s in two["subs"]] == ["2a", "2b", "2c", ""]
+    assert all(s["parent"] == "2" for s in two["subs"])
+    assert data["by_id"]["3"]["subs"] == []
+
+
+def test_a_claim_is_read_as_written_and_a_reclaim_supersedes_it(data):
+    two = data["by_id"]["2"]
+    assert (two["who"], two["session"]) == ("ada", "0123abcd")
+    assert two["date"] == "2026-10-03"
+
+
+def test_titles_and_closing_dates(data):
+    by = data["by_id"]
+    assert by["1"]["title"] == "The first thing"
+    assert by["1"]["date"] == "2026-10-01"
+    assert by["4"]["date"] == "2026-10-05"
+    assert by["R1"]["title"] == "A chore"
+
+
+def test_section_prose_is_not_the_item_above_it(data):
+    """The paragraph after #3 carries a date; #3 is open and must stay undated."""
+    assert data["by_id"]["3"]["date"] == ""
+
+
+def test_needs_and_what_actually_blocks(data):
+    by = data["by_id"]
+    assert by["2"]["needs"] == ["1"] and by["2"]["blocked_by"] == []
+    assert by["2b"]["needs"] == ["2a", "2c"] and by["2b"]["blocked_by"] == ["2c"]
+    # #9 is not in the file: dropped with the design it belonged to, so not unmet.
+    assert by["3"]["needs"] == ["2", "9"] and by["3"]["blocked_by"] == ["2"]
+
+
+def test_the_fixture_has_no_problems_and_a_broken_list_names_its_own(data):
+    assert HM.todo_problems(data) == []
+    broken = FIXTURE.replace("- [ ] #3 **Open", "- [ ] #2 **Open") \
+                    .replace("Next free id: **#7**", "Next free id: **#4**") \
+                    .replace("  — ~ ada, session 0123abcd (subagent), 2026-10-02; re-claimed 2026-10-03 (session 4567efgh).\n", "")
+    problems = HM.todo_problems(HM.todo_items(broken))
+    assert any("#2 is allocated twice" in p for p in problems)
+    assert any("next free id is #4, but #4" in p for p in problems)
+    assert any("#2 (line" in p and "no claim line" in p for p in problems)
+
+
+def test_the_real_list_keeps_its_own_two_rules():
+    """Ids are never reused, and the counter is above every id allocated."""
+    real = HM.load_todo()
+    problems = [p for p in HM.todo_problems(real)
+                if "allocated twice" in p or "next free id" in p or "no #id" in p]
+    assert problems == []
+    assert len([i for i in real["items"] if i["indent"] == 0]) > 50
+
+
+def test_print_todo_runs_over_the_real_list(capsys):
+    HM.print_todo(HM.load_todo())
+    out = capsys.readouterr().out
+    assert out.startswith("TODO.md — ") and "Remaining — " in out and "last closed:" in out
+
+
+# ---------------------------------------------------------------- the worktrees
+
+ENV = {
+    **os.environ,
+    "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t",
+}
+
+
+def git(cwd: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=cwd, env=ENV, check=True,
+                          capture_output=True, text=True).stdout.strip()
+
+
+@pytest.fixture
+def clone(tmp_path: Path) -> Path:
+    r = tmp_path / "repo"
+    r.mkdir()
+    git(r, "init", "-q", "-b", "main")
+    (r / ".gitignore").write_text(".agents/worktrees/\nbuild/\n")
+    (r / "a.txt").write_text("a\n")
+    git(r, "add", ".")
+    git(r, "commit", "-qm", "init")
+    return r
+
+
+def add(clone: Path, slug: str) -> Path:
+    path = clone / ".agents" / "worktrees" / slug
+    git(clone, "worktree", "add", "-q", "-b", f"wt/{slug}", str(path), "main")
+    return path
+
+
+def commit_in(tree: Path, name: str, subject: str = "") -> None:
+    (tree / name).write_text(name + "\n")
+    git(tree, "add", name)
+    git(tree, "commit", "-qm", subject or name)
+
+
+def stamp(tree: Path) -> None:
+    gd = Path(git(tree, "rev-parse", "--path-format=absolute", "--git-dir"))
+    (gd / "wt-verified").write_text(git(tree, "rev-parse", "HEAD^{tree}") + "\n")
+
+
+IN_PROGRESS = {"id": "5", "state": "in progress"}
+DONE = {"id": "5", "state": "done"}
+
+
+def facts_of(clone: Path) -> dict[str, dict]:
+    return {f["slug"] or ("MAIN" if f["main"] else str(f["path"])): f
+            for f in HM.worktree_facts(clone)}
+
+
+def test_empty_unlanded_landed_and_dirty(clone: Path) -> None:
+    add(clone, "empty")
+    commit_in(add(clone, "unlanded"), "b.txt")
+    landed = add(clone, "landed")
+    commit_in(landed, "c.txt")
+    git(clone, "merge", "-q", "--ff-only", "wt/landed")
+    dirty = add(clone, "dirty")
+    (dirty / "a.txt").write_text("changed\n")
+    (dirty / "new.txt").write_text("new\n")
+
+    f = facts_of(clone)
+    assert f["MAIN"]["main"] and f["MAIN"]["branch"] == "main"
+    assert (f["empty"]["ahead"], f["empty"]["committed"]) == (0, False)
+    assert (f["landed"]["ahead"], f["landed"]["committed"]) == (0, True)
+    assert (f["unlanded"]["ahead"], f["unlanded"]["behind"]) == (1, 1)
+    assert (f["dirty"]["dirty"], f["dirty"]["untracked"]) == (1, 1)
+
+    verdict = {slug: HM.worktree_verdict(f[slug], None)[0] for slug in ("empty", "unlanded", "landed", "dirty")}
+    assert verdict == {"empty": "empty", "unlanded": "unlanded", "landed": "landed", "dirty": "in progress"}
+    assert "scripts/wt.sh rm empty" in HM.worktree_verdict(f["empty"], None)[1]
+    assert "scripts/wt.sh rm landed" in HM.worktree_verdict(f["landed"], None)[1]
+    assert "scripts/wt.sh land" in HM.worktree_verdict(f["unlanded"], None)[1]
+
+
+def test_verified_is_the_stamp_of_this_very_tree(clone: Path) -> None:
+    t = add(clone, "job")
+    commit_in(t, "b.txt")
+    assert facts_of(clone)["job"]["verified"] is False
+    assert "not verified" in HM.worktree_verdict(facts_of(clone)["job"], None)[1]
+    stamp(t)
+    assert facts_of(clone)["job"]["verified"] is True
+    assert "verified" in HM.worktree_verdict(facts_of(clone)["job"], None)[1]
+    commit_in(t, "c.txt")                       # the stamp is the old tree's
+    assert facts_of(clone)["job"]["verified"] is False
+
+
+def test_a_todo_tree_whose_item_is_in_progress_is_claimed_not_landed(clone: Path) -> None:
+    t = add(clone, "todo-5")
+    commit_in(t, "b.txt", "TODO: claim #5")
+    git(clone, "merge", "-q", "--ff-only", "wt/todo-5")        # land --keep
+    f = facts_of(clone)["todo-5"]
+    by_id = {"5": IN_PROGRESS}
+    item, named = HM.item_for(f, by_id)
+    assert item is IN_PROGRESS and named
+    assert HM.worktree_verdict(f, item, named)[0] == "claimed"
+    assert HM.worktree_verdict(f, DONE, True)[0] == "landed"
+    # Unlanded commits under an item marked done is a finding of its own.
+    commit_in(t, "c.txt")
+    f = facts_of(clone)["todo-5"]
+    verdict, note = HM.worktree_verdict(f, DONE, True)
+    assert verdict == "unlanded" and "marked done but this is not on main" in note
+
+
+def test_a_commit_that_cites_an_item_does_not_make_the_tree_that_items(clone: Path) -> None:
+    t = add(clone, "sidecar")
+    commit_in(t, "b.txt", "something about #5 that is still open")
+    git(clone, "merge", "-q", "--ff-only", "wt/sidecar")
+    f = facts_of(clone)["sidecar"]
+    item, named = HM.item_for(f, {"5": IN_PROGRESS})
+    assert item is IN_PROGRESS and not named
+    assert HM.worktree_verdict(f, item, named)[0] == "landed"
+
+
+@pytest.mark.skipif(not Path("/proc").is_dir(), reason="pid liveness is read from /proc")
+def test_a_live_run_outranks_everything(clone: Path) -> None:
+    t = add(clone, "running")
+    (t / "a.txt").write_text("dirty too\n")
+    build = t / "designs" / "x" / "build"
+    build.mkdir(parents=True)
+    # bash would exec a lone `sleep` away, and its cmdline with it; python keeps argv.
+    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", "flow.sh"])
+    try:
+        (build / ".flow.pid").write_text(f"{proc.pid}\n")
+        f = facts_of(clone)["running"]
+        assert f["live"] == [f"designs/x/build/.flow.pid (pid {proc.pid})"]
+        assert HM.worktree_verdict(f, None)[0] == "live run"
+    finally:
+        proc.kill()
+        proc.wait()
+    (build / ".flow.pid").write_text("999999999\n")      # no such process
+    assert facts_of(clone)["running"]["live"] == []
+    assert HM.worktree_verdict(facts_of(clone)["running"], None)[0] == "in progress"
+
+
+def test_print_worktrees_runs_over_a_scratch_clone(clone: Path, capsys) -> None:
+    add(clone, "empty")
+    HM.print_worktrees(clone, {})
+    out = capsys.readouterr().out
+    assert "1 under .agents/worktrees" in out
+    assert "empty" in out and "1 empty — 1 removable" in out

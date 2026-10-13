@@ -39,6 +39,7 @@ scripts/ndf.py --design fir check       # every lint rule; exit 1 on an error
 scripts/ndf.py --design fir coverage    # must-level L1 contracts vs verified
 scripts/ndf.py --design cva6-ara status # open questions, grouped by blocks=
 scripts/harness.py stages               # the flow's stage map
+scripts/harness.py report               # the status page: coverage, TODO.md's burn-down, the worktrees
 scripts/flow.sh --designs               # what --design accepts, and what each runs
 scripts/flow.sh --design fir --dry-run  # every stage's command, running none of them
 ```

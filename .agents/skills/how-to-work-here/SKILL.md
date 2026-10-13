@@ -203,6 +203,10 @@ These stop being procedures and become facts of the worktree:
 
 - `scripts/wt.sh ls` — every worktree, its branch, commits ahead of/behind
   main, uncommitted count, and whether a run is live in it.
+- `scripts/harness.py worktrees` — the same trees judged: `live run`, `in
+  progress`, `unlanded`, `claimed` (a `todo-<id>` tree whose item is still
+  `[~]`), `landed` or `empty`, each with the step it implies; the last two are
+  the ones `rm` may take. `harness.py report` prints it after the TODO burn-down.
 - `scripts/wt.sh rm <slug>` removes a worktree whose branch is on `main` — what
   `land` does by itself unless `--keep`. It refuses one holding unlanded
   commits, uncommitted edits, untracked files the main checkout has no copy of,
