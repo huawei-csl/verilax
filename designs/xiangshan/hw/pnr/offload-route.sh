@@ -13,6 +13,7 @@
 #
 #   Env: MEM_GB=256  CPUS=32  TIME=3-00:00:00  PART=<cluster.env SLURM_OFFLOAD_PARTITION>
 #        NODE=<pin one node>  EXCLUDE=<cluster.env SLURM_DOCKER_EXCLUDE>  DRY=1  RESUME=1
+#        BASE=ubuntu:noble-20250925 (the image's base: a dated tag of our own, see below)
 #
 # WHY THIS EXISTS. A block of XSTop runs synth -> floorplan -> place -> CTS ->
 # global route on this host (hw/pnr/harden.sh, every stage of Frontend under
@@ -99,6 +100,14 @@ EXCLUDE="${EXCLUDE-${SLURM_DOCKER_EXCLUDE:-}}"
 DRY="${DRY:-0}"
 RESUME="${RESUME:-0}"
 IMAGE="${IMAGE:-verilax-orfs:24.04}"
+# The base is a DATED noble tag, not `ubuntu:24.04`, on purpose. Image layers
+# are content-addressed and shared across every image on a node, and the
+# sibling project's image is built FROM ubuntu:24.04: while one of its
+# containers runs, that layer cannot be freed, so once the nightly sweep has
+# hollowed it (see heal-store.sh) no purge-and-pull can heal it -- the
+# 2026-10-13 smokes on the first node saw exactly that. A layer no other image
+# shares is always ours to purge and re-pull. Same release, same glibc.
+BASE="${BASE:-ubuntu:noble-20250925}"
 
 # --- the tools, from local.env / toolchains.sh ---------------------------------
 [ -f "$REPO_DIR/hdl/scripts/local.env" ] && . "$REPO_DIR/hdl/scripts/local.env"
@@ -171,8 +180,8 @@ write_job_files() {
     # what ORFS's flow.sh shells out to. python3-yaml is load-bearing and its
     # absence is silent: without it ORFS exports none of variables.yaml's
     # defaults and dies on the first one it reads. Preflighted in-container.
-    cat >"$d/Dockerfile" <<'DOCKER'
-FROM ubuntu:24.04
+    printf 'FROM %s\n' "$BASE" >"$d/Dockerfile"
+    cat >>"$d/Dockerfile" <<'DOCKER'
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
       libqt5charts5 libqt5widgets5t64 libqt5gui5t64 libqt5core5t64 \
@@ -185,6 +194,50 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       make bash coreutils time python3 python3-yaml \
     && rm -rf /var/lib/apt/lists/*
 DOCKER
+
+    # The node-local rootless-docker image store is swept nightly (docker's
+    # root is under /tmp), and the sweep is partial: layer RECORDS survive
+    # without their content, so the base image cannot exec a shell, or a build
+    # reports every layer CACHED and the container has no /usr/bin/python3
+    # (the 2026-10-13 smokes on the first node). Docker's own cache is purged
+    # and the base re-pulled; when the pull refuses on a leftover empty layerdb
+    # record, that is rmdir'd. Only docker's cache under its root dir is
+    # touched, nothing of ours. Two lessons from those smokes: the daemon is a
+    # lingering user service that may not be up in the first seconds of a step,
+    # and "cannot run" then is NOT "hollow" (the first smoke on a ~1 TB node
+    # purged a sound store on that misreading); and a layer a RUNNING container
+    # pins survives every purge, which is why the base is a tag of our own.
+    cat >"$d/heal-store.sh" <<HEAL
+#!/usr/bin/env bash
+# exit 0: store sound (or healed); 3: no daemon / not healable -- exclude this node
+set -uo pipefail
+up=0
+for i in \$(seq 1 12); do docker info >/dev/null 2>&1 && { up=1; break; }; sleep 5; done
+[ \$up -eq 1 ] || { echo "=== \$(date '+%F %T')  no rootless docker on \$(hostname) after 60 s: exclude this node (SLURM_DOCKER_EXCLUDE)"; exit 3; }
+hollow() { docker image inspect "\$1" >/dev/null 2>&1 && ! docker run --rm "\$1" /bin/sh -c "test -x /bin/ls" >/dev/null 2>&1; }
+if hollow $BASE || hollow $IMAGE; then
+  echo "=== \$(date '+%F %T')  image store is hollow on \$(hostname): purging docker's cache, re-pulling $BASE"
+  docker container prune -f >/dev/null 2>&1 || true     # a stopped/created container pins its image
+  docker rmi -f $BASE $IMAGE >/dev/null 2>&1 || true
+  docker image prune -f >/dev/null 2>&1 || true
+  docker builder prune -a -f >/dev/null 2>&1 || true
+  if ! docker pull $BASE; then
+    echo "=== \$(date '+%F %T')  pull refused: removing EMPTY layerdb records, retrying"
+    r=\$(docker info -f "{{.DockerRootDir}}")
+    find "\$r/image/overlay2/layerdb/sha256" -mindepth 1 -maxdepth 1 -type d -empty -print -exec rmdir {} + || true
+    docker pull $BASE
+  fi
+  if hollow $BASE; then
+    echo "=== \$(date '+%F %T')  $BASE is STILL hollow after the re-pull on \$(hostname): its layer is pinned (a running container?); exclude this node"
+    docker ps --format "    running: {{.ID}} {{.Image}} {{.Status}}"
+    exit 3
+  fi
+  echo "=== \$(date '+%F %T')  store healed on \$(hostname)"
+else
+  echo "=== \$(date '+%F %T')  image store on \$(hostname) is sound"
+fi
+HEAL
+    chmod +x "$d/heal-store.sh"
 
     local ys="/bin/false"
     [ -n "$YOSYS_REL" ] && ys="$TOOLS_MOUNT/$YOSYS_REL"
@@ -255,9 +308,11 @@ CONTAINER
     cat >"$d/smoke.sh" <<SMOKE
 #!/usr/bin/env bash
 set -uo pipefail
-echo "=== \$(date '+%F %T')  node=\$(hostname)  docker build $IMAGE"
+echo "=== \$(date '+%F %T')  node=\$(hostname)  heal the image store, then docker build $IMAGE"
+bash $REMOTE_JOB/heal-store.sh || { echo "SMOKE FAIL: image store on \$(hostname) is unusable (heal rc=\$?)"; exit 3; }
 docker build -t $IMAGE -f $REMOTE_JOB/Dockerfile $REMOTE_JOB 2>&1 | tail -15
 build_rc=\${PIPESTATUS[0]}
+docker run --rm $IMAGE /usr/bin/python3 -c "print(1)" >/dev/null 2>&1 || { echo "=== built image is HOLLOW (no python3)"; build_rc=99; }
 echo "=== build rc=\$build_rc"
 echo "=== memory-cap enforcement probe (expect rc 137)"
 docker run --rm --memory=256m --memory-swap=256m $IMAGE \\
@@ -318,18 +373,10 @@ for i in \$(seq 1 12); do
 done
 [ \$up -eq 1 ] || { echo "ERROR: no usable rootless docker on \$(hostname) after 60 s (exclude this node: SLURM_DOCKER_EXCLUDE)" >&2; exit 3; }
 
-# A nightly cleaner sweeps the node-local image store, sometimes leaving layer
-# records without content; a base image that cannot exec a shell means the
-# store must be purged (docker's own cache, nothing of ours) and re-pulled.
-if ! srun --overlap bash -c 'docker run --rm ubuntu:24.04 /bin/sh -c true >/dev/null 2>&1'; then
-  echo "=== \$(date '+%F %T')  base image cannot exec /bin/sh -- purging the swept image store"
-  srun --overlap bash -c 'docker rmi -f ubuntu:24.04 $IMAGE; docker image prune -a -f; docker builder prune -a -f' || true
-  if ! srun --overlap docker pull ubuntu:24.04; then
-    echo "=== \$(date '+%F %T')  pull failed -- removing EMPTY layerdb records, then retrying"
-    srun --overlap bash -c 'r=\$(docker info -f "{{.DockerRootDir}}"); find "\$r/image/overlay2/layerdb/sha256" -mindepth 1 -maxdepth 1 -type d -empty -print -exec rmdir {} +' || true
-    srun --overlap docker pull ubuntu:24.04
-  fi
-fi
+# The node-local image store is swept nightly (see heal-store.sh); a store
+# that cannot be healed is this node's fault, not the route's: exit 3, resubmit
+# with EXCLUDE=<node> (or NODE=<other>).
+srun --overlap bash $REMOTE_JOB/heal-store.sh || { echo "ERROR: image store on \$(hostname) is unusable; resubmit with EXCLUDE=\$(hostname)" >&2; exit 3; }
 
 echo "=== \$(date '+%F %T')  docker build $IMAGE"
 srun --overlap docker build -t $IMAGE -f $REMOTE_JOB/Dockerfile $REMOTE_JOB
