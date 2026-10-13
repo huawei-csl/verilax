@@ -16,6 +16,17 @@ because a clause that did not move may have stopped being true.
 
 ---
 
+## 2026-10-13 — D-0011: Frontend's detailed route measured on the cluster
+
+The first block route under the 2026-10-12 decision finished: 0 violations in
+2 h 38 min at 32 threads, peak 95.5 GB under a 256 GB cap, from the global
+route the host had made (TODO #120n, SLURM job 5409698). [[D-0011]] records
+the number that sizes the remaining blocks, about 100 GB per million cells:
+MemBlock and L2+LLC fit the ~1 TB node's cap, Backend (~3.3 M cells, ~330 GB)
+does not and goes to the 1.5 TB node or to its own int / fp / vec split. No
+clause changes; [[Q-004]] still waits for a routed period, which Frontend's
+local finish (fill, final report) is about to give for one block.
+
 ## 2026-10-12 — D-0011: the block routes move to the cluster
 
 Frontend, the first block, measured what D-0011 said it would: every stage
