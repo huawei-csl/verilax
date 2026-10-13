@@ -7,7 +7,7 @@ refinement ladder from intent to mechanism, explicit provenance, and explicit
 holes.
 
 [`NDF.md`](NDF.md) is the authority on the format itself — clause anatomy,
-metadata, the refinement ladder, provenance, and the change-log protocol. Each
+metadata, the refinement ladder, authority, provenance, and the change-log protocol. Each
 tree's `ndf/README.md` states its *authority*, its *layout* and its deltas, and
 inherits the rest from there.
 

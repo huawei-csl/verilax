@@ -18,7 +18,7 @@ repository owns. `fir` is the smallest and is meant to be read first.
 
 | | |
 |---|---|
-| [`designs/NDF.md`](../../../designs/NDF.md) | **the format, for this repository.** The authority on clause anatomy, metadata, the ladder, provenance, layout, the manifest and the change log. Read it before writing anything. |
+| [`designs/NDF.md`](../../../designs/NDF.md) | **the format, for this repository.** The authority on clause anatomy, metadata, the ladder, authority, provenance, layout, the manifest and the change log. Read it before writing anything. |
 | a tree's own `ndf/README.md` | that tree's **authority order, layout, deltas and status** — and *only* the deltas. It inherits the rest from `NDF.md` rather than restating it. |
 | [`toolchains/normative_language/`](../../../toolchains/normative_language/README.md) | **upstream NDF 0.2** — `normative_language.md` is the format's own specification, `schemas/` its JSON schemas, `crates/` the pinned Rust knowledge compiler. It is the source of the 0.2 spelling and of `conforms-to=` / `tracks=`. Its `ndf` binary is not built here. |
 | `scripts/ndf.py` | **what actually runs here.** Stdlib-only, one file, `--design <name>`. Every rule below is its rule. |

@@ -70,7 +70,7 @@ scripts/flow.sh --design fir --reuse      # run only what is not already current
 | Path | What lives there |
 | --- | --- |
 | [`designs/`](designs/README.md) | one directory per design — its NDF tree, its manifest, its hardware source, its tests, its build root |
-| [`designs/NDF.md`](designs/NDF.md) | the authority on the format itself: clause anatomy, metadata, the refinement ladder, provenance, the change-log protocol |
+| [`designs/NDF.md`](designs/NDF.md) | the authority on the format itself: clause anatomy, metadata, the refinement ladder, authority, provenance, the change-log protocol |
 | [`harness.yaml`](harness.yaml) | the flow's shape and the harness skeleton, in one file — stages, artifacts, roles, design classes |
 | [`scripts/`](scripts/README.md) | the flow driver and every tool that reads the trees. Stdlib-only Python and plain bash |
 | [`hdl/`](hdl/README.md) | the RTL-generation and physical flows the stages call, and the checks that ask whether the result still means what the Python did |

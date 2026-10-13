@@ -91,6 +91,99 @@ two are different clauses and the second `refines=` the first. Collapsing them
 is what makes a specification unfalsifiable — there is no longer a contract to
 hold the mechanism against.
 
+## Authority
+
+A tree states what a design is, and it does not own every fact it states. Some
+are owned by something outside it, and a clause that restates one of those is
+right only while the owner agrees. **Authority** is the statement of who owns
+which kind of fact, in what order, and what breaks a tie when two owners
+disagree. It is the first thing a tree's README says, because every other
+judgement about the tree depends on it: whether a clause is a contract or a
+transcription, whether a disagreement is a defect in the clause or in the thing
+it describes, and which document a reader opens to check a number.
+
+Three rungs, in falling order. A tree names what fills each, or says the rung
+is empty; it never leaves one implicit.
+
+1. **Architecture authority** — external and normative. It owns the
+   programmer-visible facts: instruction semantics, encodings, the register
+   model, legality, faults, memory ordering. For a processor that is an ISA.
+   For a dataflow block there is none — a filter has no programmer-visible
+   architecture to conform to — and the tree says `none` rather than leaving
+   the entry blank. A clause MUST NOT redefine anything this rung owns. Where
+   the architecture lets an implementation choose, the clause says which choice
+   and cites the licence for it; where the design does what the architecture
+   does not permit, the clause declares the deviation instead of burying it;
+   and a clause naming something the architecture does not have is an
+   extension proposal and says so.
+2. **Microarchitecture authority** — what owns everything else: structure,
+   ports, timing, the things the architecture deliberately leaves to an
+   implementation. This rung is where a tree's mode shows:
+   - A tree that **projects** a design that exists elsewhere names the thing
+     that exists — RTL and the configuration packages that size it, Chisel at
+     a pin, a paper. The source is the design; prose describing the source is
+     not. A clause that disagrees with the source is a defect in the clause.
+   - A tree that **is** the design names `this tree`. There is no source
+     document behind it and no implementation in front of it; the clauses are
+     the design, and a clause that disagrees with any implementation, model,
+     estimate or document is a defect in that thing.
+
+   A projecting tree names `this tree` as well, last, for every fact the source
+   leaves unstated. Each such fact is visibly the tree's own —
+   `origin-status=interpretation`, `level=tbd`, or an `open/Q-*` — and is never
+   written as if the source had said it. That is what makes a tie inside this
+   rung impossible by construction: where the source states a fact the clause
+   restates it, and where the tree goes further the clause says so.
+3. **Reference** — everything that describes the design without owning a fact
+   of it: design documents, reports, measured results, generated files, and
+   this file, which is the authority on the format and on no fact of any
+   design. Reference is used for rationale and for numbers, and is never a
+   tie-breaker against the rungs above it. Two kinds belong here although they
+   look authoritative. A document *about* an authoritative source is reference
+   even when the source's own authors wrote it: the report beside
+   [`cva6-ara`](cva6-ara/ndf/README.md)'s RTL names a coupling the RTL does not
+   implement, and the tree follows the RTL. And anything **generated from** an
+   authoritative source is reference by construction — a run cannot overrule
+   the configuration that produced it, and a generated package cannot disagree
+   with its own input — so citing either as authority would move the authority
+   off the thing that owns it ([`xiangshan`](xiangshan/ndf/README.md),
+   [`cva6-ara`](cva6-ara/ndf/ndf.yaml)).
+
+**What breaks a tie.** The higher rung. Between the architecture and the
+microarchitecture, the architecture wins and the clause records a deviation.
+Between an authoritative source and reference, the source wins however official
+the reference looks. Between the source and `this tree`, no tie is possible,
+for the reason above.
+
+**Vendoring does not move authority.** Copying a source into this repository —
+the ISA chapter, the RTL and its patch set, the Chisel at a pin — makes a
+citation checkable: what a clause cites, a reader can open. It does not make
+this repository the owner. The design of record stays with whoever tapes it
+out, and where the copy and the original differ, the README says which is the
+design of record and measures the delta rather than asserting there is none. A
+pin move is a change to the tree's inputs and gets a change-log entry even when
+no clause moves.
+
+**One owner per fact.** A fact has one authority, and every other place the
+fact appears cites the owner instead of restating the value. A number
+transcribed into a test, a surface map, a configuration or a generated file is
+a second authority — two copies of one fact is one fact and one future lie —
+which is why a tree's surface map carries no NDF numbers and reads each value
+out of the clause at run time (`scripts/ndf_surface.py`).
+
+**Declared twice, and the two agree.** The README's Authority section states
+the order in prose: the rungs this tree has, what fills each, what breaks a
+tie. `sources:` in `ndf.yaml` states it as a list the tooling can read —
+`architecture-authoritative:`, `authoritative:`, `reference:` — with `none` for
+an empty rung, `this tree` for the tree itself, a path for a document in this
+repository, and for one outside it the qualifier that `origin=` cites.
+
+**Below the tree.** Within this repository the trees are the ground truth for
+microarchitecture and parametrization. When a number in RTL, a cycle model, an
+area estimate or a document disagrees with the clause that owns it, the clause
+wins — or the disagreement is recorded as a `decisions/D-*` or an `open/Q-*`.
+It is never resolved silently, in either direction.
+
 ## Provenance, and the three honesties
 
 A tree either **is** the design or **projects** one that exists elsewhere, and
@@ -163,6 +256,12 @@ lint:
   require-keyword-in-req: true
 ```
 
+**`sources:`** is the README's [Authority](#authority) section as a list, and
+the two MUST agree: what the README names as a rung is what the manifest lists
+under it, and nothing the manifest lists is absent from the README. An entry
+under `reference:` that could pass for a source — a generated package, a
+results report — carries a comment saying why it is not one.
+
 **Groups** are named, transitively-inheriting sets of clause prefixes that
 model an *optional feature layer over a baseline* — something a reader could
 select or leave out. A tree whose every clause is baseline declares
@@ -190,10 +289,11 @@ repeating them.
 3. **No silent divergence.** If the change was forced by a fact the tree did not
    state, or by a contradiction with a source, the entry MUST name the
    `open/Q-*` or `decisions/D-*` that records it.
-4. **State the authority order when it is in play.** Architecture authority
-   first, then the tree's own clauses for microarchitecture, then the source
-   documents. A clause naming something the architecture authority does not
-   accept is an extension proposal and says so.
+4. **State the authority order when it is in play.** It is the order under
+   [Authority](#authority): architecture authority first, then the
+   microarchitecture authority — the tree's own clauses, or the source the
+   tree projects — then reference. A clause naming something the architecture
+   authority does not accept is an extension proposal and says so.
 5. **`since=` is not the author's to bump.** A new clause MAY carry a tentative
    `since=`, but the value — and any `baseline:` bump in `ndf.yaml` or the
    README — needs explicit human approval. Record in the entry whether it was
@@ -224,7 +324,9 @@ repeating them.
 
 A tree's `ndf/README.md` carries four sections and nothing that belongs here:
 
-- **Authority** — what owns each kind of fact, and what breaks a tie.
+- **Authority** — the three rungs of [Authority](#authority), with what fills
+  each in this tree, or `none`, and what breaks a tie. It is the one section
+  that is never inherited: this file sets its shape and nothing else.
 - **Layout** — the areas this tree actually has, and the prefix each holds.
 - **Conventions** — *only the deltas.* "Identical to `../../NDF.md`,
   except: …" is the whole section for a tree with no deltas. Real deltas look like `origin=` in place of
