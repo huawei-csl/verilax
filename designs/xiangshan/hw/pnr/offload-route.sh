@@ -180,7 +180,12 @@ write_job_files() {
     # what ORFS's flow.sh shells out to. python3-yaml is load-bearing and its
     # absence is silent: without it ORFS exports none of variables.yaml's
     # defaults and dies on the first one it reads. Preflighted in-container.
-    printf 'FROM %s\n' "$BASE" >"$d/Dockerfile"
+    # Two stages, and the second is `FROM scratch`: the exported image is ONE
+    # layer with a digest of its own on every real build, sharing no snapshot
+    # with whatever base layer the nightly sweep has hollowed (the sibling
+    # project's fix, verified on a 1.5 TB node on 2026-10-13 while that
+    # node's ubuntu:24.04 still could not exec /bin/sh).
+    printf 'FROM %s AS build\n' "$BASE" >"$d/Dockerfile"
     cat >>"$d/Dockerfile" <<'DOCKER'
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -193,6 +198,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libbrotli1 libbsd0 libmd0 libzstd1 libx11-6 libxau6 libxcb1 libxdmcp6 \
       make bash coreutils time python3 python3-yaml \
     && rm -rf /var/lib/apt/lists/*
+FROM scratch
+COPY --from=build / /
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 DOCKER
 
     # The node-local rootless-docker image store is swept nightly (docker's
@@ -312,7 +320,11 @@ echo "=== \$(date '+%F %T')  node=\$(hostname)  heal the image store, then docke
 bash $REMOTE_JOB/heal-store.sh || { echo "SMOKE FAIL: image store on \$(hostname) is unusable (heal rc=\$?)"; exit 3; }
 docker build -t $IMAGE -f $REMOTE_JOB/Dockerfile $REMOTE_JOB 2>&1 | tail -15
 build_rc=\${PIPESTATUS[0]}
-docker run --rm $IMAGE /usr/bin/python3 -c "print(1)" >/dev/null 2>&1 || { echo "=== built image is HOLLOW (no python3)"; build_rc=99; }
+if ! docker run --rm $IMAGE /usr/bin/python3 -c "print(1)" >/dev/null 2>&1; then
+  echo "=== built image is HOLLOW (no python3): one rebuild with --no-cache"
+  docker build --no-cache -t $IMAGE -f $REMOTE_JOB/Dockerfile $REMOTE_JOB 2>&1 | tail -5
+  docker run --rm $IMAGE /usr/bin/python3 -c "print(1)" >/dev/null 2>&1 || { echo "=== built image is STILL hollow"; build_rc=99; }
+fi
 echo "=== build rc=\$build_rc"
 echo "=== memory-cap enforcement probe (expect rc 137)"
 docker run --rm --memory=256m --memory-swap=256m $IMAGE \\
@@ -380,6 +392,12 @@ srun --overlap bash $REMOTE_JOB/heal-store.sh || { echo "ERROR: image store on \
 
 echo "=== \$(date '+%F %T')  docker build $IMAGE"
 srun --overlap docker build -t $IMAGE -f $REMOTE_JOB/Dockerfile $REMOTE_JOB
+if ! srun --overlap docker run --rm $IMAGE /usr/bin/python3 -c "print(1)" >/dev/null 2>&1; then
+  echo "=== \$(date '+%F %T')  built image is HOLLOW (no python3): one rebuild with --no-cache"
+  srun --overlap docker build --no-cache -t $IMAGE -f $REMOTE_JOB/Dockerfile $REMOTE_JOB
+  srun --overlap docker run --rm $IMAGE /usr/bin/python3 -c "print(1)" >/dev/null 2>&1 \
+    || { echo "ERROR: built image is still hollow on \$(hostname); resubmit with EXCLUDE=\$(hostname)" >&2; exit 3; }
+fi
 
 echo "=== \$(date '+%F %T')  docker run"
 rc=0
