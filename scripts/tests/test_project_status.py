@@ -17,6 +17,8 @@ Both are read, never recorded — `TODO.md` is the one list and git the one reco
   commits not on `main`, then a `todo-<id>` tree whose item is still in
   progress — and only `landed` and `empty` are `wt.sh rm`'s to remove. A tree
   that merely cites an item in a commit subject is not that item's tree.
+* **the table reads as a task's life**: empty, claimed, in progress, unlanded,
+  landed — not the order of harm the verdict is decided in.
 * **`committed` comes from the branch's reflog**, which is what tells a tree
   that landed and was kept from one that never committed at all; both are
   `+0` ahead of `main`.
@@ -305,3 +307,22 @@ def test_print_worktrees_runs_over_a_scratch_clone(clone: Path, capsys) -> None:
     out = capsys.readouterr().out
     assert "1 under .agents/worktrees" in out
     assert "empty" in out and "1 empty — 1 removable" in out
+
+
+def test_rows_are_sorted_in_the_order_of_a_tasks_life(clone: Path, capsys) -> None:
+    """Made, claimed, worked in, committed, landed: top to bottom, whatever the
+    order the trees were created in or the order their verdicts are decided in."""
+    landed = add(clone, "todo-9")
+    commit_in(landed, "d.txt", "TODO: #9 closed")
+    git(clone, "merge", "-q", "--ff-only", "wt/todo-9")
+    commit_in(add(clone, "unlanded"), "b.txt")
+    (add(clone, "dirty") / "a.txt").write_text("changed\n")
+    claimed = add(clone, "todo-5")
+    commit_in(claimed, "c.txt", "TODO: claim #5")
+    git(clone, "merge", "-q", "--ff-only", "wt/todo-5")
+    add(clone, "empty")
+    HM.print_worktrees(clone, {"5": IN_PROGRESS, "9": {"id": "9", "state": "done"}})
+    out = capsys.readouterr().out
+    rows = [line.split()[0] for line in out.splitlines() if line.startswith(("empty", "todo-", "dirty", "unlanded"))]
+    assert rows == ["empty", "todo-5", "dirty", "unlanded", "todo-9"]
+    assert "1 empty · 1 claimed · 1 in progress · 1 unlanded · 1 landed" in out

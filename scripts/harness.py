@@ -1886,7 +1886,13 @@ def item_for(fact: dict, by_id: dict[str, dict]) -> tuple[dict | None, bool]:
     return None, False
 
 
+# Two orders, for two jobs. VERDICTS is the order of harm: when several facts
+# hold of one tree, the first one listed is the verdict (`worktree_verdict`).
+# LIFECYCLE is the order of a task's life, which is how the table is sorted and
+# the summary counted: a tree is made, its claim lands, work happens in it, the
+# work is committed, it lands, the item closes.
 VERDICTS = ("live run", "in progress", "in use", "unlanded", "claimed", "landed", "empty", "detached")
+LIFECYCLE = ("empty", "claimed", "live run", "in progress", "in use", "unlanded", "landed", "detached")
 VERDICT_PAINT = {"live run": "red", "in progress": "yellow", "in use": "yellow",
                  "unlanded": "magenta", "claimed": "cyan", "landed": "green",
                  "empty": "grey", "detached": "grey"}
@@ -1895,7 +1901,7 @@ VERDICT_PAINT = {"live run": "red", "in progress": "yellow", "in use": "yellow",
 def worktree_verdict(f: dict, item: dict | None, named: bool = False) -> tuple[str, str]:
     """One word for the tree's state, and the sentence that says what to do.
 
-    The order is the order of harm: a live run must not be rebased under, dirt
+    Decided in VERDICTS' order, the order of harm: a live run must not be rebased under, dirt
     must not be discarded, and only a tree whose every commit is on `main` is
     `wt.sh rm`'s to remove — which is what `landed` and `empty` both say,
     `claimed` excepted because the item the tree is named for is still in
@@ -1942,7 +1948,7 @@ def print_worktrees(primary: Path, by_id: dict[str, dict]) -> None:
     for f in inside:
         item, named = item_for(f, by_id)
         judged.append((f, item, named, *worktree_verdict(f, item, named)))
-    judged.sort(key=lambda j: (VERDICTS.index(j[3]), str(j[0]["path"])))
+    judged.sort(key=lambda j: (LIFECYCLE.index(j[3]), str(j[0]["path"])))
 
     rows, plain = [], []
     for f, item, named, verdict, note in judged:
@@ -1961,7 +1967,7 @@ def print_worktrees(primary: Path, by_id: dict[str, dict]) -> None:
     else:
         print("  none")
 
-    counts = {v: sum(1 for j in judged if j[3] == v) for v in VERDICTS}
+    counts = {v: sum(1 for j in judged if j[3] == v) for v in LIFECYCLE}
     removable = counts["landed"] + counts["empty"]
     print()
     print("  " + " · ".join(f"{n} {v}" for v, n in counts.items() if n)
