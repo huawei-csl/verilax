@@ -184,12 +184,20 @@ exit "${rc}"
 
 UNIT="klayout-$$-${RANDOM}"
 if command -v systemd-run >/dev/null 2>&1 \
-   && systemd-run --user --scope --quiet -p "MemoryMax=${CAP}" -p MemorySwapMax=0 -- true >/dev/null 2>&1; then
+   && systemd-run --user --scope --quiet -p "MemoryMax=${CAP}" -p MemorySwapMax=0 -p OOMPolicy=continue -- true >/dev/null 2>&1; then
     # --scope: systemd-run moves ITSELF into the new unit and execs the command,
     # so this stays one process, with KLayout's exit code, and the scope ends
     # with it.
+    #
+    # OOMPolicy=continue: systemd's default for a unit is `stop`, under which an
+    # OOM kill inside the scope makes systemd stop the whole scope -- a SIGTERM to
+    # the inner shell, racing its `wait` on the kernel-killed child. Measured
+    # 2026-10-13: one run in three reported exit 143 (TERM) instead of KLayout's
+    # own 137, with `oom_kill=1` on the record either way. The kernel's kill is
+    # the kill; nothing else in the scope needs stopping, and the exit code has
+    # to be the process's own for signoff.sh to read it.
     exec systemd-run --user --scope --quiet --unit="${UNIT}" \
-        -p "MemoryMax=${CAP}" -p MemorySwapMax=0 \
+        -p "MemoryMax=${CAP}" -p MemorySwapMax=0 -p OOMPolicy=continue \
         -- bash -c "${INNER}" _ "${CAP_BYTES}" "${CAP}" "${UNIT}" "${BIN}" "$@"
 fi
 say "no transient user scope here (systemd-run --user --scope failed) — asking the cgroup this process is already in"
