@@ -4,6 +4,10 @@
 #
 #   designs/xiangshan/hw/pnr/harden.sh Frontend                # the whole block
 #   designs/xiangshan/hw/pnr/harden.sh Frontend --to floorplan # stop early
+#   designs/xiangshan/hw/pnr/harden.sh Frontend --to do-5_3_fillcell,do-5_route,do-5_route.sdc
+#       # ORFS `do-` targets, comma separated: run exactly these, no dependency check --
+#       # how a block whose detailed route came back from the cluster (offload-route.sh)
+#       # is finished without make re-synthesising it over a newer config.mk mtime
 #   designs/xiangshan/hw/pnr/harden.sh Frontend --cores 8 --mem-cap 40G
 #   designs/xiangshan/hw/pnr/harden.sh Frontend --dry-run
 #   designs/xiangshan/hw/pnr/harden.sh Frontend SKIP_INCREMENTAL_REPAIR=1   # ORFS variables pass through
@@ -87,7 +91,8 @@ make_args=(
 )
 [ -n "${OPENSTA_EXE:-}" ] && make_args+=(OPENSTA_EXE="$OPENSTA_EXE")
 [ -n "${KLAYOUT_CMD:-}" ] && make_args+=(KLAYOUT_CMD="$KLAYOUT_CMD")
-make_args+=(${EXTRA[@]+"${EXTRA[@]}"} "$TO")
+IFS=, read -ra TARGETS <<<"$TO"
+make_args+=(${EXTRA[@]+"${EXTRA[@]}"} "${TARGETS[@]}")
 
 # A transient user scope, so the cap and the peak are the kernel's, not ps's.
 UNIT="xs-harden-$BLOCK-$$"
