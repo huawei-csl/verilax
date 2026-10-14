@@ -52,15 +52,16 @@ per stream, len = the length VER-PRNG-001 draws, 1 ... 12
   reset          1 cycle,   rst high                             ARCH-RESET-001
   load(c)        6 cycles,  c_shift high, c[0] ... c[5] in order  IO-COEF-001
   samples(x)   len cycles,  x_valid high                          FIR-RATE-001
-  tail           1 cycle,   idle — where y[len-1] appears         FIR-LAT-001
+  tail           L cycles,  idle — the last L results appear      FIR-LAT-001
                -------------------------------------------------
-               8 + len cycles, of which exactly len carry y_valid  IO-RES-001
+               7 + L + len cycles, exactly len carry y_valid       IO-RES-001
 
-At VER-GOLD-001's floor — 10^6 streams, lengths uniform over 1 ... 12, mean 6.5:
+With L = 3 (FIR-LAT-001) that is 10 + len cycles.  At VER-GOLD-001's floor —
+10^6 streams, lengths uniform over 1 ... 12, mean 6.5:
 
-  simulated cycles   ~ 10^6 * (8 + 6.5)  =  ~14.5 million
+  simulated cycles   ~ 10^6 * (10 + 6.5) =  ~16.5 million
   compared results   ~ 10^6 * 6.5        =   ~6.5 million
-  of which fixed        10^6 * 8         =     8   million, 55 % of the cycles
+  of which fixed        10^6 * 10        =    10   million, 61 % of the cycles
 ```
 
 None of the three fixed cycles MAY be dropped to shorten the trace, because each
@@ -70,22 +71,24 @@ a bulk run that reset once and concatenated its streams would compare each
 `y[0]` against the previous stream's history and would have no start-up left to
 check. The `load` MUST be a whole set of six and MUST NOT be trimmed to the taps
 a short stream can reach — a partial load is the rotated mixture of
-[[IO-COEF-001]], which is a different filter. The `tail` cycle is the only cycle
-in which `y[len-1]` is ever presented ([[FIR-LAT-001]]), so a trace ending with
-its last accepted sample would leave one result per stream uncompared, and it is
-the result that closes the six-deep history.
+[[IO-COEF-001]], which is a different filter. The `tail` is the only place the
+last `min(L, len)` results are ever presented ([[FIR-LAT-001]]), so a trace
+ending with its last accepted sample would leave them uncompared, and one of them
+is the result that closes the six-deep history. It was one cycle, and the trace
+`8 + len`, until 2026-10-14 ([[D-0015]]).
 
-`y_valid` MUST be checked in the `7 + len` cycles that follow the `reset`, and
-not only in the `len` that carry a result: low through the six `load` cycles and
-in the first sample cycle, high in every later sample cycle and in the `tail`.
+`y_valid` MUST be checked in the `6 + L + len` cycles that follow the `reset`,
+and not only in the `len` that carry a result: low through the six `load` cycles
+and the first `L` sample cycles, then high in exactly the `len` cycles that come
+`L` after a sample cycle, and low after them.
 That is [[IO-RES-001]]'s one-to-one correspondence read out ~13.5 million times,
 and a run that instead sampled `y_data` at indices it computed for itself would
 agree with an implementation whose `y_valid` never rose at all.
 
 The `reset` cycle itself is the one cycle whose `y_valid` a bulk run MAY leave
-uncompared. By [[FIR-LAT-001]] it presents the previous cycle's `x_valid`, and
-for the first stream of a run there is no previous cycle — the value is whatever
-the simulator initialised the output register to. Resting any part of the
+uncompared. By [[FIR-LAT-001]] it presents the `x_valid` of `L` cycles before,
+and for the first stream of a run there is no such cycle — the value is whatever
+the simulator initialised the valid pipeline to. Resting any part of the
 verdict on a simulator's X policy is what [[D-0008]] declines to do.
 
 The shape is also what makes [[VER-PIN-001]]'s pin a pin. Its 400 driven streams
@@ -112,15 +115,17 @@ length attempt to violate it. Under the tapered option this assertion is what
 catches the one-bit sizing error that clause warns about, on the single input
 pair `c[5] = x[n] = -128`.
 
-## Full rate and one-cycle latency {#VER-STREAM-001}
+## Full rate and fixed latency {#VER-STREAM-001}
 <!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=FIR-RATE-001,FIR-LAT-001,IO-RES-001,IO-NOBP-001,CON-RATE-001,ARCH-BLOCK-001 -->
 
 With `x_valid` held high for 10⁶ consecutive cycles, a test MUST confirm that
-every cycle accepts a sample, that `y_valid` is high in every cycle from the
-second onward, and that the count of `y_valid` cycles equals the count of
-`x_valid` cycles exactly. It MUST confirm that `y_data` in cycle `t+1` is the
-result of the sample accepted in cycle `t`, for every `t`, which pins latency at
-exactly one cycle with no variation.
+every cycle accepts a sample, that `y_valid` is high in every cycle from cycle
+`L` onward (counting the first accepted cycle as 0), and that the count of
+`y_valid` cycles equals the count of `x_valid` cycles exactly once the last `L`
+results have drained. It MUST confirm that `y_data` in cycle `t+L` is the result
+of the sample accepted in cycle `t`, for every `t`, which pins latency at exactly
+[[FIR-LAT-001]]'s `L` cycles with no variation. It was `t+1` until 2026-10-14
+([[D-0015]]).
 
 The negative half MUST also be shown: no stall condition exists. A test that
 searches for any input sequence, coefficient set or internal state in which a
@@ -134,13 +139,13 @@ which is the stronger check and produces no number: a block whose latency
 changed fails the prediction without stating what the latency became. So a test
 MUST additionally drive one accepted sample into an otherwise idle block and
 count the cycles until the result appears, report that count, and assert it
-against this clause's one.
+against [[FIR-LAT-001]]'s `L`, read out of that clause.
 
 The two are not redundant and the second is not a weaker copy of the first. This
-one exists because the figure is expected to move: [[D-0009]] rejected pipelining
+one exists because the figure was expected to move: [[D-0009]] rejected pipelining
 the multiplier because it would cost [[FIR-LAT-001]] its one cycle and left that
-route open, so the day it is taken the flow should report the new latency rather
-than only a red assertion. The measurement runs against every artifact
+route open, and on the day [[D-0015]] took it the flow reported the new latency
+rather than only a red assertion. The measurement runs against every artifact
 [[VER-DUT-001]] names, so a latency that changed under mapping or placement —
 which would be a defect in a tool, not in this tree — is visible as a
 disagreement between the three legs.
@@ -160,6 +165,14 @@ the middle of the stream, which is the case that distinguishes a chain that idle
 from one that leaks: a chain that advanced on idle cycles would have flushed
 itself with the stale `x_data` and would produce different results after the gap
 ([[DEF-DRAIN-001]]).
+
+It MUST also include gaps shorter than [[FIR-LAT-001]]'s `L`, of one cycle
+especially, and the comparison MUST include the timing of each result and not
+only its value: every result of the gapped run MUST appear `L` cycles after its
+own sample's acceptance, whether the cycles after that sample were idle or not.
+That is the case that distinguishes a pipeline that free-runs from one that
+advanced only on `x_valid` and would hold a result in flight until the next
+sample pushed it out ([[FIR-ADV-001]], [[D-0015]]).
 
 ## Reset state and the first outputs {#VER-RESET-001}
 <!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=FIR-RESET-001,IO-SIG-001 -->

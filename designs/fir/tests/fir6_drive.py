@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Sequence
 
 from fir6_model import (
+    LATENCY,
     N_TAPS,
     Cycle,
     drain_cycles,
@@ -23,12 +24,15 @@ def stream_cycles(coefs: Sequence[int], xs: Sequence[int],
                   *, drain: bool = False) -> list[Cycle]:
     """Reset, load, samples, tail — one self-contained stream.
 
-    The tail cycle is where `y[len-1]` appears (FIR-LAT-001). With `drain=True`
-    the tail is instead the five accepted zero samples of DEF-DRAIN-001, which
-    walk `r[1] … r[5]` out through cell 0 and make the propagating accumulators
-    observable at `y_data` without adding a port IO-SIG-001 does not have.
+    The tail is the `L` idle cycles in which the last results appear
+    (FIR-LAT-001, VER-BULK-001). With `drain=True` the five accepted zero
+    samples of DEF-DRAIN-001 come first, which walk `r[1] … r[5]` out through
+    cell 0 and make the propagating accumulators observable at `y_data` without
+    adding a port IO-SIG-001 does not have.
     """
-    tail = drain_cycles() + idle_cycles(1) if drain else idle_cycles(1)
+    tail = idle_cycles(LATENCY)
+    if drain:
+        tail = drain_cycles() + tail
     return [reset_cycle()] + load_cycles(coefs) + sample_cycles(xs) + tail
 
 
@@ -70,17 +74,17 @@ def measure_latency(sim, *, coefs: Sequence[int] = (1, 0, 0, 0, 0, 0),
                     x: int = 1, settle: int = 16) -> int:
     """Cycles from an accepted sample to its result — FIR-LAT-001, MEASURED.
 
-    The clause says one, and `test_stream.py` asserts it by predicting
-    `y_valid[t] == x_valid[t-1]` for a whole trace. That is the right check and
+    The clause says three, and `test_stream.py` asserts it by predicting
+    `y_valid[t] == x_valid[t-L]` for a whole trace. That is the right check and
     it is not a measurement: it encodes the answer in what it expects, so a block
     whose latency changed fails the assertion without ever saying what the
     latency became.
 
     This drives one sample into an otherwise idle block and counts the cycles
     until the result appears, so the number comes out of the hardware. It is the
-    figure the flow reports beside area, timing and power, and the one that would
-    move — visibly, in the report, rather than only as a red test — if the
-    multiplier were ever pipelined (D-0009 rejected that route and left it open).
+    figure the flow reports beside area, timing and power, and the one that
+    moved — visibly, in the report, rather than only as a red test — when the
+    tree was pipelined: 1 until 2026-10-14, 3 since (D-0015).
 
     `coefs` defaults to the unit impulse `c[0] = 1`, so the expected result is
     `x` itself and the measurement does not depend on the arithmetic being right:

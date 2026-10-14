@@ -250,26 +250,41 @@ The cycle reference of [[VER-MODEL-003]] MUST implement exactly these five
 rules, one per clause, and no others:
 
 ```text ndf:normative
-State: c[0..5] and r[0..5], both integer, both unbounded.
+State: c[0..5] and r[0..5], both integer, both unbounded, and a line of
+L entries (valid, value), L = FIR-LAT-001's latency, all (0, 0) at the start.
 For each cycle of the trace, in this order:
 
-  emit       y_valid <- the previous cycle's x_valid           FIR-LAT-001
-             y_data  <- r[0]                                   IO-RES-001
+  emit       y_valid <- the oldest entry's valid               FIR-LAT-001
+             y_data  <- the oldest entry's value               IO-RES-001
 
-  if rst     c[0..5] <- 0 ;  r[0..5] <- 0                      ARCH-RESET-001
-  if x_valid r[k] <- c[k]*x_data + r[k+1] for k = 5..0,
-             with r[6] = 0                                     MAC-REC-001
-  if c_shift c[k] <- c[k+1] for k = 0..4 ;  c[5] <- c_in       IO-COEF-001
+  if rst     c[0..5] <- 0 ;  r[0..5] <- 0 ;
+             every entry's valid <- 0                          ARCH-RESET-001
+  otherwise
+    if x_valid r[k] <- c[k]*x_data + r[k+1] for k = 5..0,
+               with r[6] = 0                                   MAC-REC-001
+    if c_shift c[k] <- c[k+1] for k = 0..4 ;  c[5] <- c_in     IO-COEF-001
+
+  shift      drop the oldest entry; append (x_valid and not rst, r[0])
+                                                               FIR-LAT-001
 
   and in a cycle with x_valid low, no r[k] and no c[k] changes FIR-ADV-001
+  except by c_shift
 ```
 
-The emit step precedes the state update because `y_data` in cycle `t+1` is the
-accumulator as sample `n` left it in cycle `t` ([[FIR-LAT-001]]); a reference
-that emitted after updating would be one cycle early and would agree with an
-implementation that had no output register at all.
+The reference updates `r` in the cycle a sample is accepted and delays what it
+emits by the whole latency; the block accumulates one cycle later and delays the
+rest ([[MAC-CELL-001]]). The two present the same interface, because nothing
+reads `r` except through the line, and the coefficient a product uses is the
+one in place at acceptance in both ([[IO-COEF-002]]). Emit precedes the update
+and the shift follows it because `y_data` in cycle `t+L` is the accumulator as
+sample `n` left it in cycle `t` ([[FIR-LAT-001]]); a reference that emitted after
+shifting would be one cycle early. At `L = 1` the line is one entry deep and the
+five rules are the ones this clause stated until 2026-10-14, when [[D-0015]] made
+`L` three: emit the previous cycle's `x_valid` and the current `r[0]`. Clearing
+every entry's valid at reset is [[FIR-RESET-001]]'s discarding of the samples in
+flight.
 
-`y_data` in a cycle with `y_valid` low carries whatever cell 0 holds. A test
+`y_data` in a cycle with `y_valid` low carries whatever the line holds. A test
 MUST NOT compare it, because [[IO-RES-001]] leaves it undefined and a reference
 that fixed a value for it would be checking a contract the tree does not make.
 

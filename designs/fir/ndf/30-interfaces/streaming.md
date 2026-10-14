@@ -38,16 +38,20 @@ high indefinitely and MAY lower it at any time, in any pattern, without
 restriction.
 
 A cycle with `x_valid` low is an idle cycle and MUST NOT advance the chain: no
-accumulator changes value, no sample index is consumed, and the value on
-`x_data` is ignored entirely ([[FIR-ADV-001]], [[DEF-SAMPLE-001]]). An idle cycle
-is invisible in the output sequence — it delays the next result by one cycle and
-changes nothing about its value.
+sample index is consumed, the value on `x_data` is ignored entirely, and no
+accumulator changes value except to take in the sample accepted in the cycle
+before, which is the cycle every accepted sample's accumulation happens in
+([[FIR-ADV-001]], [[DEF-SAMPLE-001]], [[D-0015]]). An idle cycle is invisible in
+the output sequence — it delays the next result by one cycle and changes nothing
+about its value, and it does not delay a result already in flight.
 
 ## Result output stream {#IO-RES-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-SCOPE-001 -->
 
-`y_valid` MUST be high in exactly the cycles immediately following an accepted
-sample, and `y_data` MUST then carry that sample's result ([[FIR-LAT-001]]). The
+`y_valid` MUST be high in exactly the cycles that come `L` cycles after an
+accepted sample — `L = 3`, [[FIR-LAT-001]] — and `y_data` MUST then carry that
+sample's result. It was the cycles immediately following one until 2026-10-14
+([[D-0015]]). The
 correspondence is one-to-one and order-preserving, so a consumer that counts
 `y_valid` cycles knows the sample index without any tag on the interface.
 
@@ -61,9 +65,12 @@ nothing meaningful.
 
 The interface carries no `ready` signal in either direction. The consumer MUST
 accept `y_data` in the cycle `y_valid` is high; a result that is not taken in
-that cycle is lost, because the block has no output register beyond cell 0's
-accumulator and that accumulator is overwritten by the next accepted sample
-([[MAC-REC-001]]).
+that cycle is lost. The output register that holds it loads in every cycle and
+`y_valid` stands for one, and neither the register nor cell 0's accumulator
+behind it waits for the consumer: the next accepted sample overwrites both
+([[MAC-REC-001]], [[ARCH-BLOCK-001]]). That register is a pipeline stage, not a
+buffer — it holds one result for one cycle, as the accumulator did before
+[[D-0015]].
 
 This is a contract on the consumer, and it is the whole cost of [[D-0002]]. A
 consumer that cannot guarantee it needs a buffer of its own, sized to the burst
@@ -143,6 +150,15 @@ Software has two ways to live with this, and MUST choose one:
 2. **Accept the window.** Take `y[n0] … y[n0+4]` as defined-but-mixed and discard
    them, or use them, knowing the formula above gives their exact value.
 
+**Samples in flight do not change the window** ([[D-0015]]). A sample's product
+is formed, and its coefficient read, in the cycle the sample is accepted; the
+pipeline carries the product onward and not the coefficient. So `n0` is still the
+first sample accepted after the sixth shift, the window is still `y[n0] …
+y[n0+4]`, and a load MAY begin in the cycle after the last sample before it
+while that sample is still in flight: the shift reaches no sample already
+accepted. A drain ([[DEF-DRAIN-001]]) is complete for this purpose as soon as its
+fifth zero sample is accepted, for the same reason.
+
 Whether the hardware should discharge this obligation itself — a shadow
 coefficient bank, or a flush input that injects the five zero samples — is
 [[Q-001]].
@@ -151,9 +167,11 @@ coefficient bank, or a flush input that injects the five zero samples — is
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-SCOPE-001 -->
 
 `c_shift` and `x_valid` MUST NOT be high in the same cycle. A cell's coefficient
-register is an operand of that cell's multiplier, so a cell that shifts and
+register is an operand of that cell's product stage, so a cell that shifts and
 multiplies at the same edge has no defined coefficient for that product
-([[MAC-CELL-001]]).
+([[MAC-CELL-001]]). The rule is about the cycle of acceptance only: a `c_shift`
+MAY be high while an earlier sample is still in the pipeline, because that
+sample's product no longer reads the coefficient ([[IO-COEF-002]], [[D-0015]]).
 
 The rule is what keeps [[IO-COEF-002]] expressible. With the load and the stream
 separated, a coefficient set changes between two sample indices and the window

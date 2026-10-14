@@ -209,7 +209,7 @@ class Fir6Sim:
 
         `y_valid`/`y_data` at index `t` are what the block presents *during*
         cycle `t`, i.e. the state left by the edge at the end of cycle `t-1` —
-        so a sample accepted at `t` has its result at `t+1` (FIR-LAT-001).
+        so a sample accepted at `t` has its result at `t+L` (FIR-LAT-001).
         """
         records = bytearray(5 * len(cycles))
         for i, c in enumerate(cycles):
@@ -313,7 +313,7 @@ class Fir6Sim:
         # The engine's own counts, not a re-derivation of them: `cycles` is what
         # its DUT was clocked through and `results` what it compared, so a
         # change to the trace VER-BULK-001 fixes shows up here instead of being
-        # papered over by an `8 + len` computed on this side.
+        # papered over by a `7 + L + len` computed on this side.
         for key in ("streams", "results", "mismatches", "valid_errors", "cycles"):
             TALLY[key] += report.get(key, 0)
         # One accepted sample per compared result (IO-RES-001, one-to-one).

@@ -4,21 +4,29 @@
 
 in exact integer arithmetic over signed 8-bit samples and coefficients
 (CHR-INTENT-001, FIR-TF-001, FIR-EXACT-001), one sample accepted per clock
-cycle indefinitely (FIR-RATE-001), result available the next cycle
-(FIR-LAT-001).
+cycle indefinitely (FIR-RATE-001), result available `LATENCY` = 3 cycles later
+(FIR-LAT-001, D-0015).
 
-ARCH-BLOCK-001 says the block MUST consist of exactly four things, and this
-file is those four:
+ARCH-BLOCK-001 says the block MUST consist of exactly five things, and this
+file is those five:
 
   1. a chain of six identical `mac_cell`s (ARCH-CHAIN-001, MAC-CELL-001), each
-     holding its partial sum as a carry-save (sum, carry) pair (D-0014);
+     holding its partial sum as a carry-save (sum, carry) pair (D-0014) and
+     cutting its tree once with a stage register (D-0015);
   2. the net that presents `x_data` to all six of them in the same cycle — the
      one non-local wire in the block, and the price of the transposed form
      (DEF-TRANSPOSED-001, D-0001);
-  3. one 1-bit pipeline register delaying `x_valid` into `y_valid`;
+  3. the valid pipeline, three 1-bit registers `v1 -> v2 -> y_valid`
+     delaying `x_valid` by three cycles; `v1` is every cell's accumulator
+     enable;
   4. the one carry-propagate adder in the block, `s[0] + k[0]`, which resolves
-     cell 0's pair into `y_data` after the registers — so it adds no cycle
-     (FIR-LAT-001) and is the only place a carry runs the width of a word.
+     cell 0's pair — the only place a carry runs the width of a word;
+  5. the `W`-bit output register behind it, which is `y_data`, sign-extended.
+
+Cycle by cycle, a sample accepted in cycle `t`: its product is formed and half
+reduced into every cell's stage register in `t`; added into the pairs in `t+1`
+under `v1`; resolved by the adder into the output register in `t+2`; and on
+`y_data`, with `y_valid` high, in `t+3`.
 
 There is no state machine, no counter, no arbiter and no queue, which is what
 makes FIR-RATE-001 unconditional: a block with nothing to arbitrate has no
@@ -52,6 +60,7 @@ from pycircuit import (
 )
 
 from fir_params import (
+    LATENCY,
     ACC_MINIMUM,
     ACC_MODE_DEFAULT,
     ACC_TAPERED,
@@ -127,8 +136,20 @@ def fir6_top(
     c_shift = _in(inputs, "c_shift", m, domain, prefix, 1)
     c_in    = _in(inputs, "c_in",    m, domain, prefix, coef_w)
 
+    # ── 3, first stage. v1: x_valid one cycle late, the accumulator enable ──
+    # FIR-ADV-001: the chain's state moves once per accepted sample, in the
+    # cycle after it is accepted — when its rows sit in the stage registers.
+    # Reset-low, so a sample in flight at a reset is never accumulated
+    # (FIR-RESET-001).
+    def _valid(name):
+        return domain.signal(width=1, reset_value=0,
+                             name=f"{prefix}_{name}" if prefix else name)
+
+    v1 = _valid("v1")
+    v1 <<= x_valid
+
     # ── 1 + 2. The chain, and the broadcast net that feeds it ────────
-    # `x_data` and `x_valid` go to every cell unchanged and in the same cycle —
+    # `x_data` and `v1` go to every cell unchanged and in the same cycle —
     # that is the broadcast of ARCH-CHAIN-001, fan-out `taps`, written here as
     # the same two signals appearing in every call rather than as a wire this
     # file has to name.
@@ -147,7 +168,7 @@ def fir6_top(
             cell_module,
             inputs={
                 "x_data":  x_data,
-                "x_valid": x_valid,
+                "acc_en":  v1,
                 "c_in":    c_up,
                 "c_shift": c_shift,
                 "s_up":    s_up,
@@ -160,23 +181,32 @@ def fir6_top(
         # so one loop carries both.
         s_up, k_up, c_up = cell["s"], cell["k"], cell["c"]
 
-    # ── 3. y_valid: x_valid delayed by one cycle, nothing more ───────
+    # ── 3, the rest. y_valid: x_valid delayed by three cycles, nothing more ──
     # FIR-LAT-001. No enable and no condition: `y_valid` is high in exactly the
-    # cycles immediately following an accepted sample (IO-RES-001), which makes
-    # latency exactly one cycle for every sample with no variation and no
-    # warm-up. Reset-low, so the cycle after reset presents no result.
-    y_valid = domain.signal(width=1, reset_value=0,
-                            name=f"{prefix}_y_valid_q" if prefix else "y_valid_q")
-    y_valid <<= x_valid
+    # cycles that come LATENCY after an accepted sample (IO-RES-001), with no
+    # variation and no warm-up. The pipeline free-runs, so a result in flight
+    # arrives whatever the input does meanwhile; reset-low, so reset discards
+    # the samples in flight (FIR-RESET-001, D-0015).
+    v2 = _valid("v2")
+    v2 <<= v1
+    y_valid = _valid("y_valid_q")
+    y_valid <<= v2
+    assert LATENCY == 3, "FIR-LAT-001: v1, v2, y_valid_q — three cycles"
 
-    # ── 4. The result ────────────────────────────────────────────────
-    # `y_data` is cell 0's partial sum r[0] = s[0] + k[0], resolved by the one
-    # carry-propagate adder in the block and sign-extended to 32 bits
-    # (IO-RES-001). The add is modulo 2^W and exact, because r[0] fits W signed
-    # bits (FIR-RANGE-001, PRM-ACCW-001); the upper 14 bits are combinational
-    # sign extension, not storage — D-0004's reading of the surplus. Under the
-    # 32-bit explore point the extension is a no-op.
-    y_data = sext_to(s_up + k_up, result_w)
+    # ── 4 + 5. The result ────────────────────────────────────────────
+    # Cell 0's partial sum r[0] = s[0] + k[0], resolved by the one
+    # carry-propagate adder in the block into the output register, which
+    # loads every cycle — a pipeline stage, not a buffer (IO-NOBP-001). At
+    # 250 ps the adder cannot reach the port with the output delay on it, so
+    # the port is driven from a register (D-0015). The add is modulo 2^W and
+    # exact, because r[0] fits W signed bits (FIR-RANGE-001, PRM-ACCW-001);
+    # `y_data` is the register sign-extended to 32 bits, combinationally —
+    # D-0004's reading of the surplus. Under the 32-bit explore point the
+    # extension is a no-op.
+    y_q = domain.signal(width=acc_w, reset_value=0,
+                        name=f"{prefix}_y_q" if prefix else "y_q")
+    y_q <<= s_up + k_up
+    y_data = sext_to(y_q, result_w)
 
     outs = {"y_valid": y_valid, "y_data": y_data}
 

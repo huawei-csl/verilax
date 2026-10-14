@@ -20,8 +20,10 @@ A tap is a term of the arithmetic. The hardware that evaluates it is a cell
 <!-- ndf: kind=def level=must layer=L1 status=draft since=0.1 -->
 
 A **cell** is one stage of the chain: a coefficient register, one multiply-add
-compressor tree, and an accumulator register pair holding the cell's partial sum
-in carry-save form ([[MAC-CELL-001]]). The block
+compressor tree cut once by a stage register, and an accumulator register pair
+holding the cell's partial sum in carry-save form ([[MAC-CELL-001]]). "Stage"
+here means a cell of the chain; the two halves of a cell's tree either side of
+its stage register are its product stage and its accumulate stage. The block
 has six cells, indexed `k = 0..5` to match the taps. Cell `k` reads the partial
 sum of cell `k+1`; cell 5 has no upstream neighbour and cell 0 produces the
 result.
@@ -36,8 +38,11 @@ the output.
 A sample is **accepted** in a cycle in which `x_valid` is high; the sample index
 `n` counts accepted samples from 0, and `x[n]` denotes the value of `x_data` in
 the cycle sample `n` was accepted. A cycle with `x_valid` low is an **idle
-cycle**: it has no sample index and MUST leave every accumulator and every
-coefficient register unchanged ([[FIR-ADV-001]], [[IO-SAMP-001]]).
+cycle**: it has no sample index, it MUST leave every coefficient register
+unchanged unless `c_shift` is high, and it MUST leave every accumulator unchanged
+unless the cycle before it accepted a sample — the accumulation of a sample
+happens in the cycle after its acceptance, idle or not ([[FIR-ADV-001]],
+[[IO-SAMP-001]], [[D-0015]]).
 
 The sample index is therefore a count of accepted samples, not of clock cycles,
 and every clause that writes `x[n]`, `y[n]` or `r[k][n]` indexes it this way.
@@ -56,14 +61,18 @@ becomes a delay line on the accumulator ([[ARCH-CHAIN-001]], [[D-0001]]).
 A **partial sum** is the value that travels: `r[k][n]` is the contents of cell
 `k`'s accumulator after sample `n` has been accepted, and it holds the sum of the
 `6-k` taps that have reached it so far ([[MAC-REC-001]]). Partial sums are the
-only state the filter carries between samples, and each one is a sum of complete
-products — the form never carries a half-formed product.
+only state the filter carries from one accepted sample to the next, and each one
+is a sum of complete products — no partial sum ever holds a half-formed product.
+A cell's stage register does hold one, half reduced, for the one cycle between
+a sample's acceptance and its accumulation ([[MAC-CELL-001]], [[D-0015]]); it is
+the sample in flight, not state, and it is overwritten in the next cycle.
 
 ## Drained chain {#DEF-DRAIN-001}
 <!-- ndf: kind=def level=must layer=L1 status=draft since=0.1 -->
 
 The chain is **drained** when the five propagating accumulators `r[1] … r[5]`
-hold zero. Cell 0's accumulator is read out as `y` and feeds nothing downstream,
+hold zero — which they do from the cycle after the last of the draining samples
+is accepted, the cycle its accumulation happens in ([[D-0015]]). Cell 0's accumulator is read out as `y` and feeds nothing downstream,
 so its value affects no later output and is excluded from the definition.
 
 Five consecutive accepted samples with `x_data = 0` drain the chain, and nothing

@@ -1,18 +1,31 @@
 """One stage of the transposed chain — the multiply-accumulate cell, MAC-CELL-001.
 
-Four elements and nothing else: a coefficient register, one multiply-add
-compressor tree, and an accumulator register *pair* holding the cell's partial
-sum in carry-save form (D-0014). Six of these, and the one adder that forms
-`y_data` from cell 0's pair, make the whole datapath (ARCH-BLOCK-001).
+Five elements and nothing else: a coefficient register, the product stage of
+a multiply-add compressor tree, a stage register cutting the tree, its
+accumulate stage, and an accumulator register *pair* holding the cell's partial
+sum in carry-save form (D-0014, D-0015). Six of these, the valid pipeline, the
+one adder that resolves cell 0's pair and the output register behind it make
+the whole datapath (ARCH-BLOCK-001).
 
     c[k]          <- c_in                          when c_shift   (IO-COEF-001)
-    (s', k')       = compress( pp(c[k], x_data), s_up, k_up )     mod 2^W
-    (s[k], k[k])  <- (s', k')                      when x_valid   (FIR-ADV-001)
+    p[0..3]       <- two 3:2 layers of pp(c[k], x_data)   every cycle
+    (s', k')       = three 3:2 layers of ( p[0..3], s_up, k_up )  mod 2^W
+    (s[k], k[k])  <- (s', k')                      when acc_en    (FIR-ADV-001)
 
-with `s' + k' = c[k]*x_data + s_up + k_up (mod 2^W)`. The partial sum MAC-REC-001
-calls `r[k]` is never a wire here: it is the value `s[k] + k[k]` read as a W-bit
-signed number, and only cell 0's is ever resolved — by the output adder in
-`fir6_top`, after the registers, so FIR-LAT-001's one cycle is untouched.
+with `s' + k' = c[k]*x + s_up + k_up (mod 2^W)`, `c[k]` and `x` as they stood
+in the cycle before. `acc_en` is `x_valid` delayed one cycle — the top level's
+`v1` — so the pair loads in the cycle after a sample is accepted, when that
+sample's rows are in the stage register (MAC-CELL-001). The partial sum
+MAC-REC-001 calls `r[k]` is never a wire here: it is the value `s[k] + k[k]`
+read as a W-bit signed number, and only cell 0's is ever resolved — by the
+output adder in `fir6_top`.
+
+**Why the cut is here, and the same in every cell.** At 250 ps the uncut tree
+from a register is 322 ps (TODO #124a, `o`). Cutting after the product rows'
+second layer leaves the sample path two layers deep and puts the upstream pair
+after the cut, where the partial-sum path crosses three layers and no register.
+The cut is identical in all six cells, so every product is late by the same one
+cycle and meets the partial sums MAC-REC-001 says it meets (D-0009 (a), D-0015).
 
 `s_up`/`k_up` are the upstream neighbour's pair, `(s[k+1], k[k+1])`; `c_in` is
 the upstream neighbour's coefficient register, `c[k+1]`. Both come from cell
@@ -25,7 +38,8 @@ truncating, so pyCircuit has no spelling for "the partial products of an 8x8
 signed multiply, fed into a tree shared with two more operands". The rows below
 are the modified Baugh-Wooley array, and the tree is word-level 3:2 compressors
 in the order `designs/fir/experiments/arith-routes/gen.py cs` writes them —
-that probe is the oracle this file is held to (TODO #118). Modified
+that probe is the oracle this file is held to (TODO #118) — cut where
+`designs/fir/experiments/pipeline-routes/gen.py s2o` cuts it (TODO #124). Modified
 Baugh-Wooley, `a` = coefficient (Wc bits), `b` = sample (Wx bits):
 
     a*b = SUM_{i<Wc-1, j<Wx-1} a_i b_j 2^(i+j)  +  a_{Wc-1} b_{Wx-1} 2^(Wc+Wx-2)
@@ -43,7 +57,8 @@ neither half can be sign-extended into a wider neighbour.
 
 Written by `scripts/ndf2rtl.py` from `designs/fir/ndf/` in one round against
 that script's five-gate acceptance test (TODO #63), and rewritten by hand for
-the carry-save cell (TODO #118, D-0014). Committed source, not a build
+the carry-save cell (TODO #118, D-0014) and its stage register (TODO #124c,
+D-0015). Committed source, not a build
 artifact: nothing in the flow regenerates this file, `designs/fir/build/` is
 where generated files go, and `scripts/flow.sh --design fir impl-gate` is the
 stage that re-measures it.
@@ -96,8 +111,10 @@ def baugh_wooley_rows(m, domain, a, b, width: int, *, a_w: int, b_w: int) -> lis
     return rows
 
 
-def compress(m, domain, rows: list, width: int) -> tuple:
-    """Reduce `rows` to two whose sum is theirs, modulo `2^width`, with 3:2 layers.
+def compress(m, domain, rows: list, width: int, layers: int | None = None) -> list:
+    """Reduce `rows` towards two whose sum is theirs, modulo `2^width`, by 3:2 layers.
+
+    At most `layers` layers when given, all the way to two rows otherwise.
 
     Word-level carry-save adders: each takes three rows to a sum row and a
     carry row shifted up one place, so the tree's depth is logarithmic in the
@@ -107,7 +124,8 @@ def compress(m, domain, rows: list, width: int) -> tuple:
     short side of the partial-sum path.
     """
     zero = cas(domain, m.const(0, width=1), cycle=0)
-    while len(rows) > 2:
+    done = 0
+    while len(rows) > 2 and (layers is None or done < layers):
         nxt = []
         while len(rows) >= 3:
             x, y, z = rows[:3]
@@ -116,7 +134,8 @@ def compress(m, domain, rows: list, width: int) -> tuple:
             maj = (x & y) | (x & z) | (y & z)
             nxt.append(cat(maj.slice(lsb=0, width=width - 1), zero))
         rows = nxt + rows
-    return rows[0], rows[1]
+        done += 1
+    return rows
 
 
 def mac_cell(
@@ -136,7 +155,7 @@ def mac_cell(
     MAC-CELL-001's "identical", held structurally rather than by inspection.
     """
     x_data  = _in(inputs, "x_data",  m, domain, prefix, sample_w)
-    x_valid = _in(inputs, "x_valid", m, domain, prefix, 1)
+    acc_en  = _in(inputs, "acc_en",  m, domain, prefix, 1)
     c_in    = _in(inputs, "c_in",    m, domain, prefix, coef_w)
     c_shift = _in(inputs, "c_shift", m, domain, prefix, 1)
     s_up    = _in(inputs, "s_up",    m, domain, prefix, acc_w)
@@ -151,13 +170,31 @@ def mac_cell(
     acc_s = domain.signal(width=acc_w,  reset_value=0, name=f"{prefix}_s")
     acc_k = domain.signal(width=acc_w,  reset_value=0, name=f"{prefix}_k")
 
-    # ── Multiply-add, exactly, in carry-save form ────────────────────
+    # ── Multiply-add, exactly, in carry-save form, in two stages ─────
     # MAC-REC-001: r[k][n] = c[k]*x[n] + r[k+1][n-1], with r = s + k. The
     # product's rows and the upstream pair go into one tree; nothing in it
     # propagates a carry, which is the whole of what D-0014 bought.
+    #
+    # Product stage: the nine rows, two 3:2 layers, four rows registered in
+    # the cycle the sample is accepted — with the coefficient in place then,
+    # which is why a shift in the next cycle reaches no sample already taken
+    # (IO-COEF-002/003). The stage register loads every cycle; what it holds
+    # in a cycle that carried no sample is never read, because `acc_en` is low
+    # in the cycle after (D-0015). pyCircuit gives every register a reset, so
+    # these clear with the rest; ARCH-RESET-001 allows that and does not ask it.
     rows = baugh_wooley_rows(m, domain, coef, x_data, acc_w, a_w=coef_w, b_w=sample_w)
-    rows += [s_up, k_up]
-    s_next, k_next = compress(m, domain, rows, acc_w)
+    rows = compress(m, domain, rows, acc_w, layers=2)
+    assert len(rows) == 4, "MAC-CELL-001: two layers leave four product rows"
+    staged = []
+    for i, row in enumerate(rows):
+        reg = domain.signal(width=acc_w, reset_value=0, name=f"{prefix}_p{i}")
+        reg <<= row
+        staged.append(reg)
+
+    # Accumulate stage: the four registered rows and the upstream pair, three
+    # layers to two. The pair is appended last, so it enters the tree late and
+    # the partial-sum path stays short.
+    s_next, k_next = compress(m, domain, staged + [s_up, k_up], acc_w)
 
     outs = {"s": acc_s, "k": acc_k, "c": coef}
 
@@ -166,14 +203,13 @@ def mac_cell(
             m.output(f"{prefix}_{key}", wire_of(v))
 
     # ── Register writes ──────────────────────────────────────────────
-    # One guarded write per register, so each is a single driver. `x_valid`
-    # advances the datapath state exactly once per accepted sample and at no
-    # other time (FIR-ADV-001, DEF-SAMPLE-001), `c_shift` moves the coefficient
-    # chain one place (IO-COEF-001). An idle cycle asserts neither and changes
-    # nothing.
+    # One guarded write per register, so each is a single driver. `acc_en` —
+    # `x_valid` one cycle late — advances the datapath state exactly once per
+    # accepted sample and at no other time (FIR-ADV-001, DEF-SAMPLE-001),
+    # `c_shift` moves the coefficient chain one place (IO-COEF-001).
     coef.assign(c_in, when=c_shift)
-    acc_s.assign(s_next, when=x_valid)
-    acc_k.assign(k_next, when=x_valid)
+    acc_s.assign(s_next, when=acc_en)
+    acc_k.assign(k_next, when=acc_en)
 
     return outs
 

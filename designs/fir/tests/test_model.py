@@ -26,6 +26,7 @@ import pytest
 import fir6_model
 import fir6_sim
 from fir6_model import (
+    LATENCY,
     N_TAPS,
     Cycle,
     SplitMix64,
@@ -119,7 +120,7 @@ def test_the_cycle_reference_computes_in_unbounded_integers():
     coefs = [magnitude] * N_TAPS
     xs = [magnitude] * 8
     cycles = ([reset_cycle()] + load_cycles(coefs)
-              + sample_cycles(xs) + idle_cycles(1))
+              + sample_cycles(xs) + idle_cycles(LATENCY))
     y_valid, y_data = simulate_reference(cycles)
     assert [d for v, d in zip(y_valid, y_data) if v] == fir6(coefs, xs)
 
@@ -188,29 +189,51 @@ def test_the_cycle_reference_agrees_with_the_oracle(length):
         coefs = [rng.next_i8() for _ in range(N_TAPS)]
         xs = [rng.next_i8() for _ in range(length)]
         cycles = ([reset_cycle()] + load_cycles(coefs)
-                  + sample_cycles(xs) + idle_cycles(1))
+                  + sample_cycles(xs) + idle_cycles(LATENCY))
         y_valid, y_data = simulate_reference(cycles)
         assert [d for v, d in zip(y_valid, y_data) if v] == fir6(coefs, xs), (
             f"coefs={coefs} xs={xs}")
 
 
 def test_the_cycle_reference_emits_before_it_updates():
-    """VER-REF-001: `y_data` is the accumulator as the sample left it.
+    """VER-REF-001: `y_data` is the accumulator as the sample left it, `L` late.
 
-    "A reference that emitted after updating would be one cycle early, and
-    would agree with an implementation that had no output register at all."
-    One accepted sample after a load: the result appears in the cycle after the
-    sample, and the cycle of the sample itself still shows the old `r[0]`.
+    "a reference that emitted after shifting would be one cycle early". One
+    accepted sample after a load: the result appears exactly `L` cycles after
+    the sample and in no other cycle. At `latency=1` the same model is the one
+    VER-REF-001 stated until D-0015 — the result in the cycle after — and that
+    reading is checked too, so the line generalises the old rule rather than
+    replacing it with a different one.
     """
     coefs = [3, 0, 0, 0, 0, 0]
-    cycles = ([reset_cycle()] + load_cycles(coefs)
-              + sample_cycles([7]) + idle_cycles(2))
-    y_valid, y_data = simulate_reference(cycles)
+    for latency in (LATENCY, 1):
+        cycles = ([reset_cycle()] + load_cycles(coefs)
+                  + sample_cycles([7]) + idle_cycles(latency + 1))
+        y_valid, y_data = simulate_reference(cycles, latency=latency)
 
-    at = len(cycles) - 3                       # the cycle the sample is accepted
-    assert y_valid[at] == 0 and y_data[at] == 0
-    assert y_valid[at + 1] == 1 and y_data[at + 1] == 21
-    assert y_valid[at + 2] == 0, "y_valid is x_valid delayed by one, FIR-LAT-001"
+        at = 1 + N_TAPS                        # the cycle the sample is accepted
+        assert y_valid[:at + latency] == [0] * (at + latency)
+        assert y_valid[at + latency] == 1 and y_data[at + latency] == 21
+        assert y_valid[at + latency + 1] == 0, (
+            f"y_valid is x_valid delayed by {latency}, FIR-LAT-001")
+
+
+def test_the_cycle_reference_discards_samples_in_flight_at_reset():
+    """VER-REF-001's reset row clears the line: FIR-RESET-001, D-0015.
+
+    A sample accepted in one of the `L - 1` cycles before a reset never
+    presents a result; one accepted `L` cycles before it already has, in the
+    reset cycle itself.
+    """
+    coefs = [1, 0, 0, 0, 0, 0]
+    for gap in range(LATENCY + 1):
+        cycles = ([reset_cycle()] + load_cycles(coefs) + sample_cycles([5])
+                  + idle_cycles(gap) + [reset_cycle()] + idle_cycles(LATENCY + 1))
+        y_valid, _ = simulate_reference(cycles)
+        presented = sum(y_valid)
+        # the reset lands `gap + 1` cycles after the sample's acceptance
+        assert presented == (1 if gap + 1 >= LATENCY else 0), (
+            f"a sample accepted {gap + 1} cycle(s) before a reset")
 
 
 def test_the_cycle_reference_holds_state_across_idle_cycles():
@@ -223,11 +246,11 @@ def test_the_cycle_reference_holds_state_across_idle_cycles():
     coefs = [rng.next_i8() for _ in range(N_TAPS)]
     xs = [rng.next_i8() for _ in range(12)]
 
-    back_to_back = [reset_cycle()] + load_cycles(coefs) + sample_cycles(xs) + idle_cycles(1)
+    back_to_back = [reset_cycle()] + load_cycles(coefs) + sample_cycles(xs) + idle_cycles(LATENCY)
     gapped = [reset_cycle()] + load_cycles(coefs)
     for n, x in enumerate(xs):
         gapped += sample_cycles([x]) + idle_cycles(1 + (n * 7) % 9, x_data=rng.next_i8())
-    gapped += idle_cycles(1)
+    gapped += idle_cycles(LATENCY)
 
     def results(cycles):
         v, d = simulate_reference(cycles)

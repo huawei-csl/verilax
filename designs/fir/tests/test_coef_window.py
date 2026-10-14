@@ -23,6 +23,7 @@ from __future__ import annotations
 import pytest
 
 from fir6_model import (
+    LATENCY,
     N_TAPS,
     SplitMix64,
     fir6,
@@ -68,7 +69,7 @@ def switch_trace(old, new, pre, post, *, drain=0, idle=0):
               + sample_cycles([0] * drain)
               + idle_cycles(idle, x_data=-119)
               + load_cycles(new)
-              + sample_cycles(post) + idle_cycles(1))
+              + sample_cycles(post) + idle_cycles(LATENCY))
     return cycles, n0, xs
 
 

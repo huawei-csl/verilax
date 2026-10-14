@@ -26,6 +26,7 @@ SAMPLE_MIN = -128   # PRM-WIDTH-001: Wx = 8, so the sample alphabet is int8
 SAMPLE_MAX = 127
 COEF_MIN = -128     # PRM-WIDTH-001: Wc = 8
 COEF_MAX = 127
+LATENCY = 3         # FIR-LAT-001: latency L, 3 cycles since D-0015 (was 1)
 
 
 # ── VER-MODEL-001 — the oracle ───────────────────────────────────────────
@@ -184,26 +185,31 @@ def rotate_coefficients(current: Sequence[int], shifted_in: Sequence[int]) -> li
 
 # ── VER-REF-001 — MAC-REC-001's recurrence, played per clock cycle ───────
 
-def simulate_reference(cycles, taps: int = N_TAPS) -> tuple[list[int], list[int]]:
+def simulate_reference(cycles, taps: int = N_TAPS,
+                       latency: int = LATENCY) -> tuple[list[int], list[int]]:
     """`y_valid` and `y_data` per cycle, for an arbitrary trace.
 
     Where `fir6` is the arithmetic contract, this is the protocol one: what the
     signals of IO-SIG-001 do to the state, cycle by cycle, so a test can predict
     a trace the oracle cannot express — a mid-stream load, an idle gap, a reset.
 
-    VER-REF-001 gives five rules and this is all five, in its order:
+    VER-REF-001 gives five rules and this is all five, in its order, over a
+    line of `L` (valid, value) entries, `L` = FIR-LAT-001's latency:
 
-        emit       y_valid <- the previous cycle's x_valid       FIR-LAT-001
-                   y_data  <- r[0]                               IO-RES-001
-        if rst     c[0..5] <- 0 ;  r[0..5] <- 0                  ARCH-RESET-001
-        if x_valid r[k] <- c[k]*x + r[k+1],  r[6] = 0            MAC-REC-001
-        if c_shift c[k] <- c[k+1] ;  c[5] <- c_in                IO-COEF-001
-        otherwise  nothing changes                               FIR-ADV-001
+        emit       (y_valid, y_data) <- the oldest entry      FIR-LAT-001, IO-RES-001
+        if rst     c[0..5] <- 0 ;  r[0..5] <- 0 ;
+                   every entry's valid <- 0                   ARCH-RESET-001
+        otherwise
+          if x_valid r[k] <- c[k]*x + r[k+1],  r[6] = 0       MAC-REC-001
+          if c_shift c[k] <- c[k+1] ;  c[5] <- c_in           IO-COEF-001
+        shift      drop the oldest; append (x_valid and not rst, r[0])
 
-    The emit step comes first because `y_data` in cycle `t+1` is the accumulator
-    as sample `n` left it in cycle `t`. A reference that emitted after updating
-    would be one cycle early, and would agree with an implementation that had no
-    output register at all.
+    The reference accumulates in the cycle of acceptance and delays the whole
+    latency on its output; the block accumulates a cycle later (MAC-CELL-001).
+    Nothing reads `r` except through the line, so the interfaces agree. Emit
+    comes first because `y_data` in cycle `t+L` is the accumulator as sample
+    `n` left it in cycle `t`. At `latency=1` this is the model as it stood
+    until D-0015 (2026-10-14), and `test_model.py` keeps that reading checked.
 
     This model is subordinate to `fir6` and is not a second oracle
     (VER-MODEL-003, D-0007): its agreement with `fir6` on every clean stream is
@@ -212,36 +218,40 @@ def simulate_reference(cycles, taps: int = N_TAPS) -> tuple[list[int], list[int]
     case a steady-state comparison never reaches.
 
     Returns `(y_valid, y_data)` indexed by cycle. `y_data` in a cycle with
-    `y_valid` low carries whatever cell 0 holds; IO-RES-001 leaves it undefined,
-    so no test compares it and this model fixes no value for it.
+    `y_valid` low carries whatever the line holds; IO-RES-001 leaves it
+    undefined, so no test compares it and this model fixes no value for it.
     """
     coefs = [0] * taps
     acc = [0] * taps
-    y_valid_now = 0
+    line = [(0, 0)] * latency                            # oldest first
     out_valid, out_data = [], []
 
     for cycle in cycles:
-        out_valid.append(y_valid_now)                    # FIR-LAT-001
-        out_data.append(acc[0])                          # IO-RES-001
+        valid, value = line[0]                           # FIR-LAT-001
+        out_valid.append(valid)
+        out_data.append(value)                           # IO-RES-001
 
         if cycle.rst:                                    # ARCH-RESET-001
             coefs = [0] * taps
             acc = [0] * taps
-            # VER-REF-001's reset row clears only c and r; "y_valid low" is
-            # ARCH-RESET-001's, the thirteenth register Q-009 point 2 records.
-            y_valid_now = 0
-            continue
-
-        if cycle.x_valid:                                # MAC-REC-001
-            x = cycle.x_data
-            # One comprehension over the OLD row: VER-REF-001's `for k = 5..0`
-            # is a simultaneous assignment, not an in-place walk (Q-009 point 1
-            # — walked in place it would compute a filter with no delay line).
-            acc = [coefs[k] * x + (acc[k + 1] if k + 1 < taps else 0)
-                   for k in range(taps)]
-        if cycle.c_shift:                                # IO-COEF-001
-            coefs = coefs[1:] + [cycle.c_in]
-        y_valid_now = cycle.x_valid                      # FIR-LAT-001
+            # FIR-RESET-001: reset discards every sample in flight. "y_valid
+            # low" is ARCH-RESET-001's, the register Q-009 point 2 records;
+            # since D-0015 it is the whole valid pipeline.
+            line = [(0, v) for _, v in line]
+            accepted = 0
+        else:
+            if cycle.x_valid:                            # MAC-REC-001
+                x = cycle.x_data
+                # One comprehension over the OLD row: VER-REF-001's `for k =
+                # 5..0` is a simultaneous assignment, not an in-place walk
+                # (Q-009 point 1 — walked in place it would compute a filter
+                # with no delay line).
+                acc = [coefs[k] * x + (acc[k + 1] if k + 1 < taps else 0)
+                       for k in range(taps)]
+            if cycle.c_shift:                            # IO-COEF-001
+                coefs = coefs[1:] + [cycle.c_in]
+            accepted = cycle.x_valid
+        line = line[1:] + [(accepted, acc[0])]           # FIR-LAT-001
 
     return out_valid, out_data
 

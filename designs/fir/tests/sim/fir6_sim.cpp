@@ -25,7 +25,7 @@
 // inputs are presented, the outputs visible in that cycle are sampled, and only
 // then does the rising edge apply the inputs to the state. So `y_valid`/`y_data`
 // read at cycle t are the registered state entering cycle t, which is what
-// FIR-LAT-001 means by "in cycle t+1".
+// FIR-LAT-001 means by "in cycle t+L".
 
 #include "Vfir6_top.h"
 #include "verilated.h"
@@ -42,13 +42,14 @@
 namespace {
 
 constexpr int MAX_TAPS = 6;   // PRM-TAPS-001: tap count N, default=6
+constexpr int LATENCY = 3;    // FIR-LAT-001: latency L, 3 cycles since D-0015 (was 1)
 
 // ── The device ────────────────────────────────────────────────────────────
 
 struct Dut {
     Vfir6_top top;
     // Every clock edge this DUT has been driven through. Counted here rather
-    // than derived by a caller from `8 + len`, because a count of cycles is a
+    // than derived by a caller from `7 + L + len`, because a count of cycles is a
     // property of the driving and the flow reports it as evidence
     // (VER-BULK-001): a figure re-derived from the stream count would keep
     // agreeing with the clause after the driving had stopped matching it.
@@ -202,7 +203,8 @@ int mode_stimulus(uint64_t seed, int64_t streams, int min_len, int max_len,
 
 // `golden`: VER-GOLD-001 at its stated scale. Each stream is one cycle of reset,
 // six c_shift cycles carrying c[0]..c[5] (IO-COEF-001), `len` accepted samples,
-// and one tail cycle to observe the last result (FIR-LAT-001).
+// and LATENCY tail cycles to observe the last results (FIR-LAT-001,
+// VER-BULK-001): 7 + L + len cycles, 10 + len since D-0015.
 //
 // Reset before every stream is what makes each stream independent and makes the
 // zero-padded start-up of FIR-RESET-001 visible in every one of them: there is
@@ -237,18 +239,18 @@ int mode_golden(uint64_t seed, int64_t streams, int min_len, int max_len,
             // present a result (FIR-LAT-001, IO-RES-001).
             if (yv) { ++valid_errors; bad = true; }
         }
-        for (int n = 0; n < len; ++n) {
-            dut.cycle(0, 1, xs[n], 0, 0, &yv, &yd);
-            // The result observed in the cycle sample n is presented belongs to
-            // sample n-1; sample n's own result arrives in the next cycle.
-            if (n > 0) {
+        // Sample n is presented in cycle n of the samples and its result in
+        // cycle n + LATENCY, counted across the samples and the tail; y_valid
+        // must be high in exactly those cycles (IO-RES-001).
+        for (int t = 0; t < len + LATENCY; ++t) {
+            const bool sample = t < len;
+            dut.cycle(0, sample ? 1 : 0, sample ? xs[t] : 0, 0, 0, &yv, &yd);
+            const int n = t - LATENCY;
+            if (n >= 0) {
                 if (!yv) { ++valid_errors; bad = true; }
-                got[n - 1] = yd;
+                got[n] = yd;
             } else if (yv) { ++valid_errors; bad = true; }
         }
-        dut.cycle(0, 0, 0, 0, 0, &yv, &yd);                       // tail: y[len-1]
-        if (!yv) { ++valid_errors; bad = true; }
-        got[len - 1] = yd;
 
         for (int n = 0; n < len; ++n) {
             ++results;
@@ -292,7 +294,7 @@ int mode_golden(uint64_t seed, int64_t streams, int min_len, int max_len,
 // nobody made and nobody checked.
 //
 // It drives VER-BULK-001's trace exactly — one reset, a six-cycle coefficient
-// load, `len` accepted samples, one tail cycle — from the same `draw_stream`
+// load, `len` accepted samples, LATENCY tail cycles — from the same `draw_stream`
 // and the same seed as `golden`. That is the point rather than a convenience:
 // the switching this records is the switching the oracle proved the netlist
 // correct over, so the power figure and the conformance verdict describe one
@@ -327,7 +329,8 @@ int mode_activity(uint64_t seed, int64_t streams, int min_len, int max_len,
             dut.cycle(0, 0, 0, 1, coefs[k], &yv, &yd);            // IO-COEF-001
         for (int n = 0; n < len; ++n)
             dut.cycle(0, 1, xs[n], 0, 0, &yv, &yd);
-        dut.cycle(0, 0, 0, 0, 0, &yv, &yd);                       // tail: y[len-1]
+        for (int t = 0; t < LATENCY; ++t)
+            dut.cycle(0, 0, 0, 0, 0, &yv, &yd);                   // tail: FIR-LAT-001
         samples += len;
     }
     tfp.close();

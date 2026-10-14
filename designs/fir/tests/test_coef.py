@@ -22,6 +22,7 @@ from __future__ import annotations
 import pytest
 
 from fir6_model import (
+    LATENCY,
     N_TAPS,
     Cycle,
     SplitMix64,
@@ -43,7 +44,7 @@ def impulse_response(sim, prefix_cycles):
     The impulse is issued from a drained chain in every use below, so the six
     results are the coefficient set in cell order and nothing else.
     """
-    cycles = list(prefix_cycles) + impulse_cycles() + idle_cycles(1)
+    cycles = list(prefix_cycles) + impulse_cycles() + idle_cycles(LATENCY)
     return sim.run(cycles).results()[-N_TAPS:]
 
 
@@ -173,7 +174,7 @@ def test_a_load_costs_six_sample_slots_and_drains_nothing(sim):
 
     cycles = ([reset_cycle()] + load_cycles(old) + sample_cycles(xs)
               + load_cycles(new)                      # every new coefficient is 0
-              + sample_cycles([0] * N_TAPS) + idle_cycles(1))
+              + sample_cycles([0] * N_TAPS) + idle_cycles(LATENCY))
     got = sim.run(cycles).results()
 
     assert got[:len(xs)] == fir6(old, xs)

@@ -12,6 +12,76 @@ bump as needing explicit human approval.
 
 ---
 
+### 2026-10-14 — latency three: one cut in every cell's tree and an output register, for 250 ps
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `20-behavior/filter.md`, `10-architecture/chain.md`,
+  `30-interfaces/streaming.md`, `00-charter/glossary.md`,
+  `00-charter/charter.md`, `40-constraints/constraints.md`,
+  `50-verification/acceptance.md`, `50-verification/model.md`,
+  `decisions/D-0015.md`, `decisions/D-0001.md`, `decisions/D-0009.md`,
+  `open/Q-004.md`, and outside this tree `designs/fir/hw/`,
+  `designs/fir/tests/` and the surface map · prefixes `FIR` `ARCH` `MAC` `IO`
+  `DEF` `CHR` `CON` `PRM` `VER` `D` `Q` · baseline `spec-v0.1`
+- **Kind:** decision + refined
+- **Source:** the user's instruction of 2026-10-13 — *"as a next goal, we want
+  to make it run at 4 GHz … in-out latency is allowed to be up to 20 cycles"* —
+  and their choice of route `s2o` on 2026-10-14 from the five that close 250 ps
+  in the pipeline-routes experiment (TODO #124a).
+- **Clauses added:** `D-0015`
+- **Clauses modified:**
+  `FIR-LAT-001` (one cycle → **`L = 3`**, a normative row; counted in clock
+  cycles, the pipeline free-runs; retitled "Fixed latency of three cycles");
+  `FIR-ADV-001` (the chain's state — coefficients and accumulator pairs —
+  advances once per accepted sample, the pairs in the cycle after acceptance;
+  the in-flight registers free-run and are not state);
+  `FIR-RESET-001` (a sample accepted in the `L - 1` cycles before a reset is
+  discarded);
+  `ARCH-BLOCK-001` (four things → five: the valid pipeline `v1 → v2 → y_valid`,
+  whose `v1` enables the accumulators, and the `W`-bit output register;
+  a normative block);
+  `ARCH-CHAIN-001` (the diagram's output and the uniform cut);
+  `ARCH-RESET-001` (reset clears the valid pipeline too; the stage and output
+  registers MAY be left without reset);
+  `MAC-CELL-001` (four elements → five: product stage, stage register of four
+  `W`-bit rows, accumulate stage; accumulator enable `v1`; the cut is the same in
+  every cell and is a requirement);
+  `MAC-REC-001` (read as hardware over two cycles; why the upstream pair still
+  holds `r[k+1][n-1]` — the equation unchanged);
+  `MAC-EQV-001` (a paragraph: the proof is over the equation, re-read against the
+  cut on 2026-10-14, and stands);
+  `IO-SAMP-001`, `IO-RES-001` (the cycles `L` after an accepted sample),
+  `IO-NOBP-001` (the output register is a pipeline stage, not a buffer),
+  `IO-COEF-002` (samples in flight do not change the window or `n0`),
+  `IO-COEF-003` (a shift MAY overlap a sample in flight);
+  `DEF-SAMPLE-001`, `DEF-TRANSPOSED-001`, `DEF-DRAIN-001`, `DEF-CELL-001` (the
+  idle-cycle and stage-register readings);
+  `CHR-GOAL-001` (goal 2: minimum latency → a small fixed latency);
+  `CON-TIME-001` (the path list rewritten for the cut and the output register;
+  the rejected-routes paragraph says (a) was taken — **the 400 ps target and
+  its measured block are unchanged here** and move with the SDC in TODO #124e);
+  `CON-RES-001` (717 flip-flops at `W = 18`, 1235 at `W = 32`; stage, output
+  and valid rows; synthesis measured 717; area deferred to the implementation's
+  run, the previous table kept as prose);
+  `PRM-TAPS-001` (latency three at any `N`; no longer "the transposed form's
+  distinguishing property");
+  `VER-STREAM-001` (`t+1` → `t+L`; retitled), `VER-BULK-001` (`8 + len` →
+  `7 + L + len`, ~16.5 million cycles at the floor), `VER-IDLE-001` (gaps
+  shorter than `L`, with each result's timing), `VER-REF-001` (a line of `L`
+  entries in place of the previous cycle's `x_valid`; reset clears it);
+  `D-0001` and `D-0009` (a head admonition each — latency given up in part;
+  alternative (a) taken); `Q-004` (a paragraph on the enable and output
+  register — **still `status=open`**).
+  `since=` not bumped on any clause (not asked of the user).
+- **Invalidates:** every latency figure stated as 1 (the flow report's
+  `latency_cycles` now reads 3); `CON-RES-001`'s 265 and 433; the surface map's
+  flip-flop rows (rewritten, three added, plus `latency` and
+  `output-register-width`); `CON-TIME-001`'s and `CON-PWR-001`'s measured blocks
+  and the area figure, which describe the one-cycle structure until TODO #124e
+  restates them.
+
+---
+
 ### 2026-10-05 — carry-save accumulators, and the target period moves to 400 ps
 
 - **Author:** andri · **Commit:** uncommitted

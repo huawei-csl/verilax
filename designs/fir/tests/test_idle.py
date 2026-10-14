@@ -20,6 +20,7 @@ import pytest
 
 from fir6_drive import stream_cycles
 from fir6_model import (
+    LATENCY,
     N_TAPS,
     SplitMix64,
     fir6,
@@ -44,7 +45,7 @@ def gapped_cycles(coefs, xs, gaps):
     for gap, x in zip(gaps, xs):
         cycles += idle_cycles(gap, x_data=rng.next_i8())
         cycles += sample_cycles([x])
-    return cycles + idle_cycles(1)
+    return cycles + idle_cycles(LATENCY)
 
 
 def test_gaps_change_nothing_about_the_results(sim):
@@ -86,7 +87,7 @@ def test_a_long_mid_stream_gap_does_not_leak(sim, gap):
               + sample_cycles(xs[:middle])
               + idle_cycles(gap, x_data=-97)          # stale, and not a drain
               + sample_cycles(xs[middle:])
-              + idle_cycles(1))
+              + idle_cycles(LATENCY))
 
     assert sim.run(cycles).results() == fir6(coefs, xs)
 
@@ -107,7 +108,7 @@ def test_waiting_does_not_drain_the_chain(sim):
 
     cycles = ([reset_cycle()] + load_cycles(coefs)
               + sample_cycles(before) + idle_cycles(200, x_data=61)
-              + sample_cycles(after) + idle_cycles(1))
+              + sample_cycles(after) + idle_cycles(LATENCY))
     got = sim.run(cycles).results()
 
     assert got == fir6(coefs, before + after)

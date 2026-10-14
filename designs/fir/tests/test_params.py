@@ -92,12 +92,13 @@ def test_reset_is_synchronous():
     assert "if (rst)" in primitive
 
 
-def test_the_block_is_six_cells_and_one_flip_flop():
-    """ARCH-BLOCK-001: six cells, the net, one FF — and the output adder.
+def test_the_block_is_six_cells_a_valid_pipeline_and_an_output_register():
+    """ARCH-BLOCK-001: six cells, the net, the valid pipeline, the adder, the register.
 
     "There is no control logic beyond that: no state machine, no counter, no
-    arbiter, no queue." Six cell instances and exactly one register in the top
-    level — `y_valid` — is that statement in the netlist.
+    arbiter, no queue." Six cell instances, and in the top level exactly the
+    three one-bit registers of the valid pipeline and the `W`-bit output
+    register (D-0015), is that statement in the netlist.
 
     The clause said *identical in structure* until 2026-09-18 and this test read
     it as "six instances of one module". Under PRM-ACCW-001's tapered default
@@ -110,8 +111,9 @@ def test_the_block_is_six_cells_and_one_flip_flop():
     assert sorted(inst for _, inst in instances) == [
         f"cell{k}" for k in range(N_TAPS)], (
         "six cells, one instance each, numbered along the chain — ARCH-CHAIN-001")
-    assert register_widths("fir6_top") == [1], (
-        "the top level holds exactly one register, the y_valid pipeline stage")
+    assert sorted(register_widths("fir6_top")) == [1, 1, 1, ACC_W_MIN], (
+        "the top level holds the three valid bits and the W-bit output "
+        "register, and nothing else — ARCH-BLOCK-001")
     # The fourth thing since 2026-10-05 (D-0014): one W-bit adder resolving
     # cell 0's carry-save pair, combinational, in the top level.
     top = module_body("fir6_top")
@@ -120,10 +122,11 @@ def test_the_block_is_six_cells_and_one_flip_flop():
 
 
 def test_the_cells_are_identical_in_composition():
-    """MAC-CELL-001: the same four elements in every cell, and one module.
+    """MAC-CELL-001: the same five elements in every cell, and one module.
 
-    Every cell holds one coefficient register of `Wc` bits and the two halves
-    of its carry-save pair, `W` bits each — and nothing else. Since D-0014 the
+    Every cell holds one coefficient register of `Wc` bits, the stage register
+    of four `W`-bit product rows (D-0015) and the two halves of its carry-save
+    pair, `W` bits each — and nothing else. Since D-0014 the
     width is one `W` for every cell, so the six are one `mac_cell` module
     instantiated six times: identical in structure, which is stronger than the
     "identical in composition" the clause asks for.
@@ -136,9 +139,10 @@ def test_the_cells_are_identical_in_composition():
 
     for k in range(N_TAPS):
         regs = sorted(register_widths(by_instance[f"cell{k}"]))
-        assert regs == sorted([COEF_W, width, width]), (
-            f"cell{k} is one {COEF_W}-bit coefficient register and a "
-            f"{width}-bit (sum, carry) pair, and nothing else — MAC-CELL-001")
+        assert regs == sorted([COEF_W] + [width] * 4 + [width, width]), (
+            f"cell{k} is one {COEF_W}-bit coefficient register, four {width}-bit "
+            f"stage rows and a {width}-bit (sum, carry) pair, and nothing else "
+            f"— MAC-CELL-001")
 
 
 def test_the_sample_net_is_the_only_broadcast():
@@ -161,7 +165,6 @@ def test_the_sample_net_is_the_only_broadcast():
     modules = list(dict.fromkeys(mod for mod, _ in cell_instances()))
 
     for key, driver in (("x_data", "x_data"),
-                        ("x_valid", "x_valid"),
                         ("c_shift", "c_shift")):
         # A cell's ports carry its own module's name, so under the tapered
         # default there is no single port spelling to count across the six —
@@ -169,6 +172,14 @@ def test_the_sample_net_is_the_only_broadcast():
         hits = [h for mod in modules
                 for h in re.findall(rf"\.{cell_port(mod, key)}\((\w+)\)", top)]
         assert hits == [driver] * N_TAPS, f"{key} is not a broadcast of {driver}"
+
+    # The accumulator enable is `v1`, x_valid one cycle late (MAC-CELL-001,
+    # D-0015): one net to all six cells, and not the port itself.
+    enables = [h for mod in modules
+               for h in re.findall(rf"\.{cell_port(mod, 'acc_en')}\((\w+)\)", top)]
+    assert len(enables) == N_TAPS and len(set(enables)) == 1, (
+        "acc_en is one broadcast net to all six cells")
+    assert enables[0] != "x_valid", "acc_en is x_valid delayed, not x_valid"
 
     c_in_sources = [h for mod in modules
                     for h in re.findall(rf"\.{cell_port(mod, 'c_in')}\((\w+)\)", top)]
@@ -185,27 +196,32 @@ def test_the_sample_net_is_the_only_broadcast():
 
 
 def test_flip_flop_count_is_con_res_001s_default_column():
-    """CON-RES-001: 216 accumulator + 48 coefficient + 1 y_valid = 265 bits.
+    """CON-RES-001: 216 + 48 + 432 + 18 + 3 = 717 register bits at W = 18.
 
     Counted from the netlist rather than from the parameter table, because the
     clause is a statement about the block and not about the generator. Two
-    `W`-bit registers per cell since D-0014 — the carry-save pair — against the
-    one tapered register of the structure before it, which counted 153.
+    `W`-bit registers per cell since D-0014 — the carry-save pair — and four
+    more since D-0015, the stage register; the output register and the three
+    valid bits in the top level. Synthesis prunes the stage rows' constant bits
+    and cell 5's constant pair, which `test_ndf_surface.py` compares against
+    the mapped netlist separately.
     """
     width = acc_widths()[0]
     by_instance = {inst: mod for mod, inst in cell_instances()}
-    accumulators = sum(sum(register_widths(by_instance[f"cell{k}"])) - COEF_W
-                       for k in range(N_TAPS))
+    cells = [register_widths(by_instance[f"cell{k}"]) for k in range(N_TAPS)]
+    per_cell = sum(cells[0])
+    assert all(sum(c) == per_cell for c in cells)
 
-    assert accumulators == 216, "CON-RES-001: 6 x 2 x 18 = 216 bits"
-    assert accumulators == N_TAPS * 2 * width
-    assert N_TAPS * COEF_W == 48
+    assert N_TAPS * (per_cell - COEF_W) == 216 + 432, (
+        "CON-RES-001: 6 x 2 x 18 = 216 accumulator and 6 x 4 x 18 = 432 stage bits")
+    assert per_cell - COEF_W == 6 * width
 
-    total = accumulators + N_TAPS * COEF_W + sum(register_widths("fir6_top"))
-    assert total == 265, (
-        f"CON-RES-001 counts 265 flip-flops at W = 18, netlist has {total}")
-    assert N_TAPS * 2 * ACC_W_DEFAULT + N_TAPS * COEF_W + 1 == 433, (
-        "and 433 at the 32-bit explore point — the right-hand column")
+    total = N_TAPS * per_cell + sum(register_widths("fir6_top"))
+    assert total == 717, (
+        f"CON-RES-001 counts 717 register bits at W = 18, netlist has {total}")
+    assert (N_TAPS * 6 * ACC_W_DEFAULT + N_TAPS * COEF_W
+            + ACC_W_DEFAULT + 3) == 1235, (
+        "and 1235 at the 32-bit explore point — the right-hand column")
 
 
 def test_arithmetic_is_six_trees_and_one_adder():

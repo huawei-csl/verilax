@@ -34,26 +34,40 @@ below:
 ```text ndf:normative
 sample path             x_data port -> broadcast net (fan-out 6)
                                     -> partial-product AND
-                                    -> multiply-add tree (3:2 compressors)
-                                    -> sum/carry register setup
+                                    -> two 3:2 layers -> stage register setup
 
-partial-sum path        s[k+1], k[k+1] -> the tree's last layers -> register setup
-
-coefficient path        c[k] -> partial-product AND -> tree -> register setup
+coefficient path        c[k] -> partial-product AND -> two 3:2 layers
+                                    -> stage register setup
                         (never concurrent with the sample path, IO-COEF-003)
 
-output path             s[0], k[0] -> W-bit carry-propagate adder -> y_data port
+accumulate path         stage register, s[k+1], k[k+1]
+                                    -> three 3:2 layers -> sum/carry register setup
 
-control path            x_valid -> one flip-flop -> y_valid          (negligible)
+enable path             v1 -> the enables of every sum and carry register
+
+output adder path       s[0], k[0] -> W-bit carry-propagate adder
+                                    -> output register setup
+
+output path             output register -> y_data port
+
+control path            v1 -> v2 -> y_valid register -> y_valid port
 ```
 
-Three terms are worth naming. The broadcast net is the only non-local wire in the
+Four terms are worth naming. The broadcast net is the only non-local wire in the
 block and its delay grows with the tap count, so it is the term that will bound
-[[PRM-TAPS-001]] at large `N`. The tree's depth grows with the logarithm of its
-row count, and no carry crosses more than one bit anywhere in it
+[[PRM-TAPS-001]] at large `N`; since [[D-0015]] it ends at a register two layers
+into the tree. The tree's depth grows with the logarithm of its row count, no
+carry crosses more than one bit anywhere in it, and it is cut once
 ([[MAC-CELL-001]]). The output adder is the one carry-propagate adder in the
-block, `W` bits wide ([[PRM-ACCW-001]]), and it sits between cell 0's registers
-and a port with an output delay on it: at this period it is the critical path.
+block, `W` bits wide ([[PRM-ACCW-001]]), and since [[D-0015]] it runs between two
+registers and no port. The enable net fans out to every bit of every accumulator
+pair, `2 x 6 x W` loads, and is the path a further cut in the tree would expose
+first ([[D-0015]], alternative (b)).
+
+Until 2026-10-14 there was no stage or output register ([[D-0015]]): the sample
+path ran the whole tree to the accumulator pair and the output path ran from cell
+0's registers through the adder to the `y_data` port, behind the output delay —
+the critical path, and at 250 ps a path no adder could close.
 
 Until 2026-10-05 this list read differently in two ways ([[D-0014]]). The sample
 path ran through an `8x8` multiplier and then a `W(k)`-bit adder — two
@@ -120,11 +134,15 @@ under the same deck, which makes it the deck disagreeing with the library rather
 than a fault in this floorplan. [[Q-010]] holds what would make it a clean
 layout.
 
-Two routes to a faster period were rejected and their records say why. Pipelining
-the multiplier would break [[FIR-LAT-001]]'s one-cycle latency ([[D-0009]]), and
-nothing since has reopened it. No synthesis option moves the previous
+Two routes to a faster period were rejected and their records say why, and one
+of them has since been taken. Pipelining the tree would break [[FIR-LAT-001]]'s
+one-cycle latency ([[D-0009]]) — and on 2026-10-14 the user released that clause
+for a 250 ps target, so [[D-0015]] took the route: one cut in every cell's tree
+and a register on the output, latency three. No synthesis option moves a
 structure's wall ([[D-0014]]): Booth multipliers with prefix adders and operator
-swapping land within 6 ps of it for 15 % and 29 % more area.
+swapping land within 6 ps of the previous structure's for 15 % and 29 % more
+area, and a hand-written prefix output adder is 60–70 ps slower than `+`
+([[D-0015]]).
 
 ## Reference technology {#CON-TECH-001}
 <!-- ndf: kind=constraint level=must layer=L2 status=draft since=0.1 refines=CON-RATE-001 -->
@@ -234,25 +252,34 @@ needs more has departed from [[ARCH-CHAIN-001]]:
                                     W = 18              W = 32
                                     (the default)       (PRM-ACCW-001's
                                                          other option)
-  multiply-add compressor trees            6                 6
+  multiply-add compressor trees            6                 6     (each cut once)
   carry-propagate adders                   1                 1     (the output adder)
   carry-propagate adder width             18                32 bits
   accumulator flip-flops         6 x 2 x 18 = 216    6 x 2 x 32 = 384 bits
+  stage flip-flops               6 x 4 x 18 = 432    6 x 4 x 32 = 768 bits
   coefficient flip-flops               6 x 8 =  48     6 x 8 =  48 bits
-  y_valid flip-flop                              1               1 bit
-  total flip-flops                             265             433
+  output register flip-flops                   18              32 bits
+  valid pipeline flip-flops                     3               3 bits
+  total flip-flops                             717            1235
 
   Cell 5's upstream pair is the constant (0, 0) (MAC-REC-001 line 1); an
-  implementation MAY fold those two rows out of cell 5's tree.
+  implementation MAY fold those two rows out of cell 5's tree.  Bits of a stage
+  row that are constant by the arithmetic MAY be folded likewise, and a flat
+  place-and-route does fold them; the table counts the registers as written.
 ```
 
 The left column is the requirement, because [[PRM-ACCW-001]] defaults to 18. The
 right column is the explore point the same clause admits.
 
-Area, at [[CON-TECH-001]]'s technology and no other: **327 µm²** post-route at
-47 % utilisation, measured 2026-10-05 against the 400 ps period [[CON-TIME-001]]
-states — 9 % less than the previous structure's 358 µm² at 600 ps, despite 112
-more flip-flops. Synthesis maps 4589 cells, 419 µm² pre-layout.
+Area, at [[CON-TECH-001]]'s technology and no other, is restated from the
+implementation's place-and-route run (TODO #124e). Synthesis of this block maps
+8389 cells, 763 µm² pre-layout, with the hierarchy kept and so no constant bit
+folded; the probe [[D-0015]] was taken on routed in **430 µm²** at 250 ps.
+
+The one-cycle block it replaced measured **327 µm²** post-route at 47 %
+utilisation on 2026-10-05, against a 400 ps period — 9 % less than the
+structure before it at 600 ps, despite 112 more flip-flops; synthesis mapped it
+to 4589 cells, 419 µm² pre-layout.
 
 **What the table was until 2026-10-05**, kept so that the figures quoted against
 it stay readable ([[D-0014]]). Each cell held a separate `8x8 -> 16b` multiplier
@@ -272,10 +299,17 @@ and 4877 uniform**, which is what closed [[Q-005]].
 The multiply-add count is unchanged by every option in this tree except
 coefficient symmetry, which is [[Q-002]].
 
-The 265 is a measurement as well as arithmetic. Synthesis of the carry-save
-block reported exactly 265 sequential cells, which is this clause checked
-against a tool rather than against itself — as the 241 and 153 of the previous
-structure were in their day.
+The 717 is a measurement as well as arithmetic. Synthesis of the block
+reported exactly 717 sequential cells on 2026-10-14, which is this clause
+checked against a tool rather than against itself — as the 265, 241 and 153 of
+the previous structures were in their day.
+
+**What the table was until 2026-10-14** ([[D-0015]]): the same six trees uncut,
+the same adder, and no stage, output or valid-pipeline registers beyond one
+`y_valid` flip-flop — **265** at `W = 18` (216 + 48 + 1) and 433 at `W = 32`.
+The stage registers are the 432 bits D-0015 spent for 250 ps, of which the
+place-and-route probe it was taken on kept 240 live after folding constants;
+the output register and two more valid bits are the other 20.
 
 ## Tap count {#PRM-TAPS-001}
 <!-- ndf: kind=option level=should layer=L2 status=draft since=0.1 refines=FIR-TF-001 unit=taps default=6 explore=4,6,8,16 couples-with=PRM-WIDTH-001,PRM-ACCW-001 -->
@@ -288,15 +322,18 @@ tap count N   : default=6   explore=4,8,16   unit=taps
 literal 6 — six cells, six shifts, a five-result coefficient window — is that
 default in evidence. The structure generalises without change of kind: `N` cells,
 `N` shifts to load a set, an `N-1` result mixed window ([[IO-COEF-002]]), latency
-still one cycle, utilisation still 100 %.
+still three cycles, utilisation still 100 %.
 
 Two things grow with `N` and one does not. The broadcast net's fan-out is `N`, so
 the critical path grows ([[CON-TIME-001]]) — this is the term that eventually
 forces a buffer tree or a pipelined broadcast, and it is why the transposed form
 is not automatically right at large `N` ([[D-0001]]). The accumulator width grows
 as `log2(N)` ([[PRM-ACCW-001]]), which is the coupling this option declares.
-Latency does not grow at all, which is the transposed form's distinguishing
-property.
+Latency does not grow at all: it is [[FIR-LAT-001]]'s three cycles at any `N`,
+because the cut is inside each cell and the partial sums still move one cell per
+sample. Until 2026-10-14 this sentence called latency — then one cycle — the
+transposed form's distinguishing property; [[D-0015]] gave up the one cycle, and
+what is left of the distinction is that it does not grow.
 
 ## Sample and coefficient width {#PRM-WIDTH-001}
 <!-- ndf: kind=option level=should layer=L2 status=draft since=0.1 refines=FIR-TF-001 unit=bits default=8 explore=4,8,12,16 couples-with=PRM-TAPS-001,PRM-ACCW-001 -->

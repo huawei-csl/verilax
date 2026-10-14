@@ -69,8 +69,10 @@ The design SHOULD achieve:
 
 1. Full rate with no exception: one sample accepted every cycle, forever, with no
    stall condition anywhere in the block ([[FIR-RATE-001]], [[CON-RATE-001]]).
-2. Minimum latency: the result of a sample available the cycle after that sample
-   is accepted ([[FIR-LAT-001]]).
+2. A small fixed latency: the result of a sample available a fixed number of
+   cycles after that sample is accepted, the fewest the target period allows —
+   three at 250 ps ([[FIR-LAT-001]]). It was one cycle, "the cycle after", until
+   2026-10-14, when the user traded it for the period ([[D-0015]]).
 3. Full arithmetic unit utilisation: every multiplier does useful work on every
    accepted sample, with no bubble and no interleaving requirement ([[D-0001]]).
 4. A local datapath: cell-to-cell connections only, with one broadcast net as the

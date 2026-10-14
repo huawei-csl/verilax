@@ -104,13 +104,13 @@ facts:
       ../test_params.py checks against the clause's table literally. So this row
       is what catches the stated default and the derived bound disagreeing.
 
-  # ── The cell, MAC-CELL-001's four elements. ──
+  # ── The cell, MAC-CELL-001's five elements (four until D-0015). ──
 
   - id: product-width
     fact: Partial-product array width
     unit: bits
     clause: MAC-CELL-001
-    ndf: {block: {row: 'multiply-add tree', nth: 2}}
+    ndf: {block: {row: 'product stage', nth: 2}}
     code: {symbol: PRODUCT_W}
     relation: eq
     verdict: agrees
@@ -120,7 +120,8 @@ facts:
       catches the two clauses disagreeing. The row was the cell's `multiplier`
       until 2026-10-05; since D-0014 the product is a partial-product array
       inside the multiply-add tree and never a signal, but its width is still
-      the bound FIR-RANGE-001 reasons from.
+      the bound FIR-RANGE-001 reasons from. Since D-0015 (2026-10-14) the row
+      is the `product stage`, the half of the tree before the stage register.
 
   - id: coef-register-width
     fact: Coefficient register width
@@ -178,20 +179,22 @@ facts:
     unit: bits
     clause: CON-RES-001
     ndf: {block: {row: 'total flip-flops', nth: 1}}
-    code: {expr: 'N_TAPS * 2 * ACC_W_DEFAULT + N_TAPS * COEF_W + 1'}
+    code: {expr: 'N_TAPS * (2 + 4) * ACC_W_DEFAULT + N_TAPS * COEF_W + ACC_W_DEFAULT + LATENCY'}
     relation: eq
     verdict: agrees
     note: >
-      384 accumulator + 48 coefficient + 1 y_valid. The `2` is the carry-save
-      pair (MAC-CELL-001) and the `+ 1` is ARCH-BLOCK-001's one-bit pipeline
-      register — the block has no other state.
+      384 accumulator + 768 stage + 48 coefficient + 32 output + 3 valid. The
+      `2` is the carry-save pair and the `4` the stage register's rows
+      (MAC-CELL-001); the output register is W wide and the valid pipeline is
+      LATENCY deep (ARCH-BLOCK-001, D-0015). Until 2026-10-14 the expression was
+      `N * 2 * W + N * Wc + 1`, the `+ 1` the one y_valid flip-flop.
 
   - id: flip-flops-total-default
     fact: Total flip-flops, the default
     unit: bits
     clause: CON-RES-001
     ndf: {block: {row: 'total flip-flops', nth: 0}}
-    code: {expr: 'N_TAPS * 2 * ACC_W_MIN + N_TAPS * COEF_W + 1'}
+    code: {expr: 'N_TAPS * (2 + 4) * ACC_W_MIN + N_TAPS * COEF_W + ACC_W_MIN + LATENCY'}
     relation: eq
     verdict: agrees
 
@@ -210,6 +213,61 @@ facts:
     clause: CON-RES-001
     ndf: {block: {row: 'accumulator flip-flops', nth: 3}}
     code: {expr: 'N_TAPS * 2 * ACC_W_MIN'}
+    relation: eq
+    verdict: agrees
+
+  - id: stage-flip-flops
+    fact: Stage register flip-flops, 32-bit option
+    unit: bits
+    clause: CON-RES-001
+    ndf: {block: {row: 'stage flip-flops', nth: 7}}
+    code: {expr: 'N_TAPS * 4 * ACC_W_DEFAULT'}
+    relation: eq
+    verdict: agrees
+
+  - id: stage-flip-flops-default
+    fact: Stage register flip-flops, the default
+    unit: bits
+    clause: CON-RES-001
+    ndf: {block: {row: 'stage flip-flops', nth: 3}}
+    code: {expr: 'N_TAPS * 4 * ACC_W_MIN'}
+    relation: eq
+    verdict: agrees
+    note: >
+      Four W-bit rows per cell, the product rows after two 3:2 layers
+      (MAC-CELL-001, D-0015). `4` is the tree's shape at Wx = 8 — nine rows,
+      two layers — and not a parameter; a different sample width would move it.
+
+  - id: output-register-width
+    fact: Output register width
+    unit: bits
+    clause: CON-RES-001
+    ndf: {block: {row: 'output register flip-flops', nth: 0}}
+    code: {symbol: ACC_W_MIN}
+    relation: eq
+    verdict: agrees
+
+  - id: latency
+    fact: Latency in cycles
+    unit: cycles
+    clause: FIR-LAT-001
+    ndf: {block: {row: 'latency L', nth: 0}}
+    code: {symbol: LATENCY}
+    relation: eq
+    verdict: agrees
+    note: >
+      FIR-LAT-001's L, 3 since D-0015 (2026-10-14) and 1 before. fir6_top
+      asserts its valid pipeline is LATENCY deep, and ../test_stream.py
+      measures the latency out of the block and records it as the flow
+      report's `latency_cycles` — so the clause, the generator and the
+      hardware are each compared, and the third is a measurement.
+
+  - id: valid-pipeline-flip-flops
+    fact: Valid pipeline depth
+    unit: bits
+    clause: CON-RES-001
+    ndf: {block: {row: 'valid pipeline flip-flops', nth: 0}}
+    code: {symbol: LATENCY}
     relation: eq
     verdict: agrees
 
@@ -377,8 +435,8 @@ facts:
       says so; closing Q-006 is a clause edit, not a test edit.
 
       VER-BULK-001 `corroborates` this row rather than taking one of its own. It
-      fixes the trace each of these streams is simulated as — `8 + len` cycles,
-      ~14.5 million of them at the floor — which is a requirement on the harness
+      fixes the trace each of these streams is simulated as — `7 + L + len`
+      cycles, ~16.5 million of them at the floor since D-0015 — which is a requirement on the harness
       with nothing this map could size independently, and what would be compared
       is the presence of `test_million_random_streams`, already named above.
 
@@ -397,7 +455,7 @@ facts:
     verdict: agrees
 
   - id: ver-stream-001
-    fact: Full rate and one-cycle latency have a test
+    fact: Full rate and fixed latency have a test
     clause: VER-STREAM-001
     ndf: {regex: 'MUST confirm that\s+(every cycle accepts a sample)'}
     code:
@@ -405,7 +463,7 @@ facts:
         label: designs/fir/tests/test_stream.py
         root: repo
         within: ['designs/fir/tests/test_stream.py']
-        symbols: [test_million_cycle_burst, test_latency_is_one_cycle_with_no_variation,
+        symbols: [test_million_cycle_burst, test_latency_is_fixed_with_no_variation,
                   test_no_input_sequence_refuses_a_sample]
     relation: present
     verdict: agrees
@@ -531,7 +589,7 @@ clauses:
   DEF-VT-001: meta               # names a library flavour, not anything the block does
 
   # 10-architecture/chain.md
-  ARCH-BLOCK-001: {bucket: subsumed, by: tap-count}    # six cells + the one FF in flip-flops-total
+  ARCH-BLOCK-001: {bucket: subsumed, by: tap-count}    # six cells; the valid pipeline and output register are in flip-flops-total
   ARCH-CHAIN-001: {bucket: subsumed, by: tap-count}    # six cells, broadcast of fan-out six
   ARCH-RESET-001: behavioral                           # what reset does; the register counts are CON-RES-001's
   MAC-CELL-001: fact
@@ -543,7 +601,7 @@ clauses:
   FIR-EXACT-001: behavioral     # no rounding, truncation, scale or saturation anywhere
   FIR-RANGE-001: fact
   FIR-RATE-001: behavioral
-  FIR-LAT-001: behavioral
+  FIR-LAT-001: fact             # L = 3 since D-0015; behavioral while it was the literal one cycle
   FIR-ADV-001: behavioral
   FIR-RESET-001: behavioral
 
@@ -607,6 +665,7 @@ clauses:
   D-0012: meta                  # P&R ran at FF, not TT; now TC for setup, BC held for hold
   D-0013: meta                  # the target moved 500 -> 600 ps, the fastest period it closes at
   D-0014: meta                  # carry-save accumulators, and the target moved 600 -> 400 ps
+  D-0015: meta                  # one tree cut and an output register: latency 3, for 250 ps
 
   # open/ — every one of these is a hole by construction
   Q-001: hole                   # should the hardware discharge the coefficient-change obligation
@@ -624,7 +683,7 @@ clauses:
 # ─────────────────────────────────────────────────────────────────────────────
 # Every constant fir_params.py declares. This section is where the numbers
 # nobody owns show up — on a generator written before its NDF they are the
-# majority. Here there are none: all seven are compared by a row above, which is
+# majority. Here there are none: all eight are compared by a row above, which is
 # what writing the RTL from the clauses rather than the other way round buys.
 code_symbols:
 
@@ -636,3 +695,4 @@ code_symbols:
     RESULT_W: fact
     ACC_W_DEFAULT: fact
     ACC_W_MIN: fact
+    LATENCY: fact
