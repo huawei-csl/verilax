@@ -75,23 +75,30 @@ carry-propagate adders in series, the wall the block could not be clocked past �
 and the clause said every path started at a register output, which the dominant
 one never did: it starts at the `x_data` port, behind the input delay.
 
-**Target period.** The clock period MUST be 400 ps — 2.5 GHz — at the technology
+**Target period.** The clock period MUST be 250 ps — 4 GHz — at the technology
 [[CON-TECH-001]] names. The number is a requirement on the block and not a report
 of what one build achieved, so an implementation that closes only slower is
 non-conforming however small the miss.
 
 ```text ndf:normative
-clock period      400 ps          = 2.5 GHz, one accepted sample per cycle
-input delay        80 ps          20 % of the period, on every non-clock input
-output delay       80 ps          20 % of the period, on every output
+clock period      250 ps          = 4 GHz, one accepted sample per cycle
+input delay        50 ps          20 % of the period, on every non-clock input
+output delay       50 ps          20 % of the period, on every output
 ```
 
-It was 500 ps from 2026-09-18, 600 ps from 2026-09-28 ([[D-0013]]), and is
-400 ps since 2026-10-05 by [[D-0014]], which moved the structure first and the
-period with it: the carry-save cell is what makes 400 ps reachable, and the
-user chose the target on the evidence of a probe of that structure.
+It was 500 ps from 2026-09-18, 600 ps from 2026-09-28 ([[D-0013]]), 400 ps from
+2026-10-05 by [[D-0014]], and is 250 ps since 2026-10-14: the user set 4 GHz as
+the goal and released [[FIR-LAT-001]] for it, and [[D-0015]] moved the structure
+first — one cut in every cell's tree and an output register, latency three — and
+the period with it, on the evidence of a probe of that structure (`s2o@250`,
++27 ps at 430 µm²).
 
-**This clause is met by the current build, by 16 ps.** Place-and-route on
+**Measured at 250 ps:** restated from the implementation's place-and-route run
+(TODO #124e) in the change that reads it. Until then the block below is the
+one-cycle structure's at 400 ps, and says nothing about this clause.
+
+**What the one-cycle structure measured at 400 ps** — the clause from
+2026-10-05 to 2026-10-14, met by 16 ps. Place-and-route on
 2026-10-05 at [[CON-TECH-001]]'s technology with [[PRM-ACCW-001]]'s 18-bit
 carry-save accumulators, setup read at TT and hold at FF:
 

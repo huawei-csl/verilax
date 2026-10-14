@@ -12,6 +12,24 @@ bump as needing explicit human approval.
 
 ---
 
+### 2026-10-14 — the target period moves to 250 ps
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `40-constraints/constraints.md`, and outside this tree
+  `designs/fir/pnr/constraint.sdc` and `designs/fir/design.yaml` · prefixes
+  `CON` · baseline `spec-v0.1`
+- **Kind:** refined
+- **Source:** the user's 4 GHz goal of 2026-10-13 and [[D-0015]], which put the
+  structure in place first (the previous entry).
+- **Clauses modified:** `CON-TIME-001` (target 400 → **250 ps**, I/O delays 80 →
+  50 ps; the measured block at 400 ps kept and labelled as the one-cycle
+  structure's, the 250 ps figures to be restated from the implementation's run
+  in a following change). `since=` not bumped.
+- **Invalidates:** every timing figure read against 400 ps; the clock sweep's
+  wall is re-measured below 300 ps (TODO #124e).
+
+---
+
 ### 2026-10-14 — latency three: one cut in every cell's tree and an output register, for 250 ps
 
 - **Author:** andri · **Commit:** this entry's
