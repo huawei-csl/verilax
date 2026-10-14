@@ -4,7 +4,7 @@
     drc_subset.py <in.lydrc> <out.lydrc> --keep-sections '^(M[1-9]|V[0-9])$'
     drc_subset.py <in.lydrc> <out.lydrc> --drop-rule ACTIVE.LUP.1
     drc_subset.py <in.lydrc> <out.lydrc> --keep-sections ... --engine tiled
-    drc_subset.py <in.lydrc> <out.lydrc> --keep-rule ACTIVE.LUP.1 --engine tiled --tile-border-um 30
+    drc_subset.py <in.lydrc> <out.lydrc> --keep-rule ACTIVE.LUP.1 --grow-stepwise
 
 WHY THIS EXISTS. ASAP7's own deck does not converge on a 181 MB GDS
 on a workstation: the run dies inside ACTIVE.LUP.1, the latch-up rule, which
@@ -41,21 +41,29 @@ same as in a full-deck run; validated on fir6_top, where the full deck runs.
 other output line goes, a section left with no rule goes entirely (and its
 definitions fall under the guard above), and a construction line in a
 surviving section that no kept line reads is dropped the way an unused
-prologue construction is. It exists for the one rule whose engine is not the
-deck's (TODO #122): ACTIVE.LUP.1 sizes every p-type active polygon by 30 um --
-a hundred cell pitches -- so on a 947 453-instance layout each sized shape
-crosses thousands of instances and the deep engine, which cannot keep
-hierarchy through that, ran 24 h past 260 GB and never finished the
-not_interacting; on fir6_top (12 024 active polygons) the same step is 21.7 s.
-Flat per tile the union is one merge and the memory is the tile's, so the
-rule is carved out alone and run `--engine tiled --tile-border-um 30` -- the
-border being its own reach, which the check below measures -- while the rest
-of the front end stays deep (`--keep-sections` for everything but the metal
-stack, `--drop-rule ACTIVE.LUP.1`). Tiling can only make this check stricter
-than the whole-die flat answer, never looser: a p-active passes when the
-merged blob it sits in touches a tap, and a tile sees at most the blob within
-the tile and its border. A tap-distance rule has no library component, so
-the flat engine's per-instance caveat does not apply to it.
+prologue construction is. It exists for the one rule the deck's own expression
+cannot finish (TODO #122): ACTIVE.LUP.1, carved out alone so the rest of the
+front end can run without it (`--keep-sections` for everything but the metal
+stack, `--drop-rule ACTIVE.LUP.1`).
+
+--grow-stepwise, AND WHY ACTIVE.LUP.1 NEEDS IT. The rule sizes every MOS active
+polygon by 30 um -- a hundred cell pitches -- and asks which merged blob touches
+no tap. On cva6-ara's 947 453 instances that is 3.3 M rectangles of 60 um, each
+overlapping thousands of others, and every engine choked on the overlap: deep
+ran 24 h past 260 GB in the not_interacting (2026-10-13); flat and tiled with a
+30 um border died at a 70G cap in 146 s, holding 11 M clipped pieces; plain flat
+died at 24G before it had even selected the MOS active.
+
+The flag rewrites `.sized(D)` for D >= 1 um in the kept lines as `.grown(D)`, a
+helper written into the deck: flatten, then size in doubling steps from 50 nm
+with a merge after each. For rectilinear shapes sizing is the Minkowski sum
+with a square, and B(a) + B(b) = B(a + b), so the union is exactly the deck's
+own sized(D); the merges only keep each step's overlap local. The selection
+before it stays on the deck's deep engine, where it is cheap (279 hierarchical
+polygons). Measured on cva6-ara: 541 s, 8.6 GiB peak, on one core. It is the
+deck's rule and the deck's answer, not a stricter or a looser one -- see
+scripts/tests/test_drc_subset.py for the layout that proves the two agree,
+chain and all.
 
 --engine, AND WHY ITS DEFAULT IS deep. The vendored deck's engine block asks for
 three things that do not compose: `tiles(1000.um)`, `deep`, and `threads(8)`.
@@ -89,7 +97,7 @@ rule reaches across, so the script measures that reach over the kept lines and
 refuses a border smaller than it. The metal stack reaches 1.0 um (m8.sized(-1.um)),
 exactly what the vendored deck's own tile_borders(1.um) covers. The full deck
 reaches 1 mm, in GATE.AUX.2's gate.sized(1.dbu,1.mm), and ACTIVE.LUP.1 alone
-reaches 30 um -- so the deck as shipped would be wrong at every tile edge if it
+reaches 30 um (and is not tiled: see --grow-stepwise) -- so the deck as shipped would be wrong at every tile edge if it
 ever did tile, which is a second reason the subset is the thing to tile and the
 full deck is not.
 
@@ -131,6 +139,32 @@ STRING_RE = re.compile(r'"(?:[^"\\]|\\.)*"')
 FILTER_RE = re.compile(r"\.with(?:out)?_\w+\s*\([^()]*\)")
 DIST_RE = re.compile(r"(\d+(?:\.\d+)?)\.(nm|um|mm)\b")
 UM = {"nm": 1e-3, "um": 1.0, "mm": 1e3}
+SIZED_RE = re.compile(r"\.sized\((\d+(?:\.\d+)?)\.(nm|um|mm)\)")
+GROWN_RE = re.compile(r"\.grown\((\d+(?:\.\d+)?)\)")
+
+# The helper --grow-stepwise writes into the deck, after its own helpers. XML
+# escaped, because the deck is a .lydrc macro and its text is an XML element.
+GROWN_HELPER = '''
+# grown(d), written by drc_subset.py --grow-stepwise (TODO #122): the union of
+# the polygons sized by d, built in doubling steps from 50 nm with a merge after
+# each. For rectilinear shapes sizing is a Minkowski sum with a square and
+# B(a) + B(b) = B(a+b), so this is the deck's own sized(d) -- without the
+# overlap of millions of d-sized squares that no engine finished on cva6-ara.
+class DRC::DRCLayer
+  def grown(total)
+    r = self.flatten
+    done = 0.0
+    step = 0.05
+    while done &lt; total - 1e-9
+      s = [step, total - done].min
+      r = r.sized(s).merged
+      done += s
+      step *= 2
+    end
+    r
+  end
+end
+'''
 
 
 def max_reach_um(body: str) -> tuple[float, str]:
@@ -144,6 +178,9 @@ def max_reach_um(body: str) -> tuple[float, str]:
     best, where = 0.0, ""
     for line in body.splitlines():
         stripped = FILTER_RE.sub("", STRING_RE.sub('""', line))
+        for value in GROWN_RE.findall(stripped):
+            if float(value) > best:
+                best, where = float(value), line.strip()
         for value, unit in DIST_RE.findall(stripped):
             um = float(value) * UM[unit]
             if um > best:
@@ -162,6 +199,9 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--keep-rule", action="append", default=[], metavar="NAME",
                     help="keep only the rules with these names (repeatable); a "
                          "section left with none goes with the dropped ones")
+    ap.add_argument("--grow-stepwise", action="store_true",
+                    help="rewrite each kept .sized(D) with D >= 1 um as a stepwise, "
+                         "merged growth -- the same union, without the overlap blowup")
     ap.add_argument("--engine", choices=("deep", "tiled"), default="deep",
                     help="deep (the deck's own, hierarchical, one core) or tiled "
                          "(flat, threaded, a DIFFERENT answer -- read the header)")
@@ -174,8 +214,9 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--threads", type=int, default=0, metavar="N",
                     help="tiled: worker threads (default: every core this host has)")
     args = ap.parse_args(argv[1:])
-    if args.keep_sections is None and not args.drop_rule and not args.keep_rule:
-        ap.error("nothing to do: give --keep-sections, --keep-rule and/or --drop-rule")
+    if (args.keep_sections is None and not args.drop_rule and not args.keep_rule
+            and not args.grow_stepwise):
+        ap.error("nothing to do: give --keep-sections, --keep-rule, --drop-rule and/or --grow-stepwise")
     keep = re.compile(args.keep_sections) if args.keep_sections else None
     threads = args.threads or os.cpu_count() or 1
 
@@ -258,6 +299,23 @@ def main(argv: list[str]) -> int:
             if not any('"%s"' % r in l for _, b in sections for l in b):
                 sys.exit("drc_subset: --drop-rule %s matches nothing in %s" % (r, args.deck))
 
+    grown = 0
+    if args.grow_stepwise:
+        def grow(m: re.Match) -> str:
+            um = float(m.group(1)) * UM[m.group(2)]
+            if um < 1.0:
+                return m.group(0)
+            return ".grown(%g)" % um
+        for i, (n, b) in enumerate(kept_sections):
+            out = []
+            for line in b:
+                new_line, k = SIZED_RE.subn(grow, line) if OUTPUT_RE.search(line) else (line, 0)
+                grown += sum(1 for _ in SIZED_RE.finditer(line)) - len(SIZED_RE.findall(new_line))
+                out.append(new_line)
+            kept_sections[i] = (n, out)
+        if grown == 0:
+            sys.exit("drc_subset: --grow-stepwise found no .sized(D >= 1 um) in the kept rules")
+
     kept_text = "".join(l for _, b in kept_sections for l in b) + "".join(epilogue)
 
     # A prologue construction feeding only dropped sections is dropped with
@@ -328,7 +386,13 @@ def main(argv: list[str]) -> int:
     if args.engine == "tiled":
         desc.append("engine tiled %gum/%gum x%d, counts PER INSTANCE"
                     % (args.tile_um, args.tile_border_um, threads))
+    if grown:
+        desc.append("sized >= 1um grown stepwise (%d)" % grown)
     stamp = "subset: " + "; ".join(desc)
+    if grown:
+        at = next((i for i, l in enumerate(kept_prologue) if 'info("DRC section")' in l),
+                  len(kept_prologue))
+        kept_prologue[at:at] = [GROWN_HELPER]
     stamped, n_rep = re.subn(r'report\("([^"]*)"', r'report("\1 (%s)"' % stamp,
                              "".join(kept_prologue))
     if n_rep == 0:

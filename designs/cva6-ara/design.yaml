@@ -31,6 +31,21 @@ rtl:
 
 build: designs/cva6-ara/build
 
+# Which DRC decks `signoff` runs over this layout (TODO #122). ASAP7's full deck
+# does not finish on this GDS -- 1.3 GB, 947 453 instances: 24 h and more than
+# 260 GB through swap inside ACTIVE.LUP.1, the latch-up rule, on 2026-10-12/13
+# (#123). So the deck runs as three generated decks that together are every
+# rule once, each on the engine it finishes on, and signoff.txt's drc row is
+# their roll-up:
+#   metal/tiled  M1..M9 and V0..V9, 165 rules, flat and tiled (#77); counts are
+#                per instance
+#   front/deep   every other section minus ACTIVE.LUP.1, 99 rules, the deck's
+#                own hierarchical engine
+#   lup/deep     ACTIVE.LUP.1, its 30 um sizing grown stepwise -- the same union,
+#                proven against the vendored rule in scripts/tests/test_drc_subset.py
+# `scripts/design.py check` refuses a split that is not the whole deck.
+signoff-drc: metal/tiled front/deep lup/deep
+
 tests:
 surface:
 

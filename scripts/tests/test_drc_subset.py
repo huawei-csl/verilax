@@ -401,10 +401,11 @@ def test_keep_rule_drops_an_in_section_construction_nobody_reads(tmp_path: Path)
         "...and must keep the one the kept rule does read"
 
 
-def test_the_latch_up_rule_alone_tiles_with_its_own_reach_as_the_border(tmp_path: Path) -> None:
-    """The deck kind signoff.sh calls `lup`: --keep-rule ACTIVE.LUP.1, tiled, a
-    30 um border. Under the deck's own 1 um border the generator refuses and
-    names the rule; at 30 um it writes the tiled engine block."""
+def test_the_latch_up_rule_alone_tiles_only_with_its_own_reach_as_the_border(tmp_path: Path) -> None:
+    """Tiling the rule alone is refused under its 30 um reach and allowed at it.
+    signoff.sh no longer asks for this: on cva6-ara the tiled run held 11 M
+    clipped 60 um pieces and died at a 70G cap in 146 s (#122) -- but the
+    generator's border guard is the same guard, and it still holds."""
     rc, _, stderr, _ = run(LUP_DECK, "--keep-rule", "ACTIVE.LUP.1", "--engine", "tiled",
                            tmp_path=tmp_path)
     assert rc != 0
@@ -432,3 +433,103 @@ def test_the_front_end_minus_the_latch_up_rule_stays_deep(tmp_path: Path) -> Non
         "the rule is gone; its name stays in the title, which says what was dropped"
     assert "\ndeep\n" in text
     assert stdout.split() == ["2", "2"]
+
+
+# ------------------------------------------------------- growing stepwise ---
+#
+# TODO #122. The deck's own ACTIVE.LUP.1 sizes 3.3 M rectangles by 30 um on
+# cva6-ara and no engine finished the overlap. --grow-stepwise rewrites the
+# sizing as flatten + doubling steps with a merge after each -- the same union,
+# because sizing a rectilinear shape is a Minkowski sum with a square and those
+# add. The generator half is tested on the synthetic deck; the claim that the
+# answer is the deck's own is tested against the vendored deck in KLayout.
+
+def test_grow_stepwise_rewrites_only_reaches_of_a_micron_or_more(tmp_path: Path) -> None:
+    deck = LUP_DECK.replace(
+        'active.width(27.nm).output("ACTIVE.W.1", "min width")',
+        'active.sized(5.nm).width(27.nm).output("ACTIVE.W.1", "min width")')
+    rc, stdout, stderr, out = run(deck, "--grow-stepwise", tmp_path=tmp_path)
+    assert rc == 0, stderr
+    text = out.read_text(encoding="utf-8")
+    assert ".grown(30).not_interacting(active)" in text
+    assert "active.sized(5.nm).width" in text, "a nanometre sizing is not the problem and stays"
+    assert "def grown(total)" in text and "r = self.flatten" in text
+    assert "while done &lt; total" in text, "the deck is XML; a bare < breaks the macro"
+    assert "grown stepwise (1)" in text
+
+
+def test_grow_stepwise_with_nothing_to_grow_is_an_error(tmp_path: Path) -> None:
+    rc, _, stderr, _ = run(DECK, "--keep-sections", "^M1$", "--grow-stepwise", tmp_path=tmp_path)
+    assert rc != 0 and "found no .sized" in stderr
+
+
+def test_a_grown_rule_still_reaches_its_distance(tmp_path: Path) -> None:
+    """The rewrite must not hide the 30 um reach from the tile-border guard."""
+    rc, _, stderr, _ = run(LUP_DECK, "--keep-rule", "ACTIVE.LUP.1", "--grow-stepwise",
+                           "--engine", "tiled", tmp_path=tmp_path)
+    assert rc != 0 and "tile border of at least 30 um" in stderr
+
+
+def _vendored_deck() -> Path | None:
+    for root in (REPO_ROOT, Path(subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "rev-parse", "--path-format=absolute",
+             "--git-common-dir"], capture_output=True, text=True).stdout.strip()).parent):
+        deck = root / "toolchains/openroad/flow/platforms/asap7/drc/asap7.lydrc"
+        if deck.is_file():
+            return deck
+    return None
+
+
+def _klayout() -> str | None:
+    proc = subprocess.run(["bash", str(REPO_ROOT / "hdl/scripts/klayout-capped.sh"), "--resolve"],
+                          capture_output=True, text=True)
+    return proc.stdout.strip() if proc.returncode == 0 and proc.stdout.strip() else None
+
+
+LUP_LAYOUT = """
+import pya
+ly = pya.Layout(); ly.dbu = 0.001
+L = {k: ly.layer(n, 0) for k, n in dict(nwell=1, gate=7, active=11, nsel=12, psel=13).items()}
+top = ly.create_cell("TOP")
+def um(x): return int(round(x * 1000))
+def box(c, layer, x0, y0, x1, y1): c.shapes(L[layer]).insert(pya.Box(um(x0), um(y0), um(x1), um(y1)))
+nmos = ly.create_cell("NMOS"); box(nmos, "active", 0, 0, 0.2, 0.1); box(nmos, "gate", 0.09, -0.05, 0.11, 0.15); box(nmos, "nsel", -0.05, -0.1, 0.25, 0.2)
+pmos = ly.create_cell("PMOS"); box(pmos, "active", 0, 0, 0.2, 0.1); box(pmos, "gate", 0.09, -0.05, 0.11, 0.15); box(pmos, "psel", -0.05, -0.1, 0.25, 0.2); box(pmos, "nwell", -0.2, -0.2, 0.4, 0.3)
+ptap = ly.create_cell("PTAP"); box(ptap, "active", 0, 0, 0.2, 0.1); box(ptap, "psel", -0.05, -0.1, 0.25, 0.2)
+ntap = ly.create_cell("NTAP"); box(ntap, "active", 0, 0, 0.2, 0.1); box(ntap, "nsel", -0.05, -0.1, 0.25, 0.2); box(ntap, "nwell", -0.2, -0.2, 0.4, 0.3)
+def put(c, x, y): top.insert(pya.CellInstArray(c.cell_index(), pya.Trans(um(x), um(y))))
+put(nmos, 0, 0); put(ptap, 10, 0)                     # tapped nMOS           -> pass
+for x in (200, 250, 300): put(nmos, x, 0)             # a chain whose first device
+put(ptap, 190, 0)                                     #   has the tap         -> pass (merged blob)
+put(nmos, 600, 0); put(nmos, 640, 0)                  # no tap in reach        -> fail
+put(pmos, 0, 300); put(ntap, 20, 300)                 # tapped pMOS           -> pass
+put(pmos, 400, 300)                                   # lone pMOS             -> fail
+for i in range(40): put(nmos, 1000 + 0.5 * i, 0)      # a dense row 61 um from
+put(ptap, 1080.5, 0)                                  #   its tap             -> fail
+ly.write(out)
+"""
+
+
+def test_the_grown_rule_gives_the_decks_own_answer(tmp_path: Path) -> None:
+    """The vendored ACTIVE.LUP.1 on its own engine against the stepwise rewrite,
+    over a layout where the rule fires and where the merged-blob semantics matter
+    (a chain passes through its neighbours' growth). Same polygons, item for item."""
+    import pytest
+    import re
+    deck, kl = _vendored_deck(), _klayout()
+    if deck is None or kl is None:
+        pytest.skip("needs the vendored ASAP7 deck and a KLayout")
+    gds = tmp_path / "lup.gds"
+    (tmp_path / "mk.py").write_text(LUP_LAYOUT, encoding="utf-8")
+    subprocess.run([kl, "-b", "-rd", f"out={gds}", "-r", str(tmp_path / "mk.py")], check=True)
+    found = {}
+    for name, extra in (("orig", []), ("grown", ["--grow-stepwise"])):
+        sub = tmp_path / f"{name}.lydrc"
+        subprocess.run([sys.executable, str(DRC_SUBSET), str(deck), str(sub),
+                        "--keep-rule", "ACTIVE.LUP.1", *extra], check=True, capture_output=True)
+        rdb = tmp_path / f"{name}.lyrdb"
+        subprocess.run([kl, "-b", "-rd", f"in_gds={gds}", "-rd", f"report_file={rdb}",
+                        "-r", str(sub)], check=True, capture_output=True)
+        found[name] = sorted(re.findall(r"<value>(.*?)</value>", rdb.read_text(encoding="utf-8")))
+    assert len(found["orig"]) == 3, found["orig"]
+    assert found["grown"] == found["orig"]

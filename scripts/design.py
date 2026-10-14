@@ -120,6 +120,7 @@ class Design:
     clock_ns: str = ""
     vt: str = ""
     lec_timeout_s: str = ""
+    signoff_drc: str = ""
     harness_class: str = ""
     harness: dict[str, str] = field(default_factory=dict)
     # The manifest's `flow:` table, stage -> verdict, in the manifest's order.
@@ -275,6 +276,8 @@ def read_manifest(text: str, name: str) -> Design:
                 design.vt = _strip_comment(value)
             elif key == "lec-timeout-s":
                 design.lec_timeout_s = _strip_comment(value)
+            elif key == "signoff-drc":
+                design.signoff_drc = " ".join(_strip_comment(value).split())
             elif key == "class":
                 design.harness_class = _strip_comment(value)
             continue
@@ -348,6 +351,44 @@ def load(name: str, root: Path | None = None) -> Design:
 
 # ---------------------------------------------------------------- validation
 
+# `signoff-drc:` -- which decks signoff's DRC leg runs for this design (TODO #122).
+# Absent means the platform's full deck on its own engine. A design whose GDS the
+# full deck does not finish on names a split instead, and the split has to be
+# the WHOLE deck: metal + front + lup is every rule exactly once (front is every
+# section but the metal stack, minus the one rule lup runs). The engines are the
+# ones hdl/scripts/signoff.sh accepts for each deck, refused here first so a
+# manifest cannot ask for a run that dies at its first line.
+SIGNOFF_DRC_ENGINES = {"full": {"deep"}, "metal": {"deep", "tiled"},
+                       "front": {"deep"}, "lup": {"deep"}}
+SIGNOFF_DRC_SPLIT = {"metal", "front", "lup"}
+
+
+def _check_signoff_drc(design: Design) -> list[str]:
+    if not design.signoff_drc:
+        return []
+    out, decks = [], []
+    for spec in design.signoff_drc.split():
+        deck, slash, engine = spec.partition("/")
+        if not slash or deck not in SIGNOFF_DRC_ENGINES:
+            out.append(f"signoff-drc: {spec!r} is not <deck>/<engine> with a deck of "
+                       f"{', '.join(SIGNOFF_DRC_ENGINES)}")
+            continue
+        if engine not in SIGNOFF_DRC_ENGINES[deck]:
+            out.append(f"signoff-drc: {deck} runs on {'/'.join(sorted(SIGNOFF_DRC_ENGINES[deck]))}, "
+                       f"not {engine!r} (hdl/scripts/signoff.sh says why)")
+        decks.append(deck)
+    if out:
+        return out
+    if decks == ["full"]:
+        return []
+    if sorted(decks) != sorted(SIGNOFF_DRC_SPLIT):
+        out.append(f"signoff-drc: {' '.join(decks)} is not the whole deck — either full/deep, "
+                   f"or each of {', '.join(sorted(SIGNOFF_DRC_SPLIT))} exactly once")
+    if design.flow.get("signoff") not in (None, RUN):
+        out.append("signoff-drc: is set but the signoff row does not say run")
+    return out
+
+
 def problems(design: Design, root: Path | None = None) -> list[str]:
     """What the manifest claims that the tree does not bear out.
 
@@ -401,6 +442,8 @@ def problems(design: Design, root: Path | None = None) -> list[str]:
             elif said == NA and value:
                 out.append(f"flow: {stage} says n/a and {field_name} names "
                            f"{value} — one of the two is wrong")
+
+    out.extend(_check_signoff_drc(design))
 
     if design.rtl_root:
         if not design.top:
@@ -523,6 +566,8 @@ def cmd_show(args) -> int:
         print(f"  clock      {d.clock_ns} ns")
     if d.vt:
         print(f"  vt         {d.vt}")
+    if d.signoff_drc:
+        print(f"  signoff-drc {d.signoff_drc}")
     if d.lec_timeout_s:
         print(f"  lec cap    {d.lec_timeout_s} s per module")
     for role, path in d.harness.items():
@@ -582,6 +627,7 @@ def cmd_env(args) -> int:
         ("DESIGN_CLOCK_NS", d.clock_ns),
         ("DESIGN_VT", d.vt),
         ("DESIGN_LEC_TIMEOUT_S", d.lec_timeout_s),
+        ("DESIGN_SIGNOFF_DRC", d.signoff_drc),
         ("DESIGN_NA", na),
         ("DESIGN_UNSERVED", " ".join(s for s in STAGES if s in d.unserved)),
         ("DESIGN_HAS_IMPL", "1" if has_impl(d) else "0"),

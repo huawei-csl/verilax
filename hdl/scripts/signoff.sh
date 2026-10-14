@@ -13,9 +13,10 @@
 #                                         # ...on every core, at the cost of the
 #                                         # per-cell split and of comparability
 #   hdl/scripts/signoff.sh --drc-deck front   # every other section minus ACTIVE.LUP.1, deep (#122)
-#   hdl/scripts/signoff.sh --drc-deck lup --drc-engine tiled
-#                                         # ACTIVE.LUP.1 alone, flat and tiled with a
-#                                         # 30 um border: the only engine it finishes on
+#   hdl/scripts/signoff.sh --drc-deck lup     # ACTIVE.LUP.1 alone, its 30 um sizing grown
+#                                         # stepwise: the deck's answer, in minutes (#122)
+#   SIGNOFF_DRC_REUSE=1 hdl/scripts/signoff.sh  # a split-deck design: keep a deck's record
+#                                         # whose generated deck and GDS have not changed
 #   hdl/scripts/signoff.sh --dry-run          # print what each leg would run
 #
 # THE THREE LEGS, and what each one is worth:
@@ -48,7 +49,8 @@
 # run the kernel ended at the cap is an `error` row that says so, with the peak.
 # That is the answer to a full-deck run that paged 260 GB through this host over
 # a day (2026-10-13): the deck that does not fit is the finding, and the levers
-# are --drc-deck metal and --drc-engine tiled, not a bigger cap.
+# are the deck's -- --drc-deck metal/front/lup, declared per design as
+# `signoff-drc:` in design.yaml (#122) -- not a bigger cap.
 #
 # WHAT `glsim` COSTS AND WHY IT IS PER DESIGN. There is no general "simulate the
 # netlist" -- a functional verdict needs stimulus and an oracle, and each design
@@ -102,12 +104,12 @@
 #                        only on a complete deck, so a stopped run's log is
 #                        the only record it leaves
 #   drc-front.{lyrdb,tsv,log}, asap7-front.lydrc
-#   drc-lup-tiled.{lyrdb,tsv,log}, asap7-lup-tiled.lydrc
+#   drc-lup.{lyrdb,tsv,log}, asap7-lup.lydrc
 #                        the two halves the rest of the deck splits into on a
 #                        layout the full deck does not finish on (#122): every
 #                        section but the metal stack minus the latch-up rule,
-#                        deep; and the latch-up rule alone, tiled with a 30 um
-#                        border. With drc-metal-tiled they cover all 266 rules
+#                        deep; and the latch-up rule alone, grown stepwise.
+#                        With drc-metal-tiled they cover all 266 rules
 #   signoff-<deck>[-tiled].txt
 #                        a subset run's record. Only the full deck writes
 #                        signoff.txt, for the reason the lyrdb names follow
@@ -144,6 +146,7 @@ ORFS="${ORFS_DIR}"
 VARIANT=base
 DRY=0
 DRC_DECK=full
+DRC_DECK_GIVEN=0
 DRC_ENGINE=deep
 ALL_LEGS=(drc lvs glsim)
 ONLY=()
@@ -158,7 +161,7 @@ while [ $# -gt 0 ]; do
         --variant) VARIANT=${2:?--variant needs a name}; shift 2 ;;
         --only)    ONLY+=("${2:?--only needs a leg}"); shift 2 ;;
         --skip)    SKIP+=("${2:?--skip needs a leg}"); shift 2 ;;
-        --drc-deck) DRC_DECK=${2:?--drc-deck needs full, metal, front or lup}; shift 2 ;;
+        --drc-deck) DRC_DECK=${2:?--drc-deck needs full, metal, front or lup}; DRC_DECK_GIVEN=1; shift 2 ;;
         --drc-engine) DRC_ENGINE=${2:?--drc-engine needs deep or tiled}; shift 2 ;;
         --cycles)  GLSIM_CYCLES=${2:?--cycles needs a number}; shift 2 ;;
         --dry-run) DRY=1; shift ;;
@@ -181,13 +184,13 @@ case "${DRC_ENGINE}" in deep|tiled) ;; *) die "no such DRC engine: ${DRC_ENGINE}
 # subset takes is not a free choice either, and each refusal names why:
 #   metal  deep or tiled -- the metal stack reaches 1 um, the deck's own border
 #   front  deep only -- GATE.AUX.2 reaches 1 mm, and no tile border covers that
-#   lup    tiled only -- ACTIVE.LUP.1 is the rule the deep engine does not
-#          finish: 24 h and more than 260 GB on a 947 453-instance layout,
-#          where flat tiles bound the work by the tile (#122, #123)
+#   lup    deep only, grown stepwise -- the deck's own expression ran 24 h past
+#          260 GB deep, and tiled with its 30 um border it died at a 70G cap in
+#          146 s holding 11 M clipped pieces (#122, #123)
 case "${DRC_DECK}:${DRC_ENGINE}" in
-    full:tiled)  die "--drc-engine tiled needs a generated deck (--drc-deck metal or lup): the engine is written into the subset deck, not into the platform's own" ;;
+    full:tiled)  die "--drc-engine tiled needs a generated deck (--drc-deck metal): the engine is written into the subset deck, not into the platform's own" ;;
     front:tiled) die "--drc-deck front runs deep only: GATE.AUX.2 reaches 1 mm (gate.sized(1.dbu,1.mm)), and no tile border covers that" ;;
-    lup:deep)    die "--drc-deck lup needs --drc-engine tiled: ACTIVE.LUP.1 is the rule the deep engine never finishes (#122) — flat tiles with a 30 um border are what bound it" ;;
+    lup:tiled)   die "--drc-deck lup runs deep, grown stepwise: tiled with its 30 um border it died at a 70G cap in 146 s on cva6-ara (#122)" ;;
 esac
 # One tag names everything a subset run writes -- its deck, its report, its log
 # and its record -- so none of it can sit where the full deck's would be read.
@@ -431,16 +434,13 @@ leg_drc() {
     #          rules, which converge hierarchically (52 GB and 5.5 h to the end
     #          of ACTIVE on 947 453 instances) and whose counts split design
     #          from library
-    #   lup    ACTIVE.LUP.1 alone, tiled with a 30 um border: the one rule the
-    #          deep engine never finishes, because sizing 7.75 M active polygons
-    #          by 30 um -- a hundred cell pitches -- crosses thousands of
-    #          instances per shape and the hierarchy is worth nothing (24 h,
-    #          more than 260 GB, killed by hand). Flat per tile it is one merge;
-    #          the border is the rule's own reach, which drc_subset.py measures
-    #          and refuses to undercut. A tap-distance rule has no library
-    #          component, so the flat engine's per-instance caveat does not
-    #          apply to it. DRC_TILE_UM is worth raising here (the border is
-    #          most of a 72 um tile); DRC_TILE_BORDER_UM never below 30.
+    #   lup    ACTIVE.LUP.1 alone, its 30 um sizing grown stepwise
+    #          (drc_subset.py --grow-stepwise): the deck's expression sizes 3.3 M
+    #          MOS rectangles by 30 um at once, and the overlap of those squares
+    #          is what no engine finished -- 24 h past 260 GB deep, 70G in 146 s
+    #          tiled. Grown in doubling steps with a merge after each it is the
+    #          same union (scripts/tests/test_drc_subset.py proves the answer
+    #          against the vendored rule), in 541 s at 8.6 GiB on cva6-ara.
     local -a subset_args=() border_args=()
     local label="" what=""
     case "${DRC_DECK}" in
@@ -448,9 +448,8 @@ leg_drc() {
                label="metal-stack subset"; what="sections M1..M9/V0..V9" ;;
         front) subset_args=(--keep-sections '^(?!(M[1-9]|V[0-9])$)' --drop-rule ACTIVE.LUP.1)
                label="front-end subset"; what="every section but M1..M9/V0..V9, minus ACTIVE.LUP.1" ;;
-        lup)   subset_args=(--keep-rule ACTIVE.LUP.1)
-               label="latch-up rule alone"; what="ACTIVE.LUP.1 alone"
-               border_args=(--tile-border-um "${DRC_TILE_BORDER_UM:-30}") ;;
+        lup)   subset_args=(--keep-rule ACTIVE.LUP.1 --grow-stepwise)
+               label="latch-up rule alone"; what="ACTIVE.LUP.1 alone, grown stepwise" ;;
     esac
     local subset_name="asap7-${DRC_TAG}" report_name="drc-${DRC_TAG}" log_name="drc-${DRC_TAG}.log"
     local -a engine_args=()
@@ -496,11 +495,25 @@ leg_drc() {
         lyrdb="${OUT}/${report_name}.lyrdb"
         tsv="${OUT}/${report_name}.tsv"
         local counts
-        counts=$("${PYTHON:-python3}" "${HERE}/drc_subset.py" "${deck}" "${subset}" \
+        counts=$("${PYTHON:-python3}" "${HERE}/drc_subset.py" "${deck}" "${subset}.new" \
                      "${subset_args[@]}" ${engine_args[@]+"${engine_args[@]}"}) || {
             record drc error $((SECONDS - t0)) "drc_subset.py could not derive the ${label} (${what}) from ${deck#"${REPO_DIR}/"}"
             return 0
         }
+        # SIGNOFF_DRC_REUSE=1 (#122): a deck run takes hours on a large layout, so a
+        # split-deck signoff may keep a deck's record instead of re-running it --
+        # but only when the deck generated NOW is byte-identical to the one that
+        # ran, the report is newer than the GDS it checked, and the record's
+        # verdict is an answer (violations or clean-subset, never an error).
+        # Anything else re-runs. The parent says which decks it kept, and when.
+        if [ "${SIGNOFF_DRC_REUSE:-0}" = 1 ] && [ -f "${subset}" ] && cmp -s "${subset}" "${subset}.new" \
+           && [ -f "${lyrdb}" ] && [ "${lyrdb}" -nt "${GDS}" ] && [ -f "${SIGNOFF_TXT}" ] \
+           && awk -F'\t' '$1 == "drc" { ok = ($2 == "violations" || $2 == "clean-subset") } END { exit !ok }' "${SIGNOFF_TXT}"; then
+            rm -f "${subset}.new"
+            step "drc      REUSED — ${SIGNOFF_TXT#"${REPO_DIR}/"} (report of $(date -r "${lyrdb}" '+%F %H:%M')), its deck unchanged"
+            exit 0
+        fi
+        mv -f "${subset}.new" "${subset}"
         read -r kept dropped <<< "${counts}"
         scope="${label}, ${kept} of $((kept + dropped)) rules: "
         EXTRA_ROWS+=("drc_deck	${subset#"${REPO_DIR}/"} — ${kept} of $((kept + dropped)) rules (${what}), generated from ${deck#"${REPO_DIR}/"} (#77, #122)")
@@ -925,10 +938,87 @@ glsim_conform() {
 # is the seam -- conform.sh --against pnr -- and a design that grows an oracle is
 # served by this leg without either file learning its name.
 
+# ------------------------------------------------- leg: drc, deck by deck ---
+#
+# A design whose GDS the full deck does not finish on declares, in its own
+# design.yaml, the decks that together cover it: `signoff-drc: metal/tiled
+# front/deep lup/deep` (TODO #122). The fact is the layout's, so it lives with
+# the design and not in a list here. Each deck runs as this script with
+# `--only drc --drc-deck <d> --drc-engine <e>`, under its own names and its own
+# signoff-<tag>.txt, and this leg reads the records back into ONE drc row: an
+# error if any deck could not answer, violations if any deck found some, a pass
+# only if every deck is clean -- and the decks must add up to the whole deck
+# (design.py check refuses a split that does not), which the kept-rule counts
+# are checked against again here, because a pass over 264 of 266 rules is not
+# a pass. An explicit --drc-deck still runs that one deck alone.
+leg_drc_split() {
+    local t0=${SECONDS} spec deck engine tag rec verdict secs note kept total=0 \
+          rules=0 all=0 errs="" viol="" parts="" reused="" peak="" n_clean=0 n=0
+    local -a decks=()
+    read -r -a decks <<< "${DESIGN_SIGNOFF_DRC}"
+    for spec in "${decks[@]}"; do
+        deck=${spec%/*}; engine=${spec#*/}
+        tag=${deck}; [ "${engine}" = tiled ] && tag="${tag}-tiled"
+        rec="${OUT}/signoff-${tag}.txt"
+        n=$((n + 1))
+        local -a child=(bash "${HERE}/signoff.sh" --design "${DESIGN}" --variant "${VARIANT}"
+                        --only drc --drc-deck "${deck}" --drc-engine "${engine}")
+        if [ "${DRY}" = 1 ]; then
+            "${child[@]}" --dry-run | grep -F '  $' || true
+            continue
+        fi
+        step "drc      deck ${n}/${#decks[@]}: ${deck} (${engine}) — ${rec#"${REPO_DIR}/"}"
+        local started; started=$(date +%s)
+        "${child[@]}" > "${OUT}/split-${tag}.log" 2>&1 || true
+        if [ ! -f "${rec}" ]; then
+            errs+="${deck}: no record written (see ${OUT#"${REPO_DIR}/"}/split-${tag}.log); "
+            continue
+        fi
+        [ "$(date -r "${rec}" +%s)" -lt "${started}" ] \
+            && reused+="${deck} ($(date -r "${rec}" '+%F %H:%M')) "
+        IFS=$'\t' read -r _ verdict secs note < <(awk -F'\t' '$1 == "drc"' "${rec}")
+        kept=$(sed -nE 's/^drc_deck\t.* — ([0-9]+) of ([0-9]+) rules.*/\1 \2/p' "${rec}")
+        rules=$((rules + ${kept%% *})); all=${kept##* }
+        local count; count=$(awk -F'\t' '$1 == "drc_violations_total" { print $2 }' "${rec}")
+        local p; p=$(awk -F'\t' '$1 == "drc_mem_peak" { print $2 }' "${rec}" | cut -d' ' -f1)
+        [ -n "${p}" ] && peak+="${deck} ${p} GiB, "
+        EXTRA_ROWS+=("drc_${deck}	${verdict}	${secs}	${count:--}	${rec#"${REPO_DIR}/"}")
+        case "${verdict}" in
+            clean-subset) n_clean=$((n_clean + 1)); parts+="${deck} 0, " ;;
+            violations)   total=$((total + count)); viol+="${deck} "
+                          parts+="${deck} ${count}${engine:+ (${engine})}, " ;;
+            *)            errs+="${deck}: ${verdict} — ${note}; " ;;
+        esac
+    done
+    [ "${DRY}" = 1 ] && { record drc dry 0 "--dry-run"; return 0; }
+    local secs_all=$((SECONDS - t0))
+    EXTRA_ROWS+=("drc_deck	split: ${DESIGN_SIGNOFF_DRC} — ${rules} of ${all:-?} rules, declared by ${DESIGN_DIR}/design.yaml signoff-drc (#122)")
+    [ -n "${reused}" ] && EXTRA_ROWS+=("drc_reused	${reused% } — SIGNOFF_DRC_REUSE=1, deck and GDS unchanged since")
+    [ -n "${peak}" ] && EXTRA_ROWS+=("drc_mem_peak	${peak%, }")
+    if [ -n "${errs}" ]; then
+        record drc error "${secs_all}" "split deck: ${errs%; }"
+        bad "drc      the split deck did not answer: ${errs%; }"
+    elif [ "${rules}" != "${all}" ]; then
+        record drc error "${secs_all}" "split deck covers ${rules} of ${all:-?} rules — not the whole deck"
+        bad "drc      the split deck covers ${rules} of ${all:-?} rules, not all of them"
+    elif [ -z "${viol}" ]; then
+        record drc pass "${secs_all}" "0 violations from all ${all} rules of asap7.lydrc, over ${n} decks (${DESIGN_SIGNOFF_DRC})"
+        good "drc      0 violations — all ${all} rules of ASAP7's deck, over ${n} decks"
+    else
+        record drc violations "${secs_all}" "split deck, ${rules} of ${all} rules: ${parts%, } — tiled counts are PER INSTANCE, so the sum ${total} mixes units"
+        warn "drc      violations from the split deck: ${parts%, }"
+        warn "         every deck's own record: ${OUT#"${REPO_DIR}/"}/signoff-<deck>.txt"
+    fi
+}
+
 # ---------------------------------------------------------------- the run ----
+SPLIT_DRC=0
+if [ "${DRC_DECK_GIVEN}" = 0 ] && [ -n "${DESIGN_SIGNOFF_DRC:-}" ] && [ "${DESIGN_SIGNOFF_DRC}" != full/deep ]; then
+    SPLIT_DRC=1
+fi
 for leg in "${ALL_LEGS[@]}"; do
     if wanted "${leg}"; then
-        "leg_${leg}"
+        if [ "${leg}" = drc ] && [ "${SPLIT_DRC}" = 1 ]; then leg_drc_split; else "leg_${leg}"; fi
     else
         record "${leg}" skipped 0 "not selected by --only/--skip"
     fi

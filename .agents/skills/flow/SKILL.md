@@ -95,12 +95,17 @@ launch (`signoff`'s DRC, `pnr`'s GDS merge) goes through
 before KLayout starts, and the scope's peak written to the stage log and to
 `signoff.txt` (`drc_mem_cap`, `drc_mem_peak`). A run that outgrows it is
 `KILLED at the 80G cap` in the log and an `error` row that says so. That means
-the deck does not fit, and the levers are the deck's, not a bigger cap:
-`--drc-deck metal --drc-engine tiled` (#77) for the metal stack, and for the
-other 101 rules the split of #122, `--drc-deck front` (deep) plus `--drc-deck
-lup --drc-engine tiled` (the latch-up rule alone, the one the deep engine never
-finishes) — three records that together are the DRC answer, each under its
-own `signoff-<deck>[-tiled].txt`. The reason it exists is the reason the floor is
+the deck does not fit, and the levers are the deck's, not a bigger cap.
+A design whose GDS the full deck cannot finish declares a split in its own
+`design.yaml`. cva6-ara's is `signoff-drc: metal/tiled front/deep lup/deep`.
+Each deck runs as `signoff.sh --only drc --drc-deck <d> --drc-engine <e>` with its
+own `signoff-<deck>[-tiled].txt`, and the drc row of `signoff.txt` is their
+roll-up (#122). `design.py check` refuses a split that is not the whole deck.
+`lup` is the latch-up rule alone, its 30 um sizing grown stepwise
+(`drc_subset.py --grow-stepwise`). That is the same union as the deck's rule,
+and the deck's own expression never finished. `SIGNOFF_DRC_REUSE=1` keeps a
+deck's record when the generated deck is byte-identical and the report is newer
+than the GDS. The cap itself exists for the reason the floor is
 not enough: this host's user slice is capped at 80 GiB of RAM with unlimited
 swap, so a process that outgrows the slice is paged rather than killed and
 `MemAvailable` never falls below the floor — a full-deck DRC reached 260 GB that

@@ -325,3 +325,40 @@ def test_two_designs_skip_the_same_stages_under_different_claims():
         assert ara.flow[stage] == DM.NA, stage
         assert "D-0004" in ara.not_applicable[stage], stage
         assert stage in rv.unserved, stage                  # the contrast is the point
+
+
+# ------------------------------------------------------------ signoff-drc ---
+# TODO #122. A design whose GDS ASAP7's full deck does not finish on declares the
+# decks that cover it instead. The split is only worth a `pass` if it is the
+# whole deck, and only runnable if each deck is on an engine signoff.sh accepts.
+
+def _signoff_drc_problems(value: str) -> list[str]:
+    d = DM.read_manifest(MINIMAL + f"signoff-drc: {value}   # a comment\n", "widget")
+    return [p for p in DM._check_signoff_drc(d)]
+
+
+def test_signoff_drc_is_read_and_exported_whole():
+    d = DM.read_manifest(MINIMAL + "signoff-drc: metal/tiled  front/deep lup/deep  # why\n", "widget")
+    assert d.signoff_drc == "metal/tiled front/deep lup/deep"
+    assert DM.read_manifest(MINIMAL, "widget").signoff_drc == ""
+
+
+def test_the_three_deck_split_and_the_full_deck_are_both_accepted():
+    assert _signoff_drc_problems("metal/tiled front/deep lup/deep") == []
+    assert _signoff_drc_problems("lup/deep metal/deep front/deep") == []
+    assert _signoff_drc_problems("full/deep") == []
+
+
+@pytest.mark.parametrize("value, says", [
+    ("metal/tiled front/deep", "is not the whole deck"),
+    ("metal/tiled front/deep lup/deep lup/deep", "is not the whole deck"),
+    ("full/deep metal/tiled front/deep lup/deep", "is not the whole deck"),
+    ("front/tiled metal/tiled lup/deep", "front runs on deep"),
+    ("lup/tiled metal/tiled front/deep", "lup runs on deep"),
+    ("full/tiled", "full runs on deep"),
+    ("metal", "is not <deck>/<engine>"),
+    ("gate/deep", "is not <deck>/<engine>"),
+])
+def test_a_split_that_is_not_the_whole_deck_or_not_runnable_is_refused(value, says):
+    problems = _signoff_drc_problems(value)
+    assert any(says in p for p in problems), problems

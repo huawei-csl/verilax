@@ -175,7 +175,7 @@ oom=$(( oom1 - oom0 ))
 scope=1; [ -n "${unit}" ] || scope=0
 echo "$tag done exit=${rc} wall_s=${secs} peak_bytes=${peak} cap_bytes=${cap_bytes} swap_peak_bytes=${swap_peak} oom_kill=${oom} scope=${scope}" >&2
 if [ "${oom}" -gt 0 ]; then
-    echo "$tag KILLED at the ${cap} cap after ${secs} s (memory.events oom_kill ${oom}, peak $(gib "${peak}") GiB) — the deck does not fit this cap. The levers are the deck own: --drc-deck metal, --drc-engine tiled (#77); raise KLAYOUT_MEM_MAX only if the host can give it" >&2
+    echo "$tag KILLED at the ${cap} cap after ${secs} s (memory.events oom_kill ${oom}, peak $(gib "${peak}") GiB) — the deck does not fit this cap. The levers are the deck own: a split deck, signoff-drc in design.yaml (#77, #122); raise KLAYOUT_MEM_MAX only if the host can give it" >&2
 elif [ "${scope}" = 0 ]; then
     echo "$tag peak is the inherited cgroup own since it was made, which this process shared" >&2
 fi
