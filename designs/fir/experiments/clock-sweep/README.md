@@ -15,10 +15,14 @@ things nobody could answer from it:
    This sweep measures the neighbourhood: which periods close, and what each one
    costs.
 
-> **The structure has changed since, and the sweep was re-run.** On 2026-10-05
+> **The structure has changed twice since, and the sweep was re-run each time.**
+> On 2026-10-14 [`D-0015`](../../ndf/decisions/D-0015.md) cut every cell's tree
+> and registered the output — latency three — and moved the target to
+> **250 ps**; the first RESULT section below is that pipeline's sweep, with the
+> ladder extended to 200 ps. On 2026-10-05
 > [`D-0014`](../../ndf/decisions/D-0014.md) replaced the cell with a carry-save
-> one and moved the target to **400 ps**; the first RESULT section below is that
-> structure's sweep, and the second is the one this paragraph's successor
+> one and moved the target to **400 ps**; the second RESULT section below is that
+> structure's sweep, and the third is the one this paragraph's successor
 > describes.
 >
 > **This sweep moved the design.** On 2026-09-28, on the strength of the nine
@@ -40,7 +44,7 @@ written to a variant directory that leaves the design's own alone.
 
 ## Method
 
-Nine target periods from 1000 ps down to 300 ps, all against **the behavioural
+Thirteen target periods from 1000 ps down to 200 ps (nine, down to 300 ps, until 2026-10-14), all against **the behavioural
 Verilog that was already in the build root** (`build/fir6_top.v`, emitted by the
 `rtl` stage). One netlist measured at nine periods is a sweep of the clock; nine
 netlists measured once each is a sweep of whatever else moved.
@@ -82,7 +86,7 @@ that both stated the design's own 500 ps regardless of what the layout was built
 for, and it overwrote the target run's `power.txt` while doing so.
 
 ```sh
-scripts/experiment.py run fir/clock-sweep                          # all nine, ~30 min
+scripts/experiment.py run fir/clock-sweep                          # all thirteen, ~50 min
 scripts/experiment.py run fir/clock-sweep -- --periods 500,450     # a couple
 scripts/experiment.py run fir/clock-sweep -- --skip-power          # geometry only, ~15 min
 scripts/experiment.py run fir/clock-sweep -- --reuse               # keep finished layouts
@@ -90,6 +94,55 @@ designs/fir/experiments/clock-sweep/plot.py \
     --tsv designs/fir/build/experiments/clock-sweep/sweep.tsv \
     --out designs/fir/build/experiments/clock-sweep/figures        # redraw without re-measuring
 ```
+
+## RESULT — the pipeline, latency three, 2026-10-14
+
+**Measured 2026-10-14** at `8556237` (TODO #124e), ASAP7 TT with hold at FF,
+thirteen targets — the nine of the earlier sweeps and 275, 250, 225, 200 ps —
+over the `build/fir6_top.v` the `rtl` stage emitted from the pipeline of
+[`D-0015`](../../ndf/decisions/D-0015.md). Every point routed with **0 DRC
+violations**; 100 % of pins seeded at every point. The 250 ps row is the
+design's own base layout — 250 ps is its period since D-0015 — read and not
+re-run.
+
+| Target | Achieved | Slack | Area | Power | Energy/sample |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1000 ps | 446 ps | +554 ps | 449 µm² | 4.05 mW | 1.81 pJ |
+| 850 ps | 333 ps | +517 ps | 448 µm² | 5.34 mW | 1.78 pJ |
+| 700 ps | 366 ps | +334 ps | 448 µm² | 4.82 mW | 1.76 pJ |
+| 600 ps | 334 ps | +266 ps | 449 µm² | 5.34 mW | 1.78 pJ |
+| 500 ps | 279 ps | +221 ps | 450 µm² | 6.43 mW | 1.79 pJ |
+| 450 ps | 323 ps | +127 ps | 449 µm² | 5.43 mW | 1.75 pJ |
+| 400 ps | 278 ps | +122 ps | 449 µm² | 6.35 mW | 1.77 pJ |
+| 350 ps | 272 ps | +78 ps | 451 µm² | 6.49 mW | 1.77 pJ |
+| 300 ps | 282 ps | +18 ps | 451 µm² | 6.22 mW | 1.75 pJ |
+| 275 ps | 260 ps | +15 ps | 453 µm² | 6.75 mW | 1.75 pJ |
+| **250 ps** | **240 ps** | **+10 ps** | **454 µm²** | 7.33 mW | **1.76 pJ** |
+| 225 ps | 233 ps | −8 ps ✗ | 456 µm² | 7.49 mW | 1.75 pJ |
+| 200 ps | 208 ps | −8 ps ✗ | 473 µm² | 8.60 mW | 1.79 pJ |
+
+Power is at the achieved period, so the 250 ps row's 7.33 mW is at 240 ps; the
+`power` stage's 7.03 mW is the same layout at the 250 ps it is constrained to.
+
+**250 ps is the fastest target that closes.** Everything from 1000 ps to 250 ps
+closes; 225 and 200 ps both miss by 8 ps and run at 233 and 208 ps. The wall is
+about **208 ps** — the probe `s2o` put it at ~204 ps (TODO #124a), so the
+implementation's wall is within a layout's noise of the probe's even where its
+margin at 250 ps is not (+10 against +27 ps, CON-TIME-001 says why).
+
+**Area and energy do not move with the clock.** Area is 448–456 µm² from
+1000 ps to 225 ps and rises only at 200 ps (473 µm²); energy per sample is
+1.75–1.81 pJ at every point. So the pipeline's cost against the one-cycle
+block below — 39 % more area, half again the energy — is the structure's, paid
+at any period, and the period is free up to the wall. Slow targets are not
+cheaper here: 1000 ps runs at 446 ps for 1.81 pJ.
+
+**The achieved period is noisy above 300 ps** (446, 333, 366, 334, 279, 323,
+278 ps for targets 1000 down to 400): with slack to spare, repair has nothing to
+push against and the reported period is whatever placement left. Only the
+targets near the wall say anything about the structure.
+
+Figures in `designs/fir/build/experiments/clock-sweep/figures/`.
 
 ## RESULT — carry-save accumulators, 2026-10-05
 

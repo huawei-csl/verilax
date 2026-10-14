@@ -93,9 +93,37 @@ first — one cut in every cell's tree and an output register, latency three —
 the period with it, on the evidence of a probe of that structure (`s2o@250`,
 +27 ps at 430 µm²).
 
-**Measured at 250 ps:** restated from the implementation's place-and-route run
-(TODO #124e) in the change that reads it. Until then the block below is the
-one-cycle structure's at 400 ps, and says nothing about this clause.
+**This clause is met by the current build, by 10 ps.** Place-and-route on
+2026-10-14 at [[CON-TECH-001]]'s technology with the pipeline of [[D-0015]] and
+[[PRM-ACCW-001]]'s 18-bit pairs, setup read at TT and hold at FF:
+
+```text ndf:normative
+setup   TT   +10 ps worst slack, TNS 0 ps, 0 violating endpoints        MET
+hold    FF     0 violating endpoints                                     MET
+Fmax    TT   4160.69 MHz   = 240 ps minimum period
+area         454 um^2 at 48 % utilisation
+DRC          0 over the abstract LEF the router routes against
+```
+
+The worst path is the output adder: from cell 0's sum register, bit 13, through
+the adder into the output register's bit 14, arriving at 307 ps against the
+316 ps the capture clock leaves — the path class the probe found binding, with
+two things on it the probe did not have. **The output register has a
+synchronous reset** (12 ps, an AND2 in front of the flip-flop): pyCircuit gives
+every register one, where the probe's output register had none and
+[[ARCH-RESET-001]] does not ask for it. And the half-adder at the head of the
+adder drives fan-out 7 in 70 ps where the probe's drove 6 in 58. So the
+implementation lands **17 ps short of the probe's +27 ps** (`s2o@250`) and
+24 µm² above its 430 µm², and still closes.
+
+**The margin is 10 ps — 4 % — the same share as at 400 ps and a smaller
+absolute one.** [[Q-010]] holds what that figure does not cover; at 4 GHz a few
+picoseconds of on-chip variation or clock uncertainty is a larger share of the
+period than it was. The wall is about **208 ps**: the clock sweep asks for 225
+and 200 ps and gets 233 and 208 ps, both missing by 8 ps (TODO #124e,
+[`clock-sweep`](../../experiments/clock-sweep/README.md)). 275 ps closes with
++15 ps and 300 ps with +18 ps, so 250 ps is not at the wall but its margin is
+not much more than the faster targets' miss.
 
 **What the one-cycle structure measured at 400 ps** — the clause from
 2026-10-05 to 2026-10-14, met by 16 ps. Place-and-route on
@@ -134,8 +162,9 @@ Setup is read at TT and hold at FF, each at the corner that bounds it.
 
 **Two DRC counts, and this clause claims only the first.** The router reports
 no design-rule violation over the abstract LEF it routes against. An independent
-KLayout run of the platform's own deck over the drawn shapes reported 29 on the
-previous structure — 20 in this design's routing and 9 inside vendored ASAP7
+KLayout run of the platform's own deck over the drawn shapes reports 27 on this
+layout — 13 in this design's routing and 14 inside vendored ASAP7 cells — and
+reported 29 on the previous structure — 20 in this design's routing and 9 inside vendored ASAP7
 cells — every rule family in it one the platform's own reference design violates
 under the same deck, which makes it the deck disagreeing with the library rather
 than a fault in this floorplan. [[Q-010]] holds what would make it a clean
@@ -180,7 +209,7 @@ pre-layout arrival is 1.285 ns (RVT), 0.984 ns (LVT) and 0.834 ns (SLVT) on the
 uniform accumulator chain, and 0.838 / 0.663 / 0.573 ns on the tapered one.
 SLVT is 1.54x faster than RVT on both, and is what brings 500 ps within reach at
 all. What it costs is leakage. [[CON-PWR-001]] now states that figure —
-23.5 µW, 0.8 % of this block's total at its own traffic — where this clause said
+34.6 µW, 0.5 % of this block's total at its own traffic — where this clause said
 until 2026-09-18 that nothing in the repository measured one. What is still
 unmeasured is the *comparison*: the leakage of the same design at RVT was never
 built, so the flavours' delta is [[Q-011]] rather than a number. [[D-0009]] is
@@ -212,25 +241,35 @@ clause carried until 2026-09-21 was seeded at 12 % of the pins, and nothing in
 the tool's output said so.
 
 ```text ndf:normative
-measured 2026-10-05, at CON-TECH-001's technology and CON-TIME-001's 400 ps,
-on the carry-save structure of D-0014, annotated from a simulated trace of
-VER-STIM-001's own vocabulary:
+measured 2026-10-14, at CON-TECH-001's technology and CON-TIME-001's 250 ps,
+on the pipeline of D-0015, annotated from a simulated trace of VER-STIM-001's
+own vocabulary:
 
-  internal     2.06 mW    70 %
-  switching     857 uW    29 %
-  leakage      23.5 uW     0.8 %
-  total        2.94 mW    = 1.18 pJ per cycle
+  internal     5.29 mW    75 %
+  switching    1.71 mW    24 %
+  leakage      34.6 uW     0.5 %
+  total        7.03 mW    = 1.76 pJ per cycle
 
-  by group     sequential 1.00 mW, combinational 1.35 mW, clock 588 uW
-  driven       40 streams, 635 cycles, 315 accepted samples
-  seeded       8784 of 8784 pins, 100 % of the netlist
+  by group     sequential 3.22 mW, combinational 1.89 mW, clock 1.92 mW
+  driven       40 streams, 715 cycles, 315 accepted samples
+  seeded       11309 of 11309 pins, 100 % of the netlist
 ```
+
+**Energy per sample rose by half for the 4 GHz.** The one-cycle carry-save block
+measured 2.94 mW at 400 ps on 2026-10-05 — **1.18 pJ per cycle**, sequential
+1.00 mW, clock 588 µW, 8784 pins seeded. The pipeline spends **1.76 pJ**, and
+almost all of the 0.58 pJ it adds is registers and their clock: sequential power
+is 3.2x and clock power 3.3x at 1.6x the frequency, where combinational power
+rose 1.4x. The stage registers load in every cycle, idle or not, and carry a
+synchronous reset each ([[D-0015]]). The clock sweep finds the figure flat —
+1.75 to 1.81 pJ at every target from 1000 ps to 200 ps — so it is the
+structure's cost and not the period's.
 
 The previous structure measured 2.42 mW at 500 ps on 2026-09-21 (seeded 9556 of
 9556 pins) and 2.12 mW at 600 ps on 2026-09-28 — 1.21 and 1.27 pJ per cycle. The
-carry-save block spends less energy per sample than either, at a faster clock;
-what grew is the sequential share, from 524 µW to 1.00 mW, which is the 112
-extra flip-flops [[D-0014]] names.
+one-cycle carry-save block spent less energy per sample than either, at a faster
+clock; what grew is the sequential share, from 524 µW to 1.00 mW, which is the
+112 extra flip-flops [[D-0014]] names.
 
 The difference the clause is about is not small and is not conservative. On the
 previous structure, at 500 ps, the same netlist under the same tool reports **5.29 mW** from the default toggle
@@ -243,7 +282,7 @@ random samples over the whole `int8` alphabet ([[VER-PRNG-001]]), which is the
 traffic the oracle checks and not a workload anybody promised, and a filter's
 switching depends on its input statistics. And the leakage figure is SLVT's
 alone — [[D-0009]] took that flavour for speed and named leakage as its cost, and
-0.8 % of total is what the cost comes to at this activity, but the RVT
+0.5 % of total is what the cost comes to at this activity, but the RVT
 comparison was never built so the delta between the flavours is still unmeasured
 ([[Q-011]]). And the trace is zero-delay, so the seeded activity counts the
 transitions the logic requires and not the glitches a real layout adds
@@ -278,10 +317,16 @@ needs more has departed from [[ARCH-CHAIN-001]]:
 The left column is the requirement, because [[PRM-ACCW-001]] defaults to 18. The
 right column is the explore point the same clause admits.
 
-Area, at [[CON-TECH-001]]'s technology and no other, is restated from the
-implementation's place-and-route run (TODO #124e). Synthesis of this block maps
-8389 cells, 763 µm² pre-layout, with the hierarchy kept and so no constant bit
-folded; the probe [[D-0015]] was taken on routed in **430 µm²** at 250 ps.
+Area, at [[CON-TECH-001]]'s technology and no other: **454 µm²** post-route at
+48 % utilisation, measured 2026-10-14 against the 250 ps period [[CON-TIME-001]]
+states — 39 % more than the one-cycle block's 327 µm², and 24 µm² more than the
+probe [[D-0015]] was taken on (430 µm²), most of it the synchronous resets the
+probe's stage and output registers did not have. The routed netlist holds
+**510** flip-flops: place-and-route folds the stage rows' constant bits and cell
+5's constant pair out of the 717 above, as the table allows. Synthesis, which
+keeps the hierarchy and folds nothing, maps 8389 cells, 763 µm² pre-layout.
+Area is flat across the clock sweep — 448 to 456 µm² at every target from
+1000 ps to 225 ps.
 
 The one-cycle block it replaced measured **327 µm²** post-route at 47 %
 utilisation on 2026-10-05, against a 400 ps period — 9 % less than the

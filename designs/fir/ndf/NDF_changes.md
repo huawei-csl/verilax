@@ -12,6 +12,31 @@ bump as needing explicit human approval.
 
 ---
 
+### 2026-10-14 — 250 ps measured: met by 10 ps, and what the pipeline costs
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `40-constraints/constraints.md`, `decisions/D-0015.md`,
+  `open/Q-010.md` · prefixes `CON` `D` `Q` · baseline `spec-v0.1`
+- **Kind:** refined
+- **Source:** `scripts/flow.sh --design fir` at `a5c0e26` on 2026-10-14 (every
+  stage ok but `signoff`, PARTIAL as on every ASAP7 run — no LVS deck), and the
+  clock sweep at `8556237`, thirteen targets 1000–200 ps.
+- **Clauses modified:**
+  `CON-TIME-001` (measured block at 250 ps: **+10 ps** at TT, hold met at FF,
+  Fmax 4160.69 MHz, 454 µm² at 48 %, 0 router DRC; the worst path and why it is
+  17 ps below the probe; wall ~208 ps; signoff DRC 27, 13 in this routing);
+  `CON-RES-001` (area 454 µm², 510 routed flip-flops of the 717, flat across
+  the sweep); `CON-PWR-001` (7.03 mW, **1.76 pJ per cycle**, 100 % of 11 309 pins
+  seeded; the one-cycle block's 1.18 pJ kept as prose, and where the half again
+  went); `CON-TECH-001` (leakage 23.5 → 34.6 µW, 0.8 → 0.5 %);
+  `D-0015` (the measured implementation and the energy cost, under What was
+  spent); `Q-010` (a head note: +10 ps at 250 ps, what is still unmodelled and
+  why it weighs more at 4 GHz — **still `status=open`**). `since=` not bumped.
+- **Invalidates:** the clock sweep's 2026-10-05 table as a statement about the
+  design (kept, labelled as the one-cycle structure's).
+
+---
+
 ### 2026-10-14 — the target period moves to 250 ps
 
 - **Author:** andri · **Commit:** this entry's
