@@ -88,11 +88,12 @@ good() { printf '\033[32m[sweep]\033[0m %s\n' "$*"; }
 warn() { printf '\033[33m[sweep] warn:\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[31m[sweep]\033[0m %s\n' "$*" >&2; exit 1; }
 
-# The default ladder: three points slower than the design's 600 ps target (500 ps
-# until D-0013 moved it on 2026-09-28, which is why the ladder straddles both), the
-# target itself, and four faster, the last two of which are not expected to
-# close. A curve needs both sides of the knee to have one.
-PERIODS="1000,850,700,600,500,450,400,350,300"
+# The default ladder: the nine points of the 600 ps and 400 ps eras (500 ps until
+# D-0013 moved it on 2026-09-28, which is why the ladder straddles all three), and
+# since 2026-10-14 four more below 300 ps around the 250 ps target D-0015 brought
+# (TODO #124e): 275, the target itself, and 225 and 200, the last of which is not
+# expected to close. A curve needs both sides of the knee to have one.
+PERIODS="1000,850,700,600,500,450,400,350,300,275,250,225,200"
 STREAMS=40
 SKIP_POWER=0
 KEEP_GOING=1
