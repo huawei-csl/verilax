@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 #
 # Route one XSTop block's detailed route on the SLURM cluster, and bring the
-# routed ODB home (TODO #120n, D-0011).
+# routed ODB home (TODO #120n, D-0011). With FROM=synth, the block's whole
+# chain runs there instead: synth -> floorplan -> place -> CTS -> global route
+# -> detailed route + fill cells, and every result comes home.
 #
 #   designs/xiangshan/hw/pnr/offload-route.sh <Block> check    # preflight: payload, tools, remote queue
 #   designs/xiangshan/hw/pnr/offload-route.sh <Block> stage    # rsync the payload + tool tree to the cluster
@@ -14,6 +16,16 @@
 #   Env: MEM_GB=256  CPUS=32  TIME=3-00:00:00  PART=<cluster.env SLURM_OFFLOAD_PARTITION>
 #        NODE=<pin one node>  EXCLUDE=<cluster.env SLURM_DOCKER_EXCLUDE>  DRY=1  RESUME=1
 #        BASE=ubuntu:noble-20250925 (the image's base: a dated tag of our own, see below)
+#        FROM=grt    (default) ship 5_1_grt.odb and run 5_2_route only
+#        FROM=synth  ship the RTL and run the whole chain to 5_route.odb there
+#        ORFS_VARS="SKIP_INCREMENTAL_REPAIR=1 ..."  ORFS variables for every make in the job
+#
+# WHY FROM=synth. A 500 ps target (D-0012) means every block is re-hardened
+# from synth, and the chain up to global route is itself too heavy for this
+# host beside its peers: MemBlock's took 8.0 h at a 53.5 GiB peak (global
+# route 42.6 GiB at 1.70 M cells), so Backend's, at ~3.3 M cells, would not
+# fit the 91 GiB host at all. On the cluster the whole chain runs under one
+# cap, and only the finish (fill, final report, abstract, GDS) runs here.
 #
 # WHY THIS EXISTS. A block of XSTop runs synth -> floorplan -> place -> CTS ->
 # global route on this host (hw/pnr/harden.sh, every stage of Frontend under
@@ -89,6 +101,11 @@ REMOTE_ROOT="$REMOTE_BASE/$BLOCK/root"
 REMOTE_JOB="$REMOTE_BASE/$BLOCK/job"
 REMOTE_TOOLS="$REMOTE_BASE/tools/root"
 TOOLS_SEED="${SLURM_OFFLOAD_TOOLS_SEED:-}"
+# FROM is remembered per block at submit, so status and fetch need not repeat it.
+FROM_FILE="$DESIGN_DIR/build/pnr/.offload-$BLOCK-from"
+FROM="${FROM:-$(cat "$FROM_FILE" 2>/dev/null || echo grt)}"
+ORFS_VARS="${ORFS_VARS:-}"
+case "$ORFS_VARS" in *"'"*) echo "ORFS_VARS may not contain a single quote" >&2; exit 2 ;; esac
 
 MEM_GB="${MEM_GB:-256}"
 CPUS="${CPUS:-32}"
@@ -135,8 +152,16 @@ RES_REL="$WORK_REL/results/asap7/$NICK/base"
 LOG_REL="$WORK_REL/logs/asap7/$NICK/base"
 REP_REL="$WORK_REL/reports/asap7/$NICK/base"
 OBJ_REL="$WORK_REL/objects/asap7/$NICK/base"
-SHIP="5_1_grt.odb 5_1_grt.sdc route.guide updated_clks.sdc clock_period.txt"
-GOALS="do-5_2_route"
+case "$FROM" in
+    grt)   SHIP="5_1_grt.odb 5_1_grt.sdc route.guide updated_clks.sdc clock_period.txt"
+           GOALS="do-5_2_route" ;;
+    # Plain targets, one per stage, so each gets its own done marker and its
+    # own sampled peak; make's own dependencies chain them in the fresh tree.
+    synth) SHIP=""
+           GOALS="synth floorplan place cts grt route" ;;
+    *)     fail "FROM=$FROM: want grt or synth" ;;
+esac
+[ "$FROM" = grt ] || [ -n "$YOSYS_REL" ] || fail "FROM=synth needs YOSYS_EXE under $TOOLS_MOUNT (it is ${YOSYS_EXE:-unset})"
 JOBID_FILE="$DESIGN_DIR/build/pnr/.offload-$BLOCK-jobid"
 TSV="$DESIGN_DIR/build/pnr/harden-$BLOCK.tsv"
 LOCAL_JOBDIR="$DESIGN_DIR/build/pnr/offload-$BLOCK"
@@ -147,11 +172,20 @@ rsh() { ssh -o BatchMode=yes "$REMOTE" bash -lc "'$*'"; }
 
 design_payload() {
     printf '%s\n' "$CONFIG_REL" "designs/xiangshan/pnr/$BLOCK/constraint.sdc" \
-        "designs/xiangshan/build/syn/views" "$OBJ_REL"
+        "designs/xiangshan/build/syn/views"
+    [ "$FROM" = synth ] || printf '%s\n' "$OBJ_REL"
     local f
     for f in xstop.files.f xstop.defines.f xstop.incdirs.f; do
         [ -f "$REPO_DIR/designs/xiangshan/build/syn/$f" ] && printf '%s\n' "designs/xiangshan/build/syn/$f"
     done
+    # The RTL itself, when synth runs there: every source the list names that
+    # lives in this repository (absolute paths, mounted at the same path).
+    if [ "$FROM" = synth ]; then
+        local l
+        while read -r l; do
+            case "$l" in "$REPO_DIR"/*) printf '%s\n' "${l#"$REPO_DIR"/}" ;; esac
+        done < "$REPO_DIR/designs/xiangshan/build/syn/xstop.files.f"
+    fi
     for f in $SHIP; do printf '%s\n' "$RES_REL/$f"; done
 }
 orfs_payload()  { printf '%s\n' Makefile settings.mk scripts util platforms/asap7; }
@@ -292,13 +326,14 @@ for g in $GOALS; do
     continue
   fi
   echo "\$g" > "\$STAGEF"
-  echo "=== \$(date '+%F %T')  \$g  (NUM_CORES=$CPUS)"
+  echo "=== \$(date '+%F %T')  \$g  (NUM_CORES=$CPUS${ORFS_VARS:+  $ORFS_VARS})"
+  g0=\$(date +%s)
   DISPLAY= QT_QPA_PLATFORM=offscreen \\
   make -C "\$ORFS" DESIGN_CONFIG="\$CFG" WORK_HOME="\$WORK" \\
     OPENROAD_EXE="\$OR" YOSYS_EXE="$ys" KLAYOUT_CMD=/bin/false \\
-    ISSUE_VARIABLES= NUM_CORES=$CPUS "\$g" || rc=\$?
+    ISSUE_VARIABLES= NUM_CORES=$CPUS $ORFS_VARS "\$g" || rc=\$?
   pk=\$(awk -F, -v s="\$g" '\$2==s && \$3>m {m=\$3} END {printf "%.2f", m+0}' "\$MEMCSV")
-  echo "=== \$(date '+%F %T')  \$g rc=\$rc  sampled peak \$pk GiB (5 s cadence)"
+  echo "=== \$(date '+%F %T')  \$g rc=\$rc  wall \$(( \$(date +%s) - g0 )) s  sampled peak \$pk GiB (5 s cadence)"
   [ "\$rc" = 0 ] || break
   echo "job \$JOB \$(date '+%F %T')" > "/job/done/\$g"
 done
@@ -334,6 +369,12 @@ echo "=== probe rc=\$probe_rc  (137 = cap enforced; 0 = CAP IGNORED, do not trus
 echo "=== openroad -version"
 docker run --rm -v $REMOTE_TOOLS:$TOOLS_MOUNT:ro -e TERM=dumb $IMAGE $TOOLS_MOUNT/$OR_REL -version
 ver_rc=\$?
+if [ "$FROM" = synth ]; then
+echo "=== yosys -V, and the slang frontend loads"
+docker run --rm -v $REMOTE_TOOLS:$TOOLS_MOUNT:ro -e TERM=dumb $IMAGE \\
+  $TOOLS_MOUNT/$YOSYS_REL -q -m slang -p "help read_slang" >/dev/null
+smoke_rc=\$?
+else
 echo "=== read_db 5_1_grt.odb"
 cat >$REMOTE_JOB/smoke.tcl <<'TCL'
 read_db \$::env(SMOKE_ODB)
@@ -348,20 +389,21 @@ docker run --rm --memory=32g --memory-swap=32g \\
   -e TERM=dumb -e QT_QPA_PLATFORM=offscreen -e SMOKE_ODB=$CONTAINER_ROOT/$RES_REL/5_1_grt.odb \\
   $IMAGE $TOOLS_MOUNT/$OR_REL -no_init -exit /job/smoke.tcl
 smoke_rc=\$?
+fi
 echo "=== smoke rc=\$smoke_rc"
 fail=0
 [ "\$build_rc" = 0 ]   || { echo "SMOKE FAIL: image build rc=\$build_rc"; fail=1; }
 [ "\$probe_rc" = 137 ] || { echo "SMOKE FAIL: memory cap NOT enforced (probe rc=\$probe_rc, want 137)"; fail=1; }
 [ "\$ver_rc" = 0 ]     || { echo "SMOKE FAIL: openroad -version rc=\$ver_rc"; fail=1; }
-[ "\$smoke_rc" = 0 ]   || { echo "SMOKE FAIL: read_db rc=\$smoke_rc"; fail=1; }
-[ "\$fail" = 0 ] && echo "SMOKE PASS: build + cap + binary + read_db all OK"
+[ "\$smoke_rc" = 0 ]   || { echo "SMOKE FAIL: $( [ "$FROM" = synth ] && echo yosys+slang || echo read_db ) rc=\$smoke_rc"; fail=1; }
+[ "\$fail" = 0 ] && echo "SMOKE PASS: build + cap + binary + $( [ "$FROM" = synth ] && echo yosys+slang || echo read_db ) all OK"
 exit \$fail
 SMOKE
     chmod +x "$d/smoke.sh"
 
     cat >"$d/route.sbatch" <<SBATCH
 #!/usr/bin/env bash
-#SBATCH --job-name=xs-$BLOCK-route
+#SBATCH --job-name=xs-$BLOCK-$( [ "$FROM" = synth ] && echo chain || echo route )
 #SBATCH --partition=$PART
 #SBATCH --mem=${MEM_GB}G
 #SBATCH --cpus-per-task=$CPUS
@@ -372,7 +414,7 @@ SMOKE
 $( if [ -n "$NODE" ]; then echo "#SBATCH --nodelist=$NODE"; elif [ -n "$EXCLUDE" ]; then echo "#SBATCH --exclude=$EXCLUDE"; fi )
 set -euo pipefail
 echo "=== \$(date '+%F %T')  node=\$(hostname) job=\$SLURM_JOB_ID restarts=\${SLURM_RESTART_COUNT:-0}"
-echo "=== block=$BLOCK mem=${MEM_GB}G cpus=$CPUS  (slurm reserves; docker --memory caps)"
+echo "=== block=$BLOCK from=$FROM goals=$GOALS mem=${MEM_GB}G cpus=$CPUS  (slurm reserves; docker --memory caps)"
 free -g | head -2
 
 # Every docker command goes through srun --overlap: the rootless daemon is a
@@ -442,9 +484,14 @@ cmd_check() {
     while read -r p; do
         [ -e "$TOOLS_MOUNT/$p" ] || { echo "  MISSING tools $p"; missing=1; }
     done < <(tools_payload)
-    [ "$missing" -eq 0 ] || fail "payload incomplete -- run the block to global route first (hw/pnr/harden.sh $BLOCK --to 5_1_grt)"
-    local odb="$REPO_DIR/$RES_REL/5_1_grt.odb"
-    printf '  5_1_grt.odb  %s B  %s\n' "$(stat -c%s "$odb")" "$(date -r "$odb" '+%F %T')"
+    if [ "$FROM" = synth ]; then
+        [ "$missing" -eq 0 ] || fail "payload incomplete -- the top's source set (hw/syn/gen-sources.sh) and fakeram views must exist"
+        say "from synth: $(grep -c . "$REPO_DIR/designs/xiangshan/build/syn/xstop.files.f") source file(s), goals $GOALS"
+    else
+        [ "$missing" -eq 0 ] || fail "payload incomplete -- run the block to global route first (hw/pnr/harden.sh $BLOCK --to 5_1_grt), or FROM=synth"
+        local odb="$REPO_DIR/$RES_REL/5_1_grt.odb"
+        printf '  5_1_grt.odb  %s B  %s\n' "$(stat -c%s "$odb")" "$(date -r "$odb" '+%F %T')"
+    fi
     say "payload size (design / orfs / tools)"
     ( cd "$REPO_DIR"    && design_payload | tr '\n' '\0' | du -shc --files0-from=- 2>/dev/null | tail -1 )
     ( cd "$ORFS_DIR"    && orfs_payload   | tr '\n' '\0' | du -shc --files0-from=- 2>/dev/null | tail -1 )
@@ -507,12 +554,16 @@ cmd_submit() {
         say "RESUME=1: keeping done markers: $(rsh "ls $REMOTE_JOB/done 2>/dev/null | paste -sd, -")"
     else
         run "rsh 'rm -rf $REMOTE_JOB/done'"      # this job's own stage markers, nothing else
+        # A chain from synth starts clean: a result left by an earlier route
+        # (another clock, another config) must not satisfy a make target.
+        [ "$FROM" = synth ] && run "rsh 'rm -rf $REMOTE_ROOT/$RES_REL $REMOTE_ROOT/$LOG_REL $REMOTE_ROOT/$REP_REL $REMOTE_ROOT/$OBJ_REL'"
     fi
     [ "$DRY" = 1 ] && { say "DRY: would sbatch $REMOTE_JOB/route.sbatch"; return 0; }
     local out; out="$(rsh "sbatch --parsable $REMOTE_JOB/route.sbatch")"
-    say "submitted job $out  (block $BLOCK, ${MEM_GB}G, $CPUS cores, $TIME, $PART)"
+    say "submitted job $out  (block $BLOCK, from $FROM, ${MEM_GB}G, $CPUS cores, $TIME, $PART)"
     mkdir -p "$(dirname "$JOBID_FILE")"
     echo "$out" > "$JOBID_FILE"
+    echo "$FROM" > "$FROM_FILE"
     say "job id in $JOBID_FILE; watch with: $0 $BLOCK status"
 }
 
@@ -535,13 +586,36 @@ cmd_status() {
 cmd_fetch() {
     local jid=""; [ -f "$JOBID_FILE" ] && jid="$(cat "$JOBID_FILE")"
     say "fetching logs and reports, then 5_2_route.odb if it exists"
+    # A chain from synth replaces the block's whole local build. What was here
+    # (an earlier clock's run, a measured result) is kept beside it, once.
+    if [ "$FROM" = synth ] && [ -n "$jid" ] && [ ! -e "$REPO_DIR/$RES_REL/.from-job-$jid" ]; then
+        local d
+        for d in "$RES_REL" "$LOG_REL" "$REP_REL" "$OBJ_REL"; do
+            [ -d "$REPO_DIR/$d" ] && [ -n "$(ls -A "$REPO_DIR/$d")" ] || continue
+            run "mv '$REPO_DIR/$d' '$REPO_DIR/$d-pre-$jid'"
+            say "kept the previous $d as $d-pre-$jid"
+        done
+        mkdir -p "$REPO_DIR/$RES_REL"; touch "$REPO_DIR/$RES_REL/.from-job-$jid"
+    fi
     mkdir -p "$REPO_DIR/$LOG_REL" "$REPO_DIR/$REP_REL" "$LOCAL_JOBDIR"
     # Logs and reports first and unconditionally: a run that walls or is killed
     # leaves no ODB, and its violation trajectory is then the evidence.
     run "rsync -a --info=progress2 '$REMOTE:$REMOTE_ROOT/$LOG_REL/' '$REPO_DIR/$LOG_REL/'"
     run "rsync -a --info=progress2 '$REMOTE:$REMOTE_ROOT/$REP_REL/' '$REPO_DIR/$REP_REL/'"
     run "rsync -a --include='*.out' --include='*.csv' --include='*.sbatch' --include='*.sh' --exclude='*' '$REMOTE:$REMOTE_JOB/' '$LOCAL_JOBDIR/'"
-    if rsh "test -f $REMOTE_ROOT/$RES_REL/5_2_route.odb"; then
+    if [ "$FROM" = synth ]; then
+        # Nothing of this block exists here yet: every result and the objects
+        # dir (the block's own LEF/LIB merges) come home, so the local finish
+        # (harden.sh --to do-6_1_fill,...) starts from 5_route.odb.
+        mkdir -p "$REPO_DIR/$RES_REL" "$REPO_DIR/$OBJ_REL"
+        run "rsync -a --info=progress2 '$REMOTE:$REMOTE_ROOT/$RES_REL/' '$REPO_DIR/$RES_REL/'"
+        run "rsync -a --info=progress2 '$REMOTE:$REMOTE_ROOT/$OBJ_REL/' '$REPO_DIR/$OBJ_REL/'"
+        if [ -f "$REPO_DIR/$RES_REL/5_route.odb" ]; then
+            say "5_route.odb is home; next, local: hw/pnr/harden.sh $BLOCK --to do-6_1_fill,do-6_1_fill.sdc,do-6_final.sdc, then do-6_report, do-generate_abstract, the GDS"
+        else
+            say "NO 5_route.odb: the chain stopped early. Last results: $(ls "$REPO_DIR/$RES_REL" | grep odb | paste -sd' ')"
+        fi
+    elif rsh "test -f $REMOTE_ROOT/$RES_REL/5_2_route.odb"; then
         run "rsync -a --info=progress2 '$REMOTE:$REMOTE_ROOT/$RES_REL/5_2_route.odb' '$REPO_DIR/$RES_REL/'"
         say "5_2_route.odb is home: $RES_REL/5_2_route.odb"
         say "next, local: hw/pnr/harden.sh $BLOCK  (make continues from the routed ODB: fill, final, abstract)"
@@ -559,9 +633,21 @@ cmd_fetch() {
         rc="$(grep -o 'container rc=[0-9]*' "$out" 2>/dev/null | tail -1 | cut -d= -f2)"
         peak="$(grep -o 'sampled peak [0-9.]* GiB' "$out" 2>/dev/null | tail -1 | awk '{print $3}')"
         [ -f "$TSV" ] || printf 'started\tblock\ttarget\tcores\tcap\texit\twall_s\tpeak_gib\n' > "$TSV"
+        if [ "$FROM" = synth ]; then
+            # One row per stage, from the job log's per-goal lines.
+            local g grc gw gp
+            grep -E '^=== .* rc=[0-9]+  wall [0-9]+ s  sampled peak' "$out" 2>/dev/null \
+            | sed -E 's/^=== [0-9-]+ [0-9:]+  ([^ ]+) rc=([0-9]+)  wall ([0-9]+) s  sampled peak ([0-9.]+) GiB.*/\1 \2 \3 \4/' \
+            | while read -r g grc gw gp; do
+                printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "${started:-?}" "$BLOCK" "$g@cluster:${node:-?}(sampled)" \
+                    "$CPUS" "${MEM_GB}G" "$grc" "$gw" "$gp" >> "$TSV"
+                say "recorded in $TSV: $g on ${node:-?}, exit $grc, $gw s, sampled peak $gp GiB"
+              done
+        else
         printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "${started:-?}" "$BLOCK" "5_2_route@cluster:${node:-?}(sampled)" \
             "$CPUS" "${MEM_GB}G" "${rc:-?}" "${wall:-?}" "${peak:-?}" >> "$TSV"
         say "recorded in $TSV: job $jid on ${node:-?}, exit ${rc:-?}, ${wall:-?} s, sampled peak ${peak:-?} GiB"
+        fi
     fi
 }
 
