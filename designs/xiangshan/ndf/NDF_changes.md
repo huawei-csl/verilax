@@ -16,6 +16,15 @@ because a clause that did not move may have stopped being true.
 
 ---
 
+## 2026-10-16 — D-0011: MemBlock routed; the whole block chain moves to the cluster
+
+MemBlock's cluster route finished with 0 violations in 4 h at a 114 GB peak, or
+~67 GB per million cells (TODO #120n). Under [[D-0012]]'s 500 ps every block is
+re-hardened from synth, and the chain to global route no longer fits this host
+for the larger blocks. So `offload-route.sh FROM=synth` runs the whole block
+chain on the cluster, and Backend gets a block config of its own. [[D-0011]]
+records both, with the five job ids. No clause changes; [[Q-004]] stays open.
+
 ## 2026-10-16 — D-0012: the clock target is 500 ps (2 GHz), superseding D-0009
 
 The user chose 2 GHz "for now" (TODO #120f). [[D-0012]] records the choice and
