@@ -16,6 +16,17 @@ because a clause that did not move may have stopped being true.
 
 ---
 
+## 2026-10-16 — D-0012: the clock target is 500 ps (2 GHz), superseding D-0009
+
+The user chose 2 GHz "for now" (TODO #120f). [[D-0012]] records the choice and
+what it costs. [[D-0009]]'s unconfirmed 1000 ps is `superseded-by=D-0012`, and
+the top's and the four blocks' `constraint.sdc` move to 500 ps together.
+[[Q-004]] stays open: this is a target, not an operating point. No clause
+changes. **Invalidates:** Frontend's hardened abstract
+(`Frontend.lef` / `Frontend_typ.lib`, built at 1000 ps), and D-0011's
+per-block route-memory sizing becomes a lower bound until a block is
+re-synthesised at 500 ps. The surface map gains `D-0012: meta`.
+
 ## 2026-10-13 — D-0011: Frontend finished on the host; the first routed period
 
 The fetched ODB was taken through fill, final report, abstract and GDS by

@@ -1,17 +1,14 @@
 # XSTop timing constraints, ASAP7 (TODO #120f).
 #
-# FIRST-CUT TARGET, AWAITING THE USER'S CONFIRMATION: 1000 ps (1 GHz) on
-# io_clock. The grounds are D-0007 in designs/xiangshan/ndf/decisions/; in
-# short, it is the period ORFS's own asap7/cva6 reference is constrained to --
-# the one CPU with SRAM macros this PDK ships a recipe for -- and nothing in
-# this project has measured this design at any period yet. It is a target to
-# be measured against, not a claim; the relax-clock search is what finds the
-# period it closes at.
+# TARGET: 500 ps (2 GHz) on io_clock, the user's choice of 2026-10-16 (D-0012,
+# which supersedes D-0009's unconfirmed 1000 ps). It is the period synthesis
+# and place-and-route aim at, not a claim: the first routed block, Frontend,
+# measured 1930 ps internally at the 1000 ps constraint (D-0011).
 current_design XSTop
 
 set clk_name      core_clock
 set clk_port_name io_clock
-set clk_period    1000
+set clk_period    500
 set clk_io_pct    0.2
 
 set clk_port [get_ports $clk_port_name]
