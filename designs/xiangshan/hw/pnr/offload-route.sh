@@ -188,7 +188,9 @@ design_payload() {
     fi
     for f in $SHIP; do printf '%s\n' "$RES_REL/$f"; done
 }
-orfs_payload()  { printf '%s\n' Makefile settings.mk scripts util platforms/asap7; }
+# platforms/common holds the generic Verilog synth techmaps (lcu_kogge_stone.v);
+# a route alone never read it, synth does.
+orfs_payload()  { printf '%s\n' Makefile settings.mk scripts util platforms/asap7 platforms/common; }
 tools_payload() { printf '%s\n' hw/openroad/tools/install hw/openroad/dependencies; }
 
 # Symlinks in the tool tree that resolve outside it arrive dangling on the
