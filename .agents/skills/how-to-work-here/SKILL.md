@@ -190,6 +190,47 @@ refuses (exit 5).
 If it is **not** yours, it is not yours to move, commit, revert or delete —
 whatever it looks like. Ask the user.
 
+## Before a heavy job: estimate its memory, and offload what does not fit
+
+This host (91 GiB) is also the user's desktop. On 2026-10-19 it hung so hard
+that not even a console login got through (TODO #127): #122's cva6-ara KLayout
+front deck ran under `klayout-capped.sh` at `KLAYOUT_MEM_MAX=76G`, inside a user
+slice whose `memory.high` is **72G** with swap uncapped (182 GB). Crossing
+`memory.high` never kills anything. It throttles the *whole slice* and swaps
+every neighbour out: the desktop, ssh, the login. The job's own scope had swap
+off and stayed under its cap, so nothing ever ended it. **A per-job cap above
+the slice's `memory.high` is no protection.**
+
+So, before launching any stage that can grow large (synth, pnr, signoff/DRC,
+a GDS merge, a model build):
+
+1. **Estimate its peak** from the best evidence there is: the same stage's
+   last log (KLayout prints `Memory: NNNNN.00M` per step; DRT-0267 prints MiB),
+   a `[klayout-capped] done … peak_bytes=` line, the `MaxRSS` of a cluster run,
+   a design's hw README, or the stage table in the cluster skill.
+2. **≤ 48 GiB: run it locally**, through the host lease and under a cap that
+   stays below the slice's `memory.high`
+   (`cat /sys/fs/cgroup/user.slice/user-$(id -u).slice/memory.high`). 48 GiB is
+   what is left under 72G once the desktop and the agent fleet (~20 GiB) are
+   paid for. A free lease means only that nothing else heavy is running, not
+   that the job fits.
+3. **> 48 GiB, or unknown for a SoC-size job: offload it to the cluster** (its
+   own skill; `scripts/slurm/`, and for a block's route or finish
+   `designs/xiangshan/hw/pnr/offload-route.sh`). Never run it locally, even
+   with the lease free. An unknown peak for a full-SoC DRC deck, GDS merge,
+   route or placement counts as too big.
+4. **If that stage cannot run on the cluster yet**, which today is signoff
+   (KLayout is absent there; see the cluster skill's "What runs there"), do not
+   fall back to a local run over 48 GiB. Make the job smaller (split or tiled
+   deck, metal subset: #77, #122), or extend the offload. The sibling project
+   already ships its KLayout GDS merge to the cluster the same way the route
+   goes. Otherwise stop and ask the user.
+
+A stage that did run locally reports its measured peak, so that the next
+estimate is a number rather than a guess. If the auto-mode classifier refuses a
+cluster sync or submit, do not run the job locally instead. Hand the user the
+exact commands.
+
 ## Everything else that used to be ritual
 
 These stop being procedures and become facts of the worktree:
