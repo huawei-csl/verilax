@@ -199,7 +199,7 @@ fail policy; its `artifacts:` block is every file the flow writes, what it was
 made `from` and the stage that wrote it `by` — which is also what the report's
 figure and the `--freshness` check are derived from. `flow.sh` reads all of it
 through one `harness.py stage-env` eval. Only 4 stages keep a bash body in the
-driver, because their logic is not a command; the other 24 have none.
+driver, because their logic is not a command; the other 23 have none.
 
 So a request to add, remove or change a stage is a change to `harness.yaml` and
 to **every** `designs/*/design.yaml` — a new stage is a question each design has
