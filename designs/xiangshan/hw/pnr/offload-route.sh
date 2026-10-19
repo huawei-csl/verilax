@@ -19,6 +19,7 @@
 #        ROOTFS_BASE=<cluster.env SLURM_OFFLOAD_ROOTFS_BASE> (where the minted userland lives)
 #        FROM=grt    (default) ship 5_1_grt.odb and run 5_2_route only
 #        FROM=synth  ship the RTL and run the whole chain to 5_route.odb there
+#        FINISH=1    also the finish (fill, final report, abstract) there; the GDS stays local
 #        ORFS_VARS="SKIP_INCREMENTAL_REPAIR=1 ..."  ORFS variables for every make in the job
 #
 # WHY FROM=synth. A 500 ps target (D-0012) means every block is re-hardened
@@ -203,6 +204,12 @@ case "$FROM" in
            GOALS="synth floorplan place cts grt route" ;;
     *)     fail "FROM=$FROM: want grt or synth" ;;
 esac
+# FINISH=1 runs the finish there too: fill, final report (~33 GiB on Frontend)
+# and the abstract, so this host is left only the GDS (KLayout is not in the
+# userland; harden.sh --to do-klayout_tech,do-klayout,do-gds-merged,do-gds).
+# With RESUME=1 on a finished chain, only these run.
+FINISH="${FINISH:-0}"
+[ "$FINISH" = 1 ] && GOALS="$GOALS do-finish do-generate_abstract"
 [ "$FROM" = grt ] || [ -n "$YOSYS_REL" ] || fail "FROM=synth needs YOSYS_EXE under $TOOLS_MOUNT (it is ${YOSYS_EXE:-unset})"
 JOBID_FILE="$DESIGN_DIR/build/pnr/.offload-$BLOCK-jobid"
 TSV="$DESIGN_DIR/build/pnr/harden-$BLOCK.tsv"
@@ -662,7 +669,9 @@ cmd_fetch() {
         mkdir -p "$REPO_DIR/$RES_REL" "$REPO_DIR/$OBJ_REL"
         run "rsync -a --info=progress2 '$REMOTE:$REMOTE_ROOT/$RES_REL/' '$REPO_DIR/$RES_REL/'"
         run "rsync -a --info=progress2 '$REMOTE:$REMOTE_ROOT/$OBJ_REL/' '$REPO_DIR/$OBJ_REL/'"
-        if [ -f "$REPO_DIR/$RES_REL/5_route.odb" ]; then
+        if [ -f "$REPO_DIR/$RES_REL/6_final.odb" ]; then
+            say "6_final.odb and the abstract are home; next, local: hw/pnr/harden.sh $BLOCK --to do-klayout_tech,do-klayout,do-gds-merged,do-gds"
+        elif [ -f "$REPO_DIR/$RES_REL/5_route.odb" ]; then
             say "5_route.odb is home; next, local: hw/pnr/harden.sh $BLOCK --to do-6_1_fill,do-6_1_fill.sdc,do-6_final.sdc, then do-6_report, do-generate_abstract, the GDS"
         else
             say "NO 5_route.odb: the chain stopped early. Last results: $(ls "$REPO_DIR/$RES_REL" | grep odb | paste -sd' ')"
