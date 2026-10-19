@@ -7,7 +7,7 @@
 #
 #   designs/xiangshan/hw/pnr/offload-route.sh <Block> check    # preflight: payload, tools, remote queue
 #   designs/xiangshan/hw/pnr/offload-route.sh <Block> stage    # rsync the payload + tool tree to the cluster
-#   designs/xiangshan/hw/pnr/offload-route.sh <Block> smoke    # minutes: image, memory cap, binary, read_db
+#   designs/xiangshan/hw/pnr/offload-route.sh <Block> smoke    # minutes: rootfs (minted once), memory cap, binary, read_db
 #   designs/xiangshan/hw/pnr/offload-route.sh <Block> submit   # sbatch the route; job id -> build/pnr/.offload-<Block>-jobid
 #   designs/xiangshan/hw/pnr/offload-route.sh <Block> status   # squeue + sacct + done markers + log tails
 #   designs/xiangshan/hw/pnr/offload-route.sh <Block> fetch    # logs + reports always; 5_2_route.odb if it exists
@@ -16,6 +16,7 @@
 #   Env: MEM_GB=256  CPUS=32  TIME=3-00:00:00  PART=<cluster.env SLURM_OFFLOAD_PARTITION>
 #        NODE=<pin one node>  EXCLUDE=<cluster.env SLURM_DOCKER_EXCLUDE>  DRY=1  RESUME=1
 #        BASE=ubuntu:noble-20250925 (the image's base: a dated tag of our own, see below)
+#        ROOTFS_BASE=<cluster.env SLURM_OFFLOAD_ROOTFS_BASE> (where the minted userland lives)
 #        FROM=grt    (default) ship 5_1_grt.odb and run 5_2_route only
 #        FROM=synth  ship the RTL and run the whole chain to 5_route.odb there
 #        ORFS_VARS="SKIP_INCREMENTAL_REPAIR=1 ..."  ORFS variables for every make in the job
@@ -44,18 +45,24 @@
 # that build runs it on the cluster inside a rootless Docker container of the
 # matching Ubuntu release, with the tool tree bind-mounted at the SAME absolute
 # path it has here, because the binary's RUNPATH is absolute. This script
-# follows that precedent exactly, and copies its hard-won job mechanics:
-# every docker command goes through `srun --overlap` (the batch step has no
-# user session, so the rootless daemon's socket is not there), the node-local
-# image store is rebuilt by the job (a nightly cleaner sweeps it), `--mem` is
-# a SLURM reservation while `docker run --memory` is the real cap (the
-# container is outside SLURM's cgroup), and a 5 s sampler of the container's
-# cgroup records the memory peak, because the nodes' kernel has no
-# memory.peak. The run's exit code and peak are what this script exists to
-# bring back; D-0011 is sized from them.
+# followed that precedent until the 500 ps chains of 2026-10-16: rootless
+# docker's store is node-local under /tmp, something empties it (all of it,
+# not by age), and three multi-day chains on a 1.5 TB node died between
+# stages when every python3 in the running container lost its stdlib.
+#
+# So docker now only MINTS the userland, once: the image is built on a node
+# that has a daemon, exported, and unpacked as a plain directory tree on the
+# cluster's shared storage (ROOTFS_BASE, which nothing sweeps), keyed by the
+# Dockerfile's hash. A job enters it with `unshare -rm` + bind mounts +
+# `chroot` (enter.sh): no daemon, no node-local store, any node with user
+# namespaces. The job's own SLURM cgroup is the memory cap (`--mem`; the
+# smoke proves it kills, with no swap), and a 5 s sampler of that cgroup
+# records the peak, because the nodes' kernel has no memory.peak. The run's
+# exit code and peak are what this script exists to bring back; D-0011 is
+# sized from them.
 #
 # WHAT GOES THERE. Three trees, each rsync'd relative to its root and mounted
-# in the container at the path it has here:
+# in the chroot at the path it has here:
 #   the design payload  (this repository's root -> the same path in the container):
 #       the block's pnr/<Block>/{config.mk,constraint.sdc}, build/syn/views (the
 #       fakeram LEF/LIB the block instantiates), the ORFS objects dir, and the
@@ -68,7 +75,8 @@
 #       already on the cluster when cluster.env names one (SLURM_OFFLOAD_TOOLS_SEED).
 #
 # This script names no host: the SLURM head node, the remote base directory,
-# the partitions and the nodes without a docker daemon all come from
+# the rootfs directory, the partitions and the nodes without a docker daemon
+# (which cannot mint) all come from
 # scripts/slurm/cluster.env, which is untracked (see cluster.env.example).
 #
 # Nothing heavy runs locally here: stage/fetch are rsyncs, SLURM is the referee.
@@ -125,6 +133,40 @@ IMAGE="${IMAGE:-verilax-orfs:24.04}"
 # 2026-10-13 smokes on the first node saw exactly that. A layer no other image
 # shares is always ours to purge and re-pull. Same release, same glibc.
 BASE="${BASE:-ubuntu:noble-20250925}"
+
+# The userland: the Ubuntu release the binary was built on, plus exactly the
+# shared libraries `ldd openroad` resolves to outside the tool tree, and what
+# ORFS's flow.sh shells out to. python3-yaml is load-bearing and its absence
+# is silent: without it ORFS exports none of variables.yaml's defaults and
+# dies on the first one it reads. Preflighted in-chroot. Two stages, and the
+# second is `FROM scratch`: the image is ONE layer of its own, sharing no
+# snapshot with whatever base layer the sweep has hollowed (the sibling
+# project's fix, verified on a 1.5 TB node on 2026-10-13).
+dockerfile_text() {
+    printf 'FROM %s AS build\n' "$BASE"
+    cat <<'DOCKER'
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      libqt5charts5 libqt5widgets5t64 libqt5gui5t64 libqt5core5t64 \
+      libopengl0 libgl1 libglvnd0 libglx0 \
+      libgomp1 libyaml-cpp0.8 libbz2-1.0 libreadline8t64 libtinfo6 \
+      libtcl8.6 tcl-tclreadline \
+      libicu74 libpcre2-16-0 libpcre2-8-0 libpng16-16t64 libfreetype6 \
+      libharfbuzz0b libgraphite2-3 libdouble-conversion3 libmd4c0 \
+      libbrotli1 libbsd0 libmd0 libzstd1 libx11-6 libxau6 libxcb1 libxdmcp6 \
+      make bash coreutils time python3 python3-yaml \
+    && rm -rf /var/lib/apt/lists/*
+FROM scratch
+COPY --from=build / /
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+DOCKER
+}
+# The minted tree is named by the Dockerfile's hash: a changed package list
+# mints a new tree beside the old one, and a running job's tree never changes.
+# The user's rule for the cluster: what must outlive a job lives on shared
+# storage (nothing there is deleted automatically), never in a node's /tmp.
+ROOTFS_BASE="${ROOTFS_BASE:-${SLURM_OFFLOAD_ROOTFS_BASE:-$(dirname "$SLURM_DIR")/tmp/verilax-rootfs}}"
+ROOTFS="$ROOTFS_BASE/orfs-noble-$(dockerfile_text | sha256sum | cut -c1-12)"
 
 # --- the tools, from local.env / toolchains.sh ---------------------------------
 [ -f "$REPO_DIR/hdl/scripts/local.env" ] && . "$REPO_DIR/hdl/scripts/local.env"
@@ -211,36 +253,11 @@ write_job_files() {
     local d="$1"
     mkdir -p "$d"
 
-    # The image: the Ubuntu release the binary was built on, plus exactly the
-    # shared libraries `ldd openroad` resolves to outside the tool tree, and
-    # what ORFS's flow.sh shells out to. python3-yaml is load-bearing and its
-    # absence is silent: without it ORFS exports none of variables.yaml's
-    # defaults and dies on the first one it reads. Preflighted in-container.
-    # Two stages, and the second is `FROM scratch`: the exported image is ONE
-    # layer with a digest of its own on every real build, sharing no snapshot
-    # with whatever base layer the nightly sweep has hollowed (the sibling
-    # project's fix, verified on a 1.5 TB node on 2026-10-13 while that
-    # node's ubuntu:24.04 still could not exec /bin/sh).
-    printf 'FROM %s AS build\n' "$BASE" >"$d/Dockerfile"
-    cat >>"$d/Dockerfile" <<'DOCKER'
-ENV DEBIAN_FRONTEND=noninteractive
-RUN apt-get update && apt-get install -y --no-install-recommends \
-      libqt5charts5 libqt5widgets5t64 libqt5gui5t64 libqt5core5t64 \
-      libopengl0 libgl1 libglvnd0 libglx0 \
-      libgomp1 libyaml-cpp0.8 libbz2-1.0 libreadline8t64 libtinfo6 \
-      libtcl8.6 tcl-tclreadline \
-      libicu74 libpcre2-16-0 libpcre2-8-0 libpng16-16t64 libfreetype6 \
-      libharfbuzz0b libgraphite2-3 libdouble-conversion3 libmd4c0 \
-      libbrotli1 libbsd0 libmd0 libzstd1 libx11-6 libxau6 libxcb1 libxdmcp6 \
-      make bash coreutils time python3 python3-yaml \
-    && rm -rf /var/lib/apt/lists/*
-FROM scratch
-COPY --from=build / /
-ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-DOCKER
+    dockerfile_text >"$d/Dockerfile"
 
-    # The node-local rootless-docker image store is swept nightly (docker's
-    # root is under /tmp), and the sweep is partial: layer RECORDS survive
+    # Minting needs a sound store for the few minutes it builds. The
+    # node-local rootless-docker image store is swept (docker's
+    # root is under /tmp), and the sweep can be partial: layer RECORDS survive
     # without their content, so the base image cannot exec a shell, or a build
     # reports every layer CACHED and the container has no /usr/bin/python3
     # (the 2026-10-13 smokes on the first node). Docker's own cache is purged
@@ -283,13 +300,72 @@ fi
 HEAL
     chmod +x "$d/heal-store.sh"
 
+    # The mint: build the image, export it, unpack it on shared storage. Once
+    # per Dockerfile hash; concurrent smokes serialise on a mkdir lock, and a
+    # tree is only ever renamed into place whole, with .minted written last.
+    cat >"$d/mint-rootfs.sh" <<MINT
+#!/usr/bin/env bash
+# exit 0: rootfs present (or minted); 3: this node cannot mint
+set -uo pipefail
+R=$ROOTFS
+[ -e \$R/.minted ] && { echo "=== rootfs \$R present (minted \$(cat \$R/.minted))"; exit 0; }
+mkdir -p \$(dirname \$R)
+for i in \$(seq 1 60); do mkdir \$R.lock 2>/dev/null && break; [ -e \$R/.minted ] && exit 0; sleep 30; done
+[ -d \$R.lock ] || { echo "=== \$R.lock held for 30 min: a dead mint? rmdir it"; exit 3; }
+trap 'rmdir \$R.lock' EXIT
+[ -e \$R/.minted ] && exit 0
+echo "=== \$(date '+%F %T')  minting \$R on \$(hostname): heal the store, docker build $IMAGE"
+bash $REMOTE_JOB/heal-store.sh || exit 3
+docker build -t $IMAGE -f $REMOTE_JOB/Dockerfile $REMOTE_JOB 2>&1 | tail -5
+if ! docker run --rm $IMAGE /usr/bin/python3 -c "import yaml" >/dev/null 2>&1; then
+  echo "=== built image is HOLLOW (no python3): one rebuild with --no-cache"
+  docker build --no-cache -t $IMAGE -f $REMOTE_JOB/Dockerfile $REMOTE_JOB 2>&1 | tail -5
+  docker run --rm $IMAGE /usr/bin/python3 -c "import yaml" >/dev/null 2>&1 || { echo "=== built image is STILL hollow"; exit 3; }
+fi
+c=\$(docker create $IMAGE /bin/true) || exit 3
+rm -rf \$R.part; mkdir -p \$R.part
+# Not as root: owners are not kept, and device nodes are bind-mounted from the
+# host. usr/bin/X11 is a symlink to '.', which the shared storage refuses.
+docker export \$c | tar -x -C \$R.part --no-same-owner --exclude='dev/*' --exclude=usr/bin/X11
+docker rm \$c >/dev/null
+[ -x \$R.part/usr/bin/python3 ] && [ -x \$R.part/usr/bin/make ] || { echo "=== export incomplete in \$R.part"; exit 3; }
+cp $REMOTE_JOB/Dockerfile \$R.part/.Dockerfile
+echo "\$(date '+%F %T') on \$(hostname)" > \$R.part/.minted
+mv \$R.part \$R
+echo "=== \$(date '+%F %T')  minted \$R (\$(du -sh \$R | cut -f1))"
+MINT
+    chmod +x "$d/mint-rootfs.sh"
+
+    # The entry: run under `unshare -rm` (a user + mount namespace, root only
+    # inside it), it mounts the minted tree read-only, binds the host's
+    # /proc /sys /dev, a job-private /tmp and the three payload trees at the
+    # paths they have here, and chroots. Nothing in it lives in a node's /tmp.
+    cat >"$d/enter.sh" <<ENTER
+#!/usr/bin/env bash
+set -euo pipefail
+R=$ROOTFS
+[ -e \$R/.minted ] || { echo "ERROR: no minted rootfs at \$R (the smoke mints it)" >&2; exit 3; }
+mkdir -p \$R$CONTAINER_ROOT \$R$TOOLS_MOUNT \$R/job $REMOTE_JOB/tmp
+mount --rbind \$R \$R; mount -o remount,bind,ro \$R
+for m in proc sys dev; do mount --rbind /\$m \$R/\$m; done
+mount --bind $REMOTE_JOB/tmp \$R/tmp
+mount --bind $REMOTE_JOB \$R/job
+mount --bind $REMOTE_ROOT \$R$CONTAINER_ROOT
+mount --bind $REMOTE_TOOLS \$R$TOOLS_MOUNT; mount -o remount,bind,ro \$R$TOOLS_MOUNT
+exec chroot \$R /usr/bin/env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \\
+  HOME=/tmp/home TERM=dumb QT_QPA_PLATFORM=offscreen OFFLOAD_JOB_ID=\${OFFLOAD_JOB_ID:-} \\
+  SMOKE_ODB=\${SMOKE_ODB:-} "\$@"
+ENTER
+    chmod +x "$d/enter.sh"
+
     local ys="/bin/false"
     [ -n "$YOSYS_REL" ] && ys="$TOOLS_MOUNT/$YOSYS_REL"
     cat >"$d/in-container.sh" <<CONTAINER
 #!/usr/bin/env bash
-# Runs INSIDE the container: the goals, one ORFS stage each, with done markers
-# (a requeued job resumes at the interrupted stage) and a 5 s memory sampler
-# of this cgroup (the node kernel has no memory.peak; quote peaks as SAMPLED).
+# Runs INSIDE the chroot (enter.sh): the goals, one ORFS stage each, with done
+# markers (a requeued job resumes at the interrupted stage) and a 5 s memory
+# sampler of the job's SLURM cgroup, which is the cap (the node kernel has no
+# memory.peak; quote peaks as SAMPLED).
 set -euo pipefail
 ROOT=$CONTAINER_ROOT
 ORFS=\$ROOT/toolchains/openroad/flow
@@ -302,6 +378,7 @@ JOB=\${OFFLOAD_JOB_ID:-nojob}
 START=\$(date '+%Y%m%d-%H%M%S')
 MEMCSV=/job/mem-\$JOB-\$START.csv
 STAGEF=/job/.stage-\$JOB
+CG=\$(cut -d: -f3 /proc/self/cgroup); CG=/sys/fs/cgroup\${CG%%/step_*}
 
 echo "=== \$(date '+%F %T')  openroad -version  (\$OR)"
 \$OR -version
@@ -310,10 +387,10 @@ echo "=== ORFS defaults exported: \$n"
 [ "\$n" -gt 50 ] || { echo "ERROR: defaults.py yielded \$n lines -- pyyaml missing?" >&2; exit 4; }
 
 echo "elapsed_s,goal,mem_current_gib" > "\$MEMCSV"
-echo "=== memory.max in this cgroup: \$(cat /sys/fs/cgroup/memory.max 2>/dev/null || echo unreadable)  trace: \$MEMCSV"
+echo "=== memory.max in the job cgroup: \$(cat \$CG/memory.max 2>/dev/null || echo unreadable)  trace: \$MEMCSV"
 ( t0=\$(date +%s)
   while :; do
-    c=\$(cat /sys/fs/cgroup/memory.current 2>/dev/null || echo 0)
+    c=\$(cat \$CG/memory.current 2>/dev/null || echo 0)
     s=\$(cat "\$STAGEF" 2>/dev/null || echo -)
     printf '%d,%s,%.3f\n' \$(( \$(date +%s) - t0 )) "\$s" "\$(awk -v b="\$c" 'BEGIN{printf "%.3f", b/1073741824}')" >> "\$MEMCSV"
     sleep 5
@@ -339,7 +416,7 @@ for g in $GOALS; do
   [ "\$rc" = 0 ] || break
   echo "job \$JOB \$(date '+%F %T')" > "/job/done/\$g"
 done
-echo "=== memory.events: \$(tr '\n' ' ' < /sys/fs/cgroup/memory.events 2>/dev/null || echo unreadable)"
+echo "=== memory.events: \$(tr '\n' ' ' < \$CG/memory.events 2>/dev/null || echo unreadable)"
 ls -la "\$ROOT/$RES_REL/" || true
 tail -5 "\$ROOT/$LOG_REL/5_2_route.log" 2>/dev/null || true
 exit \$rc
@@ -347,34 +424,35 @@ CONTAINER
     chmod +x "$d/in-container.sh"
 
     # The smoke: everything that can fail in seconds instead of hours. The
-    # image builds, the memory cap is ENFORCED (allocate 1 GB under 256m and
-    # expect rc 137), the RUNPATH resolves in the bind mount, and the shipped
-    # ODB reads back. Exits non-zero when any leg failed.
+    # rootfs is minted (or found), the chroot enters, the RUNPATH resolves in
+    # the bind mount, and the shipped ODB reads back. `smoke.sh probe` is the
+    # cap leg, run in a step of its own under 512M: allocate 1 GB and expect
+    # rc 137 from SLURM's cgroup. Exits non-zero when any leg failed.
     cat >"$d/smoke.sh" <<SMOKE
 #!/usr/bin/env bash
 set -uo pipefail
-echo "=== \$(date '+%F %T')  node=\$(hostname)  heal the image store, then docker build $IMAGE"
-bash $REMOTE_JOB/heal-store.sh || { echo "SMOKE FAIL: image store on \$(hostname) is unusable (heal rc=\$?)"; exit 3; }
-docker build -t $IMAGE -f $REMOTE_JOB/Dockerfile $REMOTE_JOB 2>&1 | tail -15
-build_rc=\${PIPESTATUS[0]}
-if ! docker run --rm $IMAGE /usr/bin/python3 -c "print(1)" >/dev/null 2>&1; then
-  echo "=== built image is HOLLOW (no python3): one rebuild with --no-cache"
-  docker build --no-cache -t $IMAGE -f $REMOTE_JOB/Dockerfile $REMOTE_JOB 2>&1 | tail -5
-  docker run --rm $IMAGE /usr/bin/python3 -c "print(1)" >/dev/null 2>&1 || { echo "=== built image is STILL hollow"; build_rc=99; }
+ENTER="unshare -rm --propagation private bash $REMOTE_JOB/enter.sh"
+if [ "\${1:-}" = probe ]; then
+  echo "=== memory-cap enforcement probe in a 512M step (expect rc 137)"
+  \$ENTER python3 -c "b=bytearray(); [b.extend(bytearray(50*1024*1024)) for _ in range(20)]; print('NOT CAPPED')"
+  probe_rc=\$?
+  echo "=== probe rc=\$probe_rc  (137 = cap enforced; 0 = CAP IGNORED, do not trust --mem)"
+  [ "\$probe_rc" = 137 ] && echo "SMOKE PASS: cap" || echo "SMOKE FAIL: memory cap NOT enforced (probe rc=\$probe_rc, want 137)"
+  [ "\$probe_rc" = 137 ]; exit
 fi
-echo "=== build rc=\$build_rc"
-echo "=== memory-cap enforcement probe (expect rc 137)"
-docker run --rm --memory=256m --memory-swap=256m $IMAGE \\
-  python3 -c "b=bytearray(); [b.extend(bytearray(50*1024*1024)) for _ in range(20)]; print('NOT CAPPED')"
-probe_rc=\$?
-echo "=== probe rc=\$probe_rc  (137 = cap enforced; 0 = CAP IGNORED, do not trust --memory)"
+echo "=== \$(date '+%F %T')  node=\$(hostname)  rootfs $ROOTFS"
+bash $REMOTE_JOB/mint-rootfs.sh
+mint_rc=\$?
+echo "=== mint rc=\$mint_rc"
+echo "=== the chroot: python3 + yaml, make"
+\$ENTER bash -c 'python3 -c "import yaml" && make --version | head -1 && grep PRETTY /etc/os-release'
+enter_rc=\$?
 echo "=== openroad -version"
-docker run --rm -v $REMOTE_TOOLS:$TOOLS_MOUNT:ro -e TERM=dumb $IMAGE $TOOLS_MOUNT/$OR_REL -version
+\$ENTER $TOOLS_MOUNT/$OR_REL -version
 ver_rc=\$?
 if [ "$FROM" = synth ]; then
 echo "=== yosys -V, and the slang frontend loads"
-docker run --rm -v $REMOTE_TOOLS:$TOOLS_MOUNT:ro -e TERM=dumb $IMAGE \\
-  $TOOLS_MOUNT/$YOSYS_REL -q -m slang -p "help read_slang" >/dev/null
+\$ENTER $TOOLS_MOUNT/$YOSYS_REL -q -m slang -p "help read_slang" >/dev/null
 smoke_rc=\$?
 else
 echo "=== read_db 5_1_grt.odb"
@@ -384,21 +462,17 @@ set b [ord::get_db_block]
 puts "SMOKE insts=[llength [\$b getInsts]] nets=[llength [\$b getNets]]"
 set d [\$b getDieArea]
 puts "SMOKE die=[\$d dx]x[\$d dy] dbu"
-puts "SMOKE cgroup memory.current=[exec cat /sys/fs/cgroup/memory.current] B"
 TCL
-docker run --rm --memory=32g --memory-swap=32g \\
-  -v $REMOTE_ROOT:$CONTAINER_ROOT -v $REMOTE_TOOLS:$TOOLS_MOUNT:ro -v $REMOTE_JOB:/job \\
-  -e TERM=dumb -e QT_QPA_PLATFORM=offscreen -e SMOKE_ODB=$CONTAINER_ROOT/$RES_REL/5_1_grt.odb \\
-  $IMAGE $TOOLS_MOUNT/$OR_REL -no_init -exit /job/smoke.tcl
+SMOKE_ODB=$CONTAINER_ROOT/$RES_REL/5_1_grt.odb \$ENTER $TOOLS_MOUNT/$OR_REL -no_init -exit /job/smoke.tcl
 smoke_rc=\$?
 fi
 echo "=== smoke rc=\$smoke_rc"
 fail=0
-[ "\$build_rc" = 0 ]   || { echo "SMOKE FAIL: image build rc=\$build_rc"; fail=1; }
-[ "\$probe_rc" = 137 ] || { echo "SMOKE FAIL: memory cap NOT enforced (probe rc=\$probe_rc, want 137)"; fail=1; }
+[ "\$mint_rc" = 0 ]    || { echo "SMOKE FAIL: rootfs mint rc=\$mint_rc"; fail=1; }
+[ "\$enter_rc" = 0 ]   || { echo "SMOKE FAIL: chroot entry rc=\$enter_rc"; fail=1; }
 [ "\$ver_rc" = 0 ]     || { echo "SMOKE FAIL: openroad -version rc=\$ver_rc"; fail=1; }
 [ "\$smoke_rc" = 0 ]   || { echo "SMOKE FAIL: $( [ "$FROM" = synth ] && echo yosys+slang || echo read_db ) rc=\$smoke_rc"; fail=1; }
-[ "\$fail" = 0 ] && echo "SMOKE PASS: build + cap + binary + $( [ "$FROM" = synth ] && echo yosys+slang || echo read_db ) all OK"
+[ "\$fail" = 0 ] && echo "SMOKE PASS: rootfs + chroot + binary + $( [ "$FROM" = synth ] && echo yosys+slang || echo read_db ) all OK"
 exit \$fail
 SMOKE
     chmod +x "$d/smoke.sh"
@@ -416,43 +490,18 @@ SMOKE
 $( if [ -n "$NODE" ]; then echo "#SBATCH --nodelist=$NODE"; elif [ -n "$EXCLUDE" ]; then echo "#SBATCH --exclude=$EXCLUDE"; fi )
 set -euo pipefail
 echo "=== \$(date '+%F %T')  node=\$(hostname) job=\$SLURM_JOB_ID restarts=\${SLURM_RESTART_COUNT:-0}"
-echo "=== block=$BLOCK from=$FROM goals=$GOALS mem=${MEM_GB}G cpus=$CPUS  (slurm reserves; docker --memory caps)"
+echo "=== block=$BLOCK from=$FROM goals=$GOALS mem=${MEM_GB}G cpus=$CPUS  (the job's cgroup is the cap)"
+echo "=== rootfs $ROOTFS"
 free -g | head -2
 
-# Every docker command goes through srun --overlap: the rootless daemon is a
-# lingering systemd user service, and the batch step has no user session.
-echo "=== \$(date '+%F %T')  waiting for rootless dockerd (via srun --overlap)"
-up=0
-for i in \$(seq 1 12); do
-  if srun --overlap bash -c 'docker info >/dev/null 2>&1'; then up=1; break; fi
-  echo "    attempt \$i: no docker yet"; sleep 5
-done
-[ \$up -eq 1 ] || { echo "ERROR: no usable rootless docker on \$(hostname) after 60 s (exclude this node: SLURM_DOCKER_EXCLUDE)" >&2; exit 3; }
+# The rootfs is minted by the smoke; a job never builds it (no docker here).
+[ -e $ROOTFS/.minted ] || { echo "ERROR: no minted rootfs at $ROOTFS: run '<Block> smoke' first" >&2; exit 3; }
 
-# The node-local image store is swept nightly (see heal-store.sh); a store
-# that cannot be healed is this node's fault, not the route's: exit 3, resubmit
-# with EXCLUDE=<node> (or NODE=<other>).
-srun --overlap bash $REMOTE_JOB/heal-store.sh || { echo "ERROR: image store on \$(hostname) is unusable; resubmit with EXCLUDE=\$(hostname)" >&2; exit 3; }
-
-echo "=== \$(date '+%F %T')  docker build $IMAGE"
-srun --overlap docker build -t $IMAGE -f $REMOTE_JOB/Dockerfile $REMOTE_JOB
-if ! srun --overlap docker run --rm $IMAGE /usr/bin/python3 -c "print(1)" >/dev/null 2>&1; then
-  echo "=== \$(date '+%F %T')  built image is HOLLOW (no python3): one rebuild with --no-cache"
-  srun --overlap docker build --no-cache -t $IMAGE -f $REMOTE_JOB/Dockerfile $REMOTE_JOB
-  srun --overlap docker run --rm $IMAGE /usr/bin/python3 -c "print(1)" >/dev/null 2>&1 \
-    || { echo "ERROR: built image is still hollow on \$(hostname); resubmit with EXCLUDE=\$(hostname)" >&2; exit 3; }
-fi
-
-echo "=== \$(date '+%F %T')  docker run"
+echo "=== \$(date '+%F %T')  chroot"
 rc=0
-srun --overlap docker run --rm \\
-  --memory=${MEM_GB}g --memory-swap=${MEM_GB}g \\
-  -v $REMOTE_ROOT:$CONTAINER_ROOT \\
-  -v $REMOTE_TOOLS:$TOOLS_MOUNT:ro \\
-  -v $REMOTE_JOB:/job \\
-  -e TERM=dumb -e OFFLOAD_JOB_ID=\$SLURM_JOB_ID \\
-  $IMAGE /job/in-container.sh || rc=\$?
-echo "=== \$(date '+%F %T')  container rc=\$rc"
+OFFLOAD_JOB_ID=\$SLURM_JOB_ID unshare -rm --propagation private \\
+  bash $REMOTE_JOB/enter.sh /job/in-container.sh || rc=\$?
+echo "=== \$(date '+%F %T')  chroot rc=\$rc"
 free -g | head -2
 exit \$rc
 SBATCH
@@ -546,8 +595,9 @@ cmd_stage() {
 cmd_smoke() {
     push_job_files
     [ "$DRY" = 1 ] && { say "DRY: would srun $REMOTE_JOB/smoke.sh"; return 0; }
-    say "smoke on $PART${NODE:+ ($NODE)}: image build + cap probe + binary + read_db of 5_1_grt.odb"
-    rsh "srun --partition $PART $(where_clause) --mem 40G --cpus-per-task 4 --time 40 bash $REMOTE_JOB/smoke.sh"
+    say "smoke on $PART${NODE:+ ($NODE)}: rootfs mint + chroot + binary + $( [ "$FROM" = synth ] && echo yosys+slang || echo "read_db of 5_1_grt.odb" ), then the cap probe"
+    rsh "srun --partition $PART $(where_clause) --ntasks 1 --mem 40G --cpus-per-task 4 --time 40 bash $REMOTE_JOB/smoke.sh" || return
+    rsh "srun --partition $PART $(where_clause) --ntasks 1 --mem 512M --cpus-per-task 1 --time 5 bash $REMOTE_JOB/smoke.sh probe"
 }
 
 cmd_submit() {
@@ -632,7 +682,7 @@ cmd_fetch() {
         acct="$(rsh "sacct -j $jid --format=Start,ElapsedRaw,NodeList,State -P -n 2>/dev/null | head -1")" || acct=""
         started="${acct%%|*}"; wall="$(printf '%s' "$acct" | cut -d'|' -f2)"; node="$(printf '%s' "$acct" | cut -d'|' -f3)"
         out="$LOCAL_JOBDIR/route-$jid.out"
-        rc="$(grep -o 'container rc=[0-9]*' "$out" 2>/dev/null | tail -1 | cut -d= -f2)"
+        rc="$(grep -oE '(container|chroot) rc=[0-9]*' "$out" 2>/dev/null | tail -1 | cut -d= -f2)"
         peak="$(grep -o 'sampled peak [0-9.]* GiB' "$out" 2>/dev/null | tail -1 | awk '{print $3}')"
         [ -f "$TSV" ] || printf 'started\tblock\ttarget\tcores\tcap\texit\twall_s\tpeak_gib\n' > "$TSV"
         if [ "$FROM" = synth ]; then
