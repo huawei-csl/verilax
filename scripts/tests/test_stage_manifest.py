@@ -112,9 +112,9 @@ def test_a_stage_nobody_implemented_reports_the_role_it_is_owed():
     """The distinction TODO #87 drew: a gap names what it would need, and the
     role it names has to be a role this file declares."""
     unimplemented = [n for n, s in STAGES.items() if not HM.implemented(s)]
-    # `cppsim` was the first of the five program-driven stages to leave this
-    # list: a design vendored an SoC, so a model of it can be built and the
-    # programs can be run on it (`fwsim`).
+    # `cppsim` (now `rtlsim`) was the first of the five program-driven stages to
+    # leave this list: a design vendored an SoC, so a model of it can be built and
+    # the programs can be run on it (`fwsim` then, `conform-rtl` now).
     #
     # The other four left together, and deliberately: a compute design arrived
     # carrying the harness they were owed, and `sim/verif/` is that harness with
@@ -125,7 +125,7 @@ def test_a_stage_nobody_implemented_reports_the_role_it_is_owed():
     # in the same change, because the DRIVER those scripts build binds the
     # design's ports by name and no version of it could be shared.
     #
-    # THE LIST IS EMPTY NOW, and `area`, `cycle` and `model` are the three that
+    # THE LIST IS EMPTY NOW, and `area`, `cycle` (now `esl`) and `model` are the three that
     # emptied it (TODO #9; `area` has since been removed outright). They were a different kind of gap from the five: no
     # harness role is owed them — `harness.yaml` still says a design can be
     # complete without either side path — so what they were waiting for was not
@@ -174,8 +174,8 @@ def test_every_template_key_reaches_a_variable_the_driver_sets():
 def test_the_policy_lists_are_the_ones_the_driver_used_to_hold():
     soft = [n for n, s in STAGES.items() if s.get("on-fail") == "soft"]
     partial = [n for n, s in STAGES.items() if s.get("on-exit-2") == "partial"]
-    assert set(soft) == {"spec", "lec", "isa", "impl-gate", "activity",
-                         "cycle"}
+    assert set(soft) == {"spec", "lec", "isa", "impl-gate", "coverage",
+                         "esl"}
     assert set(partial) == {"spec", "lec", "isa", "pnr", "signoff", "sweep"}
     # Soft-fail is about a FAIL not stopping the run and partial is about exit 2
     # not being a FAIL at all. The two sets used to nest, and `impl-gate` is
@@ -185,15 +185,15 @@ def test_the_policy_lists_are_the_ones_the_driver_used_to_hold():
     # partial describes. Which of the two a stage carries is a fact about its
     # script, and not a rule in either direction.
     #
-    # `activity` and `sweep` joined one list each when the program-driven
-    # stages landed, and on the same principle. `activity` is soft because low
+    # `coverage` (then `activity`) and `sweep` joined one list each when the
+    # program-driven stages landed, and on the same principle. `coverage` is soft because low
     # interface coverage is a measurement and not a broken gate — stopping the
     # run there would hide the stages after it, and the number IS the finding.
     # `sweep` is partial because its cap is real: a sweep that drained some
     # traces and capped others answered part of its question and reports which
     # part, which is what exit 2 means everywhere else in this table.
     #
-    # `cycle` joined the soft list when the side paths got stage bodies (TODO
+    # `esl` (then `cycle`) joined the soft list when the side paths got stage bodies (TODO
     # #9), and the reason was ORDER and not softness: the side paths were the
     # last stages, so halting there discarded nothing downstream but each other.
     # (`area`, the floorplan side path, was soft for the same reason and has
@@ -258,9 +258,11 @@ def test_a_when_splits_one_stage_over_two_paths_and_never_strands_a_design():
         # The stages that run over two paths. `synth` maps `<top>.v` with its own
         # yosys or hands the SystemVerilog to ORFS; `conform-synth` points either
         # an acceptance suite or the design's own firmware at whichever netlist
-        # that left. A third stage needing the key is a real change, and should
-        # have to come through this assertion.
-        assert art["by"] in ("synth", "conform-synth"), name
+        # that left. `conform-rtl` joined them when `fwsim` was folded into it
+        # (2026-10-19): the golden suite's log on the pyCircuit path, the
+        # programs' own logs on the vendored one. A further stage needing the key
+        # is a real change, and should have to come through this assertion.
+        assert art["by"] in ("synth", "conform-synth", "conform-rtl"), name
     # Per STAGE, not just overall. A stage tagged on one path and not the other
     # has a leg writing nothing anyone declared, which is how a green stage comes
     # to collect no artifacts and draw no box — the defect this key was added for.
@@ -278,7 +280,7 @@ def test_a_tally_belongs_to_a_stage_with_an_independent_oracle():
     nothing cannot record what it drove."""
     tallies = {a["by"] for a in ARTIFACTS.values()
                if a.get("records") == "stimulus"}
-    assert tallies == {"verify-rtl", "conform-rtl", "conform-synth", "conform-pnr"}
+    assert tallies == {"check-pycc", "conform-rtl", "conform-synth", "conform-pnr"}
 
 
 # ---------------------------------------------------------------- the figure

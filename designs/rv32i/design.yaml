@@ -49,26 +49,25 @@ flow:
   impl-gate:     run
   rtl:           run
   backends:      run
-  verify-rtl:    run
+  check-pycc:    run
   soc:           n/a       this design is a core, not a system: no hw/spec, no register
     blocks, and its memory interface is the NDF's to state rather than a map to generate
   fw:            n/a       its corpus is emitted by tests/rv32i_corpus.py as instruction words,
     not compiled from C — VER-CORPUS-001 owns it and the unit stage runs it
-  cppsim:        unserved  the stage exists now (hdl/scripts/cppsim.sh) and cannot serve this
+  rtlsim:        unserved  the stage exists now (hdl/scripts/cppsim.sh) and cannot serve this
     design: it verilates an SoC from designs/<name>/hw/soc, and this design has no implementation
     at all yet, let alone a system to run a program on. Owed, not inapplicable — VER-CONF-001
     asks for exactly this
-  fwsim:         unserved  the same gap — nothing to execute its corpus on
   conform-rtl:   run
-  verify-sys:    unserved  the stage exists now and reaches a harness the DESIGN provides
+  check-backends: unserved  the stage exists now and reaches a harness the DESIGN provides
     (designs/<name>/sim/verif/verify_system.sh, the way soc reaches hw/tools/gen-soc.sh).
     This design carries none, and could not yet: the harness builds a driver bound to the
     top module's ports, and there is no implementation to have ports
   sweep:         unserved  the same gap one level up — its corpus exists
     (tests/rv32i_corpus.py, 594 programs) and nothing can run one of them against this
     design yet
-  activity:      unserved  the stage exists now and measures a per-cycle dump of the
-    compared interface; nothing produces one for this design, for the reason verify-sys
+  coverage:      unserved  the stage exists now and measures a per-cycle dump of the
+    compared interface; nothing produces one for this design, for the reason check-backends
     gives
   isa:           unserved  the stage exists now and reaches a comparator the design
     provides, because the comparator is a function of the model: this design's authority is
@@ -84,5 +83,5 @@ flow:
   power:         unserved  this design is placed and routed here, so it is owed a power
     number — but nothing drives its routed netlist to record switching activity, and a
     figure from the tool's default toggle rate is the guess the stage exists to replace
-  cycle:         n/a       no cycle model in this repository models this design
-  model:         n/a       model/tests exercises that cycle model
+  esl:           n/a       no performance model in this repository models this design
+  model:         n/a       model/tests exercises that performance model

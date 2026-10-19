@@ -4,8 +4,8 @@ Runs this design is **not for**. Empty, and the reason is worth stating rather
 than leaving as an absence.
 
 `rv32i` is a specification: [`design.yaml`](../design.yaml) declares no `rtl:`
-block, its `impl` stage reports the gap, and `cppsim`, `verify-sys`, `sweep`,
-`activity` and `isa` are `unserved` — owed, and not servable by anything in this
+block, its `impl` stage reports the gap, and `rtlsim`, `check-backends`, `sweep`,
+`coverage` and `isa` are `unserved` — owed, and not servable by anything in this
 repository yet. There is no netlist to place, no model to run a program on, and
 therefore nothing a measurement could be *of*. An experiment here would be a
 script with no subject.

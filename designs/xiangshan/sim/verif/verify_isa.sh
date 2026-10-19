@@ -49,7 +49,7 @@ done
 OUT="${D}/build/isa"
 EMU="${XS_EMU_HOME:-${D}/build/sim/xs}/build/emu"
 # No model is not a divergence: say so before the loop could count it as one.
-[ -x "${EMU}" ] || { echo "verify_isa.sh: no emu at ${EMU#"${REPO}/"} — the cppsim stage builds it (designs/xiangshan/hw/sim/emu.sh build)" >&2; exit 1; }
+[ -x "${EMU}" ] || { echo "verify_isa.sh: no emu at ${EMU#"${REPO}/"} — the rtlsim stage builds it (designs/xiangshan/hw/sim/emu.sh build)" >&2; exit 1; }
 mkdir -p "${OUT}"
 say() { printf '\033[36m[isa]\033[0m %s\n' "$*"; }
 

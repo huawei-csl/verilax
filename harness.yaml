@@ -85,7 +85,8 @@ verdicts:
     `design.yaml` and a second copy of it would eventually disagree with the first.
 
     The derivation used to have a known weakness: manifests marked `cppsim`,
-    `verify-sys`, `sweep` and `activity` `n/a` because no stage here runs a
+    `verify-sys`, `sweep` and `activity` (since renamed `rtlsim`, `check-backends`,
+    `sweep` and `coverage`) `n/a` because no stage here runs a
     program against a design at all, and `rv32i` inherited an `n/a` on compute
     roles it is genuinely owed. TODO #87 closed it
     by making the design's own manifest state which of two claims a skip is: a
@@ -335,7 +336,7 @@ roles:
       with its event stream compared against an architecture authority outside
       the flow, and the design brings that leg at
       `designs/<name>/sim/verif/conform_gate.sh` — the same `<name>` template
-      that reaches its `verify-sys` harness, and design-scoped for the same
+      that reaches its `check-backends` harness, and design-scoped for the same
       reason that one is: the harness binds the design's own ports and the
       authority is the design's own. A design with none says 42, and 42 is a
       MISSING stage rather than a pass.
@@ -509,7 +510,7 @@ roles:
     classes: [compute]
     scope: design
     bound-by: [manifest:harness.program-corpus]
-    stages: [verify-sys, sweep, isa]
+    stages: [check-backends, sweep, isa]
     generator: ndf2programs
     provenance: hand
     why: |
@@ -530,7 +531,7 @@ roles:
     classes: [compute]
     scope: design
     bound-by: [manifest:harness.program-runner]
-    stages: [cppsim, verify-sys, sweep]
+    stages: [rtlsim, check-backends, sweep]
     generator: none
     provenance: hand
     why: |
@@ -547,7 +548,7 @@ roles:
       from them rather than inherit them. What the REPOSITORY owns is the stage
       — its place in the order, its failure policy, and the `<name>` template
       that reaches any design carrying one, exactly as `soc` reaches
-      `designs/<name>/hw/tools/gen-soc.sh`. `rv32i`'s `cppsim: unserved` row is
+      `designs/<name>/hw/tools/gen-soc.sh`. `rv32i`'s `rtlsim: unserved` row is
       the same fact seen from a design that has no driver yet.
 
       What a driver of this shape establishes on its own, pointed at two
@@ -585,7 +586,7 @@ roles:
     classes: [compute]
     scope: design
     bound-by: [manifest:harness.liveness]
-    stages: [verify-sys, sweep]
+    stages: [check-backends, sweep]
     generator: none
     provenance: hand
     why: |
@@ -610,7 +611,7 @@ roles:
     classes: [compute]
     scope: design
     bound-by: [derived:designs/<name>/sim/verif/port_activity.py]
-    stages: [activity]
+    stages: [coverage]
     generator: none
     provenance: hand
     why: |
@@ -622,7 +623,7 @@ roles:
       A design that carries a program-driven harness carries this with it, at
       `designs/<name>/sim/verif/port_activity.py`, for the reason the whole
       harness is the design's: it is written against the trace format, the
-      driver and the dump that design emits. `rv32i`'s `activity: unserved` row
+      driver and the dump that design emits. `rv32i`'s `coverage: unserved` row
       stays true until something runs a program on it.
 
 # ------------------------------------------------------------- the generators
@@ -915,21 +916,31 @@ stages:
       One MLIR, both lowerings — the invariant every equivalence check below rests on.
       A run that emitted the MLIR twice, once per backend, could not give it.
 
-  verify-rtl:
-    title: 3-way equivalence vs a Python oracle
+  check-pycc:
+    title: pycc against a Python reference, on a fixed repro circuit
     map: hdl/verif/verify_rtl.py
     tier: verification
     needs:
       verilator: it verilates the emitted netlist to run it
       g++: it compiles both generated backends
     run: python
-    owner: hdl/verif/verify_rtl.py --tally <build>/verify-rtl/stimulus.tsv
+    owner: hdl/verif/verify_rtl.py --tally <build>/check-pycc/stimulus.tsv
     why: |
-      The only check with an independent oracle at this level: Python reference vs C++ vs
-      Verilog. `--tally` is what puts its comparison count in the summary beside the word
-      PASS — sixteen cycles and six million are the same word and not the same claim,
-      and this stage is the small one.
+      A check on the TOOLCHAIN, not on the design, and the name says so since it
+      stopped being `verify-rtl`. `verify_rtl.py` lowers one fixed circuit —
+      `repro_multiwrite`, the multiple-guarded-write pattern behind finding F13 —
+      through pycc to C++ and to Verilog, and compares both against a Python
+      reference on every cycle of an exhaustive stimulus. It does not read this
+      design's sources at all; it asks whether the pycc this run is about to trust
+      still lowers the one pattern it is known to have got wrong.
 
+      Indented under `backends` because that is the stage whose output it vouches
+      for: every equivalence check below compares two lowerings pycc produced, and
+      a pycc that mis-lowers this pattern would make them agree on the wrong
+      answer. `--tally` puts its comparison count in the summary beside the word
+      PASS — sixteen cycles and six million are the same word and not the same
+      claim, and this stage is the small one. Its `subject` names the repro, so
+      the report never attributes these comparisons to the design.
   soc:
     title: the SoC's register blocks and memory map, generated
     map: designs/<name>/hw/tools/gen-soc.sh
@@ -950,7 +961,7 @@ stages:
       from a spec is not source — which is the same rule `designs/<name>/hw/`
       states from the other side.
 
-      It runs before `fw` and before `cppsim` because both consume it: the
+      It runs before `fw` and before `rtlsim` because both consume it: the
       firmware includes the generated header, the model compiles the generated
       package. Until this stage existed, running either meant remembering to run
       a script by hand, and forgetting it produced a compiler error about a
@@ -976,17 +987,16 @@ stages:
 
       It is placed immediately before the program-driven group because that is
       what consumes it, and it is deliberately NOT one of them. Compiling a
-      program establishes that it compiles. `cppsim` and `verify-sys` are where
-      "and the hardware does what it says" lands, and they are MISSING here --
-      so this stage's honest claim is that the artifact those stages are owed
-      now exists, and no more than that.
+      program establishes that it compiles. `rtlsim` and the `conform-*` legs are
+      where "and the hardware does what it says" lands -- so this stage's honest
+      claim is that the programs those stages run now exist, and no more than that.
 
       The cross compiler is a host prerequisite, like verilator and pycc, and
       the stage names it rather than letting each program's Makefile fail in its
       own way.
 
-  cppsim:
-    title: a Verilator model of the design's SoC
+  rtlsim:
+    title: an RTL simulator of the design's SoC (Verilator)
     map: hdl/scripts/cppsim.sh
     run: bash
     owner: hdl/scripts/cppsim.sh --design <name> --build
@@ -1000,6 +1010,15 @@ stages:
       verilator: the model is Verilator's, and it is a host prerequisite
       bender: the vendored CVA6 this SoC instantiates is a Bender dependency of Ara
     why: |
+      THE RTL LEVEL OF THE MODEL LADDER (README § "Models and oracle levels"): a
+      bare simulation of the RTL itself, compiled by Verilator. Named `cppsim` until
+      2026-10-19, which read as though it were the C++ that pycc generates. It is
+      not, and the two must not be mixed: pycc's C++ is a cycle-accurate model
+      GENERATED from the same MLIR as the Verilog (`backends`), while this is the
+      Verilog -- vendored, elaborated or emitted -- simulated as written. The script
+      keeps its name, `hdl/scripts/cppsim.sh`, because it is an address and not a
+      claim.
+
       **This stage used to be MISSING, and what it says about a design changed when
       it stopped being.** It builds the thing the other program-driven stages need:
       a cycle-accurate model of the SoC, from three file lists in the one order that
@@ -1018,30 +1037,6 @@ stages:
       was the only figure available until this flow ran somewhere that records
       MaxRSS. The script caps parallelism at half the host's cores.
 
-  fwsim:
-    title: the design's programs, executed on that model
-    map: hdl/scripts/cppsim.sh --run
-    tier: verification
-    run: bash
-    owner: hdl/scripts/cppsim.sh --design <name> --run
-    gap: hdl/scripts/cppsim.sh --design <name> --run
-    why: |
-      The question `fw` deliberately does not answer: what the hardware does when it
-      executes the program. Every ELF under `<build>/fw/` is run on the model and the
-      run counts as a pass only when the program's own end-of-test marker is in the
-      log — three failures told apart, because they mean different things: the model
-      died, the program never finished (a deadlock, and the timeout is what catches
-      it), or it ran to completion and the program was not satisfied.
-
-      **What a pass here is NOT.** These programs are self-checking: `hello_world`
-      computes a kernel on Ara and compares it against a scalar reference IT computed,
-      on the same machine. So this establishes that the RTL executes a real program
-      to completion and that the program agreed with itself. It is not `verify-sys`,
-      which compares an architectural event stream against an INDEPENDENT model —
-      a defect the vector and scalar paths share passes this stage and fails that
-      one. They stay separate stages for exactly that reason, and `verify-sys`
-      remains MISSING rather than being quietly declared satisfied by this.
-
   conform-rtl:
     title: the design's oracle vs the emitted Verilog
     map: hdl/scripts/conform.sh
@@ -1058,8 +1053,19 @@ stages:
       `hdl/scripts/conform.sh`'s to know, and writing them down a second time here is how
       a gate run drifts from the RTL run it is supposed to be identical to.
 
-      It runs after `fwsim`, not after `rtl`, because a design whose oracle is its
-      firmware (cva6-ara) answers this leg by building and running a cppsim model of
+      ONE STAGE PER ARTIFACT, AND THE ORACLE LEVELS INSIDE IT (README § "Models and
+      oracle levels"). Which reference a design's suite compares against is the
+      design's: `fir`'s is `func` and `ca` (the golden model and the per-cycle
+      reference), `rv32i`'s is `func`, and `cva6-ara`'s is `self` -- its own
+      self-checking programs. That last one used to be a separate stage, `fwsim`,
+      which ran the same programs on the same RTL model this leg runs them on; it
+      was folded in on 2026-10-19 because two stages giving one verdict about one
+      run is two addresses for one fact. What a `self` pass is NOT is unchanged: the
+      programs check themselves, so a defect the vector and scalar paths share
+      passes, and the leg writes no `compared`/`matched` tally.
+
+      It runs after `rtlsim`, not after `rtl`, because a design whose oracle is its
+      firmware (cva6-ara) answers this leg by building and running the RTL model of
       its vendored RTL, and that needs `soc`'s generated package and `fw`'s programs.
       Placed after `rtl` it passed only on a build tree an earlier run had left behind,
       and failed on a fresh one (TODO #113, 2026-09-28). A design whose leg reads the
@@ -1071,8 +1077,8 @@ stages:
       VER-DUT-001 makes an unavailable simulator a failure, because a conformance stage
       that skips reports green over a hole.
 
-  verify-sys:
-    title: a program-driven interface comparison
+  check-backends:
+    title: pycc's C++ vs the emitted Verilog, per cycle, on a program
     map: designs/<name>/sim/verif/verify_system.sh
     tier: verification
     needs:
@@ -1089,6 +1095,13 @@ stages:
       the harness is the design's: one driver bound to its ports, and the script that replays a program against both backends of its own MLIR
 
     why: |
+      Named `verify-sys` until 2026-10-19; renamed because it does not verify the
+      SYSTEM against anything independent. Both sides descend from one `.mlir`: the
+      generated cycle-accurate C++ model and the Verilog simulated as RTL. The name
+      now says what it is, a check that the two lowerings agree, and it is the one
+      comparison in the flow whose reference is allowed to be GENERATED -- every
+      `conform-*` oracle must be written independently of the design.
+
       Replays one program from the design's corpus through BOTH pycc backends of
       the same `.mlir` and diffs every top-level output every cycle. What it
       establishes is BACKEND EQUIVALENCE, not correctness — two lowerings of one
@@ -1124,7 +1137,7 @@ stages:
 
     on-exit-2: partial
     why: |
-      `verify-sys` for every program in the design's corpus rather than one, with
+      `check-backends` for every program in the design's corpus rather than one, with
       a per-trace row and a summary. Coverage is bounded by a cycle cap, and a
       capped row is reported as capped rather than as a pass — which is why exit
       2 lands as PARTIAL here: a sweep that drained some traces and capped others
@@ -1137,10 +1150,10 @@ stages:
       trims the corpus for a faster answer; the script's own higher default is
       for a deliberate long sweep by hand.
 
-      It reuses the two binaries `verify-sys` built rather than rebuilding them,
+      It reuses the two binaries `check-backends` built rather than rebuilding them,
       so the two stages measure the same pair.
 
-  activity:
+  coverage:
     title: how much of the interface that exercised
     map: designs/<name>/sim/verif/port_activity.sh
     tier: verification
@@ -1156,6 +1169,9 @@ stages:
 
     on-fail: soft
     why: |
+      Named `activity` until 2026-10-19 -- a word `power` also uses, for switching
+      activity, which is a different measurement. This one is interface coverage.
+
       A pass over an interface that never toggled is a pass over nothing, and the
       two stages above cannot tell the difference — a port stuck at its reset
       value agrees with itself in both backends forever. This replays one program
@@ -1181,6 +1197,12 @@ stages:
       the comparator that joins its stream to that model is the design's, and there is none here
       so is the model: a design that needs one documents how its tree gets checked out
     why: |
+      THE `func` LEVEL, against the GENERATED model. The subject is `sys_cpp`, the
+      C++ that pycc lowers from the design's MLIR, not the Verilog: it reaches the
+      RTL only through `check-backends`, which ties that model to the Verilog
+      cycle for cycle. That is why it is its own stage and not a level inside
+      `conform-rtl`, whose subject is the RTL itself.
+
       The only check in the flow whose authority is outside the emitted pair.
       Everything else here compares the design against another description of
       itself; this joins its retire stream to a pinned architecture model — the
@@ -1432,14 +1454,14 @@ stages:
       than from the committed one, so the trace, the constraints and the layout
       are three descriptions of one design instead of two and a half.
 
-  cycle:
-    title: a cycle model (side path)
+  esl:
+    title: an ESL performance model (side path)
     map: designs/<name>/model/scripts/cycle_model.py
     run: python
     needs:
       cmake: the stage builds the design's cycle-model binary before replaying anything at it
     requires: <repo>/designs/<name>/model/scripts/cycle_model.py
-    owner: designs/<name>/model/scripts/cycle_model.py cycle-model corpus --out-dir <build>/cycle
+    owner: designs/<name>/model/scripts/cycle_model.py cycle-model corpus --out-dir <build>/esl
     gap: designs/<name>/model/scripts/cycle_model.py cycle-model corpus
     on-fail: soft
     missing: |
@@ -1447,7 +1469,14 @@ stages:
       <name> brings no model/scripts/cycle_model.py, and its manifest says it runs this stage
       the model is the design's — a cycle count is a claim about a microarchitecture, and this repository holds none of its own
     why: |
-      A side path: a cycle model is a description of a design that exists BESIDE the
+      THE ESL LEVEL OF THE MODEL LADDER, and named `cycle` until 2026-10-19 -- a name
+      that invited reading it as cycle-ACCURATE. It is a performance model: written
+      independently of the RTL from the microarchitecture, trace-driven, and it says
+      roughly when things happen. It is the `perf` oracle the ladder names, and the
+      comparison that would make it one -- its cycle counts against the RTL's within
+      a stated band -- is owed and not yet written (TODO #129).
+
+      A side path: a performance model is a description of a design that exists BESIDE the
       flow rather than in it, owed to no harness role, so a design can be complete
       without one and `fir`, `rv32i`, `cva6-ara` and `xiangshan` mark it and `model`
       `n/a`. The command is a function of `<name>` and nothing else, and a design
@@ -1483,7 +1512,7 @@ stages:
       number reported as the whole, which is the one way it could lie.
 
   model:
-    title: the cycle model's own tests
+    title: the performance model's own tests
     map: pytest designs/<name>/model/tests
     tier: verification
     run: python
@@ -1495,7 +1524,7 @@ stages:
     missing: |
       run the cycle model's own tests
       <name> brings no model/tests, and its manifest says it runs this stage
-      there is no cycle model here for them to be tests of — see the cycle stage
+      there is no performance model here for them to be tests of — see the esl stage
     why: |
       `tier: verification` for `model-selfcheck`'s reason, one tier up. Everything the
       stage above reports is a claim the model makes, and a model that is wrong reports a
@@ -1739,7 +1768,7 @@ artifacts:
     kind: dir
     note: the SoC, verilated
     from: socpkg
-    by: cppsim
+    by: rtlsim
     collect: stamp
     why: |
       A root box with no `from:`, and that is the honest shape rather than an
@@ -1755,7 +1784,8 @@ artifacts:
     kind: dir
     note: each program's own verdict
     from: [simmodel, fwelf]
-    by: fwsim
+    by: conform-rtl
+    when: vendored
     collect: keep
     why: |
       Two inputs, for the reason `lecrep` and `implgate` have two: the claim is
@@ -1884,6 +1914,7 @@ artifacts:
     note: the oracle vs the RTL
     from: verilog
     by: conform-rtl
+    when: pycircuit
     at: 3 6
 
   confsyn:
@@ -1911,7 +1942,7 @@ artifacts:
       does this description of the design still do what the design is for — and a
       different log because a different thing was run: `hdl/scripts/cppsim.sh
       --leg synth` builds a model out of the gate netlist and executes the very
-      ELFs the `fwsim` stage ran against the RTL.
+      ELFs `conform-rtl` ran against the RTL.
 
       TWO INPUTS, and the second was missing until the freshness check asked for
       it (TODO #104). The sentence above says this log is what happened when
@@ -1923,7 +1954,7 @@ artifacts:
       What it does NOT carry is a `compared`/`matched` tally. Those count
       comparisons against an INDEPENDENT oracle, and these programs check
       themselves; a number there would make a self-check read as a differential
-      test. `verify-sys` is the stage that would earn those columns, and this
+      test. A differential stage is what would earn those columns, and this
       design's manifest says why nothing here can serve it yet.
 
   confpnr:
@@ -1995,9 +2026,9 @@ artifacts:
   # table does not. `flow.sh` used to carry this list twice, as `keep` and
   # `stamp` arrays tagged with the writing stage.
 
-  verify-rtl-stimulus:
-    path: <build>/verify-rtl/stimulus.tsv
-    by: verify-rtl
+  check-pycc-stimulus:
+    path: <build>/check-pycc/stimulus.tsv
+    by: check-pycc
     collect: keep
     records: stimulus
 

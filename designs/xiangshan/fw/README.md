@@ -17,8 +17,8 @@ foreign core can join instruction-for-instruction.
 
 **Building is not running.** `fw` compiles; nothing here executes. The simulator
 these images are for is built by elaborating the vendored Chisel, which this
-repository cannot do ([`Q-003`](../ndf/open/Q-003.md)) — so `cppsim` and `fwsim`
-are `unserved` in [`../design.yaml`](../design.yaml).
+repository cannot do ([`Q-003`](../ndf/open/Q-003.md)) — so `rtlsim` and
+`conform-rtl` are `unserved` in [`../design.yaml`](../design.yaml).
 
 Upstream's own bare-metal images — including the `coremark-2-iteration.bin` the
 first boot used — are vendored too, as binaries, under

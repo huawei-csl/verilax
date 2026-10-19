@@ -7,8 +7,8 @@ and the UART/memory hookup) and the `Makefile` that builds them.
 **The sources are used; the `Makefile` is not.**
 [`hdl/scripts/cppsim.sh`](../../../../../hdl/README.md) verilates
 `cva6ara_tb_verilator.sv` with `cva6ara_tb.cpp` as its `--exe`, so this testbench
-is what the `cppsim` stage builds a model from and what `fwsim` runs programs
-on. Measured 2026-09-14: the model builds in 669 s and `hello_world` reports
+is what the `rtlsim` stage builds a model from and what `conform-rtl` runs
+programs on. Measured 2026-09-14: the model builds in 669 s and `hello_world` reports
 `Core Test *** SUCCESS *** (exit code = 0)` on it.
 
 What is NOT used is the `Makefile`. Its first act is
@@ -38,7 +38,7 @@ and it says nothing runs.
 `conform-synth` and `conform-pnr` run these same programs on a NETLIST rather
 than on the RTL (`hdl/scripts/cppsim.sh --leg`). Two things in this testbench
 assumed the RTL, and both are overrides with the old behaviour as the default —
-an ordinary `fwsim` run is byte-for-byte what it was.
+an ordinary RTL-leg run is byte-for-byte what it was.
 
 | What | Why the RTL never needed it |
 | --- | --- |

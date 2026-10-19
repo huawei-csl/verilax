@@ -304,8 +304,8 @@ def box_stroke(svg: str, title: str) -> str:
 
 
 def graph(pnr_status: str, tmp_path: Path) -> str:
-    statuses = {s: "ok" for s in ("impl", "spec", "rtl", "backends", "verify-sys",
-                                  "cppsim", "sweep", "isa", "synth", "lec")}
+    statuses = {s: "ok" for s in ("impl", "spec", "rtl", "backends", "check-backends",
+                                  "rtlsim", "sweep", "isa", "synth", "lec")}
     statuses["pnr"] = pnr_status
     # `repo` is an empty directory on purpose: every box is then drawn as a file
     # that does not exist, and what is left in the stroke is the verdict alone.
@@ -675,7 +675,7 @@ def test_every_written_file_is_labelled_with_the_stage_that_wrote_it(
     question about the figure; above the box it answers "what made this file",
     which is the question a reader brought. One label per box, because in this
     flow one stage writes one file — three arrows into `sys/*.dump` are all
-    `verify-sys`, and `lec` reads two files to write one table.
+    `check-backends`, and `lec` reads two files to write one table.
     """
     for name, statuses, meta in figures():
         drawn, boxes, svg = arrows(statuses, meta, tmp_path)

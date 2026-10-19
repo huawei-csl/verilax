@@ -170,3 +170,29 @@ def test_a_pulled_record_is_folded_into_the_local_board(tmp_path):
     assert "✅ ok" in _row(md, "synth")
     assert "routed on the cluster" in (out / "logs" / "pnr.log").read_text()
     assert "/storage/nowhere" not in _row(md, "synth")
+
+
+def test_a_renamed_stage_keeps_its_row_and_a_removed_one_leaves_the_board(tmp_path):
+    """The board answers for the stages the manifest has NOW (2026-10-19).
+
+    A board written before the stage renames carries `cppsim`, `verify-rtl` and
+    the like; those rows move to the new names with their logs, so a verdict is
+    not lost because the word for it changed. A stage the manifest no longer has
+    at all -- `area` was removed, `fwsim` folded into `conform-rtl` -- leaves the
+    board, or the bottom line would keep counting a stage no run can produce.
+    """
+    _build(tmp_path, synth_age=50, rtl_age=100)
+    old = [("verify-rtl", "ok"), ("cppsim", "n/a"), ("fwsim", "n/a"),
+           ("area", "n/a"), ("cycle", "n/a"), ("synth", "ok")]
+    _render(tmp_path, _run(tmp_path, "run1", old, "2026-10-01 10:00 UTC"))
+    md = _render(tmp_path, _run(tmp_path, "run2", [("pnr", "ok")], "2026-10-02 10:00 UTC"))
+    state = (tmp_path / "status" / "logs" / "stages.tsv").read_text()
+    for gone in ("verify-rtl", "cppsim", "fwsim", "area", "cycle"):
+        assert not re.search(rf"^{gone}\t", state, re.M), gone
+        assert f"| `{gone}` |" not in md, gone
+    assert re.search(r"^check-pycc\tok\t.*\trun1\t", state, re.M)
+    assert re.search(r"^rtlsim\tn/a\t", state, re.M)
+    assert re.search(r"^esl\tn/a\t", state, re.M)
+    assert "✅ ok" in _row(md, "check-pycc")
+    # The log moved with the row.
+    assert "in run1" in (tmp_path / "status" / "logs" / "check-pycc.log").read_text()

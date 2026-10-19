@@ -18,8 +18,9 @@ be verified by an equality against a golden model the way `fir` is — it has to
 says which behaviours they have to exercise.
 
 Compiling a program proves it compiles. What the hardware does when it executes
-one is the **`fwsim`** stage, and it runs: `cppsim` verilates the SoC into
-`build/sim/`, `fwsim` executes every ELF on it and passes only when the program's
+one is the **`conform-rtl`** stage (its `self` oracle level; this was the `fwsim`
+stage until 2026-10-19), and it runs: `rtlsim` verilates the SoC into
+`build/sim/`, `conform-rtl` executes every ELF on it and passes only when the program's
 own end-of-test marker is in the log. Measured 2026-09-11, `hello_world` on the
 model: 11 236 cycles, `vector-vector add: PASS`, `fp div/sqrt: PASS`, `Core Test
 *** SUCCESS *** (exit code = 0)`, in 4.6 s.
@@ -27,8 +28,8 @@ model: 11 236 cycles, `vector-vector add: PASS`, `fp div/sqrt: PASS`, `Core Test
 That is narrower than "verified", and the manifest keeps the difference. These
 programs check **themselves** — `hello_world` computes a kernel on Ara and
 compares it against a scalar reference it computed on the same machine — so a
-defect both paths share passes `fwsim`. `verify-sys`, which compares an
-architectural event stream against an *independent* model, is still MISSING, and
+defect both paths share passes `conform-rtl`. A comparison of the
+architectural event stream against an *independent* model is still owed, and
 `scripts/harness.py show cva6-ara` still prints `stream-comparator` as the gap it
 is.
 

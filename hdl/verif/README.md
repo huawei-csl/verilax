@@ -16,7 +16,7 @@ This is a check of the TOOLCHAIN, not of any design in `designs/`. It is
 exhaustive over a tiny design whose only job is to exercise the emitter, which
 is what makes a disagreement here a finding about `pycc` rather than about
 whatever was being generated when it surfaced. `scripts/flow.sh` runs it as the
-`verify-rtl` stage, for that reason: a run whose backends disagree has nothing
+`check-pycc` stage (named `verify-rtl` until 2026-10-19), for that reason: a run whose backends disagree has nothing
 to say about the design it was measuring.
 
 A third question neither of these answers: did a *rewrite* change what a module

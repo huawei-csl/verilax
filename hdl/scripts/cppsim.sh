@@ -1,25 +1,27 @@
 #!/usr/bin/env bash
 # cppsim.sh — build a Verilator model of a design's SoC, and run its programs.
 #
-# Two stages, one script, because they share every path and the second is
-# worthless without the first:
+# A bare RTL simulation (the RTL level of the README's model ladder), and NOT the
+# C++ model pycc generates: the name is older than that distinction and is kept as
+# an address. Two uses, one script, because they share every path and the second
+# is worthless without the first:
 #
-#   --build   the `cppsim` stage. Verilator over three file lists -- the
+#   --build   the `rtlsim` stage. Verilator over three file lists -- the
 #             OpenTitan/generated-block subset (soc/lint.f), the Bender flist for
 #             the vendored Ara/CVA6, and the design's own RTL (soc/cva6ara_rtl.f)
 #             -- plus the testbench, into <build>/sim/.
-#   --run     the `fwsim` stage. Each ELF the `fw` stage built, executed on that
+#   --run     conform-rtl's firmware oracle (the `fwsim` stage until 2026-10-19).
+#             Each ELF the `fw` stage built, executed on that
 #             model, and the run is only a pass if the program's own end-of-test
 #             marker is in the log.
 #
 # WHAT A PASS HERE MEANS, and it is narrower than it looks. The programs are
 # self-checking: hello_world computes a kernel on Ara and compares it against a
 # scalar reference it computed itself, then reports through the SoC's UART. So a
-# green `fwsim` says the RTL executed a real program to completion and the
-# program was satisfied with what it computed. It is NOT `verify-sys`: nothing
-# here compares an architectural event stream against an independent model, and
-# a defect both the vector and the scalar path share would pass. `harness.yaml`
-# keeps them as separate stages for that reason.
+# green run says the RTL executed a real program to completion and the program
+# was satisfied with what it computed -- oracle level `self`. Nothing here
+# compares an architectural event stream against an independent model, and a
+# defect both the vector and the scalar path share would pass.
 #
 # LEASE-CLASS, and now with a number of its own. THIS build was measured at
 # 3.5 GiB peak RSS and 15 minutes wall clock, from `sacct` on a compute node at
@@ -83,7 +85,7 @@ TBV="${ARA_HW}/tb/verilator"
 TB="${HW}/tb/tb_cva6ara_soc"
 VTOP=cva6ara_tb_verilator
 # WHERE THE LEG WRITES. `rtl` is the default and keeps every path it had, so the
-# `cppsim`/`fwsim` stages are untouched. A gate leg gets its own subtree under
+# `rtlsim` stage and conform-rtl's run of it are untouched. A gate leg gets its own subtree under
 # conform/, which is where conform.sh's other artifacts already go — one model
 # and one set of run logs per leg, never overwriting the RTL run's.
 LEG="${LEG:-rtl}"
@@ -123,7 +125,7 @@ case "${LEG}" in
 esac
 
 # When the power-on reset lands. The RTL leg keeps the testbench's own 5-cycle
-# delay so `fwsim`'s published cycle count does not move; a gate netlist has no
+# delay so the RTL leg's published cycle count does not move; a gate netlist has no
 # zero-initialised registers to free-run through and needs reset before the
 # first edge, which is what real silicon gets.
 case "${LEG}" in

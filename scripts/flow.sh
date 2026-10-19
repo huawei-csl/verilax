@@ -9,7 +9,7 @@
 #   scripts/flow.sh --list               # the stage map and what exists today
 #   scripts/flow.sh --to sweep           # stop where the repository stops
 #   scripts/flow.sh rtl backends         # only these stages
-#   scripts/flow.sh --from verify-rtl    # resume from a stage
+#   scripts/flow.sh --from check-pycc    # resume from a stage
 #   scripts/flow.sh --exclude pnr        # every stage BUT these
 #   scripts/flow.sh --dry-run            # print the commands, run nothing
 #   scripts/flow.sh --clock-ns 10        # measure at an EXPLORATORY clock
@@ -66,7 +66,7 @@
 # is the arrangement the paragraph above exists to refuse.
 #
 # A FAILING DESIGN DOES NOT STOP THE SEQUENCE; A SIGNALLED ONE DOES. The stages
-# inside a run are ordered -- a failed verify-sys makes every number after it
+# inside a run are ordered -- a failed check-backends makes every number after it
 # meaningless, which is why FAIL halts a run -- and designs are not: nothing
 # cva6-ara does changes what fir measures, so stopping at the first red design
 # would throw away the rest of a matrix somebody asked for and waited for. ^C is
@@ -358,7 +358,7 @@ export PYTHON PYCIRCUIT_ROOT PYCC
 # still elaborates, both backends still agree, or the traces still replay. Halting
 # there would throw away the whole board to report one thing, and the one thing is
 # already reported -- FAIL in the summary, red in the figure, and a non-zero exit at
-# the end. Everything else still halts: a failing `verify-sys` means the numbers
+# the end. Everything else still halts: a failing `check-backends` means the numbers
 # after it are meaningless, which is the opposite case.
 #
 # `isa` is soft-fail for the same reason as `spec`: a commit stream that does not
@@ -882,7 +882,7 @@ stage_pnr() {
 # three legs are independent, one of them is permanently unavailable on ASAP7
 # (no LVS deck ships with the platform), and a design cannot be signed off with
 # two of three answers -- which is a fact worth recording, not a reason to
-# discard `cycle` and `model`. signoff.sh reserves exit 1 for the one
+# discard `esl` and `model`. signoff.sh reserves exit 1 for the one
 # outcome that does void everything after it: a routed netlist that computes
 # something other than what the model says.
 #
@@ -2138,7 +2138,7 @@ if [ -n "${STOPPED}" ]; then
     [ -n "${STOP_STAGE}" ] && meta stopped_stage "${STOP_STAGE}"
     # Every stage the run never reached, recorded rather than left out. Absence
     # from run.tsv is indistinguishable from a stage that was never selected, so a
-    # report that simply omits `cycle` and `model` reads as a design that
+    # report that simply omits `esl` and `model` reads as a design that
     # has no such stages instead of a run that was stopped before them. The reason
     # goes in the fourth column, where `n/a` and KILLED already put one.
     for s in "${SELECTED[@]}"; do

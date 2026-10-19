@@ -11,8 +11,8 @@
 # What this stage does NOT do is run them. A program that has been compiled has
 # been checked for exactly one thing -- that it compiles -- and the question a
 # design asks of its firmware is what the hardware does when it executes it.
-# `harness.yaml`'s `cppsim` and `verify-sys` are where that lands, and they are
-# MISSING here; this stage is what makes the artifact they are owed exist.
+# `harness.yaml`'s `rtlsim` and `conform-rtl` are where that lands; this stage is
+# what makes the programs they run exist.
 #
 # Usage:  scripts/fw.sh --design <name> [--check]
 #         --check reports what would be built and builds nothing (exit 1 if a

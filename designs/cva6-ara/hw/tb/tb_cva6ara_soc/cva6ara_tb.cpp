@@ -72,7 +72,7 @@ int main(int argc, char **argv) {
   //
   // Real silicon gets its power-on reset asserted BEFORE the clock runs, which
   // is what a delay of 0 models. Overridable rather than simply changed: the
-  // `fwsim` stage's 15 198-cycle figure is a published number for the RTL leg,
+  // RTL leg's 15 198-cycle figure (the `fwsim` stage's, now conform-rtl's) is published,
   // and moving reset five cycles earlier would move it for no reason anyone
   // reading that report asked for.
   const char *reset_delay = getenv("CVA6ARA_RESET_DELAY");

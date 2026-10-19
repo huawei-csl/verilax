@@ -17,7 +17,7 @@ surface map: a transcribed 2819 would be a second authority beside the clause,
 and would agree with itself after the clause had moved.
 
 What this does NOT establish: that the design executes them. Nothing here runs
-the program — `cppsim` and `fwsim` are `unserved` for exactly that reason
+the program — `rtlsim` and `conform-rtl` are `unserved` for exactly that reason
 (Q-003), and VER-SAME-001 records this as the *static* half of a criterion whose
 runtime half was met elsewhere.
 

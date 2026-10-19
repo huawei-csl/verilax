@@ -122,8 +122,9 @@ CELLS="${ORFS_DIR}/platforms/asap7/verilog/stdcell"
 OUT="${BUILD}/conform/${AGAINST}"
 
 # WHERE THIS LEG'S PROGRAM LOGS LAND, which is cppsim.sh's choice and not this
-# script's. The `rtl` leg is the one `cppsim`/`fwsim` already run, and it keeps
-# every path it had so fwsim's published cycle count does not move
+# script's. The `rtl` leg runs the programs on the model `rtlsim` built, and it
+# keeps the `fwsim/` path the folded `fwsim` stage used, so the published cycle
+# count does not move
 # (hdl/scripts/cppsim.sh, "WHERE THE LEG WRITES"); a gate leg gets its own
 # subtree, which is OUT. Mirrored here rather than re-derived, because the
 # firmware oracle reads back the logs cppsim wrote and must look where it wrote.
@@ -140,8 +141,9 @@ esac
 #   firmware  the design's own self-checking programs, run on the artifact. A
 #             `compute` design that boots: the program computes a kernel and
 #             checks it, and a leg passes when the program's own end-of-test
-#             marker says so. `fwsim` is that run against the RTL; these legs
-#             are the same programs against the netlists.
+#             marker says so. The rtl leg is that run against the RTL (it was the
+#             `fwsim` stage until 2026-10-19); the gate legs are the same programs
+#             against the netlists. Oracle level `self` in the README's ladder.
 #   differential  a `compute` design whose conformance is a DIFFERENTIAL test:
 #             a program replayed through the artifact and its ordered
 #             architectural event stream compared against an authority outside
@@ -150,12 +152,12 @@ esac
 #             shared is this seam, the netlists, the cell models and the
 #             simulator flags. A design brings one at
 #             designs/<name>/sim/verif/conform_gate.sh — the same `<name>`
-#             template that reaches its verify-sys harness — and it must offer
+#             template that reaches its check-backends harness — and it must offer
 #             this script's exit codes, because they are the whole contract.
 #
 # Derived from what the design carries rather than declared a second time: a
-# gate leg means the third, a test root means the first, a running `fwsim` means
-# the second. The gate leg is asked FIRST and deliberately: a differential
+# gate leg means the third, a test root means the first, a running `rtlsim` --
+# an RTL model there are programs to run on -- means the second. The gate leg is asked FIRST and deliberately: a differential
 # design has a pytest tree too, and that tree is its unit and integration suite,
 # not an oracle anything can point at a netlist. The design that brings a script
 # whose whole job is to be pointed at one has already said which is which.
@@ -164,7 +166,7 @@ if [ -f "${GATE_LEG}" ]; then
     ORACLE=differential
 elif [ -n "${DESIGN_TESTS}" ]; then
     ORACLE=golden
-elif case " ${DESIGN_NA:-} ${DESIGN_UNSERVED:-} " in *" fwsim "*) false ;; *) true ;; esac; then
+elif case " ${DESIGN_NA:-} ${DESIGN_UNSERVED:-} " in *" rtlsim "*) false ;; *) true ;; esac; then
     ORACLE=firmware
 else
     ORACLE=none
@@ -209,7 +211,7 @@ case "${AGAINST}" in
         WRITER="hdl/scripts/gen-rtl.sh --design ${DESIGN}"
         # A design this repository does not emit RTL for still HAS RTL: it is
         # vendored in the tree, and `cppsim.sh --leg rtl` has always built a
-        # model from it -- that is exactly what the `cppsim`/`fwsim` stages run.
+        # model from it -- that is exactly what the `rtlsim` stage builds.
         # So the artifact this leg is about is the design's own filelist, the
         # last `-f` cppsim hands verilator, and not a file `gen-rtl.sh` would
         # have written. Same shape as the synth leg's redirect below, and for
@@ -535,7 +537,7 @@ conform_golden() {
 # it against a scalar reference IT computed — so a green leg says the netlist
 # executed a real program to completion and the program was satisfied with what
 # it computed. A defect the vector and scalar paths share would pass. That is
-# the same claim `fwsim` makes for the RTL, which is exactly the point: three
+# the same claim the rtl leg makes for the RTL, which is exactly the point: three
 # descriptions of one design, one oracle, and the only thing that varies is
 # which description ran.
 #

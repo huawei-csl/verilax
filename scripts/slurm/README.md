@@ -163,7 +163,7 @@ cases are known, and each one names the invariant to quote instead:
   the testbench's UART timing, not the hardware — so **`instret` is the
   invariant and a cycle figure needs its machine named.**
 - **Memory.** `sacct`'s `MaxRSS` is the only honest source, and it is a property
-  of a batch job. `cppsim`'s model build measured **3.5 GiB peak, 15 min** there
+  of a batch job. `rtlsim`'s model build measured **3.5 GiB peak, 15 min** there
   — against a ~9 GiB figure carried over from another project's configuration.
   This is the concrete reason `submit.sh` defaults to `sbatch`: an interactive
   allocation produces no such record.
@@ -179,13 +179,13 @@ storage, not an install. `setup.sh` does not attempt it, and reports it:
 
 Everything the repository implements and that is not one of those three runs
 there, and `cva6-ara` has been taken through it: `deps`, `spec`, `params`,
-`unit`, `impl`, `impl-gate`, `rtl`, `conform-rtl`, `backends`, `verify-rtl`,
-`soc`, `fw`, `cppsim`, `fwsim`, `synth`, `lec`, `conform-synth`.
+`unit`, `impl`, `impl-gate`, `rtl`, `conform-rtl`, `backends`, `check-pycc`,
+`soc`, `fw`, `rtlsim`, `synth`, `lec`, `conform-synth` (under the stage names of
+2026-10-19; the run predates them, and `fwsim`, now part of `conform-rtl`, ran too).
 
-`verify-sys`, `sweep`, `activity`, `isa`, `cycle` and `model` are **not
-on that list and are not a cluster gap** — this repository does not implement
-them for any host, and `flow.sh` reports each as MISSING with what it would
-take. A cluster that cannot run a stage nobody has written is not a fact about
+`check-backends`, `sweep`, `coverage`, `isa`, `esl` and `model` are **not
+on that list and are not a cluster gap** — they are `n/a` or `unserved` for
+`cva6-ara`, whose manifest says why for each. A cluster that cannot run a stage nobody has written is not a fact about
 the cluster, and the two must not be read as the same kind of absence.
 
 ## Wall clock

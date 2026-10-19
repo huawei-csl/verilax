@@ -120,14 +120,14 @@ def test_unserved_is_skipped_by_the_flow_but_kept_apart_from_not_applicable():
     cannot provide it. The flow skips both; `harness.py` reads them apart.
     """
     d = DM.read_manifest(
-        MINIMAL.replace("  cppsim: run\n",
-                        "  cppsim: unserved that simulator is another design's harness\n"),
+        MINIMAL.replace("  rtlsim: run\n",
+                        "  rtlsim: unserved that simulator is another design's harness\n"),
         "widget")
-    verdict, reason = d.stage_verdict("cppsim")
+    verdict, reason = d.stage_verdict("rtlsim")
     assert verdict == DM.NA                      # flow.sh must still skip it
     assert "another design's harness" in reason
-    assert "cppsim" in d.unserved and "cppsim" not in d.not_applicable
-    assert d.flow["cppsim"] == DM.UNSERVED       # and the table kept the finer word
+    assert "rtlsim" in d.unserved and "rtlsim" not in d.not_applicable
+    assert d.flow["rtlsim"] == DM.UNSERVED       # and the table kept the finer word
 
 
 def test_a_wrapped_skip_reason_folds_and_never_becomes_a_stage():
@@ -146,7 +146,7 @@ def test_a_wrapped_skip_reason_folds_and_never_becomes_a_stage():
     # The real trees rely on it: rv32i's unserved reasons wrap, and the
     # load-bearing half of the sentence must survive into the printed claim.
     rv = DM.load("rv32i")
-    assert "VER-CONF-001 asks for exactly this" in rv.unserved["cppsim"]
+    assert "VER-CONF-001 asks for exactly this" in rv.unserved["rtlsim"]
 
 
 def test_a_design_with_everything_runs_every_stage():
@@ -315,13 +315,13 @@ def test_two_designs_skip_the_same_stages_under_different_claims():
     either — the distinction is one `harness.py` reads, not one `flow.sh` does.
     """
     rv = DM.load("rv32i")
-    assert {"cppsim", "verify-sys", "sweep", "activity", "isa"} <= set(rv.unserved)
+    assert {"rtlsim", "check-backends", "sweep", "coverage", "isa"} <= set(rv.unserved)
     for stage in rv.unserved:
         assert rv.stage_verdict(stage)[0] == DM.NA, stage   # the flow still skips
         assert stage not in rv.not_applicable, stage        # and only one block holds it
 
     ara = DM.load("cva6-ara")
-    for stage in ("sweep", "activity"):
+    for stage in ("sweep", "coverage"):
         assert ara.flow[stage] == DM.NA, stage
         assert "D-0004" in ara.not_applicable[stage], stage
         assert stage in rv.unserved, stage                  # the contrast is the point

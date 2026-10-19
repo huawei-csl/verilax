@@ -134,7 +134,7 @@ def test_the_manifest_reader_emits_the_dependency_for_flow_sh():
 
 
 @pytest.mark.parametrize("bad,complaint", [
-    ("cycle", "does not run before it"),     # a gate that can never be satisfied
+    ("esl", "does not run before it"),       # a gate that can never be satisfied
     ("nosuch", "is not a stage in this file"),
 ])
 def test_check_rejects_a_dependency_that_cannot_be_met(

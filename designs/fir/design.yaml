@@ -128,19 +128,18 @@ flow:
   impl-gate:     run
   rtl:           run
   backends:      run
-  verify-rtl:    run
+  check-pycc:    run
   soc:           n/a       no SoC and no register map — this block is a datapath with a
     streaming interface, and CHR-SCOPE-002 says it has no programmer-visible architecture
   fw:            n/a       CHR-SCOPE-002 — this block executes no programs, so there are none
     to build
-  cppsim:        n/a       a program-trace simulator has nothing to run — this block executes no
+  rtlsim:        n/a       a program-trace simulator has nothing to run — this block executes no
     programs
-  fwsim:         n/a       same — there are no programs to execute, and no SoC to execute them on
   conform-rtl:   run
-  verify-sys:    n/a       same — system verification replays program traces against an interface
+  check-backends: n/a       same — system verification replays program traces against an interface
     this block does not have
   sweep:         n/a       same — there is no program corpus to sweep
-  activity:      n/a       same — port coverage is measured over that harness
+  coverage:      n/a       same — port coverage is measured over that harness
   isa:           n/a       CHR-SCOPE-002 — this block has no programmer-visible architecture, so
     there is nothing to conform to
   synth:         run
@@ -150,5 +149,5 @@ flow:
   conform-pnr:   run
   signoff:       run
   power:         run
-  cycle:         n/a       no cycle model in this repository models this design
-  model:         n/a       model/tests exercises that cycle model
+  esl:           n/a       no performance model in this repository models this design
+  model:         n/a       model/tests exercises that performance model

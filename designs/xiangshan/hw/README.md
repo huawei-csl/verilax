@@ -66,7 +66,7 @@ top under a smaller heap costs half. The Scala compile before it, once per
 checkout: 151 s, 5.0 GiB.
 
 What the elaboration does not do: build a simulator (`SimTop`, Verilator,
-45 GiB — `cppsim`, [`Q-006`](../ndf/open/Q-006.md)). That is the next section.
+45 GiB — `rtlsim`, [`Q-006`](../ndf/open/Q-006.md)). That is the next section.
 
 ## The simulator (TODO #120i, Q-006)
 
@@ -89,7 +89,7 @@ alone, and `tests/test_emu_classify.py` holds it.
 
 **Not run yet.** By the user's choice (2026-10-06) the 45 GiB build waits
 until after GDS, so it never shares the host with `synth` and `pnr`; binding it
-into the flow's `cppsim`/`fwsim`/`isa` rows is TODO #120m. The build also
+into the flow's `rtlsim`/`conform-rtl`/`isa` rows is TODO #120m. The build also
 needs every nested submodule (§ Elaborating), plus the `xiangshan.test`
 sources' own dependencies, which the tapeout-side elaboration never compiled.
 

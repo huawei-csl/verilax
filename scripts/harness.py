@@ -539,7 +539,7 @@ def graph(manifest: dict) -> tuple[dict[str, tuple[int, int]], list[tuple[str, s
 # them is a matter of taste:
 #
 #   * A stage whose inputs this manifest does not name reports `unknown`, never
-#     `current`. `verify-rtl` writes a tally with no `from:`, so nothing on disk
+#     `current`. `check-pycc` writes a tally with no `from:`, so nothing on disk
 #     can say whether it still holds — and a verification stage that skips
 #     reports green over a hole, which is the same rule `need` follows.
 #   * `stale` PROPAGATES. `synth`'s netlist may be newer than the `<top>.v`

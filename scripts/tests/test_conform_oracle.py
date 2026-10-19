@@ -71,7 +71,7 @@ def test_each_kind_is_derived_from_something_the_design_carries(text: str) -> No
     assert len(block) == 2, "the oracle kind is no longer chosen by what the design carries"
     chooser = "if [ -f \"${GATE_LEG}\" ]" + block[1].split("fi\n", 1)[0]
     assert "${DESIGN_TESTS}" in chooser, "the golden kind no longer comes from the manifest"
-    assert "fwsim" in chooser, "the firmware kind no longer comes from the manifest's rows"
+    assert "rtlsim" in chooser, "the firmware kind no longer comes from the manifest's rows"
     assert 'GATE_LEG="${REPO_DIR}/designs/${DESIGN}/' in text, (
         "the differential kind's leg is no longer at a path derived from the name")
 

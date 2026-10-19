@@ -290,7 +290,7 @@ scripts/harness.py roles           # every role a design is owed, its binding, i
 scripts/harness.py report          # the gap list, every design × every role
 scripts/harness.py show fir        # one design, every role resolved to a path
 scripts/harness.py check           # exit non-zero if the manifest lies
-scripts/design.py stages fir       # one design's answer for all 27 stages
+scripts/design.py stages fir       # one design's answer for all 26 stages
 scripts/design.py env fir          # the shell assignments flow.sh evals
 ```
 
@@ -400,8 +400,8 @@ table is the flow's shape restated for a reader who has not opened
 `harness.yaml`, so it is part of the same edit: a row for the stage, in the
 manifest's order, in column 1 if it carries the design forward and in column 3
 of its parent's row if it is `tier: verification`. The prose counts beside it
-(the stage total, the 10 + 17 split, the number with a body in `flow.sh`) and
-the per-design `N / 27` figures in **both** `README.md` and
+(the stage total, the 10 + 16 split, the number with a body in `flow.sh`) and
+the per-design `N / 26` figures in **both** `README.md` and
 `designs/README.md` move with it.
 
 `scripts/tests/test_readme_flow.py` checks every one of those against the

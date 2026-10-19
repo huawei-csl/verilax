@@ -245,15 +245,15 @@ def test_a_touched_input_leaves_the_stage_current_and_says_which_test_answered(
 
 def test_a_stage_the_manifest_cannot_answer_for_is_unknown_and_never_current(
         tmp_path: Path) -> None:
-    """The third rule. `verify-rtl` writes a tally with no `from:`, so nothing on
+    """The third rule. `check-pycc` writes a tally with no `from:`, so nothing on
     disk can say whether it still holds — and a verification stage that skips
     reports green over a hole."""
-    io = HM.stage_io(MANIFEST, FIR, "verify-rtl", build=str(tmp_path))
+    io = HM.stage_io(MANIFEST, FIR, "check-pycc", build=str(tmp_path))
     assert io["out"] and not io["in"], io
     for where in io["out"]:
         _touch(_at(where), NEW)
     rows = HM.freshness(MANIFEST, FIR, build=str(tmp_path))
-    assert rows["verify-rtl"]["verdict"] == HM.UNKNOWN, rows["verify-rtl"]
+    assert rows["check-pycc"]["verdict"] == HM.UNKNOWN, rows["check-pycc"]
     for name in ("deps", "unit"):
         assert rows[name]["verdict"] == HM.UNKNOWN, rows[name]
 

@@ -1,7 +1,7 @@
 """What a DiffTest run log is judged to say, held to the exit codes `emu.sh run` promises.
 
 `designs/xiangshan/hw/sim/emu.sh classify` is the one reading of an `emu` log
-that `fwsim` and `isa` share (TODO #120i): good trap, bad trap or divergence,
+that `conform-rtl` and `isa` share (TODO #120i): good trap, bad trap or divergence,
 cycle limit, or a model that died. The emu build behind it is 45 GiB and runs
 after GDS, so the reading is proven here on logs shaped like upstream's — the
 lines are `difftest/src/test/csrc/emu/emu.cpp`'s, colour escapes included.

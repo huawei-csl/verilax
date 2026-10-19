@@ -167,14 +167,14 @@ def test_nothing_naming_the_artifact_is_unbound_and_not_missing():
 
 def test_na_is_derived_from_the_stages_and_carries_the_designs_own_reason():
     fir = DM.load("fir")
-    role = {"classes": ["dataflow"], "stages": ["cppsim", "verify-sys"], "bound-by": []}
+    role = {"classes": ["dataflow"], "stages": ["rtlsim", "check-backends"], "bound-by": []}
     resolved = HM.resolve(fir, "program-runner", role)
     assert resolved["verdict"] == HM.NA
     # The design's own words, not this file's: fir's cppsim reason is why.
-    assert resolved["detail"].startswith("cppsim: ")
-    assert fir.not_applicable["cppsim"] in resolved["detail"]
+    assert resolved["detail"].startswith("rtlsim: ")
+    assert fir.not_applicable["rtlsim"] in resolved["detail"]
     # One stage that still runs is enough to make the role apply.
-    role["stages"] = ["cppsim", "unit"]
+    role["stages"] = ["rtlsim", "unit"]
     assert HM.resolve(fir, "program-runner", role)["verdict"] != HM.NA
 
 
@@ -218,28 +218,29 @@ def test_earned_na_survives_the_unserved_mechanics():
 
     Its skips used to cite D-0004 uniformly — verification of what the SoC workspace
     vendors is the SoC workspace's — and every compute role was `n/a`. Then the programs
-    and the RTL were both vendored here, and `cppsim`/`verify-sys` became
-    `unserved`: this design IS owed a program run, and what is missing is a SoC
-    model this repository cannot build. An `unserved` stage never excuses a
-    role, so the roles those stages consume are owed and say so.
+    and the RTL were both vendored here, and `cppsim` (now `rtlsim`) runs: this
+    design IS owed a program run, so `program-runner`, which `rtlsim` consumes,
+    is owed and says so.
 
-    What must NOT move is the other half. `isa` and `activity` are still `n/a`
+    What must NOT move is the other half. `isa` and `coverage` are still `n/a`
     on D-0004's own terms, so `stream-comparator` and `coverage` keep the n/a
     they earned — a reclassification that leaked into every role would mean the
-    derivation was reading the design and not its stages.
+    derivation was reading the design and not its stages. `liveness` joined them
+    on 2026-10-19: its stages are `check-backends` and `sweep`, a comparison of
+    pycc's two lowerings, and a design with no pyCircuit source has no pair.
     """
     ara = DM.load("cva6-ara")
     manifest = HM.load()
-    for role in ("program-runner", "liveness"):
-        resolved = HM.resolve(ara, role, manifest["roles"][role])
-        assert resolved["verdict"] == HM.UNBOUND, (role, resolved)
-    for role, cited in (("stream-comparator", "isa:"), ("coverage", "D-0004")):
+    resolved = HM.resolve(ara, "program-runner", manifest["roles"]["program-runner"])
+    assert resolved["verdict"] == HM.UNBOUND, resolved
+    for role, cited in (("stream-comparator", "isa:"), ("coverage", "D-0004"),
+                        ("liveness", "check-backends:")):
         resolved = HM.resolve(ara, role, manifest["roles"][role])
         assert resolved["verdict"] == HM.NA, (role, resolved)
         # Each keeps the reason of the stage that earned it, and they are not the
         # same reason: `isa` is n/a because the conformance target is a
-        # specification this repository does not hold, `activity` because of the
-        # boundary itself. A shared string here would hide that.
+        # specification this repository does not hold, `coverage` because of the
+        # boundary itself, `liveness` because there is no pair of lowerings. A shared string here would hide that.
         assert cited in resolved["detail"], (role, resolved["detail"])
 
 

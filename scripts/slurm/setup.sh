@@ -156,7 +156,7 @@ report() {
 
     # Per-CHECKOUT prerequisites for the vendored-RTL designs. Both are things a
     # fresh checkout lacks even when every tool is installed, and both were found
-    # the expensive way -- one queued cppsim failing on each, a round trip apiece.
+    # the expensive way -- one queued rtlsim failing on each, a round trip apiece.
     #
     # Derived from the tree, not named per design: a design has these questions
     # if it has the directories, which is the same rule design-consistency.py
@@ -183,7 +183,7 @@ report() {
     # with the stage it stops, because a report that stays quiet about a known
     # absence turns it into a stage failure someone has to read a log to explain.
     local t_ stage_ found_
-    for t_ in bender:cppsim riscv-none-elf-gcc:fw openroad:pnr; do
+    for t_ in bender:rtlsim riscv-none-elf-gcc:fw openroad:pnr; do
         stage_="${t_#*:}"; t_="${t_%%:*}"
         found_="$(R "PATH=\"${SLURM_CONDA}/bin:${SLURM_PATH_EXTRA:-}:\$PATH\" command -v ${t_} 2>/dev/null" 2>/dev/null)"
         if [ -n "${found_}" ]; then
@@ -205,7 +205,7 @@ if [ ! -d "$(dirname "${SLURM_CONDA}")" ]; then
 fi
 # Versions pinned to what this repository is developed against, so a cluster
 # result and a local result come out of the same tools. verilator is pinned and
-# MATCHES this host exactly, which is what makes a conform-* or verify-rtl
+# MATCHES this host exactly, which is what makes a conform-* or check-pycc
 # verdict from the cluster the same simulator's answer as a local one.
 #
 # yosys is deliberately NOT pinned, and the pin that used to be here was worse
@@ -324,7 +324,7 @@ step "submodules — cloning from public GitHub, ~2 GB, several minutes"
 #
 # Both are idempotent: bender checkout is a no-op once deps are there, and
 # apply.sh is marker-guarded, so re-running this script costs nothing. Neither
-# is done by the cppsim stage on purpose -- a build stage quietly mutating
+# is done by the rtlsim stage on purpose -- a build stage quietly mutating
 # vendored source is what the patch discipline exists to make visible, and the
 # stage naming the command is what got both of these found in the first place.
 for hw_ in $(RD "ls -d designs/*/hw/ara/hardware 2>/dev/null" 2>/dev/null); do
@@ -333,7 +333,7 @@ for hw_ in $(RD "ls -d designs/*/hw/ara/hardware 2>/dev/null" 2>/dev/null); do
     else
         step "bender   ${hw_}: fetching dependencies (~3 min, 8 deps)"
         RD "cd ${hw_} && PATH=\"${SLURM_CONDA}/bin:\$PATH\" bender checkout 2>&1 | tail -5" \
-            | sed 's/^/  /' || warn "bender checkout did not complete — cppsim will stop on its own check"
+            | sed 's/^/  /' || warn "bender checkout did not complete — rtlsim will stop on its own check"
     fi
 done
 for hw_ in $(RD "ls designs/*/hw/ara-patches/apply.sh 2>/dev/null" 2>/dev/null); do

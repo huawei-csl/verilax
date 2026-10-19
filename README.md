@@ -102,10 +102,10 @@ elaborated the design.
 
 | Design | What it is | Class | Stages that apply |
 | --- | --- | --- | ---: |
-| [`fir`](designs/fir/ndf/README.md) | a 6-tap fixed-point systolic FIR — one `int8` sample per clock, `int32` exact result, no processor. The smallest tree, and the only design here whose RTL was written *from* its normative description | `dataflow` | 17 / 27 |
-| [`rv32i`](designs/rv32i/ndf/README.md) | a minimal RV32I core — single-cycle, Harvard, no CSRs, no traps, no privilege modes. A specification with a golden model and a program corpus, and no implementation yet | `compute` | 15 / 27 |
-| [`cva6-ara`](designs/cva6-ara/ndf/README.md) | a CVA6 + Ara vector CPU complex, `cv64a6_imafdcv_sv39` hosting Ara at 2 lanes / VLEN 2048. Clauses read out of somebody else's configuration packages, honestly labelled as interpretation | `compute` | 12 / 27 |
-| [`xiangshan`](designs/xiangshan/ndf/README.md) | XiangShan Kunminghu at `MinimalConfig` — an 8-wide out-of-order RV64GCVH core with a 48-entry reorder buffer, measured once at 1.389 instructions per cycle. The Chisel is vendored and elaborated here (D-0007); every parameter clause is gated against it, and the physical stages run on its elaboration | `compute` | 9 / 27 |
+| [`fir`](designs/fir/ndf/README.md) | a 6-tap fixed-point systolic FIR — one `int8` sample per clock, `int32` exact result, no processor. The smallest tree, and the only design here whose RTL was written *from* its normative description | `dataflow` | 17 / 26 |
+| [`rv32i`](designs/rv32i/ndf/README.md) | a minimal RV32I core — single-cycle, Harvard, no CSRs, no traps, no privilege modes. A specification with a golden model and a program corpus, and no implementation yet | `compute` | 15 / 26 |
+| [`cva6-ara`](designs/cva6-ara/ndf/README.md) | a CVA6 + Ara vector CPU complex, `cv64a6_imafdcv_sv39` hosting Ara at 2 lanes / VLEN 2048. Clauses read out of somebody else's configuration packages, honestly labelled as interpretation | `compute` | 11 / 26 |
+| [`xiangshan`](designs/xiangshan/ndf/README.md) | XiangShan Kunminghu at `MinimalConfig` — an 8-wide out-of-order RV64GCVH core with a 48-entry reorder buffer, measured once at 1.389 instructions per cycle. The Chisel is vendored and elaborated here (D-0007); every parameter clause is gated against it, and the physical stages run on its elaboration | `compute` | 9 / 26 |
 
 <!-- /designs -->
 
@@ -132,8 +132,8 @@ name — cannot be published here.
 
 ## The flow
 
-`scripts/flow.sh --design <name>` runs **27 stages** in order — 10 of them carry
-the design forward, and the other 17 are `tier: verification`: they check what
+`scripts/flow.sh --design <name>` runs **26 stages** in order — 10 of them carry
+the design forward, and the other 16 are `tier: verification`: they check what
 the stage above them just produced, and `flow.sh --list` indents them under it.
 
 <!-- stages: checked against harness.yaml by scripts/tests/test_readme_flow.py -->
@@ -143,19 +143,70 @@ the stage above them just produced, and `flow.sh --list` indents them under it.
 | `deps` | submodules and `pycc` present, before anything is attempted | `spec`, `params`, `unit` |
 | `impl` | a pyCircuit implementation of the NDF | `impl-gate` |
 | `rtl` | Python DSL → MLIR → Verilog | — |
-| `backends` | one MLIR, lowered to both C++ and Verilog | `verify-rtl` |
+| `backends` | one MLIR, lowered to Verilog and to a generated cycle-accurate C++ model | `check-pycc` |
 | `soc` | the SoC's register blocks and memory map, generated | — |
 | `fw` | the design's test programs, compiled | — |
-| `cppsim` | a Verilator model of the design's SoC | `fwsim`, `conform-rtl`, `verify-sys`, `sweep`, `activity`, `isa` |
+| `rtlsim` | an RTL simulator of the design's SoC (Verilator) | `conform-rtl`, `check-backends`, `sweep`, `coverage`, `isa` |
 | `synth` | Verilog → ASAP7 gate netlist, area and a pre-layout timing bound | `lec`, `conform-synth` |
 | `pnr` | ORFS to a placed, routed GDS, one clock per run | `conform-pnr`, `signoff`, `power` |
-| `cycle` | a cycle model (side path) | `model` |
+| `esl` | an ESL performance model (side path) | `model` |
 
 <!-- /stages -->
 
 `scripts/harness.py stages` prints the same map with each stage's owner, and
 `scripts/design.py stages <name>` prints one design's answer for every row of
 it.
+
+### Models and oracle levels
+
+A design is described by several models, and they are kept apart **by
+abstraction level**, not by the tool that happens to build them. Two of them are
+easy to confuse because both are C++: the model pycc *generates* from the
+design's MLIR, and the Verilog compiled by Verilator. The first is a
+cycle-accurate model; the second is a bare simulation of the RTL itself.
+
+| Level | What it models | Timing | Built how | In this repository |
+| --- | --- | --- | --- | --- |
+| **FUNC** — functional / ISA | what is computed: output samples, retired instructions | none | written independently of the RTL | `fir`'s golden model, `rv32i_model.py`, xiangshan's NEMU |
+| **ESL** — performance | when things happen, roughly | approximate | written independently, from the microarchitecture | a design's `model/` (the `esl` stage) |
+| **CA** — cycle-accurate | every output port, every cycle | exact | written independently, **or generated** | `fir`'s per-cycle reference (independent); pycc's C++ from `backends` (generated) |
+| **RTL** | the Verilog as written | exact | Verilator over the RTL, wherever it came from | the `rtlsim` stage; the simulator inside `conform-rtl` and `check-backends` |
+| **GATE** | the mapped or routed netlist | exact | Verilator over the netlist and the ASAP7 cell models | `conform-synth`, `conform-pnr`, `signoff`'s gate-level leg |
+
+**Every comparison names its reference's level**, and a reference is an
+*oracle* only when it was written independently of the design. A generated model
+can never disagree with the source it was generated from, so comparing it with
+the RTL checks the lowering, not the design:
+
+| Oracle level | The reference claims | Compared at | Where it runs |
+| --- | --- | --- | --- |
+| `func` | what is computed | architectural events, exact | `conform-*` (fir, rv32i); `isa` (against the generated model) |
+| `ca` | every port, every cycle — and it must agree with `func` first | per cycle, exact, with declared don't-cares | `conform-*` (fir) |
+| `perf` | roughly when — an ESL model | cycle-stamped events, within a stated band | owed: nothing compares `esl` against the RTL yet |
+| `self` | the program checks itself | per program | `conform-*` (cva6-ara's firmware) — the weakest, and reported as such |
+
+The verification stages, read through that table:
+
+| Stage | Compares | Is it a check of the design? |
+| --- | --- | --- |
+| `check-pycc` | pycc on a fixed repro circuit against a Python reference | no — a check of the toolchain |
+| `check-backends`, `sweep` | generated CA (pycc's C++) against RTL, per cycle | no — a check that the two lowerings agree |
+| `coverage` | which interface outputs a program run ever moved | no — a measure of how much the comparisons above exercised |
+| `isa` | the generated model's retire stream against an architecture model | yes, at `func`; it reaches the RTL through `check-backends` |
+| `conform-rtl`, `conform-synth`, `conform-pnr` | the design's oracles against RTL, the mapped netlist and the routed netlist | yes — one stage per artifact, each oracle level the design brings inside it |
+
+| Design | `func` | `ca` | `perf` | `self` | generated CA |
+| --- | --- | --- | --- | --- | --- |
+| `fir` | golden model | per-cycle reference | — | — | ✓ |
+| `rv32i` | `rv32i_model.py` | owed: cheap, the core is single-cycle | — | — | once implemented |
+| `cva6-ara` | owed (none here) | — | — | firmware | — |
+| `xiangshan` | NEMU, through DiffTest (TODO #120m) | — | — | CoreMark, microbench | — |
+
+Renamed on 2026-10-19, so that each name says what it compares: `verify-rtl` →
+`check-pycc`, `verify-sys` → `check-backends`, `cppsim` → `rtlsim`, `activity` →
+`coverage`, `cycle` → `esl`; `fwsim` was folded into `conform-rtl`, which already
+ran the same programs on the same model. The status boards carry old rows across
+to the new names (`scripts/flow_report.py`, `STAGE_RENAMED`).
 
 **A verdict is a claim, and the flow keeps the claims apart.** `ok` and `FAIL`
 are the stage standing behind a result or refusing the tree. `PARTIAL` is a
@@ -199,7 +250,7 @@ fail policy; its `artifacts:` block is every file the flow writes, what it was
 made `from` and the stage that wrote it `by` — which is also what the report's
 figure and the `--freshness` check are derived from. `flow.sh` reads all of it
 through one `harness.py stage-env` eval. Only 4 stages keep a bash body in the
-driver, because their logic is not a command; the other 23 have none.
+driver, because their logic is not a command; the other 22 have none.
 
 So a request to add, remove or change a stage is a change to `harness.yaml` and
 to **every** `designs/*/design.yaml` — a new stage is a question each design has

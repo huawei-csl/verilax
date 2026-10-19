@@ -74,19 +74,18 @@ flow:
   rtl:           n/a       same — there is no pyCircuit source to lower, and emitting one would fork
     upstream Ara
   backends:      n/a       same as rtl — there is no pyCircuit source to lower
-  verify-rtl:    n/a       same as rtl — there is no pyCircuit source to lower
+  check-pycc:    n/a       same as rtl — there is no pyCircuit source to lower
   soc:           run
   fw:            run
-  cppsim:        run
-  fwsim:         run
+  rtlsim:        run
   conform-rtl:   run
-  verify-sys:    unserved  the model runs the programs now (fwsim), but this stage is a
-    different claim: an architectural event stream compared against an INDEPENDENT model. The
-    programs here check themselves, so nothing yet compares this design against something that
-    is not itself. D-0004 puts tape-out verification upstream; this gap is about what THIS
-    repository can establish
+  check-backends: n/a       same as rtl — there is no pyCircuit source, so there are no two
+    lowerings to compare. What this design is still not given here is an INDEPENDENT reference:
+    its conform-* oracle is its own self-checking programs (oracle level `self`), so nothing yet
+    compares it against something that is not itself. D-0004 puts tape-out verification
+    upstream; that gap is about what THIS repository can establish
   sweep:         n/a       same boundary (D-0004)
-  activity:      n/a       same boundary (D-0004)
+  coverage:      n/a       same boundary (D-0004)
   isa:           n/a       the conformance target is the RISC-V unprivileged and vector
     specifications, which are not in this repository
   synth:         run
@@ -97,5 +96,5 @@ flow:
   signoff:       run
   power:         n/a       the SoC workspace owns this design's physical implementation, so there is
     no layout here whose power this repository could measure
-  cycle:         n/a       no cycle model in this repository models this design
-  model:         n/a       model/tests exercises that cycle model
+  esl:           n/a       no performance model in this repository models this design
+  model:         n/a       model/tests exercises that performance model

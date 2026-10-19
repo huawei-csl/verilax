@@ -139,10 +139,10 @@ discovering it as a file-not-found.
 
 | Design | Manifest | pyCircuit source | Stages that apply | Where the implementation is |
 | --- | --- | --- | ---: | --- |
-| `fir` | [`design.yaml`](fir/design.yaml) | `designs/fir/hw/` → `fir6_top` | 17 / 27 | in this repository, written **from** its NDF ([`scripts/ndf2rtl.py`](../scripts/ndf2rtl.py)) |
-| `rv32i` | [`design.yaml`](rv32i/design.yaml) | — | 15 / 27 | nothing implements it yet; `impl` reports the gap — but its golden model and program corpus exist ([`tests/`](rv32i/tests/)), so the gate a future `ndf2rtl` run needs is already standing (TODO #87) |
-| `cva6-ara` | [`design.yaml`](cva6-ara/design.yaml) | — | 12 / 27 | SystemVerilog this repository does not generate ([`D-0004`](cva6-ara/ndf/decisions/D-0004.md)). Vendored here: [`cva6-ara/hw/`](cva6-ara/hw/README.md) pins upstream Ara at `ab4158ae` (the SoC workspace's own pin) and carries the patch set that turns it into the simulation RTL the clauses describe; CVA6 comes from Ara's Bender lock rather than a submodule. The synthesis-compat rewrites the SoC workspace applies are the measured delta, and the SoC workspace owns the SoC top that sets the configuration |
-| `xiangshan` | [`design.yaml`](xiangshan/design.yaml) | — | 9 / 27 | Chisel vendored and, since [`D-0007`](xiangshan/ndf/decisions/D-0007.md), elaborated here ([`D-0006`](xiangshan/ndf/decisions/D-0006.md)): [`xiangshan/hw/xiangshan`](xiangshan/hw/README.md) pins OpenXiangShan at `a355c552` with the nested trees the clauses cite, the DiffTest harness and the prebuilt NEMU golden model. The SoC arrives with it — `XSTop` and `SimTop` are upstream's. What vendoring buys is the `params` row: [`xs_params.py`](xiangshan/hw/xs_params.py) parses the Chisel and 41 parameter clauses are checked against it on every run |
+| `fir` | [`design.yaml`](fir/design.yaml) | `designs/fir/hw/` → `fir6_top` | 17 / 26 | in this repository, written **from** its NDF ([`scripts/ndf2rtl.py`](../scripts/ndf2rtl.py)) |
+| `rv32i` | [`design.yaml`](rv32i/design.yaml) | — | 15 / 26 | nothing implements it yet; `impl` reports the gap — but its golden model and program corpus exist ([`tests/`](rv32i/tests/)), so the gate a future `ndf2rtl` run needs is already standing (TODO #87) |
+| `cva6-ara` | [`design.yaml`](cva6-ara/design.yaml) | — | 11 / 26 | SystemVerilog this repository does not generate ([`D-0004`](cva6-ara/ndf/decisions/D-0004.md)). Vendored here: [`cva6-ara/hw/`](cva6-ara/hw/README.md) pins upstream Ara at `ab4158ae` (the SoC workspace's own pin) and carries the patch set that turns it into the simulation RTL the clauses describe; CVA6 comes from Ara's Bender lock rather than a submodule. The synthesis-compat rewrites the SoC workspace applies are the measured delta, and the SoC workspace owns the SoC top that sets the configuration |
+| `xiangshan` | [`design.yaml`](xiangshan/design.yaml) | — | 9 / 26 | Chisel vendored and, since [`D-0007`](xiangshan/ndf/decisions/D-0007.md), elaborated here ([`D-0006`](xiangshan/ndf/decisions/D-0006.md)): [`xiangshan/hw/xiangshan`](xiangshan/hw/README.md) pins OpenXiangShan at `a355c552` with the nested trees the clauses cite, the DiffTest harness and the prebuilt NEMU golden model. The SoC arrives with it — `XSTop` and `SimTop` are upstream's. What vendoring buys is the `params` row: [`xs_params.py`](xiangshan/hw/xs_params.py) parses the Chisel and 41 parameter clauses are checked against it on every run |
 
 <!-- /designs -->
 
@@ -167,8 +167,8 @@ building the program a number was measured on needs no elaboration at all.
 A skipped stage is one of two claims, and the manifest states which (TODO #87).
 `n/a` means the design has no need of what the stage does —
 cva6-ara's case, by D-0004. `unserved` means the design is owed it and this
-repository has no stage that can provide it — rv32i's case for `cppsim`,
-`verify-sys`, `sweep`, `activity` and `isa`, none of which exists here in a form
+repository has no stage that can provide it — rv32i's case for `rtlsim`,
+`check-backends`, `sweep`, `coverage` and `isa`, none of which exists here in a form
 that can run a program against this design. The flow skips both the same way;
 [`scripts/harness.py`](../scripts/harness.py) reads them apart, so an
 unserved stage never lets a missing harness role report `n/a`.

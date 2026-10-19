@@ -64,20 +64,19 @@ HEADLINE = {
     "lec": r"^\[lec\] PROVEN",
     # The three program stages, each answering its own question rather than
     # falling through to the generic pattern — which matched verilator's
-    # "Built from 0.000 MB sources in 0 modules" for `cppsim`, a line that is
+    # "Built from 0.000 MB sources in 0 modules" for `rtlsim`, a line that is
     # true, about nothing a reader wants, and reads like the model is empty.
     "fw": r"\d+ program\(s\) built",
-    "cppsim": r"^\[cppsim\] model\s",
-    "fwsim": r"\d+ passed, \d+ failed",
+    "rtlsim": r"^\[cppsim\] model\s",
     "params": r"mapped facts",
     "unit": r"\d+ passed",
     "impl": r"source ",
     "rtl": r"elaboration ok",
     "backends": r"multi-driven nets",
-    "verify-rtl": r"^(PASS|FAIL)",
-    "verify-sys": r"(PASS|FAIL) —",
+    "check-pycc": r"^(PASS|FAIL)",
+    "check-backends": r"(PASS|FAIL) —",
     "sweep": r"^PASS \d+",
-    "activity": r"UNION",
+    "coverage": r"UNION",
     "isa": r"^\[verify-isa\] (PASS|FAIL)",
     # Each leg's own verdict line, as a fallback: the table prefers the row
     # conform.sh recorded (see conform_head in main), and falls back to this
@@ -85,7 +84,7 @@ HEADLINE = {
     "conform-rtl": r"(satisfies|DISAGREES|reusing the verdict|could not)",
     "conform-synth": r"(satisfies|DISAGREES|reusing the verdict|could not)",
     "conform-pnr": r"(satisfies|DISAGREES|reusing the verdict|could not)",
-    "cycle": r"\d+ passed",
+    "esl": r"\d+ passed",
     "model": r"\d+ passed",
 }
 
@@ -835,7 +834,7 @@ def artifact_graph(statuses: dict, repo: Path, meta: dict | None = None,
         # old figure nobody had to trace a line to read.
         #
         # One per box, because in this flow one stage writes one file: three
-        # arrows into `sys/*.dump` are all `verify-sys`, and `lec` reads two
+        # arrows into `sys/*.dump` are all `check-backends`, and `lec` reads two
         # files to write one table. A second DISTINCT stage over the same box
         # would stack above the first rather than replace it, so the invariant is
         # visible in the figure if it ever stops holding.
@@ -976,13 +975,14 @@ def read_tsv(path: Path) -> list[list[str]]:
 # tally is absent from the table rather than shown as zero: silence means it did
 # not record what it drove, and zero would mean it drove nothing.
 STIMULUS_STAGES = {
-    "verify-rtl":    "verify-rtl/stimulus.tsv",
+    "check-pycc":    "check-pycc/stimulus.tsv",
     "conform-rtl":   "conform/rtl/stimulus.tsv",
     "conform-synth": "conform/synth/stimulus.tsv",
     "conform-pnr":   "conform/pnr/stimulus.tsv",
-    # verify-sys and sweep share one working directory, so their tallies are
-    # named for the stage rather than both being stimulus.tsv.
-    "verify-sys":    "backends/sys/stimulus-verify-sys.tsv",
+    # check-backends and sweep share one working directory, so their tallies are
+    # named for the stage rather than both being stimulus.tsv. The file keeps the
+    # stage's old name, `verify-sys`, because the design's harness writes it.
+    "check-backends": "backends/sys/stimulus-verify-sys.tsv",
     "sweep":         "backends/sys/stimulus-sweep.tsv",
 }
 # Printed as context after the pass rate, in this order, when a tally carries them.
@@ -990,7 +990,7 @@ STIMULUS_CONTEXT = ("streams", "traces", "cycles", "samples", "ports")
 
 # What a comparison was made against, and the reason this is a field rather than
 # an assumption. `independent` means a model written separately from the design —
-# `fir`'s golden model, `verify_rtl.py`'s Python reference — and a disagreement
+# `fir`'s golden model, `verify_rtl.py`'s Python reference (`check-pycc`) — and a disagreement
 # there is a finding about the design. `co-generated` means two lowerings of one
 # MLIR checked against each other: real, worth running, and unable in principle
 # to disagree with the source they were both generated from. Adding the two into
@@ -1010,7 +1010,7 @@ def read_stimulus(path: Path) -> dict:
     Every field is an integer except `subject`, which names *what* was compared.
     That one exists because two stages in this flow compare against an oracle and
     they do not compare the same thing: `conform-*` compares the design, and
-    `verify-rtl` compares the code generator that produced it. Summing both into
+    `check-pycc` compares the code generator that produced it. Summing both into
     one total is right — they are comparisons this run made — but a table that
     does not say which is which invites the reader to attribute all of them to
     the design.
@@ -2348,6 +2348,48 @@ def _utc(ts: float) -> str:
     return datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
 
+# Stages renamed on 2026-10-19 (README § "Models and oracle levels"), old -> new.
+# A board written before the rename carries rows under the old names; they are
+# carried across to the new name, with their log, rather than dropped, so a
+# design's board does not lose a verdict merely because the word for it moved.
+STAGE_RENAMED = {
+    "verify-rtl": "check-pycc",
+    "cppsim": "rtlsim",
+    "verify-sys": "check-backends",
+    "activity": "coverage",
+    "cycle": "esl",
+}
+
+
+def current_stages(state: dict[str, dict], order: list[str], logs: Path, tag: str) -> dict[str, dict]:
+    """The board, keyed by the stages the manifest has NOW.
+
+    A row under a renamed stage moves to its new name (with its log), unless the
+    new name already has a row of its own, which is newer by construction. A row
+    for a stage the manifest no longer has at all -- `area`, removed; `fwsim`,
+    folded into `conform-rtl` -- is dropped: a board that kept it would show a
+    verdict for a stage no run can produce again, and count it in the bottom line.
+    With no manifest to read (`order` empty) the board is left as it is.
+    """
+    if not order:
+        return state
+    known = set(order)
+    out: dict[str, dict] = {}
+    for stage, row in state.items():
+        new = STAGE_RENAMED.get(stage, stage)
+        if new not in known:
+            continue
+        if new != stage:
+            if new in state:
+                continue
+            row = dict(row, stage=new)
+            old_log, new_log = logs / f"{stage}{tag}.log", logs / f"{new}{tag}.log"
+            if old_log.is_file() and not new_log.exists():
+                old_log.rename(new_log)
+        out[new] = row
+    return out
+
+
 def sync_state(out_dir: Path, run_dir: Path, meta: dict, order: list[str]) -> dict[str, dict]:
     """Fold this run's finished rows into the design's state, and copy their logs.
 
@@ -2361,6 +2403,7 @@ def sync_state(out_dir: Path, run_dir: Path, meta: dict, order: list[str]) -> di
     logs.mkdir(parents=True, exist_ok=True)
     path = logs / f"stages{tag}.tsv"
     state = read_state(path) if path.is_file() else seed_state(out_dir, tag)
+    state = current_stages(state, order, logs, tag)
     for r in read_tsv(run_dir / "run.tsv"):
         if len(r) < 2:
             continue
@@ -2394,7 +2437,7 @@ def sync_state(out_dir: Path, run_dir: Path, meta: dict, order: list[str]) -> di
                 shutil.copy2(log, dest)
     write_state(path, state, order)
     if tag:
-        board = read_state(logs / "stages.tsv")
+        board = current_stages(read_state(logs / "stages.tsv"), order, logs, "")
         board.update(state)
         return board
     return state
@@ -3192,7 +3235,7 @@ def main() -> int:
         A(":::note")
         A("**Compared** counts comparisons against an *independent* oracle — the "
           "golden model for the `conform-*` legs, the Python reference model for "
-          "`verify-rtl` — and not assertions, cycles, or tests. A stage's own "
+          "`check-pycc` — and not assertions, cycles, or tests. A stage's own "
           "context is in the last column: those are what was driven, and they are "
           "larger than the comparison count because not every cycle produces a "
           "result to compare. The percentage is recomputed from the totals rather "
@@ -3203,7 +3246,7 @@ def main() -> int:
         A("**Compared against** is the column that decides what a number here is "
           "worth, and the totals are kept apart on it. *An independently written "
           "model* means a disagreement is a finding about the design — that is "
-          "`fir`'s golden model, and `verify-rtl`'s Python reference. *The other "
+          "`fir`'s golden model, and `check-pycc`'s Python reference. *The other "
           "backend from the same MLIR* means two lowerings of one source checked "
           "against each other: worth running, and unable in principle to disagree "
           "with the source they were both generated from, so a million of those "
@@ -3211,7 +3254,7 @@ def main() -> int:
           "makes the same point about what a `PASS` there means.")
         A("")
         A("The **subject** column carries the rest: `conform-*` compares this "
-          "design, and `verify-rtl` compares the *code generator* — a fixed "
+          "design, and `check-pycc` compares the *code generator* — a fixed "
           "pyCircuit regression, the same sixteen cycles for every design in the "
           "repository — so only the first of them is about `" + design + "`.")
         A("")
@@ -3254,7 +3297,7 @@ def main() -> int:
     # Two halves. The first is about how to read any figure this file draws; the
     # second is about particular boxes, and a sentence naming a box that was not
     # drawn is a sentence about another design's flow. `fir`'s caption used to
-    # explain what `activity` reads on the way to having no box, for a stage
+    # explain what `activity` (now `coverage`) reads on the way to having no box, for a stage
     # `CHR-SCOPE-002` says fir does not have (TODO #91).
     cap = (
         f"<figcaption>Figure 1 — File dependencies across <code>{design}</code>'s flow, "
@@ -3487,7 +3530,7 @@ def main() -> int:
         ("verilator", "verilator"), ("gpp", "g++"), ("cmake", "cmake"),
         ("pandoc", "pandoc"),
         ("host", "Host"), ("kernel", "Kernel"), ("date", "Run at (UTC)"),
-        ("trace", "verify-sys trace"), ("cycles", "verify-sys cycles"),
+        ("trace", "check-backends trace"), ("cycles", "check-backends cycles"),
         ("sweep_cycles", "sweep cycle cap"), ("sweep_traces", "sweep traces"),
     ]
     for key, label in order:
@@ -3517,13 +3560,13 @@ def main() -> int:
     A("# Reading these results")
     A("")
     A(
-        "What a green `verify-sys` or `sweep` establishes is that the **C++ and Verilog "
+        "What a green `check-backends` or `sweep` establishes is that the **C++ and Verilog "
         "lowerings of one MLIR file agree** — a check of the emitter, not of the design "
-        "against the ISA or the NDF. `verify-rtl` is the only stage with an independent "
-        "oracle, and it covers a reproducer rather than this design's top module."
+        "against the ISA or the NDF. `check-pycc` has an independent oracle, and it covers "
+        "a reproducer rather than this design's top module."
     )
     A("")
-    act = stage_log_of(out_dir, run_dir, meta, "activity")
+    act = stage_log_of(out_dir, run_dir, meta, "coverage")
     union = next((re.sub(r"\s{2,}", " ", l.strip()) for l in act if "UNION" in l), "")
     if union:
         A(f"- Interface coverage this run: `{union}` — ports that never move contribute nothing.")

@@ -34,7 +34,7 @@
 # in the vendored workspace, as TopMain's do, and are moved out after.
 #
 # `run` exits with what the log says, told apart because they mean different
-# things (fwsim's three, plus the one only a co-simulation can return):
+# things (the RTL leg's three, plus the one only a co-simulation can return):
 #
 #   0  HIT GOOD TRAP          the program finished and was satisfied
 #   1  HIT BAD TRAP / ABORT   it finished unsatisfied, or (with --diff) the DUT

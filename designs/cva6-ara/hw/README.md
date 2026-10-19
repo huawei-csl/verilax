@@ -201,16 +201,17 @@ Two stages, and neither of them is the one that matters yet.
 "test the RTL against the programs" and it is honest about being only the half:
 a compiled program has been checked for compiling.
 
-The other half now runs too. **`cppsim`** verilates this SoC —
+The other half now runs too. **`rtlsim`** verilates this SoC —
 [`soc/lint.f`](soc/lint.f), the Bender flist for Ara and CVA6, and
-[`soc/cva6ara_rtl.f`](soc/cva6ara_rtl.f), in that order — and **`fwsim`** executes
+[`soc/cva6ara_rtl.f`](soc/cva6ara_rtl.f), in that order — and **`conform-rtl`** executes
 the programs on the result. `hello_world` boots, prints over this SoC's UART,
 runs an RVV kernel on Ara and reports `Core Test *** SUCCESS *** (exit code = 0)`
 in 11 236 cycles. The model build is lease-class (~9 GiB, minutes); the script
 caps parallelism at half the host's cores.
 
-What is still owed is `verify-sys`: these programs check themselves, so nothing
-yet compares this design against a model that is not itself.
+What is still owed is an independent reference: these programs check themselves
+(oracle level `self`), so nothing yet compares this design against a model that is
+not itself.
 
 The generation half stays `n/a` and always will: [`../design.yaml`](../design.yaml)
 marks `impl`, `rtl`, `backends` and `impl-gate` `n/a` because this repository

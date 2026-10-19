@@ -90,37 +90,34 @@ flow:
     source step runs when build/rtl holds no elaboration of the pin — the same hook cva6-ara's
     source list uses. Emitting pyCircuit from these clauses would fork the Chisel this design is
   backends:      n/a       same as rtl — there is no pyCircuit source to lower
-  verify-rtl:    n/a       same as rtl — there is no pyCircuit source to lower
+  check-pycc:    n/a       same as rtl — there is no pyCircuit source to lower
   soc:           n/a       no register blocks and no memory map are generated for this
     design here, and none need to be: the SoC is IN the vendored Chisel — XSTop for tapeout,
     SimTop for the simulator the measurement ran on (ARCH-TOP-001, SOC-SIM-001)
   fw:            run
-  cppsim:        unserved  a Verilator model of this design is what the measurement was
+  rtlsim:        unserved  a Verilator model of this design is what the measurement was
     made on, and the driver that builds it is here: hw/sim/emu.sh build elaborates SimTop
     with DiffTest and verilates upstream's emu, in CON-HOST-001's 48 GiB at -O1 -j3 (TODO
     #120i). It is not run yet, by the user's choice of 2026-10-06: the 45 GiB build waits
     until after GDS (#120h) so it never shares the host with synth and pnr. Binding it also
     needs the stage to reach it, and hdl/scripts/cppsim.sh requires a hw/soc this design does
     not have (TODO #120m)
-  fwsim:         unserved  same — the programs are built here (fw above), hw/sim/emu.sh run
-    executes one on the model and tells a good trap, a bad trap, a cycle limit and a dead
-    model apart, and there is no model until cppsim runs (TODO #120m)
   conform-rtl:   unserved  it is owed an oracle run against this design's emitted Verilog.
     The Verilog is elaborated here now (D-0007), but the only independent oracle this design has is the
     DiffTest/NEMU pair — vendored at hw/xiangshan/{difftest,ready-to-run}, driven by
     hw/sim/emu.sh and not yet run here (VER-DIFF-001, Q-006, TODO #120m)
-  verify-sys:    n/a       this stage replays a program through BOTH pycc backends of one
+  check-backends: n/a       this stage replays a program through BOTH pycc backends of one
     .mlir and diffs them — backend equivalence — and this design has no pyCircuit source and
     so no pair to compare (impl above). The comparison against an independent model it was
     once listed for is isa's question, and isa below is where this design answers it (user,
     2026-10-06, TODO #120i)
-  sweep:         n/a       verify-sys across a corpus — same reason as verify-sys
-  activity:      n/a       interface coverage of the verify-sys pair — same reason
+  sweep:         n/a       check-backends across a corpus — same reason as check-backends
+  coverage:      n/a       interface coverage of the check-backends pair — same reason
   isa:           unserved  the retire stream against an architecture model is exactly what
     DiffTest does for this design, and the comparator is here: sim/verif/verify_isa.sh runs
     the corpus (fw's CoreMark, upstream's microbench and two-iteration CoreMark) on the emu
     with NEMU co-simulating — difftest at 45638f51, NEMU the prebuilt object in ready-to-run
-    at e884041b (VER-DIFF-001, VER-MODEL-001, Q-006). It waits on the model cppsim builds,
+    at e884041b (VER-DIFF-001, VER-MODEL-001, Q-006). It waits on the model rtlsim builds,
     after GDS, and on the stage's needs-impl gate, which refuses a design without pyCircuit
     (TODO #120m)
   synth:         run
@@ -132,5 +129,5 @@ flow:
   conform-pnr:   unserved  same as conform-synth, one artifact later
   signoff:       run
   power:         run
-  cycle:         n/a       no cycle model in this repository models this design
-  model:         n/a       model/tests exercises that cycle model
+  esl:           n/a       no performance model in this repository models this design
+  model:         n/a       model/tests exercises that performance model
