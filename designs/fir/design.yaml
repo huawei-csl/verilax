@@ -150,6 +150,5 @@ flow:
   conform-pnr:   run
   signoff:       run
   power:         run
-  area:          n/a       no floorplan workbook in this repository describes this design
   cycle:         n/a       no cycle model in this repository models this design
   model:         n/a       model/tests exercises that cycle model

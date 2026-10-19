@@ -1432,41 +1432,6 @@ stages:
       than from the committed one, so the trace, the constraints and the layout
       are three descriptions of one design instead of two and a half.
 
-  area:
-    title: workbook floorplan (side path)
-    map: designs/<name>/area/generate_floorplan.py
-    run: python
-    requires: <repo>/designs/<name>/area/generate_floorplan.py
-    owner: |
-      designs/<name>/area/generate_floorplan.py --out-svg <build>/area/floorplan.svg --out-html <build>/area/floorplan.html
-    gap: designs/<name>/area/generate_floorplan.py
-    on-fail: soft
-    missing: |
-      project this design's floorplan
-      <name> brings no area/generate_floorplan.py, and its manifest says it runs this stage
-      the workbook and the projection are the design's — synth/area.txt is the area this flow measures for every design
-    why: |
-      One of the two side paths, and the first of them a design here actually brought.
-      `area` is a floorplan projected from a workbook and `cycle` is a cycle model; both
-      are descriptions of a design that exist BESIDE the flow rather than in it. They are
-      owed to no harness role — a design can be complete without either, which is why
-      `fir`, `rv32i` and `cva6-ara` mark all three `n/a` and are not incomplete for it.
-
-      WHAT THAT PARAGRAPH USED TO SAY, AND WHY IT CHANGED. It ended "which is why every
-      manifest here marks them `n/a` and not `unserved`". That was a true sentence about
-      three designs with no workbook and no cycle model, written as though it were a
-      sentence about the stages, and a compute design falsified it by arriving with
-      both: a design that brings the artifact IS owed what the stage does, so `unserved`
-      was the honest row for it and stayed there until this stage had a command. The roles half
-      of the claim still holds — nothing under `roles:` binds either side path — and that
-      is what keeps these three `derived:` bindings instead of a fourth harness role.
-
-      SO THE COMMAND IS A FUNCTION OF `<name>` AND NOTHING ELSE, and a design without the
-      script reports `missing` rather than this stage reaching into a tree with no
-      floorplan in it. The outputs go under `<build>/area/` and not beside the workbook:
-      a floorplan generator's defaults write its SVG and HTML beside the workbook, in a
-      tracked directory, and a stage that dirties the tree it ran over is not a stage.
-
   cycle:
     title: a cycle model (side path)
     map: designs/<name>/model/scripts/cycle_model.py
@@ -1482,6 +1447,15 @@ stages:
       <name> brings no model/scripts/cycle_model.py, and its manifest says it runs this stage
       the model is the design's — a cycle count is a claim about a microarchitecture, and this repository holds none of its own
     why: |
+      A side path: a cycle model is a description of a design that exists BESIDE the
+      flow rather than in it, owed to no harness role, so a design can be complete
+      without one and `fir`, `rv32i`, `cva6-ara` and `xiangshan` mark it and `model`
+      `n/a`. The command is a function of `<name>` and nothing else, and a design
+      without the script reports `missing`. (There was a second side path, `area`, a
+      floorplan projected from a design's area workbook; it was removed because no
+      design this repository carries brings a workbook, and a picture of a budget is
+      not a measurement -- `synth/area.txt` is the area this flow measures.)
+
       The cycle model's own answer about this design, over the whole committed corpus
       rather than a sample of it. `cycle-model corpus` builds the model's simulator,
       replays every captured trace in the design's fixtures through it, and writes one

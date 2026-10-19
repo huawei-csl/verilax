@@ -182,7 +182,7 @@ there, and `cva6-ara` has been taken through it: `deps`, `spec`, `params`,
 `unit`, `impl`, `impl-gate`, `rtl`, `conform-rtl`, `backends`, `verify-rtl`,
 `soc`, `fw`, `cppsim`, `fwsim`, `synth`, `lec`, `conform-synth`.
 
-`verify-sys`, `sweep`, `activity`, `isa`, `area`, `cycle` and `model` are **not
+`verify-sys`, `sweep`, `activity`, `isa`, `cycle` and `model` are **not
 on that list and are not a cluster gap** — this repository does not implement
 them for any host, and `flow.sh` reports each as MISSING with what it would
 take. A cluster that cannot run a stage nobody has written is not a fact about

@@ -882,7 +882,7 @@ stage_pnr() {
 # three legs are independent, one of them is permanently unavailable on ASAP7
 # (no LVS deck ships with the platform), and a design cannot be signed off with
 # two of three answers -- which is a fact worth recording, not a reason to
-# discard `area`, `cycle` and `model`. signoff.sh reserves exit 1 for the one
+# discard `cycle` and `model`. signoff.sh reserves exit 1 for the one
 # outcome that does void everything after it: a routed netlist that computes
 # something other than what the model says.
 #
@@ -2138,7 +2138,7 @@ if [ -n "${STOPPED}" ]; then
     [ -n "${STOP_STAGE}" ] && meta stopped_stage "${STOP_STAGE}"
     # Every stage the run never reached, recorded rather than left out. Absence
     # from run.tsv is indistinguishable from a stage that was never selected, so a
-    # report that simply omits `area`, `cycle` and `model` reads as a design that
+    # report that simply omits `cycle` and `model` reads as a design that
     # has no such stages instead of a run that was stopped before them. The reason
     # goes in the fourth column, where `n/a` and KILLED already put one.
     for s in "${SELECTED[@]}"; do

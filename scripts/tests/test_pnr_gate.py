@@ -305,7 +305,7 @@ def box_stroke(svg: str, title: str) -> str:
 
 def graph(pnr_status: str, tmp_path: Path) -> str:
     statuses = {s: "ok" for s in ("impl", "spec", "rtl", "backends", "verify-sys",
-                                  "cppsim", "sweep", "isa", "synth", "area", "lec")}
+                                  "cppsim", "sweep", "isa", "synth", "lec")}
     statuses["pnr"] = pnr_status
     # `repo` is an empty directory on purpose: every box is then drawn as a file
     # that does not exist, and what is left in the stroke is the verdict alone.

@@ -126,7 +126,7 @@ def test_a_stage_nobody_implemented_reports_the_role_it_is_owed():
     # design's ports by name and no version of it could be shared.
     #
     # THE LIST IS EMPTY NOW, and `area`, `cycle` and `model` are the three that
-    # emptied it (TODO #9). They were a different kind of gap from the five: no
+    # emptied it (TODO #9; `area` has since been removed outright). They were a different kind of gap from the five: no
     # harness role is owed them — `harness.yaml` still says a design can be
     # complete without either side path — so what they were waiting for was not
     # a role but an ADDRESS, and the design carrying a workbook and a cycle
@@ -175,7 +175,7 @@ def test_the_policy_lists_are_the_ones_the_driver_used_to_hold():
     soft = [n for n, s in STAGES.items() if s.get("on-fail") == "soft"]
     partial = [n for n, s in STAGES.items() if s.get("on-exit-2") == "partial"]
     assert set(soft) == {"spec", "lec", "isa", "impl-gate", "activity",
-                         "area", "cycle"}
+                         "cycle"}
     assert set(partial) == {"spec", "lec", "isa", "pnr", "signoff", "sweep"}
     # Soft-fail is about a FAIL not stopping the run and partial is about exit 2
     # not being a FAIL at all. The two sets used to nest, and `impl-gate` is
@@ -193,12 +193,12 @@ def test_the_policy_lists_are_the_ones_the_driver_used_to_hold():
     # traces and capped others answered part of its question and reports which
     # part, which is what exit 2 means everywhere else in this table.
     #
-    # `area` and `cycle` joined the soft list when the two side paths got stage
-    # bodies (TODO #9), and the reason is ORDER and not softness. They are the
-    # last three stages, so halting there discards nothing downstream -- except
-    # each other: a broken area workbook failing hard would take `cycle` and
-    # `model` with it, and a floorplan projection says nothing about whether the
-    # cycle model still runs. `model` is deliberately NOT soft. Nothing follows
+    # `cycle` joined the soft list when the side paths got stage bodies (TODO
+    # #9), and the reason was ORDER and not softness: the side paths were the
+    # last stages, so halting there discarded nothing downstream but each other.
+    # (`area`, the floorplan side path, was soft for the same reason and has
+    # since been removed: no design here brings a workbook.) `model` is
+    # deliberately NOT soft. Nothing follows
     # it, and it is the only check in the flow that can contradict the stage
     # above it -- no stage here compares a cycle count against anything, so the
     # model's own tests failing is the one verdict of the three that gates.

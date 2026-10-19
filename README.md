@@ -102,10 +102,10 @@ elaborated the design.
 
 | Design | What it is | Class | Stages that apply |
 | --- | --- | --- | ---: |
-| [`fir`](designs/fir/ndf/README.md) | a 6-tap fixed-point systolic FIR — one `int8` sample per clock, `int32` exact result, no processor. The smallest tree, and the only design here whose RTL was written *from* its normative description | `dataflow` | 17 / 28 |
-| [`rv32i`](designs/rv32i/ndf/README.md) | a minimal RV32I core — single-cycle, Harvard, no CSRs, no traps, no privilege modes. A specification with a golden model and a program corpus, and no implementation yet | `compute` | 15 / 28 |
-| [`cva6-ara`](designs/cva6-ara/ndf/README.md) | a CVA6 + Ara vector CPU complex, `cv64a6_imafdcv_sv39` hosting Ara at 2 lanes / VLEN 2048. Clauses read out of somebody else's configuration packages, honestly labelled as interpretation | `compute` | 12 / 28 |
-| [`xiangshan`](designs/xiangshan/ndf/README.md) | XiangShan Kunminghu at `MinimalConfig` — an 8-wide out-of-order RV64GCVH core with a 48-entry reorder buffer, measured once at 1.389 instructions per cycle. The Chisel is vendored and elaborated here (D-0007); every parameter clause is gated against it, and the physical stages run on its elaboration | `compute` | 9 / 28 |
+| [`fir`](designs/fir/ndf/README.md) | a 6-tap fixed-point systolic FIR — one `int8` sample per clock, `int32` exact result, no processor. The smallest tree, and the only design here whose RTL was written *from* its normative description | `dataflow` | 17 / 27 |
+| [`rv32i`](designs/rv32i/ndf/README.md) | a minimal RV32I core — single-cycle, Harvard, no CSRs, no traps, no privilege modes. A specification with a golden model and a program corpus, and no implementation yet | `compute` | 15 / 27 |
+| [`cva6-ara`](designs/cva6-ara/ndf/README.md) | a CVA6 + Ara vector CPU complex, `cv64a6_imafdcv_sv39` hosting Ara at 2 lanes / VLEN 2048. Clauses read out of somebody else's configuration packages, honestly labelled as interpretation | `compute` | 12 / 27 |
+| [`xiangshan`](designs/xiangshan/ndf/README.md) | XiangShan Kunminghu at `MinimalConfig` — an 8-wide out-of-order RV64GCVH core with a 48-entry reorder buffer, measured once at 1.389 instructions per cycle. The Chisel is vendored and elaborated here (D-0007); every parameter clause is gated against it, and the physical stages run on its elaboration | `compute` | 9 / 27 |
 
 <!-- /designs -->
 
@@ -132,7 +132,7 @@ name — cannot be published here.
 
 ## The flow
 
-`scripts/flow.sh --design <name>` runs **28 stages** in order — 11 of them carry
+`scripts/flow.sh --design <name>` runs **27 stages** in order — 10 of them carry
 the design forward, and the other 17 are `tier: verification`: they check what
 the stage above them just produced, and `flow.sh --list` indents them under it.
 
@@ -149,7 +149,6 @@ the stage above them just produced, and `flow.sh --list` indents them under it.
 | `cppsim` | a Verilator model of the design's SoC | `fwsim`, `conform-rtl`, `verify-sys`, `sweep`, `activity`, `isa` |
 | `synth` | Verilog → ASAP7 gate netlist, area and a pre-layout timing bound | `lec`, `conform-synth` |
 | `pnr` | ORFS to a placed, routed GDS, one clock per run | `conform-pnr`, `signoff`, `power` |
-| `area` | a workbook floorplan (side path) | — |
 | `cycle` | a cycle model (side path) | `model` |
 
 <!-- /stages -->

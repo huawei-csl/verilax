@@ -85,7 +85,6 @@ HEADLINE = {
     "conform-rtl": r"(satisfies|DISAGREES|reusing the verdict|could not)",
     "conform-synth": r"(satisfies|DISAGREES|reusing the verdict|could not)",
     "conform-pnr": r"(satisfies|DISAGREES|reusing the verdict|could not)",
-    "area": r"wrote .*\.svg",
     "cycle": r"\d+ passed",
     "model": r"\d+ passed",
 }
