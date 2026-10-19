@@ -100,7 +100,13 @@ a stage is proven by running the stage, not by these gates.
 5. removes the worktree and its branch, since everything committed is now on
    `main`. Untracked files (not ignored ones: builds, the host-local links) are
    copied into the main checkout first, where they stay untracked for the user
-   to keep or delete. Nothing is overwritten: if a path there already holds
+   to keep or delete. A flow run's board and run record are ignored too, so
+   they are *folded* instead: each record the main checkout lacks is copied
+   there with the files its MANIFEST created (never over a newer copy), and
+   `flow_report.py` rebuilds that design's `reports/status/` board — what
+   `slurm/pull.sh` does for a cluster run. A live run in the main checkout, or a
+   board that will not rebuild, keeps the worktree (TODO #126); so does `rm`
+   without `--force`. Nothing is overwritten: if a path there already holds
    something different, nothing is copied and the worktree stays, as it does
    for a live run or a submodule with work in it. `land --keep` skips this
    step — for a land mid-task, like a claim. Once it is gone your shell's

@@ -178,3 +178,101 @@ def test_rm_refuses_a_submodule_commit_only_the_worktree_has(with_sub: Path) -> 
     r = wt(with_sub, "rm", "job", ok=False)
     assert r.returncode != 0 and "module store lacks" in r.stderr
     assert t.exists()
+
+
+# A flow run's board and run record are ignored, so carrying untracked files
+# passed them by and #124e's 250 ps results went with its worktree (TODO #126).
+# land now folds every record the main checkout lacks into its board. The
+# scratch repo's flow_report.py is a stub that writes which record it was given.
+STUB_REPORT = """\
+import argparse, pathlib, sys
+ap = argparse.ArgumentParser()
+ap.add_argument("--run-dir", type=pathlib.Path)
+ap.add_argument("--repo", type=pathlib.Path)
+ap.add_argument("--out-dir", type=pathlib.Path)
+a = ap.parse_args()
+if (a.repo / "report-fails").exists():
+    sys.exit(1)
+a.out_dir.mkdir(parents=True, exist_ok=True)
+with open(a.out_dir / "status.md", "a") as f:
+    f.write(f"{a.run_dir.name} {a.repo}\\n")
+"""
+RUNS = "designs/d/reports/status/logs/runs"
+
+
+@pytest.fixture
+def flow_repo(repo: Path) -> Path:
+    (repo / ".gitignore").write_text(".agents/worktrees/\nbuild/\ndesigns/*/build/\ndesigns/*/reports/status/\n")
+    (repo / "scripts").mkdir()
+    (repo / "scripts" / "flow_report.py").write_text(STUB_REPORT)
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "stub report")
+    return repo
+
+
+def flow_run(tree: Path, name: str, date: str, out: str) -> None:
+    """Leave what a finished flow.sh run leaves: a record, its .folded marker, one output."""
+    import hashlib
+    rec = tree / RUNS / name
+    rec.mkdir(parents=True)
+    (rec / "meta.tsv").write_text(f"name\t{name}\ndesign\td\ndate\t{date}\n")
+    f = tree / "designs/d/build/out.txt"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(out)
+    sha = hashlib.sha256(out.encode()).hexdigest()
+    (rec / "MANIFEST.tsv").write_text(f"# header\ndesigns/d/build/out.txt\tstage\t{len(out)}\t{sha}\tyes\n"
+                                      "designs/d/build/gone.txt\tother\t-\t-\tnot-run\n")
+    (rec / ".folded").write_text("")
+    patches = tree / "designs/d/reports/status/logs/patches"
+    patches.mkdir(parents=True, exist_ok=True)
+    (patches / f"{name}.patch").write_text("diff\n")
+
+
+def test_land_folds_a_worktrees_flow_runs_into_main(flow_repo: Path) -> None:
+    t = new(flow_repo, "job")
+    commit_in(t, "b.txt", "b\n")
+    flow_run(t, "run_b", "2026-10-14 12:00 UTC", "250 ps\n")
+    flow_run_dir = t / RUNS / "run_a"           # an older record of the same tree
+    flow_run_dir.mkdir()
+    (flow_run_dir / "meta.tsv").write_text("name\trun_a\ndesign\td\ndate\t2026-10-13 09:00 UTC\n")
+    stamp(t)
+    r = wt(t, "land")
+    assert "folded run_b" in r.stderr and not t.exists()
+    board = (flow_repo / "designs/d/reports/status/status.md").read_text().splitlines()
+    assert board == [f"run_a {flow_repo}", f"run_b {flow_repo}"]          # oldest first, over main's files
+    assert (flow_repo / RUNS / "run_b/.folded").exists()
+    assert (flow_repo / "designs/d/build/out.txt").read_text() == "250 ps\n"
+    assert (flow_repo / "designs/d/reports/status/logs/patches/run_b.patch").exists()
+
+
+def test_a_folded_record_is_not_folded_twice_and_a_newer_output_stays(flow_repo: Path) -> None:
+    t = new(flow_repo, "job")
+    commit_in(t, "b.txt", "b\n")
+    flow_run(t, "run_b", "2026-10-14 12:00 UTC", "worktree's\n")
+    flow_run(flow_repo, "run_main", "2026-10-15 12:00 UTC", "main's, newer\n")
+    old = t / "designs/d/build/out.txt"
+    os.utime(old, (1, 1))
+    (flow_repo / RUNS / "run_old").mkdir(parents=True)
+    (flow_repo / RUNS / "run_old/.folded").write_text("")
+    (t / RUNS / "run_old").mkdir()
+    (t / RUNS / "run_old/meta.tsv").write_text("name\trun_old\ndesign\td\ndate\t2026-01-01 00:00 UTC\n")
+    stamp(t)
+    wt(t, "land")
+    assert (flow_repo / "designs/d/build/out.txt").read_text() == "main's, newer\n"
+    assert (flow_repo / "designs/d/reports/status/status.md").read_text() == f"run_b {flow_repo}\n"
+
+
+def test_a_board_that_cannot_be_rebuilt_keeps_the_worktree(flow_repo: Path) -> None:
+    t = new(flow_repo, "job")
+    commit_in(t, "b.txt", "b\n")
+    flow_run(t, "run_b", "2026-10-14 12:00 UTC", "x\n")
+    (flow_repo / "report-fails").write_text("")
+    stamp(t)
+    r = wt(t, "land")
+    assert "landed" in r.stderr and t.exists()
+    assert (flow_repo / "b.txt").exists()                               # main moved regardless
+    assert not (flow_repo / RUNS / "run_b/.folded").exists()
+    assert wt(flow_repo, "rm", "job", ok=False).returncode != 0
+    (flow_repo / "report-fails").unlink()
+    wt(flow_repo, "rm", "job")                                          # folds, then removes
+    assert not t.exists() and (flow_repo / RUNS / "run_b/.folded").exists()

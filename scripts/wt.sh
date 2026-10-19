@@ -15,7 +15,8 @@
 #   scripts/wt.sh sync                           rebase this branch onto main
 #   scripts/wt.sh verify                         run the gates; stamp the tree that passed
 #   scripts/wt.sh land [--keep]                  sync, re-verify if main moved, fast-forward main,
-#                                                then copy untracked files to the main checkout
+#                                                then copy untracked files to the main checkout,
+#                                                fold flow runs into its status boards,
 #                                                and remove this worktree (--keep: leave it)
 #   scripts/wt.sh ls                            every worktree, and where it stands
 #   scripts/wt.sh rm <slug> [--force]            remove a landed worktree and its branch
@@ -450,6 +451,57 @@ carry_untracked() {
   return 0
 }
 
+# A flow run writes its board and its run record under designs/*/reports/status/,
+# which is ignored, so carry_untracked passes them by and removing the worktree
+# lost them: #124e's 250 ps run landed and main's board still showed 600 ps
+# (TODO #126). So every record the main checkout has not folded is folded into
+# its board there, the way scripts/slurm/pull.sh folds a cluster's: the record
+# and its patch, the files its MANIFEST created (never over a newer copy), then
+# flow_report.py rebuilds the board over the main checkout's files. Oldest
+# first; a row is never replaced by an older one.
+unfolded_runs() {
+  local top=$1 r d
+  for r in "$top"/designs/*/reports/status/logs/runs/*/; do
+    [ -f "$r/meta.tsv" ] || continue
+    r=${r%/}; r=${r#"$top/"}
+    [ -e "$PRIMARY/$r/.folded" ] && continue
+    d=$(awk -F'\t' '$1=="date"{print $2}' "$top/$r/meta.tsv" | tail -1)
+    printf '%s\t%s\n' "${d:-0}" "$r"
+  done | sort | cut -f2
+}
+
+fold_runs() {
+  local top=$1 r design py rc=0
+  local -a runs
+  mapfile -t runs < <(unfolded_runs "$top")
+  [ ${#runs[@]} -gt 0 ] || return 0
+  if [ -n "$(live_runs "$PRIMARY")" ]; then
+    note "the main checkout has a live run, so its boards are left alone; ${#runs[@]} run record(s) here are not folded:"
+    live_runs "$PRIMARY" | sed 's/^/  /' >&2
+    return 1
+  fi
+  py=python3; [ -x "$PRIMARY/.venv/bin/python" ] && py=$PRIMARY/.venv/bin/python
+  for r in "${runs[@]}"; do
+    design=${r%%/reports/status/*}
+    mkdir -p "$PRIMARY/$r" "$PRIMARY/${r%/runs/*}/patches"
+    rsync -a --exclude .folded "$top/$r/" "$PRIMARY/$r/"
+    [ -d "$top/${r%/runs/*}/patches" ] &&
+      rsync -a --ignore-existing "$top/${r%/runs/*}/patches/" "$PRIMARY/${r%/runs/*}/patches/"
+    [ -f "$top/$r/MANIFEST.tsv" ] &&
+      { awk -F'\t' '!/^#/ && $4 ~ /^[0-9a-f]{64}$/ {print $1}' "$top/$r/MANIFEST.tsv" |
+          rsync -a --update --files-from=- "$top/" "$PRIMARY/" ||
+        note "${r##*/}: some files its MANIFEST created could not be copied"; }
+    if "$py" "$PRIMARY/scripts/flow_report.py" --run-dir "$PRIMARY/$r" --repo "$PRIMARY" \
+         --out-dir "$PRIMARY/$design/reports/status" >/dev/null 2>&1; then
+      : > "$PRIMARY/$r/.folded"
+      note "folded ${r##*/} into $design/reports/status/status.md"
+    else
+      note "${r##*/}: $design's board could not be rebuilt from this record"; rc=1
+    fi
+  done
+  return $rc
+}
+
 # A landed worktree has done its job: its untracked files go to the main
 # checkout, then it goes with its branch. Anything in the way keeps it on disk,
 # and says why; main has moved either way.
@@ -509,6 +561,8 @@ $lost"
     [ -z "$subs" ] || subs_disposable "$dir" "$subs"
   fi
   [ -z "$(live_runs "$dir")" ] || die "$dir has a live run"
+  [ $force = 1 ] || fold_runs "$dir" ||
+    die "$dir holds flow results the main checkout's status board lacks; run this again once that is fixed, or --force to discard them"
   # git will not remove a worktree with a submodule checked out, clean or not,
   # or with untracked files, without --force. The checks above are what make
   # that --force safe: each submodule is disposable, each file has a copy.
