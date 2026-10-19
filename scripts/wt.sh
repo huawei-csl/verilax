@@ -456,7 +456,7 @@ carry_untracked() {
 # lost them: #124e's 250 ps run landed and main's board still showed 600 ps
 # (TODO #126). So every record the main checkout has not folded is folded into
 # its board there, the way scripts/slurm/pull.sh folds a cluster's: the record
-# and its patch, the files its MANIFEST created (never over a newer copy), then
+# and its patch, its design's build root (never over a newer file), then
 # flow_report.py rebuilds the board over the main checkout's files. Oldest
 # first; a row is never replaced by an older one.
 unfolded_runs() {
@@ -471,7 +471,7 @@ unfolded_runs() {
 }
 
 fold_runs() {
-  local top=$1 r design py rc=0
+  local top=$1 r design build py rc=0
   local -a runs
   mapfile -t runs < <(unfolded_runs "$top")
   [ ${#runs[@]} -gt 0 ] || return 0
@@ -487,10 +487,19 @@ fold_runs() {
     rsync -a --exclude .folded "$top/$r/" "$PRIMARY/$r/"
     [ -d "$top/${r%/runs/*}/patches" ] &&
       rsync -a --ignore-existing "$top/${r%/runs/*}/patches/" "$PRIMARY/${r%/runs/*}/patches/"
-    [ -f "$top/$r/MANIFEST.tsv" ] &&
-      { awk -F'\t' '!/^#/ && $4 ~ /^[0-9a-f]{64}$/ {print $1}' "$top/$r/MANIFEST.tsv" |
-          rsync -a --update --files-from=- "$top/" "$PRIMARY/" ||
-        note "${r##*/}: some files its MANIFEST created could not be copied"; }
+    # The whole build root, not the MANIFEST's files: the MANIFEST does not
+    # list pnr's or signoff's outputs, flow_report.py reads them from the build
+    # tree, and #126b's fold so left 2026-10-05's 1710 MHz under the new run's
+    # date. A newer file in the main checkout wins; the rest are hardlinked,
+    # since the worktree is removed next.
+    build=$(awk -F'\t' '$1=="design_build"{print $2}' "$top/$r/meta.tsv" | tail -1)
+    case $build in
+      "" | /* | *..*) note "${r##*/}: no build root inside the worktree to carry ('$build')" ;;
+      *) [ ! -d "$top/$build" ] ||
+           rsync -a --update --exclude .flow.pid --exclude .experiment.pid \
+             --link-dest="$top/$build/" "$top/$build/" "$PRIMARY/$build/" ||
+           note "${r##*/}: some of $build could not be copied" ;;
+    esac
     if "$py" "$PRIMARY/scripts/flow_report.py" --run-dir "$PRIMARY/$r" --repo "$PRIMARY" \
          --out-dir "$PRIMARY/$design/reports/status" >/dev/null 2>&1; then
       : > "$PRIMARY/$r/.folded"

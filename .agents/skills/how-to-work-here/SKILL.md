@@ -102,7 +102,7 @@ a stage is proven by running the stage, not by these gates.
    copied into the main checkout first, where they stay untracked for the user
    to keep or delete. A flow run's board and run record are ignored too, so
    they are *folded* instead: each record the main checkout lacks is copied
-   there with the files its MANIFEST created (never over a newer copy), and
+   there with its design's build root (hardlinked, never over a newer file), and
    `flow_report.py` rebuilds that design's `reports/status/` board — what
    `slurm/pull.sh` does for a cluster run. A live run in the main checkout, or a
    board that will not rebuild, keeps the worktree (TODO #126); so does `rm`

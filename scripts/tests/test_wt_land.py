@@ -211,14 +211,16 @@ def flow_repo(repo: Path) -> Path:
 
 
 def flow_run(tree: Path, name: str, date: str, out: str) -> None:
-    """Leave what a finished flow.sh run leaves: a record, its .folded marker, one output."""
+    """Leave what a finished flow.sh run leaves: a record, its .folded marker, its outputs."""
     import hashlib
     rec = tree / RUNS / name
     rec.mkdir(parents=True)
-    (rec / "meta.tsv").write_text(f"name\t{name}\ndesign\td\ndate\t{date}\n")
+    (rec / "meta.tsv").write_text(f"name\t{name}\ndesign\td\ndesign_build\tdesigns/d/build\ndate\t{date}\n")
     f = tree / "designs/d/build/out.txt"
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(out)
+    (f.parent / "pnr").mkdir(exist_ok=True)
+    (f.parent / "pnr" / "6_finish.rpt").write_text(out)     # an output the MANIFEST does not list
     sha = hashlib.sha256(out.encode()).hexdigest()
     (rec / "MANIFEST.tsv").write_text(f"# header\ndesigns/d/build/out.txt\tstage\t{len(out)}\t{sha}\tyes\n"
                                       "designs/d/build/gone.txt\tother\t-\t-\tnot-run\n")
@@ -242,6 +244,7 @@ def test_land_folds_a_worktrees_flow_runs_into_main(flow_repo: Path) -> None:
     assert board == [f"run_a {flow_repo}", f"run_b {flow_repo}"]          # oldest first, over main's files
     assert (flow_repo / RUNS / "run_b/.folded").exists()
     assert (flow_repo / "designs/d/build/out.txt").read_text() == "250 ps\n"
+    assert (flow_repo / "designs/d/build/pnr/6_finish.rpt").read_text() == "250 ps\n"  # #126b's miss
     assert (flow_repo / "designs/d/reports/status/logs/patches/run_b.patch").exists()
 
 
@@ -252,6 +255,7 @@ def test_a_folded_record_is_not_folded_twice_and_a_newer_output_stays(flow_repo:
     flow_run(flow_repo, "run_main", "2026-10-15 12:00 UTC", "main's, newer\n")
     old = t / "designs/d/build/out.txt"
     os.utime(old, (1, 1))
+    os.utime(t / "designs/d/build/pnr/6_finish.rpt", (1, 1))
     (flow_repo / RUNS / "run_old").mkdir(parents=True)
     (flow_repo / RUNS / "run_old/.folded").write_text("")
     (t / RUNS / "run_old").mkdir()
@@ -259,6 +263,7 @@ def test_a_folded_record_is_not_folded_twice_and_a_newer_output_stays(flow_repo:
     stamp(t)
     wt(t, "land")
     assert (flow_repo / "designs/d/build/out.txt").read_text() == "main's, newer\n"
+    assert (flow_repo / "designs/d/build/pnr/6_finish.rpt").read_text() == "main's, newer\n"
     assert (flow_repo / "designs/d/reports/status/status.md").read_text() == f"run_b {flow_repo}\n"
 
 
