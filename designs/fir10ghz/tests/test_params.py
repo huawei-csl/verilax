@@ -121,11 +121,12 @@ def test_the_block_is_six_cells_a_valid_pipeline_and_an_output_register():
     # The fourth thing since 2026-10-05 (D-0014): one W-bit adder resolving
     # cell 0's carry-save pair, in the top level — in two stages since
     # D-0017: a (W/2 + 1)-bit add of the low halves, whose top bit is the
-    # carry, and the high halves plus that carry, (W - W/2) bits, written as
-    # two adds. No adder of W bits remains.
+    # carry, and the high halves plus that carry, (W - W/2) bits — one add
+    # of (W - W/2 + 1) bits with the carry as carry-in since D-0019, bit 0
+    # discarded. No adder of W bits remains.
     top = module_body("fir6_top")
     widths = sorted(int(w) + 1 for w in re.findall(r"wire \[(\d+):0\] pyc_add_\d+;", top))
-    assert widths == sorted([lo + 1, hi, hi]), (
+    assert widths == sorted([lo + 1, hi + 1]), (
         "the top level holds the output adder and nothing else that adds: "
         f"its low half with carry out and its high half with carry in, got {widths} "
         "— ARCH-BLOCK-001")

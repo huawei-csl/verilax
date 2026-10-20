@@ -230,7 +230,12 @@ def fir6_top(
     oa_c <<= low.slice(lsb=lo, width=1)
     oa_sh <<= s_up.slice(lsb=lo, width=hi)
     oa_kh <<= k_up.slice(lsb=lo, width=hi)
-    high = oa_sh + oa_kh + oa_c.zext(hi)          # modulo 2^hi: the carry out is r[0]'s, dropped
+    # The carry goes in as the adder's carry-in, not as a third operand
+    # (D-0019): {sh, c} + {kh, c} = 2 (sh + kh + c), so bits [hi:1] of one
+    # (hi + 1)-bit two-operand add are the high half. Written as
+    # `sh + kh + c`, synthesis built a 3:2 layer in front of the carry chain,
+    # ~35 ps, and the stage bound the block at 181 ps once the enable no longer did.
+    high = (cat(oa_sh, oa_c) + cat(oa_kh, oa_c)).slice(lsb=1, width=hi)   # modulo 2^hi
 
     y_q = _reg("y_q", acc_w)
     y_q <<= cat(high, oa_lo)
