@@ -15,6 +15,27 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ---
 
+### 2026-10-20 — Q-012: at 100 ps no output path closes against an ideal-referenced I/O delay
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `open/Q-012.md` · prefixes `Q` · baseline `spec-v0.1`
+- **Kind:** question
+- **Source:** `scripts/flow.sh --design fir10ghz --clock-ns 0.1` at `ea276b3`,
+  2026-10-20 (run `status_fir10ghz_clk100ps_ea276b3`, `../ITERATIONS.md` `I1`),
+  and a per-endpoint timing read of its `6_final.odb`.
+- **Clauses added:** `Q-012` (blocks `CON-TIME-001`): with propagated clocks
+  and the 20 % I/O delays referenced to the ideal edge, launch insertion
+  (72-76 ps) plus clk-to-q (33-42 ps) already exceeds the 80 ps an output path
+  is left; `y_valid` -42.31 ps and `y_data` -63.09 ps from registered outputs,
+  and still -22 / -43 ps at 0 %. Four readings with their latency cost; option 3
+  (a stated insertion budget, 20 % kept, every input registered, L + 1)
+  recommended, put to the user.
+- **Clauses modified:** none. `CON-TIME-001` and the SDC are unchanged (250 ps,
+  20 %): the reading is the user's decision. `since=` not bumped.
+- **Invalidates:** nothing.
+
+---
+
 ### 2026-10-20 — forked from `designs/fir/ndf/` as the fir10ghz tree
 
 - **Author:** andri · **Commit:** this entry's

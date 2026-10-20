@@ -46,6 +46,7 @@ states it.
 | F13 | 2026-10-14 | `82f8da7` (clauses + RTL), `a5c0e26` (SDC 250 ps; the flow run), `dd2f050` (measured); sweep `8556237` | D-0015 `s2o`: one register cut in every cell's tree + output register, **L = 3**; target **250 ps** (I/O 50 ps) | 250 | 240 ps (WNS +10 ps), TNS 0; Fmax 4160.69 MHz | 454 @ 48 % | 510 routed (717 synthesis) | 3 (measured on emitted, mapped, routed) | 7.03 mW = **1.76 pJ** (100 % of 11 309 pins) | 0 | 0 violations at FF | kept | D-0015; CON-TIME-001/-RES-001/-PWR-001; clock-sweep § RESULT 2026-10-14 (wall ~208 ps) |
 | F14 | 2026-10-19 | `ebd9ddc` (#126b); re-run at `7778bfd` (#126c) | #126b: F13 reproduced by `flow.sh --design fir` from main; no change | 250 | +10 ps; Fmax 4160.69 MHz | 454 | not stated | 3 | 7.03 mW | 0 router; signoff 27 (13 design, 14 vendored) | not stated | probe-only (reproduction) | TODO #126b, #126c |
 | I0 | 2026-10-20 | `dea19bd` | the fork: `designs/fir/` at `1ecc3c5`, unchanged — `s2o`, one cut in every cell's tree + output register | 250 | 240.34 (+9.66 ps; Fmax 4160.69 MHz) | 454 | 510 | 3 | 7.03 / 1.76 | 0 (signoff 27: 13 in `fir6_top`, 14 in cells) | met at FF, +7.31 ps | kept | [D-0016](ndf/decisions/D-0016.md), run `status_fir10ghz_dea19bd` |
+| I1 | 2026-10-20 | `ea276b3` | none — I0's structure asked for 100 ps (`--clock-ns 0.1`; synth still maps at 250 ps) | 100 | 204.70 (−104.70 ps; Fmax 4885.19 MHz; TNS −28.40 ns, 493 of 543 endpoints) | 534 | 510 | 3 | not run | 0 | met at FF (0 violations) | probe-only | [Q-012](ndf/open/Q-012.md), run `status_fir10ghz_clk100ps_ea276b3` |
 
 ## F1 — the 2.0 ns synthesis probe (2026-08-28)
 
@@ -472,3 +473,83 @@ nearly half the period, and the output adder's carry chain by itself is ~80 ps.
 **Next.** I1 (TODO #130c): the same structure asked for 100 ps, its report read
 for clk-to-q, setup, insertion and skew, and the I/O-budget question put to the
 user before any port path is touched.
+
+## I1 — the unchanged structure asked for 100 ps
+
+**Hypothesis.** None to test: this is the measurement every later step starts
+from (TODO #130c). I0's critical path at 250 ps was ~194 ps of logic, ~45 ps of
+flip-flop (37.7 clk-to-q + 7.2 setup) and ~74 ps of clock insertion with ~1 ps
+of net skew. At 100 ps the logic alone misses by about 100 ps, and the I/O
+delays of `CON-TIME-001` (20 % = 20 ps) leave the port paths no room once the
+insertion is counted. This run measures both, per path class, before any RTL
+moves.
+
+**What changed.** Nothing in the tree. `scripts/flow.sh --design fir10ghz
+--clock-ns 0.1 --cores 8 --to pnr` at `ea276b3` (the design as at `dea19bd`),
+2026-10-20, run `status_fir10ghz_clk100ps_ea276b3`. `--clock-ns` swaps the
+period in a derived SDC for `pnr` only (variant `clk100ps`); the committed SDC,
+`CON-TIME-001` and the base board stay at 250 ps, and `synth` still maps against
+250 ps (the flag does not move it). Every stage to `pnr` `ok`; `pnr` PARTIAL,
+as a non-closing exploration must be. `power` and `signoff` were not run.
+
+**Measurement.** Setup at TT, every endpoint read from the route's
+`6_final.odb` (the per-endpoint technique: `make run RUN_SCRIPT=` with the
+point's own variables), since `6_finish.rpt` shows one path.
+
+```text
+setup (TT)   -104.70 ps at 100 ps   period_min 204.70 ps, Fmax 4885.19 MHz
+             TNS -28.40 ns, 493 of 543 endpoints violating
+hold (FF)    0 violations           (54 hold buffers; I0 had 12)
+area         534 um^2, 56 % util    (I0 454: repair_timing upsizing at 100 ps)
+flops        510 (499 x1, 10 x2, 1 x3)
+DRC          0 router
+clock tree   insertion 53.2-76.4 ps over all sinks; worst setup skew 8.05 ps
+```
+
+The worst path in each class, with the clock at each end (launch / capture
+insertion, and the net skew once reconvergence pessimism is returned):
+
+| class | worst path | slack ps | clk-to-q | setup | launch / capture ins. | net skew | logic |
+| --- | --- | ---: | ---: | ---: | --- | ---: | ---: |
+| reg → reg, output adder | `cell0` carry `k[7]` → output reg `[16]` | −104.70 | 36.46 | 7.24 | 76.37 / 68.40 | 4.9 | 156.1 |
+| reg → reg, accumulate | `cell4` sum `s[12]` → `cell3` sum `s[12]` | −103.07 | 36.36 | 7.12 | 72.33 / 67.50 | 1.6 | 158.0 |
+| reg → reg, stage | `cell1` coef `c[3]` → `cell1` stage row | −75.39 | 41.16 | 6.94 | 73.52 / 68.06 | 2.4 | 124.9 |
+| reg → reg, enable | `v1` (x3, fan-out 6) → `v2` | −18.68 | 51.29 | 7.11 | 72.82 / 67.60 | 0.1 | 60.2 |
+| coefficient shift chain | `cell2` `c[1]` → `cell1` `c[1]` | −12.53 | 40.73 | 2.71 | 73.18 / 68.08 | 2.0 | 67.1 |
+| reg → output port | output reg `[17]` → `y_data[25]` | −63.09 | 42.39 | — | 74.93 / — | — | 25.8 |
+| reg → output port | `y_valid` reg → `y_valid` | −42.31 | 33.05 | — | 73.20 / — | — | 16.1 |
+| input port → reg | `x_data[4]` → `cell4` stage row | −19.91 | — | 6.98 | — / 67.84 | — | 160.8 |
+| input port → reg | `c_shift` → `c[5]` enable | +25.08 | — | — | — | — | — |
+| input port → reg | `c_in` → `c[5]` | +49.19 | — | — | — | — | — |
+| input port → reg | `x_valid` → `v1` | +62.66 | — | — | — | — | — |
+| reset | `rst` → `cell5` `c[6]` | −9.58 | — | 1.86 | — / 68.32 | — | 156.0 |
+
+Grouped by endpoint: the output register 15 of 18 violating (worst −104.70),
+the sum/carry registers 200 of 200 (−103.07), the stage registers 229 of 241
+(−75.39), `y_data` 32 of 32 (−63.09), `y_valid` (−42.31), `v2` (−18.68), the
+coefficient registers 15 of 48 (−12.53).
+
+Read against I0: clk-to-q plus setup is ~44 ps, nearly half the period, on
+every reg → reg path; the clock nets out to a few picoseconds of skew there, as
+it did at 250 ps. The accumulate path (three 3:2 layers and the reset/enable
+mux, 158 ps) binds as hard as the output adder (156 ps): cutting only the adder
+would move the wall by ~2 ps. The stage path is the coefficient register's
+fan-out into the partial products plus two 3:2 layers. The shift chain's 67 ps
+is three buffers (36 ps) and the enable/reset mux (31 ps) for what is one wire.
+
+The port paths are where the insertion shows. An output path launches ~74 ps
+late and its flop's clk-to-q puts the data at the pin at 106-117 ps, more than
+the 80 ps the 20 ps output delay leaves, before the inverter and output buffer
+(16-26 ps) a registered output still has. An input is captured ~67 ps late
+against a 20 ps input delay, which is setup credit (`x_valid`, `c_in`,
+`c_shift` all positive) and hold debt the flow pays with buffers: four of them,
+~50 ps, on `rst`, which is why reset misses at setup. `x_data` misses on its own
+logic (the broadcast's 52 ps of buffering, a NAND and two 3:2 layers).
+
+**Next.** The port-path question is the user's:
+[Q-012](ndf/open/Q-012.md) lays out the readings of `CON-TIME-001`'s I/O delays
+(register every port and keep 20 %; a virtual clock carrying the insertion; a
+stated insertion budget; another percentage), their latency cost, and
+recommends the stated budget with every input registered. Until it is answered,
+#130d's steps work on the register-to-register paths, the accumulate and output
+adder paths first, since they bind together within 2 ps.
