@@ -87,9 +87,18 @@ ROUTES: dict[str, dict] = {
     # the same with the data registers' reset dropped, to price it
     "l4c2_a3n": dict(sched=[1, 1, 1, 1], pcpa=2, ostg=3, rst="state"),
     "l4c3_a4n": dict(sched=[1, 1, 1, 1], pcpa=3, ostg=4, rst="state"),
+    # #130d2: s3o_a2 (I2, D-0017) with the accumulator enable distributed --
+    # `ecopy` registered copies of v2, each loaded from v1 in its own `(* keep *)`
+    # always block so synthesis cannot merge them back into one flop: 6 is one
+    # per cell, 12 one per cell and half of the pair (s, k)
+    "s3o_a2e6":  dict(sched=[2, 2],      pcpa=0, ostg=2, rst="all", ecopy=6),
+    "s3o_a2e12": dict(sched=[2, 2],      pcpa=0, ostg=2, rst="all", ecopy=12),
+    # the same with the first product stage at one 3:2 layer (sched 1,1,2: three cuts)
+    "s4o_a2e12": dict(sched=[1, 1, 2],   pcpa=0, ostg=2, rst="all", ecopy=12),
+    "s4o_a2":    dict(sched=[1, 1, 2],   pcpa=0, ostg=2, rst="all"),
 }
 
-REF_LATENCY = 3                                     # the emitted RTL's, FIR-LAT-001 (D-0015)
+REF_LATENCY = 5                                     # the emitted RTL's, FIR-LAT-001 (D-0017; 3 under D-0015)
 
 
 def pre_cuts(route: dict) -> int:
@@ -235,6 +244,11 @@ def emit(name: str) -> str:
     v = ["x_valid"]
     for _ in range(pre_cuts(r)):
         v.append(g.vreg(v[-1]))
+    ne = r.get("ecopy", 0)
+    if ne:
+        assert len(v) >= 3 and ne in (N_TAPS, 2 * N_TAPS)
+        for j in range(ne):
+            p(f"reg e{j}; (* keep *) always @(posedge clk) if (rst) e{j} <= 1'b0; else e{j} <= {v[-2]};")
     for k in range(N_TAPS):
         p(f"reg [{W-1}:0] s{k}, k{k};")
     for k in range(N_TAPS):
@@ -251,8 +265,13 @@ def emit(name: str) -> str:
             rows = [rows[0], f"{W}'d0"]
         rows = g.reduce(rows, None)
         assert len(rows) == 2
-        p(f"always @(posedge clk) if (rst) begin s{k} <= 0; k{k} <= 0; end"
-          f" else if ({v[-1]}) begin s{k} <= {rows[0]}; k{k} <= {rows[1]}; end")
+        if ne:
+            es, ek = (f"e{k}", f"e{k}") if ne == N_TAPS else (f"e{2*k}", f"e{2*k+1}")
+            p(f"always @(posedge clk) if (rst) s{k} <= 0; else if ({es}) s{k} <= {rows[0]};")
+            p(f"always @(posedge clk) if (rst) k{k} <= 0; else if ({ek}) k{k} <= {rows[1]};")
+        else:
+            p(f"always @(posedge clk) if (rst) begin s{k} <= 0; k{k} <= 0; end"
+              f" else if ({v[-1]}) begin s{k} <= {rows[0]}; k{k} <= {rows[1]}; end")
     yv = g.vreg(v[-1])                          # the cycle after the state moved
     for _ in range(r["ostg"] - 1):
         yv = g.vreg(yv)
@@ -268,7 +287,7 @@ def emit(name: str) -> str:
 def info(name: str) -> str:
     r = ROUTES[name]
     return (f"latency={latency(r)} mask=0 sched={','.join(map(str, r['sched'])) or '-'} "
-            f"pcpa={r['pcpa']} ostg={r['ostg']} rst={r['rst']} reflat={REF_LATENCY}")
+            f"pcpa={r['pcpa']} ostg={r['ostg']} rst={r['rst']} ecopy={r.get('ecopy', 0)} reflat={REF_LATENCY}")
 
 
 if __name__ == "__main__":
