@@ -10,12 +10,410 @@ section per iteration below it. A step that did not help stays here as
 `F1`…`Fn` are `fir`'s own history before the fork, oldest first; `I0` is the
 fork reproducing `fir`'s result; `I1`… are this design's steps.
 
+`F1`…`F14` were back-filled on 2026-10-20 from `fir`'s records at `87f6488`
+(TODO #130b). Every figure in them is quoted from the record named beside it.
+A cell reading *unmeasured* means no record measured it; *not recorded* means a
+run existed but no record states the figure. Nothing is estimated. Where a row
+names two commits, the first is the one that landed the change and the second
+(*measured at*) the tree the figures were taken from.
+
+**Read F1–F6 with one caveat.** [D-0012](ndf/decisions/D-0012.md) found that
+every place-and-route figure before 2026-09-23 was taken at ASAP7's **FF**
+liberty (the platform's `CORNER ?= BC`), whatever the record calls it,
+including Q-005's "TT/RVT" label. Synthesis and power figures were TT
+throughout. Hold at that time was read at the same FF run.
+
+In the F-rows, *achieved ps (WNS)* is `target − setup slack`, the clock sweep's
+convention; energy is pJ per cycle = per sample (one sample per cycle,
+CON-RATE-001). *route DRC* is the router's count over the abstract LEF; the
+independent KLayout signoff count is given in the section where a record
+states it.
+
 | id | date | commit | change | target ps | achieved ps (WNS) | area µm² | flops | L | power mW / pJ per sample | route DRC | hold | verdict | record |
 | --- | --- | --- | --- | ---: | --- | ---: | ---: | ---: | --- | ---: | --- | --- | --- |
-<!-- F-rows: fir's history, F1…Fn, oldest first, go here (TODO #130b) -->
+| F1 | 2026-08-28 | before this repo's import; first here in `0fdf133` (Q-005), SDC in `76da700` | first implementation through ASAP7 synth + P&R at the 2.0 ns *synthesis probe*: uniform 32-bit accumulators, RVT, multiplier-then-adder cell | 2000 (probe; no clause) | WNS +774 ps; Fmax 815 MHz | 477 @ 43 % | 241 (synthesis) | 1 (asserted by VER-STREAM-001; not yet reported as a number) | unmeasured (no `power` stage yet) | 0 | not recorded | probe-only | Q-005 § Evidence, 2026-08-28 |
+| F2 | 2026-09-18 | `28f9582` | 500 ps asked of F1's structure (uniform, RVT), and the two levers compared pre-layout | 500 | 739 ps (WNS −239 ps), TNS −15.8 ns, 111 violations | not recorded post-route; 449.9 synthesis | 241 | 1 | unmeasured | 0 | not recorded | probe-only | D-0009 *Context*; Q-005 § Closed |
+| F3 | 2026-09-18 | `28f9582` | D-0009: target 500 ps; SLVT; tapered accumulators (18,18,18,17,17,16) | 500 | 485 ps (WNS +15 ps), TNS 0; Fmax 2063.25 MHz — **at FF**, see F7 | 348 @ 50 % (FF) | 153 | 1 (measured on rtl, synth, pnr) | 3.81 mW (12 % of pins seeded, D-0010) → restated 2.42 mW = 1.21 pJ (100 %, D-0011) | 0 | met — single FF run | kept (evidence corrected by F7) | D-0009; CON-TIME-001; NDF_changes 2026-09-18 |
+| F4 | 2026-09-18 | `28f9582` | D-0010: a `power` stage annotated from the oracle's own trace (instrument; no design change) | 500 | — | — | — | — | 3.81 mW annotated vs 5.29 mW from the default toggle rate | — | — | kept (instrument) | D-0010; CON-PWR-001 |
+| F5 | 2026-09-21 | `34efcfc` | D-0011: `--trace-underscore`, the trace seeds 100 % of pins (instrument; no design change) | 500 | — | — | — | — | 3.81 → **2.42 mW** = 1.21 pJ; 1 162 → 9 556 of 9 556 pins | — | — | kept (instrument) | D-0011; CON-PWR-001 |
+| F6 | 2026-09-21 | `34efcfc` (geometry measured at `3df658b-dirty`, power at `f10f64a-dirty`) | #107: nine-point clock sweep of F3's netlist, 1000 → 300 ps — **at FF** | 1000…300 | wall 436 ps (350 → 436, 300 → 437); 500 → 485 (+15) | 326 … 394 | 2741 synth cells at every target | 1 | min 1.14 pJ at the 600 ps target (544 ps); 1.21 pJ at 485 ps | 0 at all nine | not recorded | probe-only (superseded by F8) | clock-sweep README at `34efcfc`; TODO #107 |
+| F7 | 2026-09-23 (reproduced 2026-09-28 from `45812fb`) | `f7d3a3a`; `aeb7557` | D-0012: P&R moves to TT (`CORNER = TC`), FF declared beside it for hold (`CORNERS = tc bc`); no design change | 500 | 563 ps (WNS −63 ps), TNS −1203 ps, 33 endpoints; Fmax 1775.89 MHz | 379 @ 55 % | 153 | 1 | not run on the base layout (pnr PARTIAL, #115); sweep's 500 ps row 2.29 mW / 1.29 pJ at 563 ps | 0 | 0 violations at FF, worst +33.44 ps | kept (instrument; build now non-conforming) | D-0012; TODO #115; NDF_changes 2026-09-23, 2026-09-28 |
+| F8 | 2026-09-28 | `d70a213` (measured at `45812fb-dirty`) | #114: the nine-point clock sweep re-run at TT, hold at FF | 1000…300 | wall ~551 ps; nothing below the 600 ps target closes | 328 … 396 | 2741 synth cells at every target | 1 | min 1.179 pJ at the 850 ps target (776 ps); 1.28 pJ at 585 ps | 0 at all nine | not recorded per point | probe-only | clock-sweep README § RESULT 2026-09-28; TODO #114 |
+| F9 | 2026-09-28 | `d70a213` | D-0013: target 500 → **600 ps** (I/O 120 ps); no design change | 600 | 585 ps (WNS +15 ps), TNS 0; Fmax 1710.53 MHz | 358 @ 52 % | 153 | 1 | 2.12 mW = 1.27 pJ (100 % of pins) | 0 | 0 violations at FF | kept | D-0013; CON-TIME-001 |
+| F10 | 2026-09-28 | `17e3235` (measured at `ea4c110`) | #117 arith-routes: three synthesis options and two RTL restructurings (fused MAC, carry-save), 12 layouts | 600, 450, 400, 350, 320 | base@450 562 (−112); best option `noadd@450` 513 (−63); `fused@600` 544 (+56), wall 473; **`cs@400` 382 (+18)**, wall ~351–357 | base@450 388; noadd 617; fused@600 296; cs@400 323 | not recorded (cs: 216 accumulator bits vs 104) | 1 | unmeasured (no power in the experiment) | 0 at all twelve | no violation at any | probe-only | arith-routes README; TODO #117, #119 |
+| F11 | 2026-10-05 | `ed98a9c`, `9f335de`, `92e1075` (flow at `d72e320`); sweep `1bd9451` (measured at `9ef4e17`) | D-0014: carry-save accumulator pairs, one output adder, uniform W = 18; target **400 ps** (I/O 80 ps) | 400 | 384 ps (WNS +16 ps), TNS 0; Fmax 2603.53 MHz | 327 @ 47 % | 265 (synthesis, CON-RES-001); 248 routed (pipeline-routes) | 1 | 2.94 mW = 1.18 pJ (100 % of pins) | 0 | 0 violations at FF | kept | D-0014; CON-TIME-001; clock-sweep § RESULT 2026-10-05 (wall ~350 ps) |
+| F12 | 2026-10-13 | `775ddac` (measured at `9e35e6c`) | #124a pipeline-routes: 12 latency-releasing routes × 5 targets, 60 layouts | 300, 275, 250, 225, 200 | `cs@250` 333 (−83); `s2@250` 321 (−71); **`s2o@250` 223 (+27)**, wall ~204; `d@250` 229 (+21); `s3io` the only one closing 200 (+7), wall <193 | s2o 430; d 408; s3io 498 | s2o 508; d 579; s3io 695 | 1…6 (s2o 3) | unmeasured (no power in the experiment) | 0 at all sixty | met at all sixty | probe-only | pipeline-routes README; TODO #124a |
+| F13 | 2026-10-14 | `82f8da7` (clauses + RTL), `a5c0e26` (SDC 250 ps; the flow run), `dd2f050` (measured); sweep `8556237` | D-0015 `s2o`: one register cut in every cell's tree + output register, **L = 3**; target **250 ps** (I/O 50 ps) | 250 | 240 ps (WNS +10 ps), TNS 0; Fmax 4160.69 MHz | 454 @ 48 % | 510 routed (717 synthesis) | 3 (measured on emitted, mapped, routed) | 7.03 mW = **1.76 pJ** (100 % of 11 309 pins) | 0 | 0 violations at FF | kept | D-0015; CON-TIME-001/-RES-001/-PWR-001; clock-sweep § RESULT 2026-10-14 (wall ~208 ps) |
+| F14 | 2026-10-19 | `ebd9ddc` (#126b); re-run at `7778bfd` (#126c) | #126b: F13 reproduced by `flow.sh --design fir` from main; no change | 250 | +10 ps; Fmax 4160.69 MHz | 454 | not stated | 3 | 7.03 mW | 0 router; signoff 27 (13 design, 14 vendored) | not stated | probe-only (reproduction) | TODO #126b, #126c |
 | I0 | 2026-10-20 | `dea19bd` | the fork: `designs/fir/` at `1ecc3c5`, unchanged — `s2o`, one cut in every cell's tree + output register | 250 | 240.34 (+9.66 ps; Fmax 4160.69 MHz) | 454 | 510 | 3 | 7.03 / 1.76 | 0 (signoff 27: 13 in `fir6_top`, 14 in cells) | met at FF, +7.31 ps | kept | [D-0016](ndf/decisions/D-0016.md), run `status_fir10ghz_dea19bd` |
 
-<!-- F-sections: one section per F-row, oldest first, go here (TODO #130b) -->
+## F1 — the 2.0 ns synthesis probe (2026-08-28)
+
+**Hypothesis.** None about a bound. The tree stated no period: CON-TIME-001 carried
+⟨TBD⟩ because no technology was named (Q-005). Q-005 asked for "one synthesis point — any
+technology — with both options built, reporting area and the achieved period. The ratio is
+what matters." 2.0 ns was a probe in `design.yaml`; the SDC's own header said "This period
+has no NDF clause behind it" (`designs/fir/pnr/constraint.sdc` at `76da700`).
+
+**What changed.** `designs/fir/hw/` implemented and taken through `scripts/flow.sh --design
+fir`: uniform 32-bit accumulators, ASAP7 RVT, each cell an 8×8 multiplier then a
+carry-propagate adder. No clause moved.
+
+**Measurement** (Q-005, *Evidence: half the point exists, 2026-08-28*): 4877 cells, 449.94 µm²
+synthesis; 241 flip-flops, exactly CON-RES-001's prediction for the uniform option;
+post-route 477 µm² at 43 %, setup +0.774 ns at 2.0 ns, Fmax 815 MHz, 0 DRC. Q-005's closure
+later records a second uniform/RVT/2 ns post-route point, **386 µm² at 47 %, setup
++0.672 ns, 0 DRC**, with no date. Q-005 labels both "TT"; per D-0012 they are FF. The
+signoff deck's count for this era is 51 (40 design-side), from NDF_changes 2026-09-18
+("29 violations against 51 before this change"). Power and hold: unmeasured.
+**Critical path after:** "accumulator-to-accumulator inside one cell, which is the
+partial-sum path CON-TIME-001 names … the broadcast net … does not bind at N = 6" (Q-005).
+
+**What it led to.** Half of Q-005 (uniform only). The tapered column was one flag away and
+unbuilt. Then a 500 ps target was asked for (F2).
+
+## F2 — 500 ps asked of the uniform structure (2026-09-18, probe-only)
+
+**Hypothesis.** A 500 ps target was asked for. D-0009: "Measured at the time of asking, the
+block as this tree specified it … closed at 739 ps post-route … So the period was a real
+1.48x away and not a matter of tuning a floorplan." Two levers were candidates: threshold
+flavour and tapered accumulator widths (a shorter carry chain in cell 0, 32 → 18 bits).
+
+**What changed.** Nothing landed. A post-route run at 500 ps of the uniform/RVT structure,
+and a pre-layout 2×2 of the levers.
+
+**Measurement** (D-0009 *Context* and *What the two levers are worth*; Q-005 § Closed).
+Post-route, uniform/RVT at 500 ps: setup −239 ps, TNS −15.8 ns, 111 violations, 0 DRC.
+Area: not recorded. Corner: FF, per D-0012. Pre-layout arrival on the mapped netlist:
+
+```text
+  accumulators   VT     cells   flip-flops   area µm²   arrival ns
+  uniform        RVT     4877       241        449.9      1.285
+  uniform        SLVT    4877       241        449.9      0.834
+  tapered        RVT     3843       153        355.6      0.838
+  tapered        SLVT    3843       153        355.6      0.573
+```
+
+LVT: 0.984 ns uniform, 0.663 ns tapered (CON-TECH-001; D-0009 (b)). Neither lever alone
+reaches the period ("1.53x and 1.54x against the 1.48x needed at the pre-layout ratio, which
+post-layout optimisation does not repeat"). No post-route run of uniform at SLVT was made
+(D-0009, Q-005: "(not built)"). Critical path after: not recorded.
+
+**What it led to.** D-0009 took the two levers as a pair (F3). Pipelining the multiplier
+was rejected (alternative (a)) because it would cost FIR-LAT-001's one-cycle latency.
+
+## F3 — D-0009: 500 ps, SLVT, tapered accumulators (2026-09-18, kept)
+
+**Hypothesis.** Together, SLVT (1.54x) and tapering (1.53x) clear the 1.48x the period
+needs, with no behaviour change.
+
+**What changed** (`28f9582`). `designs/fir/pnr/constraint.sdc` 2.0 ns → 500 ps;
+`design.yaml` `clock-ns: 0.5`, `vt: SLVT`; `hw/fir_params.py`, `hw/fir6_top.py` (tapered
+default). Clauses: CON-TECH-001 and DEF-VT-001 added; Q-010 opened; CON-TIME-001 ⟨TBD⟩ →
+500 ps MUST; CON-RES-001 area ⟨TBD⟩ → 348 µm², flip-flops 153; PRM-ACCW-001 `level=tbd` →
+`should`, `default=tapered`; ARCH-BLOCK-001 and MAC-CELL-001 narrowed from *identical in
+structure* to *identical in composition* (five width shapes); Q-005 closed. Four tests in
+`designs/fir/tests/test_params.py` were rewritten. `hdl/scripts/conform.sh` derives SLVT
+models from RVT by renaming.
+
+**Measurement** (D-0009; CON-TIME-001; NDF_changes 2026-09-18; D-0012). Setup +15 ps,
+TNS 0, "no violation on any of the six axes"; 348 µm² at 50 %; Fmax 2063.25 MHz (D-0012).
+**Every one of these is an FF figure** (D-0012). Synthesis (TT): 3843 cells, 355.6 µm²,
+arrival 0.573 ns. Conformance: 6 499 015 of 6 499 015 results matched. Latency measured as 1
+on the emitted, mapped and routed netlists (NDF_changes 2026-09-18, *latency, measured
+rather than predicted*). Signoff deck: 29 violations, 20 design-side (51 / 40 before).
+`lec` went from ok to PARTIAL: three of five narrower `mac_cell` proofs do not converge.
+Power: 3.81 mW on 2026-09-18 (F4), restated 2.42 mW = 1.21 pJ on 2026-09-21 (F5,
+CON-PWR-001). Critical path after: not recorded.
+
+**What it led to.** Q-010 (a 3 % margin, no derate, one corner), the `power` stage (F4),
+the clock sweep (F6) and, through it, D-0012 (F7), which showed the +15 ps was never TT.
+
+## F4 — D-0010: power is annotated from the oracle's trace (2026-09-18, instrument)
+
+**Hypothesis.** OpenROAD's `6_finish.rpt` power rests on a flat default toggle rate, "an
+assumption about this design that nobody made and nobody checked."
+
+**What changed.** `hdl/scripts/power.sh` drives the routed netlist with VER-STIM-001's
+vocabulary, records a VCD, and annotates it (`read_vcd`) before `report_power`. It reads
+the period from the SDC and fails on a VCD/SDC period mismatch. CON-PWR-001 and Q-011
+added; CON-TECH-001 and Q-010 edited.
+
+**Measurement** (D-0010). 5.29 mW default against 3.81 mW annotated, 39 % high. The
+silent trap: with a mismatched VCD period, OpenSTA reported 60.6 mW, sixteen times the
+right answer, as a warning only.
+
+**What it led to.** The energy axis of the clock sweep (F6), which exposed F5.
+
+## F5 — D-0011: the trace reached 12 % of the netlist (2026-09-21, instrument)
+
+**Hypothesis.** Found by #107. Annotation coverage moved with the layout (7.8 / 12.2 /
+19.5 % at 724 / 485 / 437 ps), and the unannotated count was 8 394 at all three: the
+2 484 yosys-named `_1234_` cells were absent from the trace.
+
+**What changed.** `power.sh` passes `--trace-underscore`, and it records
+`activity_coverage_pct` with a warning below 95 %. CON-PWR-001 restated with a new SHOULD
+(state the seeded fraction).
+
+**Measurement** (D-0011; NDF_changes 2026-09-21). Trace variables 1 477 → 19 857; pins
+seeded 1 162 → 9 556 of 9 556; power 3.81 → **2.42 mW** (combinational 2.79 → 1.40 mW);
+1.64 mW internal, 751 µW switching, 28.3 µW leakage. Against the new figure the default is
+119 % high, not 39 %. The trace grew from 515 KB to 5.1 MB.
+
+**What it led to.** Every later power figure is 100 % seeded. The FF sweep's energy curve
+was re-measured the same day (F6).
+
+## F6 — #107: the FF-era clock sweep (2026-09-21, probe-only)
+
+**Hypothesis.** One post-route point said nothing about where area starts to pay for
+frequency, where energy per sample is cheapest, or whether 500 ps sits near the AT/EDP
+minimum (#107).
+
+**What changed.** `designs/fir/experiments/clock-sweep/` (#105, #106): nine targets over
+one netlist, power at the *achieved* period (`power.sh --period-ps`).
+
+**Measurement** (clock-sweep README at `34efcfc`; TODO #107). All at FF, unlabelled
+(D-0012):
+
+```text
+target    1000  850  700  600  500  450  400  350  300  ps
+achieved   724  669  612  544  485  454  451  436  437  ps
+area       326  326  328  329  348  367  379  392  394  um^2
+energy    1.15 1.16 1.15 1.14 1.21 1.27 1.31 1.33 1.33  pJ
+```
+
+Wall 436 ps. 500 ps was "1.3 % off the AT-product minimum (168.8 against 166.6 µm²·ns at
+the 450 ps target)". "Q-010's 10 % margin costs 5.5 % area" (348 → 367 µm²). ORFS synthesis
+does not respond to the clock: 2741 cells / 313.966 µm² at every target.
+
+**What it led to.** #108/D-0011 (F5). After D-0012, all of it was withdrawn as FF claims
+and re-run at TT (F8). Its shapes survived that re-run; none of its numbers did.
+
+## F7 — D-0012: every P&R number was taken at the fast corner (2026-09-23, instrument)
+
+**Hypothesis.** CON-TECH-001 names TT as a MUST, but the vendored ASAP7 platform defaults to
+`CORNER ?= BC` (the FF liberty), and neither `pnr/config.mk` nor `pnr.sh` overrode it.
+The 2026-09-18 run read 950 `_FF_` liberty files and no `_TT_` ones, and its IR report shows
+"Supply voltage 7.70e-01 V" against TT's 0.70 V.
+
+**What changed** (`f7d3a3a`). `designs/fir/pnr/config.mk`: `CORNER = TC`,
+`CORNERS = tc bc` (setup read at TT, hold at FF). `hdl/scripts/pnr.sh` records `corner` and
+`hold_corner` in `pnr.txt`. CON-TIME-001 restated as FAIL at 500 ps; CON-RES-001 348 →
+379 µm²; Q-010 rewritten; D-0009 gained a correction note. The design did not change.
+
+**Measurement** (D-0012; reproduced by #115 from committed `45812fb`, report
+`status_fir_45812fb`, `aeb7557`). Setup −63 ps, TNS −1203 ps, 33 violating endpoints;
+Fmax 1775.89 MHz; 379 µm² at 55 %; 0 DRC; hold 0 violations at FF, worst +33.44 ps. TC alone
+had given −56 ps and 30 endpoints, so declaring both corners cost 7 ps. Power was not run
+(pnr PARTIAL). `lec` PARTIAL (`mac_cell_w16_16`, `mac_cell_w17_16` time out at ~165 s, #115).
+Critical path after: not recorded.
+
+**What it led to.** The base run (#115) and the sweep (#114, F8) re-measured at TT, then the
+target decision (F9).
+
+## F8 — #114: the clock sweep at TT (2026-09-28, probe-only)
+
+**Hypothesis.** D-0012: the FF sweep "wants re-running rather than discarding". Whether its
+shape carries to TT was untested.
+
+**What changed.** Nothing in the design. Nine targets at `tc bc`.
+
+**Measurement** (clock-sweep README § RESULT 2026-09-28; TODO #114):
+
+```text
+target   1000  850  700  600  500  450  400  350  300   ps
+achieved  806  776  664  585  563  562  551  552  556   ps
+area      328  328  333  358  379  388  396  394  393   um^2
+energy   1.21 1.18 1.18 1.28 1.29 1.36 1.39 1.37 1.33   pJ
+```
+
+Wall ~551 ps: "a 150 ps range of requests producing an 11 ps range of results". AT
+minimum at the 600 ps target (209.4 µm²·ns), EDP minimum at the 500 ps one (0.726 pJ·ns).
+Synthesis: 2741 cells at every target. Every point 0 DRC, 100 % seeded.
+
+**What it led to.** D-0013 (F9): no constraint reaches past the structure.
+
+## F9 — D-0013: the target moves to 600 ps (2026-09-28, kept)
+
+**Hypothesis.** The structure, not the constraint, bounds the block: the fan-out-6
+broadcast and the multiplier-plus-adder chain (D-0013). The user: *"let's first set it to
+600ps. later, we might want to apply architectural changes to reach higher frequency."*
+
+**What changed** (`d70a213`). `designs/fir/pnr/constraint.sdc`, `designs/fir/design.yaml`;
+CON-TIME-001 (500 → 600 ps, I/O 100 → 120 ps); CON-RES-001 (379 → 358 µm², 55 → 52 %);
+Q-010 (reading 2 taken; still open). The design did not change.
+
+**Measurement** (D-0013; CON-TIME-001). Setup +15 ps at TT, TNS 0, 0 endpoints; hold 0
+at FF; Fmax 1710.53 MHz = 585 ps; 358 µm² at 52 %; 2.12 mW = 1.27 pJ, 100 % of pins; 0 DRC.
+Signoff deck: 51 at 600 ps (#126b's note). **Critical path after** (arith-routes §1, the
+600 ps base layout, `x_data[2]` → cell 1's accumulator bit 16): 120 ps input delay, 33 ps
+input buffer + broadcast, 17 ps partial-product AND, 215 ps multiplier FA array, **113 ps**
+multiplier's final ripple adder, **138 ps** accumulate ripple adder. The coefficient path
+had +35 ps against the input path's +15 ps.
+
+**What it led to.** #117 (F10). 700 ps was not taken (+36 ps at 664 ps, 333 µm²).
+
+## F10 — #117: arith-routes (2026-09-28, probe-only)
+
+**Hypothesis.** The wall is "two carry-propagate adders in series, together 251 ps — 40 %
+of the period" (arith-routes §1). Synthesis options cost nothing to adopt and are measured
+first. RTL routes must keep FIR-LAT-001's one cycle.
+
+**What changed.** Nothing in the design. `experiments/arith-routes/gen.py` probes, each
+simulated against the emitted RTL (37 318 results, 0 mismatches), 12 layouts.
+
+**Measurement** (arith-routes README, at `ea4c110`):
+
+```text
+point        achieved  slack    area   instances
+base@450     562 ps   -112 ps   388     3570
+wrap@450     561      -111      445     4349    Booth $macc + Han-Carlson $alu
+swap@450     568      -118      501     4861    operator swapping in repair
+noadd@450    513       -63      617     5607    no extract_fa adder map
+fused@600    544       +56      296     2767    one tree + one adder per cell
+fused@450    473       -23      336     3140
+cs@600       442      +158      319     2905
+cs@450       405       +45      320     2916
+cs@400       382       +18      323     2943    carry-save, one adder in the block
+cs@350       357        -7      336     3082
+cs@320       351       -31      348     3168
+```
+
+`base@450` reproduces the sweep's 562 ps "to the picosecond and the µm²". Retiming was not
+run: it cannot help a port-to-first-register path. The emitted 16×16 multiply of
+sign-extended operands synthesises to the netlist of a true 8×8 signed multiply. **Critical
+path after** (`cs@400`): `k0[3]` → the output adder → the `y_data[25]` port. Flip-flops
+per point: not recorded, but carry-save costs 112 more (216 accumulator bits against 104).
+Power and energy: unmeasured.
+
+**What it led to.** #118 (carry-save) and #119 (fused: wall 473 ps, +56 ps at 600 ps, the
+margin Q-010 asked for at 17 % less area). The user took #118 at 400 ps. #119 was *not
+taken* (2026-10-05), so it has no row of its own.
+
+## F11 — D-0014: carry-save accumulators, 400 ps (2026-10-05, kept)
+
+**Hypothesis.** Removing both ripple adders from every cell moves the wall from ~551 to
+~351–357 ps (`cs@350`/`cs@320`). `cs@400` predicts +18 ps at 323 µm².
+
+**What changed** (`ed98a9c` clauses, `9f335de` RTL, `92e1075` numbers). `hw/mac_cell.py`
+spells the Baugh-Wooley partial products and 3:2 compressors bit by bit (`pyc.mul` cannot
+express a shared tree), and each cell registers a (sum, carry) pair. `hw/fir6_top.py` adds
+one 18-bit `pyc.add`, then sign-extends to 32. Clauses: MAC-CELL-001, ARCH-BLOCK-001 (a fourth
+thing: the output adder; cells identical in structure again), ARCH-CHAIN-001,
+ARCH-RESET-001, MAC-REC-001, DEF-CELL-001, FIR-EXACT-001 (exactness of values, modulo 2^W
+admitted), PRM-ACCW-001 (`default=18`, tapering removed), CON-TIME-001 (600 → 400 ps, I/O
+80 ps, path list rewritten; the dominant path starts at the `x_data` port), CON-RES-001,
+CON-PWR-001, Q-010.
+
+**Measurement** (D-0014; CON-TIME-001; TODO #118e; flow at `d72e320`). Setup +16 ps at TT,
+TNS 0; hold 0 at FF; Fmax 2603.53 MHz = 384 ps; 327 µm² at 47 %; 0 DRC; 2.94 mW = 1.18 pJ per
+cycle; `lec` PROVEN for the first time (4 s and 1 s); conform 6 499 015 matched at each of
+rtl, synth and pnr. Synthesis 4589 cells, 419 µm², 265 flip-flops (CON-RES-001); 248 routed
+(pipeline-routes; D-0015). Signoff deck: CON-TIME-001 gives "29 on the previous structure —
+20 in this design's routing and 9 inside vendored ASAP7 cells". *Note: the same
+digits as F3's count; the record does not date it.* **Critical path after:** from cell 0's
+carry register bit 6, through the output adder, to `y_data[28]`, arriving at 304 ps against
+the 320 ps the 80 ps output delay leaves. Clock sweep re-run (clock-sweep § RESULT
+2026-10-05): every target 1000–400 ps closes; 350 → 367 ps, 300 → 350 ps; wall ~350 ps;
+area 321–327 µm² from 1000 to 400 ps; energy 1.18–1.24 pJ over the same range.
+
+**What it led to.** The user's 4 GHz goal (#124). At 250 ps the output path to the port
+binds and no adder fixes it (F12).
+
+## F12 — #124a: pipeline-routes (2026-10-13, probe-only)
+
+**Hypothesis.** With FIR-LAT-001 released up to 20 cycles, two terms must move: the output
+path ("75 ps of clock insertion + 50 ps output delay leave ~125 ps", against a measured
+320 ps output path) and the uncut tree from a register (322 ps, route `o`). A uniform cut in
+every cell does not disturb MAC-REC-001 (D-0009 (a)'s condition).
+
+**What changed.** Nothing in the design. `experiments/pipeline-routes/gen.py`: 12 routes
+× 5 targets. Each probe was simulated at its own latency against the emitted RTL (0
+mismatches).
+
+**Measurement** (pipeline-routes README, at `9e35e6c`). All 60 layouts: 0 DRC, hold met.
+Excerpt at 250 ps (achieved / slack / area / flops / wall):
+
+```text
+cs    L1  333  -83  367  248  ~326   binds: cell 0 pair -> adder -> y_data port
+o     L2  323  -73  370  267  ~322   binds: c[k] -> AND -> five 3:2 layers -> s[k]
+s2    L2  321  -71  429  489  ~311   binds: output adder -> y_data port
+s2o   L3  223  +27  430  508  ~204   binds: s[0] -> output adder -> output register
+s2io  L4  223  +27  441  526  ~202
+s3o   L4  235  +15  489  677  ~213   binds: v2 -> 199 state-register enables
+s3io  L5  224  +26  498  695  <193   the only route closing 200 ps (+7)
+d     L6  229  +21  408  579  ~200   direct form; differs under a coefficient shift
+p/s2p/dp: prefix adder 60–70 ps worse than `+` (extract_fa maps it onto HAxp5)
+```
+
+**`s2o` slack by path class at 250 ps:** output adder +27 ps (18 endpoints), recurrence
+stage +41 (199), sample stage +61 (240), valid chain +102, coefficient +116. At 200 ps the
+recurrence stage is −4 ps, so "the pipeline is balanced". The output adder's 177 ps of logic
+includes a 58 ps `HAxp5` at fan-out 6. Power: unmeasured (the harness assumed L = 1).
+
+**What it led to.** The user chose `s2o`, L = 3 (2026-10-14), as F13.
+
+## F13 — D-0015: `s2o`, latency three, 250 ps (2026-10-14, kept)
+
+**Hypothesis.** The output register and one tree cut are each necessary and together
+sufficient (pipeline-routes §3). `s2o@250` predicts +27 ps at 430 µm², 508 flops.
+
+**What changed** (`82f8da7`, then `a5c0e26` for SDC + `clock-ns` + CON-TIME-001 target).
+`hw/mac_cell.py` cuts the tree after two 3:2 layers into four stage rows. `hw/fir6_top.py`
+adds the valid pipeline `v1 → v2 → y_valid` and the 18-bit output register, still one
+`mac_cell` ×6 with `+` kept. The reference, drive, bulk engine and tests moved to `LATENCY`
+(`fir6_model.py`, `fir6_drive.py`, `tests/sim/fir6_sim.cpp`, `test_stream.py`). Clauses
+(D-0015 `affects=`): FIR-LAT-001 (1 → L = 3), IO-RES/SAMP/NOBP/COEF-002/COEF-003, ARCH-BLOCK/
+CHAIN/RESET-001, MAC-CELL/REC/EQV-001, FIR-ADV/RESET-001, DEF-*, PRM-TAPS-001, CON-TIME-001
+(400 → 250 ps, I/O 50 ps), CON-RES-001, VER-STREAM/BULK/IDLE/REF-001, and head notes on
+D-0001 and D-0009.
+
+**Measurement** (CON-TIME-001; CON-RES-001; CON-PWR-001; D-0015; TODO #124d/e; flow at
+`a5c0e26`). Setup +10 ps at TT, TNS 0; hold 0 at FF; Fmax 4160.69 MHz = 240 ps; 454 µm² at
+48 %; 0 router DRC; signoff deck 27 (13 in this routing, 14 in vendored cells). 510 routed
+flip-flops (717 in synthesis: 8389 cells, 763 µm²). Latency measured 3 on the emitted, mapped
+and routed netlists. Conform 6 499 015 of 6 499 015 at each of rtl, synth and pnr. `lec`
+PROVEN 2/2. Power 7.03 mW = **1.76 pJ** per cycle (internal 5.29, switching 1.71, leakage
+34.6 µW; sequential 3.22, combinational 1.89, clock 1.92 mW; 11 309 of 11 309 pins).
+**Critical path after:** the output adder, from cell 0's sum register bit 13 into the output
+register's bit 14, arriving at 307 ps against 316 ps. That is 17 ps below the probe, because
+the output register has a synchronous reset (12 ps, an AND2) and the adder's head
+half-adder drives fan-out 7 in 70 ps where the probe's drove 6 in 58. Clock sweep
+(§ RESULT 2026-10-14): 275 → 260 (+15), 225 → 233 (−8), 200 → 208 (−8); wall ~208 ps;
+area 448–456 µm² from 1000 to 225 ps; energy 1.75–1.81 pJ at every target.
+
+**What it led to.** `fir` stands here. #130 forks it as `fir10ghz` at 100 ps.
+
+## F14 — #126b: the 250 ps run reproduced on main (2026-10-19, reproduction)
+
+**Hypothesis.** None about the design. #126 found main's status board still at the
+2026-10-05 run, because `wt.sh land` discarded the worktree's results.
+
+**What changed.** Nothing in the design. `flow.sh --design fir` at `ebd9ddc`, folded by
+#126a's land. #126c re-ran at `7778bfd` after the fold was made to carry the whole build
+root; no figures from that re-run are stated in TODO.md.
+
+**Measurement** (TODO #126b). "Reproduced #124e exactly (+10 ps, 4160.69 MHz, 454 µm², L = 3,
+7.03 mW, lec 2/2, 3 × 6 499 015 matched)". Signoff PARTIAL (no LVS deck); DRC 27 (13 in
+`fir6_top`, 14 in vendored cells; 51 at 600 ps).
+
+**What it adds.** The F13 figures come from a committed tree on main, plus the one
+signoff-deck count no other record gives (51 at 600 ps). This is the baseline #130a's fork
+must reproduce (I0).
+
+### Gaps in F1…F14 a reader should know about
+
+- **F1–F6 corner.** FF, by D-0012's finding, whatever their records say.
+- **Unmeasured power.** F1, F2, F10 and F12 (the probes) and F7's base layout.
+- **No flip-flop count per point** in F10 (arith-routes records instances, not flops).
+- **Not recorded.** Hold before F7. Critical paths for F2, F3 and F7. F2's post-route
+  area. Per-point hold in the sweeps.
+- **Signoff DRC counts.** They are sparse and partly ambiguous. 51 (40 design-side) before
+  2026-09-18 and 29 (20) after (NDF_changes). 51 at 600 ps (#126b). "29 … 20 … 9" on the
+  structure before 250 ps (CON-TIME-001, undated). 27 (13 + 14) at 250 ps. The 2026-09-18
+  "29 / 20" and CON-TIME-001's "29 / 20" may be one count quoted twice; the records do
+  not say.
+
 
 ## I0 — the fork reproduces `fir`
 
