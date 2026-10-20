@@ -80,7 +80,11 @@
 # perfectly presentable.
 #
 # This script therefore reads the period out of the design's own SDC, hands it
-# to the driver, and TREATS STA-1452 AS A FAILURE. A power figure whose time
+# to the driver, and TREATS STA-1452 AS A FAILURE. The driver writes half a
+# period per tick in whole VCD ticks, so the tick is a picosecond when the
+# period is an even number of them and 100 fs otherwise -- fir10ghz's 181.8 ps
+# (5.5 GHz, its D-0018) is 1818 ticks of 100 fs; a period that is not an even
+# number of 100 fs ticks either is refused rather than rounded. A power figure whose time
 # base disagrees with the clock is not a worse measurement, it is a different
 # design's measurement.
 #
@@ -254,6 +258,17 @@ if [ -n "${PERIOD_OVERRIDE}" ]; then
     PERIOD_FROM="--period-ps"
 fi
 
+# The VCD's tick: see THE TIME BASE above. 1 ps when the period is an even
+# number of picoseconds -- every period before fir10ghz's 181.8 ps, whose runs
+# this leaves byte for byte as they were -- else 100 fs.
+VCD_TS=1ps
+VCD_TICKS=$(awk -v p="${PERIOD_PS}" 'BEGIN{t=p+0; if (t==int(t) && int(t)%2==0) printf "%d", t; else print ""}')
+if [ -z "${VCD_TICKS}" ]; then
+    VCD_TS=100fs
+    VCD_TICKS=$(awk -v p="${PERIOD_PS}" 'BEGIN{t=p*10; r=int(t+0.5); if (r>0 && (t-r)<1e-6 && (r-t)<1e-6 && r%2==0) printf "%d", r; else print ""}')
+    [ -n "${VCD_TICKS}" ] || die "a ${PERIOD_PS} ps clock is not an even number of 1 ps or of 100 fs VCD ticks — the driver cannot write it exactly"
+fi
+
 mkdir -p "${OUT}"
 
 # read_sdc must state the period the VCD is written at, or every toggle rate is
@@ -313,7 +328,7 @@ LOG="${OUT}/openroad.log"
 
 if [ "${DRY}" = 1 ]; then
     step "--dry-run:"
-    printf '\033[35m  $\033[0m %s\n' "<traced harness> activity ${SEED} ${STREAMS} 1 12 ${VCD#"${REPO_DIR}/"} ${PERIOD_PS}"
+    printf '\033[35m  $\033[0m %s\n' "<traced harness> activity ${SEED} ${STREAMS} 1 12 ${VCD#"${REPO_DIR}/"} ${VCD_TICKS}  (ticks of ${VCD_TS})"
     printf '\033[35m  $\033[0m %s\n' "${OPENROAD} -no_init -exit ${TCL#"${REPO_DIR}/"}"
     exit 0
 fi
@@ -326,7 +341,8 @@ if [ "${DEFAULT_ACTIVITY}" = 0 ]; then
         || die "could not assemble the ASAP7 cell models for vt: ${VT}"
 
     step "1/2 building the traced gate-level harness"
-    # --timescale 1ps/1ps so the driver's tick IS a picosecond and the period it
+    # --timescale ${VCD_TS} so the driver's tick IS that unit (1 ps, or 100 fs
+    # for a period that is not an even number of picoseconds) and the period it
     # writes is the period the SDC states. See THE TIME BASE above.
     # --trace-underscore because yosys names every cell and every internal net
     # it creates `_1234_`, and verilator traces no such name unless told to:
@@ -335,13 +351,13 @@ if [ "${DEFAULT_ACTIVITY}" = 0 ]; then
     EXE=$(FIR6_VERILOG="${GATE_V}" \
           FIR6_EXTRA_V="${ASAP7_CELL_V[*]}" \
           FIR6_SIM_DIR="${OUT}/sim" \
-          FIR6_VERILATOR_ARGS="--trace --trace-underscore --timescale 1ps/1ps --x-assign 0 --x-initial 0 -Wno-MULTIDRIVEN -Wno-PINMISSING" \
+          FIR6_VERILATOR_ARGS="--trace --trace-underscore --timescale ${VCD_TS}/${VCD_TS} --x-assign 0 --x-initial 0 -Wno-MULTIDRIVEN -Wno-PINMISSING" \
           PYTHONPATH="${REPO_DIR}/${DESIGN_TESTS}" \
           "${PYTHON:-python3}" -c 'import fir6_sim; print(fir6_sim.build_harness())' 2>&1 | tail -1)
     [ -x "${EXE}" ] || die "could not build the traced harness: ${EXE}"
 
     step "    driving ${STREAMS} streams, seed ${SEED} — the same vocabulary the oracle checks"
-    ACT_LINE=$("${EXE}" activity "${SEED}" "${STREAMS}" 1 12 "${VCD}" "${PERIOD_PS}") \
+    ACT_LINE=$("${EXE}" activity "${SEED}" "${STREAMS}" 1 12 "${VCD}" "${VCD_TICKS}") \
         || die "the activity run failed: ${ACT_LINE}"
     step "    ${ACT_LINE}"
     [ -s "${VCD}" ] || die "no VCD was written"

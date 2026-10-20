@@ -60,8 +60,11 @@ harness:
   sim-harness: designs/fir10ghz/tests/fir6_sim.py              # builds once into <build>/sim/
   bulk-engine: designs/fir10ghz/tests/sim/fir6_sim.cpp         # VER-PIN-001 is what admits it
 
-# 250 ps IS the target, and it is normative: CON-TIME-001 states it as a MUST
-# against the technology CON-TECH-001 names. It moved from 400 ps on 2026-10-14
+# 181.8 ps (5.5 GHz) IS the target since 2026-10-20, and it is normative:
+# CON-TIME-001 states it as a MUST against the technology CON-TECH-001 names.
+# The user retargeted the design from the 10 GHz it was forked for (D-0018), and
+# D-0019 is the step that closes it at latency five. Until then it was fir's
+# 250 ps, and the rest of this note is fir's history: it moved from 400 ps on 2026-10-14
 # (D-0015): the user set 4 GHz as the goal and released FIR-LAT-001's one cycle,
 # and one cut in every cell's tree plus an output register reach it at latency 3. It was 2.0 ns as a synthesis probe
 # with no clause behind it, 500 ps from 2026-09-18, and 600 ps from 2026-09-28 —
@@ -76,7 +79,7 @@ harness:
 # ONE SDC exists to prevent. CON-TIME-001 carries the measured figures and
 # D-0014 the move to this period; Q-010 owns what is still not modelled -- no
 # OCV, no derate, one RC corner under both timing corners.
-clock-ns: 0.25
+clock-ns: 0.1818
 
 # ASAP7's threshold flavour, read by hdl/scripts/synth.sh. NDF CON-TECH-001 makes
 # this normative rather than a tuning knob: every timing and area figure the tree

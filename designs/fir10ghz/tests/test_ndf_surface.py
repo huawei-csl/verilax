@@ -254,7 +254,7 @@ def test_predicted_flip_flops_match_the_synthesised_netlist() -> None:
     )
 
 
-CLK_PERIOD = re.compile(r"^set\s+clk_period\s+(\d+)\s*$", re.M)
+CLK_PERIOD = re.compile(r"^set\s+clk_period\s+(\d+(?:\.\d+)?)\s*$", re.M)
 
 
 def test_the_sdc_period_is_the_one_con_time_001_requires() -> None:
@@ -275,7 +275,7 @@ def test_the_sdc_period_is_the_one_con_time_001_requires() -> None:
 
     clause = CLAUSES["CON-TIME-001"]
     required = SURFACE.extract(clause, {"block": {"row": "clock period", "nth": 0}})
-    assert int(found.group(1)) == required, (
+    assert float(found.group(1)) == float(required), (
         f"CON-TIME-001 ({clause.path}) requires {required} ps and "
         f"{sdc.relative_to(REPO_ROOT)} builds at {found.group(1)} ps. The clause "
         f"is the authority: move it first and the SDC second."

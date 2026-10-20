@@ -46,12 +46,16 @@ second stage path       stage register -> two 3:2 layers
 accumulate path         second stage register, s[k+1], k[k+1]
                                     -> two 3:2 layers -> sum/carry register setup
 
-enable path             v2 -> the enables of every sum and carry register
+enable path             v1 -> each cell's enable register
+                        that register -> the enables of its own cell's sum
+                                    and carry registers
 
-output adder path       s[0], k[0] -> low W/2-bit carry-propagate adder
-                                    -> output adder stage register setup
-                        stage register -> high carry-propagate adder
-                                    -> output register setup
+output adder path       s[0], k[0] -> three W/3-bit carry-propagate adders
+                                    side by side (the low chunk, and the mid
+                                    and high chunks each without and with a
+                                    carry in) -> output adder stage register setup
+                        stage register -> two 2:1 mux levels (the carries
+                                    selecting) -> output register setup
 
 output path             output register -> y_data port
 
@@ -65,10 +69,13 @@ into the tree. The tree's depth grows with the logarithm of its row count, no
 carry crosses more than one bit anywhere in it, and it is cut twice — every
 stage two 3:2 layers ([[MAC-CELL-001]], [[D-0017]]). The output adder is the one
 carry-propagate adder in the block, `W` bits wide ([[PRM-ACCW-001]]); since
-[[D-0015]] it runs between two registers and no port, and since [[D-0017]] in
-two halves with a register between them. The enable net fans out to every bit of every accumulator
-pair, `2 x 6 x W` loads, and is the path a further cut in the tree would expose
-first ([[D-0015]], alternative (b)).
+[[D-0015]] it runs between two registers and no port, since [[D-0017]] in
+two halves with a register between them, and since [[D-0019]] as a
+conditional-sum adder cut between its two levels: no carry chain is longer
+than a third of `W`. The enable net fanned out to every bit of every accumulator
+pair, `2 x 6 x W` loads, and was the path a further cut in the tree exposed
+first ([[D-0015]], alternative (b)); since [[D-0019]] each cell has its own
+enable register driving its own `2 x W`.
 
 Until 2026-10-14 there was no stage or output register ([[D-0015]]): the sample
 path ran the whole tree to the accumulator pair and the output path ran from cell
@@ -81,19 +88,22 @@ carry-propagate adders in series, the wall the block could not be clocked past �
 and the clause said every path started at a register output, which the dominant
 one never did: it starts at the `x_data` port, behind the input delay.
 
-**Target period.** The clock period MUST be 250 ps — 4 GHz — at the technology
+**Target period.** The clock period MUST be 181.8 ps — 5.5 GHz — at the technology
 [[CON-TECH-001]] names. The number is a requirement on the block and not a report
 of what one build achieved, so an implementation that closes only slower is
 non-conforming however small the miss.
 
 ```text ndf:normative
-clock period      250 ps          = 4 GHz, one accepted sample per cycle
-input delay        50 ps          20 % of the period, on every non-clock input
-output delay       50 ps          20 % of the period, on every output
+clock period      181.8 ps        = 5.5 GHz, one accepted sample per cycle
+input delay        36.36 ps       20 % of the period, on every non-clock input
+output delay       36.36 ps       20 % of the period, on every output
 ```
 
-It was 500 ps from 2026-09-18, 600 ps from 2026-09-28 ([[D-0013]]), 400 ps from
-2026-10-05 by [[D-0014]], and is 250 ps since 2026-10-14: the user set 4 GHz as
+It is 181.8 ps since 2026-10-20: the user set 5.5 GHz in place of the 10 GHz this
+design was forked for ([[D-0018]]), with the 20 % I/O delays above kept, and
+[[D-0019]] is the step that closes it. It was 500 ps from 2026-09-18, 600 ps from
+2026-09-28 ([[D-0013]]), 400 ps from 2026-10-05 by [[D-0014]], and 250 ps from
+2026-10-14 to 2026-10-20 (in `fir`, and in this tree from the fork, [[D-0016]]): the user set 4 GHz as
 the goal and released [[FIR-LAT-001]] for it, and [[D-0015]] moved the structure
 first — one cut in every cell's tree and an output register, latency three — and
 the period with it, on the evidence of a probe of that structure (`s2o@250`,

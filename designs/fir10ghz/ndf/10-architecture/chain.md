@@ -10,22 +10,30 @@ recurrence is the transfer function of [[FIR-TF-001]].
 The block MUST consist of exactly five things: a chain of six cells identical in
 composition ([[DEF-CELL-001]], [[MAC-CELL-001]]), the net that presents the
 current sample to all six of them, a valid pipeline of five one-bit registers
-that delays `x_valid` by `L = 5` cycles to form `y_valid` and whose second stage
-enables the accumulators, one signed adder of `W` bits that resolves cell 0's
-carry-save pair in two pipelined halves, and a `W`-bit output register that
+that delays `x_valid` by `L = 5` cycles to form `y_valid` and whose first stage
+every cell registers as its accumulator enable, one signed adder of `W` bits that
+resolves cell 0's carry-save pair in two pipelined levels, and a `W`-bit output register that
 holds the adder's result and is `y_data`, sign-extended ([[IO-RES-001]], [[FIR-LAT-001]]). There is no
 control logic beyond that: no state machine, no counter, no arbiter, no queue.
 
 ```text ndf:normative
 valid pipeline     v1 <- x_valid   v2 <- v1   v3 <- v2   v4 <- v3   y_valid = v5 <- v4
-                   v2 is the accumulator enable of every cell (MAC-CELL-001)
-output adder       s[0] + k[0], W bits, in two stages:
-                   stage 1, every cycle:  lo <- (s[0] + k[0]) bits [W/2-1:0]
-                                          c  <- its carry out of bit W/2-1
-                                          sh <- s[0] bits [W-1:W/2]   kh <- k[0] bits [W-1:W/2]
-                   stage 2:               sh + kh + c  mod 2^(W - W/2), above lo
-                   (W/2 rounds down; the stage-1 registers load every cycle)
-output register    W bits, loads stage 2's result above lo every cycle
+                   v1 goes to every cell, which registers its own copy of v2
+                   as its accumulator enable (MAC-CELL-001)
+output adder       s[0] + k[0], W bits, a conditional-sum adder in two stages,
+                   over three chunks: low [a-1:0], mid [2a-1:a], high [W-1:2a],
+                   a = W/3 rounded down (6 / 6 / 6 at W = 18):
+                   stage 1, every cycle:  lo <- low(s[0]) + low(k[0]), a bits
+                                          c  <- its carry out
+                                          m0 <- mid(s[0]) + mid(k[0])      a + 1 bits, carry out on top
+                                          m1 <- mid(s[0]) + mid(k[0]) + 1  a + 1 bits, carry out on top
+                                          h0 <- high(s[0]) + high(k[0])      mod 2^(W - 2a)
+                                          h1 <- high(s[0]) + high(k[0]) + 1  mod 2^(W - 2a)
+                   stage 2:               m  = c ? m1 : m0
+                                          h  = (m's carry out) ? h1 : h0
+                                          the sum is h, m's low a bits, lo
+                   (the stage-1 registers load every cycle)
+output register    W bits, loads stage 2's sum every cycle
 y_data             the output register, sign-extended to 32 bits
 ```
 
@@ -41,10 +49,15 @@ a chain of one-bit delays — five since 2026-10-20 ([[D-0017]]).
 100 ps its 18-bit carry chain alone was 156 ps of logic (I1 in
 `designs/fir10ghz/ITERATIONS.md`), so the low half and its carry are
 registered with the pair's high halves, and the high half is added the cycle
-after. It is still one adder of `W` bits in value — `lo` and the second
-stage's sum are the bits of `s[0] + k[0]` — and still the only place a carry
-runs further than one bit; the registers between its halves are pipeline
-stages, not control.
+after. Since [[D-0019]] it is a conditional-sum adder cut between its two
+levels: once the enable no longer bound the block, the second half's 9-bit
+carry chain did (~182 ps), and with that half carry-selected the first half's
+9-bit adds did (~180 ps), so the adder is three chunks of `W / 3`, each added in
+the first stage in every carry case it can meet, and the second stage is the
+carries choosing. It is still one adder of `W` bits in value — the stage-2 sum
+is `s[0] + k[0]` modulo `2^W` — and still the only place a carry runs further
+than one bit; the registers between its levels are pipeline stages, not
+control.
 
 **The output adder is the fourth thing since 2026-10-05** ([[D-0014]]). The cells
 hold their partial sums in carry-save form, so no cell resolves a carry, and the
@@ -129,8 +142,8 @@ outputs from the first sample rather than after a fill.
 ## The multiply-accumulate cell {#MAC-CELL-001}
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-CHAIN-001 depends-on=FIR-ADV-001 -->
 
-Every cell MUST contain exactly these six elements, and the six cells MUST be
-identical in composition — the same six elements, wired the same way, differing
+Every cell MUST contain exactly these seven elements, and the six cells MUST be
+identical in composition — the same seven elements, wired the same way, differing
 at most in the accumulator width `W` ([[ARCH-BLOCK-001]]):
 
 ```text ndf:normative
@@ -149,12 +162,15 @@ accumulate stage        the two registered rows and the upstream pair
                                        s' + k' = c[k]*x + s[k+1] + k[k+1]  mod 2^W,
                                        x and c[k] as they stood two cycles before;
                                        combinational, no carry-propagate adder
-sum register            W bits         s[k]      enable = v2    D = s'
-carry register          W bits         k[k]      enable = v2    D = k'
+enable register         1 bit          e[k]      loads v1 every cycle, reset low
+sum register            W bits         s[k]      enable = e[k]  D = s'
+carry register          W bits         k[k]      enable = e[k]  D = k'
 
-v2 is x_valid delayed two cycles (ARCH-BLOCK-001): the accumulator pair loads
-two cycles after an accepted sample, when that sample's rows are in the second
-stage register.
+v1 is x_valid delayed one cycle and e[k] is x_valid delayed two, equal to v2
+(ARCH-BLOCK-001) in every cell: the accumulator pair loads two cycles after an
+accepted sample, when that sample's rows are in the second stage register.
+The six enable registers MUST remain six flip-flops in the implementation;
+merging them into one is the fan-out D-0019 removed.
 ```
 
 The cuts are in the same places in every cell, after the product rows' second
@@ -179,12 +195,13 @@ carry chains in series were the period wall, and [[D-0014]] is why the multiply
 and the add became one tree and the register a pair. Until 2026-10-14 that tree
 was uncut and the pair was enabled by `x_valid` itself — four elements —
 [[D-0015]] is why it has a stage register in it, and [[D-0017]] why it has a
-second.
+second, and [[D-0019]] why it registers its own enable: one `v2` driving all
+six pairs' 199 enable muxes bound the block below 182 ps.
 
 The coefficient register's enable and `x_valid` MUST never be asserted in the
 same cycle ([[IO-COEF-003]]): the coefficient register is an operand of the
 product stage, so a cell that shifts and multiplies in one cycle has no defined
-coefficient for that product. The accumulator enable `v2` MAY coincide with a
+coefficient for that product. The accumulator enable `e[k]` MAY coincide with a
 shift — the product it adds was formed, with the coefficient then in place, two
 cycles before.
 
@@ -198,8 +215,9 @@ of its tree's rows are constant and an implementation MAY fold them away
 Driving the accumulator enable from `x_valid`, two cycles late — rather than
 clocking the pair freely and gating the data — is what makes the block
 data-driven: cell state advances exactly once per accepted sample and at no
-other time ([[FIR-ADV-001]], [[DEF-SAMPLE-001]]). The stage registers are not
-cell state: they load every cycle and are read only under `v2`.
+other time ([[FIR-ADV-001]], [[DEF-SAMPLE-001]]). The stage registers and the
+enable register are not cell state: they load every cycle, and the stage
+registers are read only under `e[k]`.
 
 ## The recurrence {#MAC-REC-001}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=FIR-TF-001 -->
