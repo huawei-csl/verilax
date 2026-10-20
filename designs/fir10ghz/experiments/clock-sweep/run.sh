@@ -93,7 +93,12 @@ die()  { printf '\033[31m[sweep]\033[0m %s\n' "$*" >&2; exit 1; }
 # since 2026-10-14 four more below 300 ps around the 250 ps target D-0015 brought
 # (TODO #124e): 275, the target itself, and 225 and 200, the last of which is not
 # expected to close. A curve needs both sides of the knee to have one.
-PERIODS="1000,850,700,600,500,450,400,350,300,275,250,225,200"
+# fir's ladder above, kept as history. Since 2026-10-20 fir10ghz's default
+# brackets its own 181.8 ps target (D-0018, D-0019, TODO #130f): 220 -> 150 ps,
+# with 182 standing for the target (the ladder is whole picoseconds) and the
+# points below it where the structure is not expected to close.
+#PERIODS="1000,850,700,600,500,450,400,350,300,275,250,225,200"
+PERIODS="220,210,200,190,182,175,170,165,160,150"
 STREAMS=40
 SKIP_POWER=0
 KEEP_GOING=1
