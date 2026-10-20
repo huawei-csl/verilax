@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The table run.sh writes: one row per point, read off ORFS's own records.
+"""deep-routes: the table run.sh writes: one row per point, read off ORFS's own records.
 
     table.py <out> <top> <points> <rev>   > routes.tsv
 
@@ -48,7 +48,7 @@ def flops(netlist: Path) -> str:
 
 def main() -> None:
     out, top, points, rev = Path(sys.argv[1]), sys.argv[2], sys.argv[3].split(","), sys.argv[4]
-    print(f"# fir6_top pipelining routes by designs/fir10ghz/experiments/pipeline-routes/run.sh at {rev}")
+    print(f"# fir6_top deeper pipelines by designs/fir10ghz/experiments/deep-routes/run.sh at {rev}")
     print("# achieved_ps = target_ps - setup_ws; setup at TT, hold at FF; area is ORFS's instance area;")
     print("# flops = sequential cells; drc = detailed-route violations left; start/end = the worst setup path's ends in 6_finish.rpt")
     print("point\troute\tlatency\ttarget_ps\tsetup_ws_ps\tachieved_ps\tclosed\tarea_um2\tinstances\tflops\thold_ws_ps\tdrc\tstart\tend")
