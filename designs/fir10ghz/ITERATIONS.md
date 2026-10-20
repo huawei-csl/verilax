@@ -23,7 +23,9 @@ fork reproducing `fir`'s result; `I1`… are this design's steps.
 A cell reading *unmeasured* means no record measured it; *not recorded* means a
 run existed but no record states the figure. Nothing is estimated. Where a row
 names two commits, the first is the one that landed the change and the second
-(*measured at*) the tree the figures were taken from.
+(*measured at*) the tree the figures were taken from. Commits are cited by their hash on `main`;
+a run id such as `status_fir10ghz_a1b88f3` keeps the hash of the worktree commit it ran
+at before that commit was rebased onto `main` (here `82dc052`), so the two can differ.
 
 **Read F1–F6 with one caveat.** [D-0012](ndf/decisions/D-0012.md) found that
 every place-and-route figure before 2026-09-23 was taken at ASAP7's **FF**
@@ -66,25 +68,25 @@ states it.
 | I2i | 2026-10-20 | `5e99167` | probe `l4c2_a3`: one layer per stage, the product resolved to one row, a one-layer loop | 100 | 191 (−90.7 ps) | 986 | 1512 | 10 | not run | 0 | met at FF | probe-only | deep-routes |
 | I2j | 2026-10-20 | `5e99167` | probe `l4c2_a3n`: `l4c2_a3` with no reset on the data registers (not expressible in pyCircuit) | 100 | 178 (−78.4 ps) | 899 | 1507 | 10 | not run | 0 | met at FF | probe-only | deep-routes |
 | I2 | 2026-10-20 | this row's commit (measured at `d030f42`) | D-0017 (`s3o_a2`): a second cut in every cell's tree, the output adder in two stages; reg → reg wall ~175 ps | 250 (SDC); explored 100, 150, 175, 190 | 250: 211 (+39.0 ps; Fmax 4730.35 MHz). 190: 181.54 (+8.46, closes). 100: 174.67 (−74.67) | 529 (604 at 100 ps) | 708 routed (963 synthesis) | 5 (measured on emitted, mapped, routed) | 8.84 / 2.21 | 0 (signoff 37: 25 in `fir6_top`, 12 in cells) | met at FF, +8.61 ps | kept | [D-0017](ndf/decisions/D-0017.md), runs `status_fir10ghz_d030f42`, `…_clk100ps_d030f42`, `…_clk190ps_d030f42` |
-| I3a | 2026-10-20 | `8a4860e` | probe `s3o_a2` (I2's structure) at the new target | 181 | 182 (−0.9 ps; the pair, from `v2`) | 544 | 708 | 5 | not run | 0 | met at FF, +11.2 | probe-only | [`experiments/deep-routes`](experiments/deep-routes/README.md) |
-| I3b | 2026-10-20 | `8a4860e` | probe `s3o_a2` | 180 | 182 (−1.8; first product stage) | 546 | 708 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
-| I3c | 2026-10-20 | `93dd4e7` | probe `s3o_a2` | 182 | 177 (+5.2) | 545 | 708 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
-| I3d | 2026-10-20 | `93dd4e7` | probe `s3o_a2` | 185 | 178 (+7.1) | 539 | 708 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
-| I3e | 2026-10-20 | `8a4860e` | probe `s3o_a2e6`: one enable copy per cell, `(* keep *)` | 181 | 177 (+4.5) | 545 | 713 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
-| I3f | 2026-10-20 | `93dd4e7` | probe `s3o_a2e6` | 180 | 190 (−10.2; the `rst` port; reg → reg −0.4) | 550 | 713 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
-| I3g | 2026-10-20 | `93dd4e7` | probe `s3o_a2e6` | 175 | 176 (−1.1) | 555 | 713 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
-| I3h | 2026-10-20 | `93dd4e7` | probe `s3o_a2e6` | 182 | 175 (+6.9) | 544 | 713 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
-| I3i | 2026-10-20 | `93dd4e7` | probe `s3o_a2e6` | 185 | 178 (+6.5) | 539 | 713 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
-| I3j | 2026-10-20 | `8a4860e` | probe `s3o_a2e12`: one copy per cell and pair half | 181 | 177 (+3.6) | 550 | 719 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
-| I3k | 2026-10-20 | `93dd4e7` | probe `s3o_a2e12` | 180 | 179 (+0.7) | 548 | 719 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
-| I3l | 2026-10-20 | `93dd4e7` | probe `s3o_a3e6`: copies + the output adder in three stages | 181 | 176 (+5.3) | 557 | 742 | 6 | not run | 0 | met at FF | probe-only | deep-routes |
-| I3m | 2026-10-20 | `93dd4e7` | probe `s3o_a3e6` | 175 | 173 (+1.5) | 558 | 742 | 6 | not run | 0 | met at FF | probe-only | deep-routes |
-| I3n | 2026-10-20 | `8a4860e` | probe `s4o_a2e12`: copies + the first product stage at one layer (`sched 1,1,2`) | 181 | 188 (−6.6; the output adder) | 665 | 1033 | 6 | not run | 0 | met at FF | probe-only | deep-routes |
-| I3o | 2026-10-20 | `8a4860e` | probe `s4o_a2`: `sched 1,1,2` alone | 181 | 188 (−6.7) | 659 | 1022 | 6 | not run | 0 | met at FF | probe-only | deep-routes |
-| I3p | 2026-10-20 | `7804080` | implementation: each cell's own enable register (`acc_en_reg`, hierarchy kept), I2's adder | 181 | 190.21 (−9.21; adder stage 2) | 549 | 714 | 5 | not run | 0 | met at FF | probe-only (superseded by I3) | `flow.sh --clock-ns 0.1818` |
-| I3q | 2026-10-20 | `ab7cf05` | + the adder's carry as carry-in | 181 / 180 / 182 / 185 / 175 | +1.85 / −2.50 / −0.97 / +1.24 / −6.41 (adder stage 2) | 544 | 714 | 5 | not run | 0 | met at FF | probe-only (superseded by I3) | `flow.sh --clock-ns` |
-| I3r | 2026-10-20 | `9ed4c5e` | + the adder's high half carry-selected across the cut | 181 / 180 / 182 / 185 / 175 / 170 | +0.56 / −1.04 / −0.93 / +3.93 / −7.28 / −10.25 (adder stage 1, 9-bit adds) | 548 | 719 | 5 | not run | 0 | met at FF | probe-only (superseded by I3) | `flow.sh --clock-ns` |
-| I3 | 2026-10-20 | this row's commit (measured at `a1b88f3`) | D-0019: each cell's own enable register + a conditional-sum output adder in three chunks; **target 181.8 ps** (D-0018) | 181.8 (SDC) | **178.12 (+3.68 ps; Fmax 5614.29 MHz), closes** | 551 | 719 routed (974 synthesis) | 5 | 12.6 / 2.29 | 0 (signoff 30: 19 in `fir6_top`, 11 in cells) | met at FF, +7.12 ps | kept | [D-0019](ndf/decisions/D-0019.md), run `status_fir10ghz_a1b88f3`; clock sweep 220 → 150 ps (wall ~175 ps) |
+| I3a | 2026-10-20 | `843e366` | probe `s3o_a2` (I2's structure) at the new target | 181 | 182 (−0.9 ps; the pair, from `v2`) | 544 | 708 | 5 | not run | 0 | met at FF, +11.2 | probe-only | [`experiments/deep-routes`](experiments/deep-routes/README.md) |
+| I3b | 2026-10-20 | `843e366` | probe `s3o_a2` | 180 | 182 (−1.8; first product stage) | 546 | 708 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
+| I3c | 2026-10-20 | `ffb60e5` | probe `s3o_a2` | 182 | 177 (+5.2) | 545 | 708 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
+| I3d | 2026-10-20 | `ffb60e5` | probe `s3o_a2` | 185 | 178 (+7.1) | 539 | 708 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
+| I3e | 2026-10-20 | `843e366` | probe `s3o_a2e6`: one enable copy per cell, `(* keep *)` | 181 | 177 (+4.5) | 545 | 713 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
+| I3f | 2026-10-20 | `ffb60e5` | probe `s3o_a2e6` | 180 | 190 (−10.2; the `rst` port; reg → reg −0.4) | 550 | 713 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
+| I3g | 2026-10-20 | `ffb60e5` | probe `s3o_a2e6` | 175 | 176 (−1.1) | 555 | 713 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
+| I3h | 2026-10-20 | `ffb60e5` | probe `s3o_a2e6` | 182 | 175 (+6.9) | 544 | 713 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
+| I3i | 2026-10-20 | `ffb60e5` | probe `s3o_a2e6` | 185 | 178 (+6.5) | 539 | 713 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
+| I3j | 2026-10-20 | `843e366` | probe `s3o_a2e12`: one copy per cell and pair half | 181 | 177 (+3.6) | 550 | 719 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
+| I3k | 2026-10-20 | `ffb60e5` | probe `s3o_a2e12` | 180 | 179 (+0.7) | 548 | 719 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
+| I3l | 2026-10-20 | `ffb60e5` | probe `s3o_a3e6`: copies + the output adder in three stages | 181 | 176 (+5.3) | 557 | 742 | 6 | not run | 0 | met at FF | probe-only | deep-routes |
+| I3m | 2026-10-20 | `ffb60e5` | probe `s3o_a3e6` | 175 | 173 (+1.5) | 558 | 742 | 6 | not run | 0 | met at FF | probe-only | deep-routes |
+| I3n | 2026-10-20 | `843e366` | probe `s4o_a2e12`: copies + the first product stage at one layer (`sched 1,1,2`) | 181 | 188 (−6.6; the output adder) | 665 | 1033 | 6 | not run | 0 | met at FF | probe-only | deep-routes |
+| I3o | 2026-10-20 | `843e366` | probe `s4o_a2`: `sched 1,1,2` alone | 181 | 188 (−6.7) | 659 | 1022 | 6 | not run | 0 | met at FF | probe-only | deep-routes |
+| I3p | 2026-10-20 | `6d24ac8` | implementation: each cell's own enable register (`acc_en_reg`, hierarchy kept), I2's adder | 181 | 190.21 (−9.21; adder stage 2) | 549 | 714 | 5 | not run | 0 | met at FF | probe-only (superseded by I3) | `flow.sh --clock-ns 0.1818` |
+| I3q | 2026-10-20 | `dcab049` | + the adder's carry as carry-in | 181 / 180 / 182 / 185 / 175 | +1.85 / −2.50 / −0.97 / +1.24 / −6.41 (adder stage 2) | 544 | 714 | 5 | not run | 0 | met at FF | probe-only (superseded by I3) | `flow.sh --clock-ns` |
+| I3r | 2026-10-20 | `71f0e85` | + the adder's high half carry-selected across the cut | 181 / 180 / 182 / 185 / 175 / 170 | +0.56 / −1.04 / −0.93 / +3.93 / −7.28 / −10.25 (adder stage 1, 9-bit adds) | 548 | 719 | 5 | not run | 0 | met at FF | probe-only (superseded by I3) | `flow.sh --clock-ns` |
+| I3 | 2026-10-20 | this row's commit (measured at `82dc052`) | D-0019: each cell's own enable register + a conditional-sum output adder in three chunks; **target 181.8 ps** (D-0018) | 181.8 (SDC) | **178.12 (+3.68 ps; Fmax 5614.29 MHz), closes** | 551 | 719 routed (974 synthesis) | 5 | 12.6 / 2.29 | 0 (signoff 30: 19 in `fir6_top`, 11 in cells) | met at FF, +7.12 ps | kept | [D-0019](ndf/decisions/D-0019.md), run `status_fir10ghz_a1b88f3`; clock sweep 220 → 150 ps (wall ~175 ps) |
 
 ## F1 — the 2.0 ns synthesis probe (2026-08-28)
 
@@ -749,7 +751,7 @@ list), `CON-RES-001` (974 / 1684 flip-flops: enable and adder rows), `CON-PWR-00
 and `hdl/scripts/power.sh` (100 fs VCD ticks for a period that is not an even
 number of picoseconds) moved with them (TODO #130f).
 
-**Measurement.** `scripts/flow.sh --design fir10ghz --cores 8` at `a1b88f3`
+**Measurement.** `scripts/flow.sh --design fir10ghz --cores 8` at `82dc052`
 (run `status_fir10ghz_a1b88f3`), the SDC at 181.8 ps: every stage `ok` but
 `signoff` (PARTIAL, no LVS deck). **+3.68 ps at TT** (Fmax 5614.29 MHz =
 178.12 ps), hold +7.12 ps at FF, 0 router DRC (signoff 30: 19 / 11), 551 µm²,
@@ -757,7 +759,7 @@ number of picoseconds) moved with them (TODO #130f).
 results matched at each of rtl, synth and pnr, `designs/fir10ghz/tests` 265
 passed. Power **12.6 mW = 2.29 pJ per sample**, 100 % of 12 553 pins seeded.
 
-The clock sweep (`experiments/clock-sweep`, 2026-10-20 at `0a46e58`):
+The clock sweep (`experiments/clock-sweep`, 2026-10-20 at `f8ced33`):
 
 ```text
 target   220   210   200   190   182   175   170   165   160   150   ps

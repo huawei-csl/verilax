@@ -23,9 +23,9 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
   `spec-v0.1`
 - **Kind:** decision, refined
 - **Source:** `../experiments/deep-routes/README.md` (I3 probes, 2026-10-20 at
-  `8a4860e` / `93dd4e7`); `scripts/flow.sh --design fir10ghz` explorations at
-  `7804080`, `ab7cf05`, `9ed4c5e`, `492b819` and the base run at `a1b88f3`
-  (`../ITERATIONS.md` I3); `../experiments/clock-sweep` at `0a46e58`.
+  `843e366` / `ffb60e5`); `scripts/flow.sh --design fir10ghz` explorations at
+  `6d24ac8`, `dcab049`, `71f0e85`, `bab0226` and the base run at `82dc052`
+  (`../ITERATIONS.md` I3); `../experiments/clock-sweep` at `f8ced33`.
 - **Clauses added:** `D-0019` — each cell registers its own accumulator enable
   (`acc_en_reg`, hierarchy kept through synthesis), the output adder's carry as
   carry-in, and the adder a conditional-sum adder in three chunks cut between

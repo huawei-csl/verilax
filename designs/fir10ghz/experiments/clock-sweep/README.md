@@ -97,7 +97,7 @@ designs/fir10ghz/experiments/clock-sweep/plot.py \
 
 ## RESULT — fir10ghz at 181.8 ps, latency five, 2026-10-20
 
-**Measured 2026-10-20** at `0a46e58` (TODO #130f), ASAP7 TT with hold at FF,
+**Measured 2026-10-20** at `f8ced33` (TODO #130f), ASAP7 TT with hold at FF,
 on [D-0019](../../ndf/decisions/D-0019.md)'s structure — each cell's own enable
 register and a conditional-sum output adder, `L = 5` — whose target is 181.8 ps
 ([D-0018](../../ndf/decisions/D-0018.md)). The default ladder is now 220 → 150 ps

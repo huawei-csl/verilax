@@ -126,7 +126,7 @@ next three routes buy 2–8 ps more for one to six more cycles each. Kept as
 
 ## RESULT — the enable net at 181.8 ps (TODO #130d2), 2026-10-20
 
-**Measured 2026-10-20** at `8a4860e` and `93dd4e7` (worktree `todo-130d2`),
+**Measured 2026-10-20** at `843e366` and `ffb60e5` (worktree `todo-130d2`),
 against the `build/fir6_top.v` a cold `flow.sh --to rtl` emitted at `4fadc7e`
 (`L = 5`, I2) — `gen.py`'s reference latency is now 5. The target had moved to
 181.8 ps ([D-0018](../../ndf/decisions/D-0018.md)); `run.sh` takes whole
