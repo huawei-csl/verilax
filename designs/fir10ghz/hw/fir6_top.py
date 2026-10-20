@@ -17,8 +17,8 @@ file is those five:
      one non-local wire in the block, and the price of the transposed form
      (DEF-TRANSPOSED-001, D-0001);
   3. the valid pipeline, five 1-bit registers `v1 -> v2 -> v3 -> v4 ->
-     y_valid` delaying `x_valid` by five cycles; `v2` is every cell's
-     accumulator enable;
+     y_valid` delaying `x_valid` by five cycles; `v1` goes to every cell,
+     which registers its own copy of `v2` as its accumulator enable (D-0019);
   4. the one carry-propagate adder in the block, `s[0] + k[0]`, which resolves
      cell 0's pair in two stages (D-0017): the low half and its carry out in
      one cycle, registered with the pair's high halves, and the high half with
@@ -141,6 +141,8 @@ def fir6_top(
     c_in    = _in(inputs, "c_in",    m, domain, prefix, coef_w)
 
     # ── 3, first stages. v2: x_valid two cycles late, the accumulator enable ──
+    # Since D-0019 each cell registers its own copy of `v2` from `v1`: one `v2`
+    # driving all six pairs' 199 enable muxes was what bound I2 below 182 ps.
     # FIR-ADV-001: the chain's state moves once per accepted sample, two
     # cycles after it is accepted — when its rows sit in the second stage
     # registers (D-0017). Reset-low, so a sample in flight at a reset is never
@@ -155,7 +157,7 @@ def fir6_top(
     v2 <<= v1
 
     # ── 1 + 2. The chain, and the broadcast net that feeds it ────────
-    # `x_data` and `v2` go to every cell unchanged and in the same cycle —
+    # `x_data` and `v1` go to every cell unchanged and in the same cycle —
     # that is the broadcast of ARCH-CHAIN-001, fan-out `taps`, written here as
     # the same two signals appearing in every call rather than as a wire this
     # file has to name.
@@ -174,7 +176,7 @@ def fir6_top(
             cell_module,
             inputs={
                 "x_data":  x_data,
-                "acc_en":  v2,
+                "acc_v":   v1,
                 "c_in":    c_up,
                 "c_shift": c_shift,
                 "s_up":    s_up,

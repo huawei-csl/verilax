@@ -1,9 +1,10 @@
 """One stage of the transposed chain — the multiply-accumulate cell, MAC-CELL-001.
 
-Six elements and nothing else: a coefficient register, the product stage of
+Seven elements and nothing else: a coefficient register, the product stage of
 a multiply-add compressor tree, two stage registers cutting the tree, its
-accumulate stage, and an accumulator register *pair* holding the cell's partial
-sum in carry-save form (D-0014, D-0015, D-0017). Six of these, the valid
+accumulate stage, an accumulator register *pair* holding the cell's partial
+sum in carry-save form (D-0014, D-0015, D-0017), and the cell's own copy of
+the accumulator enable (D-0019). Six of these, the valid
 pipeline, the two-stage adder that resolves cell 0's pair and the output
 register behind it make the whole datapath (ARCH-BLOCK-001).
 
@@ -11,12 +12,23 @@ register behind it make the whole datapath (ARCH-BLOCK-001).
     p[0..3]       <- two 3:2 layers of pp(c[k], x_data)   every cycle
     q[0..1]       <- two 3:2 layers of p[0..3]            every cycle
     (s', k')       = two 3:2 layers of ( q[0..1], s_up, k_up )  mod 2^W
+    acc_en        <- acc_v                         every cycle    (D-0019)
     (s[k], k[k])  <- (s', k')                      when acc_en    (FIR-ADV-001)
 
 with `s' + k' = c[k]*x + s_up + k_up (mod 2^W)`, `c[k]` and `x` as they stood
-two cycles before. `acc_en` is `x_valid` delayed two cycles — the top level's
-`v2` — so the pair loads two cycles after a sample is accepted, when that
-sample's rows are in the second stage register (MAC-CELL-001). The partial sum
+two cycles before. `acc_v` is `x_valid` delayed one cycle — the top level's
+`v1` — and `acc_en`, the cell's own register of it, is `x_valid` delayed two,
+equal to the top level's `v2`; so the pair loads two cycles after a sample is
+accepted, when that sample's rows are in the second stage register
+(MAC-CELL-001).
+
+**Why the cell keeps its own copy of the enable** (D-0019). One `v2` driving
+all 199 enable muxes of the six pairs was the net that bound I2 below 182 ps
+(`designs/fir10ghz/ITERATIONS.md`, `experiments/deep-routes`). Six copies,
+one per cell, each drive one cell's 36. Six registers with the same input are
+one register to synthesis, which merges them, so the copy is a module of its
+own, `acc_en_reg`, and `pnr/config.mk` keeps its hierarchy
+(`SYNTH_KEEP_MODULES`) so that each instance survives as its own flip-flop. The partial sum
 MAC-REC-001 calls `r[k]` is never a wire here: it is the value `s[k] + k[k]`
 read as a W-bit signed number, and only cell 0's is ever resolved — by the
 output adder in `fir6_top`.
@@ -142,6 +154,27 @@ def compress(m, domain, rows: list, width: int, layers: int | None = None) -> li
     return rows
 
 
+def acc_en_reg(m: CycleAwareCircuit, domain: CycleAwareDomain, *,
+               inputs: dict | None = None, prefix: str = "acc_en_reg") -> dict:
+    """One flip-flop: `q <- d` every cycle, reset to zero (D-0019).
+
+    A module and not a register in `mac_cell`'s body for one reason: six
+    registers with one input are one register to synthesis. Each `mac_cell`
+    holds an instance, and `pnr/config.mk` keeps this module's hierarchy, so
+    every cell's pair enables are driven by a flip-flop of their own.
+    """
+    d = _in(inputs, "d", m, domain, prefix, 1)
+    q = domain.signal(width=1, reset_value=0, name=f"{prefix}_q")
+    q <<= d
+    outs = {"q": q}
+    if inputs is None:
+        m.output(f"{prefix}_q", wire_of(q))
+    return outs
+
+
+acc_en_reg.__pycircuit_name__ = "acc_en_reg"
+
+
 def mac_cell(
     m: CycleAwareCircuit,
     domain: CycleAwareDomain,
@@ -159,7 +192,7 @@ def mac_cell(
     MAC-CELL-001's "identical", held structurally rather than by inspection.
     """
     x_data  = _in(inputs, "x_data",  m, domain, prefix, sample_w)
-    acc_en  = _in(inputs, "acc_en",  m, domain, prefix, 1)
+    acc_v   = _in(inputs, "acc_v",   m, domain, prefix, 1)
     c_in    = _in(inputs, "c_in",    m, domain, prefix, coef_w)
     c_shift = _in(inputs, "c_shift", m, domain, prefix, 1)
     s_up    = _in(inputs, "s_up",    m, domain, prefix, acc_w)
@@ -173,6 +206,12 @@ def mac_cell(
     coef  = domain.signal(width=coef_w, reset_value=0, name=f"{prefix}_c")
     acc_s = domain.signal(width=acc_w,  reset_value=0, name=f"{prefix}_s")
     acc_k = domain.signal(width=acc_w,  reset_value=0, name=f"{prefix}_k")
+
+    # The cell's own copy of the accumulator enable, `x_valid` two cycles late
+    # (D-0019): a register of `acc_v` in a module of its own, so that the six
+    # copies are not merged back into one. Reset-low, as `v2` is, so a sample in
+    # flight at a reset is never accumulated (FIR-RESET-001).
+    acc_en = domain.call(acc_en_reg, inputs={"d": acc_v}, prefix=f"{prefix}_en")["q"]
 
     # ── Multiply-add, exactly, in carry-save form, in two stages ─────
     # MAC-REC-001: r[k][n] = c[k]*x[n] + r[k+1][n-1], with r = s + k. The
@@ -219,7 +258,7 @@ def mac_cell(
 
     # ── Register writes ──────────────────────────────────────────────
     # One guarded write per register, so each is a single driver. `acc_en` —
-    # `x_valid` one cycle late — advances the datapath state exactly once per
+    # `x_valid` two cycles late, the cell's own copy — advances the datapath state exactly once per
     # accepted sample and at no other time (FIR-ADV-001, DEF-SAMPLE-001),
     # `c_shift` moves the coefficient chain one place (IO-COEF-001).
     coef.assign(c_in, when=c_shift)

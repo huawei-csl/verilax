@@ -328,10 +328,11 @@ needs more has departed from [[ARCH-CHAIN-001]]:
   accumulator flip-flops         6 x 2 x 18 = 216    6 x 2 x 32 = 384 bits
   stage flip-flops               6 x 6 x 18 = 648    6 x 6 x 32 = 1152 bits
   coefficient flip-flops               6 x 8 =  48     6 x 8 =  48 bits
+  enable flip-flops                    6 x 1 =   6     6 x 1 =   6 bits     (one per cell)
   output adder flip-flops   9 + 1 + 2 x 9 =  28    16 + 1 + 2 x 16 =  49 bits
   output register flip-flops                   18              32 bits
   valid pipeline flip-flops                     5               5 bits
-  total flip-flops                             963            1670
+  total flip-flops                             969            1676
 
   Cell 5's upstream pair is the constant (0, 0) (MAC-REC-001 line 1); an
   implementation MAY fold those two rows out of cell 5's tree.  Bits of a stage

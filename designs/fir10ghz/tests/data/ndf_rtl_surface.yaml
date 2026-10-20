@@ -179,7 +179,7 @@ facts:
     unit: bits
     clause: CON-RES-001
     ndf: {block: {row: 'total flip-flops', nth: 1}}
-    code: {expr: 'N_TAPS * (2 + 6) * ACC_W_DEFAULT + N_TAPS * COEF_W + ACC_W_DEFAULT + (ACC_W_DEFAULT // 2 + 1 + 2 * (ACC_W_DEFAULT - ACC_W_DEFAULT // 2)) + LATENCY'}
+    code: {expr: 'N_TAPS * (2 + 6) * ACC_W_DEFAULT + N_TAPS * COEF_W + N_TAPS + ACC_W_DEFAULT + (ACC_W_DEFAULT // 2 + 1 + 2 * (ACC_W_DEFAULT - ACC_W_DEFAULT // 2)) + LATENCY'}
     relation: eq
     verdict: agrees
     note: >
@@ -198,7 +198,7 @@ facts:
     unit: bits
     clause: CON-RES-001
     ndf: {block: {row: 'total flip-flops', nth: 0}}
-    code: {expr: 'N_TAPS * (2 + 6) * ACC_W_MIN + N_TAPS * COEF_W + ACC_W_MIN + (ACC_W_MIN // 2 + 1 + 2 * (ACC_W_MIN - ACC_W_MIN // 2)) + LATENCY'}
+    code: {expr: 'N_TAPS * (2 + 6) * ACC_W_MIN + N_TAPS * COEF_W + N_TAPS + ACC_W_MIN + (ACC_W_MIN // 2 + 1 + 2 * (ACC_W_MIN - ACC_W_MIN // 2)) + LATENCY'}
     relation: eq
     verdict: agrees
 
@@ -264,6 +264,19 @@ facts:
     code: {expr: 'ACC_W_DEFAULT // 2 + 1 + 2 * (ACC_W_DEFAULT - ACC_W_DEFAULT // 2)'}
     relation: eq
     verdict: agrees
+
+  - id: enable-flip-flops
+    fact: Accumulator enable copies, one per cell
+    unit: bits
+    clause: CON-RES-001
+    ndf: {block: {row: 'enable flip-flops', nth: 2}}
+    code: {symbol: N_TAPS}
+    relation: eq
+    verdict: agrees
+    note: >
+      Each cell's own register of `x_valid` two cycles late, in an
+      `acc_en_reg` instance whose hierarchy pnr/config.mk keeps (D-0019).
+      `nth: 2` is the left column's total (6, 1, 6, ...).
 
   - id: output-register-width
     fact: Output register width

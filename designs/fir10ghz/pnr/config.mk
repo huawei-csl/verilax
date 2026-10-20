@@ -96,3 +96,13 @@ export CORE_UTILIZATION       = 45
 export CORE_ASPECT_RATIO      = 1
 export CORE_MARGIN            = 2
 export PLACE_DENSITY          ?= 0.60
+
+# ── THE SIX ENABLE COPIES, KEPT (D-0019) ───────────────────────────────
+# Each mac_cell registers its own copy of the accumulator enable in an
+# `acc_en_reg` instance, so that one flop does not drive all 199 pair enable
+# muxes. Six flip-flops with the same input are one flip-flop to yosys, whose
+# opt_merge folds them back together once the design is flattened; keeping the
+# module's hierarchy (ORFS's SYNTH_KEEP_MODULES -> keep_hierarchy) stops that,
+# and OpenROAD links the netlist flat afterwards. tests/test_params.py checks
+# that this line is here.
+export SYNTH_KEEP_MODULES     = acc_en_reg
