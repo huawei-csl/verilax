@@ -41,6 +41,7 @@ this repository generates rather than a person; read it with
 | [`cva6-ara/`](cva6-ara/ndf/README.md) | CVA6 + Ara vector CPU complex as integrated in [`../../soc-workspace`](../../soc-workspace/README.md) — `cv64a6_imafdcv_sv39` hosting Ara at 2 lanes / VLEN 2048 | External RISC-V specifications for architecture; **the SoC workspace's RTL and configuration packages** for microarchitecture |
 | [`rv32i/`](rv32i/ndf/README.md) | A minimal RV32I core — single-cycle, Harvard, no CSRs, no traps, no privilege modes | The RISC-V unprivileged ISA for architecture; **this tree itself** for everything else |
 | [`fir/`](fir/ndf/README.md) | A 6-tap fixed-point systolic FIR — one `int8` sample per clock, `int32` exact result, no processor | **This tree itself.** There is no ISA and no external authority |
+| [`fir10ghz/`](fir10ghz/ndf/README.md) | `fir`, forked on 2026-10-20 to be driven from 250 ps to 100 ps with latency up to 25 cycles, one measured architectural step at a time ([`ITERATIONS.md`](fir10ghz/ITERATIONS.md), [`D-0016`](fir10ghz/ndf/decisions/D-0016.md)) | **This tree itself**, as for `fir`; `fir`'s D-0001..D-0015 are its history |
 | [`xiangshan/`](xiangshan/ndf/README.md) | XiangShan Kunminghu at `MinimalConfig` — an 8-wide out-of-order RV64GCVH core, 48-entry reorder buffer, L1I 16 KB / L1D 32 KB / L2 128 KB behind a 4 MB LLC | External RISC-V specifications for architecture; **the OpenXiangShan Chisel configuration at pin `a355c552`** for microarchitecture. Not vendored here — [`D-0003`](xiangshan/ndf/decisions/D-0003.md) |
 
 ### Scale
@@ -53,6 +54,7 @@ Measured by `scripts/ndf.py --design <name> check` and `coverage`, 2026-09-22:
 | `xiangshan` | 108 | 559 | 6 | 7 | 4 / 50 (8 %) | clean, 1 warning |
 | `rv32i` | 90 | 529 | 7 | 8 | 28 / 41 (68 %) | clean |
 | `fir` | 79 | 690 | 11 | 11 | 23 / 29 (79 %) | clean |
+| `fir10ghz` | 84 | 928 | 16 | 11 | 23 / 29 (79 %) | clean — measured at the fork, 2026-10-20, when `fir` read 83 / 909 / 15 |
 
 Two columns are worth reading against each other. **Refs per clause** rises as
 the trees get smaller — 3.9 on `cva6-ara`, 4.5 on `xiangshan`, 5.9 and 8.7 on the
@@ -140,6 +142,7 @@ discovering it as a file-not-found.
 | Design | Manifest | pyCircuit source | Stages that apply | Where the implementation is |
 | --- | --- | --- | ---: | --- |
 | `fir` | [`design.yaml`](fir/design.yaml) | `designs/fir/hw/` → `fir6_top` | 17 / 26 | in this repository, written **from** its NDF ([`scripts/ndf2rtl.py`](../scripts/ndf2rtl.py)) |
+| `fir10ghz` | [`design.yaml`](fir10ghz/design.yaml) | `designs/fir10ghz/hw/` → `fir6_top` | 17 / 26 | in this repository, copied from `fir`'s at `1ecc3c5` and changed from there one logged step at a time (TODO #130) |
 | `rv32i` | [`design.yaml`](rv32i/design.yaml) | — | 15 / 26 | nothing implements it yet; `impl` reports the gap — but its golden model and program corpus exist ([`tests/`](rv32i/tests/)), so the gate a future `ndf2rtl` run needs is already standing (TODO #87) |
 | `cva6-ara` | [`design.yaml`](cva6-ara/design.yaml) | — | 11 / 26 | SystemVerilog this repository does not generate ([`D-0004`](cva6-ara/ndf/decisions/D-0004.md)). Vendored here: [`cva6-ara/hw/`](cva6-ara/hw/README.md) pins upstream Ara at `ab4158ae` (the SoC workspace's own pin) and carries the patch set that turns it into the simulation RTL the clauses describe; CVA6 comes from Ara's Bender lock rather than a submodule. The synthesis-compat rewrites the SoC workspace applies are the measured delta, and the SoC workspace owns the SoC top that sets the configuration |
 | `xiangshan` | [`design.yaml`](xiangshan/design.yaml) | — | 9 / 26 | Chisel vendored and, since [`D-0007`](xiangshan/ndf/decisions/D-0007.md), elaborated here ([`D-0006`](xiangshan/ndf/decisions/D-0006.md)): [`xiangshan/hw/xiangshan`](xiangshan/hw/README.md) pins OpenXiangShan at `a355c552` with the nested trees the clauses cite, the DiffTest harness and the prebuilt NEMU golden model. The SoC arrives with it — `XSTop` and `SimTop` are upstream's. What vendoring buys is the `params` row: [`xs_params.py`](xiangshan/hw/xs_params.py) parses the Chisel and 41 parameter clauses are checked against it on every run |
@@ -248,6 +251,7 @@ does gate is the shape of the ones that exist, because a directory
 | Design | Experiments |
 | --- | --- |
 | [`fir/`](fir/experiments/README.md) | [`clock-sweep/`](fir/experiments/clock-sweep/README.md) — area, power and energy per sample across nine target periods |
+| [`fir10ghz/`](fir10ghz/experiments/README.md) | `fir`'s three experiment scripts, carried without their runs; none run on this design yet |
 | [`rv32i/`](rv32i/experiments/README.md) | none — it is a specification, so there is nothing yet to measure |
 | [`cva6-ara/`](cva6-ara/experiments/README.md) | none — what it would measure is upstream's design, against upstream's pin |
 | `xiangshan/` | none, and none is possible here yet — an experiment runs something, and nothing in this repository can run this design ([`Q-003`](xiangshan/ndf/open/Q-003.md)) |

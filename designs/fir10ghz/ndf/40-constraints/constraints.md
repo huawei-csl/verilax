@@ -1,0 +1,479 @@
+# Constraints and Design-Space Parameters
+
+Rate, timing and resource constraints, then the three `kind=option` parameters
+that define the design space. The frequency and area figures here were ⟨TBD⟩
+markers until [[Q-005]] closed on 2026-09-18: a technology is now named
+([[CON-TECH-001]]), both accumulator options have been built against it, and
+[[CON-TIME-001]] and [[CON-RES-001]] state measurements rather than placeholders.
+Every number they state is a measurement at that technology and at no other; a
+different library re-opens them.
+
+## Sustained rate {#CON-RATE-001}
+<!-- ndf: kind=constraint level=must layer=L1 status=draft since=0.1 refines=CHR-GOAL-001 -->
+
+Throughput MUST be one sample per clock cycle sustained indefinitely: initiation
+interval 1, no bubble, no periodic gap, no dependence on the data or on the
+coefficient set ([[FIR-RATE-001]]). At the default 8-bit sample width this is one
+byte per cycle in and one 32-bit result per cycle out.
+
+Six multiply-accumulates are performed per accepted sample, one in each cell
+([[MAC-REC-001]]), so the arithmetic rate is 6 multiplies and 6 adds per cycle
+and every multiplier is occupied on every accepted sample. There is no
+configuration of this block in which a multiplier idles while samples are
+flowing — that is the utilisation claim of [[D-0001]], and it is a structural
+property rather than a scheduling result.
+
+## Critical path {#CON-TIME-001}
+<!-- ndf: kind=constraint level=must layer=L2 status=draft since=0.1 refines=CON-RATE-001 depends-on=CON-TECH-001 -->
+
+The clock period MUST cover the longest of these paths. Each starts at a
+register output or at an input port and ends at a register input or at an output
+port; a path that touches a port carries that port's external delay, stated
+below:
+
+```text ndf:normative
+sample path             x_data port -> broadcast net (fan-out 6)
+                                    -> partial-product AND
+                                    -> two 3:2 layers -> stage register setup
+
+coefficient path        c[k] -> partial-product AND -> two 3:2 layers
+                                    -> stage register setup
+                        (never concurrent with the sample path, IO-COEF-003)
+
+accumulate path         stage register, s[k+1], k[k+1]
+                                    -> three 3:2 layers -> sum/carry register setup
+
+enable path             v1 -> the enables of every sum and carry register
+
+output adder path       s[0], k[0] -> W-bit carry-propagate adder
+                                    -> output register setup
+
+output path             output register -> y_data port
+
+control path            v1 -> v2 -> y_valid register -> y_valid port
+```
+
+Four terms are worth naming. The broadcast net is the only non-local wire in the
+block and its delay grows with the tap count, so it is the term that will bound
+[[PRM-TAPS-001]] at large `N`; since [[D-0015]] it ends at a register two layers
+into the tree. The tree's depth grows with the logarithm of its row count, no
+carry crosses more than one bit anywhere in it, and it is cut once
+([[MAC-CELL-001]]). The output adder is the one carry-propagate adder in the
+block, `W` bits wide ([[PRM-ACCW-001]]), and since [[D-0015]] it runs between two
+registers and no port. The enable net fans out to every bit of every accumulator
+pair, `2 x 6 x W` loads, and is the path a further cut in the tree would expose
+first ([[D-0015]], alternative (b)).
+
+Until 2026-10-14 there was no stage or output register ([[D-0015]]): the sample
+path ran the whole tree to the accumulator pair and the output path ran from cell
+0's registers through the adder to the `y_data` port, behind the output delay —
+the critical path, and at 250 ps a path no adder could close.
+
+Until 2026-10-05 this list read differently in two ways ([[D-0014]]). The sample
+path ran through an `8x8` multiplier and then a `W(k)`-bit adder — two
+carry-propagate adders in series, the wall the block could not be clocked past —
+and the clause said every path started at a register output, which the dominant
+one never did: it starts at the `x_data` port, behind the input delay.
+
+**Target period.** The clock period MUST be 250 ps — 4 GHz — at the technology
+[[CON-TECH-001]] names. The number is a requirement on the block and not a report
+of what one build achieved, so an implementation that closes only slower is
+non-conforming however small the miss.
+
+```text ndf:normative
+clock period      250 ps          = 4 GHz, one accepted sample per cycle
+input delay        50 ps          20 % of the period, on every non-clock input
+output delay       50 ps          20 % of the period, on every output
+```
+
+It was 500 ps from 2026-09-18, 600 ps from 2026-09-28 ([[D-0013]]), 400 ps from
+2026-10-05 by [[D-0014]], and is 250 ps since 2026-10-14: the user set 4 GHz as
+the goal and released [[FIR-LAT-001]] for it, and [[D-0015]] moved the structure
+first — one cut in every cell's tree and an output register, latency three — and
+the period with it, on the evidence of a probe of that structure (`s2o@250`,
++27 ps at 430 µm²).
+
+**This clause is met by the current build, by 10 ps.** Place-and-route on
+2026-10-14 at [[CON-TECH-001]]'s technology with the pipeline of [[D-0015]] and
+[[PRM-ACCW-001]]'s 18-bit pairs, setup read at TT and hold at FF:
+
+```text ndf:normative
+setup   TT   +10 ps worst slack, TNS 0 ps, 0 violating endpoints        MET
+hold    FF     0 violating endpoints                                     MET
+Fmax    TT   4160.69 MHz   = 240 ps minimum period
+area         454 um^2 at 48 % utilisation
+DRC          0 over the abstract LEF the router routes against
+```
+
+The worst path is the output adder: from cell 0's sum register, bit 13, through
+the adder into the output register's bit 14, arriving at 307 ps against the
+316 ps the capture clock leaves — the path class the probe found binding, with
+two things on it the probe did not have. **The output register has a
+synchronous reset** (12 ps, an AND2 in front of the flip-flop): pyCircuit gives
+every register one, where the probe's output register had none and
+[[ARCH-RESET-001]] does not ask for it. And the half-adder at the head of the
+adder drives fan-out 7 in 70 ps where the probe's drove 6 in 58. So the
+implementation lands **17 ps short of the probe's +27 ps** (`s2o@250`) and
+24 µm² above its 430 µm², and still closes.
+
+**The margin is 10 ps — 4 % — the same share as at 400 ps and a smaller
+absolute one.** [[Q-010]] holds what that figure does not cover; at 4 GHz a few
+picoseconds of on-chip variation or clock uncertainty is a larger share of the
+period than it was. The wall is about **208 ps**: the clock sweep asks for 225
+and 200 ps and gets 233 and 208 ps, both missing by 8 ps (TODO #124e,
+[`clock-sweep`](../../experiments/clock-sweep/README.md)). 275 ps closes with
++15 ps and 300 ps with +18 ps, so 250 ps is not at the wall but its margin is
+not much more than the faster targets' miss.
+
+**What the one-cycle structure measured at 400 ps** — the clause from
+2026-10-05 to 2026-10-14, met by 16 ps. Place-and-route on
+2026-10-05 at [[CON-TECH-001]]'s technology with [[PRM-ACCW-001]]'s 18-bit
+carry-save accumulators, setup read at TT and hold at FF:
+
+```text ndf:normative
+setup   TT   +16 ps worst slack, TNS 0 ps, 0 violating endpoints        MET
+hold    FF     0 violating endpoints                                     MET
+Fmax    TT   2603.53 MHz   = 384 ps minimum period
+area         327 um^2 at 47 % utilisation
+DRC          0 over the abstract LEF the router routes against
+```
+
+The worst path is the output path: from cell 0's carry register, bit 6, through
+the output adder to `y_data[28]`, arriving at 304 ps against the 320 ps the
+80 ps output delay leaves. The probe the decision was taken on predicted +18 ps
+at 323 µm² for this point (`cs@400`); the implementation lands 2 ps and 4 µm²
+from it.
+
+**The margin is 16 ps — 4 % — and it is still thin.** [[Q-010]] holds what that
+figure does not cover — no on-chip variation, no derate, one RC corner under both
+timing corners — unchanged by the move. The carry-save structure's wall is
+about 351–357 ps, measured on the probe the decision rests on (TODO #117), so
+400 ps sits about 45 ps above it, not at it.
+
+**What the clause read before, at 600 ps.** The previous structure met 600 ps by
++15 ps at TT (Fmax 1710.53 MHz, 585 ps, 358 µm² at 52 %), and missed 500 ps by
+63 ps (TNS −1203 ps over 33 endpoints, 379 µm²); both stay true of that
+structure and neither is a statement about this clause any longer. Before
+2026-09-23 the clause read a +15 ps at **500 ps** that was measured at the FF
+corner, which this clause does not name ([[D-0012]]); the digits coincide with
+the 600 ps figure and nothing else does.
+
+Setup is read at TT and hold at FF, each at the corner that bounds it.
+
+**Two DRC counts, and this clause claims only the first.** The router reports
+no design-rule violation over the abstract LEF it routes against. An independent
+KLayout run of the platform's own deck over the drawn shapes reports 27 on this
+layout — 13 in this design's routing and 14 inside vendored ASAP7 cells — and
+reported 29 on the previous structure — 20 in this design's routing and 9 inside vendored ASAP7
+cells — every rule family in it one the platform's own reference design violates
+under the same deck, which makes it the deck disagreeing with the library rather
+than a fault in this floorplan. [[Q-010]] holds what would make it a clean
+layout.
+
+Two routes to a faster period were rejected and their records say why, and one
+of them has since been taken. Pipelining the tree would break [[FIR-LAT-001]]'s
+one-cycle latency ([[D-0009]]) — and on 2026-10-14 the user released that clause
+for a 250 ps target, so [[D-0015]] took the route: one cut in every cell's tree
+and a register on the output, latency three. No synthesis option moves a
+structure's wall ([[D-0014]]): Booth multipliers with prefix adders and operator
+swapping land within 6 ps of the previous structure's for 15 % and 29 % more
+area, and a hand-written prefix output adder is 60–70 ps slower than `+`
+([[D-0015]]).
+
+## Reference technology {#CON-TECH-001}
+<!-- ndf: kind=constraint level=must layer=L2 status=draft since=0.1 refines=CON-RATE-001 -->
+
+Every timing and area figure this tree states MUST be read against exactly this
+technology, and an implementation claims conformance to [[CON-TIME-001]] or
+[[CON-RES-001]] only at it:
+
+```text ndf:normative
+library        ASAP7, 7.5-track predictive PDK
+corner         TT, nominal voltage and temperature
+threshold      SLVT   (the library also ships RVT and LVT)
+```
+
+**Threshold flavour** is [[DEF-VT-001]], which also records what makes the three
+interchangeable in function and only in function.
+
+This clause exists because a period is not a fact about a design. Until
+2026-09-18 this tree stated none, and [[Q-005]] gave the reason: with no library
+there is no multiplier delay, no flip-flop area and no way to tell a frequency
+that is demanding from one that is trivial. Naming a technology is what turns
+[[CON-TIME-001]]'s 500 ps into a claim a reader can check and an implementation
+can fail.
+
+**SLVT is a choice and it is not free.** Mapped from one netlist to each of the
+three flavours in turn — same cells, same count, only the library changing — the
+pre-layout arrival is 1.285 ns (RVT), 0.984 ns (LVT) and 0.834 ns (SLVT) on the
+uniform accumulator chain, and 0.838 / 0.663 / 0.573 ns on the tapered one.
+SLVT is 1.54x faster than RVT on both, and is what brings 500 ps within reach at
+all. What it costs is leakage. [[CON-PWR-001]] now states that figure —
+34.6 µW, 0.5 % of this block's total at its own traffic — where this clause said
+until 2026-09-18 that nothing in the repository measured one. What is still
+unmeasured is the *comparison*: the leakage of the same design at RVT was never
+built, so the flavours' delta is [[Q-011]] rather than a number. [[D-0009]] is
+the decision and [[D-0010]] is why the figure is annotated rather than assumed.
+
+TT is the corner every number here was measured at, and it is a nominal corner
+rather than a signoff one. An implementation that must close across SS and FF as
+well is making a stronger claim than this clause states, and [[Q-010]] owns what
+that would take.
+
+## Power, and what a power figure has to be measured from {#CON-PWR-001}
+<!-- ndf: kind=constraint level=should layer=L2 status=draft since=0.1 refines=CON-TECH-001 -->
+
+This tree states no power budget: nobody has given this block one, and a limit
+invented here would be a requirement with no source. What it states instead is
+how a power figure for this block is to be obtained, because the obvious way
+produces a number that looks the same and means something else.
+
+A reported power figure SHOULD be annotated from a recorded trace of the block
+being driven, and SHOULD name the stimulus it was driven with. A figure taken
+from a tool's default switching assumption is not a measurement of this design
+and MUST NOT be reported as one.
+
+A trace does not reach a netlist uniformly, and a figure annotated from one that
+reaches part of it is part measurement and part the tool's model of the rest. So
+a reported figure SHOULD also state **what fraction of the netlist's pins the
+trace seeded**, measured rather than assumed. [[D-0011]] is why: the figure this
+clause carried until 2026-09-21 was seeded at 12 % of the pins, and nothing in
+the tool's output said so.
+
+```text ndf:normative
+measured 2026-10-14, at CON-TECH-001's technology and CON-TIME-001's 250 ps,
+on the pipeline of D-0015, annotated from a simulated trace of VER-STIM-001's
+own vocabulary:
+
+  internal     5.29 mW    75 %
+  switching    1.71 mW    24 %
+  leakage      34.6 uW     0.5 %
+  total        7.03 mW    = 1.76 pJ per cycle
+
+  by group     sequential 3.22 mW, combinational 1.89 mW, clock 1.92 mW
+  driven       40 streams, 715 cycles, 315 accepted samples
+  seeded       11309 of 11309 pins, 100 % of the netlist
+```
+
+**Energy per sample rose by half for the 4 GHz.** The one-cycle carry-save block
+measured 2.94 mW at 400 ps on 2026-10-05 — **1.18 pJ per cycle**, sequential
+1.00 mW, clock 588 µW, 8784 pins seeded. The pipeline spends **1.76 pJ**, and
+almost all of the 0.58 pJ it adds is registers and their clock: sequential power
+is 3.2x and clock power 3.3x at 1.6x the frequency, where combinational power
+rose 1.4x. The stage registers load in every cycle, idle or not, and carry a
+synchronous reset each ([[D-0015]]). The clock sweep finds the figure flat —
+1.75 to 1.81 pJ at every target from 1000 ps to 200 ps — so it is the
+structure's cost and not the period's.
+
+The previous structure measured 2.42 mW at 500 ps on 2026-09-21 (seeded 9556 of
+9556 pins) and 2.12 mW at 600 ps on 2026-09-28 — 1.21 and 1.27 pJ per cycle. The
+one-cycle carry-save block spent less energy per sample than either, at a faster
+clock; what grew is the sequential share, from 524 µW to 1.00 mW, which is the
+112 extra flip-flops [[D-0014]] names.
+
+The difference the clause is about is not small and is not conservative. On the
+previous structure, at 500 ps, the same netlist under the same tool reports **5.29 mW** from the default toggle
+rate against **2.42 mW** annotated — the default is 119 % high here, and on
+another design it would be low. Neither number bounds the other, so a figure
+that does not say which it is cannot be compared with anything.
+
+Three things this measurement does not settle. It is one stimulus: uniformly
+random samples over the whole `int8` alphabet ([[VER-PRNG-001]]), which is the
+traffic the oracle checks and not a workload anybody promised, and a filter's
+switching depends on its input statistics. And the leakage figure is SLVT's
+alone — [[D-0009]] took that flavour for speed and named leakage as its cost, and
+0.5 % of total is what the cost comes to at this activity, but the RVT
+comparison was never built so the delta between the flavours is still unmeasured
+([[Q-011]]). And the trace is zero-delay, so the seeded activity counts the
+transitions the logic requires and not the glitches a real layout adds
+([[D-0011]]).
+
+## Resource count {#CON-RES-001}
+<!-- ndf: kind=constraint level=must layer=L2 status=draft since=0.1 refines=ARCH-CHAIN-001 depends-on=CON-TECH-001 -->
+
+The block MUST instantiate exactly the following, and an implementation that
+needs more has departed from [[ARCH-CHAIN-001]]:
+
+```text ndf:normative
+                                    W = 18              W = 32
+                                    (the default)       (PRM-ACCW-001's
+                                                         other option)
+  multiply-add compressor trees            6                 6     (each cut once)
+  carry-propagate adders                   1                 1     (the output adder)
+  carry-propagate adder width             18                32 bits
+  accumulator flip-flops         6 x 2 x 18 = 216    6 x 2 x 32 = 384 bits
+  stage flip-flops               6 x 4 x 18 = 432    6 x 4 x 32 = 768 bits
+  coefficient flip-flops               6 x 8 =  48     6 x 8 =  48 bits
+  output register flip-flops                   18              32 bits
+  valid pipeline flip-flops                     3               3 bits
+  total flip-flops                             717            1235
+
+  Cell 5's upstream pair is the constant (0, 0) (MAC-REC-001 line 1); an
+  implementation MAY fold those two rows out of cell 5's tree.  Bits of a stage
+  row that are constant by the arithmetic MAY be folded likewise, and a flat
+  place-and-route does fold them; the table counts the registers as written.
+```
+
+The left column is the requirement, because [[PRM-ACCW-001]] defaults to 18. The
+right column is the explore point the same clause admits.
+
+Area, at [[CON-TECH-001]]'s technology and no other: **454 µm²** post-route at
+48 % utilisation, measured 2026-10-14 against the 250 ps period [[CON-TIME-001]]
+states — 39 % more than the one-cycle block's 327 µm², and 24 µm² more than the
+probe [[D-0015]] was taken on (430 µm²), most of it the synchronous resets the
+probe's stage and output registers did not have. The routed netlist holds
+**510** flip-flops: place-and-route folds the stage rows' constant bits and cell
+5's constant pair out of the 717 above, as the table allows. Synthesis, which
+keeps the hierarchy and folds nothing, maps 8389 cells, 763 µm² pre-layout.
+Area is flat across the clock sweep — 448 to 456 µm² at every target from
+1000 ps to 225 ps.
+
+The one-cycle block it replaced measured **327 µm²** post-route at 47 %
+utilisation on 2026-10-05, against a 400 ps period — 9 % less than the
+structure before it at 600 ps, despite 112 more flip-flops; synthesis mapped it
+to 4589 cells, 419 µm² pre-layout.
+
+**What the table was until 2026-10-05**, kept so that the figures quoted against
+it stay readable ([[D-0014]]). Each cell held a separate `8x8 -> 16b` multiplier
+and a carry-propagate adder of `W(k)` bits; the default tapered the widths
+(18,18,18,17,17,16) for 104 accumulator flip-flops and 153 in all, against 241
+for a uniform 32-bit chain; five adders summing to 88 bits; **358 µm²** post-route
+at 52 % utilisation against 600 ps. The carry-save cell pays 112 more
+flip-flops than that, and replaces every multiplier's final adder and every
+accumulate adder with one carry-propagate adder in the whole block.
+
+Earlier figures of that structure, superseded with it: **348 µm² at 50 %** from
+2026-09-18, measured at the FF corner rather than TT ([[D-0012]]); **379 µm² at
+55 %**, TT against an unmet 500 ps target; and the pre-layout comparison of the
+two accumulator options, **355.6 µm² and 3843 cells tapered against 449.9 µm²
+and 4877 uniform**, which is what closed [[Q-005]].
+
+The multiply-add count is unchanged by every option in this tree except
+coefficient symmetry, which is [[Q-002]].
+
+The 717 is a measurement as well as arithmetic. Synthesis of the block
+reported exactly 717 sequential cells on 2026-10-14, which is this clause
+checked against a tool rather than against itself — as the 265, 241 and 153 of
+the previous structures were in their day.
+
+**What the table was until 2026-10-14** ([[D-0015]]): the same six trees uncut,
+the same adder, and no stage, output or valid-pipeline registers beyond one
+`y_valid` flip-flop — **265** at `W = 18` (216 + 48 + 1) and 433 at `W = 32`.
+The stage registers are the 432 bits D-0015 spent for 250 ps, of which the
+place-and-route probe it was taken on kept 240 live after folding constants;
+the output register and two more valid bits are the other 20.
+
+## Tap count {#PRM-TAPS-001}
+<!-- ndf: kind=option level=should layer=L2 status=draft since=0.1 refines=FIR-TF-001 unit=taps default=6 explore=4,6,8,16 couples-with=PRM-WIDTH-001,PRM-ACCW-001 -->
+
+```text ndf:normative
+tap count N   : default=6   explore=4,8,16   unit=taps
+```
+
+`N = 6` is the configuration this tree specifies, and every clause that writes a
+literal 6 — six cells, six shifts, a five-result coefficient window — is that
+default in evidence. The structure generalises without change of kind: `N` cells,
+`N` shifts to load a set, an `N-1` result mixed window ([[IO-COEF-002]]), latency
+still three cycles, utilisation still 100 %.
+
+Two things grow with `N` and one does not. The broadcast net's fan-out is `N`, so
+the critical path grows ([[CON-TIME-001]]) — this is the term that eventually
+forces a buffer tree or a pipelined broadcast, and it is why the transposed form
+is not automatically right at large `N` ([[D-0001]]). The accumulator width grows
+as `log2(N)` ([[PRM-ACCW-001]]), which is the coupling this option declares.
+Latency does not grow at all: it is [[FIR-LAT-001]]'s three cycles at any `N`,
+because the cut is inside each cell and the partial sums still move one cell per
+sample. Until 2026-10-14 this sentence called latency — then one cycle — the
+transposed form's distinguishing property; [[D-0015]] gave up the one cycle, and
+what is left of the distinction is that it does not grow.
+
+## Sample and coefficient width {#PRM-WIDTH-001}
+<!-- ndf: kind=option level=should layer=L2 status=draft since=0.1 refines=FIR-TF-001 unit=bits default=8 explore=4,8,12,16 couples-with=PRM-TAPS-001,PRM-ACCW-001 -->
+
+```text ndf:normative
+sample width Wx      : default=8   explore=4,12,16   unit=bits
+coefficient width Wc : default=8   explore=4,12,16   unit=bits
+```
+
+`Wx` and `Wc` are separately settable and default alike at 8. They enter the
+multiplier as its two operand widths — the product is `Wc + Wx` bits — and they
+enter [[FIR-RANGE-001]]'s bound as the exponent, which is the coupling to
+[[PRM-ACCW-001]]: the overflow proof is a statement about `N`, `Wx` and `Wc`
+jointly, and no one of the three can move without re-deriving it.
+
+The result port does not follow automatically. At the default it carries 21845
+times the needed range ([[D-0004]]), but at `N = 16`, `Wc = Wx = 16` the exact
+bound is `16 * 2^30 = 2^34`, which needs 36 bits and so needs the port widened
+too. An explore point beyond `N * 2^(Wc+Wx-2) < 2^31` is a change to
+[[IO-SIG-001]], not only to this clause.
+
+## Accumulator width: tapered or uniform {#PRM-ACCW-001}
+<!-- ndf: kind=option level=should layer=L2 status=draft since=0.1 refines=FIR-RANGE-001 unit=bits default=18 explore=32 couples-with=PRM-TAPS-001,PRM-WIDTH-001 -->
+
+```text ndf:normative
+accumulator width W : default=18   explore=32   unit=bits
+```
+
+One width `W` for every cell, and for both halves of every cell's carry-save pair
+([[MAC-CELL-001]]). The default is the narrowest width that holds every partial
+sum the chain can form — `W(0)` of the per-cell bound below, 18 at the defaults.
+The table is still the bound on each `r[k]`; what it no longer is, since
+2026-10-05, is a list of widths to build ([[D-0014]]).
+
+Cell `k` accumulates only the `m = N - k` taps that have reached it, not all `N`
+([[MAC-EQV-001]]), so its bound is `m` times the product bound rather than `N`
+times. The exact per-stage requirement, and the widths it gives at the default
+`N = 6, Wc = Wx = 8`:
+
+```text ndf:normative
+General.   r[k] holds m = N-k products.  In two's complement the binding
+           extreme is the positive one, because (-2^(Wc-1)) * (-2^(Wx-1))
+           attains exactly +2^(Wc+Wx-2) while the negative extreme reaches
+           only -m * (2^(Wc+Wx-2) - 2^(Wc-1)).  Hence
+
+               W(k) = ceil( log2( m * 2^(Wc+Wx-2) + 1 ) ) + 1
+
+At N=6, Wc=Wx=8, so one product is bounded by 2^14 = 16384:
+
+   cell k   m = 6-k   max r[k] = m*16384   min r[k] = -m*16256   W(k)
+     5         1             16384              -16256            16
+     4         2             32768              -32512            17
+     3         3             49152              -48768            17
+     2         4             65536              -65024            18
+     1         5             81920              -81280            18
+     0         6             98304              -97536            18
+
+   The uniform width that holds every cell is max W(k) = W(0) = 18.
+
+   The "+1" inside the log matters.  The familiar shorthand
+   ceil(log2(m * 2^14)) + 1 gives 15, 16, 17, 17, 18, 18 and is one bit short
+   at m = 1, 2 and 4 — exactly where m * 2^14 is itself a power of two and the
+   positive extreme lands on it.  Sizing cell 5 at 15 bits overflows on the
+   single input pair c[5] = x[n] = -128.
+```
+
+**Why the widths do not taper, since 2026-10-05.** A carry-save pair's halves
+are not individually bounded — only their sum is — so a cell cannot sign-extend
+a narrower neighbour's pair into its own width: each half's extension is right
+only for the sum, not for the halves. Arithmetic modulo `2^W` across the chain
+is exact precisely because one `W` covers every sum ([[FIR-EXACT-001]]). So the
+default is uniform again, at 18 bits rather than the 32 it was until 2026-09-18,
+and it costs flip-flops: two 18-bit registers per cell, 216 bits against the
+tapered option's 104 ([[CON-RES-001]]). [[D-0014]] is the decision and records
+what bought them back.
+
+**The tapered default, 2026-09-18 to 2026-10-05.** [[Q-005]] asked for one
+synthesis point with both of the then-options built, and the ratio was decisive:
+the critical path fell from 1.285 ns to 0.838 ns pre-layout (1.53x), the
+flip-flop count from 241 to 153, the mapped area from 449.9 µm² to 355.6 µm²
+([[D-0009]]). Those figures describe a cell with a carry-propagate adder, which
+the block no longer has; they stay true of that cell and are not a statement
+about this one. The shorter carry chain tapering bought is what [[D-0014]]
+removed from the path altogether.
+
+Note that every width this clause has admitted satisfies [[FIR-RANGE-001]]
+exactly: each holds every `r[k]`, so none changes a result. That is not only an
+argument — it is measured. The tapered netlist was run against the oracle over
+[[VER-GOLD-001]]'s full stimulus and matched on 6 499 015 of 6 499 015 results
+with no mismatch, and the carry-save one is held to the same oracle by the same
+tests.

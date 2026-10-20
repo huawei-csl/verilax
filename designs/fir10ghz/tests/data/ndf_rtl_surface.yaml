@@ -1,0 +1,698 @@
+# The fir NDF <-> RTL surface: every clause fact against the code that implements it.
+#
+# Owned by TODO #66. Read by scripts/ndf_surface.py and asserted by
+# ../test_ndf_surface.py, which scripts/flow.sh runs as its `params` stage for
+# this design. See ./README.md for the conventions and ../../ndf/README.md for
+# the authority this map serves.
+#
+# `fir` is the reverse of the case the format was built for. A surface map is
+# normally applied to a generator that predates its NDF, where it measures the
+# divergences nobody had compared. This RTL was written *from* these clauses in
+# one round by scripts/ndf2rtl.py (TODO #63), so the interesting question is not
+# "did they ever agree" but "do they still", and the answer is only worth
+# anything if something re-asks it on every run.
+#
+# Three sections, the same three:
+#
+#   facts:        one row per owned fact — clause, extraction, code symbol, verdict
+#   clauses:      all 78 clause ids, bucketed, so "not compared" is visible
+#   code_symbols: every constant in fir_params.py, so a number no clause owns is
+#                 visible too. There are none: all six are `fact`.
+#
+# NO NDF VALUE IS WRITTEN DOWN HERE. Every row names an extraction — a regex, or
+# a row of the clause's ```text ndf:normative``` block — and the value is read out
+# of the clause when the test runs. A transcribed number would be a third
+# authority beside the clause and fir_params.py's own citations, and would rot
+# exactly the way this map exists to catch.
+
+version: 1
+
+# The tree this map measures. `root` is the import root and `module` is the
+# parameter module a row means when it names no other; without them a map has no
+# way to say which design's code its rows are about.
+code:
+  root: designs/fir10ghz/hw
+  module: fir_params
+
+facts:
+
+  # ── The three design-space options, all three `level=should` since
+  #    2026-09-18, when PRM-ACCW-001 left `level=tbd` and its default moved from
+  #    uniform to tapered (Q-005, D-0009); it moved again on 2026-10-05, to one
+  #    18-bit width for every cell (D-0014). The code takes each clause's stated
+  #    default, which is what `default=` in a normative block means. ──
+
+  - id: tap-count
+    fact: Tap count N
+    unit: taps
+    clause: PRM-TAPS-001
+    ndf: {block: {row: 'tap count N', nth: 0}}
+    code: {symbol: N_TAPS}
+    relation: eq
+    verdict: agrees
+    note: >
+      PRM-TAPS-001 says every clause that writes a literal 6 is this default in
+      evidence, which is why six other clauses are bucketed `subsumed` by this
+      row rather than given rows of their own.
+
+  - id: sample-width
+    fact: Sample width Wx
+    unit: bits
+    clause: PRM-WIDTH-001
+    ndf: {block: {row: 'sample width Wx', nth: 0}}
+    code: {symbol: SAMPLE_W}
+    relation: eq
+    verdict: agrees
+
+  - id: coef-width
+    fact: Coefficient width Wc
+    unit: bits
+    clause: PRM-WIDTH-001
+    ndf: {block: {row: 'coefficient width Wc', nth: 0}}
+    code: {symbol: COEF_W}
+    relation: eq
+    verdict: agrees
+
+  - id: acc-width-default
+    fact: Accumulator width W, 32-bit option
+    unit: bits
+    clause: PRM-ACCW-001
+    ndf: {regex: 'accumulator width W :[^\n]*explore=(\d+)'}
+    code: {symbol: ACC_W_DEFAULT}
+    relation: eq
+    verdict: agrees
+    note: >
+      The explore point, not the default. PRM-ACCW-001 read
+      `default=32 explore=tapered` until 2026-09-18, `default=tapered
+      explore=32` until 2026-10-05, and `default=18 explore=32` since (D-0014).
+      The symbol keeps the name it had when 32 was the default; the extraction
+      names `explore=` rather than taking the row's first number, so a further
+      move breaks the row instead of silently reading the other option.
+
+  - id: acc-width-minimum
+    fact: Accumulator width W, the default
+    unit: bits
+    clause: PRM-ACCW-001
+    ndf: {regex: 'accumulator width W :[^\n]*default=(\d+)'}
+    code: {symbol: ACC_W_MIN}
+    relation: eq
+    verdict: agrees
+    note: >
+      One width for every cell and both halves of every carry-save pair, since
+      2026-10-05 (D-0014). ACC_W_MIN is computed, not written: it is the maximum
+      of the clause's per-cell formula, which `acc_widths()` carries and
+      ../test_params.py checks against the clause's table literally. So this row
+      is what catches the stated default and the derived bound disagreeing.
+
+  # ── The cell, MAC-CELL-001's five elements (four until D-0015). ──
+
+  - id: product-width
+    fact: Partial-product array width
+    unit: bits
+    clause: MAC-CELL-001
+    ndf: {block: {row: 'product stage', nth: 2}}
+    code: {symbol: PRODUCT_W}
+    relation: eq
+    verdict: agrees
+    note: >
+      `8x8 -> 16b signed`, the third number in that row. PRODUCT_W is defined as
+      COEF_W + SAMPLE_W, so it moves with PRM-WIDTH-001 and this row is what
+      catches the two clauses disagreeing. The row was the cell's `multiplier`
+      until 2026-10-05; since D-0014 the product is a partial-product array
+      inside the multiply-add tree and never a signal, but its width is still
+      the bound FIR-RANGE-001 reasons from. Since D-0015 (2026-10-14) the row
+      is the `product stage`, the half of the tree before the stage register.
+
+  - id: coef-register-width
+    fact: Coefficient register width
+    unit: bits
+    clause: MAC-CELL-001
+    ndf: {block: {row: 'coefficient register', nth: 0}}
+    code: {symbol: COEF_W}
+    relation: eq
+    verdict: agrees
+
+  # ── The signal surface, IO-SIG-001. The port list itself is asserted against
+  #    the emitted Verilog by ../test_params.py; these are the widths behind it. ──
+
+  - id: result-width
+    fact: y_data width
+    unit: bits
+    clause: IO-SIG-001
+    ndf: {block: {row: 'y_data', nth: 0}}
+    code: {symbol: RESULT_W}
+    relation: eq
+    verdict: agrees
+    note: 32, not the 18 FIR-RANGE-001 proves sufficient — D-0004 owns the surplus.
+
+  - id: sample-port-width
+    fact: x_data width
+    unit: bits
+    clause: IO-SIG-001
+    ndf: {block: {row: 'x_data', nth: 0}}
+    code: {symbol: SAMPLE_W}
+    relation: eq
+    verdict: agrees
+
+  - id: coef-port-width
+    fact: c_in width
+    unit: bits
+    clause: IO-SIG-001
+    ndf: {block: {row: 'c_in', nth: 0}}
+    code: {symbol: COEF_W}
+    relation: eq
+    verdict: agrees
+
+  # ── CON-RES-001's resource table. Its columns are W = 18 (the default, left)
+  #    and W = 32 (the explore point, right) since 2026-10-05 (D-0014); before
+  #    that they were tapered and uniform-32 for a cell with a multiplier and an
+  #    adder. The `nth:` indices count numbers along a row, so each one names
+  #    the column it means — a row that silently started reading the other
+  #    column would agree with the code for the wrong reason.
+  #
+  #    The netlist the flow builds is the LEFT column, so the
+  #    clause-against-synthesis check in ../test_ndf_surface.py reads `nth: 0`
+  #    and compares 265. ──
+
+  - id: flip-flops-total
+    fact: Total flip-flops, 32-bit option
+    unit: bits
+    clause: CON-RES-001
+    ndf: {block: {row: 'total flip-flops', nth: 1}}
+    code: {expr: 'N_TAPS * (2 + 4) * ACC_W_DEFAULT + N_TAPS * COEF_W + ACC_W_DEFAULT + LATENCY'}
+    relation: eq
+    verdict: agrees
+    note: >
+      384 accumulator + 768 stage + 48 coefficient + 32 output + 3 valid. The
+      `2` is the carry-save pair and the `4` the stage register's rows
+      (MAC-CELL-001); the output register is W wide and the valid pipeline is
+      LATENCY deep (ARCH-BLOCK-001, D-0015). Until 2026-10-14 the expression was
+      `N * 2 * W + N * Wc + 1`, the `+ 1` the one y_valid flip-flop.
+
+  - id: flip-flops-total-default
+    fact: Total flip-flops, the default
+    unit: bits
+    clause: CON-RES-001
+    ndf: {block: {row: 'total flip-flops', nth: 0}}
+    code: {expr: 'N_TAPS * (2 + 4) * ACC_W_MIN + N_TAPS * COEF_W + ACC_W_MIN + LATENCY'}
+    relation: eq
+    verdict: agrees
+
+  - id: accumulator-flip-flops
+    fact: Accumulator flip-flops, 32-bit option
+    unit: bits
+    clause: CON-RES-001
+    ndf: {block: {row: 'accumulator flip-flops', nth: 7}}
+    code: {expr: 'N_TAPS * 2 * ACC_W_DEFAULT'}
+    relation: eq
+    verdict: agrees
+
+  - id: accumulator-flip-flops-default
+    fact: Accumulator flip-flops, the default
+    unit: bits
+    clause: CON-RES-001
+    ndf: {block: {row: 'accumulator flip-flops', nth: 3}}
+    code: {expr: 'N_TAPS * 2 * ACC_W_MIN'}
+    relation: eq
+    verdict: agrees
+
+  - id: stage-flip-flops
+    fact: Stage register flip-flops, 32-bit option
+    unit: bits
+    clause: CON-RES-001
+    ndf: {block: {row: 'stage flip-flops', nth: 7}}
+    code: {expr: 'N_TAPS * 4 * ACC_W_DEFAULT'}
+    relation: eq
+    verdict: agrees
+
+  - id: stage-flip-flops-default
+    fact: Stage register flip-flops, the default
+    unit: bits
+    clause: CON-RES-001
+    ndf: {block: {row: 'stage flip-flops', nth: 3}}
+    code: {expr: 'N_TAPS * 4 * ACC_W_MIN'}
+    relation: eq
+    verdict: agrees
+    note: >
+      Four W-bit rows per cell, the product rows after two 3:2 layers
+      (MAC-CELL-001, D-0015). `4` is the tree's shape at Wx = 8 — nine rows,
+      two layers — and not a parameter; a different sample width would move it.
+
+  - id: output-register-width
+    fact: Output register width
+    unit: bits
+    clause: CON-RES-001
+    ndf: {block: {row: 'output register flip-flops', nth: 0}}
+    code: {symbol: ACC_W_MIN}
+    relation: eq
+    verdict: agrees
+
+  - id: latency
+    fact: Latency in cycles
+    unit: cycles
+    clause: FIR-LAT-001
+    ndf: {block: {row: 'latency L', nth: 0}}
+    code: {symbol: LATENCY}
+    relation: eq
+    verdict: agrees
+    note: >
+      FIR-LAT-001's L, 3 since D-0015 (2026-10-14) and 1 before. fir6_top
+      asserts its valid pipeline is LATENCY deep, and ../test_stream.py
+      measures the latency out of the block and records it as the flow
+      report's `latency_cycles` — so the clause, the generator and the
+      hardware are each compared, and the third is a measurement.
+
+  - id: valid-pipeline-flip-flops
+    fact: Valid pipeline depth
+    unit: bits
+    clause: CON-RES-001
+    ndf: {block: {row: 'valid pipeline flip-flops', nth: 0}}
+    code: {symbol: LATENCY}
+    relation: eq
+    verdict: agrees
+
+  - id: coefficient-flip-flops
+    fact: Coefficient flip-flops
+    unit: bits
+    clause: CON-RES-001
+    ndf: {block: {row: 'coefficient flip-flops', nth: 2}}
+    code: {expr: 'N_TAPS * COEF_W'}
+    relation: eq
+    verdict: agrees
+
+  - id: multiplier-count
+    fact: Multiply-add compressor trees
+    unit: trees
+    clause: CON-RES-001
+    ndf: {block: {row: 'multiply-add compressor trees', nth: 0}}
+    code: {symbol: N_TAPS}
+    relation: eq
+    verdict: agrees
+    note: >
+      One per cell and one cell per tap (MAC-CELL-001), so the count is N —
+      the multiplier count of the structure before D-0014, under its new name.
+      Halving it is Q-002's coefficient symmetry, which would break this row
+      deliberately.
+
+  - id: adder-width
+    fact: Carry-propagate adder width, the default
+    unit: bits
+    clause: CON-RES-001
+    ndf: {block: {row: 'carry-propagate adder width', nth: 0}}
+    code: {symbol: ACC_W_MIN}
+    relation: eq
+    verdict: agrees
+    note: >
+      The block's one carry-propagate adder resolves cell 0's pair into y_data
+      (ARCH-BLOCK-001), so its width is W. Until 2026-10-05 this map counted
+      N-1 adders summing to (N-1) x 32 bits at the uniform option; the count is
+      now the literal 1 the clause states, which is a structural fact
+      ../test_params.py asserts against the emitted Verilog rather than a
+      parameter this map could compare.
+
+  - id: adder-width-uniform
+    fact: Carry-propagate adder width, 32-bit option
+    unit: bits
+    clause: CON-RES-001
+    ndf: {block: {row: 'carry-propagate adder width', nth: 1}}
+    code: {symbol: ACC_W_DEFAULT}
+    relation: eq
+    verdict: agrees
+
+  # ── FIR-RANGE-001's overflow proof, which is a statement about N, Wc and Wx
+  #    jointly. These two rows are what catch an explore point that moves one
+  #    of the three without re-deriving the bound. ──
+
+  - id: product-bound
+    fact: Bound on one product
+    clause: FIR-RANGE-001
+    ndf: {block: {row: 'One product', nth: 2}}
+    code: {expr: '2 ** (COEF_W + SAMPLE_W - 2)'}
+    relation: eq
+    verdict: agrees
+    note: 128 * 128 = 2^14 at the defaults.
+
+  - id: result-bound
+    fact: Bound on y[n]
+    clause: FIR-RANGE-001
+    ndf: {block: {row: 'Six products', nth: 2}}
+    code: {expr: 'N_TAPS * 2 ** (COEF_W + SAMPLE_W - 2)'}
+    relation: eq
+    verdict: agrees
+    note: 6 * 16384 = 98304, the value VER-RANGE-001 drives for real.
+
+  - id: result-port-holds-the-bound
+    fact: y_data holds the proven bound
+    clause: FIR-RANGE-001
+    ndf: {block: {row: 'Fits in int32', nth: 0}}
+    code: {expr: '2 ** (RESULT_W - 1) - 1'}
+    relation: ge
+    verdict: agrees
+    note: >
+      The one inequality row: the port must be wide enough, not equal to the
+      bound. PRM-WIDTH-001 names the explore point where it stops being true —
+      at N=16, Wc=Wx=16 the bound is 2^34 and widening IO-SIG-001 becomes part
+      of the change rather than a consequence of it.
+
+  # ── The ⟨TBD⟩ that closed. Kept as a row rather than deleted: what it used to
+  #    record is that a period existed in the flow and not in the tree, and what
+  #    it records now is the same two files agreeing. ──
+
+  - id: threshold-flavour
+    fact: ASAP7 threshold flavour
+    clause: CON-TECH-001
+    ndf: {regex: 'threshold\s+(\w+)'}
+    code:
+      probe:
+        label: the two files that name a threshold to a tool
+        root: repo
+        paths: ['designs/fir10ghz/pnr/config.mk', 'designs/fir10ghz/design.yaml']
+    relation: present
+    verdict: agrees
+    note: >
+      CON-TECH-001 names SLVT and two files have to say so independently:
+      designs/fir10ghz/design.yaml's `vt:` for hdl/scripts/synth.sh and
+      designs/fir10ghz/pnr/config.mk's ASAP7_USE_VT for ORFS. Synthesis and P&R
+      measuring against different libraries is the failure the pair exists to
+      catch, and it is the reason this is one row over two files rather than two
+      rows.
+
+      `present` and not `eq`, for the same reason as clock-period below: a probe
+      reports that a file exists. A symbol probe would match the word SLVT in
+      either file's own comments, which is precisely the false positive
+      `code_only` was written to prevent and cannot prevent outside Python. The
+      three-way comparison is done for real in ../test_ndf_surface.py.
+
+  - id: clock-period
+    fact: Target clock period
+    unit: ps
+    clause: CON-TIME-001
+    ndf: {block: {row: 'clock period', nth: 0}}
+    code:
+      probe:
+        label: the SDC the flow builds against
+        root: repo
+        paths: ['designs/fir10ghz/pnr/constraint.sdc']
+    relation: present
+    verdict: agrees
+    note: >
+      `spec-tbd` until 2026-09-18, when Q-005 closed and CON-TIME-001 stopped
+      saying ⟨TBD⟩ and started saying 500 ps as a MUST — against CON-TECH-001's
+      technology, which is what made a period statable at all. It said 600 ps
+      from 2026-09-28 (D-0013) and says **400 ps** since 2026-10-05 (D-0014),
+      when carry-save accumulators replaced the structure 600 ps had walled. The clause is the authority and
+      designs/fir10ghz/pnr/constraint.sdc is what the physical flow builds against.
+
+      `present` and not `eq`, because a probe reports that a file exists and
+      cannot read a number out of a Tcl file. The two numbers are compared for
+      real in ../test_ndf_surface.py, which parses `set clk_period` out of the
+      SDC and asserts it against this same clause — an SDC that drifts from
+      CON-TIME-001 fails there, not here.
+
+  # ── The eight VER-* acceptance criteria against the tests that discharge
+  #    them. Presence
+  #    only, exactly as ./README.md defines it: `agrees` means the named test
+  #    exists, and what it establishes is that test's business, not this map's. The probe names one function per clause, so renaming or
+  #    deleting the test that carries a criterion breaks the row. ──
+
+  - id: ver-gold-001
+    fact: Golden-model equivalence has a test
+    clause: VER-GOLD-001
+    corroborates: [VER-BULK-001]
+    ndf: {regex: 'MUST compare the block against (the golden model) of'}
+    code:
+      probe:
+        label: designs/fir10ghz/tests/test_golden.py
+        root: repo
+        within: ['designs/fir10ghz/tests/test_golden.py']
+        symbols: [test_million_random_streams, test_corner_coefficient_sets,
+                  test_every_stream_length_one_to_twelve, test_single_tap_is_a_delay_and_a_gain]
+    relation: present
+    verdict: agrees
+    note: >
+      Q-006 is open against this clause: its corner sets include "alternating
+      ±128" and +128 is not representable at Wc=8. The test drives -128/+127 and
+      says so; closing Q-006 is a clause edit, not a test edit.
+
+      VER-BULK-001 `corroborates` this row rather than taking one of its own. It
+      fixes the trace each of these streams is simulated as — `7 + L + len`
+      cycles, ~16.5 million of them at the floor since D-0015 — which is a requirement on the harness
+      with nothing this map could size independently, and what would be compared
+      is the presence of `test_million_random_streams`, already named above.
+
+  - id: ver-range-001
+    fact: Overflow freedom has a test
+    clause: VER-RANGE-001
+    ndf: {regex: 'MUST drive the (extremal cases)'}
+    code:
+      probe:
+        label: designs/fir10ghz/tests/test_range.py
+        root: repo
+        within: ['designs/fir10ghz/tests/test_range.py']
+        symbols: [test_extremal_result_is_exactly_plus_98304,
+                  test_random_streams_never_leave_the_per_cell_bounds]
+    relation: present
+    verdict: agrees
+
+  - id: ver-stream-001
+    fact: Full rate and fixed latency have a test
+    clause: VER-STREAM-001
+    ndf: {regex: 'MUST confirm that\s+(every cycle accepts a sample)'}
+    code:
+      probe:
+        label: designs/fir10ghz/tests/test_stream.py
+        root: repo
+        within: ['designs/fir10ghz/tests/test_stream.py']
+        symbols: [test_million_cycle_burst, test_latency_is_fixed_with_no_variation,
+                  test_no_input_sequence_refuses_a_sample]
+    relation: present
+    verdict: agrees
+
+  - id: ver-idle-001
+    fact: Idle cycles do not advance the chain has a test
+    clause: VER-IDLE-001
+    ndf: {regex: 'MUST run (one random sample stream twice)'}
+    code:
+      probe:
+        label: designs/fir10ghz/tests/test_idle.py
+        root: repo
+        within: ['designs/fir10ghz/tests/test_idle.py']
+        symbols: [test_gaps_change_nothing_about_the_results,
+                  test_a_long_mid_stream_gap_does_not_leak]
+    relation: present
+    verdict: agrees
+
+  - id: ver-reset-001
+    fact: Reset state and the first outputs have a test
+    clause: VER-RESET-001
+    ndf: {regex: 'MUST confirm that (one cycle of `rst`)'}
+    code:
+      probe:
+        label: designs/fir10ghz/tests/test_reset.py
+        root: repo
+        within: ['designs/fir10ghz/tests/test_reset.py']
+        symbols: [test_one_reset_cycle_clears_everything,
+                  test_the_first_six_results_are_already_exact]
+    relation: present
+    verdict: agrees
+
+  - id: ver-coef-001
+    fact: The coefficient shift chain has a test
+    clause: VER-COEF-001
+    ndf: {regex: 'MUST confirm that (six `c_shift` cycles)'}
+    code:
+      probe:
+        label: designs/fir10ghz/tests/test_coef.py
+        root: repo
+        within: ['designs/fir10ghz/tests/test_coef.py']
+        symbols: [test_six_shifts_place_ck_in_cell_k,
+                  test_a_partial_load_leaves_the_rotated_mixture,
+                  test_shifting_with_x_valid_high_is_flagged]
+    relation: present
+    verdict: agrees
+
+  - id: ver-coef-002
+    fact: The coefficient-change window has a test
+    clause: VER-COEF-002
+    ndf: {regex: 'MUST (stream samples continuously)'}
+    code:
+      probe:
+        label: designs/fir10ghz/tests/test_coef_window.py
+        root: repo
+        within: ['designs/fir10ghz/tests/test_coef_window.py']
+        symbols: [test_the_window_matches_the_formula_term_for_term,
+                  test_draining_first_gives_a_clean_switch,
+                  test_five_idle_cycles_leave_the_mixed_window_intact]
+    relation: present
+    verdict: agrees
+
+  - id: ver-self-001
+    fact: The verification model has a test of its own
+    clause: VER-SELF-001
+    corroborates: [VER-MODEL-001, VER-MODEL-002, VER-MODEL-003, VER-STIM-001,
+                   VER-STIM-002, VER-PIN-001, VER-DUT-001, VER-REF-001,
+                   VER-PRNG-001]
+    ndf: {regex: 'MUST establish the (seven contracts) above'}
+    code:
+      probe:
+        label: designs/fir10ghz/tests/test_model.py
+        root: repo
+        within: ['designs/fir10ghz/tests/test_model.py']
+        symbols: [test_the_oracle_imports_nothing_from_the_implementation,
+                  test_the_oracle_computes_in_unbounded_integers,
+                  test_the_mixed_oracle_reduces_to_the_oracle,
+                  test_the_cycle_reference_agrees_with_the_oracle,
+                  test_drain_is_five_accepted_zeros_and_not_five_idle_cycles,
+                  test_the_generator_is_splitmix64,
+                  test_a_stated_count_is_a_floor_not_a_suggestion,
+                  test_the_pin_runs_at_the_sizes_the_clause_states,
+                  test_an_unavailable_simulator_is_a_failure_not_a_skip]
+    relation: present
+    verdict: agrees
+    note: >
+      The one row here whose subject is the test bench rather than the block.
+      VER-SELF-001 is the acceptance criterion over the nine model clauses, so
+      those nine `corroborates` this row rather than taking rows of their own —
+      each is a requirement on the instrument with nothing to size, and what
+      would be compared is the presence of a test this row already names.
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Every clause in designs/fir10ghz/ndf/, bucketed. A map with only a `facts:` section
+# is a sample, and a sample cannot tell "we compared it and it agrees" from
+# "nobody looked". The buckets:
+#
+#   fact        a row above extracts a number, or a presence, from it
+#   subsumed    its number is another row's; `by:` names the row
+#   behavioral  behaviour, a prohibition or a definition — nothing to size
+#   hole        the tree has no value yet (⟨TBD⟩, or an open question)
+#   meta        decision record, charter goal, coverage note
+#
+# `subsumed` carries most of the structural clauses here, and PRM-TAPS-001 is
+# why: "every clause that writes a literal 6 — six cells, six shifts, a
+# five-result coefficient window — is that default in evidence". Giving each of
+# them a row of its own would compare N_TAPS against itself six times.
+clauses:
+
+  # 00-charter/charter.md
+  CHR-INTENT-001: behavioral    # the transfer function; VER-GOLD-001 is how it is checked
+  CHR-SCOPE-001: behavioral     # a list of things the block MUST NOT contain
+  CHR-SCOPE-002: behavioral     # conformance is arithmetic equality; no external authority
+  CHR-GOAL-001: meta
+
+  # 00-charter/glossary.md — VER-COV-001 names these six as deliberate coverage
+  # gaps: a definition fixes a spelling, not a behaviour.
+  DEF-TAP-001: {bucket: subsumed, by: tap-count}
+  DEF-CELL-001: {bucket: subsumed, by: tap-count}
+  DEF-SAMPLE-001: behavioral
+  DEF-TRANSPOSED-001: behavioral
+  DEF-DRAIN-001: behavioral
+  DEF-VT-001: meta               # names a library flavour, not anything the block does
+
+  # 10-architecture/chain.md
+  ARCH-BLOCK-001: {bucket: subsumed, by: tap-count}    # six cells; the valid pipeline and output register are in flip-flops-total
+  ARCH-CHAIN-001: {bucket: subsumed, by: tap-count}    # six cells, broadcast of fan-out six
+  ARCH-RESET-001: behavioral                           # what reset does; the register counts are CON-RES-001's
+  MAC-CELL-001: fact
+  MAC-REC-001: behavioral       # the recurrence; ../fir6_model.py is the cycle-accurate reference
+  MAC-EQV-001: behavioral       # the proof that the recurrence is the transfer function
+
+  # 20-behavior/filter.md
+  FIR-TF-001: behavioral
+  FIR-EXACT-001: behavioral     # no rounding, truncation, scale or saturation anywhere
+  FIR-RANGE-001: fact
+  FIR-RATE-001: behavioral
+  FIR-LAT-001: fact             # L = 3 since D-0015; behavioral while it was the literal one cycle
+  FIR-ADV-001: behavioral
+  FIR-RESET-001: behavioral
+
+  # 30-interfaces/streaming.md
+  IO-SIG-001: fact
+  IO-SAMP-001: behavioral
+  IO-RES-001: {bucket: subsumed, by: result-width}
+  IO-NOBP-001: behavioral       # the absence of a signal; test_stream.py asserts the port list has none
+  IO-COEF-001: {bucket: subsumed, by: tap-count}       # a load is exactly N shifts
+  IO-COEF-002: behavioral       # the five-result mixed window, term for term
+  IO-COEF-003: behavioral       # a protocol rule on the producer, not a structure
+
+  # 40-constraints/constraints.md
+  CON-RATE-001: behavioral      # initiation interval 1, unconditionally
+  CON-TIME-001: fact
+  CON-TECH-001: fact           # ASAP7 TT/SLVT; the technology every figure is measured at
+  CON-PWR-001: behavioral      # how a power figure is to be obtained; the `power` stage does it
+  CON-RES-001: fact
+  PRM-TAPS-001: fact
+  PRM-WIDTH-001: fact
+  PRM-ACCW-001: fact
+
+  # 50-verification/acceptance.md
+  VER-GOLD-001: fact
+  VER-BULK-001: fact            # the trace one bulk stream is; corroborates ver-gold-001
+  VER-RANGE-001: fact
+  VER-STREAM-001: fact
+  VER-IDLE-001: fact
+  VER-RESET-001: fact
+  VER-COEF-001: fact
+  VER-COEF-002: fact
+  VER-COV-001: meta
+
+  # 50-verification/model.md — the verification model itself. Nine requirements
+  # on the instrument, all `fact` through the one row that carries them:
+  # ver-self-001 `corroborates` every one, so each is compared by a row and
+  # none of them is a number this map could size independently.
+  VER-MODEL-001: fact           # the oracle: FIR-TF-001, unbounded, independent
+  VER-MODEL-002: fact           # the same oracle for a set that changes mid-stream
+  VER-MODEL-003: fact           # the cycle reference is subordinate to the oracle
+  VER-STIM-001: fact            # the stimulus vocabulary, pattern by pattern
+  VER-STIM-002: fact            # reproducible stimulus; stated counts are floors
+  VER-PIN-001: fact             # a second transcription is pinned before it counts
+  VER-DUT-001: fact             # three artifacts: rtl, synth, pnr — and never a skip
+  VER-REF-001: fact             # MAC-REC-001 per cycle, emit before update
+  VER-PRNG-001: fact            # splitmix64 and its draw order — Q-008 is open on it
+  VER-SELF-001: fact
+
+  # decisions/
+  D-0001: meta
+  D-0002: meta
+  D-0003: meta
+  D-0004: meta
+  D-0005: meta
+  D-0006: meta                  # why the bulk golden runs in a second language
+  D-0007: meta                  # why a cycle reference exists, and stays subordinate
+  D-0008: meta                  # one oracle over three artifacts, and the gate legs' X flags
+  D-0009: meta                  # 500 ps by tapered accumulators and SLVT, and what each cost
+  D-0010: meta                  # power annotated from the oracle's own trace, not a default
+  D-0011: meta                  # that trace reached 12 % of the netlist, and what was measured
+  D-0012: meta                  # P&R ran at FF, not TT; now TC for setup, BC held for hold
+  D-0013: meta                  # the target moved 500 -> 600 ps, the fastest period it closes at
+  D-0014: meta                  # carry-save accumulators, and the target moved 600 -> 400 ps
+  D-0015: meta                  # one tree cut and an output register: latency 3, for 250 ps
+
+  # open/ — every one of these is a hole by construction
+  Q-001: hole                   # should the hardware discharge the coefficient-change obligation
+  Q-002: hole                   # coefficient symmetry, which would halve multiplier-count
+  Q-003: hole                   # a rounding and saturating output stage
+  Q-004: hole                   # should the block ever gain back-pressure
+  Q-005: hole                   # CLOSED 2026-09-18; tapered, on the ratio it asked for
+  Q-006: hole                   # VER-GOLD-001's unrepresentable +128
+  Q-007: hole                   # does IO-SIG-001's "51 bits" count clk and rst
+  Q-008: hole                   # VER-PRNG-001 pins a PRNG into a normative clause
+  Q-009: hole                   # VER-REF-001's five rules need two facts they do not state
+  Q-010: hole                   # a thin closure: one corner, no derate, no OCV
+  Q-011: hole                   # SLVT's leakage is stated; the delta against RVT is not
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Every constant fir_params.py declares. This section is where the numbers
+# nobody owns show up — on a generator written before its NDF they are the
+# majority. Here there are none: all eight are compared by a row above, which is
+# what writing the RTL from the clauses rather than the other way round buys.
+code_symbols:
+
+  fir_params:
+    N_TAPS: fact
+    SAMPLE_W: fact
+    COEF_W: fact
+    PRODUCT_W: fact
+    RESULT_W: fact
+    ACC_W_DEFAULT: fact
+    ACC_W_MIN: fact
+    LATENCY: fact

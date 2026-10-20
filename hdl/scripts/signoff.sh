@@ -858,13 +858,14 @@ glsim_conform() {
     for f in pytest.log conform_gate.log run.log; do
         [ -f "${report}/${f}" ] && { cp -f "${report}/${f}" "${OUT}/glsim/${f}"; leg_log="${f}"; break; }
     done
-    # `fir`'s oracle gets named in words because a clause id and a sentence say
-    # more than a path does; every other design's is whatever its own tally
+    # `fir`'s oracle, and its fork `fir10ghz`'s (TODO #130), gets named in words
+    # because a clause id and a sentence say more than a path does; every other design's is whatever its own tally
     # recorded it compared against, and the design's tests directory when it
     # recorded nothing.
     local oracle_row
     case "${DESIGN}" in
-        fir) oracle_row="designs/fir/tests — VER-GOLD-001, a six-line integer convolution" ;;
+        fir|fir10ghz)
+             oracle_row="designs/${DESIGN}/tests — VER-GOLD-001, a six-line integer convolution" ;;
         *)   oracle_row=$(awk -F'\t' '$1 == "subject" { print $2 }' "${report}/stimulus.tsv" 2>/dev/null)
              oracle_row="${oracle_row:-${DESIGN_TESTS:-designs/${DESIGN}}}" ;;
     esac

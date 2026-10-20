@@ -1,0 +1,160 @@
+# Implementation manifest for fir10ghz: the 6-tap fixed-point systolic FIR,
+# forked from designs/fir/ at 1ecc3c5 on 2026-10-20 to be driven to a 100 ps
+# period with latency up to 25 cycles (TODO #130, NDF D-0016). Schema:
+# scripts/design.py. Every path is repo-relative.
+#
+# At the fork it is fir, unchanged: 250 ps, latency three, the same module
+# names (fir6_top, mac_cell), so every architectural step diffs against fir's
+# and ITERATIONS.md's I0 is a reproduction of fir's result. The comments below
+# are fir's, carried with the tree; where they tell history, it is fir's.
+#
+# fir was the first design in the repository whose RTL is written *from* its NDF
+# rather than projected onto one after the fact, which is why it is the design
+# scripts/ndf2rtl.py is exercised against: CHR-SCOPE-002 defines conformance as
+# an arithmetic equality against a six-line golden model, so "is the generated
+# hardware right" is a question a gate can answer without a human in the loop.
+design: fir10ghz
+title: 6-Tap Fixed-Point Systolic FIR, 10 GHz fork
+
+ndf: designs/fir10ghz/ndf
+
+# harness.yaml's design class. `dataflow` is what CHR-SCOPE-002 already says in
+# other words: no programmer-visible architecture, so conformance is an equality
+# against a golden model rather than a differential test against an ISA.
+class: dataflow
+
+rtl:
+  root: designs/fir10ghz/hw
+  top: fir6_top
+  entry: designs/fir10ghz/hw/fir6_top.py
+
+build: designs/fir10ghz/build
+tests: designs/fir10ghz/tests
+
+# The clause-to-code surface map: 27 rows, every constant fir_params.py declares
+# and every one of the 71 clauses bucketed (TODO #66). scripts/design.py derives
+# the `params` stage's verdict from this field being set, instead of taking a
+# second declaration that could disagree with it, and the pytest file that
+# asserts the map is derived from `tests:` the same way.
+#
+# This design's map is the reverse of the usual case: the RTL was written from
+# these clauses, so the map starts with nothing to burn down. What it is for is
+# that the two sides move independently afterwards.
+surface: designs/fir10ghz/tests/data/ndf_rtl_surface.yaml
+
+# Where this design's harness lives, role by role — the roles `harness.yaml`
+# names for the `dataflow` class, read by `scripts/harness.py`.
+#
+# `oracle` is deliberately absent. VER-MODEL-001 carries
+# `model=designs/fir10ghz/tests/fir6_model.py`, so the NDF already names it, and that
+# is the only binding that makes a role generatable from the specification alone
+# — a manifest entry beside it would be a second address for one artifact. The
+# rest are here because no clause names them yet, and `harness.py report` prints
+# what is left over as `unbound`. The five model roles are one module on purpose
+# (VER-MODEL-003: the cycle reference is subordinate to the oracle, and the two
+# must be read against each other).
+harness:
+  cycle-reference: designs/fir10ghz/tests/fir6_model.py        # VER-REF-001
+  stimulus-vocabulary: designs/fir10ghz/tests/fir6_model.py    # VER-STIM-001
+  stimulus-generator: designs/fir10ghz/tests/fir6_model.py     # VER-PRNG-001
+  sim-harness: designs/fir10ghz/tests/fir6_sim.py              # builds once into <build>/sim/
+  bulk-engine: designs/fir10ghz/tests/sim/fir6_sim.cpp         # VER-PIN-001 is what admits it
+
+# 250 ps IS the target, and it is normative: CON-TIME-001 states it as a MUST
+# against the technology CON-TECH-001 names. It moved from 400 ps on 2026-10-14
+# (D-0015): the user set 4 GHz as the goal and released FIR-LAT-001's one cycle,
+# and one cut in every cell's tree plus an output register reach it at latency 3. It was 2.0 ns as a synthesis probe
+# with no clause behind it, 500 ps from 2026-09-18, and 600 ps from 2026-09-28 —
+# 500 ps was never met at the corner the clause names (D-0012) and D-0013 moved
+# the requirement to the fastest period that structure closed at. D-0014
+# (2026-10-05) replaced the structure: carry-save accumulators take the two
+# ripple adders out of the sample path, and the target moved to 400 ps.
+#
+# It is also what designs/fir10ghz/pnr/constraint.sdc states, and the SDC takes
+# precedence — synth.sh reads this field only when a design has no SDC. Kept in
+# step with it deliberately: two clock numbers that can disagree is the thing
+# ONE SDC exists to prevent. CON-TIME-001 carries the measured figures and
+# D-0014 the move to this period; Q-010 owns what is still not modelled -- no
+# OCV, no derate, one RC corner under both timing corners.
+clock-ns: 0.25
+
+# ASAP7's threshold flavour, read by hdl/scripts/synth.sh. NDF CON-TECH-001 makes
+# this normative rather than a tuning knob: every timing and area figure the tree
+# states is against SLVT, and RVT misses the period by 239 ps. D-0009 is why, and
+# what it costs. designs/fir10ghz/pnr/config.mk says the same thing to ORFS as
+# ASAP7_USE_VT — synthesis and P&R measuring against different libraries is the
+# failure this pair exists to avoid.
+vt: SLVT
+
+# hdl/scripts/lec.sh's per-module cap. The 300 s default is calibrated on
+# control logic; this design is one 8x8 signed multiplier repeated six times,
+# and a mapped multiplier is the hard case for equivalence-by-SAT.
+# Measured: mac_cell TIMEOUTs at 300 s and PROVES at 1128 s (TODO #65).
+#
+# SINCE 2026-10-05 THE CAP DOES NOT BIND. The carry-save cell (D-0014) has no
+# multiplier for SAT to choke on — its tree is XOR/AND/OR — and the six cells are
+# one module again: `lec` PROVES mac_cell in 4 s and fir6_top in 1 s, and the
+# stage is `ok` for the first time. What follows is the history of the cap,
+# measured on the multiplier-then-adder cell, kept because it is why the cap
+# is 100 s and not more.
+#
+# The tapered default (PRM-ACCW-001, 2026-09-18 to 2026-10-05) made this five
+# proofs rather than one: the six cells took five width shapes, so `lec` proved
+# mac_cell_w18_18, w18_17, w17_17, w17_16 and w16_16 separately.
+#
+# MEASURED at this 100 s cap, 2026-09-18: w17_17 and w18_18 PROVEN at ~129 s
+# each (SAT times out, ABC decides it); w16_16, w17_16 and w18_17 TIMEOUT, and
+# w16_16 still TIMEOUTs at --timeout 300 (364 s). The stage is PARTIAL, which
+# is 3 of 5 cells with no equivalence verdict. Smaller cells did not turn out to
+# be easier ones — SAT on a mapped multiplier is not monotone in width.
+#
+# Raising the cap is the obvious response and it is deliberately NOT taken here:
+# D-0008 rejected `lec` as the mapped netlist's evidence precisely because an
+# unconverged proof answers nothing, and `conform-synth` answers the same
+# question by running the oracle over the mapped netlist — 6 499 015 results,
+# all matched, in 93 s. A cap that makes this green would cost more than the
+# check it would replace.
+lec-timeout-s: 100
+
+# What the flow does for this design, stage by stage, in the order it runs them.
+# Every stage `harness.yaml` declares has a row here and `scripts/design.py
+# check` refuses a manifest that is missing one: a stage added to the flow is a
+# question every design has to answer, and silence would answer it by skipping.
+#
+#   run        the flow runs it. Whether it SUCCEEDS is a question for the run
+#   n/a        this design has no need of what the stage does, with the reason
+#   unserved   it is owed what the stage does and this repository cannot provide
+#              it — the flow skips it either way, and `scripts/harness.py` reads
+#              the two apart, so an unserved stage never excuses a harness role
+flow:
+  deps:          run
+  spec:          run
+  params:        run
+  unit:          run
+  impl:          run
+  impl-gate:     run
+  rtl:           run
+  backends:      run
+  check-pycc:    run
+  soc:           n/a       no SoC and no register map — this block is a datapath with a
+    streaming interface, and CHR-SCOPE-002 says it has no programmer-visible architecture
+  fw:            n/a       CHR-SCOPE-002 — this block executes no programs, so there are none
+    to build
+  rtlsim:        n/a       a program-trace simulator has nothing to run — this block executes no
+    programs
+  conform-rtl:   run
+  check-backends: n/a       same — system verification replays program traces against an interface
+    this block does not have
+  sweep:         n/a       same — there is no program corpus to sweep
+  coverage:      n/a       same — port coverage is measured over that harness
+  isa:           n/a       CHR-SCOPE-002 — this block has no programmer-visible architecture, so
+    there is nothing to conform to
+  synth:         run
+  lec:           run
+  conform-synth: run
+  pnr:           run
+  conform-pnr:   run
+  signoff:       run
+  power:         run
+  esl:           n/a       no performance model in this repository models this design
+  model:         n/a       model/tests exercises that performance model

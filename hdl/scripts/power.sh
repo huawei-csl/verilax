@@ -201,13 +201,18 @@ command -v "${OPENROAD}" >/dev/null 2>&1 || [ -x "${OPENROAD}" ] \
 # needs stimulus, and stimulus is the design's own. A design with no driver gets
 # MISSING rather than a number from a default, which would be the guess this
 # stage exists to replace.
-case "${DESIGN}" in
-    fir) ;;
-    *)   bad "no activity driver for ${DESIGN} — power needs this design's own stimulus"
-         bad "  fir drives VER-STIM-001's vocabulary through designs/fir/tests/sim/fir6_sim.cpp"
-         bad "  write the equivalent for ${DESIGN}, or leave the row unserved in its design.yaml"
-         exit 42 ;;
-esac
+#
+# The driver is the `fir6_sim` harness, so a design has one when its tests carry
+# that harness: `fir` and the designs forked from it (`fir10ghz`, TODO #130),
+# found by the file rather than by a list of names that a fork would have to
+# join.
+if [ ! -f "${REPO_DIR}/${DESIGN_TESTS:-designs/${DESIGN}/tests}/fir6_sim.py" ] \
+   || [ ! -f "${REPO_DIR}/${DESIGN_TESTS:-designs/${DESIGN}/tests}/sim/fir6_sim.cpp" ]; then
+    bad "no activity driver for ${DESIGN} — power needs this design's own stimulus"
+    bad "  fir drives VER-STIM-001's vocabulary through designs/fir/tests/sim/fir6_sim.cpp"
+    bad "  write the equivalent for ${DESIGN}, or leave the row unserved in its design.yaml"
+    exit 42
+fi
 
 [ -f "${GATE_V}" ] || die "no ${GATE_V#"${REPO_DIR}/"} — run hdl/scripts/pnr.sh --design ${DESIGN} first"
 [ -f "${ODB}" ]    || die "no ${ODB#"${REPO_DIR}/"} — the routed database is what carries the parasitics"

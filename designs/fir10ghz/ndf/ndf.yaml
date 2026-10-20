@@ -1,0 +1,53 @@
+# NDF manifest for fir10ghz: the 6-tap fixed-point systolic FIR, forked from
+# designs/fir/ at 1ecc3c5 to be driven to a 100 ps period (D-0016, TODO #130).
+# See README.md for the conventions this tree uses (NDF v0.1). This is the
+# smallest tree in designs/ and is meant to be read first.
+project: fir10ghz
+title: 6-Tap Fixed-Point Systolic FIR, 10 GHz fork — Normative Description
+baseline: spec-v0.1
+
+# There is no source design document, and no external architecture authority
+# either: a dataflow block has no programmer-visible ISA. This tree is the whole
+# specification. See README.md, Authority.
+sources:
+  architecture-authoritative:
+    - none                               # no ISA — see CHR-SCOPE-002
+  authoritative:
+    - this tree                          # no source document exists
+  reference:
+    - ../../NDF.md                       # the NDF conventions this tree follows
+
+# Per-area clause ID prefixes (PREFIX-AREA-NUMBER, e.g. MAC-CELL-001).
+id-prefixes:
+  - CHR      # charter / intent / scope
+  - DEF      # glossary definitions
+  - ARCH     # chain topology
+  - MAC      # the multiply-accumulate cell
+  - FIR      # filter behavior — the transfer function, latency, exactness
+  - IO       # streaming sample interface and coefficient load interface
+  - CON      # constraints (throughput, timing, resource)
+  - PRM      # kind=option design-space parameters
+  - VER      # verification / acceptance criteria
+  - D        # decision records
+  - Q        # open questions
+
+layers:
+  L0: intent
+  L1: contract
+  L2: mechanism
+  L3: executable
+
+edges:
+  - refines
+  - depends-on
+  - conflicts-with
+  - verifies
+  - derived-from
+  - affects
+  - blocks
+
+groups: {}
+
+lint:
+  ban-words: [appropriately, as needed, etc., handle, support]
+  require-keyword-in-req: true
