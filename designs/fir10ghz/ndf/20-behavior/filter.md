@@ -96,7 +96,7 @@ A `ready` output would carry the constant 1 for the lifetime of the design, and
 an interface signal with one reachable value is an untested path, not a feature
 ([[D-0002]]).
 
-## Fixed latency of three cycles {#FIR-LAT-001}
+## Fixed latency of five cycles {#FIR-LAT-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-GOAL-001 -->
 
 If sample `n` is accepted in cycle `t`, then `y_valid` MUST be high and `y_data`
@@ -104,7 +104,7 @@ MUST equal `y[n]` in cycle `t+L`, and `y_valid` MUST be low in every cycle that
 is not `L` cycles after an accepted sample:
 
 ```text ndf:normative
-latency L         3 cycles        y_valid in cycle t+L is x_valid in cycle t
+latency L         5 cycles        y_valid in cycle t+L is x_valid in cycle t
 ```
 
 Latency is exactly `L` for every sample, with no variation and no warm-up:
@@ -114,10 +114,17 @@ sample's result appears `L` cycles after it was accepted whether or not any
 sample follows it, because the registers that carry it free-run
 ([[FIR-ADV-001]], [[D-0015]]).
 
-Three cycles are the sample's way through the block: the cycle it is accepted,
-in which its product is formed and half reduced; the cycle after, in which the
-product is added into the partial sums ([[MAC-REC-001]]); and the cycle in which
-cell 0's pair is resolved into the output register ([[ARCH-BLOCK-001]]).
+Five cycles are the sample's way through the block: the cycle it is accepted,
+in which its product is formed and reduced to four rows; the cycle after, in
+which those are reduced to two; the cycle after that, in which the product is
+added into the partial sums ([[MAC-REC-001]]); and the two cycles in which cell
+0's pair is resolved, low half then high half, into the output register
+([[ARCH-BLOCK-001]]).
+
+**It was three cycles from 2026-10-14 to 2026-10-20** ([[D-0017]]). Toward a
+100 ps period ([[D-0016]]) the tree is cut a second time and the output adder
+split over two stages; each costs one cycle. The user's ceiling for this design
+is twenty-five.
 
 **It was one cycle until 2026-10-14** ([[D-0015]]). The transposed form registers
 every partial sum as it is formed, so with the product and the add in one cycle
@@ -137,18 +144,19 @@ costs nothing while the two agree and is the whole point when they stop: this is
 the number a pipeline stage moves first, and when [[D-0015]] took that route the
 change appeared as a figure rather than as a failed assertion. Measured 1 on the
 emitted Verilog, the mapped netlist and the routed netlist alike until
-2026-10-14; the figure for `L = 3` is restated with the implementation that
-first carries it (TODO #124c–e).
+2026-10-14; 3 on all three from then until 2026-10-20 (TODO #124e, #130a);
+the figure for `L = 5` is restated with the implementation that first carries
+it (TODO #130d1).
 
 ## Data-driven advance {#FIR-ADV-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-INTENT-001 -->
 
 The state of the chain — the six coefficient registers and the six accumulator
 pairs — MUST advance exactly once per accepted sample and MUST remain unchanged
-in every other cycle. Each accumulator pair loads once per accepted sample, in
-the cycle after it is accepted ([[MAC-CELL-001]]), and in no other cycle; so an
-idle cycle — `x_valid` low — MUST leave every accumulator holding its value
-unless the cycle before it accepted a sample, and MUST leave every coefficient
+in every other cycle. Each accumulator pair loads once per accepted sample, two
+cycles after it is accepted ([[MAC-CELL-001]], [[D-0017]]), and in no other
+cycle; so an idle cycle — `x_valid` low — MUST leave every accumulator holding
+its value unless the cycle two before it accepted a sample, and MUST leave every coefficient
 register holding its value unless it shifts one in ([[DEF-SAMPLE-001]]).
 
 The registers that carry a sample in flight are not the chain's state and are

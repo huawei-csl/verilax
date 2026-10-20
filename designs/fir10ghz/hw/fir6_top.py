@@ -4,29 +4,32 @@
 
 in exact integer arithmetic over signed 8-bit samples and coefficients
 (CHR-INTENT-001, FIR-TF-001, FIR-EXACT-001), one sample accepted per clock
-cycle indefinitely (FIR-RATE-001), result available `LATENCY` = 3 cycles later
-(FIR-LAT-001, D-0015).
+cycle indefinitely (FIR-RATE-001), result available `LATENCY` = 5 cycles later
+(FIR-LAT-001, D-0015, D-0017).
 
 ARCH-BLOCK-001 says the block MUST consist of exactly five things, and this
 file is those five:
 
   1. a chain of six identical `mac_cell`s (ARCH-CHAIN-001, MAC-CELL-001), each
      holding its partial sum as a carry-save (sum, carry) pair (D-0014) and
-     cutting its tree once with a stage register (D-0015);
+     cutting its tree twice with stage registers (D-0015, D-0017);
   2. the net that presents `x_data` to all six of them in the same cycle — the
      one non-local wire in the block, and the price of the transposed form
      (DEF-TRANSPOSED-001, D-0001);
-  3. the valid pipeline, three 1-bit registers `v1 -> v2 -> y_valid`
-     delaying `x_valid` by three cycles; `v1` is every cell's accumulator
-     enable;
+  3. the valid pipeline, five 1-bit registers `v1 -> v2 -> v3 -> v4 ->
+     y_valid` delaying `x_valid` by five cycles; `v2` is every cell's
+     accumulator enable;
   4. the one carry-propagate adder in the block, `s[0] + k[0]`, which resolves
-     cell 0's pair — the only place a carry runs the width of a word;
+     cell 0's pair in two stages (D-0017): the low half and its carry out in
+     one cycle, registered with the pair's high halves, and the high half with
+     that carry in the next — the only place a carry runs further than a bit;
   5. the `W`-bit output register behind it, which is `y_data`, sign-extended.
 
-Cycle by cycle, a sample accepted in cycle `t`: its product is formed and half
-reduced into every cell's stage register in `t`; added into the pairs in `t+1`
-under `v1`; resolved by the adder into the output register in `t+2`; and on
-`y_data`, with `y_valid` high, in `t+3`.
+Cycle by cycle, a sample accepted in cycle `t`: its product is formed and
+reduced to four rows in every cell's first stage register in `t`, to two rows
+in the second in `t+1`; added into the pairs in `t+2` under `v2`; the low half
+of cell 0's pair resolved in `t+3`, the high half into the output register in
+`t+4`; and on `y_data`, with `y_valid` high, in `t+5`.
 
 There is no state machine, no counter, no arbiter and no queue, which is what
 makes FIR-RATE-001 unconditional: a block with nothing to arbitrate has no
@@ -55,6 +58,7 @@ from pycircuit import (
     CycleAwareCircuit,
     CycleAwareDomain,
     cas,
+    cat,
     compile_cycle_aware,
     wire_of,
 )
@@ -136,20 +140,22 @@ def fir6_top(
     c_shift = _in(inputs, "c_shift", m, domain, prefix, 1)
     c_in    = _in(inputs, "c_in",    m, domain, prefix, coef_w)
 
-    # ── 3, first stage. v1: x_valid one cycle late, the accumulator enable ──
-    # FIR-ADV-001: the chain's state moves once per accepted sample, in the
-    # cycle after it is accepted — when its rows sit in the stage registers.
-    # Reset-low, so a sample in flight at a reset is never accumulated
-    # (FIR-RESET-001).
+    # ── 3, first stages. v2: x_valid two cycles late, the accumulator enable ──
+    # FIR-ADV-001: the chain's state moves once per accepted sample, two
+    # cycles after it is accepted — when its rows sit in the second stage
+    # registers (D-0017). Reset-low, so a sample in flight at a reset is never
+    # accumulated (FIR-RESET-001).
     def _valid(name):
         return domain.signal(width=1, reset_value=0,
                              name=f"{prefix}_{name}" if prefix else name)
 
     v1 = _valid("v1")
     v1 <<= x_valid
+    v2 = _valid("v2")
+    v2 <<= v1
 
     # ── 1 + 2. The chain, and the broadcast net that feeds it ────────
-    # `x_data` and `v1` go to every cell unchanged and in the same cycle —
+    # `x_data` and `v2` go to every cell unchanged and in the same cycle —
     # that is the broadcast of ARCH-CHAIN-001, fan-out `taps`, written here as
     # the same two signals appearing in every call rather than as a wire this
     # file has to name.
@@ -168,7 +174,7 @@ def fir6_top(
             cell_module,
             inputs={
                 "x_data":  x_data,
-                "acc_en":  v1,
+                "acc_en":  v2,
                 "c_in":    c_up,
                 "c_shift": c_shift,
                 "s_up":    s_up,
@@ -181,31 +187,51 @@ def fir6_top(
         # so one loop carries both.
         s_up, k_up, c_up = cell["s"], cell["k"], cell["c"]
 
-    # ── 3, the rest. y_valid: x_valid delayed by three cycles, nothing more ──
+    # ── 3, the rest. y_valid: x_valid delayed by five cycles, nothing more ──
     # FIR-LAT-001. No enable and no condition: `y_valid` is high in exactly the
     # cycles that come LATENCY after an accepted sample (IO-RES-001), with no
     # variation and no warm-up. The pipeline free-runs, so a result in flight
     # arrives whatever the input does meanwhile; reset-low, so reset discards
     # the samples in flight (FIR-RESET-001, D-0015).
-    v2 = _valid("v2")
-    v2 <<= v1
+    v3 = _valid("v3")
+    v3 <<= v2
+    v4 = _valid("v4")
+    v4 <<= v3
     y_valid = _valid("y_valid_q")
-    y_valid <<= v2
-    assert LATENCY == 3, "FIR-LAT-001: v1, v2, y_valid_q — three cycles"
+    y_valid <<= v4
+    assert LATENCY == 5, "FIR-LAT-001: v1, v2, v3, v4, y_valid_q — five cycles"
 
     # ── 4 + 5. The result ────────────────────────────────────────────
     # Cell 0's partial sum r[0] = s[0] + k[0], resolved by the one
     # carry-propagate adder in the block into the output register, which
     # loads every cycle — a pipeline stage, not a buffer (IO-NOBP-001). At
     # 250 ps the adder cannot reach the port with the output delay on it, so
-    # the port is driven from a register (D-0015). The add is modulo 2^W and
-    # exact, because r[0] fits W signed bits (FIR-RANGE-001, PRM-ACCW-001);
-    # `y_data` is the register sign-extended to 32 bits, combinationally —
-    # D-0004's reading of the surplus. Under the 32-bit explore point the
-    # extension is a no-op.
-    y_q = domain.signal(width=acc_w, reset_value=0,
-                        name=f"{prefix}_y_q" if prefix else "y_q")
-    y_q <<= s_up + k_up
+    # the port is driven from a register (D-0015). At 100 ps the 18-bit carry
+    # chain was 156 ps by itself (I1), so the adder runs in two stages
+    # (D-0017): the low `lo = W // 2` bits and their carry out into `oa_*`
+    # registers with the pair's high halves, then the high bits with that
+    # carry into the output register. Every `oa_*` register loads every cycle
+    # and is read only through the output register, whose value is read only
+    # under `y_valid`. The add is modulo 2^W and exact, because r[0] fits W
+    # signed bits (FIR-RANGE-001, PRM-ACCW-001); `y_data` is the register
+    # sign-extended to 32 bits, combinationally — D-0004's reading of the
+    # surplus. Under the 32-bit explore point the extension is a no-op.
+    def _reg(name, width):
+        return domain.signal(width=width, reset_value=0,
+                             name=f"{prefix}_{name}" if prefix else name)
+
+    lo, hi = acc_w // 2, acc_w - acc_w // 2
+    low = s_up.slice(lsb=0, width=lo).zext(lo + 1) + k_up.slice(lsb=0, width=lo).zext(lo + 1)
+    oa_lo, oa_c = _reg("oa_lo", lo), _reg("oa_c", 1)
+    oa_sh, oa_kh = _reg("oa_sh", hi), _reg("oa_kh", hi)
+    oa_lo <<= low.slice(lsb=0, width=lo)
+    oa_c <<= low.slice(lsb=lo, width=1)
+    oa_sh <<= s_up.slice(lsb=lo, width=hi)
+    oa_kh <<= k_up.slice(lsb=lo, width=hi)
+    high = oa_sh + oa_kh + oa_c.zext(hi)          # modulo 2^hi: the carry out is r[0]'s, dropped
+
+    y_q = _reg("y_q", acc_w)
+    y_q <<= cat(high, oa_lo)
     y_data = sext_to(y_q, result_w)
 
     outs = {"y_valid": y_valid, "y_data": y_data}

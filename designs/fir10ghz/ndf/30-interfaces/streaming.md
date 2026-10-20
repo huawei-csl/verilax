@@ -49,9 +49,9 @@ about its value, and it does not delay a result already in flight.
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-SCOPE-001 -->
 
 `y_valid` MUST be high in exactly the cycles that come `L` cycles after an
-accepted sample — `L = 3`, [[FIR-LAT-001]] — and `y_data` MUST then carry that
+accepted sample — `L = 5`, [[FIR-LAT-001]] — and `y_data` MUST then carry that
 sample's result. It was the cycles immediately following one until 2026-10-14
-([[D-0015]]). The
+([[D-0015]]), and three cycles after one until 2026-10-20 ([[D-0017]]). The
 correspondence is one-to-one and order-preserving, so a consumer that counts
 `y_valid` cycles knows the sample index without any tag on the interface.
 

@@ -40,27 +40,33 @@ coefficient path        c[k] -> partial-product AND -> two 3:2 layers
                                     -> stage register setup
                         (never concurrent with the sample path, IO-COEF-003)
 
-accumulate path         stage register, s[k+1], k[k+1]
-                                    -> three 3:2 layers -> sum/carry register setup
+second stage path       stage register -> two 3:2 layers
+                                    -> second stage register setup
 
-enable path             v1 -> the enables of every sum and carry register
+accumulate path         second stage register, s[k+1], k[k+1]
+                                    -> two 3:2 layers -> sum/carry register setup
 
-output adder path       s[0], k[0] -> W-bit carry-propagate adder
+enable path             v2 -> the enables of every sum and carry register
+
+output adder path       s[0], k[0] -> low W/2-bit carry-propagate adder
+                                    -> output adder stage register setup
+                        stage register -> high carry-propagate adder
                                     -> output register setup
 
 output path             output register -> y_data port
 
-control path            v1 -> v2 -> y_valid register -> y_valid port
+control path            v1 -> v2 -> v3 -> v4 -> y_valid register -> y_valid port
 ```
 
 Four terms are worth naming. The broadcast net is the only non-local wire in the
 block and its delay grows with the tap count, so it is the term that will bound
 [[PRM-TAPS-001]] at large `N`; since [[D-0015]] it ends at a register two layers
 into the tree. The tree's depth grows with the logarithm of its row count, no
-carry crosses more than one bit anywhere in it, and it is cut once
-([[MAC-CELL-001]]). The output adder is the one carry-propagate adder in the
-block, `W` bits wide ([[PRM-ACCW-001]]), and since [[D-0015]] it runs between two
-registers and no port. The enable net fans out to every bit of every accumulator
+carry crosses more than one bit anywhere in it, and it is cut twice — every
+stage two 3:2 layers ([[MAC-CELL-001]], [[D-0017]]). The output adder is the one
+carry-propagate adder in the block, `W` bits wide ([[PRM-ACCW-001]]); since
+[[D-0015]] it runs between two registers and no port, and since [[D-0017]] in
+two halves with a register between them. The enable net fans out to every bit of every accumulator
 pair, `2 x 6 x W` loads, and is the path a further cut in the tree would expose
 first ([[D-0015]], alternative (b)).
 
@@ -298,15 +304,16 @@ needs more has departed from [[ARCH-CHAIN-001]]:
                                     W = 18              W = 32
                                     (the default)       (PRM-ACCW-001's
                                                          other option)
-  multiply-add compressor trees            6                 6     (each cut once)
-  carry-propagate adders                   1                 1     (the output adder)
+  multiply-add compressor trees            6                 6     (each cut twice)
+  carry-propagate adders                   1                 1     (the output adder, two stages)
   carry-propagate adder width             18                32 bits
   accumulator flip-flops         6 x 2 x 18 = 216    6 x 2 x 32 = 384 bits
-  stage flip-flops               6 x 4 x 18 = 432    6 x 4 x 32 = 768 bits
+  stage flip-flops               6 x 6 x 18 = 648    6 x 6 x 32 = 1152 bits
   coefficient flip-flops               6 x 8 =  48     6 x 8 =  48 bits
+  output adder flip-flops   9 + 1 + 2 x 9 =  28    16 + 1 + 2 x 16 =  49 bits
   output register flip-flops                   18              32 bits
-  valid pipeline flip-flops                     3               3 bits
-  total flip-flops                             717            1235
+  valid pipeline flip-flops                     5               5 bits
+  total flip-flops                             963            1670
 
   Cell 5's upstream pair is the constant (0, 0) (MAC-REC-001 line 1); an
   implementation MAY fold those two rows out of cell 5's tree.  Bits of a stage
@@ -356,6 +363,15 @@ reported exactly 717 sequential cells on 2026-10-14, which is this clause
 checked against a tool rather than against itself — as the 265, 241 and 153 of
 the previous structures were in their day.
 
+**What the table was until 2026-10-20** ([[D-0017]]): one cut in each tree, so
+4 stage rows per cell — **432** stage bits at `W = 18`, 768 at `W = 32` — no
+output adder registers, and three valid bits: **717** in all at `W = 18` and
+**1235** at `W = 32`. Synthesis of that structure reported exactly 717
+sequential cells on 2026-10-14, and the routed netlist held 510. The second
+cut adds 2 rows of `W` per cell (216 bits at `W = 18`), the output adder's
+stage register `W/2` sum bits, one carry and the pair's two high halves (28),
+and two valid bits.
+
 **What the table was until 2026-10-14** ([[D-0015]]): the same six trees uncut,
 the same adder, and no stage, output or valid-pipeline registers beyond one
 `y_valid` flip-flop — **265** at `W = 18` (216 + 48 + 1) and 433 at `W = 32`.
@@ -374,15 +390,15 @@ tap count N   : default=6   explore=4,8,16   unit=taps
 literal 6 — six cells, six shifts, a five-result coefficient window — is that
 default in evidence. The structure generalises without change of kind: `N` cells,
 `N` shifts to load a set, an `N-1` result mixed window ([[IO-COEF-002]]), latency
-still three cycles, utilisation still 100 %.
+still five cycles, utilisation still 100 %.
 
 Two things grow with `N` and one does not. The broadcast net's fan-out is `N`, so
 the critical path grows ([[CON-TIME-001]]) — this is the term that eventually
 forces a buffer tree or a pipelined broadcast, and it is why the transposed form
 is not automatically right at large `N` ([[D-0001]]). The accumulator width grows
 as `log2(N)` ([[PRM-ACCW-001]]), which is the coupling this option declares.
-Latency does not grow at all: it is [[FIR-LAT-001]]'s three cycles at any `N`,
-because the cut is inside each cell and the partial sums still move one cell per
+Latency does not grow at all: it is [[FIR-LAT-001]]'s five cycles at any `N`,
+because the cuts are inside each cell and the partial sums still move one cell per
 sample. Until 2026-10-14 this sentence called latency — then one cycle — the
 transposed form's distinguishing property; [[D-0015]] gave up the one cycle, and
 what is left of the distinction is that it does not grow.

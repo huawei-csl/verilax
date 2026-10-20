@@ -1,31 +1,35 @@
 """One stage of the transposed chain — the multiply-accumulate cell, MAC-CELL-001.
 
-Five elements and nothing else: a coefficient register, the product stage of
-a multiply-add compressor tree, a stage register cutting the tree, its
+Six elements and nothing else: a coefficient register, the product stage of
+a multiply-add compressor tree, two stage registers cutting the tree, its
 accumulate stage, and an accumulator register *pair* holding the cell's partial
-sum in carry-save form (D-0014, D-0015). Six of these, the valid pipeline, the
-one adder that resolves cell 0's pair and the output register behind it make
-the whole datapath (ARCH-BLOCK-001).
+sum in carry-save form (D-0014, D-0015, D-0017). Six of these, the valid
+pipeline, the two-stage adder that resolves cell 0's pair and the output
+register behind it make the whole datapath (ARCH-BLOCK-001).
 
     c[k]          <- c_in                          when c_shift   (IO-COEF-001)
     p[0..3]       <- two 3:2 layers of pp(c[k], x_data)   every cycle
-    (s', k')       = three 3:2 layers of ( p[0..3], s_up, k_up )  mod 2^W
+    q[0..1]       <- two 3:2 layers of p[0..3]            every cycle
+    (s', k')       = two 3:2 layers of ( q[0..1], s_up, k_up )  mod 2^W
     (s[k], k[k])  <- (s', k')                      when acc_en    (FIR-ADV-001)
 
 with `s' + k' = c[k]*x + s_up + k_up (mod 2^W)`, `c[k]` and `x` as they stood
-in the cycle before. `acc_en` is `x_valid` delayed one cycle — the top level's
-`v1` — so the pair loads in the cycle after a sample is accepted, when that
-sample's rows are in the stage register (MAC-CELL-001). The partial sum
+two cycles before. `acc_en` is `x_valid` delayed two cycles — the top level's
+`v2` — so the pair loads two cycles after a sample is accepted, when that
+sample's rows are in the second stage register (MAC-CELL-001). The partial sum
 MAC-REC-001 calls `r[k]` is never a wire here: it is the value `s[k] + k[k]`
 read as a W-bit signed number, and only cell 0's is ever resolved — by the
 output adder in `fir6_top`.
 
-**Why the cut is here, and the same in every cell.** At 250 ps the uncut tree
-from a register is 322 ps (TODO #124a, `o`). Cutting after the product rows'
-second layer leaves the sample path two layers deep and puts the upstream pair
-after the cut, where the partial-sum path crosses three layers and no register.
-The cut is identical in all six cells, so every product is late by the same one
-cycle and meets the partial sums MAC-REC-001 says it meets (D-0009 (a), D-0015).
+**Why the cuts are here, and the same in every cell.** At 250 ps the uncut
+tree from a register is 322 ps (TODO #124a, `o`), so D-0015 cut it after the
+product rows' second layer. At 100 ps the remaining three layers from the
+upstream pair were the recurrence's 158 ps (I1), so D-0017 cuts again after
+two more layers: two product rows registered, and the partial-sum path crosses
+a 4:2 — two layers — and no register. Every stage of the tree is now two 3:2
+layers. The cuts are identical in all six cells, so every product is late by
+the same two cycles and meets the partial sums MAC-REC-001 says it meets
+(D-0009 (a), D-0015, D-0017).
 
 `s_up`/`k_up` are the upstream neighbour's pair, `(s[k+1], k[k+1])`; `c_in` is
 the upstream neighbour's coefficient register, `c[k+1]`. Both come from cell
@@ -39,7 +43,7 @@ signed multiply, fed into a tree shared with two more operands". The rows below
 are the modified Baugh-Wooley array, and the tree is word-level 3:2 compressors
 in the order `designs/fir10ghz/experiments/arith-routes/gen.py cs` writes them —
 that probe is the oracle this file is held to (TODO #118) — cut where
-`designs/fir10ghz/experiments/pipeline-routes/gen.py s2o` cuts it (TODO #124). Modified
+`designs/fir10ghz/experiments/deep-routes/gen.py s3o_a2` cuts it (TODO #130d1). Modified
 Baugh-Wooley, `a` = coefficient (Wc bits), `b` = sample (Wx bits):
 
     a*b = SUM_{i<Wc-1, j<Wx-1} a_i b_j 2^(i+j)  +  a_{Wc-1} b_{Wx-1} 2^(Wc+Wx-2)
@@ -57,8 +61,8 @@ neither half can be sign-extended into a wider neighbour.
 
 Written by `scripts/ndf2rtl.py` from `designs/fir10ghz/ndf/` in one round against
 that script's five-gate acceptance test (TODO #63), and rewritten by hand for
-the carry-save cell (TODO #118, D-0014) and its stage register (TODO #124c,
-D-0015). Committed source, not a build
+the carry-save cell (TODO #118, D-0014), its stage register (TODO #124c,
+D-0015) and its second (TODO #130d1, D-0017). Committed source, not a build
 artifact: nothing in the flow regenerates this file, `designs/fir10ghz/build/` is
 where generated files go, and `scripts/flow.sh --design fir10ghz impl-gate` is the
 stage that re-measures it.
@@ -180,7 +184,7 @@ def mac_cell(
     # which is why a shift in the next cycle reaches no sample already taken
     # (IO-COEF-002/003). The stage register loads every cycle; what it holds
     # in a cycle that carried no sample is never read, because `acc_en` is low
-    # in the cycle after (D-0015). pyCircuit gives every register a reset, so
+    # two cycles after (D-0015, D-0017). pyCircuit gives every register a reset, so
     # these clear with the rest; ARCH-RESET-001 allows that and does not ask it.
     rows = baugh_wooley_rows(m, domain, coef, x_data, acc_w, a_w=coef_w, b_w=sample_w)
     rows = compress(m, domain, rows, acc_w, layers=2)
@@ -191,9 +195,20 @@ def mac_cell(
         reg <<= row
         staged.append(reg)
 
-    # Accumulate stage: the four registered rows and the upstream pair, three
-    # layers to two. The pair is appended last, so it enters the tree late and
-    # the partial-sum path stays short.
+    # Second product stage (D-0017): the four registered rows, two more 3:2
+    # layers to two, registered again. Like the first, this register loads every
+    # cycle and is read only under `acc_en`, which is `x_valid` two cycles late.
+    rows = compress(m, domain, staged, acc_w, layers=2)
+    assert len(rows) == 2, "MAC-CELL-001: two more layers leave two product rows"
+    staged = []
+    for i, row in enumerate(rows):
+        reg = domain.signal(width=acc_w, reset_value=0, name=f"{prefix}_q{i}")
+        reg <<= row
+        staged.append(reg)
+
+    # Accumulate stage: the two registered product rows and the upstream pair,
+    # a 4:2 in two 3:2 layers. The pair is appended last, so it crosses both
+    # layers — the partial-sum path is two layers, down from three (D-0017).
     s_next, k_next = compress(m, domain, staged + [s_up, k_up], acc_w)
 
     outs = {"s": acc_s, "k": acc_k, "c": coef}

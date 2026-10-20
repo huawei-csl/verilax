@@ -30,11 +30,13 @@ COEF_W = 8          # PRM-WIDTH-001: coefficient width Wc, default=8
 # FIR-EXACT-001 requires the full product with never a discarded bit.
 PRODUCT_W = COEF_W + SAMPLE_W
 
-# FIR-LAT-001: `latency L  3 cycles` — y_valid is x_valid delayed by L. One
+# FIR-LAT-001: `latency L  5 cycles` — y_valid is x_valid delayed by L. One
 # cycle until 2026-10-14; D-0015 cut every cell's tree once and registered the
-# output, for a 250 ps period. `fir6_top` asserts its valid pipeline is this
-# deep, and the tests measure it out of the block and compare.
-LATENCY = 3
+# output, for a 250 ps period (L = 3); D-0017 cut the tree a second time and
+# split the output adder over two stages, toward 100 ps (L = 5). `fir6_top`
+# asserts its valid pipeline is this deep, and the tests measure it out of the
+# block and compare.
+LATENCY = 5
 
 # IO-SIG-001: `y_data out 32`. D-0004 is why 32 and not the 18 FIR-RANGE-001
 # proves sufficient — the surplus bits are sign extension, not information.

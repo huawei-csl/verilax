@@ -179,22 +179,26 @@ facts:
     unit: bits
     clause: CON-RES-001
     ndf: {block: {row: 'total flip-flops', nth: 1}}
-    code: {expr: 'N_TAPS * (2 + 4) * ACC_W_DEFAULT + N_TAPS * COEF_W + ACC_W_DEFAULT + LATENCY'}
+    code: {expr: 'N_TAPS * (2 + 6) * ACC_W_DEFAULT + N_TAPS * COEF_W + ACC_W_DEFAULT + (ACC_W_DEFAULT // 2 + 1 + 2 * (ACC_W_DEFAULT - ACC_W_DEFAULT // 2)) + LATENCY'}
     relation: eq
     verdict: agrees
     note: >
-      384 accumulator + 768 stage + 48 coefficient + 32 output + 3 valid. The
-      `2` is the carry-save pair and the `4` the stage register's rows
-      (MAC-CELL-001); the output register is W wide and the valid pipeline is
-      LATENCY deep (ARCH-BLOCK-001, D-0015). Until 2026-10-14 the expression was
-      `N * 2 * W + N * Wc + 1`, the `+ 1` the one y_valid flip-flop.
+      384 accumulator + 1152 stage + 48 coefficient + 49 output adder + 32
+      output + 5 valid. The `2` is the carry-save pair and the `6` the two
+      stage registers' rows, four and two (MAC-CELL-001, D-0017); the output
+      adder's stage register holds the low W/2 sum bits, their carry and the
+      pair's two high halves; the output register is W wide and the valid
+      pipeline is LATENCY deep (ARCH-BLOCK-001, D-0015, D-0017). Until
+      2026-10-20 the expression was `N * (2 + 4) * W + N * Wc + W + LATENCY`;
+      until 2026-10-14 `N * 2 * W + N * Wc + 1`, the `+ 1` the one y_valid
+      flip-flop.
 
   - id: flip-flops-total-default
     fact: Total flip-flops, the default
     unit: bits
     clause: CON-RES-001
     ndf: {block: {row: 'total flip-flops', nth: 0}}
-    code: {expr: 'N_TAPS * (2 + 4) * ACC_W_MIN + N_TAPS * COEF_W + ACC_W_MIN + LATENCY'}
+    code: {expr: 'N_TAPS * (2 + 6) * ACC_W_MIN + N_TAPS * COEF_W + ACC_W_MIN + (ACC_W_MIN // 2 + 1 + 2 * (ACC_W_MIN - ACC_W_MIN // 2)) + LATENCY'}
     relation: eq
     verdict: agrees
 
@@ -221,7 +225,7 @@ facts:
     unit: bits
     clause: CON-RES-001
     ndf: {block: {row: 'stage flip-flops', nth: 7}}
-    code: {expr: 'N_TAPS * 4 * ACC_W_DEFAULT'}
+    code: {expr: 'N_TAPS * 6 * ACC_W_DEFAULT'}
     relation: eq
     verdict: agrees
 
@@ -230,13 +234,36 @@ facts:
     unit: bits
     clause: CON-RES-001
     ndf: {block: {row: 'stage flip-flops', nth: 3}}
-    code: {expr: 'N_TAPS * 4 * ACC_W_MIN'}
+    code: {expr: 'N_TAPS * 6 * ACC_W_MIN'}
     relation: eq
     verdict: agrees
     note: >
-      Four W-bit rows per cell, the product rows after two 3:2 layers
-      (MAC-CELL-001, D-0015). `4` is the tree's shape at Wx = 8 — nine rows,
-      two layers — and not a parameter; a different sample width would move it.
+      Six W-bit rows per cell: the four product rows after two 3:2 layers
+      (D-0015) and the two after two more (D-0017), MAC-CELL-001. `6` is the
+      tree's shape at Wx = 8 — nine rows, 2 + 2 layers — and not a parameter;
+      a different sample width would move it. 4 until 2026-10-20.
+
+  - id: output-adder-flip-flops-default
+    fact: Output adder stage flip-flops, the default
+    unit: bits
+    clause: CON-RES-001
+    ndf: {block: {row: 'output adder flip-flops', nth: 4}}
+    code: {expr: 'ACC_W_MIN // 2 + 1 + 2 * (ACC_W_MIN - ACC_W_MIN // 2)'}
+    relation: eq
+    verdict: agrees
+    note: >
+      The register between the output adder's two halves (ARCH-BLOCK-001,
+      D-0017): W/2 low sum bits, their carry out, and the pair's two high
+      halves. `nth: 4` is the left column's total (9, 1, 2, 9, 28, ...).
+
+  - id: output-adder-flip-flops
+    fact: Output adder stage flip-flops, 32-bit option
+    unit: bits
+    clause: CON-RES-001
+    ndf: {block: {row: 'output adder flip-flops', nth: 9}}
+    code: {expr: 'ACC_W_DEFAULT // 2 + 1 + 2 * (ACC_W_DEFAULT - ACC_W_DEFAULT // 2)'}
+    relation: eq
+    verdict: agrees
 
   - id: output-register-width
     fact: Output register width
@@ -256,7 +283,8 @@ facts:
     relation: eq
     verdict: agrees
     note: >
-      FIR-LAT-001's L, 3 since D-0015 (2026-10-14) and 1 before. fir6_top
+      FIR-LAT-001's L, 5 since D-0017 (2026-10-20), 3 since D-0015
+      (2026-10-14) and 1 before. fir6_top
       asserts its valid pipeline is LATENCY deep, and ../test_stream.py
       measures the latency out of the block and records it as the flow
       report's `latency_cycles` — so the clause, the generator and the

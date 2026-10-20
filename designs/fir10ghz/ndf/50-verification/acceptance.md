@@ -56,12 +56,12 @@ per stream, len = the length VER-PRNG-001 draws, 1 ... 12
                -------------------------------------------------
                7 + L + len cycles, exactly len carry y_valid       IO-RES-001
 
-With L = 3 (FIR-LAT-001) that is 10 + len cycles.  At VER-GOLD-001's floor —
+With L = 5 (FIR-LAT-001) that is 12 + len cycles.  At VER-GOLD-001's floor —
 10^6 streams, lengths uniform over 1 ... 12, mean 6.5:
 
-  simulated cycles   ~ 10^6 * (10 + 6.5) =  ~16.5 million
+  simulated cycles   ~ 10^6 * (12 + 6.5) =  ~18.5 million
   compared results   ~ 10^6 * 6.5        =   ~6.5 million
-  of which fixed        10^6 * 10        =    10   million, 61 % of the cycles
+  of which fixed        10^6 * 12        =    12   million, 65 % of the cycles
 ```
 
 None of the three fixed cycles MAY be dropped to shorten the trace, because each

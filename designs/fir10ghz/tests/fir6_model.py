@@ -26,7 +26,7 @@ SAMPLE_MIN = -128   # PRM-WIDTH-001: Wx = 8, so the sample alphabet is int8
 SAMPLE_MAX = 127
 COEF_MIN = -128     # PRM-WIDTH-001: Wc = 8
 COEF_MAX = 127
-LATENCY = 3         # FIR-LAT-001: latency L, 3 cycles since D-0015 (was 1)
+LATENCY = 5         # FIR-LAT-001: latency L, 5 cycles since D-0017 (3 since D-0015, 1 before)
 
 
 # ── VER-MODEL-001 — the oracle ───────────────────────────────────────────
