@@ -15,6 +15,9 @@ hold at FF, with output latency **up to 25 cycles** — a ceiling, not a target
 section per iteration below it. A step that did not help stays here as
 `reverted`, with its numbers.
 
+The report over this log, [`report/REPORT.md`](report/REPORT.md) (TODO #130g), is
+generated from the table below by `report/build.py`; rebuild it after editing a row.
+
 `F1`…`Fn` are `fir`'s own history before the fork, oldest first; `I0` is the
 fork reproducing `fir`'s result; `I1`… are this design's steps.
 

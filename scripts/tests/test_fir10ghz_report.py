@@ -1,0 +1,38 @@
+"""The fir10ghz report against the iteration log it is generated from (TODO #130g).
+
+`designs/fir10ghz/report/REPORT.md` is built by `build.py` from the table in
+`designs/fir10ghz/ITERATIONS.md` and the prose in `report.template`. A report that
+is a second copy of a log goes stale the day the log moves, so this is the gate
+that makes the copy a function of it: a log row edited without rebuilding the
+report fails here, and so does a number in the prose that neither the log nor a
+record it cites states.
+"""
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+BUILD = REPO / "designs" / "fir10ghz" / "report" / "build.py"
+
+
+def _build():
+    spec = importlib.util.spec_from_file_location("fir10ghz_report_build", BUILD)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_report_is_what_the_log_says(capsys):
+    rc = _build().main(["--check"])
+    assert rc == 0, capsys.readouterr().out
+
+
+def test_every_plotted_step_is_read():
+    mod = _build()
+    rows, meta = mod.read_log()
+    pts = {p["id"]: p for p in mod.points(rows)}
+    # The ends of the history are where the report's headline comes from.
+    assert pts["I3"]["target"] == "181.8" and pts["I3"]["achieved"] == "178.12"
+    assert pts["I3"]["L"] == "5" and pts["I0"]["L"] == "3"
+    assert {"F1", "F6"} <= meta["ff"] and "F7" not in meta["ff"]
