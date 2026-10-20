@@ -113,23 +113,25 @@ def test_the_block_is_six_cells_a_valid_pipeline_and_an_output_register():
     assert sorted(inst for _, inst in instances) == [
         f"cell{k}" for k in range(N_TAPS)], (
         "six cells, one instance each, numbered along the chain — ARCH-CHAIN-001")
-    lo, hi = ACC_W_MIN // 2, ACC_W_MIN - ACC_W_MIN // 2
+    lo = mid = ACC_W_MIN // 3
+    hi = ACC_W_MIN - lo - mid
     assert sorted(register_widths("fir6_top")) == sorted(
-            [1] * 5 + [lo, 1, hi, hi] + [ACC_W_MIN]), (
+            [1] * 5 + [lo, 1, mid + 1, mid + 1, hi, hi] + [ACC_W_MIN]), (
         "the top level holds the five valid bits, the output adder's stage "
         "register and the W-bit output register, and nothing else — ARCH-BLOCK-001")
     # The fourth thing since 2026-10-05 (D-0014): one W-bit adder resolving
     # cell 0's carry-save pair, in the top level — in two stages since
-    # D-0017: a (W/2 + 1)-bit add of the low halves, whose top bit is the
-    # carry, and — carry-selected since D-0019 — the high halves' two
-    # candidate sums, (W - W/2) bits without a carry in and (W - W/2 + 1) bits
-    # with the carry in as both operands' bit 0, bit 0 discarded. No adder of
-    # W bits remains.
+    # D-0017, and a conditional-sum adder cut between its levels since
+    # D-0019: three chunks of W/3, the low one added with its carry out
+    # ((W/3 + 1) bits), the mid and high ones each added twice, without and
+    # with a carry in — the second written with the 1 as both operands' bit 0
+    # and bit 0 discarded, one bit wider — the mid ones with their carry outs.
+    # No adder wider than a chunk remains.
     top = module_body("fir6_top")
     widths = sorted(int(w) + 1 for w in re.findall(r"wire \[(\d+):0\] pyc_add_\d+;", top))
-    assert widths == sorted([lo + 1, hi, hi + 1]), (
+    assert widths == sorted([lo + 1, mid + 1, mid + 2, hi, hi + 1]), (
         "the top level holds the output adder and nothing else that adds: "
-        f"its low half with carry out and its high half with carry in, got {widths} "
+        f"three chunks, the upper two in both carry cases, got {widths} "
         "— ARCH-BLOCK-001")
 
 
@@ -226,7 +228,7 @@ def test_every_cell_holds_its_own_enable_register():
         "pnr/config.mk keeps acc_en_reg's hierarchy, or synthesis merges the six copies")
 
 def test_flip_flop_count_is_con_res_001s_default_column():
-    """CON-RES-001: 216 + 48 + 648 + 6 + 28 + 18 + 5 = 969 register bits at W = 18.
+    """CON-RES-001: 216 + 48 + 648 + 6 + 33 + 18 + 5 = 974 register bits at W = 18.
 
     Counted from the netlist rather than from the parameter table, because the
     clause is a statement about the block and not about the generator. Two
@@ -250,12 +252,12 @@ def test_flip_flop_count_is_con_res_001s_default_column():
     assert per_cell - COEF_W - 1 == 8 * width
 
     total = N_TAPS * per_cell + sum(register_widths("fir6_top"))
-    assert total == 969, (
-        f"CON-RES-001 counts 969 register bits at W = 18, netlist has {total}")
+    assert total == 974, (
+        f"CON-RES-001 counts 974 register bits at W = 18, netlist has {total}")
     w32 = ACC_W_DEFAULT
     assert (N_TAPS * 8 * w32 + N_TAPS * COEF_W + N_TAPS
-            + (w32 // 2 + 1 + 2 * (w32 - w32 // 2)) + w32 + 5) == 1676, (
-        "and 1676 at the 32-bit explore point — the right-hand column")
+            + (w32 // 3 + 1 + 2 * (w32 // 3 + 1) + 2 * (w32 - 2 * (w32 // 3))) + w32 + 5) == 1684, (
+        "and 1684 at the 32-bit explore point — the right-hand column")
 
 
 def test_arithmetic_is_six_trees_and_one_adder():

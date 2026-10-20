@@ -212,10 +212,10 @@ def fir6_top(
     # chain was 156 ps by itself (I1), so the adder runs in two stages
     # (D-0017): the low `lo = W // 2` bits and their carry out into `oa_*`
     # registers, then the high bits with that carry into the output register.
-    # Since D-0019 the high half is carry-selected across the cut: both of its
-    # possible sums, without and with a carry in, are formed in the FIRST
-    # stage beside the low half and registered, and the second stage is only
-    # the low half's carry choosing between them. Every `oa_*` register loads every cycle
+    # Since D-0019 it is a conditional-sum adder cut between its two levels:
+    # the first stage adds three chunks side by side -- the low one, and both
+    # possible sums of the mid and high ones, without and with a carry in --
+    # and the second stage is only the carries choosing among them. Every `oa_*` register loads every cycle
     # and is read only through the output register, whose value is read only
     # under `y_valid`. The add is modulo 2^W and exact, because r[0] fits W
     # signed bits (FIR-RANGE-001, PRM-ACCW-001); `y_data` is the register
@@ -225,25 +225,46 @@ def fir6_top(
         return domain.signal(width=width, reset_value=0,
                              name=f"{prefix}_{name}" if prefix else name)
 
-    lo, hi = acc_w // 2, acc_w - acc_w // 2
-    low = s_up.slice(lsb=0, width=lo).zext(lo + 1) + k_up.slice(lsb=0, width=lo).zext(lo + 1)
+    # Three chunks, low / mid / high (D-0019): lo = mid = W // 3, the high
+    # chunk the rest -- 6 / 6 / 6 at W = 18, 10 / 10 / 12 at W = 32.
+    lo = mid = acc_w // 3
+    hi = acc_w - lo - mid
+    one = cas(domain, m.const(1, width=1), cycle=0)
+
+    def _chunk(lsb, width):
+        return s_up.slice(lsb=lsb, width=width), k_up.slice(lsb=lsb, width=width)
+
+    def _plus_one(a, b, width):
+        # a + b + 1 as ONE two-operand add, the 1 as carry-in: {a, 1} + {b, 1}
+        # = 2 (a + b + 1), bits [width:1] -- not a 3:2 layer in front of one.
+        return (cat(a, one) + cat(b, one)).slice(lsb=1, width=width)
+
+    # Stage 1: the low chunk's sum and carry out, and the mid and high chunks'
+    # two candidate sums each -- without and with a carry in -- the mid ones
+    # with their carry outs. Every add is a chunk wide, side by side.
+    sl, kl = _chunk(0, lo)
+    sm, km = _chunk(lo, mid)
+    sh, kh = _chunk(lo + mid, hi)
+    low = sl.zext(lo + 1) + kl.zext(lo + 1)
     oa_lo, oa_c = _reg("oa_lo", lo), _reg("oa_c", 1)
+    oa_m0, oa_m1 = _reg("oa_m0", mid + 1), _reg("oa_m1", mid + 1)
     oa_h0, oa_h1 = _reg("oa_h0", hi), _reg("oa_h1", hi)
     oa_lo <<= low.slice(lsb=0, width=lo)
     oa_c <<= low.slice(lsb=lo, width=1)
-    # The high half's two candidates, modulo 2^hi (the carry out is r[0]'s,
-    # dropped): sh + kh, and sh + kh + 1 written with the 1 as carry-in --
-    # {sh, 1} + {kh, 1} = 2 (sh + kh + 1), bits [hi:1] -- so that it is one
-    # two-operand add and not a 3:2 layer in front of one.
-    sh, kh = s_up.slice(lsb=lo, width=hi), k_up.slice(lsb=lo, width=hi)
-    one = cas(domain, m.const(1, width=1), cycle=0)
-    oa_h0 <<= sh + kh
-    oa_h1 <<= (cat(sh, one) + cat(kh, one)).slice(lsb=1, width=hi)
-    # Stage 2 of D-0017 added the high halves and the carry here, a 9-bit
-    # carry chain behind the cut, and bound the block at ~182 ps once the
-    # enable no longer did (D-0019). Now it is one 2:1 mux per bit.
-    high = oa_c.select(oa_h1, oa_h0)
+    oa_m0 <<= sm.zext(mid + 1) + km.zext(mid + 1)
+    oa_m1 <<= _plus_one(sm.zext(mid + 1), km.zext(mid + 1), mid + 1)
+    oa_h0 <<= sh + kh                                   # modulo 2^hi: r[0]'s carry out, dropped
+    oa_h1 <<= _plus_one(sh, kh, hi)
 
+    # Stage 2: the low carry picks the mid chunk and its carry out, and that
+    # carry picks the high chunk -- two 2:1 muxes deep, no carry chain. Stage
+    # 2 of D-0017 added the high halves and the carry here, a 9-bit chain
+    # behind the cut, and bound the block at ~182 ps once the enable no
+    # longer did; carry-selecting it across the cut in two halves moved the
+    # bind to the 9-bit adds in front of the cut (~180 ps), so three chunks.
+    mid_sel = oa_c.select(oa_m1, oa_m0)
+    high = mid_sel.slice(lsb=mid, width=1).select(oa_h1, oa_h0)
+    high = cat(high, mid_sel.slice(lsb=0, width=mid))
     y_q = _reg("y_q", acc_w)
     y_q <<= cat(high, oa_lo)
     y_data = sext_to(y_q, result_w)

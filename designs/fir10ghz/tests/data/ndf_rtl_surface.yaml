@@ -179,7 +179,7 @@ facts:
     unit: bits
     clause: CON-RES-001
     ndf: {block: {row: 'total flip-flops', nth: 1}}
-    code: {expr: 'N_TAPS * (2 + 6) * ACC_W_DEFAULT + N_TAPS * COEF_W + N_TAPS + ACC_W_DEFAULT + (ACC_W_DEFAULT // 2 + 1 + 2 * (ACC_W_DEFAULT - ACC_W_DEFAULT // 2)) + LATENCY'}
+    code: {expr: 'N_TAPS * (2 + 6) * ACC_W_DEFAULT + N_TAPS * COEF_W + N_TAPS + ACC_W_DEFAULT + (ACC_W_DEFAULT // 3 + 1 + 2 * (ACC_W_DEFAULT // 3 + 1) + 2 * (ACC_W_DEFAULT - 2 * (ACC_W_DEFAULT // 3))) + LATENCY'}
     relation: eq
     verdict: agrees
     note: >
@@ -198,7 +198,7 @@ facts:
     unit: bits
     clause: CON-RES-001
     ndf: {block: {row: 'total flip-flops', nth: 0}}
-    code: {expr: 'N_TAPS * (2 + 6) * ACC_W_MIN + N_TAPS * COEF_W + N_TAPS + ACC_W_MIN + (ACC_W_MIN // 2 + 1 + 2 * (ACC_W_MIN - ACC_W_MIN // 2)) + LATENCY'}
+    code: {expr: 'N_TAPS * (2 + 6) * ACC_W_MIN + N_TAPS * COEF_W + N_TAPS + ACC_W_MIN + (ACC_W_MIN // 3 + 1 + 2 * (ACC_W_MIN // 3 + 1) + 2 * (ACC_W_MIN - 2 * (ACC_W_MIN // 3))) + LATENCY'}
     relation: eq
     verdict: agrees
 
@@ -247,21 +247,23 @@ facts:
     fact: Output adder stage flip-flops, the default
     unit: bits
     clause: CON-RES-001
-    ndf: {block: {row: 'output adder flip-flops', nth: 4}}
-    code: {expr: 'ACC_W_MIN // 2 + 1 + 2 * (ACC_W_MIN - ACC_W_MIN // 2)'}
+    ndf: {block: {row: 'output adder flip-flops', nth: 6}}
+    code: {expr: 'ACC_W_MIN // 3 + 1 + 2 * (ACC_W_MIN // 3 + 1) + 2 * (ACC_W_MIN - 2 * (ACC_W_MIN // 3))'}
     relation: eq
     verdict: agrees
     note: >
-      The register between the output adder's two halves (ARCH-BLOCK-001,
-      D-0017): W/2 low sum bits, their carry out, and the pair's two high
-      halves. `nth: 4` is the left column's total (9, 1, 2, 9, 28, ...).
+      The register between the output adder's two levels (ARCH-BLOCK-001,
+      D-0017, D-0019): the low chunk's W/3 sum bits and carry out, the mid
+      chunk's two candidate sums with their carry outs (W/3 + 1 each) and the
+      high chunk's two (W - 2 W/3 each). `nth: 6` is the left column's total
+      (6, 1, 2, 7, 2, 6, 33, ...); 28 under D-0017's two halves.
 
   - id: output-adder-flip-flops
     fact: Output adder stage flip-flops, 32-bit option
     unit: bits
     clause: CON-RES-001
-    ndf: {block: {row: 'output adder flip-flops', nth: 9}}
-    code: {expr: 'ACC_W_DEFAULT // 2 + 1 + 2 * (ACC_W_DEFAULT - ACC_W_DEFAULT // 2)'}
+    ndf: {block: {row: 'output adder flip-flops', nth: 13}}
+    code: {expr: 'ACC_W_DEFAULT // 3 + 1 + 2 * (ACC_W_DEFAULT // 3 + 1) + 2 * (ACC_W_DEFAULT - 2 * (ACC_W_DEFAULT // 3))'}
     relation: eq
     verdict: agrees
 
