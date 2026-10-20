@@ -99,19 +99,30 @@ first — one cut in every cell's tree and an output register, latency three —
 the period with it, on the evidence of a probe of that structure (`s2o@250`,
 +27 ps at 430 µm²).
 
-**This clause is met by the current build, by 10 ps.** Place-and-route on
-2026-10-14 at [[CON-TECH-001]]'s technology with the pipeline of [[D-0015]] and
+**This clause is met by the current build, by 39 ps.** Place-and-route on
+2026-10-20 at [[CON-TECH-001]]'s technology with the pipeline of [[D-0017]] and
 [[PRM-ACCW-001]]'s 18-bit pairs, setup read at TT and hold at FF:
 
 ```text ndf:normative
-setup   TT   +10 ps worst slack, TNS 0 ps, 0 violating endpoints        MET
+setup   TT   +39 ps worst slack, TNS 0 ps, 0 violating endpoints        MET
 hold    FF     0 violating endpoints                                     MET
-Fmax    TT   4160.69 MHz   = 240 ps minimum period
-area         454 um^2 at 48 % utilisation
+Fmax    TT   4730.35 MHz   = 211 ps minimum period
+area         529 um^2 at 48 % utilisation
 DRC          0 over the abstract LEF the router routes against
 ```
 
-The worst path is the output adder: from cell 0's sum register, bit 13, through
+The worst path at 250 ps is a port path, `x_data[5]` through the broadcast
+into cell 3's first stage register. The target stays 250 ps although the
+structure closes faster, because [[D-0016]]'s goal is 100 ps and this clause
+moves only when a step closes it (TODO #130d): asked for 190 ps the same
+structure closes every path with +8.46 ps, and asked for 100 ps it reaches
+174.67 ps, bound by a coefficient through the first product stage's two 3:2
+layers — the register-to-register wall of [[D-0017]]. Port paths at 100 ps
+are [[Q-012]]'s question.
+
+**What the pipeline of [[D-0015]] measured at 250 ps** — the clause from
+2026-10-14 to 2026-10-20, met by 10 ps: +10 ps at TT, Fmax 4160.69 MHz
+(240 ps), 454 µm² at 48 %, hold met at FF, 0 router DRC. The worst path was the output adder: from cell 0's sum register, bit 13, through
 the adder into the output register's bit 14, arriving at 307 ps against the
 316 ps the capture clock leaves — the path class the probe found binding, with
 two things on it the probe did not have. **The output register has a
@@ -122,10 +133,10 @@ adder drives fan-out 7 in 70 ps where the probe's drove 6 in 58. So the
 implementation lands **17 ps short of the probe's +27 ps** (`s2o@250`) and
 24 µm² above its 430 µm², and still closes.
 
-**The margin is 10 ps — 4 % — the same share as at 400 ps and a smaller
+**Its margin was 10 ps — 4 % — the same share as at 400 ps and a smaller
 absolute one.** [[Q-010]] holds what that figure does not cover; at 4 GHz a few
 picoseconds of on-chip variation or clock uncertainty is a larger share of the
-period than it was. The wall is about **208 ps**: the clock sweep asks for 225
+period than it was. Its wall was about **208 ps**: the clock sweep asks for 225
 and 200 ps and gets 233 and 208 ps, both missing by 8 ps (TODO #124e,
 [`clock-sweep`](../../experiments/clock-sweep/README.md)). 275 ps closes with
 +15 ps and 300 ps with +18 ps, so 250 ps is not at the wall but its margin is
@@ -247,19 +258,25 @@ clause carried until 2026-09-21 was seeded at 12 % of the pins, and nothing in
 the tool's output said so.
 
 ```text ndf:normative
-measured 2026-10-14, at CON-TECH-001's technology and CON-TIME-001's 250 ps,
-on the pipeline of D-0015, annotated from a simulated trace of VER-STIM-001's
+measured 2026-10-20, at CON-TECH-001's technology and CON-TIME-001's 250 ps,
+on the pipeline of D-0017, annotated from a simulated trace of VER-STIM-001's
 own vocabulary:
 
-  internal     5.29 mW    75 %
-  switching    1.71 mW    24 %
-  leakage      34.6 uW     0.5 %
-  total        7.03 mW    = 1.76 pJ per cycle
+  internal     6.84 mW    77 %
+  switching    1.96 mW    22 %
+  leakage      41.0 uW     0.5 %
+  total        8.84 mW    = 2.21 pJ per cycle
 
-  by group     sequential 3.22 mW, combinational 1.89 mW, clock 1.92 mW
-  driven       40 streams, 715 cycles, 315 accepted samples
-  seeded       11309 of 11309 pins, 100 % of the netlist
+  by group     sequential 4.39 mW, combinational 1.80 mW, clock 2.65 mW
+  driven       40 streams, 795 cycles, 315 accepted samples
+  seeded       12357 of 12357 pins, 100 % of the netlist
 ```
+
+**The second cut cost a quarter more energy per sample** ([[D-0017]]). The
+pipeline of [[D-0015]] measured 7.03 mW on 2026-10-14 — **1.76 pJ per cycle**,
+sequential 3.22 mW, combinational 1.89 mW, clock 1.92 mW, 11309 pins seeded.
+The 0.45 pJ added is the 198 more routed flip-flops (708 against 510) and
+their clock: sequential +1.17 mW, clock +0.73 mW, combinational −0.09 mW.
 
 **Energy per sample rose by half for the 4 GHz.** The one-cycle carry-save block
 measured 2.94 mW at 400 ps on 2026-10-05 — **1.18 pJ per cycle**, sequential
@@ -324,7 +341,13 @@ needs more has departed from [[ARCH-CHAIN-001]]:
 The left column is the requirement, because [[PRM-ACCW-001]] defaults to 18. The
 right column is the explore point the same clause admits.
 
-Area, at [[CON-TECH-001]]'s technology and no other: **454 µm²** post-route at
+Area, at [[CON-TECH-001]]'s technology and no other: **529 µm²** post-route at
+48 % utilisation, measured 2026-10-20 against the 250 ps period [[CON-TIME-001]]
+states, on the pipeline of [[D-0017]] — 17 % more than the 454 µm² below, and
+604 µm² when the same structure is asked for 100 ps. The routed netlist holds
+**708** flip-flops of the 963 above, the probe's count exactly; synthesis maps
+963 sequential cells. The figures from here to the next paragraph are the
+pipeline of [[D-0015]]'s: **454 µm²** post-route at
 48 % utilisation, measured 2026-10-14 against the 250 ps period [[CON-TIME-001]]
 states — 39 % more than the one-cycle block's 327 µm², and 24 µm² more than the
 probe [[D-0015]] was taken on (430 µm²), most of it the synchronous resets the
@@ -358,10 +381,10 @@ and 4877 uniform**, which is what closed [[Q-005]].
 The multiply-add count is unchanged by every option in this tree except
 coefficient symmetry, which is [[Q-002]].
 
-The 717 is a measurement as well as arithmetic. Synthesis of the block
-reported exactly 717 sequential cells on 2026-10-14, which is this clause
-checked against a tool rather than against itself — as the 265, 241 and 153 of
-the previous structures were in their day.
+The 963 is a measurement as well as arithmetic. Synthesis of the block
+reported exactly 963 sequential cells on 2026-10-20, which is this clause
+checked against a tool rather than against itself — as the 717, 265, 241 and
+153 of the previous structures were in their day.
 
 **What the table was until 2026-10-20** ([[D-0017]]): one cut in each tree, so
 4 stage rows per cell — **432** stage bits at `W = 18`, 768 at `W = 32` — no

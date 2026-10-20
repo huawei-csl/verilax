@@ -15,6 +15,43 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ---
 
+### 2026-10-20 — D-0017: a second cut in every cell's tree and the output adder in two stages, latency five
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `decisions/D-0017.md`, `10-architecture/chain.md`,
+  `20-behavior/filter.md`, `30-interfaces/streaming.md`,
+  `40-constraints/constraints.md`, `50-verification/acceptance.md`,
+  `00-charter/glossary.md` · prefixes `D` `FIR` `IO` `ARCH` `MAC` `DEF` `PRM`
+  `CON` `VER` · baseline `spec-v0.1`
+- **Kind:** decision, refined
+- **Source:** `../experiments/deep-routes/README.md` (ten probes at 100 ps,
+  2026-10-20 at `5e99167`), and `scripts/flow.sh --design fir10ghz` at
+  `d030f42` with `--clock-ns` 0.1 / 0.15 / 0.175 / 0.19 explorations
+  (`../ITERATIONS.md` `I2`).
+- **Clauses added:** `D-0017` — route `s3o_a2`, `L = 5`; the probes, why the
+  adder alone and the deeper routes were rejected, what was spent, the period
+  reached (190 ps closed, ~175 ps reg → reg wall).
+- **Clauses modified:** `FIR-LAT-001` (3 → 5 cycles, the five cycles named),
+  `FIR-ADV-001` (the pair loads two cycles after acceptance), `IO-RES-001`
+  (`L = 5`), `ARCH-BLOCK-001` (valid pipeline five deep, `v2` the enable, the
+  output adder in two stages), `ARCH-CHAIN-001` (cut twice), `ARCH-RESET-001`
+  (five valid bits; the adder's stage registers MAY be unreset), `MAC-CELL-001`
+  (six elements: a second stage register; a 4:2 accumulate; enable `v2`),
+  `MAC-REC-001` (two cycles late), `DEF-CELL-001`, `PRM-TAPS-001` (five
+  cycles), `CON-TIME-001` (path list; the measured block now +39 ps at 250 ps,
+  the D-0015 figures kept as history; target, I/O delays and SDC unchanged),
+  `CON-RES-001` (963 / 1670 flip-flops, a new `output adder flip-flops` row,
+  529 µm²), `CON-PWR-001` (8.84 mW = 2.21 pJ), `VER-BULK-001` (12 + len
+  cycles). `since=` not bumped.
+- **Invalidates:** the surface map's flip-flop rows (expressions moved; new
+  `output-adder-flip-flops*` rows; `D-0017` and `Q-012` bucketed), the
+  structural counts in `../tests/test_params.py`, `LATENCY` in
+  `../hw/fir_params.py`, `../tests/fir6_model.py` and
+  `../tests/sim/fir6_sim.cpp`; every I0/I1 figure as a statement of the current
+  build.
+
+---
+
 ### 2026-10-20 — Q-012: at 100 ps no output path closes against an ideal-referenced I/O delay
 
 - **Author:** andri · **Commit:** this entry's
