@@ -15,6 +15,29 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ---
 
+### 2026-10-20 — D-0018: the target moves from 100 ps to 181.8 ps (5.5 GHz), closing Q-012
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `decisions/D-0018.md`, `open/Q-012.md`, `40-constraints/constraints.md`,
+  `00-charter/charter.md`, `README.md`, `ndf.yaml` (comment) · prefixes `D` `Q`
+  `CON` · baseline `spec-v0.1`
+- **Kind:** decision, question
+- **Source:** the user, 2026-10-20, answering Q-012: *"okay, let's change to a
+  target frequency of 5.5 GHz"*; evidence `../ITERATIONS.md` I1 (ports fail
+  before any logic at 100 ps) and I2 (190 ps closes every path, ports included).
+- **Clauses added:** `D-0018` — target 181.8 ps, latency ceiling 25 kept,
+  CON-TIME-001's 20 % I/O rule kept, name `fir10ghz` kept as history.
+- **Clauses modified:** `Q-012` (`status=open` → `closed`, a closing section;
+  `blocks=` kept), `CON-TIME-001` (prose only: the goal it waits for is now
+  181.8 ps, and Q-012 is closed; **target, I/O delays and SDC unchanged at
+  250 ps** until a step closes 181.8 ps, TODO #130f). The charter's and README's
+  introductions name the new goal. `since=` not bumped.
+- **Invalidates:** the surface map's `Q-012` comment (now closed) and a new
+  `D-0018` row; every "toward 100 ps" in `../ITERATIONS.md`, `../hw/` comments
+  and D-0016/D-0017 as a statement of the current goal (they stay as history).
+
+---
+
 ### 2026-10-20 — D-0017: a second cut in every cell's tree and the output adder in two stages, latency five
 
 - **Author:** andri · **Commit:** this entry's

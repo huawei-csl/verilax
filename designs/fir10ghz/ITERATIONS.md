@@ -1,5 +1,13 @@
 # fir10ghz — the iteration log
 
+> **The target changed on 2026-10-20: 100 ps → 181.8 ps (5.5 GHz).** The user
+> answered [Q-012](ndf/open/Q-012.md) with *"okay, let's change to a target
+> frequency of 5.5 GHz"* ([D-0018](ndf/decisions/D-0018.md)): the latency
+> ceiling stays at 25, CON-TIME-001's 20 % I/O rule is kept, and the name
+> `fir10ghz` is historical. Rows **F1–I2** were measured against the 100 ps goal
+> and read as written; rows from **I3** (#130d2) on are measured against
+> 181.8 ps. The paragraph below states the original goal.
+
 The record every architectural step on this design is written into, as the work
 goes (TODO #130). The goal is a **100 ps** period at ASAP7, SLVT, TT setup with
 hold at FF, with output latency **up to 25 cycles** — a ceiling, not a target

@@ -696,6 +696,7 @@ clauses:
   D-0015: meta                  # one tree cut and an output register: latency 3, for 250 ps
   D-0016: meta                  # the fork from fir at 1ecc3c5: 250 ps / L = 3 kept, 100 ps / L <= 25 the goal
   D-0017: meta                  # a second tree cut and the output adder in two stages: latency 5, toward 100 ps
+  D-0018: meta                  # the user retargets 100 -> 181.8 ps (5.5 GHz), closing Q-012; 20 % I/O and L <= 25 kept
 
   # open/ — every one of these is a hole by construction
   Q-001: hole                   # should the hardware discharge the coefficient-change obligation
@@ -709,7 +710,7 @@ clauses:
   Q-009: hole                   # VER-REF-001's five rules need two facts they do not state
   Q-010: hole                   # a thin closure: one corner, no derate, no OCV
   Q-011: hole                   # SLVT's leakage is stated; the delta against RVT is not
-  Q-012: hole                   # the I/O delays against propagated-clock insertion at 100 ps: the user's question (#130c)
+  Q-012: hole                   # CLOSED 2026-10-20 by D-0018 (retarget to 181.8 ps); the I/O delays against insertion at 100 ps
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Every constant fir_params.py declares. This section is where the numbers

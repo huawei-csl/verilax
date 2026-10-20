@@ -113,12 +113,13 @@ DRC          0 over the abstract LEF the router routes against
 
 The worst path at 250 ps is a port path, `x_data[5]` through the broadcast
 into cell 3's first stage register. The target stays 250 ps although the
-structure closes faster, because [[D-0016]]'s goal is 100 ps and this clause
-moves only when a step closes it (TODO #130d): asked for 190 ps the same
+structure closes faster, because the goal is 181.8 ps (5.5 GHz, [[D-0018]];
+100 ps in [[D-0016]]) and this clause moves only when a step closes it (TODO #130d): asked for 190 ps the same
 structure closes every path with +8.46 ps, and asked for 100 ps it reaches
 174.67 ps, bound by a coefficient through the first product stage's two 3:2
 layers — the register-to-register wall of [[D-0017]]. Port paths at 100 ps
-are [[Q-012]]'s question.
+were [[Q-012]]'s question, which [[D-0018]] closed by the retarget, with the
+20 % I/O delays above kept.
 
 **What the pipeline of [[D-0015]] measured at 250 ps** — the clause from
 2026-10-14 to 2026-10-20, met by 10 ps: +10 ps at TT, Fmax 4160.69 MHz
