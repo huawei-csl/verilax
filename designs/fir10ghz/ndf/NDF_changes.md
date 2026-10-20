@@ -20,7 +20,8 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 - **Author:** andri · **Commit:** this entry's
 - **Scope:** the whole tree, copied from `designs/fir/ndf/` at `1ecc3c5`;
   `ndf.yaml`, `README.md`, `00-charter/charter.md` (prose only),
-  `50-verification/model.md` (paths), `decisions/D-0016.md` · prefixes `D` ·
+  `50-verification/model.md` (paths), `decisions/D-0016.md`, and outside the
+  tree `../tests/data/ndf_rtl_surface.yaml` (`D-0016: meta`) · prefixes `D` ·
   baseline `spec-v0.1`
 - **Kind:** decision
 - **Source:** the user, 2026-10-20 (TODO #130): a new design `fir10ghz`, based
