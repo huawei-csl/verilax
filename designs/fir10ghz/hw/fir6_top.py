@@ -211,8 +211,11 @@ def fir6_top(
     # the port is driven from a register (D-0015). At 100 ps the 18-bit carry
     # chain was 156 ps by itself (I1), so the adder runs in two stages
     # (D-0017): the low `lo = W // 2` bits and their carry out into `oa_*`
-    # registers with the pair's high halves, then the high bits with that
-    # carry into the output register. Every `oa_*` register loads every cycle
+    # registers, then the high bits with that carry into the output register.
+    # Since D-0019 the high half is carry-selected across the cut: both of its
+    # possible sums, without and with a carry in, are formed in the FIRST
+    # stage beside the low half and registered, and the second stage is only
+    # the low half's carry choosing between them. Every `oa_*` register loads every cycle
     # and is read only through the output register, whose value is read only
     # under `y_valid`. The add is modulo 2^W and exact, because r[0] fits W
     # signed bits (FIR-RANGE-001, PRM-ACCW-001); `y_data` is the register
@@ -225,17 +228,21 @@ def fir6_top(
     lo, hi = acc_w // 2, acc_w - acc_w // 2
     low = s_up.slice(lsb=0, width=lo).zext(lo + 1) + k_up.slice(lsb=0, width=lo).zext(lo + 1)
     oa_lo, oa_c = _reg("oa_lo", lo), _reg("oa_c", 1)
-    oa_sh, oa_kh = _reg("oa_sh", hi), _reg("oa_kh", hi)
+    oa_h0, oa_h1 = _reg("oa_h0", hi), _reg("oa_h1", hi)
     oa_lo <<= low.slice(lsb=0, width=lo)
     oa_c <<= low.slice(lsb=lo, width=1)
-    oa_sh <<= s_up.slice(lsb=lo, width=hi)
-    oa_kh <<= k_up.slice(lsb=lo, width=hi)
-    # The carry goes in as the adder's carry-in, not as a third operand
-    # (D-0019): {sh, c} + {kh, c} = 2 (sh + kh + c), so bits [hi:1] of one
-    # (hi + 1)-bit two-operand add are the high half. Written as
-    # `sh + kh + c`, synthesis built a 3:2 layer in front of the carry chain,
-    # ~35 ps, and the stage bound the block at 181 ps once the enable no longer did.
-    high = (cat(oa_sh, oa_c) + cat(oa_kh, oa_c)).slice(lsb=1, width=hi)   # modulo 2^hi
+    # The high half's two candidates, modulo 2^hi (the carry out is r[0]'s,
+    # dropped): sh + kh, and sh + kh + 1 written with the 1 as carry-in --
+    # {sh, 1} + {kh, 1} = 2 (sh + kh + 1), bits [hi:1] -- so that it is one
+    # two-operand add and not a 3:2 layer in front of one.
+    sh, kh = s_up.slice(lsb=lo, width=hi), k_up.slice(lsb=lo, width=hi)
+    one = cas(domain, m.const(1, width=1), cycle=0)
+    oa_h0 <<= sh + kh
+    oa_h1 <<= (cat(sh, one) + cat(kh, one)).slice(lsb=1, width=hi)
+    # Stage 2 of D-0017 added the high halves and the carry here, a 9-bit
+    # carry chain behind the cut, and bound the block at ~182 ps once the
+    # enable no longer did (D-0019). Now it is one 2:1 mux per bit.
+    high = oa_c.select(oa_h1, oa_h0)
 
     y_q = _reg("y_q", acc_w)
     y_q <<= cat(high, oa_lo)
