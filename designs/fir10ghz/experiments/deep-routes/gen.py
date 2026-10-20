@@ -94,6 +94,7 @@ ROUTES: dict[str, dict] = {
     "s3o_a2e6":  dict(sched=[2, 2],      pcpa=0, ostg=2, rst="all", ecopy=6),
     "s3o_a2e12": dict(sched=[2, 2],      pcpa=0, ostg=2, rst="all", ecopy=12),
     # the same with the first product stage at one 3:2 layer (sched 1,1,2: three cuts)
+    "s3o_a3e6":  dict(sched=[2, 2],      pcpa=0, ostg=3, rst="all", ecopy=6),
     "s4o_a2e12": dict(sched=[1, 1, 2],   pcpa=0, ostg=2, rst="all", ecopy=12),
     "s4o_a2":    dict(sched=[1, 1, 2],   pcpa=0, ostg=2, rst="all"),
 }
