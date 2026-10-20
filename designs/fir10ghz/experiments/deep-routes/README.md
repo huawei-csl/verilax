@@ -124,6 +124,46 @@ in two stages, `L = 5`. It moves the wall most per cycle and per µm², and the
 next three routes buy 2–8 ps more for one to six more cycles each. Kept as
 [D-0017](../../ndf/decisions/D-0017.md) (TODO #130d1).
 
+## RESULT — the enable net at 181.8 ps (TODO #130d2), 2026-10-20
+
+**Measured 2026-10-20** at `8a4860e` and `93dd4e7` (worktree `todo-130d2`),
+against the `build/fir6_top.v` a cold `flow.sh --to rtl` emitted at `4fadc7e`
+(`L = 5`, I2) — `gen.py`'s reference latency is now 5. The target had moved to
+181.8 ps ([D-0018](../../ndf/decisions/D-0018.md)); `run.sh` takes whole
+picoseconds, so the points bracket it. New routes: `s3o_a2e6` / `s3o_a2e12`
+(I2's structure with six or twelve registered copies of the enable, each in its
+own `(* keep *)` always block so synthesis cannot merge them), `s3o_a3e6`
+(copies + a three-stage adder), `s4o_a2e12` / `s4o_a2` (`sched = 1,1,2`). Every
+probe matched the emitted RTL, every layout 0 DRC and hold met.
+
+| Route | L | Target | Achieved | Area | Flops | Binds |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `s3o_a2` | 5 | 180 | 182 ps | 546 µm² | 708 | first product stage −1.8 |
+| `s3o_a2` | 5 | 181 | 182 ps | 544 µm² | 708 | the pair −0.9 (`v2`) |
+| `s3o_a2` | 5 | 182 | 177 ps | 545 µm² | 708 | closes, +5.2 |
+| `s3o_a2` | 5 | 185 | 178 ps | 539 µm² | 708 | closes, +7.1 |
+| `s3o_a2e6` | 5 | 175 | 176 ps | 555 µm² | 713 | −1.1 |
+| `s3o_a2e6` | 5 | 180 | 190 ps | 550 µm² | 713 | the `rst` port −10.2 (reg → reg −0.4) |
+| **`s3o_a2e6`** | **5** | **181** | **177 ps** | **545 µm²** | **713** | closes, +4.5: output register, product stage 1, adder stage 1, `y_data` within 3 ps |
+| `s3o_a2e6` | 5 | 182 | 175 ps | 544 µm² | 713 | closes, +6.9 |
+| `s3o_a2e6` | 5 | 185 | 178 ps | 539 µm² | 713 | closes, +6.5 |
+| `s3o_a2e12` | 5 | 180 | 179 ps | 548 µm² | 719 | closes, +0.7 |
+| `s3o_a2e12` | 5 | 181 | 177 ps | 550 µm² | 719 | closes, +3.6 |
+| `s3o_a3e6` | 6 | 175 | 173 ps | 558 µm² | 742 | closes, +1.5 |
+| `s3o_a3e6` | 6 | 181 | 176 ps | 557 µm² | 742 | closes, +5.3 |
+| `s4o_a2e12` | 6 | 181 | 188 ps | 665 µm² | 1033 | output register −6.6 |
+| `s4o_a2` | 6 | 181 | 188 ps | 659 µm² | 1022 | output register −6.7 |
+
+**The enable net binds I2 at the target, and one copy per cell removes it at no
+latency** (−0.9 → +4.5 ps at 181 ps; the pair class from −0.9 to +7.2). Twelve
+copies buy nothing over six. A third adder stage buys 1 ps for a cycle; a
+one-layer first product stage buys nothing for a cycle and 115 µm², the output
+adder binding it. What is left is balanced within 3 ps, so the step taken
+(D-0019) is the copies, and — found by routing the implementation, see
+`../../ITERATIONS.md` I3p–I3r — an output adder whose carry chains are a third
+of `W`. A `(* keep *)` attribute is not available from pyCircuit; the design
+gets the same effect from a kept module (`acc_en_reg`, `SYNTH_KEEP_MODULES`).
+
 ## What the numbers are worth
 
 One layout per point, ORFS's numbers, the probes equivalent to the emitted RTL

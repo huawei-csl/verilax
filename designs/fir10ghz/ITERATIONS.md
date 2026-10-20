@@ -66,6 +66,25 @@ states it.
 | I2i | 2026-10-20 | `5e99167` | probe `l4c2_a3`: one layer per stage, the product resolved to one row, a one-layer loop | 100 | 191 (−90.7 ps) | 986 | 1512 | 10 | not run | 0 | met at FF | probe-only | deep-routes |
 | I2j | 2026-10-20 | `5e99167` | probe `l4c2_a3n`: `l4c2_a3` with no reset on the data registers (not expressible in pyCircuit) | 100 | 178 (−78.4 ps) | 899 | 1507 | 10 | not run | 0 | met at FF | probe-only | deep-routes |
 | I2 | 2026-10-20 | this row's commit (measured at `d030f42`) | D-0017 (`s3o_a2`): a second cut in every cell's tree, the output adder in two stages; reg → reg wall ~175 ps | 250 (SDC); explored 100, 150, 175, 190 | 250: 211 (+39.0 ps; Fmax 4730.35 MHz). 190: 181.54 (+8.46, closes). 100: 174.67 (−74.67) | 529 (604 at 100 ps) | 708 routed (963 synthesis) | 5 (measured on emitted, mapped, routed) | 8.84 / 2.21 | 0 (signoff 37: 25 in `fir6_top`, 12 in cells) | met at FF, +8.61 ps | kept | [D-0017](ndf/decisions/D-0017.md), runs `status_fir10ghz_d030f42`, `…_clk100ps_d030f42`, `…_clk190ps_d030f42` |
+| I3a | 2026-10-20 | `8a4860e` | probe `s3o_a2` (I2's structure) at the new target | 181 | 182 (−0.9 ps; the pair, from `v2`) | 544 | 708 | 5 | not run | 0 | met at FF, +11.2 | probe-only | [`experiments/deep-routes`](experiments/deep-routes/README.md) |
+| I3b | 2026-10-20 | `8a4860e` | probe `s3o_a2` | 180 | 182 (−1.8; first product stage) | 546 | 708 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
+| I3c | 2026-10-20 | `93dd4e7` | probe `s3o_a2` | 182 | 177 (+5.2) | 545 | 708 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
+| I3d | 2026-10-20 | `93dd4e7` | probe `s3o_a2` | 185 | 178 (+7.1) | 539 | 708 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
+| I3e | 2026-10-20 | `8a4860e` | probe `s3o_a2e6`: one enable copy per cell, `(* keep *)` | 181 | 177 (+4.5) | 545 | 713 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
+| I3f | 2026-10-20 | `93dd4e7` | probe `s3o_a2e6` | 180 | 190 (−10.2; the `rst` port; reg → reg −0.4) | 550 | 713 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
+| I3g | 2026-10-20 | `93dd4e7` | probe `s3o_a2e6` | 175 | 176 (−1.1) | 555 | 713 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
+| I3h | 2026-10-20 | `93dd4e7` | probe `s3o_a2e6` | 182 | 175 (+6.9) | 544 | 713 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
+| I3i | 2026-10-20 | `93dd4e7` | probe `s3o_a2e6` | 185 | 178 (+6.5) | 539 | 713 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
+| I3j | 2026-10-20 | `8a4860e` | probe `s3o_a2e12`: one copy per cell and pair half | 181 | 177 (+3.6) | 550 | 719 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
+| I3k | 2026-10-20 | `93dd4e7` | probe `s3o_a2e12` | 180 | 179 (+0.7) | 548 | 719 | 5 | not run | 0 | met at FF | probe-only | deep-routes |
+| I3l | 2026-10-20 | `93dd4e7` | probe `s3o_a3e6`: copies + the output adder in three stages | 181 | 176 (+5.3) | 557 | 742 | 6 | not run | 0 | met at FF | probe-only | deep-routes |
+| I3m | 2026-10-20 | `93dd4e7` | probe `s3o_a3e6` | 175 | 173 (+1.5) | 558 | 742 | 6 | not run | 0 | met at FF | probe-only | deep-routes |
+| I3n | 2026-10-20 | `8a4860e` | probe `s4o_a2e12`: copies + the first product stage at one layer (`sched 1,1,2`) | 181 | 188 (−6.6; the output adder) | 665 | 1033 | 6 | not run | 0 | met at FF | probe-only | deep-routes |
+| I3o | 2026-10-20 | `8a4860e` | probe `s4o_a2`: `sched 1,1,2` alone | 181 | 188 (−6.7) | 659 | 1022 | 6 | not run | 0 | met at FF | probe-only | deep-routes |
+| I3p | 2026-10-20 | `7804080` | implementation: each cell's own enable register (`acc_en_reg`, hierarchy kept), I2's adder | 181 | 190.21 (−9.21; adder stage 2) | 549 | 714 | 5 | not run | 0 | met at FF | probe-only (superseded by I3) | `flow.sh --clock-ns 0.1818` |
+| I3q | 2026-10-20 | `ab7cf05` | + the adder's carry as carry-in | 181 / 180 / 182 / 185 / 175 | +1.85 / −2.50 / −0.97 / +1.24 / −6.41 (adder stage 2) | 544 | 714 | 5 | not run | 0 | met at FF | probe-only (superseded by I3) | `flow.sh --clock-ns` |
+| I3r | 2026-10-20 | `9ed4c5e` | + the adder's high half carry-selected across the cut | 181 / 180 / 182 / 185 / 175 / 170 | +0.56 / −1.04 / −0.93 / +3.93 / −7.28 / −10.25 (adder stage 1, 9-bit adds) | 548 | 719 | 5 | not run | 0 | met at FF | probe-only (superseded by I3) | `flow.sh --clock-ns` |
+| I3 | 2026-10-20 | this row's commit (measured at `a1b88f3`) | D-0019: each cell's own enable register + a conditional-sum output adder in three chunks; **target 181.8 ps** (D-0018) | 181.8 (SDC) | **178.12 (+3.68 ps; Fmax 5614.29 MHz), closes** | 551 | 719 routed (974 synthesis) | 5 | 12.6 / 2.29 | 0 (signoff 30: 19 in `fir6_top`, 11 in cells) | met at FF, +7.12 ps | kept | [D-0019](ndf/decisions/D-0019.md), run `status_fir10ghz_a1b88f3`; clock sweep 220 → 150 ps (wall ~175 ps) |
 
 ## F1 — the 2.0 ns synthesis probe (2026-08-28)
 
@@ -687,3 +706,80 @@ then cut the first product stage to one layer (`sched = 1,1,2` keeps the
 registers' synchronous reset (~12 ps a stage, `l4c2_a3n`) needs pyCircuit to
 emit a register without one, and is a toolchain question before it is an
 architectural one.
+
+## I3 — each cell's own enable register and a conditional-sum output adder: 181.8 ps closes at L = 5 (2026-10-20, kept)
+
+**The target moved first.** The user answered Q-012 with a retarget to 5.5 GHz
+= 181.8 ps ([D-0018](ndf/decisions/D-0018.md)); this is the first row measured
+against it.
+
+**Hypothesis.** Quoted from I2: asked for 175 ps, `s3o_a2` reached *"212.92
+ps: v2 → BUFx24 fan-out 89 → NAND2 (112 ps) → cell0's pair: the enable net,
+under-repaired at a relaxed target"*, and asked for 190 ps it closed by
++8.46 ps. So at 181.8 ps the first thing to bind should be the single `v2`
+register driving all 199 enable muxes, and distributing it — one valid copy per
+cell that synthesis cannot merge — should move it at no latency.
+
+**Probes** (`experiments/deep-routes`, rows I3a–I3o, every one simulated
+against the emitted RTL at `L = 5` first, 0 DRC, hold met). I2's structure
+itself misses 181 ps by 0.9 ps on the pair and closes 182 by 5.2: the enable
+net binds exactly at the target. One `(* keep *)` copy per cell (`s3o_a2e6`)
+closes 181 by +4.5 ps; twelve copies are no better; the third adder stage
+(`s3o_a3e6`, `L = 6`) adds 1 ps; a one-layer first product stage
+(`s4o_a2e12`, `L = 6`) is 7 ps worse, the output adder binding. With the
+copies, the output adder, the first product stage and the `y_data` port sat
+within 3 ps of each other.
+
+**What changed.** [D-0019](ndf/decisions/D-0019.md). (1) `hw/mac_cell.py`:
+each cell takes `v1` (`acc_v`) and registers its own enable in an `acc_en_reg`
+instance; `pnr/config.mk` keeps that module's hierarchy (`SYNTH_KEEP_MODULES`),
+since six flip-flops with one input are one to yosys (measured: `(* keep *)`
+on a register does not stop `opt_merge`; a kept module does). Routed at 181 ps
+this missed by 9.21 ps on the output adder's second stage (I3p): the
+implementation's `sh + kh + c` had a 3:2 layer in front of its carry chain.
+(2) The carry as carry-in (`{a, 1} + {b, 1}`): +1.85 ps at 181, but −0.97 at
+182 and −2.50 at 180 (I3q) — the second stage's 9-bit chain was the wall.
+(3) That half carry-selected across the cut moved the bind to the first
+stage's 9-bit adds, no better (I3r). (4) Kept: a conditional-sum adder in
+three 6-bit chunks, cut between its levels — the first stage adds the low chunk
+and both carry cases of the mid and high chunks side by side, the second is two
+2:1 muxes. Clauses: `CON-TIME-001` (target **181.8 ps**, I/O 36.36 ps, path
+list), `CON-RES-001` (974 / 1684 flip-flops: enable and adder rows), `CON-PWR-001`,
+`ARCH-BLOCK-001` (the adder), `MAC-CELL-001` (seven elements). The SDC, `clock-ns`,
+and `hdl/scripts/power.sh` (100 fs VCD ticks for a period that is not an even
+number of picoseconds) moved with them (TODO #130f).
+
+**Measurement.** `scripts/flow.sh --design fir10ghz --cores 8` at `a1b88f3`
+(run `status_fir10ghz_a1b88f3`), the SDC at 181.8 ps: every stage `ok` but
+`signoff` (PARTIAL, no LVS deck). **+3.68 ps at TT** (Fmax 5614.29 MHz =
+178.12 ps), hold +7.12 ps at FF, 0 router DRC (signoff 30: 19 / 11), 551 µm²,
+719 flip-flops routed of 974, latency 5 on every netlist, `lec` 3/3, 6 499 015
+results matched at each of rtl, synth and pnr, `designs/fir10ghz/tests` 265
+passed. Power **12.6 mW = 2.29 pJ per sample**, 100 % of 12 553 pins seeded.
+
+The clock sweep (`experiments/clock-sweep`, 2026-10-20 at `0a46e58`):
+
+```text
+target   220   210   200   190   182   175   170   165   160   150   ps
+reached  209   198   193   183   180   176   179   175   174   175   ps
+slack    +11   +12   +7    +7    +2    -1    -9    -10   -14   -25   ps
+area     532   535   539   545   552   562   566   570   573   583   um^2
+energy   2.22  2.24  2.28  2.32  2.34  2.31  2.34  2.33  2.30  2.40  pJ/sample
+```
+
+**Critical path after, at 181.8 ps** (every endpoint of the base layout,
+classed): the accumulate stage binds, +3.68 ps — a second stage register
+(clk-to-q 38.3 ps) through an inverter at fan-out 6, two `FAx1` layers and the
+enable/reset `NAND2`/`OA211` into cell 0's pair, 129 ps of logic; then the
+first product stage +4.03, the adder's first stage (mid chunk) +4.99, `y_data`
++6.43, the high chunk +7.67. Balanced, every stage two 3:2 layers or a 6-bit
+add, and the wall is ~175 ps.
+
+**Next.** #130d is closed: 181.8 ps is met at TT with hold met at FF, 0 DRC,
+`L = 5` and every gate green (#130e's closing condition). The margin is a few
+picoseconds; a faster target would need every stage cut at once (the first
+product stage, the accumulate stage, the adder) and the `y_data` port would
+bind next under the 20 % output delay (+6.43 ps here) — and the synchronous
+reset pyCircuit puts on every data register costs ~12 ps a stage (I2j). That
+is the user's to ask for.
+

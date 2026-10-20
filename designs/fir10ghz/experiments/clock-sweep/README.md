@@ -95,6 +95,37 @@ designs/fir10ghz/experiments/clock-sweep/plot.py \
     --out designs/fir10ghz/build/experiments/clock-sweep/figures        # redraw without re-measuring
 ```
 
+## RESULT — fir10ghz at 181.8 ps, latency five, 2026-10-20
+
+**Measured 2026-10-20** at `0a46e58` (TODO #130f), ASAP7 TT with hold at FF,
+on [D-0019](../../ndf/decisions/D-0019.md)'s structure — each cell's own enable
+register and a conditional-sum output adder, `L = 5` — whose target is 181.8 ps
+([D-0018](../../ndf/decisions/D-0018.md)). The default ladder is now 220 → 150 ps
+around that target (182 standing for it, the ladder being whole picoseconds).
+Every point routed with 0 DRC; power at the achieved period, 100 % of the pins
+seeded at every point.
+
+| Target | Achieved | Slack | Area | Power | Energy/sample |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 220 ps | 209 ps | +11 ps | 532 µm² | 10.6 mW | 2.22 pJ |
+| 210 ps | 198 ps | +12 ps | 535 µm² | 11.3 mW | 2.24 pJ |
+| 200 ps | 193 ps | +7 ps | 539 µm² | 11.8 mW | 2.28 pJ |
+| 190 ps | 183 ps | +7 ps | 545 µm² | 12.7 mW | 2.32 pJ |
+| 182 ps | 180 ps | +2 ps | 552 µm² | 13.0 mW | 2.34 pJ |
+| 175 ps | 176 ps | −1 ps ✗ | 562 µm² | 13.1 mW | 2.31 pJ |
+| 170 ps | 179 ps | −9 ps ✗ | 566 µm² | 13.1 mW | 2.34 pJ |
+| 165 ps | 175 ps | −10 ps ✗ | 570 µm² | 13.3 mW | 2.33 pJ |
+| 160 ps | 174 ps | −14 ps ✗ | 573 µm² | 13.2 mW | 2.30 pJ |
+| 150 ps | 175 ps | −25 ps ✗ | 583 µm² | 13.7 mW | 2.40 pJ |
+
+**The wall is about 175 ps**: every target from 220 to 182 ps closes, none
+below does, and asked for 175 ps or less the layouts reach 174–179 ps. The
+committed 181.8 ps target closes by +3.68 ps on the design's own run
+(`status_fir10ghz_a1b88f3`). Energy per sample is nearly flat — 2.22 pJ at
+209 ps, 2.30–2.40 pJ at the wall — so the power rises with the frequency and
+the energy hardly moves; area grows 10 % from the relaxed end to the wall as
+the repair works harder.
+
 ## RESULT — the pipeline, latency three, 2026-10-14
 
 **Measured 2026-10-14** at `8556237` (TODO #124e), ASAP7 TT with hold at FF,

@@ -109,27 +109,37 @@ first — one cut in every cell's tree and an output register, latency three —
 the period with it, on the evidence of a probe of that structure (`s2o@250`,
 +27 ps at 430 µm²).
 
-**This clause is met by the current build, by 39 ps.** Place-and-route on
-2026-10-20 at [[CON-TECH-001]]'s technology with the pipeline of [[D-0017]] and
-[[PRM-ACCW-001]]'s 18-bit pairs, setup read at TT and hold at FF:
+**This clause is met by the current build, by 3.68 ps.** Place-and-route on
+2026-10-20 at [[CON-TECH-001]]'s technology with the pipeline of [[D-0019]] and
+[[PRM-ACCW-001]]'s 18-bit pairs, the I/O delays at 20 % of 181.8 ps, setup read
+at TT and hold at FF:
 
 ```text ndf:normative
-setup   TT   +39 ps worst slack, TNS 0 ps, 0 violating endpoints        MET
-hold    FF     0 violating endpoints                                     MET
-Fmax    TT   4730.35 MHz   = 211 ps minimum period
-area         529 um^2 at 48 % utilisation
+setup   TT   +3.68 ps worst slack, TNS 0 ps, 0 violating endpoints      MET
+hold    FF   +7.12 ps worst slack, 0 violating endpoints                MET
+Fmax    TT   5614.29 MHz   = 178.12 ps minimum period
+area         551 um^2 at 50 % utilisation
 DRC          0 over the abstract LEF the router routes against
 ```
 
-The worst path at 250 ps is a port path, `x_data[5]` through the broadcast
-into cell 3's first stage register. The target stays 250 ps although the
-structure closes faster, because the goal is 181.8 ps (5.5 GHz, [[D-0018]];
-100 ps in [[D-0016]]) and this clause moves only when a step closes it (TODO #130d): asked for 190 ps the same
-structure closes every path with +8.46 ps, and asked for 100 ps it reaches
-174.67 ps, bound by a coefficient through the first product stage's two 3:2
-layers — the register-to-register wall of [[D-0017]]. Port paths at 100 ps
-were [[Q-012]]'s question, which [[D-0018]] closed by the retarget, with the
-20 % I/O delays above kept.
+The worst path at 181.8 ps is the accumulate stage: a second stage register of
+the upstream cell (launch 69.7 ps, clk-to-q 38.3 ps) through an inverter at
+fan-out 6, two `FAx1` layers and the enable/reset `NAND2`/`OA211` into cell 0's
+pair (129 ps of logic, setup 7.2 ps). Every other class is within 3 ps of it:
+the first product stage +4.03, the output adder's first stage +4.99, the
+`y_data` port +6.43 — the balance of [[D-0019]]. The clock sweep of this
+structure (`experiments/clock-sweep`, 2026-10-20) closes every target from 220
+to 182 ps and no target below, and reaches 174–176 ps asked for 175 ps or less:
+its wall.
+
+**What the pipeline of [[D-0017]] measured at 250 ps** — the clause from
+2026-10-20 (the fork's 250 ps) until [[D-0019]] the same day, met by 39 ps:
++39.0 ps at TT, Fmax 4730.35 MHz (211 ps), 529 µm² at 48 %, hold met at FF,
+0 router DRC; the worst path a port path, `x_data[5]` into cell 3's first stage
+register. Asked for 190 ps it closed every path (+8.46 ps); asked for 175 ps
+it reached 212.9 ps, on the single `v2` enable net. Port paths at 100 ps were
+[[Q-012]]'s question, which [[D-0018]] closed by the retarget, with the 20 %
+I/O delays above kept.
 
 **What the pipeline of [[D-0015]] measured at 250 ps** — the clause from
 2026-10-14 to 2026-10-20, met by 10 ps: +10 ps at TT, Fmax 4160.69 MHz
@@ -269,19 +279,27 @@ clause carried until 2026-09-21 was seeded at 12 % of the pins, and nothing in
 the tool's output said so.
 
 ```text ndf:normative
-measured 2026-10-20, at CON-TECH-001's technology and CON-TIME-001's 250 ps,
-on the pipeline of D-0017, annotated from a simulated trace of VER-STIM-001's
-own vocabulary:
+measured 2026-10-20, at CON-TECH-001's technology and CON-TIME-001's 181.8 ps,
+on the pipeline of D-0019, annotated from a simulated trace of VER-STIM-001's
+own vocabulary, written in 100 fs ticks:
 
-  internal     6.84 mW    77 %
-  switching    1.96 mW    22 %
-  leakage      41.0 uW     0.5 %
-  total        8.84 mW    = 2.21 pJ per cycle
+  internal     9.75 mW    77 %
+  switching    2.81 mW    22 %
+  leakage      44.1 uW     0.4 %
+  total        12.6 mW    = 2.29 pJ per cycle
 
-  by group     sequential 4.39 mW, combinational 1.80 mW, clock 2.65 mW
+  by group     sequential 6.10 mW, combinational 2.73 mW, clock 3.77 mW
   driven       40 streams, 795 cycles, 315 accepted samples
-  seeded       12357 of 12357 pins, 100 % of the netlist
+  seeded       12553 of 12553 pins, 100 % of the netlist
 ```
+
+**5.5 GHz cost 4 % more energy per sample than 4 GHz on the pipeline before
+it** ([[D-0019]]). The pipeline of [[D-0017]] measured 8.84 mW at 250 ps on
+2026-10-20 — **2.21 pJ per cycle**, sequential 4.39 mW, combinational 1.80 mW,
+clock 2.65 mW, 12357 pins seeded. The clock sweep of [[D-0019]]'s structure
+puts the same layout family at 2.22 pJ asked for 220 ps and 2.34 pJ asked for
+182 ps: the energy per sample is nearly flat in the period, and the power
+rises with the frequency.
 
 **The second cut cost a quarter more energy per sample** ([[D-0017]]). The
 pipeline of [[D-0015]] measured 7.03 mW on 2026-10-14 — **1.76 pJ per cycle**,
@@ -353,13 +371,13 @@ needs more has departed from [[ARCH-CHAIN-001]]:
 The left column is the requirement, because [[PRM-ACCW-001]] defaults to 18. The
 right column is the explore point the same clause admits.
 
-Area, at [[CON-TECH-001]]'s technology and no other: **529 µm²** post-route at
-48 % utilisation, measured 2026-10-20 against the 250 ps period [[CON-TIME-001]]
-states, on the pipeline of [[D-0017]] — 17 % more than the 454 µm² below, and
-604 µm² when the same structure is asked for 100 ps. The routed netlist holds
-**708** flip-flops of the 963 above, the probe's count exactly; synthesis maps
-963 sequential cells. The figures from here to the next paragraph are the
-pipeline of [[D-0015]]'s: **454 µm²** post-route at
+Area, at [[CON-TECH-001]]'s technology and no other: **551 µm²** post-route at
+50 % utilisation, measured 2026-10-20 against the 181.8 ps period [[CON-TIME-001]]
+states, on the pipeline of [[D-0019]]. The routed netlist holds **719**
+flip-flops of the 974 above — the six enable registers kept, the constant bits
+folded; synthesis maps 974 sequential cells. On the pipeline of [[D-0017]] at
+250 ps it was **529 µm²** at 48 %, 708 flip-flops routed of 963. The figures
+from here to the next paragraph are the pipeline of [[D-0015]]'s: **454 µm²** post-route at
 48 % utilisation, measured 2026-10-14 against the 250 ps period [[CON-TIME-001]]
 states — 39 % more than the one-cycle block's 327 µm², and 24 µm² more than the
 probe [[D-0015]] was taken on (430 µm²), most of it the synchronous resets the

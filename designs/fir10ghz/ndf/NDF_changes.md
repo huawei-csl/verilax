@@ -15,6 +15,38 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ---
 
+### 2026-10-20 — D-0019: 181.8 ps closes at latency five; CON-TIME-001 moves to it
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `decisions/D-0019.md`, `10-architecture/chain.md`,
+  `40-constraints/constraints.md` · prefixes `D` `ARCH` `MAC` `CON` · baseline
+  `spec-v0.1`
+- **Kind:** decision, refined
+- **Source:** `../experiments/deep-routes/README.md` (I3 probes, 2026-10-20 at
+  `8a4860e` / `93dd4e7`); `scripts/flow.sh --design fir10ghz` explorations at
+  `7804080`, `ab7cf05`, `9ed4c5e`, `492b819` and the base run at `a1b88f3`
+  (`../ITERATIONS.md` I3); `../experiments/clock-sweep` at `0a46e58`.
+- **Clauses added:** `D-0019` — each cell registers its own accumulator enable
+  (`acc_en_reg`, hierarchy kept through synthesis), the output adder's carry as
+  carry-in, and the adder a conditional-sum adder in three chunks cut between
+  its levels; `L = 5` unchanged; 181.8 ps met by +3.68 ps.
+- **Clauses modified:** `CON-TIME-001` (**target 250 → 181.8 ps**, I/O delays
+  50 → 36.36 ps at the same 20 %; the enable and output adder paths; the
+  measured block at 181.8 ps, D-0017's 250 ps figures kept as history),
+  `CON-RES-001` (an `enable flip-flops` row, 6; output adder flip-flops 28 → 33;
+  totals 963 → 974 and 1670 → 1684; 551 µm², 719 routed), `CON-PWR-001`
+  (12.6 mW = 2.29 pJ at 181.8 ps), `ARCH-BLOCK-001` (the enable from `v1`, the
+  conditional-sum adder), `MAC-CELL-001` (seven elements: the enable register).
+  `since=` not bumped.
+- **Invalidates:** the surface map's flip-flop totals and output-adder rows
+  (expressions moved, `nth` moved) and a new `enable-flip-flops` row and
+  `D-0019` bucket; `../tests/test_params.py`'s structural counts;
+  `../pnr/constraint.sdc` (`clk_period 181.8`), `../design.yaml`
+  (`clock-ns: 0.1818`), `../pnr/config.mk` (`SYNTH_KEEP_MODULES`); every I2
+  figure as a statement of the current build.
+
+---
+
 ### 2026-10-20 — D-0018: the target moves from 100 ps to 181.8 ps (5.5 GHz), closing Q-012
 
 - **Author:** andri · **Commit:** this entry's
