@@ -151,8 +151,23 @@ def fir6_top(
         return domain.signal(width=1, reset_value=0,
                              name=f"{prefix}_{name}" if prefix else name)
 
+    # ── 0. The sample input register (D-0021) ─────────────────────────
+    # Since D-0020 the input delay is measured from the clock as this block's
+    # registers see it, so `x_data` has no insertion credit left to spend on the
+    # broadcast and two 3:2 layers behind the port (I4a, -15.39 ps at 181.8 ps).
+    # The sample and its valid bit are registered at the boundary, one cycle:
+    # the block is the one before it, one cycle later. `c_in` and `c_shift`
+    # stay direct: the coefficient register is read by the product in the cycle
+    # after a sample is accepted, and the one shift that cycle could see is the
+    # one IO-COEF-003 forbids. Reset-low like every valid bit (FIR-RESET-001).
+    x_valid_q = _valid("x_valid_q")
+    x_valid_q <<= x_valid
+    x_data_q = domain.signal(width=sample_w, reset_value=0,
+                             name=f"{prefix}_x_data_q" if prefix else "x_data_q")
+    x_data_q <<= x_data
+
     v1 = _valid("v1")
-    v1 <<= x_valid
+    v1 <<= x_valid_q
     v2 = _valid("v2")
     v2 <<= v1
 
@@ -175,7 +190,7 @@ def fir6_top(
         cell = domain.call(
             cell_module,
             inputs={
-                "x_data":  x_data,
+                "x_data":  x_data_q,
                 "acc_v":   v1,
                 "c_in":    c_up,
                 "c_shift": c_shift,
@@ -201,7 +216,7 @@ def fir6_top(
     v4 <<= v3
     y_valid = _valid("y_valid_q")
     y_valid <<= v4
-    assert LATENCY == 5, "FIR-LAT-001: v1, v2, v3, v4, y_valid_q — five cycles"
+    assert LATENCY == 6, "FIR-LAT-001: x_valid_q, v1, v2, v3, v4, y_valid_q — six cycles"
 
     # ── 4 + 5. The result ────────────────────────────────────────────
     # Cell 0's partial sum r[0] = s[0] + k[0], resolved by the one

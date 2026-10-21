@@ -42,7 +42,7 @@
 namespace {
 
 constexpr int MAX_TAPS = 6;   // PRM-TAPS-001: tap count N, default=6
-constexpr int LATENCY = 5;    // FIR-LAT-001: latency L, 5 cycles since D-0017 (3 since D-0015, 1 before)
+constexpr int LATENCY = 6;    // FIR-LAT-001: latency L, 6 cycles since D-0021 (5 since D-0017, 3 since D-0015, 1 before)
 
 // ── The device ────────────────────────────────────────────────────────────
 
