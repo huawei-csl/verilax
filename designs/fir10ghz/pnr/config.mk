@@ -112,10 +112,18 @@ export SYNTH_KEEP_MODULES     = acc_en_reg sample_reg
 # ORFS's repair_timing (after CTS and after global route) stops at zero slack
 # by default. At 166.7 ps two paths sit within a few picoseconds of the period,
 # the `rst` port's tree and the accumulator pair, and each moved 3-5 ps from
-# route to route (I4a-I7); with repair asked for +10 ps they close by +4-6 ps
-# (I8). It is a target for the repair, not for the sign-off: every slack this
-# design reports is against the SDC as written.
+# route to route (I4a-I7); with repair asked for +10 ps the `rst` port closes
+# by +5-6 ps where it missed by 1-4 (I8b-I8f). It is a target for the repair,
+# not for the sign-off: every slack this design reports is against the SDC as
+# written.
 export SETUP_SLACK_MARGIN     = 10
 
-# probe (#133b7): no full-adder extraction, the 3:2 layers mapped by ABC
+# ── NO FULL-ADDER CELLS (D-0025) ─────────────────────────────────────────
+# The platform sets ADDER_MAP_FILE, and ORFS's synthesis then runs yosys's
+# extract_fa and maps every 3:2 compressor of this tree onto ASAP7's FAx1, a
+# weak cell (35-44 ps a layer here). Left empty, the XOR3/majority logic goes
+# to ABC like the rest and is mapped against the period: the accumulator pair,
+# two layers and the enable gate, went from -1.81 to +16.52 ps at 166.7 ps,
+# for ~45 um^2 (I8g, I8). The arithmetic is the RTL's either way; lec and
+# conform-synth / conform-pnr check the mapped and routed netlists against it.
 export ADDER_MAP_FILE         =
