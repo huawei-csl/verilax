@@ -95,6 +95,40 @@ designs/fir10ghz/experiments/clock-sweep/plot.py \
     --out designs/fir10ghz/build/experiments/clock-sweep/figures        # redraw without re-measuring
 ```
 
+## RESULT — fir10ghz at 166.7 ps, latency six, 2026-10-21
+
+**Measured 2026-10-21** at `5aaae83` (TODO #133c), ASAP7 TT with hold at FF, on
+[D-0025](../../ndf/decisions/D-0025.md)'s build — the sample registered in every
+cell (`L = 6`), a four-chunk output adder, radix-4 Booth rows, and the repair
+margin, fan-out limit and ABC-mapped 3:2 layers of D-0025 — whose target is
+166.7 ps, with the I/O delays against [D-0020](../../ndf/decisions/D-0020.md)'s
+reference. The default ladder is now 190 → 145 ps (167 standing for the
+target). Every point routed with 0 DRC; power at the achieved period, 100 % of
+the pins seeded at every point.
+
+| Target | Achieved | Slack | Area | Power | Energy/sample |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 190 ps | 182 ps | +8 ps | 584 µm² | 14.1 mW | 2.57 pJ |
+| 180 ps | 174 ps | +6 ps | 586 µm² | 14.6 mW | 2.54 pJ |
+| 175 ps | 170 ps | +5 ps | 588 µm² | 15.0 mW | 2.55 pJ |
+| 170 ps | 165 ps | +5 ps | 593 µm² | 15.5 mW | 2.56 pJ |
+| 167 ps | 165 ps | +2 ps | 595 µm² | 15.2 mW | 2.51 pJ |
+| 165 ps | 166 ps | −1 ps ✗ | 602 µm² | 15.8 mW | 2.62 pJ |
+| 160 ps | 159 ps | +1 ps | 610 µm² | 16.7 mW | 2.66 pJ |
+| 155 ps | 157 ps | −2 ps ✗ | 613 µm² | 16.7 mW | 2.62 pJ |
+| 150 ps | 159 ps | −9 ps ✗ | 631 µm² | 16.6 mW | 2.64 pJ |
+| 145 ps | 158 ps | −13 ps ✗ | 631 µm² | 16.7 mW | 2.64 pJ |
+
+**The wall is about 157–159 ps**: every target from 190 to 167 ps closes, and
+160 ps; 165 ps misses by 1 ps and 155 by 2, and asked for 155 ps or less the
+layouts reach 157–159 ps. So the closure at 166.7 ps (+2.58 ps on the design's
+own run, `status_fir10ghz_a864385`) sits ~8 ps above the wall, and 165 ps
+missing between two closing points is the route-to-route spread of the `rst`
+tree and the pair D-0025 describes, not a wall. Energy per sample is nearly flat
+again — 2.51–2.66 pJ — and area grows 8 % from 190 ps to the wall. The sweep
+does not class each point's binding path; at 166.7 ps it is the `rst` port
+(+2.58), the first product stage +10.66 behind it.
+
 ## RESULT — fir10ghz at 181.8 ps, latency five, 2026-10-20
 
 **Measured 2026-10-20** at `f8ced33` (TODO #130f), ASAP7 TT with hold at FF,

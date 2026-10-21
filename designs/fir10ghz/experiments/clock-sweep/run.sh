@@ -96,9 +96,11 @@ die()  { printf '\033[31m[sweep]\033[0m %s\n' "$*" >&2; exit 1; }
 # fir's ladder above, kept as history. Since 2026-10-20 fir10ghz's default
 # brackets its own 181.8 ps target (D-0018, D-0019, TODO #130f): 220 -> 150 ps,
 # with 182 standing for the target (the ladder is whole picoseconds) and the
-# points below it where the structure is not expected to close.
+# points below it where the structure is not expected to close. Since 2026-10-21
+# it brackets 166.7 ps (TODO #133c, D-0025): 190 -> 145 ps, 167 standing for it.
 #PERIODS="1000,850,700,600,500,450,400,350,300,275,250,225,200"
-PERIODS="220,210,200,190,182,175,170,165,160,150"
+#PERIODS="220,210,200,190,182,175,170,165,160,150"
+PERIODS="190,180,175,170,167,165,160,155,150,145"
 STREAMS=40
 SKIP_POWER=0
 KEEP_GOING=1
