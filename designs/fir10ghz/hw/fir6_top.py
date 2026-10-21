@@ -75,6 +75,7 @@ from fir_params import (
     RESULT_W,
     SAMPLE_W,
     acc_widths,
+    adder_chunks,
 )
 from mac_cell import mac_cell
 from widths import sext_to
@@ -241,10 +242,10 @@ def fir6_top(
         return domain.signal(width=width, reset_value=0,
                              name=f"{prefix}_{name}" if prefix else name)
 
-    # Three chunks, low / mid / high (D-0019): lo = mid = W // 3, the high
-    # chunk the rest -- 6 / 6 / 6 at W = 18, 10 / 10 / 12 at W = 32.
-    lo = mid = acc_w // 3
-    hi = acc_w - lo - mid
+    # Four chunks since D-0022, low first: 5 / 4 / 4 / 5 at W = 18,
+    # 8 / 8 / 8 / 8 at W = 32 (`adder_chunks`). Three of W // 3 from D-0019.
+    widths = adder_chunks(acc_w)
+    lsbs = [sum(widths[:i]) for i in range(len(widths))]
     one = cas(domain, m.const(1, width=1), cycle=0)
 
     def _chunk(lsb, width):
@@ -255,34 +256,52 @@ def fir6_top(
         # = 2 (a + b + 1), bits [width:1] -- not a 3:2 layer in front of one.
         return (cat(a, one) + cat(b, one)).slice(lsb=1, width=width)
 
-    # Stage 1: the low chunk's sum and carry out, and the mid and high chunks'
-    # two candidate sums each -- without and with a carry in -- the mid ones
-    # with their carry outs. Every add is a chunk wide, side by side.
-    sl, kl = _chunk(0, lo)
-    sm, km = _chunk(lo, mid)
-    sh, kh = _chunk(lo + mid, hi)
-    low = sl.zext(lo + 1) + kl.zext(lo + 1)
-    oa_lo, oa_c = _reg("oa_lo", lo), _reg("oa_c", 1)
-    oa_m0, oa_m1 = _reg("oa_m0", mid + 1), _reg("oa_m1", mid + 1)
-    oa_h0, oa_h1 = _reg("oa_h0", hi), _reg("oa_h1", hi)
-    oa_lo <<= low.slice(lsb=0, width=lo)
-    oa_c <<= low.slice(lsb=lo, width=1)
-    oa_m0 <<= sm.zext(mid + 1) + km.zext(mid + 1)
-    oa_m1 <<= _plus_one(sm.zext(mid + 1), km.zext(mid + 1), mid + 1)
-    oa_h0 <<= sh + kh                                   # modulo 2^hi: r[0]'s carry out, dropped
-    oa_h1 <<= _plus_one(sh, kh, hi)
+    # Stage 1: the low chunk's sum and carry out, and every other chunk's two
+    # candidate sums -- without and with a carry in -- the middle ones with
+    # their carry outs, the high one modulo its width (r[0]'s carry out is
+    # dropped). Every add is a chunk wide, side by side.
+    w0 = widths[0]
+    sl, kl = _chunk(0, w0)
+    low = sl.zext(w0 + 1) + kl.zext(w0 + 1)
+    oa_lo, oa_c = _reg("oa_lo", w0), _reg("oa_c", 1)
+    oa_lo <<= low.slice(lsb=0, width=w0)
+    oa_c <<= low.slice(lsb=w0, width=1)
+    cands = []
+    last = len(widths) - 1
+    for i in range(1, len(widths)):
+        w, lsb = widths[i], lsbs[i]
+        sx, kx = _chunk(lsb, w)
+        ww = w if i == last else w + 1            # the middle chunks keep their carry out
+        tag = "h" if i == last else f"m{i}"
+        r0, r1 = _reg(f"oa_{tag}0", ww), _reg(f"oa_{tag}1", ww)
+        if i == last:
+            r0 <<= sx + kx
+            r1 <<= _plus_one(sx, kx, w)
+        else:
+            r0 <<= sx.zext(ww) + kx.zext(ww)
+            r1 <<= _plus_one(sx.zext(ww), kx.zext(ww), ww)
+        cands.append((w, r0, r1))
 
-    # Stage 2: the low carry picks the mid chunk and its carry out, and that
-    # carry picks the high chunk -- two 2:1 muxes deep, no carry chain. Stage
-    # 2 of D-0017 added the high halves and the carry here, a 9-bit chain
-    # behind the cut, and bound the block at ~182 ps once the enable no
-    # longer did; carry-selecting it across the cut in two halves moved the
-    # bind to the 9-bit adds in front of the cut (~180 ps), so three chunks.
-    mid_sel = oa_c.select(oa_m1, oa_m0)
-    high = mid_sel.slice(lsb=mid, width=1).select(oa_h1, oa_h0)
-    high = cat(high, mid_sel.slice(lsb=0, width=mid))
+    # Stage 2: the low carry picks the first middle chunk and its carry out,
+    # that carry the next, and the last the high chunk -- three 2:1 muxes deep
+    # at four chunks, no carry chain. D-0017's stage 2 added the high halves
+    # behind the cut (~182 ps); carry-selecting it in two halves moved the bind
+    # to the 9-bit adds in front (~180 ps); three chunks of 6 bound I4 at 166 ps
+    # on the 7-bit `+1` add of the mid chunk (-13.06 ps), with 21 ps to spare
+    # behind the cut -- so four chunks and one more mux level.
+    carry, parts = oa_c, [oa_lo]
+    for i, (w, r0, r1) in enumerate(cands):
+        sel = carry.select(r1, r0)
+        if i == len(cands) - 1:
+            parts.append(sel)
+        else:
+            parts.append(sel.slice(lsb=0, width=w))
+            carry = sel.slice(lsb=w, width=1)
+    total = parts[-1]
+    for p in reversed(parts[:-1]):
+        total = cat(total, p)
     y_q = _reg("y_q", acc_w)
-    y_q <<= cat(high, oa_lo)
+    y_q <<= total
     y_data = sext_to(y_q, result_w)
 
     outs = {"y_valid": y_valid, "y_data": y_data}

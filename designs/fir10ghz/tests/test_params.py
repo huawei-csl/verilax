@@ -37,6 +37,7 @@ from fir_params import (
     N_TAPS,
     RESULT_W,
     SAMPLE_W,
+    adder_chunks,
     acc_bounds,
     acc_widths,
 )
@@ -113,10 +114,10 @@ def test_the_block_is_six_cells_a_valid_pipeline_and_an_output_register():
     assert sorted(inst for _, inst in instances) == [
         f"cell{k}" for k in range(N_TAPS)], (
         "six cells, one instance each, numbered along the chain — ARCH-CHAIN-001")
-    lo = mid = ACC_W_MIN // 3
-    hi = ACC_W_MIN - lo - mid
+    ch = adder_chunks(ACC_W_MIN)
+    oa_regs = [ch[0], 1] + [w + 1 for w in ch[1:-1] for _ in (0, 1)] + [ch[-1]] * 2
     assert sorted(register_widths("fir6_top")) == sorted(
-            [1] * 6 + [lo, 1, mid + 1, mid + 1, hi, hi] + [ACC_W_MIN]), (
+            [1] * 6 + oa_regs + [ACC_W_MIN]), (
         "the top level holds the six valid "
         "bits, the output adder's stage register and the W-bit output register, "
         "and nothing else — ARCH-BLOCK-001")
@@ -130,9 +131,10 @@ def test_the_block_is_six_cells_a_valid_pipeline_and_an_output_register():
     # No adder wider than a chunk remains.
     top = module_body("fir6_top")
     widths = sorted(int(w) + 1 for w in re.findall(r"wire \[(\d+):0\] pyc_add_\d+;", top))
-    assert widths == sorted([lo + 1, mid + 1, mid + 2, hi, hi + 1]), (
+    want = [ch[0] + 1] + [x for w in ch[1:-1] for x in (w + 1, w + 2)] + [ch[-1], ch[-1] + 1]
+    assert widths == sorted(want), (
         "the top level holds the output adder and nothing else that adds: "
-        f"three chunks, the upper two in both carry cases, got {widths} "
+        f"four chunks (D-0022), the upper three in both carry cases, got {widths} "
         "— ARCH-BLOCK-001")
 
 
@@ -231,7 +233,7 @@ def test_every_cell_holds_its_own_enable_register():
         "pnr/config.mk keeps acc_en_reg's hierarchy, or synthesis merges the six copies")
 
 def test_flip_flop_count_is_con_res_001s_default_column():
-    """CON-RES-001: 216 + 48 + 648 + 6 + 48 + 33 + 18 + 6 = 1023 register bits at W = 18.
+    """CON-RES-001: 216 + 48 + 648 + 6 + 48 + 36 + 18 + 6 = 1026 register bits at W = 18.
 
     Counted from the netlist rather than from the parameter table, because the
     clause is a statement about the block and not about the generator. Two
@@ -256,12 +258,12 @@ def test_flip_flop_count_is_con_res_001s_default_column():
     assert per_cell - COEF_W - 1 - SAMPLE_W == 8 * width
 
     total = N_TAPS * per_cell + sum(register_widths("fir6_top"))
-    assert total == 1023, (
-        f"CON-RES-001 counts 1023 register bits at W = 18, netlist has {total}")
+    assert total == 1026, (
+        f"CON-RES-001 counts 1026 register bits at W = 18, netlist has {total}")
     w32 = ACC_W_DEFAULT
     assert (N_TAPS * 8 * w32 + N_TAPS * COEF_W + N_TAPS
-            + (w32 // 3 + 1 + 2 * (w32 // 3 + 1) + 2 * (w32 - 2 * (w32 // 3))) + w32 + N_TAPS * SAMPLE_W + 6) == 1733, (
-        "and 1733 at the 32-bit explore point — the right-hand column")
+            + (2 * w32 - adder_chunks(w32)[0] + 5) + w32 + N_TAPS * SAMPLE_W + 6) == 1737, (
+        "and 1737 at the 32-bit explore point — the right-hand column")
 
 
 def test_arithmetic_is_six_trees_and_one_adder():

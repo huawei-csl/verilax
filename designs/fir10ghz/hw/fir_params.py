@@ -125,3 +125,20 @@ def acc_bounds(k: int, *, taps: int = N_TAPS,
 # The width of both halves of every cell's carry-save pair at the defaults:
 # PRM-ACCW-001's per-cell bound at cell 0, the widest (D-0014).
 ACC_W_MIN = max(acc_widths(ACC_TAPERED))
+
+
+def adder_chunks(width: int, n: int = 4) -> list[int]:
+    """The output adder's chunk widths, low first (ARCH-BLOCK-001, D-0022).
+
+    `n` near-equal chunks of a `width`-bit word; the bits left over go to the
+    two ends first — the low chunk and the high one — because the middle chunks
+    are the ones added twice WITH a carry out, and so the ones whose adds are a
+    bit longer: 5 / 4 / 4 / 5 at W = 18, 8 / 8 / 8 / 8 at W = 32. Three chunks
+    of W // 3 (the high one the rest) from D-0019 until D-0022.
+    """
+    base, extra = divmod(width, n)
+    out = [base] * n
+    order = [0, n - 1] + list(range(1, n - 1))
+    for i in order[:extra]:
+        out[i] += 1
+    return out
