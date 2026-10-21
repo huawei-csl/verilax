@@ -15,6 +15,33 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ---
 
+### 2026-10-21 — D-0021: latency six, every cell registers the sample
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `decisions/D-0021.md`, `10-architecture/chain.md`,
+  `20-behavior/filter.md`, `30-interfaces/streaming.md`,
+  `40-constraints/constraints.md`, `50-verification/acceptance.md` · prefixes
+  `D` `ARCH` `MAC` `FIR` `IO` `PRM` `CON` `VER` · baseline `spec-v0.1`
+- **Kind:** decision, refined
+- **Source:** `../ITERATIONS.md` I4a, I4b, I4; runs `status_fir10ghz_91112d2`,
+  `…_clk167ps_91112d2`, `…_clk166ps_91112d2`, `…_clk167ps_122c890`.
+- **Clauses added:** `D-0021` — a `sample_reg` in every cell (hierarchy kept),
+  `x_valid` registered at the boundary as the valid pipeline's `v0`; `L = 6`.
+- **Clauses modified:** `FIR-LAT-001` (**L 5 → 6**, the six cycles, history),
+  `IO-RES-001` (`L = 6`), `IO-COEF-002` (the coefficient is read in the cycle
+  after acceptance), `ARCH-BLOCK-001` (six valid bits, `v0`; the broadcast ends
+  at the cells' sample registers), `MAC-CELL-001` (eight elements: the sample
+  register; `e[k]` is `x_valid` three cycles late), `PRM-TAPS-001` (six cycles),
+  `CON-TIME-001` (the sample and product paths; NOT met by 4.01 ps on `rst`),
+  `CON-RES-001` (sample flip-flops 48, valid 6, totals 1023 / 1733; 569 µm²,
+  768 routed), `VER-BULK-001` (13 + len cycles). `since=` not bumped.
+- **Invalidates:** the surface map's flip-flop totals; `../tests/test_params.py`'s
+  structural counts; `../pnr/config.mk` (`SYNTH_KEEP_MODULES` gains
+  `sample_reg`); `../tests/fir6_model.py`, `../tests/sim/fir6_sim.cpp`
+  (`LATENCY = 6`); every I3 figure as a statement of the current build.
+
+---
+
 ### 2026-10-21 — D-0020: the I/O delays against a clock carrying the block's insertion (Q-012's option 2)
 
 - **Author:** andri · **Commit:** this entry's

@@ -114,12 +114,17 @@ sample's result appears `L` cycles after it was accepted whether or not any
 sample follows it, because the registers that carry it free-run
 ([[FIR-ADV-001]], [[D-0015]]).
 
-Five cycles are the sample's way through the block: the cycle it is accepted,
-in which its product is formed and reduced to four rows; the cycle after, in
-which those are reduced to two; the cycle after that, in which the product is
-added into the partial sums ([[MAC-REC-001]]); and the two cycles in which cell
-0's pair is resolved, low half then high half, into the output register
-([[ARCH-BLOCK-001]]).
+Six cycles are the sample's way through the block: the cycle it is accepted,
+at whose end every cell registers it; the cycle after, in which its product is
+formed and reduced to four rows; the next, in which those are reduced to two;
+the next, in which the product is added into the partial sums
+([[MAC-REC-001]]); and the two cycles in which cell 0's pair is resolved, its
+chunks added then selected, into the output register ([[ARCH-BLOCK-001]]).
+
+**It was five cycles from 2026-10-20 to 2026-10-21** ([[D-0021]]). Once the
+input delay is measured against a clock that carries the block's insertion
+([[D-0020]]), the sample path from the port cannot carry the product stage
+behind it, and the sample is registered at the boundary: one cycle.
 
 **It was three cycles from 2026-10-14 to 2026-10-20** ([[D-0017]]). Toward a
 100 ps period ([[D-0016]]) the tree is cut a second time and the output adder
@@ -145,8 +150,7 @@ the number a pipeline stage moves first, and when [[D-0015]] took that route the
 change appeared as a figure rather than as a failed assertion. Measured 1 on the
 emitted Verilog, the mapped netlist and the routed netlist alike until
 2026-10-14; 3 on all three from then until 2026-10-20 (TODO #124e, #130a);
-the figure for `L = 5` is restated with the implementation that first carries
-it (TODO #130d1).
+5 on all three from 2026-10-20 (I2, I3); 6 since 2026-10-21 (I4, [[D-0021]]).
 
 ## Data-driven advance {#FIR-ADV-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-INTENT-001 -->

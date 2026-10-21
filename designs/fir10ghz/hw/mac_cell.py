@@ -1,6 +1,7 @@
 """One stage of the transposed chain — the multiply-accumulate cell, MAC-CELL-001.
 
-Seven elements and nothing else: a coefficient register, the product stage of
+Eight elements and nothing else: the cell's own register of the sample
+(D-0021), a coefficient register, the product stage of
 a multiply-add compressor tree, two stage registers cutting the tree, its
 accumulate stage, an accumulator register *pair* holding the cell's partial
 sum in carry-save form (D-0014, D-0015, D-0017), and the cell's own copy of
@@ -8,8 +9,9 @@ the accumulator enable (D-0019). Six of these, the valid
 pipeline, the two-stage adder that resolves cell 0's pair and the output
 register behind it make the whole datapath (ARCH-BLOCK-001).
 
+    x[k]          <- x_data                        every cycle    (D-0021)
     c[k]          <- c_in                          when c_shift   (IO-COEF-001)
-    p[0..3]       <- two 3:2 layers of pp(c[k], x_data)   every cycle
+    p[0..3]       <- two 3:2 layers of pp(c[k], x[k])     every cycle
     q[0..1]       <- two 3:2 layers of p[0..3]            every cycle
     (s', k')       = two 3:2 layers of ( q[0..1], s_up, k_up )  mod 2^W
     acc_en        <- acc_v                         every cycle    (D-0019)

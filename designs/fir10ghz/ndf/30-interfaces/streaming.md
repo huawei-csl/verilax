@@ -49,9 +49,10 @@ about its value, and it does not delay a result already in flight.
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-SCOPE-001 -->
 
 `y_valid` MUST be high in exactly the cycles that come `L` cycles after an
-accepted sample — `L = 5`, [[FIR-LAT-001]] — and `y_data` MUST then carry that
+accepted sample — `L = 6`, [[FIR-LAT-001]] — and `y_data` MUST then carry that
 sample's result. It was the cycles immediately following one until 2026-10-14
-([[D-0015]]), and three cycles after one until 2026-10-20 ([[D-0017]]). The
+([[D-0015]]), three cycles after one until 2026-10-20 ([[D-0017]]), and five
+until 2026-10-21 ([[D-0021]]). The
 correspondence is one-to-one and order-preserving, so a consumer that counts
 `y_valid` cycles knows the sample index without any tag on the interface.
 
@@ -151,8 +152,11 @@ Software has two ways to live with this, and MUST choose one:
    them, or use them, knowing the formula above gives their exact value.
 
 **Samples in flight do not change the window** ([[D-0015]]). A sample's product
-is formed, and its coefficient read, in the cycle the sample is accepted; the
-pipeline carries the product onward and not the coefficient. So `n0` is still the
+is formed, and its coefficient read, in the cycle after the sample is accepted
+(since [[D-0021]] every cell registers the sample first; until then in the cycle
+of acceptance) — and a shift in that cycle takes effect only at its end, after
+the product has read the coefficient. The pipeline carries the product onward
+and not the coefficient. So `n0` is still the
 first sample accepted after the sixth shift, the window is still `y[n0] …
 y[n0+4]`, and a load MAY begin in the cycle after the last sample before it
 while that sample is still in flight: the shift reaches no sample already

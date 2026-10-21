@@ -4,8 +4,9 @@
 
 in exact integer arithmetic over signed 8-bit samples and coefficients
 (CHR-INTENT-001, FIR-TF-001, FIR-EXACT-001), one sample accepted per clock
-cycle indefinitely (FIR-RATE-001), result available `LATENCY` = 5 cycles later
-(FIR-LAT-001, D-0015, D-0017).
+cycle indefinitely (FIR-RATE-001), result available `LATENCY` = 6 cycles later
+(FIR-LAT-001, D-0015, D-0017, D-0021: the sample is registered at the boundary,
+in every cell, and its valid bit here).
 
 ARCH-BLOCK-001 says the block MUST consist of exactly five things, and this
 file is those five:

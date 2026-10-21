@@ -98,6 +98,8 @@ states it.
 | I3r | 2026-10-20 | `71f0e85` | + the adder's high half carry-selected across the cut | 181 / 180 / 182 / 185 / 175 / 170 | +0.56 / −1.04 / −0.93 / +3.93 / −7.28 / −10.25 (adder stage 1, 9-bit adds) | 548 | 719 | 5 | not run | 0 | met at FF | probe-only (superseded by I3) | `flow.sh --clock-ns` |
 | I3 | 2026-10-20 | this row's commit (measured at `82dc052`) | D-0019: each cell's own enable register + a conditional-sum output adder in three chunks; **target 181.8 ps** (D-0018) | 181.8 (SDC) | **178.12 (+3.68 ps; Fmax 5614.29 MHz), closes** | 551 | 719 routed (974 synthesis) | 5 | 12.6 / 2.29 | 0 (signoff 30: 19 in `fir6_top`, 11 in cells) | met at FF, +7.12 ps | kept | [D-0019](ndf/decisions/D-0019.md), run `status_fir10ghz_a1b88f3`; clock sweep 220 → 150 ps (wall ~175 ps) |
 | I4a | 2026-10-21 | `b46c0a3` (measured at `6e76ea8`; the two earlier routes at `a1874e4`, `22d7877`) | none in the RTL — I3 re-routed under D-0020's port rule: the 20 % I/O delays against a virtual clock with source latency 50–77 ps | 181.8 (SDC) | 197.19 (−15.39 ps on `x_data` → first stage register; reg → reg +5.28, Fmax 5665.05 MHz) | 563 | 719 routed (974 synthesis) | 5 | not run (pnr PARTIAL) | 0 | met at FF, +20.30 ps | probe-only | [D-0020](ndf/decisions/D-0020.md), run `status_fir10ghz_49a1fab`; insertion TT 68.43–74.49, FF 52.07–57.15 ps |
+| I4b | 2026-10-21 | `122c890` | implementation: `x_data`/`x_valid` registered once, in the top level; L 5 → 6 | 167 | 194.34 (−27.34; the first product stage, from the one sample register through the broadcast) | 570 | 728 | 6 | not run | 0 | met at FF | probe-only (superseded by I4) | `flow.sh --clock-ns 0.167`, run `status_fir10ghz_clk167ps_122c890` |
+| I4 | 2026-10-21 | this row's commit (measured at `91112d2`) | D-0021: every cell registers the sample (`sample_reg`, hierarchy kept), `x_valid` registered as `v0`; **L 5 → 6** | 181.8 (SDC); explored 167, 166 | 181.8: 185.81 (−4.01 on `rst`; reg → reg +5.18, Fmax 5661.88 MHz). 167: 176.23 (−9.23). 166: 179.06 (−13.06; adder mid chunk) | 569 (595 at 167) | 768 routed (1023 synthesis) | 6 (measured on emitted, mapped, routed) | not run (pnr PARTIAL) | 0 | met at FF, +20.87 ps | kept | [D-0021](ndf/decisions/D-0021.md), runs `status_fir10ghz_91112d2`, `…_clk167ps_91112d2`, `…_clk166ps_91112d2`; insertion TT 67.88–72.42, FF 51.83–55.59 ps |
 
 ## F1 — the 2.0 ns synthesis probe (2026-08-28)
 
@@ -848,4 +850,64 @@ one cycle in which it could be). `rst` cannot be registered without moving
 ARCH-RESET-001 (zero at the same edge as `rst`), so its tree has to be fast
 enough on its own; at 166.7 ps its budget shrinks by ~12 ps, and it is the port
 path to watch.
+
+## I4 — every cell registers the sample: L = 6 (2026-10-21, kept)
+
+**Hypothesis.** Quoted from I4a: *"`x_data[*]` → input buffer → the broadcast
+buffer (fan-out 7) → `NAND2` → two `FAx1` → `NOR2` → a cell's first stage
+register: 77 ps of reference latency, 36.36 ps of input delay and ~139 ps of
+path"*, −15.39 ps. A register at the boundary leaves the port path only the
+input buffer and makes the rest a register-to-register path of the first product
+stage's shape, which closed by +5 ps at I3 — one cycle, the cost Q-012 named.
+
+**What changed.** First (I4b) one register in the top level, `x_data_q` with
+`x_valid_q`: at 167 ps it bound at **−27.34 ps** on the first product stage
+*from* that register — a `DFFHQNx1` driving a `BUFx10` at fan-out 29 and an
+`OR2x6` (39 ps) into two `FAx1`, 143 ps of logic; one flip-flop for all 48
+partial-product gates per bit is worse than the port's large input buffer. Kept
+([D-0021](ndf/decisions/D-0021.md)): every cell registers the sample in its own
+`sample_reg` (`hw/mac_cell.py`), a module whose hierarchy `pnr/config.mk` keeps,
+as `acc_en_reg`'s; `x_valid_q` stays in the top level as the valid pipeline's
+`v0` (`hw/fir6_top.py`); `c_in`, `c_shift` and `rst` stay direct. `LATENCY = 6` in
+`hw/fir_params.py`, the cycle model and the bulk simulator; `tests/test_params.py`
+counts the new registers. Clauses: FIR-LAT-001, IO-RES-001, IO-COEF-002,
+ARCH-BLOCK-001, MAC-CELL-001 (eight elements), PRM-TAPS-001, CON-TIME-001,
+CON-RES-001 (1023 flip-flops), VER-BULK-001.
+
+**Measurement.** `scripts/flow.sh --design fir10ghz --cores 8` at `91112d2`
+(run `status_fir10ghz_91112d2`), the SDC at 181.8 ps: every stage `ok` to
+`conform-pnr`, `pnr` PARTIAL, so no `signoff` or `power`. `lec` 4/4, 6 499 015
+results matched at rtl, synth and pnr, latency 6 on every netlist, the design
+suite green in `impl-gate`.
+
+```text
+                    181.8 ps       167 ps         166 ps
+worst setup         -4.01 rst      -9.23          -13.06
+reg -> reg          +5.18          -9.23          -13.06
+achieved            185.81         176.23         179.06
+area um^2           569            595            594
+hold at FF          +20.87         +20.81         +18.79
+ports (setup)       x_data +81.44  x_data +69.78  x_data +69.91
+                    rst -4.01      rst -0.17      rst -9.27
+                    y_data +43.65  y_data +31.04  y_data +29.49
+insertion TT        67.88-72.42    69.40-74.70    70.46-75.40
+```
+
+**Critical path after.** At 181.8 ps the `rst` port: 77 + 36.36 ps of reference
+and input delay, then `BUFx10` (fan-out 19), `INVx13` (fan-out 10, 37 ps), two
+buffers to fan-out 38 and an `OA211x2` of 46 ps (its input slewed by the
+fan-out-38 net) into a pair register's D: 134 ps from the port, against a capture
+at 246.7 ps. It measured −15.07, +0.80, +8.63 and −4.01 ps on the four routes at
+181.8: the reset tree is rebuilt on each, and it is close to the wall in all of
+them. At 166 ps, register to register: the output adder's mid chunk (`oa_m1`,
+the 7-bit `+1` add) −13.06, the first product stage −9.87, the third product
+row −9.91, the pair −6.11, `rst` −9.27 — every class within 7 ps, the wall
+of I3 (~176 ps) unchanged by this step, as it should be.
+
+**Next.** The step is kept: it removed the binding port path it was aimed at,
+for its cycle. What binds now is (1) `rst`, a port path that cannot take a
+register under ARCH-RESET-001 — its tree is a physical question; and (2) the
+same register-to-register wall as I3, every stage at two 3:2 layers or a 6-bit
+add. The cheapest move on (2) without a cycle is the output adder in more,
+narrower chunks.
 

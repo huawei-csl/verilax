@@ -9,17 +9,21 @@ recurrence is the transfer function of [[FIR-TF-001]].
 
 The block MUST consist of exactly five things: a chain of six cells identical in
 composition ([[DEF-CELL-001]], [[MAC-CELL-001]]), the net that presents the
-current sample to all six of them, a valid pipeline of five one-bit registers
-that delays `x_valid` by `L = 5` cycles to form `y_valid` and whose first stage
+current sample to all six of them — where each registers it ([[MAC-CELL-001]],
+[[D-0021]]) — a valid pipeline of six one-bit registers
+that delays `x_valid` by `L = 6` cycles to form `y_valid` and whose second stage
 every cell registers as its accumulator enable, one signed adder of `W` bits that
 resolves cell 0's carry-save pair in two pipelined levels, and a `W`-bit output register that
 holds the adder's result and is `y_data`, sign-extended ([[IO-RES-001]], [[FIR-LAT-001]]). There is no
 control logic beyond that: no state machine, no counter, no arbiter, no queue.
 
 ```text ndf:normative
-valid pipeline     v1 <- x_valid   v2 <- v1   v3 <- v2   v4 <- v3   y_valid = v5 <- v4
-                   v1 goes to every cell, which registers its own copy of v2
-                   as its accumulator enable (MAC-CELL-001)
+valid pipeline     v0 <- x_valid   v1 <- v0   v2 <- v1   v3 <- v2   v4 <- v3
+                   y_valid = v5 <- v4
+                   v0 is the sample's valid bit, registered at the boundary
+                   with the sample itself (D-0021); v1 goes to every cell,
+                   which registers its own copy of v2 as its accumulator
+                   enable (MAC-CELL-001)
 output adder       s[0] + k[0], W bits, a conditional-sum adder in two stages,
                    over three chunks: low [a-1:0], mid [2a-1:a], high [W-1:2a],
                    a = W/3 rounded down (6 / 6 / 6 at W = 18):
@@ -142,14 +146,15 @@ outputs from the first sample rather than after a fill.
 ## The multiply-accumulate cell {#MAC-CELL-001}
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-CHAIN-001 depends-on=FIR-ADV-001 -->
 
-Every cell MUST contain exactly these seven elements, and the six cells MUST be
-identical in composition — the same seven elements, wired the same way, differing
+Every cell MUST contain exactly these eight elements, and the six cells MUST be
+identical in composition — the same eight elements, wired the same way, differing
 at most in the accumulator width `W` ([[ARCH-BLOCK-001]]):
 
 ```text ndf:normative
+sample register         8b signed      x[k]      loads x_data every cycle   (D-0021)
 coefficient register    8b signed      c[k]      enable = c_shift
                                                  D = c_in (cell 5) or c[k-1] (cells 4..0)
-product stage           8x8 -> 16b signed partial products of c[k] * x_data:
+product stage           8x8 -> 16b signed partial products of c[k] * x[k]:
                                        the nine Baugh-Wooley rows (eight partial-
                                        product rows and one constant), reduced by two
                                        3:2 layers to four W-bit rows;  combinational
@@ -160,17 +165,20 @@ accumulate stage        the two registered rows and the upstream pair
                                        (s[k+1], k[k+1]), reduced by two 3:2 layers
                                        to two W-bit rows (s', k');
                                        s' + k' = c[k]*x + s[k+1] + k[k+1]  mod 2^W,
-                                       x and c[k] as they stood two cycles before;
+                                       x[k] and c[k] as they stood two cycles
+                                       before, the sample three cycles after it
+                                       was accepted;
                                        combinational, no carry-propagate adder
 enable register         1 bit          e[k]      loads v1 every cycle, reset low
 sum register            W bits         s[k]      enable = e[k]  D = s'
 carry register          W bits         k[k]      enable = e[k]  D = k'
 
-v1 is x_valid delayed one cycle and e[k] is x_valid delayed two, equal to v2
-(ARCH-BLOCK-001) in every cell: the accumulator pair loads two cycles after an
+v1 is x_valid delayed two cycles and e[k] is x_valid delayed three, equal to v2
+(ARCH-BLOCK-001) in every cell: the accumulator pair loads three cycles after an
 accepted sample, when that sample's rows are in the second stage register.
-The six enable registers MUST remain six flip-flops in the implementation;
-merging them into one is the fan-out D-0019 removed.
+The six enable registers and the six sample registers MUST remain six of each
+in the implementation; merging either into one is a fan-out D-0019 and D-0021
+removed.
 ```
 
 The cuts are in the same places in every cell, after the product rows' second
@@ -196,7 +204,12 @@ and the add became one tree and the register a pair. Until 2026-10-14 that tree
 was uncut and the pair was enabled by `x_valid` itself — four elements —
 [[D-0015]] is why it has a stage register in it, and [[D-0017]] why it has a
 second, and [[D-0019]] why it registers its own enable: one `v2` driving all
-six pairs' 199 enable muxes bound the block below 182 ps.
+six pairs' 199 enable muxes bound the block below 182 ps. [[D-0021]] is why it
+registers the sample (2026-10-21): once the port's input delay no longer
+credited the clock's insertion ([[D-0020]]), the broadcast and two 3:2 layers
+behind the `x_data` port missed, and one register for all six cells moved the
+miss onto the broadcast from that register; one per cell ends the broadcast at
+six flip-flops.
 
 The coefficient register's enable and `x_valid` MUST never be asserted in the
 same cycle ([[IO-COEF-003]]): the coefficient register is an operand of the

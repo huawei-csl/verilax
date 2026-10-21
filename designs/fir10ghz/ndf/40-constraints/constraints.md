@@ -33,12 +33,10 @@ below:
 
 ```text ndf:normative
 sample path             x_data port -> broadcast net (fan-out 6)
-                                    -> partial-product AND
-                                    -> two 3:2 layers -> stage register setup
+                                    -> each cell's sample register setup
 
-coefficient path        c[k] -> partial-product AND -> two 3:2 layers
+product path            x[k], c[k] -> partial-product AND -> two 3:2 layers
                                     -> stage register setup
-                        (never concurrent with the sample path, IO-COEF-003)
 
 second stage path       stage register -> two 3:2 layers
                                     -> second stage register setup
@@ -131,15 +129,19 @@ first — one cut in every cell's tree and an output register, latency three —
 the period with it, on the evidence of a probe of that structure (`s2o@250`,
 +27 ps at 430 µm²).
 
-**This clause is NOT met by the current build under [[D-0020]]'s reference,
-by 15.39 ps.** The same RTL routed under it at 181.8 ps (2026-10-21,
-`ITERATIONS.md` I4a): the outputs gain the insertion (`y_data` +43.43 ps), the
-inputs lose it, and the sample path from the `x_data` port through the
-broadcast, a `NAND2` and two 3:2 layers to a first stage register misses by
-15.39 ps; register to register it closes by +5.28 ps, hold +20.30 ps at FF, 0
-DRC, 563 µm². Registering the sample input is the step that restores it (TODO
-#133b1). The figures below are the build's under the reading of the ideal
-edge, the clause until [[D-0020]].
+**This clause is NOT met by the current build, by 4.01 ps, on the `rst` port.**
+Place-and-route on 2026-10-21 of the pipeline of [[D-0021]] (each cell registers
+the sample, `L = 6`) at 181.8 ps under [[D-0020]]'s reference (`ITERATIONS.md`
+I4): every register-to-register path closes, by +5.18 ps (the first product
+stage, then the output adder's mid chunk +5.73), and every port path but one —
+`x_data` +81.44, `y_data` +43.65 — while the synchronous reset, which reaches
+all 1023 flip-flops through a tree the router rebuilds on every run, misses by
+4.01 ps (−15.07 to +8.63 ps over the four routes of this RTL and the last).
+Hold +20.87 ps at FF, 0 DRC, 569 µm². `rst` cannot take a register without
+moving [[ARCH-RESET-001]] (zero at the edge of the cycle `rst` is high in), so
+the next step is its tree (TODO #133b). Under [[D-0020]] the structure of
+[[D-0019]] missed by 15.39 ps, on `x_data` (I4a). The figures below are that
+structure's under the reading of the ideal edge, the clause until [[D-0020]].
 
 **It was met by 3.68 ps under the ideal-edge reading.** Place-and-route on
 2026-10-20 at [[CON-TECH-001]]'s technology with the pipeline of [[D-0019]] and
@@ -404,11 +406,12 @@ needs more has departed from [[ARCH-CHAIN-001]]:
 The left column is the requirement, because [[PRM-ACCW-001]] defaults to 18. The
 right column is the explore point the same clause admits.
 
-Area, at [[CON-TECH-001]]'s technology and no other: **551 µm²** post-route at
-50 % utilisation, measured 2026-10-20 against the 181.8 ps period [[CON-TIME-001]]
-states, on the pipeline of [[D-0019]]. The routed netlist holds **719**
-flip-flops of the 974 above — the six enable registers kept, the constant bits
-folded; synthesis maps 974 sequential cells. On the pipeline of [[D-0017]] at
+Area, at [[CON-TECH-001]]'s technology and no other: **569 µm²** post-route,
+measured 2026-10-21 against the 181.8 ps period [[CON-TIME-001]] states, on the
+pipeline of [[D-0021]]. The routed netlist holds **768** flip-flops of the 1023
+above — the six enable and six sample registers kept, the constant bits folded;
+synthesis maps 1023 sequential cells. On the pipeline of [[D-0019]] it was
+**551 µm²** at 50 %, 719 flip-flops routed of 974. On the pipeline of [[D-0017]] at
 250 ps it was **529 µm²** at 48 %, 708 flip-flops routed of 963. The figures
 from here to the next paragraph are the pipeline of [[D-0015]]'s: **454 µm²** post-route at
 48 % utilisation, measured 2026-10-14 against the 250 ps period [[CON-TIME-001]]
@@ -476,14 +479,14 @@ tap count N   : default=6   explore=4,8,16   unit=taps
 literal 6 — six cells, six shifts, a five-result coefficient window — is that
 default in evidence. The structure generalises without change of kind: `N` cells,
 `N` shifts to load a set, an `N-1` result mixed window ([[IO-COEF-002]]), latency
-still five cycles, utilisation still 100 %.
+still six cycles, utilisation still 100 %.
 
 Two things grow with `N` and one does not. The broadcast net's fan-out is `N`, so
 the critical path grows ([[CON-TIME-001]]) — this is the term that eventually
 forces a buffer tree or a pipelined broadcast, and it is why the transposed form
 is not automatically right at large `N` ([[D-0001]]). The accumulator width grows
 as `log2(N)` ([[PRM-ACCW-001]]), which is the coupling this option declares.
-Latency does not grow at all: it is [[FIR-LAT-001]]'s five cycles at any `N`,
+Latency does not grow at all: it is [[FIR-LAT-001]]'s six cycles at any `N`,
 because the cuts are inside each cell and the partial sums still move one cell per
 sample. Until 2026-10-14 this sentence called latency — then one cycle — the
 transposed form's distinguishing property; [[D-0015]] gave up the one cycle, and
