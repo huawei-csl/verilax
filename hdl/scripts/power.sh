@@ -83,8 +83,9 @@
 # to the driver, and TREATS STA-1452 AS A FAILURE. The driver writes half a
 # period per tick in whole VCD ticks, so the tick is a picosecond when the
 # period is an even number of them and 100 fs otherwise -- fir10ghz's 181.8 ps
-# (5.5 GHz, its D-0018) is 1818 ticks of 100 fs; a period that is not an even
-# number of 100 fs ticks either is refused rather than rounded. A power figure whose time
+# (5.5 GHz, its D-0018) is 1818 ticks of 100 fs and 166.7 ps 16670 of 10 fs; a
+# period that is not an even number of 10 fs ticks either is refused rather than
+# rounded. A power figure whose time
 # base disagrees with the clock is not a worse measurement, it is a different
 # design's measurement.
 #
@@ -260,14 +261,17 @@ fi
 
 # The VCD's tick: see THE TIME BASE above. 1 ps when the period is an even
 # number of picoseconds -- every period before fir10ghz's 181.8 ps, whose runs
-# this leaves byte for byte as they were -- else 100 fs.
+# this leaves byte for byte as they were -- else the coarsest of 100 fs and
+# 10 fs that makes it an even number of ticks: 181.8 ps is 1818 ticks of 100 fs,
+# 166.7 ps (fir10ghz's 6 GHz, TODO #133c) 16670 of 10 fs.
 VCD_TS=1ps
 VCD_TICKS=$(awk -v p="${PERIOD_PS}" 'BEGIN{t=p+0; if (t==int(t) && int(t)%2==0) printf "%d", t; else print ""}')
-if [ -z "${VCD_TICKS}" ]; then
-    VCD_TS=100fs
-    VCD_TICKS=$(awk -v p="${PERIOD_PS}" 'BEGIN{t=p*10; r=int(t+0.5); if (r>0 && (t-r)<1e-6 && (r-t)<1e-6 && r%2==0) printf "%d", r; else print ""}')
-    [ -n "${VCD_TICKS}" ] || die "a ${PERIOD_PS} ps clock is not an even number of 1 ps or of 100 fs VCD ticks — the driver cannot write it exactly"
-fi
+for ts in 100fs:10 10fs:100; do
+    [ -z "${VCD_TICKS}" ] || break
+    VCD_TS=${ts%%:*}
+    VCD_TICKS=$(awk -v p="${PERIOD_PS}" -v k="${ts##*:}" 'BEGIN{t=p*k; r=int(t+0.5); if (r>0 && (t-r)<1e-6 && (r-t)<1e-6 && r%2==0) printf "%d", r; else print ""}')
+done
+[ -n "${VCD_TICKS}" ] || die "a ${PERIOD_PS} ps clock is not an even number of 1 ps, 100 fs or 10 fs VCD ticks — the driver cannot write it exactly"
 
 mkdir -p "${OUT}"
 
@@ -341,7 +345,7 @@ if [ "${DEFAULT_ACTIVITY}" = 0 ]; then
         || die "could not assemble the ASAP7 cell models for vt: ${VT}"
 
     step "1/2 building the traced gate-level harness"
-    # --timescale ${VCD_TS} so the driver's tick IS that unit (1 ps, or 100 fs
+    # --timescale ${VCD_TS} so the driver's tick IS that unit (1 ps, or 100 fs or 10 fs
     # for a period that is not an even number of picoseconds) and the period it
     # writes is the period the SDC states. See THE TIME BASE above.
     # --trace-underscore because yosys names every cell and every internal net
