@@ -1,0 +1,49 @@
+# NDF manifest for the NDF -> GDS harness itself.
+# See README.md for the conventions this tree uses. It is the one tree outside
+# designs/, on purpose: every designs/*/ndf/ is a design the flow takes to GDS,
+# and this one is the flow (D-0004).
+project: ndf-harness
+title: NDF → GDS Harness — Normative Description
+baseline: spec-v0.1
+
+# The harness has no programmer-visible architecture to conform to, and no
+# source document: this tree is the specification and harness.yaml implements it.
+sources:
+  architecture-authoritative:
+    - none                               # nothing external owns a harness fact — CHR-SCOPE-001
+  authoritative:
+    - this tree                          # harness.yaml is the mechanism, not a source — D-0004
+  reference:
+    - ../../designs/NDF.md               # the NDF conventions this tree follows
+    - ../../harness.yaml                 # the L3 mechanism; its prose seeded spec-v0.1
+
+# Per-area clause ID prefixes (PREFIX-AREA-NUMBER, e.g. HAR-PROV-001).
+id-prefixes:
+  - CHR      # charter / intent / scope
+  - DEF      # glossary definitions
+  - HAR      # harness contracts — provenance, verdicts, classes
+  - STG      # the stage map and the artifacts it declares
+  - VER      # verification / acceptance criteria
+  - D        # decision records
+  - Q        # open questions
+
+layers:
+  L0: intent
+  L1: contract
+  L2: mechanism
+  L3: executable
+
+edges:
+  - refines
+  - depends-on
+  - conflicts-with
+  - verifies
+  - derived-from
+  - affects
+  - blocks
+
+groups: {}
+
+lint:
+  ban-words: [appropriately, as needed, etc., handle, support]
+  require-keyword-in-req: true

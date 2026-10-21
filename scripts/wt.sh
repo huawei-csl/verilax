@@ -190,6 +190,11 @@ run_gates() {
   for d in $(git diff --name-only "$base" HEAD -- 'designs/*/ndf/*' | cut -d/ -f2 | sort -u); do
     [ -d "designs/$d/ndf" ] && gate "$py" scripts/ndf.py --design "$d" check
   done
+  # The harness's own tree is outside designs/ on purpose (docs/ndf-harness D-0004),
+  # so the glob above never sees it; it is linted by path.
+  if [ -n "$(git diff --name-only "$base" HEAD -- docs/ndf-harness)" ]; then
+    gate "$py" scripts/ndf.py --design docs/ndf-harness check
+  fi
   gate "$py" -m pytest -q -p no:cacheprovider scripts/tests
   return $rc
 }

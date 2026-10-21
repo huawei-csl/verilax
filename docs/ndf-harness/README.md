@@ -1,0 +1,88 @@
+# NDF — the NDF → GDS harness
+
+This folder is the **normative description of the harness**: what this repository
+owes every design it is handed, and what the flow that carries a design from its
+NDF tree to a GDS has to guarantee. It is the one NDF tree that is not a design,
+and that is why it lives under `docs/` and not `designs/` ([[D-0004]]).
+
+The target, in one clause: hand over a new NDF tree and its `design.yaml`, and the
+flow reaches a routed GDS with a verification harness the NDF specifies, with no
+part written by hand for that design ([[CHR-GOAL-001]]).
+
+## Authority — this tree *is* the specification, `harness.yaml` the mechanism
+
+There is no architecture authority, because a harness has no programmer-visible
+state for an external specification to own ([[CHR-SCOPE-001]]).
+
+The microarchitecture authority is **this tree**. [`harness.yaml`](../../harness.yaml)
+and the scripts that read it (`scripts/harness.py`, `scripts/design.py`,
+`scripts/flow.sh`) implement it. When the two disagree, the disagreement is
+recorded as a `Q-*` and resolved in one direction or the other, and never
+silently. At `spec-v0.1` every clause was lifted from prose that already
+existed: `harness.yaml`'s comments, the README, and closed TODO items. Each
+clause's `derived-from=` names that source.
+
+Reference: [`designs/NDF.md`](../../designs/NDF.md), the format this tree follows.
+
+## Layout
+
+```text
+docs/ndf-harness/
+  ndf.yaml              manifest: ID prefixes, layers, sources, lint config
+  NDF_changes.md        change log: one entry per landed change to this tree
+  00-charter/
+    charter.md          CHR-*    the target, the gap rule, scope, the three manifests
+    glossary.md         DEF-*    role, stage, class, generator
+  10-architecture/
+    stage-map.md        STG-*    the flow's shape, declared once
+  20-behavior/
+    provenance.md       HAR-PROV-*   how a role came to exist
+    verdicts.md         HAR-VRD-*    what the report says about a role and a skip
+    classes.md          HAR-CLASS-*  dataflow vs compute conformance
+  50-verification/
+    acceptance.md       VER-*    which script checks which contract
+  decisions/            D-* decision records (the "why")
+  open/                 Q-* open questions and tracked holes
+```
+
+## Conventions
+
+The same as [`designs/NDF.md`](../../designs/NDF.md), in the short spelling,
+with three deltas:
+
+- **Lint it by path.** `known_designs()` reads only `designs/*/ndf/`, so the
+  tree is named by its path:
+
+  ```sh
+  scripts/ndf.py --design docs/ndf-harness check
+  scripts/ndf.py --design docs/ndf-harness coverage
+  ```
+
+  `scripts/wt.sh verify` runs `check` whenever a diff touches this tree.
+  `scripts/ndf-check.sh` does not, so the tree has **no lint budget**. It is
+  kept at zero errors and zero owed instead.
+- **The `verif` clauses bind to the harness's own checks.** `model=` names
+  `scripts/harness.py`, `scripts/design.py` or a test under `scripts/tests/`.
+  The tree never transcribes a role, stage or artifact out of `harness.yaml`.
+- **No groups.** Every clause is baseline.
+
+## Status
+
+Baseline `spec-v0.1`, `status=draft` throughout. This is the first slice: the
+charter, the L1 contracts that `harness.yaml`'s prose already stated, and the
+three checks that hold them.
+
+What is genuinely unsettled:
+
+- [[Q-001]]: the one property that makes `generated` different from `agentic`
+  has no check.
+- Five of fourteen L1 must-level contracts have no acceptance criterion
+  (`coverage --list`). [[HAR-PROV-002]] is [[Q-001]]. The fixed gate of
+  [[HAR-PROV-003]] is `ndf2rtl.py`'s own, and no criterion here cites it yet.
+  [[HAR-PROV-005]] asks for prose, which no check can read. Neither class
+  contract ([[HAR-CLASS-002]], [[HAR-CLASS-003]]) has a criterion either. Each
+  is held by the design trees' own `model.md`, which this tree does not yet
+  cite.
+- There are no L2 clauses yet. The contracts for `design.yaml`, `ndf.yaml` and
+  the stage and artifact declarations, and `designs/NDF.md` in clause form, are
+  TODO #132e.

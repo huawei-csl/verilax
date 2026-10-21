@@ -1,0 +1,33 @@
+# Glossary
+
+The terms this tree uses in a sense narrower than everyday English.
+
+## Role {#DEF-ROLE-001}
+<!-- ndf: kind=def layer=L1 status=draft since=0.1 derived-from=harness.yaml -->
+
+One part of the skeleton a design of a given class is owed: an implementation, an
+oracle, a stimulus vocabulary, a timing constraint set. A role has a provenance
+([[HAR-PROV-001]]), a binding that resolves it to a path, and the stages that
+consume it. `harness.yaml` under `roles:` holds the list.
+
+## Stage {#DEF-STAGE-001}
+<!-- ndf: kind=def layer=L1 status=draft since=0.1 derived-from=harness.yaml -->
+
+One step of `scripts/flow.sh`: a command, a fail policy, and the artifacts it
+writes. `harness.yaml` under `stages:` holds the order of the stages and
+everything else about them ([[STG-MAP-001]]).
+
+## Class {#DEF-CLASS-001}
+<!-- ndf: kind=def layer=L1 status=draft since=0.1 derived-from=harness.yaml -->
+
+What kind of design something is, which decides the roles it is owed and what
+conformance means for it. There are two classes, `dataflow` and `compute`
+([[HAR-CLASS-001]]).
+
+## Generator {#DEF-GEN-001}
+<!-- ndf: kind=def layer=L1 status=draft since=0.1 derived-from=harness.yaml -->
+
+A script in this repository that produces a role from a design's NDF tree.
+`harness.yaml` under `generators:` names each generator, including the ones that
+do not exist yet. A generator that is named but not implemented is a finding,
+not an omission.
