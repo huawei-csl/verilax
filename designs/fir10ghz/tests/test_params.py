@@ -208,8 +208,12 @@ def test_the_sample_net_is_the_only_broadcast():
 
     c_in_sources = [h for mod in modules
                     for h in re.findall(rf"\.{cell_port(mod, 'c_in')}\((\w+)\)", top)]
-    assert c_in_sources.count("c_in") == 1, (
-        "only cell 5 takes c_in from the port; the other five take their "
+    # Since D-0023 cell 5 takes the c_in port through its Booth encoder, so
+    # what is counted is the five that take a neighbour's register and the one
+    # that does not.
+    from_cells = [h for h in c_in_sources if h.startswith("pyc_instance_")]
+    assert len(c_in_sources) == N_TAPS and len(from_cells) == N_TAPS - 1, (
+        "only cell 5 takes c_in from the port (encoded); the other five take their "
         "neighbour's coefficient register (IO-COEF-001, D-0003)")
 
     for key in ("s_up", "k_up"):
