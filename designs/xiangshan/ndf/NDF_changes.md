@@ -16,6 +16,14 @@ because a clause that did not move may have stopped being true.
 
 ---
 
+## 2026-10-21 — D-0011: OpenLLC's global-route congestion is its top-edge pin row
+
+OpenLLC's global route failed on 2026-10-19 with 697 tracks of overflow. All
+but one overflowing track lies at the 236 µm of top edge that holds 1111 of its
+2393 pins, none at the LLC banks. [[D-0011]] records the measurement and the
+fix: 11 % of each layer reserved in global route instead of 25 %, resumed from
+CTS (TODO #120n). No clause changes; [[Q-004]] stays open.
+
 ## 2026-10-16 — D-0011: MemBlock routed; the whole block chain moves to the cluster
 
 MemBlock's cluster route finished with 0 violations in 4 h at a 114 GB peak, or
