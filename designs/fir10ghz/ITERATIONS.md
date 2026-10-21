@@ -104,7 +104,7 @@ states it.
 | I6 | 2026-10-21 | `9c73b3b` (measured at `cfe82e9`) | D-0023: radix-4 Booth rows over a coefficient held encoded (12 bits a cell), five rows and one 3:2 layer in the first stage; L = 6 | 166.7 (explored 167, 166; SDC 181.8) | 167: 183.27 (−16.27 on `rst`; reg → reg +2.92). 166: 190.27 (−24.27 on `rst`; **reg → reg +0.72**) | 548 (547 at 166) | 759 routed (1050 synthesis) | 6 | not run (pnr PARTIAL) | 0 | met at FF, +18.04 ps | kept | [D-0023](ndf/decisions/D-0023.md), runs `status_fir10ghz_clk167ps_cfe82e9`, `…_clk166ps_cfe82e9`; insertion TT 68.79–75.18, FF 52.46–57.33 ps |
 | I7a | 2026-10-21 | `020f1b8` | probe: `set_max_fanout 10` in the SDC | 166 / 167 | 166: 167.35 (−1.35, `rst`; pair −0.19). 167: 170.58 (−3.58, `rst`) | 557 / 558 | 759 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --clock-ns … --from pnr` |
 | I7b | 2026-10-21 | `b83b605` | probe: `set_max_fanout 16` + `set_max_transition 40` | 166 / 167 | 166: 167.30 (−1.30, the pair; `rst` +0.35). 167: 175.11 (−8.11, the pair; `rst` +1.10) | 593 / 591 | 759 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --clock-ns … --from pnr` |
-| I7 | 2026-10-21 | `ffdf76a` (measured at `18d35f8`) | D-0024: `set_max_fanout 16` design-wide, so `repair_design` builds the reset tree | 166.7 (explored 166, 167) | 167: **165.19 (+1.81), closes**. 166: 168.74 (−2.74 on `rst`; pair +0.43) | 550 | 759 routed (1050 synthesis) | 6 | not run (pnr PARTIAL at 166) | 0 | met at FF, +19.56 ps | kept | [D-0024](ndf/decisions/D-0024.md), runs `status_fir10ghz_clk166ps_18d35f8`, `…_clk167ps_18d35f8`; insertion TT 66.96–73.19, FF 51.35–56.06 ps |
+| I7 | 2026-10-21 | `ffdf76a` (measured at `18d35f8`) | D-0024: `set_max_fanout 16` design-wide, so `repair_design` builds the reset tree | 166.7 (explored 166, 167) | 166: 168.74 (−2.74 on `rst`; pair +0.43). 167: **165.19 (+1.81), closes** | 550 | 759 routed (1050 synthesis) | 6 | not run (pnr PARTIAL at 166) | 0 | met at FF, +19.56 ps | kept | [D-0024](ndf/decisions/D-0024.md), runs `status_fir10ghz_clk166ps_18d35f8`, `…_clk167ps_18d35f8`; insertion TT 66.96–73.19, FF 51.35–56.06 ps |
 | I8a | 2026-10-21 | `ae05a87` | probe: I7 with 166.7 ps stated in the clause, the SDC and `clock-ns` | 166.7 (SDC) | 170.80 (−4.10 on `rst`; reg → reg +2.99, Fmax 6108.32 MHz) | 551 | 759 | 6 | not run | 0 | met at FF | probe-only | run `status_fir10ghz_ae05a87` (full flow; `pnr` PARTIAL) |
 | I8b | 2026-10-21 | `d51935a` | probe: `set_max_fanout 12` | 166.7 (SDC) | 168.09 (−1.39, `rst`; `c_shift` −0.80; pair +5.59) | 553 | 759 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --from pnr --to pnr`, the SDC at 166.7 |
 | I8c | 2026-10-21 | `af4574b` | probe: `set_max_fanout 20` | 166.7 (SDC) | 169.59 (−2.89, `rst`; pair +5.51) | 549 | 759 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --from pnr --to pnr`, the SDC at 166.7 |
@@ -112,7 +112,7 @@ states it.
 | I8e | 2026-10-21 | `ae60de4` | probe: margin 10, no fan-out limit | 166.7 (SDC) | 168.51 (−1.81, the pair; `rst` +4.90) | 555 | 759 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --from pnr --to pnr`, the SDC at 166.7 |
 | I8f | 2026-10-21 | `951fae9` | probe: margin 10, `set_max_fanout 32` | 166.7 (SDC) | 167.72 (−1.02, the pair; `rst` +5.51) | 559 | 759 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --from pnr --to pnr`, the SDC at 166.7 |
 | I8g | 2026-10-21 | `94f59cf` | probe: margin 10, no fan-out limit, `ADDER_MAP_FILE` empty (no `FAx1`) | 166.7 (SDC) | 169.39 (−2.69, `rst`; **the pair +16.52**) | 608 | 759 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --from pnr --to pnr`, the SDC at 166.7 |
-| I8 | 2026-10-21 | this row's commit (measured at `a864385`; power at `6c1b4ff`) | D-0025: `SETUP_SLACK_MARGIN 10`, `set_max_fanout 32`, no full-adder cells; **target 166.7 ps** (clause, SDC, `clock-ns`) | 166.7 (SDC) | **164.12 (+2.58 ps on `rst`), closes**; reg → reg +10.66, Fmax 6408.42 MHz | 597 | 759 routed (1050 synthesis) | 6 | 15.3 / 2.55 | 0 (signoff 85: 71 in `fir6_top`, 14 in cells) | met at FF, +20.23 ps | kept | [D-0025](ndf/decisions/D-0025.md), runs `status_fir10ghz_a864385`, `…_6c1b4ff` (power); insertion TT 68.55–74.12, FF 52.23–56.82 ps |
+| I8 | 2026-10-21 | `5aaae83` (measured at `a864385`; power at `6c1b4ff`) | D-0025: `SETUP_SLACK_MARGIN 10`, `set_max_fanout 32`, no full-adder cells; **target 166.7 ps** (clause, SDC, `clock-ns`) | 166.7 (SDC) | **164.12 (+2.58 ps on `rst`), closes**; reg → reg +10.66, Fmax 6408.42 MHz | 597 | 759 routed (1050 synthesis) | 6 | 15.3 / 2.55 | 0 (signoff 85: 71 in `fir6_top`, 14 in cells) | met at FF, +20.23 ps | kept | [D-0025](ndf/decisions/D-0025.md), runs `status_fir10ghz_a864385`, `…_6c1b4ff` (power); insertion TT 68.55–74.12, FF 52.23–56.82 ps; clock sweep 190 → 145 ps at `5aaae83` (wall ~157–159 ps) |
 
 ## F1 — the 2.0 ns synthesis probe (2026-08-28)
 
@@ -1105,9 +1105,21 @@ c_shift / y_data      +22.35 / +33.67
 +2.58 ps. Register to register, the first product stage: a sample register
 through a Booth select and one 3:2 layer, +10.66 — the wall there is ~156 ps.
 
+The clock sweep (`experiments/clock-sweep`, 2026-10-21 at `5aaae83`, TODO #133c):
+
+```text
+target   190   180   175   170   167   165   160   155   150   145   ps
+reached  182   174   170   165   165   166   159   157   159   158   ps
+slack    +8    +6    +5    +5    +2    -1    +1    -2    -9    -13   ps
+area     584   586   588   593   595   602   610   613   631   631   um^2
+energy   2.57  2.54  2.55  2.56  2.51  2.62  2.66  2.62  2.64  2.64  pJ/sample
+```
+
+Closes 190…167 and 160, misses 165 and 155 by 1–2 ps, reaches 157–159 below:
+**the wall is ~157–159 ps**, ~8 ps inside the target.
+
 **Next.** #133b is closed by #130e's condition: 166.7 ps met at TT with hold met
-at FF, 0 route DRC, `L = 6` and every gate green. The clock sweep of this
-structure is #133c's. Below 166.7 the `rst` port binds first: it has only the
+at FF, 0 route DRC, `L = 6` and every gate green. Below 166.7 the `rst` port binds first: it has only the
 period's 80 % less 77 ps of reference to reach ~1050 reset gates, and no
 register may cut it under ARCH-RESET-001.
 

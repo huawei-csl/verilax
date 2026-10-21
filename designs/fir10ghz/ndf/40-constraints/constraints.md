@@ -153,7 +153,9 @@ Register to register every path closes by 10.66 ps or more — the first product
 stage, then the output register (+15.82) and the second stage (+17.16). The
 port paths after `rst`: `c_shift` +22.35, `y_data` +33.67, `c_in` +39.20. The
 clock tree measured 68.55–74.12 ps at TT and 52.23–56.82 ps at FF, inside
-[[D-0020]]'s 50–77 ps.
+[[D-0020]]'s 50–77 ps. The clock sweep of this build (`experiments/clock-sweep`,
+2026-10-21) closes every target from 190 to 167 ps and 160 ps, misses 165 and
+155 ps by 1–2 ps, and reaches 157–159 ps asked for 155 ps or less: its wall.
 
 **What the steps to it measured at 181.8 ps** ([[D-0021]], 2026-10-21): every
 register-to-register path closed, by +5.18 ps, and the `rst` port missed by

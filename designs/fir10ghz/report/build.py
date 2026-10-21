@@ -74,11 +74,18 @@ RULES: dict[tuple[str, str], tuple[str, str]] = {
     ("I2", "achieved"): ("achieved", r"^250: " + NUM),
     # arith-routes' cell gives a wall for `fused` first; the route taken was `cs`.
     ("F10", "wall"): ("achieved", r"cs@400.*?wall ~" + NUM + r"–" + NUM),
+    # I4..I7 explore several periods in one cell; the plot takes the one the
+    # row is about: I4 its SDC (181.8), I5..I7 the 166 ps bracket of 166.7.
+    ("I4", "achieved"): ("achieved", r"^181\.8: " + NUM),
+    ("I5", "achieved"): ("achieved", r"166: " + NUM),
+    ("I6", "achieved"): ("achieved", r"166: " + NUM),
+    ("I7", "achieved"): ("achieved", r"166: " + NUM),
 }
 
 GOALS = [  # (period ps as the log writes it, label, the record that set it)
     ("250", "4 GHz (D-0015)"),
     ("181.8", "5.5 GHz (D-0018)"),
+    ("166.7", "6 GHz (D-0020)"),
     ("100", "10 GHz (D-0016)"),
 ]
 
@@ -364,14 +371,14 @@ def table_points(pts: list[dict], meta: dict) -> str:
 
 def table_cost(rows: list[dict]) -> str:
     by = {r["id"]: extract(r) for r in rows if MAIN.match(r["id"])}
-    a, b = by["I0"], by["I3"]
-    out = ["| | I0 — `fir` as forked, 4 GHz | I3 — closed at 5.5 GHz |",
-           "| --- | ---: | ---: |"]
+    a, b, c = by["I0"], by["I3"], by["I8"]
+    out = ["| | I0 — `fir` as forked, 4 GHz | I3 — closed at 5.5 GHz | I8 — closed at 6 GHz |",
+           "| --- | ---: | ---: | ---: |"]
     for label, key in (("target ps", "target"), ("achieved ps", "achieved"),
                        ("area µm²", "area"), ("flip-flops (routed)", "flops"),
                        ("latency L, cycles", "L"), ("power mW", "power"),
                        ("energy pJ per sample", "energy")):
-        out.append(f"| {label} | {a[key]} | {b[key]} |")
+        out.append(f"| {label} | {a[key]} | {b[key]} | {c[key]} |")
     return "\n".join(out)
 
 
@@ -400,7 +407,7 @@ def render(private: bool, fig_href: str) -> str:
     if private:
         text = re.sub(r"(?<!!)\[([^\]]+)\]\((?![a-z]+:)([^)\s]+)\)", r"\1", text)
         front = ("---\ntitle: \"fir10ghz — the architectural history of a six-tap FIR, "
-                 "2.0 ns to 181.8 ps\"\nsubtitle: \"TODO #130g: every step of `fir` and "
+                 "2.0 ns to 166.7 ps\"\nsubtitle: \"TODO #130g, #133d: every step of `fir` and "
                  "`fir10ghz`, regenerated from the iteration log\"\nauthor:\n  - Renzo Andri\n"
                  f"date: {last}\nlang: en\n---\n\n")
         text = front + text

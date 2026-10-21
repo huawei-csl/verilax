@@ -1,23 +1,26 @@
 <!-- report.template: the prose of the fir10ghz report, in Markdown. Edit this file,
      never REPORT.md; build.py fills every {{...}} from ITERATIONS.md, and its --check
      fails on any number here that the log and its records do not state. -->
-# fir10ghz — from a 2.0 ns probe to 181.8 ps: the architectural history of a six-tap FIR
+# fir10ghz — from a 2.0 ns probe to 166.7 ps: the architectural history of a six-tap FIR
 
 > **Generated** from [`ITERATIONS.md`](../ITERATIONS.md) (its rows as of {{date}}) by
 > `designs/fir10ghz/report/build.py`; the prose is `report.template`. Do not edit the
 > generated file: change the log or the prose and rebuild. Every figure is quoted from
 > the log or from the record it names; a cell the log leaves blank is blank here. The
 > design keeps the name `fir10ghz` as history ([D-0018](../ndf/decisions/D-0018.md)):
-> its target is 181.8 ps, 5.5 GHz.
+> its target is 166.7 ps, 6 GHz, since TODO #133 (181.8 ps, 5.5 GHz, before it).
 
 ## Executive summary
 
-- **Where it ends.** `fir10ghz` closes its 181.8 ps (5.5 GHz) target at ASAP7, SLVT,
-  TT setup with hold at FF, by **+3.68 ps** (Fmax 5614.29 MHz = 178.12 ps), latency
-  **L = 5**, 551 µm², 719 routed flip-flops, 12.6 mW = 2.29 pJ per sample, 0 router
-  DRC, hold +7.12 ps ([D-0019](../ndf/decisions/D-0019.md), step I3). A clock sweep
-  of that structure closes every target from 220 to 182 ps and none below: **the wall
-  is ~175 ps**.
+- **Where it ends.** `fir10ghz` closes its **166.7 ps (6 GHz)** target at ASAP7, SLVT,
+  TT setup with hold at FF, by **+2.58 ps** (the `rst` port; register to register
+  +10.66 ps, Fmax 6408.42 MHz), latency **L = 6**, 597 µm², 759 routed flip-flops,
+  15.3 mW = 2.55 pJ per sample, 0 router DRC, hold +20.23 ps
+  ([D-0025](../ndf/decisions/D-0025.md), step I8) — with the I/O delays measured
+  against a clock that carries the block's own insertion
+  ([D-0020](../ndf/decisions/D-0020.md)). A clock sweep of that build closes every
+  target from 190 to 167 ps and 160 ps, and reaches 157–159 ps below: **the wall is
+  ~157–159 ps**.
 - **How it got there.** `fir` started as a 2.0 ns synthesis probe (F1, Fmax 815 MHz,
   one cycle). Its targets then went 500 ps (F3, SLVT and tapered accumulators,
   [D-0009](../../fir/ndf/decisions/D-0009.md)) → **600 ps** (F9, after
@@ -27,23 +30,31 @@
   [D-0015](../../fir/ndf/decisions/D-0015.md)). `fir10ghz` forked from there (I0
   reproduced +9.66 ps at 250 ps exactly), was asked for 100 ps (10 GHz, I1:
   204.70 ps reached, ports failing before any logic), was **retargeted by the user to
-  5.5 GHz** (D-0018), and closed it in two kept steps: a second tree cut with a
-  two-stage output adder (I2, L 3 → 5, wall ~175 ps, 190 ps closes), then a
-  per-cell enable register and a conditional-sum output adder at no latency (I3).
-- **What 4 GHz → 5.5 GHz cost.** From I0 to I3: area 454 → 551 µm², flip-flops
-  510 → 719, latency 3 → 5, energy 1.76 → 2.29 pJ per sample, power 7.03 → 12.6 mW.
-  Twenty of the twenty-five cycles the latency ceiling allows are unspent.
-- **What is left.** The structure is balanced at ~175 ps: the accumulate stage
-  (+3.68), the first product stage (+4.03), the output adder's first stage (+4.99)
-  and the `y_data` port (+6.43) all bind within 3 ps of each other at 181.8 ps. Going
-  faster needs every stage cut at once; pyCircuit's synchronous reset on every data
-  register costs ~12 ps a stage and is a toolchain question; and the `y_data` port
-  binds next under `CON-TIME-001`'s 20 % I/O rule.
+  5.5 GHz** (D-0018), and closed it in two kept steps (I2, I3: L = 5, +3.68 ps at
+  181.8 ps, wall ~175 ps). The user then set **6 GHz** (TODO #133): the port rule
+  moved first (I4a), then five kept steps — the sample registered in every cell
+  (I4, L 5 → 6), a four-chunk output adder (I5), radix-4 Booth rows over an encoded
+  coefficient (I6), a fan-out limit for the reset tree (I7), and the repair margin,
+  a higher fan-out limit and the 3:2 layers mapped by ABC instead of `FAx1` (I8).
+- **What 4 GHz → 6 GHz cost.** From I0 to I8: area 454 → 597 µm², flip-flops
+  510 → 759, latency 3 → 6, energy 1.76 → 2.55 pJ per sample, power 7.03 →
+  15.3 mW; the 5.5 → 6 GHz part of it (I3 → I8) was 551 → 597 µm², one cycle, and
+  2.29 → 2.55 pJ. Nineteen of the twenty-five cycles the latency ceiling allows are
+  unspent.
+- **What is left.** At 166.7 ps the binding path is the `rst` port: pyCircuit gives
+  every one of the 1050 registers a synchronous reset, and under D-0020 the reset
+  has the period's 80 % less 77 ps of reference to reach them all. No register may cut
+  it (`ARCH-RESET-001`), and the data registers that clause lets go without a reset
+  cannot be written without one in pyCircuit: both are the user's to change, and
+  both are what 6.5 GHz (TODO #134) will need. Register to register the wall is
+  ~156 ps (the first product stage, then the output register and the second stage).
 - **What did not work** is half the log: synthesis options against a structural wall
   (F10), finer output adders (2–3 ps, I2b/I2d/I2f), one 3:2 layer per stage (7 ps for
   three to six more cycles, I2g/I2h), twelve enable copies instead of six (I3j), a third
-  adder stage (1 ps for a cycle, I3l), and a one-layer first product stage (worse,
-  I3n/I3o).
+  adder stage (1 ps for a cycle, I3l), a one-layer first product stage (worse,
+  I3n/I3o); and toward 6 GHz one sample register for all six cells (−27.34 ps at
+  167, I4b), a transition limit on top of the fan-out limit (I7b), and a fan-out
+  limit low enough to flag the clock tree's leaves (I8d).
 
 ## Every step
 
@@ -71,9 +82,11 @@ recorded, or an instrument that changed no design).
 The period panel shows **target against achieved**: the orange dash is the period the
 step's constraint asked for, the blue circle the period it reached there, the aqua
 diamond the fastest any target reached (the wall, where a record states one; F10's
-bar is the carry-save route's ~351–357). The dashed lines are the three goals the
-history set: 250 ps (4 GHz, `fir`'s), 181.8 ps (5.5 GHz, this design's), and the
-original 100 ps (10 GHz) that I1 measured and D-0018 withdrew. I2's circle is its
+bar is the carry-save route's ~351–357). The dashed lines are the four goals the
+history set: 250 ps (4 GHz, `fir`'s), 181.8 ps (5.5 GHz), 166.7 ps (6 GHz, this
+design's since TODO #133), and the original 100 ps (10 GHz) that I1 measured and
+D-0018 withdrew. I4's circle is its SDC's 181.8 ps; I5–I7's are their 166 ps points,
+the bracket below 166.7 that `--clock-ns` can state (I7 closes at 167). I2's circle is its
 committed 250 ps SDC (211 ps reached); the same structure closed 190 ps (181.54) and
 reached 174.67 ps when asked for 100 ps.
 
@@ -159,6 +172,51 @@ cases of the other two side by side, the second only selects. No latency: L = 5.
 2.29 pJ; the accumulate stage (+3.68), the first product stage (+4.03), the adder's
 first stage (+4.99) and `y_data` (+6.43) bind together. Wall ~175 ps.
 
+**I4 — every cell registers the sample, L = 6 ([D-0021](../ndf/decisions/D-0021.md)).**
+*Before (I4a, I3 under D-0020's port rule at 181.8 ps):* the outputs had gained the
+insertion (`y_data` +6.43 → +43.43 ps) and the inputs lost it: `x_data` through the
+broadcast, a `NAND2` and two 3:2 layers missed by 15.39 ps. *Change:* the sample
+registered at the boundary — in every cell, in a kept `sample_reg` module, since one
+register for all six cells moved the miss onto the broadcast from that register
+(I4b) — and `x_valid` as the valid pipeline's new first bit; `c_in` and `c_shift`
+stay direct, since the product reads the coefficient a cycle after acceptance and
+IO-COEF-003 forbids the one shift that cycle could see. L 5 → 6. *After:* at 181.8 ps
+every register-to-register path closes (+5.18) and `x_data` has +81.44 ps; the `rst`
+port misses by 4.01. At 166 ps 179.06 ps reached, the output adder's mid chunk first
+(−13.06).
+
+**I5 — the output adder in four chunks ([D-0022](../ndf/decisions/D-0022.md)).**
+*Before:* the mid chunk's 7-bit `+1` add bound at 166 ps, with 21–23 ps to spare
+behind the cut. *Change:* four chunks (5/4/4/5, the odd bits at the ends so the
+carry-out chunks are narrow), a third 2:1 mux level behind the cut; no cycle.
+*After:* the adder's first stage +10.07 at 166 ps; the wall did not follow — the
+first product stage binds at −7.97, 173.97 ps reached.
+
+**I6 — radix-4 Booth over a coefficient held encoded ([D-0023](../ndf/decisions/D-0023.md)).**
+*Before:* the first product stage, a partial-product gate and two 3:2 layers behind
+the sample register. *Change:* each coefficient Booth-encoded once at `c_in` and
+shifted encoded (12 bits a cell); five product rows where Baugh-Wooley has nine, so
+one 3:2 layer leaves the stage register's four. Checked against `c * x` for all
+65 536 int8 pairs before the RTL. No cycle, 24 more flip-flops. *After:* **every
+register-to-register path closes at 166 ps** (+0.72, the pair) and the area falls to
+548 µm²; the block fails only on the `rst` port (−24.27 ps).
+
+**I7 — a fan-out limit builds the reset tree ([D-0024](../ndf/decisions/D-0024.md)).**
+*Before:* `rst` drove ~1050 reset gates from one `BUFx24` at fan-out 66, and the last
+gate took 93.58 ps on that slew. *Change:* `set_max_fanout 16` in the SDC, a design
+rule and no timing number. *After:* `rst` −24.27 → −2.74 ps at 166; **167 ps closes
+on every path** (+1.81).
+
+**I8 — 166.7 ps closes ([D-0025](../ndf/decisions/D-0025.md)).** *Before:* stated in
+the SDC itself, 166.7 ps missed by 4.10 ps on `rst` (I8a), the pair within a few
+picoseconds behind it, each moving 3–5 ps from route to route. *Change:* knobs, the
+structure having stopped moving: ORFS's repair aims at +10 ps
+(`SETUP_SLACK_MARGIN`), the fan-out limit at 32 (16 flagged the clock tree's leaves,
+which CTS builds at 18–26 sinks), and no `FAx1` cells — the 3:2 layers mapped by ABC
+(the pair gains ~18 ps). And the target moves: `CON-TIME-001`, the SDC and
+`clock-ns` at 166.7 ps. *After:* **+2.58 ps at 166.7 ps**, 597 µm², 15.3 mW =
+2.55 pJ; register to register +10.66. Wall ~157–159 ps.
+
 ## The negative results and the probes
 
 A step that did not help stays in the log with its numbers; these are the ones that
@@ -200,6 +258,16 @@ shaped the next decision.
   at 182 (I3q); a carry-select high half moved the bind without gaining (I3r, +0.56).
   Only the conditional-sum adder closed it. A fan-out limit on the enable net was not
   tried: the procedure takes structure before knobs.
+- **Toward 6 GHz (I4a–I8g).** Under the new port rule the 5.5 GHz build missed
+  181.8 ps by 15.39 ps on `x_data` (I4a). One sample register for all six cells was
+  worse than none (−27.34 ps at 167, I4b): a `DFFHQNx1` driving 48 partial-product
+  gates per bit. The four-chunk adder took the adder off the critical list without
+  moving the wall (I5: +5.09 / −1.31 ps register to register). On the reset tree a
+  fan-out limit of 10 was no better than 16 (I7a), a 40 ps transition limit closed
+  `rst` but cost ~42 µm² and the pair up to 10 ps (I7b), and limits of 12 and 20 at
+  166.7 ps were noise (I8b, I8c). The repair margin alone closed `rst` and left the
+  pair at −1.81 (I8e); no `FAx1` alone gave the pair +16.52 but left `rst` at −2.69
+  without a fan-out limit (I8g).
 
 ## 10 GHz → 5.5 GHz: the decision and its evidence
 
@@ -228,11 +296,26 @@ against the 122–143 ps I1 measured. What it did not close: the ideal-edge mism
 unchanged and only small enough not to bind; the four options stay recorded in Q-012
 should a faster target return.
 
-## What 4 GHz → 5.5 GHz cost, and what it bought
+## 5.5 GHz → 6 GHz: the port rule, and what it assumes
+
+At 181.8 ps `CON-TIME-001`'s 20 % I/O delays were still measured from the ideal edge
+at the `clk` port, so the outputs paid the clock tree's ~70 ps of insertion and the
+inputs were credited with it: no internal change could take the ports below
+~174 ps. For 6 GHz the user took [Q-012](../ndf/open/Q-012.md)'s option 2
+([D-0020](../ndf/decisions/D-0020.md)): the 20 % is kept and measured against a
+virtual clock whose **source** latency models the block's own tree — 50 ps early,
+77 ps late, the span of the TT and FF trees measured on three layouts, each end used
+where it is pessimistic. Network latency would not do: ORFS propagates every clock
+from CTS on, and OpenSTA then drops a propagated clock's network latency from every
+I/O delay without a message. The clause states what the closure now assumes: the
+registers outside the block are clocked by the same distribution, and see the edge
+within the same 50–77 ps.
+
+## What 4 GHz → 5.5 GHz → 6 GHz cost, and what it bought
 
 {{cost}}
 
-**It bought** a target 1.38× faster than `fir`'s 250 ps (D-0018's figure), the design
+**4 GHz → 5.5 GHz bought** a target 1.38× faster than `fir`'s 250 ps (D-0018's figure), the design
 reaching 178.12 ps at its constraint against I0's 240.34, with the wall moved from
 ~208 ps (F13's sweep) to ~175 ps. Two kept steps did it, and only the first spent
 latency.
@@ -244,24 +327,35 @@ sample is nearly flat across I3's own sweep (2.22 pJ at 209 ps, 2.30–2.40 pJ a
 wall), so the energy step is the structure's — the extra registers and the clock they
 load — rather than the period's.
 
+**5.5 GHz → 6 GHz bought** 166.7 ps met at its constraint (164.12 ps reached) under a
+port rule that no longer credits the inputs or charges the outputs with the clock's
+insertion, and moved the register-to-register wall from ~175 to ~156 ps. **It cost**
+one cycle (5 → 6), 46 µm² (551 → 597), 40 routed flip-flops (719 → 759), and energy
+per sample from 2.29 to 2.55 pJ (+11 %; power 12.6 → 15.3 mW). The Booth rows paid
+for themselves (595 → 548 µm² at I6); the cells ABC maps the 3:2 layers onto cost
+~45 µm² back, and raised the independent DRC count from 30 to 85 in the same rule
+families.
+
 **The remaining walls.**
 
-- **Balanced at ~175 ps.** Every stage holds two 3:2 layers or a 6-bit add, and the
-  four classes that bind sit within 3 ps of each other at 181.8 ps; the clock sweep
-  closes 182 and nothing below, reaching 174–179 ps. A faster target needs every stage
-  cut at once (the first product stage, the accumulate stage, the adder) — the I3
-  probes showed cutting one alone buys nothing.
-- **The synchronous reset, ~12 ps a stage.** pyCircuit puts a synchronous reset on
-  every register, and the reset-less probe `l4c2_a3n` priced it at ~12 ps on an
-  adder stage. `ARCH-RESET-001` allows data registers without reset, but pyCircuit
-  cannot emit one: this is a toolchain question before it is an architectural one.
-- **The `y_data` port under the 20 % I/O rule.** At +6.43 ps it is the next port path
-  to bind, and the ideal-edge reference Q-012 described is unchanged; a faster target
-  would meet it whatever the logic does, which makes it a constraint question for the
-  user, not an RTL step.
-- **The latency budget is not the limit.** L = 5 of twenty-five: the walls above are
-  set by the flip-flop (clk-to-q plus setup is ~44 ps on every register-to-register
-  path), the reset and the ports, not by how many cycles may be spent.
+- **The `rst` port, at 166.7 ps.** It binds at +2.58 ps: every one of the 1050
+  registers clears on the synchronous reset, the reset has the period's 80 % less
+  77 ps of reference latency to reach them, and the router rebuilds its tree on every
+  run (−24 … +9 ps over the routes of I4a–I8). A register on `rst` would move
+  `ARCH-RESET-001`; dropping the reset from the stage, sample and output registers —
+  which that clause allows — needs pyCircuit to emit a register without one. Both are
+  the user's; the second also buys back the ~12 ps a stage the reset's gate costs
+  (I2j).
+- **Register to register, ~156 ps.** The first product stage (a sample register, a
+  Booth select, one 3:2 layer, +10.66 ps at 166.7), then the output register
+  (+15.82), the second stage (+17.16) and the pair (+18.21). The clock sweep reaches
+  157–159 ps whatever it is asked below 160.
+- **The margin is thin and partly a knob's.** +2.58 ps on a net whose tree moves
+  3–5 ps from route to route, and the closure rests on three implementation settings
+  (D-0025) as well as on the structure.
+- **The latency budget is not the limit.** L = 6 of twenty-five: the walls above are
+  set by the flip-flop, the reset and the port rule, not by how many cycles may be
+  spent.
 
 ## Gaps the reader should know about
 
@@ -285,7 +379,8 @@ load — rather than the period's.
   [`pipeline-routes`](../../fir/experiments/pipeline-routes/README.md).
 - `fir10ghz`'s records: [D-0016](../ndf/decisions/D-0016.md),
   [D-0017](../ndf/decisions/D-0017.md), [D-0018](../ndf/decisions/D-0018.md),
-  [D-0019](../ndf/decisions/D-0019.md), [Q-012](../ndf/open/Q-012.md); experiments
+  [D-0019](../ndf/decisions/D-0019.md), [D-0020](../ndf/decisions/D-0020.md) …
+  [D-0025](../ndf/decisions/D-0025.md), [Q-012](../ndf/open/Q-012.md); experiments
   [`deep-routes`](../experiments/deep-routes/README.md),
   [`clock-sweep`](../experiments/clock-sweep/README.md).
 
