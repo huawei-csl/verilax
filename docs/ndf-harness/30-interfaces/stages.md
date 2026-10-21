@@ -12,8 +12,10 @@ Each field table is read by `scripts/tests/test_harness_ndf_schema.py`
      derived-from=harness.yaml -->
 
 Each key under `stages:` is a stage's name, and the order of the keys MUST be
-the order the flow runs them in. Each entry MUST carry these fields, with the
-values given:
+the order the flow runs them in. Each entry MUST use no field outside this
+table, MUST carry every `required` one, and MUST give only the values listed
+where a row lists them. An `optional` row can still be required by another
+field. `reuse-why` is an example: it is required beside `reuse`.
 
 ```text ndf:normative
 title        required   what the stage does
@@ -94,7 +96,8 @@ stage ran and answered part of its question, and not as FAIL.
      derived-from=harness.yaml -->
 
 Each key under `artifacts:` names one file or directory the flow reads or
-writes. Each entry MUST carry these fields, with the values given:
+writes. Each entry MUST use no field outside this table, MUST carry every
+`required` one, and MUST give only the values listed where a row lists them:
 
 ```text ndf:normative
 path         required   repo-relative, templated on the design

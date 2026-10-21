@@ -90,6 +90,8 @@ What is genuinely unsettled:
   is held by the design trees' own `model.md`, which this tree does not yet
   cite.
 - [[Q-002]]: a role's `optional:` is specified, but nothing reads it.
+- [[Q-003]]: `harness.py report` counts the vendored role as a gap, which
+  [[HAR-PROV-005]] forbids. The README's "8 of 19" depends on how this is settled.
 - `ndf.yaml` and `designs/NDF.md` are not yet in clause form (TODO #132f).
 - The meaning of each field is stated twice, in the clause and in the legend in
   `harness.yaml`. The test catches a field that one of them lacks, but not a

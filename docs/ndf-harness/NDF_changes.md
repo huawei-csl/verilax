@@ -25,11 +25,23 @@ and any baseline bump as needing explicit human approval.
   and `scripts/design.py` (`problems`).
 - **Clauses added:** `HAR-ROLE-001` `HAR-BIND-001`…`003` `HAR-GEN-001`;
   `STG-STAGE-001`…`004` `STG-ART-001` `STG-ART-002`; `DES-MAN-001` `DES-FLOW-001`
-  `DES-HAR-001`; `VER-SCHEMA-001`; `D-0005`; `Q-002`
+  `DES-HAR-001`; `VER-SCHEMA-001`; `D-0005`; `Q-002` `Q-003`
 - **Clauses modified:** `CHR-GOAL-001` (the body now says it is an unmet L0 intent and
   points to the measure; still `level=must`, per [[D-0005]]); `HAR-PROV-005` (it named
   ASAP7 as an example of a vendored role and `arch-model` as the only one; ASAP7 is now
   named as vendored but not a role). Neither `since=` moved.
+- **Second rebuild:** run again over this change, the clean-room test found 52
+  facts reproduced (up from 38), 71 decisions underdetermined (up from 52: more
+  shape surfaced more choices) and 40 references dangling (down from 45). It
+  also listed 11 contradictions. Fixed in this change: `STG-MAP-003`'s "skips
+  silently" against `CHR-GOAL-002`; "exactly these fields" over tables with
+  `optional` rows (`HAR-ROLE-001` `HAR-GEN-001` `STG-STAGE-001` `STG-ART-001`);
+  `HAR-BIND-001`'s "first wins" next to `HAR-BIND-002`; a TODO number;
+  "all three" over four criteria; and whether naming an entry counts as
+  listing it (`CHR-SCOPE-002`). Recorded as questions: `classes:` against
+  `optional:` (folded into [[Q-002]]), and `report` counting a vendored role as
+  a gap ([[Q-003]]), which is a real disagreement between `HAR-PROV-005` and
+  `scripts/harness.py`.
 - **Manifest:** prefix `DES` registered.
 - **Invalidates:** nothing published. The new test
   `scripts/tests/test_harness_ndf_schema.py` now fails on a `harness.yaml` key that no

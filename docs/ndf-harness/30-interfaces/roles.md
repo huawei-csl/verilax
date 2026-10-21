@@ -12,8 +12,8 @@ every row marked `required` MUST be on every entry ([[VER-SCHEMA-001]]).
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=HAR-PROV-001
      derived-from=harness.yaml -->
 
-Each key under `roles:` is a role's name. Its entry MUST carry exactly these
-fields:
+Each key under `roles:` is a role's name. Its entry MUST use no field outside
+this table, and MUST carry every `required` one:
 
 ```text ndf:normative
 title        required   what the part is, in one line
@@ -45,7 +45,9 @@ repository   <path>       one fixed path shared by every design
 ```
 
 The bindings MUST be tried in the order listed, and the first one that resolves
-to a path wins. A role none of whose bindings resolves is `unbound`. A role that
+to a path gives the role its path. A later binding that also resolves MUST
+agree with it ([[HAR-BIND-002]]), so the order decides only which binding is
+reported as the source. A role none of whose bindings resolves is `unbound`. A role that
 resolves to a path that is not on disk is `MISSING` ([[HAR-VRD-001]]). A
 `derived` binding resolves whether or not its file exists.
 
@@ -70,8 +72,8 @@ driver exists does not give the design what the stage would.
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=DEF-GEN-001
      derived-from=harness.yaml -->
 
-Each key under `generators:` is a generator's name. Its entry MUST carry these
-fields:
+Each key under `generators:` is a generator's name. Its entry MUST use no field
+outside this table, and MUST carry every `required` one:
 
 ```text ndf:normative
 script       required   the script's repo-relative path, or none if it is not written

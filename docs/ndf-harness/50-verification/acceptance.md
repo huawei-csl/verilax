@@ -3,7 +3,7 @@
 Each criterion here names the executable that checks it (`model=`). None of them
 restates the manifest: each one says which contract a check holds, and the check
 reads `harness.yaml` and every `design.yaml` itself. `scripts/wt.sh verify` runs
-all three of them before any commit lands on `main`.
+every one of them before any commit lands on `main`.
 
 ## The manifest describes this repository {#VER-MAN-001}
 <!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1

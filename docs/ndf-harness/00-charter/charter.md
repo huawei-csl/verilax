@@ -45,7 +45,7 @@ Out of scope, each for its own reason:
 - **The designs.** Each `designs/<name>/ndf/` is its own tree, and this tree says
   only what the harness owes every one of them.
 - **The NDF format.** `designs/NDF.md` is a format specification in prose and the
-  authority on it. Bringing it into clause form is later work (TODO #132e), and
+  authority on it. Bringing it into clause form is later work (TODO #132f), and
   until then this tree follows it and does not restate it.
 - **How agents work on this repository.** Worktrees, landing, claiming TODO items
   and dispatching sessions are about the people and agents who change the
@@ -70,4 +70,6 @@ This tree adds no fourth file of that kind. It states the contracts that
 `harness.yaml` implements, and `harness.yaml` remains the one place that holds
 the mechanism: the roles, the bindings, the stages and the artifacts. A clause
 here that started to list stages would be a second copy of the stage map, which
-is the thing [[STG-MAP-001]] forbids ([[D-0004]]).
+is the thing [[STG-MAP-001]] forbids ([[D-0004]]). A clause may still name an
+entry as an example, or as the subject of a rule about one stage. What it may
+not do is hold the catalogue.

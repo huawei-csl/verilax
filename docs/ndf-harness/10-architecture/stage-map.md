@@ -37,6 +37,7 @@ to `flow.sh` alone.
 
 Every stage that a role names as one of its consumers MUST be declared under
 `stages:`. A dependency between stages MUST name an earlier stage that exists,
-and the graph of artifacts MUST have no cycle. An unmet gate skips its stage
-silently rather than failing, so a dependency that can never be satisfied would
-never be reported.
+and the graph of artifacts MUST have no cycle. A stage whose dependency is unmet
+is skipped rather than failed. A dependency that can never be met would
+therefore skip its stage on every run, and the check refuses it before the run
+starts.
