@@ -15,6 +15,19 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ---
 
+### 2026-10-21 — D-0024: a design-wide fan-out limit for the reset tree
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `decisions/D-0024.md` · prefix `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** `../ITERATIONS.md` I7, I7a, I7b.
+- **Clauses added:** `D-0024` — `set_max_fanout 16 [current_design]` in the SDC.
+- **Clauses modified:** none: a design rule the layout is built with, not a
+  requirement on the block. `since=` not bumped.
+- **Invalidates:** `../pnr/constraint.sdc`.
+
+---
+
 ### 2026-10-21 — D-0023: radix-4 Booth over a coefficient held encoded
 
 - **Author:** andri · **Commit:** this entry's

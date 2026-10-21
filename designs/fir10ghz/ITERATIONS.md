@@ -102,6 +102,9 @@ states it.
 | I4 | 2026-10-21 | `169d187` (measured at `635c593`) | D-0021: every cell registers the sample (`sample_reg`, hierarchy kept), `x_valid` registered as `v0`; **L 5 → 6** | 181.8 (SDC); explored 167, 166 | 181.8: 185.81 (−4.01 on `rst`; reg → reg +5.18, Fmax 5661.88 MHz). 167: 176.23 (−9.23). 166: 179.06 (−13.06; adder mid chunk) | 569 (595 at 167) | 768 routed (1023 synthesis) | 6 (measured on emitted, mapped, routed) | not run (pnr PARTIAL) | 0 | met at FF, +20.87 ps | kept | [D-0021](ndf/decisions/D-0021.md), runs `status_fir10ghz_91112d2`, `…_clk167ps_91112d2`, `…_clk166ps_91112d2`; insertion TT 67.88–72.42, FF 51.83–55.59 ps |
 | I5 | 2026-10-21 | `064efda` (measured at `4d1423d`) | D-0022: the output adder in four chunks (5/4/4/5), one more 2:1 mux level behind the cut; L = 6 | 166.7 (explored 167, 166; SDC 181.8) | 167: 183.31 (−16.31 on `rst`; reg → reg −10.54). 166: 173.97 (−7.97; first product stage) | 595 (591 at 166) | 771 routed (1026 synthesis) | 6 | not run (pnr PARTIAL) | 0 | met at FF, +18.44 ps | kept | [D-0022](ndf/decisions/D-0022.md), runs `status_fir10ghz_clk167ps_4d1423d`, `…_clk166ps_4d1423d`; insertion TT 67.52–76.10, FF 50.95–58.26 ps |
 | I6 | 2026-10-21 | `9c73b3b` (measured at `cfe82e9`) | D-0023: radix-4 Booth rows over a coefficient held encoded (12 bits a cell), five rows and one 3:2 layer in the first stage; L = 6 | 166.7 (explored 167, 166; SDC 181.8) | 167: 183.27 (−16.27 on `rst`; reg → reg +2.92). 166: 190.27 (−24.27 on `rst`; **reg → reg +0.72**) | 548 (547 at 166) | 759 routed (1050 synthesis) | 6 | not run (pnr PARTIAL) | 0 | met at FF, +18.04 ps | kept | [D-0023](ndf/decisions/D-0023.md), runs `status_fir10ghz_clk167ps_cfe82e9`, `…_clk166ps_cfe82e9`; insertion TT 68.79–75.18, FF 52.46–57.33 ps |
+| I7a | 2026-10-21 | `020f1b8` | probe: `set_max_fanout 10` in the SDC | 166 / 167 | 166: 167.35 (−1.35, `rst`; pair −0.19). 167: 170.58 (−3.58, `rst`) | 557 / 558 | 759 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --clock-ns … --from pnr` |
+| I7b | 2026-10-21 | `b83b605` | probe: `set_max_fanout 16` + `set_max_transition 40` | 166 / 167 | 166: 167.30 (−1.30, the pair; `rst` +0.35). 167: 175.11 (−8.11, the pair; `rst` +1.10) | 593 / 591 | 759 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --clock-ns … --from pnr` |
+| I7 | 2026-10-21 | this row's commit (measured at `18d35f8`) | D-0024: `set_max_fanout 16` design-wide, so `repair_design` builds the reset tree | 166.7 (explored 166, 167) | 167: **165.19 (+1.81), closes**. 166: 168.74 (−2.74 on `rst`; pair +0.43) | 550 | 759 routed (1050 synthesis) | 6 | not run (pnr PARTIAL at 166) | 0 | met at FF, +19.56 ps | kept | [D-0024](ndf/decisions/D-0024.md), runs `status_fir10ghz_clk166ps_18d35f8`, `…_clk167ps_18d35f8`; insertion TT 66.96–73.19, FF 51.35–56.06 ps |
 
 ## F1 — the 2.0 ns synthesis probe (2026-08-28)
 
@@ -1006,4 +1009,45 @@ registers that ARCH-RESET-001 allows to go without a reset cannot be written
 without one in pyCircuit — both are the user's to change. What is left inside
 this task is the physical tree: the router builds it differently on every run
 (I4a–I6: −24 … +9 ps), and its last gate is slowed by a fan-out-38 net.
+
+## I7 — a fan-out limit builds the reset tree (2026-10-21, kept)
+
+**Hypothesis.** Quoted from I6: *"its last gate is slowed by a fan-out-38 net"*
+— at 166 ps in I6 it was `BUFx24` at fan-out 66 into a `NOR2x1` of 93.58 ps,
+−24.27 ps. The reset fans out to ~1050 gates and ORFS's `repair_design` only
+buffers against the library's limits; a design-wide fan-out limit should make it
+build a tree whose last net is small enough that the last gate is fast.
+
+**What changed.** [D-0024](ndf/decisions/D-0024.md): `pnr/constraint.sdc` gains
+`set_max_fanout 16 [current_design]`, a design rule and no timing number. Probes:
+a limit of 10 (I7a) and 16 with `set_max_transition 40` (I7b).
+
+**Measurement.** `scripts/flow.sh --design fir10ghz --cores 8 --clock-ns 0.166
+--from pnr --to pnr` and the same at 0.167, at `18d35f8` (runs
+`status_fir10ghz_clk166ps_18d35f8`, `…_clk167ps_18d35f8`); the RTL is I6's,
+whose `lec` and conformance stand.
+
+```text
+                    166 ps         167 ps
+worst setup         -2.74 rst      +1.81 (the pair)
+rst port            -2.74          +3.27      (I6: -24.27 / -16.27)
+the pair            +0.43          +1.81
+product stage 1     +5.18          +5.81
+hold at FF          +21.53         +19.56
+area um^2           550            550
+```
+
+I7a (fan-out 10): −1.35 / −3.58 ps on `rst`, 557–558 µm². I7b (+ transition
+40 ps): `rst` +0.35 / +1.10, but the pair −1.30 / −8.11 and 591–593 µm².
+
+**Critical path after.** At 166 ps the `rst` port: 77 + 33.2 ps of reference and
+input delay, an input buffer and five buffer levels at fan-out 4–9, an `OA211x2`
+of 26 ps into a pair register (120 ps from the port). Then the pair, +0.43: the
+second stage register through two `FAx1` and the enable/reset gate. **167 ps
+closes on every path**; 166.7 ps lies between −2.74 and +1.81.
+
+**Next.** Measure 166.7 ps itself — the flow takes whole picoseconds through
+`--clock-ns`, so only the SDC can state it — and if it closes with hold met, 0
+DRC and every gate green, that is #133c. Its margin would be a few picoseconds
+on two paths that each move 3–5 ps from route to route.
 

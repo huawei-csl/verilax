@@ -94,6 +94,14 @@ set non_clock_inputs [all_inputs -no_clocks]
 set_input_delay  [expr $clk_period * $clk_io_pct] -clock $io_clk_name $non_clock_inputs
 set_output_delay [expr $clk_period * $clk_io_pct] -clock $io_clk_name [all_outputs]
 
-# ── A DESIGN-RULE LIMIT FOR THE RESET TREE (TODO #133b4, probe) ───────────
+# ── A FAN-OUT LIMIT, FOR THE RESET TREE (D-0024) ───────────────────────
+# Every flip-flop here clears on the synchronous `rst` (pyCircuit gives each
+# one), so `rst` is a port net to ~1050 reset gates, and under D-0020 it has
+# 0.8 of the period less the reference latency to get there. Left to the
+# library's limits, the router drove it from one BUFx24 at fan-out 66 and the
+# last gate took 94 ps on that slew (I6, -24.27 ps at 166 ps). A design-wide
+# fan-out limit makes repair_design build the tree. It is a design rule, not a
+# timing number: no path's requirement moves. 16 was measured best of 10 and
+# 16; a transition limit (40 ps) on top closed rst and cost 40 um^2 and the
+# pair 8 ps (I7a, I7b).
 set_max_fanout 16 [current_design]
-set_max_transition 40 [current_design]

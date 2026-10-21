@@ -715,6 +715,7 @@ clauses:
   D-0017: meta                  # a second tree cut and the output adder in two stages: latency 5, toward 100 ps
   D-0018: meta                  # the user retargets 100 -> 181.8 ps (5.5 GHz), closing Q-012; 20 % I/O and L <= 25 kept
   D-0019: meta                  # 181.8 ps at L = 5: per-cell enable registers, a conditional-sum output adder
+  D-0024: meta                  # set_max_fanout 16 in the SDC, so the reset tree is built
   D-0023: meta                  # radix-4 Booth over a coefficient held encoded; one 3:2 layer in the first stage
   D-0022: meta                  # the output adder in four chunks, no cycle
   D-0021: meta                  # latency six: every cell registers the sample, x_valid registered at the boundary

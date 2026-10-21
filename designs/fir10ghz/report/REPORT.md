@@ -105,6 +105,9 @@ whatever its record calls it. From F7 on, setup is at TT and hold at FF.
 | **I4** | D-0021: every cell registers the sample (`sample_reg`, hierarchy kept), `x_valid` registered as `v0`; **L 5 → 6** | 181.8 (SDC); explored 167, 166 | 181.8: 185.81 (−4.01 on `rst`; reg → reg +5.18, Fmax 5661.88 MHz). 167: 176.23 (−9.23). 166: 179.06 (−13.06; adder mid chunk) | 569 (595 at 167) | 768 routed (1023 synthesis) | 6 (measured on emitted, mapped, routed) | not run (pnr PARTIAL) | kept | [D-0021](../ndf/decisions/D-0021.md), runs `status_fir10ghz_91112d2`, `…_clk167ps_91112d2`, `…_clk166ps_91112d2`; insertion TT 67.88–72.42, FF 51.83–55.59 ps |
 | **I5** | D-0022: the output adder in four chunks (5/4/4/5), one more 2:1 mux level behind the cut; L = 6 | 166.7 (explored 167, 166; SDC 181.8) | 167: 183.31 (−16.31 on `rst`; reg → reg −10.54). 166: 173.97 (−7.97; first product stage) | 595 (591 at 166) | 771 routed (1026 synthesis) | 6 | not run (pnr PARTIAL) | kept | [D-0022](../ndf/decisions/D-0022.md), runs `status_fir10ghz_clk167ps_4d1423d`, `…_clk166ps_4d1423d`; insertion TT 67.52–76.10, FF 50.95–58.26 ps |
 | **I6** | D-0023: radix-4 Booth rows over a coefficient held encoded (12 bits a cell), five rows and one 3:2 layer in the first stage; L = 6 | 166.7 (explored 167, 166; SDC 181.8) | 167: 183.27 (−16.27 on `rst`; reg → reg +2.92). 166: 190.27 (−24.27 on `rst`; **reg → reg +0.72**) | 548 (547 at 166) | 759 routed (1050 synthesis) | 6 | not run (pnr PARTIAL) | kept | [D-0023](../ndf/decisions/D-0023.md), runs `status_fir10ghz_clk167ps_cfe82e9`, `…_clk166ps_cfe82e9`; insertion TT 68.79–75.18, FF 52.46–57.33 ps |
+| I7a | probe: `set_max_fanout 10` in the SDC | 166 / 167 | 166: 167.35 (−1.35, `rst`; pair −0.19). 167: 170.58 (−3.58, `rst`) | 557 / 558 | 759 | 6 | not run | probe-only | `flow.sh --clock-ns … --from pnr` |
+| I7b | probe: `set_max_fanout 16` + `set_max_transition 40` | 166 / 167 | 166: 167.30 (−1.30, the pair; `rst` +0.35). 167: 175.11 (−8.11, the pair; `rst` +1.10) | 593 / 591 | 759 | 6 | not run | probe-only | `flow.sh --clock-ns … --from pnr` |
+| **I7** | D-0024: `set_max_fanout 16` design-wide, so `repair_design` builds the reset tree | 166.7 (explored 166, 167) | 167: **165.19 (+1.81), closes**. 166: 168.74 (−2.74 on `rst`; pair +0.43) | 550 | 759 routed (1050 synthesis) | 6 | not run (pnr PARTIAL at 166) | kept | [D-0024](../ndf/decisions/D-0024.md), runs `status_fir10ghz_clk166ps_18d35f8`, `…_clk167ps_18d35f8`; insertion TT 66.96–73.19, FF 51.35–56.06 ps |
 
 ## The curves
 
@@ -153,6 +156,7 @@ The values plotted, as the log writes them (the table view of both figures):
 | I4 | kept | TT | 181.8 | 181.8 | no | — | 569 | 768 | 6 | — | — |
 | I5 | kept | TT | 166.7 | 167 | no | — | 595 | 771 | 6 | — | — |
 | I6 | kept | TT | 166.7 | 167 | no | — | 548 | 759 | 6 | — | — |
+| I7 | kept | TT | 166.7 | 167 | yes | — | 550 | 759 | 6 | — | — |
 
 ## The kept steps: what bound, what changed, what bound after
 
