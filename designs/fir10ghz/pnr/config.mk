@@ -116,3 +116,6 @@ export SYNTH_KEEP_MODULES     = acc_en_reg sample_reg
 # (I8). It is a target for the repair, not for the sign-off: every slack this
 # design reports is against the SDC as written.
 export SETUP_SLACK_MARGIN     = 10
+
+# probe (#133b7): no full-adder extraction, the 3:2 layers mapped by ABC
+export ADDER_MAP_FILE         =
