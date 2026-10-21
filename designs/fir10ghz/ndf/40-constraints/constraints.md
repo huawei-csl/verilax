@@ -122,9 +122,11 @@ port, while every register here sees the edge one insertion later: the inputs
 were credited and the outputs charged ~70 ps, and no port path could close
 below ~174 ps ([[D-0018]], [[Q-012]]).
 
-It is 181.8 ps since 2026-10-20: the user set 5.5 GHz in place of the 10 GHz this
-design was forked for ([[D-0018]]), with the 20 % I/O delays above kept, and
-[[D-0019]] is the step that closes it. It was 500 ps from 2026-09-18, 600 ps from
+It is 166.7 ps since 2026-10-21: the user set 6 GHz (TODO #133) on [[D-0020]]'s
+reading of the I/O delays, and [[D-0021]]–[[D-0025]] are the steps that close
+it. It was 181.8 ps from 2026-10-20 to 2026-10-21: the user set 5.5 GHz in place
+of the 10 GHz this design was forked for ([[D-0018]]), with the 20 % I/O delays
+above kept, and [[D-0019]] closed it. It was 500 ps from 2026-09-18, 600 ps from
 2026-09-28 ([[D-0013]]), 400 ps from 2026-10-05 by [[D-0014]], and 250 ps from
 2026-10-14 to 2026-10-20 (in `fir`, and in this tree from the fork, [[D-0016]]): the user set 4 GHz as
 the goal and released [[FIR-LAT-001]] for it, and [[D-0015]] moved the structure
@@ -132,19 +134,32 @@ first — one cut in every cell's tree and an output register, latency three —
 the period with it, on the evidence of a probe of that structure (`s2o@250`,
 +27 ps at 430 µm²).
 
-**This clause is NOT met by the current build, by 4.01 ps, on the `rst` port.**
-Place-and-route on 2026-10-21 of the pipeline of [[D-0021]] (each cell registers
-the sample, `L = 6`) at 181.8 ps under [[D-0020]]'s reference (`ITERATIONS.md`
-I4): every register-to-register path closes, by +5.18 ps (the first product
-stage, then the output adder's mid chunk +5.73), and every port path but one —
-`x_data` +81.44, `y_data` +43.65 — while the synchronous reset, which reaches
-all 1023 flip-flops through a tree the router rebuilds on every run, misses by
-4.01 ps (−15.07 to +8.63 ps over the four routes of this RTL and the last).
-Hold +20.87 ps at FF, 0 DRC, 569 µm². `rst` cannot take a register without
-moving [[ARCH-RESET-001]] (zero at the edge of the cycle `rst` is high in), so
-the next step is its tree (TODO #133b). Under [[D-0020]] the structure of
-[[D-0019]] missed by 15.39 ps, on `x_data` (I4a). The figures below are that
-structure's under the reading of the ideal edge, the clause until [[D-0020]].
+**This clause is met by the current build, by 2.58 ps.** Place-and-route on
+2026-10-21 at [[CON-TECH-001]]'s technology with the pipeline of [[D-0023]]
+(`L = 6`) and the implementation settings of [[D-0025]], the I/O delays at 20 %
+of 166.7 ps against [[D-0020]]'s reference, setup read at TT and hold at FF:
+
+```text ndf:normative
+setup   TT   +2.58 ps worst slack, TNS 0 ps, 0 violating endpoints      MET
+hold    FF   +20.23 ps worst slack, 0 violating endpoints               MET
+Fmax    TT   6408.42 MHz   = 156.05 ps minimum period, register to register
+area         597 um^2 at 49 % utilisation
+DRC          0 over the abstract LEF the router routes against
+```
+
+The worst path at 166.7 ps is the `rst` port: 77 ps of reference latency and
+33.34 ps of input delay, then the reset tree to a pair register's reset gate.
+Register to register every path closes by 10.66 ps or more — the first product
+stage, then the output register (+15.82) and the second stage (+17.16). The
+port paths after `rst`: `c_shift` +22.35, `y_data` +33.67, `c_in` +39.20. The
+clock tree measured 68.55–74.12 ps at TT and 52.23–56.82 ps at FF, inside
+[[D-0020]]'s 50–77 ps.
+
+**What the steps to it measured at 181.8 ps** ([[D-0021]], 2026-10-21): every
+register-to-register path closed, by +5.18 ps, and the `rst` port missed by
+4.01 ps; under [[D-0020]] the structure of [[D-0019]] had missed by 15.39 ps,
+on `x_data` (I4a). The figures below are that structure's under the reading of
+the ideal edge, the clause until [[D-0020]].
 
 **It was met by 3.68 ps under the ideal-edge reading.** Place-and-route on
 2026-10-20 at [[CON-TECH-001]]'s technology with the pipeline of [[D-0019]] and
@@ -316,19 +331,26 @@ clause carried until 2026-09-21 was seeded at 12 % of the pins, and nothing in
 the tool's output said so.
 
 ```text ndf:normative
-measured 2026-10-20, at CON-TECH-001's technology and CON-TIME-001's 181.8 ps,
-on the pipeline of D-0019, annotated from a simulated trace of VER-STIM-001's
-own vocabulary, written in 100 fs ticks:
+measured 2026-10-21, at CON-TECH-001's technology and CON-TIME-001's 166.7 ps,
+on the pipeline of D-0023 with D-0025's settings, annotated from a simulated
+trace of VER-STIM-001's own vocabulary, written in 10 fs ticks:
 
-  internal     9.75 mW    77 %
-  switching    2.81 mW    22 %
-  leakage      44.1 uW     0.4 %
-  total        12.6 mW    = 2.29 pJ per cycle
+  internal     12.0 mW    79 %
+  switching    3.16 mW    21 %
+  leakage      49.8 uW     0.3 %
+  total        15.3 mW    = 2.55 pJ per cycle
 
-  by group     sequential 6.10 mW, combinational 2.73 mW, clock 3.77 mW
-  driven       40 streams, 795 cycles, 315 accepted samples
-  seeded       12553 of 12553 pins, 100 % of the netlist
+  by group     sequential 7.39 mW, combinational 3.86 mW, clock 4.01 mW
+  driven       40 streams, 835 cycles, 315 accepted samples
+  seeded       12366 of 12366 pins, 100 % of the netlist
 ```
+
+**6 GHz cost 11 % more energy per sample than 5.5 GHz** ([[D-0025]]). The
+pipeline of [[D-0019]] measured 12.6 mW at 181.8 ps on 2026-10-20 — **2.29 pJ
+per cycle**, sequential 6.10 mW, combinational 2.73 mW, clock 3.77 mW, 12553
+pins seeded. The step paid a cycle of sample and valid registers, a Booth
+coefficient of 12 bits a cell, and 3:2 layers in ABC's cells rather than
+`FAx1`.
 
 **5.5 GHz cost 4 % more energy per sample than 4 GHz on the pipeline before
 it** ([[D-0019]]). The pipeline of [[D-0017]] measured 8.84 mW at 250 ps on
@@ -409,11 +431,13 @@ needs more has departed from [[ARCH-CHAIN-001]]:
 The left column is the requirement, because [[PRM-ACCW-001]] defaults to 18. The
 right column is the explore point the same clause admits.
 
-Area, at [[CON-TECH-001]]'s technology and no other: **569 µm²** post-route,
-measured 2026-10-21 against the 181.8 ps period [[CON-TIME-001]] states, on the
-pipeline of [[D-0021]]. The routed netlist holds **768** flip-flops of the 1023
-above — the six enable and six sample registers kept, the constant bits folded;
-synthesis maps 1023 sequential cells. On the pipeline of [[D-0019]] it was
+Area, at [[CON-TECH-001]]'s technology and no other: **597 µm²** post-route at
+49 % utilisation, measured 2026-10-21 against the 166.7 ps period
+[[CON-TIME-001]] states, on the pipeline of [[D-0023]] with [[D-0025]]'s
+settings. The routed netlist holds **759** flip-flops of the 1050 above — the
+six enable and six sample registers kept, the constant bits folded; synthesis
+maps 1050 sequential cells. On the pipeline of [[D-0021]] at 181.8 ps it was
+**569 µm²**, 768 flip-flops routed of 1023. On the pipeline of [[D-0019]] it was
 **551 µm²** at 50 %, 719 flip-flops routed of 974. On the pipeline of [[D-0017]] at
 250 ps it was **529 µm²** at 48 %, 708 flip-flops routed of 963. The figures
 from here to the next paragraph are the pipeline of [[D-0015]]'s: **454 µm²** post-route at

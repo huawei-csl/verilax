@@ -108,6 +108,14 @@ whatever its record calls it. From F7 on, setup is at TT and hold at FF.
 | I7a | probe: `set_max_fanout 10` in the SDC | 166 / 167 | 166: 167.35 (−1.35, `rst`; pair −0.19). 167: 170.58 (−3.58, `rst`) | 557 / 558 | 759 | 6 | not run | probe-only | `flow.sh --clock-ns … --from pnr` |
 | I7b | probe: `set_max_fanout 16` + `set_max_transition 40` | 166 / 167 | 166: 167.30 (−1.30, the pair; `rst` +0.35). 167: 175.11 (−8.11, the pair; `rst` +1.10) | 593 / 591 | 759 | 6 | not run | probe-only | `flow.sh --clock-ns … --from pnr` |
 | **I7** | D-0024: `set_max_fanout 16` design-wide, so `repair_design` builds the reset tree | 166.7 (explored 166, 167) | 167: **165.19 (+1.81), closes**. 166: 168.74 (−2.74 on `rst`; pair +0.43) | 550 | 759 routed (1050 synthesis) | 6 | not run (pnr PARTIAL at 166) | kept | [D-0024](../ndf/decisions/D-0024.md), runs `status_fir10ghz_clk166ps_18d35f8`, `…_clk167ps_18d35f8`; insertion TT 66.96–73.19, FF 51.35–56.06 ps |
+| I8a | probe: I7 with 166.7 ps stated in the clause, the SDC and `clock-ns` | 166.7 (SDC) | 170.80 (−4.10 on `rst`; reg → reg +2.99, Fmax 6108.32 MHz) | 551 | 759 | 6 | not run | probe-only | run `status_fir10ghz_ae05a87` (full flow; `pnr` PARTIAL) |
+| I8b | probe: `set_max_fanout 12` | 166.7 (SDC) | 168.09 (−1.39, `rst`; `c_shift` −0.80; pair +5.59) | 553 | 759 | 6 | not run | probe-only | `flow.sh --from pnr --to pnr`, the SDC at 166.7 |
+| I8c | probe: `set_max_fanout 20` | 166.7 (SDC) | 169.59 (−2.89, `rst`; pair +5.51) | 549 | 759 | 6 | not run | probe-only | `flow.sh --from pnr --to pnr`, the SDC at 166.7 |
+| I8d | probe: fan-out 16 + `SETUP_SLACK_MARGIN 10` | 166.7 (SDC) | 162.67 (+4.03; `rst` +5.87) — but 35 fan-out violations, every one a clock-tree leaf, so `pnr` PARTIAL | 556 | 759 | 6 | not run | probe-only | also as a full flow at `9a90229` |
+| I8e | probe: margin 10, no fan-out limit | 166.7 (SDC) | 168.51 (−1.81, the pair; `rst` +4.90) | 555 | 759 | 6 | not run | probe-only | `flow.sh --from pnr --to pnr`, the SDC at 166.7 |
+| I8f | probe: margin 10, `set_max_fanout 32` | 166.7 (SDC) | 167.72 (−1.02, the pair; `rst` +5.51) | 559 | 759 | 6 | not run | probe-only | `flow.sh --from pnr --to pnr`, the SDC at 166.7 |
+| I8g | probe: margin 10, no fan-out limit, `ADDER_MAP_FILE` empty (no `FAx1`) | 166.7 (SDC) | 169.39 (−2.69, `rst`; **the pair +16.52**) | 608 | 759 | 6 | not run | probe-only | `flow.sh --from pnr --to pnr`, the SDC at 166.7 |
+| **I8** | D-0025: `SETUP_SLACK_MARGIN 10`, `set_max_fanout 32`, no full-adder cells; **target 166.7 ps** (clause, SDC, `clock-ns`) | 166.7 (SDC) | **164.12 (+2.58 ps on `rst`), closes**; reg → reg +10.66, Fmax 6408.42 MHz | 597 | 759 routed (1050 synthesis) | 6 | 15.3 / 2.55 | kept | [D-0025](../ndf/decisions/D-0025.md), runs `status_fir10ghz_a864385`, `…_6c1b4ff` (power); insertion TT 68.55–74.12, FF 52.23–56.82 ps |
 
 ## The curves
 
@@ -157,6 +165,7 @@ The values plotted, as the log writes them (the table view of both figures):
 | I5 | kept | TT | 166.7 | 167 | no | — | 595 | 771 | 6 | — | — |
 | I6 | kept | TT | 166.7 | 167 | no | — | 548 | 759 | 6 | — | — |
 | I7 | kept | TT | 166.7 | 167 | yes | — | 550 | 759 | 6 | — | — |
+| I8 | kept | TT | 166.7 | 164.12 | yes | — | 597 | 759 | 6 | 15.3 | 2.55 |
 
 ## The kept steps: what bound, what changed, what bound after
 

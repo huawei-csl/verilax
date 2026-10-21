@@ -1,7 +1,7 @@
 # fir10ghz — the iteration log
 
 > **The port rule changed on 2026-10-21, and the target follows: 181.8 ps → 166.7 ps
-> (6 GHz, TODO #133).** From **I4a** on, CON-TIME-001's 20 % I/O delays are measured
+> (6 GHz, TODO #133), closed at I8 ([D-0025](ndf/decisions/D-0025.md)).** From **I4a** on, CON-TIME-001's 20 % I/O delays are measured
 > against a virtual clock whose source latency (50–77 ps) models the block's own
 > clock-tree insertion ([D-0020](ndf/decisions/D-0020.md), Q-012's option 2); rows
 > before it measured the ports from the ideal edge. Each routed row from I4a on
@@ -105,6 +105,14 @@ states it.
 | I7a | 2026-10-21 | `020f1b8` | probe: `set_max_fanout 10` in the SDC | 166 / 167 | 166: 167.35 (−1.35, `rst`; pair −0.19). 167: 170.58 (−3.58, `rst`) | 557 / 558 | 759 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --clock-ns … --from pnr` |
 | I7b | 2026-10-21 | `b83b605` | probe: `set_max_fanout 16` + `set_max_transition 40` | 166 / 167 | 166: 167.30 (−1.30, the pair; `rst` +0.35). 167: 175.11 (−8.11, the pair; `rst` +1.10) | 593 / 591 | 759 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --clock-ns … --from pnr` |
 | I7 | 2026-10-21 | `ffdf76a` (measured at `18d35f8`) | D-0024: `set_max_fanout 16` design-wide, so `repair_design` builds the reset tree | 166.7 (explored 166, 167) | 167: **165.19 (+1.81), closes**. 166: 168.74 (−2.74 on `rst`; pair +0.43) | 550 | 759 routed (1050 synthesis) | 6 | not run (pnr PARTIAL at 166) | 0 | met at FF, +19.56 ps | kept | [D-0024](ndf/decisions/D-0024.md), runs `status_fir10ghz_clk166ps_18d35f8`, `…_clk167ps_18d35f8`; insertion TT 66.96–73.19, FF 51.35–56.06 ps |
+| I8a | 2026-10-21 | `ae05a87` | probe: I7 with 166.7 ps stated in the clause, the SDC and `clock-ns` | 166.7 (SDC) | 170.80 (−4.10 on `rst`; reg → reg +2.99, Fmax 6108.32 MHz) | 551 | 759 | 6 | not run | 0 | met at FF | probe-only | run `status_fir10ghz_ae05a87` (full flow; `pnr` PARTIAL) |
+| I8b | 2026-10-21 | `d51935a` | probe: `set_max_fanout 12` | 166.7 (SDC) | 168.09 (−1.39, `rst`; `c_shift` −0.80; pair +5.59) | 553 | 759 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --from pnr --to pnr`, the SDC at 166.7 |
+| I8c | 2026-10-21 | `af4574b` | probe: `set_max_fanout 20` | 166.7 (SDC) | 169.59 (−2.89, `rst`; pair +5.51) | 549 | 759 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --from pnr --to pnr`, the SDC at 166.7 |
+| I8d | 2026-10-21 | `ef9bb35` | probe: fan-out 16 + `SETUP_SLACK_MARGIN 10` | 166.7 (SDC) | 162.67 (+4.03; `rst` +5.87) — but 35 fan-out violations, every one a clock-tree leaf, so `pnr` PARTIAL | 556 | 759 | 6 | not run | 0 | met at FF | probe-only | also as a full flow at `9a90229` |
+| I8e | 2026-10-21 | `ae60de4` | probe: margin 10, no fan-out limit | 166.7 (SDC) | 168.51 (−1.81, the pair; `rst` +4.90) | 555 | 759 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --from pnr --to pnr`, the SDC at 166.7 |
+| I8f | 2026-10-21 | `951fae9` | probe: margin 10, `set_max_fanout 32` | 166.7 (SDC) | 167.72 (−1.02, the pair; `rst` +5.51) | 559 | 759 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --from pnr --to pnr`, the SDC at 166.7 |
+| I8g | 2026-10-21 | `94f59cf` | probe: margin 10, no fan-out limit, `ADDER_MAP_FILE` empty (no `FAx1`) | 166.7 (SDC) | 169.39 (−2.69, `rst`; **the pair +16.52**) | 608 | 759 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --from pnr --to pnr`, the SDC at 166.7 |
+| I8 | 2026-10-21 | this row's commit (measured at `a864385`; power at `6c1b4ff`) | D-0025: `SETUP_SLACK_MARGIN 10`, `set_max_fanout 32`, no full-adder cells; **target 166.7 ps** (clause, SDC, `clock-ns`) | 166.7 (SDC) | **164.12 (+2.58 ps on `rst`), closes**; reg → reg +10.66, Fmax 6408.42 MHz | 597 | 759 routed (1050 synthesis) | 6 | 15.3 / 2.55 | 0 (signoff 85: 71 in `fir6_top`, 14 in cells) | met at FF, +20.23 ps | kept | [D-0025](ndf/decisions/D-0025.md), runs `status_fir10ghz_a864385`, `…_6c1b4ff` (power); insertion TT 68.55–74.12, FF 52.23–56.82 ps |
 
 ## F1 — the 2.0 ns synthesis probe (2026-08-28)
 
@@ -1050,4 +1058,56 @@ closes on every path**; 166.7 ps lies between −2.74 and +1.81.
 `--clock-ns`, so only the SDC can state it — and if it closes with hold met, 0
 DRC and every gate green, that is #133c. Its margin would be a few picoseconds
 on two paths that each move 3–5 ps from route to route.
+
+## I8 — 166.7 ps closes: the repair aimed past zero, a fan-out limit above the clock's leaves, no full-adder cells (2026-10-21, kept)
+
+**Hypothesis.** Quoted from I7: *"Measure 166.7 ps itself … Its margin would be a
+few picoseconds on two paths that each move 3–5 ps from route to route."* With
+the structure fixed — the remaining structural answers to `rst` are the user's
+— the implementation's knobs come next ([D-0016](ndf/decisions/D-0016.md)'s
+order): the repair's target, the reset tree's fan-out, and the cells the 3:2
+layers are mapped onto.
+
+**What changed.** First 166.7 ps itself, in the clause, the SDC
+(`set clk_period 166.7`) and `clock-ns: 0.1667` (I8a: −4.10 ps on `rst`). Then
+probes I8b–I8g, each `flow.sh --from pnr --to pnr` at that SDC (table in
+[D-0025](ndf/decisions/D-0025.md)): the fan-out limit at 12 and 20 is noise;
+`SETUP_SLACK_MARGIN = 10` closes `rst` (+5–6 ps) and leaves the pair within
+±2 ps of zero; a design-wide limit of 16 flags 35 clock-tree leaves, which CTS
+builds at 18–26 sinks; without `FAx1` (`ADDER_MAP_FILE` empty) the pair gains
+~18 ps. Kept, `pnr/config.mk` and `pnr/constraint.sdc`: the margin, the limit at
+32, no full-adder cells. `hdl/scripts/power.sh` writes 10 fs VCD ticks for 166.7 ps
+(16670), which is not an even number of 100 fs.
+
+**Measurement.** `scripts/flow.sh --design fir10ghz --cores 8` at `a864385`
+(run `status_fir10ghz_a864385`): every stage `ok` but `signoff` (PARTIAL, no LVS
+deck) and `power`, which refused the period and was re-run at `6c1b4ff` with the
+10 fs tick. **+2.58 ps at TT** (the `rst` port), register to register +10.66
+(Fmax 6408.42 MHz = 156.05 ps), hold +20.23 ps at FF, 0 router DRC (signoff 85:
+71 / 14, the same rule families as I3's, `M1.S.6` 1 → 24), 597 µm² at 49 %, 759
+flip-flops routed of 1050, latency 6 on every netlist, `lec` 4/4, 6 499 015
+results matched at rtl, synth and pnr, the design suite green. Power **15.3 mW =
+2.55 pJ per sample**, 100 % of 12 366 pins seeded.
+
+```text
+class / port          slack at 166.7 ps
+rst port              +2.58     the reset tree; the worst path
+first product stage   +10.66
+output register       +15.82
+second stage          +17.16
+output adder stage 1  +17.41
+the pair              +18.21    (+3.33 at I8a with FAx1)
+c_shift / y_data      +22.35 / +33.67
+```
+
+**Critical path after.** The `rst` port: 77 ps of reference latency and
+33.34 ps of input delay, then the reset tree to a pair register's reset gate,
++2.58 ps. Register to register, the first product stage: a sample register
+through a Booth select and one 3:2 layer, +10.66 — the wall there is ~156 ps.
+
+**Next.** #133b is closed by #130e's condition: 166.7 ps met at TT with hold met
+at FF, 0 route DRC, `L = 6` and every gate green. The clock sweep of this
+structure is #133c's. Below 166.7 the `rst` port binds first: it has only the
+period's 80 % less 77 ps of reference to reach ~1050 reset gates, and no
+register may cut it under ARCH-RESET-001.
 

@@ -15,6 +15,29 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ---
 
+### 2026-10-21 — D-0025: 166.7 ps closes at latency six; CON-TIME-001 moves to it
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `decisions/D-0025.md`, `40-constraints/constraints.md`,
+  `00-charter/charter.md`, `README.md` · prefixes `D` `CON` · baseline `spec-v0.1`
+- **Kind:** decision, refined
+- **Source:** `../ITERATIONS.md` I8a–I8g, I8; runs `status_fir10ghz_a864385`,
+  `…_6c1b4ff`.
+- **Clauses added:** `D-0025` — `SETUP_SLACK_MARGIN 10`, `set_max_fanout 32`
+  (D-0024's 16 flagged the clock tree's leaves), no full-adder cells; the target
+  166.7 ps; met by +2.58 ps.
+- **Clauses modified:** `CON-TIME-001` (**target 181.8 → 166.7 ps**, I/O
+  36.36 → 33.34 ps; met by 2.58 ps, the 181.8 ps figures kept as history),
+  `CON-RES-001` (597 µm², 759 routed), `CON-PWR-001` (15.3 mW = 2.55 pJ at
+  166.7 ps). The charter's and README's target sentence. `since=` not bumped.
+- **Invalidates:** `../pnr/constraint.sdc` (`clk_period 166.7`,
+  `set_max_fanout 32`), `../pnr/config.mk` (`SETUP_SLACK_MARGIN`,
+  `ADDER_MAP_FILE`), `../design.yaml` (`clock-ns: 0.1667`),
+  `../../../hdl/scripts/power.sh` (10 fs ticks); every I3 figure as a statement
+  of the current build.
+
+---
+
 ### 2026-10-21 — D-0024: a design-wide fan-out limit for the reset tree
 
 - **Author:** andri · **Commit:** this entry's

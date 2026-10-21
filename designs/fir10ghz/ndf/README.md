@@ -3,7 +3,8 @@
 **This tree is a fork.** It was copied from [`../../fir/ndf/`](../../fir/ndf/README.md)
 at commit `1ecc3c5` on 2026-10-20 to carry the user's goal of a 100 ps period
 with latency up to 25 cycles ([[D-0016]], TODO #130); on 2026-10-20 the user
-moved the target to **181.8 ps (5.5 GHz)**, the name kept as history ([[D-0018]]). At the fork it states
+moved the target to **181.8 ps (5.5 GHz)**, the name kept as history ([[D-0018]]), and on
+2026-10-21 to **166.7 ps (6 GHz)** ([[D-0020]], [[D-0025]]). At the fork it states
 exactly what `fir` states — 250 ps, latency three — and it moves only by
 measured steps, each recorded in [`../ITERATIONS.md`](../ITERATIONS.md).
 [[D-0001]]…[[D-0015]] and the change log before its first entry are `fir`'s

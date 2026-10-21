@@ -60,7 +60,9 @@ harness:
   sim-harness: designs/fir10ghz/tests/fir6_sim.py              # builds once into <build>/sim/
   bulk-engine: designs/fir10ghz/tests/sim/fir6_sim.cpp         # VER-PIN-001 is what admits it
 
-# 181.8 ps (5.5 GHz) IS the target since 2026-10-20, and it is normative:
+# 166.7 ps (6 GHz) IS the target since 2026-10-21 (D-0020, D-0025: the I/O
+# delays against the clock's insertion, latency six). Before it, 181.8 ps
+# (5.5 GHz) was the target from 2026-10-20, and it is normative:
 # CON-TIME-001 states it as a MUST against the technology CON-TECH-001 names.
 # The user retargeted the design from the 10 GHz it was forked for (D-0018), and
 # D-0019 is the step that closes it at latency five. Until then it was fir's

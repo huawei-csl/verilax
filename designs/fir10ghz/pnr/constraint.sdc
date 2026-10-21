@@ -1,16 +1,15 @@
 # fir6_top timing constraints — ASAP7.
 #
-# 181.8 ps = 5.5 GHz. This period IS an NDF clause: CON-TIME-001 states it as a
+# 166.7 ps = 6 GHz. This period IS an NDF clause: CON-TIME-001 states it as a
 # MUST against the technology CON-TECH-001 names (ASAP7, TT, SLVT). The user set
-# 5.5 GHz on 2026-10-20 in place of the 10 GHz the design was forked for (D-0018),
-# and D-0019 records the step that closes it -- each cell's own enable copy and a
-# conditional-sum output adder, latency five. 181.8 and not a rounded number:
-# 1 / 5.5 GHz is 181.82 ps, and every consumer of this line takes a decimal
-# (pnr.sh, synth.sh, ORFS's ABC target, and power.sh, which writes the VCD in
-# 100 fs ticks for a period that is not an even number of picoseconds).
+# 6 GHz on 2026-10-21 (TODO #133), and D-0021..D-0025 record the steps that close
+# it at latency six. 166.7 and not a rounded number: every consumer of this line
+# takes a decimal (pnr.sh, synth.sh, ORFS's ABC target, and power.sh, which
+# writes the VCD in 10 fs ticks for a period that is not an even number of
+# 100 fs). It was 181.8 ps (5.5 GHz, D-0018, D-0019) from 2026-10-20.
 # Since 2026-10-21 the 20 % I/O delays are stated against a virtual clock that
 # carries the block's own insertion (D-0020, the section below).
-# designs/fir10ghz/design.yaml's `clock-ns: 0.1818` is kept in step with it; the clause is
+# designs/fir10ghz/design.yaml's `clock-ns: 0.1667` is kept in step with it; the clause is
 # the source, this file is what the physical flow builds against, and the manifest
 # is the fallback for a design that has no SDC.
 #
