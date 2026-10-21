@@ -104,4 +104,4 @@ set_output_delay [expr $clk_period * $clk_io_pct] -clock $io_clk_name [all_outpu
 # timing number: no path's requirement moves. 16 was measured best of 10 and
 # 16; a transition limit (40 ps) on top closed rst and cost 40 um^2 and the
 # pair 8 ps (I7a, I7b).
-set_max_fanout 20 [current_design]
+set_max_fanout 16 [current_design]

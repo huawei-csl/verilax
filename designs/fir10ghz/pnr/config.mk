@@ -107,3 +107,6 @@ export PLACE_DENSITY          ?= 0.60
 # and OpenROAD links the netlist flat afterwards. tests/test_params.py checks
 # that this line is here.
 export SYNTH_KEEP_MODULES     = acc_en_reg sample_reg
+
+# probe (#133b6): repair_timing aims 10 ps past zero
+export SETUP_SLACK_MARGIN     = 10
