@@ -713,6 +713,7 @@ clauses:
   D-0017: meta                  # a second tree cut and the output adder in two stages: latency 5, toward 100 ps
   D-0018: meta                  # the user retargets 100 -> 181.8 ps (5.5 GHz), closing Q-012; 20 % I/O and L <= 25 kept
   D-0019: meta                  # 181.8 ps at L = 5: per-cell enable registers, a conditional-sum output adder
+  D-0020: meta                  # the I/O delays against a virtual clock carrying the insertion (50-77 ps), Q-012 option 2
 
   # open/ — every one of these is a hole by construction
   Q-001: hole                   # should the hardware discharge the coefficient-change obligation
