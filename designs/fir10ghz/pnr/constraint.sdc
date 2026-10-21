@@ -41,6 +41,50 @@ set clk_io_pct      0.2
 set clk_port [get_ports $clk_port_name]
 create_clock -name $clk_name -period $clk_period $clk_port
 
+# ── THE PORT RULE: I/O DELAYS AGAINST THE CLOCK AS THE REGISTERS SEE IT (D-0020) ──
+# CON-TIME-001's external delays are 20 % of the period, stated against a
+# VIRTUAL clock of the same period whose latency models this block's own
+# clock-tree insertion. The assumption on the environment is that the registers
+# outside the block that launch into its inputs and capture its outputs are
+# clocked by the same distribution, and so see the edge as late as this block's
+# registers do. Until D-0020 the delays were stated against core_clock at its
+# port, i.e. against the IDEAL edge, while every register in the block sees the
+# edge one insertion later: the inputs got the insertion as credit and the
+# outputs paid it as debt (Q-012).
+#
+# The latency is SOURCE latency (`-source`) and has to be. ORFS sets
+# `set_propagated_clock [all_clocks]` from CTS on, which marks the virtual clock
+# propagated too, and OpenSTA drops a propagated clock's NETWORK latency
+# (set_clock_latency without -source) from every input and output delay
+# (Search::inputDelayClkArrival, PathEndOutputDelay::tgtClkDelay) -- the
+# latency would vanish after CTS, silently. Source latency is applied whether a
+# clock is ideal or propagated.
+#
+# The numbers are I3's measured insertion (D-0019's layout at 181.8 ps,
+# 2026-10-21, at every one of its 719 register clock pins): 66.79-72.44 ps on
+# the TT tree, 50.88-55.37 ps on the FF tree. One SDC serves both corners, and
+# OpenSTA applies -early/-late by the role a clock plays in a check, not by
+# corner (an input is launched LATE and an output captured EARLY at setup, the
+# reverse at hold), so the range is the span over both corners rounded outward,
+# and each end is the pessimistic one wherever it is used. They are fixed
+# picoseconds and do not scale with clk_period: they model a tree, not a share
+# of a cycle.
+set io_clk_name      core_clock_io
+set io_lat_early     50
+set io_lat_late      73
+
+create_clock -name $io_clk_name -period $clk_period
+set_clock_latency -source -early $io_lat_early [get_clocks $io_clk_name]
+set_clock_latency -source -late  $io_lat_late  [get_clocks $io_clk_name]
+
+# Before CTS core_clock is ideal and its registers would see the edge at 0 ps
+# against the virtual clock's ~70: placement and its repair would then see the
+# inputs ~70 ps short and the outputs ~70 ps long, the mirror of Q-012. An ideal
+# NETWORK latency on core_clock, the TT mean of the same tree (70.17 ps), keeps
+# the two clocks in step until CTS; from CTS on core_clock is propagated and
+# OpenSTA replaces this number with the real tree's arrival at every pin.
+set_clock_latency 70 [get_clocks $clk_name]
+
 set non_clock_inputs [all_inputs -no_clocks]
-set_input_delay  [expr $clk_period * $clk_io_pct] -clock $clk_name $non_clock_inputs
-set_output_delay [expr $clk_period * $clk_io_pct] -clock $clk_name [all_outputs]
+set_input_delay  [expr $clk_period * $clk_io_pct] -clock $io_clk_name $non_clock_inputs
+set_output_delay [expr $clk_period * $clk_io_pct] -clock $io_clk_name [all_outputs]
