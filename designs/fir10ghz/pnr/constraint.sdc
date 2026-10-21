@@ -95,4 +95,4 @@ set_input_delay  [expr $clk_period * $clk_io_pct] -clock $io_clk_name $non_clock
 set_output_delay [expr $clk_period * $clk_io_pct] -clock $io_clk_name [all_outputs]
 
 # ── A DESIGN-RULE LIMIT FOR THE RESET TREE (TODO #133b4, probe) ───────────
-set_max_fanout 16 [current_design]
+set_max_fanout 10 [current_design]
