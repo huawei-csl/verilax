@@ -96,7 +96,7 @@ A `ready` output would carry the constant 1 for the lifetime of the design, and
 an interface signal with one reachable value is an untested path, not a feature
 ([[D-0002]]).
 
-## Fixed latency of five cycles {#FIR-LAT-001}
+## Fixed latency of six cycles {#FIR-LAT-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-GOAL-001 -->
 
 If sample `n` is accepted in cycle `t`, then `y_valid` MUST be high and `y_data`
@@ -104,7 +104,7 @@ MUST equal `y[n]` in cycle `t+L`, and `y_valid` MUST be low in every cycle that
 is not `L` cycles after an accepted sample:
 
 ```text ndf:normative
-latency L         5 cycles        y_valid in cycle t+L is x_valid in cycle t
+latency L         6 cycles        y_valid in cycle t+L is x_valid in cycle t
 ```
 
 Latency is exactly `L` for every sample, with no variation and no warm-up:

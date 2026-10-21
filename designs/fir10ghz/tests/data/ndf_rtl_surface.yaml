@@ -179,7 +179,7 @@ facts:
     unit: bits
     clause: CON-RES-001
     ndf: {block: {row: 'total flip-flops', nth: 1}}
-    code: {expr: 'N_TAPS * (2 + 6) * ACC_W_DEFAULT + N_TAPS * COEF_W + N_TAPS + ACC_W_DEFAULT + (ACC_W_DEFAULT // 3 + 1 + 2 * (ACC_W_DEFAULT // 3 + 1) + 2 * (ACC_W_DEFAULT - 2 * (ACC_W_DEFAULT // 3))) + LATENCY'}
+    code: {expr: 'N_TAPS * (2 + 6) * ACC_W_DEFAULT + N_TAPS * COEF_W + N_TAPS + ACC_W_DEFAULT + (ACC_W_DEFAULT // 3 + 1 + 2 * (ACC_W_DEFAULT // 3 + 1) + 2 * (ACC_W_DEFAULT - 2 * (ACC_W_DEFAULT // 3))) + SAMPLE_W + LATENCY'}
     relation: eq
     verdict: agrees
     note: >
@@ -198,7 +198,7 @@ facts:
     unit: bits
     clause: CON-RES-001
     ndf: {block: {row: 'total flip-flops', nth: 0}}
-    code: {expr: 'N_TAPS * (2 + 6) * ACC_W_MIN + N_TAPS * COEF_W + N_TAPS + ACC_W_MIN + (ACC_W_MIN // 3 + 1 + 2 * (ACC_W_MIN // 3 + 1) + 2 * (ACC_W_MIN - 2 * (ACC_W_MIN // 3))) + LATENCY'}
+    code: {expr: 'N_TAPS * (2 + 6) * ACC_W_MIN + N_TAPS * COEF_W + N_TAPS + ACC_W_MIN + (ACC_W_MIN // 3 + 1 + 2 * (ACC_W_MIN // 3 + 1) + 2 * (ACC_W_MIN - 2 * (ACC_W_MIN // 3))) + SAMPLE_W + LATENCY'}
     relation: eq
     verdict: agrees
 
