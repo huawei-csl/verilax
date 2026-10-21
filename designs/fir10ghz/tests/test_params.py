@@ -42,6 +42,10 @@ from fir_params import (
     acc_widths,
 )
 
+# The coefficient register, Booth-encoded since D-0023: three bits per radix-4
+# digit, (Wc + 1) // 2 digits (mac_cell.booth_digits).
+CW = 3 * ((COEF_W + 1) // 2)
+
 # Everything below reads `designs/fir10ghz/build/fir6_top.v`, so this file needs the `rtl`
 # stage to have run — and it belongs to the RTL leg alone. A gate netlist of
 # ASAP7 cells has no `pyc_reg` to count and no eight-signal port list to check,
@@ -156,8 +160,8 @@ def test_the_cells_are_identical_in_composition():
 
     for k in range(N_TAPS):
         regs = sorted(register_widths(by_instance[f"cell{k}"]))
-        assert regs == sorted([COEF_W] + [width] * 4 + [width] * 2 + [width, width]), (
-            f"cell{k} is one {COEF_W}-bit coefficient register, four and two "
+        assert regs == sorted([CW] + [width] * 4 + [width] * 2 + [width, width]), (
+            f"cell{k} is one {CW}-bit (Booth-encoded, D-0023) coefficient register, four and two "
             f"{width}-bit stage rows and a {width}-bit (sum, carry) pair, and "
             f"nothing else — MAC-CELL-001")
 
@@ -233,7 +237,7 @@ def test_every_cell_holds_its_own_enable_register():
         "pnr/config.mk keeps acc_en_reg's hierarchy, or synthesis merges the six copies")
 
 def test_flip_flop_count_is_con_res_001s_default_column():
-    """CON-RES-001: 216 + 48 + 648 + 6 + 48 + 36 + 18 + 6 = 1026 register bits at W = 18.
+    """CON-RES-001: 216 + 72 + 648 + 6 + 48 + 36 + 18 + 6 = 1050 register bits at W = 18.
 
     Counted from the netlist rather than from the parameter table, because the
     clause is a statement about the block and not about the generator. Two
@@ -253,17 +257,17 @@ def test_flip_flop_count_is_con_res_001s_default_column():
     per_cell = sum(cells[0])
     assert all(sum(c) == per_cell for c in cells)
 
-    assert N_TAPS * (per_cell - COEF_W - 1 - SAMPLE_W) == 216 + 648, (
+    assert N_TAPS * (per_cell - CW - 1 - SAMPLE_W) == 216 + 648, (
         "CON-RES-001: 6 x 2 x 18 = 216 accumulator and 6 x 6 x 18 = 648 stage bits")
-    assert per_cell - COEF_W - 1 - SAMPLE_W == 8 * width
+    assert per_cell - CW - 1 - SAMPLE_W == 8 * width
 
     total = N_TAPS * per_cell + sum(register_widths("fir6_top"))
-    assert total == 1026, (
-        f"CON-RES-001 counts 1026 register bits at W = 18, netlist has {total}")
+    assert total == 1050, (
+        f"CON-RES-001 counts 1050 register bits at W = 18, netlist has {total}")
     w32 = ACC_W_DEFAULT
-    assert (N_TAPS * 8 * w32 + N_TAPS * COEF_W + N_TAPS
-            + (2 * w32 - adder_chunks(w32)[0] + 5) + w32 + N_TAPS * SAMPLE_W + 6) == 1737, (
-        "and 1737 at the 32-bit explore point — the right-hand column")
+    assert (N_TAPS * 8 * w32 + N_TAPS * CW + N_TAPS
+            + (2 * w32 - adder_chunks(w32)[0] + 5) + w32 + N_TAPS * SAMPLE_W + 6) == 1761, (
+        "and 1761 at the 32-bit explore point — the right-hand column")
 
 
 def test_arithmetic_is_six_trees_and_one_adder():

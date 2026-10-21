@@ -77,7 +77,7 @@ from fir_params import (
     acc_widths,
     adder_chunks,
 )
-from mac_cell import mac_cell
+from mac_cell import booth_encode, mac_cell
 from widths import sext_to
 
 
@@ -185,7 +185,9 @@ def fir6_top(
     # free.
     zero = cas(domain, m.const(0, width=acc_w), cycle=0)
     s_up, k_up = zero, zero
-    c_up = c_in
+    # D-0023: a coefficient is Booth-encoded once, where it enters the chain,
+    # and travels encoded; cell 5's c_in is the encoded c_in port.
+    c_up = booth_encode(m, domain, c_in, coef_w)
     cell_module = _cell_module(acc_w, coef_w, sample_w)
 
     for k in reversed(range(taps)):

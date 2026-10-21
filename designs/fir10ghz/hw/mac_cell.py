@@ -129,6 +129,70 @@ def baugh_wooley_rows(m, domain, a, b, width: int, *, a_w: int, b_w: int) -> lis
     return rows
 
 
+def booth_digits(coef_w: int = COEF_W) -> int:
+    """Radix-4 Booth digits of a `coef_w`-bit coefficient (D-0023): 4 at 8 bits."""
+    return (coef_w + 1) // 2
+
+
+def booth_encode(m, domain, c, coef_w: int = COEF_W):
+    """A signed coefficient as radix-4 Booth digits, three bits each (D-0023).
+
+    Digit `j` is `d = -2 b[2j+1] + b[2j] + b[2j-1]` (`b[-1] = 0`), in
+    `{-2, -1, 0, 1, 2}`, held as (neg, one, two) at bits 3j, 3j+1, 3j+2:
+    `one` = |d| is 1, `two` = |d| is 2, `neg` = b[2j+1]. Zero encodes as all
+    zeros, so a cleared coefficient register is the coefficient 0. Done once,
+    where a coefficient enters the chain (`fir6_top`, ahead of cell 5's c_in),
+    and shifted encoded from cell to cell (IO-COEF-001), so no cell's product
+    path carries the encoder.
+    """
+    zero = cas(domain, m.const(0, width=1), cycle=0)
+    b = lambda i: zero if i < 0 else c[i]                    # noqa: E731
+    bits = {}
+    for j in range(booth_digits(coef_w)):
+        hi, mid, lo = b(2 * j + 1), b(2 * j), b(2 * j - 1)
+        bits[3 * j] = hi
+        bits[3 * j + 1] = mid ^ lo
+        bits[3 * j + 2] = (hi & ~mid & ~lo) | (~hi & mid & lo)
+    return _word(m, domain, 3 * booth_digits(coef_w), bits)
+
+
+def booth_rows(m, domain, e, x, width: int, *, coef_w: int, x_w: int) -> list:
+    """The rows whose sum is `c * x` modulo `2^width`, `c` Booth-encoded in `e` (D-0023).
+
+    One row per digit `j`, at weight `4^j`: the `x_w + 1`-bit signed multiple
+    `|d| x` (x itself, or x shifted up one), inverted when `neg`, its sign bit
+    inverted once more — the sign-extension trick, whose `-2^(x_w + 2j)` per row
+    is folded into a constant — and a last row holding each digit's `neg` at
+    bit `2j` (the +1 of the two's complement) and that constant above bit
+    `x_w - 1`, where no `neg` bit lies. Five rows at 8 x 8 where Baugh-Wooley
+    has nine. Checked exhaustively against `c * x` over every pair of int8
+    operands before it was written here (TODO #133b3).
+    """
+    zero = cas(domain, m.const(0, width=1), cycle=0)
+    one = cas(domain, m.const(1, width=1), cycle=0)
+    X = lambda i: zero if i < 0 else x[min(i, x_w - 1)]      # noqa: E731
+    nd = booth_digits(coef_w)
+    rows, last = [], {}
+    const = 0
+    for j in range(nd):
+        neg, d1, d2 = e[3 * j], e[3 * j + 1], e[3 * j + 2]
+        bits = {}
+        for i in range(x_w + 1):
+            r = ((d1 & X(i)) | (d2 & X(i - 1))) ^ neg
+            bits[2 * j + i] = ~r if i == x_w else r
+        rows.append(_word(m, domain, width, {p: v for p, v in bits.items() if p < width}))
+        last[2 * j] = neg
+        const -= 1 << (2 * j + x_w)
+    const %= 1 << width
+    assert all(p < x_w for p in last), "the neg bits sit below the constant"
+    assert const % (1 << x_w) == 0
+    for p in range(x_w, width):
+        if (const >> p) & 1:
+            last[p] = one
+    rows.append(_word(m, domain, width, last))
+    return rows
+
+
 def compress(m, domain, rows: list, width: int, layers: int | None = None) -> list:
     """Reduce `rows` towards two whose sum is theirs, modulo `2^width`, by 3:2 layers.
 
@@ -218,7 +282,7 @@ def mac_cell(
     """
     x_data  = _in(inputs, "x_data",  m, domain, prefix, sample_w)
     acc_v   = _in(inputs, "acc_v",   m, domain, prefix, 1)
-    c_in    = _in(inputs, "c_in",    m, domain, prefix, coef_w)
+    c_in    = _in(inputs, "c_in",    m, domain, prefix, 3 * booth_digits(coef_w))   # encoded, D-0023
     c_shift = _in(inputs, "c_shift", m, domain, prefix, 1)
     s_up    = _in(inputs, "s_up",    m, domain, prefix, acc_w)
     k_up    = _in(inputs, "k_up",    m, domain, prefix, acc_w)
@@ -228,7 +292,7 @@ def mac_cell(
     # cleared pair is r[k] = 0 + 0 = 0, the `n = -1` base case of MAC-EQV-001 —
     # which is why FIR-RESET-001 can promise an exact `y[0]` with no fill
     # transient.
-    coef  = domain.signal(width=coef_w, reset_value=0, name=f"{prefix}_c")
+    coef  = domain.signal(width=3 * booth_digits(coef_w), reset_value=0, name=f"{prefix}_c")
     acc_s = domain.signal(width=acc_w,  reset_value=0, name=f"{prefix}_s")
     acc_k = domain.signal(width=acc_w,  reset_value=0, name=f"{prefix}_k")
 
@@ -260,9 +324,12 @@ def mac_cell(
     # in a cycle that carried no sample is never read, because `acc_en` is low
     # two cycles after (D-0015, D-0017). pyCircuit gives every register a reset, so
     # these clear with the rest; ARCH-RESET-001 allows that and does not ask it.
-    rows = baugh_wooley_rows(m, domain, coef, x_data, acc_w, a_w=coef_w, b_w=sample_w)
-    rows = compress(m, domain, rows, acc_w, layers=2)
-    assert len(rows) == 4, "MAC-CELL-001: two layers leave four product rows"
+    # Since D-0023 the coefficient is held Booth-encoded and the product is
+    # five rows, one 3:2 layer to the same four: the select and its inversion
+    # where a partial-product gate and a second layer were.
+    rows = booth_rows(m, domain, coef, x_data, acc_w, coef_w=coef_w, x_w=sample_w)
+    rows = compress(m, domain, rows, acc_w, layers=1)
+    assert len(rows) == 4, "MAC-CELL-001: one layer leaves four product rows of five"
     staged = []
     for i, row in enumerate(rows):
         reg = domain.signal(width=acc_w, reset_value=0, name=f"{prefix}_p{i}")
