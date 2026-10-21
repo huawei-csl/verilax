@@ -183,8 +183,21 @@ exit "${rc}"
 '
 
 UNIT="klayout-$$-${RANDOM}"
+# systemd before 253 has no OOMPolicy for a scope ("Unknown assignment", and
+# systemd-run refuses the whole unit), so a host on systemd 249 (Ubuntu 22.04)
+# would fall through to the refusal below with a working user manager. There
+# the scope is made without it, and the TERM race the comment below describes
+# is the price: an exit 143 that oom_kill=1 on the record still names.
+scope_ok() {
+    systemd-run --user --scope --quiet -p "MemoryMax=${CAP}" -p MemorySwapMax=0 "$@" -- true >/dev/null 2>&1
+}
+OOMP=(-p OOMPolicy=continue)
+if command -v systemd-run >/dev/null 2>&1 && ! scope_ok "${OOMP[@]}" && scope_ok; then
+    OOMP=()
+    say "this systemd has no OOMPolicy for a scope; capped without it (an OOM kill may report 143, not 137)"
+fi
 if command -v systemd-run >/dev/null 2>&1 \
-   && systemd-run --user --scope --quiet -p "MemoryMax=${CAP}" -p MemorySwapMax=0 -p OOMPolicy=continue -- true >/dev/null 2>&1; then
+   && scope_ok ${OOMP[@]+"${OOMP[@]}"}; then
     # --scope: systemd-run moves ITSELF into the new unit and execs the command,
     # so this stays one process, with KLayout's exit code, and the scope ends
     # with it.
@@ -197,7 +210,7 @@ if command -v systemd-run >/dev/null 2>&1 \
     # the kill; nothing else in the scope needs stopping, and the exit code has
     # to be the process's own for signoff.sh to read it.
     exec systemd-run --user --scope --quiet --unit="${UNIT}" \
-        -p "MemoryMax=${CAP}" -p MemorySwapMax=0 -p OOMPolicy=continue \
+        -p "MemoryMax=${CAP}" -p MemorySwapMax=0 ${OOMP[@]+"${OOMP[@]}"} \
         -- bash -c "${INNER}" _ "${CAP_BYTES}" "${CAP}" "${UNIT}" "${BIN}" "$@"
 fi
 say "no transient user scope here (systemd-run --user --scope failed) — asking the cgroup this process is already in"
