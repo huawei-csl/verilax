@@ -53,4 +53,10 @@ export MACRO_PLACE_HALO       = 10 10
 export MACRO_PLACE_CHANNEL    = 12 12
 
 export CTS_BUF_CELL    = BUFx8_ASAP7_75t_R
+
+# --- global route ------------------------------------------------------------------
+# 11 % of each layer reserved instead of the platform's 25 %: the 2026-10-19
+# global route overflowed only at the pin cluster on the top edge, by at most
+# 4 tracks a gcell (grt-layer-adjust.tcl has the measurement).
+export PRE_GLOBAL_ROUTE_TCL = $(abspath $(BLOCK_DIR)/grt-layer-adjust.tcl)
 export TNS_END_PERCENT = 100

@@ -222,8 +222,12 @@ rsh() { ssh -o BatchMode=yes "$REMOTE" bash -lc "'$*'"; }
 design_payload() {
     printf '%s\n' "$CONFIG_REL" "designs/xiangshan/pnr/$BLOCK/constraint.sdc" \
         "designs/xiangshan/build/syn/views"
-    [ "$FROM" = synth ] || printf '%s\n' "$OBJ_REL"
+    # A block's own step hooks (PRE_GLOBAL_ROUTE_TCL and the like) beside its config.
     local f
+    for f in "$REPO_DIR/designs/xiangshan/pnr/$BLOCK"/*.tcl; do
+        [ -f "$f" ] && printf '%s\n' "${f#"$REPO_DIR"/}"
+    done
+    [ "$FROM" = synth ] || printf '%s\n' "$OBJ_REL"
     for f in xstop.files.f xstop.defines.f xstop.incdirs.f; do
         [ -f "$REPO_DIR/designs/xiangshan/build/syn/$f" ] && printf '%s\n' "designs/xiangshan/build/syn/$f"
     done
