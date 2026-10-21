@@ -60,18 +60,20 @@ create_clock -name $clk_name -period $clk_period $clk_port
 # latency would vanish after CTS, silently. Source latency is applied whether a
 # clock is ideal or propagated.
 #
-# The numbers are I3's measured insertion (D-0019's layout at 181.8 ps,
-# 2026-10-21, at every one of its 719 register clock pins): 66.79-72.44 ps on
-# the TT tree, 50.88-55.37 ps on the FF tree. One SDC serves both corners, and
-# OpenSTA applies -early/-late by the role a clock plays in a check, not by
-# corner (an input is launched LATE and an output captured EARLY at setup, the
-# reverse at hold), so the range is the span over both corners rounded outward,
-# and each end is the pessimistic one wherever it is used. They are fixed
-# picoseconds and do not scale with clk_period: they model a tree, not a share
-# of a cycle.
+# The numbers model this block's own tree, measured at every register clock
+# pin: I3 (D-0019's layout at 181.8 ps) 66.79-72.44 ps on the TT tree and
+# 50.88-55.37 ps on the FF tree; the same RTL re-routed under this rule
+# 68.76-74.51 and 51.08-56.81 ps (I4a, 2026-10-21). One SDC serves both
+# corners, and OpenSTA applies -early/-late by the role a clock plays in a
+# check, not by corner (an input is launched LATE and an output captured EARLY
+# at setup, the reverse at hold), so the range is the span over both corners,
+# rounded outward to 5 ps, and each end is the pessimistic one wherever it is
+# used. They are fixed picoseconds and do not scale with clk_period: they model
+# a tree, not a share of a cycle. Every routed step reports its own measured
+# range beside them; a tree that leaves the range re-states it, with a D-record.
 set io_clk_name      core_clock_io
 set io_lat_early     50
-set io_lat_late      73
+set io_lat_late      75
 
 create_clock -name $io_clk_name -period $clk_period
 set_clock_latency -source -early $io_lat_early [get_clocks $io_clk_name]
