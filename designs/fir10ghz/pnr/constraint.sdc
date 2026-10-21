@@ -93,3 +93,6 @@ set_clock_latency 70 [get_clocks $clk_name]
 set non_clock_inputs [all_inputs -no_clocks]
 set_input_delay  [expr $clk_period * $clk_io_pct] -clock $io_clk_name $non_clock_inputs
 set_output_delay [expr $clk_period * $clk_io_pct] -clock $io_clk_name [all_outputs]
+
+# ── A DESIGN-RULE LIMIT FOR THE RESET TREE (TODO #133b4, probe) ───────────
+set_max_fanout 16 [current_design]
