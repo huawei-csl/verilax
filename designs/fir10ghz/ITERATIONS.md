@@ -101,6 +101,7 @@ states it.
 | I4b | 2026-10-21 | `267846e` | implementation: `x_data`/`x_valid` registered once, in the top level; L 5 → 6 | 167 | 194.34 (−27.34; the first product stage, from the one sample register through the broadcast) | 570 | 728 | 6 | not run | 0 | met at FF | probe-only (superseded by I4) | `flow.sh --clock-ns 0.167`, run `status_fir10ghz_clk167ps_122c890` |
 | I4 | 2026-10-21 | `169d187` (measured at `635c593`) | D-0021: every cell registers the sample (`sample_reg`, hierarchy kept), `x_valid` registered as `v0`; **L 5 → 6** | 181.8 (SDC); explored 167, 166 | 181.8: 185.81 (−4.01 on `rst`; reg → reg +5.18, Fmax 5661.88 MHz). 167: 176.23 (−9.23). 166: 179.06 (−13.06; adder mid chunk) | 569 (595 at 167) | 768 routed (1023 synthesis) | 6 (measured on emitted, mapped, routed) | not run (pnr PARTIAL) | 0 | met at FF, +20.87 ps | kept | [D-0021](ndf/decisions/D-0021.md), runs `status_fir10ghz_91112d2`, `…_clk167ps_91112d2`, `…_clk166ps_91112d2`; insertion TT 67.88–72.42, FF 51.83–55.59 ps |
 | I5 | 2026-10-21 | `064efda` (measured at `4d1423d`) | D-0022: the output adder in four chunks (5/4/4/5), one more 2:1 mux level behind the cut; L = 6 | 166.7 (explored 167, 166; SDC 181.8) | 167: 183.31 (−16.31 on `rst`; reg → reg −10.54). 166: 173.97 (−7.97; first product stage) | 595 (591 at 166) | 771 routed (1026 synthesis) | 6 | not run (pnr PARTIAL) | 0 | met at FF, +18.44 ps | kept | [D-0022](ndf/decisions/D-0022.md), runs `status_fir10ghz_clk167ps_4d1423d`, `…_clk166ps_4d1423d`; insertion TT 67.52–76.10, FF 50.95–58.26 ps |
+| I6 | 2026-10-21 | this row's commit (measured at `cfe82e9`) | D-0023: radix-4 Booth rows over a coefficient held encoded (12 bits a cell), five rows and one 3:2 layer in the first stage; L = 6 | 166.7 (explored 167, 166; SDC 181.8) | 167: 183.27 (−16.27 on `rst`; reg → reg +2.92). 166: 190.27 (−24.27 on `rst`; **reg → reg +0.72**) | 548 (547 at 166) | 759 routed (1050 synthesis) | 6 | not run (pnr PARTIAL) | 0 | met at FF, +18.04 ps | kept | [D-0023](ndf/decisions/D-0023.md), runs `status_fir10ghz_clk167ps_cfe82e9`, `…_clk166ps_cfe82e9`; insertion TT 68.79–75.18, FF 52.46–57.33 ps |
 
 ## F1 — the 2.0 ns synthesis probe (2026-08-28)
 
@@ -957,4 +958,52 @@ stage is next: two 3:2 layers behind a partial-product gate. Without a cycle the
 gate can become a radix-4 Booth select over a coefficient held encoded (five
 rows where there are nine, one 3:2 layer to four); with one, a third cut
 (`sched 1,1,2`, ~+650 flip-flops).
+
+## I6 — radix-4 Booth over a coefficient held encoded (2026-10-21, kept)
+
+**Hypothesis.** Quoted from I5: *"The first product stage, in every cell: the
+cell's sample register (`QN`) through the partial-product gate and two `FAx1`
+layers into the first stage register, 8–11 ps short at 166–167 ps."* Five Booth
+rows need one 3:2 layer to reach four where nine Baugh-Wooley rows need two, and
+a digit's select (an `AO22` and an `XOR`) is about one gate longer than the
+partial-product gate: net, one `FAx1` (~40 ps) for ~15 ps, at no cycle — if the
+encoder is kept off the stage, which holding the coefficient encoded does.
+
+**What changed.** [D-0023](ndf/decisions/D-0023.md): `hw/mac_cell.py`'s
+`booth_encode` and `booth_rows` (the arithmetic checked against `c * x` for all
+65 536 int8 pairs first); the coefficient register 12 bits; one layer in the
+first stage; `hw/fir6_top.py` encodes `c_in` ahead of cell 5. Clauses
+MAC-CELL-001, IO-COEF-001, ARCH-RESET-001 (six valid bits, missed in I4),
+CON-TIME-001 (the product path), CON-RES-001 (72 coefficient bits, 1050 in all).
+
+**Measurement.** `scripts/flow.sh --design fir10ghz --cores 8 --clock-ns 0.167`
+at `cfe82e9`, then `--clock-ns 0.166 --from pnr --to pnr`. Every stage `ok` to
+`conform-pnr` (`pnr` PARTIAL), `lec` 4/4, conformance matched at rtl, synth and
+pnr, the design suite green.
+
+```text
+                    167 ps         166 ps
+worst setup         -16.27 rst     -24.27 rst
+reg -> reg          +2.92          +0.72      (the pair)
+product stage 1     +5.17          +3.36      (was -10.54 / -7.97)
+second stage        +10.27         +8.02
+output adder        +10.10         +10.96
+ports               c_in +35.97, c_shift +15.66, x_data +71.76, y_data +31.83 (167)
+hold at FF          +18.04         +20.51
+area um^2           548            547        (595 / 591 in I5)
+```
+
+**Critical path after.** Register to register, the pair (+0.72 ps at 166): the
+second stage register through two `FAx1` and the enable/reset gate into a sum
+register. Every class is now inside 166 ps. The block's worst path is the `rst`
+port: 77 ps of reference latency and 33.4 ps of input delay, then its buffer
+tree to 1050 synchronous-reset gates, −16.27 ps at 167 and −24.27 ps at 166.
+
+**Next.** The register-to-register wall moved +13.46 / +8.69 ps; 166.7 ps now
+fails only on `rst`. That port cannot take a register under ARCH-RESET-001
+(the reset takes effect at the edge of the cycle it is high in), and the data
+registers that ARCH-RESET-001 allows to go without a reset cannot be written
+without one in pyCircuit — both are the user's to change. What is left inside
+this task is the physical tree: the router builds it differently on every run
+(I4a–I6: −24 … +9 ps), and its last gate is slowed by a fan-out-38 net.
 

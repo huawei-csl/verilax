@@ -11,7 +11,7 @@ register behind it make the whole datapath (ARCH-BLOCK-001).
 
     x[k]          <- x_data                        every cycle    (D-0021)
     c[k]          <- c_in                          when c_shift   (IO-COEF-001)
-    p[0..3]       <- two 3:2 layers of pp(c[k], x[k])     every cycle
+    p[0..3]       <- one 3:2 layer of booth(c[k], x[k])   every cycle (D-0023)
     q[0..1]       <- two 3:2 layers of p[0..3]            every cycle
     (s', k')       = two 3:2 layers of ( q[0..1], s_up, k_up )  mod 2^W
     acc_en        <- acc_v                         every cycle    (D-0019)
@@ -50,6 +50,15 @@ the upstream neighbour's coefficient register, `c[k+1]`. Both come from cell
 `k+1`, which is D-0003's point — the coefficient chain reuses the adjacency the
 datapath already has, so a cell's only non-local connection is the broadcast
 sample net.
+
+**Why the product is Booth rows since D-0023.** With the sample registered in
+the cell (D-0021) the first product stage — a partial-product gate and two 3:2
+layers behind the sample register — bound the block at 166–167 ps (I5). Radix-4
+Booth over the coefficient halves the rows, nine to five, so one layer leaves
+the four the stage register holds; the coefficient is encoded once where it
+enters the chain (`booth_encode`, in `fir6_top`) and shifts encoded, so the
+encoder is on no register-to-register path. `baugh_wooley_rows` is kept below
+as the rows the cell used until then, and as what the probes were held to.
 
 **Why the multiplier is spelled out bit by bit.** `pyc.mul` is same-width and
 truncating, so pyCircuit has no spelling for "the partial products of an 8x8

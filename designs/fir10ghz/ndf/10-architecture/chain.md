@@ -131,7 +131,7 @@ utilisation and a latency that does not grow with the tap count ([[D-0001]],
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=FIR-RESET-001 -->
 
 A cycle with `rst` high MUST load zero into all six accumulator register pairs —
-both halves of each — all six coefficient registers and all five registers of
+both halves of each — all six coefficient registers and all six registers of
 the valid pipeline ([[ARCH-BLOCK-001]]), synchronously, taking effect at the
 same clock edge. The cells' stage registers, the output adder's stage registers
 and the output register MAY be left without reset: what they hold is read only
@@ -157,12 +157,17 @@ at most in the accumulator width `W` ([[ARCH-BLOCK-001]]):
 
 ```text ndf:normative
 sample register         8b signed      x[k]      loads x_data every cycle   (D-0021)
-coefficient register    8b signed      c[k]      enable = c_shift
-                                                 D = c_in (cell 5) or c[k-1] (cells 4..0)
-product stage           8x8 -> 16b signed partial products of c[k] * x[k]:
-                                       the nine Baugh-Wooley rows (eight partial-
-                                       product rows and one constant), reduced by two
-                                       3:2 layers to four W-bit rows;  combinational
+coefficient register    8b signed      c[k]      enable = c_shift; held as its four
+                                                 radix-4 Booth digits, (neg, one, two)
+                                                 each, 12 bits (D-0023)
+                                                 D = enc(c_in) (cell 5) or c[k-1] (cells 4..0)
+product stage           8x8 -> 16b signed c[k] * x[k] as five W-bit rows: per digit d_j, the
+                                       9-bit multiple |d_j| x (x, or x shifted up
+                                       one), inverted when d_j < 0, its sign bit
+                                       inverted, at weight 4^j; and one row of
+                                       the four negation bits and the constant
+                                       the sign trick folds; reduced by one 3:2
+                                       layer to four W-bit rows;  combinational
 stage register          4 x W bits     the four rows      loads every cycle
 second stage register   2 x W bits     the four registered rows reduced by two
                                        more 3:2 layers to two     loads every cycle
@@ -186,8 +191,18 @@ in the implementation; merging either into one is a fan-out D-0019 and D-0021
 removed.
 ```
 
-The cuts are in the same places in every cell, after the product rows' second
-and fourth 3:2 layers, and that is a requirement and not a layout: a cut that
+**The coefficient is held Booth-encoded since 2026-10-21** ([[D-0023]]). Each
+coefficient is encoded once, where it enters the chain at `c_in`, into four
+radix-4 digits `d_j = -2 b[2j+1] + b[2j] + b[2j-1]`, and shifts encoded from
+cell to cell; zero encodes as zero, so a cleared register is still the
+coefficient 0 ([[ARCH-RESET-001]]). What [[IO-COEF-001]] calls `c[k]` is the
+value the digits represent, `SUM d_j 4^j`. The product's nine Baugh-Wooley
+rows became five, and the first stage's partial-product gate and two layers a
+select and one.
+
+The cuts are in the same places in every cell, after the product rows' first
+and third 3:2 layers (their second and fourth until [[D-0023]] replaced the nine
+Baugh-Wooley rows with five Booth rows), and that is a requirement and not a layout: a cut that
 differed between cells would delay one cell's product against its neighbour's
 partial sum, and [[MAC-REC-001]] would no longer be what the chain computes
 ([[D-0015]], [[D-0017]]). The upstream pair enters after both cuts, in the

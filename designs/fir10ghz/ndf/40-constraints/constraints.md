@@ -35,7 +35,8 @@ below:
 sample path             x_data port -> broadcast net (fan-out 6)
                                     -> each cell's sample register setup
 
-product path            x[k], c[k] -> partial-product AND -> two 3:2 layers
+product path            x[k], c[k] (Booth-encoded) -> the digit's select of x or 2x
+                                    and its inversion -> one 3:2 layer
                                     -> stage register setup
 
 second stage path       stage register -> two 3:2 layers
@@ -66,7 +67,8 @@ block and its delay grows with the tap count, so it is the term that will bound
 [[PRM-TAPS-001]] at large `N`; since [[D-0015]] it ended at a register two layers
 into the tree, and since [[D-0021]] it ends at each cell's sample register. The tree's depth grows with the logarithm of its row count, no
 carry crosses more than one bit anywhere in it, and it is cut twice — every
-stage two 3:2 layers ([[MAC-CELL-001]], [[D-0017]]). The output adder is the one
+stage two 3:2 layers ([[MAC-CELL-001]], [[D-0017]]), but the first, which since
+[[D-0023]] is a Booth digit's select and one layer. The output adder is the one
 carry-propagate adder in the block, `W` bits wide ([[PRM-ACCW-001]]); since
 [[D-0015]] it runs between two registers and no port, since [[D-0017]] in
 two halves with a register between them, and since [[D-0019]] as a
@@ -390,13 +392,13 @@ needs more has departed from [[ARCH-CHAIN-001]]:
   carry-propagate adder width             18                32 bits
   accumulator flip-flops         6 x 2 x 18 = 216    6 x 2 x 32 = 384 bits
   stage flip-flops               6 x 6 x 18 = 648    6 x 6 x 32 = 1152 bits
-  coefficient flip-flops               6 x 8 =  48     6 x 8 =  48 bits
+  coefficient flip-flops              6 x 12 =  72    6 x 12 =  72 bits     (Booth-encoded, D-0023)
   enable flip-flops                    6 x 1 =   6     6 x 1 =   6 bits     (one per cell)
   sample flip-flops                    6 x 8 =  48     6 x 8 =  48 bits     (one per cell, D-0021)
   output adder flip-flops  5 + 1 + 2 x 5 + 2 x 5 + 2 x 5 = 36   8 + 1 + 2 x 9 + 2 x 9 + 2 x 8 = 61 bits
   output register flip-flops                   18              32 bits
   valid pipeline flip-flops                     6               6 bits
-  total flip-flops                            1026            1737
+  total flip-flops                            1050            1761
 
   Cell 5's upstream pair is the constant (0, 0) (MAC-REC-001 line 1); an
   implementation MAY fold those two rows out of cell 5's tree.  Bits of a stage

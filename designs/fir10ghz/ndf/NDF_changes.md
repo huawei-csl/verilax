@@ -15,6 +15,27 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ---
 
+### 2026-10-21 — D-0023: radix-4 Booth over a coefficient held encoded
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `decisions/D-0023.md`, `10-architecture/chain.md`,
+  `30-interfaces/streaming.md`, `40-constraints/constraints.md` · prefixes `D`
+  `MAC` `ARCH` `IO` `CON` · baseline `spec-v0.1`
+- **Kind:** decision, refined
+- **Source:** `../ITERATIONS.md` I6; runs `status_fir10ghz_clk167ps_cfe82e9`,
+  `…_clk166ps_cfe82e9`; an exhaustive check of the Booth rows over all int8 pairs.
+- **Clauses added:** `D-0023` — the coefficient held as four Booth digits,
+  encoded at `c_in`; five product rows; one layer in the first stage.
+- **Clauses modified:** `MAC-CELL-001` (the coefficient register 12 bits, the
+  product stage's rows, the cut positions), `IO-COEF-001` (`c[k]` is the value
+  of the digits), `ARCH-RESET-001` (six valid-pipeline registers),
+  `CON-TIME-001` (the product path; the first stage one layer), `CON-RES-001`
+  (coefficient flip-flops 48 → 72, totals 1050 / 1761). `since=` not bumped.
+- **Invalidates:** the surface map's coefficient and total rows;
+  `../tests/test_params.py`'s coefficient-register width and `c_in` sources.
+
+---
+
 ### 2026-10-21 — D-0022: the output adder in four chunks
 
 - **Author:** andri · **Commit:** this entry's

@@ -104,6 +104,10 @@ That is, tap 0 first and tap 5 last: the tap that multiplies the newest
 sample enters the chain first and travels furthest.
 ```
 
+Since [[D-0023]] each cell holds its coefficient as radix-4 Booth digits,
+encoded once on the way in from `c_in` ([[MAC-CELL-001]]); `c[k]` above is the
+value those digits represent, and every statement here is about that value.
+
 A load MUST be exactly six shifts. A shorter burst leaves a rotated mixture of
 old and new coefficients in the cells, which is a legal hardware state and a
 meaningless filter; the six-shift rule is what makes a coefficient set atomic and
