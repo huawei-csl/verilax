@@ -37,7 +37,7 @@ current_design fir6_top
 
 set clk_name        core_clock
 set clk_port_name   clk
-set clk_period      181.8
+set clk_period      166.7
 set clk_io_pct      0.2
 
 set clk_port [get_ports $clk_port_name]

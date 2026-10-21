@@ -79,7 +79,7 @@ harness:
 # ONE SDC exists to prevent. CON-TIME-001 carries the measured figures and
 # D-0014 the move to this period; Q-010 owns what is still not modelled -- no
 # OCV, no derate, one RC corner under both timing corners.
-clock-ns: 0.1818
+clock-ns: 0.1667
 
 # ASAP7's threshold flavour, read by hdl/scripts/synth.sh. NDF CON-TECH-001 makes
 # this normative rather than a tuning knob: every timing and area figure the tree

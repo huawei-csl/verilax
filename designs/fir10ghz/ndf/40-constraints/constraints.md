@@ -89,15 +89,15 @@ carry-propagate adders in series, the wall the block could not be clocked past �
 and the clause said every path started at a register output, which the dominant
 one never did: it starts at the `x_data` port, behind the input delay.
 
-**Target period.** The clock period MUST be 181.8 ps — 5.5 GHz — at the technology
+**Target period.** The clock period MUST be 166.7 ps — 6 GHz — at the technology
 [[CON-TECH-001]] names. The number is a requirement on the block and not a report
 of what one build achieved, so an implementation that closes only slower is
 non-conforming however small the miss.
 
 ```text ndf:normative
-clock period      181.8 ps        = 5.5 GHz, one accepted sample per cycle
-input delay        36.36 ps       20 % of the period, on every non-clock input
-output delay       36.36 ps       20 % of the period, on every output
+clock period      166.7 ps        = 6 GHz, one accepted sample per cycle
+input delay        33.34 ps       20 % of the period, on every non-clock input
+output delay       33.34 ps       20 % of the period, on every output
 reference clock   the external delays are measured from the edge of a clock of
                   the same period whose SOURCE latency is 50 ps (early) to
                   77 ps (late): this block's own clock-tree insertion at TT and
