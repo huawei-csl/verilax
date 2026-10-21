@@ -103,6 +103,7 @@ whatever its record calls it. From F7 on, setup is at TT and hold at FF.
 | I4a | none in the RTL — I3 re-routed under D-0020's port rule: the 20 % I/O delays against a virtual clock with source latency 50–77 ps | 181.8 (SDC) | 197.19 (−15.39 ps on `x_data` → first stage register; reg → reg +5.28, Fmax 5665.05 MHz) | 563 | 719 routed (974 synthesis) | 5 | not run (pnr PARTIAL) | probe-only | [D-0020](../ndf/decisions/D-0020.md), run `status_fir10ghz_49a1fab`; insertion TT 68.43–74.49, FF 52.07–57.15 ps |
 | I4b | implementation: `x_data`/`x_valid` registered once, in the top level; L 5 → 6 | 167 | 194.34 (−27.34; the first product stage, from the one sample register through the broadcast) | 570 | 728 | 6 | not run | probe-only (superseded by I4) | `flow.sh --clock-ns 0.167`, run `status_fir10ghz_clk167ps_122c890` |
 | **I4** | D-0021: every cell registers the sample (`sample_reg`, hierarchy kept), `x_valid` registered as `v0`; **L 5 → 6** | 181.8 (SDC); explored 167, 166 | 181.8: 185.81 (−4.01 on `rst`; reg → reg +5.18, Fmax 5661.88 MHz). 167: 176.23 (−9.23). 166: 179.06 (−13.06; adder mid chunk) | 569 (595 at 167) | 768 routed (1023 synthesis) | 6 (measured on emitted, mapped, routed) | not run (pnr PARTIAL) | kept | [D-0021](../ndf/decisions/D-0021.md), runs `status_fir10ghz_91112d2`, `…_clk167ps_91112d2`, `…_clk166ps_91112d2`; insertion TT 67.88–72.42, FF 51.83–55.59 ps |
+| **I5** | D-0022: the output adder in four chunks (5/4/4/5), one more 2:1 mux level behind the cut; L = 6 | 166.7 (explored 167, 166; SDC 181.8) | 167: 183.31 (−16.31 on `rst`; reg → reg −10.54). 166: 173.97 (−7.97; first product stage) | 595 (591 at 166) | 771 routed (1026 synthesis) | 6 | not run (pnr PARTIAL) | kept | [D-0022](../ndf/decisions/D-0022.md), runs `status_fir10ghz_clk167ps_4d1423d`, `…_clk166ps_4d1423d`; insertion TT 67.52–76.10, FF 50.95–58.26 ps |
 
 ## The curves
 
@@ -149,6 +150,7 @@ The values plotted, as the log writes them (the table view of both figures):
 | I2 | kept | TT | 250 | 211 | yes | ~175 | 529 | 708 | 5 | 8.84 | 2.21 |
 | I3 | kept | TT | 181.8 | 178.12 | yes | ~175 | 551 | 719 | 5 | 12.6 | 2.29 |
 | I4 | kept | TT | 181.8 | 181.8 | no | — | 569 | 768 | 6 | — | — |
+| I5 | kept | TT | 166.7 | 167 | no | — | 595 | 771 | 6 | — | — |
 
 ## The kept steps: what bound, what changed, what bound after
 

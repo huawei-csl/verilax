@@ -100,6 +100,7 @@ states it.
 | I4a | 2026-10-21 | `b46c0a3` (measured at `6e76ea8`; the two earlier routes at `a1874e4`, `22d7877`) | none in the RTL — I3 re-routed under D-0020's port rule: the 20 % I/O delays against a virtual clock with source latency 50–77 ps | 181.8 (SDC) | 197.19 (−15.39 ps on `x_data` → first stage register; reg → reg +5.28, Fmax 5665.05 MHz) | 563 | 719 routed (974 synthesis) | 5 | not run (pnr PARTIAL) | 0 | met at FF, +20.30 ps | probe-only | [D-0020](ndf/decisions/D-0020.md), run `status_fir10ghz_49a1fab`; insertion TT 68.43–74.49, FF 52.07–57.15 ps |
 | I4b | 2026-10-21 | `267846e` | implementation: `x_data`/`x_valid` registered once, in the top level; L 5 → 6 | 167 | 194.34 (−27.34; the first product stage, from the one sample register through the broadcast) | 570 | 728 | 6 | not run | 0 | met at FF | probe-only (superseded by I4) | `flow.sh --clock-ns 0.167`, run `status_fir10ghz_clk167ps_122c890` |
 | I4 | 2026-10-21 | `169d187` (measured at `635c593`) | D-0021: every cell registers the sample (`sample_reg`, hierarchy kept), `x_valid` registered as `v0`; **L 5 → 6** | 181.8 (SDC); explored 167, 166 | 181.8: 185.81 (−4.01 on `rst`; reg → reg +5.18, Fmax 5661.88 MHz). 167: 176.23 (−9.23). 166: 179.06 (−13.06; adder mid chunk) | 569 (595 at 167) | 768 routed (1023 synthesis) | 6 (measured on emitted, mapped, routed) | not run (pnr PARTIAL) | 0 | met at FF, +20.87 ps | kept | [D-0021](ndf/decisions/D-0021.md), runs `status_fir10ghz_91112d2`, `…_clk167ps_91112d2`, `…_clk166ps_91112d2`; insertion TT 67.88–72.42, FF 51.83–55.59 ps |
+| I5 | 2026-10-21 | this row's commit (measured at `4d1423d`) | D-0022: the output adder in four chunks (5/4/4/5), one more 2:1 mux level behind the cut; L = 6 | 166.7 (explored 167, 166; SDC 181.8) | 167: 183.31 (−16.31 on `rst`; reg → reg −10.54). 166: 173.97 (−7.97; first product stage) | 595 (591 at 166) | 771 routed (1026 synthesis) | 6 | not run (pnr PARTIAL) | 0 | met at FF, +18.44 ps | kept | [D-0022](ndf/decisions/D-0022.md), runs `status_fir10ghz_clk167ps_4d1423d`, `…_clk166ps_4d1423d`; insertion TT 67.52–76.10, FF 50.95–58.26 ps |
 
 ## F1 — the 2.0 ns synthesis probe (2026-08-28)
 
@@ -910,4 +911,50 @@ register under ARCH-RESET-001 — its tree is a physical question; and (2) the
 same register-to-register wall as I3, every stage at two 3:2 layers or a 6-bit
 add. The cheapest move on (2) without a cycle is the output adder in more,
 narrower chunks.
+
+## I5 — the output adder in four chunks (2026-10-21, kept)
+
+**Hypothesis.** Quoted from I4: at 166 ps *"the output adder's mid chunk
+(`oa_m1`, the 7-bit `+1` add) −13.06, the first product stage −9.87 … the pair
+−6.11, `rst` −9.27"*, and the adder's second stage had +23 ps. Narrower chunks
+shorten the binding add by one or two bits for a mux level the second stage can
+pay for, at no cycle.
+
+**What changed.** [D-0022](ndf/decisions/D-0022.md): `hw/fir6_top.py` builds
+the conditional-sum adder over `adder_chunks(W)` (`hw/fir_params.py`): 5/4/4/5 at
+`W = 18`, the odd bits at the ends, so the middle chunks — added with a carry
+out, in both carry cases — are the narrow ones. Clauses ARCH-BLOCK-001,
+CON-TIME-001 (the adder path; and the control path's `v0`, missed in I4),
+CON-RES-001 (36 adder flip-flops, 1026 in all).
+
+**Measurement.** `scripts/flow.sh --design fir10ghz --cores 8 --clock-ns 0.167`
+at `4d1423d` (run `status_fir10ghz_clk167ps_4d1423d`), then `--clock-ns 0.166
+--from pnr --to pnr`. Every stage `ok` to `conform-pnr` (`pnr` PARTIAL), `lec`
+4/4, conformance matched at rtl, synth and pnr.
+
+```text
+                    167 ps         166 ps
+worst setup         -16.31 rst     -7.97
+reg -> reg          -10.54         -7.97
+product stage 1     -10.54         -7.97      (p0; the third row p2 -7.68 / -7.38)
+the pair            -3.02          -4.15
+adder stage 1       +9.61          +10.07     (was -9.23 / -13.06)
+adder stage 2       +20.40         +17.51
+rst port            -16.31         -0.99
+hold at FF          +20.13         +18.44
+area um^2           595            591
+```
+
+**Critical path after.** The first product stage, in every cell: the cell's
+sample register (`QN`) through the partial-product gate and two `FAx1` layers
+into the first stage register, 8–11 ps short at 166–167 ps; the third product
+row the same within 0.3 ps; the pair 4–7 ps behind; the `rst` port anywhere from
+−16 to −1 ps, route to route.
+
+**Next.** Register to register the wall moved +5.09 ps at 166 and −1.31 at
+167 — under 5 ps, the first such step for #133b's stop rule. The first product
+stage is next: two 3:2 layers behind a partial-product gate. Without a cycle the
+gate can become a radix-4 Booth select over a coefficient held encoded (five
+rows where there are nine, one 3:2 layer to four); with one, a third cut
+(`sched 1,1,2`, ~+650 flip-flops).
 

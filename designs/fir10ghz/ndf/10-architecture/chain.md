@@ -25,17 +25,19 @@ valid pipeline     v0 <- x_valid   v1 <- v0   v2 <- v1   v3 <- v2   v4 <- v3
                    which registers its own copy of v2 as its accumulator
                    enable (MAC-CELL-001)
 output adder       s[0] + k[0], W bits, a conditional-sum adder in two stages,
-                   over three chunks: low [a-1:0], mid [2a-1:a], high [W-1:2a],
-                   a = W/3 rounded down (6 / 6 / 6 at W = 18):
-                   stage 1, every cycle:  lo <- low(s[0]) + low(k[0]), a bits
-                                          c  <- its carry out
-                                          m0 <- mid(s[0]) + mid(k[0])      a + 1 bits, carry out on top
-                                          m1 <- mid(s[0]) + mid(k[0]) + 1  a + 1 bits, carry out on top
-                                          h0 <- high(s[0]) + high(k[0])      mod 2^(W - 2a)
-                                          h1 <- high(s[0]) + high(k[0]) + 1  mod 2^(W - 2a)
-                   stage 2:               m  = c ? m1 : m0
-                                          h  = (m's carry out) ? h1 : h0
-                                          the sum is h, m's low a bits, lo
+                   over four chunks, low first, near-equal with the odd bits
+                   at the two ends: 5 / 4 / 4 / 5 at W = 18, 8 / 8 / 8 / 8 at
+                   W = 32 (D-0022):
+                   stage 1, every cycle:  lo   <- chunk 0 of s[0] + k[0], its carry out c
+                                          m1_0, m1_1 <- chunk 1, without / with a carry in,
+                                                        each with its carry out on top
+                                          m2_0, m2_1 <- chunk 2, the same
+                                          h0, h1     <- chunk 3, without / with a carry in,
+                                                        modulo its width
+                   stage 2:               m1 = c ? m1_1 : m1_0
+                                          m2 = (m1's carry out) ? m2_1 : m2_0
+                                          h  = (m2's carry out) ? h1 : h0
+                                          the sum is h, m2, m1 (low bits), lo
                    (the stage-1 registers load every cycle)
 output register    W bits, loads stage 2's sum every cycle
 y_data             the output register, sign-extended to 32 bits
@@ -56,9 +58,12 @@ registered with the pair's high halves, and the high half is added the cycle
 after. Since [[D-0019]] it is a conditional-sum adder cut between its two
 levels: once the enable no longer bound the block, the second half's 9-bit
 carry chain did (~182 ps), and with that half carry-selected the first half's
-9-bit adds did (~180 ps), so the adder is three chunks of `W / 3`, each added in
+9-bit adds did (~180 ps), so the adder became three chunks of `W / 3`, each added in
 the first stage in every carry case it can meet, and the second stage is the
-carries choosing. It is still one adder of `W` bits in value — the stage-2 sum
+carries choosing. Since [[D-0022]] (2026-10-21) the chunks are four: at 166 ps the
+mid chunk's 7-bit add was the block's worst path (−13.06 ps) with 21 ps to
+spare behind the cut, so the adds are a bit or two shorter and the second stage
+one 2:1 mux deeper. It is still one adder of `W` bits in value — the stage-2 sum
 is `s[0] + k[0]` modulo `2^W` — and still the only place a carry runs further
 than one bit; the registers between its levels are pipeline stages, not
 control.

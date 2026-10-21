@@ -15,6 +15,24 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ---
 
+### 2026-10-21 — D-0022: the output adder in four chunks
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `decisions/D-0022.md`, `10-architecture/chain.md`,
+  `40-constraints/constraints.md` · prefixes `D` `ARCH` `CON` · baseline `spec-v0.1`
+- **Kind:** decision, refined
+- **Source:** `../ITERATIONS.md` I5; runs `status_fir10ghz_clk167ps_4d1423d`,
+  `…_clk166ps_4d1423d`.
+- **Clauses added:** `D-0022` — four chunks, 5 / 4 / 4 / 5 at `W = 18`.
+- **Clauses modified:** `ARCH-BLOCK-001` (the adder's normative block, four
+  chunks, three mux levels), `CON-TIME-001` (the adder path; the control path
+  starts at `v0`; the broadcast ends at the sample registers), `CON-RES-001`
+  (output adder flip-flops 33 → 36, totals 1026 / 1737). `since=` not bumped.
+- **Invalidates:** the surface map's output-adder rows (expression and `nth`);
+  `../tests/test_params.py`'s adder widths.
+
+---
+
 ### 2026-10-21 — D-0021: latency six, every cell registers the sample
 
 - **Author:** andri · **Commit:** this entry's

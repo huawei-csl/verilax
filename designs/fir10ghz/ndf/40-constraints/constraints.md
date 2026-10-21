@@ -48,29 +48,30 @@ enable path             v1 -> each cell's enable register
                         that register -> the enables of its own cell's sum
                                     and carry registers
 
-output adder path       s[0], k[0] -> three W/3-bit carry-propagate adders
-                                    side by side (the low chunk, and the mid
-                                    and high chunks each without and with a
-                                    carry in) -> output adder stage register setup
-                        stage register -> two 2:1 mux levels (the carries
+output adder path       s[0], k[0] -> four chunk-wide carry-propagate adders
+                                    side by side (the low chunk, and the other
+                                    three each without and with a carry in)
+                                    -> output adder stage register setup
+                        stage register -> three 2:1 mux levels (the carries
                                     selecting) -> output register setup
 
 output path             output register -> y_data port
 
-control path            v1 -> v2 -> v3 -> v4 -> y_valid register -> y_valid port
+control path            x_valid port -> v0;  v0 -> v1 -> v2 -> v3 -> v4
+                                    -> y_valid register -> y_valid port
 ```
 
 Four terms are worth naming. The broadcast net is the only non-local wire in the
 block and its delay grows with the tap count, so it is the term that will bound
-[[PRM-TAPS-001]] at large `N`; since [[D-0015]] it ends at a register two layers
-into the tree. The tree's depth grows with the logarithm of its row count, no
+[[PRM-TAPS-001]] at large `N`; since [[D-0015]] it ended at a register two layers
+into the tree, and since [[D-0021]] it ends at each cell's sample register. The tree's depth grows with the logarithm of its row count, no
 carry crosses more than one bit anywhere in it, and it is cut twice — every
 stage two 3:2 layers ([[MAC-CELL-001]], [[D-0017]]). The output adder is the one
 carry-propagate adder in the block, `W` bits wide ([[PRM-ACCW-001]]); since
 [[D-0015]] it runs between two registers and no port, since [[D-0017]] in
 two halves with a register between them, and since [[D-0019]] as a
 conditional-sum adder cut between its two levels: no carry chain is longer
-than a third of `W`. The enable net fanned out to every bit of every accumulator
+than a third of `W`, and since [[D-0022]] a quarter of it, rounded up. The enable net fanned out to every bit of every accumulator
 pair, `2 x 6 x W` loads, and was the path a further cut in the tree exposed
 first ([[D-0015]], alternative (b)); since [[D-0019]] each cell has its own
 enable register driving its own `2 x W`.
