@@ -273,7 +273,8 @@ def figures(pts: list[dict], meta: dict, out: Path, png: bool = False) -> None:
     ax.set_yscale("log")
     for value, label in GOALS:
         ax.axhline(float(value), color=MUTED, linewidth=1.0, linestyle=(0, (4, 3)), zorder=1)
-        ax.annotate(f"{label}: {value} ps", xy=(0, float(value)), xytext=(2, 3),
+        below = value == "166.7"          # 181.8's label sits just above; this one under its line
+        ax.annotate(f"{label}: {value} ps", xy=(0, float(value)), xytext=(2, -9 if below else 3),
                     textcoords="offset points", color=INK2, fontsize=7.5)
     tgt = [(i, f(p["target"])) for i, p in enumerate(pts) if p["target"]]
     ax.plot(*zip(*tgt), "_", color=ORANGE, markersize=14, markeredgewidth=2.4,
