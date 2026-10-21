@@ -16,6 +16,13 @@ because a clause that did not move may have stopped being true.
 
 ---
 
+## 2026-10-21 — `cppsim` is `rtlsim` in D-0007 and Q-003
+
+The flow renamed its `cppsim` stage `rtlsim` on 2026-10-19 (TODO #129), and two
+prose mentions here still used the old name: [[D-0007]]'s rejected alternative
+(c) and [[Q-003]]'s reading 2. Both now say `rtlsim` (TODO #131g). The stage is
+the same one, so neither record's substance moves; no clause changes.
+
 ## 2026-10-21 — D-0011: OpenLLC's global-route congestion is its top-edge pin row
 
 OpenLLC's global route failed on 2026-10-19 with 697 tracks of overflow. All
