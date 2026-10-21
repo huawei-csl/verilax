@@ -97,7 +97,7 @@ states it.
 | I3q | 2026-10-20 | `dcab049` | + the adder's carry as carry-in | 181 / 180 / 182 / 185 / 175 | +1.85 / −2.50 / −0.97 / +1.24 / −6.41 (adder stage 2) | 544 | 714 | 5 | not run | 0 | met at FF | probe-only (superseded by I3) | `flow.sh --clock-ns` |
 | I3r | 2026-10-20 | `71f0e85` | + the adder's high half carry-selected across the cut | 181 / 180 / 182 / 185 / 175 / 170 | +0.56 / −1.04 / −0.93 / +3.93 / −7.28 / −10.25 (adder stage 1, 9-bit adds) | 548 | 719 | 5 | not run | 0 | met at FF | probe-only (superseded by I3) | `flow.sh --clock-ns` |
 | I3 | 2026-10-20 | this row's commit (measured at `82dc052`) | D-0019: each cell's own enable register + a conditional-sum output adder in three chunks; **target 181.8 ps** (D-0018) | 181.8 (SDC) | **178.12 (+3.68 ps; Fmax 5614.29 MHz), closes** | 551 | 719 routed (974 synthesis) | 5 | 12.6 / 2.29 | 0 (signoff 30: 19 in `fir6_top`, 11 in cells) | met at FF, +7.12 ps | kept | [D-0019](ndf/decisions/D-0019.md), run `status_fir10ghz_a1b88f3`; clock sweep 220 → 150 ps (wall ~175 ps) |
-| I4a | 2026-10-21 | `49a1fab` (port rule only; routes also at `0a1a882`, `3ded30d`) | none in the RTL — I3 re-routed under D-0020's port rule: the 20 % I/O delays against a virtual clock with source latency 50–77 ps | 181.8 (SDC) | 197.19 (−15.39 ps on `x_data` → first stage register; reg → reg +5.28, Fmax 5665.05 MHz) | 563 | 719 routed (974 synthesis) | 5 | not run (pnr PARTIAL) | 0 | met at FF, +20.30 ps | probe-only | [D-0020](ndf/decisions/D-0020.md), run `status_fir10ghz_49a1fab`; insertion TT 68.43–74.49, FF 52.07–57.15 ps |
+| I4a | 2026-10-21 | `b46c0a3` (measured at `6e76ea8`; the two earlier routes at `a1874e4`, `22d7877`) | none in the RTL — I3 re-routed under D-0020's port rule: the 20 % I/O delays against a virtual clock with source latency 50–77 ps | 181.8 (SDC) | 197.19 (−15.39 ps on `x_data` → first stage register; reg → reg +5.28, Fmax 5665.05 MHz) | 563 | 719 routed (974 synthesis) | 5 | not run (pnr PARTIAL) | 0 | met at FF, +20.30 ps | probe-only | [D-0020](ndf/decisions/D-0020.md), run `status_fir10ghz_49a1fab`; insertion TT 68.43–74.49, FF 52.07–57.15 ps |
 
 ## F1 — the 2.0 ns synthesis probe (2026-08-28)
 
@@ -814,7 +814,7 @@ clock from CTS on), the I/O delays at 20 % against it, and an ideal 70 ps on
 end of 73 and 75 ps, whose trees reached 74.51 and 76.23 ps — each past the
 number then stated, which is why the range is the span and not one tree's.
 
-**Measurement.** `scripts/flow.sh --design fir10ghz --cores 8` at `49a1fab`
+**Measurement.** `scripts/flow.sh --design fir10ghz --cores 8` at `6e76ea8`
 (run `status_fir10ghz_49a1fab`), the RTL as I3, the SDC at 181.8 ps: every stage
 `ok` to `conform-pnr`, `pnr` PARTIAL (setup missed), so `signoff` and `power`
 not run. **−15.39 ps at TT** (TNS −0.30 ns, 50 endpoints), register to register
