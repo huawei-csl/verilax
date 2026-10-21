@@ -116,8 +116,8 @@ def test_the_block_is_six_cells_a_valid_pipeline_and_an_output_register():
     lo = mid = ACC_W_MIN // 3
     hi = ACC_W_MIN - lo - mid
     assert sorted(register_widths("fir6_top")) == sorted(
-            [1] * 6 + [SAMPLE_W] + [lo, 1, mid + 1, mid + 1, hi, hi] + [ACC_W_MIN]), (
-        "the top level holds the sample input register (D-0021), the six valid "
+            [1] * 6 + [lo, 1, mid + 1, mid + 1, hi, hi] + [ACC_W_MIN]), (
+        "the top level holds the six valid "
         "bits, the output adder's stage register and the W-bit output register, "
         "and nothing else — ARCH-BLOCK-001")
     # The fourth thing since 2026-10-05 (D-0014): one W-bit adder resolving
@@ -179,9 +179,9 @@ def test_the_sample_net_is_the_only_broadcast():
     # per-instance list would count those two twice.
     modules = list(dict.fromkeys(mod for mod, _ in cell_instances()))
 
-    # Since D-0021 the sample reaches the cells from its boundary register,
-    # `x_data_q`, and not from the port itself: the broadcast is that net.
-    for key, driver in (("x_data", "x_data_q"),
+    # Since D-0021 each cell registers the sample in its own `sample_reg`, so
+    # the broadcast net ends at six registers.
+    for key, driver in (("x_data", "x_data"),
                         ("c_shift", "c_shift")):
         # A cell's ports carry its own module's name, so under the tapered
         # default there is no single port spelling to count across the six —
@@ -227,11 +227,11 @@ def test_every_cell_holds_its_own_enable_register():
         insts = re.findall(r"^\s*acc_en_reg\s+\w+\s*\(", module_body(mod), re.M)
         assert len(insts) == 1, f"{mod} holds one acc_en_reg, got {len(insts)}"
     config = (Path(__file__).resolve().parents[1] / "pnr" / "config.mk").read_text()
-    assert re.search(r"^export\s+SYNTH_KEEP_MODULES\s*=\s*acc_en_reg\s*$", config, re.M), (
+    assert re.search(r"^export\s+SYNTH_KEEP_MODULES\s*=\s*acc_en_reg\s+sample_reg\s*$", config, re.M), (
         "pnr/config.mk keeps acc_en_reg's hierarchy, or synthesis merges the six copies")
 
 def test_flip_flop_count_is_con_res_001s_default_column():
-    """CON-RES-001: 216 + 48 + 648 + 6 + 33 + 18 + 8 + 6 = 983 register bits at W = 18.
+    """CON-RES-001: 216 + 48 + 648 + 6 + 48 + 33 + 18 + 6 = 1023 register bits at W = 18.
 
     Counted from the netlist rather than from the parameter table, because the
     clause is a statement about the block and not about the generator. Two
@@ -246,21 +246,22 @@ def test_flip_flop_count_is_con_res_001s_default_column():
     width = acc_widths()[0]
     by_instance = {inst: mod for mod, inst in cell_instances()}
     cells = [register_widths(by_instance[f"cell{k}"]) + register_widths("acc_en_reg")
+             + register_widths("sample_reg")
              for k in range(N_TAPS)]
     per_cell = sum(cells[0])
     assert all(sum(c) == per_cell for c in cells)
 
-    assert N_TAPS * (per_cell - COEF_W - 1) == 216 + 648, (
+    assert N_TAPS * (per_cell - COEF_W - 1 - SAMPLE_W) == 216 + 648, (
         "CON-RES-001: 6 x 2 x 18 = 216 accumulator and 6 x 6 x 18 = 648 stage bits")
-    assert per_cell - COEF_W - 1 == 8 * width
+    assert per_cell - COEF_W - 1 - SAMPLE_W == 8 * width
 
     total = N_TAPS * per_cell + sum(register_widths("fir6_top"))
-    assert total == 983, (
-        f"CON-RES-001 counts 983 register bits at W = 18, netlist has {total}")
+    assert total == 1023, (
+        f"CON-RES-001 counts 1023 register bits at W = 18, netlist has {total}")
     w32 = ACC_W_DEFAULT
     assert (N_TAPS * 8 * w32 + N_TAPS * COEF_W + N_TAPS
-            + (w32 // 3 + 1 + 2 * (w32 // 3 + 1) + 2 * (w32 - 2 * (w32 // 3))) + w32 + SAMPLE_W + 6) == 1693, (
-        "and 1693 at the 32-bit explore point — the right-hand column")
+            + (w32 // 3 + 1 + 2 * (w32 // 3 + 1) + 2 * (w32 - 2 * (w32 // 3))) + w32 + N_TAPS * SAMPLE_W + 6) == 1733, (
+        "and 1733 at the 32-bit explore point — the right-hand column")
 
 
 def test_arithmetic_is_six_trees_and_one_adder():

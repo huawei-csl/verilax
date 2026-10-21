@@ -175,6 +175,29 @@ def acc_en_reg(m: CycleAwareCircuit, domain: CycleAwareDomain, *,
 acc_en_reg.__pycircuit_name__ = "acc_en_reg"
 
 
+def sample_reg(m: CycleAwareCircuit, domain: CycleAwareDomain, *,
+               inputs: dict | None = None, prefix: str = "sample_reg") -> dict:
+    """The cell's own register of the sample: `q <- d` every cycle (D-0021).
+
+    `SAMPLE_W` bits, reset to zero (the value is read only under a valid bit,
+    which is what reset clears). A module for `acc_en_reg`'s reason: six
+    registers with one input are one register to synthesis, and one register
+    driving all six cells' partial products is the broadcast the copies exist
+    to keep off a register-to-register path. `pnr/config.mk` keeps its
+    hierarchy.
+    """
+    d = _in(inputs, "d", m, domain, prefix, SAMPLE_W)
+    q = domain.signal(width=SAMPLE_W, reset_value=0, name=f"{prefix}_q")
+    q <<= d
+    outs = {"q": q}
+    if inputs is None:
+        m.output(f"{prefix}_q", wire_of(q))
+    return outs
+
+
+sample_reg.__pycircuit_name__ = "sample_reg"
+
+
 def mac_cell(
     m: CycleAwareCircuit,
     domain: CycleAwareDomain,
@@ -212,6 +235,16 @@ def mac_cell(
     # copies are not merged back into one. Reset-low, as `v2` is, so a sample in
     # flight at a reset is never accumulated (FIR-RESET-001).
     acc_en = domain.call(acc_en_reg, inputs={"d": acc_v}, prefix=f"{prefix}_en")["q"]
+
+    # The cell's own register of the sample (D-0021): the port's `x_data`,
+    # one cycle late, in a module of its own like the enable. Since D-0020 the
+    # input delay leaves no insertion credit for the broadcast and two 3:2
+    # layers behind the port; one register in the top level driving all six
+    # cells' partial products bound the first product stage instead (I4b), so
+    # the broadcast ends at six registers, one per cell, and each drives only
+    # its own cell's rows.
+    assert sample_w == SAMPLE_W, "sample_reg is SAMPLE_W bits"
+    x_data = domain.call(sample_reg, inputs={"d": x_data}, prefix=f"{prefix}_x")["q"]
 
     # ── Multiply-add, exactly, in carry-save form, in two stages ─────
     # MAC-REC-001: r[k][n] = c[k]*x[n] + r[k+1][n-1], with r = s + k. The

@@ -151,20 +151,20 @@ def fir6_top(
         return domain.signal(width=1, reset_value=0,
                              name=f"{prefix}_{name}" if prefix else name)
 
-    # ── 0. The sample input register (D-0021) ─────────────────────────
+    # ── 0. The sample input, registered (D-0021) ──────────────────────
     # Since D-0020 the input delay is measured from the clock as this block's
     # registers see it, so `x_data` has no insertion credit left to spend on the
     # broadcast and two 3:2 layers behind the port (I4a, -15.39 ps at 181.8 ps).
-    # The sample and its valid bit are registered at the boundary, one cycle:
-    # the block is the one before it, one cycle later. `c_in` and `c_shift`
-    # stay direct: the coefficient register is read by the product in the cycle
-    # after a sample is accepted, and the one shift that cycle could see is the
-    # one IO-COEF-003 forbids. Reset-low like every valid bit (FIR-RESET-001).
+    # The sample is registered at the boundary, one cycle: in every cell, which
+    # holds its own `sample_reg` (MAC-CELL-001), so the broadcast net now ends
+    # at six registers rather than at 48 partial-product gates; and its valid
+    # bit here, `x_valid_q`. The block is the one before it, one cycle later.
+    # `c_in` and `c_shift` stay direct: the coefficient register is read by the
+    # product in the cycle after a sample is accepted, and the one shift that
+    # cycle could see is the one IO-COEF-003 forbids. Reset-low like every valid
+    # bit (FIR-RESET-001).
     x_valid_q = _valid("x_valid_q")
     x_valid_q <<= x_valid
-    x_data_q = domain.signal(width=sample_w, reset_value=0,
-                             name=f"{prefix}_x_data_q" if prefix else "x_data_q")
-    x_data_q <<= x_data
 
     v1 = _valid("v1")
     v1 <<= x_valid_q
@@ -190,7 +190,7 @@ def fir6_top(
         cell = domain.call(
             cell_module,
             inputs={
-                "x_data":  x_data_q,
+                "x_data":  x_data,
                 "acc_v":   v1,
                 "c_in":    c_up,
                 "c_shift": c_shift,
