@@ -1,6 +1,6 @@
 # fir10ghz — from a 2.0 ns probe to 181.8 ps: the architectural history of a six-tap FIR
 
-> **Generated** from [`ITERATIONS.md`](../ITERATIONS.md) (its rows as of 2026-10-20) by
+> **Generated** from [`ITERATIONS.md`](../ITERATIONS.md) (its rows as of 2026-10-21) by
 > `designs/fir10ghz/report/build.py`; the prose is `report.template`. Do not edit the
 > generated file: change the log or the prose and rebuild. Every figure is quoted from
 > the log or from the record it names; a cell the log leaves blank is blank here. The
@@ -100,6 +100,7 @@ whatever its record calls it. From F7 on, setup is at TT and hold at FF.
 | I3q | + the adder's carry as carry-in | 181 / 180 / 182 / 185 / 175 | +1.85 / −2.50 / −0.97 / +1.24 / −6.41 (adder stage 2) | 544 | 714 | 5 | not run | probe-only (superseded by I3) | `flow.sh --clock-ns` |
 | I3r | + the adder's high half carry-selected across the cut | 181 / 180 / 182 / 185 / 175 / 170 | +0.56 / −1.04 / −0.93 / +3.93 / −7.28 / −10.25 (adder stage 1, 9-bit adds) | 548 | 719 | 5 | not run | probe-only (superseded by I3) | `flow.sh --clock-ns` |
 | **I3** | D-0019: each cell's own enable register + a conditional-sum output adder in three chunks; **target 181.8 ps** (D-0018) | 181.8 (SDC) | **178.12 (+3.68 ps; Fmax 5614.29 MHz), closes** | 551 | 719 routed (974 synthesis) | 5 | 12.6 / 2.29 | kept | [D-0019](../ndf/decisions/D-0019.md), run `status_fir10ghz_a1b88f3`; clock sweep 220 → 150 ps (wall ~175 ps) |
+| I4a | none in the RTL — I3 re-routed under D-0020's port rule: the 20 % I/O delays against a virtual clock with source latency 50–77 ps | 181.8 (SDC) | 197.19 (−15.39 ps on `x_data` → first stage register; reg → reg +5.28, Fmax 5665.05 MHz) | 563 | 719 routed (974 synthesis) | 5 | not run (pnr PARTIAL) | probe-only | [D-0020](../ndf/decisions/D-0020.md), run `status_fir10ghz_49a1fab`; insertion TT 68.43–74.49, FF 52.07–57.15 ps |
 
 ## The curves
 

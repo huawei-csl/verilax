@@ -8,6 +8,8 @@
 # 1 / 5.5 GHz is 181.82 ps, and every consumer of this line takes a decimal
 # (pnr.sh, synth.sh, ORFS's ABC target, and power.sh, which writes the VCD in
 # 100 fs ticks for a period that is not an even number of picoseconds).
+# Since 2026-10-21 the 20 % I/O delays are stated against a virtual clock that
+# carries the block's own insertion (D-0020, the section below).
 # designs/fir10ghz/design.yaml's `clock-ns: 0.1818` is kept in step with it; the clause is
 # the source, this file is what the physical flow builds against, and the manifest
 # is the fallback for a design that has no SDC.
@@ -62,7 +64,7 @@ create_clock -name $clk_name -period $clk_period $clk_port
 #
 # The numbers model this block's own tree, measured at every one of its 719
 # register clock pins on three layouts of the same RTL at 181.8 ps (I3, and
-# I4a's two routes under this rule, 2026-10-21): 66.72-76.23 ps on the TT tree
+# I4a's two routes under this rule, 2026-10-21): 66.79-76.23 ps on the TT tree
 # and 50.88-58.17 ps on the FF tree. One SDC serves both corners, and OpenSTA
 # applies -early/-late by the role a clock plays in a check, not by corner (an
 # input is launched LATE and an output captured EARLY at setup, the reverse at

@@ -97,7 +97,29 @@ non-conforming however small the miss.
 clock period      181.8 ps        = 5.5 GHz, one accepted sample per cycle
 input delay        36.36 ps       20 % of the period, on every non-clock input
 output delay       36.36 ps       20 % of the period, on every output
+reference clock   the external delays are measured from the edge of a clock of
+                  the same period whose SOURCE latency is 50 ps (early) to
+                  77 ps (late): this block's own clock-tree insertion at TT and
+                  FF, as measured, rounded outward
 ```
+
+**The I/O delays assume an environment clocked like this block** ([[D-0020]],
+2026-10-21, [[Q-012]]'s option 2). The registers outside the block that launch
+its inputs and capture its outputs are assumed to see the clock edge within the
+same 50–77 ps of latency as this block's own registers do — the same
+distribution, as at block level they normally would. That is an assumption
+about the environment and not a property of the block, and the closure of
+every port path rests on it: an integrator whose registers see a different
+insertion re-reads them against the number above. The range is used at its
+pessimistic end in every check (an input launched at 77 ps and an output
+captured at 50 ps at setup, the reverse at hold). It is a measurement of this
+block's tree — 66.79–76.23 ps at TT and 50.88–58.17 ps at FF over the layouts
+of [[D-0020]] — stated as a requirement on the reading, so every routed step
+reports its measured range beside it and a tree that leaves it re-states it.
+Until 2026-10-21 the delays were measured from the *ideal* edge at the `clk`
+port, while every register here sees the edge one insertion later: the inputs
+were credited and the outputs charged ~70 ps, and no port path could close
+below ~174 ps ([[D-0018]], [[Q-012]]).
 
 It is 181.8 ps since 2026-10-20: the user set 5.5 GHz in place of the 10 GHz this
 design was forked for ([[D-0018]]), with the 20 % I/O delays above kept, and
@@ -109,10 +131,20 @@ first — one cut in every cell's tree and an output register, latency three —
 the period with it, on the evidence of a probe of that structure (`s2o@250`,
 +27 ps at 430 µm²).
 
-**This clause is met by the current build, by 3.68 ps.** Place-and-route on
+**This clause is NOT met by the current build under [[D-0020]]'s reference,
+by 15.39 ps.** The same RTL routed under it at 181.8 ps (2026-10-21,
+`ITERATIONS.md` I4a): the outputs gain the insertion (`y_data` +43.43 ps), the
+inputs lose it, and the sample path from the `x_data` port through the
+broadcast, a `NAND2` and two 3:2 layers to a first stage register misses by
+15.39 ps; register to register it closes by +5.28 ps, hold +20.30 ps at FF, 0
+DRC, 563 µm². Registering the sample input is the step that restores it (TODO
+#133b1). The figures below are the build's under the reading of the ideal
+edge, the clause until [[D-0020]].
+
+**It was met by 3.68 ps under the ideal-edge reading.** Place-and-route on
 2026-10-20 at [[CON-TECH-001]]'s technology with the pipeline of [[D-0019]] and
-[[PRM-ACCW-001]]'s 18-bit pairs, the I/O delays at 20 % of 181.8 ps, setup read
-at TT and hold at FF:
+[[PRM-ACCW-001]]'s 18-bit pairs, the I/O delays at 20 % of 181.8 ps from the
+ideal edge, setup read at TT and hold at FF:
 
 ```text ndf:normative
 setup   TT   +3.68 ps worst slack, TNS 0 ps, 0 violating endpoints      MET

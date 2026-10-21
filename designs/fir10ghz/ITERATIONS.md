@@ -1,5 +1,12 @@
 # fir10ghz — the iteration log
 
+> **The port rule changed on 2026-10-21, and the target follows: 181.8 ps → 166.7 ps
+> (6 GHz, TODO #133).** From **I4a** on, CON-TIME-001's 20 % I/O delays are measured
+> against a virtual clock whose source latency (50–77 ps) models the block's own
+> clock-tree insertion ([D-0020](ndf/decisions/D-0020.md), Q-012's option 2); rows
+> before it measured the ports from the ideal edge. Each routed row from I4a on
+> states its measured insertion range in the *record* column.
+>
 > **The target changed on 2026-10-20: 100 ps → 181.8 ps (5.5 GHz).** The user
 > answered [Q-012](ndf/open/Q-012.md) with *"okay, let's change to a target
 > frequency of 5.5 GHz"* ([D-0018](ndf/decisions/D-0018.md)): the latency
@@ -90,6 +97,7 @@ states it.
 | I3q | 2026-10-20 | `dcab049` | + the adder's carry as carry-in | 181 / 180 / 182 / 185 / 175 | +1.85 / −2.50 / −0.97 / +1.24 / −6.41 (adder stage 2) | 544 | 714 | 5 | not run | 0 | met at FF | probe-only (superseded by I3) | `flow.sh --clock-ns` |
 | I3r | 2026-10-20 | `71f0e85` | + the adder's high half carry-selected across the cut | 181 / 180 / 182 / 185 / 175 / 170 | +0.56 / −1.04 / −0.93 / +3.93 / −7.28 / −10.25 (adder stage 1, 9-bit adds) | 548 | 719 | 5 | not run | 0 | met at FF | probe-only (superseded by I3) | `flow.sh --clock-ns` |
 | I3 | 2026-10-20 | this row's commit (measured at `82dc052`) | D-0019: each cell's own enable register + a conditional-sum output adder in three chunks; **target 181.8 ps** (D-0018) | 181.8 (SDC) | **178.12 (+3.68 ps; Fmax 5614.29 MHz), closes** | 551 | 719 routed (974 synthesis) | 5 | 12.6 / 2.29 | 0 (signoff 30: 19 in `fir6_top`, 11 in cells) | met at FF, +7.12 ps | kept | [D-0019](ndf/decisions/D-0019.md), run `status_fir10ghz_a1b88f3`; clock sweep 220 → 150 ps (wall ~175 ps) |
+| I4a | 2026-10-21 | `49a1fab` (port rule only; routes also at `0a1a882`, `3ded30d`) | none in the RTL — I3 re-routed under D-0020's port rule: the 20 % I/O delays against a virtual clock with source latency 50–77 ps | 181.8 (SDC) | 197.19 (−15.39 ps on `x_data` → first stage register; reg → reg +5.28, Fmax 5665.05 MHz) | 563 | 719 routed (974 synthesis) | 5 | not run (pnr PARTIAL) | 0 | met at FF, +20.30 ps | probe-only | [D-0020](ndf/decisions/D-0020.md), run `status_fir10ghz_49a1fab`; insertion TT 68.43–74.49, FF 52.07–57.15 ps |
 
 ## F1 — the 2.0 ns synthesis probe (2026-08-28)
 
@@ -787,4 +795,57 @@ product stage, the accumulate stage, the adder) and the `y_data` port would
 bind next under the 20 % output delay (+6.43 ps here) — and the synchronous
 reset pyCircuit puts on every data register costs ~12 ps a stage (I2j). That
 is the user's to ask for.
+
+## I4a — I3 under the new port rule (2026-10-21, probe-only)
+
+**Hypothesis.** Quoted from Q-012's option 2, which TODO #133a takes
+([D-0020](ndf/decisions/D-0020.md)): with the I/O delays against a clock that
+carries the insertion, *"the outputs close with no RTL change. The input credit
+disappears … so every input needs a register (+1 cycle)"*. At I3 `y_data` closed
+by +6.43 ps, 139 ps after the ideal edge; it should gain the ~70 ps of insertion
+less the early end of the stated range.
+
+**What changed.** `pnr/constraint.sdc` only: a virtual clock `core_clock_io` of
+the same period with *source* latency 50 ps early / 77 ps late (OpenSTA drops a
+propagated clock's network latency from I/O delays, and ORFS propagates every
+clock from CTS on), the I/O delays at 20 % against it, and an ideal 70 ps on
+`core_clock` until CTS. The range is the span of the trees measured: I3's
+(66.79–72.44 ps TT, 50.88–55.37 FF), and this row's first two routes at a late
+end of 73 and 75 ps, whose trees reached 74.51 and 76.23 ps — each past the
+number then stated, which is why the range is the span and not one tree's.
+
+**Measurement.** `scripts/flow.sh --design fir10ghz --cores 8` at `49a1fab`
+(run `status_fir10ghz_49a1fab`), the RTL as I3, the SDC at 181.8 ps: every stage
+`ok` to `conform-pnr`, `pnr` PARTIAL (setup missed), so `signoff` and `power`
+not run. **−15.39 ps at TT** (TNS −0.30 ns, 50 endpoints), register to register
++5.28 ps (Fmax 5665.05 MHz), hold +20.30 ps at FF (0 violations), 0 router
+DRC, 563 µm², 719 flip-flops routed of 974, `lec` 3/3, 6 499 015 matched at
+rtl and synth, the routed suite 99 passed. The tree: 68.43–74.49 ps at TT,
+52.07–57.15 at FF, inside the stated range.
+
+```text
+port       setup     hold      (worst endpoint per port, ps)
+x_data     -15.39    +38.55    the broadcast, a NAND2, two FAx1 into a first stage register
+rst         +8.63    +52.49    the synchronous reset to all 974 flops; -15.07 / +0.80 on the two earlier routes
+c_shift    +32.56    +46.06
+c_in       +79.77    +45.57
+x_valid    +96.78    +28.73
+y_data     +43.43    +47.48    was +6.43 under the ideal edge (I3)
+y_valid    +76.83    +47.56
+```
+
+**Critical path after.** `x_data[*]` → input buffer → the broadcast buffer
+(fan-out 7) → `NAND2` → two `FAx1` → `NOR2` → a cell's first stage register:
+77 ps of reference latency, 36.36 ps of input delay and ~139 ps of path against
+a capture at ~248 ps. Register to register the classes are I3's, +5.28 ps.
+
+**Next** (TODO #133b1). Register `x_data` and `x_valid` at the boundary — one
+cycle, `L` 5 → 6. `c_in` and `c_shift` need no register: they end in a
+register or its enable mux and keep 33–80 ps, and since the product reads the
+coefficient register combinationally in the cycle after a sample is accepted, a
+shift is still never seen by a sample already accepted (IO-COEF-003 forbids the
+one cycle in which it could be). `rst` cannot be registered without moving
+ARCH-RESET-001 (zero at the same edge as `rst`), so its tree has to be fast
+enough on its own; at 166.7 ps its budget shrinks by ~12 ps, and it is the port
+path to watch.
 

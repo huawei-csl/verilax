@@ -15,6 +15,29 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ---
 
+### 2026-10-21 — D-0020: the I/O delays against a clock carrying the block's insertion (Q-012's option 2)
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `decisions/D-0020.md`, `open/Q-012.md`,
+  `40-constraints/constraints.md` · prefixes `D` `Q` `CON` · baseline
+  `spec-v0.1`
+- **Kind:** decision, refined
+- **Source:** the user, 2026-10-21 (TODO #133, 6 GHz on option 2 as the
+  recommendation); runs `status_fir10ghz_0a1a882`, `…_3ded30d`, `…_49a1fab`
+  (`../ITERATIONS.md` I4a); a per-pin read of I3's `6_final.odb`.
+- **Clauses added:** `D-0020` — a virtual reference clock with source latency
+  50 ps early / 77 ps late; 20 % kept; an ideal 70 ps on `core_clock` before
+  CTS.
+- **Clauses modified:** `CON-TIME-001` (a `reference clock` line in the target
+  block; the assumption on the environment stated; the current build now NOT
+  met at 181.8 ps, −15.39 ps on `x_data`, the ideal-edge figures kept as
+  history). `Q-012` (a section: option 2 taken; status stays `closed`).
+  `since=` not bumped.
+- **Invalidates:** `../pnr/constraint.sdc` (the virtual clock); every port-path
+  figure measured against the ideal edge (I0–I3) as a statement of the rule.
+
+---
+
 ### 2026-10-20 — D-0019: 181.8 ps closes at latency five; CON-TIME-001 moves to it
 
 - **Author:** andri · **Commit:** this entry's
