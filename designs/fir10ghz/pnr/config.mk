@@ -108,5 +108,11 @@ export PLACE_DENSITY          ?= 0.60
 # that this line is here.
 export SYNTH_KEEP_MODULES     = acc_en_reg sample_reg
 
-# probe (#133b6): repair_timing aims 10 ps past zero
+# ── REPAIR AIMS 10 PS PAST ZERO (D-0025) ─────────────────────────────────
+# ORFS's repair_timing (after CTS and after global route) stops at zero slack
+# by default. At 166.7 ps two paths sit within a few picoseconds of the period,
+# the `rst` port's tree and the accumulator pair, and each moved 3-5 ps from
+# route to route (I4a-I7); with repair asked for +10 ps they close by +4-6 ps
+# (I8). It is a target for the repair, not for the sign-off: every slack this
+# design reports is against the SDC as written.
 export SETUP_SLACK_MARGIN     = 10
