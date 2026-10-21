@@ -57,11 +57,15 @@ inferred.
      derived-from=harness.yaml -->
 
 A role marked `vendored` MUST name, in its `why:`, the specification or
-repository that owns it. Examples are the RISC-V unprivileged specification a
-compute design conforms to, and ASAP7 through the ORFS submodule. It MUST NOT be
-counted as a gap against [[CHR-GOAL-001]], because generating it here would be
-wrong.
+repository that owns it. It MUST NOT be counted as a gap against
+[[CHR-GOAL-001]], because generating it here would be wrong.
 
-`why:` is prose, so the owner is something a reader can find but a check cannot.
-`harness.yaml` has no structured owner or pin field yet, and the one `vendored`
-role, `arch-model`, names its owner only in that prose.
+There is one such role today, `arch-model`. It is the executable architecture
+model a compute design is tested against, and the RISC-V unprivileged
+specification owns it. The same reasoning covers things the flow uses that are
+not roles at all. ASAP7, pinned through the ORFS submodule, is an example: no
+design's skeleton is owed a PDK, so it has no row under `roles:` to carry a
+provenance.
+
+`why:` is prose, so the owner is something a reader can find but a check
+cannot. `harness.yaml` has no structured owner or pin field yet.

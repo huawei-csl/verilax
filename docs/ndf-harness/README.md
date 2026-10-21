@@ -39,6 +39,10 @@ docs/ndf-harness/
     provenance.md       HAR-PROV-*   how a role came to exist
     verdicts.md         HAR-VRD-*    what the report says about a role and a skip
     classes.md          HAR-CLASS-*  dataflow vs compute conformance
+  30-interfaces/
+    roles.md            HAR-ROLE/BIND/GEN-*  role and generator entries, bindings
+    stages.md           STG-STAGE/ART-*      stage and artifact entries, failure, freshness
+    design-manifest.md  DES-*    what a design.yaml brings: fields, flow: rows, harness:
   50-verification/
     acceptance.md       VER-*    which script checks which contract
   decisions/            D-* decision records (the "why")
@@ -68,9 +72,11 @@ with three deltas:
 
 ## Status
 
-Baseline `spec-v0.1`, `status=draft` throughout. This is the first slice: the
-charter, the L1 contracts that `harness.yaml`'s prose already stated, and the
-three checks that hold them.
+Baseline `spec-v0.1`, `status=draft` throughout. The tree holds the charter,
+the L1 contracts, and the L2 shape of every manifest entry
+([[D-0005]]). Its field tables are tested against `harness.yaml` and each
+`design.yaml` ([[VER-SCHEMA-001]]), so a key the manifest gains without a
+clause fails a test.
 
 What is genuinely unsettled:
 
@@ -83,6 +89,8 @@ What is genuinely unsettled:
   contract ([[HAR-CLASS-002]], [[HAR-CLASS-003]]) has a criterion either. Each
   is held by the design trees' own `model.md`, which this tree does not yet
   cite.
-- There are no L2 clauses yet. The contracts for `design.yaml`, `ndf.yaml` and
-  the stage and artifact declarations, and `designs/NDF.md` in clause form, are
-  TODO #132e.
+- [[Q-002]]: a role's `optional:` is specified, but nothing reads it.
+- `ndf.yaml` and `designs/NDF.md` are not yet in clause form (TODO #132f).
+- The meaning of each field is stated twice, in the clause and in the legend in
+  `harness.yaml`. The test catches a field that one of them lacks, but not a
+  difference in what the two say it means.

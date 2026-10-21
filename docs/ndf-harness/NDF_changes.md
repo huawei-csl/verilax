@@ -11,6 +11,30 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-10-21 — The L2 shape of every manifest entry, after a clean-room rebuild
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `30-interfaces/` (new), `00-charter/charter.md`, `20-behavior/provenance.md`,
+  `50-verification/acceptance.md`, `decisions/D-0005.md`, `open/Q-002.md`, `ndf.yaml` ·
+  prefixes `HAR` `STG` `DES` `VER` `D` `Q` · baseline `spec-v0.1`
+- **Kind:** added, refined, decision, question, manifest
+- **Source:** a clean-room rebuild of the harness from this tree alone. It found 38
+  facts reproduced, 52 underdetermined and 45 dangling, which [[D-0005]] records.
+  Also the field legends in `harness.yaml` (`stages:` and `artifacts:` headers),
+  `bindings:`, `scripts/harness.py` (`SHELL_VARS`, `RUNNERS`, `KINDS`, `WHENS`, `check`),
+  and `scripts/design.py` (`problems`).
+- **Clauses added:** `HAR-ROLE-001` `HAR-BIND-001`…`003` `HAR-GEN-001`;
+  `STG-STAGE-001`…`004` `STG-ART-001` `STG-ART-002`; `DES-MAN-001` `DES-FLOW-001`
+  `DES-HAR-001`; `VER-SCHEMA-001`; `D-0005`; `Q-002`
+- **Clauses modified:** `CHR-GOAL-001` (the body now says it is an unmet L0 intent and
+  points to the measure; still `level=must`, per [[D-0005]]); `HAR-PROV-005` (it named
+  ASAP7 as an example of a vendored role and `arch-model` as the only one; ASAP7 is now
+  named as vendored but not a role). Neither `since=` moved.
+- **Manifest:** prefix `DES` registered.
+- **Invalidates:** nothing published. The new test
+  `scripts/tests/test_harness_ndf_schema.py` now fails on a `harness.yaml` key that no
+  clause names, so adding a field means adding its row to a table here.
+
 ### 2026-10-21 — The tree starts: charter, L1 contracts, three checks
 
 - **Author:** andri · **Commit:** this entry's

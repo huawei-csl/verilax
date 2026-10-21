@@ -23,6 +23,7 @@ id-prefixes:
   - DEF      # glossary definitions
   - HAR      # harness contracts — provenance, verdicts, classes
   - STG      # the stage map and the artifacts it declares
+  - DES      # what a design's design.yaml brings to the harness
   - VER      # verification / acceptance criteria
   - D        # decision records
   - Q        # open questions

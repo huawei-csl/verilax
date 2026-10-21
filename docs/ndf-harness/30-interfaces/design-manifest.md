@@ -1,0 +1,63 @@
+# `design.yaml` — what a design brings to the harness
+
+The design's own manifest, `designs/<name>/design.yaml`, as far as the harness
+reads it. `scripts/design.py` is its reader. The fields a design's own flow
+stages read, such as clock targets and tool caps, belong to those stages and are
+not listed here.
+
+## The fields the harness reads {#DES-MAN-001}
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=HAR-CLASS-001
+     derived-from=scripts/design.py -->
+
+Every path in a `design.yaml` MUST be repo-relative, with no `..` and no form
+relative to the design's own directory. The harness reads these fields:
+
+```text ndf:normative
+design       optional   the design's name; without it, its directory under designs/
+title        optional   one line
+ndf          required   its NDF tree, a directory that exists
+class        required   dataflow | compute (HAR-CLASS-001)
+build        required   its build root; no two designs may share one
+flow         required   one row per declared stage (DES-FLOW-001)
+harness      optional   role -> path, for a role bound by manifest:harness.<role>
+tests        optional   its test root
+surface      optional   its NDF-to-code surface map
+rtl          optional   its RTL entry: source root and top module
+```
+
+A design MUST write under its `build:` root and nowhere else.
+
+Two stages are decided by a field this manifest already has, so their rows are
+checked against it rather than trusted. `params` MUST NOT say `run` while
+`surface:` is empty, and MUST NOT say `n/a` while `surface:` names a map. The
+same two rules hold between `unit` and `tests:`.
+
+Unlike the `harness.yaml` tables, this table is not a closed list. A design's
+own stages read further keys, such as `clock-ns:` and `signoff-drc:`. The schema
+test therefore checks only the `required` rows here.
+
+## A `flow:` row {#DES-FLOW-001}
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=HAR-VRD-002
+     derived-from=scripts/design.py -->
+
+Each row of `flow:` MUST be one of these:
+
+```text ndf:normative
+<stage>: run
+<stage>: n/a       <reason>
+<stage>: unserved  <reason>
+```
+
+A reason MAY continue onto further lines, indented deeper than the row. A skip
+with no reason MUST be refused, because it is a suppression and not a claim. A
+row for a stage that `stages:` does not declare MUST be refused, and so MUST a
+verdict other than these three.
+
+## The `harness:` block names roles of its class {#DES-HAR-001}
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=HAR-BIND-001
+     derived-from=harness.yaml -->
+
+Each key of a design's `harness:` block MUST be a role under `roles:`, and a
+role that the design's class requires. The block records where a hand-written
+part actually lives, so that a gate can find it. It does not make the role
+`generated`. That role's NDF silence still shows, through its provenance.

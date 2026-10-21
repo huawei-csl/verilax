@@ -46,3 +46,27 @@ of `scripts/harness.py`, `report` among them, runs over the real tree.
 
 What it does not check is the substance of the two numbers in [[HAR-VRD-003]].
 It checks that `report` runs, not what it prints.
+
+## The field tables are the manifests' shape {#VER-SCHEMA-001}
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1
+     verifies=HAR-PROV-001,STG-MAP-001,HAR-CLASS-001
+     model=scripts/tests/test_harness_ndf_schema.py -->
+
+`scripts/tests/test_harness_ndf_schema.py` MUST pass on every commit that lands
+on `main`. It holds the three contracts named in `verifies=` through their L2
+field tables: [[HAR-ROLE-001]], [[HAR-GEN-001]], [[STG-STAGE-001]],
+[[STG-ART-001]] and [[DES-MAN-001]]. It reads each table out of its clause at
+run time and checks three things:
+
+- every key that an entry under `roles:`, `generators:`, `stages:` or
+  `artifacts:` uses is a row of its clause's table;
+- every `required` row is on every entry;
+- every `design.yaml` carries the `required` rows of [[DES-MAN-001]].
+
+One case adds an undeclared key to a stage and expects the check to fail, so the
+test cannot pass by reading nothing.
+
+The rules that sit beside the tables are checked by the scripts of
+[[VER-MAN-001]] and [[VER-DES-001]], not by this test. Those rules are
+[[HAR-BIND-002]], [[HAR-BIND-003]], [[STG-STAGE-002]], [[DES-FLOW-001]] and
+[[DES-HAR-001]].

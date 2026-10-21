@@ -12,10 +12,14 @@ Given a new NDF tree and the `design.yaml` beside it, the harness MUST carry the
 design to a routed GDS, together with a verification harness that the NDF itself
 specifies, without an artifact that a person writes by hand for that design.
 
-This is the sentence at the top of the repository's README, and today it is a
-target rather than a fact: `scripts/harness.py report` prints how far it is from
-true, and [[HAR-VRD-003]] makes that distance something the harness has to state.
-Every contract in this tree refines this one or [[CHR-GOAL-002]].
+This is the sentence at the top of the repository's README. It is an L0 intent,
+and the harness does not meet it today. Most of the roles a design needs still
+arrive with a person. Stating an intent that is not yet met is not a
+contradiction, but it would become one if the harness stopped measuring how far
+it is from meeting it. [[HAR-VRD-003]] therefore makes that distance a number
+the report has to print, and [[D-0005]] records why the clause stays at
+`level=must` instead of becoming a `should`. Every contract in this tree refines
+this one or [[CHR-GOAL-002]].
 
 ## A gap is reported, never skipped {#CHR-GOAL-002}
 <!-- ndf: kind=req level=must layer=L0 status=draft since=0.1 derived-from=README.md -->
