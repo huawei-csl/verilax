@@ -1,0 +1,38 @@
+# ORFS configuration for MemPool's reduced configuration: ONE TILE, the paper's
+# own (4 cores, 16 banks of 1 KiB, the L1 instruction cache), elaborated with
+# the full cluster's address map (16 tiles per group, 4 groups) so that its
+# remote ports carry exactly the fields they carry at the design point
+# (D-0006). The group and the cluster around it are not hardened here.
+#
+# The RTL is hand-written SystemVerilog read by ORFS's slang front-end; the two
+# SRAM geometries are FakeRAM2.0 black boxes generated from pnr/srams.cfg by
+# hdl/scripts/gen-srams.sh (byte-masked, which the stock fakeram7_256x32 is not).
+export PLATFORM        = asap7
+export DESIGN_NAME     = mp_tile
+export DESIGN_NICKNAME = mp_tile
+
+DESIGN_DIR := $(dir $(lastword $(MAKEFILE_LIST)))..
+MP_SYN := $(abspath $(DESIGN_DIR)/build/syn)
+
+# The source set hw/syn/gen-sources.sh assembles from hw/rtl/mempool.f
+# (hdl/scripts/synth.sh runs it first).
+export VERILOG_FILES        = $(shell cat $(MP_SYN)/mp_tile.files.f 2>/dev/null)
+export VERILOG_INCLUDE_DIRS = $(abspath $(DESIGN_DIR)/hw/rtl)
+export SDC_FILE      = $(abspath $(DESIGN_DIR)/pnr/constraint.sdc)
+export SYNTH_HDL_FRONTEND = slang
+export SYNTH_BLACKBOXES   = fakeram7_256x32m fakeram7_64x256m
+
+export CORNER          = TC
+export CORNERS         = tc bc
+export TC_LIB_FILES    = $(TC_NLDM_LIB_FILES) $(ADDITIONAL_LIBS)
+export BC_LIB_FILES    = $(BC_NLDM_LIB_FILES) $(ADDITIONAL_LIBS)
+export ADDITIONAL_LEFS = $(sort $(wildcard $(abspath $(DESIGN_DIR)/pnr/lef)/*.lef))
+export ADDITIONAL_LIBS = $(sort $(wildcard $(abspath $(DESIGN_DIR)/pnr/lib)/*.lib))
+
+export SYNTH_HIERARCHICAL = 0
+export CORE_UTILIZATION   = 40
+export CORE_ASPECT_RATIO  = 1
+export CORE_MARGIN        = 4
+export PLACE_DENSITY_LB_ADDON = 0.10
+export MACRO_PLACE_HALO   = 4 4
+export TNS_END_PERCENT    = 100

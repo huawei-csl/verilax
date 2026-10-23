@@ -1,0 +1,141 @@
+"""Build and run MemPool RTL simulations: Verilator for the cluster, the
+RISC-V GNU toolchain for the test programs under sw/.
+
+A configuration is the four counts of ARCH-HIER-001 at reduced size; the
+design point (4 groups x 16 tiles x 4 cores) is elaborated, not simulated
+here. Every artifact lands in designs/mempool/build/sim/<config>/.
+
+    python designs/mempool/tests/mempool_sim.py --cfg g4t2c2 hello isa
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+DESIGN = HERE.parent
+RTL = DESIGN / "hw" / "rtl"
+SW = HERE / "sw"
+BUILD = DESIGN / "build" / "sim"
+CROSS = os.environ.get("RISCV_PREFIX", "riscv-none-elf-")
+PROGRAMS = ("hello", "spm", "isa", "latency", "matmul")
+
+BANKS_PER_TILE = 16          # PRM-BANKS-001, unchanged in every test configuration
+BANK_WORDS = 256             # PRM-BANKSZ-001
+SEQ_BITS = 4                 # PRM-SEQ-001's interim value (D-0008)
+
+
+@dataclass(frozen=True)
+class Config:
+    groups: int
+    tiles: int               # per group
+    cores: int               # per tile
+
+    @property
+    def name(self) -> str:
+        return f"g{self.groups}t{self.tiles}c{self.cores}"
+
+    @property
+    def num_cores(self) -> int:
+        return self.groups * self.tiles * self.cores
+
+    @property
+    def num_tiles(self) -> int:
+        return self.groups * self.tiles
+
+    @classmethod
+    def parse(cls, s: str) -> "Config":
+        g, rest = s[1:].split("t")
+        t, c = rest.split("c")
+        return cls(int(g), int(t), int(c))
+
+
+def _run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, check=True, text=True, capture_output=True, **kw)
+
+
+def sources() -> list[Path]:
+    lines = (RTL / "mempool.f").read_text().splitlines()
+    rtl = [RTL / l.strip() for l in lines if l.strip() and not l.strip().startswith("//")]
+    return rtl + [HERE / "tb" / "mempool_tb.sv"]
+
+
+def build_sim(cfg: Config, jobs: int = 8) -> Path:
+    """The Verilator binary for one configuration, rebuilt when a source is newer."""
+    out = BUILD / cfg.name
+    exe = out / "obj" / "Vmempool_tb"
+    srcs = sources()
+    if exe.exists() and all(exe.stat().st_mtime > s.stat().st_mtime for s in srcs):
+        return exe
+    out.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        "verilator", "--binary", "--timing", "-O3", "-j", str(jobs),
+        "-Wno-fatal", "-Wno-lint", "-Wno-style", "-Wno-UNOPTFLAT",
+        "-DMP_BEHAV_SRAM", "--top-module", "mempool_tb",
+        f"-GNumGroups={cfg.groups}", f"-GNumTilesPerGroup={cfg.tiles}",
+        f"-GNumCoresPerTile={cfg.cores}", f"-GSeqBits={SEQ_BITS}",
+        "--Mdir", str(out / "obj"), *map(str, srcs),
+    ]
+    _run(cmd, cwd=out)
+    return exe
+
+
+def build_program(name: str, cfg: Config, extra_defines: dict | None = None) -> Path:
+    """The test program as $readmemh words for the L2 at 0x8000_0000."""
+    out = BUILD / cfg.name / "sw"
+    out.mkdir(parents=True, exist_ok=True)
+    tile_bits = (cfg.num_tiles - 1).bit_length()
+    seq_bytes = 1 << (SEQ_BITS + (BANKS_PER_TILE - 1).bit_length() + 2)
+    spm_bytes = cfg.num_tiles * BANKS_PER_TILE * BANK_WORDS * 4
+    defs = {
+        "NUM_CORES": cfg.num_cores, "CORES_PER_TILE": cfg.cores,
+        "NUM_TILES": cfg.num_tiles, "TILES_PER_GROUP": cfg.tiles,
+        "TILE_BITS": tile_bits, "BANK_BITS": (BANKS_PER_TILE - 1).bit_length(),
+        "SEQ_BITS": SEQ_BITS, "SEQ_BYTES": seq_bytes,
+        **(extra_defines or {}),
+    }
+    shared = cfg.num_tiles * seq_bytes
+    elf, hexf = out / f"{name}.elf", out / f"{name}.hex"
+    flags = ["-march=rv32ima_zicsr", "-mabi=ilp32", "-O2", "-nostdlib", "-ffreestanding",
+             "-fno-builtin", "-static", "-I", str(SW), *[f"-D{k}={v}" for k, v in defs.items()]]
+    _run([f"{CROSS}gcc", *flags, f"-Wl,--defsym=SPM_SHARED={shared}",
+          f"-Wl,--defsym=SPM_SHARED_LEN={spm_bytes - shared}", "-T", str(SW / "link.ld"),
+          str(SW / "crt0.S"), str(SW / f"{name}.c"), "-o", str(elf)])
+    binf = out / f"{name}.bin"
+    _run([f"{CROSS}objcopy", "-O", "binary", "--only-section=.text", "--only-section=.rodata",
+          "--only-section=.data", str(elf), str(binf)])
+    data = binf.read_bytes()
+    data += b"\0" * (-len(data) % 4)
+    hexf.write_text("\n".join(f"{int.from_bytes(data[i:i+4], 'little'):08x}"
+                              for i in range(0, len(data), 4)) + "\n")
+    return hexf
+
+
+def run(exe: Path, hexf: Path, max_cycles: int = 2_000_000, timeout: int = 600, extra=()):
+    p = subprocess.run([str(exe), f"+l2={hexf}", f"+max_cycles={max_cycles}", *extra],
+                       text=True, capture_output=True, timeout=timeout, cwd=exe.parent)
+    return p.returncode, p.stdout + p.stderr
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--cfg", default="g4t2c2")
+    ap.add_argument("programs", nargs="*", default=list(PROGRAMS))
+    a = ap.parse_args(argv)
+    cfg = Config.parse(a.cfg)
+    exe = build_sim(cfg)
+    rc_all = 0
+    for prog in a.programs:
+        rc, out = run(exe, build_program(prog, cfg))
+        print(f"== {prog} ({cfg.name}): exit {rc}\n{out}")
+        rc_all |= rc != 0
+    return rc_all
+
+
+if __name__ == "__main__":
+    sys.exit(main())

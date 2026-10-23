@@ -4,6 +4,28 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-10-23 — a first implementation: decisions D-0006 – D-0009
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/` · prefix `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** TODO #136 (the user, 2026-10-23: a parameterised first
+  implementation, a reduced configuration through the flow); `tc23` only, as
+  before — the clean-room rule ([[D-0001]]) held throughout.
+- **Clauses added:** [[D-0006]] (hand-written SystemVerilog; one tile is what
+  the flow hardens; FakeRAM2.0 macros; 1000 ps), [[D-0007]] (the core's
+  internals and the Xpulpimg encodings, interim for [[Q-001]] and [[Q-002]]),
+  [[D-0008]] (the memory system's open facts, interim for [[Q-003]],
+  [[Q-004]], [[Q-005]], [[Q-009]], [[Q-010]], [[Q-012]]), [[D-0009]] (what is
+  not built yet: latches, the branch-scanning prefetch, the RO cache, the DMA,
+  the system).
+- **Clauses modified:** none. No question is closed: each D-* fixes the
+  reading its question proposes, for the implementation only, and the
+  questions stay open for the user.
+- **Invalidates:** nothing yet published. The first measured numbers (tile
+  area and timing, 1/3/5-cycle latency in simulation) are evidence for the
+  interim readings, not closures.
+
 ### 2026-09-28 — tree created at `spec-v0.1`, from the paper alone
 
 - **Author:** agent · **Commit:** uncommitted

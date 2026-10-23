@@ -106,3 +106,9 @@ does not state: the core's internals and the exact Xpulpimg subset
 DMA's programming interface ([[Q-006]]), the technology this repository can
 implement it in ([[Q-007]]), and what counts as a replicated number
 ([[Q-008]]). `ndf.py status` lists them by the clauses they block.
+
+**A first implementation exists** (2026-10-23, TODO #136): parameterised
+SystemVerilog under `designs/mempool/hw/rtl/`, simulated on reduced clusters
+and hardened as one tile ([[D-0006]]). It builds interim readings of the open
+questions above ([[D-0007]], [[D-0008]]) without closing them, and leaves out
+what [[D-0009]] lists.

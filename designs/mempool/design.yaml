@@ -1,12 +1,22 @@
 # Implementation manifest for MemPool — 256 cores sharing a 1 MiB L1.
 # Schema: scripts/design.py. Every path is repo-relative.
 #
-# A specification and nothing else yet: the tree is re-derived from the TC 2023
-# paper alone (D-0001), and nothing has been built from it. There is no `rtl:`
-# block, so `impl` reports MISSING with this file as the evidence and every stage
-# that needs an implementation reports MISSING after it — the honest state, the
-# same one rv32i's manifest records. The manifest exists so the flow can say so
-# on a status board rather than not run at all.
+# The tree is re-derived from the TC 2023 paper alone (D-0001). Its first
+# implementation is hand-written, parameterised SystemVerilog under
+# designs/mempool/hw/rtl/ (D-0006): one source elaborates every configuration,
+# from the paper's 256-core cluster (mempool_cluster with its defaults) down to
+# a single tile.
+#
+# WHICH CONFIGURATION EACH STAGE MEASURES (D-0006):
+#   synth, pnr, signoff, power   ONE TILE — mp_tile with the paper's tile
+#                                parameters (4 cores, 16 x 1 KiB banks, 2 KiB
+#                                L1 I$), elaborated in the full cluster's
+#                                address map (16 tiles/group, 4 groups). Not
+#                                the group, not the cluster.
+#   unit                         small clusters in RTL simulation (Verilator):
+#                                4 groups x 2 tiles x 2 cores and smaller, the
+#                                full TopH topology at reduced size, plus an
+#                                elaboration of the full 256-core cluster.
 design: mempool
 title: MemPool — a 256-core shared-L1 RISC-V manycore cluster, from its paper
 
@@ -19,7 +29,15 @@ ndf: designs/mempool/ndf
 # still to be written, and an entry naming a file that does not exist would claim
 # otherwise.
 class: compute
+
+# The reduced configuration's top: the tile the flow hardens (D-0006). The
+# design point's top is mempool_cluster; it is elaborated and simulated, not
+# hardened.
+rtl:
+  top: mp_tile
+
 build: designs/mempool/build
+tests: designs/mempool/tests
 
 # What the flow does for this design, stage by stage, in the order it runs them.
 # Every stage `harness.yaml` declares has a row here and `scripts/design.py
@@ -36,17 +54,22 @@ flow:
   spec:          run
   params:        n/a       no clause-to-code surface map is declared for this design: the
     PRM clauses have no implementation yet whose parameters one could read
-  unit:          n/a       no test root is declared for this design
-  impl:          run
-  impl-gate:     run
-  rtl:           run
-  backends:      run
-  check-pycc:    run
+  unit:          run
+  impl:          n/a       the implementation is hand-written SystemVerilog (D-0006), not a
+    pyCircuit source this stage could count; designs/mempool/hw/rtl/ is the implementation
+  impl-gate:     n/a       this gate is pyCircuit's own (scripts/ndf2rtl.py drives a DSL through
+    pycc); this design's RTL is hand-written SystemVerilog, so what it is owed is a gate that
+    holds RTL against the NDF, and that is a different stage from this one
+  rtl:           n/a       there is no pyCircuit source to lower: the SystemVerilog under
+    designs/mempool/hw/rtl/ IS the RTL, read by ORFS's slang front-end (D-0006)
+  backends:      n/a       same as rtl — there is no pyCircuit source to lower
+  check-pycc:    n/a       same as rtl — there is no pyCircuit source to lower
   soc:           run
   fw:            run
   rtlsim:        run
   conform-rtl:   run
-  check-backends: run
+  check-backends: n/a       same as rtl — there is no pyCircuit source, so there are no two
+    lowerings to compare
   sweep:         run
   coverage:      run
   isa:           run

@@ -1,0 +1,356 @@
+// The group (ARCH-GROUP-001): T tiles, the local 16x16 crossbars (L) and the
+// three remote ones carrying this group's requests east, north and northeast
+// (ICN-TOP-001, ICN-DIR-001), and the node of the AXI tree that merges the
+// tiles' ports into the group's one master port (AXI-TREE-001).
+//
+// A request to another group is switched here, in its own group, by target
+// tile, and registered at the boundary; its response is switched in the
+// target group by source tile and registered at that group's boundary. Those
+// two registers are the two cycles that make 3 into 5 (ICN-LAT-001, D-0008).
+// The read-only cache and the DMA are not built yet (D-0009): the AXI node is
+// the cache's bypass alone, and the tiles' DMA ports are tied off.
+module mp_group
+  import mempool_pkg::*;
+#(
+  parameter int unsigned NumCoresPerTile  = 4,
+  parameter int unsigned NumBanksPerTile  = 16,
+  parameter int unsigned NumTilesPerGroup = 16,
+  parameter int unsigned NumGroups        = 4,
+  parameter int unsigned BankWords        = 256,
+  parameter int unsigned SeqBits          = 4,
+  parameter int unsigned NumOutstanding   = 8,
+  parameter int unsigned AxiDW            = 512,
+  parameter logic [31:0] BootAddr         = 32'h8000_0000,
+  localparam int unsigned T     = NumTilesPerGroup,
+  localparam int unsigned CW    = cl2(NumCoresPerTile),
+  localparam int unsigned BW    = cl2(NumBanksPerTile),
+  localparam int unsigned TW    = cl2(NumTilesPerGroup),
+  localparam int unsigned GW    = cl2(NumGroups),
+  localparam int unsigned RowW  = cl2(BankWords),
+  localparam int unsigned TagW  = cl2(NumOutstanding),
+  localparam int unsigned MetaW = GW + TW + CW + TagW,
+  localparam int unsigned ReqW  = TW + RowW + BW + 1 + 4 + 32 + 4 + MetaW,
+  localparam int unsigned RspW  = 32 + MetaW,
+  localparam int unsigned TIdW  = 1 + CW + TagW,
+  localparam int unsigned IdW   = TIdW + ((T > 1) ? $clog2(T) : 0),
+  localparam int unsigned NC    = NumCoresPerTile * T
+) (
+  input  logic                                clk_i,
+  input  logic                                rst_ni,
+  input  logic [GW-1:0]                       group_id_i,
+  input  logic [NC-1:0]                       wake_i,
+  output logic [NC-1:0]                       sleeping_o,
+  output logic [NC-1:0]                       illegal_o,
+  // towards the groups east, north and northeast: index d-1 for direction d
+  output logic [2:0][T-1:0]                   req_out_valid_o,
+  input  logic [2:0][T-1:0]                   req_out_ready_i,
+  output logic [2:0][T-1:0][ReqW-1:0]         req_out_data_o,
+  input  logic [2:0][T-1:0]                   req_in_valid_i,
+  output logic [2:0][T-1:0]                   req_in_ready_o,
+  input  logic [2:0][T-1:0][ReqW-1:0]         req_in_data_i,
+  output logic [2:0][T-1:0]                   rsp_out_valid_o,
+  input  logic [2:0][T-1:0]                   rsp_out_ready_i,
+  output logic [2:0][T-1:0][RspW-1:0]         rsp_out_data_o,
+  input  logic [2:0][T-1:0]                   rsp_in_valid_i,
+  output logic [2:0][T-1:0]                   rsp_in_ready_o,
+  input  logic [2:0][T-1:0][RspW-1:0]         rsp_in_data_i,
+  // the group's AXI master port
+  output logic [IdW-1:0]                      axi_aw_id_o,
+  output logic [31:0]                         axi_aw_addr_o,
+  output logic [2:0]                          axi_aw_size_o,
+  output logic                                axi_aw_valid_o,
+  input  logic                                axi_aw_ready_i,
+  output logic [AxiDW-1:0]                    axi_w_data_o,
+  output logic [AxiDW/8-1:0]                  axi_w_strb_o,
+  output logic                                axi_w_valid_o,
+  input  logic                                axi_w_ready_i,
+  input  logic [IdW-1:0]                      axi_b_id_i,
+  input  logic                                axi_b_valid_i,
+  output logic                                axi_b_ready_o,
+  output logic [IdW-1:0]                      axi_ar_id_o,
+  output logic [31:0]                         axi_ar_addr_o,
+  output logic [2:0]                          axi_ar_size_o,
+  output logic                                axi_ar_valid_o,
+  input  logic                                axi_ar_ready_i,
+  input  logic [IdW-1:0]                      axi_r_id_i,
+  input  logic [AxiDW-1:0]                    axi_r_data_i,
+  input  logic                                axi_r_valid_i,
+  output logic                                axi_r_ready_o
+);
+  // the tiles' remote ports, [tile][direction]
+  logic [T-1:0][NumDirs-1:0]           t_rqo_valid, t_rqo_ready, t_rqi_valid, t_rqi_ready;
+  logic [T-1:0][NumDirs-1:0]           t_rso_valid, t_rso_ready, t_rsi_valid, t_rsi_ready;
+  logic [T-1:0][NumDirs-1:0][ReqW-1:0] t_rqo_data, t_rqi_data;
+  logic [T-1:0][NumDirs-1:0][RspW-1:0] t_rso_data, t_rsi_data;
+
+  // the tiles' AXI ports
+  logic [T-1:0][TIdW-1:0]    t_aw_id, t_ar_id, t_b_id, t_r_id;
+  logic [T-1:0][31:0]        t_aw_addr, t_ar_addr;
+  logic [T-1:0][2:0]         t_aw_size, t_ar_size;
+  logic [T-1:0]              t_aw_valid, t_aw_ready, t_w_valid, t_w_ready, t_b_valid, t_b_ready;
+  logic [T-1:0]              t_ar_valid, t_ar_ready, t_r_valid, t_r_ready;
+  logic [T-1:0][AxiDW-1:0]   t_w_data, t_r_data;
+  logic [T-1:0][AxiDW/8-1:0] t_w_strb;
+
+  for (genvar t = 0; t < T; t++) begin : g_tile
+    mp_tile #(
+      .NumCoresPerTile (NumCoresPerTile), .NumBanksPerTile (NumBanksPerTile),
+      .NumTilesPerGroup(NumTilesPerGroup), .NumGroups      (NumGroups),
+      .BankWords       (BankWords),        .SeqBits        (SeqBits),
+      .NumOutstanding  (NumOutstanding),   .AxiDW          (AxiDW),
+      .BootAddr        (BootAddr)
+    ) i_tile (
+      .clk_i, .rst_ni,
+      .group_id_i      (group_id_i),
+      .tile_id_i       (TW'(t)),
+      .wake_i          (wake_i    [t*NumCoresPerTile +: NumCoresPerTile]),
+      .sleeping_o      (sleeping_o[t*NumCoresPerTile +: NumCoresPerTile]),
+      .illegal_o       (illegal_o [t*NumCoresPerTile +: NumCoresPerTile]),
+      .req_out_valid_o (t_rqo_valid[t]), .req_out_ready_i (t_rqo_ready[t]), .req_out_data_o (t_rqo_data[t]),
+      .req_in_valid_i  (t_rqi_valid[t]), .req_in_ready_o  (t_rqi_ready[t]), .req_in_data_i  (t_rqi_data[t]),
+      .rsp_out_valid_o (t_rso_valid[t]), .rsp_out_ready_i (t_rso_ready[t]), .rsp_out_data_o (t_rso_data[t]),
+      .rsp_in_valid_i  (t_rsi_valid[t]), .rsp_in_ready_o  (t_rsi_ready[t]), .rsp_in_data_i  (t_rsi_data[t]),
+      .dma_req_valid_i (1'b0), .dma_req_ready_o (), .dma_req_data_i ('0),
+      .dma_rsp_valid_o (),     .dma_rsp_ready_i (1'b1), .dma_rsp_data_o (),
+      .axi_aw_id_o    (t_aw_id[t]),   .axi_aw_addr_o (t_aw_addr[t]), .axi_aw_size_o (t_aw_size[t]),
+      .axi_aw_valid_o (t_aw_valid[t]), .axi_aw_ready_i (t_aw_ready[t]),
+      .axi_w_data_o   (t_w_data[t]),  .axi_w_strb_o  (t_w_strb[t]),
+      .axi_w_valid_o  (t_w_valid[t]), .axi_w_ready_i (t_w_ready[t]),
+      .axi_b_id_i     (t_b_id[t]),    .axi_b_valid_i (t_b_valid[t]), .axi_b_ready_o (t_b_ready[t]),
+      .axi_ar_id_o    (t_ar_id[t]),   .axi_ar_addr_o (t_ar_addr[t]), .axi_ar_size_o (t_ar_size[t]),
+      .axi_ar_valid_o (t_ar_valid[t]), .axi_ar_ready_i (t_ar_ready[t]),
+      .axi_r_id_i     (t_r_id[t]),    .axi_r_data_i  (t_r_data[t]),
+      .axi_r_valid_i  (t_r_valid[t]), .axi_r_ready_o (t_r_ready[t])
+    );
+  end
+
+  // ------------------------------------------------------ the four crossbars
+  for (genvar d = 0; d < NumDirs; d++) begin : g_dir
+    // requests leaving the tiles in direction d, switched by target tile
+    logic [T-1:0]           q_valid, q_ready, x_valid, x_ready;
+    logic [T-1:0][TW-1:0]   q_tgt;
+    logic [T-1:0][ReqW-1:0] q_data, x_data;
+    // responses leaving the tiles in direction d, switched by source tile
+    logic [T-1:0]           p_valid, p_ready, y_valid, y_ready;
+    logic [T-1:0][TW-1:0]   p_tgt;
+    logic [T-1:0][RspW-1:0] p_data, y_data;
+    for (genvar t = 0; t < T; t++) begin : g_t
+      assign q_valid[t]        = t_rqo_valid[t][d];
+      assign t_rqo_ready[t][d] = q_ready[t];
+      assign q_data[t]         = t_rqo_data[t][d];
+      assign q_tgt[t]          = t_rqo_data[t][d][ReqW-1 -: TW];
+      assign p_valid[t]        = t_rso_valid[t][d];
+      assign t_rso_ready[t][d] = p_ready[t];
+      assign p_data[t]         = t_rso_data[t][d];
+      assign p_tgt[t]          = t_rso_data[t][d][TagW + CW +: TW];   // src_tile
+    end
+    mp_xbar #(.NI(T), .NO(T), .DW(ReqW)) i_req_xbar (
+      .clk_i, .rst_ni,
+      .in_valid_i (q_valid), .in_ready_o (q_ready), .in_tgt_i (q_tgt), .in_data_i (q_data),
+      .out_valid_o (x_valid), .out_ready_i (x_ready), .out_data_o (x_data), .out_src_o ()
+    );
+    mp_xbar #(.NI(T), .NO(T), .DW(RspW)) i_rsp_xbar (
+      .clk_i, .rst_ni,
+      .in_valid_i (p_valid), .in_ready_o (p_ready), .in_tgt_i (p_tgt), .in_data_i (p_data),
+      .out_valid_o (y_valid), .out_ready_i (y_ready), .out_data_o (y_data), .out_src_o ()
+    );
+
+    if (d == DirL) begin : g_local
+      // the local crossbars close the loop inside the group, unregistered
+      for (genvar t = 0; t < T; t++) begin : g_t
+        assign t_rqi_valid[t][d] = x_valid[t];
+        assign x_ready[t]        = t_rqi_ready[t][d];
+        assign t_rqi_data[t][d]  = x_data[t];
+        assign t_rsi_valid[t][d] = y_valid[t];
+        assign y_ready[t]        = t_rsi_ready[t][d];
+        assign t_rsi_data[t][d]  = y_data[t];
+      end
+    end else begin : g_remote
+      // the boundary registers, then out of the group; in from the group in
+      // direction d straight to the tiles' incoming ports
+      for (genvar t = 0; t < T; t++) begin : g_t
+        mp_pipe_reg #(.DW(ReqW)) i_req_reg (
+          .clk_i, .rst_ni,
+          .in_valid_i  (x_valid[t]), .in_ready_o (x_ready[t]), .in_data_i (x_data[t]),
+          .out_valid_o (req_out_valid_o[d-1][t]), .out_ready_i (req_out_ready_i[d-1][t]),
+          .out_data_o  (req_out_data_o[d-1][t])
+        );
+        mp_pipe_reg #(.DW(RspW)) i_rsp_reg (
+          .clk_i, .rst_ni,
+          .in_valid_i  (y_valid[t]), .in_ready_o (y_ready[t]), .in_data_i (y_data[t]),
+          .out_valid_o (rsp_out_valid_o[d-1][t]), .out_ready_i (rsp_out_ready_i[d-1][t]),
+          .out_data_o  (rsp_out_data_o[d-1][t])
+        );
+        assign t_rqi_valid[t][d]       = req_in_valid_i[d-1][t];
+        assign req_in_ready_o[d-1][t]  = t_rqi_ready[t][d];
+        assign t_rqi_data[t][d]        = req_in_data_i[d-1][t];
+        assign t_rsi_valid[t][d]       = rsp_in_valid_i[d-1][t];
+        assign rsp_in_ready_o[d-1][t]  = t_rsi_ready[t][d];
+        assign t_rsi_data[t][d]        = rsp_in_data_i[d-1][t];
+      end
+    end
+  end
+
+  // -------------------------------------------- the AXI tree's group node
+  mp_axi_mux #(.NumIn(T), .InIdW(TIdW), .AxiDW(AxiDW)) i_axi_mux (
+    .clk_i, .rst_ni,
+    .s_aw_id_i (t_aw_id), .s_aw_addr_i (t_aw_addr), .s_aw_size_i (t_aw_size),
+    .s_aw_valid_i (t_aw_valid), .s_aw_ready_o (t_aw_ready),
+    .s_w_data_i (t_w_data), .s_w_strb_i (t_w_strb), .s_w_valid_i (t_w_valid), .s_w_ready_o (t_w_ready),
+    .s_b_id_o (t_b_id), .s_b_valid_o (t_b_valid), .s_b_ready_i (t_b_ready),
+    .s_ar_id_i (t_ar_id), .s_ar_addr_i (t_ar_addr), .s_ar_size_i (t_ar_size),
+    .s_ar_valid_i (t_ar_valid), .s_ar_ready_o (t_ar_ready),
+    .s_r_id_o (t_r_id), .s_r_data_o (t_r_data), .s_r_valid_o (t_r_valid), .s_r_ready_i (t_r_ready),
+    .m_aw_id_o (axi_aw_id_o), .m_aw_addr_o (axi_aw_addr_o), .m_aw_size_o (axi_aw_size_o),
+    .m_aw_valid_o (axi_aw_valid_o), .m_aw_ready_i (axi_aw_ready_i),
+    .m_w_data_o (axi_w_data_o), .m_w_strb_o (axi_w_strb_o), .m_w_valid_o (axi_w_valid_o),
+    .m_w_ready_i (axi_w_ready_i),
+    .m_b_id_i (axi_b_id_i), .m_b_valid_i (axi_b_valid_i), .m_b_ready_o (axi_b_ready_o),
+    .m_ar_id_o (axi_ar_id_o), .m_ar_addr_o (axi_ar_addr_o), .m_ar_size_o (axi_ar_size_o),
+    .m_ar_valid_o (axi_ar_valid_o), .m_ar_ready_i (axi_ar_ready_i),
+    .m_r_id_i (axi_r_id_i), .m_r_data_i (axi_r_data_i), .m_r_valid_i (axi_r_valid_i),
+    .m_r_ready_o (axi_r_ready_o)
+  );
+endmodule
+
+// An N:1 AXI multiplexer for single-beat transactions: round-robin on AR and
+// on AW, W locked to the AW winner until it passes, the master index prepended
+// to the ID so responses route back. One node of the AXI tree (AXI-TREE-001).
+module mp_axi_mux #(
+  parameter int unsigned NumIn = 16,
+  parameter int unsigned InIdW = 6,
+  parameter int unsigned AxiDW = 512,
+  localparam int unsigned SW   = (NumIn > 1) ? $clog2(NumIn) : 0,
+  localparam int unsigned SIW  = (NumIn > 1) ? $clog2(NumIn) : 1,
+  localparam int unsigned OutIdW = InIdW + SW
+) (
+  input  logic                           clk_i,
+  input  logic                           rst_ni,
+  input  logic [NumIn-1:0][InIdW-1:0]    s_aw_id_i,
+  input  logic [NumIn-1:0][31:0]         s_aw_addr_i,
+  input  logic [NumIn-1:0][2:0]          s_aw_size_i,
+  input  logic [NumIn-1:0]               s_aw_valid_i,
+  output logic [NumIn-1:0]               s_aw_ready_o,
+  input  logic [NumIn-1:0][AxiDW-1:0]    s_w_data_i,
+  input  logic [NumIn-1:0][AxiDW/8-1:0]  s_w_strb_i,
+  input  logic [NumIn-1:0]               s_w_valid_i,
+  output logic [NumIn-1:0]               s_w_ready_o,
+  output logic [NumIn-1:0][InIdW-1:0]    s_b_id_o,
+  output logic [NumIn-1:0]               s_b_valid_o,
+  input  logic [NumIn-1:0]               s_b_ready_i,
+  input  logic [NumIn-1:0][InIdW-1:0]    s_ar_id_i,
+  input  logic [NumIn-1:0][31:0]         s_ar_addr_i,
+  input  logic [NumIn-1:0][2:0]          s_ar_size_i,
+  input  logic [NumIn-1:0]               s_ar_valid_i,
+  output logic [NumIn-1:0]               s_ar_ready_o,
+  output logic [NumIn-1:0][InIdW-1:0]    s_r_id_o,
+  output logic [NumIn-1:0][AxiDW-1:0]    s_r_data_o,
+  output logic [NumIn-1:0]               s_r_valid_o,
+  input  logic [NumIn-1:0]               s_r_ready_i,
+  output logic [OutIdW-1:0]              m_aw_id_o,
+  output logic [31:0]                    m_aw_addr_o,
+  output logic [2:0]                     m_aw_size_o,
+  output logic                           m_aw_valid_o,
+  input  logic                           m_aw_ready_i,
+  output logic [AxiDW-1:0]               m_w_data_o,
+  output logic [AxiDW/8-1:0]             m_w_strb_o,
+  output logic                           m_w_valid_o,
+  input  logic                           m_w_ready_i,
+  input  logic [OutIdW-1:0]              m_b_id_i,
+  input  logic                           m_b_valid_i,
+  output logic                           m_b_ready_o,
+  output logic [OutIdW-1:0]              m_ar_id_o,
+  output logic [31:0]                    m_ar_addr_o,
+  output logic [2:0]                     m_ar_size_o,
+  output logic                           m_ar_valid_o,
+  input  logic                           m_ar_ready_i,
+  input  logic [OutIdW-1:0]              m_r_id_i,
+  input  logic [AxiDW-1:0]               m_r_data_i,
+  input  logic                           m_r_valid_i,
+  output logic                           m_r_ready_o
+);
+  if (NumIn == 1) begin : g_pass
+    assign m_aw_id_o = s_aw_id_i[0];  assign m_aw_addr_o = s_aw_addr_i[0];
+    assign m_aw_size_o = s_aw_size_i[0]; assign m_aw_valid_o = s_aw_valid_i[0];
+    assign s_aw_ready_o[0] = m_aw_ready_i;
+    assign m_w_data_o = s_w_data_i[0]; assign m_w_strb_o = s_w_strb_i[0];
+    assign m_w_valid_o = s_w_valid_i[0]; assign s_w_ready_o[0] = m_w_ready_i;
+    assign s_b_id_o[0] = m_b_id_i; assign s_b_valid_o[0] = m_b_valid_i; assign m_b_ready_o = s_b_ready_i[0];
+    assign m_ar_id_o = s_ar_id_i[0]; assign m_ar_addr_o = s_ar_addr_i[0];
+    assign m_ar_size_o = s_ar_size_i[0]; assign m_ar_valid_o = s_ar_valid_i[0];
+    assign s_ar_ready_o[0] = m_ar_ready_i;
+    assign s_r_id_o[0] = m_r_id_i; assign s_r_data_o[0] = m_r_data_i;
+    assign s_r_valid_o[0] = m_r_valid_i; assign m_r_ready_o = s_r_ready_i[0];
+  end else begin : g_mux
+    // AR
+    logic [NumIn-1:0] ar_gnt;
+    logic [SIW-1:0]   ar_idx;
+    logic             ar_any;
+    mp_rr_arb #(.N(NumIn)) i_ar_arb (
+      .clk_i, .rst_ni, .req_i (s_ar_valid_i), .advance_i (m_ar_ready_i),
+      .gnt_o (ar_gnt), .idx_o (ar_idx), .valid_o (ar_any)
+    );
+    assign m_ar_valid_o = ar_any;
+    assign m_ar_id_o    = {ar_idx, s_ar_id_i[ar_idx]};
+    assign m_ar_addr_o  = s_ar_addr_i[ar_idx];
+    assign m_ar_size_o  = s_ar_size_i[ar_idx];
+    assign s_ar_ready_o = m_ar_ready_i ? ar_gnt : '0;
+
+    // AW and W: one master's pair at a time. Whichever half passes first,
+    // the other is owed by the same master, and nothing else is forwarded
+    // until it passes.
+    logic             lock_q, lock_aw_q;     // lock_aw_q: the AW is owed, else the W
+    logic [SIW-1:0]   lock_idx_q;
+    logic [NumIn-1:0] aw_gnt;
+    logic [SIW-1:0]   aw_idx, w_idx;
+    logic             aw_any, aw_fire, w_fire;
+    mp_rr_arb #(.N(NumIn)) i_aw_arb (
+      .clk_i, .rst_ni, .req_i (lock_q ? '0 : s_aw_valid_i),
+      .advance_i (aw_fire), .gnt_o (aw_gnt), .idx_o (aw_idx), .valid_o (aw_any)
+    );
+    assign w_idx        = lock_q ? lock_idx_q : aw_idx;
+    assign m_aw_valid_o = lock_q ? (lock_aw_q && s_aw_valid_i[lock_idx_q]) : aw_any;
+    assign m_aw_id_o    = {w_idx, s_aw_id_i[w_idx]};
+    assign m_aw_addr_o  = s_aw_addr_i[w_idx];
+    assign m_aw_size_o  = s_aw_size_i[w_idx];
+    assign m_w_valid_o  = lock_q ? (!lock_aw_q && s_w_valid_i[lock_idx_q])
+                                 : (aw_any && s_w_valid_i[aw_idx]);
+    assign m_w_data_o   = s_w_data_i[w_idx];
+    assign m_w_strb_o   = s_w_strb_i[w_idx];
+    assign aw_fire      = m_aw_valid_o && m_aw_ready_i;
+    assign w_fire       = m_w_valid_o && m_w_ready_i;
+    always_comb begin
+      s_aw_ready_o = '0;
+      s_w_ready_o  = '0;
+      if (m_aw_valid_o) s_aw_ready_o[w_idx] = m_aw_ready_i;
+      if (m_w_valid_o)  s_w_ready_o[w_idx]  = m_w_ready_i;
+    end
+    always_ff @(posedge clk_i or negedge rst_ni) begin
+      if (!rst_ni) begin
+        lock_q     <= 1'b0;
+        lock_aw_q  <= 1'b0;
+        lock_idx_q <= '0;
+      end else if (lock_q) begin
+        if (lock_aw_q ? aw_fire : w_fire) lock_q <= 1'b0;
+      end else if (aw_fire != w_fire) begin
+        lock_q     <= 1'b1;
+        lock_aw_q  <= w_fire;            // the W went first: its AW is owed
+        lock_idx_q <= aw_idx;
+      end
+    end
+
+    // responses by the ID's top bits
+    logic [SIW-1:0] b_idx, r_idx;
+    assign b_idx = m_b_id_i[OutIdW-1 -: SW];
+    assign r_idx = m_r_id_i[OutIdW-1 -: SW];
+    for (genvar i = 0; i < NumIn; i++) begin : g_rsp
+      assign s_b_id_o[i]    = m_b_id_i[InIdW-1:0];
+      assign s_b_valid_o[i] = m_b_valid_i && b_idx == SIW'(i);
+      assign s_r_id_o[i]    = m_r_id_i[InIdW-1:0];
+      assign s_r_data_o[i]  = m_r_data_i;
+      assign s_r_valid_o[i] = m_r_valid_i && r_idx == SIW'(i);
+    end
+    assign m_b_ready_o = s_b_ready_i[b_idx];
+    assign m_r_ready_o = s_r_ready_i[r_idx];
+  end
+endmodule

@@ -1,0 +1,229 @@
+// Simulation testbench for MemPool: the cluster in the evaluation system of
+// ARCH-SYS-001 / SYS-EVAL-001, reduced to what a program needs.
+//
+//   L2           0x8000_0000, 1 MiB, every group port, 12 cycles (SYS-L2-001)
+//   control      0x4000_0000  EOC      write (code << 1) | 1 to end the run
+//                0x4000_0004  WAKE     write a core index, or ~0 for all
+//                0x4000_0008  PUTCHAR  write a character
+//                0x4000_000C  NCORES   read the core count
+//   SPM          0x0000_0000, the cluster's own (ADDR-VIEW-001)
+//
+// The memory map is this tree's (Q-004 reading 1, D-0008). Verilator,
+// --binary --timing; plusargs +l2=<hex> (32-bit words from 0x8000_0000),
+// +max_cycles=<n>, +trace_rsp to log every core's memory responses.
+module mempool_tb;
+  import mempool_pkg::*;
+
+  parameter int unsigned NumCoresPerTile  = 2;
+  parameter int unsigned NumBanksPerTile  = 16;
+  parameter int unsigned NumTilesPerGroup = 2;
+  parameter int unsigned NumGroups        = 4;
+  parameter int unsigned BankWords        = 256;
+  parameter int unsigned SeqBits          = 4;
+  parameter int unsigned NumOutstanding   = 8;
+  localparam int unsigned AxiDW = 512;
+  localparam int unsigned T     = NumTilesPerGroup;
+  localparam int unsigned G     = NumGroups;
+  localparam int unsigned CW    = cl2(NumCoresPerTile);
+  localparam int unsigned TagW  = cl2(NumOutstanding);
+  localparam int unsigned IdW   = 1 + CW + TagW + ((T > 1) ? $clog2(T) : 0);
+  localparam int unsigned NC    = NumCoresPerTile * T * G;
+  localparam int unsigned L2Words = 1 << 18;
+  localparam int unsigned L2Lat   = 12;
+
+  logic clk = 1'b0, rst_n = 1'b0;
+  always #1 clk = ~clk;
+
+  logic [NC-1:0]                wake, sleeping, illegal;
+  logic [G-1:0][IdW-1:0]        aw_id, ar_id, b_id, r_id;
+  logic [G-1:0][31:0]           aw_addr, ar_addr;
+  logic [G-1:0][2:0]            aw_size, ar_size;
+  logic [G-1:0]                 aw_valid, aw_ready, w_valid, w_ready, b_valid, b_ready;
+  logic [G-1:0]                 ar_valid, ar_ready, r_valid, r_ready;
+  logic [G-1:0][AxiDW-1:0]      w_data, r_data;
+  logic [G-1:0][AxiDW/8-1:0]    w_strb;
+
+  mempool_cluster #(
+    .NumCoresPerTile (NumCoresPerTile), .NumBanksPerTile (NumBanksPerTile),
+    .NumTilesPerGroup(NumTilesPerGroup), .NumGroups      (NumGroups),
+    .BankWords       (BankWords),        .SeqBits        (SeqBits),
+    .NumOutstanding  (NumOutstanding),   .AxiDW          (AxiDW)
+  ) dut (
+    .clk_i (clk), .rst_ni (rst_n),
+    .wake_i (wake), .sleeping_o (sleeping), .illegal_o (illegal),
+    .axi_aw_id_o (aw_id), .axi_aw_addr_o (aw_addr), .axi_aw_size_o (aw_size),
+    .axi_aw_valid_o (aw_valid), .axi_aw_ready_i (aw_ready),
+    .axi_w_data_o (w_data), .axi_w_strb_o (w_strb), .axi_w_valid_o (w_valid),
+    .axi_w_ready_i (w_ready),
+    .axi_b_id_i (b_id), .axi_b_valid_i (b_valid), .axi_b_ready_o (b_ready),
+    .axi_ar_id_o (ar_id), .axi_ar_addr_o (ar_addr), .axi_ar_size_o (ar_size),
+    .axi_ar_valid_o (ar_valid), .axi_ar_ready_i (ar_ready),
+    .axi_r_id_i (r_id), .axi_r_data_i (r_data), .axi_r_valid_i (r_valid),
+    .axi_r_ready_o (r_ready)
+  );
+
+  // ------------------------------------------------------------ L2 + control
+  logic [31:0] l2 [L2Words];
+  longint unsigned cycle = 0;
+  int unsigned     max_cycles = 2_000_000;
+  bit              done = 0;
+  int unsigned     exit_code = 0;
+  logic [NC-1:0]   wake_q;
+  assign wake = wake_q;
+
+  typedef struct { longint unsigned due; logic [IdW-1:0] id; logic [AxiDW-1:0] data; } rsp_t;
+  // response FIFOs per port, as rings (Verilator mishandled an array of queues)
+  localparam int unsigned QD = 256;
+  rsp_t rq [G][QD];
+  rsp_t bq [G][QD];
+  int unsigned rq_h [G], rq_t [G], bq_h [G], bq_t [G];
+
+  // AW and W may arrive in either order: hold whichever came first
+  bit                 aw_held [G];
+  logic [IdW-1:0]     aw_hid  [G];
+  logic [31:0]        aw_haddr[G];
+  bit                 w_held  [G];
+  logic [AxiDW-1:0]   w_hdata [G];
+  logic [AxiDW/8-1:0] w_hstrb [G];
+
+  function automatic logic [AxiDW-1:0] read_line(input logic [31:0] addr);
+    logic [AxiDW-1:0] line;
+    logic [31:0] base;
+    base = {addr[31:6], 6'b0};
+    for (int i = 0; i < AxiDW/32; i++) begin
+      logic [31:0] a;
+      a = base + 32'(4*i);
+      if (a[31:28] == 4'h8 && (a - 32'h8000_0000) < 4*L2Words)
+        line[32*i +: 32] = l2[(a - 32'h8000_0000) >> 2];
+      else if (a == 32'h4000_000C)
+        line[32*i +: 32] = NC;
+      else
+        line[32*i +: 32] = 32'h0;
+    end
+    return line;
+  endfunction
+
+  task automatic do_write(input logic [31:0] addr, input logic [AxiDW-1:0] data,
+                          input logic [AxiDW/8-1:0] strb);
+    logic [31:0] base;
+    base = {addr[31:6], 6'b0};
+    for (int i = 0; i < AxiDW/32; i++) begin
+      logic [31:0] a, word, old;
+      logic [3:0]  be;
+      a    = base + 32'(4*i);
+      be   = strb[4*i +: 4];
+      word = data[32*i +: 32];
+      if (be == 4'h0) continue;
+      if (a[31:28] == 4'h8 && (a - 32'h8000_0000) < 4*L2Words) begin
+        old = l2[(a - 32'h8000_0000) >> 2];
+        for (int b = 0; b < 4; b++) if (be[b]) old[8*b +: 8] = word[8*b +: 8];
+        l2[(a - 32'h8000_0000) >> 2] = old;
+      end else if (a == 32'h4000_0000) begin
+        if (word[0]) begin
+          done = 1;
+          exit_code = word >> 1;
+        end
+      end else if (a == 32'h4000_0004) begin
+        if (word == 32'hFFFF_FFFF) wake_q = '1;
+        else if (word < NC) wake_q[word] = 1'b1;
+      end else if (a == 32'h4000_0008) begin
+        $write("%c", word[7:0]);
+      end
+    end
+  endtask
+
+  always_ff @(posedge clk) begin
+    cycle <= cycle + 1;
+    wake_q <= '0;
+    if (rst_n) begin
+      for (int g = 0; g < G; g++) begin
+        if (r_valid[g] && r_ready[g]) rq_h[g] = (rq_h[g] + 1) % QD;
+        if (b_valid[g] && b_ready[g]) bq_h[g] = (bq_h[g] + 1) % QD;
+        if (ar_valid[g] && ar_ready[g]) begin
+          rsp_t r;
+          r.due = cycle + L2Lat; r.id = ar_id[g]; r.data = read_line(ar_addr[g]);
+          rq[g][rq_t[g]] = r; rq_t[g] = (rq_t[g] + 1) % QD;
+          if (rq_t[g] == rq_h[g]) $fatal(1, "[tb] read response FIFO overflow");
+        end
+        if (aw_valid[g] && aw_ready[g]) begin
+          aw_held[g] = 1; aw_hid[g] = aw_id[g]; aw_haddr[g] = aw_addr[g];
+        end
+        if (w_valid[g] && w_ready[g]) begin
+          w_held[g] = 1; w_hdata[g] = w_data[g]; w_hstrb[g] = w_strb[g];
+        end
+        if (aw_held[g] && w_held[g]) begin
+          rsp_t b;
+          do_write(aw_haddr[g], w_hdata[g], w_hstrb[g]);
+          b.due = cycle + L2Lat; b.id = aw_hid[g]; b.data = '0;
+          bq[g][bq_t[g]] = b; bq_t[g] = (bq_t[g] + 1) % QD;
+          if (bq_t[g] == bq_h[g]) $fatal(1, "[tb] write response FIFO overflow");
+          aw_held[g] = 0; w_held[g] = 0;
+        end
+      end
+    end
+    // the response channels, registered from the queues
+    for (int g = 0; g < G; g++) begin
+      aw_ready[g] <= !aw_held[g];
+      w_ready[g]  <= !w_held[g];
+      ar_ready[g] <= 1'b1;
+      r_valid[g]  <= rq_h[g] != rq_t[g] && rq[g][rq_h[g]].due <= cycle + 1;
+      r_id[g]     <= rq[g][rq_h[g]].id;
+      r_data[g]   <= rq[g][rq_h[g]].data;
+      b_valid[g]  <= bq_h[g] != bq_t[g] && bq[g][bq_h[g]].due <= cycle + 1;
+      b_id[g]     <= bq[g][bq_h[g]].id;
+    end
+  end
+
+  // ------------------------------------------------------- trace, core 0
+  bit trace_rsp;
+`define C0 dut.g_group[0].i_group.g_tile[0].i_tile.g_core[0].i_core
+  always @(posedge clk) begin
+    if (trace_rsp && rst_n) begin
+      if (`C0.issue)
+        $display("[%0d] c0 pc %08x inst %08x", cycle, `C0.pc_q, `C0.inst);
+      if (`C0.data_req_valid_o && `C0.data_req_ready_i)
+        $display("[%0d] c0 req %08x w%0d be %x wd %08x amo %0d tag %0d", cycle,
+                 `C0.data_req_addr_o, `C0.data_req_write_o, `C0.data_req_be_o,
+                 `C0.data_req_wdata_o, `C0.data_req_amo_o, `C0.data_req_tag_o);
+      if (ar_valid[0] && ar_ready[0]) $display("[%0d] ar0 %08x id %x size %0d", cycle, ar_addr[0], ar_id[0], ar_size[0]);
+      if (r_valid[0] && r_ready[0])   $display("[%0d] r0 id %x", cycle, r_id[0]);
+      if (r_valid[0] && !r_ready[0])  $display("[%0d] r0 stalled id %x", cycle, r_id[0]);
+      if (`C0.data_rsp_valid_i)
+        $display("[%0d] c0 rsp %08x tag %0d", cycle, `C0.data_rsp_rdata_i, `C0.data_rsp_tag_i);
+    end
+  end
+
+  // ------------------------------------------------------------------- run
+  initial begin
+    string hex;
+    for (int i = 0; i < L2Words; i++) l2[i] = 32'h0;
+    for (int g = 0; g < G; g++) begin
+      aw_held[g] = 0; w_held[g] = 0; rq_h[g] = 0; rq_t[g] = 0; bq_h[g] = 0; bq_t[g] = 0;
+    end
+    wake_q = '0;
+    aw_ready = '0; w_ready = '0; ar_ready = '0; r_valid = '0; b_valid = '0;
+    if (!$value$plusargs("l2=%s", hex)) begin
+      $display("[tb] no +l2=<hex> given");
+      $finish;
+    end
+    void'($value$plusargs("max_cycles=%d", max_cycles));
+    trace_rsp = $test$plusargs("trace_rsp");
+    $readmemh(hex, l2);
+    $display("[tb] %0d cores: %0d groups x %0d tiles x %0d cores, %0d banks/tile",
+             NC, G, T, NumCoresPerTile, NumBanksPerTile);
+    repeat (5) @(posedge clk);
+    rst_n = 1'b1;
+    while (!done && cycle < max_cycles && illegal == '0) @(posedge clk);
+    if (illegal != '0) begin
+      $display("[tb] FAIL: illegal instruction, cores %b", illegal);
+      $fatal(1);
+    end
+    if (!done) begin
+      $display("[tb] FAIL: timeout after %0d cycles", cycle);
+      $fatal(1);
+    end
+    $display("[tb] EOC %0d after %0d cycles", exit_code, cycle);
+    if (exit_code != 0) $fatal(1);
+    $finish;
+  end
+endmodule
