@@ -25,6 +25,10 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 - **Invalidates:** nothing yet published. The first measured numbers (tile
   area and timing, 1/3/5-cycle latency in simulation) are evidence for the
   interim readings, not closures.
+- Correction (2026-10-23): [[D-0006]]'s clock is 2500 ps, not 1000 ps.
+  Placement at 1000 ps measured the tile's critical path at 2360 ps (the
+  single-stage core's fetch-to-bank path, about 60 cells); D-0006 item 6 now
+  records both numbers.
 
 ### 2026-09-28 — tree created at `spec-v0.1`, from the paper alone
 

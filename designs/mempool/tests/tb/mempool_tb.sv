@@ -50,6 +50,7 @@ module mempool_tb;
   logic [G-1:0][AxiDW-1:0]      w_data, r_data;
   logic [G-1:0][AxiDW/8-1:0]    w_strb;
 
+`ifndef MP_TB_NO_CLUSTER   // a gate-netlist build carries no cluster RTL
   if (!TileOnly) begin : g_cluster
   mempool_cluster #(
       .NumCoresPerTile (NumCoresPerTile), .NumBanksPerTile (NumBanksPerTile),
@@ -69,7 +70,9 @@ module mempool_tb;
       .axi_r_id_i (r_id), .axi_r_data_i (r_data), .axi_r_valid_i (r_valid),
       .axi_r_ready_o (r_ready)
     );
-  end else begin : g_tile
+  end else
+`endif
+  if (1) begin : g_tile
     mp_tile_world #(
       .NumCoresPerTile (NumCoresPerTile), .NumBanksPerTile (NumBanksPerTile),
       .NumTilesPerGroup(NumTilesPerGroup), .NumGroups      (NumGroups),
@@ -96,7 +99,7 @@ module mempool_tb;
   int unsigned     max_cycles = 2_000_000;
   bit              done = 0;
   int unsigned     exit_code = 0;
-  logic [NC-1:0]   wake_q;
+  logic [NC-1:0]   wake_q, wake_req;
   assign wake = wake_q;
 
   typedef struct { longint unsigned due; logic [IdW-1:0] id; logic [AxiDW-1:0] data; } rsp_t;
@@ -152,8 +155,8 @@ module mempool_tb;
           exit_code = word >> 1;
         end
       end else if (a == 32'h4000_0004) begin
-        if (word == 32'hFFFF_FFFF) wake_q = '1;
-        else if (word < NC) wake_q[word] = 1'b1;
+        if (word == 32'hFFFF_FFFF) wake_req = '1;
+        else if (word < NC) wake_req[word] = 1'b1;
       end else if (a == 32'h4000_0008) begin
         $write("%c", word[7:0]);
       end
@@ -162,7 +165,7 @@ module mempool_tb;
 
   always_ff @(posedge clk) begin
     cycle <= cycle + 1;
-    wake_q <= '0;
+    wake_req = '0;
     if (rst_n) begin
       for (int g = 0; g < G; g++) begin
         if (r_valid[g] && r_ready[g]) rq_h[g] = (rq_h[g] + 1) % QD;
@@ -189,6 +192,8 @@ module mempool_tb;
         end
       end
     end
+    // a wake-up is a one-cycle pulse, registered like every other output
+    wake_q <= wake_req;
     // the response channels, registered from the queues
     for (int g = 0; g < G; g++) begin
       aw_ready[g] <= !aw_held[g];
@@ -204,6 +209,7 @@ module mempool_tb;
 
   // ------------------------------------------------------- trace, core 0
   bit trace_rsp;
+`ifndef MP_TB_NO_CLUSTER
 `define C0 g_cluster.dut.g_group[0].i_group.g_tile[0].i_tile.g_core[0].i_core
   if (!TileOnly) begin : g_trace
   always @(posedge clk) begin
@@ -222,6 +228,7 @@ module mempool_tb;
     end
   end
   end
+`endif
 
   // ------------------------------------------------------------------- run
   initial begin

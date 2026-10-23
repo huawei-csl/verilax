@@ -59,7 +59,10 @@ class Config:
 
 
 def _run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
-    return subprocess.run(cmd, check=True, text=True, capture_output=True, **kw)
+    p = subprocess.run(cmd, text=True, capture_output=True, **kw)
+    if p.returncode:
+        raise RuntimeError(f"{cmd[0]} failed ({p.returncode}):\n{p.stdout[-3000:]}\n{p.stderr[-6000:]}")
+    return p
 
 
 def sources() -> list[Path]:
@@ -85,7 +88,7 @@ def build_sim(cfg: Config, jobs: int = 8, netlist: Path | None = None,
         macros = sorted((DESIGN / "pnr" / "verilog").glob("fakeram7_*.v"))
         srcs = [RTL / "mempool_pkg.sv", *cells, *macros, netlist,
                 HERE / "tb" / "mp_tile_world.sv", HERE / "tb" / "mempool_tb.sv"]
-        defs = ["--x-assign", "0", "--x-initial", "0", "-Wno-MULTIDRIVEN", "-Wno-PINMISSING",
+        defs = ["-DMP_TB_NO_CLUSTER", "--x-assign", "0", "--x-initial", "0", "-Wno-MULTIDRIVEN", "-Wno-PINMISSING",
                 "-Wno-SPECIFYIGN"]
     if exe.exists() and all(exe.stat().st_mtime > s.stat().st_mtime for s in srcs):
         return exe
@@ -101,6 +104,20 @@ def build_sim(cfg: Config, jobs: int = 8, netlist: Path | None = None,
     ]
     _run(cmd, cwd=out)
     return exe
+
+
+def asap7_cells() -> list[Path]:
+    """ASAP7's RVT behavioural cell models, the set hdl/scripts/asap7-cells.sh names."""
+    root = Path(os.environ.get("ORFS_DIR", DESIGN.parents[1] / "toolchains" / "openroad" / "flow"))
+    if not (root / "platforms").exists():
+        # a worktree has no submodules: use the main checkout's, as toolchains.sh does
+        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                                cwd=DESIGN, text=True, capture_output=True).stdout.strip()
+        root = Path(common).parent / "toolchains" / "openroad" / "flow"
+    cells = root / "platforms" / "asap7" / "verilog" / "stdcell"
+    return [cells / f for f in ("asap7sc7p5t_AO_RVT_TT_201020.v", "asap7sc7p5t_INVBUF_RVT_TT_201020.v",
+                                "asap7sc7p5t_OA_RVT_TT_201020.v", "asap7sc7p5t_SIMPLE_RVT_TT_201020.v",
+                                "dff.v", "empty.v")] + [HERE / "tb" / "asap7_dffasr.v"]
 
 
 def build_program(name: str, cfg: Config, extra_defines: dict | None = None) -> Path:

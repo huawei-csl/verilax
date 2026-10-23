@@ -36,10 +36,11 @@ class: compute
 rtl:
   top: mp_tile
 
-# 1000 ps at TT: this tree's reading of CON-TIME-001's "about 60 gate delays"
-# in ASAP7 (D-0006). designs/mempool/pnr/constraint.sdc states the same period
-# and takes precedence; the two are kept in step on purpose.
-clock-ns: 1.0
+# 2500 ps at TT: CON-TIME-001's "about 60 gate delays" as this flow measured
+# them in ASAP7 RVT (D-0006; 1000 ps was the first reading and missed by
+# 1360 ps). designs/mempool/pnr/constraint.sdc states the same period and takes
+# precedence; the two are kept in step on purpose.
+clock-ns: 2.5
 
 build: designs/mempool/build
 tests: designs/mempool/tests
