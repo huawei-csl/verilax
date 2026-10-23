@@ -29,6 +29,8 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
   Placement at 1000 ps measured the tile's critical path at 2360 ps (the
   single-stage core's fetch-to-bank path, about 60 cells); D-0006 item 6 now
   records both numbers.
+- Correction (2026-10-23, later): 2700 ps, not 2500 ps — the path placed at
+  2500 ps measured 2423 ps before the clock tree; D-0006 item 6 says so.
 
 ### 2026-09-28 — tree created at `spec-v0.1`, from the paper alone
 

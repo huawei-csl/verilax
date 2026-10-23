@@ -8,9 +8,12 @@
 //   * one reservation register owned by the core that placed it (Q-009
 //     reading 2, D-0008): an lr.w replaces it, a write to its word clears it,
 //     an sc.w succeeds only for its owner and only while it stands;
-//   * a hold register, so a response the interconnect cannot take at once is
-//     kept rather than lost — the macro's output does not survive a cycle with
-//     its enable low.
+//   * a two-entry hold queue, so a response the interconnect cannot take at
+//     once is kept rather than lost — the macro's output does not survive a
+//     cycle with its enable low — and so that whether the bank takes a request
+//     never depends on whether its last response was taken this cycle: no
+//     ready travels combinationally from the response side to the request
+//     side, which is what keeps a tile's ports free of feedthrough (D-0008).
 // Every request is answered, stores with a zero word (D-0007).
 module mp_bank #(
   parameter int unsigned RowW   = 8,     // log2 of the bank's words (PRM-BANKSZ-001)
@@ -45,11 +48,11 @@ module mp_bank #(
   logic [RowW-1:0]  acc_row_q;
   logic [MetaW-1:0] acc_meta_q;
   logic [IniW-1:0]  acc_ini_q;
-  // a response the interconnect has not taken yet
-  logic             hold_valid_q;
-  logic [31:0]      hold_data_q;
-  logic [MetaW-1:0] hold_meta_q;
-  logic [IniW-1:0]  hold_ini_q;
+  // responses the interconnect has not taken yet, oldest in entry 0
+  logic [1:0]             hold_valid_q;
+  logic [1:0][31:0]       hold_data_q;
+  logic [1:0][MetaW-1:0]  hold_meta_q;
+  logic [1:0][IniW-1:0]   hold_ini_q;
   // the reservation
   logic              res_valid_q;
   logic [RowW-1:0]   res_row_q;
@@ -63,9 +66,7 @@ module mp_bank #(
   assign is_amo_rmw = (req_amo_i != AmoNone) && !is_lr && !is_sc;
   assign sc_ok      = res_valid_q && res_row_q == req_row_i && res_owner_q == req_owner_i;
 
-  assign req_ready_o = !(acc_valid_q && acc_rmw_q)
-                    && (!acc_valid_q  || rsp_ready_i)
-                    && (!hold_valid_q || rsp_ready_i);
+  assign req_ready_o = !(acc_valid_q && acc_rmw_q) && !hold_valid_q[0];
   assign accept = req_valid_i && req_ready_o;
 
   // the AMO ALU, on the word read last cycle
@@ -120,20 +121,28 @@ module mp_bank #(
   assign acc_data = acc_sc_q    ? {31'b0, acc_sc_fail_q} :
                     acc_store_q ? 32'b0 : sram_rdata;
 
-  assign rsp_valid_o = acc_valid_q || hold_valid_q;
-  assign rsp_rdata_o = hold_valid_q ? hold_data_q : acc_data;
-  assign rsp_meta_o  = hold_valid_q ? hold_meta_q : acc_meta_q;
-  assign rsp_ini_o   = hold_valid_q ? hold_ini_q  : acc_ini_q;
+  assign rsp_valid_o = acc_valid_q || hold_valid_q[0];
+  assign rsp_rdata_o = hold_valid_q[0] ? hold_data_q[0] : acc_data;
+  assign rsp_meta_o  = hold_valid_q[0] ? hold_meta_q[0] : acc_meta_q;
+  assign rsp_ini_o   = hold_valid_q[0] ? hold_ini_q[0]  : acc_ini_q;
+
+  // the hold queue: shift out what was taken, then park the access in flight
+  // if it was not the response that went
+  logic       pop, push;
+  logic [1:0] after_pop;
+  assign pop       = hold_valid_q[0] && rsp_ready_i;
+  assign push      = acc_valid_q && (hold_valid_q[0] || !rsp_ready_i);
+  assign after_pop = pop ? {1'b0, hold_valid_q[1]} : hold_valid_q;
 
   always_ff @(posedge clk_i or negedge rst_ni) begin
     if (!rst_ni) begin
       acc_valid_q  <= 1'b0;
-      hold_valid_q <= 1'b0;
+      hold_valid_q <= '0;
       res_valid_q  <= 1'b0;
     end else begin
       acc_valid_q <= accept;
-      if (hold_valid_q && rsp_ready_i)                 hold_valid_q <= 1'b0;
-      else if (acc_valid_q && !rsp_ready_i)            hold_valid_q <= 1'b1;
+      if (push) hold_valid_q <= after_pop[0] ? 2'b11 : 2'b01;
+      else      hold_valid_q <= after_pop;
 
       if (accept) begin
         if (is_lr)
@@ -143,6 +152,19 @@ module mp_bank #(
         else if ((req_write_i || is_amo_rmw) && res_row_q == req_row_i)
           res_valid_q <= 1'b0;             // a write to the reserved word
       end
+    end
+  end
+
+  always_ff @(posedge clk_i) begin
+    if (pop) begin
+      hold_data_q[0] <= hold_data_q[1];
+      hold_meta_q[0] <= hold_meta_q[1];
+      hold_ini_q[0]  <= hold_ini_q[1];
+    end
+    if (push) begin
+      hold_data_q[after_pop[0]] <= acc_data;
+      hold_meta_q[after_pop[0]] <= acc_meta_q;
+      hold_ini_q[after_pop[0]]  <= acc_ini_q;
     end
   end
 
@@ -161,11 +183,6 @@ module mp_bank #(
         res_row_q   <= req_row_i;
         res_owner_q <= req_owner_i;
       end
-    end
-    if (acc_valid_q && !rsp_ready_i && !hold_valid_q) begin
-      hold_data_q <= acc_data;
-      hold_meta_q <= acc_meta_q;
-      hold_ini_q  <= acc_ini_q;
     end
   end
 endmodule

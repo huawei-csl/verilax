@@ -7,9 +7,11 @@
 # decode, the address adder, the bank decode and the tile crossbar's
 # arbitration into a bank's write enable -- about 50 logic cells and 15
 # buffers, i.e. the paper's 60 gate delays, which in ASAP7 RVT with this flow
-# take about 40 ps each. 2500 ps is that path with margin for routing
-# (D-0006); shortening it means changing the single-stage core or the
-# one-cycle local access, which CON-TIME-001 forbids buying with latency.
+# take about 40 ps each. Re-placed at 2500 ps it measured 2423 ps register to
+# register before clock-tree synthesis; 2700 ps leaves that path room for the
+# clock tree and routing (D-0006). Shortening it means changing the
+# single-stage core or the one-cycle local access, which CON-TIME-001 forbids
+# buying with latency.
 #
 # Every port is constrained at 25 % of the period on its outside. The ports
 # that matter are the remote ones: an incoming request goes combinationally
@@ -19,7 +21,7 @@ current_design mp_tile
 
 set clk_name        core_clock
 set clk_port_name   clk_i
-set clk_period      2500
+set clk_period      2700
 set clk_io_pct      0.25
 
 set clk_port [get_ports $clk_port_name]
