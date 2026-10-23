@@ -54,6 +54,23 @@ export MACRO_PLACE_CHANNEL    = 12 12
 
 export CTS_BUF_CELL    = BUFx8_ASAP7_75t_R
 
+# --- pins ----------------------------------------------------------------------
+# 1 um between pins, not ORFS's default 2 tracks (~0.1 um). Measured 2026-10-23
+# (job 5645647, the chain resumed from CTS under the 11 % adjustment below):
+# detailed route never converged. It oscillated between ~900 and ~13 000
+# violations for 58 iterations over 2 days, and every violation at iterations
+# 40 and 55 (1072 and 2360) lay in one 50 x 50 um bin, x = 1000-1050 um,
+# y = 1850-1900 um, under the top edge where place_pins had put 1111 of the
+# block's 2393 pins into 236 um. Pin placement packs pins toward the logic
+# they drive; a 1 um floor spreads that cluster over ~1.1 mm of the ~1.9 mm
+# edge, at a few hundred um of extra I/O wire. It reruns place and CTS.
+export PLACE_PINS_ARGS = -min_distance 1
+
+# A ceiling on detailed route, so a block that still does not converge ends
+# with a routed database and its violation count rather than walling for days:
+# the 2026-10-21 trajectory was at ~1100 by iteration 22 and never below 881.
+export DETAILED_ROUTE_END_ITERATION = 30
+
 # --- global route ------------------------------------------------------------------
 # 11 % of each layer reserved instead of the platform's 25 %: the 2026-10-19
 # global route overflowed only at the pin cluster on the top edge, by at most
