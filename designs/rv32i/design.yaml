@@ -35,7 +35,7 @@ harness:
 # A measurement probe, not a requirement: CON-FMAX-001 states no frequency and
 # Q-001 holds it open. Kept in step with designs/rv32i/pnr/constraint.sdc, which
 # takes precedence (synth.sh reads this only when a design has no SDC).
-clock-ns: 1.0
+clock-ns: 1.2
 
 # Six stages below are `unserved` and not `n/a`: this design HAS need of what
 # they do and this repository has no stage that serves it. `scripts/harness.py`

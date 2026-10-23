@@ -6,6 +6,11 @@
 # probe, the period this implementation is checked at, and the measured slack
 # beside it is the number Q-001 can be answered with.
 #
+# Measured first at 1000 ps (TODO #135, 2026-10-23): routed at TT with
+# -87 ps setup slack, 29 endpoints, the worst path from imem_rdata_i into the
+# register file. 1200 ps is that path plus margin, with the I/O budget scaled
+# with it.
+#
 # The two memories are outside the core (MEM-TIME-001), so their access time is
 # modelled as I/O delay: each memory's share of the cycle is the input delay on
 # its read data and the output delay on its address. Port names are the ones
@@ -14,7 +19,7 @@ current_design rv32i_core
 
 set clk_name        core_clock
 set clk_port_name   clk
-set clk_period      1000
+set clk_period      1200
 set clk_io_pct      0.2
 
 set clk_port [get_ports $clk_port_name]

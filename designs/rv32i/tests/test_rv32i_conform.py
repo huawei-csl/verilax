@@ -91,12 +91,16 @@ def test_every_halt_cause_is_reached():
                     arch.FAULT_FETCH_MISALIGNED}
 
 
-@pytest.mark.parametrize("at", [5, 40, rv32i_boot.BOOT_CYCLES + 1])
+# Reset points: before the boot loader restores word 0 (so the restart boots
+# again), and twice after the boot (so the restart runs the program on the
+# registers the boot left, which reset does not clear — CORE-RF-003). Never
+# between the two: the restart would then run the program on registers the
+# boot had not written yet, whose values CORE-RF-003 leaves undefined — the
+# routed netlist powers up differently from the reference, and both are right.
+@pytest.mark.parametrize("at", [2, rv32i_boot.BOOT_CYCLES + 1, rv32i_boot.BOOT_CYCLES + 20])
 def test_reset_mid_run_restarts_at_the_vector(sim, at):
     """EXEC-RESET-001: a reset asserted mid-run issues no access, clears the
-    halt, and the core restarts at the reset vector — before, inside and just
-    after the boot sequence. The register file is not cleared (CORE-RF-003),
-    which the boot sequence makes irrelevant to the comparison by reloading it."""
+    halt, and the core restarts at the reset vector."""
     progs = [p for p in PROGRAMS if "ADD" in p.name][:8] or PROGRAMS[:8]
     jobs, exps = [], []
     for prog in progs:
