@@ -35,14 +35,15 @@ class Config:
     groups: int
     tiles: int               # per group
     cores: int               # per tile
+    tile_only: bool = False  # one mp_tile in the design point's map (mp_tile_world.sv)
 
     @property
     def name(self) -> str:
-        return f"g{self.groups}t{self.tiles}c{self.cores}"
+        return "tile" if self.tile_only else f"g{self.groups}t{self.tiles}c{self.cores}"
 
     @property
     def num_cores(self) -> int:
-        return self.groups * self.tiles * self.cores
+        return self.cores if self.tile_only else self.groups * self.tiles * self.cores
 
     @property
     def num_tiles(self) -> int:
@@ -50,6 +51,8 @@ class Config:
 
     @classmethod
     def parse(cls, s: str) -> "Config":
+        if s == "tile":
+            return cls(4, 16, 4, tile_only=True)
         g, rest = s[1:].split("t")
         t, c = rest.split("c")
         return cls(int(g), int(t), int(c))
@@ -62,23 +65,38 @@ def _run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
 def sources() -> list[Path]:
     lines = (RTL / "mempool.f").read_text().splitlines()
     rtl = [RTL / l.strip() for l in lines if l.strip() and not l.strip().startswith("//")]
-    return rtl + [HERE / "tb" / "mempool_tb.sv"]
+    return rtl + [HERE / "tb" / "mp_tile_world.sv", HERE / "tb" / "mempool_tb.sv"]
 
 
-def build_sim(cfg: Config, jobs: int = 8) -> Path:
-    """The Verilator binary for one configuration, rebuilt when a source is newer."""
-    out = BUILD / cfg.name
+def build_sim(cfg: Config, jobs: int = 8, netlist: Path | None = None,
+              cells: list[Path] = (), tag: str = "") -> Path:
+    """The Verilator binary for one configuration, rebuilt when a source is newer.
+
+    With `netlist` (tile_only only), the tile's RTL is replaced by that gate
+    netlist, read with the ASAP7 cell models `cells` and the SRAM macro models.
+    """
+    out = BUILD / (cfg.name + (f"-{tag}" if tag else ""))
     exe = out / "obj" / "Vmempool_tb"
-    srcs = sources()
+    if netlist is None:
+        srcs = sources()
+        defs = ["-DMP_BEHAV_SRAM"]
+    else:
+        assert cfg.tile_only, "a gate netlist is a tile"
+        macros = sorted((DESIGN / "pnr" / "verilog").glob("fakeram7_*.v"))
+        srcs = [RTL / "mempool_pkg.sv", *cells, *macros, netlist,
+                HERE / "tb" / "mp_tile_world.sv", HERE / "tb" / "mempool_tb.sv"]
+        defs = ["--x-assign", "0", "--x-initial", "0", "-Wno-MULTIDRIVEN", "-Wno-PINMISSING",
+                "-Wno-SPECIFYIGN"]
     if exe.exists() and all(exe.stat().st_mtime > s.stat().st_mtime for s in srcs):
         return exe
     out.mkdir(parents=True, exist_ok=True)
     cmd = [
-        "verilator", "--binary", "--timing", "-O3", "-j", str(jobs),
-        "-Wno-fatal", "-Wno-lint", "-Wno-style", "-Wno-UNOPTFLAT",
-        "-DMP_BEHAV_SRAM", "--top-module", "mempool_tb",
+        "verilator", "--binary", "--timing", "-O3" if netlist is None else "-O1",
+        "-j", str(jobs), "-Wno-fatal", "-Wno-lint", "-Wno-style", "-Wno-UNOPTFLAT",
+        *defs, "--top-module", "mempool_tb",
         f"-GNumGroups={cfg.groups}", f"-GNumTilesPerGroup={cfg.tiles}",
         f"-GNumCoresPerTile={cfg.cores}", f"-GSeqBits={SEQ_BITS}",
+        f"-GTileOnly={int(cfg.tile_only)}",
         "--Mdir", str(out / "obj"), *map(str, srcs),
     ]
     _run(cmd, cwd=out)
@@ -89,7 +107,7 @@ def build_program(name: str, cfg: Config, extra_defines: dict | None = None) -> 
     """The test program as $readmemh words for the L2 at 0x8000_0000."""
     out = BUILD / cfg.name / "sw"
     out.mkdir(parents=True, exist_ok=True)
-    tile_bits = (cfg.num_tiles - 1).bit_length()
+    tile_bits = (cfg.groups * cfg.tiles - 1).bit_length()
     seq_bytes = 1 << (SEQ_BITS + (BANKS_PER_TILE - 1).bit_length() + 2)
     spm_bytes = cfg.num_tiles * BANKS_PER_TILE * BANK_WORDS * 4
     defs = {
@@ -100,6 +118,8 @@ def build_program(name: str, cfg: Config, extra_defines: dict | None = None) -> 
         **(extra_defines or {}),
     }
     shared = cfg.num_tiles * seq_bytes
+    out = BUILD / cfg.name / "sw"
+    out.mkdir(parents=True, exist_ok=True)
     elf, hexf = out / f"{name}.elf", out / f"{name}.hex"
     flags = ["-march=rv32ima_zicsr", "-mabi=ilp32", "-O2", "-nostdlib", "-ffreestanding",
              "-fno-builtin", "-static", "-I", str(SW), *[f"-D{k}={v}" for k, v in defs.items()]]

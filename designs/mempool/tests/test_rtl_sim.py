@@ -3,7 +3,9 @@
 Each configuration keeps the paper's tile (16 banks of 1 KiB) and shrinks the
 counts around it (D-0006). g4t2c2 is TopH complete — four groups, all three
 remote directions — at 16 cores; g1t4c4 is one group of the paper's 4-core
-tiles; g2t2c4 is two groups joined east only. What each program checks is
+tiles; g2t2c4 is two groups joined east only; `tile` is the configuration the flow
+hardens, mp_tile alone in the design point's address map with the rest of
+the SPM modelled (tb/mp_tile_world.sv). What each program checks is
 in its own header under sw/.
 """
 import shutil
@@ -17,7 +19,7 @@ pytestmark = pytest.mark.skipif(
     shutil.which("verilator") is None or shutil.which(f"{ms.CROSS}gcc") is None,
     reason="needs verilator and the RISC-V GNU toolchain")
 
-CONFIGS = ["g4t2c2", "g1t4c4", "g2t2c4"]
+CONFIGS = ["g4t2c2", "g1t4c4", "g2t2c4", "tile"]
 
 
 @pytest.fixture(scope="module", params=CONFIGS)

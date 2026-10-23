@@ -8,6 +8,12 @@
 //                0x4000_000C  NCORES   read the core count
 //   SPM          0x0000_0000, the cluster's own (ADDR-VIEW-001)
 //
+// TileOnly=1 puts ONE mp_tile in place of the cluster, with no parameters
+// given, so the same bench runs the tile's RTL and its gate netlists: tile 0
+// of group 0 in the design point's address map, its remote ports answered by
+// a behavioural model of the other 63 tiles' banks, at the latencies the
+// group and the cluster would give (3 and 5 cycles, ICN-LAT-001).
+//
 // The memory map is this tree's (Q-004 reading 1, D-0008). Verilator,
 // --binary --timing; plusargs +l2=<hex> (32-bit words from 0x8000_0000),
 // +max_cycles=<n>, +trace_rsp to log every core's memory responses.
@@ -21,13 +27,14 @@ module mempool_tb;
   parameter int unsigned BankWords        = 256;
   parameter int unsigned SeqBits          = 4;
   parameter int unsigned NumOutstanding   = 8;
+  parameter bit          TileOnly         = 1'b0;
   localparam int unsigned AxiDW = 512;
   localparam int unsigned T     = NumTilesPerGroup;
-  localparam int unsigned G     = NumGroups;
+  localparam int unsigned G     = TileOnly ? 1 : NumGroups;      // AXI ports
   localparam int unsigned CW    = cl2(NumCoresPerTile);
   localparam int unsigned TagW  = cl2(NumOutstanding);
-  localparam int unsigned IdW   = 1 + CW + TagW + ((T > 1) ? $clog2(T) : 0);
-  localparam int unsigned NC    = NumCoresPerTile * T * G;
+  localparam int unsigned IdW   = 1 + CW + TagW + ((T > 1 && !TileOnly) ? $clog2(T) : 0);
+  localparam int unsigned NC    = TileOnly ? NumCoresPerTile : NumCoresPerTile * T * G;
   localparam int unsigned L2Words = 1 << 18;
   localparam int unsigned L2Lat   = 12;
 
@@ -43,24 +50,45 @@ module mempool_tb;
   logic [G-1:0][AxiDW-1:0]      w_data, r_data;
   logic [G-1:0][AxiDW/8-1:0]    w_strb;
 
+  if (!TileOnly) begin : g_cluster
   mempool_cluster #(
-    .NumCoresPerTile (NumCoresPerTile), .NumBanksPerTile (NumBanksPerTile),
-    .NumTilesPerGroup(NumTilesPerGroup), .NumGroups      (NumGroups),
-    .BankWords       (BankWords),        .SeqBits        (SeqBits),
-    .NumOutstanding  (NumOutstanding),   .AxiDW          (AxiDW)
-  ) dut (
-    .clk_i (clk), .rst_ni (rst_n),
-    .wake_i (wake), .sleeping_o (sleeping), .illegal_o (illegal),
-    .axi_aw_id_o (aw_id), .axi_aw_addr_o (aw_addr), .axi_aw_size_o (aw_size),
-    .axi_aw_valid_o (aw_valid), .axi_aw_ready_i (aw_ready),
-    .axi_w_data_o (w_data), .axi_w_strb_o (w_strb), .axi_w_valid_o (w_valid),
-    .axi_w_ready_i (w_ready),
-    .axi_b_id_i (b_id), .axi_b_valid_i (b_valid), .axi_b_ready_o (b_ready),
-    .axi_ar_id_o (ar_id), .axi_ar_addr_o (ar_addr), .axi_ar_size_o (ar_size),
-    .axi_ar_valid_o (ar_valid), .axi_ar_ready_i (ar_ready),
-    .axi_r_id_i (r_id), .axi_r_data_i (r_data), .axi_r_valid_i (r_valid),
-    .axi_r_ready_o (r_ready)
-  );
+      .NumCoresPerTile (NumCoresPerTile), .NumBanksPerTile (NumBanksPerTile),
+      .NumTilesPerGroup(NumTilesPerGroup), .NumGroups      (NumGroups),
+      .BankWords       (BankWords),        .SeqBits        (SeqBits),
+      .NumOutstanding  (NumOutstanding),   .AxiDW          (AxiDW)
+    ) dut (
+      .clk_i (clk), .rst_ni (rst_n),
+      .wake_i (wake), .sleeping_o (sleeping), .illegal_o (illegal),
+      .axi_aw_id_o (aw_id), .axi_aw_addr_o (aw_addr), .axi_aw_size_o (aw_size),
+      .axi_aw_valid_o (aw_valid), .axi_aw_ready_i (aw_ready),
+      .axi_w_data_o (w_data), .axi_w_strb_o (w_strb), .axi_w_valid_o (w_valid),
+      .axi_w_ready_i (w_ready),
+      .axi_b_id_i (b_id), .axi_b_valid_i (b_valid), .axi_b_ready_o (b_ready),
+      .axi_ar_id_o (ar_id), .axi_ar_addr_o (ar_addr), .axi_ar_size_o (ar_size),
+      .axi_ar_valid_o (ar_valid), .axi_ar_ready_i (ar_ready),
+      .axi_r_id_i (r_id), .axi_r_data_i (r_data), .axi_r_valid_i (r_valid),
+      .axi_r_ready_o (r_ready)
+    );
+  end else begin : g_tile
+    mp_tile_world #(
+      .NumCoresPerTile (NumCoresPerTile), .NumBanksPerTile (NumBanksPerTile),
+      .NumTilesPerGroup(NumTilesPerGroup), .NumGroups      (NumGroups),
+      .BankWords       (BankWords),        .NumOutstanding (NumOutstanding),
+      .AxiDW           (AxiDW)
+    ) world (
+      .clk_i (clk), .rst_ni (rst_n),
+      .wake_i (wake), .sleeping_o (sleeping), .illegal_o (illegal),
+      .axi_aw_id_o (aw_id), .axi_aw_addr_o (aw_addr), .axi_aw_size_o (aw_size),
+      .axi_aw_valid_o (aw_valid), .axi_aw_ready_i (aw_ready),
+      .axi_w_data_o (w_data), .axi_w_strb_o (w_strb), .axi_w_valid_o (w_valid),
+      .axi_w_ready_i (w_ready),
+      .axi_b_id_i (b_id), .axi_b_valid_i (b_valid), .axi_b_ready_o (b_ready),
+      .axi_ar_id_o (ar_id), .axi_ar_addr_o (ar_addr), .axi_ar_size_o (ar_size),
+      .axi_ar_valid_o (ar_valid), .axi_ar_ready_i (ar_ready),
+      .axi_r_id_i (r_id), .axi_r_data_i (r_data), .axi_r_valid_i (r_valid),
+      .axi_r_ready_o (r_ready)
+    );
+  end
 
   // ------------------------------------------------------------ L2 + control
   logic [31:0] l2 [L2Words];
@@ -176,7 +204,8 @@ module mempool_tb;
 
   // ------------------------------------------------------- trace, core 0
   bit trace_rsp;
-`define C0 dut.g_group[0].i_group.g_tile[0].i_tile.g_core[0].i_core
+`define C0 g_cluster.dut.g_group[0].i_group.g_tile[0].i_tile.g_core[0].i_core
+  if (!TileOnly) begin : g_trace
   always @(posedge clk) begin
     if (trace_rsp && rst_n) begin
       if (`C0.issue)
@@ -191,6 +220,7 @@ module mempool_tb;
       if (`C0.data_rsp_valid_i)
         $display("[%0d] c0 rsp %08x tag %0d", cycle, `C0.data_rsp_rdata_i, `C0.data_rsp_tag_i);
     end
+  end
   end
 
   // ------------------------------------------------------------------- run
@@ -209,8 +239,12 @@ module mempool_tb;
     void'($value$plusargs("max_cycles=%d", max_cycles));
     trace_rsp = $test$plusargs("trace_rsp");
     $readmemh(hex, l2);
-    $display("[tb] %0d cores: %0d groups x %0d tiles x %0d cores, %0d banks/tile",
-             NC, G, T, NumCoresPerTile, NumBanksPerTile);
+    if (TileOnly)
+      $display("[tb] one tile: %0d cores, %0d banks, in a %0d x %0d-tile address map",
+               NumCoresPerTile, NumBanksPerTile, NumGroups, T);
+    else
+      $display("[tb] %0d cores: %0d groups x %0d tiles x %0d cores, %0d banks/tile",
+               NC, G, T, NumCoresPerTile, NumBanksPerTile);
     repeat (5) @(posedge clk);
     rst_n = 1'b1;
     while (!done && cycle < max_cycles && illegal == '0) @(posedge clk);
