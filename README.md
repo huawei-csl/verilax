@@ -107,7 +107,7 @@ elaborated the design.
 | [`rv32i`](designs/rv32i/ndf/README.md) | a minimal RV32I core — single-cycle, Harvard, no CSRs, no traps, no privilege modes. A specification with a golden model and a program corpus, and no implementation yet | `compute` | 15 / 26 |
 | [`cva6-ara`](designs/cva6-ara/ndf/README.md) | a CVA6 + Ara vector CPU complex, `cv64a6_imafdcv_sv39` hosting Ara at 2 lanes / VLEN 2048. Clauses read out of somebody else's configuration packages, honestly labelled as interpretation | `compute` | 11 / 26 |
 | [`xiangshan`](designs/xiangshan/ndf/README.md) | XiangShan Kunminghu at `MinimalConfig` — an 8-wide out-of-order RV64GCVH core with a 48-entry reorder buffer, measured once at 1.389 instructions per cycle. The Chisel is vendored and elaborated here (D-0007); every parameter clause is gated against it, and the physical stages run on its elaboration | `compute` | 9 / 26 |
-| [`mempool`](designs/mempool/ndf/README.md) | MemPool — 256 RISC-V cores sharing a 1 MiB L1 that each reaches in at most five cycles, re-derived from its TC 2023 paper alone (a clean room, D-0001). A specification only: every stage after `spec` reports MISSING | `compute` | 22 / 26 |
+| [`mempool`](designs/mempool/ndf/README.md) | MemPool — 256 RISC-V cores sharing a 1 MiB L1 that each reaches in at most five cycles, re-derived from its TC 2023 paper alone (a clean room, D-0001). A first implementation in parameterised SystemVerilog, simulated on reduced clusters; the flow hardens one tile (D-0006) | `compute` | 17 / 26 |
 
 <!-- /designs -->
 

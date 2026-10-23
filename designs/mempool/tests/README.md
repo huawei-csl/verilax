@@ -1,0 +1,31 @@
+# `designs/mempool/tests/` — the RTL in simulation
+
+MemPool's first implementation ([`D-0006`](../ndf/decisions/D-0006.md)) is
+checked here by running self-checking RISC-V programs on reduced clusters in
+Verilator. The cluster sits in a testbench system with a 12-cycle L2 and the
+control registers [`D-0008`](../ndf/decisions/D-0008.md) puts at `0x4000_0000`.
+None of it is the golden-model differential check
+[`VER-MODEL-001`](../ndf/50-verification/model.md) asks for: each program
+checks its own result.
+
+```sh
+python3 -m pytest designs/mempool/tests -q                     # ~2 min: four configurations
+python3 designs/mempool/tests/mempool_sim.py --cfg g4t2c2 latency  # one program, its output
+```
+
+| Configuration | What it is |
+| --- | --- |
+| `g4t2c2` | 4 groups × 2 tiles × 2 cores: TopH complete — all three remote directions — at 16 cores |
+| `g1t4c4` | one group of four of the paper's 4-core tiles |
+| `g2t2c4` | two groups, joined east only |
+| `tile` | the configuration the flow hardens: one `mp_tile` in the design point's address map, its remote ports answered by a model of the other 63 tiles ([`tb/mp_tile_world.sv`](tb/mp_tile_world.sv)) — the same bench takes the tile's gate netlist |
+
+| File | Clauses | What it establishes |
+| --- | --- | --- |
+| [`sw/hello.c`](sw/hello.c) | `ISA-SET-001`, `SYNC-BAR-001` | every core runs, reads `mhartid`, AMO-adds into one counter, and meets the rest at a sleeping barrier |
+| [`sw/spm.c`](sw/spm.c) | `ICN-REACH-001`, `ADDR-VIEW-001`, `ADDR-HYB-001` | words, halfwords and bytes written by one core over every bank of every tile and read back by another; each core's sequential region |
+| [`sw/isa.c`](sw/isa.c) | `ISA-CONF-001`, `BANK-AMO-001`, `BANK-LRSC-001`, `ISA-XPULP-001` | M's corner cases, every word AMO, LR/SC success and both failures, the MAC and post-increment accesses, sub-word sign extension |
+| [`sw/latency.c`](sw/latency.c) | `ICN-LAT-001`, `VER-LAT-001` | zero-load round trip to the own tile, another tile of the group, another group: exactly 1, 3 and 5 cycles |
+| [`sw/matmul.c`](sw/matmul.c) | `RT-KERN-001` (much smaller) | a parallel 16 × 16 integer matmul with MACs and post-increment loads, checked entry by entry; reports cycles and OP/cycle |
+| [`test_rtl_sim.py`](test_rtl_sim.py) | the above | every program on every configuration; the 256-core design point elaborates |
+| [`test_addressing.py`](test_addressing.py) | `ADDR-BIJ-001`, `VER-ADDR-001` | the hybrid scrambler composed with the interleaved decode is a bijection for every legal `s`; a sequential region never leaves its tile |
