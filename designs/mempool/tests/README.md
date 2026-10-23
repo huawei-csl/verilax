@@ -28,4 +28,5 @@ python3 designs/mempool/tests/mempool_sim.py --cfg g4t2c2 latency  # one program
 | [`sw/latency.c`](sw/latency.c) | `ICN-LAT-001`, `VER-LAT-001` | zero-load round trip to the own tile, another tile of the group, another group: exactly 1, 3 and 5 cycles |
 | [`sw/matmul.c`](sw/matmul.c) | `RT-KERN-001` (much smaller) | a parallel 16 × 16 integer matmul with MACs and post-increment loads, checked entry by entry; reports cycles and OP/cycle |
 | [`test_rtl_sim.py`](test_rtl_sim.py) | the above | every program on every configuration; the 256-core design point elaborates |
+| [`test_gate_netlists.py`](test_gate_netlists.py) | the above, on gates | every program on the tile's synthesised and routed netlists (ASAP7 cell models); marker `needs_sim`, so not in the `unit` stage — run with `-m needs_sim` after `synth`/`pnr`. All five passed on the first synthesised netlist (2026-10-23), latency 1/3/5 included |
 | [`test_addressing.py`](test_addressing.py) | `ADDR-BIJ-001`, `VER-ADDR-001` | the hybrid scrambler composed with the interleaved decode is a bijection for every legal `s`; a sequential region never leaves its tile |
