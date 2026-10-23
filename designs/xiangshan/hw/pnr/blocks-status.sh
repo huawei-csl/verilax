@@ -40,7 +40,7 @@ print("" if v is None else v)
 PY
 }
 
-hardened=0; total=0; lines=()
+hardened=0; total=0; lines=(); pending=()
 echo "[blocks] XSTop is hardened by block (D-0011, 500 ps per D-0012); blocks from $(rel "$TOP_CFG"): $BLOCKS"
 for b in $BLOCKS; do
     total=$((total + 1))
@@ -68,6 +68,10 @@ for b in $BLOCKS; do
     if [ -f "$lef" ] && [ -f "$lib" ] && [ -f "$gds" ]; then
         hardened=$((hardened + 1)); lines+=("$b")
         echo "[blocks]     $b: HARDENED -- abstract (LEF, LIB) and GDS"
+    else
+        pending+=("$b")
+    fi
+    if [ -f "$lef" ] && [ -f "$lib" ] && [ -f "$gds" ]; then :
     elif [ -f "$res/5_route.odb" ]; then
         echo "[blocks]     $b: ROUTED, finish or GDS owed"
     else
@@ -93,9 +97,9 @@ top_gds=0
 
 echo "[blocks] power and timing above are OpenROAD's report at each block's finish (default activity, placeholder port budget): not the power stage's claim"
 pend=$((total - hardened))
-summary="blocks: ${hardened}/${total} reached 6_final.gds at 500 ps (${lines[*]:-none})"
-[ "$pend" -gt 0 ] && summary="$summary; $pend still routing"
-[ "$top_gds" = 1 ] || summary="$summary; XSTop assembly in progress"
+summary="${hardened}/${total} blocks reached 6_final.gds at 500 ps"
+[ "$pend" -gt 0 ] && summary="$summary; ${pending[*]} routing"
+[ "$top_gds" = 1 ] || summary="$summary; XSTop assembling"
 echo "[blocks] $summary"
 [ "$hardened" = "$total" ] && [ "$top_gds" = 1 ] && exit 0
 exit 2
