@@ -30,7 +30,7 @@ export ADDITIONAL_LEFS = $(sort $(wildcard $(abspath $(DESIGN_DIR)/pnr/lef)/*.le
 export ADDITIONAL_LIBS = $(sort $(wildcard $(abspath $(DESIGN_DIR)/pnr/lib)/*.lib))
 
 export SYNTH_HIERARCHICAL = 0
-export CORE_UTILIZATION   = 35
+export CORE_UTILIZATION   = 30
 export CORE_ASPECT_RATIO  = 1
 export CORE_MARGIN        = 4
 export PLACE_DENSITY_LB_ADDON = 0.10
@@ -43,7 +43,6 @@ export TNS_END_PERCENT    = 100
 # lower layer adjustment gives the global router back capacity the default
 # 0.5 holds in reserve, and more congestion iterations let it rip up and
 # reroute the hot spots.
-export ROUTING_LAYER_ADJUSTMENT = 0.3
 export GLOBAL_ROUTE_ARGS        = -congestion_iterations 100 -congestion_report_iter_step 10 -verbose
 
 # 100 iterations at 0.3 brought the overflow down to 398 GCells and no
@@ -51,3 +50,14 @@ export GLOBAL_ROUTE_ARGS        = -congestion_iterations 100 -congestion_report_
 # each wide port family now has an edge of its own, and the die grows from
 # 40 % to 35 % utilisation for the perimeter those 2200 pins need.
 export IO_CONSTRAINTS = $(abspath $(DESIGN_DIR)/pnr/io.tcl)
+
+# Detailed routing then needed more memory than this host gives a job: at 35 %
+# with layer adjustment 0.3 it started from 62 214 violations (29 k of them M2
+# end-of-line keep-outs) and grew past 55 GB at eight threads and past a 44 GB
+# cap at four -- the ramp does not follow the thread count. The global router
+# had been allowed to pack wires the detailed router then could not place, and
+# the cells sat too close for pin access. So: the default layer adjustment
+# again, 30 % utilisation, and cell padding in both placements, the values
+# designs/cva6-ara/pnr/config.mk uses for the same router.
+export CELL_PAD_IN_SITES_GLOBAL_PLACEMENT = 3
+export CELL_PAD_IN_SITES_DETAIL_PLACEMENT = 2
