@@ -1,15 +1,15 @@
 # fir6_top timing constraints — ASAP7.
 #
-# 166.7 ps = 6 GHz. This period IS an NDF clause: CON-TIME-001 states it as a
+# 153.8 ps = 6.5 GHz. This period IS an NDF clause: CON-TIME-001 states it as a
 # MUST against the technology CON-TECH-001 names (ASAP7, TT, SLVT). The user set
-# 6 GHz on 2026-10-21 (TODO #133), and D-0021..D-0025 record the steps that close
-# it at latency six. 166.7 and not a rounded number: every consumer of this line
-# takes a decimal (pnr.sh, synth.sh, ORFS's ABC target, and power.sh, which
-# writes the VCD in 10 fs ticks for a period that is not an even number of
-# 100 fs). It was 181.8 ps (5.5 GHz, D-0018, D-0019) from 2026-10-20.
+# 6.5 GHz as the step after 6 GHz (TODO #134), and D-0026 (the `rst` port a
+# two-cycle path) and D-0027 record what closes it at latency six. 153.8 and
+# not a rounded number: every consumer of this line takes a decimal (pnr.sh,
+# synth.sh, ORFS's ABC target, power.sh). It was 166.7 ps (6 GHz, D-0020..
+# D-0025) from 2026-10-21, and 181.8 ps (5.5 GHz, D-0018, D-0019) from 2026-10-20.
 # Since 2026-10-21 the 20 % I/O delays are stated against a virtual clock that
 # carries the block's own insertion (D-0020, the section below).
-# designs/fir10ghz/design.yaml's `clock-ns: 0.1667` is kept in step with it; the clause is
+# designs/fir10ghz/design.yaml's `clock-ns: 0.1538` is kept in step with it; the clause is
 # the source, this file is what the physical flow builds against, and the manifest
 # is the fallback for a design that has no SDC.
 #
@@ -36,7 +36,7 @@ current_design fir6_top
 
 set clk_name        core_clock
 set clk_port_name   clk
-set clk_period      166.7
+set clk_period      153.8
 set clk_io_pct      0.2
 
 set clk_port [get_ports $clk_port_name]

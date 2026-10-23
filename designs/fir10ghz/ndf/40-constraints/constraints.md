@@ -99,15 +99,15 @@ carry-propagate adders in series, the wall the block could not be clocked past �
 and the clause said every path started at a register output, which the dominant
 one never did: it starts at the `x_data` port, behind the input delay.
 
-**Target period.** The clock period MUST be 166.7 ps — 6 GHz — at the technology
+**Target period.** The clock period MUST be 153.8 ps — 6.5 GHz — at the technology
 [[CON-TECH-001]] names. The number is a requirement on the block and not a report
 of what one build achieved, so an implementation that closes only slower is
 non-conforming however small the miss.
 
 ```text ndf:normative
-clock period      166.7 ps        = 6 GHz, one accepted sample per cycle
-input delay        33.34 ps       20 % of the period, on every non-clock input
-output delay       33.34 ps       20 % of the period, on every output
+clock period      153.8 ps        = 6.5 GHz, one accepted sample per cycle
+input delay        30.76 ps       20 % of the period, on every non-clock input
+output delay       30.76 ps       20 % of the period, on every output
 reference clock   the external delays are measured from the edge of a clock of
                   the same period whose SOURCE latency is 50 ps (early) to
                   77 ps (late): this block's own clock-tree insertion at TT and
@@ -132,9 +132,12 @@ port, while every register here sees the edge one insertion later: the inputs
 were credited and the outputs charged ~70 ps, and no port path could close
 below ~174 ps ([[D-0018]], [[Q-012]]).
 
-It is 166.7 ps since 2026-10-21: the user set 6 GHz (TODO #133) on [[D-0020]]'s
-reading of the I/O delays, and [[D-0021]]–[[D-0025]] are the steps that close
-it. It was 181.8 ps from 2026-10-20 to 2026-10-21: the user set 5.5 GHz in place
+It is 153.8 ps since 2026-10-23: the user set 6.5 GHz as the step after 6 GHz
+(TODO #134), and [[D-0026]] (the `rst` port a two-cycle path) and [[D-0027]]
+(the first product stage's signs as one held parity) are the steps that close
+it. It was 166.7 ps from 2026-10-21 to 2026-10-23: the user set 6 GHz (TODO
+#133) on [[D-0020]]'s reading of the I/O delays, and [[D-0021]]–[[D-0025]] are
+the steps that close it. It was 181.8 ps from 2026-10-20 to 2026-10-21: the user set 5.5 GHz in place
 of the 10 GHz this design was forked for ([[D-0018]]), with the 20 % I/O delays
 above kept, and [[D-0019]] closed it. It was 500 ps from 2026-09-18, 600 ps from
 2026-09-28 ([[D-0013]]), 400 ps from 2026-10-05 by [[D-0014]], and 250 ps from
@@ -144,7 +147,9 @@ first — one cut in every cell's tree and an output register, latency three —
 the period with it, on the evidence of a probe of that structure (`s2o@250`,
 +27 ps at 430 µm²).
 
-**This clause is met by the current build, by 2.58 ps.** Place-and-route on
+**MEASUREMENT PENDING at 153.8 ps.**
+
+**What 166.7 ps measured: met by 2.58 ps.** Place-and-route on
 2026-10-21 at [[CON-TECH-001]]'s technology with the pipeline of [[D-0023]]
 (`L = 6`) and the implementation settings of [[D-0025]], the I/O delays at 20 %
 of 166.7 ps against [[D-0020]]'s reference, setup read at TT and hold at FF:

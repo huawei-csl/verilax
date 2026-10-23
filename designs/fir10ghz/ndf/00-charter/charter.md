@@ -6,7 +6,9 @@ Authority). It was forked from `fir`'s tree on 2026-10-20 with the goal of a
 100 ps period at up to 25 cycles of latency ([[D-0016]]), retargeted by the user
 on 2026-10-20 to **181.8 ps (5.5 GHz)**, the ceiling unchanged ([[D-0018]]), and on
 2026-10-21 to **166.7 ps (6 GHz)** with the I/O delays measured against the
-clock's insertion ([[D-0020]], [[D-0025]]); the clauses below
+clock's insertion ([[D-0020]], [[D-0025]]), and on 2026-10-23 to **153.8 ps
+(6.5 GHz)** with the reset as a protocol on the environment ([[D-0026]],
+[[D-0027]]); the clauses below
 state what the design meets today, and move toward that goal only as measured
 steps reach it.
 
