@@ -18,7 +18,7 @@
 #                                full TopH topology at reduced size, plus an
 #                                elaboration of the full 256-core cluster.
 design: mempool
-title: MemPool — a 256-core shared-L1 RISC-V manycore cluster, from its paper
+title: MemPool — a 256-core shared-L1 RISC-V manycore, from its paper; synth, pnr and signoff measure ONE TILE (mp_tile — 4 cores, 16 x 1 KiB banks), not the cluster (D-0006)
 
 ndf: designs/mempool/ndf
 
