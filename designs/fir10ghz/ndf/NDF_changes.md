@@ -15,6 +15,26 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ---
 
+### 2026-10-23 — D-0027: 153.8 ps (6.5 GHz) closes; CON-TIME-001 moves to it
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `decisions/D-0027.md`, `10-architecture/chain.md`,
+  `40-constraints/constraints.md`, `00-charter/charter.md`, `README.md` ·
+  prefixes `D` `MAC` `CON` · baseline `spec-v0.1`
+- **Kind:** decision, refined
+- **Source:** `../ITERATIONS.md` I10a, I10b, I10; runs `status_fir10ghz_clk153ps_6ec49f1`,
+  `…_clk154ps_6ec49f1`, `…_5660b45`; the clock sweep of `experiments/clock-sweep`.
+- **Clauses modified:** `MAC-CELL-001` (the coefficient register holds three sign
+  parities beside the digits, 15 bits; the first 3:2 layer's sum takes them);
+  `CON-RES-001` (coefficient flip-flops 6 × 15 = 90, total 1068 / 1779; area 612 µm²,
+  777 routed); `CON-TIME-001` (the target 166.7 → 153.8 ps, I/O delays 30.76 ps, met
+  by +9.52 ps; the 166.7 ps figures kept as history); `CON-PWR-001` (16.7 mW =
+  2.57 pJ at 153.8 ps); `CHR-GOAL-001`'s preamble and the README (the retarget).
+  No `since=` bumped.
+- **Invalidates:** `tests/data/ndf_rtl_surface.yaml` (the flip-flop expressions,
+  `D-0027`'s bucket); `tests/test_params.py`'s counts (1050 → 1068, 1761 → 1779);
+  every figure in the report measured at 166.7 ps as the target's.
+
 ### 2026-10-23 — D-0026: the `rst` port is a two-cycle path under a reset protocol (IO-RST-001)
 
 - **Author:** andri · **Commit:** this entry's

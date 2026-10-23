@@ -114,6 +114,9 @@ states it.
 | I8g | 2026-10-21 | `94f59cf` | probe: margin 10, no fan-out limit, `ADDER_MAP_FILE` empty (no `FAx1`) | 166.7 (SDC) | 169.39 (−2.69, `rst`; **the pair +16.52**) | 608 | 759 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --from pnr --to pnr`, the SDC at 166.7 |
 | I8 | 2026-10-21 | `5aaae83` (measured at `a864385`; power at `6c1b4ff`) | D-0025: `SETUP_SLACK_MARGIN 10`, `set_max_fanout 32`, no full-adder cells; **target 166.7 ps** (clause, SDC, `clock-ns`) | 166.7 (SDC) | **164.12 (+2.58 ps on `rst`), closes**; reg → reg +10.66, Fmax 6408.42 MHz | 597 | 759 routed (1050 synthesis) | 6 | 15.3 / 2.55 | 0 (signoff 85: 71 in `fir6_top`, 14 in cells) | met at FF, +20.23 ps | kept | [D-0025](ndf/decisions/D-0025.md), runs `status_fir10ghz_a864385`, `…_6c1b4ff` (power); insertion TT 68.55–74.12, FF 52.23–56.82 ps; clock sweep 190 → 145 ps at `5aaae83` (wall ~157–159 ps) |
 | I9a | 2026-10-23 | this row's commit (measured at `e15c17c`) | probe: I8 with the `rst` port a two-cycle path (D-0026, IO-RST-001: `set_multicycle_path -setup 2` / `-hold 1` from `rst`) | 166.7 (SDC); explored 153, 154 | 166.7: 155.79 (+10.91, the first product stage; `rst` +89.50). 153: 156.33 (−3.33). 154: 155.73 (−1.73) | 591 (608 / 609 at 153 / 154) | 759 routed (1050 synthesis) | 6 | not run | 0 | met at FF, +19.69 ps | probe-only | [D-0026](ndf/decisions/D-0026.md), runs `status_fir10ghz_e15c17c`, `…_clk153ps_e15c17c`, `…_clk154ps_e15c17c`; insertion TT 63.40–73.60, FF 51.59–60.39 ps |
+| I10a | 2026-10-23 | `6ec49f1` | probe: the first product stage's 3:2 sum takes the rows' signs as one parity held with the coefficient (15 bits a cell) | 153 | 146.84 (+6.16, the `c_shift` port; reg → reg +8.34, the output adder stage 1; first product stage +9.58) | 613 | 777 routed (1068 synthesis) | 6 | not run | 0 | met at FF, +19.01 ps | probe-only (taken as I10) | `flow.sh --clock-ns 0.153 --from pnr --to pnr`, run `status_fir10ghz_clk153ps_6ec49f1`; insertion TT 64.35–74.15, FF 52.24–60.60 ps |
+| I10b | 2026-10-23 | `6ec49f1` | probe: the same | 154 | 146.75 (+7.25, the second stage; first product stage +8.72) | 612 | 777 routed (1068 synthesis) | 6 | not run | 0 | met at FF, +18.01 ps | probe-only (taken as I10) | `flow.sh --clock-ns 0.154 --from pnr --to pnr`, run `status_fir10ghz_clk154ps_6ec49f1`; insertion TT 63.80–75.72, FF 52.04–61.98 ps |
+| I10 | 2026-10-23 | this row's commit (measured at `5660b45`) | D-0027: the first product stage's signs as one held parity; **target 153.8 ps** (clause, SDC, `clock-ns`), the `rst` port a two-cycle path (D-0026) | 153.8 (SDC) | **144.28 (+9.52 ps, the first product stage), closes**; Fmax 6931.11 MHz | 612 | 777 routed (1068 synthesis) | 6 | 16.7 / 2.57 | 0 (signoff 91: 78 in `fir6_top`, 13 in cells) | met at FF, +17.64 ps | kept | [D-0027](ndf/decisions/D-0027.md), run `status_fir10ghz_5660b45`; insertion TT 62.99–73.82, FF 51.38–60.67 ps |
 
 ## F1 — the 2.0 ns synthesis probe (2026-08-28)
 
@@ -1177,4 +1180,59 @@ sum of a 3:2 over three rows `sel_j ^ neg_j` is `sel_0 ^ sel_1 ^ sel_2` with the
 XOR of the three signs folded in once, so holding that XOR with the coefficient
 (computed once where it is encoded, like D-0023's digits) takes one XOR level
 off the sum path (#134b).
+
+## I10 — 153.8 ps closes: the first product stage takes its rows' signs as one held parity (2026-10-23, kept)
+
+**Hypothesis.** Quoted from I9a: *"three XOR levels follow the select, and one of
+them is the inversion by a sign that is static while samples stream … holding
+that XOR with the coefficient … takes one XOR level off the sum path."* At a bit
+position the 3:2 layer sums rows `j ∈ J ⊆ {0, 1, 2}`, each bit `sel_j ^ neg_j`,
+so the sum is `XOR_J sel_j ^ XOR_J neg_j`, and the second term is the
+coefficient's.
+
+**What changed.** [D-0027](ndf/decisions/D-0027.md): `booth_encode` appends the
+parities of the sets `{0,1}`, `{0,1,2}`, `{1,2}` to the four digits, so the
+coefficient register is 15 bits a cell (1068 flip-flops in synthesis, 1050
+before); `mac_cell.booth_first_layer` writes the layer as `(sel_0 ^ sel_1) ^
+(sel_2 ^ parity)` with the carry the majority of the rows as before. The four
+rows registered are `compress`'s, bit for bit. Proven before routing at
+`6ec49f1`: `impl-gate` ok, the design suite green (291), `lec` 4/4 proven,
+6 499 015 results matched at rtl and synth. Then the target: [CON-TIME-001](ndf/40-constraints/constraints.md),
+`pnr/constraint.sdc` (`set clk_period 153.8`) and `clock-ns: 0.1538` at
+`5660b45`.
+
+**Measurement.** First the bracket (I10a/I10b, `--clock-ns 0.153` / `0.154
+--from pnr --to pnr`): **both close**, +6.16 ps (the `c_shift` port) and +7.25
+(the second stage); the first product stage −3.33 → +9.58 ps at 153 and −1.73 →
++8.72 at 154. Then `scripts/flow.sh --design fir10ghz --cores 8` at `5660b45`
+(run `status_fir10ghz_5660b45`): every stage `ok` but `signoff` (PARTIAL, no LVS
+deck, as at I8). **+9.52 ps at TT** (the first product stage), Fmax 6931.11 MHz
+= 144.28 ps register to register, hold +17.64 ps at FF, 0 router DRC (signoff
+91: 78 in `fir6_top`, 13 in cells), 612 µm² at 49 %, 777 flip-flops routed of
+1068, latency 6 on the rtl, synth and pnr netlists, `lec` 4/4, 6 499 015
+results matched at each of rtl, synth and pnr. Power **16.7 mW = 2.57 pJ per
+sample**, 100 % of 12 712 pins seeded.
+
+```text
+class / port          slack at 153.8 ps      (I9a at 153)
+first product stage   +9.52                  -3.33
+the pair              +10.18                 +6.65
+output adder stage 1  +11.09                 +8.07
+output register       +11.33                 +7.41
+second stage          +14.06                 +3.21
+c_shift / c_in        +10.08 / +22.92        +12.43 / +29.45
+y_data / x_data       +33.43 / +63.59        +33.04 / +61.16
+rst port              +97.79 (hold +38.49)   +85.97
+```
+
+**Critical path after.** Five classes within 2 ps of each other: the first
+product stage (+9.52), the `c_shift` port (+10.08: 77 ps of reference latency,
+30.76 of input delay, then every cell's coefficient enable), the pair (+10.18),
+the output adder's first stage (+11.09) and the output register (+11.33). Every
+register-to-register path ends in pyCircuit's synchronous reset `AND2`
+(12–15 ps a stage).
+
+**Next.** #134c is closed by #133b's condition: 153.8 ps met at TT with hold met
+at FF, 0 route DRC, `L = 6` and every gate green. The clock sweep of this build
+follows.
 
