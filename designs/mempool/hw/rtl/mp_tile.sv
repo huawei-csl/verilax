@@ -252,7 +252,7 @@ module mp_tile
   logic [B-1:0][BReqW-1:0] bk_data;
   logic [B-1:0][IniW-1:0]  bk_ini;
 
-  mp_xbar #(.NI(NumIni), .NO(B), .DW(BReqW)) i_tile_xbar (
+  mp_tile_xbar #(.NC(N), .NE(NumDirs + 1), .NO(B), .DW(BReqW)) i_tile_xbar (
     .clk_i, .rst_ni,
     .in_valid_i  (ini_valid),
     .in_ready_o  (ini_ready),

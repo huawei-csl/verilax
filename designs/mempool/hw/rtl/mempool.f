@@ -3,6 +3,7 @@
 mempool_pkg.sv
 mp_rr_arb.sv
 mp_xbar.sv
+mp_tile_xbar.sv
 mp_pipe_reg.sv
 mp_core.sv
 mp_bank.sv
