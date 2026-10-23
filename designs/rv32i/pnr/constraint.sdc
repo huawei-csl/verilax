@@ -8,8 +8,9 @@
 #
 # Measured first at 1000 ps (TODO #135, 2026-10-23): routed at TT with
 # -87 ps setup slack, 29 endpoints, the worst path from imem_rdata_i into the
-# register file. 1200 ps is that path plus margin, with the I/O budget scaled
-# with it.
+# register file. At 1200 ps it routed at -5 ps (5 endpoints): the I/O budget
+# grows with the period, so the logic's share grows by only 80 % of it. 1300 ps
+# is the probe this design is signed off at.
 #
 # The two memories are outside the core (MEM-TIME-001), so their access time is
 # modelled as I/O delay: each memory's share of the cycle is the input delay on
@@ -19,7 +20,7 @@ current_design rv32i_core
 
 set clk_name        core_clock
 set clk_port_name   clk
-set clk_period      1200
+set clk_period      1300
 set clk_io_pct      0.2
 
 set clk_port [get_ports $clk_port_name]
