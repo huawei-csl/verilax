@@ -248,6 +248,36 @@ def test_land_folds_a_worktrees_flow_runs_into_main(flow_repo: Path) -> None:
     assert (flow_repo / "designs/d/reports/status/logs/patches/run_b.patch").exists()
 
 
+def test_a_verilator_obj_dir_is_not_folded(flow_repo: Path) -> None:
+    """Its makefiles name the worktree's paths; main rebuilds it instead."""
+    t = new(flow_repo, "job")
+    commit_in(t, "b.txt", "b\n")
+    flow_run(t, "run_b", "2026-10-14 12:00 UTC", "x\n")
+    obj = t / "designs/d/build/sim/obj_dir"
+    obj.mkdir(parents=True)
+    (obj / "V.mk").write_text(f"VM_USER_CLASSES = {t}/sim.cpp\n")
+    stamp(t)
+    wt(t, "land")
+    assert (flow_repo / "designs/d/build/out.txt").exists()
+    assert not (flow_repo / "designs/d/build/sim/obj_dir").exists()
+
+
+def test_make_state_naming_the_worktree_is_dropped_and_results_kept(flow_repo: Path) -> None:
+    t = new(flow_repo, "job")
+    commit_in(t, "b.txt", "b\n")
+    flow_run(t, "run_b", "2026-10-14 12:00 UTC", "x\n")
+    sim = t / "designs/d/build/sim"
+    sim.mkdir(parents=True)
+    (sim / "tb.d").write_text(f"tb.o: {t}/designs/d/tb.cpp\n")
+    (sim / "tb.o").write_text("obj\n")
+    (sim / "hello.run.log").write_text("passed\n")
+    stamp(t)
+    wt(t, "land")
+    main_sim = flow_repo / "designs/d/build/sim"
+    assert (main_sim / "hello.run.log").read_text() == "passed\n"
+    assert not (main_sim / "tb.d").exists() and not (main_sim / "tb.o").exists()
+
+
 def test_a_folded_record_is_not_folded_twice_and_a_newer_output_stays(flow_repo: Path) -> None:
     t = new(flow_repo, "job")
     commit_in(t, "b.txt", "b\n")

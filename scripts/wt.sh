@@ -526,14 +526,24 @@ fold_runs() {
     # list pnr's or signoff's outputs, flow_report.py reads them from the build
     # tree, and #126b's fold so left 2026-10-05's 1710 MHz under the new run's
     # date. A newer file in the main checkout wins; the rest are hardlinked,
-    # since the worktree is removed next.
+    # since the worktree is removed next. Verilator's obj_dir is a cache, not a
+    # result, and its makefiles name the worktree's absolute paths: carried
+    # over, the next build in main asks make for a file the removed worktree
+    # held (fir10ghz's impl-gate, 2026-10-23). It rebuilds there instead.
     build=$(awk -F'\t' '$1=="design_build"{print $2}' "$top/$r/meta.tsv" | tail -1)
     case $build in
       "" | /* | *..*) note "${r##*/}: no build root inside the worktree to carry ('$build')" ;;
       *) [ ! -d "$top/$build" ] ||
-           rsync -a --update --exclude .flow.pid --exclude .experiment.pid \
+           rsync -a --update --exclude .flow.pid --exclude .experiment.pid --exclude obj_dir/ \
              --link-dest="$top/$build/" "$top/$build/" "$PRIMARY/$build/" ||
-           note "${r##*/}: some of $build could not be copied" ;;
+           note "${r##*/}: some of $build could not be copied"
+         # A Verilator build directory by another name (cva6-ara's build/sim)
+         # carries the same paths. Its make state goes, so the next build in
+         # main starts clean; its results (logs, traces) stay.
+         grep -rlI --include='*.d' --include='*.mk' -F "$top/" "$PRIMARY/$build" 2>/dev/null |
+           xargs -r -n1 dirname | sort -u | while IFS= read -r dir; do
+             find "$dir" -maxdepth 1 -type f \( -name '*.d' -o -name '*.mk' -o -name '*.o' -o -name '*.a' \) -delete
+           done ;;
     esac
     if "$py" "$PRIMARY/scripts/flow_report.py" --run-dir "$PRIMARY/$r" --repo "$PRIMARY" \
          --out-dir "$PRIMARY/$design/reports/status" >/dev/null 2>&1; then
