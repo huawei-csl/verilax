@@ -1,6 +1,6 @@
 # fir10ghz — from a 2.0 ns probe to 166.7 ps: the architectural history of a six-tap FIR
 
-> **Generated** from [`ITERATIONS.md`](../ITERATIONS.md) (its rows as of 2026-10-21) by
+> **Generated** from [`ITERATIONS.md`](../ITERATIONS.md) (its rows as of 2026-10-23) by
 > `designs/fir10ghz/report/build.py`; the prose is `report.template`. Do not edit the
 > generated file: change the log or the prose and rebuild. Every figure is quoted from
 > the log or from the record it names; a cell the log leaves blank is blank here. The
@@ -127,6 +127,7 @@ whatever its record calls it. From F7 on, setup is at TT and hold at FF.
 | I8f | probe: margin 10, `set_max_fanout 32` | 166.7 (SDC) | 167.72 (−1.02, the pair; `rst` +5.51) | 559 | 759 | 6 | not run | probe-only | `flow.sh --from pnr --to pnr`, the SDC at 166.7 |
 | I8g | probe: margin 10, no fan-out limit, `ADDER_MAP_FILE` empty (no `FAx1`) | 166.7 (SDC) | 169.39 (−2.69, `rst`; **the pair +16.52**) | 608 | 759 | 6 | not run | probe-only | `flow.sh --from pnr --to pnr`, the SDC at 166.7 |
 | **I8** | D-0025: `SETUP_SLACK_MARGIN 10`, `set_max_fanout 32`, no full-adder cells; **target 166.7 ps** (clause, SDC, `clock-ns`) | 166.7 (SDC) | **164.12 (+2.58 ps on `rst`), closes**; reg → reg +10.66, Fmax 6408.42 MHz | 597 | 759 routed (1050 synthesis) | 6 | 15.3 / 2.55 | kept | [D-0025](../ndf/decisions/D-0025.md), runs `status_fir10ghz_a864385`, `…_6c1b4ff` (power); insertion TT 68.55–74.12, FF 52.23–56.82 ps; clock sweep 190 → 145 ps at `5aaae83` (wall ~157–159 ps) |
+| I9a | probe: I8 with the `rst` port a two-cycle path (D-0026, IO-RST-001: `set_multicycle_path -setup 2` / `-hold 1` from `rst`) | 166.7 (SDC); explored 153, 154 | 166.7: 155.79 (+10.91, the first product stage; `rst` +89.50). 153: 156.33 (−3.33). 154: 155.73 (−1.73) | 591 (608 / 609 at 153 / 154) | 759 routed (1050 synthesis) | 6 | not run | probe-only | [D-0026](../ndf/decisions/D-0026.md), runs `status_fir10ghz_e15c17c`, `…_clk153ps_e15c17c`, `…_clk154ps_e15c17c`; insertion TT 63.40–73.60, FF 51.59–60.39 ps |
 
 ## The curves
 
