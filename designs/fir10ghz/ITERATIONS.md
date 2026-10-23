@@ -116,7 +116,7 @@ states it.
 | I9a | 2026-10-23 | this row's commit (measured at `e15c17c`) | probe: I8 with the `rst` port a two-cycle path (D-0026, IO-RST-001: `set_multicycle_path -setup 2` / `-hold 1` from `rst`) | 166.7 (SDC); explored 153, 154 | 166.7: 155.79 (+10.91, the first product stage; `rst` +89.50). 153: 156.33 (−3.33). 154: 155.73 (−1.73) | 591 (608 / 609 at 153 / 154) | 759 routed (1050 synthesis) | 6 | not run | 0 | met at FF, +19.69 ps | probe-only | [D-0026](ndf/decisions/D-0026.md), runs `status_fir10ghz_e15c17c`, `…_clk153ps_e15c17c`, `…_clk154ps_e15c17c`; insertion TT 63.40–73.60, FF 51.59–60.39 ps |
 | I10a | 2026-10-23 | `6ec49f1` | probe: the first product stage's 3:2 sum takes the rows' signs as one parity held with the coefficient (15 bits a cell) | 153 | 146.84 (+6.16, the `c_shift` port; reg → reg +8.34, the output adder stage 1; first product stage +9.58) | 613 | 777 routed (1068 synthesis) | 6 | not run | 0 | met at FF, +19.01 ps | probe-only (taken as I10) | `flow.sh --clock-ns 0.153 --from pnr --to pnr`, run `status_fir10ghz_clk153ps_6ec49f1`; insertion TT 64.35–74.15, FF 52.24–60.60 ps |
 | I10b | 2026-10-23 | `6ec49f1` | probe: the same | 154 | 146.75 (+7.25, the second stage; first product stage +8.72) | 612 | 777 routed (1068 synthesis) | 6 | not run | 0 | met at FF, +18.01 ps | probe-only (taken as I10) | `flow.sh --clock-ns 0.154 --from pnr --to pnr`, run `status_fir10ghz_clk154ps_6ec49f1`; insertion TT 63.80–75.72, FF 52.04–61.98 ps |
-| I10 | 2026-10-23 | this row's commit (measured at `5660b45`) | D-0027: the first product stage's signs as one held parity; **target 153.8 ps** (clause, SDC, `clock-ns`), the `rst` port a two-cycle path (D-0026) | 153.8 (SDC) | **144.28 (+9.52 ps, the first product stage), closes**; Fmax 6931.11 MHz | 612 | 777 routed (1068 synthesis) | 6 | 16.7 / 2.57 | 0 (signoff 91: 78 in `fir6_top`, 13 in cells) | met at FF, +17.64 ps | kept | [D-0027](ndf/decisions/D-0027.md), run `status_fir10ghz_5660b45`; insertion TT 62.99–73.82, FF 51.38–60.67 ps |
+| I10 | 2026-10-23 | this row's commit (measured at `5660b45`) | D-0027: the first product stage's signs as one held parity; **target 153.8 ps** (clause, SDC, `clock-ns`), the `rst` port a two-cycle path (D-0026) | 153.8 (SDC) | **144.28 (+9.52 ps, the first product stage), closes**; Fmax 6931.11 MHz | 612 | 777 routed (1068 synthesis) | 6 | 16.7 / 2.57 | 0 (signoff 91: 78 in `fir6_top`, 13 in cells) | met at FF, +17.64 ps | kept | [D-0027](ndf/decisions/D-0027.md), run `status_fir10ghz_5660b45`; insertion TT 62.99–73.82, FF 51.38–60.67 ps; clock sweep 175 → 138 ps at `8078f4f` (wall ~145–147 ps) |
 
 ## F1 — the 2.0 ns synthesis probe (2026-08-28)
 
@@ -1232,7 +1232,23 @@ the output adder's first stage (+11.09) and the output register (+11.33). Every
 register-to-register path ends in pyCircuit's synchronous reset `AND2`
 (12–15 ps a stage).
 
-**Next.** #134c is closed by #133b's condition: 153.8 ps met at TT with hold met
-at FF, 0 route DRC, `L = 6` and every gate green. The clock sweep of this build
-follows.
+The clock sweep (`experiments/clock-sweep`, 2026-10-23 at `8078f4f`, TODO #134c):
+
+```text
+target   175    165    160    157    154    150    147    145    142    138    ps
+reached  157    152    149    146    147    148    147    145    145    146    ps
+slack    +17.9  +13.1  +10.7  +10.6  +7.3   +1.8   -0.2   -0.5   -3.1   -7.6   ps
+area     601    605    607    609    612    620    623    630    636    643    um^2
+energy   2.48   2.51   2.50   2.54   2.51   2.58   2.59   2.58   2.62   2.61   pJ/sample
+```
+
+Closes 175…150, misses 147 and 145 by under 0.5 ps, reaches 145–147 below:
+**the wall is ~145–147 ps**, ~7–9 ps inside the target (I8's was ~157–159).
+
+**Next.** #134 is closed by #133b's condition: 153.8 ps met at TT with hold met
+at FF, 0 route DRC, `L = 6` and every gate green. Below it the first product
+stage, `c_shift`, the pair, the output adder's first stage and the output
+register sit within 2 ps of one another, and every register-to-register path
+ends in pyCircuit's synchronous reset gate (12–15 ps a stage); the reset-less
+data registers ARCH-RESET-001 allows are what a further step would buy back.
 

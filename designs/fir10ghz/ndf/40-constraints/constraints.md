@@ -170,7 +170,9 @@ output adder's first stage (+11.09) and the output register (+11.33); then the
 second stage (+14.06), `c_in` (+22.92) and `y_data` (+33.43). The `rst` port,
 a two-cycle path since [[D-0026]], has +97.79 ps. The clock tree measured
 62.99–73.82 ps at TT and 51.38–60.67 ps at FF, inside [[D-0020]]'s 50–77 ps.
-SWEEP_PENDING
+The clock sweep of this build (`experiments/clock-sweep`, 2026-10-23) closes
+every target from 175 to 150 ps, misses 147 and 145 ps by under 0.5 ps, and
+reaches 145–147 ps asked for 147 ps or less: its wall.
 
 **What 166.7 ps measured: met by 2.58 ps.** Place-and-route on
 2026-10-21 at [[CON-TECH-001]]'s technology with the pipeline of [[D-0023]]

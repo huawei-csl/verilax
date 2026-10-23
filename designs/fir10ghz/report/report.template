@@ -1,26 +1,29 @@
 <!-- report.template: the prose of the fir10ghz report, in Markdown. Edit this file,
      never REPORT.md; build.py fills every {{...}} from ITERATIONS.md, and its --check
      fails on any number here that the log and its records do not state. -->
-# fir10ghz — from a 2.0 ns probe to 166.7 ps: the architectural history of a six-tap FIR
+# fir10ghz — from a 2.0 ns probe to 153.8 ps: the architectural history of a six-tap FIR
 
 > **Generated** from [`ITERATIONS.md`](../ITERATIONS.md) (its rows as of {{date}}) by
 > `designs/fir10ghz/report/build.py`; the prose is `report.template`. Do not edit the
 > generated file: change the log or the prose and rebuild. Every figure is quoted from
 > the log or from the record it names; a cell the log leaves blank is blank here. The
 > design keeps the name `fir10ghz` as history ([D-0018](../ndf/decisions/D-0018.md)):
-> its target is 166.7 ps, 6 GHz, since TODO #133 (181.8 ps, 5.5 GHz, before it).
+> its target is 153.8 ps, 6.5 GHz, since TODO #134 (166.7 ps, 6 GHz, from TODO #133;
+> 181.8 ps, 5.5 GHz, before it).
 
 ## Executive summary
 
-- **Where it ends.** `fir10ghz` closes its **166.7 ps (6 GHz)** target at ASAP7, SLVT,
-  TT setup with hold at FF, by **+2.58 ps** (the `rst` port; register to register
-  +10.66 ps, Fmax 6408.42 MHz), latency **L = 6**, 597 µm², 759 routed flip-flops,
-  15.3 mW = 2.55 pJ per sample, 0 router DRC, hold +20.23 ps
-  ([D-0025](../ndf/decisions/D-0025.md), step I8) — with the I/O delays measured
+- **Where it ends.** `fir10ghz` closes its **153.8 ps (6.5 GHz)** target at ASAP7,
+  SLVT, TT setup with hold at FF, by **+9.52 ps** (the first product stage, register
+  to register; Fmax 6931.11 MHz), latency **L = 6**, 612 µm², 777 routed flip-flops,
+  16.7 mW = 2.57 pJ per sample, 0 router DRC, hold +17.64 ps
+  ([D-0027](../ndf/decisions/D-0027.md), step I10) — with the I/O delays measured
   against a clock that carries the block's own insertion
-  ([D-0020](../ndf/decisions/D-0020.md)). A clock sweep of that build closes every
-  target from 190 to 167 ps and 160 ps, and reaches 157–159 ps below: **the wall is
-  ~157–159 ps**.
+  ([D-0020](../ndf/decisions/D-0020.md)), and the `rst` port a two-cycle path under a
+  reset protocol the environment keeps ([D-0026](../ndf/decisions/D-0026.md)). A
+  clock sweep of that build closes every target from 175 to 150 ps, and reaches
+  145–147 ps below: **the wall is ~145–147 ps**. The 6 GHz build (I8, 166.7 ps by
+  +2.58 ps on the `rst` port) had its wall at ~157–159 ps.
 - **How it got there.** `fir` started as a 2.0 ns synthesis probe (F1, Fmax 815 MHz,
   one cycle). Its targets then went 500 ps (F3, SLVT and tapered accumulators,
   [D-0009](../../fir/ndf/decisions/D-0009.md)) → **600 ps** (F9, after
@@ -36,18 +39,24 @@
   (I4, L 5 → 6), a four-chunk output adder (I5), radix-4 Booth rows over an encoded
   coefficient (I6), a fan-out limit for the reset tree (I7), and the repair margin,
   a higher fan-out limit and the 3:2 layers mapped by ABC instead of `FAx1` (I8).
+  For **6.5 GHz** (TODO #134) the user answered the reset question — *"rst times can be
+  longer"* — so the `rst` port became a two-cycle path under a reset protocol (I9a,
+  nothing in the block moved), and one kept step closed 153.8 ps: the first product
+  stage's 3:2 sum takes the rows' signs as one parity held with the coefficient
+  (I10).
 - **What 4 GHz → 6 GHz cost.** From I0 to I8: area 454 → 597 µm², flip-flops
   510 → 759, latency 3 → 6, energy 1.76 → 2.55 pJ per sample, power 7.03 →
   15.3 mW; the 5.5 → 6 GHz part of it (I3 → I8) was 551 → 597 µm², one cycle, and
-  2.29 → 2.55 pJ. Nineteen of the twenty-five cycles the latency ceiling allows are
-  unspent.
-- **What is left.** At 166.7 ps the binding path is the `rst` port: pyCircuit gives
-  every one of the 1050 registers a synchronous reset, and under D-0020 the reset
-  has the period's 80 % less 77 ps of reference to reach them all. No register may cut
-  it (`ARCH-RESET-001`), and the data registers that clause lets go without a reset
-  cannot be written without one in pyCircuit: both are the user's to change, and
-  both are what 6.5 GHz (TODO #134) will need. Register to register the wall is
-  ~156 ps (the first product stage, then the output register and the second stage).
+  2.29 → 2.55 pJ. 6 → 6.5 GHz (I8 → I10) cost 597 → 612 µm², 759 → 777 flip-flops,
+  no cycle, and 2.55 → 2.57 pJ — and an assumption on the environment's reset.
+  Nineteen of the twenty-five cycles the latency ceiling allows are unspent.
+- **What is left.** At 153.8 ps five classes lie within 2 ps of each other — the first
+  product stage (+9.52), the `c_shift` port (+10.08), the pair (+10.18), the output
+  adder's first stage (+11.09) and the output register (+11.33) — and every
+  register-to-register path ends in pyCircuit's synchronous reset gate (12–15 ps a
+  stage). The data registers `ARCH-RESET-001` lets go without a reset cannot be
+  written without one in pyCircuit; that, and the reset protocol's assumption on the
+  environment, are the user's.
 - **What did not work** is half the log: synthesis options against a structural wall
   (F10), finer output adders (2–3 ps, I2b/I2d/I2f), one 3:2 layer per stage (7 ps for
   three to six more cycles, I2g/I2h), twelve enable copies instead of six (I3j), a third
@@ -217,6 +226,25 @@ which CTS builds at 18–26 sinks), and no `FAx1` cells — the 3:2 layers mappe
 `clock-ns` at 166.7 ps. *After:* **+2.58 ps at 166.7 ps**, 597 µm², 15.3 mW =
 2.55 pJ; register to register +10.66. Wall ~157–159 ps.
 
+**I9a — the `rst` port as a two-cycle path ([D-0026](../ndf/decisions/D-0026.md),
+probe).** *Before:* at 166.7 ps the `rst` port bound (+2.58), and below it nothing
+could cut it. *Change:* the user's reading of the reset, *"rst times can be longer"*:
+`IO-RST-001` states a protocol on the environment (`rst` held at least 2 cycles,
+`x_valid` and `c_shift` low for 2 cycles after it), and the SDC times the port as
+`set_multicycle_path -setup 2` / `-hold 1`; N = 2 from I8's tree, 62.22–116.90 ps from
+the port to a reset gate at TT. No RTL moved; the tests release reset under the
+protocol, and a reset-skew harness gives every register bit its own delay. *After:*
+`rst` +2.58 → +89.50 ps; the first product stage binds, 153 ps −3.33, 154 ps −1.73.
+
+**I10 — 153.8 ps closes ([D-0027](../ndf/decisions/D-0027.md)).** *Before:* the first
+product stage, three XOR levels behind a Booth digit's select — its sign's
+inversion and the 3:2 sum's two. *Change:* the sum takes the rows' signs as one
+parity, computed once where the coefficient is encoded and held with it (15 bits a
+cell, 18 flip-flops in all), two XOR levels behind the select; the four registered
+rows are bit for bit those before. And the target moves: `CON-TIME-001`, the SDC and
+`clock-ns` at 153.8 ps. *After:* the first product stage −3.33 → +9.58 ps at 153;
+**+9.52 ps at 153.8 ps**, 612 µm², 16.7 mW = 2.57 pJ. Wall ~145–147 ps.
+
 ## The negative results and the probes
 
 A step that did not help stays in the log with its numbers; these are the ones that
@@ -268,6 +296,13 @@ shaped the next decision.
   166.7 ps were noise (I8b, I8c). The repair margin alone closed `rst` and left the
   pair at −1.81 (I8e); no `FAx1` alone gave the pair +16.52 but left `rst` at −2.69
   without a fan-out limit (I8g).
+- **Toward 6.5 GHz (I9a–I10b).** The reset protocol alone took `rst` off the
+  critical list (+89.50 ps at 166.7, I9a) and left 153 and 154 ps short by 3.33 and
+  1.73 ps on the first product stage. With the held parity both close (+6.16 on the
+  `c_shift` port, +7.25 on the second stage, I10a/I10b). A stream presented in the
+  first cycle after `rst` falls — the protocol broken on purpose — disagrees with
+  the reference on 17 of 24 layouts of a two-cycle reset tree: the quiet window is
+  what makes the protocol safe.
 
 ## 10 GHz → 5.5 GHz: the decision and its evidence
 
@@ -311,7 +346,25 @@ I/O delay without a message. The clause states what the closure now assumes: the
 registers outside the block are clocked by the same distribution, and see the edge
 within the same 50–77 ps.
 
-## What 4 GHz → 5.5 GHz → 6 GHz cost, and what it bought
+## 6 GHz → 6.5 GHz: the reset as a protocol, and what it assumes
+
+At 166.7 ps the `rst` port bound: every register clears on pyCircuit's synchronous
+reset, and under D-0020 the reset had the period's 80 % less 77 ps of reference to
+reach them all. Asked to choose between reset-less registers (a pyCircuit change)
+and a register on `rst` (a move of `ARCH-RESET-001`), the user answered: *"wait, the
+rst should not be used for timing optimization? rst times can be longer."*
+[D-0026](../ndf/decisions/D-0026.md) reads that as a protocol the environment keeps
+— `rst` high for at least two cycles, `x_valid` and `c_shift` low for two cycles
+after it — with the `rst` port timed as a two-cycle path. Under it every register
+may see `rst` rise and fall at either of two edges; two cycles high put them all in
+reset at one edge, and the quiet window lets the late ones leave reset while the
+early ones hold the reset state, which is a fixed point of the block with
+`x_valid` and `c_shift` low. What it gives up at the interface: `y_valid` and
+`y_data` are undefined in the cycle after a reset's first, while the reset is still
+reaching the registers. 24 layouts of a two-cycle reset tree, each register bit at
+its own delay, match the reference everywhere else.
+
+## What 4 GHz → 5.5 GHz → 6 GHz → 6.5 GHz cost, and what it bought
 
 {{cost}}
 
@@ -336,23 +389,27 @@ for themselves (595 → 548 µm² at I6); the cells ABC maps the 3:2 layers onto
 ~45 µm² back, and raised the independent DRC count from 30 to 85 in the same rule
 families.
 
+**6 GHz → 6.5 GHz bought** 153.8 ps met at its constraint (144.28 ps reached) and
+the wall moved from ~157–159 to ~145–147 ps. **It cost** no cycle, 15 µm²
+(597 → 612), 18 routed flip-flops (759 → 777), 2.55 → 2.57 pJ per sample (power
+15.3 → 16.7 mW), and an assumption on the environment: the closure rests on its
+holding `rst` for two cycles and the block idle for two after, as it rests on
+D-0020's clock.
+
 **The remaining walls.**
 
-- **The `rst` port, at 166.7 ps.** It binds at +2.58 ps: every one of the 1050
-  registers clears on the synchronous reset, the reset has the period's 80 % less
-  77 ps of reference latency to reach them, and the router rebuilds its tree on every
-  run (−24 … +9 ps over the routes of I4a–I8). A register on `rst` would move
-  `ARCH-RESET-001`; dropping the reset from the stage, sample and output registers —
-  which that clause allows — needs pyCircuit to emit a register without one. Both are
-  the user's; the second also buys back the ~12 ps a stage the reset's gate costs
-  (I2j).
-- **Register to register, ~156 ps.** The first product stage (a sample register, a
-  Booth select, one 3:2 layer, +10.66 ps at 166.7), then the output register
-  (+15.82), the second stage (+17.16) and the pair (+18.21). The clock sweep reaches
-  157–159 ps whatever it is asked below 160.
-- **The margin is thin and partly a knob's.** +2.58 ps on a net whose tree moves
-  3–5 ps from route to route, and the closure rests on three implementation settings
-  (D-0025) as well as on the structure.
+- **Register to register, ~145–147 ps.** At 153.8 ps the first product stage
+  (+9.52), the pair (+10.18), the output adder's first stage (+11.09) and the output
+  register (+11.33) lie within 2 ps of each other, with the second stage at +14.06;
+  the `c_shift` port (+10.08) among them. Every one of those paths ends in
+  pyCircuit's synchronous reset gate. Dropping the reset from the stage, sample and
+  output registers — which `ARCH-RESET-001` allows — buys back the ~12 ps a stage
+  that gate costs (I2j), and needs pyCircuit to emit a register without one: the
+  user's.
+- **The reset protocol is an assumption.** The `rst` port has +97.79 ps as a
+  two-cycle path; as a single-cycle path it would miss.
+- **The margin rests partly on knobs.** The closure keeps D-0025's three
+  implementation settings beside the structure.
 - **The latency budget is not the limit.** L = 6 of twenty-five: the walls above are
   set by the flip-flop, the reset and the port rule, not by how many cycles may be
   spent.
@@ -380,7 +437,7 @@ families.
 - `fir10ghz`'s records: [D-0016](../ndf/decisions/D-0016.md),
   [D-0017](../ndf/decisions/D-0017.md), [D-0018](../ndf/decisions/D-0018.md),
   [D-0019](../ndf/decisions/D-0019.md), [D-0020](../ndf/decisions/D-0020.md) …
-  [D-0025](../ndf/decisions/D-0025.md), [Q-012](../ndf/open/Q-012.md); experiments
+  [D-0027](../ndf/decisions/D-0027.md), [Q-012](../ndf/open/Q-012.md); experiments
   [`deep-routes`](../experiments/deep-routes/README.md),
   [`clock-sweep`](../experiments/clock-sweep/README.md).
 

@@ -95,6 +95,41 @@ designs/fir10ghz/experiments/clock-sweep/plot.py \
     --out designs/fir10ghz/build/experiments/clock-sweep/figures        # redraw without re-measuring
 ```
 
+## RESULT — fir10ghz at 153.8 ps, latency six, 2026-10-23
+
+**Measured 2026-10-23** at `8078f4f` (TODO #134c), ASAP7 TT with hold at FF, on
+[D-0027](../../ndf/decisions/D-0027.md)'s build — D-0025's, with the `rst` port
+a two-cycle path under [D-0026](../../ndf/decisions/D-0026.md)'s reset protocol
+and the first product stage's signs as one parity held with the coefficient —
+whose target is 153.8 ps, the I/O delays against D-0020's reference. The default
+ladder is now 175 → 138 ps (154 standing for the target). Every point routed
+with 0 DRC; power at the achieved period, 100 % of the pins seeded at every
+point. Slack is the finished layout's worst (`6_finish.rpt`).
+
+| Target | Achieved | Slack | Area | Power | Energy/sample |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 175 ps | 157 ps | +17.90 ps | 601 µm² | 15.8 mW | 2.48 pJ |
+| 165 ps | 152 ps | +13.13 ps | 605 µm² | 16.5 mW | 2.51 pJ |
+| 160 ps | 149 ps | +10.67 ps | 607 µm² | 16.8 mW | 2.50 pJ |
+| 157 ps | 146 ps | +10.60 ps | 609 µm² | 17.4 mW | 2.54 pJ |
+| 154 ps | 147 ps | +7.25 ps | 612 µm² | 17.1 mW | 2.51 pJ |
+| 150 ps | 148 ps | +1.78 ps | 620 µm² | 17.4 mW | 2.58 pJ |
+| 147 ps | 147 ps | −0.18 ps ✗ | 623 µm² | 17.6 mW | 2.59 pJ |
+| 145 ps | 145 ps | −0.47 ps ✗ | 630 µm² | 17.8 mW | 2.58 pJ |
+| 142 ps | 145 ps | −3.09 ps ✗ | 636 µm² | 18.1 mW | 2.62 pJ |
+| 138 ps | 146 ps | −7.59 ps ✗ | 643 µm² | 17.9 mW | 2.61 pJ |
+
+**The wall is about 145–147 ps**: every target from 175 to 150 ps closes; 147
+and 145 ps miss by under half a picosecond, and asked for 147 ps or less the
+layouts reach 145–147 ps. The closure at 153.8 ps (+9.52 ps on the design's own
+run, `status_fir10ghz_5660b45`) sits ~7–9 ps above it — the 6 GHz build's wall
+was ~157–159 ps, so D-0026 and D-0027 moved it ~12 ps. The 154 ps point
+reproduces I10b to the hundredth (+7.25 ps): ORFS is deterministic over one
+netlist and one SDC. Energy per sample stays flat, 2.48–2.62 pJ, and area grows
+7 % from 175 ps to the wall. The sweep does not class each point's binding path;
+at 153.8 ps five classes lie within 2 ps (the first product stage +9.52, then
+`c_shift`, the pair, the output adder's first stage, the output register).
+
 ## RESULT — fir10ghz at 166.7 ps, latency six, 2026-10-21
 
 **Measured 2026-10-21** at `5aaae83` (TODO #133c), ASAP7 TT with hold at FF, on
