@@ -256,10 +256,14 @@ def test_a_verilator_obj_dir_is_not_folded(flow_repo: Path) -> None:
     obj = t / "designs/d/build/sim/obj_dir"
     obj.mkdir(parents=True)
     (obj / "V.mk").write_text(f"VM_USER_CLASSES = {t}/sim.cpp\n")
+    lyt = t / "designs/d/build/pnr/objects/klayout.lyt"
+    lyt.parent.mkdir(parents=True)
+    lyt.write_text("<lef-files>../../../../../../../x.lef</lef-files>\n")
     stamp(t)
     wt(t, "land")
     assert (flow_repo / "designs/d/build/out.txt").exists()
     assert not (flow_repo / "designs/d/build/sim/obj_dir").exists()
+    assert not (flow_repo / "designs/d/build/pnr/objects/klayout.lyt").exists()
 
 
 def test_make_state_naming_the_worktree_is_dropped_and_results_kept(flow_repo: Path) -> None:

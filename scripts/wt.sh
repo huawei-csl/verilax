@@ -530,11 +530,15 @@ fold_runs() {
     # result, and its makefiles name the worktree's absolute paths: carried
     # over, the next build in main asks make for a file the removed worktree
     # held (fir10ghz's impl-gate, 2026-10-23). It rebuilds there instead.
+    # ORFS's klayout.lyt names its LEFs by a path relative to the tree it was
+    # written in, three directories deeper in a worktree, so in main it climbs
+    # past the home directory (fir10ghz's GDS merge, the same day). ORFS
+    # regenerates it when it is missing.
     build=$(awk -F'\t' '$1=="design_build"{print $2}' "$top/$r/meta.tsv" | tail -1)
     case $build in
       "" | /* | *..*) note "${r##*/}: no build root inside the worktree to carry ('$build')" ;;
       *) [ ! -d "$top/$build" ] ||
-           rsync -a --update --exclude .flow.pid --exclude .experiment.pid --exclude obj_dir/ \
+           rsync -a --update --exclude .flow.pid --exclude .experiment.pid --exclude obj_dir/ --exclude klayout.lyt \
              --link-dest="$top/$build/" "$top/$build/" "$PRIMARY/$build/" ||
            note "${r##*/}: some of $build could not be copied"
          # A Verilator build directory by another name (cva6-ara's build/sim)
