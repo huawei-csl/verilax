@@ -1,14 +1,20 @@
 # Implementation manifest for the minimal RV32I core.
 # Schema: scripts/design.py. Every path is repo-relative.
 #
-# There is no `rtl:` block: TODO #47 delivered a specification and said so. The
-# `impl` stage therefore reports MISSING with this file as the evidence, which
-# is the honest state — an empty rtl.root would make the flow claim a generator
-# exists and fail three stages later with a file-not-found.
+# TODO #47 delivered the specification; TODO #135 (2026-10-23) gave it an
+# implementation, written by an agent from the NDF alone against
+# scripts/ndf2rtl.py's five-gate acceptance test. Where the pinned pyCircuit
+# cannot express what ARCH-PORT-001 asks for (the clock/reset port names and
+# polarity), the gap is an open question, ndf/open/Q-009.md, not a silent choice.
 design: rv32i
 title: A minimal RV32I core — single-cycle, Harvard, no CSRs
 
 ndf: designs/rv32i/ndf
+
+rtl:
+  root: designs/rv32i/hw
+  top: rv32i_core
+  entry: designs/rv32i/hw/rv32i_core.py
 
 # harness.yaml's design class. `compute`: VER-CONF-001 asks for a differential
 # test against "an independent golden RV32I model" over 40 instructions and their
@@ -24,8 +30,14 @@ surface:
 
 harness:
   program-corpus: designs/rv32i/tests/rv32i_corpus.py     # VER-CORPUS-001 — emits programs + expected streams
+  program-runner: designs/rv32i/tests/rv32i_sim.py        # boots a corpus program on the artifact, every port every cycle
 
-# Five stages below are `unserved` and not `n/a`: this design HAS need of what
+# A measurement probe, not a requirement: CON-FMAX-001 states no frequency and
+# Q-001 holds it open. Kept in step with designs/rv32i/pnr/constraint.sdc, which
+# takes precedence (synth.sh reads this only when a design has no SDC).
+clock-ns: 1.0
+
+# Six stages below are `unserved` and not `n/a`: this design HAS need of what
 # they do and this repository has no stage that serves it. `scripts/harness.py`
 # reads the two verdicts apart — an unserved stage never excuses a harness role,
 # so the compute roles those stages consume report `unbound`/MISSING, which is
@@ -54,26 +66,23 @@ flow:
     blocks, and its memory interface is the NDF's to state rather than a map to generate
   fw:            n/a       its corpus is emitted by tests/rv32i_corpus.py as instruction words,
     not compiled from C — VER-CORPUS-001 owns it and the unit stage runs it
-  rtlsim:        unserved  the stage exists now (hdl/scripts/cppsim.sh) and cannot serve this
-    design: it verilates an SoC from designs/<name>/hw/soc, and this design has no implementation
-    at all yet, let alone a system to run a program on. Owed, not inapplicable — VER-CONF-001
-    asks for exactly this
+  rtlsim:        unserved  the stage verilates an SoC from designs/<name>/hw/soc and runs
+    compiled firmware on it. This design is a bare core whose two memories are outside it
+    (MEM-ORG-001), so the programs VER-CONF-001 owes it run in its own harness instead —
+    tests/rv32i_sim.py, inside conform-rtl, conform-synth and conform-pnr — not through this stage
   conform-rtl:   run
-  check-backends: unserved  the stage exists now and reaches a harness the DESIGN provides
-    (designs/<name>/sim/verif/verify_system.sh, the way soc reaches hw/tools/gen-soc.sh).
-    This design carries none, and could not yet: the harness builds a driver bound to the
-    top module's ports, and there is no implementation to have ports
-  sweep:         unserved  the same gap one level up — its corpus exists
-    (tests/rv32i_corpus.py, 594 programs) and nothing can run one of them against this
-    design yet
-  coverage:      unserved  the stage exists now and measures a per-cycle dump of the
-    compared interface; nothing produces one for this design, for the reason check-backends
-    gives
-  isa:           unserved  the stage exists now and reaches a comparator the design
-    provides, because the comparator is a function of the model: this design's authority is
-    the RISC-V unprivileged ISA (text at docs/rv32i_v2.1/, D-0007) and its golden model is
-    designs/rv32i/tests/rv32i_model.py (VER-MODEL-001). Nothing joins that model to a
-    retire stream, and nothing could until there is an implementation to produce one
+  check-backends: unserved  the stage reaches a harness the DESIGN provides
+    (designs/<name>/sim/verif/verify_system.sh). Since TODO #135 the core has ports a driver
+    can bind, and that harness is what is owed; it is not written yet
+  sweep:         unserved  the corpus (tests/rv32i_corpus.py, 594 programs) runs, every port every
+    cycle, in the conform-* legs (tests/test_rv32i_conform.py); this stage's own runner over the
+    pycc backends does not exist for this design
+  coverage:      unserved  the stage measures a per-cycle dump of the compared interface in the
+    format sim/verif/port_activity.py reads; this design's harness does not write one yet
+  isa:           unserved  the stage reaches a comparator the design provides
+    (designs/rv32i/sim/verif/verify_isa.py), joining the golden model designs/rv32i/tests/rv32i_model.py
+    (VER-MODEL-001) to a retire stream. Not written: the conform-* legs compare the core against
+    that model's per-cycle projection (tests/rv32i_cycle.py) instead, at the ports
   synth:         run
   lec:           run
   conform-synth: run

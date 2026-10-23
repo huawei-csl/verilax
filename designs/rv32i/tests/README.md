@@ -1,11 +1,11 @@
 # rv32i — verification harness
 
-The half of VER-CONF-001's differential test that can exist before any
-implementation does: the independent golden model, the program corpus, and the
-tests that check the model itself. Nothing here simulates hardware — TODO #47
-delivered a specification and `design.yaml` says so — but everything a future
-`ndf2rtl` run needs to be *judged* is standing, the way fir's golden model
-stood before its RTL was generated (TODO #87).
+VER-CONF-001's differential test: the independent golden model, the program
+corpus, the tests that check the model itself — written before any
+implementation existed (TODO #87), the way fir's golden model stood before its
+RTL was generated — and, since TODO #135, the harness that runs the corpus on
+the core in `../hw/` and compares it, every port every cycle, against the
+cycle reference.
 
 | File | What it is | harness.yaml role |
 | --- | --- | --- |
@@ -14,7 +14,10 @@ stood before its RTL was generated (TODO #87).
 | [`rv32i_cycle.py`](rv32i_cycle.py) | the cycle-accurate (`ca`) reference: every output port of ARCH-PORT-001, every cycle, for any `rst_ni` trace — the golden model stepped once per running cycle (EXEC-CPI-001 makes that exact) and projected onto the ports, with declared don't-cares | — (fir's `cycle-reference` role is `dataflow`-only) |
 | [`test_rv32i_cycle.py`](test_rv32i_cycle.py) | the reference checked against the golden model first (fir's VER-MODEL-003, rule 2): the retire cycles ARE the golden stream over the corpus, the stores on the port rebuild the golden memory lane by lane, reset and halt timing, and `compare`'s don't-cares | — |
 | [`test_rv32i_model.py`](test_rv32i_model.py) | the model and corpus checked against their clauses: independence, exhaustive decode, boundary semantics, the halt path, the stream's shape, reproducibility, and the encoder/decoder mutual pin | the self-check every later test rests on |
-| [`conftest.py`](conftest.py) | puts this directory on `sys.path`, nothing else | — |
+| [`rv32i_sim.py`](rv32i_sim.py), [`sim/rv32i_sim.cpp`](sim/rv32i_sim.cpp) | the Verilator harness: the two combinational memories around the artifact under test, every output port every cycle; `conform.sh` points it at the RTL, the mapped and the routed netlist | `program-runner` |
+| [`rv32i_boot.py`](rv32i_boot.py) | turns a corpus program into a boot image a port-only core can be judged on: a boot loader that sets all 31 registers, and a register dump on the data port for every program that ends in `ECALL` | — |
+| [`test_rv32i_conform.py`](test_rv32i_conform.py) | the core against `rv32i_cycle.py` over the whole corpus, every port every cycle; reset mid-run; the halted hold; ARCH-PORT-001's port list (less [Q-009](../ndf/open/Q-009.md)) | the conformance legs |
+| [`conftest.py`](conftest.py) | puts this directory on `sys.path`; derives `needs_sim` from the `sim` fixture; writes the leg's `stimulus.tsv` tally | — |
 
 What a conformance event is, here: after every retired instruction, all 32
 general registers and `pc`, ended by the halt and its EXEC-HALT-003 cause.
@@ -27,13 +30,16 @@ drawn x1..x31 ascending, then the explicit values overwrite theirs). The stated
 counts are floors — `test_rv32i_model.py` fails a corpus that lost an instruction
 rather than passing the reduced set.
 
-The `ca` reference has nothing to be compared against yet: `conform-rtl`'s `ca`
-level for this design waits for an implementation (TODO #131f). Until then it is
-held to the golden model, so that the day an RTL exists, a port-level mismatch
-means the core and not the reference.
+Since TODO #135 the `ca` reference has a core to be compared against
+(`designs/rv32i/hw/`): `test_rv32i_conform.py` runs every corpus program on it
+and on the reference and compares every port in every cycle. The reference is
+still held to the golden model first, so a port-level mismatch means the core
+and not the reference.
 
-Run with a bare `pytest designs/rv32i/tests/` from the repository root; no
-simulator and no toolchain is needed.
+Run with a bare `pytest designs/rv32i/tests/` from the repository root. The
+`needs_sim` tests need Verilator and the generated `build/rv32i_core.v`
+(`bash hdl/scripts/gen-rtl.sh --design rv32i`); `-m "not needs_sim and not
+needs_rtl"` is the toolchain-free part the `unit` stage runs.
 
 Why `test_rv32i_model.py` and not fir's `test_model.py`: pytest requires unique
 module basenames across test roots that are not packages, and fir already owns

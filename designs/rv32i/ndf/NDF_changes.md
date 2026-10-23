@@ -12,6 +12,25 @@ bump as needing explicit human approval.
 
 ---
 
+## 2026-10-23 — the first implementation, and the one port gap it opens (TODO #135)
+
+**What changed.** No clause. One open question,
+[`open/Q-009.md`](open/Q-009.md): the pinned pyCircuit names its reset `rst`,
+active high and synchronous, where [[ARCH-PORT-001]] and [[CORE-PC-002]] ask for
+`clk_i` / `rst_ni`, active low with asynchronous assertion. The implementation
+(`designs/rv32i/hw/`) presents the toolchain's ports and gates the outputs
+[[EXEC-RESET-001]] constrains by reset combinationally; Q-009 records what that
+costs and the three ways to close it.
+
+- **Artifacts beside the tree.** `designs/rv32i/hw/rv32i_core.py` and
+  `rv32i_params.py`, written from these clauses against
+  `scripts/ndf2rtl.py`'s acceptance gate; `designs/rv32i/tests/` gains the
+  simulation harness (`rv32i_sim.py`, `sim/rv32i_sim.cpp`), the boot image
+  builder (`rv32i_boot.py`) and `test_rv32i_conform.py`, which compares every
+  output port in every cycle against the cycle reference over the whole corpus.
+- **Author:** andri. `since=0.1` on the new question matches
+  the tree's baseline.
+
 ## 2026-09-07 — the verification model is specified, not just named (TODO #87)
 
 **What changed.** [[VER-CONF-001]] asked for "an independent golden RV32I
