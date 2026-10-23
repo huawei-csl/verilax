@@ -1,0 +1,63 @@
+# Implementation manifest for MemPool — 256 cores sharing a 1 MiB L1.
+# Schema: scripts/design.py. Every path is repo-relative.
+#
+# A specification and nothing else yet: the tree is re-derived from the TC 2023
+# paper alone (D-0001), and nothing has been built from it. There is no `rtl:`
+# block, so `impl` reports MISSING with this file as the evidence and every stage
+# that needs an implementation reports MISSING after it — the honest state, the
+# same one rv32i's manifest records. The manifest exists so the flow can say so
+# on a status board rather than not run at all.
+design: mempool
+title: MemPool — a 256-core shared-L1 RISC-V manycore cluster, from its paper
+
+ndf: designs/mempool/ndf
+
+# harness.yaml's design class. `compute`: every core runs its own RV32IMA +
+# Xpulpimg instruction stream (CHR-000), and VER-MODEL-001 makes the conformance
+# check a differential one against a golden ISA model. No `harness:` block: no
+# role is bound yet — the model, the corpus and the kernels (RT-KERN-001) are all
+# still to be written, and an entry naming a file that does not exist would claim
+# otherwise.
+class: compute
+build: designs/mempool/build
+
+# What the flow does for this design, stage by stage, in the order it runs them.
+# Every stage `harness.yaml` declares has a row here and `scripts/design.py
+# check` refuses a manifest that is missing one: a stage added to the flow is a
+# question every design has to answer, and silence would answer it by skipping.
+#
+#   run        the flow runs it. Whether it SUCCEEDS is a question for the run
+#   n/a        this design has no need of what the stage does, with the reason
+#   unserved   it is owed what the stage does and this repository cannot provide
+#              it — the flow skips it either way, and `scripts/harness.py` reads
+#              the two apart, so an unserved stage never excuses a harness role
+flow:
+  deps:          run
+  spec:          run
+  params:        n/a       no clause-to-code surface map is declared for this design: the
+    PRM clauses have no implementation yet whose parameters one could read
+  unit:          n/a       no test root is declared for this design
+  impl:          run
+  impl-gate:     run
+  rtl:           run
+  backends:      run
+  check-pycc:    run
+  soc:           run
+  fw:            run
+  rtlsim:        run
+  conform-rtl:   run
+  check-backends: run
+  sweep:         run
+  coverage:      run
+  isa:           run
+  synth:         run
+  lec:           run
+  conform-synth: run
+  pnr:           run
+  conform-pnr:   run
+  signoff:       run
+  power:         run
+  esl:           n/a       the paper measures from RTL simulation, not from a model —
+    VER-CNT-001 requires the cycle classification to come from the RTL — and no
+    performance model in this repository models this design
+  model:         n/a       model/tests exercises that performance model
