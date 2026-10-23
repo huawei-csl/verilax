@@ -25,6 +25,10 @@ export BLOCKS = Frontend MemBlock Backend L2Top OpenLLC
 # not by a utilisation: OpenLLC on the left, Backend and MemBlock stacked beside
 # it (they share ~10 k pins), Frontend and L2Top to their right. 60 um channels.
 # macro-placement.tcl has the coordinates.
+# The flat config's CORE_UTILIZATION is emptied: ORFS refuses two floorplan
+# methods at once (job 5705829's first floorplan, 2026-10-23).
+export CORE_UTILIZATION  =
+export CORE_ASPECT_RATIO =
 export DIE_AREA  = 0 0 3640 1960
 export CORE_AREA = 4 4 3636 1956
 export MACRO_PLACEMENT_TCL = $(abspath $(TOP_DIR)/macro-placement.tcl)
