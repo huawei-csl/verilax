@@ -3,14 +3,17 @@
 // side of the group boundary and one at each tile's remote request and
 // response ports.
 //
-// It is a two-entry skid buffer, so in_ready_o is a register too: no ready
-// travels combinationally through it. That is what keeps a tile's ports, and a
+// By default it is a two-entry skid buffer, so in_ready_o is a register too:
+// no ready travels combinationally through it. That is what keeps a tile's ports, and a
 // group's boundary, free of paths that enter and leave in the same cycle
 // (D-0008). The data path is unchanged: one register, one cycle. The second
-// entry only fills when the consumer stalls.
+// entry only fills when the consumer stalls. Skid = 0 gives the plain
+// one-entry register, whose ready passes through combinationally — for a
+// port whose ready arrives early, where only the data path needs cutting.
 module mp_pipe_reg #(
   parameter int unsigned DW     = 32,
-  parameter bit          Bypass = 1'b0
+  parameter bit          Bypass = 1'b0,
+  parameter bit          Skid   = 1'b1
 ) (
   input  logic          clk_i,
   input  logic          rst_ni,
@@ -25,6 +28,19 @@ module mp_pipe_reg #(
     assign out_valid_o = in_valid_i;
     assign in_ready_o  = out_ready_i;
     assign out_data_o  = in_data_i;
+  end else if (!Skid) begin : g_plain
+    logic          valid_q;
+    logic [DW-1:0] data_q;
+    assign in_ready_o  = !valid_q || out_ready_i;
+    assign out_valid_o = valid_q;
+    assign out_data_o  = data_q;
+    always_ff @(posedge clk_i or negedge rst_ni) begin
+      if (!rst_ni)         valid_q <= 1'b0;
+      else if (in_ready_o) valid_q <= in_valid_i;
+    end
+    always_ff @(posedge clk_i) begin
+      if (in_ready_o && in_valid_i) data_q <= in_data_i;
+    end
   end else begin : g_reg
     logic          valid_q, skid_valid_q;
     logic [DW-1:0] data_q, skid_q;

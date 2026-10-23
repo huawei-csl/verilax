@@ -18,7 +18,7 @@
 #                                full TopH topology at reduced size, plus an
 #                                elaboration of the full 256-core cluster.
 design: mempool
-title: MemPool — a 256-core shared-L1 RISC-V manycore, from its paper; synth, pnr and signoff measure ONE TILE (mp_tile — 4 cores, 16 x 1 KiB banks), not the cluster (D-0006)
+title: MemPool — a 256-core shared-L1 RISC-V manycore, from its paper; synth, pnr and signoff measure ONE TILE (mp_tile — 4 cores, 16 x 1 KiB banks, 3.0 ns), not the cluster (D-0006)
 
 ndf: designs/mempool/ndf
 
@@ -36,12 +36,12 @@ class: compute
 rtl:
   top: mp_tile
 
-# 2700 ps at TT: CON-TIME-001's "about 60 gate delays" as this flow measured
+# 3000 ps at TT: CON-TIME-001's "about 60 gate delays" as this flow measured
 # them in ASAP7 RVT (D-0006; 1000 ps was the first reading and missed by
-# 1360 ps; placed at 2500 ps the path is 2423 ps before the clock tree).
+# 1360 ps; placed, the path is 2.4-2.7 ns before the clock tree).
 # designs/mempool/pnr/constraint.sdc states the same period and takes
 # precedence; the two are kept in step on purpose.
-clock-ns: 2.7
+clock-ns: 3.0
 
 build: designs/mempool/build
 tests: designs/mempool/tests

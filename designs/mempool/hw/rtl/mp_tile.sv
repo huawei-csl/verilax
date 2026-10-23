@@ -381,6 +381,12 @@ module mp_tile
     end
   end
 
+  logic [IdW-1:0]     aw_id, ar_id;
+  logic [31:0]        aw_addr, ar_addr;
+  logic [2:0]         aw_size, ar_size;
+  logic               aw_valid, aw_ready, w_valid, w_ready, ar_valid, ar_ready;
+  logic [AxiDW-1:0]   w_data;
+  logic [AxiDW/8-1:0] w_strb;
   logic          axr_valid, axr_ready;
   logic [CW-1:0] axr_core;
   logic [TagW-1:0] axr_tag;
@@ -401,11 +407,36 @@ module mp_tile
     .rsp_core_o         (axr_core),
     .rsp_tag_o          (axr_tag),
     .rsp_rdata_o        (axr_rdata),
-    .axi_aw_id_o, .axi_aw_addr_o, .axi_aw_size_o, .axi_aw_valid_o, .axi_aw_ready_i,
-    .axi_w_data_o, .axi_w_strb_o, .axi_w_valid_o, .axi_w_ready_i,
+    .axi_aw_id_o (aw_id), .axi_aw_addr_o (aw_addr), .axi_aw_size_o (aw_size),
+    .axi_aw_valid_o (aw_valid), .axi_aw_ready_i (aw_ready),
+    .axi_w_data_o (w_data), .axi_w_strb_o (w_strb), .axi_w_valid_o (w_valid),
+    .axi_w_ready_i (w_ready),
     .axi_b_id_i, .axi_b_valid_i, .axi_b_ready_o,
-    .axi_ar_id_o, .axi_ar_addr_o, .axi_ar_size_o, .axi_ar_valid_o, .axi_ar_ready_i,
+    .axi_ar_id_o (ar_id), .axi_ar_addr_o (ar_addr), .axi_ar_size_o (ar_size),
+    .axi_ar_valid_o (ar_valid), .axi_ar_ready_i (ar_ready),
     .axi_r_id_i, .axi_r_data_i, .axi_r_valid_i, .axi_r_ready_o
+  );
+
+  // The request channels leave through a register: a core's access outside
+  // the SPM is otherwise combinational from its fetch to the port, and the L2
+  // behind the port is tens of cycles away anyway (SYS-L2-001, D-0008).
+  mp_pipe_reg #(.DW(IdW + 32 + 3), .Skid(1'b0)) i_aw_reg (
+    .clk_i, .rst_ni,
+    .in_valid_i (aw_valid), .in_ready_o (aw_ready), .in_data_i ({aw_id, aw_addr, aw_size}),
+    .out_valid_o (axi_aw_valid_o), .out_ready_i (axi_aw_ready_i),
+    .out_data_o ({axi_aw_id_o, axi_aw_addr_o, axi_aw_size_o})
+  );
+  mp_pipe_reg #(.DW(AxiDW + AxiDW/8), .Skid(1'b0)) i_w_reg (
+    .clk_i, .rst_ni,
+    .in_valid_i (w_valid), .in_ready_o (w_ready), .in_data_i ({w_data, w_strb}),
+    .out_valid_o (axi_w_valid_o), .out_ready_i (axi_w_ready_i),
+    .out_data_o ({axi_w_data_o, axi_w_strb_o})
+  );
+  mp_pipe_reg #(.DW(IdW + 32 + 3), .Skid(1'b0)) i_ar_reg (
+    .clk_i, .rst_ni,
+    .in_valid_i (ar_valid), .in_ready_o (ar_ready), .in_data_i ({ar_id, ar_addr, ar_size}),
+    .out_valid_o (axi_ar_valid_o), .out_ready_i (axi_ar_ready_i),
+    .out_data_o ({axi_ar_id_o, axi_ar_addr_o, axi_ar_size_o})
   );
   assign rs_valid[B+NumDirs] = axr_valid;
   assign axr_ready           = rs_ready[B+NumDirs];

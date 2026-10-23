@@ -31,6 +31,8 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
   records both numbers.
 - Correction (2026-10-23, later): 2700 ps, not 2500 ps — the path placed at
   2500 ps measured 2423 ps before the clock tree; D-0006 item 6 says so.
+- Correction (2026-10-24): 3000 ps, not 2700 ps — with the two-class tile
+  crossbar the path placed at 2692 ps against 2700; D-0006 item 6.
 
 ### 2026-09-28 — tree created at `spec-v0.1`, from the paper alone
 
