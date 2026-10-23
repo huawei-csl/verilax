@@ -15,6 +15,34 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ---
 
+### 2026-10-23 — D-0026: the `rst` port is a two-cycle path under a reset protocol (IO-RST-001)
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `decisions/D-0026.md`, `30-interfaces/streaming.md`,
+  `10-architecture/chain.md`, `20-behavior/filter.md`, `40-constraints/constraints.md`,
+  `50-verification/model.md`, `50-verification/acceptance.md` · prefixes `D` `IO`
+  `ARCH` `FIR` `CON` `VER` · baseline `spec-v0.1`
+- **Kind:** decision, added, refined
+- **Source:** the user, 2026-10-23 (TODO #134): *"wait, the rst should not be used
+  for timing optimization? rst times can be longer."*; I8's routed layout read per
+  reset endpoint; `../ITERATIONS.md` I9a.
+- **Clauses added:** `IO-RST-001` (the protocol: `rst` held N = 2 cycles, `x_valid`
+  and `c_shift` low for N after it, the outputs undefined in the N − 1 cycles after a
+  reset's first; `since=0.1` tentative, as every clause here).
+- **Clauses modified:** `IO-SIG-001` (`rst`: "held at least N cycles" in place of
+  "one cycle is sufficient"); `ARCH-RESET-001` (registers MAY take `rst` up to
+  N − 1 cycles apart; why the protocol makes that safe); `FIR-RESET-001` ("after
+  reset" is after the protocol; the undefined cycles); `CON-TIME-001` (the reset
+  path, an N-cycle path); `VER-STIM-001` (`reset` is the protocol, window
+  included); `VER-BULK-001` (the trace `2N + 6 + L + len` = `16 + len` cycles);
+  `VER-RESET-001` (the reset-skew test and its control; `verifies=` gains
+  `IO-RST-001`); `VER-DUT-001` (the gate legs' reset is the protocol). No
+  `since=` bumped.
+- **Invalidates:** VER-BULK-001's cycle figures (~19.5 → ~22.5 million at the
+  floor) and every `stimulus.tsv` cycle count; `tests/data/ndf_rtl_surface.yaml`
+  row `ver-reset-001` (regex and symbols), buckets for `IO-RST-001` and `D-0026`;
+  the power stage's VCD (its trace starts every stream with the protocol's reset).
+
 ### 2026-10-21 — D-0025: 166.7 ps closes at latency six; CON-TIME-001 moves to it
 
 - **Author:** andri · **Commit:** this entry's

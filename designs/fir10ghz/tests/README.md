@@ -23,7 +23,7 @@ scripts/ndf2rtl.py --design fir10ghz --gate-only   # this, behind the four gates
 | [`test_range.py`](test_range.py) | `VER-RANGE-001` | `+98304` and `-97536` exactly; every `r[k]` inside `[-m*16256, m*16384]` and attaining both ends |
 | [`test_stream.py`](test_stream.py) | `VER-STREAM-001` | 10⁶ consecutive accepted samples; `y_valid` is `x_valid` delayed by one; no sequence, set or state stalls |
 | [`test_idle.py`](test_idle.py) | `VER-IDLE-001` | gapped and back-to-back runs agree; a long mid-stream gap neither drains nor leaks |
-| [`test_reset.py`](test_reset.py) | `VER-RESET-001` | one `rst` cycle clears everything from any reachable state; the first six results are already exact |
+| [`test_reset.py`](test_reset.py) | `VER-RESET-001` | IO-RST-001's reset (`rst` 2 cycles, 2 quiet) clears everything from any reachable state; the first six results are already exact; 24 layouts of a two-cycle reset tree (`sim/rst-skew/`) match the reference |
 | [`test_coef.py`](test_coef.py) | `VER-COEF-001` | the impulse response reads the cells back in order; partial loads rotate; `c_shift` with `x_valid` is flagged |
 | [`test_coef_window.py`](test_coef_window.py) | `VER-COEF-002` | the five-result mixed window term for term, its edges, the drain, and that idling is not a drain |
 | [`test_params.py`](test_params.py) | `IO-SIG-001`, `ARCH-BLOCK-001`, `CON-RES-001`, `PRM-ACCW-001` | the port list, six cells, the valid pipeline, the output register and one adder, 717 flip-flops, no multiplier or adder in a cell, the per-cell width table |

@@ -113,6 +113,7 @@ states it.
 | I8f | 2026-10-21 | `951fae9` | probe: margin 10, `set_max_fanout 32` | 166.7 (SDC) | 167.72 (−1.02, the pair; `rst` +5.51) | 559 | 759 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --from pnr --to pnr`, the SDC at 166.7 |
 | I8g | 2026-10-21 | `94f59cf` | probe: margin 10, no fan-out limit, `ADDER_MAP_FILE` empty (no `FAx1`) | 166.7 (SDC) | 169.39 (−2.69, `rst`; **the pair +16.52**) | 608 | 759 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --from pnr --to pnr`, the SDC at 166.7 |
 | I8 | 2026-10-21 | `5aaae83` (measured at `a864385`; power at `6c1b4ff`) | D-0025: `SETUP_SLACK_MARGIN 10`, `set_max_fanout 32`, no full-adder cells; **target 166.7 ps** (clause, SDC, `clock-ns`) | 166.7 (SDC) | **164.12 (+2.58 ps on `rst`), closes**; reg → reg +10.66, Fmax 6408.42 MHz | 597 | 759 routed (1050 synthesis) | 6 | 15.3 / 2.55 | 0 (signoff 85: 71 in `fir6_top`, 14 in cells) | met at FF, +20.23 ps | kept | [D-0025](ndf/decisions/D-0025.md), runs `status_fir10ghz_a864385`, `…_6c1b4ff` (power); insertion TT 68.55–74.12, FF 52.23–56.82 ps; clock sweep 190 → 145 ps at `5aaae83` (wall ~157–159 ps) |
+| I9a | 2026-10-23 | this row's commit (measured at `e15c17c`) | probe: I8 with the `rst` port a two-cycle path (D-0026, IO-RST-001: `set_multicycle_path -setup 2` / `-hold 1` from `rst`) | 166.7 (SDC); explored 153, 154 | 166.7: 155.79 (+10.91, the first product stage; `rst` +89.50). 153: 156.33 (−3.33). 154: 155.73 (−1.73) | 591 (608 / 609 at 153 / 154) | 759 routed (1050 synthesis) | 6 | not run | 0 | met at FF, +19.69 ps | probe-only | [D-0026](ndf/decisions/D-0026.md), runs `status_fir10ghz_e15c17c`, `…_clk153ps_e15c17c`, `…_clk154ps_e15c17c`; insertion TT 63.40–73.60, FF 51.59–60.39 ps |
 
 ## F1 — the 2.0 ns synthesis probe (2026-08-28)
 
@@ -1122,4 +1123,58 @@ Closes 190…167 and 160, misses 165 and 155 by 1–2 ps, reaches 157–159 belo
 at FF, 0 route DRC, `L = 6` and every gate green. Below 166.7 the `rst` port binds first: it has only the
 period's 80 % less 77 ps of reference to reach ~1050 reset gates, and no
 register may cut it under ARCH-RESET-001.
+
+## I9a — the `rst` port as a two-cycle path (2026-10-23, probe-only)
+
+**Hypothesis.** Quoted from I8: *"Below 166.7 the `rst` port binds first: it has
+only the period's 80 % less 77 ps of reference to reach ~1050 reset gates, and no
+register may cut it under ARCH-RESET-001."* Asked which structural answer to take
+before 6.5 GHz (TODO #134), the user answered on 2026-10-23: *"wait, the rst should
+not be used for timing optimization? rst times can be longer."* So the port is
+timed as an N-cycle path under a protocol the environment keeps, and nothing in
+the block changes.
+
+**What changed.** [D-0026](ndf/decisions/D-0026.md), [IO-RST-001](ndf/30-interfaces/streaming.md):
+`rst` held at least N = 2 cycles, `x_valid` and `c_shift` low for 2 cycles after
+it, `y_valid`/`y_data` undefined in the cycle after a reset's first;
+`pnr/constraint.sdc` gains `set_multicycle_path -setup 2 -from [get_ports rst]`
+and `-hold 1`. N from I8's tree: port to reset gate 62.22–116.90 ps at TT
+(41.44–82.95 at FF) over all 759 endpoints, against ~100 ps one edge leaves at
+153.8 ps and ~255 ps two leave. The tests release reset under the protocol
+(`fir6_model.reset_cycles`, the bulk engine's `2N + 6 + L + len` trace), and
+`tests/sim/rst-skew/pyc_reg.v` gives every register bit its own rise and fall
+delay of 0–1 cycles: 24 such layouts of the tree match the reference outside the
+undefined cycle (4 610 cycles, 141 resets), and a stream presented without the
+quiet window disagrees on 17 of them. The RTL is I8's.
+
+**Measurement.** `scripts/flow.sh --design fir10ghz --cores 8 --from pnr --to
+pnr` at `e15c17c`, and with `--clock-ns 0.153` / `0.154`:
+
+```text
+class / port          166.7 ps   153 ps    154 ps    (I8 at 166.7)
+first product stage   +10.91     -3.33     -1.73     +10.66
+second stage          +23.68     +3.21     +6.33     +17.16
+the pair              +16.96     +6.65     +8.71     +18.21
+output register       +18.06     +7.41     +8.89     +15.82
+output adder stage 1  +19.07     +8.07     +8.77     +17.41
+rst port              +89.50     +85.97    +86.13    +2.58
+c_shift / y_data      +17.93 / +31.71   +12.43 / +33.04   +8.49 / +31.89
+hold at FF            +19.69     +19.60    +19.16    +20.23
+area um^2             591        608       609       597
+```
+
+**Critical path after.** Register to register, the first product stage: a
+coefficient register's Booth digit (clock-to-q 42 ps, a buffer) through the
+digit's select (`AO21`, 13 ps), the inversion by the digit's sign (`XNOR2`, 25),
+the 3:2 layer's sum as two more `XOR2`/`XNOR2` (23 + 22) and pyCircuit's reset
+`AND2` (13) into a first stage register: 151 ps of path at 153 ps. The wall
+there is ~155.7 ps; 153.8 ps misses by about 2 ps, with the second stage, the
+pair and the output register 3–9 ps behind.
+
+**Next.** The first product stage: three XOR levels follow the select, and one
+of them is the inversion by a sign that is static while samples stream. The
+sum of a 3:2 over three rows `sel_j ^ neg_j` is `sel_0 ^ sel_1 ^ sel_2` with the
+XOR of the three signs folded in once, so holding that XOR with the coefficient
+(computed once where it is encoded, like D-0023's digits) takes one XOR level
+off the sum path (#134b).
 

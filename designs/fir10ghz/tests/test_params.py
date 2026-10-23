@@ -240,6 +240,25 @@ def test_every_cell_holds_its_own_enable_register():
     assert re.search(r"^export\s+SYNTH_KEEP_MODULES\s*=\s*acc_en_reg\s+sample_reg\s*$", config, re.M), (
         "pnr/config.mk keeps acc_en_reg's hierarchy, or synthesis merges the six copies")
 
+def test_the_rst_port_is_io_rst_001s_n_cycle_path():
+    """IO-RST-001, D-0026: the SDC times `rst` as an N-cycle path, N the clause's.
+
+    `-setup N` moves the capture to the Nth edge and `-hold N-1` the hold check
+    back to the launch edge; one without the other is a different constraint
+    (a hold check N - 1 edges late), so both are asserted, against N as the
+    clause states it rather than a number copied here.
+    """
+    text = (Path(__file__).resolve().parents[1] / "ndf" / "30-interfaces"
+            / "streaming.md").read_text(encoding="utf-8")
+    body = text.split("{#IO-RST-001}", 1)[1].split("\n## ", 1)[0]
+    n = int(re.search(r"^N\s+(\d+) cycles", body, re.M).group(1))
+    sdc = (Path(__file__).resolve().parents[1] / "pnr" / "constraint.sdc").read_text()
+    stated = re.search(r"^set\s+rst_cycles\s+(\d+)\s*$", sdc, re.M)
+    assert stated and int(stated.group(1)) == n, "constraint.sdc's rst_cycles is IO-RST-001's N"
+    assert re.search(r"^set_multicycle_path\s+-setup\s+\$rst_cycles\s+-from\s+\[get_ports rst\]\s*$", sdc, re.M)
+    assert re.search(r"^set_multicycle_path\s+-hold\s+\[expr\s+\{\$rst_cycles\s*-\s*1\}\]\s+-from\s+\[get_ports rst\]\s*$", sdc, re.M)
+
+
 def test_flip_flop_count_is_con_res_001s_default_column():
     """CON-RES-001: 216 + 72 + 648 + 6 + 48 + 36 + 18 + 6 = 1050 register bits at W = 18.
 

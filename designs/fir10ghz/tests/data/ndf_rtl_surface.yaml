@@ -530,14 +530,16 @@ facts:
   - id: ver-reset-001
     fact: Reset state and the first outputs have a test
     clause: VER-RESET-001
-    ndf: {regex: 'MUST confirm that (one cycle of `rst`)'}
+    ndf: {regex: 'MUST confirm that (\[\[IO-RST-001\]\]''s reset)'}
     code:
       probe:
         label: designs/fir10ghz/tests/test_reset.py
         root: repo
         within: ['designs/fir10ghz/tests/test_reset.py']
-        symbols: [test_one_reset_cycle_clears_everything,
-                  test_the_first_six_results_are_already_exact]
+        symbols: [test_the_reset_protocol_clears_everything,
+                  test_the_first_six_results_are_already_exact,
+                  test_staggered_reset_under_the_protocol_matches_the_reference,
+                  test_the_window_is_what_makes_it_safe]
     relation: present
     verdict: agrees
 
@@ -652,6 +654,7 @@ clauses:
 
   # 30-interfaces/streaming.md
   IO-SIG-001: fact
+  IO-RST-001: behavioral        # a protocol on the environment (D-0026); its N is read by test_model.py and the SDC carries it
   IO-SAMP-001: behavioral
   IO-RES-001: {bucket: subsumed, by: result-width}
   IO-NOBP-001: behavioral       # the absence of a signal; test_stream.py asserts the port list has none
@@ -720,6 +723,7 @@ clauses:
   D-0023: meta                  # radix-4 Booth over a coefficient held encoded; one 3:2 layer in the first stage
   D-0022: meta                  # the output adder in four chunks, no cycle
   D-0021: meta                  # latency six: every cell registers the sample, x_valid registered at the boundary
+  D-0026: meta                  # rst is a two-cycle path under IO-RST-001's protocol: the user's reading of the reset
   D-0020: meta                  # the I/O delays against a virtual clock carrying the insertion (50-77 ps), Q-012 option 2
 
   # open/ — every one of these is a hole by construction
