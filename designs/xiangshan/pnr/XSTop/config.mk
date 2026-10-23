@@ -39,11 +39,11 @@ export MACRO_PLACE_HALO    = 10 10
 export MIN_ROUTING_LAYER = M2
 export MAX_ROUTING_LAYER = M9
 
-# The flat design's power grid, not ORFS's BLOCKS one. The BLOCKS grid connects
+# The flat design's standard-cell grid without its macro grids (pdn.tcl), not ORFS's BLOCKS one. The BLOCKS grid connects
 # a macro's M5 pins to a top M6 grid, the convention of ORFS's own hierarchical
 # examples, whose blocks are built with a ring and M5 pins; these blocks were
 # hardened with the flat grid (M6 straps, no ring), and every layer to M7 is
 # obstructed over them, so the top grid stops at each block's halo. The blocks'
 # own grids are not tied to the top's here; that is a known gap of this first
 # assembly, recorded in #120o.
-export PDN_TCL = $(PLATFORM_DIR)/openRoad/pdn/grid_strategy-M1-M2-M5-M6.tcl
+export PDN_TCL = $(abspath $(TOP_DIR)/pdn.tcl)
