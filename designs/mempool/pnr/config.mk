@@ -36,3 +36,12 @@ export CORE_MARGIN        = 4
 export PLACE_DENSITY_LB_ADDON = 0.10
 export MACRO_PLACE_HALO   = 4 4
 export TNS_END_PERCENT    = 100
+
+# Global routing. The first complete run (3000 ps, 40 %) placed and closed
+# CTS, then global routing ended with 775 overflowed GCells, at most 4 deep,
+# spread over M2-M7 (the 2200 port pins and the 17 macros' pin columns). A
+# lower layer adjustment gives the global router back capacity the default
+# 0.5 holds in reserve, and more congestion iterations let it rip up and
+# reroute the hot spots.
+export ROUTING_LAYER_ADJUSTMENT = 0.3
+export GLOBAL_ROUTE_ARGS        = -congestion_iterations 100 -congestion_report_iter_step 10 -verbose
