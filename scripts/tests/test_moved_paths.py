@@ -252,3 +252,12 @@ def test_a_moved_run_recorded_before_this_existed_still_renders(tmp_path: Path):
     assert "The working tree changed while the latest run was measuring it" in md
     assert "What moved:" not in md
     assert "Paths that changed during the run" not in md
+
+
+def test_only_a_runs_own_inputs_withdraw_it():
+    """A land into the main checkout moves the tree under a live run; only a
+    move among the paths scripts/run_inputs.sh names renames it `_moved_`."""
+    text = FLOW_SH.read_text()
+    assert '. scripts/run_inputs.sh' in text
+    assert '-- "${RUN_INPUTS[@]}"' in text
+    assert 'meta moved_elsewhere ' in text

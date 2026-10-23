@@ -154,6 +154,30 @@ live_runs() {
   return 0
 }
 
+# The live runs in a tree that moving it from <from> to <to> would withdraw:
+# those whose design's inputs the range touches (scripts/run_inputs.sh, the
+# list flow.sh's end snapshot applies). The rest finish with their numbers
+# standing, so agents can run the flow in the main checkout and peers still
+# land. A run outside designs/<d>/ has no design to ask about, so it counts.
+live_runs_hit() {
+  local top=$1 from=$2 to=$3 line d
+  local -a inputs
+  [ -f "$PRIMARY/scripts/run_inputs.sh" ] && . "$PRIMARY/scripts/run_inputs.sh"
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    case $line in
+      designs/*)
+        d=${line#designs/}; d=${d%%/*}
+        if declare -F run_inputs >/dev/null; then
+          mapfile -t inputs < <(run_inputs "$d")
+          [ -z "$(git diff --name-only "$from" "$to" -- "${inputs[@]}")" ] && continue
+        fi ;;
+    esac
+    printf '%s\n' "$line"
+  done < <(live_runs "$top")
+  return 0
+}
+
 refuse_if_live() {
   local top=$1 what=$2 runs
   runs=$(live_runs "$top")
@@ -403,7 +427,13 @@ cmd_land() {
     fi
     head=$(git rev-parse HEAD)
     if [ "$(git -C "$PRIMARY" symbolic-ref --quiet --short HEAD || true)" = "$MAIN" ]; then
-      refuse_if_live "$PRIMARY" "moving $MAIN"
+      local hit; hit=$(live_runs_hit "$PRIMARY" "$old" "$head")
+      if [ -n "$hit" ]; then
+        printf 'wt: the main checkout has a live run whose inputs this lands on; moving %s would rename it _moved_:\n%s\n' "$MAIN" "$hit" >&2
+        WT_RC=4 die "wait for it to finish (or ask the user), then land again"
+      fi
+      [ -z "$(live_runs "$PRIMARY")" ] ||
+        note "runs live in the main checkout read none of what this lands; they carry on"
       # A fast-forward keeps every unrelated local change in the main checkout,
       # staged or not, and refuses rather than overwrite one it would touch.
       if ! out=$(git -C "$PRIMARY" merge --ff-only --quiet "$head" 2>&1) && ! carry_forward "$old" "$head"; then
@@ -480,14 +510,14 @@ fold_runs() {
   local -a runs
   mapfile -t runs < <(unfolded_runs "$top")
   [ ${#runs[@]} -gt 0 ] || return 0
-  if [ -n "$(live_runs "$PRIMARY")" ]; then
-    note "the main checkout has a live run, so its boards are left alone; ${#runs[@]} run record(s) here are not folded:"
-    live_runs "$PRIMARY" | sed 's/^/  /' >&2
-    return 1
-  fi
   py=python3; [ -x "$PRIMARY/.venv/bin/python" ] && py=$PRIMARY/.venv/bin/python
   for r in "${runs[@]}"; do
     design=${r%%/reports/status/*}
+    # A design whose run is live in the main checkout is writing that board
+    # and that build root now; its records wait for the next land or rm.
+    if live_runs "$PRIMARY" | grep -qF "$design/"; then
+      note "${r##*/}: $design has a live run in the main checkout; not folded yet"; rc=1; continue
+    fi
     mkdir -p "$PRIMARY/$r" "$PRIMARY/${r%/runs/*}/patches"
     rsync -a --exclude .folded "$top/$r/" "$PRIMARY/$r/"
     [ -d "$top/${r%/runs/*}/patches" ] &&
@@ -521,6 +551,9 @@ fold_runs() {
 # and says why; main has moved either way.
 finish_worktree() {
   local top=$1 br=$2 keep=$3 slug=${2#wt/}
+  # Every land folds, --keep too: a worktree kept for weeks otherwise holds the
+  # only record of its runs, and main's boards go stale behind it.
+  fold_runs "$top" || note "some run records here are not folded yet; the next land or rm folds them"
   if [ "$keep" = 1 ]; then note "kept $top (--keep); scripts/wt.sh rm $slug when done"; return 0; fi
   [ "$top" = "$WT_ROOT/$slug" ] || { note "kept $top: not $WT_ROOT/$slug, so not wt.sh's to remove"; return 0; }
   # What would make rm refuse is checked before anything is copied, so a

@@ -281,3 +281,62 @@ def test_a_board_that_cannot_be_rebuilt_keeps_the_worktree(flow_repo: Path) -> N
     (flow_repo / "report-fails").unlink()
     wt(flow_repo, "rm", "job")                                          # folds, then removes
     assert not t.exists() and (flow_repo / RUNS / "run_b/.folded").exists()
+
+
+# Agents run the flow in the main checkout, and peers land meanwhile. A land
+# refuses only when it moves what the live run reads (scripts/run_inputs.sh);
+# folding skips only the design whose run is live; and --keep folds too, so a
+# worktree kept for weeks no longer holds the only record of its runs.
+RUN_INPUTS = WT_SH.parent / "run_inputs.sh"
+
+
+@pytest.fixture
+def live_main(flow_repo: Path):
+    (flow_repo / "scripts" / "run_inputs.sh").write_text(RUN_INPUTS.read_text())
+    (flow_repo / "designs/d/ndf").mkdir(parents=True)
+    (flow_repo / "designs/d/ndf/spec.md").write_text("spec\n")
+    git(flow_repo, "add", ".")
+    git(flow_repo, "commit", "-qm", "inputs")
+    proc = subprocess.Popen(["bash", "-c", "exec -a flow.sh sleep 300"])
+    pid = flow_repo / "designs/d/build/.flow.pid"
+    pid.parent.mkdir(parents=True, exist_ok=True)
+    pid.write_text(f"{proc.pid}\n")
+    yield flow_repo
+    proc.kill()
+    proc.wait()
+
+
+def test_land_keep_folds(flow_repo: Path) -> None:
+    t = new(flow_repo, "job")
+    commit_in(t, "b.txt", "b\n")
+    flow_run(t, "run_b", "2026-10-14 12:00 UTC", "x\n")
+    stamp(t)
+    wt(t, "land", "--keep")
+    assert t.exists() and (flow_repo / RUNS / "run_b/.folded").exists()
+
+
+def test_a_live_run_in_main_does_not_stop_a_land_elsewhere(live_main: Path) -> None:
+    t = new(live_main, "job")
+    commit_in(t, "TODO.md", "claim\n")
+    stamp(t)
+    r = wt(t, "land")
+    assert "carry on" in r.stderr and (live_main / "TODO.md").exists()
+
+
+def test_a_land_moving_a_live_runs_inputs_is_refused(live_main: Path) -> None:
+    t = new(live_main, "job")
+    commit_in(t, "designs/d/ndf/spec.md", "spec, edited\n")
+    stamp(t)
+    r = wt(t, "land", ok=False)
+    assert r.returncode == 4 and "designs/d/build/.flow.pid" in r.stderr
+    assert (live_main / "designs/d/ndf/spec.md").read_text() == "spec\n"
+
+
+def test_a_design_with_a_live_run_in_main_is_not_folded(live_main: Path) -> None:
+    t = new(live_main, "job")
+    commit_in(t, "b.txt", "b\n")
+    flow_run(t, "run_b", "2026-10-14 12:00 UTC", "x\n")
+    stamp(t)
+    r = wt(t, "land")
+    assert "not folded yet" in r.stderr and t.exists()
+    assert not (live_main / RUNS / "run_b/.folded").exists()

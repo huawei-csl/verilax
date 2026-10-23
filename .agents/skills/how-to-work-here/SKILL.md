@@ -23,6 +23,18 @@ So the rule is structural, not a matter of care:
 Reading files in the main checkout is fine. Writing them is not — not even
 `TODO.md`, not even one line.
 
+**Running the flow there is fine, and preferred.** A flow run edits no tracked
+file: it writes only the ignored build root and status board, so it is not an
+edit in the sense above. Run `scripts/flow.sh --design <d> --reuse …` from the
+main checkout whenever the stages you need are missing or stale there and the
+host has room. Its outputs and board are then main's directly, nothing has to
+be folded, and a run in a worktree that starts cold is not needed. Peers keep
+landing meanwhile: `land` refuses only a land that moves *that run's inputs*
+(`scripts/run_inputs.sh`: its design, `scripts/`, `hdl/`, `toolchains/`,
+`harness.yaml`), and `flow.sh` renames a run `_moved_` only for those same paths.
+Run a stage in your worktree when what you are testing is a change you have not
+landed yet. Recurring item #R7 runs whatever is still outdated in main.
+
 ## The cycle
 
 ```sh
@@ -57,9 +69,9 @@ env). It does **not** have:
   (offline, from the main checkout's module store, ~1 s; vendored ones get the
   push/commit locks; a fresh one has no `pycc` built). `new <slug> --sub <path>`
   does it at creation.
-- **Build roots** (`designs/*/build`). A flow run in a worktree starts cold. For
-  a long run, either accept that, or run it on the cluster (its own skill covers that),
-  or ask the user to run it in the main checkout.
+- **Build roots** (`designs/*/build`). A flow run in a worktree starts cold. To
+  measure what `main` already holds, run it in the main checkout (above); for a
+  change you have not landed, accept the cold start or use the cluster (its own skill).
 - **The nested design clone** that is its own repository (the one this
   repository never names; see `designs/README.md` § "A design this repository
   does not carry"). Work on that design happens in a worktree of *its* repo,
@@ -104,12 +116,14 @@ a stage is proven by running the stage, not by these gates.
    they are *folded* instead: each record the main checkout lacks is copied
    there with its design's build root (hardlinked, never over a newer file), and
    `flow_report.py` rebuilds that design's `reports/status/` board — what
-   `slurm/pull.sh` does for a cluster run. A live run in the main checkout, or a
-   board that will not rebuild, keeps the worktree (TODO #126); so does `rm`
-   without `--force`. Nothing is overwritten: if a path there already holds
+   `slurm/pull.sh` does for a cluster run. Folding happens on every land,
+   `--keep` included. A design with a live run in the main checkout is not
+   folded yet, and that, or a board that will not rebuild, keeps the worktree
+   (TODO #126); the next land or `rm` folds it. `rm` without `--force` refuses
+   the same way. Nothing is overwritten: if a path there already holds
    something different, nothing is copied and the worktree stays, as it does
-   for a live run or a submodule with work in it. `land --keep` skips this
-   step — for a land mid-task, like a claim. Once it is gone your shell's
+   for a live run or a submodule with work in it. `land --keep` skips the
+   removal — for a land mid-task, like a claim. Once it is gone your shell's
    directory is gone too, and the agent puts you back in the main checkout:
    for more work, `wt.sh new` again; never edit there.
 
@@ -120,7 +134,7 @@ time. `land` exits with a code that says what stopped it:
 |---|---|---|
 | 2 | a gate failed | fix it, commit, `land` again |
 | 3 | the rebase stopped on a conflict | resolve (below), `git add`, `git rebase --continue`, `land` again |
-| 4 | a live flow run / experiment would be renamed `_moved_` | wait for it, or ask the user; never kill it |
+| 4 | a live flow run / experiment reads a path this lands on, and would be renamed `_moved_` | wait for it, or ask the user; never kill it |
 | 5 | an uncommitted edit in the main checkout conflicts with what you land | tell the user which paths; do not touch their files |
 
 ## Resolving a conflict with a peer
@@ -242,7 +256,8 @@ These stop being procedures and become facts of the worktree:
   user has approved it, if the task is one they review.
 - **A commit renaming a live run:** a run in your own worktree is renamed only
   if *you* rebase it mid-run (`sync`/`land` refuse while one is live). Runs in
-  the main checkout are protected by `land`'s exit 4.
+  the main checkout survive any land that leaves their inputs alone, and `land`
+  exits 4 rather than move those.
 - **Testing a prospective commit in a detached worktree:** that is just
   `verify`.
 

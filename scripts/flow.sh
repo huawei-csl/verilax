@@ -1749,6 +1749,11 @@ snapshot_tree() {   # $1: file for the patch
 
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 COMMIT="$(git rev-parse --short HEAD)"
+# The paths this run reads, read now: what moves anywhere else before the end
+# snapshot -- a land into the main checkout touching TODO.md or another design
+# -- does not withdraw its numbers (scripts/run_inputs.sh).
+. scripts/run_inputs.sh
+mapfile -t RUN_INPUTS < <(run_inputs "${DESIGN}")
 PATCH_FILE=""
 WT_PATCH="$(mktemp)"
 read -r START_TREE PATCH_ID <<<"$(snapshot_tree "${WT_PATCH}")"
@@ -2276,7 +2281,25 @@ collect_run() {
 if [ "${DRY_RUN}" = 0 ]; then
     END_PATCH="$(mktemp)"
     read -r END_TREE END_PATCH_ID <<<"$(snapshot_tree "${END_PATCH}")"
-    if [ "${END_PATCH_ID}" != "${PATCH_ID}" ]; then
+    # A fast-forward of a clean checkout leaves both patch ids empty and moves
+    # the tree all the same, so the trees are compared too. Of what moved, only
+    # this run's inputs withdraw it; the rest is recorded and the name stands.
+    END_COMMIT="$(git rev-parse --short HEAD)"
+    MOVED_INPUTS=()
+    if [ -n "${START_TREE}" ] && [ -n "${END_TREE}" ]; then
+        mapfile -t MOVED_INPUTS < <(git diff-tree -r --name-only \
+            "${START_TREE}" "${END_TREE}" -- "${RUN_INPUTS[@]}" 2>/dev/null)
+        if [ "${#MOVED_INPUTS[@]}" -eq 0 ] && [ "${START_TREE}" != "${END_TREE}" ]; then
+            mapfile -t MOVED_ELSEWHERE < <(git diff-tree -r --name-only \
+                "${START_TREE}" "${END_TREE}" 2>/dev/null)
+            warn "the tree moved during this run (${COMMIT} → ${END_COMMIT}), none of it an input of ${DESIGN}: the numbers stand"
+            meta commit_end            "${END_COMMIT}"
+            meta moved_elsewhere_n     "${#MOVED_ELSEWHERE[@]}"
+            meta moved_elsewhere       "$(printf '%s, ' "${MOVED_ELSEWHERE[@]}" | sed 's/, $//')"
+        fi
+    fi
+    if [ "${#MOVED_INPUTS[@]}" -gt 0 ] || { [ "${END_PATCH_ID}" != "${PATCH_ID}" ] \
+         && { [ -z "${START_TREE}" ] || [ -z "${END_TREE}" ]; }; }; then
         OLD_NAME="${NAME}"
         NAME="status_${DESIGN}${VARIANT_TAG}_${COMMIT}_moved_${PATCH_ID:-clean}_${END_PATCH_ID:-clean}"
         warn "the working tree CHANGED DURING THIS RUN: ${PATCH_ID:-clean} → ${END_PATCH_ID:-clean}"
