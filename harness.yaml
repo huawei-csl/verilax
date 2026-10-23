@@ -1326,6 +1326,15 @@ stages:
       itself: a design with no pyCircuit source and no `VERILOG_FILES` in its
       `pnr/config.mk` is the one it refuses.
 
+      A design hardened by block answers through its own reporter instead: when
+      `designs/<name>/hw/pnr/blocks-status.sh` exists, `stage_pnr` runs it and not
+      `pnr.sh`. xiangshan's XSTop does not place and route flat on any host here
+      (D-0011); its blocks are hardened on the cluster and its top is assembled over
+      their abstracts, outside this flow. The reporter runs no tool: it lists each
+      block's LEF, LIB and GDS with the file it read, exits 0 when every block and the
+      assembled top have a GDS and 2 (PARTIAL) otherwise, so the board says what those
+      runs produced instead of keeping a pre-elaboration `n/a` (TODO #120q).
+
   conform-pnr:
     title: the same oracle vs the ROUTED netlist
     map: hdl/scripts/conform.sh

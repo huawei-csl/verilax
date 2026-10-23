@@ -127,7 +127,13 @@ flow:
   conform-synth: unserved  same oracle problem as conform-rtl, one artifact later
   pnr:           run
   conform-pnr:   unserved  same as conform-synth, one artifact later
-  signoff:       run
-  power:         run
+  signoff:       unserved  owed a DRC and LVS of the chip's GDS, which does not exist yet: the
+    blocks are hardened one by one and the top is being assembled over them (pnr's row, TODO
+    #120o). The KLayout deck for a layout this size needs the big-memory host, not this one
+    nor the cluster, whose userland has no KLayout (TODO #120p); signoff.sh runs locally only
+  power:         unserved  owed post-layout power of the routed chip from simulated activity;
+    there is no routed chip yet (pnr's row) and no emu to simulate it with (rtlsim's row,
+    TODO #120m). The blocks' finish reports carry OpenROAD's default-activity power, which
+    this stage exists not to quote
   esl:           n/a       no performance model in this repository models this design
   model:         n/a       model/tests exercises that performance model

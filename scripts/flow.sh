@@ -817,6 +817,14 @@ stage_pnr() {
     if [ -f hdl/scripts/pnr.sh ] && [ -f "${DESIGN_DIR}/pnr/config.mk" ] \
        && [ -f "${DESIGN_DIR}/pnr/constraint.sdc" ]; then
         needs_source "${FLOW_IMPL_pnr:-}" "hdl/scripts/pnr.sh --design ${DESIGN}" || return 42
+        # A design hardened BY BLOCK (xiangshan, D-0011) is never placed and routed
+        # flat: its blocks run on the cluster and its top over their abstracts, and
+        # this stage reports what those runs left in the build root rather than
+        # starting a flat ORFS run the host cannot hold (TODO #120q).
+        if [ -x "${DESIGN_DIR}/hw/pnr/blocks-status.sh" ]; then
+            run bash "${DESIGN_DIR}/hw/pnr/blocks-status.sh"
+            return $?
+        fi
         need make "ORFS is a Makefile flow" || return 1
         # --clock-ns is passed through, not re-derived: pnr.sh owns the SDC swap
         # and the variant name, and this driver only has to agree with it about
