@@ -13,16 +13,23 @@
 # single-stage core or the one-cycle local access, which CON-TIME-001 forbids
 # buying with latency.
 #
-# Every port is constrained at 25 % of the period on its outside. The ports
+# Every port is constrained at 10 % of the period on its outside. The ports
 # that matter are the remote ones: an incoming request goes combinationally
-# into a bank and a bank's response combinationally out (mp_tile header), and
-# the group's crossbar owns the rest of those cycles.
+# into a bank, and a port's ready comes from the crossbar's arbitration, so
+# both sit on the core's own fetch-to-bank path class (mp_tile header). In
+# the group, what is on the other side of each such port is a register in a
+# neighbouring tile on the SAME clock tree; constraining the port against an
+# ideal external clock charges this tile's whole insertion delay to the port
+# alone. Measured on the first 2700 ps run: the ready outputs closed to
+# -77 ps after placement and opened to -526 ps after clock-tree synthesis,
+# with nothing changed but the clock. 10 % is a budget for the neighbour's
+# share, not a measurement of it; only a hardened group measures it (D-0006).
 current_design mp_tile
 
 set clk_name        core_clock
 set clk_port_name   clk_i
 set clk_period      2700
-set clk_io_pct      0.25
+set clk_io_pct      0.10
 
 set clk_port [get_ports $clk_port_name]
 create_clock -name $clk_name -period $clk_period $clk_port
