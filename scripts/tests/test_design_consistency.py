@@ -109,13 +109,24 @@ def test_only_diverges_fails_the_gate():
     assert DC.Finding("x", "c", DC.DIVERGES).failed
 
 
+def _specification_only() -> list:
+    """Designs that run `impl` and declare no generator: owed one, none written.
+    rv32i was the example until TODO #135 gave it an implementation, so the set
+    is read off the manifests rather than named."""
+    return [n for n in DC.DM.known_designs()
+            if not DC.DM.load(n).rtl_root and DC.DM.load(n).flow.get("impl") == DC.DM.RUN]
+
+
 def test_a_specification_only_design_is_pending_and_not_a_divergence():
-    """rv32i declares no generator. `impl` reports MISSING; that is the honest state."""
-    rows = {f.check: f for f in DC.check_design("rv32i")}
-    assert rows["rtl-root"].verdict == DC.PENDING
-    assert "MISSING" in rows["rtl-root"].detail
-    assert not any(f.failed for f in rows.values()), \
-        [(f.check, f.detail) for f in rows.values() if f.failed]
+    """A design that declares no generator: `impl` reports MISSING; that is the honest state."""
+    names = _specification_only()
+    assert names, "no specification-only design left to check this against"
+    for name in names:
+        rows = {f.check: f for f in DC.check_design(name)}
+        assert rows["rtl-root"].verdict == DC.PENDING, name
+        assert "MISSING" in rows["rtl-root"].detail, name
+        assert not any(f.failed for f in rows.values()), \
+            [(f.check, f.detail) for f in rows.values() if f.failed]
 
 
 def test_a_projected_design_marks_its_generator_na_with_the_reason():
@@ -146,7 +157,7 @@ def test_every_check_runs_for_every_design():
     (["report"], 0),
     (["scaffold", "adder"], 0),
     (["check", "cva6-ara"], 0),
-    (["check", "rv32i"], 0),              # a specification-only tree: pending, never DIVERGES
+    (["check", "rv32i"], 0),              # an implemented tree, written from its own NDF
 ])
 def test_cli_exit_codes(argv, expected, capsys):
     assert DC.main(argv) == expected

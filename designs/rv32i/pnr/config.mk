@@ -10,6 +10,12 @@ export DESIGN_NAME            = rv32i_core
 export DESIGN_NICKNAME        = rv32i_core
 export VERILOG_FILES          = $(WORK_HOME)/../rv32i_core.v
 export SDC_FILE               = $(dir $(DESIGN_CONFIG))constraint.sdc
+# Setup is mapped, placed and repaired at TT; FF is the hold corner only
+# (scripts/tests/test_pnr_corner.py — the platform's default is BC).
+export CORNER                 = TC
+export CORNERS                = tc bc
+export TC_LIB_FILES           = $(TC_NLDM_LIB_FILES)
+export BC_LIB_FILES           = $(BC_NLDM_LIB_FILES)
 export CORE_UTILIZATION       = 45
 export CORE_ASPECT_RATIO      = 1
 export CORE_MARGIN            = 2

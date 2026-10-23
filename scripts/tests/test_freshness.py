@@ -285,8 +285,9 @@ def test_an_output_with_no_input_on_disk_is_not_current(tmp_path: Path) -> None:
     """`current` means "newer than everything it was made from", and a
     comparison against nothing establishes that vacuously — which is the shape
     of every false "up to date" this model exists to refuse. It happens
-    honestly: `rv32i` declares the whole generator path and has written no
-    pyCircuit source, so `<src>` is an address and not a tree."""
+    honestly: a design that declares the whole generator path and has written
+    no pyCircuit source (rv32i did, until TODO #135) has a `<src>` that is an
+    address and not a tree."""
     # A design whose clauses are declared and not written. Built by replacing
     # the one field rather than by inventing a manifest, so what is measured is
     # the real reader over the real `artifacts:` block.

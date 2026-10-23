@@ -146,7 +146,7 @@ def test_a_wrapped_skip_reason_folds_and_never_becomes_a_stage():
     # The real trees rely on it: rv32i's unserved reasons wrap, and the
     # load-bearing half of the sentence must survive into the printed claim.
     rv = DM.load("rv32i")
-    assert "VER-CONF-001 asks for exactly this" in rv.unserved["rtlsim"]
+    assert "not through this stage" in rv.unserved["rtlsim"]
 
 
 def test_a_design_with_everything_runs_every_stage():

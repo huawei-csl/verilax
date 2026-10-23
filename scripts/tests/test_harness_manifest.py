@@ -179,10 +179,11 @@ def test_na_is_derived_from_the_stages_and_carries_the_designs_own_reason():
 
 
 def test_an_unserved_stage_does_not_excuse_a_role():
-    """rv32i is owed a program runner; `n/a` would say it is not (#87)."""
+    """rv32i is owed a liveness check; `n/a` would say it is not (#87). (It was
+    the program runner until TODO #135 bound one.)"""
     rv = DM.load("rv32i")
     manifest = HM.load()
-    resolved = HM.resolve(rv, "program-runner", manifest["roles"]["program-runner"])
+    resolved = HM.resolve(rv, "liveness", manifest["roles"]["liveness"])
     assert resolved["verdict"] == HM.UNBOUND
     assert "unserved" in resolved["detail"]
 
