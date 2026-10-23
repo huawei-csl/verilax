@@ -182,7 +182,7 @@ the RTL checks the lowering, not the design:
 | Oracle level | The reference claims | Compared at | Where it runs |
 | --- | --- | --- | --- |
 | `func` | what is computed | architectural events, exact | `conform-*` (fir, rv32i); `isa` (against the generated model) |
-| `ca` | every port, every cycle — and it must agree with `func` first | per cycle, exact, with declared don't-cares | `conform-*` (fir) |
+| `ca` | every port, every cycle — and it must agree with `func` first | per cycle, exact, with declared don't-cares | `conform-*` (fir); rv32i's is written and checked against `func`, and waits for RTL |
 | `perf` | roughly when — an ESL model | cycle-stamped events, within a stated band | owed: nothing compares `esl` against the RTL yet |
 | `self` | the program checks itself | per program | `conform-*` (cva6-ara's firmware) — the weakest, and reported as such |
 
@@ -199,7 +199,7 @@ The verification stages, read through that table:
 | Design | `func` | `ca` | `perf` | `self` | generated CA |
 | --- | --- | --- | --- | --- | --- |
 | `fir` | golden model | per-cycle reference | — | — | ✓ |
-| `rv32i` | `rv32i_model.py` | owed: cheap, the core is single-cycle | — | — | once implemented |
+| `rv32i` | `rv32i_model.py` | `rv32i_cycle.py` — agrees with `func` over the corpus; nothing to compare it against until there is RTL | — | — | once implemented |
 | `cva6-ara` | owed (none here) | — | — | firmware | — |
 | `xiangshan` | NEMU, through DiffTest (TODO #120m) | — | — | CoreMark, microbench | — |
 
