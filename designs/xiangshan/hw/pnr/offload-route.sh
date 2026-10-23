@@ -13,6 +13,9 @@
 #   designs/xiangshan/hw/pnr/offload-route.sh <Block> fetch    # logs + reports always; 5_2_route.odb if it exists
 #   designs/xiangshan/hw/pnr/offload-route.sh <Block> cancel   # scancel the submitted job
 #
+#   <Block> XSTop is the top assembled over the blocks (pnr/XSTop/config.mk,
+#   #120o): FROM=synth, and the payload carries each block's LEF and _typ.lib.
+#
 #   Env: MEM_GB=256  CPUS=32  TIME=3-00:00:00  PART=<cluster.env SLURM_OFFLOAD_PARTITION>
 #        NODE=<pin one node>  EXCLUDE=<cluster.env SLURM_DOCKER_EXCLUDE>  DRY=1  RESUME=1
 #        BASE=ubuntu:noble-20250925 (the image's base: a dated tag of our own, see below)
@@ -190,6 +193,15 @@ CONTAINER_ROOT="$REPO_DIR"
 CONFIG_REL="designs/xiangshan/pnr/$BLOCK/config.mk"
 [ -f "$REPO_DIR/$CONFIG_REL" ] || fail "no $CONFIG_REL -- a block is routed from its own config.mk"
 NICK="xiangshan_$BLOCK"
+# XSTop is the top assembled over the blocks (pnr/XSTop/config.mk, #120o): it is
+# the design itself, so its nickname is the top's, and it ships the five block
+# abstracts its BLOCKS list names instead of a constraint file of its own.
+TOP_BLOCKS=""
+if [ "$BLOCK" = XSTop ]; then
+    NICK="xiangshan"
+    TOP_BLOCKS="$(sed -n 's/^export BLOCKS *= *//p' "$REPO_DIR/$CONFIG_REL")"
+    [ -n "$TOP_BLOCKS" ] || fail "$CONFIG_REL names no BLOCKS"
+fi
 WORK_REL="designs/xiangshan/build/pnr"
 RES_REL="$WORK_REL/results/asap7/$NICK/base"
 LOG_REL="$WORK_REL/logs/asap7/$NICK/base"
@@ -209,7 +221,10 @@ esac
 # userland; harden.sh --to do-klayout_tech,do-klayout,do-gds-merged,do-gds).
 # With RESUME=1 on a finished chain, only these run.
 FINISH="${FINISH:-0}"
-[ "$FINISH" = 1 ] && GOALS="$GOALS do-finish do-generate_abstract"
+if [ "$FINISH" = 1 ]; then
+    GOALS="$GOALS do-finish"
+    [ "$BLOCK" = XSTop ] || GOALS="$GOALS do-generate_abstract"
+fi
 [ "$FROM" = grt ] || [ -n "$YOSYS_REL" ] || fail "FROM=synth needs YOSYS_EXE under $TOOLS_MOUNT (it is ${YOSYS_EXE:-unset})"
 JOBID_FILE="$DESIGN_DIR/build/pnr/.offload-$BLOCK-jobid"
 TSV="$DESIGN_DIR/build/pnr/harden-$BLOCK.tsv"
@@ -220,7 +235,18 @@ LOCAL_JOBDIR="$DESIGN_DIR/build/pnr/offload-$BLOCK"
 rsh() { ssh -o BatchMode=yes "$REMOTE" bash -lc "'$*'"; }
 
 design_payload() {
-    printf '%s\n' "$CONFIG_REL" "designs/xiangshan/pnr/$BLOCK/constraint.sdc" \
+    if [ -n "$TOP_BLOCKS" ]; then
+        # The top: its parent config and SDC, and every block's abstract.
+        printf '%s\n' designs/xiangshan/pnr/config.mk designs/xiangshan/pnr/constraint.sdc
+        local b
+        for b in $TOP_BLOCKS; do
+            printf '%s\n' "$WORK_REL/results/asap7/xiangshan_$b/base/$b.lef" \
+                           "$WORK_REL/results/asap7/xiangshan_$b/base/${b}_typ.lib"
+        done
+    else
+        printf '%s\n' "designs/xiangshan/pnr/$BLOCK/constraint.sdc"
+    fi
+    printf '%s\n' "$CONFIG_REL" \
         "designs/xiangshan/build/syn/views"
     # A block's own step hooks (PRE_GLOBAL_ROUTE_TCL and the like) beside its config.
     local f
