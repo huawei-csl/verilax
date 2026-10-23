@@ -374,3 +374,21 @@ def test_a_design_with_a_live_run_in_main_is_not_folded(live_main: Path) -> None
     r = wt(t, "land")
     assert "not folded yet" in r.stderr and t.exists()
     assert not (live_main / RUNS / "run_b/.folded").exists()
+
+
+def test_a_symlink_never_replaces_a_file_in_main(flow_repo: Path) -> None:
+    """#122's land, 2026-10-23: links into a removed worktree overwrote main's GDS."""
+    gds = flow_repo / "designs/d/build/pnr/6_final.gds"
+    gds.parent.mkdir(parents=True)
+    gds.write_text("main's layout\n")
+    t = new(flow_repo, "job")
+    commit_in(t, "b.txt", "b\n")
+    flow_run(t, "run_b", "2026-10-14 12:00 UTC", "x\n")
+    link = t / "designs/d/build/pnr/6_final.gds"
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to("/nonexistent/elsewhere/6_final.gds")
+    (t / "designs/d/build/pnr/new.lnk").symlink_to("/nonexistent/x")
+    stamp(t)
+    wt(t, "land")
+    assert not gds.is_symlink() and gds.read_text() == "main's layout\n"
+    assert not (flow_repo / "designs/d/build/pnr/new.lnk").is_symlink()

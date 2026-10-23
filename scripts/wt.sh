@@ -533,12 +533,15 @@ fold_runs() {
     # ORFS's klayout.lyt names its LEFs by a path relative to the tree it was
     # written in, three directories deeper in a worktree, so in main it climbs
     # past the home directory (fir10ghz's GDS merge, the same day). ORFS
-    # regenerates it when it is missing.
+    # regenerates it when it is missing. And no symlink is carried at all: a
+    # worktree's build root links into other worktrees and the main checkout,
+    # and on 2026-10-23 #122's land wrote 106 links into a removed worktree
+    # over main's real cva6-ara pnr results (6_final.gds among them).
     build=$(awk -F'\t' '$1=="design_build"{print $2}' "$top/$r/meta.tsv" | tail -1)
     case $build in
       "" | /* | *..*) note "${r##*/}: no build root inside the worktree to carry ('$build')" ;;
       *) [ ! -d "$top/$build" ] ||
-           rsync -a --update --exclude .flow.pid --exclude .experiment.pid --exclude obj_dir/ --exclude klayout.lyt \
+           rsync -a --update --exclude .flow.pid --exclude .experiment.pid --exclude obj_dir/ --exclude klayout.lyt --no-links \
              --link-dest="$top/$build/" "$top/$build/" "$PRIMARY/$build/" ||
            note "${r##*/}: some of $build could not be copied"
          # A Verilator build directory by another name (cva6-ara's build/sim)
