@@ -240,8 +240,10 @@ def test_a_collected_artifact_says_which_stage_wrote_it():
     # 25 until 2026-09-18, when `power` added power/power.txt; 27 since
     # 2026-09-24, when `params` added params/surface.tsv (TODO #112). The count is
     # asserted rather than derived so that adding a collected artifact is a
-    # deliberate act: a run's report is built from exactly these files.
-    assert len(collected) == 27
+    # deliberate act: a run's report is built from exactly these files. 28 since
+    # 2026-10-23: conform/pnr/run.log, the routed netlist's firmware log on the
+    # vendored path (TODO #122).
+    assert len(collected) == 28
     for name, art in collected:
         assert art["by"] in STAGES, name
         assert art["collect"] in ("keep", "stamp"), name
@@ -260,9 +262,11 @@ def test_a_when_splits_one_stage_over_two_paths_and_never_strands_a_design():
         # an acceptance suite or the design's own firmware at whichever netlist
         # that left. `conform-rtl` joined them when `fwsim` was folded into it
         # (2026-10-19): the golden suite's log on the pyCircuit path, the
-        # programs' own logs on the vendored one. A further stage needing the key
-        # is a real change, and should have to come through this assertion.
-        assert art["by"] in ("synth", "conform-synth", "conform-rtl"), name
+        # programs' own logs on the vendored one. `conform-pnr` joined on
+        # 2026-10-23 for `conform-synth`'s reason, one netlist later (TODO #122).
+        # A further stage needing the key is a real change, and should have to
+        # come through this assertion.
+        assert art["by"] in ("synth", "conform-synth", "conform-rtl", "conform-pnr"), name
     # Per STAGE, not just overall. A stage tagged on one path and not the other
     # has a leg writing nothing anyone declared, which is how a green stage comes
     # to collect no artifacts and draw no box — the defect this key was added for.

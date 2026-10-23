@@ -1964,7 +1964,27 @@ artifacts:
     note: the same oracle, routed
     from: finalv
     by: conform-pnr
+    when: pycircuit
     at: 7 6
+
+  confpnrfw:
+    title: conform/pnr/run.log
+    path: <build>/conform/pnr/run.log
+    kind: report
+    note: the firmware, on the routed netlist
+    from: [finalv, fwelf]
+    by: conform-pnr
+    when: vendored
+    collect: keep
+    why: |
+      `confsynfw`'s counterpart one stage on, and missing for the same reason
+      `confsyn` once had no partner: `confpnr` names `pytest.log`, which only an
+      acceptance suite writes. A vendored design's `conform-pnr` runs its own
+      firmware on the routed `6_final.v` through `hdl/scripts/conform.sh
+      --against pnr`, and writes `run.log`, never `pytest.log`; so the freshness
+      check called cva6-ara's `conform-pnr` `absent` while the board showed it
+      passing (TODO #122). `when:` splits the two exactly as it splits `confsyn`
+      from `confsynfw`.
 
   signoff:
     title: signoff/signoff.txt
