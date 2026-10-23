@@ -49,19 +49,19 @@ shape:
 ```text ndf:normative
 per stream, len = the length VER-PRNG-001 draws, 1 ... 12
 
-  reset          1 cycle,   rst high                             ARCH-RESET-001
+  reset         2N cycles,  rst high N, then N idle              IO-RST-001
   load(c)        6 cycles,  c_shift high, c[0] ... c[5] in order  IO-COEF-001
   samples(x)   len cycles,  x_valid high                          FIR-RATE-001
   tail           L cycles,  idle — the last L results appear      FIR-LAT-001
                -------------------------------------------------
-               7 + L + len cycles, exactly len carry y_valid       IO-RES-001
+               2N + 6 + L + len cycles, exactly len carry y_valid  IO-RES-001
 
-With L = 6 (FIR-LAT-001) that is 13 + len cycles.  At VER-GOLD-001's floor —
-10^6 streams, lengths uniform over 1 ... 12, mean 6.5:
+With N = 2 (IO-RST-001) and L = 6 (FIR-LAT-001) that is 16 + len cycles.  At
+VER-GOLD-001's floor — 10^6 streams, lengths uniform over 1 ... 12, mean 6.5:
 
-  simulated cycles   ~ 10^6 * (13 + 6.5) =  ~19.5 million
+  simulated cycles   ~ 10^6 * (16 + 6.5) =  ~22.5 million
   compared results   ~ 10^6 * 6.5        =   ~6.5 million
-  of which fixed        10^6 * 13        =    13   million, 67 % of the cycles
+  of which fixed        10^6 * 16        =    16   million, 71 % of the cycles
 ```
 
 None of the three fixed cycles MAY be dropped to shorten the trace, because each
@@ -75,7 +75,8 @@ a short stream can reach — a partial load is the rotated mixture of
 last `min(L, len)` results are ever presented ([[FIR-LAT-001]]), so a trace
 ending with its last accepted sample would leave them uncompared, and one of them
 is the result that closes the six-deep history. It was one cycle, and the trace
-`8 + len`, until 2026-10-14 ([[D-0015]]).
+`8 + len`, until 2026-10-14 ([[D-0015]]); the `reset` was one cycle, and the
+trace `7 + L + len`, until 2026-10-23 ([[D-0026]]).
 
 `y_valid` MUST be checked in the `6 + L + len` cycles that follow the `reset`,
 and not only in the `len` that carry a result: low through the six `load` cycles
@@ -85,7 +86,7 @@ That is [[IO-RES-001]]'s one-to-one correspondence read out ~13.5 million times,
 and a run that instead sampled `y_data` at indices it computed for itself would
 agree with an implementation whose `y_valid` never rose at all.
 
-The `reset` cycle itself is the one cycle whose `y_valid` a bulk run MAY leave
+The `reset` cycles themselves are the ones whose `y_valid` a bulk run MAY leave
 uncompared. By [[FIR-LAT-001]] it presents the `x_valid` of `L` cycles before,
 and for the first stream of a run there is no such cycle — the value is whatever
 the simulator initialised the valid pipeline to. Resting any part of the
@@ -175,12 +176,21 @@ advanced only on `x_valid` and would hold a result in flight until the next
 sample pushed it out ([[FIR-ADV-001]], [[D-0015]]).
 
 ## Reset state and the first outputs {#VER-RESET-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=FIR-RESET-001,IO-SIG-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=FIR-RESET-001,IO-SIG-001,IO-RST-001 -->
 
-A test MUST confirm that one cycle of `rst` leaves all six coefficients and all
+A test MUST confirm that [[IO-RST-001]]'s reset leaves all six coefficients and all
 six accumulators at zero, from any reachable prior state ([[ARCH-RESET-001]]),
 and that samples accepted after reset but before any coefficient load produce
 `y = 0` rather than an undefined value.
+
+Because the reset tree is an `N`-cycle path ([[D-0026]]), a test MUST also drive
+the emitted Verilog with every register bit entering and leaving reset in its
+own cycle — each a delay of `0 … N - 1` cycles on the rise and on the fall of
+`rst`, drawn independently, over at least 16 draws — under the protocol, and
+confirm that `y_valid` and `y_data` match [[VER-REF-001]] in every cycle outside
+[[IO-RST-001]]'s undefined ones. A delay that never takes effect would pass that
+test on any block, so the same test MUST show at least one draw on which a
+stream presented without the quiet window disagrees with the reference.
 
 It MUST then load a coefficient set and confirm that the very first results are
 already exact: `y[0] = c[0]*x[0]`, `y[1] = c[0]*x[1] + c[1]*x[0]`, and so on

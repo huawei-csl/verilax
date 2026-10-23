@@ -31,7 +31,7 @@ from fir6_model import (
     impulse_cycles,
     load_cycles,
     partial_load_cycles,
-    reset_cycle,
+    reset_cycles,
     rotate_coefficients,
     sample_cycles,
 )
@@ -58,14 +58,14 @@ def test_six_shifts_place_ck_in_cell_k(sim):
     rng = SplitMix64(0xC0EF_0000)
     for _ in range(50):
         coefs = [rng.next_i8() for _ in range(N_TAPS)]
-        got = impulse_response(sim, [reset_cycle()] + load_cycles(coefs))
+        got = impulse_response(sim, reset_cycles() + load_cycles(coefs))
         assert got == coefs, "the impulse response is the coefficient set in cell order"
 
 
 def test_the_impulse_response_is_not_reversed(sim):
     """A set that is its own reverse would hide a reversed chain, so use one that is not."""
     coefs = [1, 2, 4, 8, 16, 32]
-    got = impulse_response(sim, [reset_cycle()] + load_cycles(coefs))
+    got = impulse_response(sim, reset_cycles() + load_cycles(coefs))
     assert got == coefs
     assert got != list(reversed(coefs))
 
@@ -83,7 +83,7 @@ def test_a_partial_load_leaves_the_rotated_mixture(sim, shifts):
     old = [10, 20, 30, 40, 50, 60]
     new = [-1, -2, -3, -4, -5, -6]
 
-    cycles = ([reset_cycle()] + load_cycles(old)
+    cycles = (reset_cycles() + load_cycles(old)
               + partial_load_cycles(new[:shifts]))
     got = impulse_response(sim, cycles)
 
@@ -102,7 +102,7 @@ def test_three_shifts_is_the_clauses_own_example(sim):
     """
     old = [10, 20, 30, 40, 50, 60]
     new = [-1, -2, -3]
-    cycles = [reset_cycle()] + load_cycles(old) + partial_load_cycles(new)
+    cycles = reset_cycles() + load_cycles(old) + partial_load_cycles(new)
     assert impulse_response(sim, cycles) == [40, 50, 60, -1, -2, -3]
 
 
@@ -115,7 +115,7 @@ def test_a_full_load_is_atomic_across_two_bursts(sim):
     """
     old = [10, 20, 30, 40, 50, 60]
     new = [-7, 14, -21, 28, -35, 42]
-    cycles = ([reset_cycle()] + load_cycles(old)
+    cycles = (reset_cycles() + load_cycles(old)
               + partial_load_cycles(new[:2]) + idle_cycles(9, x_data=-99)
               + partial_load_cycles(new[2:]))
     assert impulse_response(sim, cycles) == new
@@ -134,7 +134,7 @@ def test_shifting_with_x_valid_high_is_flagged(sim):
     Nothing is asserted about `y_data` in or after the offending cycle. There is
     no correct value to assert: the clause declines to define one.
     """
-    offending = [reset_cycle(), Cycle(x_valid=1, x_data=42, c_shift=1, c_in=-9)]
+    offending = reset_cycles() + [Cycle(x_valid=1, x_data=42, c_shift=1, c_in=-9)]
 
     with pytest.raises(HarnessError, match="IO-COEF-003"):
         sim.run(offending)
@@ -151,7 +151,7 @@ def test_a_legal_trace_never_trips_the_interface_assertion(sim):
     legal however the loads and streams are interleaved.
     """
     rng = SplitMix64(0x1E9A1_0000)
-    cycles = [reset_cycle()]
+    cycles = reset_cycles()
     for _ in range(30):
         cycles += load_cycles([rng.next_i8() for _ in range(N_TAPS)])
         cycles += sample_cycles([rng.next_i8() for _ in range(1 + rng.next_u64() % 6)])
@@ -172,7 +172,7 @@ def test_a_load_costs_six_sample_slots_and_drains_nothing(sim):
     new = [0] * N_TAPS
     xs = [4, -6, 8, -10, 12, -14]
 
-    cycles = ([reset_cycle()] + load_cycles(old) + sample_cycles(xs)
+    cycles = (reset_cycles() + load_cycles(old) + sample_cycles(xs)
               + load_cycles(new)                      # every new coefficient is 0
               + sample_cycles([0] * N_TAPS) + idle_cycles(LATENCY))
     got = sim.run(cycles).results()

@@ -43,6 +43,7 @@ namespace {
 
 constexpr int MAX_TAPS = 6;   // PRM-TAPS-001: tap count N, default=6
 constexpr int LATENCY = 6;    // FIR-LAT-001: latency L, 6 cycles since D-0021 (5 since D-0017, 3 since D-0015, 1 before)
+constexpr int RESET_CYCLES = 2;  // IO-RST-001: rst held N = 2 cycles, then N cycles with x_valid and c_shift low (D-0026)
 
 // ── The device ────────────────────────────────────────────────────────────
 
@@ -137,6 +138,17 @@ void fir6_golden_stream(const int8_t *c, const int8_t *x, int len, int64_t *y) {
     }
 }
 
+// ── VER-STIM-001's `reset`, under IO-RST-001's protocol ──────────────────
+// N cycles of rst, then N cycles with x_valid and c_shift low: the reset tree
+// is timed as an N-cycle path (D-0026), so a register may leave reset up to
+// N - 1 cycles after its neighbour, and nothing may be presented until every
+// one of them has. fir6_model.reset_cycles() is the same pattern.
+template <class D>
+void reset(D &dut, uint8_t *yv, int32_t *yd) {
+    for (int i = 0; i < RESET_CYCLES; ++i) dut.cycle(1, 0, 0, 0, 0, yv, yd);
+    for (int i = 0; i < RESET_CYCLES; ++i) dut.cycle(0, 0, 0, 0, 0, yv, yd);
+}
+
 // ── Modes ─────────────────────────────────────────────────────────────────
 
 int die(const char *what) { std::fprintf(stderr, "fir6_sim: %s\n", what); return 2; }
@@ -201,10 +213,12 @@ int mode_stimulus(uint64_t seed, int64_t streams, int min_len, int max_len,
     return 0;
 }
 
-// `golden`: VER-GOLD-001 at its stated scale. Each stream is one cycle of reset,
-// six c_shift cycles carrying c[0]..c[5] (IO-COEF-001), `len` accepted samples,
-// and LATENCY tail cycles to observe the last results (FIR-LAT-001,
-// VER-BULK-001): 7 + L + len cycles, 10 + len since D-0015.
+// `golden`: VER-GOLD-001 at its stated scale. Each stream is the protocol's
+// reset (IO-RST-001: N cycles of rst and N idle, 2N = 4 cycles since D-0026,
+// one cycle of rst before it), six c_shift cycles carrying c[0]..c[5]
+// (IO-COEF-001), `len` accepted samples, and LATENCY tail cycles to observe the
+// last results (FIR-LAT-001, VER-BULK-001): 2N + 6 + L + len cycles, 16 + len
+// since D-0026 (7 + L + len before it).
 //
 // Reset before every stream is what makes each stream independent and makes the
 // zero-padded start-up of FIR-RESET-001 visible in every one of them: there is
@@ -232,7 +246,7 @@ int mode_golden(uint64_t seed, int64_t streams, int min_len, int max_len,
 
         bool bad = false;
         uint8_t yv; int32_t yd;
-        dut.cycle(1, 0, 0, 0, 0, &yv, &yd);                       // ARCH-RESET-001
+        reset(dut, &yv, &yd);                                     // IO-RST-001, ARCH-RESET-001
         for (int k = 0; k < MAX_TAPS; ++k) {
             dut.cycle(0, 0, 0, 1, coefs[k], &yv, &yd);            // IO-COEF-001
             // No load cycle follows an accepted sample, so none of them may
@@ -293,7 +307,7 @@ int mode_golden(uint64_t seed, int64_t streams, int min_len, int max_len,
 // tool's DEFAULT toggle assumption, which is a guess about this design that
 // nobody made and nobody checked.
 //
-// It drives VER-BULK-001's trace exactly — one reset, a six-cycle coefficient
+// It drives VER-BULK-001's trace exactly — the protocol's reset, a six-cycle coefficient
 // load, `len` accepted samples, LATENCY tail cycles — from the same `draw_stream`
 // and the same seed as `golden`. That is the point rather than a convenience:
 // the switching this records is the switching the oracle proved the netlist
@@ -324,7 +338,7 @@ int mode_activity(uint64_t seed, int64_t streams, int min_len, int max_len,
 
     for (int64_t i = 0; i < streams; ++i) {
         const int len = draw_stream(s, min_len, max_len, coefs, xs.data());
-        dut.cycle(1, 0, 0, 0, 0, &yv, &yd);                       // ARCH-RESET-001
+        reset(dut, &yv, &yd);                                     // IO-RST-001, ARCH-RESET-001
         for (int k = 0; k < MAX_TAPS; ++k)
             dut.cycle(0, 0, 0, 1, coefs[k], &yv, &yd);            // IO-COEF-001
         for (int n = 0; n < len; ++n)
@@ -346,8 +360,15 @@ int mode_activity(uint64_t seed, int64_t streams, int min_len, int max_len,
 
 }  // namespace
 
-int main(int argc, char **argv) {
-    Verilated::commandArgs(argc, argv);
+int main(int argc_all, char **argv_all) {
+    Verilated::commandArgs(argc_all, argv_all);
+    // Verilog plusargs (`+rst_seed=<n>`, read by the reset-skew register of
+    // IO-RST-001's test) are Verilated's; the modes see the rest.
+    std::vector<char *> args;
+    for (int i = 0; i < argc_all; ++i)
+        if (i == 0 || argv_all[i][0] != '+') args.push_back(argv_all[i]);
+    const int argc = static_cast<int>(args.size());
+    char **argv = args.data();
     if (argc < 2) return die("usage: fir6_sim run|stimulus|golden ...");
 
     if (!std::strcmp(argv[1], "run")) {

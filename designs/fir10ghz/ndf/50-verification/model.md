@@ -129,7 +129,8 @@ the five input signals of [[IO-SIG-001]] — `rst`, `x_valid`, `x_data`,
 patterns MUST be defined once, with these meanings and no others:
 
 ```text ndf:normative
-reset          one cycle, rst high                              ARCH-RESET-001
+reset          N cycles, rst high, then N cycles with x_valid
+               and c_shift low; N = 2                           IO-RST-001
 load(c)        exactly six cycles, c_shift high, presenting
                c[0], c[1], c[2], c[3], c[4], c[5] in that order IO-COEF-001
 partial(v)     fewer than six such cycles — the rotated mixture IO-COEF-001
@@ -138,6 +139,11 @@ idle(m, g)     m cycles, x_valid low, x_data = g and ignored    FIR-ADV-001
 impulse        samples([1, 0, 0, 0, 0, 0])                      VER-COEF-001
 drain          samples([0, 0, 0, 0, 0]) — five ACCEPTED zeros   DEF-DRAIN-001
 ```
+
+`reset` carries [[IO-RST-001]]'s quiet window in the pattern itself, so no
+test can follow a reset with a sample too early by accident; it was one cycle of
+`rst` until 2026-10-23 ([[D-0026]]). A test that means to drive a shorter reset,
+or none of the window, MUST build it explicitly from single cycles.
 
 Two of these carry a rule the vocabulary MUST enforce rather than leave to its
 caller. `load` MUST reject an argument that is not exactly six coefficients: a
@@ -233,8 +239,9 @@ siblings. Structural claims about the emitted Verilog — the port list of
 checked in the other two: a netlist of technology cells has no `pyc_reg` to
 count and cannot answer them either way. And a gate leg's stimulus MUST begin
 with a reset: a technology flip-flop comes out of a simulator undefined, and it
-is [[VER-STIM-001]]'s `reset` — one cycle, sufficient by [[ARCH-RESET-001]] —
-that puts the netlist in a defined state before the first result is compared. A
+is [[VER-STIM-001]]'s `reset` — [[IO-RST-001]]'s protocol, sufficient by
+[[ARCH-RESET-001]] — that puts the netlist in a defined state before the first
+result is compared. A
 leg whose first accepted sample preceded a reset would be comparing the oracle
 against whatever the simulator's X policy happened to be ([[D-0008]]).
 

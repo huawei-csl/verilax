@@ -60,7 +60,17 @@ output path             output register -> y_data port
 
 control path            x_valid port -> v0;  v0 -> v1 -> v2 -> v3 -> v4
                                     -> y_valid register -> y_valid port
+
+reset path              rst port -> the reset tree -> every register's reset
+                                    gate: an N-cycle path (IO-RST-001), setup
+                                    at the Nth edge, hold at the launch edge
 ```
+
+The reset path is the one path the period does not have to cover by itself.
+Since [[D-0026]] (2026-10-23) [[IO-RST-001]] holds `rst` for `N` cycles and keeps
+the block idle for `N` after it, so the tree from the port is timed as an
+`N`-cycle path, `N = 2`; until then it was a single-cycle port path and from
+[[D-0023]] to [[D-0025]] the one that bound.
 
 Four terms are worth naming. The broadcast net is the only non-local wire in the
 block and its delay grows with the tap count, so it is the term that will bound

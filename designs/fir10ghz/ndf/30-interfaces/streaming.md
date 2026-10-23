@@ -12,7 +12,7 @@ The block MUST present exactly these signals, and no others:
 
 ```text ndf:normative
 clk      in    1   rising-edge clock; every signal below is synchronous to it
-rst      in    1   synchronous reset, active high; one cycle is sufficient
+rst      in    1   synchronous reset, active high; held at least N cycles (IO-RST-001)
 
 x_valid  in    1   a sample is presented in this cycle
 x_data   in    8   signed two's-complement sample, valid when x_valid is high
@@ -27,7 +27,50 @@ c_in     in    8   signed two's-complement coefficient byte, valid when c_shift 
 Eight signals, 51 bits, no handshake in either direction ([[IO-NOBP-001]]) and no
 configuration path ([[CHR-SCOPE-001]]). `x_data` and `c_in` are read only in the
 cycles their qualifier is high and MAY hold any value otherwise. Reset drives the
-block to its one defined state ([[ARCH-RESET-001]], [[FIR-RESET-001]]).
+block to its one defined state ([[ARCH-RESET-001]], [[FIR-RESET-001]]), under the
+protocol of [[IO-RST-001]]. Until 2026-10-23 one cycle of `rst` was sufficient
+and the cycle after it was a normal cycle ([[D-0026]]).
+
+## Reset protocol {#IO-RST-001}
+<!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-SCOPE-001 depends-on=ARCH-RESET-001,CON-TIME-001 -->
+
+The environment MUST hold `rst` high for at least `N` consecutive cycles, and
+MUST keep `x_valid` and `c_shift` low in the `N` cycles after the last of them.
+In return the block MUST be in [[ARCH-RESET-001]]'s reset state when that window
+ends, from any prior state, and MUST behave from the next cycle on exactly as if
+every register had been reset at one common edge. `y_valid` and `y_data` are
+undefined in the `N - 1` cycles that follow the first cycle of a reset, and a
+consumer MUST NOT read them there; after those, `y_valid` is low until a sample
+accepted after the window is presented.
+
+```text ndf:normative
+reset hold        rst high for at least N consecutive cycles
+quiet window      x_valid and c_shift low in the N cycles after rst falls
+undefined         y_valid and y_data, in the N - 1 cycles after a reset's first
+N                 2 cycles
+timing            the rst port is an N-cycle path: setup N, hold N - 1
+                  (CON-TIME-001)
+```
+
+Why it is a protocol and not a property of the block: since [[D-0026]] the
+`rst` port is not timed as a single-cycle path. Reset is held for many cycles in
+any system, so its tree is allowed `N` periods, and each register may see `rst`
+rise, and fall, at any one of the `N` edges after the port does — its neighbour
+at another. `N` cycles high put every register in reset together at the `N`th
+edge at the latest. The quiet window covers the release: the reset state is a
+fixed point of the block while `x_valid` and `c_shift` are low (no accumulator
+loads without its enable, no coefficient without `c_shift`, every valid bit
+takes the zero of the one before it), so a register released early holds what
+reset put there until the last one is released too. And while a reset is still
+reaching the registers, some hold their old state and some do not, which is why
+the outputs are undefined in the cycles after it is asserted. The cycle in which
+`rst` first rises still presents what was due in it ([[FIR-RESET-001]]): it
+shows the state the edge before it left.
+
+`x_data` and `c_in` MAY carry any value in the window, as in any cycle with
+their qualifier low ([[IO-SIG-001]]). An environment that cannot keep the window
+has to register its own release; one that holds `rst` for fewer than `N` cycles
+may leave a register that never saw it.
 
 ## Sample input stream {#IO-SAMP-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-SCOPE-001 -->

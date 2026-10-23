@@ -26,7 +26,7 @@ from fir6_model import (
     fir6,
     idle_cycles,
     load_cycles,
-    reset_cycle,
+    reset_cycles,
     sample_cycles,
 )
 
@@ -40,7 +40,7 @@ def gapped_cycles(coefs, xs, gaps):
     cycles pass, because it would be advancing on a zero sample — which is a
     drain, and drains are hard to tell from doing nothing.
     """
-    cycles = [reset_cycle()] + load_cycles(coefs)
+    cycles = reset_cycles() + load_cycles(coefs)
     rng = SplitMix64(0x6A9_0000 + len(xs))
     for gap, x in zip(gaps, xs):
         cycles += idle_cycles(gap, x_data=rng.next_i8())
@@ -83,7 +83,7 @@ def test_a_long_mid_stream_gap_does_not_leak(sim, gap):
     xs = [rng.next_i8() for _ in range(20)]
     middle = len(xs) // 2
 
-    cycles = ([reset_cycle()] + load_cycles(coefs)
+    cycles = (reset_cycles() + load_cycles(coefs)
               + sample_cycles(xs[:middle])
               + idle_cycles(gap, x_data=-97)          # stale, and not a drain
               + sample_cycles(xs[middle:])
@@ -106,7 +106,7 @@ def test_waiting_does_not_drain_the_chain(sim):
     before = [rng.next_i8() or 1 for _ in range(N_TAPS)]
     after = [rng.next_i8() or 1 for _ in range(N_TAPS)]
 
-    cycles = ([reset_cycle()] + load_cycles(coefs)
+    cycles = (reset_cycles() + load_cycles(coefs)
               + sample_cycles(before) + idle_cycles(200, x_data=61)
               + sample_cycles(after) + idle_cycles(LATENCY))
     got = sim.run(cycles).results()

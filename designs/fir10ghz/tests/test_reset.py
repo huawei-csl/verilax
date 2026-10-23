@@ -1,6 +1,6 @@
 """VER-RESET-001 — reset state and the first outputs.
 
-    "A test MUST confirm that one cycle of `rst` leaves all six coefficients and
+    "A test MUST confirm that IO-RST-001's reset leaves all six coefficients and
      all six accumulators at zero, from any reachable prior state, and that
      samples accepted after reset but before any coefficient load produce
      `y = 0` rather than an undefined value."
@@ -16,6 +16,12 @@ accumulators* would still surface: `r[0][n] = c[0]*x[n] + r[1][n-1]`, so a
 partial sum left in cell `k` reaches the output `k` samples later. Six accepted
 samples of `y = 0` after a reset therefore say both things at once — the
 coefficients are zero and so is every accumulator.
+
+Since D-0026 (2026-10-23) the reset is IO-RST-001's protocol — `rst` for N
+cycles, then N cycles with `x_valid` and `c_shift` low — because the `rst` port
+is timed as an N-cycle path, and a register may leave reset up to N - 1 cycles
+after its neighbour. The last section drives exactly that: a harness whose
+every register bit sees `rst` rise and fall at its own delay.
 """
 
 from __future__ import annotations
@@ -26,6 +32,7 @@ from fir6_drive import stream_cycles
 from fir6_model import (
     LATENCY,
     N_TAPS,
+    RESET_CYCLES,
     Cycle,
     SplitMix64,
     fir6,
@@ -33,6 +40,7 @@ from fir6_model import (
     load_cycles,
     partial_load_cycles,
     reset_cycle,
+    reset_cycles,
     sample_cycles,
     simulate_reference,
 )
@@ -52,34 +60,35 @@ def reachable_prior_states():
     return {
         "untouched since power-on": [],
         "mid-stream, partial sums in flight":
-            [reset_cycle()] + load_cycles(coefs)
+            reset_cycles() + load_cycles(coefs)
             + sample_cycles([rng.next_i8() or 5 for _ in range(9)]),
         "mid-load, rotated coefficient mixture":
-            [reset_cycle()] + load_cycles(coefs)
+            reset_cycles() + load_cycles(coefs)
             + sample_cycles([rng.next_i8() or 7 for _ in range(4)])
             + partial_load_cycles([11, -22, 33]),
         "at the arithmetic extremes":
-            [reset_cycle()] + load_cycles([-128] * N_TAPS)
+            reset_cycles() + load_cycles([-128] * N_TAPS)
             + sample_cycles([-128] * 12),
         "idling with state held":
-            [reset_cycle()] + load_cycles(coefs)
+            reset_cycles() + load_cycles(coefs)
             + sample_cycles([rng.next_i8() or 9 for _ in range(6)])
             + idle_cycles(17, x_data=-73),
-        "already reset": [reset_cycle(), reset_cycle()],
+        "already reset": reset_cycles() + reset_cycles(),
     }
 
 
 @pytest.mark.parametrize("name,prefix", sorted(reachable_prior_states().items()))
-def test_one_reset_cycle_clears_everything(sim, name, prefix):
-    """One cycle of `rst`, then six accepted samples, and every result is zero.
+def test_the_reset_protocol_clears_everything(sim, name, prefix):
+    """IO-RST-001's reset, then six accepted samples, and every result is zero.
 
-    ARCH-RESET-001: one cycle is sufficient, there is no reset sequence and no
-    reset counter. Six samples is the number that matters — a partial sum left
+    ARCH-RESET-001: no register depends on another's reset value, so there is
+    no reset sequence and no reset counter — only IO-RST-001's N cycles and its
+    quiet window. Six samples is the number that matters — a partial sum left
     in cell 5 needs five more accepted samples to reach cell 0, so a run of five
     would miss it.
     """
     xs = [107, -113, 61, -29, 89, -127, 31, 23]
-    cycles = list(prefix) + [reset_cycle()] + sample_cycles(xs) + idle_cycles(LATENCY)
+    cycles = list(prefix) + reset_cycles() + sample_cycles(xs) + idle_cycles(LATENCY)
     results = sim.run(cycles).results()
 
     # The prefix's own samples produce their own results first — those
@@ -87,11 +96,11 @@ def test_one_reset_cycle_clears_everything(sim, name, prefix):
     # reset cycle itself, since outputs are what the block presents during a
     # cycle and reset acts at the end of it. The ones still in flight are
     # discarded (FIR-RESET-001, D-0015); the reference counts which.
-    before = sum(simulate_reference(list(prefix) + [reset_cycle()])[0])
+    before = sum(simulate_reference(list(prefix) + reset_cycles())[0])
     got = results[before:]
 
     assert got == [0] * len(xs), (
-        f"after {name}, one reset cycle did not leave the block the exact zero "
+        f"after {name}, the reset protocol did not leave the block the exact zero "
         f"filter over an all-zero history: {got}")
 
 
@@ -104,7 +113,7 @@ def test_samples_before_any_load_produce_defined_zeros(sim):
     power-on state on `y_data` here.
     """
     xs = [-128, 127, 0, 64, -1, 99, -55, 12]
-    cycles = [reset_cycle()] + sample_cycles(xs) + idle_cycles(LATENCY)
+    cycles = reset_cycles() + sample_cycles(xs) + idle_cycles(LATENCY)
     trace = sim.run(cycles)
 
     assert trace.results() == [0] * len(xs)
@@ -162,27 +171,28 @@ def test_no_leading_result_may_be_discarded(sim):
 
 
 def test_reset_takes_effect_at_the_same_edge(sim):
-    """Reset is synchronous and one cycle wide — IO-SIG-001, ARCH-RESET-001.
+    """Reset is synchronous — IO-SIG-001, ARCH-RESET-001.
 
-    The sample presented in the reset cycle itself is not accepted: reset loads
-    zero into every register at that edge, so it wins. The cycle after reset is
-    already a normal cycle, with no reset sequence to wait out.
+    The sample presented in the first reset cycle itself is not accepted: reset
+    loads zero into every register at that edge, so it wins. The cycle after
+    the protocol's quiet window is already a normal cycle, with no reset
+    sequence to wait out.
     """
     coefs = [9, -8, 7, -6, 5, -4]
     xs = [40, -50, 60]
-    cycles = ([reset_cycle()] + load_cycles(coefs) + sample_cycles([99, 98])
+    cycles = (reset_cycles() + load_cycles(coefs) + sample_cycles([99, 98])
               # Let both results out before the reset (FIR-LAT-001); the
               # discarding of samples still in flight is the next test's.
               + idle_cycles(LATENCY - 1)
               # A reset presented together with a sample: the sample is refused
               # and the state clears, so what follows is a fresh filter.
-              + [Cycle(rst=1, x_valid=1, x_data=77)]
+              + [Cycle(rst=1, x_valid=1, x_data=77)] + reset_cycles()[1:]
               + load_cycles(coefs) + sample_cycles(xs) + idle_cycles(LATENCY))
     got = sim.run(cycles).results()
 
     assert got[:2] == fir6(coefs, [99, 98])
     assert got[2:] == fir6(coefs, xs), (
-        "the cycle after a one-cycle reset is already a normal cycle")
+        "the cycle after the protocol's reset is already a normal cycle")
 
 
 def test_reset_discards_the_samples_in_flight(sim):
@@ -196,11 +206,115 @@ def test_reset_discards_the_samples_in_flight(sim):
     """
     coefs = [1, 0, 0, 0, 0, 0]
     for gap in range(LATENCY + 1):
-        cycles = ([reset_cycle()] + load_cycles(coefs) + sample_cycles([5])
-                  + idle_cycles(gap) + [reset_cycle()] + idle_cycles(LATENCY + 1))
+        cycles = (reset_cycles() + load_cycles(coefs) + sample_cycles([5])
+                  + idle_cycles(gap) + reset_cycles() + idle_cycles(LATENCY + 1))
         trace = sim.run(cycles)
         want, _ = simulate_reference(cycles)
         assert trace.y_valid == want
         # the reset lands `gap + 1` cycles after the sample was accepted
         assert trace.results() == ([5] if gap + 1 >= LATENCY else []), (
             f"a sample accepted {gap + 1} cycle(s) before a reset")
+
+
+# ── IO-RST-001: every register leaves reset in its own cycle ─────────────
+#
+# D-0026 times the `rst` port as an N-cycle path, so the reset tree may take up
+# to N periods: each flip-flop sees `rst` rise at one of N edges and fall at one
+# of N edges, and its neighbour at others. `sim/rst-skew/pyc_reg.v` is a
+# register that does exactly that, per bit, from `+rst_seed` — the emitted
+# Verilog unchanged around it. A test of the RTL leg only: a gate netlist has no
+# `pyc_reg` to stand in for, and its zero-delay simulation has no tree to skew.
+
+SKEW_SEEDS = range(24)
+
+
+@pytest.fixture(scope="module")
+def skewed():
+    import fir6_sim
+    return fir6_sim.skewed_sim(RESET_CYCLES)
+
+
+def undefined_cycles(cycles) -> set[int]:
+    """IO-RST-001: the N - 1 cycles after the first cycle of every reset.
+
+    While a reset spreads through the tree some registers are cleared and some
+    are not, so `y_valid` and `y_data` there carry no defined value. The first
+    cycle of a reset still presents what was due in it (FIR-RESET-001).
+    """
+    out, prev = set(), 0
+    for t, c in enumerate(cycles):
+        if c.rst and not prev:
+            out.update(range(t + 1, t + RESET_CYCLES))
+        prev = c.rst
+    return out
+
+
+def disagreements(trace, cycles) -> list[int]:
+    """Cycles outside IO-RST-001's window where the block and the reference differ."""
+    want_valid, want_data = simulate_reference(cycles)
+    skip = undefined_cycles(cycles)
+    return [t for t in range(len(cycles)) if t not in skip and (
+        trace.y_valid[t] != want_valid[t]
+        or (want_valid[t] and trace.y_data[t] != want_data[t]))]
+
+
+def protocol_trace(seed: int) -> list:
+    """Random traffic broken by protocol resets, landing in every kind of state."""
+    rng = SplitMix64(0x5E5E_7000 + seed)
+    cycles = reset_cycles()
+    for _ in range(40):
+        roll = rng.next_u64() % 100
+        if roll < 50:
+            cycles += sample_cycles([rng.next_i8() for _ in range(1 + rng.next_u64() % 9)])
+        elif roll < 70:
+            cycles += idle_cycles(1 + rng.next_u64() % 4, x_data=rng.next_i8())
+        elif roll < 82:
+            cycles += load_cycles([rng.next_i8() for _ in range(N_TAPS)])
+        elif roll < 88:
+            cycles += partial_load_cycles([rng.next_i8() for _ in range(1 + rng.next_u64() % 5)])
+        else:
+            # a reset held for N or more cycles, wherever the traffic is
+            cycles += [reset_cycle()] * (rng.next_u64() % 3) + reset_cycles()
+    return cycles + idle_cycles(LATENCY)
+
+
+@pytest.mark.needs_rtl
+@pytest.mark.parametrize("seed", SKEW_SEEDS)
+def test_staggered_reset_under_the_protocol_matches_the_reference(skewed, seed):
+    """Every register bit enters and leaves reset at its own edge, and the
+    outputs are the reference's, cycle for cycle, outside IO-RST-001's window.
+
+    The reset state is a fixed point of the block under idle inputs — every
+    accumulator holds without its enable, every coefficient without `c_shift`,
+    every valid bit takes a zero from the one before it — so a register
+    released early in the quiet window stays where reset put it while a late
+    one leaves reset. This is that argument, run: 24 layouts of the tree, each a
+    different draw of every bit's two delays, under ~40 resets each.
+    """
+    cycles = protocol_trace(seed)
+    trace = skewed.with_plusargs(f"+rst_seed={seed}").run(cycles)
+    bad = disagreements(trace, cycles)
+    assert not bad, f"seed {seed}: the block leaves the reference in cycles {bad[:10]}"
+
+
+@pytest.mark.needs_rtl
+def test_the_window_is_what_makes_it_safe(skewed):
+    """A stream presented in the first cycle after `rst` falls is lost or
+    corrupted on some layout of the tree, and on the plain harness on none.
+
+    Without this the test above could pass on a harness whose skew never took
+    effect. IO-RST-001 is broken here on purpose: `rst` held N cycles, then a
+    coefficient load and samples at once, with no quiet window.
+    """
+    coefs = [3, -5, 7, -11, 13, -17]
+    xs = [10, -20, 30, -40, 50, -60]
+    hurried = ([reset_cycle()] * RESET_CYCLES + load_cycles(coefs) + sample_cycles(xs)
+               + idle_cycles(LATENCY))
+    # The plain harness, called directly: requesting the `sim` fixture would
+    # mark this `needs_sim` and run it in the gate legs, where no `pyc_reg` is
+    # left for the skewed register to replace.
+    import fir6_sim
+    assert not disagreements(fir6_sim.sim().run(hurried), hurried)
+    differs = [s for s in SKEW_SEEDS
+               if disagreements(skewed.with_plusargs(f"+rst_seed={s}").run(hurried), hurried)]
+    assert differs, "no layout of the reset tree changed anything: the skew is not in effect"

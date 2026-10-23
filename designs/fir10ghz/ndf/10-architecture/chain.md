@@ -137,9 +137,16 @@ same clock edge. The cells' stage registers, the output adder's stage registers
 and the output register MAY be left without reset: what they hold is read only
 under a valid bit, and the valid bits are cleared ([[D-0015]], [[D-0017]]). Clearing the valid pipeline is what discards the
 samples in flight ([[FIR-RESET-001]]).
-One cycle of `rst` is sufficient; there is no reset sequence and no reset
-counter, because no register in the block depends on any other register's reset
-value ([[D-0005]]).
+There is no reset sequence and no reset counter, because no register in the
+block depends on any other register's reset value ([[D-0005]]). That is also
+what lets the registers take `rst` in different cycles: since [[D-0026]] the
+`rst` port is an `N`-cycle path, so a register MAY see `rst` rise, and fall, up
+to `N - 1` cycles after another one does, and [[IO-RST-001]]'s protocol on the
+environment — `rst` held `N` cycles, `x_valid` and `c_shift` low for `N` after
+it — is what makes that safe: the reset state is a fixed point of the block
+while those two are low, so a register released early holds its reset value
+until the last one is released. Until 2026-10-23 one cycle of `rst` was
+sufficient and every register took it at the same edge.
 
 The reset state is therefore unique and complete: 6 accumulator pairs at zero,
 so every `r[k] = 0 + 0 = 0`, 6 coefficients at zero, no valid bit set and so

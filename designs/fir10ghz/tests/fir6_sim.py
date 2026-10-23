@@ -65,6 +65,15 @@ EXTRA_ARGS = os.environ.get("FIR6_VERILATOR_ARGS", "").split()
 SIM_EXE = SIM_DIR / "fir6_sim"
 STAMP = SIM_DIR / "build.stamp"
 
+# The second harness, for IO-RST-001 (D-0026): the same emitted Verilog with
+# `sim/rst-skew/pyc_reg.v` ahead of the pyCircuit runtime on the include path,
+# so every register bit sees `rst` up to N-1 cycles late, on assertion and on
+# release, independently of its neighbours. It exists only over the emitted
+# Verilog -- a gate netlist has no `pyc_reg` to replace -- so the tests that
+# use it are `needs_rtl`.
+SKEW_SRC = Path(__file__).resolve().parent / "sim" / "rst-skew"
+SKEW_DIR = SIM_DIR / "rst-skew"
+
 
 # What this session drove at the artifact, accumulated across every call below.
 #
@@ -116,7 +125,7 @@ class HarnessError(RuntimeError):
     """
 
 
-def _stamp() -> str:
+def _stamp(skew_n: int | None = None) -> str:
     """What the built harness is a function of.
 
     The extra sources and the verilator flags are hashed too: a stale binary
@@ -129,11 +138,20 @@ def _stamp() -> str:
     for prim in sorted(PRIMITIVES.glob("*.v")):
         h.update(prim.read_bytes())
     h.update(" ".join(EXTRA_ARGS).encode())
+    if skew_n is not None:
+        for prim in sorted(SKEW_SRC.glob("*.v")):
+            h.update(prim.read_bytes())
+        h.update(f"skew={skew_n}".encode())
     return h.hexdigest()
 
 
-def build_harness() -> Path:
-    """Verilate `fir6_top.v` and link `sim/fir6_sim.cpp` against it."""
+def build_harness(*, skew_n: int | None = None) -> Path:
+    """Verilate `fir6_top.v` and link `sim/fir6_sim.cpp` against it.
+
+    `skew_n` builds the reset-skew harness instead (IO-RST-001, D-0026): the
+    same sources, `sim/rst-skew/pyc_reg.v` in place of the runtime's register,
+    with `rst` reaching each bit up to `skew_n - 1` cycles late.
+    """
     if not VERILOG.is_file():
         raise HarnessError(
             f"{VERILOG} does not exist — the tests drive the "
@@ -149,16 +167,21 @@ def build_harness() -> Path:
             "Verilog under Verilator; without it VER-GOLD-001 cannot be checked "
             "at all, and reporting a skip would be reporting green over a hole.")
 
-    want = _stamp()
-    if SIM_EXE.is_file() and STAMP.is_file() and STAMP.read_text().strip() == want:
-        return SIM_EXE
+    sim_dir = SIM_DIR if skew_n is None else SKEW_DIR
+    sim_exe = sim_dir / "fir6_sim"
+    stamp = sim_dir / "build.stamp"
+    want = _stamp(skew_n)
+    if sim_exe.is_file() and stamp.is_file() and stamp.read_text().strip() == want:
+        return sim_exe
 
-    SIM_DIR.mkdir(parents=True, exist_ok=True)
+    sim_dir.mkdir(parents=True, exist_ok=True)
+    skew = [] if skew_n is None else [f"+incdir+{SKEW_SRC}", f"+define+RST_SKEW_N={skew_n}"]
     cmd = [
         verilator, "--cc", "--exe", "--build",
         "--top-module", "fir6_top",
-        "-Mdir", str(SIM_DIR / "obj_dir"),
-        "-o", str(SIM_EXE),
+        "-Mdir", str(sim_dir / "obj_dir"),
+        "-o", str(sim_exe),
+        *skew,
         f"+incdir+{PRIMITIVES}",
         "-CFLAGS", "-O2",
         # The generated Verilog assigns a 16-bit product into a 32-bit sign
@@ -168,12 +191,12 @@ def build_harness() -> Path:
         *EXTRA_ARGS,
         str(VERILOG), *[str(p) for p in EXTRA_V], str(SIM_SRC),
     ]
-    proc = subprocess.run(cmd, cwd=SIM_DIR, text=True,
+    proc = subprocess.run(cmd, cwd=sim_dir, text=True,
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    if proc.returncode != 0 or not SIM_EXE.is_file():
+    if proc.returncode != 0 or not sim_exe.is_file():
         raise HarnessError("verilator could not build the harness:\n" + proc.stdout)
-    STAMP.write_text(want + "\n")
-    return SIM_EXE
+    stamp.write_text(want + "\n")
+    return sim_exe
 
 
 @dataclass
@@ -200,8 +223,15 @@ class Trace:
 class Fir6Sim:
     """A session-lifetime handle on the built harness."""
 
-    def __init__(self, exe: Path) -> None:
+    def __init__(self, exe: Path, plusargs: Sequence[str] = ()) -> None:
         self.exe = exe
+        # Verilog plusargs for every run -- `+rst_seed=<n>` on the reset-skew
+        # harness, which draws each register bit's reset delays from it.
+        self.plusargs = list(plusargs)
+
+    def with_plusargs(self, *plusargs: str) -> "Fir6Sim":
+        """The same harness, run with these plusargs."""
+        return Fir6Sim(self.exe, plusargs)
 
     # ── driving ──────────────────────────────────────────────────────
     def run(self, cycles: Sequence[Cycle], *, allow_protocol_violation: bool = False) -> Trace:
@@ -335,7 +365,7 @@ class Fir6Sim:
 
     # ── plumbing ─────────────────────────────────────────────────────
     def _exec(self, args: list[str], *, allow_failure: bool = False) -> str:
-        proc = subprocess.run([str(self.exe), *args], text=True,
+        proc = subprocess.run([str(self.exe), *args, *self.plusargs], text=True,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         if proc.returncode != 0 and not allow_failure:
             raise HarnessError(f"fir6_sim {args[0]} exited {proc.returncode}:\n{proc.stdout}")
@@ -382,6 +412,17 @@ def sim() -> Fir6Sim:
     if _CACHED is None:
         _CACHED = Fir6Sim(build_harness())
     return _CACHED
+
+
+_SKEWED: Fir6Sim | None = None
+
+
+def skewed_sim(skew_n: int) -> Fir6Sim:
+    """The reset-skew harness (IO-RST-001), built once per session."""
+    global _SKEWED
+    if _SKEWED is None:
+        _SKEWED = Fir6Sim(build_harness(skew_n=skew_n))
+    return _SKEWED
 
 
 def env_scale(name: str, default: int) -> int:

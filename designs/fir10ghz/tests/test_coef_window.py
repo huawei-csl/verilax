@@ -30,7 +30,7 @@ from fir6_model import (
     fir6_mixed,
     idle_cycles,
     load_cycles,
-    reset_cycle,
+    reset_cycles,
     sample_cycles,
 )
 
@@ -64,7 +64,7 @@ def switch_trace(old, new, pre, post, *, drain=0, idle=0):
     n0 = len(xs)
     xs += list(post)
 
-    cycles = ([reset_cycle()] + load_cycles(old)
+    cycles = (reset_cycles() + load_cycles(old)
               + sample_cycles(pre)
               + sample_cycles([0] * drain)
               + idle_cycles(idle, x_data=-119)

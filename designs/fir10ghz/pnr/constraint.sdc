@@ -93,6 +93,28 @@ set non_clock_inputs [all_inputs -no_clocks]
 set_input_delay  [expr $clk_period * $clk_io_pct] -clock $io_clk_name $non_clock_inputs
 set_output_delay [expr $clk_period * $clk_io_pct] -clock $io_clk_name [all_outputs]
 
+# ── THE RESET PORT IS AN N-CYCLE PATH (D-0026, IO-RST-001) ─────────────
+# The user, 2026-10-23: "wait, the rst should not be used for timing
+# optimization? rst times can be longer." IO-RST-001 makes it a protocol on the
+# environment: `rst` is held for at least N cycles, and `x_valid` and `c_shift`
+# stay low for N cycles after it falls. Under it every register may see `rst`
+# change at any of the N edges after the port does, so the paths from the port
+# are N-cycle paths: setup N moves the capture edge to the Nth, and hold N - 1
+# moves the hold check back to the launch edge, where a single-cycle path has
+# it -- the hold requirement does not move. N = 2: I8's tree, port to the last
+# reset gate, is 62-117 ps at TT (41-83 at FF); at 153.8 ps the first edge
+# leaves it ~100 ps after the reference latency and the input delay, the second
+# ~255 ps.
+#
+# The path is launched by the virtual clock (the input delay above is
+# against core_clock_io, D-0020) and captured by core_clock; `-from` the port
+# covers that pair, and both clocks have one period, so -end (setup) and -start
+# (hold), the defaults, count the same edges. Stated once, for the port, so no
+# other path to a reset gate -- there is none -- could inherit it.
+set rst_cycles 2
+set_multicycle_path -setup $rst_cycles -from [get_ports rst]
+set_multicycle_path -hold [expr {$rst_cycles - 1}] -from [get_ports rst]
+
 # ── A FAN-OUT LIMIT, FOR THE RESET TREE (D-0024, D-0025) ───────────────
 # Every flip-flop here clears on the synchronous `rst` (pyCircuit gives each
 # one), so `rst` is a port net to ~1050 reset gates, and under D-0020 it has

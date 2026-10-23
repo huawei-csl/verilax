@@ -38,6 +38,7 @@ from fir6_model import (
     load_cycles,
     partial_load_cycles,
     reset_cycle,
+    reset_cycles,
     rotate_coefficients,
     sample_cycles,
     simulate_reference,
@@ -119,7 +120,7 @@ def test_the_cycle_reference_computes_in_unbounded_integers():
     magnitude = 10**12
     coefs = [magnitude] * N_TAPS
     xs = [magnitude] * 8
-    cycles = ([reset_cycle()] + load_cycles(coefs)
+    cycles = (reset_cycles() + load_cycles(coefs)
               + sample_cycles(xs) + idle_cycles(LATENCY))
     y_valid, y_data = simulate_reference(cycles)
     assert [d for v, d in zip(y_valid, y_data) if v] == fir6(coefs, xs)
@@ -188,7 +189,7 @@ def test_the_cycle_reference_agrees_with_the_oracle(length):
     for _ in range(64):
         coefs = [rng.next_i8() for _ in range(N_TAPS)]
         xs = [rng.next_i8() for _ in range(length)]
-        cycles = ([reset_cycle()] + load_cycles(coefs)
+        cycles = (reset_cycles() + load_cycles(coefs)
                   + sample_cycles(xs) + idle_cycles(LATENCY))
         y_valid, y_data = simulate_reference(cycles)
         assert [d for v, d in zip(y_valid, y_data) if v] == fir6(coefs, xs), (
@@ -207,11 +208,11 @@ def test_the_cycle_reference_emits_before_it_updates():
     """
     coefs = [3, 0, 0, 0, 0, 0]
     for latency in (LATENCY, 1):
-        cycles = ([reset_cycle()] + load_cycles(coefs)
+        cycles = (reset_cycles() + load_cycles(coefs)
                   + sample_cycles([7]) + idle_cycles(latency + 1))
         y_valid, y_data = simulate_reference(cycles, latency=latency)
 
-        at = 1 + N_TAPS                        # the cycle the sample is accepted
+        at = len(reset_cycles()) + N_TAPS      # the cycle the sample is accepted
         assert y_valid[:at + latency] == [0] * (at + latency)
         assert y_valid[at + latency] == 1 and y_data[at + latency] == 21
         assert y_valid[at + latency + 1] == 0, (
@@ -227,8 +228,8 @@ def test_the_cycle_reference_discards_samples_in_flight_at_reset():
     """
     coefs = [1, 0, 0, 0, 0, 0]
     for gap in range(LATENCY + 1):
-        cycles = ([reset_cycle()] + load_cycles(coefs) + sample_cycles([5])
-                  + idle_cycles(gap) + [reset_cycle()] + idle_cycles(LATENCY + 1))
+        cycles = (reset_cycles() + load_cycles(coefs) + sample_cycles([5])
+                  + idle_cycles(gap) + reset_cycles() + idle_cycles(LATENCY + 1))
         y_valid, _ = simulate_reference(cycles)
         presented = sum(y_valid)
         # the reset lands `gap + 1` cycles after the sample's acceptance
@@ -246,8 +247,8 @@ def test_the_cycle_reference_holds_state_across_idle_cycles():
     coefs = [rng.next_i8() for _ in range(N_TAPS)]
     xs = [rng.next_i8() for _ in range(12)]
 
-    back_to_back = [reset_cycle()] + load_cycles(coefs) + sample_cycles(xs) + idle_cycles(LATENCY)
-    gapped = [reset_cycle()] + load_cycles(coefs)
+    back_to_back = reset_cycles() + load_cycles(coefs) + sample_cycles(xs) + idle_cycles(LATENCY)
+    gapped = reset_cycles() + load_cycles(coefs)
     for n, x in enumerate(xs):
         gapped += sample_cycles([x]) + idle_cycles(1 + (n * 7) % 9, x_data=rng.next_i8())
     gapped += idle_cycles(LATENCY)
@@ -324,10 +325,30 @@ def test_impulse_reads_the_coefficient_order_back():
         "the impulse response IS the coefficient set in cell order")
 
 
-def test_reset_is_one_cycle():
-    """ARCH-RESET-001: "one cycle of `rst` is sufficient"."""
-    cycle = reset_cycle()
-    assert cycle.rst == 1 and cycle.x_valid == 0 and cycle.c_shift == 0
+def _reset_protocol_n() -> int:
+    """IO-RST-001's N, read out of the clause's normative block at run time."""
+    import re
+    text = (DESIGN / "ndf" / "30-interfaces" / "streaming.md").read_text(encoding="utf-8")
+    body = text.split("{#IO-RST-001}", 1)[1].split("\n## ", 1)[0]
+    found = re.search(r"^N\s+(\d+) cycles", body, re.M)
+    assert found, "IO-RST-001 no longer states N as `N   <n> cycles`"
+    return int(found.group(1))
+
+
+def test_reset_is_the_protocol_of_io_rst_001():
+    """`reset` is N cycles of `rst`, then N with `x_valid` and `c_shift` low.
+
+    IO-RST-001, D-0026: since 2026-10-23 the `rst` port is an N-cycle path and
+    one cycle of it is no longer sufficient. The pattern carries the idle window
+    itself, and its N is the clause's, read from the clause rather than trusted
+    from the model's own constant.
+    """
+    n = _reset_protocol_n()
+    assert fir6_model.RESET_CYCLES == n
+    cycles = reset_cycles()
+    assert [c.rst for c in cycles] == [1] * n + [0] * n
+    assert all(c.x_valid == 0 and c.c_shift == 0 for c in cycles)
+    assert reset_cycle() == cycles[0], "the unit the pattern is built from"
 
 
 def test_rotate_matches_the_shift_of_io_coef_001():
@@ -347,7 +368,7 @@ def test_no_pattern_asserts_c_shift_with_x_valid():
     (VER-STIM-001), never through these.
     """
     every_pattern = (
-        [reset_cycle()]
+        reset_cycles()
         + load_cycles([1, 2, 3, 4, 5, 6])
         + partial_load_cycles([7, 8])
         + sample_cycles([-1, 0, 1])

@@ -209,3 +209,11 @@ and not because the pipeline has had time to fill.
 A consumer therefore MUST discard no leading outputs. The first six results are
 the correct convolution of a zero-padded stream, and they differ from the
 steady-state results only in that the padding is visible in them.
+
+"After reset" is after [[IO-RST-001]]'s protocol since [[D-0026]]: `rst` held
+for `N` cycles and `x_valid` and `c_shift` low for `N` after it. While a reset
+is reaching the registers — the `N - 1` cycles after its first — `y_valid` and
+`y_data` are undefined, so a result due there MAY be lost or presented with any
+value; a result due in a reset's first cycle is presented, and none after the
+first `N`. Until 2026-10-23 a one-cycle reset took effect at one edge and the
+outputs were defined in every cycle.

@@ -27,6 +27,7 @@ SAMPLE_MAX = 127
 COEF_MIN = -128     # PRM-WIDTH-001: Wc = 8
 COEF_MAX = 127
 LATENCY = 6         # FIR-LAT-001: latency L, 6 cycles since D-0021 (5 since D-0017, 3 since D-0015, 1 before)
+RESET_CYCLES = 2    # IO-RST-001: rst held N = 2 cycles, then N with x_valid and c_shift low (D-0026; 1, with no window, before)
 
 
 # ── VER-MODEL-001 — the oracle ───────────────────────────────────────────
@@ -94,8 +95,28 @@ class Cycle(NamedTuple):
 
 
 def reset_cycle() -> Cycle:
-    """`reset` — one cycle of `rst`, which is sufficient (ARCH-RESET-001)."""
+    """One cycle with `rst` high — the unit `reset_cycles` is built from.
+
+    Until D-0026 (2026-10-23) this was VER-STIM-001's whole `reset` pattern: one
+    cycle was sufficient (ARCH-RESET-001). Since then the `rst` port is timed as
+    an N-cycle path and one cycle is a protocol violation on its own; a test
+    that means to drive one says so by calling this rather than `reset_cycles`.
+    """
     return Cycle(rst=1)
+
+
+def reset_cycles() -> list[Cycle]:
+    """`reset` — IO-RST-001's protocol: N cycles of `rst`, then N idle.
+
+    `rst` high for `RESET_CYCLES` cycles, then `RESET_CYCLES` cycles with
+    `x_valid` and `c_shift` low. D-0026 times the reset tree as an N-cycle path,
+    so a register may see `rst` rise or fall up to N - 1 cycles after its
+    neighbour: N cycles high put every register in reset at one common edge, and
+    the N quiet cycles after it let the last of them leave reset before anything
+    is presented. The idle cycles are part of the pattern, not of its caller, so
+    no test can follow a reset with a sample too early by accident.
+    """
+    return [Cycle(rst=1)] * RESET_CYCLES + [Cycle()] * RESET_CYCLES
 
 
 def load_cycles(coefs: Sequence[int]) -> list[Cycle]:

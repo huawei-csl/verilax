@@ -33,7 +33,7 @@ from fir6_model import (
     fir6,
     idle_cycles,
     load_cycles,
-    reset_cycle,
+    reset_cycles,
     sample_cycles,
     simulate_reference,
 )
@@ -79,16 +79,18 @@ def test_million_cycle_burst(sim):
     raw = bytes((rng.next_u64() & 0xFF) for _ in range(burst))
     xs = [b - 256 if b > 127 else b for b in raw]
 
-    # 1 reset + 6 load + `burst` samples + L tail, packed directly: a million
-    # `Cycle` tuples would be a hundred megabytes of Python for a five-megabyte
-    # stimulus.
-    head = 1 + N_TAPS
+    # The protocol's reset (2N cycles, IO-RST-001) + 6 load + `burst` samples
+    # + L tail, packed directly: a million `Cycle` tuples would be a hundred
+    # megabytes of Python for a five-megabyte stimulus.
+    reset = len(reset_cycles())
+    head = reset + N_TAPS
     n = head + burst + LATENCY
     rec = bytearray(5 * n)
-    rec[0] = 1                                              # rst
+    for i, c in enumerate(reset_cycles()):                  # IO-RST-001
+        rec[5 * i] = c.rst
     for i, c in enumerate(coefs):                           # IO-COEF-001
-        rec[5 * (1 + i) + 3] = 1
-        rec[5 * (1 + i) + 4] = c & 0xFF
+        rec[5 * (reset + i) + 3] = 1
+        rec[5 * (reset + i) + 4] = c & 0xFF
     base = 5 * head
     rec[base + 1:base + 5 * burst:5] = b"\x01" * burst       # x_valid
     rec[base + 2:base + 5 * burst:5] = raw                   # x_data
@@ -118,12 +120,12 @@ def test_latency_is_fixed_with_no_variation(sim):
     coefs = [rng.next_i8() for _ in range(N_TAPS)]
     xs = [rng.next_i8() for _ in range(40)]
 
-    cycles = ([reset_cycle()] + load_cycles(coefs)
+    cycles = (reset_cycles() + load_cycles(coefs)
               + sample_cycles(xs) + idle_cycles(LATENCY + 3))
     trace = sim.run(cycles)
     assert_valid_is_x_valid_delayed(cycles, trace)
 
-    first_sample = 1 + N_TAPS
+    first_sample = len(reset_cycles()) + N_TAPS
     want = fir6(coefs, xs)
     for n in range(len(xs)):
         assert trace.y_valid[first_sample + n + LATENCY] == 1
@@ -145,7 +147,7 @@ def test_a_result_in_flight_arrives_through_idle_cycles(sim):
     rng = SplitMix64(0xF10A_7000)
     coefs = [rng.next_i8() for _ in range(N_TAPS)]
     xs = [rng.next_i8() for _ in range(48)]
-    cycles = [reset_cycle()] + load_cycles(coefs)
+    cycles = reset_cycles() + load_cycles(coefs)
     accepted_at = []
     for i, x in enumerate(xs):
         accepted_at.append(len(cycles))
@@ -174,7 +176,7 @@ def test_reference_recurrence_agrees_with_the_transfer_function():
     for _ in range(200):
         coefs = [rng.next_i8() for _ in range(N_TAPS)]
         xs = [rng.next_i8() for _ in range(1 + rng.next_u64() % 16)]
-        cycles = ([reset_cycle()] + load_cycles(coefs)
+        cycles = (reset_cycles() + load_cycles(coefs)
                   + sample_cycles(xs) + idle_cycles(LATENCY))
         y_valid, y_data = simulate_reference(cycles)
         got = [d for v, d in zip(y_valid, y_data) if v]
@@ -196,7 +198,7 @@ def test_no_input_sequence_refuses_a_sample(sim):
                 [-128, 127, -128, 127, -128, 127]]
 
     for trial in range(60):
-        cycles = [reset_cycle()]
+        cycles = reset_cycles()
         cycles += load_cycles(extremes[trial % len(extremes)] if trial % 3 == 0
                               else [rng.next_i8() for _ in range(N_TAPS)])
         for _ in range(300):
@@ -209,7 +211,7 @@ def test_no_input_sequence_refuses_a_sample(sim):
             elif roll < 95:                     # a coefficient load mid-stream
                 cycles += load_cycles([rng.next_i8() for _ in range(N_TAPS)])
             else:                               # a reset mid-stream
-                cycles.append(reset_cycle())
+                cycles += reset_cycles()
         cycles += idle_cycles(LATENCY)
 
         trace = sim.run(cycles)

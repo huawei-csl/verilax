@@ -15,7 +15,7 @@ from fir6_model import (
     drain_cycles,
     idle_cycles,
     load_cycles,
-    reset_cycle,
+    reset_cycles,
     sample_cycles,
 )
 
@@ -33,7 +33,7 @@ def stream_cycles(coefs: Sequence[int], xs: Sequence[int],
     tail = idle_cycles(LATENCY)
     if drain:
         tail = drain_cycles() + tail
-    return [reset_cycle()] + load_cycles(coefs) + sample_cycles(xs) + tail
+    return reset_cycles() + load_cycles(coefs) + sample_cycles(xs) + tail
 
 
 def split_results(results: Sequence[int], lengths: Sequence[int]) -> list[list[int]]:
@@ -93,7 +93,7 @@ def measure_latency(sim, *, coefs: Sequence[int] = (1, 0, 0, 0, 0, 0),
 
     Returns the latency in cycles. Raises if no result appears within `settle`.
     """
-    cycles = [reset_cycle()] + load_cycles(coefs)
+    cycles = reset_cycles() + load_cycles(coefs)
     at = len(cycles)                      # the cycle the sample is presented in
     cycles += sample_cycles([x]) + idle_cycles(settle)
     trace = sim.run(cycles)
