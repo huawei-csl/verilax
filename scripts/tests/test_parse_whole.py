@@ -49,6 +49,7 @@ EXEMPT = {
     # defines functions.
     "hdl/scripts/asap7-cells.sh": "a sourced library, never executed",
     "hdl/scripts/toolchains.sh": "a sourced library, never executed",
+    "scripts/run_inputs.sh": "a sourced library, never executed",
 }
 
 PAD_BYTES = 64 * 1024          # past the block bash has already buffered
