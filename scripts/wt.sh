@@ -16,7 +16,7 @@
 #   scripts/wt.sh verify                         run the gates; stamp the tree that passed
 #   scripts/wt.sh land [--keep]                  sync, re-verify if main moved, fast-forward main,
 #                                                then copy untracked files to the main checkout,
-#                                                fold flow runs into its status boards,
+#                                                fold flow runs into its status boards (--keep too),
 #                                                and remove this worktree (--keep: leave it)
 #   scripts/wt.sh ls                            every worktree, and where it stands
 #   scripts/wt.sh rm <slug> [--force]            remove a landed worktree and its branch
