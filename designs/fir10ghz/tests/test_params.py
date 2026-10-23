@@ -43,8 +43,9 @@ from fir_params import (
 )
 
 # The coefficient register, Booth-encoded since D-0023: three bits per radix-4
-# digit, (Wc + 1) // 2 digits (mac_cell.booth_digits).
-CW = 3 * ((COEF_W + 1) // 2)
+# digit, (Wc + 1) // 2 digits (mac_cell.booth_digits); and since D-0027 three
+# more, the sign parities of the first 3:2 layer's row sets (mac_cell.SIGN_SETS).
+CW = 3 * ((COEF_W + 1) // 2) + 3
 
 # Everything below reads `designs/fir10ghz/build/fir6_top.v`, so this file needs the `rtl`
 # stage to have run — and it belongs to the RTL leg alone. A gate netlist of
@@ -161,7 +162,7 @@ def test_the_cells_are_identical_in_composition():
     for k in range(N_TAPS):
         regs = sorted(register_widths(by_instance[f"cell{k}"]))
         assert regs == sorted([CW] + [width] * 4 + [width] * 2 + [width, width]), (
-            f"cell{k} is one {CW}-bit (Booth-encoded, D-0023) coefficient register, four and two "
+            f"cell{k} is one {CW}-bit (Booth-encoded, D-0023, D-0027) coefficient register, four and two "
             f"{width}-bit stage rows and a {width}-bit (sum, carry) pair, and "
             f"nothing else — MAC-CELL-001")
 
@@ -260,7 +261,7 @@ def test_the_rst_port_is_io_rst_001s_n_cycle_path():
 
 
 def test_flip_flop_count_is_con_res_001s_default_column():
-    """CON-RES-001: 216 + 72 + 648 + 6 + 48 + 36 + 18 + 6 = 1050 register bits at W = 18.
+    """CON-RES-001: 216 + 90 + 648 + 6 + 48 + 36 + 18 + 6 = 1068 register bits at W = 18.
 
     Counted from the netlist rather than from the parameter table, because the
     clause is a statement about the block and not about the generator. Two
@@ -285,12 +286,12 @@ def test_flip_flop_count_is_con_res_001s_default_column():
     assert per_cell - CW - 1 - SAMPLE_W == 8 * width
 
     total = N_TAPS * per_cell + sum(register_widths("fir6_top"))
-    assert total == 1050, (
-        f"CON-RES-001 counts 1050 register bits at W = 18, netlist has {total}")
+    assert total == 1068, (
+        f"CON-RES-001 counts 1068 register bits at W = 18, netlist has {total}")
     w32 = ACC_W_DEFAULT
     assert (N_TAPS * 8 * w32 + N_TAPS * CW + N_TAPS
-            + (2 * w32 - adder_chunks(w32)[0] + 5) + w32 + N_TAPS * SAMPLE_W + 6) == 1761, (
-        "and 1761 at the 32-bit explore point — the right-hand column")
+            + (2 * w32 - adder_chunks(w32)[0] + 5) + w32 + N_TAPS * SAMPLE_W + 6) == 1779, (
+        "and 1779 at the 32-bit explore point — the right-hand column")
 
 
 def test_arithmetic_is_six_trees_and_one_adder():

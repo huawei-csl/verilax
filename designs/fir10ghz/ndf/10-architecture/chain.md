@@ -166,7 +166,9 @@ at most in the accumulator width `W` ([[ARCH-BLOCK-001]]):
 sample register         8b signed      x[k]      loads x_data every cycle   (D-0021)
 coefficient register    8b signed      c[k]      enable = c_shift; held as its four
                                                  radix-4 Booth digits, (neg, one, two)
-                                                 each, 12 bits (D-0023)
+                                                 each, and the XOR of the negs of
+                                                 digits {0,1}, {0,1,2}, {1,2}:
+                                                 15 bits (D-0023, D-0027)
                                                  D = enc(c_in) (cell 5) or c[k-1] (cells 4..0)
 product stage           8x8 -> 16b signed c[k] * x[k] as five W-bit rows: per digit d_j, the
                                        9-bit multiple |d_j| x (x, or x shifted up
@@ -174,7 +176,9 @@ product stage           8x8 -> 16b signed c[k] * x[k] as five W-bit rows: per di
                                        inverted, at weight 4^j; and one row of
                                        the four negation bits and the constant
                                        the sign trick folds; reduced by one 3:2
-                                       layer to four W-bit rows;  combinational
+                                       layer to four W-bit rows, the layer's sum
+                                       taking the rows' signs as one held parity
+                                       (D-0027);  combinational
 stage register          4 x W bits     the four rows      loads every cycle
 second stage register   2 x W bits     the four registered rows reduced by two
                                        more 3:2 layers to two     loads every cycle

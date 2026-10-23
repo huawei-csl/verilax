@@ -426,13 +426,13 @@ needs more has departed from [[ARCH-CHAIN-001]]:
   carry-propagate adder width             18                32 bits
   accumulator flip-flops         6 x 2 x 18 = 216    6 x 2 x 32 = 384 bits
   stage flip-flops               6 x 6 x 18 = 648    6 x 6 x 32 = 1152 bits
-  coefficient flip-flops              6 x 12 =  72    6 x 12 =  72 bits     (Booth-encoded, D-0023)
+  coefficient flip-flops              6 x 15 =  90    6 x 15 =  90 bits     (Booth-encoded, D-0023, D-0027)
   enable flip-flops                    6 x 1 =   6     6 x 1 =   6 bits     (one per cell)
   sample flip-flops                    6 x 8 =  48     6 x 8 =  48 bits     (one per cell, D-0021)
   output adder flip-flops  5 + 1 + 2 x 5 + 2 x 5 + 2 x 5 = 36   8 + 1 + 2 x 9 + 2 x 9 + 2 x 8 = 61 bits
   output register flip-flops                   18              32 bits
   valid pipeline flip-flops                     6               6 bits
-  total flip-flops                            1050            1761
+  total flip-flops                            1068            1779
 
   Cell 5's upstream pair is the constant (0, 0) (MAC-REC-001 line 1); an
   implementation MAY fold those two rows out of cell 5's tree.  Bits of a stage

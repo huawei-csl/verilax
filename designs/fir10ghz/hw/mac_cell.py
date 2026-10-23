@@ -143,6 +143,19 @@ def booth_digits(coef_w: int = COEF_W) -> int:
     return (coef_w + 1) // 2
 
 
+# The signs' parities held with the coefficient (D-0027): the first product
+# stage's 3:2 layer sums rows 0, 1 and 2, and at each bit position the rows that
+# reach it are one of these sets. Their signs' XOR is static while samples
+# stream, so it is computed once, where the coefficient is encoded, and shifts
+# with it; sets of one row use that row's own `neg`.
+SIGN_SETS = ((0, 1), (0, 1, 2), (1, 2))
+
+
+def coef_bits(coef_w: int = COEF_W) -> int:
+    """Width of the coefficient register: three bits a digit, one a sign set (D-0023, D-0027)."""
+    return 3 * booth_digits(coef_w) + len(SIGN_SETS)
+
+
 def booth_encode(m, domain, c, coef_w: int = COEF_W):
     """A signed coefficient as radix-4 Booth digits, three bits each (D-0023).
 
@@ -157,12 +170,20 @@ def booth_encode(m, domain, c, coef_w: int = COEF_W):
     zero = cas(domain, m.const(0, width=1), cycle=0)
     b = lambda i: zero if i < 0 else c[i]                    # noqa: E731
     bits = {}
-    for j in range(booth_digits(coef_w)):
+    nd = booth_digits(coef_w)
+    for j in range(nd):
         hi, mid, lo = b(2 * j + 1), b(2 * j), b(2 * j - 1)
         bits[3 * j] = hi
         bits[3 * j + 1] = mid ^ lo
         bits[3 * j + 2] = (hi & ~mid & ~lo) | (~hi & mid & lo)
-    return _word(m, domain, 3 * booth_digits(coef_w), bits)
+    # D-0027: the XOR of the signs of each set of rows the first 3:2 layer meets
+    # at one bit position, above the digits.
+    for s, rows in enumerate(SIGN_SETS):
+        parity = bits[3 * rows[0]]
+        for j in rows[1:]:
+            parity = parity ^ bits[3 * j]
+        bits[3 * nd + s] = parity
+    return _word(m, domain, coef_bits(coef_w), bits)
 
 
 def booth_rows(m, domain, e, x, width: int, *, coef_w: int, x_w: int) -> list:
@@ -200,6 +221,64 @@ def booth_rows(m, domain, e, x, width: int, *, coef_w: int, x_w: int) -> list:
             last[p] = one
     rows.append(_word(m, domain, width, last))
     return rows
+
+
+def booth_first_layer(m, domain, e, x, width: int, *, coef_w: int, x_w: int) -> list:
+    """`booth_rows` after one 3:2 layer, with the signs folded out of the sum (D-0027).
+
+    The same four rows `compress(booth_rows(...), layers=1)` gives — the sum and
+    the carry of rows 0, 1 and 2, then rows 3 and 4 as they are — bit for bit.
+    What differs is the shape of the sum. Row `j`'s bit is `sel_j ^ neg_j` (and
+    inverted once more at its sign position), so the 3:2 sum at a position is
+    `sel_0 ^ sel_1 ^ sel_2` XOR the parity of the signs that reach it — a value
+    the coefficient register already holds (`SIGN_SETS`, `booth_encode`). Written
+    as `(sel_0 ^ sel_1) ^ (sel_2 ^ parity)` it is two XOR levels behind the
+    select where `compress` puts three: the sign's inversion, then the sum's
+    two. The carry is the majority of the inverted rows, as before; it is one
+    level shorter than the sum to begin with.
+    """
+    zero = cas(domain, m.const(0, width=1), cycle=0)
+    X = lambda i: zero if i < 0 else x[min(i, x_w - 1)]      # noqa: E731
+    nd = booth_digits(coef_w)
+    full = booth_rows(m, domain, e, x, width, coef_w=coef_w, x_w=x_w)
+    parity_of = {rows: e[3 * nd + s] for s, rows in enumerate(SIGN_SETS)}
+
+    def sel(j, p):
+        """Row j's select at position p, before its sign: None where the row has no bit."""
+        i = p - 2 * j
+        if not 0 <= i <= x_w:
+            return None
+        d1, d2 = e[3 * j + 1], e[3 * j + 2]
+        return (d1 & X(i)) | (d2 & X(i - 1)), i == x_w
+
+    sums, carries = {}, {}
+    for p in range(width):
+        here = [(j, sel(j, p)) for j in range(3) if sel(j, p) is not None]
+        if not here:
+            continue
+        rows = tuple(j for j, _ in here)
+        flips = sum(1 for _, (_, top) in here if top) % 2     # the sign positions' extra inversion
+        sign = e[3 * rows[0]] if len(rows) == 1 else parity_of[rows]
+        s = [v for _, (v, _) in here]
+        if len(s) == 3:
+            total = (s[0] ^ s[1]) ^ (s[2] ^ sign)
+        elif len(s) == 2:
+            total = s[0] ^ (s[1] ^ sign)
+        else:
+            total = s[0] ^ sign
+        sums[p] = ~total if flips else total
+        # the carry: the majority of the rows as booth_rows writes them
+        r = []
+        for j, (v, top) in here:
+            bit = v ^ e[3 * j]
+            r.append(~bit if top else bit)
+        if len(r) == 3:
+            carries[p + 1] = (r[0] & r[1]) | (r[0] & r[2]) | (r[1] & r[2])
+        elif len(r) == 2:
+            carries[p + 1] = r[0] & r[1]
+    sum_row = _word(m, domain, width, sums)
+    carry_row = _word(m, domain, width, {p: v for p, v in carries.items() if p < width})
+    return [sum_row, carry_row, full[3], full[4]]
 
 
 def compress(m, domain, rows: list, width: int, layers: int | None = None) -> list:
@@ -291,7 +370,7 @@ def mac_cell(
     """
     x_data  = _in(inputs, "x_data",  m, domain, prefix, sample_w)
     acc_v   = _in(inputs, "acc_v",   m, domain, prefix, 1)
-    c_in    = _in(inputs, "c_in",    m, domain, prefix, 3 * booth_digits(coef_w))   # encoded, D-0023
+    c_in    = _in(inputs, "c_in",    m, domain, prefix, coef_bits(coef_w))   # encoded, D-0023, D-0027
     c_shift = _in(inputs, "c_shift", m, domain, prefix, 1)
     s_up    = _in(inputs, "s_up",    m, domain, prefix, acc_w)
     k_up    = _in(inputs, "k_up",    m, domain, prefix, acc_w)
@@ -301,7 +380,7 @@ def mac_cell(
     # cleared pair is r[k] = 0 + 0 = 0, the `n = -1` base case of MAC-EQV-001 —
     # which is why FIR-RESET-001 can promise an exact `y[0]` with no fill
     # transient.
-    coef  = domain.signal(width=3 * booth_digits(coef_w), reset_value=0, name=f"{prefix}_c")
+    coef  = domain.signal(width=coef_bits(coef_w), reset_value=0, name=f"{prefix}_c")
     acc_s = domain.signal(width=acc_w,  reset_value=0, name=f"{prefix}_s")
     acc_k = domain.signal(width=acc_w,  reset_value=0, name=f"{prefix}_k")
 
@@ -336,8 +415,9 @@ def mac_cell(
     # Since D-0023 the coefficient is held Booth-encoded and the product is
     # five rows, one 3:2 layer to the same four: the select and its inversion
     # where a partial-product gate and a second layer were.
-    rows = booth_rows(m, domain, coef, x_data, acc_w, coef_w=coef_w, x_w=sample_w)
-    rows = compress(m, domain, rows, acc_w, layers=1)
+    # Since D-0027 the layer is written out with the rows' signs folded out of
+    # its sum: the same four rows, one XOR level shorter (booth_first_layer).
+    rows = booth_first_layer(m, domain, coef, x_data, acc_w, coef_w=coef_w, x_w=sample_w)
     assert len(rows) == 4, "MAC-CELL-001: one layer leaves four product rows of five"
     staged = []
     for i, row in enumerate(rows):
