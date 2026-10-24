@@ -61,3 +61,10 @@ export IO_CONSTRAINTS = $(abspath $(DESIGN_DIR)/pnr/io.tcl)
 # designs/cva6-ara/pnr/config.mk uses for the same router.
 export CELL_PAD_IN_SITES_GLOBAL_PLACEMENT = 3
 export CELL_PAD_IN_SITES_DETAIL_PLACEMENT = 2
+
+# The first routed GDS (2026-10-24: setup +36 ps, hold met, 0 DRC) carried 142
+# max-slew violations, the worst 369 ps against the library's 320 ps -- nets
+# the detailed router lengthened after the post-global-route repair had sized
+# them to the limit exactly. Over-fix slew and capacitance there by a margin.
+export SLEW_MARGIN = 20
+export CAP_MARGIN  = 20
