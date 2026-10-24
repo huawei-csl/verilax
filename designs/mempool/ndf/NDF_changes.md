@@ -4,6 +4,20 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-10-24 — D-0006 records what the hardened tile measured
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/D-0006.md` · prefix `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** the flow's records for `mp_tile` at f85337c — pnr.txt,
+  signoff.txt and its three deck records, the cluster route job's peak.
+- **Clauses added:** none.
+- **Clauses modified:** [[D-0006]] gains a "Measured" block: 3000 ps closed
+  post-route (+51 ps), 28 808 um2 (~267 kGE of standard cells beside 17
+  macros), 0 router DRC, KLayout front 37 / latch-up 0 / metal per-instance,
+  gate-level programs pass on both netlists. `since=` unchanged.
+- **Invalidates:** nothing; these are the first such numbers.
+
 ### 2026-10-23 — a first implementation: decisions D-0006 – D-0009
 
 - **Author:** agent · **Commit:** uncommitted
