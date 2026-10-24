@@ -44,6 +44,14 @@ rtl:
 clock-ns: 3.0
 
 build: designs/mempool/build
+
+# Which DRC decks `signoff` runs over the tile's layout -- cva6-ara's split
+# (see its design.yaml for each deck). ASAP7's full deck in one deep run was
+# still inside one enclosure rule after 40 minutes on this 280 MB GDS
+# (2026-10-24), where the split decks are each on the engine they finish on;
+# together they are every rule once, and signoff.txt's drc row rolls them up.
+signoff-drc: metal/tiled front/deep lup/deep
+
 tests: designs/mempool/tests
 
 # What the flow does for this design, stage by stage, in the order it runs them.
