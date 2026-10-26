@@ -15,6 +15,33 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ---
 
+### 2026-10-26 — D-0028: the accumulators and the data registers lose their reset; the first `TAPS - 1` results after a reset are undefined
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `decisions/D-0028.md`, `00-charter/charter.md`, `00-charter/glossary.md`,
+  `10-architecture/chain.md`, `20-behavior/filter.md`, `30-interfaces/streaming.md`,
+  `40-constraints/constraints.md`, `50-verification/acceptance.md`,
+  `50-verification/model.md` · prefixes `D` `CHR` `DEF` `ARCH` `MAC` `FIR` `IO` `CON` `VER` ·
+  baseline `spec-v0.1`
+- **Kind:** decision, refined
+- **Source:** the user, 2026-10-26 (quoted in D-0028); `../ITERATIONS.md` I11a–I11e, I11;
+  pyCircuit `1afc298a` (`no_reset`).
+- **Clauses modified:** `ARCH-RESET-001` (reset clears the coefficients and the valid
+  pipeline only; the pairs and every data register have none); `FIR-RESET-001` (retitled;
+  the first `TAPS - 1` results after a reset undefined, every later one exact, the drain for
+  a zero-padded start); `MAC-REC-001` (line 3 is the drained chain, `k = 1..5`);
+  `MAC-EQV-001` (base case from the drain; *Without a drain*, the sixth result exact from
+  any state); `DEF-DRAIN-001` (a reset does not drain); `IO-RST-001` (the registers that
+  have a reset); `CHR-SCOPE-001`, `CHR-GOAL-001` and the charter's preamble (the `TAPS - 1`
+  exception — an L0 change, the user's); `VER-GOLD-001`, `VER-BULK-001` (the drain in every
+  stream, `21 + len` cycles), `VER-RESET-001` (rewritten around the undefined results;
+  random power-on contents), `VER-REF-001` (`r` undefined at the start and at reset);
+  `CON-TIME-001`, `CON-RES-001`, `CON-PWR-001` (re-measured at 153.8 ps). No `since=` bumped.
+- **Invalidates:** every result count derived from `16 + len` cycles per bulk stream
+  (now `21 + len`; the compared results unchanged); the area, slack and power figures
+  measured with reset gates on the data registers; `D-0005`'s "unique reset state" for the
+  accumulators (kept as history).
+
 ### 2026-10-23 — D-0027: 153.8 ps (6.5 GHz) closes; CON-TIME-001 moves to it
 
 - **Author:** andri · **Commit:** this entry's

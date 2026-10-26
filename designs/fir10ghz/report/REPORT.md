@@ -1,6 +1,6 @@
 # fir10ghz — from a 2.0 ns probe to 153.8 ps: the architectural history of a six-tap FIR
 
-> **Generated** from [`ITERATIONS.md`](../ITERATIONS.md) (its rows as of 2026-10-23) by
+> **Generated** from [`ITERATIONS.md`](../ITERATIONS.md) (its rows as of 2026-10-26) by
 > `designs/fir10ghz/report/build.py`; the prose is `report.template`. Do not edit the
 > generated file: change the log or the prose and rebuild. Every figure is quoted from
 > the log or from the record it names; a cell the log leaves blank is blank here. The
@@ -140,6 +140,12 @@ whatever its record calls it. From F7 on, setup is at TT and hold at FF.
 | I10a | probe: the first product stage's 3:2 sum takes the rows' signs as one parity held with the coefficient (15 bits a cell) | 153 | 146.84 (+6.16, the `c_shift` port; reg → reg +8.34, the output adder stage 1; first product stage +9.58) | 613 | 777 routed (1068 synthesis) | 6 | not run | probe-only (taken as I10) | `flow.sh --clock-ns 0.153 --from pnr --to pnr`, run `status_fir10ghz_clk153ps_6ec49f1`; insertion TT 64.35–74.15, FF 52.24–60.60 ps |
 | I10b | probe: the same | 154 | 146.75 (+7.25, the second stage; first product stage +8.72) | 612 | 777 routed (1068 synthesis) | 6 | not run | probe-only (taken as I10) | `flow.sh --clock-ns 0.154 --from pnr --to pnr`, run `status_fir10ghz_clk154ps_6ec49f1`; insertion TT 63.80–75.72, FF 52.04–61.98 ps |
 | **I10** | D-0027: the first product stage's signs as one held parity; **target 153.8 ps** (clause, SDC, `clock-ns`), the `rst` port a two-cycle path (D-0026) | 153.8 (SDC) | **144.28 (+9.52 ps, the first product stage), closes**; Fmax 6931.11 MHz | 612 | 777 routed (1068 synthesis) | 6 | 16.7 / 2.57 | kept | [D-0027](../ndf/decisions/D-0027.md), run `status_fir10ghz_5660b45`; insertion TT 62.99–73.82, FF 51.38–60.67 ps; clock sweep 175 → 138 ps at `8078f4f` (`fe28ce4` on main; wall ~145–147 ps) |
+| I11a | probe: D-0028 — the accumulator pairs, each cell's sample and stage registers, the output adder's and the output register without reset (pyCircuit `no_reset`); coefficients and the valid pipeline keep theirs | 153.8 (SDC) | 142.59 (+11.21, the `c_shift` port → a coefficient register; reg → reg Fmax 7067.98 MHz) | 553 | 777 routed (1068 synthesis) | 6 | not run | probe-only (taken as I11) | run `status_fir10ghz_63e87cd_dirty5637a8cf1781` (`--to pnr`) |
+| I11b | probe: the same | 145 | 137.84 (+7.16, `c_shift` → a coefficient register; reg → reg Fmax 7347.96 MHz) | 561 | 777 | 6 | not run | probe-only | `flow.sh --clock-ns 0.145 --from pnr --to pnr` |
+| I11c | probe: the same | 140 | 136.71 (+3.29, cell 0's pair → the output adder's first stage; Fmax 7314.95 MHz) | 569 | 777 | 6 | not run | probe-only | `flow.sh --clock-ns 0.140 --from pnr --to pnr` |
+| I11d | probe: the same | 135 | 135.49 (−0.49, one endpoint: cell 0's pair → the output adder's first stage; Fmax 7380.79 MHz) | 582 | 777 | 6 | not run | probe-only | `flow.sh --clock-ns 0.135 --from pnr --to pnr` |
+| I11e | probe: the same | 130 | 133.75 (−3.75, 28 endpoints: a coefficient register → the first product stage; Fmax 7476.56 MHz) | 587 | 777 | 6 | not run | probe-only | `flow.sh --clock-ns 0.130 --from pnr --to pnr` |
+| **I11** | D-0028: the accumulator pairs, each cell's sample and stage registers, the output adder's and the output register without reset (pyCircuit `1afc298a`, `no_reset`); the first `TAPS - 1` results after a reset undefined, a drain for a zero-padded start; target unchanged | 153.8 (SDC) | **142.59 (+11.21 ps, the `c_shift` port), closes**; reg → reg Fmax 7067.98 MHz | 553 | 773 routed (1068 synthesis) | 6 | 14.6 / 2.25 | kept | [D-0028](../ndf/decisions/D-0028.md), run `status_fir10ghz_de960d4`; sweep I11b–I11e: closes 145 / 140, wall ~134–136 ps |
 
 ## The curves
 
@@ -193,6 +199,7 @@ The values plotted, as the log writes them (the table view of both figures):
 | I7 | kept | TT | 166.7 | 168.74 | no | — | 550 | 759 | 6 | — | — |
 | I8 | kept | TT | 166.7 | 164.12 | yes | ~157–159 | 597 | 759 | 6 | 15.3 | 2.55 |
 | I10 | kept | TT | 153.8 | 144.28 | yes | ~145–147 | 612 | 777 | 6 | 16.7 | 2.57 |
+| I11 | kept | TT | 153.8 | 142.59 | yes | ~134–136 | 553 | 773 | 6 | 14.6 | 2.25 |
 
 ## The kept steps: what bound, what changed, what bound after
 
@@ -453,6 +460,24 @@ early ones hold the reset state, which is a fixed point of the block with
 reaching the registers. 24 layouts of a two-cycle reset tree, each register bit at
 its own delay, match the reference everywhere else.
 
+## 6.5 GHz, cheaper: the data registers without reset
+
+I10 left every register-to-register path ending in pyCircuit's synchronous reset
+gate, 12–15 ps a stage, and pyCircuit could not emit a register without one. On
+2026-10-26 the user released the accumulators' reset: *"the first outputs can be
+neglected, e.g., after 6 cycles they have to be correct"* ([D-0028](../ndf/decisions/D-0028.md)).
+pyCircuit gained an opt-in register without reset, and the accumulator pairs,
+the sample and stage registers, the output adder's and the output register took
+it; the coefficients and the valid pipeline kept theirs. What it costs the
+interface: the first five results after a reset are undefined, and a stream that
+needs `y[0]` exact drains the chain first — five accepted zero samples.
+
+I11 kept the target at 153.8 ps and closed it by +11.21 ps at 553 µm² (612 at
+I10) and 2.25 pJ per sample (2.57). Below the target the wall moved from
+~145–147 ps to ~134–136 ps: 140 ps closes on every path. What binds at the
+target is the `c_shift` port through the coefficient registers' reset gate, the
+one data path D-0028 left a reset on. The target is the user's to move.
+
 ## What 4 GHz → 5.5 GHz → 6 GHz → 6.5 GHz cost, and what it bought
 
 | | I0 — `fir` as forked, 4 GHz | I3 — closed at 5.5 GHz | I8 — closed at 6 GHz | I10 — closed at 6.5 GHz |
@@ -534,7 +559,7 @@ D-0020's clock.
 - `fir10ghz`'s records: [D-0016](../ndf/decisions/D-0016.md),
   [D-0017](../ndf/decisions/D-0017.md), [D-0018](../ndf/decisions/D-0018.md),
   [D-0019](../ndf/decisions/D-0019.md), [D-0020](../ndf/decisions/D-0020.md) …
-  [D-0027](../ndf/decisions/D-0027.md), [Q-012](../ndf/open/Q-012.md); experiments
+  [D-0028](../ndf/decisions/D-0028.md), [Q-012](../ndf/open/Q-012.md); experiments
   [`deep-routes`](../experiments/deep-routes/README.md),
   [`clock-sweep`](../experiments/clock-sweep/README.md).
 

@@ -24,9 +24,11 @@ import pytest
 from fir6_model import (
     LATENCY,
     N_TAPS,
+    PROLOGUE,
     Cycle,
     SplitMix64,
     fir6,
+    fresh_cycles,
     idle_cycles,
     impulse_cycles,
     load_cycles,
@@ -58,14 +60,14 @@ def test_six_shifts_place_ck_in_cell_k(sim):
     rng = SplitMix64(0xC0EF_0000)
     for _ in range(50):
         coefs = [rng.next_i8() for _ in range(N_TAPS)]
-        got = impulse_response(sim, reset_cycles() + load_cycles(coefs))
+        got = impulse_response(sim, fresh_cycles(coefs))
         assert got == coefs, "the impulse response is the coefficient set in cell order"
 
 
 def test_the_impulse_response_is_not_reversed(sim):
     """A set that is its own reverse would hide a reversed chain, so use one that is not."""
     coefs = [1, 2, 4, 8, 16, 32]
-    got = impulse_response(sim, reset_cycles() + load_cycles(coefs))
+    got = impulse_response(sim, fresh_cycles(coefs))
     assert got == coefs
     assert got != list(reversed(coefs))
 
@@ -83,7 +85,7 @@ def test_a_partial_load_leaves_the_rotated_mixture(sim, shifts):
     old = [10, 20, 30, 40, 50, 60]
     new = [-1, -2, -3, -4, -5, -6]
 
-    cycles = (reset_cycles() + load_cycles(old)
+    cycles = (fresh_cycles(old)
               + partial_load_cycles(new[:shifts]))
     got = impulse_response(sim, cycles)
 
@@ -102,7 +104,7 @@ def test_three_shifts_is_the_clauses_own_example(sim):
     """
     old = [10, 20, 30, 40, 50, 60]
     new = [-1, -2, -3]
-    cycles = reset_cycles() + load_cycles(old) + partial_load_cycles(new)
+    cycles = fresh_cycles(old) + partial_load_cycles(new)
     assert impulse_response(sim, cycles) == [40, 50, 60, -1, -2, -3]
 
 
@@ -115,7 +117,7 @@ def test_a_full_load_is_atomic_across_two_bursts(sim):
     """
     old = [10, 20, 30, 40, 50, 60]
     new = [-7, 14, -21, 28, -35, 42]
-    cycles = (reset_cycles() + load_cycles(old)
+    cycles = (fresh_cycles(old)
               + partial_load_cycles(new[:2]) + idle_cycles(9, x_data=-99)
               + partial_load_cycles(new[2:]))
     assert impulse_response(sim, cycles) == new
@@ -172,10 +174,10 @@ def test_a_load_costs_six_sample_slots_and_drains_nothing(sim):
     new = [0] * N_TAPS
     xs = [4, -6, 8, -10, 12, -14]
 
-    cycles = (reset_cycles() + load_cycles(old) + sample_cycles(xs)
+    cycles = (fresh_cycles(old) + sample_cycles(xs)
               + load_cycles(new)                      # every new coefficient is 0
               + sample_cycles([0] * N_TAPS) + idle_cycles(LATENCY))
-    got = sim.run(cycles).results()
+    got = sim.run(cycles).results()[PROLOGUE:]
 
     assert got[:len(xs)] == fir6(old, xs)
     # With all-zero new coefficients every new term is zero, so what remains in

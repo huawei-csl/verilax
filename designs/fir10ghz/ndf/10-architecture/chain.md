@@ -130,13 +130,17 @@ utilisation and a latency that does not grow with the tap count ([[D-0001]],
 ## Reset state {#ARCH-RESET-001}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=FIR-RESET-001 -->
 
-A cycle with `rst` high MUST load zero into all six accumulator register pairs —
-both halves of each — all six coefficient registers and all six registers of
-the valid pipeline ([[ARCH-BLOCK-001]]), synchronously, taking effect at the
-same clock edge. The cells' stage registers, the output adder's stage registers
-and the output register MAY be left without reset: what they hold is read only
-under a valid bit, and the valid bits are cleared ([[D-0015]], [[D-0017]]). Clearing the valid pipeline is what discards the
-samples in flight ([[FIR-RESET-001]]).
+A cycle with `rst` high MUST load zero into all six coefficient registers and
+all six registers of the valid pipeline ([[ARCH-BLOCK-001]]), synchronously,
+taking effect at the same clock edge. Every other register — the six
+accumulator register pairs, the cells' sample and stage registers, the output
+adder's stage registers and the output register — MAY be left without reset,
+and since [[D-0028]] is: the stage, sample, adder and output registers are read
+only under a valid bit, and the valid bits are cleared ([[D-0015]],
+[[D-0017]]); the accumulators reach a result only through the first `TAPS - 1`
+results after a reset, which [[FIR-RESET-001]] leaves undefined. Until
+2026-10-26 the accumulator pairs were cleared with the coefficients. Clearing
+the valid pipeline is what discards the samples in flight ([[FIR-RESET-001]]).
 There is no reset sequence and no reset counter, because no register in the
 block depends on any other register's reset value ([[D-0005]]). That is also
 what lets the registers take `rst` in different cycles: since [[D-0026]] the
@@ -148,12 +152,15 @@ while those two are low, so a register released early holds its reset value
 until the last one is released. Until 2026-10-23 one cycle of `rst` was
 sufficient and every register took it at the same edge.
 
-The reset state is therefore unique and complete: 6 accumulator pairs at zero,
-so every `r[k] = 0 + 0 = 0`, 6 coefficients at zero, no valid bit set and so
-`y_valid` low. Every simulation and every formal run starts
-from that one state, and it is a legal state of the filter — the exact zero
-filter over an all-zero history, which is why [[FIR-RESET-001]] can promise exact
-outputs from the first sample rather than after a fill.
+The reset state is therefore unique in every register that has one: 6
+coefficients at zero, no valid bit set and so `y_valid` low. The accumulator
+pairs hold whatever they held — a previous stream's partial sums, or power-on
+values — and so does every register without reset. It is a legal state of the
+filter: the zero filter over a history it does not define, which a drain
+([[DEF-DRAIN-001]]) makes the all-zero history, and which is why
+[[FIR-RESET-001]] promises exact outputs from the `TAPS`th sample, or from the
+first after a drain. Until [[D-0028]] the pairs were cleared too, and the reset
+state was the zero history itself.
 
 ## The multiply-accumulate cell {#MAC-CELL-001}
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-CHAIN-001 depends-on=FIR-ADV-001 -->
@@ -271,7 +278,7 @@ The chain MUST evaluate this recurrence, one step per accepted sample:
 ```text ndf:normative
 r[6][n] = 0                                    for every n   (cell 5 has no upstream cell)
 r[k][n] = c[k] * x[n] + r[k+1][n-1]            for k = 5 down to 0
-r[k][-1] = 0                                   for every k   (the reset state)
+r[k][-1] = 0                                   for k = 1..5  (a drained chain, DEF-DRAIN-001)
 y[n]    = r[0][n]
 ```
 
@@ -292,7 +299,10 @@ do this at once, so the chain performs six multiply-accumulates per accepted
 sample and every multiplier is busy on every accepted sample.
 
 The index `n-1` in the second line is the previous **accepted** sample, not the
-previous clock cycle ([[DEF-SAMPLE-001]]). The equality between this recurrence
+previous clock cycle ([[DEF-SAMPLE-001]]). The third line is the drain's, not
+the reset's, since [[D-0028]]: `n = 0` is the first sample after a drain, and a
+reset alone leaves `r[1] … r[5]` at whatever they held ([[ARCH-RESET-001]]).
+`r[0][-1]` is not stated because no `r[k][n]` reads it. The equality between this recurrence
 and the transfer function is proved in [[MAC-EQV-001]]; the bound on every
 `r[k][n]` is derived in [[PRM-ACCW-001]].
 
@@ -304,7 +314,8 @@ over the state of [[MAC-REC-001]], and the proof is given because a reader has t
 be able to check that the structure and the arithmetic are the same thing:
 
 ```text ndf:normative
-Claim.  For every k in 0..6 and every sample index n >= -1,
+Claim.  For every k in 0..6 and every sample index n >= 0, and for every
+        k in 1..6 at n = -1,
 
             r[k][n] = SUM over i = 0..5-k of c[k+i] * x[n-i]
 
@@ -317,9 +328,10 @@ Proof.  By induction on n.  Each row n depends only on row n-1, so no
   Base, k = 6, any n.   The sum is empty, so the right side is 0.  The left
         side is 0 by MAC-REC-001 line 1.  Equal.
 
-  Base, n = -1, any k.  Every index n-i = -1-i is negative, so every x[n-i]
-        is 0 and the right side is 0.  The left side is 0 by reset,
-        MAC-REC-001 line 3 and ARCH-RESET-001.  Equal.
+  Base, n = -1, k in 1..5.  Every index n-i = -1-i is negative, so every
+        x[n-i] is 0 and the right side is 0.  The left side is 0 by the
+        drain, MAC-REC-001 line 3 and DEF-DRAIN-001.  Equal.  (k = 0 is not
+        needed: the step at row n reads only r[k+1][n-1], k+1 >= 1.)
 
   Step.  Fix n >= 0 and k <= 5.  Assume the claim holds for row n-1.  Then
 
@@ -342,8 +354,14 @@ Corollary.  Put k = 0.  For every n >= 0,
 
         which is the transfer function of FIR-TF-001 exactly.  The corollary
         holds at n = 0, not merely for large n, because the n = -1 base is
-        the reset state and not an assumption about a filled pipeline —
-        which is FIR-RESET-001's no-fill-transient property.
+        the drained chain and not an assumption about a filled pipeline —
+        which is FIR-RESET-001's zero-padded start-up after a drain.
+
+Without a drain.  Number the samples from a reset instead and let r[k][-1]
+        hold anything.  The step still holds, so r[k][n] is the claim's sum
+        plus r[k+n+1][-1] for k+n+1 <= 5, and exactly the claim for
+        k + n >= 5.  At k = 0: y[n] is exact for n >= 5 — every result from
+        the TAPS-th sample on — whatever the reset left (FIR-RESET-001).
 ```
 
 The proof is over [[MAC-REC-001]]'s equation and not over its timing, so the

@@ -191,6 +191,27 @@ def drain_cycles(taps: int = N_TAPS) -> list[Cycle]:
     return sample_cycles([0] * (taps - 1))
 
 
+# FIR-RESET-001 since D-0028: the results a reset leaves undefined, one per
+# propagating accumulator — the `TAPS - 1` a drain presents.
+PROLOGUE = N_TAPS - 1
+
+
+def fresh_cycles(coefs: Sequence[int] | None = None) -> list[Cycle]:
+    """`reset`, `load(coefs)` if given, `drain` — a block with a zero history.
+
+    Since D-0028 the accumulators have no reset, so a reset alone leaves the
+    chain holding whatever it held, and only a drain (DEF-DRAIN-001) gives the
+    zero-padded start-up FIR-RESET-001 describes. The drain's `PROLOGUE`
+    results come first and are not the stream's; a test that compares from
+    `y[0]` drops them. The drain follows the load: zero samples add `c * 0`,
+    so the coefficients they meet do not matter.
+    """
+    cycles = reset_cycles()
+    if coefs is not None:
+        cycles += load_cycles(coefs)
+    return cycles + drain_cycles()
+
+
 def rotate_coefficients(current: Sequence[int], shifted_in: Sequence[int]) -> list[int]:
     """The cell contents after shifting `shifted_in` into `current`.
 
@@ -218,7 +239,7 @@ def simulate_reference(cycles, taps: int = N_TAPS,
     line of `L` (valid, value) entries, `L` = FIR-LAT-001's latency:
 
         emit       (y_valid, y_data) <- the oldest entry      FIR-LAT-001, IO-RES-001
-        if rst     c[0..5] <- 0 ;  r[0..5] <- 0 ;
+        if rst     c[0..5] <- 0 ;  r[0..5] <- undefined ;
                    every entry's valid <- 0                   ARCH-RESET-001
         otherwise
           if x_valid r[k] <- c[k]*x + r[k+1],  r[6] = 0       MAC-REC-001
@@ -241,9 +262,17 @@ def simulate_reference(cycles, taps: int = N_TAPS,
     Returns `(y_valid, y_data)` indexed by cycle. `y_data` in a cycle with
     `y_valid` low carries whatever the line holds; IO-RES-001 leaves it
     undefined, so no test compares it and this model fixes no value for it.
+
+    Since D-0028 the accumulators have no reset: power-on and every reset leave
+    `r[0..5]` undefined, written `None`, and an undefined `r[k+1]` makes the
+    `r[k]` it feeds undefined too. `r[5]` adds the constant zero, so each
+    accepted sample defines one more cell, and the `TAPS - 1` results after a
+    reset are the undefined ones (FIR-RESET-001) — a drain defines them all
+    (DEF-DRAIN-001). A `y_data` of `None` under `y_valid` is a result the block
+    presents and no test may compare (`agrees`).
     """
     coefs = [0] * taps
-    acc = [0] * taps
+    acc = [None] * taps
     line = [(0, 0)] * latency                            # oldest first
     out_valid, out_data = [], []
 
@@ -254,7 +283,7 @@ def simulate_reference(cycles, taps: int = N_TAPS,
 
         if cycle.rst:                                    # ARCH-RESET-001
             coefs = [0] * taps
-            acc = [0] * taps
+            acc = [None] * taps                          # D-0028: no reset
             # FIR-RESET-001: reset discards every sample in flight. "y_valid
             # low" is ARCH-RESET-001's, the register Q-009 point 2 records;
             # since D-0015 it is the whole valid pipeline.
@@ -267,7 +296,8 @@ def simulate_reference(cycles, taps: int = N_TAPS,
                 # 5..0` is a simultaneous assignment, not an in-place walk
                 # (Q-009 point 1 — walked in place it would compute a filter
                 # with no delay line).
-                acc = [coefs[k] * x + (acc[k + 1] if k + 1 < taps else 0)
+                up = acc[1:] + [0]                       # r[6] = 0
+                acc = [None if up[k] is None else coefs[k] * x + up[k]
                        for k in range(taps)]
             if cycle.c_shift:                            # IO-COEF-001
                 coefs = coefs[1:] + [cycle.c_in]
@@ -275,6 +305,18 @@ def simulate_reference(cycles, taps: int = N_TAPS,
         line = line[1:] + [(accepted, acc[0])]           # FIR-LAT-001
 
     return out_valid, out_data
+
+
+def agrees(got, want) -> bool:
+    """`got == want`, where a `None` in `want` is a result left undefined.
+
+    `simulate_reference` writes `None` for a result computed from accumulators
+    no accepted sample has defined since a reset (FIR-RESET-001, D-0028). The
+    block presents something there and nothing may hold it to a value; every
+    other position compares exactly.
+    """
+    return len(got) == len(want) and all(
+        w is None or g == w for g, w in zip(got, want))
 
 
 # ── VER-PRNG-001 — the stimulus generator ────────────────────────────────

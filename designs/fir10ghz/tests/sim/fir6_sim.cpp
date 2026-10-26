@@ -43,6 +43,7 @@ namespace {
 
 constexpr int MAX_TAPS = 6;   // PRM-TAPS-001: tap count N, default=6
 constexpr int LATENCY = 6;    // FIR-LAT-001: latency L, 6 cycles since D-0021 (5 since D-0017, 3 since D-0015, 1 before)
+constexpr int PROLOGUE = MAX_TAPS - 1;  // DEF-DRAIN-001: the drain after every load, FIR-RESET-001 since D-0028
 constexpr int RESET_CYCLES = 2;  // IO-RST-001: rst held N = 2 cycles, then N cycles with x_valid and c_shift low (D-0026)
 
 // ── The device ────────────────────────────────────────────────────────────
@@ -216,13 +217,17 @@ int mode_stimulus(uint64_t seed, int64_t streams, int min_len, int max_len,
 // `golden`: VER-GOLD-001 at its stated scale. Each stream is the protocol's
 // reset (IO-RST-001: N cycles of rst and N idle, 2N = 4 cycles since D-0026,
 // one cycle of rst before it), six c_shift cycles carrying c[0]..c[5]
-// (IO-COEF-001), `len` accepted samples, and LATENCY tail cycles to observe the
-// last results (FIR-LAT-001, VER-BULK-001): 2N + 6 + L + len cycles, 16 + len
-// since D-0026 (7 + L + len before it).
+// (IO-COEF-001), a drain of PROLOGUE accepted zero samples (DEF-DRAIN-001,
+// since D-0028), `len` accepted samples, and LATENCY tail cycles to observe the
+// last results (FIR-LAT-001, VER-BULK-001): 2N + 6 + 5 + L + len cycles,
+// 21 + len since D-0028 (16 + len since D-0026, 7 + L + len before it).
 //
-// Reset before every stream is what makes each stream independent and makes the
-// zero-padded start-up of FIR-RESET-001 visible in every one of them: there is
-// no prologue to discard, so y[0] is compared like any other result.
+// Reset and drain before every stream are what make each stream independent and
+// put the zero-padded start-up of FIR-RESET-001 in every one of them. The reset
+// clears the coefficients and the valid pipeline; since D-0028 it leaves the
+// accumulators holding the previous stream's partial sums, and the drain is
+// what walks them out. Its results carry y_valid and are checked for it, and
+// their values are not compared; y[0] of the stream is compared like any other.
 int mode_golden(uint64_t seed, int64_t streams, int min_len, int max_len,
                 const char *fail_path) {
     uint64_t s = seed;
@@ -230,7 +235,7 @@ int mode_golden(uint64_t seed, int64_t streams, int min_len, int max_len,
 
     std::vector<int8_t>  xs(static_cast<size_t>(max_len));
     std::vector<int64_t> want(static_cast<size_t>(max_len));
-    std::vector<int32_t> got(static_cast<size_t>(max_len));
+    std::vector<int32_t> got(static_cast<size_t>(max_len + PROLOGUE));
     int8_t coefs[MAX_TAPS];
 
     int64_t results = 0, mismatches = 0, valid_errors = 0;
@@ -253,12 +258,16 @@ int mode_golden(uint64_t seed, int64_t streams, int min_len, int max_len,
             // present a result (FIR-LAT-001, IO-RES-001).
             if (yv) { ++valid_errors; bad = true; }
         }
-        // Sample n is presented in cycle n of the samples and its result in
-        // cycle n + LATENCY, counted across the samples and the tail; y_valid
-        // must be high in exactly those cycles (IO-RES-001).
-        for (int t = 0; t < len + LATENCY; ++t) {
-            const bool sample = t < len;
-            dut.cycle(0, sample ? 1 : 0, sample ? xs[t] : 0, 0, 0, &yv, &yd);
+        // The drain's samples come first: accepted sample n is the drain's for
+        // n < PROLOGUE and x[n - PROLOGUE] after it. Sample n is presented in
+        // cycle n and its result in cycle n + LATENCY, counted across the
+        // samples and the tail; y_valid must be high in exactly those cycles
+        // (IO-RES-001).
+        const int accepted = PROLOGUE + len;
+        for (int t = 0; t < accepted + LATENCY; ++t) {
+            const bool sample = t < accepted;
+            const int8_t x = (sample && t >= PROLOGUE) ? xs[t - PROLOGUE] : 0;
+            dut.cycle(0, sample ? 1 : 0, x, 0, 0, &yv, &yd);
             const int n = t - LATENCY;
             if (n >= 0) {
                 if (!yv) { ++valid_errors; bad = true; }
@@ -268,14 +277,14 @@ int mode_golden(uint64_t seed, int64_t streams, int min_len, int max_len,
 
         for (int n = 0; n < len; ++n) {
             ++results;
-            if (static_cast<int64_t>(got[n]) != want[n]) { ++mismatches; bad = true; }
+            if (static_cast<int64_t>(got[PROLOGUE + n]) != want[n]) { ++mismatches; bad = true; }
         }
         if (bad && fail_stream < 0) {
             fail_stream = i;
             fail_len = len;
             std::memcpy(fail_coefs, coefs, MAX_TAPS);
             std::memcpy(fail_xs.data(), xs.data(), static_cast<size_t>(len));
-            std::memcpy(fail_got.data(), got.data(), static_cast<size_t>(len) * sizeof(int32_t));
+            std::memcpy(fail_got.data(), got.data() + PROLOGUE, static_cast<size_t>(len) * sizeof(int32_t));
         }
     }
 
@@ -308,7 +317,7 @@ int mode_golden(uint64_t seed, int64_t streams, int min_len, int max_len,
 // nobody made and nobody checked.
 //
 // It drives VER-BULK-001's trace exactly — the protocol's reset, a six-cycle coefficient
-// load, `len` accepted samples, LATENCY tail cycles — from the same `draw_stream`
+// load, the drain, `len` accepted samples, LATENCY tail cycles — from the same `draw_stream`
 // and the same seed as `golden`. That is the point rather than a convenience:
 // the switching this records is the switching the oracle proved the netlist
 // correct over, so the power figure and the conformance verdict describe one
@@ -341,11 +350,13 @@ int mode_activity(uint64_t seed, int64_t streams, int min_len, int max_len,
         reset(dut, &yv, &yd);                                     // IO-RST-001, ARCH-RESET-001
         for (int k = 0; k < MAX_TAPS; ++k)
             dut.cycle(0, 0, 0, 1, coefs[k], &yv, &yd);            // IO-COEF-001
+        for (int n = 0; n < PROLOGUE; ++n)
+            dut.cycle(0, 1, 0, 0, 0, &yv, &yd);                   // drain: DEF-DRAIN-001
         for (int n = 0; n < len; ++n)
             dut.cycle(0, 1, xs[n], 0, 0, &yv, &yd);
         for (int t = 0; t < LATENCY; ++t)
             dut.cycle(0, 0, 0, 0, 0, &yv, &yd);                   // tail: FIR-LAT-001
-        samples += len;
+        samples += PROLOGUE + len;                                // accepted, the drain included
     }
     tfp.close();
 

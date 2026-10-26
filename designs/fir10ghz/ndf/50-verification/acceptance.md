@@ -22,7 +22,8 @@ green over nothing, and no test of the block can catch that ([[VER-SELF-001]]).
 A test MUST compare the block against the golden model of [[VER-MODEL-001]] —
 [[FIR-TF-001]]'s six-term convolution in unbounded integer arithmetic, with
 `x[m] = 0` for `m < 0` — and every result MUST match bit for bit, with no
-tolerance and no discarded prologue.
+tolerance and no discarded prologue beyond the drain [[FIR-RESET-001]] puts in
+front of a stream since [[D-0028]], whose results are not the stream's.
 
 The comparison MUST cover at least: 10⁶ uniformly random sample streams under
 random coefficient sets; every stream length from 1 to 12 samples, which is where
@@ -51,25 +52,32 @@ per stream, len = the length VER-PRNG-001 draws, 1 ... 12
 
   reset         2N cycles,  rst high N, then N idle              IO-RST-001
   load(c)        6 cycles,  c_shift high, c[0] ... c[5] in order  IO-COEF-001
+  drain          5 cycles,  x_valid high, x_data 0                DEF-DRAIN-001
   samples(x)   len cycles,  x_valid high                          FIR-RATE-001
   tail           L cycles,  idle — the last L results appear      FIR-LAT-001
                -------------------------------------------------
-               2N + 6 + L + len cycles, exactly len carry y_valid  IO-RES-001
+               2N + 11 + L + len cycles, exactly 5 + len carry y_valid,
+               of which the len after the drain's are compared    IO-RES-001
 
-With N = 2 (IO-RST-001) and L = 6 (FIR-LAT-001) that is 16 + len cycles.  At
+With N = 2 (IO-RST-001) and L = 6 (FIR-LAT-001) that is 21 + len cycles.  At
 VER-GOLD-001's floor — 10^6 streams, lengths uniform over 1 ... 12, mean 6.5:
 
-  simulated cycles   ~ 10^6 * (16 + 6.5) =  ~22.5 million
+  simulated cycles   ~ 10^6 * (21 + 6.5) =  ~27.5 million
   compared results   ~ 10^6 * 6.5        =   ~6.5 million
-  of which fixed        10^6 * 16        =    16   million, 71 % of the cycles
+  of which fixed        10^6 * 21        =    21   million, 76 % of the cycles
 ```
 
-None of the three fixed cycles MAY be dropped to shorten the trace, because each
-of them is a clause. The leading `reset` is what makes the streams independent
-and what puts [[FIR-RESET-001]]'s zero-padded start-up in every one of the 10⁶:
-a bulk run that reset once and concatenated its streams would compare each
-`y[0]` against the previous stream's history and would have no start-up left to
-check. The `load` MUST be a whole set of six and MUST NOT be trimmed to the taps
+None of the four fixed segments MAY be dropped to shorten the trace, because each
+of them is a clause. The leading `reset` and `drain` are what make the streams
+independent and what put [[FIR-RESET-001]]'s zero-padded start-up in every one of
+the 10⁶: since [[D-0028]] the reset leaves the previous stream's partial sums in
+the accumulators, so every drain walks a real history out, and a run whose drain
+failed to would compare `y[0]` against it. A bulk run that reset once and
+concatenated its streams would compare each `y[0]` against the previous stream's
+history and would have no start-up left to check. The drain's five results
+carry `y_valid` and are checked for it; their `y_data` is what [[FIR-RESET-001]]
+leaves undefined, and is not compared. The drain was added on 2026-10-26
+([[D-0028]]), and the trace was `16 + len` before it. The `load` MUST be a whole set of six and MUST NOT be trimmed to the taps
 a short stream can reach — a partial load is the rotated mixture of
 [[IO-COEF-001]], which is a different filter. The `tail` is the only place the
 last `min(L, len)` results are ever presented ([[FIR-LAT-001]]), so a trace
@@ -78,10 +86,11 @@ is the result that closes the six-deep history. It was one cycle, and the trace
 `8 + len`, until 2026-10-14 ([[D-0015]]); the `reset` was one cycle, and the
 trace `7 + L + len`, until 2026-10-23 ([[D-0026]]).
 
-`y_valid` MUST be checked in the `6 + L + len` cycles that follow the `reset`,
-and not only in the `len` that carry a result: low through the six `load` cycles
-and the first `L` sample cycles, then high in exactly the `len` cycles that come
-`L` after a sample cycle, and low after them.
+`y_valid` MUST be checked in the `11 + L + len` cycles that follow the `reset`,
+and not only in the `len` that carry a compared result: low through the six
+`load` cycles and the first `L` cycles of the drain and the samples, then high in
+exactly the `5 + len` cycles that come `L` after a drain or sample cycle, and
+low after them.
 That is [[IO-RES-001]]'s one-to-one correspondence read out ~13.5 million times,
 and a run that instead sampled `y_data` at indices it computed for itself would
 agree with an implementation whose `y_valid` never rose at all.
@@ -96,8 +105,9 @@ The shape is also what makes [[VER-PIN-001]]'s pin a pin. Its 400 driven streams
 go through the ordinary per-cycle path of [[VER-STIM-001]]; were the bulk engine
 to build a differently shaped trace, those 400 would pin the oracle over
 stimulus the other 10⁶ never see. Why the bulk is simulated by a second
-implementation at all — and why the ~14.5 million cycles rather than the ~6.5
-million results is the figure that decides it — is [[D-0006]].
+implementation at all — and why the cycles rather than the ~6.5 million results
+are the figure that decides it — is [[D-0006]]; it measured ~14.5 million cycles,
+and the trace has grown twice since.
 
 ## Overflow freedom {#VER-RANGE-001}
 <!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=FIR-RANGE-001 -->
@@ -178,10 +188,16 @@ sample pushed it out ([[FIR-ADV-001]], [[D-0015]]).
 ## Reset state and the first outputs {#VER-RESET-001}
 <!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=FIR-RESET-001,IO-SIG-001,IO-RST-001 -->
 
-A test MUST confirm that [[IO-RST-001]]'s reset leaves all six coefficients and all
-six accumulators at zero, from any reachable prior state ([[ARCH-RESET-001]]),
-and that samples accepted after reset but before any coefficient load produce
-`y = 0` rather than an undefined value.
+A test MUST confirm that [[IO-RST-001]]'s reset leaves all six coefficients at
+zero from any reachable prior state ([[ARCH-RESET-001]]), and that every result
+from the `TAPS`th accepted sample after it on is exact: with the coefficients
+zero, `y = 0` from the sixth sample, whatever partial sums the prior state left
+in the accumulators ([[FIR-RESET-001]], [[D-0028]]). It MUST confirm that
+samples accepted after a reset and a drain but before any coefficient load
+produce `y = 0` rather than an undefined value. Because the accumulators have
+no reset, every simulation of the emitted Verilog MUST power the registers up
+with arbitrary contents rather than zero, so that no test can rest on a zero no
+clause promises.
 
 Because the reset tree is an `N`-cycle path ([[D-0026]]), a test MUST also drive
 the emitted Verilog with every register bit entering and leaving reset in its
@@ -192,12 +208,13 @@ confirm that `y_valid` and `y_data` match [[VER-REF-001]] in every cycle outside
 test on any block, so the same test MUST show at least one draw on which a
 stream presented without the quiet window disagrees with the reference.
 
-It MUST then load a coefficient set and confirm that the very first results are
-already exact: `y[0] = c[0]*x[0]`, `y[1] = c[0]*x[1] + c[1]*x[0]`, and so on
-through `y[5]`, each matching the zero-padded golden model with no discarded
-prologue. A test that begins comparing at sample 6 would pass on an
-implementation whose accumulators come out of reset with arbitrary values, and
-would therefore verify nothing about [[FIR-RESET-001]].
+It MUST then load a coefficient set and drain the chain, and confirm that the
+very first results after the drain are already exact: `y[0] = c[0]*x[0]`,
+`y[1] = c[0]*x[1] + c[1]*x[0]`, and so on through `y[5]`, each matching the
+zero-padded golden model with nothing discarded after the drain. A test that
+begins comparing at sample 6 of the stream would pass on a drain that left the
+accumulators arbitrary, and would therefore verify nothing about
+[[FIR-RESET-001]]'s start-up.
 
 ## Coefficient shift chain {#VER-COEF-001}
 <!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=IO-COEF-001,IO-COEF-003 -->

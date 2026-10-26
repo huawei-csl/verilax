@@ -38,7 +38,9 @@ The environment MUST hold `rst` high for at least `N` consecutive cycles, and
 MUST keep `x_valid` and `c_shift` low in the `N` cycles after the last of them.
 In return the block MUST be in [[ARCH-RESET-001]]'s reset state when that window
 ends, from any prior state, and MUST behave from the next cycle on exactly as if
-every register had been reset at one common edge. `y_valid` and `y_data` are
+every register that has a reset had been reset at one common edge (since
+[[D-0028]] the accumulators have none, and [[FIR-RESET-001]] says what that
+leaves undefined). `y_valid` and `y_data` are
 undefined in the `N - 1` cycles that follow the first cycle of a reset, and a
 consumer MUST NOT read them there; after those, `y_valid` is low until a sample
 accepted after the window is presented.

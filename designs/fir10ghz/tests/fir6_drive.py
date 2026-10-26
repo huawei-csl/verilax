@@ -22,18 +22,23 @@ from fir6_model import (
 
 def stream_cycles(coefs: Sequence[int], xs: Sequence[int],
                   *, drain: bool = False) -> list[Cycle]:
-    """Reset, load, samples, tail — one self-contained stream.
+    """Reset, load, drain, samples, tail — one self-contained stream.
 
-    The tail is the `L` idle cycles in which the last results appear
-    (FIR-LAT-001, VER-BULK-001). With `drain=True` the five accepted zero
-    samples of DEF-DRAIN-001 come first, which walk `r[1] … r[5]` out through
-    cell 0 and make the propagating accumulators observable at `y_data` without
-    adding a port IO-SIG-001 does not have.
+    The drain after the load is FIR-RESET-001's since D-0028: reset leaves the
+    accumulators undefined, and the five accepted zero samples of DEF-DRAIN-001
+    are what give the stream the zero history its first results are computed
+    over. Their five results are the stream's prologue, and `drive_streams`
+    drops them. The tail is the `L` idle cycles in which the last results
+    appear (FIR-LAT-001, VER-BULK-001). With `drain=True` a second drain
+    follows the samples, which walks `r[1] … r[5]` out through cell 0 and makes
+    the propagating accumulators observable at `y_data` without adding a port
+    IO-SIG-001 does not have.
     """
     tail = idle_cycles(LATENCY)
     if drain:
         tail = drain_cycles() + tail
-    return reset_cycles() + load_cycles(coefs) + sample_cycles(xs) + tail
+    return (reset_cycles() + load_cycles(coefs) + drain_cycles()
+            + sample_cycles(xs) + tail)
 
 
 def split_results(results: Sequence[int], lengths: Sequence[int]) -> list[list[int]]:
@@ -51,17 +56,20 @@ def split_results(results: Sequence[int], lengths: Sequence[int]) -> list[list[i
 def drive_streams(sim, streams: Sequence[tuple], *, drain: bool = False) -> list[list[int]]:
     """Drive several independent streams in one run.
 
-    Each segment starts with its own reset, which is what makes them
-    independent: the reset state is unique and complete — six accumulators at
-    zero, six coefficients at zero, `y_valid` low (ARCH-RESET-001) — so
-    concatenating streams costs nothing and saves a process launch per stream.
+    Each segment starts with its own reset and drain, which is what makes them
+    independent: the reset clears the coefficients and `y_valid`
+    (ARCH-RESET-001), and the drain zeroes the accumulators the reset leaves
+    as they were (D-0028), so the previous segment's partial sums cannot reach
+    this one's results — concatenating streams costs nothing and saves a
+    process launch per stream.
     """
     cycles: list[Cycle] = []
     for coefs, xs in streams:
         cycles += stream_cycles(coefs, xs, drain=drain)
     results = sim.run(cycles).results()
-    lengths = [len(xs) + (N_TAPS - 1 if drain else 0) for _, xs in streams]
-    return split_results(results, lengths)
+    prologue = N_TAPS - 1
+    lengths = [prologue + len(xs) + (N_TAPS - 1 if drain else 0) for _, xs in streams]
+    return [piece[prologue:] for piece in split_results(results, lengths)]
 
 
 def drive_stream(sim, coefs: Sequence[int], xs: Sequence[int],

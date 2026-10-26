@@ -1,21 +1,20 @@
 """VER-RESET-001 — reset state and the first outputs.
 
-    "A test MUST confirm that IO-RST-001's reset leaves all six coefficients and
-     all six accumulators at zero, from any reachable prior state, and that
-     samples accepted after reset but before any coefficient load produce
-     `y = 0` rather than an undefined value."
+    "A test MUST confirm that IO-RST-001's reset leaves all six coefficients at
+     zero from any reachable prior state, and that every result from the
+     `TAPS`th accepted sample after it on is exact ..."
 
-    "It MUST then load a coefficient set and confirm that the very first results
-     are already exact ... A test that begins comparing at sample 6 would pass on
-     an implementation whose accumulators come out of reset with arbitrary
-     values, and would therefore verify nothing about FIR-RESET-001."
+    "It MUST then drain the chain, load a coefficient set and confirm that the
+     very first results after the drain are already exact ..."
 
-Both halves are observable at `y_data` without a port IO-SIG-001 does not have.
-Zero coefficients alone would make `y = 0` from the first result, but *stale
-accumulators* would still surface: `r[0][n] = c[0]*x[n] + r[1][n-1]`, so a
-partial sum left in cell `k` reaches the output `k` samples later. Six accepted
-samples of `y = 0` after a reset therefore say both things at once — the
-coefficients are zero and so is every accumulator.
+Since D-0028 the accumulators have no reset: a reset clears the coefficients and
+the valid pipeline, and leaves every partial sum where it was. A partial sum
+left in cell `k` reaches the output `k` samples later — `r[0][n] = c[0]*x[n] +
+r[1][n-1]` — so the first `TAPS - 1` results after a reset are the only ones it
+can touch (FIR-RESET-001), and a drain is what turns them into the zero-padded
+start-up. Both halves are observable at `y_data` without a port IO-SIG-001 does
+not have. The simulators power the registers up at random (`fir6_sim.POWER_ON`),
+so a test that leaned on a zero the reset no longer writes fails here.
 
 Since D-0026 (2026-10-23) the reset is IO-RST-001's protocol — `rst` for N
 cycles, then N cycles with `x_valid` and `c_shift` low — because the `rst` port
@@ -28,14 +27,17 @@ from __future__ import annotations
 
 import pytest
 
-from fir6_drive import stream_cycles
+from fir6_drive import drive_stream
 from fir6_model import (
     LATENCY,
     N_TAPS,
+    PROLOGUE,
     RESET_CYCLES,
     Cycle,
     SplitMix64,
+    drain_cycles,
     fir6,
+    fresh_cycles,
     idle_cycles,
     load_cycles,
     partial_load_cycles,
@@ -79,13 +81,16 @@ def reachable_prior_states():
 
 @pytest.mark.parametrize("name,prefix", sorted(reachable_prior_states().items()))
 def test_the_reset_protocol_clears_everything(sim, name, prefix):
-    """IO-RST-001's reset, then six accepted samples, and every result is zero.
+    """IO-RST-001's reset, then accepted samples: from the sixth on, every
+    result is zero.
 
     ARCH-RESET-001: no register depends on another's reset value, so there is
     no reset sequence and no reset counter — only IO-RST-001's N cycles and its
-    quiet window. Six samples is the number that matters — a partial sum left
-    in cell 5 needs five more accepted samples to reach cell 0, so a run of five
-    would miss it.
+    quiet window. The coefficients are zero after it, so every term a sample
+    accepted after the reset contributes is zero; what the first `TAPS - 1`
+    results carry is whatever partial sums the prefix left (D-0028), and the
+    `TAPS`th has none left to carry. Eight samples, so three results stand
+    beyond the five a leftover can reach.
     """
     xs = [107, -113, 61, -29, 89, -127, 31, 23]
     cycles = list(prefix) + reset_cycles() + sample_cycles(xs) + idle_cycles(LATENCY)
@@ -99,9 +104,10 @@ def test_the_reset_protocol_clears_everything(sim, name, prefix):
     before = sum(simulate_reference(list(prefix) + reset_cycles())[0])
     got = results[before:]
 
-    assert got == [0] * len(xs), (
-        f"after {name}, the reset protocol did not leave the block the exact zero "
-        f"filter over an all-zero history: {got}")
+    assert len(got) == len(xs), "one result per accepted sample, IO-RES-001"
+    assert got[PROLOGUE:] == [0] * (len(xs) - PROLOGUE), (
+        f"after {name}, the reset protocol did not leave the block the zero "
+        f"filter once a leftover partial sum has nowhere left to go: {got}")
 
 
 def test_samples_before_any_load_produce_defined_zeros(sim):
@@ -110,14 +116,16 @@ def test_samples_before_any_load_produce_defined_zeros(sim):
     D-0005 chose to clear the coefficient registers precisely so a stream that
     starts before the first coefficient load produces zeros instead of arbitrary
     values. The alternative it rejected — un-reset coefficients — would put
-    power-on state on `y_data` here.
+    power-on state on `y_data` here. D-0028 left the accumulators unreset, so
+    the zeros start once the chain is drained.
     """
     xs = [-128, 127, 0, 64, -1, 99, -55, 12]
-    cycles = reset_cycles() + sample_cycles(xs) + idle_cycles(LATENCY)
+    cycles = fresh_cycles() + sample_cycles(xs) + idle_cycles(LATENCY)
     trace = sim.run(cycles)
+    results = trace.results()[PROLOGUE:]
 
-    assert trace.results() == [0] * len(xs)
-    assert trace.results() == fir6([0] * N_TAPS, xs), (
+    assert results == [0] * len(xs)
+    assert results == fir6([0] * N_TAPS, xs), (
         "the post-reset block is the exact zero filter, so the golden model "
         "with an all-zero coefficient set predicts it")
 
@@ -125,15 +133,16 @@ def test_samples_before_any_load_produce_defined_zeros(sim):
 def test_the_first_six_results_are_already_exact(sim):
     """`y[0] = c[0]*x[0]`, `y[1] = c[0]*x[1] + c[1]*x[0]`, and so on through `y[5]`.
 
-    FIR-RESET-001: there is no fill transient and no prologue to discard,
-    because the cleared accumulators are the mathematical initial condition —
-    the `n = -1` base case of MAC-EQV-001 — and not a pipeline that has had time
-    to fill. Each of the first six results is written out term by term here
-    rather than deferred to the golden model, since the clause names them.
+    FIR-RESET-001: after the drain there is no fill transient and nothing more
+    to discard, because the drained accumulators are the mathematical initial
+    condition — the `n = -1` base case of MAC-EQV-001 — and not a pipeline that
+    has had time to fill. Each of the first six results is written out term by
+    term here rather than deferred to the golden model, since the clause names
+    them. `drive_stream` resets, loads and drains, and drops the drain's results.
     """
     coefs = [3, -5, 7, -11, 13, -17]
     xs = [10, -20, 30, -40, 50, -60, 70, -80]
-    got = sim.run(stream_cycles(coefs, xs)).results()
+    got = drive_stream(sim, coefs, xs)
 
     c = coefs
     assert got[0] == c[0] * xs[0]
@@ -161,12 +170,12 @@ def test_no_leading_result_may_be_discarded(sim):
         coefs = [rng.next_i8() for _ in range(N_TAPS)]
         xs = [rng.next_i8() for _ in range(10)]
 
-        direct = sim.run(stream_cycles(coefs, xs)).results()
-        padded = sim.run(stream_cycles(coefs, [0] * N_TAPS + list(xs))).results()
+        direct = drive_stream(sim, coefs, xs)
+        padded = drive_stream(sim, coefs, [0] * N_TAPS + list(xs))
 
         assert padded[:N_TAPS] == [0] * N_TAPS
         assert padded[N_TAPS:] == direct, (
-            "explicit zero padding and the reset state must be the same "
+            "explicit zero padding and the drained chain must be the same "
             "initial condition")
 
 
@@ -174,24 +183,27 @@ def test_reset_takes_effect_at_the_same_edge(sim):
     """Reset is synchronous — IO-SIG-001, ARCH-RESET-001.
 
     The sample presented in the first reset cycle itself is not accepted: reset
-    loads zero into every register at that edge, so it wins. The cycle after
-    the protocol's quiet window is already a normal cycle, with no reset
-    sequence to wait out.
+    clears the valid pipeline at that edge, so it wins. The cycle after the
+    protocol's quiet window is already a normal cycle, with no reset sequence to
+    wait out — the drain that follows is FIR-RESET-001's, for the accumulators
+    the reset leaves as they were (D-0028), and it is ordinary samples.
     """
     coefs = [9, -8, 7, -6, 5, -4]
     xs = [40, -50, 60]
-    cycles = (reset_cycles() + load_cycles(coefs) + sample_cycles([99, 98])
+    cycles = (fresh_cycles(coefs) + sample_cycles([99, 98])
               # Let both results out before the reset (FIR-LAT-001); the
               # discarding of samples still in flight is the next test's.
               + idle_cycles(LATENCY - 1)
               # A reset presented together with a sample: the sample is refused
               # and the state clears, so what follows is a fresh filter.
               + [Cycle(rst=1, x_valid=1, x_data=77)] + reset_cycles()[1:]
-              + load_cycles(coefs) + sample_cycles(xs) + idle_cycles(LATENCY))
-    got = sim.run(cycles).results()
+              + load_cycles(coefs) + drain_cycles()
+              + sample_cycles(xs) + idle_cycles(LATENCY))
+    got = sim.run(cycles).results()[PROLOGUE:]
 
     assert got[:2] == fir6(coefs, [99, 98])
-    assert got[2:] == fir6(coefs, xs), (
+    assert len(got) == 2 + PROLOGUE + len(xs), "the sample presented with rst was refused"
+    assert got[2 + PROLOGUE:] == fir6(coefs, xs), (
         "the cycle after the protocol's reset is already a normal cycle")
 
 
@@ -206,13 +218,13 @@ def test_reset_discards_the_samples_in_flight(sim):
     """
     coefs = [1, 0, 0, 0, 0, 0]
     for gap in range(LATENCY + 1):
-        cycles = (reset_cycles() + load_cycles(coefs) + sample_cycles([5])
+        cycles = (fresh_cycles(coefs) + sample_cycles([5])
                   + idle_cycles(gap) + reset_cycles() + idle_cycles(LATENCY + 1))
         trace = sim.run(cycles)
         want, _ = simulate_reference(cycles)
         assert trace.y_valid == want
         # the reset lands `gap + 1` cycles after the sample was accepted
-        assert trace.results() == ([5] if gap + 1 >= LATENCY else []), (
+        assert trace.results()[PROLOGUE:] == ([5] if gap + 1 >= LATENCY else []), (
             f"a sample accepted {gap + 1} cycle(s) before a reset")
 
 
@@ -253,9 +265,12 @@ def disagreements(trace, cycles) -> list[int]:
     """Cycles outside IO-RST-001's window where the block and the reference differ."""
     want_valid, want_data = simulate_reference(cycles)
     skip = undefined_cycles(cycles)
+    # A `None` result is one FIR-RESET-001 leaves undefined (D-0028): its
+    # `y_valid` is still compared, its `y_data` is not.
     return [t for t in range(len(cycles)) if t not in skip and (
         trace.y_valid[t] != want_valid[t]
-        or (want_valid[t] and trace.y_data[t] != want_data[t]))]
+        or (want_valid[t] and want_data[t] is not None
+            and trace.y_data[t] != want_data[t]))]
 
 
 def protocol_trace(seed: int) -> list:
@@ -308,8 +323,8 @@ def test_the_window_is_what_makes_it_safe(skewed):
     """
     coefs = [3, -5, 7, -11, 13, -17]
     xs = [10, -20, 30, -40, 50, -60]
-    hurried = ([reset_cycle()] * RESET_CYCLES + load_cycles(coefs) + sample_cycles(xs)
-               + idle_cycles(LATENCY))
+    hurried = ([reset_cycle()] * RESET_CYCLES + load_cycles(coefs) + drain_cycles()
+               + sample_cycles(xs) + idle_cycles(LATENCY))
     # The plain harness, called directly: requesting the `sim` fixture would
     # mark this `needs_sim` and run it in the gate legs, where no `pyc_reg` is
     # left for the skewed register to replace.

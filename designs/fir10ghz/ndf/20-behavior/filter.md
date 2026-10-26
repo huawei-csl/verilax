@@ -185,30 +185,44 @@ Until 2026-10-14 the accumulators loaded in the cycle of acceptance itself, and
 the clause said an idle cycle left every accumulator unchanged without the
 exception; [[D-0015]] put one cycle between the product and the add.
 
-## Reset state and the absence of a fill transient {#FIR-RESET-001}
+## Reset state, and the drain that starts a stream {#FIR-RESET-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-INTENT-001 -->
 
-After reset the block MUST behave as the exact zero filter over an all-zero
-history: all six coefficients zero, all six accumulators zero, no sample in
-flight and so `y_valid` low for the `L` cycles that follow ([[ARCH-RESET-001]],
-[[D-0005]]). A sample accepted in one of the `L - 1` cycles before a reset cycle
-is in flight when the reset lands, and its result MUST NOT be presented: reset
-discards it with the state it would have entered ([[D-0015]]). A sample accepted
-`L` or more cycles earlier has already been presented. Samples accepted before any coefficient load
-therefore produce exact zeros, which is a defined result rather than an
-undefined one.
+After reset the block MUST behave as the zero filter: all six coefficients
+zero, no sample in flight and so `y_valid` low for the `L` cycles that follow
+([[ARCH-RESET-001]], [[D-0005]]). A sample accepted in one of the `L - 1` cycles
+before a reset cycle is in flight when the reset lands, and its result MUST NOT
+be presented: reset discards it with the state it would have entered
+([[D-0015]]). A sample accepted `L` or more cycles earlier has already been
+presented.
 
-Once a coefficient set is loaded, the first result is already exact. There is no
-fill transient and no prologue to discard: for a stream started from reset,
+The accumulators are not reset ([[D-0028]]): they keep the partial sums of the
+stream before the reset, or power-on values. A partial sum left in cell `k`
+reaches `y` `k` samples later, so it can reach only the first `TAPS - 1`
+results after a reset, and those are undefined: a result due for one of the
+first `TAPS - 1` samples accepted after a reset MAY carry any value, and its
+`y_valid` MUST still be presented. Every later result MUST be exact —
+[[FIR-TF-001]] over the samples accepted since the reset, whatever the
+accumulators held ([[MAC-EQV-001]], *Without a drain*). Samples accepted before
+any coefficient load therefore produce exact zeros from the `TAPS`th on.
+
+```text ndf:normative
+undefined after a reset    y_data of the first TAPS - 1 = 5 results
+exact                      every result from the TAPS-th = 6th accepted sample on
+y_valid                    defined for every result
+```
+
+A stream that needs its first result exact drains the chain first
+([[DEF-DRAIN-001]]): `TAPS - 1` accepted zero samples after the reset, whose
+results the consumer MUST discard. After a drain there is no fill transient:
 `y[0] = c[0]*x[0]`, `y[1] = c[0]*x[1] + c[1]*x[0]`, and so on, each being
 [[FIR-TF-001]] with the zero-padding convention `x[m] = 0 for m < 0` — not an
-approximation of it. This holds because the cleared accumulators are exactly the
-mathematical initial condition, which is the `n = -1` base case of [[MAC-EQV-001]],
-and not because the pipeline has had time to fill.
-
-A consumer therefore MUST discard no leading outputs. The first six results are
-the correct convolution of a zero-padded stream, and they differ from the
-steady-state results only in that the padding is visible in them.
+approximation of it. This holds because the drained accumulators are exactly the
+mathematical initial condition, which is the `n = -1` base case of
+[[MAC-EQV-001]], and not because the pipeline has had time to fill. The drain
+MAY come before or after a coefficient load: its samples are zero, so the
+coefficients they meet add nothing. Until [[D-0028]] the reset cleared the
+accumulators and the first result after a reset was already exact.
 
 "After reset" is after [[IO-RST-001]]'s protocol since [[D-0026]]: `rst` held
 for `N` cycles and `x_valid` and `c_shift` low for `N` after it. While a reset

@@ -333,15 +333,15 @@ def sample_reg(m: CycleAwareCircuit, domain: CycleAwareDomain, *,
                inputs: dict | None = None, prefix: str = "sample_reg") -> dict:
     """The cell's own register of the sample: `q <- d` every cycle (D-0021).
 
-    `SAMPLE_W` bits, reset to zero (the value is read only under a valid bit,
-    which is what reset clears). A module for `acc_en_reg`'s reason: six
+    `SAMPLE_W` bits, without reset since D-0028 (the value is read only under a
+    valid bit, which is what reset clears). A module for `acc_en_reg`'s reason: six
     registers with one input are one register to synthesis, and one register
     driving all six cells' partial products is the broadcast the copies exist
     to keep off a register-to-register path. `pnr/config.mk` keeps its
     hierarchy.
     """
     d = _in(inputs, "d", m, domain, prefix, SAMPLE_W)
-    q = domain.signal(width=SAMPLE_W, reset_value=0, name=f"{prefix}_q")
+    q = domain.signal(width=SAMPLE_W, no_reset=True, name=f"{prefix}_q")
     q <<= d
     outs = {"q": q}
     if inputs is None:
@@ -376,13 +376,14 @@ def mac_cell(
     k_up    = _in(inputs, "k_up",    m, domain, prefix, acc_w)
 
     # ── State ────────────────────────────────────────────────────────
-    # All three reset to zero at one clock edge (ARCH-RESET-001, D-0005): a
-    # cleared pair is r[k] = 0 + 0 = 0, the `n = -1` base case of MAC-EQV-001 —
-    # which is why FIR-RESET-001 can promise an exact `y[0]` with no fill
-    # transient.
+    # The coefficient resets to zero (ARCH-RESET-001, D-0005); the pair has no
+    # reset since D-0028. A reset gate in front of the pair was ~12 ps of every
+    # accumulate path, and what a reset left in the pair reaches only the first
+    # TAPS - 1 results after it, which FIR-RESET-001 leaves undefined; a drain
+    # (DEF-DRAIN-001) is the `n = -1` base case of MAC-EQV-001 instead.
     coef  = domain.signal(width=coef_bits(coef_w), reset_value=0, name=f"{prefix}_c")
-    acc_s = domain.signal(width=acc_w,  reset_value=0, name=f"{prefix}_s")
-    acc_k = domain.signal(width=acc_w,  reset_value=0, name=f"{prefix}_k")
+    acc_s = domain.signal(width=acc_w,  no_reset=True, name=f"{prefix}_s")
+    acc_k = domain.signal(width=acc_w,  no_reset=True, name=f"{prefix}_k")
 
     # The cell's own copy of the accumulator enable, `x_valid` two cycles late
     # (D-0019): a register of `acc_v` in a module of its own, so that the six
@@ -410,8 +411,9 @@ def mac_cell(
     # which is why a shift in the next cycle reaches no sample already taken
     # (IO-COEF-002/003). The stage register loads every cycle; what it holds
     # in a cycle that carried no sample is never read, because `acc_en` is low
-    # two cycles after (D-0015, D-0017). pyCircuit gives every register a reset, so
-    # these clear with the rest; ARCH-RESET-001 allows that and does not ask it.
+    # two cycles after (D-0015, D-0017). So it has no reset (D-0028, pyCircuit's
+    # `no_reset`): ARCH-RESET-001 never asked for one, and until D-0028 pyCircuit
+    # could not leave it out.
     # Since D-0023 the coefficient is held Booth-encoded and the product is
     # five rows, one 3:2 layer to the same four: the select and its inversion
     # where a partial-product gate and a second layer were.
@@ -421,7 +423,7 @@ def mac_cell(
     assert len(rows) == 4, "MAC-CELL-001: one layer leaves four product rows of five"
     staged = []
     for i, row in enumerate(rows):
-        reg = domain.signal(width=acc_w, reset_value=0, name=f"{prefix}_p{i}")
+        reg = domain.signal(width=acc_w, no_reset=True, name=f"{prefix}_p{i}")
         reg <<= row
         staged.append(reg)
 
@@ -432,7 +434,7 @@ def mac_cell(
     assert len(rows) == 2, "MAC-CELL-001: two more layers leave two product rows"
     staged = []
     for i, row in enumerate(rows):
-        reg = domain.signal(width=acc_w, reset_value=0, name=f"{prefix}_q{i}")
+        reg = domain.signal(width=acc_w, no_reset=True, name=f"{prefix}_q{i}")
         reg <<= row
         staged.append(reg)
 

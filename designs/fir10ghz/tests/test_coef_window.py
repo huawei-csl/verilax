@@ -25,12 +25,13 @@ import pytest
 from fir6_model import (
     LATENCY,
     N_TAPS,
+    PROLOGUE,
     SplitMix64,
     fir6,
     fir6_mixed,
+    fresh_cycles,
     idle_cycles,
     load_cycles,
-    reset_cycles,
     sample_cycles,
 )
 
@@ -58,13 +59,14 @@ def switch_trace(old, new, pre, post, *, drain=0, idle=0):
 
     `drain` accepted zero samples and `idle` idle cycles are inserted between
     the two, immediately before the load. Only the first kind consumes a sample
-    index, which is the whole distinction DEF-DRAIN-001 turns on.
+    index, which is the whole distinction DEF-DRAIN-001 turns on. The trace
+    starts fresh, so its first `PROLOGUE` results are the opening drain's.
     """
     xs = list(pre) + [0] * drain
     n0 = len(xs)
     xs += list(post)
 
-    cycles = (reset_cycles() + load_cycles(old)
+    cycles = (fresh_cycles(old)                       # FIR-RESET-001, D-0028
               + sample_cycles(pre)
               + sample_cycles([0] * drain)
               + idle_cycles(idle, x_data=-119)
@@ -94,7 +96,7 @@ def test_the_window_matches_the_formula_term_for_term(sim, pre_len):
     post = [rng.next_i8() or 9 for _ in range(12)]
 
     cycles, n0, xs = switch_trace(old, new, pre, post)
-    got = sim.run(cycles).results()
+    got = sim.run(cycles).results()[PROLOGUE:]
     assert len(got) == len(xs)
 
     pure_old = fir6(old, xs)
@@ -132,7 +134,7 @@ def test_the_window_is_not_merely_between_the_two_pure_responses(sim):
     post = [110, -120, 60, -70, 80, -90, 100, -110]
 
     cycles, n0, xs = switch_trace(old, new, pre, post)
-    got = sim.run(cycles).results()
+    got = sim.run(cycles).results()[PROLOGUE:]
 
     pure_old = fir6(old, xs)
     pure_new = fir6(new, xs)
@@ -159,7 +161,7 @@ def test_draining_first_gives_a_clean_switch(sim, pre_len):
     post = [rng.next_i8() or 9 for _ in range(12)]
 
     cycles, n0, xs = switch_trace(old, new, pre, post, drain=WINDOW)
-    got = sim.run(cycles).results()
+    got = sim.run(cycles).results()[PROLOGUE:]
 
     # From n0 on, the response is the new filter over a stream that starts at
     # n0 — its own zero-padded start-up, with nothing of the old set left.
@@ -185,15 +187,15 @@ def test_five_idle_cycles_leave_the_mixed_window_intact(sim):
     assert (n0, xs) == (idle_n0, idle_xs), (
         "idle cycles consume no sample index — DEF-SAMPLE-001")
 
-    plain = sim.run(plain_cycles).results()
-    idled = sim.run(idled_cycles).results()
+    plain = sim.run(plain_cycles).results()[PROLOGUE:]
+    idled = sim.run(idled_cycles).results()[PROLOGUE:]
     assert idled == plain, "five idle cycles changed the results"
 
     # And the window really is still mixed: the drained version of the same
     # experiment gives something different, which is what makes this a negative
     # result rather than a restatement of the test above.
     drained_cycles, drain_n0, _ = switch_trace(old, new, pre, post, drain=WINDOW)
-    drained = sim.run(drained_cycles).results()
+    drained = sim.run(drained_cycles).results()[PROLOGUE:]
     assert idled[n0:n0 + WINDOW] != drained[drain_n0:drain_n0 + WINDOW], (
         "idling drained the chain — waiting must not empty it (FIR-ADV-001)")
 
@@ -216,7 +218,7 @@ def test_the_window_is_exactly_five_wide(sim):
     post = [104] * 12                       # multiplied by zero coefficients
 
     cycles, n0, xs = switch_trace(old, new, pre, post)
-    got = sim.run(cycles).results()
+    got = sim.run(cycles).results()[PROLOGUE:]
 
     want = fir6_mixed(coef_at(old, new, n0, len(xs)), xs)
     assert got == want
@@ -239,7 +241,7 @@ def test_the_window_edges_are_sharp(sim):
     post = [21, -23, 25, -27, 29, -31, 33, -35]
 
     cycles, n0, xs = switch_trace(old, new, pre, post)
-    got = sim.run(cycles).results()
+    got = sim.run(cycles).results()[PROLOGUE:]
 
     assert got[n0 - 1] == fir6(old, xs)[n0 - 1], "y[n0-1] must be purely old"
     assert got[n0 + WINDOW] == fir6(new, xs)[n0 + WINDOW], "y[n0+5] must be purely new"

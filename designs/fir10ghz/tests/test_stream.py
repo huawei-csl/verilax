@@ -29,8 +29,11 @@ from fir6_drive import drive_stream, measure_latency
 from fir6_model import (
     LATENCY,
     N_TAPS,
+    PROLOGUE,
     SplitMix64,
+    agrees,
     fir6,
+    fresh_cycles,
     idle_cycles,
     load_cycles,
     reset_cycles,
@@ -77,6 +80,10 @@ def test_million_cycle_burst(sim):
     coefs = [rng.next_i8() for _ in range(N_TAPS)]
 
     raw = bytes((rng.next_u64() & 0xFF) for _ in range(burst))
+    # The burst opens with a drain, its first `PROLOGUE` samples zero: reset
+    # leaves the accumulators as they were (D-0028), and a drain is what defines
+    # them (FIR-RESET-001). Those results are compared from the drain on.
+    raw = bytes(PROLOGUE) + raw[PROLOGUE:]
     xs = [b - 256 if b > 127 else b for b in raw]
 
     # The protocol's reset (2N cycles, IO-RST-001) + 6 load + `burst` samples
@@ -105,27 +112,27 @@ def test_million_cycle_burst(sim):
     assert trace.y_valid[head + LATENCY:] == [1] * burst, (
         f"y_valid must be high in every cycle from cycle {LATENCY} of the burst onward")
 
-    assert trace.results() == fir6(coefs, xs), (
+    assert trace.results()[PROLOGUE:] == fir6(coefs, xs)[PROLOGUE:], (
         f"y_data in cycle t+{LATENCY} is not the result of the sample accepted in cycle t")
 
 
 def test_latency_is_fixed_with_no_variation(sim):
     """Every result lands exactly `L` cycles after its sample, from the first.
 
-    FIR-LAT-001 admits no warm-up: `y[0]` is due `L` cycles after `x[0]` is
-    accepted, like every other result, because the cleared accumulators are
-    the mathematical initial condition (FIR-RESET-001).
+    FIR-LAT-001 admits no warm-up in time: `y[0]` is due `L` cycles after
+    `x[0]` is accepted, like every other result. Its value is defined by the
+    drain in front of it (FIR-RESET-001, D-0028), not by the time it takes.
     """
     rng = SplitMix64(0x1A7E_0000)
     coefs = [rng.next_i8() for _ in range(N_TAPS)]
     xs = [rng.next_i8() for _ in range(40)]
 
-    cycles = (reset_cycles() + load_cycles(coefs)
+    cycles = (fresh_cycles(coefs)
               + sample_cycles(xs) + idle_cycles(LATENCY + 3))
     trace = sim.run(cycles)
     assert_valid_is_x_valid_delayed(cycles, trace)
 
-    first_sample = len(reset_cycles()) + N_TAPS
+    first_sample = len(fresh_cycles(coefs))
     want = fir6(coefs, xs)
     for n in range(len(xs)):
         assert trace.y_valid[first_sample + n + LATENCY] == 1
@@ -147,7 +154,7 @@ def test_a_result_in_flight_arrives_through_idle_cycles(sim):
     rng = SplitMix64(0xF10A_7000)
     coefs = [rng.next_i8() for _ in range(N_TAPS)]
     xs = [rng.next_i8() for _ in range(48)]
-    cycles = reset_cycles() + load_cycles(coefs)
+    cycles = fresh_cycles(coefs)
     accepted_at = []
     for i, x in enumerate(xs):
         accepted_at.append(len(cycles))
@@ -176,11 +183,13 @@ def test_reference_recurrence_agrees_with_the_transfer_function():
     for _ in range(200):
         coefs = [rng.next_i8() for _ in range(N_TAPS)]
         xs = [rng.next_i8() for _ in range(1 + rng.next_u64() % 16)]
-        cycles = (reset_cycles() + load_cycles(coefs)
+        cycles = (fresh_cycles(coefs)
                   + sample_cycles(xs) + idle_cycles(LATENCY))
         y_valid, y_data = simulate_reference(cycles)
         got = [d for v, d in zip(y_valid, y_data) if v]
-        assert got == fir6(coefs, xs)
+        assert got[PROLOGUE:] == fir6(coefs, xs)
+        # The drain's own results are the ones a reset leaves undefined.
+        assert got[:PROLOGUE] == [None] * PROLOGUE
 
 
 def test_no_input_sequence_refuses_a_sample(sim):
@@ -221,7 +230,7 @@ def test_no_input_sequence_refuses_a_sample(sim):
         assert trace.y_valid == want_valid
         got = [d for v, d in zip(trace.y_valid, trace.y_data) if v]
         exp = [d for v, d in zip(want_valid, want_data) if v]
-        assert got == exp, f"trial {trial}: a result was dropped or duplicated"
+        assert agrees(got, exp), f"trial {trial}: a result was dropped or duplicated"
 
 
 def test_no_coefficient_set_or_state_defers_a_sample(sim):

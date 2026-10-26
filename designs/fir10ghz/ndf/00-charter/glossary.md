@@ -77,10 +77,12 @@ so its value affects no later output and is excluded from the definition.
 
 Five consecutive accepted samples with `x_data = 0` drain the chain, and nothing
 else does: idle cycles MUST leave the accumulators as they are ([[DEF-SAMPLE-001]]),
-so a drain costs five accepted samples and cannot be had by waiting. A sixth zero
-sample additionally makes `r[0]` — and hence the next `y` — zero. Draining is what
-software does before a coefficient load when it wants a clean switch rather than
-the mixed window ([[IO-COEF-002]]).
+and since [[D-0028]] a reset leaves them as they are too ([[ARCH-RESET-001]]), so a
+drain costs five accepted samples and cannot be had by waiting or by resetting. A
+sixth zero sample additionally makes `r[0]` — and hence the next `y` — zero.
+Draining is what software does before a coefficient load when it wants a clean
+switch rather than the mixed window ([[IO-COEF-002]]), and after a reset when it
+wants the zero-padded start-up ([[FIR-RESET-001]]).
 
 ## Threshold flavour {#DEF-VT-001}
 <!-- ndf: kind=def level=must layer=L1 status=draft since=0.1 -->

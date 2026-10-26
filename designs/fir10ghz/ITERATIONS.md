@@ -117,6 +117,12 @@ states it.
 | I10a | 2026-10-23 | `271ecc4` (measured at `6ec49f1`) | probe: the first product stage's 3:2 sum takes the rows' signs as one parity held with the coefficient (15 bits a cell) | 153 | 146.84 (+6.16, the `c_shift` port; reg → reg +8.34, the output adder stage 1; first product stage +9.58) | 613 | 777 routed (1068 synthesis) | 6 | not run | 0 | met at FF, +19.01 ps | probe-only (taken as I10) | `flow.sh --clock-ns 0.153 --from pnr --to pnr`, run `status_fir10ghz_clk153ps_6ec49f1`; insertion TT 64.35–74.15, FF 52.24–60.60 ps |
 | I10b | 2026-10-23 | `271ecc4` (measured at `6ec49f1`) | probe: the same | 154 | 146.75 (+7.25, the second stage; first product stage +8.72) | 612 | 777 routed (1068 synthesis) | 6 | not run | 0 | met at FF, +18.01 ps | probe-only (taken as I10) | `flow.sh --clock-ns 0.154 --from pnr --to pnr`, run `status_fir10ghz_clk154ps_6ec49f1`; insertion TT 63.80–75.72, FF 52.04–61.98 ps |
 | I10 | 2026-10-23 | `34f710d` (measured at `5660b45`, on main `35beea7`) | D-0027: the first product stage's signs as one held parity; **target 153.8 ps** (clause, SDC, `clock-ns`), the `rst` port a two-cycle path (D-0026) | 153.8 (SDC) | **144.28 (+9.52 ps, the first product stage), closes**; Fmax 6931.11 MHz | 612 | 777 routed (1068 synthesis) | 6 | 16.7 / 2.57 | 0 (signoff 91: 78 in `fir6_top`, 13 in cells) | met at FF, +17.64 ps | kept | [D-0027](ndf/decisions/D-0027.md), run `status_fir10ghz_5660b45`; insertion TT 62.99–73.82, FF 51.38–60.67 ps; clock sweep 175 → 138 ps at `8078f4f` (`fe28ce4` on main; wall ~145–147 ps) |
+| I11a | 2026-10-26 | `63e87cd`-dirty (this item's RTL; pyCircuit `1afc298a`) | probe: D-0028 — the accumulator pairs, each cell's sample and stage registers, the output adder's and the output register without reset (pyCircuit `no_reset`); coefficients and the valid pipeline keep theirs | 153.8 (SDC) | 142.59 (+11.21, the `c_shift` port → a coefficient register; reg → reg Fmax 7067.98 MHz) | 553 | 777 routed (1068 synthesis) | 6 | not run | 0 | met at FF | probe-only (taken as I11) | run `status_fir10ghz_63e87cd_dirty5637a8cf1781` (`--to pnr`) |
+| I11b | 2026-10-26 | the same | probe: the same | 145 | 137.84 (+7.16, `c_shift` → a coefficient register; reg → reg Fmax 7347.96 MHz) | 561 | 777 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --clock-ns 0.145 --from pnr --to pnr` |
+| I11c | 2026-10-26 | the same | probe: the same | 140 | 136.71 (+3.29, cell 0's pair → the output adder's first stage; Fmax 7314.95 MHz) | 569 | 777 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --clock-ns 0.140 --from pnr --to pnr` |
+| I11d | 2026-10-26 | the same | probe: the same | 135 | 135.49 (−0.49, one endpoint: cell 0's pair → the output adder's first stage; Fmax 7380.79 MHz) | 582 | 777 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --clock-ns 0.135 --from pnr --to pnr` |
+| I11e | 2026-10-26 | the same | probe: the same | 130 | 133.75 (−3.75, 28 endpoints: a coefficient register → the first product stage; Fmax 7476.56 MHz) | 587 | 777 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --clock-ns 0.130 --from pnr --to pnr` |
+| I11 | 2026-10-26 | `de960d4` (this row's commit carries it) | D-0028: the accumulator pairs, each cell's sample and stage registers, the output adder's and the output register without reset (pyCircuit `1afc298a`, `no_reset`); the first `TAPS - 1` results after a reset undefined, a drain for a zero-padded start; target unchanged | 153.8 (SDC) | **142.59 (+11.21 ps, the `c_shift` port), closes**; reg → reg Fmax 7067.98 MHz | 553 | 773 routed (1068 synthesis) | 6 | 14.6 / 2.25 | 0 (signoff 55: 42 in `fir6_top`, 13 in cells) | met at FF (0 violations) | kept | [D-0028](ndf/decisions/D-0028.md), run `status_fir10ghz_de960d4`; sweep I11b–I11e: closes 145 / 140, wall ~134–136 ps |
 
 ## F1 — the 2.0 ns synthesis probe (2026-08-28)
 
@@ -1251,4 +1257,59 @@ stage, `c_shift`, the pair, the output adder's first stage and the output
 register sit within 2 ps of one another, and every register-to-register path
 ends in pyCircuit's synchronous reset gate (12–15 ps a stage); the reset-less
 data registers ARCH-RESET-001 allows are what a further step would buy back.
+
+## I11 — the data registers and the accumulators without reset (2026-10-26, kept)
+
+**Hypothesis.** Quoted from I10: *"every register-to-register path ends in
+pyCircuit's synchronous reset gate (12–15 ps a stage); the reset-less data
+registers ARCH-RESET-001 allows are what a further step would buy back."* The
+accumulator pairs are on both ends of the accumulate path, so their gate is
+worth as much as the stage registers', and it is the one ARCH-RESET-001 did
+not allow — the user released it on 2026-10-26: *"the first outputs can be
+neglected, e.g., after 6 cycles they have to be correct"* ([D-0028](ndf/decisions/D-0028.md)).
+
+**What changed.** pyCircuit gained an opt-in register without reset
+(`domain.signal(..., no_reset=True)`, `1afc298a`): the emitters tie the
+instance's reset off and synthesis drops the gate. The six accumulator pairs,
+each cell's sample register and two stage registers, the output adder's stage
+registers and the output register take it; the coefficients and the valid
+pipeline keep their reset. No structural change, `L = 6`. The clauses moved
+with D-0028: the first `TAPS - 1` results after a reset are undefined, every
+later one exact, and a drain gives the zero-padded start. The harness powers
+the RTL up at random, and every compared stream drains after its load.
+
+**Measurement.** Probe first (I11a, the same RTL at the SDC's 153.8 ps,
+`--to pnr`): +11.21 ps, then the bracket below it (I11b–I11e,
+`--clock-ns … --from pnr --to pnr`). Then `scripts/flow.sh --design fir10ghz
+--cores 8` at `de960d4` (run `status_fir10ghz_de960d4`): **+11.21 ps at TT**
+(the `c_shift` port; reg → reg Fmax 7067.98 MHz = 141.48 ps), 0 hold
+violations at FF, 0 router DRC (signoff 55: 42 in `fir6_top`, 13 in cells; LVS
+PARTIAL as ever, gate-level simulation passes), **553 µm²** at 48 %, 773
+flip-flops routed of 1068, latency 6, `lec` 4/4, 6 499 015 results matched at
+each of rtl, synth and pnr. Power **14.6 mW = 2.25 pJ per sample** (sequential
+7.67, combinational 2.64, clock 4.32 mW), 100 % of 10 799 pins seeded.
+(`params`, `unit` and `impl-gate` failed in that run on the surface map's
+missing triage line for D-0028, fixed in the same commit.)
+
+```text
+target ps   worst setup         binds                          reg->reg Fmax  area um^2
+153.8       +11.21              c_shift -> a coefficient reg   7067.98 MHz    553
+145         +7.16               c_shift -> a coefficient reg   7347.96 MHz    561
+140         +3.29               cell 0's pair -> adder st. 1   7314.95 MHz    569
+135         -0.49 (1 endpoint)  cell 0's pair -> adder st. 1   7380.79 MHz    582
+130         -3.75 (28)          a coefficient -> product st. 1 7476.56 MHz    587
+I10 153.8   +9.52               first product stage            6931.11 MHz    612
+```
+
+**The wall is ~134–136 ps**, from ~145–147 ps: 140 ps (7.14 GHz) closes on
+every path. At the target the step is worth 1.7 ps of slack, 59 µm² (10 %) and
+13 % of the energy per sample.
+
+**Next.** The target is the user's to move (D-0028). What binds at 153.8 and
+145 ps is the `c_shift` port through the coefficient registers' enable and the
+reset gate D-0028 left on them; below 140 ps, cell 0's pair into the output
+adder's first stage and the coefficient into the first product stage.
+Clearing the coefficients by another means than a reset gate (a load of zeros
+under the reset protocol, say) is the coefficient half of this step, and a
+question for the user, since D-0005's defined zeros before a load rest on it.
 

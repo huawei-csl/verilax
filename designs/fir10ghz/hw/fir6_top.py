@@ -239,9 +239,11 @@ def fir6_top(
     # under `y_valid`. The add is modulo 2^W and exact, because r[0] fits W
     # signed bits (FIR-RANGE-001, PRM-ACCW-001); `y_data` is the register
     # sign-extended to 32 bits, combinationally — D-0004's reading of the
-    # surplus. Under the 32-bit explore point the extension is a no-op.
+    # surplus. Under the 32-bit explore point the extension is a no-op. None
+    # of these registers has a reset since D-0028: each is read only under
+    # `y_valid`, which reset clears (ARCH-RESET-001).
     def _reg(name, width):
-        return domain.signal(width=width, reset_value=0,
+        return domain.signal(width=width, no_reset=True,
                              name=f"{prefix}_{name}" if prefix else name)
 
     # Four chunks since D-0022, low first: 5 / 4 / 4 / 5 at W = 18,

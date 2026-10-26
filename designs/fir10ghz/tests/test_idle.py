@@ -18,15 +18,15 @@ from __future__ import annotations
 
 import pytest
 
-from fir6_drive import stream_cycles
+from fir6_drive import drive_stream
 from fir6_model import (
     LATENCY,
     N_TAPS,
+    PROLOGUE,
     SplitMix64,
     fir6,
+    fresh_cycles,
     idle_cycles,
-    load_cycles,
-    reset_cycles,
     sample_cycles,
 )
 
@@ -40,7 +40,7 @@ def gapped_cycles(coefs, xs, gaps):
     cycles pass, because it would be advancing on a zero sample — which is a
     drain, and drains are hard to tell from doing nothing.
     """
-    cycles = reset_cycles() + load_cycles(coefs)
+    cycles = fresh_cycles(coefs)                      # FIR-RESET-001, D-0028
     rng = SplitMix64(0x6A9_0000 + len(xs))
     for gap, x in zip(gaps, xs):
         cycles += idle_cycles(gap, x_data=rng.next_i8())
@@ -60,8 +60,8 @@ def test_gaps_change_nothing_about_the_results(sim):
         xs = [rng.next_i8() for _ in range(24)]
         gaps = [rng.next_u64() % 5 for _ in xs]
 
-        back_to_back = sim.run(stream_cycles(coefs, xs)).results()
-        gapped = sim.run(gapped_cycles(coefs, xs, gaps)).results()
+        back_to_back = drive_stream(sim, coefs, xs)
+        gapped = sim.run(gapped_cycles(coefs, xs, gaps)).results()[PROLOGUE:]
 
         assert back_to_back == gapped, f"gaps changed the results: gaps={gaps}"
         assert gapped == fir6(coefs, xs)
@@ -83,13 +83,13 @@ def test_a_long_mid_stream_gap_does_not_leak(sim, gap):
     xs = [rng.next_i8() for _ in range(20)]
     middle = len(xs) // 2
 
-    cycles = (reset_cycles() + load_cycles(coefs)
+    cycles = (fresh_cycles(coefs)
               + sample_cycles(xs[:middle])
               + idle_cycles(gap, x_data=-97)          # stale, and not a drain
               + sample_cycles(xs[middle:])
               + idle_cycles(LATENCY))
 
-    assert sim.run(cycles).results() == fir6(coefs, xs)
+    assert sim.run(cycles).results()[PROLOGUE:] == fir6(coefs, xs)
 
 
 def test_waiting_does_not_drain_the_chain(sim):
@@ -106,10 +106,10 @@ def test_waiting_does_not_drain_the_chain(sim):
     before = [rng.next_i8() or 1 for _ in range(N_TAPS)]
     after = [rng.next_i8() or 1 for _ in range(N_TAPS)]
 
-    cycles = (reset_cycles() + load_cycles(coefs)
+    cycles = (fresh_cycles(coefs)
               + sample_cycles(before) + idle_cycles(200, x_data=61)
               + sample_cycles(after) + idle_cycles(LATENCY))
-    got = sim.run(cycles).results()
+    got = sim.run(cycles).results()[PROLOGUE:]
 
     assert got == fir6(coefs, before + after)
 

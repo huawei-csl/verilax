@@ -220,6 +220,16 @@ class Trace:
         return len(self.y_valid)
 
 
+# Power-on contents for every run (D-0028). The data registers have no reset
+# since D-0028, so what they hold before the first sample has defined them is
+# whatever the silicon powered up with — and a simulator that powers up at zero
+# would let a test lean on a zero no clause promises. Verilator's default
+# `--x-initial unique` takes the value from these plusargs: 2 is random, from a
+# fixed seed so a failure reproduces. A gate leg built with `--x-initial 0`
+# (FIR6_VERILATOR_ARGS) ignores them.
+POWER_ON = ("+verilator+rand+reset+2", "+verilator+seed+3368")
+
+
 class Fir6Sim:
     """A session-lifetime handle on the built harness."""
 
@@ -365,7 +375,7 @@ class Fir6Sim:
 
     # ── plumbing ─────────────────────────────────────────────────────
     def _exec(self, args: list[str], *, allow_failure: bool = False) -> str:
-        proc = subprocess.run([str(self.exe), *args, *self.plusargs], text=True,
+        proc = subprocess.run([str(self.exe), *args, *POWER_ON, *self.plusargs], text=True,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         if proc.returncode != 0 and not allow_failure:
             raise HarnessError(f"fir6_sim {args[0]} exited {proc.returncode}:\n{proc.stdout}")

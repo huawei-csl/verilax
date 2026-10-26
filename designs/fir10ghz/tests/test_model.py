@@ -28,11 +28,13 @@ import fir6_sim
 from fir6_model import (
     LATENCY,
     N_TAPS,
+    PROLOGUE,
     Cycle,
     SplitMix64,
     drain_cycles,
     fir6,
     fir6_mixed,
+    fresh_cycles,
     idle_cycles,
     impulse_cycles,
     load_cycles,
@@ -120,10 +122,10 @@ def test_the_cycle_reference_computes_in_unbounded_integers():
     magnitude = 10**12
     coefs = [magnitude] * N_TAPS
     xs = [magnitude] * 8
-    cycles = (reset_cycles() + load_cycles(coefs)
+    cycles = (fresh_cycles(coefs)
               + sample_cycles(xs) + idle_cycles(LATENCY))
     y_valid, y_data = simulate_reference(cycles)
-    assert [d for v, d in zip(y_valid, y_data) if v] == fir6(coefs, xs)
+    assert [d for v, d in zip(y_valid, y_data) if v][PROLOGUE:] == fir6(coefs, xs)
 
 
 # ── 3. Reduction — VER-MODEL-002 ─────────────────────────────────────────
@@ -179,8 +181,8 @@ def test_the_cycle_reference_agrees_with_the_oracle(length):
 
     Every stream length from 1 upward, so the `n = 0` base case is covered in
     its own right: a comparison that started at sample 6 would check the
-    corollary and leave the base — the reset state — untouched, which is
-    exactly what FIR-RESET-001's no-fill-transient property rests on.
+    corollary and leave the base — the drained chain — untouched, which is
+    exactly what FIR-RESET-001's zero-padded start-up rests on (D-0028).
 
     Until this passes, every test that predicts a trace with
     `simulate_reference` is comparing two transcriptions of one reading.
@@ -189,11 +191,33 @@ def test_the_cycle_reference_agrees_with_the_oracle(length):
     for _ in range(64):
         coefs = [rng.next_i8() for _ in range(N_TAPS)]
         xs = [rng.next_i8() for _ in range(length)]
-        cycles = (reset_cycles() + load_cycles(coefs)
+        cycles = (fresh_cycles(coefs)
                   + sample_cycles(xs) + idle_cycles(LATENCY))
         y_valid, y_data = simulate_reference(cycles)
-        assert [d for v, d in zip(y_valid, y_data) if v] == fir6(coefs, xs), (
-            f"coefs={coefs} xs={xs}")
+        got = [d for v, d in zip(y_valid, y_data) if v]
+        assert got[PROLOGUE:] == fir6(coefs, xs), f"coefs={coefs} xs={xs}"
+
+
+@pytest.mark.parametrize("length", range(1, 17))
+def test_the_cycle_reference_leaves_the_first_results_after_reset_undefined(length):
+    """FIR-RESET-001 since D-0028: `TAPS - 1` undefined results, then exact ones.
+
+    With no drain, the reference must leave exactly the results the reset's
+    leftover accumulators reach undefined — `r[k]` is defined `TAPS - k`
+    samples after a reset, and `y` is `r[0]` — and every later result the
+    zero-padded convolution's: a leftover partial sum has no term left in
+    `y[n]` for `n >= TAPS - 1`, whatever it was.
+    """
+    rng = SplitMix64(0x0D28_0000 + length)
+    coefs = [rng.next_i8() for _ in range(N_TAPS)]
+    xs = [rng.next_i8() for _ in range(length)]
+    cycles = (reset_cycles() + load_cycles(coefs)
+              + sample_cycles(xs) + idle_cycles(LATENCY))
+    y_valid, y_data = simulate_reference(cycles)
+    got = [d for v, d in zip(y_valid, y_data) if v]
+    want = fir6(coefs, xs)
+    assert got[:PROLOGUE] == [None] * min(length, PROLOGUE)
+    assert got[PROLOGUE:] == want[PROLOGUE:]
 
 
 def test_the_cycle_reference_emits_before_it_updates():
@@ -208,12 +232,14 @@ def test_the_cycle_reference_emits_before_it_updates():
     """
     coefs = [3, 0, 0, 0, 0, 0]
     for latency in (LATENCY, 1):
-        cycles = (reset_cycles() + load_cycles(coefs)
+        cycles = (fresh_cycles(coefs)
                   + sample_cycles([7]) + idle_cycles(latency + 1))
         y_valid, y_data = simulate_reference(cycles, latency=latency)
 
-        at = len(reset_cycles()) + N_TAPS      # the cycle the sample is accepted
-        assert y_valid[:at + latency] == [0] * (at + latency)
+        at = len(fresh_cycles(coefs))          # the cycle the sample is accepted
+        drain = len(reset_cycles()) + N_TAPS   # the cycle the drain starts in
+        assert y_valid[:drain + latency] == [0] * (drain + latency)
+        assert y_valid[drain + latency:at + latency] == [1] * PROLOGUE
         assert y_valid[at + latency] == 1 and y_data[at + latency] == 21
         assert y_valid[at + latency + 1] == 0, (
             f"y_valid is x_valid delayed by {latency}, FIR-LAT-001")
@@ -247,15 +273,15 @@ def test_the_cycle_reference_holds_state_across_idle_cycles():
     coefs = [rng.next_i8() for _ in range(N_TAPS)]
     xs = [rng.next_i8() for _ in range(12)]
 
-    back_to_back = reset_cycles() + load_cycles(coefs) + sample_cycles(xs) + idle_cycles(LATENCY)
-    gapped = reset_cycles() + load_cycles(coefs)
+    back_to_back = fresh_cycles(coefs) + sample_cycles(xs) + idle_cycles(LATENCY)
+    gapped = fresh_cycles(coefs)
     for n, x in enumerate(xs):
         gapped += sample_cycles([x]) + idle_cycles(1 + (n * 7) % 9, x_data=rng.next_i8())
     gapped += idle_cycles(LATENCY)
 
     def results(cycles):
         v, d = simulate_reference(cycles)
-        return [value for valid, value in zip(v, d) if valid]
+        return [value for valid, value in zip(v, d) if valid][PROLOGUE:]
 
     assert results(back_to_back) == results(gapped) == fir6(coefs, xs)
 

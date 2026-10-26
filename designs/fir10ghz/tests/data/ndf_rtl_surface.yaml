@@ -724,6 +724,7 @@ clauses:
   D-0022: meta                  # the output adder in four chunks, no cycle
   D-0021: meta                  # latency six: every cell registers the sample, x_valid registered at the boundary
   D-0027: meta                  # the first product stage takes its rows' signs as one parity held with the coefficient
+  D-0028: meta                  # the accumulators and the data registers lose their reset; the first TAPS - 1 results after a reset undefined
   D-0026: meta                  # rst is a two-cycle path under IO-RST-001's protocol: the user's reading of the reset
   D-0020: meta                  # the I/O delays against a virtual clock carrying the insertion (50-77 ps), Q-012 option 2
 

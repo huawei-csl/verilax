@@ -364,6 +364,24 @@ early ones hold the reset state, which is a fixed point of the block with
 reaching the registers. 24 layouts of a two-cycle reset tree, each register bit at
 its own delay, match the reference everywhere else.
 
+## 6.5 GHz, cheaper: the data registers without reset
+
+I10 left every register-to-register path ending in pyCircuit's synchronous reset
+gate, 12–15 ps a stage, and pyCircuit could not emit a register without one. On
+2026-10-26 the user released the accumulators' reset: *"the first outputs can be
+neglected, e.g., after 6 cycles they have to be correct"* ([D-0028](../ndf/decisions/D-0028.md)).
+pyCircuit gained an opt-in register without reset, and the accumulator pairs,
+the sample and stage registers, the output adder's and the output register took
+it; the coefficients and the valid pipeline kept theirs. What it costs the
+interface: the first five results after a reset are undefined, and a stream that
+needs `y[0]` exact drains the chain first — five accepted zero samples.
+
+I11 kept the target at 153.8 ps and closed it by +11.21 ps at 553 µm² (612 at
+I10) and 2.25 pJ per sample (2.57). Below the target the wall moved from
+~145–147 ps to ~134–136 ps: 140 ps closes on every path. What binds at the
+target is the `c_shift` port through the coefficient registers' reset gate, the
+one data path D-0028 left a reset on. The target is the user's to move.
+
 ## What 4 GHz → 5.5 GHz → 6 GHz → 6.5 GHz cost, and what it bought
 
 {{cost}}
@@ -437,7 +455,7 @@ D-0020's clock.
 - `fir10ghz`'s records: [D-0016](../ndf/decisions/D-0016.md),
   [D-0017](../ndf/decisions/D-0017.md), [D-0018](../ndf/decisions/D-0018.md),
   [D-0019](../ndf/decisions/D-0019.md), [D-0020](../ndf/decisions/D-0020.md) …
-  [D-0027](../ndf/decisions/D-0027.md), [Q-012](../ndf/open/Q-012.md); experiments
+  [D-0028](../ndf/decisions/D-0028.md), [Q-012](../ndf/open/Q-012.md); experiments
   [`deep-routes`](../experiments/deep-routes/README.md),
   [`clock-sweep`](../experiments/clock-sweep/README.md).
 

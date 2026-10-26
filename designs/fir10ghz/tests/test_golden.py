@@ -108,8 +108,8 @@ def test_every_stream_length_one_to_twelve(sim, length):
 
     At length 1 the whole result is `c[0]*x[0]` — five of the six taps multiply
     the zero padding — and at length 12 the six-deep history is saturated twice
-    over. FIR-RESET-001 forbids discarding a leading result, so `y[0]` is
-    compared like any other.
+    over. After the drain FIR-RESET-001 forbids discarding a leading result,
+    so `y[0]` is compared like any other.
     """
     rng = SplitMix64(0xA5A5_0000 + length)
     streams = [([rng.next_i8() for _ in range(N_TAPS)],
