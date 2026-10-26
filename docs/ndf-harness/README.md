@@ -53,6 +53,7 @@ docs/ndf-harness/
     outputs.md          CLI-OUT-*  what each reporting command prints
     python-api.md       CLI-API-*  every module-level name the test suite reads, and return shapes
     source-anchors.md   CLI-SRC-*  the literals and regexes the suite lifts flow.sh code by
+    lifted-spans.md     CLI-SPAN-*  what each lifted span is given and must do on its own
   50-verification/
     acceptance.md       VER-*    which script checks which contract
   decisions/            D-* decision records (the "why")
