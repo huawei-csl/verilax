@@ -102,7 +102,7 @@ def resolve_roles(manifest: dict, design) -> list[dict]:
     for name in owned_roles(manifest):
         role = manifest["roles"][name]
         r = harness_mod.resolve(design, name, role)
-        r["optional"] = str(role.get("optional", "")).lower() == "true"
+        r["optional"] = harness_mod.is_optional(role)
         r["title"] = role.get("title", "")
         r["why"] = role.get("why", "")
         out.append(r)
@@ -160,7 +160,7 @@ def _gate_bound(gate: Gate, d) -> None:
     manifest = harness_mod.load()
     rows, bad = [], []
     for r in resolve_roles(manifest, d):
-        if r["verdict"] == harness_mod.UNBOUND and r["optional"]:
+        if r["detail"] == harness_mod.NOT_OWED:
             rows.append(f"{r['role']:<22} optional, unbound — not owed until something binds it")
             continue
         rows.append(f"{r['role']:<22} {r['verdict']:<8} {r['path'] or r['detail']}")
@@ -361,12 +361,12 @@ def build_brief(d, gates: list[Gate], round_no: int, python: str) -> str:
     roles = []
     for r in resolve_roles(manifest, d):
         opt = " *(optional)*" if r["optional"] else ""
-        if r["verdict"] == harness_mod.UNBOUND:
-            where = ("no address yet — bind it with an entry in "
-                     f"`designs/{d.name}/design.yaml`'s `harness:` block before writing it"
-                     if not r["optional"] else
-                     "no address — write it only if the clause counts need it, and bind it "
+        if r["detail"] == harness_mod.NOT_OWED:
+            where = ("no address — write it only if the clause counts need it, and bind it "
                      "in the manifest when you do")
+        elif r["verdict"] == harness_mod.UNBOUND:
+            where = ("no address yet — bind it with an entry in "
+                     f"`designs/{d.name}/design.yaml`'s `harness:` block before writing it")
         elif r["verdict"] == harness_mod.NA:
             where = f"n/a for this design — {r['detail']}"
         else:

@@ -26,6 +26,11 @@ things it must not get wrong are:
   and reports the gap — and a `repository:` script does not resolve for a design
   none of whose consuming stages runs, because the script IS that stage's
   harness.
+* **an `optional` role that nothing binds is not owed** (Q-002): `n/a`, with the
+  one reason a role gives itself, and never `unbound`. Once something binds it,
+  it is judged like any other role.
+* **a vendored role is on neither side of the count** (Q-003): the report's
+  "survive a new NDF" line is out of the roles that are not vendored.
 * **two bindings that resolve and disagree are a defect**, because two addresses
   for one artifact is how a gate comes to test the file nobody edits.
 
@@ -265,7 +270,46 @@ def test_two_bindings_that_disagree_are_reported_as_a_conflict():
         "designs/fir/tests/somewhere_else.py"]
 
 
+def test_an_optional_role_nothing_binds_is_not_owed():
+    """Q-002: admissible for the class, not owed by it, so not a gap."""
+    fake = DM.Design(name="nonesuch")
+    role = {"classes": ["dataflow"], "stages": [], "optional": "true",
+            "bound-by": ["manifest:harness.bulk-engine"]}
+    got = HM.resolve(fake, "bulk-engine", role)
+    assert got["verdict"] == HM.NA and got["detail"] == HM.NOT_OWED
+
+
+def test_an_optional_role_once_bound_is_judged_like_any_other():
+    fake = DM.Design(name="nonesuch")
+    role = {"classes": ["dataflow"], "stages": [], "optional": "true",
+            "bound-by": ["derived:designs/<name>/sim/bulk.cpp"]}
+    assert HM.resolve(fake, "bulk-engine", role)["verdict"] == HM.MISSING
+
+
+def test_the_real_bulk_engine_is_not_a_gap_where_nothing_binds_it():
+    """The design-level reading of Q-002: a dataflow design without one."""
+    fir = DM.load("fir")
+    fir.harness = {k: v for k, v in fir.harness.items() if k != "bulk-engine"}
+    role = HM.load()["roles"]["bulk-engine"]
+    assert HM.is_optional(role)
+    assert HM.resolve(fir, "bulk-engine", role)["verdict"] == HM.NA
+
+
 # ---------------------------------------------------------------- the report
+
+def test_a_vendored_role_is_in_neither_count(capsys):
+    """Q-003, HAR-PROV-005: the count is out of the roles that are not vendored."""
+    roles = HM.load()["roles"]
+    prov = [r.get("provenance") for r in roles.values()]
+    vendored = prov.count("vendored")
+    survive = sum(p in ("generated", "agentic") for p in prov)
+    counted = len(prov) - vendored
+    assert vendored, "the test means nothing without a vendored role"
+    assert HM.cmd_report(_args(design="fir")) == 0
+    out = capsys.readouterr().out
+    assert (f"{survive} of {counted} roles survive a new NDF; the other "
+            f"{counted - survive} arrive with a human; {vendored} ") in out
+
 
 def test_every_command_runs_over_the_real_tree(capsys):
     for cmd in (HM.cmd_classes, HM.cmd_roles, HM.cmd_report):

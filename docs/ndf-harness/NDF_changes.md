@@ -11,6 +11,31 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-10-26 — Q-002 and Q-003 closed: `optional` is read, vendored is not a gap
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `20-behavior/verdicts.md`, `30-interfaces/roles.md`,
+  `30-interfaces/design-manifest.md`, `30-interfaces/outputs.md`,
+  `50-verification/acceptance.md`, `open/Q-002.md`, `open/Q-003.md`,
+  `decisions/` (new D-0007, D-0008), `README.md`, the catalogue (through
+  `harness.yaml`'s roles header) · prefixes `HAR` `DES` `CLI` `VER` `D` `Q` ·
+  baseline `spec-v0.1`
+- **Kind:** decision, question, refined
+- **Source:** the user's answers to Q-002 (reading 2) and Q-003 (reading 1),
+  session 2b36ba01, 2026-10-26; `scripts/harness.py` (`resolve`, `cmd_report`) and
+  `scripts/ndf2harness.py` (`_gate_bound`, `build_brief`)
+- **Clauses added:** `D-0007`, `D-0008`
+- **Clauses modified:**
+  - `HAR-VRD-001`: a second `n/a`, for an optional role that nothing binds;
+  - `HAR-VRD-002`: names that `n/a` as the one not derived from stages;
+  - `HAR-VRD-003`: the count is out of the roles that are not vendored, and the line
+    is a normative block;
+  - `HAR-ROLE-001`, `DES-HAR-001`, `CLI-OUT-003`: *requires or admits*;
+  - `VER-REP-001`: also verifies `HAR-PROV-005`'s count half and holds the printed line;
+  - `Q-002`, `Q-003`: closed.
+  No `since=` was bumped.
+- **Invalidates:** the README's headline "8 of 19 … the other 11", now "8 of 18 …
+  the other 10 …; 1 is vendored". Coverage moves from 5/14 to 4/14 unverified L1 musts.
 ### 2026-10-26 — The check order, `--clock-ns`, the environment, `design.yaml` syntax
 
 - **Author:** andri · **Commit:** this entry's

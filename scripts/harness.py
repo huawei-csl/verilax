@@ -198,6 +198,16 @@ def roles_for(manifest: dict, klass: str) -> dict[str, dict]:
             if klass in role_classes(role)}
 
 
+def is_optional(role: dict) -> bool:
+    """`optional: true` — admissible for the role's classes, not owed by them."""
+    return str(role.get("optional", "")).lower() == "true"
+
+
+# The detail of the one `n/a` a role earns from itself rather than from its
+# stages. `ndf2harness.py` tests for it by identity, so the wording lives here.
+NOT_OWED = "optional: admissible for this class, not owed, and nothing binds it"
+
+
 def stages_of(role: dict) -> list[str]:
     value = role.get("stages", [])
     return value if isinstance(value, list) else [value]
@@ -326,6 +336,11 @@ def resolve(design, name: str, role: dict) -> dict:
         elif kind == "repository" and served:
             hits.append(("repository", arg, ""))
 
+    if not hits and is_optional(role):
+        # Not owed, so not a gap (Q-002). A binding that does resolve is judged
+        # like any other: an address with no file behind it is still MISSING.
+        return {"role": name, "verdict": NA, "path": "", "via": "",
+                "detail": NOT_OWED, "conflicts": []}
     if not hits:
         detail = "nothing names this artifact — not a clause, not the manifest"
         unserved = [s for s in stages if s in design.unserved]
@@ -1286,7 +1301,8 @@ def cmd_report(args) -> int:
         # `from` is the column that answers the question this file was written
         # for. A role can be `present` in every tree and still be `hand` in every
         # tree, and then the repository has one harness per design rather than
-        # one generator — which is the state of eleven of these nineteen rows.
+        # one generator — which is the state of ten of these nineteen rows; the
+        # nineteenth is vendored.
         prov = role.get("provenance", "")
         cells_plain, cells = [name, prov], [name, f"{c.green if prov in ('generated', 'agentic') else c.grey}{prov}{c.reset}"]
         for d in designs:
@@ -1331,11 +1347,18 @@ def cmd_report(args) -> int:
     total_roles = len(manifest["roles"])
     reproducible = sum(1 for r in manifest["roles"].values()
                        if r.get("provenance") in ("generated", "agentic"))
+    # A vendored role is on neither side of the count: generating it here would
+    # be wrong, so it is not a gap, and it does not come out of a new NDF either
+    # (HAR-PROV-005, Q-003).
+    vendored = sum(1 for r in manifest["roles"].values()
+                   if r.get("provenance") == "vendored")
+    counted = total_roles - vendored
     print()
     print(f"  {have} of {len(manifest['generators'])} named generators exist; they own "
           f"{owned} of {total_roles} roles.")
-    print(f"  {reproducible} of {total_roles} roles survive a new NDF; the other "
-          f"{total_roles - reproducible} arrive with a human.")
+    print(f"  {reproducible} of {counted} roles survive a new NDF; the other "
+          f"{counted - reproducible} arrive with a human; {vendored} "
+          f"{'is' if vendored == 1 else 'are'} vendored.")
     print(f"  {c.grey}`harness.py show <design>` prints the reason behind every n/a, in the\n"
           f"  words of the manifest that declared it. The burn-down is TODO #86.{c.reset}")
 

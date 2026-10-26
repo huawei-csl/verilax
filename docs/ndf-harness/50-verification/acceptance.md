@@ -35,17 +35,21 @@ properties as tests.
 
 ## The report's verdicts and numbers {#VER-REP-001}
 <!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1
-     verifies=HAR-VRD-001,HAR-VRD-003,HAR-PROV-004
+     verifies=HAR-VRD-001,HAR-VRD-003,HAR-PROV-004,HAR-PROV-005
      model=scripts/tests/test_harness_manifest.py -->
 
 `scripts/tests/test_harness_manifest.py` MUST pass on every commit that lands on
 `main`. It checks that an unaddressed role reports `unbound` and not `MISSING`,
 that a role's `n/a` is derived from its stages and carries the design's own
-reason, that an `unserved` stage does not excuse a role, and that every command
-of `scripts/harness.py`, `report` among them, runs over the real tree.
+reason, that an `unserved` stage does not excuse a role, that an optional role
+nothing binds is `n/a` with the fixed reason, and that every command of
+`scripts/harness.py`, `report` among them, runs over the real tree.
 
-What it does not check is the substance of the two numbers in [[HAR-VRD-003]].
-It checks that `report` runs, not what it prints.
+It also holds the second number of [[HAR-VRD-003]] to `harness.yaml`: the line
+`report` prints MUST equal the counts of `generated`/`agentic`, other and
+`vendored` roles read from the manifest. That is the half of [[HAR-PROV-005]]
+a test can read ([[D-0007]]). The other half, that a vendored role's `why:`
+names its owner, is prose and nothing checks it.
 
 ## The field tables are the manifests' shape {#VER-SCHEMA-001}
 <!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1

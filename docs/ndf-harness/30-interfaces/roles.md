@@ -17,7 +17,7 @@ this table, and MUST carry every `required` one:
 
 ```text ndf:normative
 title        required   what the part is, in one line
-classes      required   the classes that require it (HAR-CLASS-001); a list
+classes      required   the classes that require it, or admit it when optional (HAR-CLASS-001); a list
 scope        required   design | repository: one artifact per design, or one shared
 bound-by     required   the bindings to try, in order (HAR-BIND-001); a list
 stages       required   the stages that consume it; a list of names under stages:
@@ -27,8 +27,10 @@ why          required   why the role exists and where its provenance comes from
 optional     optional   true: admissible for the class, not owed by it
 ```
 
-`optional: true` is on one role today, and nothing in `scripts/harness.py` reads
-it ([[Q-002]]).
+`optional: true` weakens `classes:` from *require* to *admit*. The role is not
+owed, and while nothing binds it, `report` and `ndf2harness.py` MUST say `n/a`
+and not `unbound` ([[HAR-VRD-001]], [[D-0008]]). Once a binding resolves, the
+role is judged like any other. It is on one role today, `bulk-engine`.
 
 ## Binding kinds and their order {#HAR-BIND-001}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=HAR-VRD-001

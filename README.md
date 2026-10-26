@@ -17,11 +17,12 @@ That is the claim. The repository measures it rather than asserting it:
 ```console
 $ scripts/harness.py report
   2 of 4 named generators exist; they own 8 of 19 roles.
-  8 of 19 roles survive a new NDF; the other 11 arrive with a human.
+  8 of 18 roles survive a new NDF; the other 10 arrive with a human; 1 is vendored.
 ```
 
-Eleven of nineteen is the distance left to go, and each one is a named row in
-[`harness.yaml`](harness.yaml) rather than an omission. The habit that number
+Ten of eighteen is the distance left to go, and each one is a named row in
+[`harness.yaml`](harness.yaml) rather than an omission. The nineteenth role,
+the architecture model, belongs to another repository and is not a gap. The habit that number
 comes from runs through everything below: **a gap is reported, never skipped.**
 `n/a` ("this design has no need of what the stage does") and `unserved` ("it is
 owed this and nothing here can provide it") are different claims, and no verdict

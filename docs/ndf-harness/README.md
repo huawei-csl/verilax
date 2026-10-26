@@ -96,18 +96,16 @@ What is genuinely unsettled:
 
 - [[Q-001]]: the one property that makes `generated` different from `agentic`
   has no check.
-- Five of fourteen L1 must-level contracts have no acceptance criterion
+- Four of fourteen L1 must-level contracts have no acceptance criterion
   (`coverage --list`). [[HAR-PROV-002]] is [[Q-001]]. The fixed gate of
   [[HAR-PROV-003]] is `ndf2rtl.py`'s own, and no criterion here cites it yet.
-  [[HAR-PROV-005]] asks for prose, which no check can read. Neither class
+  [[HAR-PROV-005]] is checked only in its count half: the `why:` it asks for is
+  prose, which no check can read. Neither class
   contract ([[HAR-CLASS-002]], [[HAR-CLASS-003]]) has a criterion either. Each
   is held by the design trees' own `model.md`, which this tree does not yet
   cite.
-- [[Q-002]]: a role's `optional:` is specified, but nothing reads it.
 - [[Q-004]]: a relaxed `pnr` is PARTIAL, so `signoff` never measures the
   layout the relax search picked, although the search says it will.
-- [[Q-003]]: `harness.py report` counts the vendored role as a gap, which
-  [[HAR-PROV-005]] forbids. The README's "8 of 19" depends on how this is settled.
 - `ndf.yaml` and `designs/NDF.md` are not yet in clause form (TODO #132f).
 - The meaning of each field is stated twice, in the clause and in the legend in
   `harness.yaml`. The test catches a field that one of them lacks, but not a

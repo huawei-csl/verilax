@@ -82,6 +82,6 @@ verdict other than these three.
      derived-from=harness.yaml -->
 
 Each key of a design's `harness:` block MUST be a role under `roles:`, and a
-role that the design's class requires. The block records where a hand-written
+role that the design's class requires or admits. The block records where a hand-written
 part actually lives, so that a gate can find it. It does not make the role
 `generated`. That role's NDF silence still shows, through its provenance.

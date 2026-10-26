@@ -18,7 +18,8 @@ a block is not kept.
 
 # One entry per part of the skeleton. `classes:` is which classes require it —
 # membership lives here and not in a `requires:` list on the class, because two
-# lists of the same fact disagree eventually.
+# lists of the same fact disagree eventually. `optional: true` weakens that to
+# admits: the role is not owed, and `report` says `n/a` while nothing binds it.
 roles:
 ```
 

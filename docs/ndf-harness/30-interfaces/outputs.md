@@ -44,7 +44,7 @@ The output MUST contain, in this order:
 2. indented label lines: `class` (`<class> — <class title>`), `manifest` and
    `ndf`;
 3. a blank line;
-4. one table, one row per role the design's class requires, in manifest
+4. one table, one row per role the design's class requires or admits, in manifest
    order. Its second column is the verdict and has no header text;
 5. a blank line;
 6. the line `  <n> present · <n> MISSING · <n> unbound · <n> n/a`.
