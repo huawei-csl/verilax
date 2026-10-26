@@ -236,7 +236,7 @@ A design's first board is seeded from its old per-run records (`<name>/run.tsv`,
 | `PARTIAL` | exit 2 from a stage whose manifest says `on-exit-2: partial` — it answered part of its question and said which part. Never stops the run |
 | `MISSING` | the repository owes this design the stage and has not written it. Exit 42 |
 | `n/a` | this design has no need of what the stage does, with its own manifest's reason |
-| `unserved` | it IS owed what the stage does and this repository cannot provide it (skipped like `n/a`, but it never excuses a harness role) |
+| `unserved` | it IS owed what the stage does and this repository cannot provide it. Skipped like `n/a`, but recorded as `unserved` in `run.tsv` and on the board, where the bottom line names it as a gap; it never excuses a harness role. A board row an older flow wrote as `n/a` with the manifest's `unserved` reason is relabelled when the board renders |
 | `KILLED` | the run was signalled |
 | `pending` / `running` | only in an intermediate report: selected and not reached yet, and the stage being run as that report was written. Neither is in `run.tsv` |
 | `reused` | `--reuse` did NOT run it: what it writes was already on disk and current against everything the manifest says it was made from, and the row carries the dates that rests on. The report quotes those artifacts; nothing in this run re-measured them |

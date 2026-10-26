@@ -1502,8 +1502,11 @@ printf '%s\n' "$$" > "${LOCK}"
 OWN_LOCK=1
 
 # A stage this design does not have, and the reason its manifest gives.
-# DESIGN_NA is the list; DESIGN_NA_<STAGE> is the sentence.
+# DESIGN_NA is the list; DESIGN_NA_<STAGE> is the sentence. DESIGN_UNSERVED is
+# the subset the design IS owed and this repository cannot serve: skipped the
+# same way, recorded as `unserved` rather than `n/a` (TODO #144d).
 na_stage()  { case " ${DESIGN_NA} " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+unserved_stage() { case " ${DESIGN_UNSERVED:-} " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 na_reason() { local v="DESIGN_NA_${1^^}"; v=${v//-/_}; printf '%s' "${!v:-not applicable to this design}"; }
 
 # ── what a verification stage DROVE, not just whether it passed ──────────────
@@ -1892,6 +1895,7 @@ fi
 FAILED=0
 MISSING_N=0
 NA_N=0
+UNSERVED_N=0
 PARTIAL_N=0
 REUSED_N=0
 # Armed here and not earlier: everything above this line is argument parsing and
@@ -1904,12 +1908,19 @@ for s in "${SELECTED[@]}"; do
     # A stage this design does not have. Reported by name and with the reason,
     # and counted separately from MISSING: MISSING means the repository owes this
     # design that stage, n/a means it does not. Collapsing the two would make the
-    # gap list wrong in the direction that flatters it.
+    # gap list wrong in the direction that flatters it. An `unserved` stage is
+    # skipped the same way and is that gap: owed, and nothing here serves it. Its
+    # row says `unserved`, never `n/a`, or the board files it under "not gaps".
     if na_stage "$s"; then
-        head1 "$s" "n/a"
+        if unserved_stage "$s"; then
+            skip="unserved"; UNSERVED_N=$((UNSERVED_N + 1))
+        else
+            skip="n/a"; NA_N=$((NA_N + 1))
+        fi
+        head1 "$s" "${skip}"
         printf '\033[90m  ↳ %s\033[0m\n' "$(na_reason "$s")" | tee "${RUN_DIR}/${s}.log"
-        STATUS[$s]="n/a"; SECS[$s]=0; NA_N=$((NA_N + 1))
-        printf '%s\t%s\t%s\t%s\n' "$s" "n/a" "0" "$(na_reason "$s")" >> "${RUN_DIR}/run.tsv"
+        STATUS[$s]="${skip}"; SECS[$s]=0
+        printf '%s\t%s\t%s\t%s\n' "$s" "${skip}" "0" "$(na_reason "$s")" >> "${RUN_DIR}/run.tsv"
         continue
     fi
     # A stage whose manifest names a predecessor it cannot act without, where that
@@ -1930,7 +1941,8 @@ for s in "${SELECTED[@]}"; do
        && [ -n "${STATUS[$need_stage]:-}" ] \
        && [ "${STATUS[$need_stage]}" != ok ] \
        && [ "${STATUS[$need_stage]}" != reused ] \
-       && [ "${STATUS[$need_stage]}" != "n/a" ]; then
+       && [ "${STATUS[$need_stage]}" != "n/a" ] \
+       && [ "${STATUS[$need_stage]}" != unserved ]; then
         blocked_why="${need_stage} returned ${STATUS[$need_stage]} in this run, and ${s} cannot act on a ${need_stage} its own stage did not stand behind"
         head1 "$s" "not-run"
         printf '\033[90m  ↳ %s\033[0m\n' "${blocked_why}" | tee "${RUN_DIR}/${s}.log"
@@ -2082,7 +2094,7 @@ for s in "${SELECTED[@]}"; do
         KILLED)  colour=31 ;;
         *)       colour=90 ;;
     esac
-    if [ "${st}" = "n/a" ]; then
+    if [ "${st}" = "n/a" ] || [ "${st}" = unserved ]; then
         printf '  \033[90m%-12s %-8s\033[0m %s\n' "$s" "${st}" "$(na_reason "$s")"
     elif [ "${st}" = reused ]; then
         printf '  \033[36m%-12s %-8s\033[0m %s\n' "$s" "${st}" \
@@ -2101,6 +2113,8 @@ printf '  reached: %s\n' "${reached:-nothing}"
 stimulus_summary
 [ "${NA_N}" -gt 0 ] && printf '  \033[90m%s stage(s) do not apply to %s — see designs/%s/design.yaml\033[0m\n' \
     "${NA_N}" "${DESIGN}" "${DESIGN}"
+[ "${UNSERVED_N}" -gt 0 ] && printf '  \033[33m%s stage(s) unserved — %s is owed them and this repository cannot run them; see designs/%s/design.yaml\033[0m\n' \
+    "${UNSERVED_N}" "${DESIGN}" "${DESIGN}"
 # Said out loud in the summary and not only in the rows, because it is the one
 # sentence that changes what the rest of the summary MEANS: a green board where
 # six of the stages were not run by this run is a different board, and a reader

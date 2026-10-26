@@ -339,6 +339,10 @@ def graph_for(meta: dict, statuses: dict) -> tuple[dict, list]:
     #
     #   n/a          the design does not have this stage. Drawing its files as
     #                dashed holes would say the repository owes them.
+    #   unserved     it is owed, and no stage here serves it. Left out too: the
+    #                files are the paths the repository's stage WOULD write, and
+    #                the design is owed what the stage does, not those paths. The
+    #                caption and the bottom line name the gap instead.
     #   not selected the RUN did not ask for it -- `--to synth`, or a stage list.
     #                The run says nothing about those files, so neither should
     #                the figure; a `--to synth` report was drawing the area
@@ -359,7 +363,8 @@ def graph_for(meta: dict, statuses: dict) -> tuple[dict, list]:
 
     def in_run(stage: str) -> bool:
         st = statuses.get(stage, "not-run")
-        return st != "n/a" and (not selected or stage in selected or st != "not-run")
+        return (st not in ("n/a", "unserved")
+                and (not selected or stage in selected or st != "not-run"))
 
     # A third reason, and it is about the DESIGN rather than about the run: one
     # stage can write different files for different kinds of design. `synth` maps
@@ -442,7 +447,7 @@ COLOUR = {"ok": "#1f8a3b", "MISSING": "#b8860b", "FAIL": "#C7000B",
           # emphatically not the grey of one that did not happen, because the
           # file it stands for is real and the report quotes it.
           "reused": "#0b8281",
-          "PARTIAL": "#a35b00", "not-run": "#9aa0a6", "n/a": "#c4c7c5",
+          "PARTIAL": "#a35b00", "not-run": "#9aa0a6", "n/a": "#c4c7c5", "unserved": "#c4c7c5",
           # A stage this run has not reached YET, and the one it is in. Grey like
           # not-run because neither has a result; the table and the bottom line
           # are where the difference is stated.
@@ -2362,6 +2367,31 @@ STAGE_RENAMED = {
 }
 
 
+def unserved_of(design: str) -> dict[str, str]:
+    """The design's `unserved` rows, {stage: reason} with the reason on one line."""
+    try:
+        return {s: " ".join(w.split()) for s, w in HM.DM.load(design).unserved.items()}
+    except (SystemExit, Exception):
+        return {}
+
+
+def relabel_unserved(state: dict[str, dict], unserved: dict[str, str]) -> dict[str, dict]:
+    """Rows an older flow.sh wrote `n/a` for a stage its manifest declared `unserved`.
+
+    Before TODO #144d the flow recorded both skips as `n/a`, and a board seeded
+    from those records put an owed stage under "do not apply ... not gaps". A
+    row is relabelled only when its reason is the manifest's `unserved` reason
+    word for word, which is what the flow copied into it: a row whose reason
+    differs was a real `n/a` under an earlier manifest, and stays one until a
+    run replaces it.
+    """
+    for stage, row in state.items():
+        if (row.get("verdict") == "n/a" and stage in unserved
+                and " ".join(row.get("why", "").split()) == unserved[stage]):
+            row["verdict"] = "unserved"
+    return state
+
+
 def current_stages(state: dict[str, dict], order: list[str], logs: Path, tag: str) -> dict[str, dict]:
     """The board, keyed by the stages the manifest has NOW.
 
@@ -2436,6 +2466,7 @@ def sync_state(out_dir: Path, run_dir: Path, meta: dict, order: list[str]) -> di
             if not dest.exists() or dest.stat().st_mtime < log.stat().st_mtime:
                 import shutil
                 shutil.copy2(log, dest)
+    relabel_unserved(state, unserved_of(meta.get("design", "")))
     write_state(path, state, order)
     if tag:
         board = current_stages(read_state(logs / "stages.tsv"), order, logs, "")
@@ -2591,9 +2622,16 @@ def main() -> int:
     out_dir: Path = args.out_dir or Path("designs") / meta.get("design", "unknown") / "reports" / "status"
     out_dir.mkdir(parents=True, exist_ok=True)
     rows_ = read_tsv(run_dir / "run.tsv")
+    # flow.sh writes the manifest's reason as a fourth column on an n/a row, and
+    # on an unserved one. The two verdicts share this map and nothing else: an
+    # n/a reason excuses a stage, an unserved one names a gap.
+    _unserved = unserved_of(meta.get("design", ""))
+    for r in rows_:
+        if (len(r) > 3 and r[1] == "n/a" and r[0] in _unserved
+                and " ".join(r[3].split()) == _unserved[r[0]]):
+            r[1] = "unserved"
     stages = [(r[0], r[1], r[2] if len(r) > 2 else "0") for r in rows_]
-    # flow.sh writes the manifest's reason as a fourth column on an n/a row.
-    na_why = {r[0]: r[3] for r in rows_ if len(r) > 3 and r[1] == "n/a"}
+    na_why = {r[0]: r[3] for r in rows_ if len(r) > 3 and r[1] in ("n/a", "unserved")}
     # It writes one on a KILLED and a not-run row too. Three different causes end
     # up here -- a stage cut off mid-measurement, a stage the run was stopped
     # before, and a stage skipped because the predecessor its manifest names did
@@ -2634,7 +2672,8 @@ def main() -> int:
     out_of_sync = {s_: v_["why"] for s_, v_ in sync.items()}
     stages = sorted(((s_, r_["verdict"], r_.get("secs") or "0") for s_, r_ in state.items()),
                     key=lambda t: _pos.get(t[0], 1 << 30))
-    na_why.update({s_: r_["why"] for s_, r_ in state.items() if r_["verdict"] == "n/a" and r_["why"]})
+    na_why.update({s_: r_["why"] for s_, r_ in state.items()
+                   if r_["verdict"] in ("n/a", "unserved") and r_["why"]})
     no_verdict_why.update({s_: r_["why"] for s_, r_ in state.items()
                            if r_["verdict"] in ("KILLED", "not-run") and r_["why"]})
     reuse_why.update({s_: r_["why"] for s_, r_ in state.items()
@@ -2650,6 +2689,7 @@ def main() -> int:
     miss = [s for s, st, _ in stages if st == "MISSING"]
     fail = [s for s, st, _ in stages if st == "FAIL"]
     na = [s for s, st, _ in stages if st == "n/a"]
+    unserved = [s for s, st, _ in stages if st == "unserved"]
     partial = [s for s, st, _ in stages if st == "PARTIAL"]
     killed = [s for s, st, _ in run_stages if st == "KILLED"]
     notrun = [s for s, st, _ in run_stages if st == "not-run"]
@@ -2793,11 +2833,13 @@ def main() -> int:
     verdict += ("every row is that stage's latest result, from whichever run produced it, "
                 "with the date it ran. ")
     verdict += f"On the board {len(ok)} stage(s) ran green, {len(miss)} are unimplemented"
+    if unserved:
+        verdict += f", {len(unserved)} are owed and unserved"
     verdict += f", {len(fail)} failed" if fail else ", none failed"
     if partial:
         verdict += f", {len(partial)} answered only part of the question"
     verdict += ". "
-    _ran = [s_ for s_, st_, _ in run_stages if st_ not in ("n/a", "reused", "not-run")]
+    _ran = [s_ for s_, st_, _ in run_stages if st_ not in ("n/a", "unserved", "reused", "not-run")]
     verdict += (f"The latest run, `{meta.get('invocation', 'scripts/flow.sh')}`"
                 + (f" on **`{_host}`**" if _host else "")
                 + f" at {meta.get('date', '?')}, ran {len(_ran)} stage(s)"
@@ -2978,6 +3020,14 @@ def main() -> int:
             f"`designs/{design}/design.yaml` gives the reason for each, and they are "
             "absent from the figure rather than drawn as holes. "
         )
+    if unserved:
+        verdict += (
+            f"{len(unserved)} stage(s) are **unserved** — "
+            f"{', '.join(f'`{n}`' for n in unserved)}. Those ARE gaps: this design is "
+            "owed what each of them does and this repository has no stage that can do it "
+            f"for it, which `designs/{design}/design.yaml` explains row by row. The flow "
+            "skips them as it skips an `n/a`, and they are counted apart from it. "
+        )
     if meta.get("tree_moved") == "yes":
         # flow.sh snapshots the tree before stage 1 and again after the last
         # stage; this run's two snapshots differ, so no single tree state owns
@@ -3045,7 +3095,7 @@ def main() -> int:
         when_out = _utc(_f["out_time"]) if _f.get("out_time") else "—"
         lines = stage_log_of(out_dir, run_dir, meta, s)
         mark = {"ok": "✅ ok", "MISSING": "⚠️ MISSING", "FAIL": "❌ FAIL",
-                "PARTIAL": "◐ PARTIAL", "n/a": "— n/a",
+                "PARTIAL": "◐ PARTIAL", "n/a": "— n/a", "unserved": "⊘ unserved",
                 # Not a tick. A tick is what this run measured, and the whole
                 # point of the word is that this one did not.
                 "reused": "♻ reused",
@@ -3064,6 +3114,8 @@ def main() -> int:
             hl = reuse_why.get(s, "already current; this run did not re-run it")
         elif st == "n/a":
             hl = na_why.get(s, "does not apply to this design")
+        elif st == "unserved":
+            hl = na_why.get(s, "owed, and no stage here serves it")
         # Before the per-stage headline branches below, all of which read a log
         # for a number. A KILLED stage's log stops mid-sentence and a not-run
         # stage has no log at all, so those branches would either mine a partial
@@ -3325,6 +3377,11 @@ def main() -> int:
             "dashed: a dashed box is a file this design is owed, and these are files it is "
             "not."
         )
+    if unserved:
+        cap += (
+            " Unserved stages are absent too, and for the opposite reason: the design is "
+            "owed what they do, and nothing here writes it — the bottom line names them."
+        )
     A(cap + "</figcaption>")
     A("</figure>")
     A("")
@@ -3347,6 +3404,12 @@ def main() -> int:
         if st == "n/a":
             A(f"Does not apply to `{design}`: {na_why.get(s, 'see its manifest')}"
               f" (`designs/{design}/design.yaml`).")
+            A("")
+            continue
+        if st == "unserved":
+            A(f"Owed by `{design}` and not served by this repository: "
+              f"{na_why.get(s, 'see its manifest')} (`designs/{design}/design.yaml`). "
+              "A gap, not an exemption — no harness role it consumes is excused by it.")
             A("")
             continue
         # A stage the run never reached. It has no log, so everything below would
@@ -3594,7 +3657,7 @@ def main() -> int:
         A("| --- | --- | --- | --- | --- |")
         for h in hist:
             _tree = f"`{h['commit']}`" + (f" + `{h['patchid']}`" if h["patchid"] else "")
-            _got = [r for r in h["rows"] if r[1] not in ("n/a", "not-run")]
+            _got = [r for r in h["rows"] if r[1] not in ("n/a", "unserved", "not-run")]
             _sum = ", ".join(f"{r[0]} {r[1]}" for r in _got[:10]) + (
                 f", … {len(_got) - 10} more" if len(_got) > 10 else "")
             _inv = h["invocation"].replace("|", "\\|")

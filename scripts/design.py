@@ -209,7 +209,9 @@ class Design:
         here can run — but the two verdicts are different claims and
         `harness.py` reads them apart: `n/a` means the design does not need what
         the stage does, `unserved` means it does and the repository's stage
-        cannot provide it (TODO #87).
+        cannot provide it (TODO #87). `flow.sh` skips both and records an
+        unserved one as `unserved`, so the status board keeps them apart too
+        (TODO #144d).
         """
         if stage in self.not_applicable:
             return NA, self.not_applicable[stage]
