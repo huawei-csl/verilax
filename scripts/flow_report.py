@@ -67,7 +67,8 @@ HEADLINE = {
     # "Built from 0.000 MB sources in 0 modules" for `rtlsim`, a line that is
     # true, about nothing a reader wants, and reads like the model is empty.
     "fw": r"\d+ program\(s\) built",
-    "rtlsim": r"^\[cppsim\] model\s",
+    # `cpp` is the prefix rtlsim.sh printed as cppsim.sh, still in older logs.
+    "rtlsim": r"^\[(?:rtl|cpp)sim\] model\s",
     "params": r"mapped facts",
     "unit": r"\d+ passed",
     "impl": r"source ",
@@ -1111,7 +1112,7 @@ def graph_notes(run_dir: Path, statuses: dict | None = None,
         logs = sorted(build.glob("fwsim/*.run.log"))
         if logs:
             # The program's own end-of-test marker is the verdict -- the same
-            # string `cppsim.sh --run` gates on, read from the same file, so the
+            # string `rtlsim.sh --run` gates on, read from the same file, so the
             # figure cannot disagree with the stage. Cycles come off the model's
             # own statistics line and are the one number worth a reader's eye.
             passed = sum(1 for l in logs

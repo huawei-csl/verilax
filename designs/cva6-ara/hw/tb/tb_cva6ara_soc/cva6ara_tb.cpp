@@ -50,7 +50,7 @@ int main(int argc, char **argv) {
   //
   // Environment rather than a -D: getting a hierarchical path wrong is the
   // expected first outcome, and a wrong guess should cost a re-run and not a
-  // fifteen-minute recompile. hdl/scripts/cppsim.sh --leg sets them.
+  // fifteen-minute recompile. hdl/scripts/rtlsim.sh --leg sets them.
   const char *rom_scope = getenv("CVA6ARA_ROM_SCOPE");
   const char *ram_scope = getenv("CVA6ARA_RAM_SCOPE");
   if (!rom_scope) rom_scope = "TOP.cva6ara_tb_verilator.dut.i_rom.i_tc_sram";

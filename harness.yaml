@@ -997,13 +997,13 @@ stages:
 
   rtlsim:
     title: an RTL simulator of the design's SoC (Verilator)
-    map: hdl/scripts/cppsim.sh
+    map: hdl/scripts/rtlsim.sh
     run: bash
-    owner: hdl/scripts/cppsim.sh --design <name> --build
-    gap: hdl/scripts/cppsim.sh --design <name> --build
+    owner: hdl/scripts/rtlsim.sh --design <name> --build
+    gap: hdl/scripts/rtlsim.sh --design <name> --build
     requires: <repo>/designs/<name>/hw/soc
     missing: |
-      hdl/scripts/cppsim.sh --design <name> --build
+      hdl/scripts/rtlsim.sh --design <name> --build
       <name> has no designs/<name>/hw/soc to verilate, and its manifest says it runs this stage
       a program runner needs a system to run the program ON — an SoC, its file lists and a testbench
     needs:
@@ -1016,8 +1016,8 @@ stages:
       not, and the two must not be mixed: pycc's C++ is a cycle-accurate model
       GENERATED from the same MLIR as the Verilog (`backends`), while this is the
       Verilog -- vendored, elaborated or emitted -- simulated as written. The script
-      keeps its name, `hdl/scripts/cppsim.sh`, because it is an address and not a
-      claim.
+      followed the stage on 2026-10-26 (TODO #131e): `hdl/scripts/cppsim.sh` is
+      now `hdl/scripts/rtlsim.sh`.
 
       **This stage used to be MISSING, and what it says about a design changed when
       it stopped being.** It builds the thing the other program-driven stages need:
@@ -1949,7 +1949,7 @@ artifacts:
       `confsyn`'s counterpart for a design whose oracle is its own firmware rather
       than an acceptance suite against a golden model. Same stage, same question —
       does this description of the design still do what the design is for — and a
-      different log because a different thing was run: `hdl/scripts/cppsim.sh
+      different log because a different thing was run: `hdl/scripts/rtlsim.sh
       --leg synth` builds a model out of the gate netlist and executes the very
       ELFs `conform-rtl` ran against the RTL.
 

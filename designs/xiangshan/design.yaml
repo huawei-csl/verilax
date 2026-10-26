@@ -100,7 +100,7 @@ flow:
     with DiffTest and verilates upstream's emu, in CON-HOST-001's 48 GiB at -O1 -j3 (TODO
     #120i). It is not run yet, by the user's choice of 2026-10-06: the 45 GiB build waits
     until after GDS (#120h) so it never shares the host with synth and pnr. Binding it also
-    needs the stage to reach it, and hdl/scripts/cppsim.sh requires a hw/soc this design does
+    needs the stage to reach it, and hdl/scripts/rtlsim.sh requires a hw/soc this design does
     not have (TODO #120m)
   conform-rtl:   unserved  it is owed an oracle run against this design's emitted Verilog.
     The Verilog is elaborated here now (D-0007), but the only independent oracle this design has is the

@@ -99,13 +99,14 @@ environment, changes the cap.
 the pinned pyCircuit checkout and needs an LLVM/MLIR 19.1.7 prefix to build
 against — see [`../toolchains/README.md`](../toolchains/README.md).
 
-## `scripts/cppsim.sh` — the SoC model, and the programs on it
+## `scripts/rtlsim.sh` — the SoC model, and the programs on it
 
-The `rtlsim` stage (named `cppsim` until 2026-10-19) verilates a design's SoC from
+The `rtlsim` stage (named `cppsim` until 2026-10-19, its script `cppsim.sh` until
+2026-10-26) verilates a design's SoC from
 its own file lists plus the Bender flist for its vendored dependencies — a bare RTL
 simulation, not the C++ model pycc generates. `conform-rtl` then runs every ELF the
 `fw` stage built on that model (`--run`, the former `fwsim` stage), passing only on
 the program's own end-of-test marker.
 `designs/cva6-ara` is the worked example — its `hw/README.md` has the setup, and
 the build is lease-class (~9 GiB, minutes), capped at half the host's cores by
-default and overridable with `CPPSIM_JOBS`.
+default and overridable with `RTLSIM_JOBS`.

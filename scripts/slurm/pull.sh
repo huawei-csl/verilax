@@ -234,7 +234,7 @@ fi
 # ones landing here name the cluster's checkout and `make` stops on the first it
 # reads (TODO #95). Nothing is filtered out on this side -- the model and its
 # objects are legitimately what someone asks for when they ask for the build
-# tree -- and nothing needs to be: `hdl/scripts/cppsim.sh --build` reads the
+# tree -- and nothing needs to be: `hdl/scripts/rtlsim.sh --build` reads the
 # `.build-host` marker it leaves in that directory and empties it when the
 # answer is not this host.
 if [ "${WANT_BUILD}" = yes ]; then

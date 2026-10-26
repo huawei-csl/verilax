@@ -19,9 +19,9 @@
 //       --top-module cva6ara_soc
 //
 // The -Wno set is the SoC workspace's sim waiver list for third-party RTL, and the same
-// one hdl/scripts/cppsim.sh passes -- it is not a lint of that RTL.
-// The flist above is what `cppsim --build` writes; scripts/flow.sh --design
-// cva6-ara --to cppsim produces it.
+// one hdl/scripts/rtlsim.sh passes -- it is not a lint of that RTL.
+// The flist above is what `rtlsim.sh --build` writes; scripts/flow.sh --design
+// cva6-ara --to rtlsim produces it.
 
 // --- OpenTitan TL-UL / prim subset (sparse checkout, see ../README.md)
 +incdir+designs/cva6-ara/hw/opentitan/hw/ip/prim/rtl

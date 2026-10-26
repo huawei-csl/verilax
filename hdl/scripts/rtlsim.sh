@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# cppsim.sh — build a Verilator model of a design's SoC, and run its programs.
+# rtlsim.sh — build a Verilator model of a design's SoC, and run its programs.
 #
 # A bare RTL simulation (the RTL level of the README's model ladder), and NOT the
-# C++ model pycc generates: the name is older than that distinction and is kept as
-# an address. Two uses, one script, because they share every path and the second
+# C++ model pycc generates. Named cppsim.sh until 2026-10-26 (TODO #131e), a name
+# older than that distinction. Two uses, one script, because they share every path and the second
 # is worthless without the first:
 #
 #   --build   the `rtlsim` stage. Verilator over three file lists -- the
@@ -29,7 +29,7 @@
 # their configuration's figure and was the only one available until this flow
 # had run somewhere that records MaxRSS. Either could be right for its own
 # config; this one is ours. The script still caps parallelism at half the host's
-# cores (CPPSIM_JOBS overrides) so it cannot take a shared machine down, and a
+# cores (RTLSIM_JOBS overrides) so it cannot take a shared machine down, and a
 # build is still worth announcing before starting one.
 #
 # The recipe -- the file-list order, the Bender targets, the waiver set, the -G
@@ -48,7 +48,7 @@
 # ELFs, the pass condition, the object-dir host check — is shared, because a
 # gate-level run that drifts from the RTL run is not a comparison of the two.
 #
-# Usage:  hdl/scripts/cppsim.sh --design <name> [--leg rtl|synth|pnr]
+# Usage:  hdl/scripts/rtlsim.sh --design <name> [--leg rtl|synth|pnr]
 #                               (--build | --run | --check)
 {   # Bash parses this whole group before it runs a line of it, and `}; exit` at
     # the bottom is the last thing it reads from this file, so an edit saved while
@@ -68,11 +68,11 @@ while [ $# -gt 0 ]; do
         --build)  MODE=build; shift ;;
         --run)    MODE=run; shift ;;
         --check)  MODE=check; shift ;;
-        *) echo "cppsim.sh: unknown argument $1" >&2; exit 2 ;;
+        *) echo "rtlsim.sh: unknown argument $1" >&2; exit 2 ;;
     esac
 done
-[ -n "${DESIGN}" ] || { echo "cppsim.sh: --design is required" >&2; exit 2; }
-[ -n "${MODE}" ]   || { echo "cppsim.sh: one of --build, --run, --check" >&2; exit 2; }
+[ -n "${DESIGN}" ] || { echo "rtlsim.sh: --design is required" >&2; exit 2; }
+[ -n "${MODE}" ]   || { echo "rtlsim.sh: one of --build, --run, --check" >&2; exit 2; }
 
 PYTHON="${PYTHON:-python3}"
 eval "$("${PYTHON}" "${REPO}/scripts/design.py" env "${DESIGN}")"
@@ -92,7 +92,7 @@ LEG="${LEG:-rtl}"
 case "${LEG}" in
     rtl)   LEG_DIR="${BUILD}";               RUN_DIR="${BUILD}/fwsim" ;;
     synth|pnr) LEG_DIR="${BUILD}/conform/${LEG}"; RUN_DIR="${LEG_DIR}" ;;
-    *) echo "cppsim.sh: --leg wants rtl, synth or pnr, got '${LEG}'" >&2; exit 2 ;;
+    *) echo "rtlsim.sh: --leg wants rtl, synth or pnr, got '${LEG}'" >&2; exit 2 ;;
 esac
 SIM="${LEG_DIR}/sim"
 MODEL="${SIM}/V${VTOP}"
@@ -137,11 +137,11 @@ MARKER="${SIM}/.build-host"
 NR_LANES="${NR_LANES:-2}"
 VLEN="${VLEN:-2048}"
 SIM_TIMEOUT="${SIM_TIMEOUT:-1800}"
-JOBS="${CPPSIM_JOBS:-$(( $(nproc) / 2 > 0 ? $(nproc) / 2 : 1 ))}"
+JOBS="${RTLSIM_JOBS:-$(( $(nproc) / 2 > 0 ? $(nproc) / 2 : 1 ))}"
 
-say()  { printf '\033[36m[cppsim]\033[0m %s\n' "$*"; }
-warn() { printf '\033[33m[cppsim] %s\033[0m\n' "$*"; }
-die()  { printf '\033[31m[cppsim] %s\033[0m\n' "$*" >&2; exit 1; }
+say()  { printf '\033[36m[rtlsim]\033[0m %s\n' "$*"; }
+warn() { printf '\033[33m[rtlsim] %s\033[0m\n' "$*"; }
+die()  { printf '\033[31m[rtlsim] %s\033[0m\n' "$*" >&2; exit 1; }
 
 need() { command -v "$1" >/dev/null 2>&1 || die "$1 is not on PATH — $2"; }
 
@@ -374,7 +374,7 @@ if [ "${MODE}" = build ]; then
         { printf '%s\n' "${HERE}"
           printf '# %s filled this directory on %s\n' \
               "$(uname -n)" "$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
-          printf '# It is host-shaped: hdl/scripts/cppsim.sh --build empties it when this changes.\n'
+          printf '# It is host-shaped: hdl/scripts/rtlsim.sh --build empties it when this changes.\n'
         } > "${MARKER}"
     fi
 
@@ -414,7 +414,7 @@ if [ "${MODE}" = build ]; then
         if [ ! -s "${SIM}/dut.v" ] || [ "${NETLIST}" -nt "${SIM}/dut.v" ]; then
             say "netlist  ${NETLIST#"${REPO}/"} ($(du -h "${NETLIST}" | cut -f1))"
             { head -n -1 "${NETLIST}"
-              printf '\n  // hdl/scripts/cppsim.sh --leg %s: two unused parameters, so the\n' "${LEG}"
+              printf '\n  // hdl/scripts/rtlsim.sh --leg %s: two unused parameters, so the\n' "${LEG}"
               printf '  // testbench'"'"'s #(.NrLanes, .VLEN) override has something to bind to.\n'
               printf '  parameter NrLanes = 0;\n  parameter VLEN = 0;\nendmodule\n'
             } > "${SIM}/dut.v"
@@ -488,7 +488,7 @@ if [ "${MODE}" = build ]; then
         "${TB}/cva6ara_tb.cpp" \
         --cc --top-module "${VTOP}" )
 
-    say "compile  -j ${JOBS} (measured: 3.5 GiB peak, 15 min at -j 16; CPPSIM_JOBS overrides)"
+    say "compile  -j ${JOBS} (measured: 3.5 GiB peak, 15 min at -j 16; RTLSIM_JOBS overrides)"
     make -C "${SIM}" -j "${JOBS}" CXX=g++ CC=gcc LINK=g++ OBJCACHE='' -f "V${VTOP}.mk" >/dev/null
     [ -x "${MODEL}" ] || die "verilator and make succeeded and left no ${MODEL#"${REPO}/"}"
     say "model    ${MODEL#"${REPO}/"} ($(du -h "${MODEL}" | cut -f1))"
@@ -505,11 +505,11 @@ if [ -n "${DIFFERS}" ]; then
     warn "the model in ${SIM#"${REPO}/"} was not built on this host — its ${DIFFERS} is not this one's:"
     show_marker
     die "it links against that host's libraries and would die on its own -rpath. Rebuild it:
-     hdl/scripts/cppsim.sh --design ${DESIGN} --build"
+     hdl/scripts/rtlsim.sh --design ${DESIGN} --build"
 elif [ -n "${UNCOMPARED}" ]; then
     say_uncompared
 fi
-[ -x "${MODEL}" ] || die "no model — run hdl/scripts/cppsim.sh --design ${DESIGN} --build"
+[ -x "${MODEL}" ] || die "no model — run hdl/scripts/rtlsim.sh --design ${DESIGN} --build"
 
 # THE SCOPE IS READ OUT OF THE MODEL, not constructed. Verilator registers the
 # SRAM macros' scopes WITHOUT the `TOP.` prefix the RTL leg's path carries --

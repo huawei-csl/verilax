@@ -5,7 +5,7 @@ it drives: `cva6ara_tb_verilator.sv` (the SV top), `cva6ara_tb.cpp` (the C++ mai
 and the UART/memory hookup) and the `Makefile` that builds them.
 
 **The sources are used; the `Makefile` is not.**
-[`hdl/scripts/cppsim.sh`](../../../../../hdl/README.md) verilates
+[`hdl/scripts/rtlsim.sh`](../../../../../hdl/README.md) verilates
 `cva6ara_tb_verilator.sv` with `cva6ara_tb.cpp` as its `--exe`, so this testbench
 is what the `rtlsim` stage builds a model from and what `conform-rtl` runs
 programs on. Measured 2026-09-14: the model builds in 669 s and `hello_world` reports
@@ -15,7 +15,7 @@ What is NOT used is the `Makefile`. Its first act is
 `SIM := $(abspath ../../sim)` — the SoC workspace's `hw/sim`, the Verilator full-system
 flow that produces the Bender file list, applies the patch set, builds the model
 and owns the `simutil` C++ that `cva6ara_tb.cpp` links against. That tree is not
-adopted: `cppsim.sh` does those four jobs instead, from this repository's own
+adopted: `rtlsim.sh` does those four jobs instead, from this repository's own
 file lists, and it is the thing to read rather than this `Makefile`. The
 `Makefile` is kept as the record of how the SoC workspace drives the same sources.
 
@@ -36,7 +36,7 @@ and it says nothing runs.
 ## Two deltas from the SoC workspace's copy, both for the gate-level legs
 
 `conform-synth` and `conform-pnr` run these same programs on a NETLIST rather
-than on the RTL (`hdl/scripts/cppsim.sh --leg`). Two things in this testbench
+than on the RTL (`hdl/scripts/rtlsim.sh --leg`). Two things in this testbench
 assumed the RTL, and both are overrides with the old behaviour as the default —
 an ordinary RTL-leg run is byte-for-byte what it was.
 

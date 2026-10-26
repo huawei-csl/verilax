@@ -121,13 +121,13 @@ BUILD="${REPO_DIR}/${DESIGN_BUILD}"
 CELLS="${ORFS_DIR}/platforms/asap7/verilog/stdcell"
 OUT="${BUILD}/conform/${AGAINST}"
 
-# WHERE THIS LEG'S PROGRAM LOGS LAND, which is cppsim.sh's choice and not this
+# WHERE THIS LEG'S PROGRAM LOGS LAND, which is rtlsim.sh's choice and not this
 # script's. The `rtl` leg runs the programs on the model `rtlsim` built, and it
 # keeps the `fwsim/` path the folded `fwsim` stage used, so the published cycle
 # count does not move
-# (hdl/scripts/cppsim.sh, "WHERE THE LEG WRITES"); a gate leg gets its own
+# (hdl/scripts/rtlsim.sh, "WHERE THE LEG WRITES"); a gate leg gets its own
 # subtree, which is OUT. Mirrored here rather than re-derived, because the
-# firmware oracle reads back the logs cppsim wrote and must look where it wrote.
+# firmware oracle reads back the logs rtlsim.sh wrote and must look where it wrote.
 case "${AGAINST}" in
     rtl)       RUN_DIR="${BUILD}/fwsim" ;;
     synth|pnr) RUN_DIR="${OUT}" ;;
@@ -210,10 +210,10 @@ case "${AGAINST}" in
         WHAT="the emitted Verilog"
         WRITER="hdl/scripts/gen-rtl.sh --design ${DESIGN}"
         # A design this repository does not emit RTL for still HAS RTL: it is
-        # vendored in the tree, and `cppsim.sh --leg rtl` has always built a
+        # vendored in the tree, and `rtlsim.sh --leg rtl` has always built a
         # model from it -- that is exactly what the `rtlsim` stage builds.
         # So the artifact this leg is about is the design's own filelist, the
-        # last `-f` cppsim hands verilator, and not a file `gen-rtl.sh` would
+        # last `-f` rtlsim.sh hands verilator, and not a file `gen-rtl.sh` would
         # have written. Same shape as the synth leg's redirect below, and for
         # the same reason: without it the leg pointed at a generator with
         # nothing to generate from and failed for want of an artifact that is
@@ -288,7 +288,7 @@ done
 # ${REPO_DIR}/`, which walked the whole repository -- 6 600 files, toolchains
 # included -- so a firmware design's stamp was a function of every .py and .cpp
 # in the tree and was busted by changes that cannot reach the leg. A firmware
-# oracle's inputs are its programs, and cppsim.sh is what stamps those.
+# oracle's inputs are its programs, and rtlsim.sh is what stamps those.
 #
 # Two lists, because the stamp hashes them differently: `oracle_files` one
 # line per file, `oracle_authority` collapsed to one line. `stamp_inputs` is
@@ -548,21 +548,21 @@ conform_golden() {
 # the design's own context fields instead.
 conform_firmware() {
     local t0="${SECONDS}" rc=0
-    local cppsim="${REPO_DIR}/hdl/scripts/cppsim.sh"
+    local rtlsim="${REPO_DIR}/hdl/scripts/rtlsim.sh"
 
     # The other two kinds print and return; this one used to fall through and
     # start the multi-hour gate-level verilate it was asked only to describe.
     if [ "${DRY}" = 1 ]; then
         printf '\033[35m  $\033[0m %s\n' \
-            "hdl/scripts/cppsim.sh --design ${DESIGN} --leg ${AGAINST} --build" \
-            "hdl/scripts/cppsim.sh --design ${DESIGN} --leg ${AGAINST} --run"
+            "hdl/scripts/rtlsim.sh --design ${DESIGN} --leg ${AGAINST} --build" \
+            "hdl/scripts/rtlsim.sh --design ${DESIGN} --leg ${AGAINST} --run"
         step "         ${NETLIST#"${REPO_DIR}/"}"
         return 0
     fi
     mkdir -p "${OUT}"
 
     step "${AGAINST}   building a model of ${WHAT}"
-    if ! bash "${cppsim}" --design "${DESIGN}" --leg "${AGAINST}" --build \
+    if ! bash "${rtlsim}" --design "${DESIGN}" --leg "${AGAINST}" --build \
              > "${OUT}/build.log" 2>&1; then
         record blocked "$((SECONDS - t0))" "the model could not be built — see build.log"
         bad "${AGAINST}   the gate-level model could not be built"
@@ -571,12 +571,12 @@ conform_firmware() {
         return 2
     fi
 
-    bash "${cppsim}" --design "${DESIGN}" --leg "${AGAINST}" --run \
+    bash "${rtlsim}" --design "${DESIGN}" --leg "${AGAINST}" --run \
         > "${OUT}/run.log" 2>&1 || rc=$?
     local secs=$((SECONDS - t0))
 
     # The programs' own verdicts, counted from their logs rather than from
-    # cppsim's summary line, so this cannot disagree with the evidence it keeps.
+    # rtlsim.sh's summary line, so this cannot disagree with the evidence it keeps.
     local logs passed total cycles=""
     shopt -s nullglob
     logs=("${RUN_DIR}"/*.run.log)

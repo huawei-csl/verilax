@@ -1,4 +1,4 @@
-"""`hdl/scripts/cppsim.sh`'s object directory, and the host it is shaped to.
+"""`hdl/scripts/rtlsim.sh`'s object directory, and the host it is shaped to.
 
 `<build>/sim` is sized to the design and — silently, until TODO #95 — to the
 host as well. Verilator rewrites `V<top>.mk` with local paths at every
@@ -55,7 +55,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-CPPSIM = REPO_ROOT / "hdl" / "scripts" / "cppsim.sh"
+RTLSIM = REPO_ROOT / "hdl" / "scripts" / "rtlsim.sh"
 
 # The stubs. Each stands in for one thing --build shells out to, and does the
 # least that lets the script reach its next step: bender emits a flist, the
@@ -82,7 +82,7 @@ chmod +x "$d/Vcva6ara_tb_verilator"
 def sandbox(tmp_path: Path) -> Path:
     """A repository shaped like this one, holding one design and no tools.
 
-    `cppsim.sh` derives everything from its own location, so a copy of it under
+    `rtlsim.sh` derives everything from its own location, so a copy of it under
     `hdl/scripts/` roots the fake repo without the script being told anything.
     """
     repo = tmp_path / "repo"
@@ -97,8 +97,8 @@ def sandbox(tmp_path: Path) -> Path:
         "designs/x/hw/ara-patches",
     ):
         (repo / d).mkdir(parents=True)
-    shutil.copy(CPPSIM, repo / "hdl/scripts/cppsim.sh")
-    shutil.copy(CPPSIM.parent / "toolchains.sh", repo / "hdl/scripts/toolchains.sh")
+    shutil.copy(RTLSIM, repo / "hdl/scripts/rtlsim.sh")
+    shutil.copy(RTLSIM.parent / "toolchains.sh", repo / "hdl/scripts/toolchains.sh")
     (repo / "designs/x/build/soc/variants/baseline_cva6/cva6ara_soc_pkg.sv").touch()
     # One program, so --run and --check get past "no programs" to the verdict
     # the host gate is actually being asked for.
@@ -116,7 +116,7 @@ def sandbox(tmp_path: Path) -> Path:
     return repo
 
 
-def cppsim(repo: Path, *args: str, blind_to: tuple[str, ...] = ()) -> subprocess.CompletedProcess:
+def rtlsim(repo: Path, *args: str, blind_to: tuple[str, ...] = ()) -> subprocess.CompletedProcess:
     """Run the real script. `blind_to` names tools this host must NOT be able to
     find: the stub is removed and every PATH entry holding a real one is
     dropped, so `command -v <tool>` genuinely answers nothing — which is the
@@ -138,7 +138,7 @@ def cppsim(repo: Path, *args: str, blind_to: tuple[str, ...] = ()) -> subprocess
     env = dict(os.environ, PATH=os.pathsep.join(dirs))
     env["PYTHON"] = "python3"
     return subprocess.run(
-        ["bash", str(repo / "hdl/scripts/cppsim.sh"), "--design", "x", *args],
+        ["bash", str(repo / "hdl/scripts/rtlsim.sh"), "--design", "x", *args],
         capture_output=True,
         text=True,
         env=env,
@@ -176,7 +176,7 @@ def test_an_unmarked_directory_is_emptied(sandbox: Path) -> None:
     invocation was about to do anyway, and being right is the reported bug.
     """
     fill_as_foreign(sandbox)
-    out = cppsim(sandbox, "--build")
+    out = rtlsim(sandbox, "--build")
     assert out.returncode == 0, out.stderr
     assert "never recorded which host" in out.stdout
     assert "clearing 4 file(s)" in out.stdout
@@ -187,7 +187,7 @@ def test_an_unmarked_directory_is_emptied(sandbox: Path) -> None:
 def test_the_marker_is_written_and_names_a_host(sandbox: Path) -> None:
     """Without this the fix would clear the directory on EVERY build."""
     fill_as_foreign(sandbox)
-    cppsim(sandbox, "--build")
+    rtlsim(sandbox, "--build")
     recorded = marker(sandbox).read_text()
     assert f"root\t{sandbox}\n" in recorded
     assert "arch\t" in recorded and "verilator\t" in recorded and "cxx\t" in recorded
@@ -199,10 +199,10 @@ def test_the_marker_is_written_and_names_a_host(sandbox: Path) -> None:
 
 def test_a_directory_this_host_owns_stays_incremental(sandbox: Path) -> None:
     fill_as_foreign(sandbox)
-    cppsim(sandbox, "--build")
+    rtlsim(sandbox, "--build")
     (sim(sandbox) / "keepme.o").touch()
 
-    out = cppsim(sandbox, "--build")
+    out = rtlsim(sandbox, "--build")
     assert "clearing" not in out.stdout
     assert (sim(sandbox) / "keepme.o").exists()
 
@@ -221,7 +221,7 @@ def test_any_field_of_the_identity_empties_it(sandbox: Path, field: str, value: 
     the cluster keeps ARM partitions in reach, and `verilator` because its
     prefix is an include path in every `.d` and the model's `-rpath`."""
     fill_as_foreign(sandbox)
-    cppsim(sandbox, "--build")
+    rtlsim(sandbox, "--build")
     (sim(sandbox) / "keepme.o").touch()
     lines = [
         f"{field}\t{value}" if ln.startswith(f"{field}\t") else ln
@@ -229,7 +229,7 @@ def test_any_field_of_the_identity_empties_it(sandbox: Path, field: str, value: 
     ]
     marker(sandbox).write_text("\n".join(lines) + "\n")
 
-    out = cppsim(sandbox, "--build")
+    out = rtlsim(sandbox, "--build")
     assert "was filled by another host" in out.stdout
     assert value in out.stdout, "the warning has to SAY what it read"
     assert not (sim(sandbox) / "keepme.o").exists()
@@ -238,7 +238,7 @@ def test_any_field_of_the_identity_empties_it(sandbox: Path, field: str, value: 
 
 def test_an_empty_directory_says_nothing(sandbox: Path) -> None:
     """A first build is not a recovery, and should not read like one."""
-    out = cppsim(sandbox, "--build")
+    out = rtlsim(sandbox, "--build")
     assert "clearing" not in out.stdout
     assert "another host" not in out.stdout
     assert marker(sandbox).exists()
@@ -246,12 +246,12 @@ def test_an_empty_directory_says_nothing(sandbox: Path) -> None:
 
 def test_check_reports_a_foreign_directory_and_clears_nothing(sandbox: Path) -> None:
     fill_as_foreign(sandbox)
-    cppsim(sandbox, "--build")
+    rtlsim(sandbox, "--build")
     marker(sandbox).write_text(
         marker(sandbox).read_text().replace(str(sandbox), "/shared/user/verilax")
     )
 
-    out = cppsim(sandbox, "--check")
+    out = rtlsim(sandbox, "--check")
     assert out.returncode == 1
     assert "was filled by another host" in out.stdout
     assert "/shared/user/verilax" in out.stdout
@@ -261,12 +261,12 @@ def test_check_reports_a_foreign_directory_and_clears_nothing(sandbox: Path) -> 
 def test_run_refuses_a_model_from_another_host(sandbox: Path) -> None:
     """The alternative is the dynamic loader's own message about an -rpath."""
     fill_as_foreign(sandbox)
-    cppsim(sandbox, "--build")
+    rtlsim(sandbox, "--build")
     marker(sandbox).write_text(
         marker(sandbox).read_text().replace(str(sandbox), "/shared/user/verilax")
     )
 
-    out = cppsim(sandbox, "--run")
+    out = rtlsim(sandbox, "--run")
     assert out.returncode == 1
     assert "was not built on this host" in out.stdout
     assert "/shared/user/verilax" in out.stdout
@@ -281,11 +281,11 @@ def test_a_directory_that_predates_the_marker_but_belongs_here_is_still_cleared(
     is rebuilt once. It cannot prove it is ours, and the price of believing it
     wrongly is the failure this whole block exists to prevent."""
     fill_as_foreign(sandbox)
-    cppsim(sandbox, "--build")
+    rtlsim(sandbox, "--build")
     marker(sandbox).unlink()
     (sim(sandbox) / "keepme.o").touch()
 
-    out = cppsim(sandbox, "--build")
+    out = rtlsim(sandbox, "--build")
     assert "never recorded which host" in out.stdout
     assert not (sim(sandbox) / "keepme.o").exists()
 
@@ -307,10 +307,10 @@ def test_run_accepts_this_host_s_model_when_verilator_is_not_installed(
     sandbox: Path,
 ) -> None:
     """The reported bug, end to end: build here, then run with no verilator."""
-    cppsim(sandbox, "--build")
+    rtlsim(sandbox, "--build")
     assert "verilator\t" in marker(sandbox).read_text(), "the marker records one"
 
-    out = cppsim(sandbox, "--run", blind_to=("verilator",))
+    out = rtlsim(sandbox, "--run", blind_to=("verilator",))
     assert out.returncode == 0, out.stdout + out.stderr
     assert "was not built on this host" not in out.stdout
     assert "1 passed, 0 failed" in out.stdout
@@ -322,11 +322,11 @@ def test_a_field_that_went_unchecked_is_said_out_loud(sandbox: Path) -> None:
     The model's `-rpath` is the failure this whole block exists to pre-empt, so
     a run that could not compare the field it comes from says which one.
     """
-    cppsim(sandbox, "--build")
-    out = cppsim(sandbox, "--run", blind_to=("verilator",))
+    rtlsim(sandbox, "--build")
+    out = rtlsim(sandbox, "--run", blind_to=("verilator",))
     assert "verilator went unchecked" in out.stdout
 
-    out = cppsim(sandbox, "--check", blind_to=("verilator",))
+    out = rtlsim(sandbox, "--check", blind_to=("verilator",))
     assert out.returncode == 0, out.stdout + out.stderr
     assert "verilator went unchecked" in out.stdout
 
@@ -338,12 +338,12 @@ def test_a_foreign_checkout_is_still_refused_without_verilator(sandbox: Path) ->
     its source by — and it is readable on any host, so the identity never
     degrades to nothing however little is installed.
     """
-    cppsim(sandbox, "--build")
+    rtlsim(sandbox, "--build")
     marker(sandbox).write_text(
         marker(sandbox).read_text().replace(str(sandbox), "/shared/user/verilax")
     )
 
-    out = cppsim(sandbox, "--run", blind_to=("verilator",))
+    out = rtlsim(sandbox, "--run", blind_to=("verilator",))
     assert out.returncode == 1
     assert "was not built on this host" in out.stdout
     assert "its root is not this one's" in out.stdout, "it names the field it read"
@@ -353,13 +353,13 @@ def test_a_marker_that_records_no_cxx_is_not_a_disagreement(sandbox: Path) -> No
     """The same rule from the other side, for a marker written by a host that
     could not answer either: a field only one of the two carries is not
     compared, rather than compared against nothing and lost."""
-    cppsim(sandbox, "--build")
+    rtlsim(sandbox, "--build")
     kept = [
         ln for ln in marker(sandbox).read_text().splitlines() if not ln.startswith("cxx\t")
     ]
     marker(sandbox).write_text("\n".join(kept) + "\n")
 
-    out = cppsim(sandbox, "--check")
+    out = rtlsim(sandbox, "--check")
     assert out.returncode == 0, out.stdout + out.stderr
     assert "cxx went unchecked" in out.stdout
 
@@ -370,7 +370,7 @@ def test_build_still_clears_a_directory_whose_marker_falls_short(sandbox: Path) 
     against the directory, because being wrong costs the rebuild it was about
     to do anyway. It has every answer — `need verilator` saw to that."""
     fill_as_foreign(sandbox)
-    cppsim(sandbox, "--build")
+    rtlsim(sandbox, "--build")
     (sim(sandbox) / "keepme.o").touch()
     kept = [
         ln
@@ -379,11 +379,11 @@ def test_build_still_clears_a_directory_whose_marker_falls_short(sandbox: Path) 
     ]
     marker(sandbox).write_text("\n".join(kept) + "\n")
 
-    out = cppsim(sandbox, "--build")
+    out = rtlsim(sandbox, "--build")
     assert "cannot account for its verilator" in out.stdout
     assert not (sim(sandbox) / "keepme.o").exists()
     # And it is written back whole, so the next build is incremental again
     # instead of clearing the directory forever over the same silence.
     assert "verilator\t" in marker(sandbox).read_text()
-    out = cppsim(sandbox, "--build")
+    out = rtlsim(sandbox, "--build")
     assert "clearing" not in out.stdout
