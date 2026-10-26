@@ -11,6 +11,32 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-10-26 — Freshness, the stamp, and Q-004 (fourth clean-room rebuild)
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `20-behavior/freshness.md` (new), `open/Q-004.md`,
+  `20-behavior/flow-stages.md`, `30-interfaces/stages.md`, `30-interfaces/outputs.md`,
+  `10-architecture/stage-map.md`, `README.md` · prefixes `STG` `Q` · baseline `spec-v0.1`
+- **Kind:** added, refined, question
+- **Source:** the fourth clean-room rebuild (2026-10-26). It reached about 75 % by
+  interface and about 35 % by function, and ranked the freshness and stamp contract
+  as the most important gap. Checked against `scripts/harness.py` (`stage_io`,
+  `freshness`, `age`, `digest`, `write_stamp`, `read_stamp`, `cmd_freshness`) and
+  `scripts/flow.sh` (`pnr_relax` and the `needs-stage` gate).
+- **Clauses added:** `STG-FRESH-001`…`005` (the inputs and outputs, the eleven
+  ordered rules, age and digest with the 64 MiB cap, the stamp file, the `--shell`
+  variables); `Q-004`
+- **Clauses modified:**
+  - `STG-BODY-005`: it no longer says `signoff` measures a relaxed winner;
+    see `Q-004`.
+  - `STG-STAGE-003`: an unknown `<key>` is left as written and `check`
+    refuses it. The clause had said both that the key MUST be in the table and
+    that it MUST be left as written.
+  - `STG-MAP-001`: `design.py` reads the stage list directly.
+  - `CLI-OUT-006`: the full verdict set.
+- **Invalidates:** nothing. `test_harness_ndf_cli.py` now also holds
+  `freshness --shell` to `STG-FRESH-005`.
+
 ### 2026-10-26 — What the reporting commands print
 
 - **Author:** andri · **Commit:** this entry's

@@ -42,6 +42,7 @@ docs/ndf-harness/
     provenance.md       HAR-PROV-*   how a role came to exist
     verdicts.md         HAR-VRD-*    what the report says about a role and a skip
     classes.md          HAR-CLASS-*  dataflow vs compute conformance
+    freshness.md        STG-FRESH-*  what --reuse skips: inputs, the 11 rules, digest, stamp
     flow-stages.md      STG-BODY/TALLY-*  the four shell-body stages, the relax search,
                                      the stimulus tally; ndf-meta lookup; repo root
   30-interfaces/
@@ -103,6 +104,8 @@ What is genuinely unsettled:
   is held by the design trees' own `model.md`, which this tree does not yet
   cite.
 - [[Q-002]]: a role's `optional:` is specified, but nothing reads it.
+- [[Q-004]]: a relaxed `pnr` is PARTIAL, so `signoff` never measures the
+  layout the relax search picked, although the search says it will.
 - [[Q-003]]: `harness.py report` counts the vendored role as a gap, which
   [[HAR-PROV-005]] forbids. The README's "8 of 19" depends on how this is settled.
 - `ndf.yaml` and `designs/NDF.md` are not yet in clause form (TODO #132f).

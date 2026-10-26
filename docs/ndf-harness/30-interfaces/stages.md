@@ -108,7 +108,9 @@ because it is a sentence or a path and must not be split. `stage-env` then
 single-quotes the whole value for the assignment (CLI-STG-001). The shell
 therefore expands `${...}` when the stage runs, not when the manifest is read. A value expanded earlier would be the one that was true when the run
 started, and the relax-clock search rewrites `${PNR_VARIANT}` while the run is
-in progress. A key outside the table MUST be left as written.
+in progress. The rewrite leaves a key outside the table as written, and `harness.py check`
+MUST refuse any stage that uses one. A misspelt key is therefore reported,
+never silently passed to the shell.
 
 An artifact's `path:` takes the same keys, plus `<signoffdir>`. Resolved for a
 `stat` rather than for the shell, the keys become the design's values

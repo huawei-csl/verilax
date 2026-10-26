@@ -16,8 +16,9 @@ These facts MUST be declared once, in the catalogue under
 - for every file the flow writes, what it was made from and the stage that
   wrote it.
 
-`scripts/flow.sh`, `scripts/design.py` and the run report MUST read them from
-`harness.yaml`, through `scripts/harness.py`. None of them may keep its own
+`scripts/flow.sh` and the run report MUST read them from `harness.yaml` through
+`scripts/harness.py`. `scripts/design.py` reads only the stage list, directly,
+because `harness.py` imports it ([[CLI-DES-001]]). None of them may keep its own
 list, and `harness.yaml` MUST be exactly what the catalogue rebuilds.
 
 A stage MAY keep a body in `flow.sh` when its logic is not a single command, but

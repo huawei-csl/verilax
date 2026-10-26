@@ -138,3 +138,16 @@ def test_each_table_prints_the_header_its_clause_states(clause, argv):
             assert any(h[:len(header) - 1] == header[:-1] for h in have), (header, have)
         else:
             assert header in have, f"{clause}: {header} not among {have}"
+
+
+def test_freshness_shell_prints_only_stg_fresh_005_families():
+    """`flow.sh --reuse` evals this block, so a renamed variable silently disables reuse."""
+    text = (REPO_ROOT / "docs" / "ndf-harness" / "20-behavior" / "freshness.md")
+    want = [re.split(r"\s{2,}", row)[0]
+            for row in rows("STG-FRESH-005", source=text)]
+    families = [family(r) for r in want]
+    out = run(PY, "scripts/harness.py", "freshness", "fir", "--shell")
+    names = re.findall(r"^([A-Z][A-Za-z0-9_]*)=", out, re.M)
+    stray = sorted({n for n in names if not any(f.match(n) for f in families)})
+    assert not stray, f"freshness --shell prints {stray}, which STG-FRESH-005 does not name"
+    assert "FLOW_CURRENT" in names and any(n.startswith("FLOW_FRESH_") for n in names)

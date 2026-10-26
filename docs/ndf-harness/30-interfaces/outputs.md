@@ -114,8 +114,8 @@ with one row per stage:
 header  stage  verdict  written  newest input  why
 ```
 
-`verdict` MUST be one of `current`, `stale`, `absent`, `unknown` and `always`.
-`always` is for a stage with `reuse: never` ([[STG-ART-002]]). Times are
+`verdict` MUST be one of `current`, `stale`, `absent`, `unknown`, `always`,
+`n/a` and `MISSING`, decided by [[STG-FRESH-002]]. Times are
 `YYYY-MM-DD HH:MM`, or `—`. A `why` longer than the column is cut short with
 `…`. With `--artifacts`, there is one row per file instead. With `--shell`, the
 verdicts are printed as eval-able assignments instead of a table.
