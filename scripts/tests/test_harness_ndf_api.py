@@ -158,3 +158,73 @@ def test_each_source_anchor_is_still_in_its_file(cid, script, how, needle):
         assert needle in text, f"{script} lost {needle!r}, which {cid} lists"
     else:
         assert re.search(needle, text, re.S | re.M), f"{script}: {needle!r} ({cid}) no longer matches"
+
+
+# ---- CLI-MSG-001/002: the messages, as templates rendered from the source ----
+
+import ast as _ast
+
+MESSAGES = API.with_name("messages.md")
+
+
+def _render(node, src):
+    if isinstance(node, _ast.Constant):
+        return str(node.value)
+    if isinstance(node, _ast.JoinedStr):
+        out = ""
+        for v in node.values:
+            if isinstance(v, _ast.Constant):
+                out += str(v.value)
+            else:
+                expr = re.sub(r"\s+", " ", _ast.get_source_segment(src, v.value))
+                out += "{" + expr + ("!r" if v.conversion == 114 else "") + "}"
+        return out
+    if isinstance(node, _ast.BinOp):
+        left, right = _render(node.left, src), _render(node.right, src)
+        return left + right if left is not None and right is not None else None
+    return None
+
+
+def emitted(script: str, funcs: set[str], sink: str) -> list[str]:
+    """Every message `funcs` pass to `sink`, in source order, rendered as a template."""
+    src = (REPO_ROOT / "scripts" / script).read_text()
+    out = []
+    for fn in _ast.walk(_ast.parse(src)):
+        if isinstance(fn, _ast.FunctionDef) and fn.name in funcs:
+            for node in _ast.walk(fn):
+                if (isinstance(node, _ast.Call) and node.args
+                        and (getattr(node.func, "attr", None) or getattr(node.func, "id", None)) == sink):
+                    got = _render(node.args[0], src)
+                    if got and got.strip() and got not in out:
+                        out.append(got)
+    return out
+
+
+def message_table(clause_id: str) -> list[str]:
+    text = MESSAGES.read_text()
+    at = text.find(f"{{#{clause_id}}}")
+    block = re.search(r"```text ndf:normative\n(.*?)```", text[at:], re.S).group(1)
+    return [line.split(" | ", 1)[1] for line in block.splitlines()[1:]
+            if line.strip() and not line.startswith("derived ")]
+
+
+def test_design_py_messages_are_cli_msg_001():
+    want = emitted("design.py", {"problems", "gaps", "_check_signoff_drc"}, "append")
+    assert sorted(message_table("CLI-MSG-001")) == sorted(want)
+
+
+def test_harness_check_messages_are_cli_msg_002():
+    want = [m for m in emitted("harness.py", {"cmd_check"}, "print")
+            if not m.startswith("\n") and "problem(s)" not in m]
+    assert sorted(message_table("CLI-MSG-002")) == sorted(want)
+
+
+def test_the_signoff_drc_constants_are_the_clauses():
+    DM = load("design.py")
+    text = MESSAGES.read_text()
+    split = re.search(r"^SIGNOFF_DRC_SPLIT\s+(.*)$", text, re.M).group(1)
+    assert DM.SIGNOFF_DRC_SPLIT == {d.strip() for d in split.split(",")}
+    row = re.search(r"^SIGNOFF_DRC_ENGINES\s+(.*)$", text, re.M).group(1)
+    engines = {deck.strip(): {e.strip() for e in rest.split(",")}
+               for deck, rest in (part.split(":") for part in row.split("·"))}
+    assert DM.SIGNOFF_DRC_ENGINES == engines

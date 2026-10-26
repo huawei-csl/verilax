@@ -59,3 +59,20 @@ Two uses with one meaning, which is that the repository owes something it does
 not have. For a role, it is the verdict for an artifact that has an address but
 is not on disk ([[HAR-VRD-001]]). For a stage, it is the verdict for exit 42,
 or for a stage this repository does not implement ([[STG-STAGE-004]]).
+
+## A stage's verdict {#DEF-VERDICT-001}
+<!-- ndf: kind=def layer=L1 status=draft since=0.1 -->
+
+What a run records for one stage. There are eight values.
+
+- **ok**: the stage ran and stood behind its result.
+- **FAIL**: it ran, and its exit was neither 0, 2 on a partial stage, nor 42.
+- **MISSING**: the repository owes the stage and cannot run it ([[DEF-MISSING-001]]).
+- **PARTIAL**: it ran and answered part of its question.
+- **KILLED**: it was stopped by a signal.
+- **n/a**: the design's `flow:` row skips it.
+- **reused**: freshness vouched for what it last wrote.
+- **not-run**: it was selected and never ran.
+
+[[STG-STAGE-004]] maps exit codes to these, and [[CLI-SPAN-002]] gives the
+`not-run` gate.
