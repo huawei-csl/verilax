@@ -51,6 +51,7 @@ docs/ndf-harness/
     design-manifest.md  DES-*    what a design.yaml brings: fields, flow: rows, harness:
     cli.md              CLI-*    harness.py, design.py, flow.sh: subcommands, variables, flags, exits
     outputs.md          CLI-OUT-*  what each reporting command prints
+    python-api.md       CLI-API-*  every module-level name the test suite reads
   50-verification/
     acceptance.md       VER-*    which script checks which contract
   decisions/            D-* decision records (the "why")
@@ -102,6 +103,8 @@ What is genuinely unsettled:
   contract ([[HAR-CLASS-002]], [[HAR-CLASS-003]]) has a criterion either. Each
   is held by the design trees' own `model.md`, which this tree does not yet
   cite.
+- [[Q-005]]: `--reuse` can reuse a stage whose last verdict was FAIL, because
+  freshness never reads the verdict.
 - [[Q-004]]: a relaxed `pnr` is PARTIAL, so `signoff` never measures the
   layout the relax search picked, although the search says it will.
 - `ndf.yaml` and `designs/NDF.md` are not yet in clause form (TODO #132f).

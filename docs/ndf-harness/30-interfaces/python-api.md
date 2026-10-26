@@ -1,0 +1,161 @@
+# The Python interface the tests hold each script to
+
+The tests under `scripts/tests` load the harness scripts as modules and call into
+them. A rebuilt script is accepted when those tests pass ([[VER-CLI-001]]), so the
+names they use are as much an interface as the command line. These tables list
+every module-level name that any test reads from outside the module, traced on
+2026-10-26 by running the suite with `scripts/tests/apitrace.py`, together with its
+kind and signature, or its value for a string constant. Columns are separated
+by ` | `; a signature may itself contain one, so it is whatever lies between
+the kind and the last column. `scripts/tests/test_harness_ndf_api.py` holds each table to
+its module ([[VER-API-001]]).
+
+Names marked *governance* serve `report`'s TODO and worktree sections. They are
+listed because the suite reads them, but this tree does not specify their
+behaviour ([[CHR-SCOPE-001]]).
+
+To refresh the tables after the suite changes:
+
+```sh
+APITRACE_OUT=/tmp/api.json PYTHONPATH=scripts/tests .venv/bin/python -m pytest -q -p apitrace scripts/tests
+```
+
+## `scripts/harness.py` {#CLI-API-001}
+<!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=CLI-HAR-001
+     derived-from=scripts/harness.py -->
+
+`scripts/harness.py` MUST define each of these module-level names, with the kind and
+signature given:
+
+```text ndf:normative
+name | kind | signature or value | meaning
+ABSENT | str | 'absent' | freshness verdict string 'absent'
+ALWAYS | str | 'always' | freshness verdict string 'always'
+CURRENT | str | 'current' | freshness verdict string 'current'
+DM | module | — | scripts/design.py, loaded by path (harness.py imports it; never the reverse)
+FRESHNESS | dict | — | freshness verdict -> the one-line claim it makes (STG-FRESH-002)
+MANIFEST | Path | — | the path <repo>/harness.yaml
+MISSING | str | 'MISSING' | role and stage verdict string 'MISSING'
+NA | str | 'n/a' | verdict string 'n/a'
+NOT_OWED | str | 'optional: admissible for this class, not owed, and nothing binds it' | the detail sentence report prints for an optional role nothing binds
+PRESENT | str | 'present' | role verdict string 'present' (HAR-VRD-001)
+SHELL_VARS | dict | — | <key> -> shell variable, the table of STG-STAGE-003
+STALE | str | 'stale' | freshness verdict string 'stale'
+UNBOUND | str | 'unbound' | role verdict string 'unbound'
+UNKNOWN | str | 'unknown' | freshness verdict string 'unknown'
+age | function | (path: Path) -> dict | None | When a path was last written, and by which file — or None if it is not there.
+artifacts | function | (manifest: dict) -> dict[str, dict] | the manifest's artifacts: block, name -> entry
+cmd_check | function | (args) -> int | Does the manifest describe this repository, or does it describe a wish?
+cmd_classes | function | (args) -> int | the classes subcommand
+cmd_report | function | (args) -> int | The gap list: what stands between a new NDF and a generated design.
+cmd_roles | function | (args) -> int | the roles subcommand (CLI-OUT-002)
+cmd_show | function | (args) -> int | the show subcommand (CLI-OUT-003)
+cmd_stages | function | (args) -> int | The stage map — what `scripts/flow.sh --list` prints.
+command_of | function | (stage: dict) -> list[str] | A stage's command lines, each prefixed by how it is run.
+derived | function | (design, template: str) -> str | A path that is a function of the design's name, or "" if it is not one yet.
+digest | function | (path: Path, cap: int = 67108864) -> str | A fingerprint of a path's CONTENT, or "" when it is too big to be worth one.
+freshness | function | (manifest: dict, design, build: str = '', variant: str = 'base') -> dict[str, dict] | Every stage of one design: is what it last wrote still current?
+graph | function | (manifest: dict) -> tuple[dict[str, tuple[int, int]], list[tuple[str, str, str]]] | Every drawn artifact's place, and the edges between them.
+implemented | function | (stage: dict) -> bool | (i) in the stage map: something here runs it, rather than reporting a gap.
+is_optional | function | (role: dict) -> bool | `optional: true` — admissible for the role's classes, not owed by them.
+item_for | function | (fact: dict, by_id: dict[str, dict]) -> tuple[dict | governance: None, bool] | The TODO item a worktree is for, and whether the worktree is NAMED for it.
+lines_of | function | (spec: dict, field: str) -> list[str] | A `|` block as the lines it holds, blank ones dropped.
+listed | function | (spec: dict, field: str) -> list[str] | A field that may be one name or a list of them — `from`, `owed`, `classes`.
+load | function | () -> dict | read_yaml(MANIFEST), exiting with a message when the file is absent
+load_todo | function | (path: Path = <repo>/TODO.md) -> dict | governance: TODO.md as data
+print_todo | function | (data: dict) -> None | governance: the burn-down report prints
+print_worktrees | function | (primary: Path, by_id: dict[str, dict]) -> None | governance: the worktree list report prints
+read_stamp | function | (path: Path) -> dict | A stage's own record of what it read and wrote, as `{meta, in, out}`.
+read_yaml | function | (text: str) -> dict | `harness.yaml` — a reader for this file's shape, not a YAML implementation.
+resolve | function | (design, name: str, role: dict) -> dict | One role of one design: verdict, path, and which binding produced it.
+role_classes | function | (role: dict) -> list[str] | a role's classes: as a list, a single name becoming a one-item list
+shell | function | (text: str) -> str | `<...>` to the shell variable it names. An unknown key is left alone so
+stage_io | function | (manifest: dict, design, stage: str, build: str = '', variant: str = 'base') -> dict[str, list[str]] | The paths one stage writes and the paths it was made from, for this design.
+stages | function | (manifest: dict) -> dict[str, dict] | Every stage, in run order — the key order of the manifest's own block.
+stages_of | function | (role: dict) -> list[str] | a role's stages: as a list
+todo_items | function | (text: str) -> dict | governance: `TODO.md` as data: every checkbox item, with its state, id, section and tail.
+todo_problems | function | (data: dict) -> list[str] | governance: What the list says about itself that is not true — the `check` of this reader.
+todo_tally | function | (items: list[dict]) -> dict[str, int] | governance: items counted by state
+worktree_facts | function | (primary: Path) -> list[dict] | governance: Every worktree of the clone at `primary`, measured — nothing judged yet.
+worktree_verdict | function | (f: dict, item: dict | governance: None, named: bool = False) -> tuple[str, str] | One word for the tree's state, and the sentence that says what to do.
+write_stamp | function | (design, stage: str, io: dict[str, list[str]], meta: dict, build: str = '') -> Path | What this stage read and wrote, fingerprinted, for the next run to read.
+```
+
+## `scripts/design.py` {#CLI-API-002}
+<!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=CLI-DES-001
+     derived-from=scripts/design.py -->
+
+`scripts/design.py` MUST define each of these module-level names, with the kind and
+signature given:
+
+```text ndf:normative
+name | kind | signature or value | meaning
+Design | class | — | One `design.yaml`, resolved. Every path field is repo-relative.
+MANIFEST | str | 'design.yaml' | the file name 'design.yaml'
+NA | str | 'n/a' | verdict string 'n/a'
+RUN | str | 'run' | verdict string 'run'
+STAGES | list | — | the stage names in manifest order, read from harness.yaml's stages: block
+UNSERVED | str | 'unserved' | verdict string 'unserved'
+VERDICTS | tuple | (run, n/a, unserved) | ('run', 'n/a', 'unserved') in that order
+_check_signoff_drc | function | (design: Design) -> list[str] | problems with a signoff-drc: split (a deck/engine list that is the whole deck)
+gaps | function | (design: Design, root: Path | None = None) -> list[str] | Declared but not yet on disk — a work item, not a defect in the manifest.
+known_designs | function | (root: Path | None = None) -> list[str] | Every `designs/*/design.yaml` — what `--design` accepts.
+load | function | (name: str, root: Path | None = None) -> Design | read designs/<name>/design.yaml (under root), exiting with the list of designs when absent
+problems | function | (design: Design, root: Path | None = None) -> list[str] | What the manifest claims that the tree does not bear out.
+read_manifest | function | (text: str, name: str) -> Design | Read `design.yaml`.
+```
+
+## `scripts/ndf2manifest.py` {#CLI-API-003}
+<!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=STG-MAP-004
+     derived-from=scripts/ndf2manifest.py -->
+
+`scripts/ndf2manifest.py` MUST define each of these module-level names, with the kind and
+signature given:
+
+```text ndf:normative
+name | kind | signature or value | meaning
+MANIFEST | Path | — | the path <repo>/harness.yaml
+SECTIONS | dict | — | section -> (file, area, noun, refines, layer) for the catalogue
+absorb | function | (manifest: str, root: Path = <repo>/docs/ndf-harness/10-architecture/manifest) -> list[str] | Rewrite the catalogue from `manifest`, keeping every ID a name already has.
+build | function | (root: Path = <repo>/docs/ndf-harness/10-architecture/manifest) -> str | The manifest the tree states: every live block, in file then clause order.
+main | function | (argv: list[str] | None = None) -> int | the CLI: --check / --write / --absorb [--manifest P] [--catalogue P]
+read_catalogue | function | (root: Path = <repo>/docs/ndf-harness/10-architecture/manifest) -> list[Clause] | every MAN-* clause under the catalogue, in file then clause order
+split | function | (manifest: str) -> list[Chunk] | `harness.yaml` as chunks whose concatenation is the file, byte for byte.
+```
+
+## `scripts/flow_report.py` {#CLI-API-004}
+<!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=CLI-REP-001
+     derived-from=scripts/flow_report.py -->
+
+`scripts/flow_report.py` MUST define each of these module-level names, with the kind and
+signature given:
+
+```text ndf:normative
+name | kind | signature or value | meaning
+BOX_CAPTION | dict | — | artifact kind -> the caption printed under its box
+COLOUR | dict | — | verdict -> its colour on the board and in the figure
+CPITCH | int | 244 | figure column pitch, px
+DETAIL_MAX | int | 3 | most detail lines under a box
+DETAIL_SIZE | float | 9.5 | detail text size, px
+DETAIL_W | int | 170 | detail text width, px
+GRAPH_EDGES | list | — | (from, to, stage) per edge, from harness.py graph()
+GRAPH_NODES | dict | — | drawn artifact -> (col, row, title, path, kind, note), from harness.py graph()
+MARGIN | int | 24 | figure margin, px
+NH | int | 46 | figure box height, px
+NW | int | 186 | figure box width, px
+RPITCH | int | 82 | figure row pitch, px
+_coverage | function | (facts: dict[str, str]) -> tuple[float, int, int, float | None] | None | (percent, seeded pins, total pins, floor) from a power.txt, or None.
+_tw | function | (text: str, size: float, mono: bool = False) -> float | How wide `text` comes out, in px, at `size`.
+_wrap | function | (text: str, width: float, size: float, maxlines: int) -> list[str] | `text` as the lines it will be drawn on: greedy, broken on spaces.
+artifact_graph | function | (statuses: dict, repo: Path, meta: dict | None = None, notes: dict | None = None, sync: dict | None = None) -> str | None | `notes` overrides a node's static note with something measured this run.
+graph_for | function | (meta: dict, statuses: dict) -> tuple[dict, list] | This design's nodes and edges: templates filled, `n/a` stages removed.
+graph_notes | function | (run_dir: Path, statuses: dict | None = None, meta: dict | None = None) -> dict[str, str] | Node notes measured from this run, not hardcoded.
+moved_paths_cell | function | (meta: dict, budget: int = 88) -> str | What the working tree changed into, as one line of Markdown.
+pnr_block | function | (pnr: Path) -> tuple[str, list[str]] | (headline, markdown lines) for the `pnr` stage, from pnr.txt.
+power_block | function | (power: Path) -> tuple[str, list[str]] | (headline, markdown lines) for the `power` stage, from power.txt.
+read_ndf_lint | function | (path: Path) -> tuple[list[dict], list[dict], list[str]] | `ndf-lint.txt` as (per-rule budget rows, findings, coverage lines).
+signoff_block | function | (path: Path) -> tuple[str, list[str]] | (headline, markdown lines) for the `signoff` stage, from signoff.txt.
+spec_block | function | (path: Path) -> tuple[str, list[str]] | (headline, markdown lines) for the `spec` stage, from ndf-lint.txt.
+synth_block | function | (area: Path) -> tuple[str, list[str]] | (headline, markdown lines) for the `synth` stage, from area.txt.
+thin | function | (n: int) -> str | A grouped integer, thin-space separated.
+```

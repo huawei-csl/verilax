@@ -111,3 +111,21 @@ No role is `generated` today, so the real cases are none and the test prints
 `none` rather than passing silently. Toy generators show that it can fail: one
 writes the time, one writes nothing. It does not check the first sentence of
 [[HAR-PROV-002]], that the script reads the design's NDF tree.
+
+## The Python tables are the scripts' module interface {#VER-API-001}
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1
+     verifies=STG-MAP-001,CHR-GOAL-001
+     model=scripts/tests/test_harness_ndf_api.py -->
+
+`scripts/tests/test_harness_ndf_api.py` MUST pass on every commit that lands on
+`main`. For each row of [[CLI-API-001]] to [[CLI-API-004]], it checks that the
+module defines the name with the listed kind, that a function's parameter names
+match the listed signature, and that a string constant has the listed value.
+
+The tables are what lets a rebuilt script be judged by the real gate,
+`scripts/tests`. Without them, a rebuild fails at import before any behaviour is
+tested. The fifth clean-room rebuild (2026-10-26) shows the gap: it passed 271
+of the 603 tests, and nine test modules never collected.
+
+What it does not check is that the tables are complete. Completeness comes from
+re-running the trace in `python-api.md` after the suite changes.
