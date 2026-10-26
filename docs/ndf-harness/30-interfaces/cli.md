@@ -268,3 +268,53 @@ dropped from the figure, along with its boxes and edges.
 The rest of the rendering is presentation and outside what this tree fixes:
 which headline each stage's cell quotes from its log, the theme, and the
 HTML. `scripts/build_report.py` owns the theme.
+
+## A run's identity, and a tree that moves under it {#CLI-RUN-001}
+<!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=CLI-FLOW-002
+     derived-from=scripts/flow.sh -->
+
+**The snapshot.** A run MUST snapshot the working tree before its first stage
+and again after its last, with `snapshot_tree <patch-file>`. A snapshot is
+`git add -A` into a temporary index started from `HEAD`. It excludes
+`designs/*/reports/status/*`, and also the `--build` root when that lies inside
+the tree. It prints `<tree-sha> <patch-id>`:
+
+- the tree is that index's `git write-tree`;
+- the patch is `git diff --cached --binary HEAD`;
+- the patch id is the first 12 hex digits of `git patch-id --stable`, or of the
+  patch's sha1 if that is empty, and it is `""` for a clean tree.
+
+**The name.** A clean run is named `status_<design><tag>_<commit>`, and a dirty
+one `status_<design><tag>_<commit>_dirty<patch-id>`. `<tag>` is `_<variant>`
+for an exploration and `""` for `base`.
+
+**The run's inputs.** `scripts/run_inputs.sh` defines `run_inputs <design>`,
+which prints one git pathspec per line:
+
+```text ndf:normative
+designs/<design>
+harness.yaml
+hdl
+toolchains
+scripts
+:(exclude)scripts/tests
+:(exclude)scripts/wt.sh
+:(exclude)scripts/slurm
+```
+
+`flow.sh` and `wt.sh land` MUST both read this one list.
+
+**When the tree moved.** After the last stage, the run compares its two
+snapshots:
+
+- **An input moved:** `git diff-tree -r --name-only <start> <end> -- <inputs>`
+  is non-empty. The same applies when a tree sha is missing and the patch ids
+  differ. The run MUST be renamed
+  `status_<design><tag>_<commit>_moved_<start-id|clean>_<end-id|clean>`, both
+  patches are kept, and `meta.tsv` gets `moved_paths_n` and `moved_paths`, which
+  is every path that moved, `, `-joined.
+- **Only non-inputs moved:** the trees differ but no input did. The numbers
+  stand and the name is kept. `meta.tsv` gets `commit_end`,
+  `moved_elsewhere_n` and `moved_elsewhere`.
+
+**Under `--dry-run`** no second snapshot is taken.
