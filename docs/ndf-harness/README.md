@@ -14,8 +14,9 @@ part written by hand for that design ([[CHR-GOAL-001]]).
 There is no architecture authority, because a harness has no programmer-visible
 state for an external specification to own ([[CHR-SCOPE-001]]).
 
-The microarchitecture authority is **this tree**. [`harness.yaml`](../../harness.yaml)
-and the scripts that read it (`scripts/harness.py`, `scripts/design.py`,
+The microarchitecture authority is **this tree**, and since [[D-0006]] that
+includes the catalogue: [`harness.yaml`](../../harness.yaml) is rebuilt from
+`10-architecture/manifest/` byte for byte. The file and the scripts that read it (`scripts/harness.py`, `scripts/design.py`,
 `scripts/flow.sh`) implement it. When the two disagree, the disagreement is
 recorded as a `Q-*` and resolved in one direction or the other, and never
 silently. At `spec-v0.1` every clause was lifted from prose that already
@@ -35,6 +36,8 @@ docs/ndf-harness/
     glossary.md         DEF-*    role, stage, class, generator
   10-architecture/
     stage-map.md        STG-*    the flow's shape, declared once
+    manifest/           MAN-*    the catalogue: every harness.yaml chunk, verbatim,
+                                 one clause each; harness.yaml is rebuilt from it
   20-behavior/
     provenance.md       HAR-PROV-*   how a role came to exist
     verdicts.md         HAR-VRD-*    what the report says about a role and a skip
@@ -68,6 +71,10 @@ with three deltas:
 - **The `verif` clauses bind to the harness's own checks.** `model=` names
   `scripts/harness.py`, `scripts/design.py` or a test under `scripts/tests/`.
   The tree never transcribes a role, stage or artifact out of `harness.yaml`.
+- **The catalogue is written by a script.** `10-architecture/manifest/` is
+  rewritten whole by `scripts/ndf2manifest.py --absorb` from `harness.yaml`.
+  `--write` goes the other way, and `--check` holds the two equal byte for byte
+  ([[D-0006]]). Prose added outside a block there is not kept.
 - **No groups.** Every clause is baseline.
 
 ## Status

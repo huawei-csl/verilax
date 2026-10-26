@@ -7,7 +7,9 @@ the flow's shape lives and what keeps the copies of it from drifting apart.
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-GOAL-001
      derived-from=harness.yaml -->
 
-These facts MUST be declared in `harness.yaml` and nowhere else:
+These facts MUST be declared once, in the catalogue under
+`10-architecture/manifest/`, from which `harness.yaml` is rebuilt byte for byte
+([[D-0006]]):
 
 - the order of the stages;
 - each stage's command and fail policy;
@@ -15,7 +17,8 @@ These facts MUST be declared in `harness.yaml` and nowhere else:
   wrote it.
 
 `scripts/flow.sh`, `scripts/design.py` and the run report MUST read them from
-there, through `scripts/harness.py`. None of them may keep its own list.
+`harness.yaml`, through `scripts/harness.py`. None of them may keep its own
+list, and `harness.yaml` MUST be exactly what the catalogue rebuilds.
 
 A stage MAY keep a body in `flow.sh` when its logic is not a single command, but
 its place in the order and its artifacts are still declared in the manifest

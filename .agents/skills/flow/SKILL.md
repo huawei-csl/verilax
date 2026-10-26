@@ -16,7 +16,10 @@ data (TODO #91, #92).
 **The rule that follows from that:** a request to add, remove or change a stage is
 a change to `harness.yaml` and to every `designs/*/design.yaml`. Editing
 `flow.sh` is the exception, not the starting point — and `scripts/design.py check`
-will refuse the tree until every design has answered for the new stage.
+will refuse the tree until every design has answered for the new stage. Every
+chunk of `harness.yaml` is also a clause of `docs/ndf-harness/`, so after any
+edit to it run `scripts/ndf2manifest.py --absorb` and commit the catalogue it
+rewrites; `test_ndf2manifest.py` fails until you do.
 
 ## Running it
 

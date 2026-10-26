@@ -20,6 +20,12 @@
 #     scripts/harness.py stages             # the stage map, and what each stage owns
 #     scripts/harness.py check              # exit non-zero if a manifest lies
 #
+# EVERY CHUNK OF THIS FILE IS ALSO A CLAUSE of the harness's own NDF tree, verbatim:
+# `docs/ndf-harness/10-architecture/manifest/`, from which this file is rebuilt byte
+# for byte (that tree's D-0006, TODO #132g). After editing it here, run
+# `scripts/ndf2manifest.py --absorb`; `scripts/tests/test_ndf2manifest.py` fails
+# until the two agree.
+#
 # IT IS ALSO THE STAGE MAP, since TODO #91. It did not use to be: `scripts/flow.sh`
 # fixed the order of the twenty-three stages in an array, `scripts/design.py` kept
 # a second copy of the list, and the shape of the flow was written out by hand in

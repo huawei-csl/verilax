@@ -11,6 +11,29 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-10-26 — The catalogue moves into the tree; harness.yaml is rebuilt from it
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `10-architecture/manifest/` (new, written by `scripts/ndf2manifest.py
+  --absorb`), `decisions/D-0006.md`, `decisions/D-0004.md`, `00-charter/charter.md`,
+  `10-architecture/stage-map.md`, `README.md`, `ndf.yaml` · prefixes `MAN` `D` ·
+  baseline `spec-v0.1`
+- **Kind:** added, decision, superseded (in part), manifest
+- **Source:** the user's instruction of 2026-10-26, "fix the harness ndf-harness, so
+  that you could rebuild the harness just from the ndf", and `harness.yaml` itself
+- **Clauses added:** 114 `MAN-*` clauses (top 2, sections 9, provenance 4, verdicts 4,
+  bindings 4, classes 2, roles 19, generators 4, stages 26, stage notes 2, artifacts 38),
+  each holding one chunk of `harness.yaml` verbatim; `D-0006`
+- **Clauses modified:** `CHR-SCOPE-002` and `STG-MAP-001` (the catalogue is in the tree
+  now, and `harness.yaml` is rebuilt from it); `D-0004` (a partial-supersession note
+  pointing to `D-0006`; its placement and scope rules stand). No `since=` moved.
+- **Manifest:** prefix `MAN` registered; `harness.yaml`'s `reference:` comment now says
+  it is generated.
+- **Invalidates:** nothing published. Every later edit to `harness.yaml` now needs
+  `scripts/ndf2manifest.py --absorb` in the same commit (`test_ndf2manifest.py`).
+  `scripts/ndf.py` no longer reads a `#` line inside a fenced block as a heading; all
+  seven trees' check output is unchanged by that.
+
 ### 2026-10-21 — The L2 shape of every manifest entry, after a clean-room rebuild
 
 - **Author:** andri · **Commit:** this entry's

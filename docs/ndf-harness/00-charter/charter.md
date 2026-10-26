@@ -66,10 +66,8 @@ harness.yaml                  what has to EXIST for it, what PRODUCES each part,
                               and what the flow DOES with it
 ```
 
-This tree adds no fourth file of that kind. It states the contracts that
-`harness.yaml` implements, and `harness.yaml` remains the one place that holds
-the mechanism: the roles, the bindings, the stages and the artifacts. A clause
-here that started to list stages would be a second copy of the stage map, which
-is the thing [[STG-MAP-001]] forbids ([[D-0004]]). A clause may still name an
-entry as an example, or as the subject of a rule about one stage. What it may
-not do is hold the catalogue.
+This tree adds no fourth file of that kind, but it now holds the third one.
+Every chunk of `harness.yaml` is a clause under `10-architecture/manifest/`, and
+`scripts/ndf2manifest.py` rebuilds the file from those clauses byte for byte
+([[D-0006]]). The contracts above that catalogue say what an entry is allowed
+to be. The catalogue says which entries exist.
