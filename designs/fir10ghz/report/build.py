@@ -414,8 +414,10 @@ def render(private: bool, fig_href: str) -> str:
         text = text.replace(k, v)
     if private:
         text = re.sub(r"(?<!!)\[([^\]]+)\]\((?![a-z]+:)([^)\s]+)\)", r"\1", text)
-        front = ("---\ntitle: \"fir10ghz — the architectural history of a six-tap FIR, "
-                 "2.0 ns to 166.7 ps\"\nsubtitle: \"TODO #130g, #133d: every step of `fir` and "
+        # The title is the template's own heading, so it moves with the target.
+        h1 = re.search(r"^# (.+)$", text, re.M)
+        title = h1.group(1).replace('"', "'") if h1 else "fir10ghz"
+        front = (f"---\ntitle: \"{title}\"\nsubtitle: \"every step of `fir` and "
                  "`fir10ghz`, regenerated from the iteration log\"\nauthor:\n  - Renzo Andri\n"
                  f"date: {last}\nlang: en\n---\n\n")
         text = front + text
