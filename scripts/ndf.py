@@ -491,7 +491,13 @@ def _parse_file(path: str, text: str) -> tuple[list[Clause], list[Ref], list[Tom
     exactly the attribution `dangling-ref`'s `reserved` class depends on.
     """
     line_of = _line_indexer(text)
-    headings = list(HEADING.finditer(text))
+    # A `#` line inside a fenced block is not a heading — it is a shell or YAML
+    # comment, and markdown never reads it as one. `docs/ndf-harness`'s catalogue
+    # quotes `harness.yaml` verbatim, and before this its comments ended the clause
+    # that held them and orphaned the block.
+    fenced = [(m.start(), m.end()) for m in FENCE.finditer(text)]
+    headings = [h for h in HEADING.finditer(text)
+                if not any(lo <= h.start() < hi for lo, hi in fenced)]
     clauses: list[Clause] = []
     spans: list[tuple[int, int, str]] = []
 

@@ -101,6 +101,17 @@ def test_an_anchored_subsection_starts_its_own_clause():
     assert "Child body" not in clauses[0].body
 
 
+def test_a_comment_line_inside_a_fenced_block_is_not_a_heading():
+    """`docs/ndf-harness`'s catalogue quotes YAML, whose `# ...` comments are not headings."""
+    clauses, _, _ = parse(
+        "## An entry {#CUBE-E-001}\n<!-- ndf: kind=arch -->\n\n"
+        "```text ndf:normative\n# a YAML comment\nkey: value\n```\n\n"
+        "## Next {#CUBE-E-002}\n<!-- ndf: kind=arch -->\n\nNext body.\n"
+    )
+    assert [c.id for c in clauses] == ["CUBE-E-001", "CUBE-E-002"]
+    assert clauses[0].blocks == ["# a YAML comment\nkey: value\n"]
+
+
 def test_inline_code_refs_are_notation_and_fenced_refs_are_edges():
     _, refs, _ = parse(
         "## Conventions {#CUBE-X-001}\n<!-- ndf: kind=info -->\n\n"
