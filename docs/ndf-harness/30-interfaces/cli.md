@@ -218,3 +218,51 @@ A run of `scripts/flow.sh --design <name>` MUST:
 
 Everything it writes MUST be under the build root or the status directory, and
 both are gitignored.
+
+## The status board {#CLI-REP-001}
+<!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=CLI-FLOW-002
+     derived-from=scripts/flow_report.py -->
+
+`scripts/flow_report.py --run-dir <run> [--out-dir <dir>] [--no-html] [--repo <checkout>]`
+MUST render one design's board from a run record. Without `--out-dir`, the
+directory is `designs/<design>/reports/status/`, with the design taken from the
+run's `meta.tsv`. `flow.sh` MUST call it before each stage, with `meta.tsv`'s
+`running` row naming the stage the run is waiting on. It MUST call it again
+after each stage, and once more at the end. A board is therefore up to date
+while a run is in progress. A failure to render
+MUST NOT fail the run.
+
+It reads the run's `meta.tsv`, `run.tsv`, each `<stage>.log`, and the stage
+artifacts the figure names, and writes:
+
+```text ndf:normative
+path                                       what
+status<tag>.md, status<tag>.html           the board; <tag> is "" for base, -<variant> otherwise
+logs/stages<tag>.tsv                       the state: stage verdict secs why ran_at run commit patchid host
+logs/<stage><tag>.log                      the latest log of the row that won
+logs/runs/<run>/                           each run's meta.tsv, run.tsv and manifest
+logs/patches/<id>.patch                    the diff a dirty run measured
+```
+
+The board is a state, not a page per run. Each row of this run's `run.tsv`
+MUST replace the stage's state row when both of these hold:
+
+- its verdict is one of `ok`, `FAIL`, `PARTIAL`, `MISSING`, `KILLED`, `n/a` or
+  `unserved`. `reused` and `not-run` replace nothing, because the files are
+  still the ones an earlier run wrote;
+- it is not older than the row already there, by `ran_at` in UTC. A record
+  folded late, for example one pulled from the cluster, MUST NOT take a row
+  back in time.
+
+A variant's board shows its own rows on top of the base board's, so an
+exploration never overwrites the target's `pnr` row.
+
+The board's figure is the artifact graph. A box is an artifact with a `kind:`,
+and an edge runs from each `from:` artifact, labelled with `by:`. A box sits at
+its `at:` when one is given. Otherwise its column is its depth in the `from`
+graph and its row is its order within that column. A stage the design skips is
+dropped from the figure, along with its boxes and edges.
+
+The rest of the rendering is presentation and outside what this tree fixes:
+which headline each stage's cell quotes from its log, the theme, and the
+HTML. `scripts/build_report.py` owns the theme.
