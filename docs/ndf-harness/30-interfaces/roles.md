@@ -85,7 +85,14 @@ writes       required   the roles it produces; a list of names under roles:
 gate         required   the fixed gate that decides it is done, or none
 evidence     required   the file the gate's verdict is written to, or none
 note         required   what it is and what it is not
+reproduce    optional   the command writing its roles under <out> for <name>, or exempt by D-NNNN
 ```
+
+`reproduce:` MUST be present on every generator that writes a role marked
+`generated` ([[HAR-PROV-002]], [[D-0009]]). The command runs under `bash` from
+the repository root, with `<name>`, `<out>` and `<python>` substituted. An
+exemption MUST name a decision record under `decisions/` that says why the
+generator cannot be run that way.
 
 Each role in `writes:` MUST name this generator as its `generator:`. Each role
 that names a generator MUST be in that generator's `writes:`.

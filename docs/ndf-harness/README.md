@@ -94,10 +94,8 @@ clause fails a test.
 
 What is genuinely unsettled:
 
-- [[Q-001]]: the one property that makes `generated` different from `agentic`
-  has no check.
-- Four of fourteen L1 must-level contracts have no acceptance criterion
-  (`coverage --list`). [[HAR-PROV-002]] is [[Q-001]]. The fixed gate of
+- Three of fourteen L1 must-level contracts have no acceptance criterion
+  (`coverage --list`). The fixed gate of
   [[HAR-PROV-003]] is `ndf2rtl.py`'s own, and no criterion here cites it yet.
   [[HAR-PROV-005]] is checked only in its count half: the `why:` it asks for is
   prose, which no check can read. Neither class

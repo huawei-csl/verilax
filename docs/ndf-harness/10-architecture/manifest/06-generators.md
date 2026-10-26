@@ -18,7 +18,10 @@ a block is not kept.
 
 # What turns a normative input into a repository artifact. A generator named here
 # with `script: none` DOES NOT EXIST — that is the finding, not an oversight, and
-# `harness.py report` counts the roles each one would own.
+# `harness.py report` counts the roles each one would own. A generator that writes
+# a `generated` role also carries `reproduce:`, the command that writes its roles
+# under `<out>` for design `<name>`, or `exempt by D-NNNN`. A test runs it twice
+# and compares the bytes; none needs it yet.
 generators:
 ```
 

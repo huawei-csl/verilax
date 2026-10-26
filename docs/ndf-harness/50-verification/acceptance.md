@@ -95,3 +95,19 @@ What it does not check is the behaviour each row describes, such as what
 `scripts/tests` checks. A rebuilt script is accepted when this file and those
 tests pass against it. The exit order of [[CLI-FLOW-001]] and the run record of
 [[CLI-FLOW-002]] are checked by no test yet.
+
+## A generated role reproduces {#VER-GEN-001}
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1
+     verifies=HAR-PROV-002 model=scripts/tests/test_generated_reproduces.py -->
+
+`scripts/tests/test_generated_reproduces.py` MUST pass on every commit that
+lands on `main`. For every role marked `generated`, and every design whose class
+admits it, it runs the generator's `reproduce:` command ([[HAR-GEN-001]]) twice
+into two scratch directories. The two trees MUST be equal byte for byte and MUST
+NOT be empty. A generator with no `reproduce:` fails the test. So does an
+exemption that names no decision record.
+
+No role is `generated` today, so the real cases are none and the test prints
+`none` rather than passing silently. Toy generators show that it can fail: one
+writes the time, one writes nothing. It does not check the first sentence of
+[[HAR-PROV-002]], that the script reads the design's NDF tree.

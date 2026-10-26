@@ -28,7 +28,8 @@ reproduce it. It is the only provenance that makes a role a function of the
 specification, so it MUST NOT be claimed for an artifact that a run reproduces
 only in substance.
 
-Nothing yet checks the second sentence ([[Q-001]]).
+[[VER-GEN-001]] checks the second sentence by running the generator twice
+([[D-0009]]).
 
 ## `agentic` means the verdict reproduces {#HAR-PROV-003}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=HAR-PROV-001

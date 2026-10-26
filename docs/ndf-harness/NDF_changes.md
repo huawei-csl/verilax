@@ -11,6 +11,24 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-10-26 — Q-001 closed: a generated role is run twice
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `20-behavior/provenance.md`, `30-interfaces/roles.md`,
+  `50-verification/acceptance.md`, `open/Q-001.md`, `decisions/D-0009.md` (new),
+  `README.md`, the catalogue (through `harness.yaml`'s generators header) ·
+  prefixes `HAR` `VER` `D` `Q` · baseline `spec-v0.1`
+- **Kind:** decision, question, added
+- **Source:** the user's answer to Q-001 (reading 2), session 2b36ba01, 2026-10-26
+- **Clauses added:** `VER-GEN-001`, `D-0009`
+- **Clauses modified:**
+  - `HAR-GEN-001`: a `reproduce:` row, required on a generator of a `generated` role;
+  - `HAR-PROV-002`: names its check instead of Q-001;
+  - `Q-001`: closed.
+  No `since=` was bumped.
+- **Invalidates:** nothing. No role is `generated`, so no generator's entry changes.
+  Coverage moves from 4/14 to 3/14 unverified L1 musts.
+
 ### 2026-10-26 — Q-002 and Q-003 closed: `optional` is read, vendored is not a gap
 
 - **Author:** andri · **Commit:** this entry's
@@ -36,6 +54,7 @@ and any baseline bump as needing explicit human approval.
   No `since=` was bumped.
 - **Invalidates:** the README's headline "8 of 19 … the other 11", now "8 of 18 …
   the other 10 …; 1 is vendored". Coverage moves from 5/14 to 4/14 unverified L1 musts.
+
 ### 2026-10-26 — The check order, `--clock-ns`, the environment, `design.yaml` syntax
 
 - **Author:** andri · **Commit:** this entry's
