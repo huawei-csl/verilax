@@ -1,23 +1,38 @@
 # XiangShan XSTop assembled over its five hardened blocks (TODO #120o, D-0011).
 #
 # ../config.mk is the flat XSTop, which flow.sh's `synth` stage still reads;
-# this file is that one plus ORFS's BLOCKS, so the flat synth is left as it
-# was, and a run of it can never set ORFS hardening the five blocks itself on
-# the host (BLOCKS makes every block abstract a prerequisite of synth, and a
-# missing one is built by running that block's whole flow).
+# this file is that one plus the five block abstracts, so the flat synth is left
+# as it was.
 #
-# The abstracts are expected where the block chains wrote them, under the same
-# build root: build/pnr/results/asap7/xiangshan_<Block>/base/<Block>.lef and
-# <Block>_typ.lib. Synth blackboxes the five modules from those libs (ORFS's
-# slang path passes --blackboxed-module for every liberty cell), so the top's
-# netlist is the glue: nocMisc, the TileLink/AXI/CHI bridges, the peripherals,
-# ~1.25 M of XSTop's 9.38 M cells.
+# The assembly is its own FLOW_VARIANT (#144e). It shares the flat run's
+# DESIGN_NICKNAME, so under `base` its 1_synth (the glue alone) and every later
+# result would overwrite the flat run's in build/pnr/*/asap7/xiangshan/base, and
+# the fetch in offload-route.sh would move the flat run aside. Its results are
+# build/pnr/*/asap7/xiangshan/assembly.
+#
+# That is also why this is not ORFS's BLOCKS: BLOCKS looks for the abstracts
+# under the top's own FLOW_VARIANT (<nickname>_<Block>/assembly), and the block
+# chains wrote them to base. It would also make every abstract a prerequisite of
+# synth, and build a missing one by running that block's whole flow on the host.
+# So the abstracts are listed here by hand, where the block chains wrote them,
+# under the same build root: build/pnr/results/asap7/xiangshan_<Block>/base/
+# <Block>.lef, <Block>_typ.lib and 6_final.gds (the last for the merge). A missing
+# one stops make with no rule to build it. Synth blackboxes the five modules from
+# those libs (ORFS's slang path passes --blackboxed-module for every liberty
+# cell), so the top's netlist is the glue: nocMisc, the TileLink/AXI/CHI bridges,
+# the peripherals, ~1.25 M of XSTop's 9.38 M cells.
 #
 # Run on the cluster: designs/xiangshan/hw/pnr/offload-route.sh XSTop ...
 TOP_DIR := $(dir $(lastword $(MAKEFILE_LIST)))
 include $(TOP_DIR)/../config.mk
 
-export BLOCKS = Frontend MemBlock Backend L2Top OpenLLC
+export FLOW_VARIANT = assembly
+
+XS_BLOCKS = Frontend MemBlock Backend L2Top OpenLLC
+XS_BLOCK_RES = $(WORK_HOME)/results/$(PLATFORM)/$(DESIGN_NICKNAME)_$(1)/base
+export ADDITIONAL_LEFS += $(foreach b,$(XS_BLOCKS),$(call XS_BLOCK_RES,$(b))/$(b).lef)
+export ADDITIONAL_LIBS += $(foreach b,$(XS_BLOCKS),$(call XS_BLOCK_RES,$(b))/$(b)_typ.lib)
+export ADDITIONAL_GDS  += $(foreach b,$(XS_BLOCKS),$(call XS_BLOCK_RES,$(b))/6_final.gds)
 
 # --- floorplan ---------------------------------------------------------------------
 # The five blocks are 5.72 mm2 of the die (OpenLLC alone 1880 um square, its four

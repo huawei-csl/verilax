@@ -24,8 +24,10 @@ PNR="$DESIGN_DIR/build/pnr"
 rel() { printf '%s' "${1#"$REPO_DIR"/}"; }
 
 TOP_CFG="$DESIGN_DIR/pnr/XSTop/config.mk"
-BLOCKS="$(sed -n 's/^export BLOCKS *= *//p' "$TOP_CFG" 2>/dev/null)"
-[ -n "$BLOCKS" ] || { echo "[blocks] no BLOCKS in $(rel "$TOP_CFG")"; exit 1; }
+BLOCKS="$(sed -n 's/^XS_BLOCKS *= *//p' "$TOP_CFG" 2>/dev/null)"
+[ -n "$BLOCKS" ] || { echo "[blocks] no XS_BLOCKS in $(rel "$TOP_CFG")"; exit 1; }
+# The assembly's own FLOW_VARIANT: base under the top's nickname is the flat run's (#144e).
+TOP_VARIANT="$(sed -n 's/^export FLOW_VARIANT *= *//p' "$TOP_CFG" 2>/dev/null)"
 [ -d "$PNR/results/asap7" ] || { echo "[blocks] $(rel "$PNR")/results/asap7 does not exist: no block has been hardened in this build root"; exit 1; }
 
 size() { du -h "$1" 2>/dev/null | cut -f1; }
@@ -81,7 +83,7 @@ for b in $BLOCKS; do
     fi
 done
 
-top_res="$PNR/results/asap7/xiangshan/base"
+top_res="$PNR/results/asap7/xiangshan/${TOP_VARIANT:-assembly}"
 top_jid="$(cat "$PNR/.offload-XSTop-jobid" 2>/dev/null || echo -)"
 echo "[blocks] --- XSTop, assembled over the blocks' abstracts (pnr/XSTop/config.mk, #120o; cluster job $top_jid)"
 stat="$PNR/offload-XSTop/reports/synth_stat.txt"

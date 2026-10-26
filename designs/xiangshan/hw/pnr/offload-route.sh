@@ -193,20 +193,26 @@ CONTAINER_ROOT="$REPO_DIR"
 CONFIG_REL="designs/xiangshan/pnr/$BLOCK/config.mk"
 [ -f "$REPO_DIR/$CONFIG_REL" ] || fail "no $CONFIG_REL -- a block is routed from its own config.mk"
 NICK="xiangshan_$BLOCK"
+VARIANT="base"
 # XSTop is the top assembled over the blocks (pnr/XSTop/config.mk, #120o): it is
 # the design itself, so its nickname is the top's, and it ships the five block
-# abstracts its BLOCKS list names instead of a constraint file of its own.
+# abstracts its XS_BLOCKS list names instead of a constraint file of its own.
+# Its FLOW_VARIANT is its config's, not base: base under the top's nickname is
+# the flat run's, which the fetch below would otherwise move aside (#144e).
 TOP_BLOCKS=""
 if [ "$BLOCK" = XSTop ]; then
     NICK="xiangshan"
-    TOP_BLOCKS="$(sed -n 's/^export BLOCKS *= *//p' "$REPO_DIR/$CONFIG_REL")"
-    [ -n "$TOP_BLOCKS" ] || fail "$CONFIG_REL names no BLOCKS"
+    TOP_BLOCKS="$(sed -n 's/^XS_BLOCKS *= *//p' "$REPO_DIR/$CONFIG_REL")"
+    [ -n "$TOP_BLOCKS" ] || fail "$CONFIG_REL names no XS_BLOCKS"
+    VARIANT="$(sed -n 's/^export FLOW_VARIANT *= *//p' "$REPO_DIR/$CONFIG_REL")"
+    [ -n "$VARIANT" ] && [ "$VARIANT" != base ] \
+        || fail "$CONFIG_REL sets no FLOW_VARIANT of its own; under base it would overwrite the flat run's results"
 fi
 WORK_REL="designs/xiangshan/build/pnr"
-RES_REL="$WORK_REL/results/asap7/$NICK/base"
-LOG_REL="$WORK_REL/logs/asap7/$NICK/base"
-REP_REL="$WORK_REL/reports/asap7/$NICK/base"
-OBJ_REL="$WORK_REL/objects/asap7/$NICK/base"
+RES_REL="$WORK_REL/results/asap7/$NICK/$VARIANT"
+LOG_REL="$WORK_REL/logs/asap7/$NICK/$VARIANT"
+REP_REL="$WORK_REL/reports/asap7/$NICK/$VARIANT"
+OBJ_REL="$WORK_REL/objects/asap7/$NICK/$VARIANT"
 case "$FROM" in
     grt)   SHIP="5_1_grt.odb 5_1_grt.sdc route.guide updated_clks.sdc clock_period.txt"
            GOALS="do-5_2_route" ;;

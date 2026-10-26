@@ -14,16 +14,17 @@
 #
 # XSTop does not place and route flat on this host (D-0011), so it is built the
 # way ORFS's own hierarchical designs are: pnr/<Block>/config.mk per block, and
-# `BLOCKS = ...` in pnr/config.mk once the top is assembled. ORFS then hardens
-# every block itself, before the top's synth, and this script is not needed.
-# It exists for what comes BEFORE that: one block at a time, cgroup-capped,
-# with the wall clock and the memory peak written down, because the block
-# order of D-0011 is decided by what the first block measures.
+# a top, pnr/XSTop/config.mk, assembled over their abstracts (#120o). The top
+# lists the abstracts itself rather than through ORFS's BLOCKS, which would
+# harden a missing block on the host and look for it under the top's variant
+# (#144e). This script hardens one block at a time, cgroup-capped, with the
+# wall clock and the memory peak written down, because the block order of
+# D-0011 is decided by what the first block measures.
 #
 # The source set is the top's (hw/syn/gen-sources.sh, run by the synth stage);
 # this script refuses to run without it rather than regenerate it.
 #
-# Outputs land where ORFS's BLOCKS rule looks for them, under the top's build
+# Outputs land where the top's config looks for them, under the top's build
 # root: build/pnr/{results,logs,reports}/asap7/xiangshan_<Block>/base/. The
 # measurement goes to build/pnr/harden-<Block>.tsv.
 {   # Parsed whole before it runs (TODO #113a): an edit saved mid-run cannot splice in.
