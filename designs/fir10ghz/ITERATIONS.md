@@ -123,6 +123,7 @@ states it.
 | I11d | 2026-10-26 | the same | probe: the same | 135 | 135.49 (−0.49, one endpoint: cell 0's pair → the output adder's first stage; Fmax 7380.79 MHz) | 582 | 777 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --clock-ns 0.135 --from pnr --to pnr` |
 | I11e | 2026-10-26 | the same | probe: the same | 130 | 133.75 (−3.75, 28 endpoints: a coefficient register → the first product stage; Fmax 7476.56 MHz) | 587 | 777 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --clock-ns 0.130 --from pnr --to pnr` |
 | I11 | 2026-10-26 | `de960d4` (this row's commit carries it) | D-0028: the accumulator pairs, each cell's sample and stage registers, the output adder's and the output register without reset (pyCircuit `1afc298a`, `no_reset`); the first `TAPS - 1` results after a reset undefined, a drain for a zero-padded start; target unchanged | 153.8 (SDC) | **142.59 (+11.21 ps, the `c_shift` port), closes**; reg → reg Fmax 7067.98 MHz | 553 | 773 routed (1068 synthesis) | 6 | 14.6 / 2.25 | 0 (signoff 55: 42 in `fir6_top`, 13 in cells) | met at FF (0 violations) | kept | [D-0028](ndf/decisions/D-0028.md), runs `status_fir10ghz_de960d4_moved_clean_3e9378df1417` (renamed: the surface map moved under it, the RTL did not) and `status_fir10ghz_4a2cb9f` (`--reuse`, `params`/`unit`/`impl-gate` green); sweep I11b–I11e: closes 145 / 140, wall ~134–136 ps |
+| I12 | 2026-10-26 | `7ba89ed`-dirty (this row's commit carries it; pyCircuit `1afc298a`) | D-0029: the coefficient registers without reset too, every stimulus loads a set (zeros for the zero filter) after a reset; **target 140 ps** (clause, SDC, `clock-ns`), the user's | 140 (SDC) | **134.16 (+5.84 ps, cell 1's second stage → its sum register), closes**; reg → reg Fmax 7453.79 MHz | 564 | 773 routed (1068 synthesis) | 6 | 16.7 / 2.34 | 0 (signoff 68: 53 in `fir6_top`, 15 in cells) | met at FF (0 violations) | kept | [D-0029](ndf/decisions/D-0029.md), run `status_fir10ghz_7ba89ed_moved_313b4a0d0a68_756c74611879` (renamed: the clauses moved under it, the RTL did not) and its `--reuse` at the commit; insertion TT 64.66–73.99 ps |
 
 ## F1 — the 2.0 ns synthesis probe (2026-08-28)
 
@@ -1313,3 +1314,50 @@ Clearing the coefficients by another means than a reset gate (a load of zeros
 under the reset protocol, say) is the coefficient half of this step, and a
 question for the user, since D-0005's defined zeros before a load rest on it.
 
+## I12 — 140 ps, and the coefficient registers without reset (2026-10-26, kept)
+
+**Hypothesis.** Quoted from I11: *"What binds at 153.8 and 145 ps is the
+`c_shift` port through the coefficient registers' enable and the reset gate
+D-0028 left on them … Clearing the coefficients by another means than a reset
+gate (a load of zeros under the reset protocol, say) is the coefficient half of
+this step."* The user took both on 2026-10-26: *"2 let's set the target to
+140ps. for 3. let's assume, that we load 0s in the beginning in the
+stimuli/expected responses creation"* ([D-0029](ndf/decisions/D-0029.md)).
+
+**What changed.** The six coefficient registers take pyCircuit's `no_reset`;
+only the valid pipeline and the cells' enable copies keep a reset. The target
+moves to 140 ps in CON-TIME-001, the SDC and `clock-ns` (I/O delays 28 ps). No
+structural change, `L = 6`. The reference makes the coefficients undefined at
+the start and at every reset, so every result before a whole load is undefined;
+`fresh_cycles` loads zeros when a test names no set. The skew test's "hurried"
+trace now sends samples straight after `rst` falls, since a load after the
+reset is itself a quiet window and the coefficients no longer see the skew.
+
+**Measurement.** `scripts/flow.sh --design fir10ghz --cores 8` at
+`7ba89ed`-dirty (run `status_fir10ghz_7ba89ed_moved_313b4a0d0a68_756c74611879`):
+**+5.84 ps at TT** (register to register, the accumulate path; Fmax 7453.79 MHz
+= 134.16 ps), 0 hold violations at FF, 0 router DRC (signoff 68: 53 in
+`fir6_top`, 15 in cells; LVS PARTIAL as ever, gate-level simulation passes),
+**564 µm²** at 49 %, 773 flip-flops routed of 1068, latency 6, `lec` 4/4,
+6 499 015 results matched at synth and pnr. Power **16.7 mW = 2.34 pJ per
+sample** (sequential 8.53, combinational 3.25, clock 4.97 mW), 100 % of 10 911
+pins seeded. (`impl-gate`/`conform-rtl` failed in that run on the old skew
+test, fixed before the commit, and `check-pycc` on the worktree's unbuilt
+`pycc`; both green in the `--reuse` run at the commit.)
+
+```text
+                     I11 at 153.8   I11c (asked 140)   I12 at 140
+worst setup          +11.21         +3.29              +5.84
+binds                c_shift port   cell 0's pair      cell 1's 2nd stage -> sum
+reg->reg Fmax        7067.98 MHz    7314.95 MHz        7453.79 MHz
+area um^2            553            569                564
+energy per sample    2.25 pJ        -                  2.34 pJ
+```
+
+**The coefficient reset was worth 2.55 ps and 5 µm² at 140 ps**, and the
+`c_shift` port no longer binds. 7.14 GHz costs 4 % more energy per sample than
+6.5 GHz.
+
+**Next.** The worst path is the accumulate path, register to register, 134 ps
+minimum. No sweep below 140 ps was run on this RTL; I11d/I11e put the wall at
+~134–136 ps with the coefficient gate in place.

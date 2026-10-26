@@ -8,8 +8,9 @@ on 2026-10-20 to **181.8 ps (5.5 GHz)**, the ceiling unchanged ([[D-0018]]), and
 2026-10-21 to **166.7 ps (6 GHz)** with the I/O delays measured against the
 clock's insertion ([[D-0020]], [[D-0025]]), and on 2026-10-23 to **153.8 ps
 (6.5 GHz)** with the reset as a protocol on the environment ([[D-0026]],
-[[D-0027]]), and the accumulators without reset since 2026-10-26 ([[D-0028]]);
-the clauses below
+[[D-0027]]), the accumulators without reset since 2026-10-26 ([[D-0028]]), and
+on 2026-10-26 to **140 ps (7.14 GHz)** with the coefficients without reset too
+([[D-0029]]); the clauses below
 state what the design meets today, and move toward that goal only as measured
 steps reach it.
 
@@ -49,8 +50,9 @@ It MUST contain none of the following:
 - a scale factor, a rounding stage, or a saturating stage ([[FIR-EXACT-001]], [[Q-003]]);
 - flow control in either direction ([[IO-NOBP-001]], [[D-0002]]);
 - any state that persists across reset and reaches a result after the first
-  `TAPS - 1` ([[FIR-RESET-001]]; the accumulators persist since [[D-0028]], and
-  reach only those).
+  `TAPS - 1` following the first coefficient load after it ([[FIR-RESET-001]];
+  the accumulators persist since [[D-0028]] and reach only those, and the
+  coefficients since [[D-0029]], until that load replaces them).
 
 The coefficient values themselves are outside the block: the block computes with
 whatever set was last loaded and ascribes no meaning to it — no unity, no gain
@@ -89,7 +91,7 @@ The design SHOULD achieve:
 4. A local datapath: cell-to-cell connections only, with one broadcast net as the
    single exception, so the structure extends to more taps without a crossbar
    ([[ARCH-CHAIN-001]]).
-5. A defined result for every sample, except the first `TAPS - 1` after a reset,
-   and across a coefficient change ([[FIR-RESET-001]], [[IO-COEF-002]]); the
-   exception was bought for the period on 2026-10-26 ([[D-0028]]), and a drain
-   removes it.
+5. A defined result for every sample, except those before the first coefficient
+   load after a reset and the first `TAPS - 1` after it, and across a coefficient
+   change ([[FIR-RESET-001]], [[IO-COEF-002]]); the exception was bought for the
+   period on 2026-10-26 ([[D-0028]], [[D-0029]]), and a load and a drain remove it.

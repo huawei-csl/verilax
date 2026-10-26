@@ -188,16 +188,19 @@ sample pushed it out ([[FIR-ADV-001]], [[D-0015]]).
 ## Reset state and the first outputs {#VER-RESET-001}
 <!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=FIR-RESET-001,IO-SIG-001,IO-RST-001 -->
 
-A test MUST confirm that [[IO-RST-001]]'s reset leaves all six coefficients at
-zero from any reachable prior state ([[ARCH-RESET-001]]), and that every result
-from the `TAPS`th accepted sample after it on is exact: with the coefficients
-zero, `y = 0` from the sixth sample, whatever partial sums the prior state left
-in the accumulators ([[FIR-RESET-001]], [[D-0028]]). It MUST confirm that
-samples accepted after a reset and a drain but before any coefficient load
-produce `y = 0` rather than an undefined value. Because the accumulators have
-no reset, every simulation of the emitted Verilog MUST power the registers up
-with arbitrary contents rather than zero, so that no test can rest on a zero no
-clause promises.
+A test MUST confirm that [[IO-RST-001]]'s reset followed by a whole load of
+zero coefficients leaves the block the zero filter from any reachable prior
+state ([[ARCH-RESET-001]]), every result from the `TAPS`th accepted sample after
+the load on exact: `y = 0` from the sixth sample, whatever partial sums the
+prior state left in the accumulators ([[FIR-RESET-001]], [[D-0028]],
+[[D-0029]]). It MUST confirm that samples accepted after a reset and before any
+coefficient load each present exactly one result with `y_valid` exact, and that
+the reference leaves every one of their `y_data` undefined. Because neither the
+accumulators nor the coefficients have a reset, every simulation of the emitted
+Verilog MUST power the registers up with arbitrary contents rather than zero,
+so that no test can rest on a zero no clause promises; and every stimulus that
+compares a result MUST load a coefficient set after each reset before it,
+zeros where it wants the zero filter.
 
 Because the reset tree is an `N`-cycle path ([[D-0026]]), a test MUST also drive
 the emitted Verilog with every register bit entering and leaving reset in its

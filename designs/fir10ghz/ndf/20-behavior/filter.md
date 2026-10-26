@@ -188,41 +188,52 @@ exception; [[D-0015]] put one cycle between the product and the add.
 ## Reset state, and the drain that starts a stream {#FIR-RESET-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-INTENT-001 -->
 
-After reset the block MUST behave as the zero filter: all six coefficients
-zero, no sample in flight and so `y_valid` low for the `L` cycles that follow
-([[ARCH-RESET-001]], [[D-0005]]). A sample accepted in one of the `L - 1` cycles
+After reset the block MUST have no sample in flight, and so `y_valid` low for
+the `L` cycles that follow ([[ARCH-RESET-001]]). The coefficients are not reset
+([[D-0029]]): until a whole load ([[IO-COEF-001]]) they hold the previous
+stream's set or power-on values, and every result due for a sample accepted
+after a reset and before the first whole load after it MAY carry any value; its
+`y_valid` MUST still be presented. A stream that wants the zero filter loads
+zeros. Until [[D-0029]] the reset cleared the coefficients, and the block was the
+zero filter from reset ([[D-0005]]). A sample accepted in one of the `L - 1` cycles
 before a reset cycle is in flight when the reset lands, and its result MUST NOT
 be presented: reset discards it with the state it would have entered
 ([[D-0015]]). A sample accepted `L` or more cycles earlier has already been
 presented.
 
-The accumulators are not reset ([[D-0028]]): they keep the partial sums of the
-stream before the reset, or power-on values. A partial sum left in cell `k`
+The accumulators are not reset either ([[D-0028]]): they keep the partial sums
+of the stream before the reset, or power-on values, and a sample accepted before
+the load adds an undefined product to them. A partial sum left in cell `k`
 reaches `y` `k` samples later, so it can reach only the first `TAPS - 1`
-results after a reset, and those are undefined: a result due for one of the
-first `TAPS - 1` samples accepted after a reset MAY carry any value, and its
-`y_valid` MUST still be presented. Every later result MUST be exact —
-[[FIR-TF-001]] over the samples accepted since the reset, whatever the
-accumulators held ([[MAC-EQV-001]], *Without a drain*). Samples accepted before
-any coefficient load therefore produce exact zeros from the `TAPS`th on.
+results after the load, and those are undefined too: a result due for one of
+the first `TAPS - 1` samples accepted after the first whole load that follows a
+reset MAY carry any value, and its `y_valid` MUST still be presented. Every
+later result MUST be exact — [[FIR-TF-001]] over the samples accepted since the
+load, whatever the accumulators held ([[MAC-EQV-001]], *Without a drain*). With
+no sample between the reset and the load, that is from the `TAPS`th sample after
+the reset, as [[D-0028]] stated it.
 
 ```text ndf:normative
-undefined after a reset    y_data of the first TAPS - 1 = 5 results
-exact                      every result from the TAPS-th = 6th accepted sample on
+undefined after a reset    y_data of every result before the first whole load,
+                           and of the first TAPS - 1 = 5 results after it
+exact                      every result from the TAPS-th = 6th accepted sample
+                           after that load on
 y_valid                    defined for every result
 ```
 
-A stream that needs its first result exact drains the chain first
-([[DEF-DRAIN-001]]): `TAPS - 1` accepted zero samples after the reset, whose
-results the consumer MUST discard. After a drain there is no fill transient:
+A stream that needs its first result exact loads its coefficients and then
+drains the chain ([[DEF-DRAIN-001]]): `TAPS - 1` accepted zero samples after the
+load, whose results the consumer MUST discard. After a drain there is no fill transient:
 `y[0] = c[0]*x[0]`, `y[1] = c[0]*x[1] + c[1]*x[0]`, and so on, each being
 [[FIR-TF-001]] with the zero-padding convention `x[m] = 0 for m < 0` — not an
 approximation of it. This holds because the drained accumulators are exactly the
 mathematical initial condition, which is the `n = -1` base case of
 [[MAC-EQV-001]], and not because the pipeline has had time to fill. The drain
-MAY come before or after a coefficient load: its samples are zero, so the
-coefficients they meet add nothing. Until [[D-0028]] the reset cleared the
-accumulators and the first result after a reset was already exact.
+MUST follow the first whole load after a reset: its samples are zero, so a
+loaded coefficient adds nothing, but an unloaded one is no defined number to
+multiply by zero ([[D-0029]]). Later loads MAY come before or after a drain.
+Until [[D-0028]] the reset cleared the accumulators and the first result after a
+reset was already exact.
 
 "After reset" is after [[IO-RST-001]]'s protocol since [[D-0026]]: `rst` held
 for `N` cycles and `x_valid` and `c_shift` low for `N` after it. While a reset

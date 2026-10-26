@@ -99,15 +99,15 @@ carry-propagate adders in series, the wall the block could not be clocked past �
 and the clause said every path started at a register output, which the dominant
 one never did: it starts at the `x_data` port, behind the input delay.
 
-**Target period.** The clock period MUST be 153.8 ps — 6.5 GHz — at the technology
+**Target period.** The clock period MUST be 140 ps — 7.14 GHz — at the technology
 [[CON-TECH-001]] names. The number is a requirement on the block and not a report
 of what one build achieved, so an implementation that closes only slower is
 non-conforming however small the miss.
 
 ```text ndf:normative
-clock period      153.8 ps        = 6.5 GHz, one accepted sample per cycle
-input delay        30.76 ps       20 % of the period, on every non-clock input
-output delay       30.76 ps       20 % of the period, on every output
+clock period      140 ps          = 7.14 GHz, one accepted sample per cycle
+input delay        28 ps          20 % of the period, on every non-clock input
+output delay       28 ps          20 % of the period, on every output
 reference clock   the external delays are measured from the edge of a clock of
                   the same period whose SOURCE latency is 50 ps (early) to
                   77 ps (late): this block's own clock-tree insertion at TT and
@@ -132,10 +132,12 @@ port, while every register here sees the edge one insertion later: the inputs
 were credited and the outputs charged ~70 ps, and no port path could close
 below ~174 ps ([[D-0018]], [[Q-012]]).
 
-It is 153.8 ps since 2026-10-23: the user set 6.5 GHz as the step after 6 GHz
-(TODO #134), and [[D-0026]] (the `rst` port a two-cycle path) and [[D-0027]]
-(the first product stage's signs as one held parity) are the steps that close
-it. It was 166.7 ps from 2026-10-21 to 2026-10-23: the user set 6 GHz (TODO
+It is 140 ps since 2026-10-26: [[D-0028]]'s registers without reset measured
+it closing by 3.29 ps, the user set it (TODO #139), and [[D-0029]] takes the
+coefficient registers' reset too. It was 153.8 ps from 2026-10-23 to
+2026-10-26: the user set 6.5 GHz as the step after 6 GHz (TODO #134), and
+[[D-0026]] (the `rst` port a two-cycle path) and [[D-0027]] (the first product
+stage's signs as one held parity) are the steps that closed it. It was 166.7 ps from 2026-10-21 to 2026-10-23: the user set 6 GHz (TODO
 #133) on [[D-0020]]'s reading of the I/O delays, and [[D-0021]]–[[D-0025]] are
 the steps that close it. It was 181.8 ps from 2026-10-20 to 2026-10-21: the user set 5.5 GHz in place
 of the 10 GHz this design was forked for ([[D-0018]]), with the 20 % I/O delays
@@ -147,7 +149,30 @@ first — one cut in every cell's tree and an output register, latency three —
 the period with it, on the evidence of a probe of that structure (`s2o@250`,
 +27 ps at 430 µm²).
 
-**This clause is met by the current build, by 11.21 ps.** Place-and-route on
+**This clause is met by the current build, by 5.84 ps.** Place-and-route on
+2026-10-26 at [[CON-TECH-001]]'s technology with the pipeline of [[D-0027]]
+(`L = 6`), its coefficient registers, data registers and accumulators without
+reset ([[D-0028]], [[D-0029]]), [[D-0025]]'s implementation settings and the
+`rst` port a two-cycle path ([[D-0026]]), the I/O delays at 20 % of 140 ps
+against [[D-0020]]'s reference, setup read at TT and hold at FF:
+
+```text ndf:normative
+setup   TT   +5.84 ps worst slack, TNS 0 ps, 0 violating endpoints      MET
+hold    FF   0 violating endpoints                                      MET
+Fmax    TT   7453.79 MHz   = 134.16 ps minimum period, register to register
+area         564 um^2 at 49 % utilisation
+DRC          0 over the abstract LEF the router routes against
+```
+
+The worst path at 140 ps is register to register, the accumulate path: cell
+1's second stage register through three XNOR levels and an `OA21` into its sum
+register. The `c_shift` port that bound 153.8 ps through the coefficient
+registers' reset gate no longer does: [[D-0028]]'s build asked for 140 ps closed
+by 3.29 ps, and without that gate it closes by 5.84. The clock tree measured
+64.66–73.99 ps at TT, inside [[D-0020]]'s 50–77 ps; the output path has
++20.90 ps.
+
+**What [[D-0028]] measured at 153.8 ps: met by 11.21 ps.** Place-and-route on
 2026-10-26 at [[CON-TECH-001]]'s technology with the pipeline of [[D-0027]]
 (`L = 6`) and its data registers and accumulators without reset ([[D-0028]]),
 [[D-0025]]'s implementation settings and the `rst` port a two-cycle path
@@ -397,20 +422,28 @@ clause carried until 2026-09-21 was seeded at 12 % of the pins, and nothing in
 the tool's output said so.
 
 ```text ndf:normative
-measured 2026-10-26, at CON-TECH-001's technology and CON-TIME-001's 153.8 ps,
-on the pipeline of D-0027 with its data registers and accumulators without
-reset (D-0028) and D-0025's settings, annotated from a simulated trace of
-VER-STIM-001's own vocabulary (IO-RST-001's reset, the drain), in 100 fs ticks:
+measured 2026-10-26, at CON-TECH-001's technology and CON-TIME-001's 140 ps,
+on the pipeline of D-0027 with its coefficient, data registers and
+accumulators without reset (D-0028, D-0029) and D-0025's settings, annotated
+from a simulated trace of VER-STIM-001's own vocabulary (IO-RST-001's reset,
+a load, the drain), in 100 fs ticks:
 
-  internal     11.7 mW    80 %
-  switching    2.92 mW    20 %
-  leakage      44.2 uW     0.3 %
-  total        14.6 mW    = 2.25 pJ per cycle
+  internal     13.3 mW    80 %
+  switching    3.35 mW    20 %
+  leakage      46.0 uW     0.3 %
+  total        16.7 mW    = 2.34 pJ per cycle
 
-  by group     sequential 7.67 mW, combinational 2.64 mW, clock 4.32 mW
+  by group     sequential 8.53 mW, combinational 3.25 mW, clock 4.97 mW
   driven       40 streams, 1155 cycles, 515 accepted samples
-  seeded       10799 of 10799 pins, 100 % of the netlist
+  seeded       10911 of 10911 pins, 100 % of the netlist
 ```
+
+**7.14 GHz cost 4 % more energy per sample than 6.5 GHz** ([[D-0029]]). At
+153.8 ps, with the coefficient registers still reset, the pipeline measured
+14.6 mW on 2026-10-26 — **2.25 pJ per cycle**, sequential 7.67 mW,
+combinational 2.64 mW, clock 4.32 mW, 10799 pins seeded over the same 1155
+cycles. The step paid a faster clock tree and the sizing a tighter period
+buys: the clock group is 4.32 → 4.97 mW, the sequential 7.67 → 8.53 mW.
 
 **Dropping the reset gates saved 13 % of the energy per sample** ([[D-0028]]).
 With every register reset the same pipeline measured 16.7 mW at 153.8 ps on
@@ -513,15 +546,18 @@ needs more has departed from [[ARCH-CHAIN-001]]:
 The left column is the requirement, because [[PRM-ACCW-001]] defaults to 18. The
 right column is the explore point the same clause admits.
 
-Area, at [[CON-TECH-001]]'s technology and no other: **553 µm²** post-route at
-48 % utilisation, measured 2026-10-26 against the 153.8 ps period
-[[CON-TIME-001]] states, on the pipeline of [[D-0027]] with its data registers
-and accumulators without reset ([[D-0028]]) and [[D-0025]]'s settings. The
-routed netlist holds **773** flip-flops of the 1068 above — the six enable and
-six sample registers kept, the constant bits folded; synthesis maps 1068
-sequential cells. The register count did not move; the 59 µm² are the reset
-gates in front of ~690 register bits. With every register reset it was
-**612 µm²** at 49 %, 777 flip-flops routed, on 2026-10-23. On the pipeline of [[D-0023]] at 166.7 ps it was
+Area, at [[CON-TECH-001]]'s technology and no other: **564 µm²** post-route at
+49 % utilisation, measured 2026-10-26 against the 140 ps period
+[[CON-TIME-001]] states, on the pipeline of [[D-0027]] with its coefficient
+registers, data registers and accumulators without reset ([[D-0028]],
+[[D-0029]]) and [[D-0025]]'s settings. The routed netlist holds **773**
+flip-flops of the 1068 above — the six enable and six sample registers kept,
+the constant bits folded; synthesis maps 1068 sequential cells. The 11 µm² over
+153.8 ps are the sizing the tighter period buys, net of the coefficient
+registers' reset gates: [[D-0028]]'s build asked for 140 ps measured 569 µm².
+At 153.8 ps with the coefficients reset it was **553 µm²** at 48 %, 773
+flip-flops routed, the 59 µm² below I10 the reset gates in front of ~690
+register bits. With every register reset it was **612 µm²** at 49 %, 777 flip-flops routed, on 2026-10-23. On the pipeline of [[D-0023]] at 166.7 ps it was
 **597 µm²**, 759 flip-flops routed of 1050. On the pipeline of [[D-0021]] at 181.8 ps it was
 **569 µm²**, 768 flip-flops routed of 1023. On the pipeline of [[D-0019]] it was
 **551 µm²** at 50 %, 719 flip-flops routed of 974. On the pipeline of [[D-0017]] at

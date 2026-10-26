@@ -1,15 +1,16 @@
 # fir6_top timing constraints — ASAP7.
 #
-# 153.8 ps = 6.5 GHz. This period IS an NDF clause: CON-TIME-001 states it as a
+# 140 ps = 7.14 GHz. This period IS an NDF clause: CON-TIME-001 states it as a
 # MUST against the technology CON-TECH-001 names (ASAP7, TT, SLVT). The user set
-# 6.5 GHz as the step after 6 GHz (TODO #134), and D-0026 (the `rst` port a
-# two-cycle path) and D-0027 record what closes it at latency six. 153.8 and
-# not a rounded number: every consumer of this line takes a decimal (pnr.sh,
-# synth.sh, ORFS's ABC target, power.sh). It was 166.7 ps (6 GHz, D-0020..
+# it on 2026-10-26 (TODO #139, D-0029) once D-0028's registers without reset
+# measured it closing, and D-0029 takes the coefficient registers' reset too.
+# Every consumer of this line takes a decimal (pnr.sh, synth.sh, ORFS's ABC
+# target, power.sh). It was 153.8 ps (6.5 GHz, TODO #134, D-0026..D-0028) from
+# 2026-10-23, 166.7 ps (6 GHz, D-0020..
 # D-0025) from 2026-10-21, and 181.8 ps (5.5 GHz, D-0018, D-0019) from 2026-10-20.
 # Since 2026-10-21 the 20 % I/O delays are stated against a virtual clock that
 # carries the block's own insertion (D-0020, the section below).
-# designs/fir10ghz/design.yaml's `clock-ns: 0.1538` is kept in step with it; the clause is
+# designs/fir10ghz/design.yaml's `clock-ns: 0.140` is kept in step with it; the clause is
 # the source, this file is what the physical flow builds against, and the manifest
 # is the fallback for a design that has no SDC.
 #
@@ -36,7 +37,7 @@ current_design fir6_top
 
 set clk_name        core_clock
 set clk_port_name   clk
-set clk_period      153.8
+set clk_period      140
 set clk_io_pct      0.2
 
 set clk_port [get_ports $clk_port_name]
@@ -104,7 +105,8 @@ set_output_delay [expr $clk_period * $clk_io_pct] -clock $io_clk_name [all_outpu
 # it -- the hold requirement does not move. N = 2: I8's tree, port to the last
 # reset gate, is 62-117 ps at TT (41-83 at FF); at 153.8 ps the first edge
 # leaves it ~100 ps after the reference latency and the input delay, the second
-# ~255 ps.
+# ~255 ps. At 140 ps (D-0029) the second leaves ~226 ps, and the tree is
+# smaller: only the valid pipeline and the cells' enable copies keep a reset.
 #
 # The path is launched by the virtual clock (the input delay above is
 # against core_clock_io, D-0020) and captured by core_clock; `-from` the port

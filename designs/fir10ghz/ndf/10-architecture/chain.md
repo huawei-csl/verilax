@@ -130,16 +130,19 @@ utilisation and a latency that does not grow with the tap count ([[D-0001]],
 ## Reset state {#ARCH-RESET-001}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=FIR-RESET-001 -->
 
-A cycle with `rst` high MUST load zero into all six coefficient registers and
-all six registers of the valid pipeline ([[ARCH-BLOCK-001]]), synchronously,
+A cycle with `rst` high MUST load zero into all six registers of the valid
+pipeline ([[ARCH-BLOCK-001]]) and each cell's enable copy, synchronously,
 taking effect at the same clock edge. Every other register — the six
-accumulator register pairs, the cells' sample and stage registers, the output
-adder's stage registers and the output register — MAY be left without reset,
-and since [[D-0028]] is: the stage, sample, adder and output registers are read
-only under a valid bit, and the valid bits are cleared ([[D-0015]],
-[[D-0017]]); the accumulators reach a result only through the first `TAPS - 1`
-results after a reset, which [[FIR-RESET-001]] leaves undefined. Until
-2026-10-26 the accumulator pairs were cleared with the coefficients. Clearing
+coefficient registers, the six accumulator register pairs, the cells' sample
+and stage registers, the output adder's stage registers and the output
+register — MAY be left without reset, and since [[D-0028]] and [[D-0029]] is:
+the stage, sample, adder and output registers are read only under a valid bit,
+and the valid bits are cleared ([[D-0015]], [[D-0017]]); the accumulators reach
+a result only through the first `TAPS - 1` results after a reset, which
+[[FIR-RESET-001]] leaves undefined; and the coefficients reach every result
+until a whole load replaces them, which [[FIR-RESET-001]] leaves undefined too.
+Until 2026-10-26 the accumulator pairs were cleared with the coefficients, and
+the coefficients were cleared until [[D-0029]] the same day. Clearing
 the valid pipeline is what discards the samples in flight ([[FIR-RESET-001]]).
 There is no reset sequence and no reset counter, because no register in the
 block depends on any other register's reset value ([[D-0005]]). That is also
@@ -152,15 +155,17 @@ while those two are low, so a register released early holds its reset value
 until the last one is released. Until 2026-10-23 one cycle of `rst` was
 sufficient and every register took it at the same edge.
 
-The reset state is therefore unique in every register that has one: 6
-coefficients at zero, no valid bit set and so `y_valid` low. The accumulator
-pairs hold whatever they held — a previous stream's partial sums, or power-on
-values — and so does every register without reset. It is a legal state of the
-filter: the zero filter over a history it does not define, which a drain
-([[DEF-DRAIN-001]]) makes the all-zero history, and which is why
-[[FIR-RESET-001]] promises exact outputs from the `TAPS`th sample, or from the
-first after a drain. Until [[D-0028]] the pairs were cleared too, and the reset
-state was the zero history itself.
+The reset state is therefore unique in every register that has one: no valid
+bit set and so `y_valid` low. The coefficient registers and the accumulator
+pairs hold whatever they held — a previous stream's coefficients and partial
+sums, or power-on values — and so does every register without reset. It is a
+legal state of the block but not yet a filter anyone chose: a whole load
+([[IO-COEF-001]]) makes it one over a history it does not define, a drain
+([[DEF-DRAIN-001]]) makes that history all zero, and that is why
+[[FIR-RESET-001]] promises exact outputs from the `TAPS`th sample after a load,
+or from the first after a load and a drain. Until [[D-0028]] the pairs were
+cleared too, and until [[D-0029]] the coefficients: the reset state was the zero
+filter over the zero history.
 
 ## The multiply-accumulate cell {#MAC-CELL-001}
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-CHAIN-001 depends-on=FIR-ADV-001 -->

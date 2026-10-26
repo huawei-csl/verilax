@@ -1,16 +1,24 @@
-# fir10ghz — from a 2.0 ns probe to 153.8 ps: the architectural history of a six-tap FIR
+# fir10ghz — from a 2.0 ns probe to 140 ps: the architectural history of a six-tap FIR
 
 > **Generated** from [`ITERATIONS.md`](../ITERATIONS.md) (its rows as of 2026-10-26) by
 > `designs/fir10ghz/report/build.py`; the prose is `report.template`. Do not edit the
 > generated file: change the log or the prose and rebuild. Every figure is quoted from
 > the log or from the record it names; a cell the log leaves blank is blank here. The
 > design keeps the name `fir10ghz` as history ([D-0018](../ndf/decisions/D-0018.md)):
-> its target is 153.8 ps, 6.5 GHz, since TODO #134 (166.7 ps, 6 GHz, from TODO #133;
-> 181.8 ps, 5.5 GHz, before it).
+> its target is 140 ps, 7.14 GHz, since TODO #139 (153.8 ps, 6.5 GHz, from TODO #134;
+> 166.7 ps, 6 GHz, from TODO #133; 181.8 ps, 5.5 GHz, before it).
 
 ## Executive summary
 
-- **Where it ends.** `fir10ghz` closes its **153.8 ps (6.5 GHz)** target at ASAP7,
+- **Where it ends.** `fir10ghz` closes its **140 ps (7.14 GHz)** target at ASAP7,
+  SLVT, TT setup with hold at FF, by **+5.84 ps** (the accumulate path, register to
+  register; Fmax 7453.79 MHz), latency **L = 6**, 564 µm², 773 routed flip-flops,
+  16.7 mW = 2.34 pJ per sample, 0 router DRC ([D-0029](../ndf/decisions/D-0029.md),
+  step I12): every register but the valid pipeline and the enable copies without
+  reset ([D-0028](../ndf/decisions/D-0028.md), D-0029), so the first five results
+  after a reset are undefined and the stimulus loads its coefficients — zeros for
+  the zero filter — after every reset. Before it, the block closed its
+  **153.8 ps (6.5 GHz)** target at ASAP7,
   SLVT, TT setup with hold at FF, by **+9.52 ps** (the first product stage, register
   to register; Fmax 6931.11 MHz), latency **L = 6**, 612 µm², 777 routed flip-flops,
   16.7 mW = 2.57 pJ per sample, 0 router DRC, hold +17.64 ps
@@ -146,6 +154,7 @@ whatever its record calls it. From F7 on, setup is at TT and hold at FF.
 | I11d | probe: the same | 135 | 135.49 (−0.49, one endpoint: cell 0's pair → the output adder's first stage; Fmax 7380.79 MHz) | 582 | 777 | 6 | not run | probe-only | `flow.sh --clock-ns 0.135 --from pnr --to pnr` |
 | I11e | probe: the same | 130 | 133.75 (−3.75, 28 endpoints: a coefficient register → the first product stage; Fmax 7476.56 MHz) | 587 | 777 | 6 | not run | probe-only | `flow.sh --clock-ns 0.130 --from pnr --to pnr` |
 | **I11** | D-0028: the accumulator pairs, each cell's sample and stage registers, the output adder's and the output register without reset (pyCircuit `1afc298a`, `no_reset`); the first `TAPS - 1` results after a reset undefined, a drain for a zero-padded start; target unchanged | 153.8 (SDC) | **142.59 (+11.21 ps, the `c_shift` port), closes**; reg → reg Fmax 7067.98 MHz | 553 | 773 routed (1068 synthesis) | 6 | 14.6 / 2.25 | kept | [D-0028](../ndf/decisions/D-0028.md), runs `status_fir10ghz_de960d4_moved_clean_3e9378df1417` (renamed: the surface map moved under it, the RTL did not) and `status_fir10ghz_4a2cb9f` (`--reuse`, `params`/`unit`/`impl-gate` green); sweep I11b–I11e: closes 145 / 140, wall ~134–136 ps |
+| **I12** | D-0029: the coefficient registers without reset too, every stimulus loads a set (zeros for the zero filter) after a reset; **target 140 ps** (clause, SDC, `clock-ns`), the user's | 140 (SDC) | **134.16 (+5.84 ps, cell 1's second stage → its sum register), closes**; reg → reg Fmax 7453.79 MHz | 564 | 773 routed (1068 synthesis) | 6 | 16.7 / 2.34 | kept | [D-0029](../ndf/decisions/D-0029.md), run `status_fir10ghz_7ba89ed_moved_313b4a0d0a68_756c74611879` (renamed: the clauses moved under it, the RTL did not) and its `--reuse` at the commit; insertion TT 64.66–73.99 ps |
 
 ## The curves
 
@@ -200,6 +209,7 @@ The values plotted, as the log writes them (the table view of both figures):
 | I8 | kept | TT | 166.7 | 164.12 | yes | ~157–159 | 597 | 759 | 6 | 15.3 | 2.55 |
 | I10 | kept | TT | 153.8 | 144.28 | yes | ~145–147 | 612 | 777 | 6 | 16.7 | 2.57 |
 | I11 | kept | TT | 153.8 | 142.59 | yes | ~134–136 | 553 | 773 | 6 | 14.6 | 2.25 |
+| I12 | kept | TT | 140 | 134.16 | yes | — | 564 | 773 | 6 | 16.7 | 2.34 |
 
 ## The kept steps: what bound, what changed, what bound after
 
@@ -477,6 +487,22 @@ I10) and 2.25 pJ per sample (2.57). Below the target the wall moved from
 ~145–147 ps to ~134–136 ps: 140 ps closes on every path. What binds at the
 target is the `c_shift` port through the coefficient registers' reset gate, the
 one data path D-0028 left a reset on. The target is the user's to move.
+
+## 7.14 GHz: the coefficient registers without reset too
+
+The user then set the target to 140 ps and released the coefficients' reset
+as well, with the zeros it gave moved into the stimulus: *"let's assume, that we
+load 0s in the beginning in the stimuli/expected responses creation"*
+([D-0029](../ndf/decisions/D-0029.md)). What it costs the interface: after a
+reset every result is undefined until a whole coefficient load, and the first
+five after it until a drain; `y_valid` stays exact throughout.
+
+I12 closed 140 ps by +5.84 ps at 564 µm² and 2.34 pJ per sample. Asked for the
+same 140 ps with the coefficient reset in place (I11c), the build had closed by
++3.29 ps at 569 µm²: the gate was worth 2.55 ps there, and the `c_shift` port no
+longer binds. What binds is the accumulate path, register to register — cell 1's
+second stage into its sum register — with a 134.16 ps minimum period. 7.14 GHz
+cost 4 % more energy per sample than 6.5 GHz (2.25 → 2.34 pJ).
 
 ## What 4 GHz → 5.5 GHz → 6 GHz → 6.5 GHz cost, and what it bought
 

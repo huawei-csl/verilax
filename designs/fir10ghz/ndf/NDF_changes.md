@@ -15,6 +15,34 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ---
 
+### 2026-10-26 — D-0029: 140 ps (7.14 GHz) closes; the coefficient registers lose their reset, every stimulus loads a set after one
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `decisions/D-0029.md`, `decisions/D-0005.md`, `README.md`,
+  `00-charter/charter.md`, `00-charter/glossary.md`, `10-architecture/chain.md`,
+  `20-behavior/filter.md`, `30-interfaces/streaming.md`, `40-constraints/constraints.md`,
+  `50-verification/acceptance.md`, `50-verification/model.md` · prefixes `D` `CHR` `DEF`
+  `ARCH` `FIR` `IO` `CON` `VER` · baseline `spec-v0.1`
+- **Kind:** decision, refined, superseded
+- **Source:** the user, 2026-10-26 (quoted in D-0029); `../ITERATIONS.md` I12; run
+  `status_fir10ghz_7ba89ed_moved_313b4a0d0a68_756c74611879` and its `--reuse` at the commit.
+- **Clauses added:** `D-0029`.
+- **Clauses modified:** `CON-TIME-001` (the target 153.8 → 140 ps, I/O delays 28 ps, met by
+  +5.84 ps; the 153.8 ps figures kept as history); `CON-RES-001` (564 µm², 773 routed);
+  `CON-PWR-001` (16.7 mW = 2.34 pJ at 140 ps); `ARCH-RESET-001` (reset clears the valid
+  pipeline and the enable copies only; the reset state is unique there alone);
+  `FIR-RESET-001` (every result before the first whole load after a reset undefined, then
+  the first `TAPS - 1`; the drain follows that load); `DEF-DRAIN-001` (a drain needs loaded
+  coefficients); `IO-RST-001`; `CHR-SCOPE-001`, `CHR-GOAL-001` and the charter's preamble
+  (the coefficients persist across reset until a load — an L0 change, the user's);
+  `VER-RESET-001` (a zero load after the reset; samples before a load undefined but
+  presented; every comparing stimulus loads after each reset); `VER-REF-001` (`c`
+  undefined at the start and at reset). No `since=` bumped.
+- **Superseded:** `D-0005` → `D-0029` (both halves of what it cleared are unreset; kept as
+  history). Confirmed by the user's decision quoted in D-0029.
+- **Invalidates:** the 153.8 ps slack, area and power figures as the current build's (kept
+  as history); any test or stimulus that reads a result after a reset without a load.
+
 ### 2026-10-26 — D-0028: the accumulators and the data registers lose their reset; the first `TAPS - 1` results after a reset are undefined
 
 - **Author:** andri · **Commit:** this entry's

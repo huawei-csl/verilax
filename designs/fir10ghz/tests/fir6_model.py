@@ -197,19 +197,21 @@ PROLOGUE = N_TAPS - 1
 
 
 def fresh_cycles(coefs: Sequence[int] | None = None) -> list[Cycle]:
-    """`reset`, `load(coefs)` if given, `drain` — a block with a zero history.
+    """`reset`, `load(coefs)`, `drain` — a block with a zero history.
 
     Since D-0028 the accumulators have no reset, so a reset alone leaves the
     chain holding whatever it held, and only a drain (DEF-DRAIN-001) gives the
-    zero-padded start-up FIR-RESET-001 describes. The drain's `PROLOGUE`
+    zero-padded start-up FIR-RESET-001 describes. Since D-0029 the coefficients
+    have none either, so a reset leaves them undefined too and every stimulus
+    loads a set before it compares anything: `coefs`, or all zeros when none is
+    given — the zero filter D-0005's reset used to give. The drain's `PROLOGUE`
     results come first and are not the stream's; a test that compares from
-    `y[0]` drops them. The drain follows the load: zero samples add `c * 0`,
-    so the coefficients they meet do not matter.
+    `y[0]` drops them. The drain follows the load, so its zero samples meet
+    defined coefficients and add `c * 0`.
     """
-    cycles = reset_cycles()
-    if coefs is not None:
-        cycles += load_cycles(coefs)
-    return cycles + drain_cycles()
+    if coefs is None:
+        coefs = [0] * N_TAPS
+    return reset_cycles() + load_cycles(coefs) + drain_cycles()
 
 
 def rotate_coefficients(current: Sequence[int], shifted_in: Sequence[int]) -> list[int]:
@@ -239,7 +241,7 @@ def simulate_reference(cycles, taps: int = N_TAPS,
     line of `L` (valid, value) entries, `L` = FIR-LAT-001's latency:
 
         emit       (y_valid, y_data) <- the oldest entry      FIR-LAT-001, IO-RES-001
-        if rst     c[0..5] <- 0 ;  r[0..5] <- undefined ;
+        if rst     c[0..5] <- undefined ;  r[0..5] <- undefined ;
                    every entry's valid <- 0                   ARCH-RESET-001
         otherwise
           if x_valid r[k] <- c[k]*x + r[k+1],  r[6] = 0       MAC-REC-001
@@ -270,8 +272,15 @@ def simulate_reference(cycles, taps: int = N_TAPS,
     reset are the undefined ones (FIR-RESET-001) — a drain defines them all
     (DEF-DRAIN-001). A `y_data` of `None` under `y_valid` is a result the block
     presents and no test may compare (`agrees`).
+
+    Since D-0029 the coefficients have no reset either: `c[0..5]` start
+    undefined and a reset leaves them so, a shift moves an undefined one along
+    like any other, and an undefined `c[k]` makes the `r[k]` it multiplies
+    into undefined whatever the sample — zero included, since the block
+    multiplies an encoded coefficient (D-0023) and no clause fixes the product
+    of an encoding no load wrote. Until a whole load, every result is undefined.
     """
-    coefs = [0] * taps
+    coefs = [None] * taps
     acc = [None] * taps
     line = [(0, 0)] * latency                            # oldest first
     out_valid, out_data = [], []
@@ -282,7 +291,7 @@ def simulate_reference(cycles, taps: int = N_TAPS,
         out_data.append(value)                           # IO-RES-001
 
         if cycle.rst:                                    # ARCH-RESET-001
-            coefs = [0] * taps
+            coefs = [None] * taps                        # D-0029: no reset
             acc = [None] * taps                          # D-0028: no reset
             # FIR-RESET-001: reset discards every sample in flight. "y_valid
             # low" is ARCH-RESET-001's, the register Q-009 point 2 records;
@@ -297,8 +306,8 @@ def simulate_reference(cycles, taps: int = N_TAPS,
                 # (Q-009 point 1 — walked in place it would compute a filter
                 # with no delay line).
                 up = acc[1:] + [0]                       # r[6] = 0
-                acc = [None if up[k] is None else coefs[k] * x + up[k]
-                       for k in range(taps)]
+                acc = [None if up[k] is None or coefs[k] is None
+                       else coefs[k] * x + up[k] for k in range(taps)]
             if cycle.c_shift:                            # IO-COEF-001
                 coefs = coefs[1:] + [cycle.c_in]
             accepted = cycle.x_valid

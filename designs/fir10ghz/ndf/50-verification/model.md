@@ -259,16 +259,17 @@ rules, one per clause, and no others:
 ```text ndf:normative
 State: c[0..5] and r[0..5], both integer, both unbounded, and a line of
 L entries (valid, value), L = FIR-LAT-001's latency, all (0, 0) at the start
-but r, which starts undefined.
+but c and r, which start undefined.
 For each cycle of the trace, in this order:
 
   emit       y_valid <- the oldest entry's valid               FIR-LAT-001
              y_data  <- the oldest entry's value               IO-RES-001
 
-  if rst     c[0..5] <- 0 ;  r[0..5] <- undefined ;
+  if rst     c[0..5] <- undefined ;  r[0..5] <- undefined ;
              every entry's valid <- 0                          ARCH-RESET-001
-             (r[k] is undefined at the start too, and an x_valid
-              update of r[k] is undefined while r[k+1] is)
+             (c[k] and r[k] are undefined at the start too, and an
+              x_valid update of r[k] is undefined while r[k+1] or
+              c[k] is, x_data = 0 included)
   otherwise
     if x_valid r[k] <- c[k]*x_data + r[k+1] for k = 5..0,
                with r[6] = 0                                   MAC-REC-001
@@ -298,9 +299,10 @@ flight.
 MUST NOT compare it, because [[IO-RES-001]] leaves it undefined and a reference
 that fixed a value for it would be checking a contract the tree does not make.
 For the same reason a test MUST NOT compare a `y_data` the reference computes
-from an undefined `r` — the first `TAPS - 1` results after a reset, unless a
-drain has defined them ([[FIR-RESET-001]], [[D-0028]]) — and MUST compare its
-`y_valid`. Until 2026-10-26 the reset rule cleared `r`.
+from an undefined `c` or `r` — every result after a reset until a whole load,
+and the first `TAPS - 1` after that load, unless a drain has defined them
+([[FIR-RESET-001]], [[D-0028]], [[D-0029]]) — and MUST compare its `y_valid`.
+Until 2026-10-26 the reset rule cleared `r`, and `c` to zero.
 
 ## The stimulus generator {#VER-PRNG-001}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=VER-STIM-002 depends-on=FIR-RANGE-001 -->

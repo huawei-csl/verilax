@@ -220,6 +220,33 @@ def test_the_cycle_reference_leaves_the_first_results_after_reset_undefined(leng
     assert got[PROLOGUE:] == want[PROLOGUE:]
 
 
+def test_the_cycle_reference_leaves_every_result_undefined_until_a_whole_load():
+    """FIR-RESET-001 since D-0029: the coefficients have no reset either.
+
+    After a reset and before a load, every result is undefined however many
+    samples pass — an undefined `c[k]` reaches `r[k]` on every sample. A partial
+    load leaves the cells it did not reach undefined, so it defines nothing at
+    `y`; a whole load does, and the leftovers the unloaded cells formed walk
+    out in the `TAPS - 1` results after it, as a reset's do (D-0028).
+    """
+    xs = [9, -4, 7, 1, -8, 3, 5, -6, 2, 11]
+    unloaded = reset_cycles() + sample_cycles(xs) + idle_cycles(LATENCY)
+    y_valid, y_data = simulate_reference(unloaded)
+    assert [d for v, d in zip(y_valid, y_data) if v] == [None] * len(xs)
+
+    partial = (reset_cycles() + partial_load_cycles([1, 2, 3, 4, 5])
+               + sample_cycles(xs) + idle_cycles(LATENCY))
+    y_valid, y_data = simulate_reference(partial)
+    assert [d for v, d in zip(y_valid, y_data) if v] == [None] * len(xs)
+
+    coefs = [3, -1, 4, -1, 5, -9]
+    whole = (unloaded + load_cycles(coefs) + sample_cycles(xs) + idle_cycles(LATENCY))
+    y_valid, y_data = simulate_reference(whole)
+    got = [d for v, d in zip(y_valid, y_data) if v][len(xs):]
+    assert got[:PROLOGUE] == [None] * PROLOGUE
+    assert got[PROLOGUE:] == fir6(coefs, xs)[PROLOGUE:]
+
+
 def test_the_cycle_reference_emits_before_it_updates():
     """VER-REF-001: `y_data` is the accumulator as the sample left it, `L` late.
 

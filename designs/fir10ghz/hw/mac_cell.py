@@ -376,12 +376,15 @@ def mac_cell(
     k_up    = _in(inputs, "k_up",    m, domain, prefix, acc_w)
 
     # ── State ────────────────────────────────────────────────────────
-    # The coefficient resets to zero (ARCH-RESET-001, D-0005); the pair has no
-    # reset since D-0028. A reset gate in front of the pair was ~12 ps of every
-    # accumulate path, and what a reset left in the pair reaches only the first
-    # TAPS - 1 results after it, which FIR-RESET-001 leaves undefined; a drain
-    # (DEF-DRAIN-001) is the `n = -1` base case of MAC-EQV-001 instead.
-    coef  = domain.signal(width=coef_bits(coef_w), reset_value=0, name=f"{prefix}_c")
+    # Neither the coefficient (D-0029) nor the pair (D-0028) has a reset. A
+    # reset gate in front of the pair was ~12 ps of every accumulate path, and
+    # what a reset left in the pair reaches only the first TAPS - 1 results
+    # after it, which FIR-RESET-001 leaves undefined; a drain (DEF-DRAIN-001) is
+    # the `n = -1` base case of MAC-EQV-001 instead. The coefficient's gate sat
+    # on `c_shift`'s path to its enable, the one that bound 153.8 ps; a load
+    # after every reset (IO-COEF-001) defines it, zeros for the zero filter
+    # D-0005's reset used to give.
+    coef  = domain.signal(width=coef_bits(coef_w), no_reset=True, name=f"{prefix}_c")
     acc_s = domain.signal(width=acc_w,  no_reset=True, name=f"{prefix}_s")
     acc_k = domain.signal(width=acc_w,  no_reset=True, name=f"{prefix}_k")
 

@@ -1,14 +1,17 @@
 """VER-RESET-001 — reset state and the first outputs.
 
-    "A test MUST confirm that IO-RST-001's reset leaves all six coefficients at
-     zero from any reachable prior state, and that every result from the
-     `TAPS`th accepted sample after it on is exact ..."
+    "A test MUST confirm that IO-RST-001's reset followed by a load of zero
+     coefficients leaves the block the zero filter from any reachable prior
+     state, every result from the `TAPS`th accepted sample after the load on
+     exact ..."
 
     "It MUST then drain the chain, load a coefficient set and confirm that the
      very first results after the drain are already exact ..."
 
-Since D-0028 the accumulators have no reset: a reset clears the coefficients and
-the valid pipeline, and leaves every partial sum where it was. A partial sum
+Since D-0028 the accumulators have no reset, and since D-0029 the coefficients
+have none either: a reset clears the valid pipeline and leaves every partial sum
+and every coefficient where it was, so every stimulus loads a set after a reset
+— zeros where it wants the zero filter — before it compares a result. A partial sum
 left in cell `k` reaches the output `k` samples later — `r[0][n] = c[0]*x[n] +
 r[1][n-1]` — so the first `TAPS - 1` results after a reset are the only ones it
 can touch (FIR-RESET-001), and a drain is what turns them into the zero-padded
@@ -80,20 +83,21 @@ def reachable_prior_states():
 
 
 @pytest.mark.parametrize("name,prefix", sorted(reachable_prior_states().items()))
-def test_the_reset_protocol_clears_everything(sim, name, prefix):
-    """IO-RST-001's reset, then accepted samples: from the sixth on, every
-    result is zero.
+def test_the_reset_protocol_and_a_zero_load_clear_everything(sim, name, prefix):
+    """IO-RST-001's reset, a load of zeros, then accepted samples: from the
+    sixth on, every result is zero.
 
     ARCH-RESET-001: no register depends on another's reset value, so there is
     no reset sequence and no reset counter — only IO-RST-001's N cycles and its
-    quiet window. The coefficients are zero after it, so every term a sample
-    accepted after the reset contributes is zero; what the first `TAPS - 1`
-    results carry is whatever partial sums the prefix left (D-0028), and the
-    `TAPS`th has none left to carry. Eight samples, so three results stand
-    beyond the five a leftover can reach.
+    quiet window. The load makes the coefficients zero (D-0029: the reset no
+    longer does), so every term a sample accepted after it contributes is zero;
+    what the first `TAPS - 1` results carry is whatever partial sums the prefix
+    left (D-0028), and the `TAPS`th has none left to carry. Eight samples, so
+    three results stand beyond the five a leftover can reach.
     """
     xs = [107, -113, 61, -29, 89, -127, 31, 23]
-    cycles = list(prefix) + reset_cycles() + sample_cycles(xs) + idle_cycles(LATENCY)
+    cycles = (list(prefix) + reset_cycles() + load_cycles([0] * N_TAPS)
+              + sample_cycles(xs) + idle_cycles(LATENCY))
     results = sim.run(cycles).results()
 
     # The prefix's own samples produce their own results first — those
@@ -110,24 +114,30 @@ def test_the_reset_protocol_clears_everything(sim, name, prefix):
         f"filter once a leftover partial sum has nowhere left to go: {got}")
 
 
-def test_samples_before_any_load_produce_defined_zeros(sim):
-    """"a defined result rather than an undefined one" — FIR-RESET-001, D-0005.
+def test_samples_before_any_load_are_undefined_but_presented(sim):
+    """FIR-RESET-001 since D-0029: no load since the reset, no defined result.
 
-    D-0005 chose to clear the coefficient registers precisely so a stream that
-    starts before the first coefficient load produces zeros instead of arbitrary
-    values. The alternative it rejected — un-reset coefficients — would put
-    power-on state on `y_data` here. D-0028 left the accumulators unreset, so
-    the zeros start once the chain is drained.
+    D-0005 cleared the coefficient registers so a stream that starts before the
+    first coefficient load would produce zeros; D-0029 took that reset for the
+    period, and the user's stimuli load zeros after every reset instead. Before
+    a load every `y_data` is power-on or pre-reset state, so the reference
+    marks every one undefined and nothing compares it — but every sample still
+    presents exactly one result, `y_valid` exact (IO-RES-001).
     """
     xs = [-128, 127, 0, 64, -1, 99, -55, 12]
-    cycles = fresh_cycles() + sample_cycles(xs) + idle_cycles(LATENCY)
+    cycles = reset_cycles() + sample_cycles(xs) + idle_cycles(LATENCY)
+    want_valid, want_data = simulate_reference(cycles)
     trace = sim.run(cycles)
-    results = trace.results()[PROLOGUE:]
 
-    assert results == [0] * len(xs)
-    assert results == fir6([0] * N_TAPS, xs), (
-        "the post-reset block is the exact zero filter, so the golden model "
-        "with an all-zero coefficient set predicts it")
+    assert trace.y_valid == want_valid
+    assert len(trace.results()) == len(xs), "one result per accepted sample"
+    assert [d for v, d in zip(want_valid, want_data) if v] == [None] * len(xs), (
+        "the reference left a result defined that no load has defined")
+
+    # A zero load, and the same samples: the zero filter, once the leftovers
+    # the unloaded cells formed have walked out (the first TAPS - 1).
+    loaded = reset_cycles() + load_cycles([0] * N_TAPS) + sample_cycles(xs) + idle_cycles(LATENCY)
+    assert sim.run(loaded).results()[PROLOGUE:] == fir6([0] * N_TAPS, xs)[PROLOGUE:]
 
 
 def test_the_first_six_results_are_already_exact(sim):
@@ -318,12 +328,17 @@ def test_the_window_is_what_makes_it_safe(skewed):
     corrupted on some layout of the tree, and on the plain harness on none.
 
     Without this the test above could pass on a harness whose skew never took
-    effect. IO-RST-001 is broken here on purpose: `rst` held N cycles, then a
-    coefficient load and samples at once, with no quiet window.
+    effect. IO-RST-001 is broken here on purpose: `rst` held N cycles, then
+    samples at once, with no quiet window. Since D-0029 the registers the skew
+    can reach are the valid pipeline and the enable copies alone, and a load
+    after the reset is six cycles with `x_valid` low — a quiet window by
+    another name — so the samples follow `rst` directly, and what can differ is
+    `y_valid`: the coefficients the stream met are the ones loaded before the
+    reset, which no reset touches and the reference leaves undefined.
     """
     coefs = [3, -5, 7, -11, 13, -17]
-    xs = [10, -20, 30, -40, 50, -60]
-    hurried = ([reset_cycle()] * RESET_CYCLES + load_cycles(coefs) + drain_cycles()
+    xs = [10, -20, 30, -40, 50, -60, 70, -80, 90]
+    hurried = (fresh_cycles(coefs) + [reset_cycle()] * RESET_CYCLES
                + sample_cycles(xs) + idle_cycles(LATENCY))
     # The plain harness, called directly: requesting the `sim` fixture would
     # mark this `needs_sim` and run it in the gate legs, where no `pyc_reg` is

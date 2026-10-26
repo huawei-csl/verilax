@@ -87,6 +87,7 @@ GOALS = [  # (period ps as the log writes it, label, the record that set it)
     ("181.8", "5.5 GHz (D-0018)"),
     ("166.7", "6 GHz (D-0020)"),
     ("153.8", "6.5 GHz (D-0027)"),
+    ("140", "7.14 GHz (D-0029)"),
     ("100", "10 GHz (D-0016)"),
 ]
 
@@ -274,11 +275,11 @@ def figures(pts: list[dict], meta: dict, out: Path, png: bool = False) -> None:
     ax.set_yscale("log")
     for value, label in GOALS:
         ax.axhline(float(value), color=MUTED, linewidth=1.0, linestyle=(0, (4, 3)), zorder=1)
-        # 181.8, 166.7 and 153.8 lie about one label-height apart: the first two
-        # labels sit just above their lines, 166.7's further right so that it
-        # does not touch 181.8's line, and 153.8's under its own.
-        below = value == "153.8"
-        x0 = 7 if value == "166.7" else 0
+        # 181.8, 166.7, 153.8 and 140 lie about one label-height apart: the first
+        # three labels sit just above their lines, 166.7's further right so that
+        # it touches neither neighbour's, and 140's under its own, right too.
+        below = value == "140"
+        x0 = 7 if value in ("166.7", "140") else 0
         ax.annotate(f"{label}: {value} ps", xy=(x0, float(value)), xytext=(2, -9 if below else 1.5),
                     textcoords="offset points", color=INK2, fontsize=7.5)
     tgt = [(i, f(p["target"])) for i, p in enumerate(pts) if p["target"]]
