@@ -42,6 +42,8 @@ docs/ndf-harness/
     provenance.md       HAR-PROV-*   how a role came to exist
     verdicts.md         HAR-VRD-*    what the report says about a role and a skip
     classes.md          HAR-CLASS-*  dataflow vs compute conformance
+    flow-stages.md      STG-BODY/TALLY-*  the four shell-body stages, the relax search,
+                                     the stimulus tally; ndf-meta lookup; repo root
   30-interfaces/
     roles.md            HAR-ROLE/BIND/GEN-*  role and generator entries, bindings
     stages.md           STG-STAGE/ART-*      stage and artifact entries, failure, freshness

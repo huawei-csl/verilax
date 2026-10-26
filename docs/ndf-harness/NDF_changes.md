@@ -11,6 +11,25 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-10-26 — The four shell-body stages, the tally, two lookups
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `20-behavior/flow-stages.md` (new), `00-charter/glossary.md`, `README.md` ·
+  prefixes `STG` `HAR` `CLI` `DEF` · baseline `spec-v0.1`
+- **Kind:** added
+- **Source:** `scripts/flow.sh` (`stage_deps`, `stage_impl`, `stage_pnr`, `pnr_relax`,
+  `stage_signoff`, `stimulus_*`, `HERE`/`REPO_DIR`), `hdl/scripts/conform.sh`'s header,
+  `scripts/harness.py` (`ndf_meta_paths`, `REPO_ROOT`). The third clean-room rebuild
+  ranked these 4th, 6th, 7th and 9th among the decisions it had to guess.
+- **Clauses added:** `STG-BODY-001`…`005` (deps, impl, pnr, signoff, the relax
+  search with its constants and `relax.tsv`); `STG-TALLY-001` (the `stimulus.tsv`
+  keys, the summary line, per-kind totals); `HAR-BIND-004` (which clause an
+  `ndf-meta` hit belongs to); `CLI-ROOT-001` (the root is the parent of `scripts/`,
+  via `FLOW_ORIGIN` for the copy `flow.sh` runs); `DEF-RTL-001` `DEF-GDS-001`
+  `DEF-ORFS-001` `DEF-MISSING-001`
+- **Clauses modified:** none
+- **Invalidates:** nothing
+
 ### 2026-10-26 — What the third clean-room rebuild still had to guess
 
 - **Author:** andri · **Commit:** this entry's

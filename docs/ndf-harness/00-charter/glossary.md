@@ -31,3 +31,31 @@ A script in this repository that produces a role from a design's NDF tree.
 `harness.yaml` under `generators:` names each generator, including the ones that
 do not exist yet. A generator that is named but not implemented is a finding,
 not an omission.
+
+## RTL {#DEF-RTL-001}
+<!-- ndf: kind=def layer=L1 status=draft since=0.1 -->
+
+Register-transfer-level hardware description: the Verilog that `rtl` emits
+from a pyCircuit source, or SystemVerilog a design vendors and names itself.
+The physical stages map RTL of either provenance.
+
+## GDS {#DEF-GDS-001}
+<!-- ndf: kind=def layer=L1 status=draft since=0.1 -->
+
+The routed layout `pnr` writes, `6_final.gds`. It is the end of the flow that
+[[CHR-GOAL-001]] names, and the input that `signoff` checks.
+
+## ORFS, ASAP7 and the PDK {#DEF-ORFS-001}
+<!-- ndf: kind=def layer=L1 status=draft since=0.1 -->
+
+OpenROAD-flow-scripts, the Makefile place-and-route flow vendored at
+`toolchains/openroad`, and ASAP7, the predictive 7 nm process design kit
+(**PDK**) it ships as a platform. Both are vendored, and neither is a role ([[HAR-PROV-005]]).
+
+## MISSING {#DEF-MISSING-001}
+<!-- ndf: kind=def layer=L1 status=draft since=0.1 -->
+
+Two uses with one meaning, which is that the repository owes something it does
+not have. For a role, it is the verdict for an artifact that has an address but
+is not on disk ([[HAR-VRD-001]]). For a stage, it is the verdict for exit 42,
+or for a stage this repository does not implement ([[STG-STAGE-004]]).

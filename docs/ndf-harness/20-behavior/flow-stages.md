@@ -1,0 +1,155 @@
+# The stages with a body, and what a verification stage records
+
+Most stages are a command in the catalogue. Four of them, `deps`, `impl`, `pnr`
+and `signoff`, carry `body: shell`: their logic is a function
+`stage_<name>()` in `scripts/flow.sh`, because it is not one command. The
+clauses below state what each of those four does, closely enough to write it
+again. They also state the tally a verification stage leaves behind, and two
+lookups that the scripts make without saying so.
+
+## `deps` probes the toolchain {#STG-BODY-001}
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=STG-STAGE-002
+     derived-from=scripts/flow.sh -->
+
+`stage_deps` MUST check these, in order:
+
+1. The pyCircuit frontend, `${PYCIRCUIT_ROOT}/compiler/frontend`. Its absence
+   MUST stop the run, with the `git submodule update --init
+   toolchains/pycircuit` command that fixes it.
+2. An executable `${PYCC}`. Its absence MUST fail the stage, with the command
+   that builds it.
+3. ORFS's ASAP7 platform, `${ORFS_DIR}/platforms/asap7`. Its absence MUST be a
+   warning and not a failure, because every stage before `synth` runs without
+   a PDK.
+4. `scripts/design.py check <design>`. A failure here MUST fail the stage.
+
+Along the way, the stage MUST print each tool's path and revision, the
+Python version, and the design's name, title, NDF tree, RTL root and top, and
+build root.
+
+## `impl` reports whether an implementation exists {#STG-BODY-002}
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=STG-STAGE-002
+     derived-from=scripts/flow.sh -->
+
+When `DESIGN_HAS_IMPL` is not `1`, `stage_impl` MUST report MISSING (exit 42).
+The report names the entry file that would hold the implementation, and the
+command that would write it, `scripts/ndf2rtl.py --design <design>`. Otherwise
+it MUST print the number of `.py` files and lines under the RTL root, and the
+entry and top. The stage generates nothing. `impl-gate` and `rtl` are the
+stages that act on the source.
+
+## `pnr` places and routes, or says what is missing {#STG-BODY-003}
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=STG-STAGE-002
+     derived-from=scripts/flow.sh -->
+
+`stage_pnr` MUST run `hdl/scripts/pnr.sh` only when three files exist:
+`hdl/scripts/pnr.sh`, `designs/<name>/pnr/config.mk` and
+`designs/<name>/pnr/constraint.sdc`. Given those:
+
+- it MUST first apply `needs-impl` (STG-STAGE-003);
+- if `designs/<name>/hw/pnr/blocks-status.sh` is executable, it MUST run that
+  instead, because the design is hardened block by block elsewhere, and return
+  its status;
+- otherwise it MUST require `make`, and then run
+  `pnr.sh --design <name> [--clock-ns <ns>]`, or the relax search
+  ([[STG-BODY-005]]) under `--relax-clock`.
+
+When any of the three files is absent, the stage MUST report MISSING (exit 42).
+The report lists each absent prerequisite with what it needs to contain and
+each present one with a tick. The prerequisites include `<build>/<top>.v`, the
+RTL that ORFS synthesises itself, and the ASAP7 platform. The mapped netlist
+from `synth` is not a prerequisite, because P&R does not read it.
+
+## `signoff` checks the GDS this run made {#STG-BODY-004}
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=STG-STAGE-002
+     derived-from=scripts/flow.sh -->
+
+`stage_signoff` MUST sign off the GDS of this run's pnr variant,
+`<build>/pnr/results/asap7/<top>/<variant>/6_final.gds`. If that file and
+`hdl/scripts/signoff.sh` both exist, the stage MUST require RTL and `make`, and
+run `signoff.sh --design <name> --variant <variant>`. Otherwise it MUST report
+MISSING (exit 42), naming the GDS it looked for.
+
+## The relax-clock search {#STG-BODY-005}
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=STG-BODY-003
+     derived-from=scripts/flow.sh -->
+
+Under `--relax-clock`, `pnr` MUST call `pnr.sh` up to four times:
+
+```text ndf:normative
+RELAX_ATTEMPTS   4
+RELAX_MARGIN     1.05
+RELAX_FLOOR_NS   100
+```
+
+- **Attempt 1** runs at the design's own target, read from `set clk_period`
+  in its SDC. The variant is `base`.
+- **Each later attempt** runs at `(period - slack) * RELAX_MARGIN` ps, where
+  slack is the previous attempt's setup slack. The variant is
+  `clk<period>ps`. If that period would not be slower than the previous one,
+  or there is no slack, the attempt runs at `1.5 * period` instead.
+- **The last attempt** runs at `RELAX_FLOOR_NS`, a period no design misses, so
+  that the run always ends with a GDS.
+
+`pnr.sh` exit 0 is `closed` and ends the search. Exit 2 is `not-closed` and the
+search goes on. Any other code is `error` and ends the search with that code.
+
+Every attempt MUST be a row of `<build>/pnr/relax.tsv`:
+`attempt period_ps variant rc setup_slack_ns verdict`. The search ends with
+one `winner` row, which names the variant that `signoff` and `conform-pnr` then
+measure. The search returns 0 when the target itself closed (`at-target`), and
+2 when a slower clock closed (`relaxed`) or none did (`none`). The design's SDC
+MUST NOT be changed: moving a target is a clause edit in the design's NDF.
+
+## What a verification stage drove {#STG-TALLY-001}
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=HAR-CLASS-002
+     depends-on=CHR-GOAL-002 derived-from=scripts/flow.sh -->
+
+A stage with an independent oracle MUST write a tally, the artifact it marks
+`records: stimulus` (`FLOW_TALLY_<s>`, CLI-STG-001). The tally is a
+`key<TAB>value` file:
+
+```text ndf:normative
+compared   required   comparisons made against the oracle; comparisons, not tests or cycles
+matched    required   of those, the ones that agreed
+oracle     optional   independent | co-generated; absent means independent
+subject    optional   what was compared, when it is not the design itself
+streams    optional   context, printed when non-zero
+traces     optional   likewise
+cycles     optional   likewise
+samples    optional   likewise
+```
+
+The run summary MUST print, under each such stage,
+`<compared> compared · <pct>% matched[ · drove <context>]`. The percentage has
+three decimals and MUST NOT round up to `100.000` while `matched < compared`.
+
+Totals MUST be kept per oracle kind and never summed across kinds. The ratio is
+recomputed from the summed counts, never averaged. A million co-generated
+comparisons are not a million checks of the design.
+
+A stage that writes no tally MUST print nothing. A row of zeros would claim the
+stage drove nothing, which is a different and false statement.
+
+## How an `ndf-meta` binding finds its clause {#HAR-BIND-004}
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=HAR-BIND-001
+     derived-from=scripts/harness.py -->
+
+The binding `ndf-meta:<key>` MUST look through every `*.md` under the design's
+`ndf:` tree, in sorted path order. Each `<key>=<path>` token in an
+`<!-- ndf: … -->` comment is one hit, attributed to the last `{#ID}` anchor
+before the comment. Every hit counts. The first is the role's path, and any
+later hit that names a different path is a conflict ([[HAR-BIND-002]]).
+
+## Where the repository is {#CLI-ROOT-001}
+<!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=CLI-HAR-001
+     derived-from=scripts/harness.py -->
+
+Each script MUST take the repository root to be the parent of the `scripts/`
+directory it sits in. For the Python scripts that is
+`Path(__file__).resolve().parent.parent`. `flow.sh` runs a copy of itself
+([[CLI-FLOW-002]]), so it MUST resolve the root from the path of the original
+script, which the copy receives as `FLOW_ORIGIN`:
+`$(cd "$(dirname "${FLOW_ORIGIN:-${BASH_SOURCE[0]}}")/.." && pwd)`. It MUST NOT use
+the current directory or an environment variable for this. Every
+repository-relative path in a manifest resolves against that root.
