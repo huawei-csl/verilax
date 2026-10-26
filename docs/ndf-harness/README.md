@@ -51,7 +51,8 @@ docs/ndf-harness/
     design-manifest.md  DES-*    what a design.yaml brings: fields, flow: rows, harness:
     cli.md              CLI-*    harness.py, design.py, flow.sh: subcommands, variables, flags, exits
     outputs.md          CLI-OUT-*  what each reporting command prints
-    python-api.md       CLI-API-*  every module-level name the test suite reads
+    python-api.md       CLI-API-*  every module-level name the test suite reads, and return shapes
+    source-anchors.md   CLI-SRC-*  the literals and regexes the suite lifts flow.sh code by
   50-verification/
     acceptance.md       VER-*    which script checks which contract
   decisions/            D-* decision records (the "why")

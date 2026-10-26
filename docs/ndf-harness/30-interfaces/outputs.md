@@ -21,7 +21,7 @@ Every table that `harness.py` and `design.py` print MUST have this shape:
 Columns MUST be separated by two spaces, and each MUST be as wide as its widest
 cell, measured without colour codes. Every cell except the last is padded to
 its column's width. A missing value MUST be printed as `—`, never as an empty
-cell.
+cell. A header MAY be empty, as `show`'s verdict column is.
 
 ## `harness.py roles` {#CLI-OUT-002}
 <!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=CLI-OUT-001 -->

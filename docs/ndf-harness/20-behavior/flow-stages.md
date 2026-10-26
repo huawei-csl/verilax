@@ -14,8 +14,9 @@ lookups that the scripts make without saying so.
 `stage_deps` MUST check these, in order:
 
 1. The pyCircuit frontend, `${PYCIRCUIT_ROOT}/compiler/frontend`. Its absence
-   MUST stop the run, with the `git submodule update --init
-   toolchains/pycircuit` command that fixes it.
+   MUST fail the stage at once, with the `git submodule update --init
+   toolchains/pycircuit` command that fixes it. That is exit 1 from the
+   stage's subshell, and because `deps` is not soft, the run stops.
 2. An executable `${PYCC}`. Its absence MUST fail the stage, with the command
    that builds it.
 3. ORFS's ASAP7 platform, `${ORFS_DIR}/platforms/asap7`. Its absence MUST be a

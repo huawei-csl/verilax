@@ -248,7 +248,9 @@ The board is a state, not a page per run. Each row of this run's `run.tsv`
 MUST replace the stage's state row when both of these hold:
 
 - its verdict is one of `ok`, `FAIL`, `PARTIAL`, `MISSING`, `KILLED`, `n/a` or
-  `unserved`. `reused` and `not-run` replace nothing, because the files are
+  `unserved`. `flow.sh` itself records an unserved stage as `n/a`
+  ([[CLI-FLOW-002]]). `unserved` is accepted too, so that a record that names
+  it is not dropped. `reused` and `not-run` replace nothing, because the files are
   still the ones an earlier run wrote;
 - it is not older than the row already there, by `ran_at` in UTC. A record
   folded late, for example one pulled from the cluster, MUST NOT take a row

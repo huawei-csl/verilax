@@ -136,8 +136,8 @@ decides its exit:
 6  owner: lines           run each in turn; the first non-zero status is the stage's
 ```
 
-An absent or unrecognised `needs-impl:` value MUST be treated as `required`,
-the stricter of the two. A missing tool is a FAIL, never a skip, because a
+A stage with no `needs-impl:` skips step 3. A value other than `rtl` MUST be
+treated as `required`, the stricter of the two. A missing tool is a FAIL, never a skip, because a
 verification stage that skips reports green over a hole.
 
 ## What a failure does {#STG-STAGE-004}

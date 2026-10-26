@@ -20,6 +20,11 @@ To refresh the tables after the suite changes:
 APITRACE_OUT=/tmp/api.json PYTHONPATH=scripts/tests .venv/bin/python -m pytest -q -p apitrace scripts/tests
 ```
 
+This writes the names to `/tmp/api.json` and the source anchors of
+[[CLI-SRC-001]] to `/tmp/api.anchors.json`. While it is loaded, the tracer's
+wrapped `str` makes two tests fail, so read the tables it writes, not its pass
+count.
+
 ## `scripts/harness.py` {#CLI-API-001}
 <!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=CLI-HAR-001
      derived-from=scripts/harness.py -->
@@ -159,3 +164,44 @@ spec_block | function | (path: Path) -> tuple[str, list[str]] | (headline, markd
 synth_block | function | (area: Path) -> tuple[str, list[str]] | (headline, markdown lines) for the `synth` stage, from area.txt.
 thin | function | (n: int) -> str | A grouped integer, thin-space separated.
 ```
+
+## The shapes the functions return {#CLI-API-005}
+<!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=CLI-API-001
+     derived-from=scripts/harness.py -->
+
+The tests index into what these functions return, so a rebuild MUST return
+exactly these shapes. Each `shape` row gives a name, then its keys or fields in
+order:
+
+```text ndf:normative
+shape | Design | name title ndf rtl_root top entry build tests surface clock_ns vt lec_timeout_s signoff_drc harness_class harness flow legacy not_applicable unserved path
+shape | Design properties | dir budget experiments surface_test
+shape | resolve() | role verdict path via detail conflicts
+shape | freshness() row | stage outputs inputs out_time in_time witness stamp verdict why
+shape | stage_io() | out in optional
+shape | read_stamp() | meta in out
+```
+
+The value types follow from the code's own reading of each file:
+
+- **`Design`** is a dataclass. Its string fields default to `""`. `harness`,
+  `flow`, `not_applicable` and `unserved` are `dict[str, str]`: role to
+  path, stage to verdict, and stage to reason for the last two. `legacy` is
+  `list[str]` and `path` is a `Path` or `None`. `stage_verdict(stage)` returns
+  `(run|n/a, reason)`, and an `unserved` row returns `n/a` there
+  ([[CLI-ENV-001]]).
+- **`resolve()`.** `verdict` is one of [[HAR-VRD-001]]'s four. `path` is
+  repository-relative, or `""`. `via` names the binding that hit, such as
+  `design.yaml <field>`, `ndf <clause> <key>=`, `derived` or `repository`, or
+  is `""`. `conflicts` is a sorted list of the other paths.
+- **`freshness()`** returns stage name to row, in manifest order. `out_time` and
+  `in_time` are epoch floats or `None`. `stamp` is `read_stamp()`'s result.
+  `verdict` is one of [[STG-FRESH-002]]'s, and `why` is one line.
+- **`stage_io()`** returns three lists of repository-relative path strings.
+  `optional` is a subset of `out`.
+- **`read_stamp()`** returns `{}` for a stamp that is missing or malformed.
+  Otherwise `meta` maps key to value, and `in` and `out` map each path to
+  `{mtime, bytes, sha256}`, all strings as written.
+- **`read_yaml()`** returns nested `dict`s. Every scalar is a `str`, a flow list
+  is a `list[str]`, and a `|` block is one `str`, dedented by its smallest
+  indent, with leading and trailing newlines stripped.

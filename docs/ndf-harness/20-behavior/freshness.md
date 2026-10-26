@@ -15,8 +15,9 @@ the RTL's 96.
      derived-from=scripts/harness.py -->
 
 For one design, a stage's **outputs** MUST be the `path:` of every artifact
-whose `by:` names it. Its **inputs** MUST be the `from:` artifacts of those
-outputs, with three exclusions:
+whose `by:` names it, except an artifact whose `when:` excludes this design.
+Its **inputs** MUST be the `from:` artifacts of those outputs, with three
+exclusions:
 
 - an artifact whose `when:` excludes this design. `pycircuit` applies when the
   design's `rtl` stage runs, and `vendored` when it does not;

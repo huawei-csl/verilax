@@ -96,3 +96,65 @@ def test_each_listed_name_has_its_listed_kind_and_signature(cid, script, row):
 
 def test_every_table_has_rows():
     assert all(table(cid) for cid in CLAUSES)
+
+
+def shapes() -> dict[str, list[str]]:
+    text = API.read_text()
+    at = text.find("{#CLI-API-005}")
+    block = re.search(r"```text ndf:normative\n(.*?)```", text[at:], re.S).group(1)
+    return {parts[1]: parts[2].split() for parts in
+            (line.split(" | ") for line in block.splitlines() if line.startswith("shape"))}
+
+
+def test_the_shapes_cli_api_005_states_are_what_the_functions_return():
+    want = shapes()
+    HM, DM = load("harness.py"), load("harness.py").DM
+    import dataclasses
+    fir = DM.load("fir")
+    assert [f.name for f in dataclasses.fields(fir)] == want["Design"]
+    for prop in want["Design properties"]:
+        assert isinstance(getattr(type(fir), prop), property), prop
+    manifest = HM.load()
+    role = next(iter(manifest["roles"]))
+    assert list(HM.resolve(fir, role, manifest["roles"][role])) == want["resolve()"]
+    row = next(iter(HM.freshness(manifest, fir).values()))
+    assert list(row) == want["freshness() row"]
+    assert list(HM.stage_io(manifest, fir, "synth")) == want["stage_io()"]
+
+
+def test_read_stamp_and_read_yaml_types(tmp_path):
+    HM = load("harness.py")
+    assert HM.read_stamp(tmp_path / "absent.tsv") == {}
+    stamp = tmp_path / "s.tsv"
+    stamp.write_text("# run\tr1\nin\ta/b\t1.000000\t3\t-\n")
+    got = HM.read_stamp(stamp)
+    assert list(got) == shapes()["read_stamp()"]
+    assert got["in"]["a/b"] == {"mtime": "1.000000", "bytes": "3", "sha256": "-"}
+    y = HM.read_yaml("a:\n  b: 1\n  c: [x, y]\n  d: |\n    one\n      two\n")
+    assert y == {"a": {"b": "1", "c": ["x", "y"], "d": "one\n  two"}}
+
+
+ANCHORS = API.with_name("source-anchors.md")
+
+
+def anchor_rows() -> list[tuple[str, str, str, str]]:
+    import json
+    text, out = ANCHORS.read_text(), []
+    for cid, script in (("CLI-SRC-001", "scripts/flow.sh"), ("CLI-SRC-002", "scripts/flow_report.py")):
+        at = text.find(f"{{#{cid}}}")
+        block = re.search(r"```text ndf:normative\n(.*?)```", text[at:], re.S).group(1)
+        for line in block.splitlines()[1:]:
+            how, rest = line.split(" | ", 1)
+            needle = json.loads(rest.rsplit(" | ", 1)[0])
+            out.append((cid, script, how, needle))
+    return out
+
+
+@pytest.mark.parametrize("cid,script,how,needle", anchor_rows(),
+                         ids=[f"{r[1].rsplit('/', 1)[-1]}:{r[3][:40]}" for r in anchor_rows()])
+def test_each_source_anchor_is_still_in_its_file(cid, script, how, needle):
+    text = (REPO_ROOT / script).read_text()
+    if how == "literal":
+        assert needle in text, f"{script} lost {needle!r}, which {cid} lists"
+    else:
+        assert re.search(needle, text, re.S | re.M), f"{script}: {needle!r} ({cid}) no longer matches"
