@@ -25,15 +25,16 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CLI = REPO_ROOT / "docs" / "ndf-harness" / "30-interfaces" / "cli.md"
+OUTPUTS = CLI.with_name("outputs.md")
 PY = sys.executable
 
 
-def rows(clause_id: str, nth: int = 0) -> list[str]:
+def rows(clause_id: str, nth: int = 0, source: Path = CLI) -> list[str]:
     """The nth normative block after the anchor, one line per row: header and
     continuation lines (indented) dropped."""
-    text = CLI.read_text()
+    text = source.read_text()
     at = text.find(f"{{#{clause_id}}}")
-    assert at >= 0, f"{clause_id} is not in {CLI}"
+    assert at >= 0, f"{clause_id} is not in {source}"
     nxt = text.find("{#", at + 2)
     blocks = re.findall(r"```text ndf:normative\n(.*?)```", text[at:nxt if nxt > 0 else None], re.S)
     return [line for line in blocks[nth].splitlines()[1:]
@@ -100,3 +101,40 @@ def test_flow_sh_help_lists_exactly_cli_flow_001():
         if m:
             have.update(re.findall(r"--?[a-z][a-z-]*", m.group(1)))
     assert have == want
+
+
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def headers(clause_id: str) -> list[list[str]]:
+    """Every `header  col  col …` line of the clause's first block."""
+    text = OUTPUTS.read_text()
+    at = text.find(f"{{#{clause_id}}}")
+    nxt = text.find("{#", at + 2)
+    block = re.search(r"```text ndf:normative\n(.*?)```", text[at:nxt if nxt > 0 else None], re.S)
+    return [re.split(r"\s{2,}", line.strip())[1:]
+            for line in block.group(1).splitlines() if line.startswith("header")]
+
+
+def printed_headers(out: str) -> list[list[str]]:
+    """Every row of a printed table that sits directly above its rule of dashes."""
+    lines = ANSI.sub("", out).splitlines()
+    return [re.split(r"\s{2,}", lines[i].strip()) for i in range(len(lines) - 1)
+            if lines[i + 1].strip() and set(lines[i + 1].replace(" ", "")) == {"-"}]
+
+
+@pytest.mark.parametrize("clause,argv", [
+    ("CLI-OUT-002", ("harness.py", "roles")),
+    ("CLI-OUT-003", ("harness.py", "show", "fir")),
+    ("CLI-OUT-004", ("harness.py", "report", "fir")),
+    ("CLI-OUT-006", ("harness.py", "freshness", "fir")),
+    ("CLI-OUT-007", ("design.py", "list")),
+])
+def test_each_table_prints_the_header_its_clause_states(clause, argv):
+    want = headers(clause)
+    have = printed_headers(run(PY, f"scripts/{argv[0]}", *argv[1:]))
+    for header in want:
+        if header[-1].startswith("<design>"):
+            assert any(h[:len(header) - 1] == header[:-1] for h in have), (header, have)
+        else:
+            assert header in have, f"{clause}: {header} not among {have}"

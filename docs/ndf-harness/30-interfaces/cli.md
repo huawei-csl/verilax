@@ -52,7 +52,7 @@ subcommand  arguments    prints; exit status
 list        -            every design, its class and what it can run; specification-only trees named apart
 show        <design>     the design resolved: paths, class, each stage's verdict and reason, gaps
 env         <design>     one eval-able KEY=value line per variable of CLI-ENV-001, shell-quoted
-stages      <design>     stage<TAB>verdict<TAB>reason for every stage
+stages      <design>     one line per stage: name, verdict and reason, then a count (CLI-OUT-008)
 check       [<design>]   each problem on its own line; exit 1 on any (DES-MAN-001, DES-FLOW-001)
 ```
 

@@ -11,6 +11,22 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-10-26 — What the reporting commands print
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `30-interfaces/outputs.md` (new), `30-interfaces/cli.md`,
+  `50-verification/acceptance.md`, `README.md` · prefix `CLI` · baseline `spec-v0.1`
+- **Kind:** added, refined
+- **Source:** the live output of `harness.py roles|show|report|stages|freshness` and
+  `design.py list|show|stages`, and `harness.py:table`. The third clean-room rebuild
+  ranked the output formats third.
+- **Clauses added:** `CLI-OUT-001`…`008`
+- **Clauses modified:**
+  - `CLI-DES-001`: `stages` is padded columns and a count line, not
+    `stage<TAB>verdict<TAB>reason`;
+  - `VER-CLI-001`: it now also checks the five table headers.
+- **Invalidates:** nothing
+
 ### 2026-10-26 — The four shell-body stages, the tally, two lookups
 
 - **Author:** andri · **Commit:** this entry's

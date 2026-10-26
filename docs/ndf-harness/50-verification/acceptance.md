@@ -82,7 +82,9 @@ The rules that sit beside the tables are checked by the scripts of
 - the subcommands are exactly those listed;
 - every variable `env` and `stage-env` print is a row or a family, and every
   fixed row is printed (for every design, in order, for `env`);
-- `flow.sh --help` lists exactly the options in the table.
+- `flow.sh --help` lists exactly the options in the table;
+- each tabular command of [[CLI-OUT-002]], [[CLI-OUT-003]], [[CLI-OUT-004]],
+  [[CLI-OUT-006]] and [[CLI-OUT-007]] prints the header row its clause states.
 
 What it does not check is the behaviour each row describes, such as what
 `freshness` prints or why `flow.sh` exits 3. That is what the rest of
