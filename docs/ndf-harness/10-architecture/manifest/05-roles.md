@@ -41,33 +41,6 @@ roles:
       The input to everything else, and the one role that is hand-written by
       definition — it is the thing a person hands over. `scripts/ndf-check.sh`
       gates it against the design's own lint budget.
-    why: |
-      The NDF gate (TODO #33). The linter landed with #8 as `scripts/ndf.py`; what was
-      missing was the decision of *which* rules may gate. `scripts/ndf-check.sh` gates a
-      per-rule budget: regression fails, standing debt stays visible and countable, and
-      a rule below budget is reported so the number gets tightened by whoever earned it.
-
-      `--strict` here, and NOT in the pre-commit hook. The two gates answer different
-      questions. A commit must not make the specification worse — that is the budget,
-      and it is a gate a person can pass today. A *flow run* is asked whether this tree
-      is sound end to end, and a specification with lint errors is not: it can be within
-      budget and still wrong. So the flow refuses any error at all, which is the only
-      reading of "is the NDF clean" that does not depend on a number somebody chose.
-
-      Three outcomes, not two, because the lint has three severities. An ERROR is
-      something the tree says that is wrong and the stage records FAIL; an OWED finding
-      is a clause nobody has written yet, and the stage records PARTIAL — the
-      specification is sound as far as it goes and says how far that is. `ndf-check.sh`
-      exits 2 for the second case and `on-exit-2: partial` turns it into the amber row
-      and the amber `ndf-lint.txt` box.
-
-      The split is not bookkeeping. A tree with ONE wrong reference — an `affects=`
-      naming an ID that was never an anchor — and twenty-nine clauses nobody had
-      written yet used to report "30 error(s)", and a red row saying thirty told a
-      reader the specification was broken. It was incomplete, which is a different
-      thing to go and do something about. `on-fail: soft` for the same reason: even a
-      real error marks itself in the summary, in the figure and in the exit code
-      without stopping the run.
 ```
 
 ## Role `surface` {#MAN-ROLE-002}

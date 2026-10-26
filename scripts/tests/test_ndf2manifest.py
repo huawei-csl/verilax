@@ -82,3 +82,17 @@ def test_a_disagreement_names_the_command_that_fixes_it(tmp_path, capsys):
     manifest.write_text(SMALL + "  delta:\n    title: d\n")
     assert NM.main(["--check", "--manifest", str(manifest), "--catalogue", str(tmp_path)]) == 1
     assert "--absorb" in capsys.readouterr().out
+
+
+def test_no_entry_states_a_key_twice():
+    """A repeated key is silently last-wins in both readers, so one copy is text nobody reads.
+
+    The `spec` role carried two `why:` keys until 2026-10-26, and the second one,
+    which was the `spec` stage's rationale, was the one every reader saw.
+    """
+    import re
+    twice = []
+    for chunk in NM.split(NM.MANIFEST.read_text()):
+        keys = re.findall(r"^    ([a-z][a-z0-9-]*):", chunk.text, re.M)
+        twice += [f"{chunk.section}.{chunk.key}.{k}" for k in set(keys) if keys.count(k) > 1]
+    assert not twice, f"keys stated twice: {sorted(twice)}"

@@ -24,6 +24,34 @@ A stage MAY keep a body in `flow.sh` when its logic is not a single command, but
 its place in the order and its artifacts are still declared in the manifest
 ([[D-0003]]).
 
+## How the catalogue becomes `harness.yaml` {#STG-MAP-004}
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=STG-MAP-001 -->
+
+`harness.yaml` MUST be the concatenation, with no separator, of the normative
+blocks of every clause under `10-architecture/manifest/`. The files are taken in
+order of filename and the clauses in order within each file. A clause with
+`status=deprecated` is left out. Each block holds one chunk of the file, ending
+in its own newline.
+
+A chunk starts at a key line: a top-level key, or a two-space key inside one
+of the mapping sections `provenance`, `verdicts`, `bindings`, `classes`,
+`roles`, `generators`, `stages`, `stage-notes` and `artifacts`. It takes with
+it the comment and blank lines just above it, at two spaces of indentation or
+less. The first chunk also holds the file's header comment.
+
+The file MUST stay inside the subset that `scripts/harness.py` reads:
+
+- two-space nesting;
+- `key: value` scalars, where a ` #` ends the value;
+- nested maps;
+- `[a, b]` flow lists;
+- `|` block scalars, which end at the first non-blank line indented no deeper
+  than their key;
+- comment lines.
+
+No key MAY appear twice in one map. Both readers keep the last copy without a
+word, so the first would be text that nobody reads.
+
 ## Every design answers for every stage {#STG-MAP-002}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-GOAL-002
      depends-on=STG-MAP-001 derived-from=harness.yaml -->

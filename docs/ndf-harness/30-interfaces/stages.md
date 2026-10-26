@@ -71,25 +71,80 @@ rather than fail inside its scripts:
 - `required` needs a pyCircuit source;
 - `rtl` needs RTL of any provenance.
 
-A `<key>` placeholder in `owner:` MUST be one of the keys the flow substitutes:
+The runner MUST prefix each command line as follows. A stage with no `run:` is
+`direct`:
 
 ```text ndf:normative
-name ndf src top build tests surface surface-test variant gen repo python
+run      prefix
+bash     bash<space>
+python   ${PYTHON}<space>
+direct   nothing
 ```
 
-The substitution MUST be textual, done by the shell at the moment the stage
-runs. A value expanded earlier would be the one that was true when the run
-started, and the relax-clock search rewrites `variant` while the run is in
-progress.
+A `<key>` placeholder in `owner:`, `gap:`, `requires:` or `missing:` MUST be one
+of these keys. It is rewritten, as text, to the shell variable beside it:
+
+```text ndf:normative
+key            shell variable
+name           ${DESIGN}
+ndf            ${DESIGN_NDF}
+src            ${DESIGN_RTL_ROOT}
+top            ${DESIGN_TOP:-top}
+build          ${DESIGN_BUILD}
+tests          ${DESIGN_TESTS}
+surface        ${DESIGN_SURFACE}
+surface-test   ${DESIGN_SURFACE_TEST}
+variant        ${PNR_VARIANT}
+gen            ${GEN_DIR}
+repo           ${REPO_DIR}
+python         ${PYTHON}
+```
+
+After the rewrite, the prefixed `owner:` line MUST be split into words the
+way `shlex` splits them. Each word MUST then be double-quoted, escaping `\`
+and `"`, so that a quoted argument such as `-m "not needs_sim"` stays one word.
+A `requires:`, `gap:` or `missing:` line MUST be quoted whole in the same way,
+because it is a sentence or a path and must not be split. `stage-env` then
+single-quotes the whole value for the assignment (CLI-STG-001). The shell
+therefore expands `${...}` when the stage runs, not when the manifest is read. A value expanded earlier would be the one that was true when the run
+started, and the relax-clock search rewrites `${PNR_VARIANT}` while the run is
+in progress. A key outside the table MUST be left as written.
+
+An artifact's `path:` takes the same keys, plus `<signoffdir>`. Resolved for a
+`stat` rather than for the shell, the keys become the design's values
+directly, `<variant>` becomes the run's pnr variant (`base` at the design's own
+clock), and `<signoffdir>` becomes `signoff`, or `signoff/<variant>` for any
+other variant. A `note:` MAY also use `<gdsnote>`, which only the report figure
+fills, from the run's `meta.tsv`.
 
 ## What a failure does {#STG-STAGE-004}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=STG-STAGE-001
      depends-on=CHR-GOAL-002 derived-from=harness.yaml -->
 
-A stage's non-zero exit MUST be recorded as FAIL. Without `on-fail:` it MUST
-also stop the run, and with `on-fail: soft` the run continues. With
-`on-exit-2: partial`, an exit of 2 MUST be recorded as PARTIAL, meaning the
-stage ran and answered part of its question, and not as FAIL.
+Before a stage runs, the flow MUST give it a verdict without running it in
+three cases, checked in this order:
+
+1. the design's `flow:` row skips it: `n/a`, with that row's reason;
+2. its `needs-stage:` ran earlier in this run with a verdict other than `ok`,
+   `reused` or `n/a`: `not-run`, naming that stage and verdict. A predecessor
+   that is not in this run does not block it;
+3. `--reuse` was given and freshness calls it current: `reused`.
+
+Otherwise the stage runs, and its exit status MUST map to its verdict as
+follows:
+
+```text ndf:normative
+exit      verdict   and then
+0         ok        its inputs and outputs are fingerprinted
+42        MISSING   the run continues; a MISSING body exits 42 by construction
+2         PARTIAL   only for a stage with on-exit-2: partial; the run continues
+other     FAIL      the run stops, unless on-fail: soft or --keep-going
+signal    KILLED    the run stops
+```
+
+Each verdict MUST be appended to `<run>/run.tsv` as one line:
+`stage<TAB>verdict<TAB>seconds`, followed by `<TAB>reason` when the verdict has
+one.
 
 ## An artifact entry {#STG-ART-001}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=STG-MAP-001

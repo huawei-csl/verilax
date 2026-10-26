@@ -66,6 +66,8 @@ a block is not kept.
 #                 does not implement, which is what puts (-) beside it
 #   owed          the harness roles such a stage would consume, cross-checked by
 #                 `check` against those roles' own verdicts
+#   needs-stage   a stage earlier in the order whose verdict IN THIS RUN must be
+#                 ok, reused or n/a; any other verdict makes this one `not-run`
 #   on-fail       soft — record FAIL, do not stop the run
 #   on-exit-2     `partial` — for this stage exit 2 means "ran, answered part of
 #                 its question", and lands as PARTIAL rather than as FAIL
@@ -73,6 +75,9 @@ a block is not kept.
 #                 `stage_<name>()`. Four stages, and each says why
 #   gate-title    a sub-step worth its own row in the table, folded into this
 #   gate-map      stage's own run
+#   reuse         never — the stage is outside the freshness model both ways
+#   reuse-why     why, and required beside `reuse`
+#   why           why the stage is shaped as it is
 stages:
 ```
 
@@ -106,6 +111,33 @@ stages:
     owner: scripts/ndf-check.sh --strict --design <name>
     on-fail: soft
     on-exit-2: partial
+    why: |
+      The NDF gate (TODO #33). The linter landed with #8 as `scripts/ndf.py`; what was
+      missing was the decision of *which* rules may gate. `scripts/ndf-check.sh` gates a
+      per-rule budget: regression fails, standing debt stays visible and countable, and
+      a rule below budget is reported so the number gets tightened by whoever earned it.
+
+      `--strict` here, and NOT in the pre-commit hook. The two gates answer different
+      questions. A commit must not make the specification worse — that is the budget,
+      and it is a gate a person can pass today. A *flow run* is asked whether this tree
+      is sound end to end, and a specification with lint errors is not: it can be within
+      budget and still wrong. So the flow refuses any error at all, which is the only
+      reading of "is the NDF clean" that does not depend on a number somebody chose.
+
+      Three outcomes, not two, because the lint has three severities. An ERROR is
+      something the tree says that is wrong and the stage records FAIL; an OWED finding
+      is a clause nobody has written yet, and the stage records PARTIAL — the
+      specification is sound as far as it goes and says how far that is. `ndf-check.sh`
+      exits 2 for the second case and `on-exit-2: partial` turns it into the amber row
+      and the amber `ndf-lint.txt` box.
+
+      The split is not bookkeeping. A tree with ONE wrong reference — an `affects=`
+      naming an ID that was never an anchor — and twenty-nine clauses nobody had
+      written yet used to report "30 error(s)", and a red row saying thirty told a
+      reader the specification was broken. It was incomplete, which is a different
+      thing to go and do something about. `on-fail: soft` for the same reason: even a
+      real error marks itself in the summary, in the figure and in the exit code
+      without stopping the run.
 ```
 
 ## Stage `params` {#MAN-STAGE-003}

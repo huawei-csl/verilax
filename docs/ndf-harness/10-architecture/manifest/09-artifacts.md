@@ -33,7 +33,7 @@ a block is not kept.
 # `unknown` and runs. Adding one is the cheaper of the two.
 #
 #   path     repo-relative, templated on the design
-#   kind     clauses | pyloc | file | report | measured — HOW to describe the box.
+#   kind     clauses | pyloc | file | report | measured | dir | none — HOW to describe the box.
 #            An artifact with no `kind` is not drawn: it is collected into the run
 #            record and nothing more
 #   title    the box's first line; `note` its second, unless the run measured
@@ -43,7 +43,7 @@ a block is not kept.
 #   at       col and row, an override. Without one, the column is this artifact's
 #            depth in the `from` graph and the row its order within that column,
 #            which is what lets a design whose flow has a shape nobody drew get a
-#            figure anyway. The fifteen below carry theirs, so `fir`'s figure is
+#            figure anyway. The seventeen below carry theirs, so `fir`'s figure is
 #            the one it has always been
 #   collect  keep | stamp — kept in the run's own directory, or fingerprinted
 #            there because it is large and regenerable

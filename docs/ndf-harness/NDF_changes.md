@@ -11,6 +11,35 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-10-26 — What the third clean-room rebuild still had to guess
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `30-interfaces/stages.md`, `10-architecture/stage-map.md`, `README.md`,
+  the catalogue (through `harness.yaml`) · prefixes `STG` `MAN` · baseline `spec-v0.1`
+- **Kind:** refined, added
+- **Source:** the third clean-room rebuild (2026-10-26). It rebuilt the manifest in full
+  and an interface-compatible skeleton of the three scripts, about 65 % by interface.
+  It found 61 decisions underdetermined and 13 contradictions. Checked against
+  `scripts/harness.py` (`SHELL_VARS`, `RUNNERS`, `fill`, `read_yaml`) and
+  `scripts/flow.sh` (the stage loop).
+- **Clauses added:** `STG-MAP-004`: the join rule, the chunk rule, the YAML
+  subset, and no duplicate keys.
+- **Clauses modified:**
+  - `STG-STAGE-003`: the runner prefixes, the placeholder-to-variable table, the
+    quoting rule, and the artifact-path keys `<signoffdir>` and `<gdsnote>`.
+  - `STG-STAGE-004`: the verdict before a run (`n/a`, `not-run`, `reused`) and
+    the exit map. It said any non-zero exit was FAIL, but 42 is MISSING. Also the
+    `run.tsv` line.
+  - `README.md`: it said the tree never transcribes `harness.yaml`.
+- **Catalogue (via `harness.yaml`):**
+  - the `spec` role stated `why:` twice, and the second copy, the `spec`
+    stage's rationale, was the one readers kept. It moved to the stage.
+  - The stage legend gained `needs-stage`, `reuse`, `reuse-why` and `why`. The
+    artifact legend gained `kind: dir | none` and says seventeen `at:` overrides,
+    not fifteen.
+  - `test_ndf2manifest.py` now refuses a key stated twice.
+- **Invalidates:** `harness.py roles`/`show` now print the `spec` role's own `why:`.
+
 ### 2026-10-26 — The command-line contracts
 
 - **Author:** andri · **Commit:** this entry's
@@ -40,6 +69,10 @@ and any baseline bump as needing explicit human approval.
 - **Clauses added:** 114 `MAN-*` clauses (top 2, sections 9, provenance 4, verdicts 4,
   bindings 4, classes 2, roles 19, generators 4, stages 26, stage notes 2, artifacts 38),
   each holding one chunk of `harness.yaml` verbatim; `D-0006`
+- **Correction (2026-10-26):** the count is 113 `MAN-*` clauses, not 114, and 37
+  artifacts, not 38 (`ART-001`…`037`). The first, discarded split had folded the
+  verdicts together, and those numbers came from it. The third clean-room
+  rebuild found the discrepancy.
 - **Clauses modified:** `CHR-SCOPE-002` and `STG-MAP-001` (the catalogue is in the tree
   now, and `harness.yaml` is rebuilt from it); `D-0004` (a partial-supersession note
   pointing to `D-0006`; its placement and scope rules stand). No `since=` moved.

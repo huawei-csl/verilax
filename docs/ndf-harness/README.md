@@ -71,7 +71,9 @@ with three deltas:
   kept at zero errors and zero owed instead.
 - **The `verif` clauses bind to the harness's own checks.** `model=` names
   `scripts/harness.py`, `scripts/design.py` or a test under `scripts/tests/`.
-  The tree never transcribes a role, stage or artifact out of `harness.yaml`.
+  The catalogue under `10-architecture/manifest/` holds `harness.yaml`
+  verbatim, and is the only place in the tree that does. The contract clauses
+  cite entries by name and never restate them.
 - **The catalogue is written by a script.** `10-architecture/manifest/` is
   rewritten whole by `scripts/ndf2manifest.py --absorb` from `harness.yaml`.
   `--write` goes the other way, and `--check` holds the two equal byte for byte
