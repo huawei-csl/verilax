@@ -122,7 +122,7 @@ states it.
 | I11c | 2026-10-26 | the same | probe: the same | 140 | 136.71 (+3.29, cell 0's pair → the output adder's first stage; Fmax 7314.95 MHz) | 569 | 777 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --clock-ns 0.140 --from pnr --to pnr` |
 | I11d | 2026-10-26 | the same | probe: the same | 135 | 135.49 (−0.49, one endpoint: cell 0's pair → the output adder's first stage; Fmax 7380.79 MHz) | 582 | 777 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --clock-ns 0.135 --from pnr --to pnr` |
 | I11e | 2026-10-26 | the same | probe: the same | 130 | 133.75 (−3.75, 28 endpoints: a coefficient register → the first product stage; Fmax 7476.56 MHz) | 587 | 777 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --clock-ns 0.130 --from pnr --to pnr` |
-| I11 | 2026-10-26 | `de960d4` (this row's commit carries it) | D-0028: the accumulator pairs, each cell's sample and stage registers, the output adder's and the output register without reset (pyCircuit `1afc298a`, `no_reset`); the first `TAPS - 1` results after a reset undefined, a drain for a zero-padded start; target unchanged | 153.8 (SDC) | **142.59 (+11.21 ps, the `c_shift` port), closes**; reg → reg Fmax 7067.98 MHz | 553 | 773 routed (1068 synthesis) | 6 | 14.6 / 2.25 | 0 (signoff 55: 42 in `fir6_top`, 13 in cells) | met at FF (0 violations) | kept | [D-0028](ndf/decisions/D-0028.md), run `status_fir10ghz_de960d4`; sweep I11b–I11e: closes 145 / 140, wall ~134–136 ps |
+| I11 | 2026-10-26 | `de960d4` (this row's commit carries it) | D-0028: the accumulator pairs, each cell's sample and stage registers, the output adder's and the output register without reset (pyCircuit `1afc298a`, `no_reset`); the first `TAPS - 1` results after a reset undefined, a drain for a zero-padded start; target unchanged | 153.8 (SDC) | **142.59 (+11.21 ps, the `c_shift` port), closes**; reg → reg Fmax 7067.98 MHz | 553 | 773 routed (1068 synthesis) | 6 | 14.6 / 2.25 | 0 (signoff 55: 42 in `fir6_top`, 13 in cells) | met at FF (0 violations) | kept | [D-0028](ndf/decisions/D-0028.md), runs `status_fir10ghz_de960d4_moved_clean_3e9378df1417` (renamed: the surface map moved under it, the RTL did not) and `status_fir10ghz_4a2cb9f` (`--reuse`, `params`/`unit`/`impl-gate` green); sweep I11b–I11e: closes 145 / 140, wall ~134–136 ps |
 
 ## F1 — the 2.0 ns synthesis probe (2026-08-28)
 
@@ -1281,7 +1281,7 @@ the RTL up at random, and every compared stream drains after its load.
 **Measurement.** Probe first (I11a, the same RTL at the SDC's 153.8 ps,
 `--to pnr`): +11.21 ps, then the bracket below it (I11b–I11e,
 `--clock-ns … --from pnr --to pnr`). Then `scripts/flow.sh --design fir10ghz
---cores 8` at `de960d4` (run `status_fir10ghz_de960d4`): **+11.21 ps at TT**
+--cores 8` at `de960d4` (run `status_fir10ghz_de960d4_moved_clean_3e9378df1417`): **+11.21 ps at TT**
 (the `c_shift` port; reg → reg Fmax 7067.98 MHz = 141.48 ps), 0 hold
 violations at FF, 0 router DRC (signoff 55: 42 in `fir6_top`, 13 in cells; LVS
 PARTIAL as ever, gate-level simulation passes), **553 µm²** at 48 %, 773
@@ -1289,7 +1289,7 @@ flip-flops routed of 1068, latency 6, `lec` 4/4, 6 499 015 results matched at
 each of rtl, synth and pnr. Power **14.6 mW = 2.25 pJ per sample** (sequential
 7.67, combinational 2.64, clock 4.32 mW), 100 % of 10 799 pins seeded.
 (`params`, `unit` and `impl-gate` failed in that run on the surface map's
-missing triage line for D-0028, fixed in the same commit.)
+missing triage line for D-0028; re-run green with `--reuse` at `4a2cb9f`, run `status_fir10ghz_4a2cb9f`.)
 
 ```text
 target ps   worst setup         binds                          reg->reg Fmax  area um^2
