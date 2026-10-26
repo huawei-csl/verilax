@@ -11,6 +11,29 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-10-26 — The check order, `--clock-ns`, the environment, `design.yaml` syntax
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `30-interfaces/stages.md`, `30-interfaces/cli.md`,
+  `30-interfaces/design-manifest.md`, `20-behavior/flow-stages.md` · prefixes `STG` `CLI`
+  `DES` · baseline `spec-v0.1`
+- **Kind:** added, refined
+- **Source:** the fourth clean-room rebuild's items 4–9. Checked against
+  `scripts/flow.sh` (`run_stage`, `needs_source`, the `--clock-ns` block, the
+  environment defaults), `hdl/scripts/toolchains.sh` (`toolchain_dir`) and
+  `scripts/design.py` (`read_manifest`, `has_rtl`).
+- **Clauses added:** `STG-STAGE-005` (six steps once a stage runs, with
+  `needs-impl` defaulting to `required`); `DES-SYN-001` (how `design.yaml` is
+  read: sections, the first-space split of a `flow:` row, continuation by
+  indent, the old form refused)
+- **Clauses modified:**
+  - `CLI-FLOW-001`: `--clock-ns` is a variant, not a second measurement; it is
+    validated before stage 1; adds the environment table.
+  - `CLI-ENV-001`: the test behind `DESIGN_HAS_RTL`.
+  - `STG-BODY-005`: the SDC period is in ps, and slack is read from
+    `pnr[-<variant>].txt` in ns; how periods are truncated and passed on.
+- **Invalidates:** nothing
+
 ### 2026-10-26 — Freshness, the stamp, and Q-004 (fourth clean-room rebuild)
 
 - **Author:** andri · **Commit:** this entry's

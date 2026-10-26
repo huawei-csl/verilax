@@ -82,14 +82,19 @@ RELAX_MARGIN     1.05
 RELAX_FLOOR_NS   100
 ```
 
-- **Attempt 1** runs at the design's own target, read from `set clk_period`
-  in its SDC. The variant is `base`.
+- **Attempt 1** runs at the design's own target, the first number after
+  `set clk_period` in its SDC, which is in ps. The variant is `base`.
 - **Each later attempt** runs at `(period - slack) * RELAX_MARGIN` ps, where
   slack is the previous attempt's setup slack. The variant is
   `clk<period>ps`. If that period would not be slower than the previous one,
   or there is no slack, the attempt runs at `1.5 * period` instead.
 - **The last attempt** runs at `RELAX_FLOOR_NS`, a period no design misses, so
   that the run always ends with a GDS.
+
+Each attempt after the first passes `--clock-ns <period_ps / 1000, 3 decimals>`
+to `pnr.sh`. Each period is truncated to whole ps. The slack is the value on the
+first `setup_slack_ns<TAB><ns>` line of `<build>/pnr/pnr.txt` for `base`, or of
+`<build>/pnr/pnr-<variant>.txt` otherwise.
 
 `pnr.sh` exit 0 is `closed` and ends the search. Exit 2 is `not-closed` and the
 search goes on. Any other code is `error` and ends the search with that code.

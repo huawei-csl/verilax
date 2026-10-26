@@ -36,6 +36,30 @@ Unlike the `harness.yaml` tables, this table is not a closed list. A design's
 own stages read further keys, such as `clock-ns:` and `signoff-drc:`. The schema
 test therefore checks only the `required` rows here.
 
+## How `design.yaml` is read {#DES-SYN-001}
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=DES-MAN-001
+     derived-from=scripts/design.py -->
+
+`scripts/design.py` reads `design.yaml` with its own reader, which MUST follow
+these rules:
+
+- **Blank and comment lines** are skipped.
+- **A line at indent 0** is `key: value`. An empty value opens a section:
+  `rtl`, `harness` or `flow`. A non-empty value sets a scalar, and a trailing
+  ` # comment` is stripped from it. `signoff-drc:` is also whitespace-folded.
+- **Under `rtl:`**, the keys are `root`, `top` and `entry`. `entry` is the
+  pyCircuit source file whose existence sets `DESIGN_HAS_IMPL`.
+- **Under `harness:`**, each `role: path` line is one entry.
+- **Under `flow:`**, the first entry's indent is the block's indent. A line at
+  that indent is `<stage>: <verdict> <reason>`. The value is split at its
+  first space into verdict and reason, and everything after the first colon is
+  the value, so a reason may contain colons. A line indented deeper continues
+  the previous row's reason, joined with one space. The indent decides this, so
+  a wrapped line containing a colon is still prose.
+- **Unknown keys** are ignored.
+- **The old two-block form**, `not-applicable:` or `unserved:` as top-level
+  sections, MUST be refused by name by `check`.
+
 ## A `flow:` row {#DES-FLOW-001}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=HAR-VRD-002
      derived-from=scripts/design.py -->

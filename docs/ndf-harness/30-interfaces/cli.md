@@ -87,7 +87,7 @@ DESIGN_NA             every stage the flow skips, space-separated, in stage orde
                       unserved, and params or unit when surface: or tests: is empty
 DESIGN_UNSERVED       the stages whose flow: row is unserved, likewise
 DESIGN_HAS_IMPL       1 when rtl: entry: exists on disk, else 0
-DESIGN_HAS_RTL        1 when the design has RTL of any provenance, else 0
+DESIGN_HAS_RTL        1 when DESIGN_HAS_IMPL is 1, or designs/<name>/pnr/config.mk has a line starting export VERILOG_FILES
 DESIGN_HARNESS_<ROLE>  one per harness: entry, sorted by role, upper-cased, - as _
 DESIGN_NA_<STAGE>      one per stage in DESIGN_NA, in stage order: its reason
 ```
@@ -146,7 +146,7 @@ option             effect
 --dry-run          print each stage's command, run nothing
 -k, --keep-going   do not stop at a FAIL
 --allow-missing    exit 0 although stages are MISSING
---clock-ns <ns>    measure at this clock as well as the target; excludes --relax-clock
+--clock-ns <ns>    route at this period instead of the SDC's, as the variant clk<ps>ps; excludes --relax-clock
 --relax-clock      retry pnr slower until it closes; excludes --clock-ns
 --no-report        do not rebuild the status board
 --build <dir>      the run's whole root: stages, lock, record, report; one design only, never containing the repository
@@ -154,6 +154,29 @@ option             effect
 --no-mem-floor     do not watch memory
 --cores <n>        cap OpenROAD and yosys threads, exported as PNR_CORES
 -h, --help         the usage text
+```
+
+`--clock-ns` measures a clock; it does not retarget the design. The value MUST
+be a plain decimal number of nanoseconds, and it MUST round to at least 1 ps.
+The run MUST refuse to start unless the design's SDC exists and states
+`set clk_period`. The SDC is `FLOW_SDC`, else `designs/<name>/pnr/constraint.sdc`.
+`PNR_VARIANT` becomes `clk<ps>ps`, so `pnr.sh` writes under that variant and
+`pnr-clk<ps>ps.txt`, and the `base` evidence is never overwritten. The SDC on
+disk MUST NOT change.
+
+The environment, read after `hdl/scripts/local.env` is sourced when it exists.
+A variable already set wins, and every one is exported to the stage scripts:
+
+```text ndf:normative
+variable        default
+PYTHON          python3
+PYCIRCUIT_ROOT  toolchains/pycircuit, or the main checkout's when this worktree's is empty
+PYCC            ${PYCIRCUIT_ROOT}/.pycircuit_out/toolchain/install/bin/pycc
+OPENROAD_ROOT   toolchains/openroad, with the same main-checkout fallback
+ORFS_DIR        ${OPENROAD_ROOT}/flow
+GEN_DIR         <build>/backends
+MLIR_PREFIX     none; pycc links LLVM/MLIR 19.1.7 from it
+PNR_CORES       --cores, else every core
 ```
 
 A run MUST exit with the first code that applies, in this order:

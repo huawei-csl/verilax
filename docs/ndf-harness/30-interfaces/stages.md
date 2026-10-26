@@ -119,6 +119,27 @@ clock), and `<signoffdir>` becomes `signoff`, or `signoff/<variant>` for any
 other variant. A `note:` MAY also use `<gdsnote>`, which only the report figure
 fills, from the run's `meta.tsv`.
 
+## The order of a stage's own checks {#STG-STAGE-005}
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=STG-STAGE-002
+     derived-from=scripts/flow.sh -->
+
+Once a stage is to run, after the pre-run verdicts of [[STG-STAGE-004]],
+`flow.sh` MUST take these steps in order, and the first that ends the stage
+decides its exit:
+
+```text ndf:normative
+1  body: shell            call stage_<name>() and return its status
+2  no owner:              print missing:'s headline and reasons; exit 42
+3  needs-impl:            required: DESIGN_HAS_IMPL must be 1; rtl: DESIGN_HAS_RTL must be 1; else exit 42
+4  needs:                 each tool must be on PATH; else a warning naming the tool and why, exit 1
+5  requires:              the path must exist; else print missing:; exit 42
+6  owner: lines           run each in turn; the first non-zero status is the stage's
+```
+
+An absent or unrecognised `needs-impl:` value MUST be treated as `required`,
+the stricter of the two. A missing tool is a FAIL, never a skip, because a
+verification stage that skips reports green over a hole.
+
 ## What a failure does {#STG-STAGE-004}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=STG-STAGE-001
      depends-on=CHR-GOAL-002 derived-from=harness.yaml -->
