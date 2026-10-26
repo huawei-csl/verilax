@@ -11,6 +11,22 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-10-26 — The command-line contracts
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `30-interfaces/cli.md` (new), `50-verification/acceptance.md`, `README.md`,
+  `ndf.yaml` · prefixes `CLI` `VER` · baseline `spec-v0.1`
+- **Kind:** added, manifest
+- **Source:** `scripts/harness.py` (argparse, `cmd_stage_env`, `command_of`),
+  `scripts/design.py` (`cmd_env`, `stage_verdict`), `scripts/flow.sh` (`--help`, the
+  exit block, `meta`, `na_stage`)
+- **Clauses added:** `CLI-HAR-001` `CLI-DES-001` `CLI-ENV-001` `CLI-STG-001`
+  `CLI-FLOW-001` `CLI-FLOW-002`; `VER-CLI-001`
+- **Clauses modified:** none
+- **Manifest:** prefix `CLI` registered.
+- **Invalidates:** nothing. A new subcommand, `env` or `stage-env` variable or
+  `flow.sh` option now fails `test_harness_ndf_cli.py` until its row is added here.
+
 ### 2026-10-26 — The catalogue moves into the tree; harness.yaml is rebuilt from it
 
 - **Author:** andri · **Commit:** this entry's

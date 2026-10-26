@@ -46,6 +46,7 @@ docs/ndf-harness/
     roles.md            HAR-ROLE/BIND/GEN-*  role and generator entries, bindings
     stages.md           STG-STAGE/ART-*      stage and artifact entries, failure, freshness
     design-manifest.md  DES-*    what a design.yaml brings: fields, flow: rows, harness:
+    cli.md              CLI-*    harness.py, design.py, flow.sh: subcommands, variables, flags, exits
   50-verification/
     acceptance.md       VER-*    which script checks which contract
   decisions/            D-* decision records (the "why")

@@ -70,3 +70,22 @@ The rules that sit beside the tables are checked by the scripts of
 [[VER-MAN-001]] and [[VER-DES-001]], not by this test. Those rules are
 [[HAR-BIND-002]], [[HAR-BIND-003]], [[STG-STAGE-002]], [[DES-FLOW-001]] and
 [[DES-HAR-001]].
+
+## The command-line tables are the scripts' interface {#VER-CLI-001}
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1
+     verifies=STG-MAP-001,STG-MAP-002,CHR-GOAL-002
+     model=scripts/tests/test_harness_ndf_cli.py -->
+
+`scripts/tests/test_harness_ndf_cli.py` MUST pass on every commit that lands on
+`main`. It holds the tables of [[CLI-HAR-001]], [[CLI-DES-001]],
+[[CLI-ENV-001]], [[CLI-STG-001]] and [[CLI-FLOW-001]] to the live scripts:
+- the subcommands are exactly those listed;
+- every variable `env` and `stage-env` print is a row or a family, and every
+  fixed row is printed (for every design, in order, for `env`);
+- `flow.sh --help` lists exactly the options in the table.
+
+What it does not check is the behaviour each row describes, such as what
+`freshness` prints or why `flow.sh` exits 3. That is what the rest of
+`scripts/tests` checks. A rebuilt script is accepted when this file and those
+tests pass against it. The exit order of [[CLI-FLOW-001]] and the run record of
+[[CLI-FLOW-002]] are checked by no test yet.

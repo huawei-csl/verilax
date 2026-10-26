@@ -1,0 +1,197 @@
+# The command lines — what each harness script answers to
+
+The catalogue says what the harness is made of. These clauses say how the rest of
+the repository talks to it: every subcommand of `scripts/harness.py` and
+`scripts/design.py`, the shell variables they hand to `scripts/flow.sh`, and
+`flow.sh`'s own flags and exit codes. A rebuilt script that answers to these
+tables can stand in for the one it replaces. `scripts/tests` are the gate that
+says whether it does ([[VER-CLI-001]]).
+
+Each table is read by `scripts/tests/test_harness_ndf_cli.py` and compared with
+the live interface: argparse's subcommands, `env`'s and `stage-env`'s variable
+names, and the flags `flow.sh --help` prints.
+
+## `scripts/harness.py` {#CLI-HAR-001}
+<!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=STG-MAP-001
+     derived-from=scripts/harness.py -->
+
+`scripts/harness.py` MUST be a single stdlib-only Python file that reads
+`harness.yaml` with its own reader and never imports a YAML library. It MUST
+offer exactly these subcommands:
+
+```text ndf:normative
+subcommand  arguments                                      prints; exit status
+classes     -                                              each class, what it is and how it conforms
+roles       -                                              each role: classes, scope, first binding, generator, provenance
+show        <design>                                       the design's class, manifests, and each role resolved with its verdict
+stages      -                                              the stage map: (i)/(-) mark, name, title, map column; verification stages indented
+stage-env   [<design>]                                     the stage map as shell assignments (CLI-STG-001)
+freshness   <design> [--build B] [--variant V] [--artifacts] [--shell]   per stage: current, stale, absent or unknown (STG-ART-002)
+stamp       <design> <stage> [--build B] [--variant V] [--run R] [--commit C] [-v]   fingerprints what the stage read and wrote
+report      [<design>]                                     per design the role verdicts, then the two numbers of HAR-VRD-003
+check       [<design>]                                     each refusal on its own line, then ok or FAIL; exit 1 on any refusal
+todo        -                                              governance, out of scope (CHR-SCOPE-001)
+worktrees   -                                              governance, out of scope (CHR-SCOPE-001)
+```
+
+A refusal that `check` prints MUST name the entry and the field it is about, in
+the form `<kind> <name>: <what is wrong>`.
+
+## `scripts/design.py` {#CLI-DES-001}
+<!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=STG-MAP-002
+     derived-from=scripts/design.py -->
+
+`scripts/design.py` MUST be a single stdlib-only Python file that imports
+nothing from this repository. It reads the stage list out of `harness.yaml`'s
+`stages:` block itself, and `harness.py check` MUST confirm that its reading and
+`harness.py`'s agree. The dependency runs the other way: `harness.py` imports
+`design.py` to resolve a design. It MUST offer exactly these subcommands:
+
+```text ndf:normative
+subcommand  arguments    prints; exit status
+list        -            every design, its class and what it can run; specification-only trees named apart
+show        <design>     the design resolved: paths, class, each stage's verdict and reason, gaps
+env         <design>     one eval-able KEY=value line per variable of CLI-ENV-001, shell-quoted
+stages      <design>     stage<TAB>verdict<TAB>reason for every stage
+check       [<design>]   each problem on its own line; exit 1 on any (DES-MAN-001, DES-FLOW-001)
+```
+
+## The design's shell variables {#CLI-ENV-001}
+<!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=DES-MAN-001
+     derived-from=scripts/design.py -->
+
+`design.py env <design>` MUST print exactly these variables, in this order,
+followed by the two families:
+
+```text ndf:normative
+variable              value
+DESIGN_NAME           design:, or the directory name
+DESIGN_TITLE          title:
+DESIGN_DIR            designs/<name>
+DESIGN_NDF            ndf:
+DESIGN_RTL_ROOT       rtl: root:
+DESIGN_TOP            rtl: top:
+DESIGN_ENTRY          rtl: entry:
+DESIGN_BUILD          $FLOW_BUILD_ROOT when set (flow.sh --build), else build:
+DESIGN_CLASS          class:
+DESIGN_TESTS          tests:
+DESIGN_SURFACE        surface:
+DESIGN_SURFACE_TEST   <tests>/test_ndf_surface.py when surface: is set, else empty
+DESIGN_BUDGET         designs/<name>/ndf-lint-budget.tsv
+DESIGN_EXPERIMENTS    designs/<name>/experiments
+DESIGN_CLOCK_NS       clock-ns:
+DESIGN_VT             vt:
+DESIGN_LEC_TIMEOUT_S  lec-timeout-s:
+DESIGN_SIGNOFF_DRC    signoff-drc:
+DESIGN_NA             every stage the flow skips, space-separated, in stage order: rows saying n/a or
+                      unserved, and params or unit when surface: or tests: is empty
+DESIGN_UNSERVED       the stages whose flow: row is unserved, likewise
+DESIGN_HAS_IMPL       1 when rtl: entry: exists on disk, else 0
+DESIGN_HAS_RTL        1 when the design has RTL of any provenance, else 0
+DESIGN_HARNESS_<ROLE>  one per harness: entry, sorted by role, upper-cased, - as _
+DESIGN_NA_<STAGE>      one per stage in DESIGN_NA, in stage order: its reason
+```
+
+## The stage map's shell variables {#CLI-STG-001}
+<!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=STG-STAGE-001
+     derived-from=scripts/harness.py -->
+
+`harness.py stage-env` MUST print the stage map as `eval`-able assignments.
+Every variable MUST belong to one of these families. `<s>` is the stage name
+with each `-` written as `_`, and a variable is printed only for a stage whose
+entry has the field it comes from:
+
+```text ndf:normative
+variable            from
+FLOW_STAGES         every stage, in order, space-separated
+FLOW_SOFT_FAIL      the stages with on-fail: soft
+FLOW_PARTIAL        the stages with on-exit-2: partial
+FLOW_BODY_SHELL     the stages with body: shell
+FLOW_CMD_<s>        owner:, one command per line, run:'s runner prefixed, each <key> written as its shell variable
+FLOW_GAP_<s>        gap:, else the command
+FLOW_REQUIRES_<s>   requires:
+FLOW_MISSING_<s>    missing:
+FLOW_IMPL_<s>       needs-impl:
+FLOW_NEEDS_<s>      needs:, as tool and reason pairs
+FLOW_AFTER_<s>      needs-stage:
+FLOW_TALLY_<s>      the path of the stage's records: stimulus artifact
+FLOW_COLLECT_KEEP   stage<TAB>path for every artifact with collect: keep and a by:
+FLOW_COLLECT_STAMP  likewise for collect: stamp
+FLOW_SDC            with a <design>: the path the constraints role resolves to
+```
+
+Every value MUST be single-quoted, so that a `${...}` inside it expands where
+the stage uses it, not where `flow.sh` assigns it (STG-STAGE-003). With a
+`<design>` argument, the collect lists MUST leave out an artifact whose `when:`
+excludes that design.
+
+## `scripts/flow.sh` {#CLI-FLOW-001}
+<!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=STG-STAGE-004
+     derived-from=scripts/flow.sh -->
+
+`scripts/flow.sh` MUST accept stage names as positional arguments, to run only
+those stages in manifest order. It MUST also accept exactly these options:
+
+```text ndf:normative
+option             effect
+--design <name>    the design (default fir); repeats and takes a comma list: one whole run per design, in order
+--designs          list the designs and what each can run, then exit
+--list             print harness.py stages and exit
+--from <stage>     start at this stage
+--to <stage>       stop after this stage
+--exclude <stage>  drop it from the selection; repeats and takes a comma list
+--freshness        print harness.py freshness for the design and exit
+--artifacts        with --freshness: one row per file
+--reuse            skip the stages freshness calls current; record them reused
+--dry-run          print each stage's command, run nothing
+-k, --keep-going   do not stop at a FAIL
+--allow-missing    exit 0 although stages are MISSING
+--clock-ns <ns>    measure at this clock as well as the target; excludes --relax-clock
+--relax-clock      retry pnr slower until it closes; excludes --clock-ns
+--no-report        do not rebuild the status board
+--build <dir>      the run's whole root: stages, lock, record, report; one design only, never containing the repository
+--mem-floor <GiB>  stop the run when available memory falls below this (default 4; 0 disarms; off under SLURM)
+--no-mem-floor     do not watch memory
+--cores <n>        cap OpenROAD and yosys threads, exported as PNR_CORES
+-h, --help         the usage text
+```
+
+A run MUST exit with the first code that applies, in this order:
+
+```text ndf:normative
+130 129 143   the run was stopped by SIGINT, SIGHUP or another signal
+1             a stage FAILed
+2             a stage is MISSING and --allow-missing was not given
+3             a stage is PARTIAL
+0             otherwise
+```
+
+A run over several designs MUST exit with the worst of its runs' codes, ranked
+1 over 2 over 3 over 0. A design that fails MUST NOT stop the sequence, but a
+signalled one MUST.
+
+## What a run leaves behind {#CLI-FLOW-002}
+<!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=CHR-GOAL-002
+     derived-from=scripts/flow.sh -->
+
+A run of `scripts/flow.sh --design <name>` MUST:
+
+- **take a pid lock** at `<build>/.flow.pid`, and refuse to start while a live
+  process holds it;
+- **run a copy of itself**, kept as `<build>/flow-logs/<run>/flow.sh`, so that an
+  edit to the script during the run never splices into it;
+- **write each stage's log** under `<build>/flow-logs/<run>/`, together with
+  `meta.tsv`, `key<TAB>value` rows appended so that the last row for a key
+  wins. It records at least `design`, `branch`, `commit`, `dirty`, `date`,
+  `invocation`, `clock_ns` and `cores`;
+- **record every stage's verdict**: `ok`, `FAIL`, `KILLED`, `MISSING`,
+  `PARTIAL`, `n/a`, `reused` or `not-run`. A stage that the design's `flow:`
+  row skips MUST be recorded `n/a` with that row's reason, whether the row says
+  `n/a` or `unserved`. The run MUST print a summary naming each stage that is
+  not `ok`, with its reason;
+- **rebuild the design's status board** under `designs/<name>/reports/status/`,
+  or under `<build>/reports/status/` with `--build`, unless `--no-report` is
+  given.
+
+Everything it writes MUST be under the build root or the status directory, and
+both are gitignored.

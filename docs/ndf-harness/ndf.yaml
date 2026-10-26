@@ -24,6 +24,7 @@ id-prefixes:
   - HAR      # harness contracts — provenance, verdicts, classes
   - STG      # the stage map and the artifacts it declares
   - DES      # what a design's design.yaml brings to the harness
+  - CLI      # the command lines: subcommands, shell variables, flags, exit codes
   - MAN      # the catalogue: one harness.yaml chunk per clause, verbatim (D-0006)
   - VER      # verification / acceptance criteria
   - D        # decision records
