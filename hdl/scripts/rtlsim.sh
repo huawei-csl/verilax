@@ -48,6 +48,9 @@
 # ELFs, the pass condition, the object-dir host check — is shared, because a
 # gate-level run that drifts from the RTL run is not a comparison of the two.
 #
+# A DESIGN WITHOUT AN SOC goes to hdl/scripts/rtlsim.py, the shared builder,
+# for --build; everything else in this file is the SoC's (TODO #131c).
+#
 # Usage:  hdl/scripts/rtlsim.sh --design <name> [--leg rtl|synth|pnr]
 #                               (--build | --run | --check)
 {   # Bash parses this whole group before it runs a line of it, and `}; exit` at
@@ -76,6 +79,21 @@ done
 
 PYTHON="${PYTHON:-python3}"
 eval "$("${PYTHON}" "${REPO}/scripts/design.py" env "${DESIGN}")"
+
+# ANY DESIGN WITH VERILOG, NOT ONLY AN SOC (TODO #131c). Everything below is
+# the SoC's: three file lists, Bender, the SoC testbench, firmware ELFs. A
+# design without `hw/soc` is built by hdl/scripts/rtlsim.py instead, from the
+# `model()` its own simulator module declares — the same builder its conform
+# legs use, so the stage and the suite build one model. That script exits 42,
+# the flow's MISSING, for a design that brings neither.
+if [ ! -d "${REPO}/designs/${DESIGN}/hw/soc" ]; then
+    case "${MODE}:${LEG}" in
+        build:|build:rtl) exec "${PYTHON}" "${REPO}/hdl/scripts/rtlsim.py" --design "${DESIGN}" --build ;;
+        *) echo "rtlsim.sh: ${DESIGN} has no hw/soc; only --build (the rtl leg) is shared —" \
+                "its programs and gate legs run in its own suite (hdl/scripts/conform.sh)" >&2
+           exit 42 ;;
+    esac
+fi
 
 HW="${REPO}/designs/${DESIGN}/hw"
 BUILD="${REPO}/${DESIGN_BUILD}"

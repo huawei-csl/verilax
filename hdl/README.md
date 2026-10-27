@@ -131,6 +131,22 @@ environment, changes the cap.
 the pinned pyCircuit checkout and needs an LLVM/MLIR 19.1.7 prefix to build
 against — see [`../toolchains/README.md`](../toolchains/README.md).
 
+## `scripts/rtlsim.py` — any design's RTL model, and `port_coverage.py`
+
+Every design with Verilog gets its RTL simulator from one builder (TODO #131c).
+A design's simulator module — the one its `design.yaml` binds as `sim-harness`
+or `program-runner` (`fir6_sim.py`, `rv32i_sim.py`, `mempool_sim.py`) —
+declares `model()`: which sources, which driver (a C++ `main` or an SV
+testbench), which flags. `rtlsim.py` owns the rest: the content-hashed rebuild
+stamp, the host check, `--trace` on every model, and the port list read from
+verilator's own elaboration. The design's conform suite and the `rtlsim` stage
+call the same builder; `rtlsim.sh --build` hands it any design without `hw/soc`.
+
+`port_coverage.py` is the `coverage` stage (TODO #131d): it runs the design's
+`coverage_dumps()` — its own stimulus, with the VCD on — and reports which ports
+of the module header ever took a second value, outputs as the figure and inputs
+beside them, into `<build>/coverage/coverage.tsv`.
+
 ## `scripts/rtlsim.sh` — the SoC model, and the programs on it
 
 The `rtlsim` stage (named `cppsim` until 2026-10-19, its script `cppsim.sh` until

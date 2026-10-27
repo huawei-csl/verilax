@@ -24,11 +24,17 @@ ndf: designs/mempool/ndf
 
 # harness.yaml's design class. `compute`: every core runs its own RV32IMA +
 # Xpulpimg instruction stream (CHR-000), and VER-MODEL-001 makes the conformance
-# check a differential one against a golden ISA model. No `harness:` block: no
-# role is bound yet — the model, the corpus and the kernels (RT-KERN-001) are all
-# still to be written, and an entry naming a file that does not exist would claim
-# otherwise.
+# check a differential one against a golden ISA model. The model, the corpus and
+# the kernels (RT-KERN-001) are all still to be written, and an entry naming a
+# file that does not exist would claim otherwise, so one role is bound: the
+# runner. tests/mempool_sim.py builds the RTL model through hdl/scripts/rtlsim.py
+# and boots a program on it, and it is what the `rtlsim` and `coverage` stages
+# reach (TODO #131c/#131d). What it emits is the program's own verdict and the
+# per-cycle dump of the tile's ports, not yet an event stream a comparator joins.
 class: compute
+
+harness:
+  program-runner: designs/mempool/tests/mempool_sim.py   # model(), coverage_dumps()
 
 # The reduced configuration's top: the tile the flow hardens (D-0006). The
 # design point's top is mempool_cluster; it is elaborated and simulated, not

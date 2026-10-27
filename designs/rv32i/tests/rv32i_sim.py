@@ -14,17 +14,20 @@ build root.
 
 Everything this module writes lands under the build root `design.yaml` names
 (`designs/rv32i/build/sim/` by default). The harness is rebuilt only when what
-it is a function of changes.
+it is a function of changes; building it is `hdl/scripts/rtlsim.py`'s (TODO
+#131c), and `model()` is what is this design's.
 """
 
 from __future__ import annotations
 
-import hashlib
 import os
-import shutil
+import sys
 import subprocess
 from pathlib import Path
 from typing import Iterable
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "hdl" / "scripts"))
+import rtlsim  # noqa: E402  the shared RTL-simulator builder (TODO #131c)
 
 REPO = Path(__file__).resolve().parents[3]
 BUILD = Path(__file__).resolve().parents[1] / "build"
@@ -39,7 +42,6 @@ EXTRA_V = [Path(p).resolve() for p in os.environ.get("FIR6_EXTRA_V", "").split()
 SIM_DIR = Path(os.environ.get("FIR6_SIM_DIR") or (BUILD / "sim")).resolve()
 EXTRA_ARGS = os.environ.get("FIR6_VERILATOR_ARGS", "").split()
 SIM_EXE = SIM_DIR / "rv32i_sim"
-STAMP = SIM_DIR / "build.stamp"
 
 # What this session drove, for `conform.sh` and the flow report. `compared` is
 # per-cycle port vectors compared against the independent reference
@@ -55,49 +57,28 @@ class HarnessError(RuntimeError):
     """The simulator could not be built or run — a failure, never a skip."""
 
 
-def _stamp() -> str:
-    h = hashlib.sha256()
-    for path in (VERILOG, SIM_SRC, *EXTRA_V):
-        h.update(path.read_bytes())
-    for prim in sorted(PRIMITIVES.glob("*.v")):
-        h.update(prim.read_bytes())
-    h.update(" ".join(EXTRA_ARGS).encode())
-    return h.hexdigest()
+def model() -> rtlsim.Model:
+    """The harness as `hdl/scripts/rtlsim.py` builds it (TODO #131c): the core,
+    with `sim/rv32i_sim.cpp` as its `main` and its two memories."""
+    return rtlsim.Model(
+        top=TOP,
+        sources=(VERILOG, *EXTRA_V, SIM_SRC),
+        out=SIM_DIR,
+        exe=SIM_EXE.name,
+        args=(f"+incdir+{PRIMITIVES}", "-Wno-WIDTH", "-Wno-UNOPTFLAT", "-Wno-fatal",
+              *EXTRA_ARGS),
+        hint="the tests drive the generated Verilog:\n"
+             "    bash hdl/scripts/gen-rtl.sh --design rv32i",
+    )
 
 
 def build_harness() -> Path:
-    if not VERILOG.is_file():
-        raise HarnessError(
-            f"{VERILOG} does not exist — the tests drive the generated Verilog:\n"
-            f"    bash hdl/scripts/gen-rtl.sh --design rv32i")
-    for extra in EXTRA_V:
-        if not extra.is_file():
-            raise HarnessError(f"FIR6_EXTRA_V names {extra}, which does not exist")
-    verilator = shutil.which("verilator")
-    if verilator is None:
-        raise HarnessError("verilator is not on PATH; the conformance tests cannot run, "
-                           "and a skip would report green over a hole")
-    want = _stamp()
-    if SIM_EXE.is_file() and STAMP.is_file() and STAMP.read_text().strip() == want:
-        return SIM_EXE
-    SIM_DIR.mkdir(parents=True, exist_ok=True)
-    cmd = [
-        verilator, "--cc", "--exe", "--build",
-        "--top-module", TOP,
-        "-Mdir", str(SIM_DIR / "obj_dir"),
-        "-o", str(SIM_EXE),
-        f"+incdir+{PRIMITIVES}",
-        "-CFLAGS", "-O1",
-        "-Wno-WIDTH", "-Wno-UNOPTFLAT", "-Wno-fatal",
-        *EXTRA_ARGS,
-        str(VERILOG), *[str(p) for p in EXTRA_V], str(SIM_SRC),
-    ]
-    proc = subprocess.run(cmd, cwd=SIM_DIR, text=True,
-                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    if proc.returncode != 0 or not SIM_EXE.is_file():
-        raise HarnessError("verilator could not build the harness:\n" + proc.stdout[-4000:])
-    STAMP.write_text(want + "\n")
-    return SIM_EXE
+    """No verilator is a HarnessError, never a skip: the conformance tests
+    cannot run, and a skip would report green over a hole."""
+    try:
+        return rtlsim.build(model())
+    except rtlsim.RtlsimError as e:
+        raise HarnessError(str(e)) from None
 
 
 class Job:
@@ -119,11 +100,14 @@ class Rv32iSim:
     def __init__(self, exe: Path):
         self.exe = exe
 
-    def run(self, jobs: Iterable[Job]) -> list:
-        """Every job in one harness process; one list of per-cycle dicts each."""
+    def run(self, jobs: Iterable[Job], *, vcd: Path | None = None) -> list:
+        """Every job in one harness process; one list of per-cycle dicts each.
+
+        `vcd` also writes the common per-cycle dump of the ports (TODO #131d)."""
         jobs = list(jobs)
         text = "".join(j.render() for j in jobs)
-        proc = subprocess.run([str(self.exe)], input=text, text=True,
+        env = {**os.environ, "RTLSIM_VCD": str(vcd)} if vcd else None
+        proc = subprocess.run([str(self.exe)], input=text, text=True, env=env,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if proc.returncode != 0:
             raise HarnessError(f"the harness exited {proc.returncode}: {proc.stderr[-2000:]}")
@@ -151,6 +135,19 @@ def sim() -> Rv32iSim:
     if _SIM is None:
         _SIM = Rv32iSim(build_harness())
     return _SIM
+
+
+def coverage_dumps(out: Path) -> list[Path]:
+    """The `coverage` stage's stimulus (TODO #131d): the whole corpus
+    (VER-CORPUS-001), booted and run to halt exactly as conform-rtl runs it, as
+    one VCD of the core's ports."""
+    import rv32i_boot
+    from rv32i_corpus import corpus
+    vcd = out / f"{TOP}.vcd"
+    jobs = [Job([0, 0], 2000, rv32i_boot.composite(p)) for p in corpus()]
+    traces = sim().run(jobs, vcd=vcd)
+    print(f"{len(traces)} programs, {sum(len(t) for t in traces)} cycles")
+    return [vcd]
 
 
 def write_tally(passed: int, failed: int) -> Path | None:

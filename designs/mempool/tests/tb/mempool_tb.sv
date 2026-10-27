@@ -25,7 +25,8 @@
 // The memory map is this tree's (D-0013). The system is a simulation model,
 // not hardware (D-0022). Verilator,
 // --binary --timing; plusargs +l2=<hex> (32-bit words from 0x8000_0000),
-// +max_cycles=<n>, +trace_rsp to log every core's memory responses.
+// +max_cycles=<n>, +trace_rsp to log every core's memory responses, +vcd=<path>
+// for the common per-cycle dump hdl/scripts/port_coverage.py reads (TODO #131d).
 module mempool_tb;
   import mempool_pkg::*;
 
@@ -386,6 +387,27 @@ module mempool_tb;
     end
   end
 `endif
+
+  // ------------------------------------------------------------- the dump
+  // +vcd=<path>: the DUT's scope is what port_coverage.py reads. Verilator
+  // traces whatever the model was built to trace (`--trace-depth`, set in
+  // mempool_sim.model()) and ignores the scope and level given here.
+  string vcd;
+  if (TileOnly) begin : g_vcd_tile
+    initial if ($value$plusargs("vcd=%s", vcd)) begin
+      $dumpfile(vcd);
+      $dumpvars(1, g_tile.world.i_tile);
+    end
+  end
+`ifndef MP_TB_NO_CLUSTER
+  else begin : g_vcd_cluster
+    initial if ($value$plusargs("vcd=%s", vcd)) begin
+      $dumpfile(vcd);
+      $dumpvars(1, g_cluster.dut);
+    end
+  end
+`endif
+
   // ------------------------------------------------------------------- run
   initial begin
     string hex;

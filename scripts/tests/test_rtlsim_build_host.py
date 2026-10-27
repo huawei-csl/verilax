@@ -95,6 +95,8 @@ def sandbox(tmp_path: Path) -> Path:
         "designs/x/build/soc/variants/baseline_cva6",
         "designs/x/hw/ara/hardware/deps/cva6",
         "designs/x/hw/ara-patches",
+        # an SoC: without it rtlsim.sh hands the design to rtlsim.py (TODO #131c)
+        "designs/x/hw/soc",
     ):
         (repo / d).mkdir(parents=True)
     shutil.copy(RTLSIM, repo / "hdl/scripts/rtlsim.sh")

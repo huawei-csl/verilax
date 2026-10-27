@@ -172,14 +172,15 @@ def test_nothing_naming_the_artifact_is_unbound_and_not_missing():
 
 def test_na_is_derived_from_the_stages_and_carries_the_designs_own_reason():
     fir = DM.load("fir")
-    role = {"classes": ["dataflow"], "stages": ["rtlsim", "check-backends"], "bound-by": []}
+    role = {"classes": ["dataflow"], "stages": ["check-backends", "sweep"], "bound-by": []}
     resolved = HM.resolve(fir, "program-runner", role)
     assert resolved["verdict"] == HM.NA
-    # The design's own words, not this file's: fir's cppsim reason is why.
-    assert resolved["detail"].startswith("rtlsim: ")
-    assert fir.not_applicable["rtlsim"] in resolved["detail"]
+    # The design's own words, not this file's: fir's check-backends reason is why.
+    # (It was rtlsim's until TODO #131c made rtlsim run for fir.)
+    assert resolved["detail"].startswith("check-backends: ")
+    assert fir.not_applicable["check-backends"] in resolved["detail"]
     # One stage that still runs is enough to make the role apply.
-    role["stages"] = ["rtlsim", "unit"]
+    role["stages"] = ["check-backends", "unit"]
     assert HM.resolve(fir, "program-runner", role)["verdict"] != HM.NA
 
 

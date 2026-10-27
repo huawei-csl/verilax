@@ -408,19 +408,13 @@ stages:
 ```text ndf:normative
 
   rtlsim:
-    title: an RTL simulator of the design's SoC (Verilator)
+    title: an RTL simulator of the design (Verilator)
     map: hdl/scripts/rtlsim.sh
     run: bash
     owner: hdl/scripts/rtlsim.sh --design <name> --build
     gap: hdl/scripts/rtlsim.sh --design <name> --build
-    requires: <repo>/designs/<name>/hw/soc
-    missing: |
-      hdl/scripts/rtlsim.sh --design <name> --build
-      <name> has no designs/<name>/hw/soc to verilate, and its manifest says it runs this stage
-      a program runner needs a system to run the program ON — an SoC, its file lists and a testbench
     needs:
       verilator: the model is Verilator's, and it is a host prerequisite
-      bender: the vendored CVA6 this SoC instantiates is a Bender dependency of Ara
     why: |
       THE RTL LEVEL OF THE MODEL LADDER (README § "Models and oracle levels"): a
       bare simulation of the RTL itself, compiled by Verilator. Named `cppsim` until
@@ -430,6 +424,17 @@ stages:
       Verilog -- vendored, elaborated or emitted -- simulated as written. The script
       followed the stage on 2026-10-26 (TODO #131e): `hdl/scripts/cppsim.sh` is
       now `hdl/scripts/rtlsim.sh`.
+
+      ANY DESIGN WITH VERILOG, NOT ONLY AN SOC (TODO #131c, 2026-10-27). Until then
+      this stage knew one layout, `hw/soc`, and every other design built its own
+      Verilator model inside its suite. A design without `hw/soc` is now handed to
+      `hdl/scripts/rtlsim.py`, which builds the `model()` the design's simulator
+      module declares — the module `design.yaml` binds as `sim-harness` or
+      `program-runner` — with one rebuild rule, one host check, one port list and
+      `--trace` on every model, so `coverage` has a common dump to read. The same
+      builder is what that module's conform legs call, so the stage and the suite
+      build one model. A design that brings neither exits 42, MISSING; `bender` is
+      checked by the SoC path that needs it rather than demanded of every design.
 
       **This stage used to be MISSING, and what it says about a design changed when
       it stopped being.** It builds the thing the other program-driven stages need:
@@ -591,22 +596,24 @@ stages:
 
   coverage:
     title: how much of the interface that exercised
-    map: designs/<name>/sim/verif/port_activity.sh
+    map: hdl/scripts/port_coverage.py
     tier: verification
-    run: bash
-    needs-impl: required
-    owner: designs/<name>/sim/verif/port_activity.sh --design <name>
-    requires: <repo>/designs/<name>/sim/verif/port_activity.sh
-    gap: designs/<name>/sim/verif/port_activity.sh --design <name>
-    missing: |
-      designs/<name>/sim/verif/port_activity.sh
-      <name> carries no program-driven harness, and its manifest says it runs this stage
-      the harness is the design's: one driver bound to its ports, and the script that measures how much of the compared interface a run exercised
-
+    run: python
+    needs-impl: rtl        # vendored or emitted, the dump is of the design's own RTL
+    owner: hdl/scripts/port_coverage.py --design <name>
+    gap: hdl/scripts/port_coverage.py --design <name>
     on-fail: soft
     why: |
       Named `activity` until 2026-10-19 -- a word `power` also uses, for switching
       activity, which is a different measurement. This one is interface coverage.
+
+      OVER ANY RTL RUN, NOT ONLY THE BACKEND PAIR (TODO #131d, 2026-10-27). It was
+      `designs/<name>/sim/verif/port_activity.sh`, one design's script reading its
+      own driver's dump. Every model `rtlsim` builds now carries `--trace`, and
+      `hdl/scripts/port_coverage.py` replays the design's own stimulus
+      (`coverage_dumps()` in its simulator module) with the dump on: a VCD of the
+      ports of the module header verilator elaborates, never a list kept here. A
+      design that brings its own measurement is handed to it unchanged.
 
       A pass over an interface that never toggled is a pass over nothing, and the
       two stages above cannot tell the difference — a port stuck at its reset

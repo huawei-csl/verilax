@@ -503,7 +503,7 @@ roles:
     title: how much of the interface a run exercised
     classes: [compute]
     scope: design
-    bound-by: [derived:designs/<name>/sim/verif/port_activity.py]
+    bound-by: [repository:hdl/scripts/port_coverage.py]
     stages: [coverage]
     generator: none
     provenance: hand
@@ -513,9 +513,11 @@ roles:
       header rather than listed in the harness, so an output added to the design
       cannot leave the comparison silently.
 
-      A design that carries a program-driven harness carries this with it, at
-      `designs/<name>/sim/verif/port_activity.py`, for the reason the whole
-      harness is the design's: it is written against the trace format, the
-      driver and the dump that design emits. `rv32i`'s `coverage: unserved` row
-      stays true until something runs a program on it.
+      `repository:` since TODO #131d (2026-10-27): one measurement over the common
+      per-cycle dump every `rtlsim` model can write, reached through the stage, so
+      a design that does not run `coverage` is not served by it. It was
+      `derived:designs/<name>/sim/verif/port_activity.py`, the harness of the one
+      design that had a dump, written against its own trace format and driver; that
+      design's script still runs, behind this one. What stays each design's is the
+      stimulus, `coverage_dumps()` in the simulator module its `design.yaml` binds.
 ```

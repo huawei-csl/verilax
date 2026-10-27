@@ -293,7 +293,7 @@ artifacts:
     title: sim/V<top>
     path: <build>/sim
     kind: dir
-    note: the SoC, verilated
+    note: the design, verilated
     from: socpkg
     by: rtlsim
     collect: stamp
@@ -304,6 +304,12 @@ artifacts:
       pyCircuit path has `src` because this repository writes it; a design whose
       RTL it only projects has no such node, and inventing one would draw an
       edge from a file no stage here produces.
+
+      Since TODO #131c the directory holds every design's model, not only an
+      SoC's: `hdl/scripts/rtlsim.py` builds a design without `hw/soc` into the
+      same `<build>/sim` (its simulator module chooses the subdirectory). The
+      edge from `socpkg` is the SoC's; a design without one has no `socpkg` box
+      for it to start from.
 ```
 
 ## Artifact `fwrun` {#MAN-ART-012}

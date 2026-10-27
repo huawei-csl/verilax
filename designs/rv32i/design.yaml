@@ -66,10 +66,7 @@ flow:
     blocks, and its memory interface is the NDF's to state rather than a map to generate
   fw:            n/a       its corpus is emitted by tests/rv32i_corpus.py as instruction words,
     not compiled from C — VER-CORPUS-001 owns it and the unit stage runs it
-  rtlsim:        unserved  the stage verilates an SoC from designs/<name>/hw/soc and runs
-    compiled firmware on it. This design is a bare core whose two memories are outside it
-    (MEM-ORG-001), so the programs VER-CONF-001 owes it run in its own harness instead —
-    tests/rv32i_sim.py, inside conform-rtl, conform-synth and conform-pnr — not through this stage
+  rtlsim:        run
   conform-rtl:   run
   check-backends: unserved  the stage reaches a harness the DESIGN provides
     (designs/<name>/sim/verif/verify_system.sh). Since TODO #135 the core has ports a driver
@@ -77,8 +74,7 @@ flow:
   sweep:         unserved  the corpus (tests/rv32i_corpus.py, 594 programs) runs, every port every
     cycle, in the conform-* legs (tests/test_rv32i_conform.py); this stage's own runner over the
     pycc backends does not exist for this design
-  coverage:      unserved  the stage measures a per-cycle dump of the compared interface in the
-    format sim/verif/port_activity.py reads; this design's harness does not write one yet
+  coverage:      run
   isa:           unserved  the stage reaches a comparator the design provides
     (designs/rv32i/sim/verif/verify_isa.py), joining the golden model designs/rv32i/tests/rv32i_model.py
     (VER-MODEL-001) to a retire stream. Not written: the conform-* legs compare the core against

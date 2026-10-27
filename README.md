@@ -103,9 +103,9 @@ elaborated the design.
 
 | Design | What it is | Class | Stages that apply |
 | --- | --- | --- | ---: |
-| [`fir`](designs/fir/ndf/README.md) | a 6-tap fixed-point systolic FIR — one `int8` sample per clock, `int32` exact result, no processor. The smallest tree, and the only design here whose RTL was written *from* its normative description | `dataflow` | 17 / 26 |
-| [`fir10ghz`](designs/fir10ghz/ndf/README.md) | `fir`, forked to be driven from 250 ps to a 100 ps period with latency up to 25 cycles, one measured architectural step at a time — each logged in [`ITERATIONS.md`](designs/fir10ghz/ITERATIONS.md), `fir`'s own history included | `dataflow` | 17 / 26 |
-| [`rv32i`](designs/rv32i/ndf/README.md) | a minimal RV32I core — single-cycle, Harvard, no CSRs, no traps, no privilege modes. A specification with a golden model and a program corpus, and no implementation yet | `compute` | 15 / 26 |
+| [`fir`](designs/fir/ndf/README.md) | a 6-tap fixed-point systolic FIR — one `int8` sample per clock, `int32` exact result, no processor. The smallest tree, and the only design here whose RTL was written *from* its normative description | `dataflow` | 19 / 26 |
+| [`fir10ghz`](designs/fir10ghz/ndf/README.md) | `fir`, forked to be driven from 250 ps to a 100 ps period with latency up to 25 cycles, one measured architectural step at a time — each logged in [`ITERATIONS.md`](designs/fir10ghz/ITERATIONS.md), `fir`'s own history included | `dataflow` | 19 / 26 |
+| [`rv32i`](designs/rv32i/ndf/README.md) | a minimal RV32I core — single-cycle, Harvard, no CSRs, no traps, no privilege modes. A specification with a golden model and a program corpus, and no implementation yet | `compute` | 17 / 26 |
 | [`cva6-ara`](designs/cva6-ara/ndf/README.md) | a CVA6 + Ara vector CPU complex, `cv64a6_imafdcv_sv39` hosting Ara at 2 lanes / VLEN 2048. Clauses read out of somebody else's configuration packages, honestly labelled as interpretation | `compute` | 11 / 26 |
 | [`xiangshan`](designs/xiangshan/ndf/README.md) | XiangShan Kunminghu at `MinimalConfig` — an 8-wide out-of-order RV64GCVH core with a 48-entry reorder buffer, measured once at 1.389 instructions per cycle. The Chisel is vendored and elaborated here (D-0007); every parameter clause is gated against it, and the physical stages run on its elaboration | `compute` | 7 / 26 |
 | [`mempool`](designs/mempool/ndf/README.md) | MemPool — 256 RISC-V cores sharing a 1 MiB L1 that each reaches in at most five cycles, re-derived from its TC 2023 paper alone (a clean room, D-0001). A first implementation in parameterised SystemVerilog, simulated on reduced clusters; the flow hardens one tile (D-0006) | `compute` | 17 / 26 |
@@ -149,7 +149,7 @@ the stage above them just produced, and `flow.sh --list` indents them under it.
 | `backends` | one MLIR, lowered to Verilog and to a generated cycle-accurate C++ model | `check-pycc` |
 | `soc` | the SoC's register blocks and memory map, generated | — |
 | `fw` | the design's test programs, compiled | — |
-| `rtlsim` | an RTL simulator of the design's SoC (Verilator) | `conform-rtl`, `check-backends`, `sweep`, `coverage`, `isa` |
+| `rtlsim` | an RTL simulator of the design (Verilator) | `conform-rtl`, `check-backends`, `sweep`, `coverage`, `isa` |
 | `synth` | Verilog → ASAP7 gate netlist, area and a pre-layout timing bound | `lec`, `conform-synth` |
 | `pnr` | ORFS to a placed, routed GDS, one clock per run | `conform-pnr`, `signoff`, `power` |
 | `esl` | an ESL performance model (side path) | `model` |
@@ -173,7 +173,7 @@ cycle-accurate model; the second is a bare simulation of the RTL itself.
 | **FUNC** — functional / ISA | what is computed: output samples, retired instructions | none | written independently of the RTL | `fir`'s golden model, `rv32i_model.py`, xiangshan's NEMU |
 | **ESL** — performance | when things happen, roughly | approximate | written independently, from the microarchitecture | a design's `model/` (the `esl` stage) |
 | **CA** — cycle-accurate | every output port, every cycle | exact | written independently, **or generated** | `fir`'s per-cycle reference (independent); pycc's C++ from `backends` (generated) |
-| **RTL** | the Verilog as written | exact | Verilator over the RTL, wherever it came from | the `rtlsim` stage; the simulator inside `conform-rtl` and `check-backends` |
+| **RTL** | the Verilog as written | exact | Verilator over the RTL, wherever it came from | the `rtlsim` stage (`hdl/scripts/rtlsim.py` for any design, `rtlsim.sh` for an SoC); the simulator inside `conform-rtl` and `check-backends` |
 | **GATE** | the mapped or routed netlist | exact | Verilator over the netlist and the ASAP7 cell models | `conform-synth`, `conform-pnr`, `signoff`'s gate-level leg |
 
 **Every comparison names its reference's level**, and a reference is an
@@ -194,7 +194,7 @@ The verification stages, read through that table:
 | --- | --- | --- |
 | `check-pycc` | pycc on a fixed repro circuit against a Python reference | no — a check of the toolchain |
 | `check-backends`, `sweep` | generated CA (pycc's C++) against RTL, per cycle | no — a check that the two lowerings agree |
-| `coverage` | which interface outputs a program run ever moved | no — a measure of how much the comparisons above exercised |
+| `coverage` | which interface ports an RTL run ever moved, from the dump every `rtlsim` model can write | no — a measure of how much the comparisons above exercised |
 | `isa` | the generated model's retire stream against an architecture model | yes, at `func`; it reaches the RTL through `check-backends` |
 | `conform-rtl`, `conform-synth`, `conform-pnr` | the design's oracles against RTL, the mapped netlist and the routed netlist | yes — one stage per artifact, each oracle level the design brings inside it |
 

@@ -8,7 +8,9 @@ the two agree and nothing about the hardware.
 Everything this module writes lands under `designs/fir10ghz/build/sim/`, which is the
 build root `designs/fir10ghz/design.yaml` gives this design exclusively. The harness
 is rebuilt only when the Verilog or the C++ changes, so the cost is paid once
-per `gen-rtl.sh` run rather than once per test session.
+per `gen-rtl.sh` run rather than once per test session. Building it is
+`hdl/scripts/rtlsim.py`'s, shared with every design that has Verilog (TODO
+#131c); what is this design's is `model()` — which sources, which flags.
 
 `FIR6_VERILOG` and `FIR6_EXTRA_V` point the same suite at a different netlist —
 `hdl/scripts/signoff.sh` uses them to re-run every `VER-*` clause through the
@@ -18,9 +20,7 @@ ROUTED `6_final.v` plus ASAP7's cell models (TODO #28). See the note beside them
 from __future__ import annotations
 
 import array
-import hashlib
 import os
-import shutil
 import struct
 import subprocess
 import sys
@@ -30,6 +30,9 @@ from pathlib import Path
 from typing import Sequence
 
 from fir6_model import Cycle
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "hdl" / "scripts"))
+import rtlsim  # noqa: E402  the shared RTL-simulator builder (TODO #131c)
 
 REPO = Path(__file__).resolve().parents[3]
 # designs/fir10ghz/tests/ -> designs/fir10ghz/build/, which is what `build:` in
@@ -63,7 +66,6 @@ EXTRA_V = [Path(p).resolve() for p in os.environ.get("FIR6_EXTRA_V", "").split()
 SIM_DIR = Path(os.environ.get("FIR6_SIM_DIR") or (BUILD / "sim")).resolve()
 EXTRA_ARGS = os.environ.get("FIR6_VERILATOR_ARGS", "").split()
 SIM_EXE = SIM_DIR / "fir6_sim"
-STAMP = SIM_DIR / "build.stamp"
 
 # The second harness, for IO-RST-001 (D-0026): the same emitted Verilog with
 # `sim/rst-skew/pyc_reg.v` ahead of the pyCircuit runtime on the include path,
@@ -125,78 +127,47 @@ class HarnessError(RuntimeError):
     """
 
 
-def _stamp(skew_n: int | None = None) -> str:
-    """What the built harness is a function of.
+def model(*, skew_n: int | None = None) -> rtlsim.Model:
+    """The harness as `hdl/scripts/rtlsim.py` builds it: `fir6_top.v` with
+    `sim/fir6_sim.cpp` as its `main` (TODO #131c).
 
-    The extra sources and the verilator flags are hashed too: a stale binary
-    built from `fir6_top.v` would otherwise be reused for a run that asked for
-    the routed netlist, and the gate-level verdict would be the RTL's.
+    The extra sources and the verilator flags are part of the model, and so of
+    its stamp: a stale binary built from `fir6_top.v` would otherwise be reused
+    for a run that asked for the routed netlist, and the gate-level verdict
+    would be the RTL's.
+
+    `skew_n` is the reset-skew harness instead (IO-RST-001, D-0026): the same
+    sources, `sim/rst-skew/pyc_reg.v` in place of the runtime's register, with
+    `rst` reaching each bit up to `skew_n - 1` cycles late. Its include
+    directory is hashed with the rest.
     """
-    h = hashlib.sha256()
-    for path in (VERILOG, SIM_SRC, *EXTRA_V):
-        h.update(path.read_bytes())
-    for prim in sorted(PRIMITIVES.glob("*.v")):
-        h.update(prim.read_bytes())
-    h.update(" ".join(EXTRA_ARGS).encode())
-    if skew_n is not None:
-        for prim in sorted(SKEW_SRC.glob("*.v")):
-            h.update(prim.read_bytes())
-        h.update(f"skew={skew_n}".encode())
-    return h.hexdigest()
+    skew = () if skew_n is None else (f"+incdir+{SKEW_SRC}", f"+define+RST_SKEW_N={skew_n}")
+    return rtlsim.Model(
+        top="fir6_top",
+        sources=(VERILOG, *EXTRA_V, SIM_SRC),
+        out=SIM_DIR if skew_n is None else SKEW_DIR,
+        exe=SIM_EXE.name,
+        # The generated Verilog assigns a 16-bit product into a 32-bit sign
+        # extension and similar; those are deliberate and checked by the tests,
+        # so width warnings must not stop the build.
+        args=(*skew, f"+incdir+{PRIMITIVES}", "-Wno-WIDTH", "-Wno-UNOPTFLAT", "-Wno-fatal",
+              *EXTRA_ARGS),
+        opt="-O2",
+        hint="the tests drive the generated Verilog, so it has to be generated first:\n"
+             "    bash hdl/scripts/gen-rtl.sh --design fir10ghz",
+    )
 
 
 def build_harness(*, skew_n: int | None = None) -> Path:
     """Verilate `fir6_top.v` and link `sim/fir6_sim.cpp` against it.
 
-    `skew_n` builds the reset-skew harness instead (IO-RST-001, D-0026): the
-    same sources, `sim/rst-skew/pyc_reg.v` in place of the runtime's register,
-    with `rst` reaching each bit up to `skew_n - 1` cycles late.
+    No verilator is a HarnessError, never a skip: without it VER-GOLD-001
+    cannot be checked at all, and a skip would report green over a hole.
     """
-    if not VERILOG.is_file():
-        raise HarnessError(
-            f"{VERILOG} does not exist — the tests drive the "
-            f"generated Verilog, so it has to be generated first:\n"
-            f"    bash hdl/scripts/gen-rtl.sh --design fir10ghz")
-    for extra in EXTRA_V:
-        if not extra.is_file():
-            raise HarnessError(f"FIR6_EXTRA_V names {extra}, which does not exist")
-    verilator = shutil.which("verilator")
-    if verilator is None:
-        raise HarnessError(
-            "verilator is not on PATH. designs/fir10ghz/tests drives the generated "
-            "Verilog under Verilator; without it VER-GOLD-001 cannot be checked "
-            "at all, and reporting a skip would be reporting green over a hole.")
-
-    sim_dir = SIM_DIR if skew_n is None else SKEW_DIR
-    sim_exe = sim_dir / "fir6_sim"
-    stamp = sim_dir / "build.stamp"
-    want = _stamp(skew_n)
-    if sim_exe.is_file() and stamp.is_file() and stamp.read_text().strip() == want:
-        return sim_exe
-
-    sim_dir.mkdir(parents=True, exist_ok=True)
-    skew = [] if skew_n is None else [f"+incdir+{SKEW_SRC}", f"+define+RST_SKEW_N={skew_n}"]
-    cmd = [
-        verilator, "--cc", "--exe", "--build",
-        "--top-module", "fir6_top",
-        "-Mdir", str(sim_dir / "obj_dir"),
-        "-o", str(sim_exe),
-        *skew,
-        f"+incdir+{PRIMITIVES}",
-        "-CFLAGS", "-O2",
-        # The generated Verilog assigns a 16-bit product into a 32-bit sign
-        # extension and similar; those are deliberate and checked by the tests,
-        # so width warnings must not stop the build.
-        "-Wno-WIDTH", "-Wno-UNOPTFLAT", "-Wno-fatal",
-        *EXTRA_ARGS,
-        str(VERILOG), *[str(p) for p in EXTRA_V], str(SIM_SRC),
-    ]
-    proc = subprocess.run(cmd, cwd=sim_dir, text=True,
-                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    if proc.returncode != 0 or not sim_exe.is_file():
-        raise HarnessError("verilator could not build the harness:\n" + proc.stdout)
-    stamp.write_text(want + "\n")
-    return sim_exe
+    try:
+        return rtlsim.build(model(skew_n=skew_n))
+    except rtlsim.RtlsimError as e:
+        raise HarnessError(str(e)) from None
 
 
 @dataclass
@@ -422,6 +393,24 @@ def sim() -> Fir6Sim:
     if _CACHED is None:
         _CACHED = Fir6Sim(build_harness())
     return _CACHED
+
+
+def coverage_dumps(out: Path) -> list[Path]:
+    """The `coverage` stage's stimulus (TODO #131d), as the common per-cycle dump.
+
+    `activity` mode: VER-BULK-001's trace — reset, coefficient load, samples,
+    tail — over random streams from the same generator `golden` proves the
+    design over, written as a VCD at two ticks a cycle. 256 streams: every port
+    that can move has moved long before that, and the dump stays small.
+    """
+    exe = build_harness()
+    vcd = out / "fir6_top.vcd"
+    proc = subprocess.run([str(exe), "activity", "1", "256", "1", "12", str(vcd), "2"],
+                          text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if proc.returncode != 0 or not vcd.is_file():
+        raise HarnessError(f"fir6_sim activity exited {proc.returncode}:\n{proc.stdout}")
+    print(proc.stdout.strip())
+    return [vcd]
 
 
 _SKEWED: Fir6Sim | None = None

@@ -17,6 +17,9 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "hdl" / "scripts"))
+import rtlsim  # noqa: E402  the shared RTL-simulator builder (TODO #131c)
+
 HERE = Path(__file__).resolve().parent
 DESIGN = HERE.parent
 RTL = DESIGN / "hw" / "rtl"
@@ -99,15 +102,17 @@ def sources() -> list[Path]:
     return rtl + [HERE / "tb" / "mp_tile_world.sv", HERE / "tb" / "mempool_tb.sv"]
 
 
-def build_sim(cfg: Config, jobs: int = 8, netlist: Path | None = None,
-              cells: list[Path] = (), tag: str = "") -> Path:
-    """The Verilator binary for one configuration, rebuilt when a source is newer.
+def model(cfg: Config | None = None, jobs: int = 8, netlist: Path | None = None,
+          cells: list[Path] = (), tag: str = "") -> rtlsim.Model:
+    """The Verilator model of one configuration, as `hdl/scripts/rtlsim.py`
+    builds it (TODO #131c). With no configuration, `tile`: the one the flow
+    hardens, and so the one `rtlsim` and `coverage` are about.
 
     With `netlist` (tile_only only), the tile's RTL is replaced by that gate
     netlist, read with the ASAP7 cell models `cells` and the SRAM macro models.
     """
+    cfg = cfg or Config.parse("tile")
     out = BUILD / (cfg.name + (f"-{tag}" if tag else ""))
-    exe = out / "obj" / "Vmempool_tb"
     if netlist is None:
         srcs = sources()
         defs = ["-DMP_BEHAV_SRAM"]
@@ -118,20 +123,33 @@ def build_sim(cfg: Config, jobs: int = 8, netlist: Path | None = None,
                 HERE / "tb" / "mp_tile_world.sv", HERE / "tb" / "mempool_tb.sv"]
         defs = ["-DMP_TB_NO_CLUSTER", "--x-assign", "0", "--x-initial", "0", "-Wno-MULTIDRIVEN", "-Wno-PINMISSING",
                 "-Wno-SPECIFYIGN"]
-    if exe.exists() and all(exe.stat().st_mtime > s.stat().st_mtime for s in srcs):
-        return exe
-    out.mkdir(parents=True, exist_ok=True)
-    cmd = [
-        "verilator", "--binary", "--timing", "-O3" if netlist is None else "-O1",
-        "-j", str(jobs), "-Wno-fatal", "-Wno-lint", "-Wno-style", "-Wno-UNOPTFLAT",
-        *defs, "--top-module", "mempool_tb",
-        f"-GNumGroups={cfg.groups}", f"-GNumTilesPerGroup={cfg.tiles}",
-        f"-GNumCoresPerTile={cfg.cores}", f"-GSeqBits={SEQ_BITS}",
-        f"-GTileOnly={int(cfg.tile_only)}",
-        "--Mdir", str(out / "obj"), *map(str, srcs),
-    ]
-    _run(cmd, cwd=out)
-    return exe
+    return rtlsim.Model(
+        top="mempool_tb", sources=tuple(srcs), out=out, exe="Vmempool_tb", binary=True,
+        args=("-O3" if netlist is None else "-O1", "-Wno-fatal", "-Wno-lint", "-Wno-style",
+              "-Wno-UNOPTFLAT", *defs,
+              f"-GNumGroups={cfg.groups}", f"-GNumTilesPerGroup={cfg.tiles}",
+              f"-GNumCoresPerTile={cfg.cores}", f"-GSeqBits={SEQ_BITS}",
+              f"-GTileOnly={int(cfg.tile_only)}"),
+        # The interface is the tile's: the module the flow hardens, inside the
+        # behavioural world that answers its remote ports (mp_tile_world.sv).
+        dut="mp_tile" if cfg.tile_only else "mempool_cluster",
+        # A --binary model's VCD is rooted at the testbench, with no `TOP`.
+        scope=("mempool_tb.g_tile.world.i_tile" if cfg.tile_only
+               else "mempool_tb.g_cluster.dut"),
+        # Verilator honours neither the scope nor the depth of the testbench's
+        # $dumpvars, so the trace is cut at build time instead: the DUT's own
+        # scope and nothing under it (a whole tile is 3700 signals, 4 MB per
+        # 720 cycles).
+        trace_depth=3 if cfg.tile_only else 2,     # instances only: tb, world, tile
+        opt="", jobs=jobs,
+    )
+
+
+def build_sim(cfg: Config, jobs: int = 8, netlist: Path | None = None,
+              cells: list[Path] = (), tag: str = "") -> Path:
+    """The Verilator binary for one configuration, rebuilt when what it is
+    built from changes (`rtlsim.stamp`, by content — no longer by mtime)."""
+    return rtlsim.build(model(cfg, jobs, netlist, cells, tag))
 
 
 def asap7_cells() -> list[Path]:
@@ -222,6 +240,22 @@ def run(exe: Path, hexf: Path, max_cycles: int = 2_000_000, timeout: int = 600, 
     p = subprocess.run([str(exe), f"+l2={hexf}", f"+max_cycles={max_cycles}", *extra],
                        text=True, capture_output=True, timeout=timeout, cwd=exe.parent)
     return p.returncode, p.stdout + p.stderr
+
+
+def coverage_dumps(out: Path) -> list[Path]:
+    """The `coverage` stage's stimulus (TODO #131d): every test program on the
+    `tile` configuration, each as a VCD (`+vcd=`) of the testbench, of which
+    `hdl/scripts/port_coverage.py` reads the tile's ports."""
+    cfg = Config.parse("tile")
+    exe = build_sim(cfg)
+    vcds = []
+    for prog in PROGRAMS:
+        vcd = out / f"{prog}.vcd"
+        rc, log = run(exe, build_program(prog, cfg), extra=(f"+vcd={vcd}",))
+        if rc != 0 or "EOC 0" not in log:
+            raise RuntimeError(f"{prog} on {cfg.name} did not end with EOC 0 (exit {rc}):\n{log[-2000:]}")
+        vcds.append(vcd)
+    return vcds
 
 
 def main(argv=None) -> int:

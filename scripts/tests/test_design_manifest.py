@@ -146,7 +146,7 @@ def test_a_wrapped_skip_reason_folds_and_never_becomes_a_stage():
     # The real trees rely on it: rv32i's unserved reasons wrap, and the
     # load-bearing half of the sentence must survive into the printed claim.
     rv = DM.load("rv32i")
-    assert "not through this stage" in rv.unserved["rtlsim"]
+    assert "it is not written yet" in rv.unserved["check-backends"]
 
 
 def test_a_design_with_everything_runs_every_stage():
@@ -315,13 +315,14 @@ def test_two_designs_skip_the_same_stages_under_different_claims():
     either — the distinction is one `harness.py` reads, not one `flow.sh` does.
     """
     rv = DM.load("rv32i")
-    assert {"rtlsim", "check-backends", "sweep", "coverage", "isa"} <= set(rv.unserved)
+    assert {"check-backends", "sweep", "isa"} <= set(rv.unserved)
     for stage in rv.unserved:
         assert rv.stage_verdict(stage)[0] == DM.NA, stage   # the flow still skips
         assert stage not in rv.not_applicable, stage        # and only one block holds it
 
     ara = DM.load("cva6-ara")
-    for stage in ("sweep", "coverage"):
+    # `coverage` left this pair when TODO #131d made it run for rv32i.
+    for stage in ("sweep",):
         assert ara.flow[stage] == DM.NA, stage
         assert "D-0004" in ara.not_applicable[stage], stage
         assert stage in rv.unserved, stage                  # the contrast is the point

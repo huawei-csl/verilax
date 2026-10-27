@@ -25,9 +25,19 @@
 // Reset: the pinned pyCircuit emits an active-high `rst` (ndf/open/Q-009.md);
 // the job speaks ARCH-PORT-001's `rst_ni` and the harness inverts it here, in
 // one place.
+//
+// RTLSIM_VCD=<path> in the environment also writes the common per-cycle dump
+// `hdl/scripts/port_coverage.py` reads (TODO #131d): the top-level ports, one VCD
+// timestamp per cycle, sampled where the `C` line is. Every model
+// `hdl/scripts/rtlsim.py` builds carries `--trace`; unset, nothing is written.
 
 #include "Vrv32i_core.h"
 #include "verilated.h"
+#if VM_TRACE
+#include "verilated_vcd_c.h"
+#endif
+
+#include <cstdlib>
 
 #include <cstdint>
 #include <cstdio>
@@ -55,6 +65,16 @@ int main(int argc, char** argv) {
     top->imem_rdata_i = 0;
     top->dmem_rdata_i = 0;
     top->eval();
+#if VM_TRACE
+    VerilatedVcdC* tfp = nullptr;
+    uint64_t stamp = 0;
+    if (const char* vcd = std::getenv("RTLSIM_VCD"); vcd && *vcd) {
+        Verilated::traceEverOn(true);
+        tfp = new VerilatedVcdC;
+        top->trace(tfp, 1);
+        tfp->open(vcd);
+    }
+#endif
 
     std::string tag;
     while (std::cin >> tag) {
@@ -90,6 +110,9 @@ int main(int argc, char** argv) {
             unsigned halt = top->halt_o, fault = top->fault_o;
             std::printf("C %d %x %x %x %x %x %x %x %x\n", rst_n, ia, req, we, da, be, wd,
                         halt, fault);
+#if VM_TRACE
+            if (tfp) tfp->dump(stamp++);
+#endif
 
             if (req && we) {
                 for (int i = 0; i < 4; ++i)
@@ -105,6 +128,9 @@ int main(int argc, char** argv) {
         std::fflush(stdout);
     }
     top->final();
+#if VM_TRACE
+    if (tfp) { tfp->close(); delete tfp; }
+#endif
     delete top;
     return 0;
 }
