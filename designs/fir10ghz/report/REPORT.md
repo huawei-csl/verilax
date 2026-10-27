@@ -1,17 +1,23 @@
-# fir10ghz — from a 2.0 ns probe to 140 ps: the architectural history of a six-tap FIR
+# fir10ghz — from a 2.0 ns probe to 137 ps: the architectural history of a six-tap FIR
 
-> **Generated** from [`ITERATIONS.md`](../ITERATIONS.md) (its rows as of 2026-10-26) by
+> **Generated** from [`ITERATIONS.md`](../ITERATIONS.md) (its rows as of 2026-10-27) by
 > `designs/fir10ghz/report/build.py`; the prose is `report.template`. Do not edit the
 > generated file: change the log or the prose and rebuild. Every figure is quoted from
 > the log or from the record it names; a cell the log leaves blank is blank here. The
 > design keeps the name `fir10ghz` as history ([D-0018](../ndf/decisions/D-0018.md)):
-> its target is 140 ps, 7.14 GHz, since TODO #139 (153.8 ps, 6.5 GHz, from TODO #134;
+> its target is 137 ps, 7.30 GHz, since TODO #145 (140 ps, 7.14 GHz, from TODO #139;
+> 153.8 ps, 6.5 GHz, from TODO #134;
 > 166.7 ps, 6 GHz, from TODO #133; 181.8 ps, 5.5 GHz, before it).
 
 ## Executive summary
 
-- **Where it ends.** `fir10ghz` closes its **140 ps (7.14 GHz)** target at ASAP7,
-  SLVT, TT setup with hold at FF, by **+5.84 ps** (the accumulate path, register to
+- **Where it ends.** `fir10ghz` closes its **137 ps (7.30 GHz)** target at ASAP7,
+  SLVT, TT setup with hold at FF, by **+1.93 ps** (cell 4's first product stage,
+  register to register; Fmax 7403.54 MHz), latency **L = 6**, 569 µm², 773 routed
+  flip-flops, 16.8 mW = 2.30 pJ per sample, 0 router DRC
+  ([D-0030](../ndf/decisions/D-0030.md), step I13): the fastest period I12's RTL
+  closes at, unchanged — 136 ps misses by under half a picosecond. Before it, the
+  block closed its **140 ps (7.14 GHz)** target by **+5.84 ps** (the accumulate path, register to
   register; Fmax 7453.79 MHz), latency **L = 6**, 564 µm², 773 routed flip-flops,
   16.7 mW = 2.34 pJ per sample, 0 router DRC ([D-0029](../ndf/decisions/D-0029.md),
   step I12): every register but the valid pipeline and the enable copies without
@@ -155,6 +161,10 @@ whatever its record calls it. From F7 on, setup is at TT and hold at FF.
 | I11e | probe: the same | 130 | 133.75 (−3.75, 28 endpoints: a coefficient register → the first product stage; Fmax 7476.56 MHz) | 587 | 777 | 6 | not run | probe-only | `flow.sh --clock-ns 0.130 --from pnr --to pnr` |
 | **I11** | D-0028: the accumulator pairs, each cell's sample and stage registers, the output adder's and the output register without reset (pyCircuit `1afc298a`, `no_reset`); the first `TAPS - 1` results after a reset undefined, a drain for a zero-padded start; target unchanged | 153.8 (SDC) | **142.59 (+11.21 ps, the `c_shift` port), closes**; reg → reg Fmax 7067.98 MHz | 553 | 773 routed (1068 synthesis) | 6 | 14.6 / 2.25 | kept | [D-0028](../ndf/decisions/D-0028.md), runs `status_fir10ghz_de960d4_moved_clean_3e9378df1417` (renamed: the surface map moved under it, the RTL did not) and `status_fir10ghz_4a2cb9f` (`--reuse`, `params`/`unit`/`impl-gate` green); sweep I11b–I11e: closes 145 / 140, wall ~134–136 ps |
 | **I12** | D-0029: the coefficient registers without reset too, every stimulus loads a set (zeros for the zero filter) after a reset; **target 140 ps** (clause, SDC, `clock-ns`), the user's | 140 (SDC) | **134.16 (+5.84 ps, cell 1's second stage → its sum register), closes**; reg → reg Fmax 7453.79 MHz | 564 | 773 routed (1068 synthesis) | 6 | 16.7 / 2.34 | kept | [D-0029](../ndf/decisions/D-0029.md), run `status_fir10ghz_7ba89ed_moved_313b4a0d0a68_756c74611879` (renamed: the clauses moved under it, the RTL did not) and its `--reuse` at the commit; insertion TT 64.66–73.99 ps |
+| I13a | probe: none — I12's netlist re-routed asked for less | 138 | +0.005 ns in `pnr.txt` (reg → reg Fmax 7516.67 MHz) | 568 | 773 | 6 | not run | probe-only | `flow.sh --clock-ns 0.138 --from pnr --to pnr` |
+| I13b | probe: the same | 136 | −0.000 ns in `pnr.txt` (under 0.5 ps), one endpoint; Fmax 7333.15 MHz | 571 | 773 | 6 | not run | probe-only | `flow.sh --clock-ns 0.136 --from pnr --to pnr` |
+| I13c | probe: the same | 134, 132, 130 | −0.001, −0.002, −0.003 ns (1, 5, 18 endpoints) | 577, 581, 586 | 773 | 6 | not run | probe-only | `flow.sh --clock-ns 0.134 / 0.132 / 0.130 --from pnr --to pnr` |
+| **I13** | D-0030: no RTL change; **target 140 → 137 ps** (clause, SDC, `clock-ns`), the fastest that closes, the user's ask | 137 (SDC) | **135.07 (+1.93 ps, cell 4's first product stage), closes**; reg → reg Fmax 7403.54 MHz | 569 | 773 routed (1068 synthesis) | 6 | 16.8 / 2.30 | kept | [D-0030](../ndf/decisions/D-0030.md), run `status_fir10ghz_b0301f1_dirty1242bc6454bb` in worktree `todo-145`, then the whole flow on main |
 
 ## The curves
 
@@ -210,6 +220,7 @@ The values plotted, as the log writes them (the table view of both figures):
 | I10 | kept | TT | 153.8 | 144.28 | yes | ~145–147 | 612 | 777 | 6 | 16.7 | 2.57 |
 | I11 | kept | TT | 153.8 | 142.59 | yes | ~134–136 | 553 | 773 | 6 | 14.6 | 2.25 |
 | I12 | kept | TT | 140 | 134.16 | yes | — | 564 | 773 | 6 | 16.7 | 2.34 |
+| I13 | kept | TT | 137 | 135.07 | yes | — | 569 | 773 | 6 | 16.8 | 2.30 |
 
 ## The kept steps: what bound, what changed, what bound after
 
@@ -503,6 +514,16 @@ same 140 ps with the coefficient reset in place (I11c), the build had closed by
 longer binds. What binds is the accumulate path, register to register — cell 1's
 second stage into its sum register — with a 134.16 ps minimum period. 7.14 GHz
 cost 4 % more energy per sample than 6.5 GHz (2.25 → 2.34 pJ).
+
+## 7.30 GHz: the fastest the same RTL closes at
+
+Asked for a complete flow at the fastest clock the design supports as it stands,
+the sweep over I12's netlist (I13a–c) closed 138 and 137 ps and missed 136 ps on
+one endpoint by under half a picosecond. I13 moved the target to 137 ps with no
+RTL change ([D-0030](../ndf/decisions/D-0030.md)) and closed it by +1.93 ps at
+569 µm² and 2.30 pJ per sample. What binds is cell 4's first product stage,
+with a 135.07 ps minimum period. The margin is the smallest this design has
+carried, and smaller than the derate Q-010 says is missing.
 
 ## What 4 GHz → 5.5 GHz → 6 GHz → 6.5 GHz cost, and what it bought
 

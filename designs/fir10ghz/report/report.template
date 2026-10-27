@@ -1,20 +1,26 @@
 <!-- report.template: the prose of the fir10ghz report, in Markdown. Edit this file,
      never REPORT.md; build.py fills every {{...}} from ITERATIONS.md, and its --check
      fails on any number here that the log and its records do not state. -->
-# fir10ghz — from a 2.0 ns probe to 140 ps: the architectural history of a six-tap FIR
+# fir10ghz — from a 2.0 ns probe to 137 ps: the architectural history of a six-tap FIR
 
 > **Generated** from [`ITERATIONS.md`](../ITERATIONS.md) (its rows as of {{date}}) by
 > `designs/fir10ghz/report/build.py`; the prose is `report.template`. Do not edit the
 > generated file: change the log or the prose and rebuild. Every figure is quoted from
 > the log or from the record it names; a cell the log leaves blank is blank here. The
 > design keeps the name `fir10ghz` as history ([D-0018](../ndf/decisions/D-0018.md)):
-> its target is 140 ps, 7.14 GHz, since TODO #139 (153.8 ps, 6.5 GHz, from TODO #134;
+> its target is 137 ps, 7.30 GHz, since TODO #145 (140 ps, 7.14 GHz, from TODO #139;
+> 153.8 ps, 6.5 GHz, from TODO #134;
 > 166.7 ps, 6 GHz, from TODO #133; 181.8 ps, 5.5 GHz, before it).
 
 ## Executive summary
 
-- **Where it ends.** `fir10ghz` closes its **140 ps (7.14 GHz)** target at ASAP7,
-  SLVT, TT setup with hold at FF, by **+5.84 ps** (the accumulate path, register to
+- **Where it ends.** `fir10ghz` closes its **137 ps (7.30 GHz)** target at ASAP7,
+  SLVT, TT setup with hold at FF, by **+1.93 ps** (cell 4's first product stage,
+  register to register; Fmax 7403.54 MHz), latency **L = 6**, 569 µm², 773 routed
+  flip-flops, 16.8 mW = 2.30 pJ per sample, 0 router DRC
+  ([D-0030](../ndf/decisions/D-0030.md), step I13): the fastest period I12's RTL
+  closes at, unchanged — 136 ps misses by under half a picosecond. Before it, the
+  block closed its **140 ps (7.14 GHz)** target by **+5.84 ps** (the accumulate path, register to
   register; Fmax 7453.79 MHz), latency **L = 6**, 564 µm², 773 routed flip-flops,
   16.7 mW = 2.34 pJ per sample, 0 router DRC ([D-0029](../ndf/decisions/D-0029.md),
   step I12): every register but the valid pipeline and the enable copies without
@@ -405,6 +411,16 @@ same 140 ps with the coefficient reset in place (I11c), the build had closed by
 longer binds. What binds is the accumulate path, register to register — cell 1's
 second stage into its sum register — with a 134.16 ps minimum period. 7.14 GHz
 cost 4 % more energy per sample than 6.5 GHz (2.25 → 2.34 pJ).
+
+## 7.30 GHz: the fastest the same RTL closes at
+
+Asked for a complete flow at the fastest clock the design supports as it stands,
+the sweep over I12's netlist (I13a–c) closed 138 and 137 ps and missed 136 ps on
+one endpoint by under half a picosecond. I13 moved the target to 137 ps with no
+RTL change ([D-0030](../ndf/decisions/D-0030.md)) and closed it by +1.93 ps at
+569 µm² and 2.30 pJ per sample. What binds is cell 4's first product stage,
+with a 135.07 ps minimum period. The margin is the smallest this design has
+carried, and smaller than the derate Q-010 says is missing.
 
 ## What 4 GHz → 5.5 GHz → 6 GHz → 6.5 GHz cost, and what it bought
 

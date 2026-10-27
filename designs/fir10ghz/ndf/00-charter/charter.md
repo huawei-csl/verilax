@@ -10,7 +10,8 @@ clock's insertion ([[D-0020]], [[D-0025]]), and on 2026-10-23 to **153.8 ps
 (6.5 GHz)** with the reset as a protocol on the environment ([[D-0026]],
 [[D-0027]]), the accumulators without reset since 2026-10-26 ([[D-0028]]), and
 on 2026-10-26 to **140 ps (7.14 GHz)** with the coefficients without reset too
-([[D-0029]]); the clauses below
+([[D-0029]]), and on 2026-10-27 to **137 ps (7.30 GHz)**, the fastest period that
+implementation closes at ([[D-0030]]); the clauses below
 state what the design meets today, and move toward that goal only as measured
 steps reach it.
 

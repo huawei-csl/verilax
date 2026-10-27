@@ -15,6 +15,23 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ---
 
+### 2026-10-27 — D-0030: 137 ps (7.30 GHz), the fastest period the current RTL closes at
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `decisions/D-0030.md`, `README.md`, `00-charter/charter.md`,
+  `40-constraints/constraints.md` · prefixes `D` `CON` · baseline `spec-v0.1`
+- **Kind:** decision, refined
+- **Source:** the user, 2026-10-27 (quoted in D-0030); `../ITERATIONS.md` I13; run
+  `status_fir10ghz_b0301f1_dirty1242bc6454bb`.
+- **Clauses added:** `D-0030`.
+- **Clauses modified:** `CON-TIME-001` (the target 140 → 137 ps, I/O delays 27.4 ps, met by
+  +1.93 ps; the 140 ps figures kept as history); `CON-RES-001` (569 µm² at 50 %);
+  `CON-PWR-001` (16.8 mW = 2.30 pJ at 137 ps; the 140 ps figures kept). The README's and the
+  charter's target history. No `since=` bumped.
+- **Invalidates:** every figure measured at 140 ps as *current*; `report/REPORT.md` rebuilt
+  through I13 (the private rendering in `docs/reports-internal/` not remade). The SDC and `design.yaml`'s `clock-ns` move with the clause; the surface map gains
+  `D-0030: meta`.
+
 ### 2026-10-26 — D-0029: 140 ps (7.14 GHz) closes; the coefficient registers lose their reset, every stimulus loads a set after one
 
 - **Author:** andri · **Commit:** this entry's

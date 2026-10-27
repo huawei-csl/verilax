@@ -124,6 +124,10 @@ states it.
 | I11e | 2026-10-26 | the same | probe: the same | 130 | 133.75 (−3.75, 28 endpoints: a coefficient register → the first product stage; Fmax 7476.56 MHz) | 587 | 777 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --clock-ns 0.130 --from pnr --to pnr` |
 | I11 | 2026-10-26 | `de960d4` (this row's commit carries it) | D-0028: the accumulator pairs, each cell's sample and stage registers, the output adder's and the output register without reset (pyCircuit `1afc298a`, `no_reset`); the first `TAPS - 1` results after a reset undefined, a drain for a zero-padded start; target unchanged | 153.8 (SDC) | **142.59 (+11.21 ps, the `c_shift` port), closes**; reg → reg Fmax 7067.98 MHz | 553 | 773 routed (1068 synthesis) | 6 | 14.6 / 2.25 | 0 (signoff 55: 42 in `fir6_top`, 13 in cells) | met at FF (0 violations) | kept | [D-0028](ndf/decisions/D-0028.md), runs `status_fir10ghz_de960d4_moved_clean_3e9378df1417` (renamed: the surface map moved under it, the RTL did not) and `status_fir10ghz_4a2cb9f` (`--reuse`, `params`/`unit`/`impl-gate` green); sweep I11b–I11e: closes 145 / 140, wall ~134–136 ps |
 | I12 | 2026-10-26 | `7ba89ed`-dirty (this row's commit carries it; pyCircuit `1afc298a`) | D-0029: the coefficient registers without reset too, every stimulus loads a set (zeros for the zero filter) after a reset; **target 140 ps** (clause, SDC, `clock-ns`), the user's | 140 (SDC) | **134.16 (+5.84 ps, cell 1's second stage → its sum register), closes**; reg → reg Fmax 7453.79 MHz | 564 | 773 routed (1068 synthesis) | 6 | 16.7 / 2.34 | 0 (signoff 68: 53 in `fir6_top`, 15 in cells) | met at FF (0 violations) | kept | [D-0029](ndf/decisions/D-0029.md), run `status_fir10ghz_7ba89ed_moved_313b4a0d0a68_756c74611879` (renamed: the clauses moved under it, the RTL did not) and its `--reuse` at the commit; insertion TT 64.66–73.99 ps |
+| I13a | 2026-10-27 | `b0301f1` (I12's RTL; pyCircuit `1afc298a`) | probe: none — I12's netlist re-routed asked for less | 138 | +0.005 ns in `pnr.txt` (reg → reg Fmax 7516.67 MHz) | 568 | 773 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --clock-ns 0.138 --from pnr --to pnr` |
+| I13b | 2026-10-27 | the same | probe: the same | 136 | −0.000 ns in `pnr.txt` (under 0.5 ps), one endpoint; Fmax 7333.15 MHz | 571 | 773 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --clock-ns 0.136 --from pnr --to pnr` |
+| I13c | 2026-10-27 | the same | probe: the same | 134, 132, 130 | −0.001, −0.002, −0.003 ns (1, 5, 18 endpoints) | 577, 581, 586 | 773 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --clock-ns 0.134 / 0.132 / 0.130 --from pnr --to pnr` |
+| I13 | 2026-10-27 | `b0301f1`-dirty (this row's commit carries it) | D-0030: no RTL change; **target 140 → 137 ps** (clause, SDC, `clock-ns`), the fastest that closes, the user's ask | 137 (SDC) | **135.07 (+1.93 ps, cell 4's first product stage), closes**; reg → reg Fmax 7403.54 MHz | 569 | 773 routed (1068 synthesis) | 6 | 16.8 / 2.30 | 0 (signoff 51: 36 in `fir6_top`, 15 in cells) | met at FF (0 violations) | kept | [D-0030](ndf/decisions/D-0030.md), run `status_fir10ghz_b0301f1_dirty1242bc6454bb` in worktree `todo-145`, then the whole flow on main |
 
 ## F1 — the 2.0 ns synthesis probe (2026-08-28)
 
@@ -1361,3 +1365,49 @@ energy per sample    2.25 pJ        -                  2.34 pJ
 **Next.** The worst path is the accumulate path, register to register, 134 ps
 minimum. No sweep below 140 ps was run on this RTL; I11d/I11e put the wall at
 ~134–136 ps with the coefficient gate in place.
+
+## I13 — 137 ps (7.30 GHz), the fastest the current RTL closes at (2026-10-27, kept)
+
+**Hypothesis.** From I12: *"No sweep below 140 ps was run on this RTL; I11d/I11e
+put the wall at ~134–136 ps with the coefficient gate in place."* The user asked
+on 2026-10-27 for a complete flow by the next day *"with the fastest clock
+frequency supported now"* (TODO #145). Without the coefficient gate the wall
+should sit at the low end of that range.
+
+**What changed.** Nothing in the RTL. The target moves to 137 ps in
+CON-TIME-001, the SDC and `clock-ns` ([D-0030](ndf/decisions/D-0030.md)); the
+I/O delays follow at 20 % (27.4 ps).
+
+**Measurement.** Six probes over I12's netlist (`--clock-ns … --from pnr --to
+pnr`, I13a–c): 138 and 137 ps close (+5, +2 ps), 136 ps misses on one endpoint
+by under half a picosecond, 134/132/130 ps miss on 1/5/18 endpoints. Then the
+whole flow at 137 ps, synthesis included (run
+`status_fir10ghz_b0301f1_dirty1242bc6454bb`): **+1.93 ps at TT** (register to
+register, cell 4's first product stage: an enabled register, an inverter, the
+digit select `AO22` and two XOR levels; Fmax 7403.54 MHz = 135.07 ps), 0 hold
+violations at FF, 0 router DRC (signoff 51: 36 in `fir6_top`, 15 in cells; the
+families `gcd` shares plus M4.S.3/M4.S.4, as #142 explained for rv32i; LVS
+unsupported on asap7), gate-level simulation passes, **569 µm²** at 50 %, 773
+flip-flops routed of 1068, latency 6, `lec` 4/4, 6 499 015 results matched at
+RTL, synth and pnr. Power **16.8 mW = 2.30 pJ per sample** (sequential 8.72,
+combinational 3.41, clock 4.70 mW), 100 % of 11 027 pins seeded. The
+undefined results before the first coefficient load are don't-cares in every
+comparison (VER-REF-001, since D-0029), and none failed.
+
+```text
+                     I12 at 140     I13 at 137
+worst setup          +5.84          +1.93
+binds                cell 1's 2nd   cell 4's 1st product stage
+reg->reg Fmax        7453.79 MHz    7403.54 MHz
+area um^2            564            569
+energy per sample    2.34 pJ        2.30 pJ
+```
+
+**137 ps is 2 % faster than 140 ps, for 5 µm² and 3.9 ps of margin.** The
+energy per sample fell slightly: the same work in a shorter cycle, at about the
+same power.
+
+**Next.** The wall is ~136 ps on this RTL. Below it, the first product stage
+binds (as at I11e), and only a structural step moves it. The 1.93 ps margin is
+inside run-to-run noise and smaller than Q-010's missing derate.
+

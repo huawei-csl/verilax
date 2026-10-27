@@ -99,15 +99,15 @@ carry-propagate adders in series, the wall the block could not be clocked past �
 and the clause said every path started at a register output, which the dominant
 one never did: it starts at the `x_data` port, behind the input delay.
 
-**Target period.** The clock period MUST be 140 ps — 7.14 GHz — at the technology
+**Target period.** The clock period MUST be 137 ps — 7.30 GHz — at the technology
 [[CON-TECH-001]] names. The number is a requirement on the block and not a report
 of what one build achieved, so an implementation that closes only slower is
 non-conforming however small the miss.
 
 ```text ndf:normative
-clock period      140 ps          = 7.14 GHz, one accepted sample per cycle
-input delay        28 ps          20 % of the period, on every non-clock input
-output delay       28 ps          20 % of the period, on every output
+clock period      137 ps          = 7.30 GHz, one accepted sample per cycle
+input delay       27.4 ps         20 % of the period, on every non-clock input
+output delay      27.4 ps         20 % of the period, on every output
 reference clock   the external delays are measured from the edge of a clock of
                   the same period whose SOURCE latency is 50 ps (early) to
                   77 ps (late): this block's own clock-tree insertion at TT and
@@ -132,9 +132,13 @@ port, while every register here sees the edge one insertion later: the inputs
 were credited and the outputs charged ~70 ps, and no port path could close
 below ~174 ps ([[D-0018]], [[Q-012]]).
 
-It is 140 ps since 2026-10-26: [[D-0028]]'s registers without reset measured
-it closing by 3.29 ps, the user set it (TODO #139), and [[D-0029]] takes the
-coefficient registers' reset too. It was 153.8 ps from 2026-10-23 to
+It is 137 ps since 2026-10-27: the user asked for the fastest period the
+design closes at as it stands (TODO #145), and [[D-0030]] is the sweep that
+found it — 138 and 137 ps close, 136 ps misses by less than half a picosecond on
+one endpoint, with no change to the implementation. It was 140 ps from 2026-10-26 to
+2026-10-27: [[D-0028]]'s registers without reset measured it closing by
+3.29 ps, the user set it (TODO #139), and [[D-0029]] takes the coefficient
+registers' reset too. It was 153.8 ps from 2026-10-23 to
 2026-10-26: the user set 6.5 GHz as the step after 6 GHz (TODO #134), and
 [[D-0026]] (the `rst` port a two-cycle path) and [[D-0027]] (the first product
 stage's signs as one held parity) are the steps that closed it. It was 166.7 ps from 2026-10-21 to 2026-10-23: the user set 6 GHz (TODO
@@ -149,7 +153,31 @@ first — one cut in every cell's tree and an output register, latency three —
 the period with it, on the evidence of a probe of that structure (`s2o@250`,
 +27 ps at 430 µm²).
 
-**This clause is met by the current build, by 5.84 ps.** Place-and-route on
+**This clause is met by the current build, by 1.93 ps.** Place-and-route on
+2026-10-27 at [[CON-TECH-001]]'s technology with the implementation of [[D-0029]]
+unchanged — the pipeline of [[D-0027]] (`L = 6`), its coefficient registers,
+data registers and accumulators without reset ([[D-0028]], [[D-0029]]),
+[[D-0025]]'s implementation settings and the `rst` port a two-cycle path
+([[D-0026]]) — the I/O delays at 20 % of 137 ps against [[D-0020]]'s
+reference, setup read at TT and hold at FF ([[D-0030]]):
+
+```text ndf:normative
+setup   TT   +1.93 ps worst slack, TNS 0 ps, 0 violating endpoints      MET
+hold    FF   0 violating endpoints                                      MET
+Fmax    TT   7403.54 MHz   = 135.07 ps minimum period, register to register
+area         569 um^2 at 50 % utilisation
+DRC          0 over the abstract LEF the router routes against
+```
+
+The worst path at 137 ps is register to register, in cell 4's first product
+stage: an enabled register through an inverter, the digit select (`AO22`) and
+two XOR levels into a stage register. The clock tree measured 65.0–75.1 ps at
+TT on that path, inside [[D-0020]]'s 50–77 ps; the worst port path has
++19.50 ps. The margin is the smallest this clause has carried: the period
+is 1.9 ps above what the routed build reaches, and [[Q-010]]'s missing derate
+is larger than that.
+
+**What [[D-0029]] measured at 140 ps: met by 5.84 ps.** Place-and-route on
 2026-10-26 at [[CON-TECH-001]]'s technology with the pipeline of [[D-0027]]
 (`L = 6`), its coefficient registers, data registers and accumulators without
 reset ([[D-0028]], [[D-0029]]), [[D-0025]]'s implementation settings and the
@@ -422,6 +450,25 @@ clause carried until 2026-09-21 was seeded at 12 % of the pins, and nothing in
 the tool's output said so.
 
 ```text ndf:normative
+measured 2026-10-27, at CON-TECH-001's technology and CON-TIME-001's 137 ps,
+on the implementation of D-0029 unchanged (D-0030), annotated from a simulated trace of
+VER-STIM-001's own vocabulary (IO-RST-001's reset, a load, the drain), in
+100 fs ticks:
+
+  internal     13.4 mW    80 %
+  switching    3.41 mW    20 %
+  leakage      46.8 uW     0.3 %
+  total        16.8 mW    = 2.30 pJ per cycle
+
+  by group     sequential 8.72 mW, combinational 3.41 mW, clock 4.70 mW
+  driven       40 streams, 1155 cycles, 515 accepted samples
+  seeded       11027 of 11027 pins, 100 % of the netlist
+```
+
+**137 ps cost 2 % less energy per sample than 140 ps** ([[D-0030]]): the same
+implementation, a different build. At 140 ps on 2026-10-26 it measured:
+
+```text ndf:normative
 measured 2026-10-26, at CON-TECH-001's technology and CON-TIME-001's 140 ps,
 on the pipeline of D-0027 with its coefficient, data registers and
 accumulators without reset (D-0028, D-0029) and D-0025's settings, annotated
@@ -546,9 +593,11 @@ needs more has departed from [[ARCH-CHAIN-001]]:
 The left column is the requirement, because [[PRM-ACCW-001]] defaults to 18. The
 right column is the explore point the same clause admits.
 
-Area, at [[CON-TECH-001]]'s technology and no other: **564 µm²** post-route at
-49 % utilisation, measured 2026-10-26 against the 140 ps period
-[[CON-TIME-001]] states, on the pipeline of [[D-0027]] with its coefficient
+Area, at [[CON-TECH-001]]'s technology and no other: **569 µm²** post-route at
+50 % utilisation, measured 2026-10-27 against the 137 ps period
+[[CON-TIME-001]] states, on the implementation of [[D-0029]] unchanged ([[D-0030]]), 773
+flip-flops routed of 1068 — 5 µm² over 140 ps, the sizing the tighter period
+buys. At 140 ps it was **564 µm²** at 49 % utilisation, measured 2026-10-26, on the pipeline of [[D-0027]] with its coefficient
 registers, data registers and accumulators without reset ([[D-0028]],
 [[D-0029]]) and [[D-0025]]'s settings. The routed netlist holds **773**
 flip-flops of the 1068 above — the six enable and six sample registers kept,

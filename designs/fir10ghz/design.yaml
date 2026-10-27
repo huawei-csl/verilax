@@ -60,9 +60,10 @@ harness:
   sim-harness: designs/fir10ghz/tests/fir6_sim.py              # builds once into <build>/sim/
   bulk-engine: designs/fir10ghz/tests/sim/fir6_sim.cpp         # VER-PIN-001 is what admits it
 
-# 140 ps (7.14 GHz) IS the target since 2026-10-26, the user's (TODO #139,
-# D-0029: the coefficient registers without reset, after D-0028 took the data
-# registers'). 153.8 ps (6.5 GHz) was the target from 2026-10-23 (D-0026: the
+# 137 ps (7.30 GHz) IS the target since 2026-10-27: the user asked for the
+# fastest period the design closes at as it stands (TODO #145, D-0030). 140 ps
+# (7.14 GHz) was the target from 2026-10-26 (TODO #139, D-0029: the coefficient
+# registers without reset, after D-0028 took the data registers'). 153.8 ps (6.5 GHz) was the target from 2026-10-23 (D-0026: the
 # `rst` port a two-cycle path under a reset protocol; D-0027: the first product
 # stage's signs as one held parity). 166.7 ps (6 GHz) was the target from 2026-10-21 (D-0020,
 # D-0025: the I/O delays against the clock's insertion, latency six). Before it, 181.8 ps
@@ -85,7 +86,7 @@ harness:
 # ONE SDC exists to prevent. CON-TIME-001 carries the measured figures and
 # D-0014 the move to this period; Q-010 owns what is still not modelled -- no
 # OCV, no derate, one RC corner under both timing corners.
-clock-ns: 0.140
+clock-ns: 0.137
 
 # ASAP7's threshold flavour, read by hdl/scripts/synth.sh. NDF CON-TECH-001 makes
 # this normative rather than a tuning knob: every timing and area figure the tree
