@@ -36,6 +36,11 @@
 # The node's /proc, /sys and /dev, and its /tmp (scratch only: what must
 # outlive the job is written under the checkout, on shared storage).
 #
+# NOT FOR THE VERILATOR STAGES. The userland carries no C/C++ compiler, so
+# rtlsim and the conform-* model builds fail in it (`g++: No such file`, job
+# 5807621). They need nothing the nodes lack: run them in an ordinary job,
+# without --chroot, and keep --chroot for synth/pnr/signoff.
+#
 # THE CAP is the job's own SLURM cgroup (`--mem`), which the chroot does not
 # leave. KLayout's wrapper finds no systemd scope here and says so; it then
 # reads the cgroup it is already in (hdl/scripts/klayout-capped.sh), which on
