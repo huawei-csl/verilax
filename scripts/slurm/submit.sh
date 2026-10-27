@@ -19,6 +19,9 @@
 #   --alloc        salloc + srun --pty: interactive, on a compute node
 #   --now          run on the login node, interactively, instead of queueing
 #   --no-sync      skip the sync; refuse anyway if the cluster has drifted
+#   --chroot       run the command inside the minted Ubuntu 24.04 userland
+#                  (chroot.sh): what `pnr` needs, whose tools the nodes' glibc
+#                  cannot run
 #   --dry-run      print the sbatch line, submit nothing
 #
 # WHY sbatch AND NOT salloc + ssh, WHICH IS THE OBVIOUS FIRST DESIGN
@@ -69,6 +72,7 @@ NOW=no
 ALLOC=no
 SYNC=yes
 DRY=no
+CHROOT=no
 while [ $# -gt 0 ]; do
     case "$1" in
         --time)      SLURM_TIME=${2:?};      shift 2 ;;
@@ -80,6 +84,7 @@ while [ $# -gt 0 ]; do
         --now)       NOW=yes;   shift ;;
         --no-sync)   SYNC=no;   shift ;;
         --dry-run)   DRY=yes;   shift ;;
+        --chroot)    CHROOT=yes; shift ;;
         -h|--help)   usage; exit 0 ;;
         --)          shift; break ;;
         -*)          die "unknown option: $1 (see --help)" ;;
@@ -94,6 +99,10 @@ done
 if [ -z "${NAME}" ]; then
     NAME="$(basename "$1")"; NAME="${NAME%.*}"
 fi
+
+# The wrapper goes in front of the command after the name is taken from it, so
+# a job is still named for what it runs.
+[ "${CHROOT}" = yes ] && set -- scripts/slurm/chroot.sh "$@"
 
 # ------------------------------------------------------------------ the sync
 if [ "${SYNC}" = yes ]; then
