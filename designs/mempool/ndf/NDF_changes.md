@@ -4,6 +4,26 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-10-27 — the DMA, built
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/` · prefixes `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** [[D-0015]], [[D-0019]], [[D-0013]]; `hw/rtl/mp_dma.sv`,
+  `mp_axi_bmux.sv`; `tests/sw/dma.c`.
+- **Clauses added:** [[D-0025]] (64-byte transfers, line requests by run,
+  the frontend's slave port, the queue counting the transfer in flight, four
+  slots per backend shared by both directions, the outer AXI node, fencing
+  system-register stores).
+- **Clauses modified:** [[D-0009]]'s banner — item 4 superseded by [[D-0025]].
+  [[DMA-SPLIT-001]], [[DMA-BE-001]] and [[DMA-SW-001]] unchanged; [[D-0025]]
+  item 5 departs from [[D-0015]] item 4's "per direction" and says so.
+- **Invalidates:** the group's AXI port (burst length and last, wider IDs);
+  the cluster's ports (the frontend's window). Nothing hardened is above the
+  tile.
+
+---
+
 ### 2026-10-27 — the L0's branch-scanning prefetch, built
 
 - **Author:** agent · **Commit:** uncommitted

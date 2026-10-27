@@ -30,7 +30,12 @@ module mempool_cluster
   localparam int unsigned MetaW = GW + TW + CW + TagW,
   localparam int unsigned ReqW  = TW + RowW + BW + 1 + 4 + 32 + 4 + MetaW,
   localparam int unsigned RspW  = 32 + MetaW,
-  localparam int unsigned IdW   = 1 + CW + TagW + ((T > 1) ? $clog2(T) : 0) + 1,   // + the RO cache's bit
+  localparam int unsigned NBE   = (T >= 4) ? 4 : T,
+  localparam int unsigned IdW   = 1 + CW + TagW + ((T > 1) ? $clog2(T) : 0) + 1   // + the RO cache's bit
+                                  + $clog2(1 + NBE),                           // + the outer node's
+  localparam int unsigned NT    = T * NumGroups,
+  localparam int unsigned RunW  = (NT > 1) ? $clog2(NT) : 1,
+  localparam int unsigned DReqW = mp_dma_pkg::dma_req_w(RowW, RunW),
   localparam int unsigned NCG   = NumCoresPerTile * T,
   localparam int unsigned NC    = NCG * G
 ) (
@@ -43,14 +48,24 @@ module mempool_cluster
   input  logic [3:0][31:0]             roc_start_i,
   input  logic [3:0][31:0]             roc_end_i,
   input  logic                         roc_flush_i,
+  // the DMA frontend's register window (0x4000_1000, D-0015), driven by the system
+  input  logic                         dma_reg_valid_i,
+  output logic                         dma_reg_ready_o,
+  input  logic                         dma_reg_write_i,
+  input  logic [11:0]                  dma_reg_addr_i,
+  input  logic [31:0]                  dma_reg_wdata_i,
+  output logic                         dma_reg_rsp_valid_o,
+  output logic [31:0]                  dma_reg_rsp_rdata_o,
   // one AXI master port per group
   output logic [G-1:0][IdW-1:0]        axi_aw_id_o,
   output logic [G-1:0][31:0]           axi_aw_addr_o,
+  output logic [G-1:0][7:0]           axi_aw_len_o,
   output logic [G-1:0][2:0]            axi_aw_size_o,
   output logic [G-1:0]                 axi_aw_valid_o,
   input  logic [G-1:0]                 axi_aw_ready_i,
   output logic [G-1:0][AxiDW-1:0]      axi_w_data_o,
   output logic [G-1:0][AxiDW/8-1:0]    axi_w_strb_o,
+  output logic [G-1:0]                 axi_w_last_o,
   output logic [G-1:0]                 axi_w_valid_o,
   input  logic [G-1:0]                 axi_w_ready_i,
   input  logic [G-1:0][IdW-1:0]        axi_b_id_i,
@@ -58,11 +73,13 @@ module mempool_cluster
   output logic [G-1:0]                 axi_b_ready_o,
   output logic [G-1:0][IdW-1:0]        axi_ar_id_o,
   output logic [G-1:0][31:0]           axi_ar_addr_o,
+  output logic [G-1:0][7:0]           axi_ar_len_o,
   output logic [G-1:0][2:0]            axi_ar_size_o,
   output logic [G-1:0]                 axi_ar_valid_o,
   input  logic [G-1:0]                 axi_ar_ready_i,
   input  logic [G-1:0][IdW-1:0]        axi_r_id_i,
   input  logic [G-1:0][AxiDW-1:0]      axi_r_data_i,
+  input  logic [G-1:0]                 axi_r_last_i,
   input  logic [G-1:0]                 axi_r_valid_i,
   output logic [G-1:0]                 axi_r_ready_o
 );
@@ -74,6 +91,24 @@ module mempool_cluster
   logic [G-1:0][2:0][T-1:0]           rso_valid, rso_ready, rsi_valid, rsi_ready;
   logic [G-1:0][2:0][T-1:0][ReqW-1:0] rqo_data, rqi_data;
   logic [G-1:0][2:0][T-1:0][RspW-1:0] rso_data, rsi_data;
+
+  // ------------------------------------------- the DMA: frontend, distributor
+  logic                    fd_valid, fd_ready, fd_done;
+  logic [DReqW-1:0]        fd_req;
+  logic [G-1:0]            gd_valid, gd_ready, gd_done;
+  logic [G-1:0][DReqW-1:0] gd_req;
+  mp_dma_front #(.NumTiles(NT), .RowW(RowW), .SpmBytes(NT * NumBanksPerTile * BankWords * 4)) i_dma_front (
+    .clk_i, .rst_ni,
+    .reg_valid_i (dma_reg_valid_i), .reg_ready_o (dma_reg_ready_o), .reg_write_i (dma_reg_write_i),
+    .reg_addr_i (dma_reg_addr_i), .reg_wdata_i (dma_reg_wdata_i),
+    .reg_rsp_valid_o (dma_reg_rsp_valid_o), .reg_rsp_rdata_o (dma_reg_rsp_rdata_o),
+    .req_valid_o (fd_valid), .req_ready_i (fd_ready), .req_o (fd_req), .done_i (fd_done)
+  );
+  mp_dma_dist #(.NumChild(G), .RPC(T), .RowW(RowW), .RunW(RunW)) i_dma_dist (
+    .clk_i, .rst_ni, .base_i ('0),
+    .req_valid_i (fd_valid), .req_ready_o (fd_ready), .req_i (fd_req), .done_o (fd_done),
+    .c_valid_o (gd_valid), .c_ready_i (gd_ready), .c_req_o (gd_req), .c_done_i (gd_done)
+  );
 
   for (genvar g = 0; g < G; g++) begin : g_group
     mp_group #(
@@ -95,6 +130,10 @@ module mempool_cluster
       .rsp_in_valid_i  (rsi_valid[g]), .rsp_in_ready_o  (rsi_ready[g]), .rsp_in_data_i  (rsi_data[g]),
       .axi_aw_id_o    (axi_aw_id_o[g]),    .axi_aw_addr_o (axi_aw_addr_o[g]),
       .axi_aw_size_o  (axi_aw_size_o[g]),  .axi_aw_valid_o (axi_aw_valid_o[g]),
+      .axi_aw_len_o   (axi_aw_len_o[g]),   .axi_w_last_o  (axi_w_last_o[g]),
+      .axi_ar_len_o   (axi_ar_len_o[g]),   .axi_r_last_i  (axi_r_last_i[g]),
+      .dma_req_valid_i (gd_valid[g]), .dma_req_ready_o (gd_ready[g]), .dma_req_i (gd_req[g]),
+      .dma_done_o      (gd_done[g]),
       .axi_aw_ready_i (axi_aw_ready_i[g]),
       .axi_w_data_o   (axi_w_data_o[g]),   .axi_w_strb_o  (axi_w_strb_o[g]),
       .axi_w_valid_o  (axi_w_valid_o[g]),  .axi_w_ready_i (axi_w_ready_i[g]),

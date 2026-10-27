@@ -8,8 +8,10 @@
 // target group by source tile and registered at that group's boundary. Those
 // two registers are the two cycles that make 3 into 5 (ICN-LAT-001, D-0008).
 // Behind the node sits the group's read-only cache (mp_roc.sv), which adds
-// one ID bit upstream. The DMA is not built yet (D-0009 item 4): the tiles'
-// DMA ports are tied off.
+// one ID bit upstream; after it, an outer node (mp_axi_bmux.sv) joins the
+// group's DMA backends on the bypass side (D-0019 item 2), adding the index
+// bits. The backends own NBE runs of TPB tiles each and drive the tiles' DMA
+// ports; a group distributor hands them their parts of each line (mp_dma.sv).
 module mp_group
   import mempool_pkg::*;
 #(
@@ -34,7 +36,13 @@ module mp_group
   localparam int unsigned RspW  = 32 + MetaW,
   localparam int unsigned TIdW  = 1 + CW + TagW,
   localparam int unsigned NIdW  = TIdW + ((T > 1) ? $clog2(T) : 0),   // the node's
-  localparam int unsigned IdW   = NIdW + 1,                            // + the RO cache's
+  localparam int unsigned RIdW  = NIdW + 1,                            // + the RO cache's
+  localparam int unsigned NBE   = (T >= 4) ? 4 : T,                    // PRM-DMABE-001
+  localparam int unsigned TPB   = T / NBE,
+  localparam int unsigned IdW   = RIdW + $clog2(1 + NBE),              // + the outer node's
+  localparam int unsigned NT    = T * NumGroups,
+  localparam int unsigned RunW  = (NT > 1) ? $clog2(NT) : 1,
+  localparam int unsigned DReqW = mp_dma_pkg::dma_req_w(RowW, RunW),
   localparam int unsigned NC    = NumCoresPerTile * T
 ) (
   input  logic                                clk_i,
@@ -47,6 +55,11 @@ module mp_group
   input  logic [3:0][31:0]                    roc_start_i,
   input  logic [3:0][31:0]                    roc_end_i,
   input  logic                                roc_flush_i,
+  // a line request from the cluster distributor, and its completion
+  input  logic                                dma_req_valid_i,
+  output logic                                dma_req_ready_o,
+  input  logic [DReqW-1:0]                    dma_req_i,
+  output logic                                dma_done_o,
   // towards the groups east, north and northeast: index d-1 for direction d
   output logic [2:0][T-1:0]                   req_out_valid_o,
   input  logic [2:0][T-1:0]                   req_out_ready_i,
@@ -63,11 +76,13 @@ module mp_group
   // the group's AXI master port
   output logic [IdW-1:0]                      axi_aw_id_o,
   output logic [31:0]                         axi_aw_addr_o,
+  output logic [7:0]                          axi_aw_len_o,
   output logic [2:0]                          axi_aw_size_o,
   output logic                                axi_aw_valid_o,
   input  logic                                axi_aw_ready_i,
   output logic [AxiDW-1:0]                    axi_w_data_o,
   output logic [AxiDW/8-1:0]                  axi_w_strb_o,
+  output logic                                axi_w_last_o,
   output logic                                axi_w_valid_o,
   input  logic                                axi_w_ready_i,
   input  logic [IdW-1:0]                      axi_b_id_i,
@@ -75,11 +90,13 @@ module mp_group
   output logic                                axi_b_ready_o,
   output logic [IdW-1:0]                      axi_ar_id_o,
   output logic [31:0]                         axi_ar_addr_o,
+  output logic [7:0]                          axi_ar_len_o,
   output logic [2:0]                          axi_ar_size_o,
   output logic                                axi_ar_valid_o,
   input  logic                                axi_ar_ready_i,
   input  logic [IdW-1:0]                      axi_r_id_i,
   input  logic [AxiDW-1:0]                    axi_r_data_i,
+  input  logic                                axi_r_last_i,
   input  logic                                axi_r_valid_i,
   output logic                                axi_r_ready_o
 );
@@ -97,6 +114,11 @@ module mp_group
   logic [T-1:0]              t_ar_valid, t_ar_ready, t_r_valid, t_r_ready;
   logic [T-1:0][AxiDW-1:0]   t_w_data, t_r_data;
   logic [T-1:0][AxiDW/8-1:0] t_w_strb;
+
+  // the tiles' DMA ports
+  logic [T-1:0]            td_req_valid, td_req_ready, td_rsp_valid, td_rsp_ready;
+  logic [T-1:0][ReqW-1:0]  td_req_data;
+  logic [T-1:0][RspW-1:0]  td_rsp_data;
 
   for (genvar t = 0; t < T; t++) begin : g_tile
     mp_tile #(
@@ -116,8 +138,10 @@ module mp_group
       .req_in_valid_i  (t_rqi_valid[t]), .req_in_ready_o  (t_rqi_ready[t]), .req_in_data_i  (t_rqi_data[t]),
       .rsp_out_valid_o (t_rso_valid[t]), .rsp_out_ready_i (t_rso_ready[t]), .rsp_out_data_o (t_rso_data[t]),
       .rsp_in_valid_i  (t_rsi_valid[t]), .rsp_in_ready_o  (t_rsi_ready[t]), .rsp_in_data_i  (t_rsi_data[t]),
-      .dma_req_valid_i (1'b0), .dma_req_ready_o (), .dma_req_data_i ('0),
-      .dma_rsp_valid_o (),     .dma_rsp_ready_i (1'b1), .dma_rsp_data_o (),
+      .dma_req_valid_i (td_req_valid[t]), .dma_req_ready_o (td_req_ready[t]),
+      .dma_req_data_i  (td_req_data[t]),
+      .dma_rsp_valid_o (td_rsp_valid[t]), .dma_rsp_ready_i (td_rsp_ready[t]),
+      .dma_rsp_data_o  (td_rsp_data[t]),
       .axi_aw_id_o    (t_aw_id[t]),   .axi_aw_addr_o (t_aw_addr[t]), .axi_aw_size_o (t_aw_size[t]),
       .axi_aw_valid_o (t_aw_valid[t]), .axi_aw_ready_i (t_aw_ready[t]),
       .axi_w_data_o   (t_w_data[t]),  .axi_w_strb_o  (t_w_strb[t]),
@@ -226,6 +250,19 @@ module mp_group
     .m_r_ready_o (n_r_ready)
   );
 
+  // the outer node's inputs: 0 the RO cache, 1.. the DMA backends
+  localparam int unsigned NO = 1 + NBE;          // the outer node's inputs: RO cache, backends
+  logic [NO-1:0][RIdW-1:0]    o_aw_id, o_ar_id, o_b_id, o_r_id;
+  logic [NO-1:0][31:0]        o_aw_addr, o_ar_addr;
+  logic [NO-1:0][7:0]         o_aw_len, o_ar_len;
+  logic [NO-1:0][2:0]         o_aw_size, o_ar_size;
+  logic [NO-1:0]              o_aw_valid, o_aw_ready, o_w_valid, o_w_ready, o_w_last;
+  logic [NO-1:0]              o_b_valid, o_b_ready, o_ar_valid, o_ar_ready;
+  logic [NO-1:0]              o_r_valid, o_r_ready, o_r_last;
+  logic [NO-1:0][AxiDW-1:0]   o_w_data, o_r_data;
+  logic [NO-1:0][AxiDW/8-1:0] o_w_strb;
+
+
   // ------------------------------------------- the read-only cache (ROC-CACHE-001)
   mp_roc #(.SIdW(NIdW), .AxiDW(AxiDW)) i_roc (
     .clk_i, .rst_ni,
@@ -237,15 +274,75 @@ module mp_group
     .s_ar_id_i (n_ar_id), .s_ar_addr_i (n_ar_addr), .s_ar_size_i (n_ar_size),
     .s_ar_valid_i (n_ar_valid), .s_ar_ready_o (n_ar_ready),
     .s_r_id_o (n_r_id), .s_r_data_o (n_r_data), .s_r_valid_o (n_r_valid), .s_r_ready_i (n_r_ready),
-    .m_aw_id_o (axi_aw_id_o), .m_aw_addr_o (axi_aw_addr_o), .m_aw_size_o (axi_aw_size_o),
-    .m_aw_valid_o (axi_aw_valid_o), .m_aw_ready_i (axi_aw_ready_i),
-    .m_w_data_o (axi_w_data_o), .m_w_strb_o (axi_w_strb_o), .m_w_valid_o (axi_w_valid_o),
-    .m_w_ready_i (axi_w_ready_i),
+    .m_aw_id_o (o_aw_id[0]), .m_aw_addr_o (o_aw_addr[0]), .m_aw_size_o (o_aw_size[0]),
+    .m_aw_valid_o (o_aw_valid[0]), .m_aw_ready_i (o_aw_ready[0]),
+    .m_w_data_o (o_w_data[0]), .m_w_strb_o (o_w_strb[0]), .m_w_valid_o (o_w_valid[0]),
+    .m_w_ready_i (o_w_ready[0]),
+    .m_b_id_i (o_b_id[0]), .m_b_valid_i (o_b_valid[0]), .m_b_ready_o (o_b_ready[0]),
+    .m_ar_id_o (o_ar_id[0]), .m_ar_addr_o (o_ar_addr[0]), .m_ar_size_o (o_ar_size[0]),
+    .m_ar_valid_o (o_ar_valid[0]), .m_ar_ready_i (o_ar_ready[0]),
+    .m_r_id_i (o_r_id[0]), .m_r_data_i (o_r_data[0]), .m_r_valid_i (o_r_valid[0]),
+    .m_r_ready_o (o_r_ready[0])
+  );
+  assign o_aw_len[0] = '0;  assign o_w_last[0] = 1'b1;  assign o_ar_len[0] = '0;
+
+  // --------------------------------------------- the DMA: distributor, backends
+  logic [NBE-1:0]             be_valid, be_ready, be_done;
+  logic [NBE-1:0][DReqW-1:0]  be_req;
+  mp_dma_dist #(.NumChild(NBE), .RPC(TPB), .RowW(RowW), .RunW(RunW)) i_dist (
+    .clk_i, .rst_ni,
+    .base_i      ((RunW+1)'(group_id_i) * (RunW+1)'(T)),
+    .req_valid_i (dma_req_valid_i), .req_ready_o (dma_req_ready_o), .req_i (dma_req_i),
+    .done_o      (dma_done_o),
+    .c_valid_o   (be_valid), .c_ready_i (be_ready), .c_req_o (be_req), .c_done_i (be_done)
+  );
+  for (genvar b = 0; b < NBE; b++) begin : g_be
+    localparam int unsigned O = 1 + b;
+    mp_dma_be #(.TPB(TPB), .NumBanks(NumBanksPerTile), .RowW(RowW), .RunW(RunW), .TW(TW),
+                .BW(BW), .MetaW(MetaW), .AxiDW(AxiDW)) i_be (
+      .clk_i, .rst_ni,
+      .base_i        ((RunW+1)'(group_id_i) * (RunW+1)'(T) + (RunW+1)'(b * TPB)),
+      .req_valid_i   (be_valid[b]), .req_ready_o (be_ready[b]), .req_i (be_req[b]),
+      .done_o        (be_done[b]),
+      .t_req_valid_o (td_req_valid[b*TPB +: TPB]), .t_req_ready_i (td_req_ready[b*TPB +: TPB]),
+      .t_req_data_o  (td_req_data [b*TPB +: TPB]),
+      .t_rsp_valid_i (td_rsp_valid[b*TPB +: TPB]), .t_rsp_ready_o (td_rsp_ready[b*TPB +: TPB]),
+      .t_rsp_data_i  (td_rsp_data [b*TPB +: TPB]),
+      .aw_addr_o (o_aw_addr[O]), .aw_len_o (o_aw_len[O]), .aw_valid_o (o_aw_valid[O]),
+      .aw_ready_i (o_aw_ready[O]),
+      .w_data_o (o_w_data[O]), .w_last_o (o_w_last[O]), .w_valid_o (o_w_valid[O]),
+      .w_ready_i (o_w_ready[O]),
+      .b_valid_i (o_b_valid[O]), .b_ready_o (o_b_ready[O]),
+      .ar_addr_o (o_ar_addr[O]), .ar_len_o (o_ar_len[O]), .ar_valid_o (o_ar_valid[O]),
+      .ar_ready_i (o_ar_ready[O]),
+      .r_data_i (o_r_data[O]), .r_valid_i (o_r_valid[O]), .r_ready_o (o_r_ready[O])
+    );
+    assign o_aw_id[O] = '0; assign o_ar_id[O] = '0;
+    assign o_aw_size[O] = 3'($clog2(AxiDW / 8)); assign o_ar_size[O] = 3'($clog2(AxiDW / 8));
+    assign o_w_strb[O] = '1;
+  end
+
+  // ------------------------------------------ the outer node: the group's port
+  mp_axi_bmux #(.NumIn(NO), .InIdW(RIdW), .AxiDW(AxiDW)) i_axi_outer (
+    .clk_i, .rst_ni,
+    .s_aw_id_i (o_aw_id), .s_aw_addr_i (o_aw_addr), .s_aw_len_i (o_aw_len), .s_aw_size_i (o_aw_size),
+    .s_aw_valid_i (o_aw_valid), .s_aw_ready_o (o_aw_ready),
+    .s_w_data_i (o_w_data), .s_w_strb_i (o_w_strb), .s_w_last_i (o_w_last),
+    .s_w_valid_i (o_w_valid), .s_w_ready_o (o_w_ready),
+    .s_b_id_o (o_b_id), .s_b_valid_o (o_b_valid), .s_b_ready_i (o_b_ready),
+    .s_ar_id_i (o_ar_id), .s_ar_addr_i (o_ar_addr), .s_ar_len_i (o_ar_len), .s_ar_size_i (o_ar_size),
+    .s_ar_valid_i (o_ar_valid), .s_ar_ready_o (o_ar_ready),
+    .s_r_id_o (o_r_id), .s_r_data_o (o_r_data), .s_r_last_o (o_r_last),
+    .s_r_valid_o (o_r_valid), .s_r_ready_i (o_r_ready),
+    .m_aw_id_o (axi_aw_id_o), .m_aw_addr_o (axi_aw_addr_o), .m_aw_len_o (axi_aw_len_o),
+    .m_aw_size_o (axi_aw_size_o), .m_aw_valid_o (axi_aw_valid_o), .m_aw_ready_i (axi_aw_ready_i),
+    .m_w_data_o (axi_w_data_o), .m_w_strb_o (axi_w_strb_o), .m_w_last_o (axi_w_last_o),
+    .m_w_valid_o (axi_w_valid_o), .m_w_ready_i (axi_w_ready_i),
     .m_b_id_i (axi_b_id_i), .m_b_valid_i (axi_b_valid_i), .m_b_ready_o (axi_b_ready_o),
-    .m_ar_id_o (axi_ar_id_o), .m_ar_addr_o (axi_ar_addr_o), .m_ar_size_o (axi_ar_size_o),
-    .m_ar_valid_o (axi_ar_valid_o), .m_ar_ready_i (axi_ar_ready_i),
-    .m_r_id_i (axi_r_id_i), .m_r_data_i (axi_r_data_i), .m_r_valid_i (axi_r_valid_i),
-    .m_r_ready_o (axi_r_ready_o)
+    .m_ar_id_o (axi_ar_id_o), .m_ar_addr_o (axi_ar_addr_o), .m_ar_len_o (axi_ar_len_o),
+    .m_ar_size_o (axi_ar_size_o), .m_ar_valid_o (axi_ar_valid_o), .m_ar_ready_i (axi_ar_ready_i),
+    .m_r_id_i (axi_r_id_i), .m_r_data_i (axi_r_data_i), .m_r_last_i (axi_r_last_i),
+    .m_r_valid_i (axi_r_valid_i), .m_r_ready_o (axi_r_ready_o)
   );
 endmodule
 

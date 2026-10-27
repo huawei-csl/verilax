@@ -10,5 +10,7 @@ mp_bank.sv
 mp_icache.sv
 mp_tile.sv
 mp_roc.sv
+mp_axi_bmux.sv
+mp_dma.sv
 mp_group.sv
 mempool_cluster.sv
