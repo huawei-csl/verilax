@@ -65,7 +65,11 @@ def family(row: str) -> re.Pattern:
 
 
 def designs() -> list[str]:
-    return [line.split("\t")[0] for line in run(PY, "scripts/ndf.py", "designs").splitlines()]
+    # Every tree `design.py env` can describe: one with a design.yaml. A spec-only
+    # tree (an ndf/ and no manifest) is legitimate and reported by
+    # design-consistency.py's manifest-coverage check, not here.
+    names = [line.split("\t")[0] for line in run(PY, "scripts/ndf.py", "designs").splitlines()]
+    return [n for n in names if (REPO_ROOT / "designs" / n / "design.yaml").exists()]
 
 
 @pytest.mark.parametrize("name", designs())

@@ -1,0 +1,58 @@
+# NDF manifest for MemPool-PULP — the MemPool reproduction with the PULP sources admitted.
+# This tree holds DELTAS ONLY over ../../mempool/ndf (the clean, paper-only tree):
+# a clause here carrying `tracks=ndf://mempool/<ID>` replaces that clause; every
+# other mempool clause is inherited unchanged. See README.md and D-0001.
+project: mempool-pulp
+title: MemPool-PULP — the MemPool reproduction with the Snitch, DMA-engine and PULP ISA sources admitted
+baseline: spec-v0.1
+
+sources:
+  architecture-authoritative:
+    - riscv-unpriv                       # RISC-V Unprivileged ISA, as in the mempool tree
+  authoritative:
+    # The MemPool paper, first: where it and an admitted source disagree, it wins (D-0001).
+    - tc23
+    # Zaruba et al., "Snitch: A Tiny Pseudo Dual-Issue Processor ...", IEEE TC 70(11), 2021,
+    # arXiv:2002.10143. Cited as `origin=snitch#<section>`.
+    - snitch
+    # Benz et al., "A High-performance, Energy-efficient Modular DMA Engine Architecture",
+    # arXiv:2305.05240. Cited as `origin=idma#<section>`.
+    - idma
+    # The CV32E40P user manual, "CORE-V Instruction Set Custom Extensions" (OpenHW Group,
+    # docs.openhwgroup.org). Cited as `origin=cv32e40p#<group>`.
+    - cv32e40p
+    - ../../mempool/ndf                  # every clause this tree does not replace
+    - this tree
+  reference:
+    - ../../NDF.md                       # the NDF conventions this tree follows
+
+# The mempool tree's prefixes, so a replacing clause keeps its ID.
+id-prefixes:
+  - CORE     # the processing element
+  - ISA      # the instruction set surface
+  - DMA      # the distributed DMA
+  - D        # decision records
+  - Q        # open questions
+
+layers:
+  L0: intent
+  L1: contract
+  L2: mechanism
+  L3: executable
+
+edges:
+  - refines
+  - depends-on
+  - conflicts-with
+  - verifies
+  - derived-from
+  - affects
+  - blocks
+  - couples-with
+
+# No groups: the tree is one configuration, the mempool tree's with these deltas.
+groups: {}
+
+lint:
+  ban-words: [appropriately, as needed, etc., handle, support]
+  require-keyword-in-req: true

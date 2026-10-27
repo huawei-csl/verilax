@@ -18,6 +18,15 @@ A matching name that is *not* a git checkout -- designs/mempool/ in this
 repository, the paper PDF -- is allowed: the ban is on repositories, not on the
 word. Fails open on a missing list or unparsable input, so a sparse checkout
 still works; the list is the policy, this file only enforces it.
+
+A second rule keeps the two MemPool trees apart (the user, 2026-10-27):
+designs/mempool/ is the paper alone, and designs/mempool-pulp/ admits more
+sources. Facts may flow from the clean tree to the other, never back. So a
+session that has touched designs/mempool-pulp/ -- any tool call naming it --
+is marked, and a marked session may not Edit or Write under designs/mempool/.
+The mark lives in ~/.cache/verilax-clean-room/<session_id> and never expires.
+A Bash command that writes into the clean tree is not caught; the rule is
+stated in both trees' READMEs for that case.
 """
 import json
 import os
@@ -63,6 +72,32 @@ def common_dir(checkout):
 
 
 OWN = common_dir(ROOT)
+
+TAINT_DIR = os.path.expanduser("~/.cache/verilax-clean-room")
+PULP_TREE = re.compile(r"designs/mempool-pulp(?:/|\b)")
+CLEAN_TREE = re.compile(r"designs/mempool/")
+WRITERS = ("Edit", "Write", "NotebookEdit")
+
+
+def contamination(tool, inp, session):
+    """Mark a session that touches the pulp tree; refuse its writes to the clean tree."""
+    if not session:
+        return None
+    mark = os.path.join(TAINT_DIR, re.sub(r"[^\w.-]", "_", session))
+    if PULP_TREE.search(json.dumps(inp)):
+        try:
+            os.makedirs(TAINT_DIR, exist_ok=True)
+            open(mark, "a").close()
+        except OSError:
+            pass
+        return None
+    if tool in WRITERS and os.path.exists(mark):
+        path = os.path.abspath(inp.get("file_path") or inp.get("notebook_path") or "")
+        if CLEAN_TREE.search(path):
+            return (f"this session has read designs/mempool-pulp/, so it may not write "
+                    f"{path}: the clean tree takes nothing from the pulp tree. "
+                    "Start a fresh session for clean-tree work")
+    return None
 
 
 def banned_repo_dir(path, pats, cwd):
@@ -127,6 +162,11 @@ def main():
         ev = json.load(sys.stdin)
     except ValueError:
         return 0
+    why = contamination(ev.get("tool_name", ""), ev.get("tool_input") or {},
+                        ev.get("session_id"))
+    if why:
+        print(f"clean-room: {why}.", file=sys.stderr)
+        return 2
     why = verdict(ev.get("tool_name", ""), ev.get("tool_input") or {}, pats,
                   ev.get("cwd") or os.getcwd())
     if why:
