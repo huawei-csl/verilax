@@ -69,6 +69,38 @@ It closes the day a later ORFS tag ships an ASAP7 LVS deck. `signoff.sh` asks
 `make` for the deck on every run rather than caching the answer, so the leg
 starts running by itself when one appears.
 
+## DRC: rule families the gcd control does not show
+
+`signoff.txt` sorts a design's DRC rule families against ORFS's own `gcd`
+under the same deck (`drc-control.sh`). The ones gcd also violates are listed as
+`drc_families_platform`, and every other family as `drc_families_unmatched`.
+An unmatched family needs its own look, because gcd is small enough to miss a
+rule by luck. These have had one (TODO #142, rv32i at `8485082`). **Each one is
+a rule the deck checks and the vendored tech LEF
+(`asap7_tech_1x_201209.lef`) does not state, so TritonRoute cannot avoid it.
+None comes from a design's config.** rv32i's `pnr/config.mk` is fir's,
+line for line.
+
+| family | what the shapes are | why the router let it through |
+| --- | --- | --- |
+| M4.S.3, M4.S.4 (rv32i 4 + 2 at 3 sites; fir10ghz 8) | A routed wire's VIA34 landing ends 15 to 29 nm short of the M4 pad of a power-grid via stack (`VIA_VIA34_1_2_58_52` under `VIA_VIA45_1_2_58_58`). The pad sits on the M2 rail at the row boundary, on the next track up or down. Every site has a 0.12 µm M5 stripe above it. | The deck grows each M4 shape by 48 nm across the track before it checks for 40 nm tip-to-tip spacing. The LEF's end-of-line rule only reaches 40 nm across (`ENDOFLINE 0.025 WITHIN 0.04`), and the pad and the wire are 42 nm apart. |
+| M5.S.5 (rv32i 4, at 2 sites) | Two signal via landings on adjacent M5 tracks, a VIA45 on one and a VIA56 on the other, overlap by 14 nm and by 1 nm. The rule asks for 44 nm. No power shapes are involved. | M5's `SPACINGTABLE` has only `PARALLELRUNLENGTH 0.0`, so the LEF has no minimum parallel run length. This is the same rule as M4.S.5, on the next layer up. gcd has only 33 VIA45s and no VIA56, so it never puts two of them side by side. |
+| M4.S.5 (rv32i 274; fir10ghz 10; gcd 2; fir 0) | Already `platform`. 273 of rv32i's 274 are two signal via landings on adjacent M4 tracks, overlapping by less than 44 nm. That is the same geometry as gcd's two. The last one has a power-stack pad as one of the two shapes. | Same as M5.S.5: M4's `SPACINGTABLE` has no parallel-run-length minimum either. |
+
+**M4.S.5 is platform-only, but rv32i's count is not luck.** Per thousand VIA34s
+the rate is 26 on rv32i, 10 on fir10ghz, 5 on gcd and 0 on fir. The mechanism is
+the same everywhere, and it grows with how many via landings the router packs
+onto neighbouring M4 tracks, which is a congested CPU core's routing, not its
+floorplan. No design-level setting removes it. That takes a LEF the router can
+read the rule from, which means the vendored platform.
+
+**Accepted, not fixed.** Fixing these means adding the deck's
+parallel-run-length and 48 nm tip-to-tip rules to ASAP7's tech LEF, which
+lives in the ORFS submodule, and then checking that TritonRoute still closes
+under them. Like LVS above, that is worth doing when a mask is the next step.
+Until then they stay counted in every `signoff.txt`, and the drc leg stays a
+`violations` record, never a pass.
+
 ## `scripts/local.env`
 
 Git-ignored, per-clone, sourced first by `flow.sh` and by the scripts above;

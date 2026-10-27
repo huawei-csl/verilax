@@ -31,6 +31,16 @@ M1.S.2's category, so 18 of fir6_top's 40 violations arrive with a blank rule
 name. The DESCRIPTION is intact in the same record and its first token is the
 rule id, so the name is recovered from the deck's own text rather than printed
 as "(unnamed)" -- a violation nobody can look up is a violation nobody will fix.
+
+The deck's other slip is the opposite one: 17 rules (`asap7.lydrc:255`,
+LIG.LISD.S.7 and every V*.AUX.1 among them) drop the comma between name and
+description, Ruby joins the two literals, and the category arrives as
+`LIG.LISD.S.7LIG.LISD.S.7 : Min. corner-to-corner ...` with `<description/>`.
+The id is the text before the first ` : `, written twice. And that empty
+`<description/>` is self-closing, which a regex for `<description>...</description>`
+reads straight past, pairing the next category's description with this
+garbled name. Every V*.M*.AUX.2 row lost its description that way (TODO #142),
+so categories are read with an XML parser, not a pattern.
 """
 from __future__ import annotations
 
@@ -38,35 +48,63 @@ import collections
 import html
 import re
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
+
+
+def rule_names(text: str) -> tuple[dict[str, str], dict[str, str]]:
+    """(raw category -> rule id, rule id -> description) for one report.
+
+    Each `<category>` of the report, read by an XML parser. A blank name takes
+    its rule id from its description's first token; a name holding its own
+    description takes the id before the first ` : `, undoubled.
+    """
+    root = ET.fromstring(text.encode("utf-8"))
+    label: dict[str, str] = {}
+    desc: dict[str, str] = {}
+    for cat in root.iter("category"):
+        name_el = cat.find("name")
+        if name_el is None:
+            continue
+        raw = (name_el.text or "").strip()
+        body = (cat.findtext("description") or "").strip()
+        if not body and " : " in raw:
+            rule, rest = (part.strip() for part in raw.split(" : ", 1))
+            half = len(rule) // 2
+            if len(rule) % 2 == 0 and rule[:half] == rule[half:]:
+                rule = rule[:half]
+            body = f"{rule} : {rest}"
+        elif not raw:
+            rule = body.split(":", 1)[0].strip() or "(unnamed rule)"
+        else:
+            rule = raw
+        label[raw] = rule
+        desc[rule] = html.unescape(body)
+    return label, desc
+
+
+def _items(text: str, label: dict[str, str]):
+    """(rule id, cell) for every violation in the report."""
+    for item in re.findall(r"<item>(.*?)</item>", text, re.S):
+        m = re.search(r"<category>'?(.*?)'?</category>", item, re.S)
+        raw = html.unescape(m.group(1)).strip() if m else ""
+        rule = label.get(raw) or raw or "(unnamed rule)"
+        m = re.search(r"<cell>(.*?)</cell>", item, re.S)
+        yield rule, (m.group(1).strip() if m else "") or "(no cell)"
 
 
 def parse(lyrdb: Path, top: str) -> tuple[collections.Counter, collections.Counter, dict[str, str], int]:
     """(by_rule, by_cell, rule descriptions, item count) for one report database."""
     text = lyrdb.read_text(encoding="utf-8", errors="replace")
-
-    desc: dict[str, str] = {}
-    for name, body in re.findall(
-            r"<category>\s*<name>(.*?)</name>\s*<description>(.*?)</description>", text, re.S):
-        desc[name.strip()] = html.unescape(body.strip())
-
-    blank = next((v for k, v in desc.items() if not k.strip()), "")
-    blank_name = (blank.split(":", 1)[0].strip() or "(unnamed rule)") if blank else "(unnamed rule)"
-    if blank:
-        desc[blank_name] = blank
-
-    items = re.findall(r"<item>(.*?)</item>", text, re.S)
+    label, desc = rule_names(text)
     by_rule: collections.Counter = collections.Counter()
     by_cell: collections.Counter = collections.Counter()
-    for item in items:
-        m = re.search(r"<category>'?(.*?)'?</category>", item, re.S)
-        raw = (m.group(1).strip() if m else "")
-        rule = raw if raw else blank_name
-        m = re.search(r"<cell>(.*?)</cell>", item, re.S)
-        cell = (m.group(1).strip() if m else "") or "(no cell)"
+    total = 0
+    for rule, cell in _items(text, label):
         by_rule[rule] += 1
         by_cell[cell] += 1
-    return by_rule, by_cell, desc, len(items)
+        total += 1
+    return by_rule, by_cell, desc, total
 
 
 def design_rules(lyrdb: Path, top: str) -> collections.Counter:
@@ -79,20 +117,11 @@ def design_rules(lyrdb: Path, top: str) -> collections.Counter:
     that instantiates them and say nothing about this routing.
     """
     text = lyrdb.read_text(encoding="utf-8", errors="replace")
-    desc_blank = ""
-    for name, body in re.findall(
-            r"<category>\s*<name>(.*?)</name>\s*<description>(.*?)</description>", text, re.S):
-        if not name.strip():
-            desc_blank = html.unescape(body.strip())
-    blank_name = (desc_blank.split(":", 1)[0].strip() or "(unnamed rule)") if desc_blank else "(unnamed rule)"
+    label, _ = rule_names(text)
     out: collections.Counter = collections.Counter()
-    for item in re.findall(r"<item>(.*?)</item>", text, re.S):
-        m = re.search(r"<cell>(.*?)</cell>", item, re.S)
-        if (m.group(1).strip() if m else "") != top:
-            continue
-        m = re.search(r"<category>'?(.*?)'?</category>", item, re.S)
-        raw = (m.group(1).strip() if m else "")
-        out[raw if raw else blank_name] += 1
+    for rule, cell in _items(text, label):
+        if cell == top:
+            out[rule] += 1
     return out
 
 

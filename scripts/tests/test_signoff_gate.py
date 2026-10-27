@@ -502,6 +502,35 @@ def test_a_blank_rule_name_is_recovered_from_its_description(tmp_path: Path) -> 
     assert "(unnamed rule)" not in text
 
 
+def test_a_rule_whose_name_holds_its_description_is_labelled_by_its_id(tmp_path: Path) -> None:
+    """asap7.lydrc:255 drops a comma, so LIG.LISD.S.7's name is "<id><id> : <text>".
+
+    Its `<description/>` is then empty and self-closing. A regex over
+    `<description>...</description>` read past it and paired the NEXT
+    category's description with the garbled name, which left V2.M3.AUX.2 and
+    its siblings with no description in every drc.tsv (TODO #142).
+    """
+    glued = ("LIG.LISD.S.7LIG.LISD.S.7 : Min. corner-to-corner spacing between "
+             "LISD and LIG not on the same net : 15nm")
+    lyrdb = tmp_path / "6_drc.lyrdb"
+    lyrdb.write_text("\n".join([
+        '<?xml version="1.0" encoding="utf-8"?>', "<report-database>", " <categories>",
+        f"  <category><name>{glued}</name><description/><categories></categories></category>",
+        "  <category><name>V2.M3.AUX.2</name><description>V2.M3.AUX.2 : V2 must be as wide as M3"
+        "</description><categories></categories></category>",
+        " </categories>",
+        f" <item><category>'{glued}'</category><cell>rv32i_core</cell></item>",
+        " <item><category>'V2.M3.AUX.2'</category><cell>rv32i_core</cell></item>",
+        "</report-database>"]), encoding="utf-8")
+    out = tmp_path / "drc.tsv"
+    _breakdown([str(lyrdb), "rv32i_core", str(out), "--reference"])
+    rows = {r[1]: r for r in (l.split("\t") for l in out.read_text().splitlines())
+            if r[0] == "rule"}
+    assert set(rows) == {"LIG.LISD.S.7", "V2.M3.AUX.2"}
+    assert rows["LIG.LISD.S.7"][3].startswith("LIG.LISD.S.7 : Min. corner-to-corner")
+    assert rows["V2.M3.AUX.2"][3] == "V2.M3.AUX.2 : V2 must be as wide as M3"
+
+
 def test_a_missing_baseline_is_not_an_error(tmp_path: Path) -> None:
     """The control is optional; an absent baseline reports no attribution."""
     lyrdb = _lyrdb(tmp_path, [("M1.S.2", "fir6_top")])
