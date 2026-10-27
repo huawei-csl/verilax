@@ -1620,15 +1620,19 @@ STATE_ORDER = ("done", "in progress", "open", "dropped")
 REMAINING = ("open", "in progress")
 
 ITEM_RE = re.compile(r"^(?P<indent>[ \t]*)- \[(?P<state>[ x~-])\] (?P<text>.*)$")
-ID_RE = re.compile(r"^\**#(R?\d+[a-z]?)\b")
-REF_RE = re.compile(r"#(R?\d+[a-z]?)\b")
+_ID = r"R?\d+(?:[a-z]\d*)?"            # #131, #131c, #132g3
+ID_RE = re.compile(rf"^\**#({_ID})\b")
+REF_RE = re.compile(rf"#({_ID})\b")
 NEEDS_RE = re.compile(r"\(needs ([^)]*)\)")
 _DATE = r"\d{4}-\d{2}-\d{2}"
 CLOSED_RE = re.compile(rf"— (?:done|decided|not taken|dropped) ({_DATE})")
-CLAIM_RE = re.compile(rf"— ~ (?P<who>[^,]+?), session (?P<session>\S+?)(?: \([^)]*\))?, (?P<date>{_DATE})")
+# `— ~ <who>, session <id>[ (…)], <date>`, TODO.md's form, or meridian's
+# `— ~ <who> (session <id>), <date>`.
+CLAIM_RE = re.compile(rf"— ~ (?P<who>[^,(]+?)(?:, session (?P<session>\S+?)(?: \([^)]*\))?"
+                      rf"| \(session (?P<psession>[^)\s]+)\)), (?P<date>{_DATE})")
 RECLAIM_RE = re.compile(rf"re-claimed ({_DATE})")
 NEXT_RE = re.compile(r"^Next (?P<kind>free|recurring) id: \*\*#(?P<id>R?\d+)\*\*")
-SLUG_ITEM_RE = re.compile(r"^todo-(R?\d+[a-z]?)$")
+SLUG_ITEM_RE = re.compile(rf"^todo-({_ID})$")
 
 
 def todo_items(text: str) -> dict:
@@ -1710,7 +1714,8 @@ def _finish_item(item: dict, by_id: dict[str, dict]) -> None:
         claims = list(CLAIM_RE.finditer(body))
         if claims:
             last = claims[-1]
-            item["who"], item["session"], item["date"] = last["who"], last["session"], last["date"]
+            item["who"], item["date"] = last["who"], last["date"]
+            item["session"] = last["session"] or last["psession"]
         again = RECLAIM_RE.findall(body)
         if again:
             item["date"] = again[-1]
@@ -1740,7 +1745,7 @@ def todo_problems(data: dict) -> list[str]:
             seen.setdefault(item["id"], item["line"])
         if item["state"] == "in progress" and not item["who"]:
             out.append(f"#{item['id'] or '?'} (line {item['line']}) is in progress with no claim line")
-    numeric = [int(re.sub(r"[a-z]$", "", i)) for i in seen if not i.startswith("R")]
+    numeric = [int(re.match(r"\d+", i).group()) for i in seen if not i.startswith("R")]
     free = data["next"].get("free", "")
     if free and numeric and int(free) <= max(numeric):
         out.append(f"next free id is #{free}, but #{max(numeric)} is already allocated")

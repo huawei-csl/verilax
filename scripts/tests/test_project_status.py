@@ -118,6 +118,23 @@ def test_a_claim_is_read_as_written_and_a_reclaim_supersedes_it(data):
     assert two["date"] == "2026-10-03"
 
 
+def test_meridian_claims_and_numbered_sub_steps():
+    """P-0006: meridian's `<who> (session <id>), <date>` is a claim, and `#5b2` is an id."""
+    text = FIXTURE.replace("- [-] #4 **Not taken.**", """\
+- [~] #5 **Claimed by meridian.** — ~ meridian x-5 (session 89abcdef), 2026-10-07
+  - [x] #5b1 **A numbered step.** — done 2026-10-07, ada.
+  - [~] #5b2 **The next one.** (needs #5b1)
+    — ~ meridian x-5 (session 89abcdef), 2026-10-08; one more clause
+- [-] #4 **Not taken.**""")
+    data = HM.todo_items(text)
+    by = data["by_id"]
+    assert (by["5"]["who"], by["5"]["session"], by["5"]["date"]) == \
+        ("meridian x-5", "89abcdef", "2026-10-07")
+    assert [s["id"] for s in by["5"]["subs"]] == ["5b1", "5b2"]
+    assert by["5b2"]["needs"] == ["5b1"] and by["5b2"]["session"] == "89abcdef"
+    assert HM.todo_problems(data) == []
+
+
 def test_titles_and_closing_dates(data):
     by = data["by_id"]
     assert by["1"]["title"] == "The first thing"
