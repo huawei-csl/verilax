@@ -11,6 +11,7 @@ whether it is running the code you think it is.
 | [`pushback.sh`](pushback.sh) | Runs **on the cluster**, at the end of a job: delivers what the run wrote back to the developer host, so nobody has to remember to fetch it. |
 | [`setup.sh`](setup.sh) | Build the cluster side from nothing: repo, submodules, conda env, `pycc`, `local.env`. Idempotent, so it is also the repair tool. |
 | [`batch.sh`](batch.sh) | The job script itself. Runs on the compute node; activates the environment and records provenance in the log. |
+| [`chroot.sh`](chroot.sh) | What `submit.sh --chroot` puts in front of a command: runs it inside the minted Ubuntu 24.04 userland, so `pnr`, whose OpenROAD/yosys need a newer glibc than the nodes have, is an ordinary `flow.sh` stage there (#140). |
 | [`cluster.env`](cluster.env) | Host, paths, partitions, defaults. Tracked, unlike `hdl/scripts/local.env`, because it describes the cluster rather than a developer's box. |
 
 ```sh
