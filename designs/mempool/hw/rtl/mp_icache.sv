@@ -6,7 +6,7 @@
 // first backward conditional branch or jal, registers that target's line, and
 // requests it ahead of the next line when the L0 lacks it. One request is in
 // the L1 at a time. Flip-flops stand in for the paper's latch-based SCM
-// (D-0009 item 1).
+// (D-0026).
 module mp_l0 #(
   parameter int unsigned NumLines = 4,        // PRM-L0-001
   localparam int unsigned LW = 256,
@@ -156,7 +156,7 @@ endmodule
 
 // mp_l1i: the tile's shared L1 instruction cache, the paper's "Serial L1"
 // (IC-L1-001, D-0004): 2 KiB, two ways of 256-bit lines, tags in flip-flops
-// (for the paper's latches, D-0009), both ways' data merged in one SRAM. The
+// (for the paper's latches, D-0026), both ways' data merged in one SRAM. The
 // lookup is serial — tags in the request cycle, then only the hit way's data —
 // and pipelined, one lookup per cycle. A miss refills over the tile's AXI port
 // as one 256-bit read; requests for the line while it is in flight join it,

@@ -61,7 +61,7 @@ module mp_tile
   input  logic [NumDirs-1:0]           rsp_in_valid_i,
   output logic [NumDirs-1:0]           rsp_in_ready_o,
   input  logic [NumDirs-1:0][RspW-1:0] rsp_in_data_i,
-  // the DMA backend's port into the tile crossbar (DMA-BE-001; unused, D-0009)
+  // the DMA backend's port into the tile crossbar (DMA-BE-001, D-0025)
   input  logic                         dma_req_valid_i,
   output logic                         dma_req_ready_o,
   input  logic [ReqW-1:0]              dma_req_data_i,

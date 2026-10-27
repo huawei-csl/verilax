@@ -4,6 +4,24 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-10-27 — flip-flops stand in for the latch arrays; D-0009 fully superseded
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/` · prefixes `D` · baseline `spec-v0.1`
+- **Kind:** decision, superseded
+- **Source:** ORFS's ASAP7 RVT TT libraries (cell areas); `hw/rtl/mp_icache.sv`.
+- **Clauses added:** [[D-0026]] (flip-flops stand in; 6.7 + 3.0 = 9.8 kGE per
+  tile, subtracted from the I$ rows before they are judged; power not
+  corrected).
+- **Clauses modified:** [[D-0009]] `status=draft` → `superseded-by=D-0026`,
+  its five items superseded by [[D-0022]]–[[D-0026]], as TODO #141c (the
+  user's) asks: "D-0009 superseded item by item". [[IC-L0-001]] and
+  [[IC-L1-001]] unchanged — they still say latches, and [[D-0026]] is the
+  record that the build differs.
+- **Invalidates:** nothing measured.
+
+---
+
 ### 2026-10-27 — the DMA, built
 
 - **Author:** agent · **Commit:** uncommitted
