@@ -3540,8 +3540,10 @@ def main() -> int:
         # the same way whenever the failing line is a word it has no pattern
         # for: `params` exits 1 on "UNTRIAGED clauses: D-0012" and printed "No
         # output captured." over a log that names the clause. "No output" is a
-        # claim about the log, so it is only made when the log is empty.
-        elif st == "FAIL" and (tail := [l.rstrip() for l in lines
+        # claim about the log, so it is only made when the log is empty. A
+        # PARTIAL is the same case: xiangshan's `pnr` printed "No output
+        # captured." over the 6 KB block-by-block report that is its whole answer.
+        elif st in ("FAIL", "PARTIAL") and (tail := [l.rstrip() for l in lines
                                         if l.strip() and not l.strip().startswith("$ ")][-14:]):
             A("No line matched the report's evidence filter. The end of the stage's log:")
             A("")
@@ -3610,8 +3612,10 @@ def main() -> int:
                 val = val[:107] + "…"
             A(f"| {label} | `{val}` |")
     A("")
-    if meta.get("pycircuit_rev") and meta.get("pycircuit_pin") and \
-            meta["pycircuit_rev"] not in meta["pycircuit_pin"]:
+    # Both are abbreviated hashes, and not always to the same length: `1afc298a`
+    # against the pin `1afc298` is one commit, and the warning fired on it.
+    rev, pin = meta.get("pycircuit_rev", ""), meta.get("pycircuit_pin", "")
+    if rev and pin and not (rev.startswith(pin) or pin.startswith(rev)):
         A(
             f"> The flow ran against pyCircuit `{meta['pycircuit_rev']}`, **not** the pinned "
             f"`{meta['pycircuit_pin']}`: `PYCIRCUIT_ROOT` (or `hdl/scripts/local.env`) points "
