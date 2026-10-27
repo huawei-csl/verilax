@@ -27,7 +27,7 @@ PROGRAMS = ("hello", "spm", "isa", "latency", "matmul", "contend")
 
 BANKS_PER_TILE = 16          # PRM-BANKS-001, unchanged in every test configuration
 BANK_WORDS = 256             # PRM-BANKSZ-001
-SEQ_BITS = 4                 # PRM-SEQ-001's interim value (D-0008)
+SEQ_BITS = 6                 # PRM-SEQ-001 (D-0012)
 
 
 @dataclass(frozen=True)

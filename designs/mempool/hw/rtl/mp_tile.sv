@@ -25,7 +25,7 @@ module mp_tile
   parameter int unsigned NumTilesPerGroup = 16,    // PRM-TILES-001
   parameter int unsigned NumGroups       = 4,      // PRM-GROUPS-001
   parameter int unsigned BankWords       = 256,    // PRM-BANKSZ-001
-  parameter int unsigned SeqBits         = 4,      // PRM-SEQ-001 (Q-003, D-0008)
+  parameter int unsigned SeqBits         = 6,      // PRM-SEQ-001 (D-0012)
   parameter int unsigned NumOutstanding  = 8,      // PRM-OUTST-001
   parameter int unsigned AxiDW           = 512,    // PRM-AXIW-001
   parameter logic [31:0] BootAddr        = 32'h8000_0000,

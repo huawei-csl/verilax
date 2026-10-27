@@ -25,7 +25,7 @@ module mempool_tb;
   parameter int unsigned NumTilesPerGroup = 2;
   parameter int unsigned NumGroups        = 4;
   parameter int unsigned BankWords        = 256;
-  parameter int unsigned SeqBits          = 4;
+  parameter int unsigned SeqBits          = 6;
   parameter int unsigned NumOutstanding   = 8;
   parameter bit          TileOnly         = 1'b0;
   localparam int unsigned AxiDW = 512;

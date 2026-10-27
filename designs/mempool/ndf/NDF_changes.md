@@ -4,6 +4,23 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-10-27 — the RTL builds `s = 6`
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `README.md` (Status); no clause · prefixes — · baseline `spec-v0.1`
+- **Kind:** refined
+- **Source:** [[D-0012]]
+- **Clauses added:** none.
+- **Clauses modified:** none. The disagreement [[D-0012]]'s "What was spent"
+  recorded is gone: `SeqBits` defaults to 6 in `mp_tile.sv`, `mp_group.sv`,
+  `mempool_cluster.sv`, the testbench and `tests/mempool_sim.py`; every program
+  passes on every simulated configuration.
+- **Invalidates:** the hardened tile of [[D-0006]] (synth, pnr, signoff,
+  power at f85337c) — the scrambler's wiring moved; its figures stand for
+  `s = 4` until the tile is rebuilt.
+
+---
+
 ### 2026-10-27 — Q-007 and Q-008 closed: ASAP7 at TT, the normalizations, the tolerances
 
 - **Author:** agent · **Commit:** uncommitted
