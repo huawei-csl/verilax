@@ -420,6 +420,15 @@ def applies(art: dict, gen_rtl: bool) -> bool:
     return when == ("pycircuit" if gen_rtl else "vendored")
 
 
+def vouches(art: dict) -> bool:
+    """Whether this artifact, as an input, can on its own say a stage is current.
+
+    Every one can but those that say `vouches: never` — see the artifacts header
+    in `harness.yaml`.
+    """
+    return art.get("vouches") != "never"
+
+
 def stages(manifest: dict) -> dict[str, dict]:
     """Every stage, in run order — the key order of the manifest's own block."""
     return manifest.get("stages", {})
@@ -832,6 +841,9 @@ def freshness(manifest: dict, design, build: str = "",
     # should be able to say so by name.
     doomed: dict[str, str] = {}
     rows: dict[str, dict] = {}
+    # Inputs that can stale a stage and never vouch for one (`vouches: never`).
+    side = {fill(design, art["path"], build, variant)
+            for art in arts.values() if not vouches(art) and art.get("path")}
     for name, stage in every.items():
         io = stage_io(manifest, design, name, build, variant)
         row = {"stage": name, "outputs": io["out"], "inputs": io["in"],
@@ -896,9 +908,20 @@ def freshness(manifest: dict, design, build: str = "",
         # false "up to date" this model exists to refuse. It can happen honestly:
         # `rv32i` declares the whole generator path and has written no pyCircuit
         # source, so `<src>` is an address and not a tree.
-        if not present and not [w for w in io["in"] if w in doomed]:
+        #
+        # An input that says `vouches: never` does not count here. The SDC is
+        # one: a changed clock must make `synth` stale, but a vendored design's
+        # `synth` names nothing else on disk, and an SDC older than the netlist
+        # says nothing about the SystemVerilog the netlist was mapped from
+        # (TODO #144a). It is still compared below, so it can only ever stale.
+        vouching = [w for w in present if w not in side]
+        if not vouching and not [w for w in io["in"] if w in doomed]:
             row["why"] = (f"none of the {len(io['in'])} input(s) {name} is made from is on "
                           f"disk, so nothing can say whether its output still holds")
+            if present:
+                row["why"] = (f"only {_short(present[0])} is on disk of what {name} is made "
+                              f"from, and it is a constraint rather than a source: it can "
+                              f"stale the stage but never say it still holds")
             continue
 
         upstream = [w for w in io["in"] if w in doomed]
@@ -1490,6 +1513,12 @@ def cmd_check(args) -> int:
             if src not in arts:
                 print(f"artifact {name}: made from {src!r}, which is not an artifact")
                 bad += 1
+        if "vouches" in art and vouches(art):
+            print(f"artifact {name}: vouches {art['vouches']!r} — only `never` means anything")
+            bad += 1
+        if not vouches(art) and not art.get("why"):
+            print(f"artifact {name}: vouches: never and no why: — say what it cannot answer for")
+            bad += 1
         for field, allowed in (("kind", KINDS), ("collect", ("keep", "stamp")),
                                ("records", ("stimulus",)), ("when", WHENS),
                                ("presence", ("optional",))):

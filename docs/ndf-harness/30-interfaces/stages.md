@@ -188,13 +188,14 @@ at           optional   a column and a row in the figure, overriding the derived
 collect      optional   keep | stamp: copied into the run record, or fingerprinted there
 records      optional   stimulus: the file is a stimulus tally the summary totals
 presence     optional   optional: its absence is not evidence, and why says what writes it
+vouches      optional   never: as an input it can make a stage stale, never by itself current
 when         optional   pycircuit | vendored: the kind of design that writes this file
 why          optional   why the row is shaped as it is
 ```
 
 `by` MUST name a stage, and every `from` entry MUST name an artifact. An artifact
 with `collect` MUST have `by`. An artifact with `presence: optional` MUST have
-`why`. `when` MUST NOT be used as a general per-design override. A stage that a
+`why`, and so MUST one with `vouches: never`. `when` MUST NOT be used as a general per-design override. A stage that a
 design does not run is answered by that design's `flow:` row
 ([[DES-FLOW-001]]).
 

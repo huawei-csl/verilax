@@ -81,6 +81,8 @@ check | artifact {name}: drawn (it has a kind) and has no title
 check | artifact {name}: at {at!r} is not a column and a row
 check | artifact {name}: collected, and nothing says which stage wrote it
 check | artifact {name}: presence: optional and no why: — say what writes it
+check | artifact {name}: vouches {art['vouches']!r} — only `never` means anything
+check | artifact {name}: vouches: never and no why: — say what it cannot answer for
 check | {name}: no `class:` — nothing says which harness this design needs
 check | {name}: class {klass!r} is not one of {', '.join(manifest['classes'])}
 check | role {name}: class {klass!r} is not declared under classes:

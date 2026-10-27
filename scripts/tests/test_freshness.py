@@ -33,6 +33,7 @@ instead of quietly passing against a stale transcription.
 """
 from __future__ import annotations
 
+import copy
 import dataclasses
 import importlib.util
 import os
@@ -335,6 +336,76 @@ def test_an_optional_output_absent_is_not_an_absent_stage(tmp_path: Path) -> Non
             _touch(_at(where), NEW)
     assert HM.freshness(MANIFEST, FIR, build=str(tmp_path))["rtl"]["verdict"] \
         == HM.CURRENT
+
+
+def _with_sdc_at(where: Path) -> dict:
+    """The real manifest with only the SDC's address moved, so a test can age
+    the constraint file without touching the design's tracked one."""
+    manifest = copy.deepcopy(MANIFEST)
+    manifest["artifacts"]["sdc"]["path"] = str(where)
+    return manifest
+
+
+def _every_output_at(manifest: dict, design, build: Path, mtime: float) -> None:
+    """Every artifact this design writes into `build`, at one time — a build
+    root as a whole run leaves it. A `dir` artifact gets one file inside."""
+    for art in HM.artifacts(manifest).values():
+        where = _at(HM.fill(design, art.get("path", ""), str(build)))
+        if art.get("by") and build in where.parents:
+            _touch(where / "f" if art.get("kind") == "dir" else where, mtime)
+
+
+def test_the_sdc_is_an_input_of_synth_and_pnr_on_both_paths() -> None:
+    """TODO #144a. Both stages read the clock out of the design's SDC (`synth.sh`
+    for abc, ORFS for everything), and a manifest that did not name it left both
+    `current` over a changed constraint."""
+    for design in (FIR, VENDORED):
+        sdc = f"designs/{design.name}/pnr/constraint.sdc"
+        for stage in ("synth", "pnr"):
+            assert sdc in HM.stage_io(MANIFEST, design, stage)["in"], (design.name, stage)
+
+
+def test_a_changed_sdc_stales_synth_and_pnr_and_what_follows(tmp_path: Path) -> None:
+    """The defect, end to end: everything written after the constraint is
+    current; edit the constraint and both stages that read it go stale, and
+    `signoff` behind `pnr` with them."""
+    sdc = _touch(tmp_path / "constraint.sdc", OLD, b"set clk_period 500\n")
+    manifest = _with_sdc_at(sdc)
+    build = tmp_path / "build"
+    _every_output_at(manifest, FIR, build, NEW)
+    rows = HM.freshness(manifest, FIR, build=str(build))
+    assert rows["synth"]["verdict"] == HM.CURRENT, rows["synth"]
+    assert rows["pnr"]["verdict"] == HM.CURRENT, rows["pnr"]
+
+    _touch(sdc, NEW + 60, b"set clk_period 400\n")
+    rows = HM.freshness(manifest, FIR, build=str(build))
+    for stage in ("synth", "pnr"):
+        assert rows[stage]["verdict"] == HM.STALE, rows[stage]
+        assert rows[stage]["witness"] == str(sdc), rows[stage]
+    assert rows["signoff"]["verdict"] == HM.STALE, rows["signoff"]
+    assert "after pnr" in rows["signoff"]["why"], rows["signoff"]["why"]
+
+
+def test_an_sdc_alone_never_vouches_for_a_stage(tmp_path: Path) -> None:
+    """`vouches: never`. A vendored design whose `soc` does not run has nothing
+    but the SDC behind its `synth` — its SystemVerilog has no node — so the SDC
+    must be able to stale that stage and must never make it `current`, which is
+    what it was (`unknown`, and run) before the SDC was named at all."""
+    xs = HM.DM.load("xiangshan")
+    sdc = _touch(tmp_path / "constraint.sdc", OLD, b"set clk_period 1000\n")
+    manifest = _with_sdc_at(sdc)
+    build = tmp_path / "build"
+    io = HM.stage_io(manifest, xs, "synth", build=str(build))
+    assert io["in"] == [str(sdc)], f"xiangshan's synth names more than the SDC now: {io}"
+    _every_output_at(manifest, xs, build, NEW)
+
+    row = HM.freshness(manifest, xs, build=str(build))["synth"]
+    assert row["verdict"] == HM.UNKNOWN, row
+    assert "constraint" in row["why"], row["why"]
+
+    _touch(sdc, NEW + 60, b"set clk_period 900\n")
+    row = HM.freshness(manifest, xs, build=str(build))["synth"]
+    assert row["verdict"] == HM.UNKNOWN, row      # no source behind it either way
 
 
 def test_every_stage_a_design_skips_is_reported_with_the_designs_own_reason() -> None:

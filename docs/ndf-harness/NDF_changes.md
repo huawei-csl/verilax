@@ -11,6 +11,32 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-10-27 — The SDC is an input of `synth` and `pnr`, and cannot vouch alone
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `20-behavior/freshness.md`, `30-interfaces/stages.md`,
+  `30-interfaces/messages.md`, the catalogue (through `harness.yaml`'s
+  `artifacts:` block and its header) · prefixes `STG` `CLI` `MAN` · baseline
+  `spec-v0.1`
+- **Kind:** added, modified
+- **Source:** TODO #144a, reproduced on `main`: fir's `synth` and `pnr` named only
+  `fir6_top.v` as input, so a changed clock left both `current`; mempool's
+  `pnr` read `current` under an SDC newer than its layout. The user chose
+  `vouches: never` over a plain `from:` (session c037d03f, 2026-10-27), because
+  a plain one would have turned xiangshan's `synth` (no other named input) from
+  `unknown` into `current` on the SDC alone.
+- **Clauses added:** `MAN-ART-038` (artifact `sdc`)
+- **Clauses modified:**
+  - `MAN-ART-014`, `MAN-ART-015`, `MAN-ART-016`, `MAN-ART-019`: `sdc` in `from:`;
+  - `MAN-SECT-009`: the header documents `vouches`;
+  - `STG-ART-001`: the `vouches` field, and its `why` obligation;
+  - `STG-FRESH-002`: rule 8 counts only vouching inputs, and its `why` says so;
+  - `CLI-MSG-002`: two `check` messages for `vouches`.
+  No `since=` was bumped.
+- **Invalidates:** every `synth` and `pnr` stamp whose SDC is newer than its
+  outputs now reads `stale` (mempool's `pnr` on `main` today); a vendored
+  `synth` with only its SDC on disk stays `unknown`, as before.
+
 ### 2026-10-26 — Q-001 closed: a generated role is run twice
 
 - **Author:** andri · **Commit:** this entry's

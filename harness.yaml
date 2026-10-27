@@ -1623,6 +1623,11 @@ stage-notes:
 #            run of this flow has ever written. One row carries it today and a
 #            second should be argued for: an artifact whose absence says nothing
 #            is an artifact the graph is nearly not describing
+#   vouches  `never` — an input that can make a stage STALE but can never on its
+#            own make it CURRENT. The freshness check counts it when it is newer
+#            than the outputs, and ignores it when asking whether anything on disk
+#            can answer at all. `sdc` carries it: a constraint the stage is run
+#            against, not the source it is made from
 #   when     pycircuit | vendored — which KIND of design writes this file. Absent
 #            means every design does, which is the common case and the one to
 #            prefer. It exists because `synth` is one stage over two paths: a
@@ -1826,12 +1831,36 @@ artifacts:
     by: backends
     at: 2 2
 
+  sdc:
+    path: designs/<name>/pnr/constraint.sdc
+    vouches: never
+    why: |
+      The timing constraints, as a flow INPUT and nothing more: no `by:` because
+      it is written by hand, and no `kind:` because the figure has no box for it.
+      Every row that reads it names it in `from:`, which is what makes it count:
+      `synth` maps against its clock (yosys's abc and ORFS's front-end both take
+      the period from it) and `pnr` places, routes and times against it. Without
+      it, a changed clock left both stages `current` and `--reuse` skipped them
+      over a constraint they had never seen (TODO #144a). The stages below them
+      need no arrow of their own: `stale` propagates.
+
+      `vouches: never`, because a constraint is not a source. A vendored design's
+      `synth` names no other input on disk (its SystemVerilog has no node here),
+      and an SDC older than the netlist would have reported that stage `current`
+      where it was `unknown`, and run, before. A changed SDC stales; an unchanged
+      one proves nothing.
+
+      The design's own file, not the one `pnr.sh --clock-ns` derives under
+      `<build>/pnr/sdc/`. That one is written FROM this one inside the stage, so
+      it is not an input to it; and the design's file is the one the
+      `constraints` role binds.
+
   gds:
     title: 6_final.gds
     path: <build>/pnr/results/asap7/<top>/<variant>/6_final.gds
     kind: measured
     note: <gdsnote>
-    from: [verilog, synthv]
+    from: [verilog, synthv, sdc]
     by: pnr
     at: 5 0
     why: |
@@ -1854,7 +1883,7 @@ artifacts:
     path: <build>/synth/<top>.mapped.v
     kind: measured
     note: ASAP7 cells
-    from: verilog
+    from: [verilog, sdc]
     by: synth
     when: pycircuit
     collect: stamp
@@ -1875,7 +1904,7 @@ artifacts:
     path: <build>/pnr/results/asap7/<top>/<variant>/1_2_yosys.v
     kind: measured
     note: ASAP7 cells, ORFS front-end
-    from: socpkg
+    from: [socpkg, sdc]
     by: synth
     when: vendored
     collect: stamp
@@ -1921,7 +1950,7 @@ artifacts:
     path: <build>/pnr/results/asap7/<top>/<variant>/6_final.v
     kind: file
     note: the routed netlist
-    from: [verilog, synthv]
+    from: [verilog, synthv, sdc]
     by: pnr
     at: 6 0
     why: |

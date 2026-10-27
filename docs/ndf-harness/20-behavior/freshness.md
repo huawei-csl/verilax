@@ -44,11 +44,18 @@ these rules that applies gives the verdict:
 5   it has no inputs                         unknown: "written by no input this manifest names"
 6   a non-optional output is absent          absent; its outputs become doomed
 7   every output is optional and absent      unknown
-8   no input is on disk, and none is doomed  unknown: comparing against nothing proves nothing
+8   no vouching input is on disk, none doomed unknown: comparing against nothing proves nothing
 9   an input is doomed                       stale, naming the stage that will rewrite it; outputs become doomed
 10  an input is newer than the oldest output stale, unless its digest equals the stamp's; outputs become doomed
 11  otherwise                                current
 ```
+
+An input whose artifact says `vouches: never` MUST NOT count for rule 8, and
+MUST count for rules 9 and 10. Such an input, the design's SDC, can make a stage
+stale but cannot by itself make it current. A vendored design's `synth` names
+nothing else on disk, and its unchanged SDC says nothing about the
+SystemVerilog the netlist was mapped from. When rule 8 applies and such an input
+is on disk, the `why` MUST say that it is a constraint and not a source.
 
 Rule 10 compares the newest input with the oldest output. An input that looks
 newer but whose content digest equals the one the stage's stamp recorded is
