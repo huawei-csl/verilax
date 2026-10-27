@@ -21,6 +21,8 @@ HERE = Path(__file__).resolve().parent
 DESIGN = HERE.parent
 RTL = DESIGN / "hw" / "rtl"
 SW = HERE / "sw"
+KERNELS_DIR = DESIGN / "sw" / "kernels"   # the paper's five kernels, built with Clang (D-0018)
+KERNELS = ("matmul", "conv2d", "dct", "axpy", "dotp")
 BUILD = DESIGN / "build" / "sim"
 CROSS = os.environ.get("RISCV_PREFIX", "riscv-none-elf-")
 PROGRAMS = ("hello", "spm", "isa", "latency", "matmul", "contend", "sys", "roc", "dma")
@@ -121,9 +123,11 @@ def asap7_cells() -> list[Path]:
                                 "dff.v", "empty.v")] + [HERE / "tb" / "asap7_dffasr.v"]
 
 
-def build_program(name: str, cfg: Config, extra_defines: dict | None = None) -> Path:
-    """The test program as $readmemh words for the L2 at 0x8000_0000."""
-    out = BUILD / cfg.name / "sw"
+def build_program(name: str, cfg: Config, extra_defines: dict | None = None,
+                  kernel: bool = False) -> Path:
+    """The test program, or with kernel=True one of sw/kernels/, as $readmemh words
+    for the L2 at 0x8000_0000."""
+    out = BUILD / cfg.name / ("kernels" if kernel else "sw")
     out.mkdir(parents=True, exist_ok=True)
     tile_bits = (cfg.groups * cfg.tiles - 1).bit_length()
     seq_bytes = 1 << (SEQ_BITS + (BANKS_PER_TILE - 1).bit_length() + 2)
@@ -136,14 +140,26 @@ def build_program(name: str, cfg: Config, extra_defines: dict | None = None) -> 
         **(extra_defines or {}),
     }
     shared = cfg.num_tiles * seq_bytes
-    out = BUILD / cfg.name / "sw"
     out.mkdir(parents=True, exist_ok=True)
     elf, hexf = out / f"{name}.elf", out / f"{name}.hex"
-    flags = ["-march=rv32ima_zicsr", "-mabi=ilp32", "-O2", "-nostdlib", "-ffreestanding",
-             "-fno-builtin", "-static", "-I", str(SW), *[f"-D{k}={v}" for k, v in defs.items()]]
-    _run([f"{CROSS}gcc", *flags, f"-Wl,--defsym=SPM_SHARED={shared}",
-          f"-Wl,--defsym=SPM_SHARED_LEN={spm_bytes - shared}", "-T", str(SW / "link.ld"),
-          str(SW / "crt0.S"), str(SW / f"{name}.c"), "-o", str(elf)])
+    dflags = [f"-D{k}={v}" for k, v in defs.items()]
+    link = ["-Wl,--defsym=SPM_SHARED=" + str(shared), f"-Wl,--defsym=SPM_SHARED_LEN={spm_bytes - shared}"]
+    if kernel:
+        # a kernel: Clang -O3 compiles (D-0018 item 1), the GNU linker links
+        cflags = ["--target=riscv32-unknown-elf", "-march=rv32ima_zicsr", "-mabi=ilp32", "-O3",
+                  "-ffreestanding", "-fno-builtin", "-I", str(SW), "-I", str(KERNELS_DIR), *dflags]
+        objs = []
+        for src in (SW / "crt0.S", KERNELS_DIR / f"{name}.c"):
+            obj = out / f"{name}.{src.stem}.o"
+            _run(["clang", *cflags, "-c", str(src), "-o", str(obj)])
+            objs.append(str(obj))
+        _run([f"{CROSS}gcc", "-march=rv32ima_zicsr", "-mabi=ilp32", "-nostdlib", "-static", *link,
+              "-T", str(KERNELS_DIR / "link.ld"), *objs, "-o", str(elf)])
+    else:
+        flags = ["-march=rv32ima_zicsr", "-mabi=ilp32", "-O2", "-nostdlib", "-ffreestanding",
+                 "-fno-builtin", "-static", "-I", str(SW), *dflags]
+        _run([f"{CROSS}gcc", *flags, *link, "-T", str(SW / "link.ld"),
+              str(SW / "crt0.S"), str(SW / f"{name}.c"), "-o", str(elf)])
     binf = out / f"{name}.bin"
     _run([f"{CROSS}objcopy", "-O", "binary", "--only-section=.text", "--only-section=.rodata",
           "--only-section=.data", str(elf), str(binf)])
@@ -163,13 +179,14 @@ def run(exe: Path, hexf: Path, max_cycles: int = 2_000_000, timeout: int = 600, 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--cfg", default="g4t2c2")
+    ap.add_argument("--kernels", action="store_true", help="the programs are sw/kernels/'s")
     ap.add_argument("programs", nargs="*", default=list(PROGRAMS))
     a = ap.parse_args(argv)
     cfg = Config.parse(a.cfg)
     exe = build_sim(cfg)
     rc_all = 0
     for prog in a.programs:
-        rc, out = run(exe, build_program(prog, cfg))
+        rc, out = run(exe, build_program(prog, cfg, kernel=a.kernels))
         print(f"== {prog} ({cfg.name}): exit {rc}\n{out}")
         rc_all |= rc != 0
     return rc_all

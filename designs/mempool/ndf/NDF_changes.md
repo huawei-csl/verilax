@@ -4,6 +4,21 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-10-27 — the five kernels, written
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/` · prefixes `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** [[D-0018]]; `sw/kernels/`; `tests/test_kernels.py`.
+- **Clauses added:** [[D-0027]] (weak-scaled sizes, the shared words in tile
+  0's sequential region, the RO cache over code and constants at start, the
+  timed region, the algorithms, Clang with the GNU linker; untuned first
+  OP/cycle figures).
+- **Clauses modified:** none.
+- **Invalidates:** nothing measured before.
+
+---
+
 ### 2026-10-27 — flip-flops stand in for the latch arrays; D-0009 fully superseded
 
 - **Author:** agent · **Commit:** uncommitted
