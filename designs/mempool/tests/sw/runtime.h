@@ -8,6 +8,10 @@
 #define CTRL_WAKE    ((volatile uint32_t *)0x40000004u)
 #define CTRL_PUTCHAR ((volatile uint32_t *)0x40000008u)
 #define CTRL_NCORES  ((volatile uint32_t *)0x4000000Cu)
+#define CTRL_ROC_FLUSH ((volatile uint32_t *)0x40000010u)
+#define CTRL_ROC_START(i) ((volatile uint32_t *)(0x40000020u + 8u * (i)))
+#define CTRL_ROC_END(i)   ((volatile uint32_t *)(0x40000024u + 8u * (i)))
+#define BOOT_ROM     ((volatile uint32_t *)0x40010000u)
 
 #define L1 __attribute__((section(".l1")))
 

@@ -69,8 +69,9 @@ each core to the runtime's entry, where the runtime sets up the core's stack in
 its tile's sequential region ([[RT-BM-001]]) and caches the binary in the RO
 caches ([[ROC-CACHE-001]]). The reset address, and whether cores other than
 one start asleep, are not stated. In this tree every core leaves reset awake
-at `0x4001_0000`, the boot ROM, whose one instruction jumps to the program's
-entry at `0x8000_0000` in L2 ([[D-0013]], closing [[Q-004]]):
+at `0x4001_0000`, the boot ROM, whose two instructions (`lui t0, 0x80000`;
+`jr t0`) jump to the program's entry at `0x8000_0000` in L2 ([[D-0013]],
+closing [[Q-004]]; [[D-0022]]):
 
 ```text ndf:normative
 0x0000_0000 – 0x000F_FFFF   SPM, 1 MiB

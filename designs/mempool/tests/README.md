@@ -2,8 +2,10 @@
 
 MemPool's first implementation ([`D-0006`](../ndf/decisions/D-0006.md)) is
 checked here by running self-checking RISC-V programs on reduced clusters in
-Verilator. The cluster sits in a testbench system with a 12-cycle L2 and the
-control registers [`D-0008`](../ndf/decisions/D-0008.md) puts at `0x4000_0000`.
+Verilator. The cluster sits in the evaluation system of
+[`D-0013`](../ndf/decisions/D-0013.md) — a 16 MiB L2 at 12 cycles, the
+control registers at `0x4000_0000`, the boot ROM every core starts in — as a
+simulation model ([`D-0022`](../ndf/decisions/D-0022.md)).
 None of it is the golden-model differential check
 [`VER-MODEL-001`](../ndf/50-verification/model.md) asks for: each program
 checks its own result.
@@ -28,6 +30,7 @@ python3 designs/mempool/tests/mempool_sim.py --cfg g4t2c2 latency  # one program
 | [`sw/latency.c`](sw/latency.c) | `ICN-LAT-001`, `VER-LAT-001` | zero-load round trip to the own tile, another tile of the group, another group: exactly 1, 3 and 5 cycles |
 | [`sw/matmul.c`](sw/matmul.c) | `RT-KERN-001` (much smaller) | a parallel 16 × 16 integer matmul with MACs and post-increment loads, checked entry by entry; reports cycles and OP/cycle |
 | [`sw/contend.c`](sw/contend.c) | `ICN-ARB-001`, `BANK-AMO-001` | every core hammers one counter with AMOs and one bank with stores and loads: the count is exact and nobody starves |
+| [`sw/sys.c`](sw/sys.c) | `SYS-BOOT-001`, `SYS-CTRL-001` | every core arrived through the boot ROM; the ROM holds D-0022's two instructions; the RO-cache region registers reset off and read back |
 | [`test_rtl_sim.py`](test_rtl_sim.py) | the above | every program on every configuration; the 256-core design point elaborates |
 | [`test_gate_netlists.py`](test_gate_netlists.py) | the above, on gates | every program on the tile's synthesised and routed netlists (ASAP7 cell models); marker `needs_sim`, so not in the `unit` stage — run with `-m needs_sim` after `synth`/`pnr`. All six pass on both the synthesised and the routed netlist (`6_final.v`, 194 452 cells) of the 3000 ps configuration (2026-10-24), latency 1/3/5 included |
 | [`test_addressing.py`](test_addressing.py) | `ADDR-BIJ-001`, `VER-ADDR-001` | the hybrid scrambler composed with the interleaved decode is a bijection for every legal `s`; a sequential region never leaves its tile |

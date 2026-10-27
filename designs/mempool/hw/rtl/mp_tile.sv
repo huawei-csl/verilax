@@ -28,7 +28,7 @@ module mp_tile
   parameter int unsigned SeqBits         = 6,      // PRM-SEQ-001 (D-0012)
   parameter int unsigned NumOutstanding  = 8,      // PRM-OUTST-001
   parameter int unsigned AxiDW           = 512,    // PRM-AXIW-001
-  parameter logic [31:0] BootAddr        = 32'h8000_0000,
+  parameter logic [31:0] BootAddr        = 32'h4001_0000,
   // derived widths, all at least one bit
   localparam int unsigned CW    = cl2(NumCoresPerTile),
   localparam int unsigned BW    = cl2(NumBanksPerTile),

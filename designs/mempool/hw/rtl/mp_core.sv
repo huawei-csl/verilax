@@ -22,7 +22,7 @@
 //   * an illegal instruction halts the core and raises illegal_o.
 module mp_core #(
   parameter int unsigned NumOutstanding = 8,          // PRM-OUTST-001
-  parameter logic [31:0] BootAddr       = 32'h8000_0000,
+  parameter logic [31:0] BootAddr       = 32'h4001_0000,
   localparam int unsigned TagW = (NumOutstanding > 1) ? $clog2(NumOutstanding) : 1
 ) (
   input  logic            clk_i,

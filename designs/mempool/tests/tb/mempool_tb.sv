@@ -1,12 +1,19 @@
 // Simulation testbench for MemPool: the cluster in the evaluation system of
 // ARCH-SYS-001 / SYS-EVAL-001, reduced to what a program needs.
 //
-//   L2           0x8000_0000, 1 MiB, every group port, 12 cycles (SYS-L2-001)
+//   L2           0x8000_0000, 16 MiB, every group port, 12 cycles (SYS-L2-001)
 //   control      0x4000_0000  EOC      write (code << 1) | 1 to end the run
 //                0x4000_0004  WAKE     write a core index, or ~0 for all
 //                0x4000_0008  PUTCHAR  write a character
 //                0x4000_000C  NCORES   read the core count
+//                0x4000_0010  ROC_FLUSH          write: flush every RO cache
+//                0x4000_0020  ROC_START/END0..3  RW: the four cacheable regions
+//   boot ROM     0x4001_0000  lui t0, 0x80000; jr t0 — the reset address
+//                             (SYS-BOOT-001, D-0022)
 //   SPM          0x0000_0000, the cluster's own (ADDR-VIEW-001)
+//
+// The RO-cache registers are held and read back here, and drive roc_* for
+// the RO cache to come (D-0009 item 3); nothing consumes them yet.
 //
 // TileOnly=1 puts ONE mp_tile in place of the cluster, with no parameters
 // given, so the same bench runs the tile's RTL and its gate netlists: tile 0
@@ -14,7 +21,8 @@
 // a behavioural model of the other 63 tiles' banks, at the latencies the
 // group and the cluster would give (3 and 5 cycles, ICN-LAT-001).
 //
-// The memory map is this tree's (Q-004 reading 1, D-0008). Verilator,
+// The memory map is this tree's (D-0013). The system is a simulation model,
+// not hardware (D-0022). Verilator,
 // --binary --timing; plusargs +l2=<hex> (32-bit words from 0x8000_0000),
 // +max_cycles=<n>, +trace_rsp to log every core's memory responses.
 module mempool_tb;
@@ -35,7 +43,7 @@ module mempool_tb;
   localparam int unsigned TagW  = cl2(NumOutstanding);
   localparam int unsigned IdW   = 1 + CW + TagW + ((T > 1 && !TileOnly) ? $clog2(T) : 0);
   localparam int unsigned NC    = TileOnly ? NumCoresPerTile : NumCoresPerTile * T * G;
-  localparam int unsigned L2Words = 1 << 18;
+  localparam int unsigned L2Words = 1 << 22;   // 16 MiB (D-0013)
   localparam int unsigned L2Lat   = 12;
 
   logic clk = 1'b0, rst_n = 1'b0;
@@ -101,6 +109,9 @@ module mempool_tb;
   int unsigned     exit_code = 0;
   logic [NC-1:0]   wake_q, wake_req;
   assign wake = wake_q;
+  logic [3:0][31:0] roc_start, roc_end;      // [START, END); END <= START is off
+  int unsigned      roc_flushes = 0;
+  localparam logic [31:0] BootRom [2] = '{32'h8000_02B7, 32'h0002_8067};
 
   typedef struct { longint unsigned due; logic [IdW-1:0] id; logic [AxiDW-1:0] data; } rsp_t;
   // response FIFOs per port, as rings (Verilator mishandled an array of queues)
@@ -128,6 +139,10 @@ module mempool_tb;
         line[32*i +: 32] = l2[(a - 32'h8000_0000) >> 2];
       else if (a == 32'h4000_000C)
         line[32*i +: 32] = NC;
+      else if (a >= 32'h4000_0020 && a < 32'h4000_0040)
+        line[32*i +: 32] = a[2] ? roc_end[a[4:3]] : roc_start[a[4:3]];
+      else if (a == 32'h4001_0000 || a == 32'h4001_0004)
+        line[32*i +: 32] = BootRom[a[2]];
       else
         line[32*i +: 32] = 32'h0;
     end
@@ -159,6 +174,11 @@ module mempool_tb;
         else if (word < NC) wake_req[word] = 1'b1;
       end else if (a == 32'h4000_0008) begin
         $write("%c", word[7:0]);
+      end else if (a == 32'h4000_0010) begin
+        roc_flushes++;
+      end else if (a >= 32'h4000_0020 && a < 32'h4000_0040) begin
+        if (be != 4'hF) $fatal(1, "[tb] RO-cache register written with be %x", be);
+        if (a[2]) roc_end[a[4:3]] = word; else roc_start[a[4:3]] = word;
       end
     end
   endtask
@@ -238,6 +258,7 @@ module mempool_tb;
       aw_held[g] = 0; w_held[g] = 0; rq_h[g] = 0; rq_t[g] = 0; bq_h[g] = 0; bq_t[g] = 0;
     end
     wake_q = '0;
+    roc_start = '0; roc_end = '0;
     aw_ready = '0; w_ready = '0; ar_ready = '0; r_valid = '0; b_valid = '0;
     if (!$value$plusargs("l2=%s", hex)) begin
       $display("[tb] no +l2=<hex> given");

@@ -122,6 +122,6 @@ clauses it blocks.
 SystemVerilog under `designs/mempool/hw/rtl/`, simulated on reduced clusters
 and hardened as one tile ([[D-0006]]). It built interim readings of the
 questions above ([[D-0007]], [[D-0008]]), now superseded by the closing
-decisions, and leaves out what [[D-0009]] lists. Where it lags them: its test
-system has none of [[D-0013]]'s boot ROM, RO-cache registers or 16 MiB L2. It
-builds [[D-0012]]'s `s = 6` since 2026-10-27; the hardened tile predates that.
+decisions, and leaves out what [[D-0009]] lists. Since 2026-10-27 it builds
+[[D-0012]]'s `s = 6` and runs in [[D-0013]]'s system, a simulation model
+([[D-0022]]); the hardened tile predates both.

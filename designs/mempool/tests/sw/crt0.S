@@ -1,9 +1,10 @@
-# MemPool test runtime: every core boots here (D-0008: all cores start at the
-# boot address). Each core's stack is the top of its own share of its tile's
+# MemPool test runtime: every core boots here, from the boot ROM's jump to
+# 0x8000_0000 (D-0013, D-0022). Each core's stack is the top of its own share of its tile's
 # sequential region (ADDR-USE-001), so stack traffic never leaves the tile.
   .section .text.init, "ax"
   .global _start
 _start:
+  mv    a1, t0              # the boot ROM's jump register: main's second argument
   csrr  t0, mhartid
   li    t1, CORES_PER_TILE
   divu  t2, t0, t1            # global tile index

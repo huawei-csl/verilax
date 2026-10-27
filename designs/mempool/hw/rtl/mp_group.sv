@@ -20,7 +20,7 @@ module mp_group
   parameter int unsigned SeqBits          = 6,
   parameter int unsigned NumOutstanding   = 8,
   parameter int unsigned AxiDW            = 512,
-  parameter logic [31:0] BootAddr         = 32'h8000_0000,
+  parameter logic [31:0] BootAddr         = 32'h4001_0000,
   localparam int unsigned T     = NumTilesPerGroup,
   localparam int unsigned CW    = cl2(NumCoresPerTile),
   localparam int unsigned BW    = cl2(NumBanksPerTile),

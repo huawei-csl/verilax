@@ -4,6 +4,26 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-10-27 — the evaluation system: boot ROM, RO-cache registers, 16 MiB L2
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/`, `30-interfaces/system.md` · prefixes `D` `SYS` ·
+  baseline `spec-v0.1`
+- **Kind:** decision, refined
+- **Source:** [[D-0013]]; the RISC-V Unprivileged ISA (`jal`, `jalr`); the
+  simulation suite.
+- **Clauses added:** [[D-0022]] (the system is a simulation model; the boot
+  ROM holds two instructions).
+- **Clauses modified:** [[SYS-BOOT-001]] "one instruction" → two, named.
+  [[D-0009]] gets a banner: item 5 superseded by [[D-0022]] — the TODO item's
+  own instruction ("D-0009 superseded item by item"); `status=` stays `draft`
+  while items 1–4 stand.
+- **Invalidates:** the hardened tile again ([[D-0006]]): `BootAddr` is
+  `0x4001_0000` in every RTL module, a reset value of the cores' PCs. The
+  testbench's cycle counts grow by the ROM's two fetches.
+
+---
+
 ### 2026-10-27 — the RTL builds `s = 6`
 
 - **Author:** agent · **Commit:** uncommitted
