@@ -182,6 +182,21 @@ checkout, `(cd "$(dirname "$(git rev-parse --path-format=absolute
 That writes only under `.meridian/`, which is ignored — not an edit to the
 main checkout.
 
+## Recording a problem
+
+A substantial problem you will not fix inside your current item — a wrong
+result, a flow or tool defect, a broken assumption, a gate that passed when it
+should not have, a blocker — goes into [`PROBLEMS.md`](../../../PROBLEMS.md)
+as a `P-NNNN` entry, committed in your worktree and landed like any other
+change. Not as a sentence in your final report, and not as a note inside a
+TODO item: both are where problems have been lost. The entry is written for a
+reader with no transcript, and carries the time and the commit it was seen at
+(the file's template has the fields). A major blocker — one that outlives the
+session or needs the user's decision — also gets a GitHub issue through
+`scripts/problem-issue.sh P-NNNN`, run from the main checkout once the entry has
+landed; never `gh issue create` directly, since issue text bypasses the
+forbidden-term hooks. Your final report lists every `P-*` you opened or resolved.
+
 ## Work that is already in the main checkout
 
 The tree may still hold uncommitted work from before this workflow. If some of
