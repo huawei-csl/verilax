@@ -39,9 +39,10 @@ the paper does not say which Fig. 4 plots ([[D-0014]], closing [[Q-005]]).
 
 The scaling baseline ([[VER-SCALE-001]]) MUST be one core running the same
 kernel on the per-core problem size, with an idealized, conflict-free memory —
-no bank conflicts and no interconnect congestion. The paper does not say
-whether its latency is one cycle or MemPool's, nor whether the problem is
-scaled by 256 or by the kernel's own work unit ([[Q-008]]).
+no bank conflicts and no interconnect congestion. It is one core of the same
+cluster running alone, on the 256-core problem divided by 256 at the addresses
+core 0 works on there, so its accesses take MemPool's zero-load latencies
+([[D-0021]] item 5).
 
 ## Cycle classification {#VER-CNT-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 origin=tc23#fig14 origin-status=paraphrase refines=CHR-GOAL-001 -->

@@ -112,9 +112,11 @@ the DMA's interface ([[D-0015]]), LR/SC ([[D-0016]]), the cache geometries
 ([[D-0019]]) — closing [[Q-001]] to [[Q-006]] and [[Q-009]] to [[Q-012]].
 Five numbers in them stay interim, each until the run that can judge it: the
 DMA's queue depth and outstanding bursts, the L1's refills and the RO cache's
-misses in flight, and the applications' inputs. Still open: the technology this
-repository can implement it in ([[Q-007]]), and what counts as a replicated
-number ([[Q-008]]). `ndf.py status` lists them by the clauses they block.
+misses in flight, and the applications' inputs. The technology and the
+normalization of each kind of figure ([[D-0020]]) and what counts as a
+reproduced number ([[D-0021]]) closed the last two, [[Q-007]] and [[Q-008]]
+(2026-10-27, TODO #141a). `ndf.py status` lists any open question by the
+clauses it blocks.
 
 **A first implementation exists** (2026-10-23, TODO #136): parameterised
 SystemVerilog under `designs/mempool/hw/rtl/`, simulated on reduced clusters

@@ -8,8 +8,8 @@ rather than an impression. Nothing runs yet; every criterion is
 
 Numbers read off a plot rather than out of the text are marked `≈` and carry
 `origin-status=interpretation`: the reading's precision is this tree's, not the
-paper's. How close a reproduced number has to be is [[Q-008]]'s, and
-[[VER-TOL-001]] holds the placeholder. What does the measuring is in
+paper's. How close a reproduced number has to be is [[VER-TOL-001]]'s
+([[D-0021]]), and how a technology-bound one is normalized [[D-0020]]'s. What does the measuring is in
 [`model.md`](model.md).
 
 ## Functional
@@ -164,8 +164,9 @@ axpy     98 304       0.76   1.51 W   90         36
 dotp     98 304       0.74   1.50 W   92         37
 ```
 
-Cycle-derived columns (IPC, OP/cycle) compare directly; power and GOPS/W
-through [[CON-TECH-001]]'s normalization.
+Cycle-derived columns (IPC, OP/cycle) compare directly, IPC counting barrier
+sleep ([[D-0021]] item 4); power as add-equivalents per core-cycle and GOPS/W
+as OP per add-equivalent ([[D-0020]]).
 
 ### Scaling {#VER-SCALE-001}
 <!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 origin=tc23#fig13 origin-status=interpretation verifies=RT-KERN-001,RT-BM-001 -->
@@ -209,7 +210,8 @@ Two headline figures are **not** Fig. 14's and are not criteria here: the
 per-core IPC of 0.96 (§I, §X) matches the double-buffered runs
 ([[VER-DBUF-001]]), not Table I's 0.74–0.93; and the memory-stall share is
 "less than 2 %" in the abstract but "4 %" in §I and §X. The paper
-contradicts itself on the second; [[Q-008]] records it.
+contradicts itself on the second; [[D-0021]] item 3 says how the report
+states it.
 
 ### Double-buffered kernels {#VER-DBUF-001}
 <!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 origin=tc23#VIII-B-1 origin-status=verbatim verifies=RT-KERN-001,DMA-ARCH-001 -->
@@ -281,15 +283,39 @@ breakdown of [[CON-POW-001]] and each share compared with the paper's.
 <!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=CON-TIME-001 -->
 
 The routed cluster MUST be timed at the typical and slow corners; its period
-MUST be reported in gate delays of its technology against the paper's ≈ 60,
+MUST be reported in gate delays of its technology ([[D-0020]] item 4) against the paper's ≈ 60,
 with the limiting path's class and wire/gate split, and the deepest logic path.
 
 ### Tolerance {#VER-TOL-001}
-<!-- ndf: kind=verif level=tbd layer=L3 status=draft since=0.1 verifies=CHR-GOAL-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=CHR-GOAL-001 depends-on=D-0021,D-0020 -->
 
-How close a reproduced number must be for its criterion to pass —
-per kind: cycle counts, plot read-offs, and technology-normalized figures — is
-not decided ([[Q-008]]).
+Every reproduced number MUST be judged against the paper's by the tolerance of
+its kind, technology-bound figures in the normalized units of [[D-0020]]
+([[D-0021]]):
+
+```text ndf:normative
+kind                          example                       passes when ours is
+exact by construction         latency 1/3/5, every count    equal
+                              of VER-STRUCT-001
+text value, cycle-derived     IPC 0.88, 285 OP/cycle,       within ±5 % of the paper's
+                              1.54×, 30 cycles, 91 %
+plot read-off (≈)             Fig. 13 speedups, Fig. 15     within ±5 % of the plot's
+                              utilizations                  full axis
+share of cycles, %            Fig. 14 breakdown             within ±5 points
+share of area or power, %     Fig. 12, Fig. 17 shares       within ±10 points
+technology-normalized         kGE, gate delays per cycle,   within ±25 %
+  absolute                    add-equivalents, OP per
+                              add-equivalent
+technology-normalized ratio   remote/local load 1.8×,       within ±15 %
+                              Fig. 16 ratios
+text claim                    "ranking", "near ideal",      the same direction or order
+                              "at least 75 %"
+```
+
+Each criterion MUST carry one of four verdicts: `reproduced` (every number
+inside its tolerance), `deviates` (a number outside it, same direction or
+ranking, its cause named), `not reproduced` (a direction, ranking or text claim
+differs), `not run` (no measurement, naming what owes it).
 
 ## The checkers, and the configuration
 

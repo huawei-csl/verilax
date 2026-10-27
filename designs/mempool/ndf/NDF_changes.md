@@ -4,6 +4,39 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-10-27 — Q-007 and Q-008 closed: ASAP7 at TT, the normalizations, the tolerances
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/`, `open/`, `40-constraints/constraints.md`,
+  `50-verification/acceptance.md`, `50-verification/model.md`,
+  `00-charter/charter.md`, `00-charter/glossary.md`, `README.md` · prefixes
+  `D` `Q` `CON` `VER` `DEF` `CHR` · baseline `spec-v0.1`
+- **Kind:** decision, question
+- **Source:** `tc23` abstract, §I, §VI-A, §VI-B, §VIII-A, §X, Figs. 12–14, 16,
+  17, Table I; [[D-0006]]'s tile; ORFS's ASAP7 platform and NLDM libraries.
+  TODO #141a, the user's (2026-10-26): "the agent proposes and records the
+  reading … and proceeds" — that instruction is what lets this tree set
+  [[Q-008]]'s numbers, which the question had left to the user.
+- **Clauses added:** [[D-0020]] (ASAP7 RVT at TT 0.70 V/25 °C, SS at
+  0.63 V/100 °C; one normalization per kind of figure; FO4 of `INVx1` as the
+  gate delay; `add`'s EPI as the energy reference; final), [[D-0021]]
+  (tolerance per kind, four verdicts, the < 2 %/4 % contradiction, IPC counts
+  sleep, the idealized single core; final).
+- **Clauses modified:** [[Q-007]], [[Q-008]] `status=open` → `closed`, each
+  with a "Closed" section. [[VER-TOL-001]] `level=tbd` → `must`, its tolerance
+  table and verdicts added, `depends-on=D-0021,D-0020`. [[VER-IDEAL-001]]
+  states the baseline instead of the gap. [[CON-TECH-001]] names this tree's
+  technology, `depends-on=Q-007` → `D-0020`. [[CON-TIME-001]] defines the gate
+  delay. [[DEF-GE-001]] names the NAND2 cell. [[VER-KERN-001]],
+  [[VER-BRK-001]], [[VER-TIME-001]], the charter's goal paragraph and the
+  README's Status point at the decisions. No `since=` changed.
+- **Invalidates:** nothing measured — no reproduced figure exists yet.
+  [[D-0006]]'s informal "about 40–45 ps per gate" is a path-depth measure, not
+  [[D-0020]]'s unit; its tile kGE (≈ 267 of cells) is in [[DEF-GE-001]]'s unit
+  already but excludes the macros, which [[D-0020]] counts.
+
+---
+
 ### 2026-10-27 — Q-001 to Q-006 and Q-009 to Q-012 closed, from the paper alone
 
 - **Author:** agent · **Commit:** uncommitted

@@ -166,7 +166,9 @@ instruction ([[VER-BRK-001]]).
 
 Area normalized to one two-input NAND gate of the technology; kGE and MGE are
 10³ and 10⁶ of it. The paper does not state the reference cell; NAND2 is the
-field's convention ([[CON-AREA-001]]).
+field's convention ([[CON-AREA-001]]); in this tree's technology it is
+`NAND2x1_ASAP7_75t_R`, and a macro's area counts in GE like any other
+([[D-0020]]).
 
 ## Weak scaling {#DEF-WEAK-001}
 <!-- ndf: kind=def level=must layer=L1 status=draft since=0.1 origin=tc23#VIII-A-2 origin-status=verbatim -->

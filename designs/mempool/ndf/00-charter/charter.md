@@ -99,9 +99,9 @@ The design SHOULD, measured the way the paper measures each figure:
    topology study, the instruction-cache steps, the AXI radix and the DMA
    backend count ([[VER-IC-001]], [[VER-AXI-001]], [[VER-DMA-001]]).
 
-What counts as a reproduced number is itself undecided ([[Q-008]]), and the
-technology gap makes goal 4 a comparison of proportions rather than of absolute
-figures until that question closes ([[Q-007]]).
+What counts as a reproduced number is [[VER-TOL-001]]'s ([[D-0021]]); the
+technology gap makes goal 4 a comparison of shares and of normalized figures,
+never of absolute ones ([[D-0020]]).
 
 ## Non-goals {#CHR-NG-001}
 <!-- ndf: kind=arch level=should layer=L0 status=draft since=0.1 refines=CHR-000 -->

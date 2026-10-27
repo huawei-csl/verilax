@@ -2,10 +2,10 @@
 
 The paper's implementation, stated as the targets a reproduction is measured
 against. The paper's technology is not one this repository has, so every
-absolute figure here is read through [[CON-TECH-001]] and [[Q-007]].
+absolute figure here is read through [[CON-TECH-001]] and [[D-0020]].
 
 ## Technology {#CON-TECH-001}
-<!-- ndf: kind=constraint level=must layer=L1 status=draft since=0.1 origin=tc23#VI-A origin-status=verbatim refines=CHR-GOAL-001 depends-on=Q-007 -->
+<!-- ndf: kind=constraint level=must layer=L1 status=draft since=0.1 origin=tc23#VI-A origin-status=verbatim refines=CHR-GOAL-001 depends-on=D-0020 -->
 
 The paper's figures were obtained in:
 
@@ -20,7 +20,9 @@ tools          Synopsys Fusion Compiler 2022.03 (implementation),
 
 A reproduction here MUST state the technology it uses and MUST compare
 absolute frequency, area and power with the paper's only through a declared
-normalization ([[Q-007]]); proportions and cycle counts compare directly.
+normalization; proportions and cycle counts compare directly. This tree's is
+ASAP7 RVT at TT (0.70 V, 25 °C), SRAMs as FakeRAM2.0 macros, normalized per
+kind of figure as [[D-0020]] states.
 
 ## Frequency {#CON-TIME-001}
 <!-- ndf: kind=constraint level=must layer=L1 status=draft since=0.1 origin=tc23#VI-B origin-status=verbatim refines=CON-TECH-001 -->
@@ -35,7 +37,8 @@ The target is §VI-A's, 482 MHz §VI-B's, and 600 MHz with its 60 gate delays
 the abstract's and §I's.
 
 The design MUST close at a clock period of about **60 gate delays** of its
-technology at the typical corner — the technology-independent form of the
+technology at the typical corner — a gate delay read as the FO4 delay of the
+minimum inverter ([[D-0020]] item 4) — the technology-independent form of the
 paper's 600 MHz — with the 1/3/5-cycle latencies of [[ICN-LAT-001]]
 unchanged. Meeting a shorter period by adding interconnect latency is not a
 reproduction.
