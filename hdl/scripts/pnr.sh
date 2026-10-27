@@ -278,6 +278,12 @@ make_args+=(KLAYOUT_CMD="${KLAYOUT_CMD}")
 if [ "${VARIANT}" != base ]; then
     make_args+=(SDC_FILE="${SDC_EFF}" FLOW_VARIANT="${VARIANT}")
 fi
+# Everything above is a variable or an option; the goal goes on last, and only on
+# the build's own command line. A query that asks make for a variable reuses
+# make_vars, never make_args: given `--to synth` (which is how synth.sh calls this
+# script) a query over make_args has `synth` as a goal beside its print target and
+# runs synthesis to answer it (TODO #144c).
+make_vars=("${make_args[@]}")
 [ -n "${TO}" ]   && make_args+=("${TO}")
 
 # ── WHICH CORNER(S), ASKED RATHER THAN ASSUMED ─────────────────────
@@ -386,7 +392,7 @@ if [ "${DRY}" = 1 ]; then step "--dry-run: stopping"; exit 0; fi
 # Dropping the stale file is enough -- make regenerates it from the current
 # SC_LEF -- and it is dropped rather than patched because it is a generated
 # object in our own WORK_HOME, never anything in the vendored submodule.
-sc_lef=$(make "${make_args[@]}" --eval='print-sc-lef: ; @echo $(SC_LEF)' \
+sc_lef=$(make "${make_vars[@]}" --eval='print-sc-lef: ; @echo $(SC_LEF)' \
              print-sc-lef -s 2>/dev/null | tail -1 || true)
 if [ -n "${sc_lef}" ]; then
     for lyt in "${WORK}"/objects/*/"${TOP}"/"${VARIANT}"/klayout.lyt; do
