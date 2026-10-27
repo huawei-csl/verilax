@@ -28,7 +28,11 @@ throughput and average round-trip latency against λ.
 
 Whether a generator stalls or queues when its port is busy, and whether it
 bounds its outstanding requests, is not stated; the knee of Fig. 4 depends on
-it ([[Q-005]]).
+it. In this tree a generator queues: arrivals enter an unbounded queue
+independent of acceptance, at most eight requests are outstanding as on the
+core ([[PRM-OUTST-001]]), and a refused request is offered again the next
+cycle. Latency is counted from generation, and from issue alongside, because
+the paper does not say which Fig. 4 plots ([[D-0014]], closing [[Q-005]]).
 
 ## The idealized single core {#VER-IDEAL-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 origin=tc23#VIII-A-2 origin-status=paraphrase refines=CHR-GOAL-001 -->

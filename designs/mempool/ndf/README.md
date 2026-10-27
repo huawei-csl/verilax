@@ -32,9 +32,13 @@ published their RTL. **No repository with "mempool" in its name may be read**
 enforced for agents by `.agents/hooks/clean-room.py` against the list in
 `.agents/clean-room-sources.txt`. Where the paper is silent, the gap becomes a
 question here; it is never closed from that code. The papers the paper cites
-(the core, the ISA extension, the DMA engine) are *not* banned by name, but
-consulting any of them is a decision to record, since each reintroduces a source
-([[Q-001]], [[Q-002]], [[Q-006]]).
+(the core, the ISA extension, the DMA engine) are *not* banned by name, but this
+tree does not consult them either: on the user's instruction of 2026-10-27 the
+reproduction is split in two, and **this tree stays the paper alone**
+([[D-0010]], [[D-0011]], [[D-0015]]). The second tree,
+`designs/mempool-pulp/`, admits the Snitch paper, the DMA engine paper and the
+PULP ISA manuals, so the two can be compared. Nothing derived there may be
+carried here: work on this tree does not read that one.
 
 A tie between the paper and this tree is not possible by construction: where
 the paper states a fact, the clause restates it; where the tree must go further,
@@ -99,16 +103,23 @@ python3 scripts/ndf.py --design mempool check
 
 Baseline `spec-v0.1`, `status=draft` throughout. The architecture is stated to
 the depth the paper gives, and every results figure and table the paper reports
-is a `VER-*` criterion. What is genuinely unsettled is everything the paper
-does not state: the core's internals and the exact Xpulpimg subset
-([[Q-001]], [[Q-002]]), the sequential-region size ([[Q-003]]), the memory map
-([[Q-004]]), where the interconnect's pipeline registers sit ([[Q-005]]), the
-DMA's programming interface ([[Q-006]]), the technology this repository can
-implement it in ([[Q-007]]), and what counts as a replicated number
-([[Q-008]]). `ndf.py status` lists them by the clauses they block.
+is a `VER-*` criterion. What the paper does not state, this tree has decided
+(2026-10-27, TODO #141b): the core's internals and the Xpulpimg subset
+([[D-0010]], [[D-0011]]), the sequential-region size ([[D-0012]]), the memory
+map ([[D-0013]]), the interconnect's registers and arbitration ([[D-0014]]),
+the DMA's interface ([[D-0015]]), LR/SC ([[D-0016]]), the cache geometries
+([[D-0017]]), the software's open facts ([[D-0018]]) and the AXI sharing
+([[D-0019]]) — closing [[Q-001]] to [[Q-006]] and [[Q-009]] to [[Q-012]].
+Five numbers in them stay interim, each until the run that can judge it: the
+DMA's queue depth and outstanding bursts, the L1's refills and the RO cache's
+misses in flight, and the applications' inputs. Still open: the technology this
+repository can implement it in ([[Q-007]]), and what counts as a replicated
+number ([[Q-008]]). `ndf.py status` lists them by the clauses they block.
 
 **A first implementation exists** (2026-10-23, TODO #136): parameterised
 SystemVerilog under `designs/mempool/hw/rtl/`, simulated on reduced clusters
-and hardened as one tile ([[D-0006]]). It builds interim readings of the open
-questions above ([[D-0007]], [[D-0008]]) without closing them, and leaves out
-what [[D-0009]] lists.
+and hardened as one tile ([[D-0006]]). It built interim readings of the
+questions above ([[D-0007]], [[D-0008]]), now superseded by the closing
+decisions, and leaves out what [[D-0009]] lists. Where it lags them: it builds
+`s = 4`, not 6 ([[D-0012]]), and its test system has none of [[D-0013]]'s boot
+ROM, RO-cache registers or 16 MiB L2.

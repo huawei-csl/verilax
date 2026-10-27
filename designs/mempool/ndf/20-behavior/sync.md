@@ -15,7 +15,8 @@ What `fence` has to wait for in this design follows from [[ICN-ORD-001]]: a
 store has taken effect when its bank has written it, and the core MUST NOT
 retire a `fence` until every earlier memory operation it ordered has. Whether
 stores are acknowledged, so that the core can know this, the paper does not
-state ([[Q-001]]).
+state; in this tree every request is answered, stores included, and `fence`
+waits for all of them ([[CORE-OPEN-001]], [[D-0010]]).
 
 ## Sleep and wake-up {#SYNC-WAKE-001}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 origin=tc23#VII-B origin-status=paraphrase refines=SYNC-MM-001 depends-on=SYS-CTRL-001 -->
@@ -27,9 +28,11 @@ store to a control register ([[SYS-CTRL-001]]). A wake-up pulse sent to a core t
 asleep MUST NOT be lost — that core's next sleep returns at once — or a barrier
 could hang. That last sentence is this tree's; the paper does not say.
 
-The sleep instruction (RISC-V's `wfi` is the natural candidate), the register
-layout, and whether wake-ups can target a group or a tile are not stated
-([[Q-004]]).
+The sleep instruction, the register layout, and whether wake-ups can target a
+group or a tile are not stated. In this tree the sleep instruction is `wfi`
+([[D-0010]]), and one register wakes one core by index or every core with
+`0xFFFF_FFFF`; there is no group or tile wake-up ([[SYS-CTRL-001]],
+[[D-0013]]).
 
 ## Barriers {#SYNC-BAR-001}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 origin=tc23#VII-B origin-status=interpretation refines=SYNC-WAKE-001 depends-on=BANK-AMO-001 -->

@@ -33,7 +33,17 @@ and the final design doubles the line width to 256 bit and the capacity from 16
 to 32 instructions, so the count stays four.
 
 What the prefetcher treats as a "predictable jump", its replacement policy, and
-how an L0 miss is presented to the L1 are not stated ([[Q-010]]).
+how an L0 miss is presented to the L1 are not stated. In this tree
+([[D-0017]], closing [[Q-010]]):
+
+```text ndf:normative
+replacement   round-robin over the four lines, never the line being executed
+miss          the core stalls; one line request to the L1; the line arrives whole
+prefetch      the next line, and the line of the first predictable target at or
+              after the PC in the current line: a backward conditional branch
+              (predicted taken) or a jal; jalr and forward branches are not
+              predictable; one prefetch outstanding per L0
+```
 
 ## The shared L1 instruction cache {#IC-L1-001}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 origin=tc23#IV-B origin-status=paraphrase refines=IC-001 depends-on=PRM-L1I-001 -->
@@ -55,8 +65,11 @@ refill port    the tile's AXI master port                  AXI-TILE-001
 ```
 
 2 KiB in 256-bit lines over two ways is 32 sets; the paper does not state the
-set count, the replacement policy, or the number of outstanding refills
-([[Q-010]]).
+set count, the replacement policy, or the number of outstanding refills. In
+this tree a refill fills an invalid way first, else a per-set round-robin way;
+it is one single-beat 512-bit AXI read carrying the line; and one refill is in
+flight, requests for its line joined to it — that count interim until
+[[VER-IC-001]] runs ([[D-0017]], closing [[Q-010]]).
 
 ## Area and power of the instruction path {#IC-COST-001}
 <!-- ndf: kind=constraint level=should layer=L2 status=draft since=0.1 origin=tc23#IV-B origin-status=verbatim refines=IC-L1-001 -->

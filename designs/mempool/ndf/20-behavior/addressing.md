@@ -3,7 +3,9 @@
 Word-level interleaving across all banks, and the hybrid scheme that carves one
 sequential region per tile out of the bottom of it. The paper gives the
 construction exactly; it does not give the size of the sequential regions
-([[Q-003]]) or where the SPM sits in the system's address space ([[Q-004]]).
+or where the SPM sits in the system's address space. This tree's answers are
+`s = 6` ([[PRM-SEQ-001]], [[D-0012]]) and base `0x0000_0000`
+([[SYS-BOOT-001]], [[D-0013]]).
 
 Throughout, addresses are byte offsets from the SPM's base, and:
 

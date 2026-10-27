@@ -15,15 +15,16 @@ does this tree. There are `N` per tile ([[PRM-CORES-001]]).
 
 The pipelined functional unit on a core's accelerator port that executes the
 Xpulpimg instructions ([[DEF-XPULPIMG-001]]) ([[CORE-IPU-001]]). Whether it
-also executes the `M` extension is not stated ([[Q-001]]).
+also executes the `M` extension is not stated; in this tree it does
+([[D-0010]]).
 
 ## Xpulpimg {#DEF-XPULPIMG-001}
 <!-- ndf: kind=def level=must layer=L1 status=draft since=0.1 origin=tc23#II-A origin-status=paraphrase -->
 
 A custom RISC-V integer extension for signal processing. The paper names two of
 its instruction kinds — multiply-accumulate (MAC) and load with post-increment —
-and cites a thesis for the rest. Its full instruction list is not in the paper
-([[Q-002]]).
+and cites a thesis for the rest. Its full instruction list is not in the paper;
+this tree's is [[ISA-XPULP-001]]'s ([[D-0011]]).
 
 ## Scratchpad memory (SPM), L1 {#DEF-SPM-001}
 <!-- ndf: kind=def level=must layer=L1 status=draft since=0.1 origin=tc23#II origin-status=verbatim -->
@@ -142,8 +143,8 @@ bank controller rather than in the core ([[BANK-AMO-001]], [[BANK-LRSC-001]]).
 
 The cycles from a core (or traffic generator) issuing an L1 request to its
 response arriving back at it. The paper's latency figures are round-trip
-([[ICN-LAT-001]]); which cycle each end is counted from is not stated
-([[Q-005]]).
+([[ICN-LAT-001]]); which cycle each end is counted from is not stated, and
+this tree's counting is [[ICN-LAT-001]]'s ([[D-0014]]).
 
 ## Load, req/core/cycle {#DEF-LOAD-001}
 <!-- ndf: kind=def level=must layer=L1 status=draft since=0.1 origin=tc23#III-C-1 origin-status=verbatim -->

@@ -40,12 +40,14 @@ The implementation MUST use 1 KiB (256 words); it sets `r` in
 The implementation MUST use 8 ([[CORE-SB-001]]).
 
 ## Sequential-region size {#PRM-SEQ-001}
-<!-- ndf: kind=option level=tbd layer=L1 status=draft since=0.1 refines=ADDR-HYB-001 unit=row-bits explore=0,1,2,3,4,5,6,7 -->
+<!-- ndf: kind=option level=must layer=L1 status=draft since=0.1 origin-status=interpretation refines=ADDR-HYB-001 unit=row-bits default=6 explore=0,1,2,3,4,5,6,7 -->
 
 `s`: each tile's sequential region is `2^s` rows of its 16 banks,
 `2^(s+6)` bytes. `s = 0` gives 64 B per tile; `s = 7` gives half the SPM.
-The paper does not state its value ([[Q-003]]). It MUST be large enough to hold
-four cores' stacks and the runtime's per-tile data ([[RT-BM-001]]).
+It MUST be large enough to hold four cores' stacks and the runtime's per-tile
+data ([[RT-BM-001]]). The paper does not state its value; the implementation
+MUST use **6** — 4 KiB per tile, 256 KiB in all, exactly what the paper's
+768 KiB data sets leave of the SPM ([[D-0012]], closing [[Q-003]]).
 
 ## L0 instruction cache {#PRM-L0-001}
 <!-- ndf: kind=option level=must layer=L1 status=draft since=0.1 origin=tc23#IV-A origin-status=paraphrase refines=IC-L0-001 unit=lines×bits default=4x256 explore=4x128,4x256,8x256 -->

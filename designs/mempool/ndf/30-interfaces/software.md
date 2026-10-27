@@ -15,7 +15,11 @@ L1 latency ([[ICN-LAT-001]]), and offloaded IPU instructions scheduled for the
 IPU's pipeline depth. The paper extends both GCC and LLVM; one is sufficient to
 reproduce the kernels, and LLVM is the one Halide needs ([[RT-HAL-001]]).
 
-The latencies the scheduler assumes are not stated ([[Q-011]]).
+The latencies the scheduler assumes, and which compiler and flags produced the
+numbers, are not stated. This tree uses one compiler, **LLVM/Clang** at `-O3`
+for `rv32ima_zicsr`, with Xpulpimg reached through inline-assembly intrinsics
+and an unmodified scheduler; the kernels' inner loops issue their loads ahead
+of use by unrolling in the source ([[D-0018]], closing [[Q-011]]).
 
 ## Bare-metal runtime {#RT-BM-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 origin=tc23#VII-C-1 origin-status=paraphrase refines=CHR-SCOPE-001 depends-on=ADDR-USE-001,SYNC-BAR-001 -->
@@ -47,7 +51,13 @@ dotp     98 304         Σ x·y; local accesses only, then a reduction
 
 The data layout that makes 2dconv, dct, axpy and dotp local (which addresses
 each core owns) and the reduction scheme for dotp are not stated; nor is
-whether *matmul*'s operands are interleaved. [[Q-011]] holds them.
+whether *matmul*'s operands are interleaved. In this tree ([[D-0018]],
+[[D-0012]]): every data set lives in the interleaved 768 KiB above the
+sequential regions; *matmul*'s matrices are interleaved row-major; the four
+local kernels give each core the words in its own tile's 64-byte column of
+each 4 KiB line, four banks per core; and *dotp* `amoadd.w`s each core's
+partial sum into its group's word, four words in sequential regions, which
+core 0 adds after the final barrier.
 
 ## Double-buffered variants {#RT-DBUF-001}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 origin=tc23#VIII-B-1 origin-status=paraphrase refines=RT-KERN-001 depends-on=DMA-SW-001 -->
@@ -61,7 +71,7 @@ each overlapped with the next round's transfer in and the previous round's
 results out, and a final write-back phase ([[VER-DBUF-001]]).
 
 How many rounds the paper runs is not stated; Fig. 15 draws four compute
-rounds ([[Q-011]]).
+rounds, and this tree runs four ([[D-0018]]).
 
 ## OpenMP runtime {#RT-OMP-001}
 <!-- ndf: kind=req level=should layer=L1 status=draft since=0.1 origin=tc23#VII-C-2 origin-status=paraphrase refines=CHR-SCOPE-001 depends-on=SYNC-WAKE-001 -->
@@ -93,4 +103,7 @@ The applications SHOULD be:
   level in parallel, atomically updating the visited set and the next level's
   queue, with a barrier between levels.
 
-Their inputs — image, scene, graph — are not stated ([[Q-011]]).
+Their inputs — image, scene, graph — are not stated. This tree's, interim
+until the applications run ([[D-0018]]): a seeded 256 × 256 8-bit image with a
+skewed histogram; 64 × 64 pixels of a fixed 16-sphere scene; a random graph of
+16 384 vertices, average degree 16, fixed seed.

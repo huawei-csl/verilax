@@ -18,7 +18,7 @@ paper's. How close a reproduced number has to be is [[Q-008]]'s, and
 <!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=ISA-CONF-001,ISA-SET-001,CORE-PE-001 -->
 
 For every instruction of [[ISA-SET-001]] — RV32IMA and every Xpulpimg
-instruction [[Q-002]] settles — a differential test MUST run a core and the
+instruction of [[ISA-XPULP-001]] — a differential test MUST run a core and the
 golden model ([[VER-MODEL-001]]) from the same state and compare every
 retired instruction's register write, including both writes of a
 post-increment load, and every store. It MUST include loads whose responses

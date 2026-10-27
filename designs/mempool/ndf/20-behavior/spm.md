@@ -40,6 +40,16 @@ How many reservations a controller holds, and whether a reservation records
 which core placed it, the paper does not state: "a reservation register where
 an LR can place a reservation for an address" reads as one. With one register
 and no owner, a second core's `lr.w` to the same bank would replace the first's
-and a first `sc.w` could succeed on the second's reservation. [[Q-009]] holds the
-choice; the RISC-V `A` extension's constraints on LR/SC forward progress bound
-it.
+and a first `sc.w` could succeed on the second's reservation. This tree's
+register therefore records its owner ([[D-0016]], closing [[Q-009]]):
+
+```text ndf:normative
+register   one per bank: {valid, address, owner = the placing core's global ID}
+lr.w       replaces it with its own address and ID
+write      a store, an AMO or a successful sc.w to the reserved word clears it
+sc.w       succeeds only if valid, for its address, and owned by it;
+           the owner's sc.w clears it, success or not
+```
+
+The cost is the `A` extension's forward-progress guarantee under contention,
+a declared deviation ([[ISA-DEV-001]] item 5).

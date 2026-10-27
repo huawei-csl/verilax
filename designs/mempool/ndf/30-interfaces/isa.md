@@ -18,10 +18,12 @@ fence      the RVWMO ordering instructions                           SYNC-MM-001
 
 No floating-point extension and no compressed-instruction extension are
 implemented. Whether `Zicsr` and `Zifencei` are, and which CSRs exist, is not
-stated ([[Q-001]]).
+stated. This tree implements `Zicsr`'s instructions on a read-only set —
+`mhartid`, `mcycle`, `minstret` and their aliases — and `fence.i` as a `fence`
+([[CORE-OPEN-001]], [[D-0010]]).
 
 ## Xpulpimg {#ISA-XPULP-001}
-<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 origin=tc23#II-A origin-status=paraphrase refines=ISA-SET-001 depends-on=Q-002 -->
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 origin=tc23#II-A origin-status=paraphrase refines=ISA-SET-001 -->
 
 The cores MUST implement Xpulpimg ([[DEF-XPULPIMG-001]]) on the IPU
 ([[CORE-IPU-001]]). The paper names, and its results depend on, at least:
@@ -31,9 +33,20 @@ multiply-accumulate   rd += rs1 × rs2, 32-bit, one instruction   reads 3 regist
 load post-increment   load, then rs1 += offset, one instruction  writes 2 registers
 ```
 
-A MAC counts as two operations ([[DEF-OP-001]]). The full list, the
-encodings, and whether the SIMD and bit-manipulation instructions of the PULP
-family are included are [[Q-002]]'s.
+A MAC counts as two operations ([[DEF-OP-001]]). The paper gives no more,
+and this tree's Xpulpimg is exactly these and their subtracting and storing
+twins, encoded here in the custom opcode space ([[D-0011]], closing
+[[Q-002]]):
+
+```text ndf:normative
+p.mac  rd, rs1, rs2     custom-2 (0x5B) R-type f3=0 f7=0    rd += rs1*rs2
+p.msu  rd, rs1, rs2     custom-2 (0x5B) R-type f3=0 f7=1    rd -= rs1*rs2
+p.lX   rd, imm(rs1!)    custom-0 (0x0B) I-type, f3 as LOAD   rd = M[rs1]; rs1 += imm
+p.sX   rs2, imm(rs1!)   custom-1 (0x2B) S-type, f3 as STORE  M[rs1] = rs2; rs1 += imm
+```
+
+No SIMD, `min`/`max`/`abs` or bit-manipulation instruction of the PULP family
+is part of it.
 
 ## Declared deviations {#ISA-DEV-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 origin=tc23#II-A origin-status=paraphrase refines=ISA-SET-001 -->
@@ -48,10 +61,14 @@ RISC-V hart, not present them as simplifications:
    ([[CHR-SCOPE-002]]).
 3. **Atomics execute at the memory**, not in the core ([[BANK-AMO-001]]). The
    ISA permits this; it is declared because LR/SC's reservation granularity and
-   ownership follow from the bank controller ([[Q-009]]).
+   ownership follow from the bank controller ([[BANK-LRSC-001]]).
 4. **No virtual memory**; every address is physical.
-
-What an illegal instruction does is not stated ([[Q-001]]).
+5. **No LR/SC forward-progress guarantee under contention.** A bank holds one
+   reservation, and a second core's `lr.w` replaces it ([[D-0016]]); two cores
+   alternating on one bank can each fail the other's `sc.w` indefinitely.
+6. **No traps.** An illegal instruction, `ecall`, `ebreak` or `mret` halts the
+   core and raises its `illegal` output ([[CORE-OPEN-001]], [[D-0010]]); the
+   paper does not say what one does.
 
 ## Functional conformance {#ISA-CONF-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-GOAL-001 depends-on=ISA-SET-001,ISA-DEV-001 -->

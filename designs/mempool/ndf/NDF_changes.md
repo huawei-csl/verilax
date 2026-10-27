@@ -4,6 +4,57 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-10-27 — Q-001 to Q-006 and Q-009 to Q-012 closed, from the paper alone
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/`, `open/`, and every file a closed question blocked ·
+  prefixes `D` `Q` `CORE` `ISA` `SYNC` `BANK` `SYS` `ICN` `IC` `AXI` `ROC` `DMA`
+  `RT` `PRM` `ADDR` `DEF` `VER` · baseline `spec-v0.1`
+- **Kind:** decision, question
+- **Source:** `tc23` only, as before — §II-A, §III, §IV, §V, §VII, §VIII,
+  Figs. 1, 4, 8–10, 14, 15; the RISC-V Unprivileged ISA and `A` extension;
+  the first implementation's simulation and layout ([[D-0006]]). The user's
+  instruction of 2026-10-27, asked in the session: the reproduction is split
+  into **two trees** — this one stays the paper alone; a new
+  `designs/mempool-pulp/` admits the Snitch paper, the DMA engine paper and
+  the PULP ISA manuals, for comparison. That instruction is what closes
+  [[Q-001]], [[Q-002]] and [[Q-006]] here on their design-it-here readings.
+- **Clauses added:** [[D-0010]] (core internals, final), [[D-0011]] (Xpulpimg,
+  final), [[D-0012]] (`s = 6`, final — the paper's five data sets are each
+  768 KiB, leaving exactly 64 × 4 KiB), [[D-0013]] (memory map, control
+  registers, boot ROM, 16 MiB L2 timed at the group port), [[D-0014]]
+  (interconnect registers, arbitration, latency counting, the traffic
+  generator), [[D-0015]] (the DMA frontend's six registers and the backends;
+  queue depth and outstanding bursts interim), [[D-0016]] (one owned
+  reservation per bank), [[D-0017]] (cache geometries, the L0's predictable
+  jumps; L1 refills and RO-cache misses in flight interim), [[D-0018]]
+  (toolchain, layouts, dotp's reduction, four rounds, fenced tuning;
+  applications' inputs interim), [[D-0019]] (AXI sharing).
+- **Clauses modified:** [[Q-001]]–[[Q-006]], [[Q-009]]–[[Q-012]]
+  `status=open` → `closed`, each with a "Closed" section naming what it did
+  not close. [[D-0007]] `status=superseded-by=D-0010` and [[D-0008]]
+  `status=superseded-by=D-0014`, item by item as their banners map — TODO
+  #141b, written by the user, asks for exactly this ("the interim readings of
+  D-0007 and D-0008 included"). Level changes: [[CORE-OPEN-001]] and
+  [[ICN-ARB-001]] `tbd` → `must`; [[PRM-SEQ-001]] `tbd` → `must`,
+  `default=6`. Mechanism text added to [[CORE-RF-001]], [[CORE-IPU-001]],
+  [[ISA-SET-001]], [[ISA-XPULP-001]] (the encoding table),
+  [[ISA-DEV-001]] (items 5 and 6: LR/SC forward progress, no traps),
+  [[SYNC-MM-001]], [[SYNC-WAKE-001]], [[BANK-LRSC-001]], [[SYS-L2-001]],
+  [[SYS-CTRL-001]] (the register table), [[SYS-BOOT-001]] (the map),
+  [[ICN-LAT-001]], [[ICN-TILE-001]], [[ICN-PIPE-001]], [[IC-L0-001]],
+  [[IC-L1-001]], [[AXI-TILE-001]], [[AXI-TREE-001]], [[ROC-CACHE-001]],
+  [[ROC-PIPE-001]], [[DMA-SPLIT-001]], [[DMA-BE-001]], [[DMA-SW-001]],
+  [[RT-TOOL-001]], [[RT-KERN-001]], [[RT-DBUF-001]], [[RT-APP-001]],
+  [[VER-TG-001]], [[VER-ISA-001]], three glossary entries, the README.
+  `since=` unchanged everywhere; no bump asked for.
+- **Invalidates:** the implementation now disagrees with [[PRM-SEQ-001]] — it
+  builds `s = 4` (`SeqBits`), and the hardened tile's synthesis and layout are
+  of that; #141c moves it. The test system lacks [[D-0013]]'s boot ROM,
+  RO-cache registers and L2 size. No published number moves: every number
+  measured so far (tile area and timing, 1/3/5 cycles) is of choices these
+  records keep.
+
 ### 2026-10-24 — D-0006 records what the hardened tile measured
 
 - **Author:** agent · **Commit:** uncommitted

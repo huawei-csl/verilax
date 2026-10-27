@@ -21,7 +21,10 @@ a tile of another group             5 cycles
 No access MAY take more than five cycles without contention — the paper's
 headline "accessible within at most five cycles". Which clock edge each end is
 counted from, and where the pipeline registers that produce 3 and 5 sit, is
-not stated ([[Q-005]]).
+not stated. This tree counts `L` cycles from the clock edge that launches the
+request from the core to the edge that writes its data into the register
+file, so a local access's one cycle is the bank's own read ([[D-0014]],
+closing [[Q-005]]).
 
 ## Shared view and full reachability {#ICN-REACH-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 origin=tc23#III origin-status=paraphrase refines=CHR-000 -->
@@ -75,7 +78,7 @@ Fig. 1, not the paper's text. Each group-level crossbar connects tile `i`'s out-
 tile's in-port of the target group.
 
 ## The tile crossbar {#ICN-TILE-001}
-<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 origin=tc23#fig1 origin-status=interpretation refines=ICN-TOP-001 depends-on=Q-005 -->
+<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 origin=tc23#fig1 origin-status=interpretation refines=ICN-TOP-001 -->
 
 The tile crossbar MUST connect, fully, these requesters to the tile's 16 banks:
 the tile's `N` = 4 cores, its 4 incoming remote ports (L, N, NE, E), and one
@@ -89,7 +92,9 @@ most one request per cycle; conflicting requesters are arbitrated
 The paper states the tile crossbar's dimensions only for Top1 ("5×16": four
 cores and one incoming port). The 9 × 16 above extends that count to TopH's
 four incoming ports and the DMA port drawn in Fig. 1; it is this tree's reading
-and [[Q-005]] holds it.
+([[D-0014]]). Responses return through a 21 × 9 crossbar: sixteen banks, four
+incoming response ports and the AXI path, to four cores, four outgoing
+response ports and the DMA.
 
 ## The tile's remote interconnect {#ICN-REM-001}
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 origin=tc23#fig1 origin-status=interpretation refines=ICN-TOP-001 depends-on=ICN-DIR-001 -->
@@ -132,22 +137,30 @@ way and shows the names repeat for every group; the wrap-around for groups 1, 2
 and 3 is this tree's reading.
 
 ## Pipelining of remote ports {#ICN-PIPE-001}
-<!-- ndf: kind=req level=may layer=L2 status=draft since=0.1 origin=tc23#II origin-status=verbatim refines=ICN-TOP-001 depends-on=Q-005 -->
+<!-- ndf: kind=req level=may layer=L2 status=draft since=0.1 origin=tc23#II origin-status=verbatim refines=ICN-TOP-001 -->
 
 Incoming and outgoing remote request ports MAY be pipelined to shorten the
 critical path at the cost of latency. Any pipelining an implementation adds
 MUST still meet [[ICN-LAT-001]]; the paper's 3 and 5 cycles already include
-whatever registers its implementation used, and where they sit is not stated
-([[Q-005]]).
+whatever registers its implementation used, and where they sit is not stated.
+This tree places one on the request path out of the tile and one on the
+response path into it, and two more at the group boundary — the requesting
+group's outgoing requests, the target group's outgoing responses — each a
+two-entry skid buffer, with a two-entry hold queue behind every bank, so no
+ready signal crosses a tile or group boundary combinationally ([[D-0014]]).
 
 ## Arbitration {#ICN-ARB-001}
-<!-- ndf: kind=req level=tbd layer=L2 status=draft since=0.1 refines=ICN-TOP-001 -->
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 origin-status=interpretation refines=ICN-TOP-001 -->
 
 Every crossbar output — each bank at the tile crossbar, each in-port at a group
 crossbar — arbitrates among requesters wanting it in the same cycle. The paper
 does not state the policy. It MUST be starvation-free, because a starved core
-would never pass a barrier ([[SYNC-BAR-001]]); anything further is
-[[Q-005]]'s.
+would never pass a barrier ([[SYNC-BAR-001]]). In this tree every crossbar
+output MUST arbitrate round-robin, and each bank in two classes: the external
+ports (remote and DMA) win by default, round-robin among themselves, and a
+core that loses gives the cores the bank's next cycle outright, round-robin
+among them ([[D-0014]], closing [[Q-005]]). That keeps an external port's
+ready independent of this tile's cores.
 
 ## Throughput under load {#ICN-THR-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 origin=tc23#III-C-1 origin-status=paraphrase refines=CHR-GOAL-001 -->

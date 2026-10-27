@@ -2,8 +2,9 @@
 
 The core is "Snitch", a published design the paper cites and then modifies.
 The paper states the properties MemPool needs from it and the modifications it
-makes; it does not describe Snitch's internals. This file states the first two
-and holds the third open ([[Q-001]]).
+makes; it does not describe Snitch's internals. This file states the first two,
+and the internals this tree designed from them ([[D-0010]]) — from the paper
+alone, so they are not Snitch's.
 
 ## What the core must be {#CORE-PE-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 origin=tc23#II-A origin-status=paraphrase refines=CHR-SCOPE-001 -->
@@ -59,7 +60,9 @@ its two operands and its accumulator in one cycle — and **two write ports**, "
 reduce contention when retiring instructions with different latencies".
 
 Which writer wins when more than two results are ready in one cycle, and how the
-losers wait, is not stated ([[Q-001]]).
+losers wait, is not stated; this tree's answer is [[CORE-OPEN-001]]'s
+(a memory response always wins the second port, and the IPU's last stage
+waits — [[D-0010]]).
 
 ## Integer processing unit {#CORE-IPU-001}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 origin=tc23#II-A origin-status=paraphrase refines=CORE-PE-001 depends-on=ISA-XPULP-001 -->
@@ -71,8 +74,10 @@ paper's energy figures assume "all instructions, including multi-cycle ones,
 are fully pipelined" and one instruction per cycle per core ([[VER-EPI-001]]).
 
 Its pipeline depth, and whether it or the core executes the `M` extension's
-multiply and divide, are not stated ([[Q-001]]). The paper's deepest logic path
-— 35 gates — is in the IPU ([[CON-TIME-003]]).
+multiply and divide, are not stated. This tree runs `M` in the IPU, multiply
+and MAC in two pipelined stages, divide iterative ([[CORE-OPEN-001]],
+[[D-0010]]). The paper's deepest logic path — 35 gates — is in the IPU
+([[CON-TIME-003]]).
 
 ## Area of the processing element {#CORE-AREA-001}
 <!-- ndf: kind=constraint level=should layer=L2 status=draft since=0.1 origin=tc23#fig12 origin-status=verbatim refines=CORE-PE-001 -->
@@ -81,11 +86,26 @@ In the paper's implementation one core with its IPU occupies **54 kGE**:
 Snitch 26 kGE (48 %), IPU 25 kGE (46 %), the rest 3 kGE (6 %). A reproduction
 SHOULD land in the same proportions ([[VER-AREA-001]]).
 
-## The core internals are an open source question {#CORE-OPEN-001}
-<!-- ndf: kind=req level=tbd layer=L2 status=draft since=0.1 refines=CORE-PE-001 -->
+## The core's internals, designed here {#CORE-OPEN-001}
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 origin-status=interpretation refines=CORE-PE-001 -->
 
 Snitch's decoder, its scoreboard organization, its load-store unit, the
-accelerator-port protocol, its control-and-status registers (in particular how
-a core learns its own ID), and its sleep instruction are not described in the
-paper. [[Q-001]] holds the choice between designing them fresh from the
-properties above and admitting the Snitch paper as a source.
+accelerator-port protocol, its control-and-status registers and its sleep
+instruction are not described in the paper. This tree designs them from the
+properties above alone ([[D-0010]], closing [[Q-001]]). The core MUST:
+
+```text ndf:normative
+issue        single stage, single issue; fetch a combinational L0 lookup
+scoreboard   one bit per register in flight; stall while a source or the
+             destination is pending; no forwarding
+LSU          8 slots, the slot index the request's tag; every request is
+             answered, stores included; fence and fence.i wait for all 8 free
+write ports  port 0: results that retire at issue; port 1: a memory response,
+             else the IPU — a response always wins, the IPU's last stage waits
+IPU          M and the Xpulpimg MAC; multiply and MAC 2 pipelined stages;
+             divide and remainder iterative, 32 cycles
+CSRs         mhartid, mcycle, minstret, their high halves and user aliases;
+             read-only, writes ignored
+sleep        wfi, until a wake-up; a wake-up to an awake core is kept
+illegal      an illegal instruction, ecall, ebreak or mret halts the core
+```
