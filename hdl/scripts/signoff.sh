@@ -283,6 +283,25 @@ make_args=(
     -o "${GDS}"
     -o "${GATE_V}"
 )
+# ...and that same hold is why make can no longer judge a signoff product
+# stale. Under `-o` the GDS is never newer than anything, so a 6_drc.lyrdb
+# from an earlier layout read as up to date and `make drc` kept it: the
+# record answered for a GDS it was not made from (#144b). Each product is
+# compared here against the files actually named instead, and one older than
+# any of them is removed so make has to remake it. Equal times are current,
+# as they are to make.
+drop_stale() {  # <product> <source>... — rm the product if a source is newer
+    local product="$1" src
+    shift
+    [ -e "${product}" ] || return 0
+    for src in "$@"; do
+        if [ "${src}" -nt "${product}" ]; then
+            step "stale    ${product#"${REPO_DIR}/"} is older than ${src#"${REPO_DIR}/"} — removed, so it is remade"
+            rm -f "${product}"
+            return 0
+        fi
+    done
+}
 # Signoff's ORFS targets run OpenROAD too, and ORFS defaults NUM_CORES to every
 # core; PNR_CORES (scripts/flow.sh --cores) caps it here as it does in pnr.sh.
 [ -n "${PNR_CORES:-}" ]    && make_args+=(NUM_CORES="${PNR_CORES}")
@@ -536,6 +555,7 @@ leg_drc() {
     else
         EXTRA_ROWS+=("drc_deck	${deck#"${REPO_DIR}/"} — the platform's full deck")
         step "drc      make drc — KLayout over the GDS with platforms/asap7/drc/asap7.lydrc, capped at ${mem_cap}"
+        drop_stale "${lyrdb}" "${GDS}"
         make "${make_args[@]}" drc > "${OUT}/drc.log" 2>&1 || rc=$?
     fi
     local secs=$((SECONDS - t0))
@@ -710,9 +730,13 @@ leg_lvs() {
     fi
     step "lvs      make lvs — ${deck}"
     local rc=0
+    local db="${RES}/6_lvs.lvsdb"
+    # The CDL hangs off the held-old netlist as the lvsdb does off the GDS; a
+    # removed CDL makes its concat, and so the lvsdb, newer than both.
+    drop_stale "${RES}/6_final.cdl" "${GATE_V}"
+    drop_stale "${db}" "${GDS}" "${GATE_V}"
     make "${make_args[@]}" lvs > "${OUT}/lvs.log" 2>&1 || rc=$?
     secs=$((SECONDS - t0))
-    local db="${RES}/6_lvs.lvsdb"
     EXTRA_ROWS+=("lvs_deck	${deck}")
     if [ "${rc}" != 0 ] || [ ! -f "${db}" ]; then
         record lvs error "${secs}" "make lvs exited ${rc}; see ${OUT#"${REPO_DIR}/"}/lvs.log"
