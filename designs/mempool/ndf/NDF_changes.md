@@ -4,6 +4,21 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-10-27 — the L0's branch-scanning prefetch, built
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/` · prefixes `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** [[D-0017]] item 1; `hw/rtl/mp_icache.sv`; `tests/tb/mp_l0_tb.sv`.
+- **Clauses added:** [[D-0024]] (demand, then target, then next line; a
+  registered scan and its settle cycle).
+- **Clauses modified:** [[D-0009]]'s banner — item 2 superseded by [[D-0024]].
+  [[IC-L0-001]] unchanged.
+- **Invalidates:** the hardened tile ([[D-0006]]), again; cycle counts of any
+  program whose code spans more than its L0 lines.
+
+---
+
 ### 2026-10-27 — the read-only cache, built
 
 - **Author:** agent · **Commit:** uncommitted

@@ -1,9 +1,12 @@
 // The tile's instruction path (IC-001, IC-L0-001, IC-L1-001, D-0004).
 //
 // mp_l0: a core's private L0 — four fully associative 256-bit lines looked up
-// combinationally in series with the single-stage core, and a next-line
-// prefetch. Flip-flops stand in for the paper's latch-based SCM and the
-// prefetch does not scan for branches yet (D-0009).
+// combinationally in series with the single-stage core, and a prefetcher
+// (D-0017 item 1, D-0024): it scans the executing line from the PC on for the
+// first backward conditional branch or jal, registers that target's line, and
+// requests it ahead of the next line when the L0 lacks it. One request is in
+// the L1 at a time. Flip-flops stand in for the paper's latch-based SCM
+// (D-0009 item 1).
 module mp_l0 #(
   parameter int unsigned NumLines = 4,        // PRM-L0-001
   localparam int unsigned LW = 256,
@@ -55,7 +58,41 @@ module mp_l0 #(
   assign valid_o  = req_i && hit;
   assign data_o   = line_q[hit_idx][32*addr_i[4:2] +: 32];
 
-  // a demand miss first, else the next line once the current one hits
+  // the scan: the first predictable target at or after the PC in this line
+  logic           scan_found;
+  logic [31:0]    scan_target;
+  always_comb begin
+    scan_found  = 1'b0;
+    scan_target = '0;
+    for (int j = 7; j >= 0; j--) begin
+      logic [31:0] inst, pc;
+      inst = line_q[hit_idx][32*j +: 32];
+      pc   = {cur_line, 3'(j), 2'b00};
+      if (3'(j) >= addr_i[4:2]) begin
+        if (inst[6:0] == 7'b1100011 && inst[31]) begin              // backward branch
+          scan_found  = 1'b1;
+          scan_target = pc + {{20{inst[31]}}, inst[7], inst[30:25], inst[11:8], 1'b0};
+        end else if (inst[6:0] == 7'b1101111) begin                 // jal
+          scan_found  = 1'b1;
+          scan_target = pc + {{12{inst[31]}}, inst[19:12], inst[20], inst[30:21], 1'b0};
+        end
+      end
+    end
+  end
+  // registered, so the scan stays off the fetch and the L1 request paths; a
+  // prefetch waits until the current line has been scanned once
+  logic           tgt_valid_q, scanned_q;
+  logic [LAW-1:0] tgt_line_q, scanned_line_q;
+  logic           scanned;
+  assign scanned = scanned_q && scanned_line_q == cur_line;
+  logic           tgt_have;
+  always_comb begin
+    tgt_have = pend_q && pend_addr_q == tgt_line_q;
+    for (int unsigned i = 0; i < NumLines; i++)
+      if (valid_q[i] && tag_q[i] == tgt_line_q) tgt_have = 1'b1;
+  end
+
+  // a demand miss first, then a predicted target, then the next line
   logic           want;
   logic [LAW-1:0] want_addr;
   always_comb begin
@@ -63,7 +100,9 @@ module mp_l0 #(
     want_addr = cur_line;
     if (req_i && !hit) begin
       want = 1'b1;
-    end else if (req_i && hit && !next_hit) begin
+    end else if (req_i && hit && scanned && tgt_valid_q && !tgt_have && tgt_line_q != cur_line) begin
+      want = 1'b1; want_addr = tgt_line_q;
+    end else if (req_i && hit && scanned && !next_hit) begin
       want = 1'b1; want_addr = next_line;
     end
   end
@@ -85,7 +124,15 @@ module mp_l0 #(
       valid_q  <= '0;
       victim_q <= '0;
       pend_q   <= 1'b0;
+      tgt_valid_q <= 1'b0;
+      tgt_line_q  <= '0;
+      scanned_q   <= 1'b0;
+      scanned_line_q <= '0;
     end else begin
+      tgt_valid_q    <= req_i && hit && scan_found;
+      scanned_q      <= req_i && hit;
+      scanned_line_q <= cur_line;
+      if (req_i && hit && scan_found) tgt_line_q <= scan_target[31:5];
       if (l1_req_valid_o && l1_req_ready_i) begin
         pend_q      <= 1'b1;
       end else if (fill) begin
