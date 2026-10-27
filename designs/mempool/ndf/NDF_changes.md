@@ -4,6 +4,43 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-10-27 — the OpenMP runtime, two applications, the Halide route; an interconnect hang found
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/` · prefixes `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** [[RT-OMP-001]], [[RT-HAL-001]], [[RT-APP-001]], [[D-0018]];
+  `sw/omp/`, `sw/apps/`; `tests/sw/lock.c`.
+- **Clauses added:** [[D-0029]] (Clang's OpenMP ABI, fenced wake-ups, the
+  applications' inputs resized — BFS 8 192 vertices, superseding [[D-0018]]
+  item 6's 16 384 — and Halide 18 through its C backend).
+- **Clauses modified:** none.
+- **Invalidates:** nothing measured. **Found:** a spin lock taken by all cores
+  hangs the L1 interconnect on configurations with four cores per tile — the
+  lock's holder cannot issue its next remote access (`tests/sw/lock.c`); the
+  OpenMP applications hang the same way. TODO #141i; the runs are marked
+  expected failures until it is fixed.
+
+---
+
+### 2026-10-27 — the double-buffered kernels; the DMA backend's pointers carry the ring's lap
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/` · prefixes `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** [[RT-DBUF-001]], [[D-0018]]; `sw/kernels/*_db.c`, `dbuf.h`;
+  `hw/rtl/mp_dma.sv`.
+- **Clauses added:** [[D-0028]] (the handover at the barrier; each kernel's
+  rounds; matmul's resident `B`; untuned first figures).
+- **Clauses modified:** none. A defect in [[D-0025]]'s backend, found by the
+  first double-buffered runs, is fixed without changing the record: a pointer
+  that skipped slots of the other direction could pass a slot still holding
+  an older line and wrap onto a newer one; every pointer now carries the
+  ring's lap. `tests/sw/dma.c` gains the case that hung before the fix.
+- **Invalidates:** nothing measured.
+
+---
+
 ### 2026-10-27 — the five kernels, written
 
 - **Author:** agent · **Commit:** uncommitted

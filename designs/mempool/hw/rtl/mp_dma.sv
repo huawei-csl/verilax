@@ -244,7 +244,10 @@ endmodule
 // beat buffer and each tile port writes its beat's 16 words. SPM -> L2: each
 // tile port reads its 16 words into the buffer, then AW and the W burst.
 // Every word carries {slot, word} as its metadata; a slot retires in order
-// when its writes are acknowledged, or its B has come back.
+// when its writes are acknowledged, or its B has come back. Each pointer
+// carries the ring's lap beside the slot index, and acts on — or skips — a
+// slot only when the slot was allocated in that lap: a slot still holding an
+// older line of the other direction is waited on, not passed.
 module mp_dma_be #(
   parameter int unsigned TPB      = 4,
   parameter int unsigned NumBanks = 16,
@@ -306,7 +309,7 @@ module mp_dma_be #(
   assign {in_wl2, in_row, in_lo, in_hi, in_l2b} = req_i;
 
   // the slots
-  logic [NS-1:0]              s_valid, s_wl2, s_ar, s_aw, s_b;
+  logic [NS-1:0]              s_valid, s_wl2, s_ar, s_aw, s_b, s_lap;
   logic [NS-1:0][RowW-1:0]    s_row;
   logic [NS-1:0][KW:0]        s_first, s_n;
   logic [NS-1:0][31:0]        s_addr;
@@ -314,38 +317,42 @@ module mp_dma_be #(
   logic [NS-1:0][KW:0]        s_beats;                   // R beats in
   logic [NS-1:0][TPB-1:0]     s_bv;                      // beat j present
   logic [NS-1:0][TPB-1:0][AxiDW-1:0] buf_q;
-  logic [SW-1:0] head_q, tail_q, ar_p, r_p, aw_p, b_p;
+  logic [SW:0]   head_q, tail_q, ar_p, r_p, aw_p, b_p;   // {lap, slot}
+  // slot p[SW-1:0] holds the line pointer p is due to handle
+  function automatic logic cur(input logic [SW:0] p);
+    return s_valid[p[SW-1:0]] && s_lap[p[SW-1:0]] == p[SW];
+  endfunction
   logic [KW:0]   w_beat_q;
 
   // ----------------------------------------------------------------- input
-  assign req_ready_o = !s_valid[tail_q];
+  assign req_ready_o = !s_valid[tail_q[SW-1:0]];
 
   // --------------------------------------------------------------- AR, R
-  assign ar_valid_o = s_valid[ar_p] && !s_wl2[ar_p] && !s_ar[ar_p];
-  assign ar_addr_o  = s_addr[ar_p];
-  assign ar_len_o   = 8'(s_n[ar_p] - 1);
-  assign r_ready_o  = s_valid[r_p] && !s_wl2[r_p] && s_ar[r_p];
+  assign ar_valid_o = cur(ar_p) && !s_wl2[ar_p[SW-1:0]] && !s_ar[ar_p[SW-1:0]];
+  assign ar_addr_o  = s_addr[ar_p[SW-1:0]];
+  assign ar_len_o   = 8'(s_n[ar_p[SW-1:0]] - 1);
+  assign r_ready_o  = cur(r_p) && !s_wl2[r_p[SW-1:0]] && s_ar[r_p[SW-1:0]];
 
   // ------------------------------------------------------------- AW, W, B
-  assign aw_valid_o = s_valid[aw_p] && s_wl2[aw_p] && !s_aw[aw_p] && s_cnt[aw_p] == 0;
-  assign aw_addr_o  = s_addr[aw_p];
-  assign aw_len_o   = 8'(s_n[aw_p] - 1);
-  assign w_valid_o  = s_valid[aw_p] && s_wl2[aw_p] && s_aw[aw_p];
-  assign w_data_o   = buf_q[aw_p][w_beat_q[KW-1:0]];
-  assign w_last_o   = w_beat_q == s_n[aw_p] - 1;
+  assign aw_valid_o = cur(aw_p) && s_wl2[aw_p[SW-1:0]] && !s_aw[aw_p[SW-1:0]] && s_cnt[aw_p[SW-1:0]] == 0;
+  assign aw_addr_o  = s_addr[aw_p[SW-1:0]];
+  assign aw_len_o   = 8'(s_n[aw_p[SW-1:0]] - 1);
+  assign w_valid_o  = cur(aw_p) && s_wl2[aw_p[SW-1:0]] && s_aw[aw_p[SW-1:0]];
+  assign w_data_o   = buf_q[aw_p[SW-1:0]][w_beat_q[KW-1:0]];
+  assign w_last_o   = w_beat_q == s_n[aw_p[SW-1:0]] - 1;
   assign b_ready_o  = 1'b1;
 
   // ------------------------------------------------------------ tile ports
-  logic [TPB-1:0][SW-1:0] tp_p;
+  logic [TPB-1:0][SW:0]   tp_p;
   logic [TPB-1:0][BW-1:0] tp_w;
   logic [TPB-1:0]         tp_in, tp_ok;
   for (genvar k = 0; k < TPB; k++) begin : g_tp
     logic [SW-1:0] s;
     logic [KW:0]   j;
-    assign s = tp_p[k];
+    assign s = tp_p[k][SW-1:0];
     assign j = (KW+1)'(k) - s_first[s];
     assign tp_in[k] = (KW+1)'(k) >= s_first[s] && (KW+1)'(k) < s_first[s] + s_n[s];
-    assign tp_ok[k] = s_valid[s] && tp_in[k] && (s_wl2[s] || s_bv[s][j[KW-1:0]]);
+    assign tp_ok[k] = cur(tp_p[k]) && tp_in[k] && (s_wl2[s] || s_bv[s][j[KW-1:0]]);
     assign t_req_valid_o[k] = tp_ok[k];
     assign t_req_data_o[k]  = {TW'(0), s_row[s], tp_w[k], !s_wl2[s], 4'hF,
                                buf_q[s][j[KW-1:0]][32*tp_w[k] +: 32], 4'd0,
@@ -355,57 +362,58 @@ module mp_dma_be #(
 
   // ---------------------------------------------------------------- retire
   logic retire;
-  assign retire = s_valid[head_q] && (s_wl2[head_q] ? s_b[head_q]
-                  : (s_beats[head_q] == s_n[head_q] && s_cnt[head_q] == 0));
+  assign retire = cur(head_q) && (s_wl2[head_q[SW-1:0]] ? s_b[head_q[SW-1:0]]
+                  : (s_beats[head_q[SW-1:0]] == s_n[head_q[SW-1:0]] && s_cnt[head_q[SW-1:0]] == 0));
   assign done_o = retire;
 
   always_ff @(posedge clk_i or negedge rst_ni) begin
     if (!rst_ni) begin
-      s_valid <= '0; s_wl2 <= '0; s_ar <= '0; s_aw <= '0; s_b <= '0; s_row <= '0;
+      s_valid <= '0; s_lap <= '0; s_wl2 <= '0; s_ar <= '0; s_aw <= '0; s_b <= '0; s_row <= '0;
       s_first <= '0; s_n <= '0; s_addr <= '0; s_cnt <= '0; s_beats <= '0; s_bv <= '0;
       head_q <= '0; tail_q <= '0; ar_p <= '0; r_p <= '0; aw_p <= '0; b_p <= '0;
       w_beat_q <= '0; tp_p <= '0; tp_w <= '0;
     end else begin
       // a line request into the tail slot
       if (req_valid_i && req_ready_o) begin
-        s_valid[tail_q] <= 1'b1;
-        s_wl2[tail_q]   <= in_wl2;
-        s_ar[tail_q] <= 1'b0; s_aw[tail_q] <= 1'b0; s_b[tail_q] <= 1'b0;
-        s_row[tail_q]   <= in_row;
-        s_first[tail_q] <= (KW+1)'(in_lo - base_i);
-        s_n[tail_q]     <= (KW+1)'(in_hi - in_lo);
-        s_addr[tail_q]  <= in_l2b + 32'(in_lo) * 64;
-        s_cnt[tail_q]   <= CW'((in_hi - in_lo) * WPB);
-        s_beats[tail_q] <= '0;
-        s_bv[tail_q]    <= '0;
+        s_valid[tail_q[SW-1:0]] <= 1'b1;
+        s_lap[tail_q[SW-1:0]]   <= tail_q[SW];
+        s_wl2[tail_q[SW-1:0]]   <= in_wl2;
+        s_ar[tail_q[SW-1:0]] <= 1'b0; s_aw[tail_q[SW-1:0]] <= 1'b0; s_b[tail_q[SW-1:0]] <= 1'b0;
+        s_row[tail_q[SW-1:0]]   <= in_row;
+        s_first[tail_q[SW-1:0]] <= (KW+1)'(in_lo - base_i);
+        s_n[tail_q[SW-1:0]]     <= (KW+1)'(in_hi - in_lo);
+        s_addr[tail_q[SW-1:0]]  <= in_l2b + 32'(in_lo) * 64;
+        s_cnt[tail_q[SW-1:0]]   <= CW'((in_hi - in_lo) * WPB);
+        s_beats[tail_q[SW-1:0]] <= '0;
+        s_bv[tail_q[SW-1:0]]    <= '0;
         tail_q          <= tail_q + 1'b1;
       end
       // AR, in slot order, past the other direction's slots
-      if (s_valid[ar_p] && (s_wl2[ar_p] || s_ar[ar_p])) ar_p <= ar_p + 1'b1;
-      else if (ar_valid_o && ar_ready_i) begin s_ar[ar_p] <= 1'b1; ar_p <= ar_p + 1'b1; end
+      if (cur(ar_p) && (s_wl2[ar_p[SW-1:0]] || s_ar[ar_p[SW-1:0]])) ar_p <= ar_p + 1'b1;
+      else if (ar_valid_o && ar_ready_i) begin s_ar[ar_p[SW-1:0]] <= 1'b1; ar_p <= ar_p + 1'b1; end
       // R beats, in order
-      if (s_valid[r_p] && s_wl2[r_p]) r_p <= r_p + 1'b1;
+      if (cur(r_p) && s_wl2[r_p[SW-1:0]]) r_p <= r_p + 1'b1;
       else if (r_valid_i && r_ready_o) begin
-        buf_q[r_p][s_beats[r_p][KW-1:0]] <= r_data_i;
-        s_bv[r_p][s_beats[r_p][KW-1:0]]  <= 1'b1;
-        s_beats[r_p] <= s_beats[r_p] + 1'b1;
-        if (s_beats[r_p] == s_n[r_p] - 1) r_p <= r_p + 1'b1;
+        buf_q[r_p[SW-1:0]][s_beats[r_p[SW-1:0]][KW-1:0]] <= r_data_i;
+        s_bv[r_p[SW-1:0]][s_beats[r_p[SW-1:0]][KW-1:0]]  <= 1'b1;
+        s_beats[r_p[SW-1:0]] <= s_beats[r_p[SW-1:0]] + 1'b1;
+        if (s_beats[r_p[SW-1:0]] == s_n[r_p[SW-1:0]] - 1) r_p <= r_p + 1'b1;
       end
       // AW, then W beats, in slot order
-      if (s_valid[aw_p] && !s_wl2[aw_p]) aw_p <= aw_p + 1'b1;
+      if (cur(aw_p) && !s_wl2[aw_p[SW-1:0]]) aw_p <= aw_p + 1'b1;
       else begin
-        if (aw_valid_o && aw_ready_i) s_aw[aw_p] <= 1'b1;
+        if (aw_valid_o && aw_ready_i) s_aw[aw_p[SW-1:0]] <= 1'b1;
         if (w_valid_o && w_ready_i) begin
           w_beat_q <= w_last_o ? '0 : w_beat_q + 1'b1;
           if (w_last_o) aw_p <= aw_p + 1'b1;
         end
       end
       // B, in order
-      if (s_valid[b_p] && !s_wl2[b_p]) b_p <= b_p + 1'b1;
-      else if (b_valid_i) begin s_b[b_p] <= 1'b1; b_p <= b_p + 1'b1; end
+      if (cur(b_p) && !s_wl2[b_p[SW-1:0]]) b_p <= b_p + 1'b1;
+      else if (b_valid_i) begin s_b[b_p[SW-1:0]] <= 1'b1; b_p <= b_p + 1'b1; end
       // tile ports: 16 words per run, in slot order
       for (int k = 0; k < TPB; k++) begin
-        if (s_valid[tp_p[k]] && !tp_in[k]) tp_p[k] <= tp_p[k] + 1'b1;
+        if (cur(tp_p[k]) && !tp_in[k]) tp_p[k] <= tp_p[k] + 1'b1;
         else if (t_req_valid_o[k] && t_req_ready_i[k]) begin
           tp_w[k] <= tp_w[k] + 1'b1;
           if (tp_w[k] == BW'(NumBanks - 1)) tp_p[k] <= tp_p[k] + 1'b1;
@@ -427,7 +435,7 @@ module mp_dma_be #(
       end
       // retire
       if (retire) begin
-        s_valid[head_q] <= 1'b0;
+        s_valid[head_q[SW-1:0]] <= 1'b0;
         head_q <= head_q + 1'b1;
       end
     end

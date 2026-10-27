@@ -1,0 +1,175 @@
+// The OpenMP runtime: the __kmpc_* entry points Clang emits (omp.h, D-0029).
+//
+// Every store a woken core will look at is fenced before the wake-up store:
+// the two travel different paths, and a wake-up that arrives first is spent.
+//
+// Fork: the master stores the outlined function and its arguments, bumps the
+// job generation and wakes every core; each runs the function as its thread,
+// then all meet at the join barrier. Every wait loops on a generation word,
+// because a wake-up that finds a core awake is kept (D-0010 item 7) and
+// returns a later wfi early. Loops: static schedules are divided by
+// arithmetic; dynamic ones take chunks from one shared counter with amoadd.w.
+// Critical sections and reductions share one spin lock.
+#include "runtime.h"
+#include "omp.h"
+#include <stdarg.h>
+
+typedef void (*micro_t)(int32_t *, int32_t *, ...);
+#define MAX_ARGS 10
+
+L1 volatile micro_t  omp_fn;
+L1 volatile int32_t  omp_argc;
+L1 void *volatile    omp_args[MAX_ARGS];
+L1 volatile uint32_t omp_gen;                    // one more per fork
+L1 volatile uint32_t ob_count, ob_gen;           // the team barrier
+L1 volatile uint32_t omp_lock;
+L1 volatile int32_t  dyn_next, dyn_ub, dyn_st, dyn_chunk;
+L1 volatile uint32_t dyn_id, dyn_ready;          // which loop the shared state is for
+L1 volatile uint32_t single_id;
+L1 uint32_t          my_dyn[NUM_CORES], my_single[NUM_CORES];
+
+int omp_get_thread_num(void) { return (int)hartid(); }
+int omp_get_num_threads(void) { return NUM_CORES; }
+
+static void team_barrier(void) {
+  uint32_t g = ob_gen;
+  if (__atomic_fetch_add(&ob_count, 1, __ATOMIC_ACQ_REL) == NUM_CORES - 1) {
+    ob_count = 0;
+    ob_gen = g + 1;
+    fence();                                   // the new generation before the wake-up
+    *CTRL_WAKE = 0xffffffffu;
+  } else {
+    while (ob_gen == g) asm volatile("wfi" ::: "memory");
+  }
+}
+
+static void run_job(uint32_t id) {
+  int32_t gtid = (int32_t)id, btid = (int32_t)id;
+  void *const *a = (void *const *)omp_args;
+  micro_t f = omp_fn;
+  switch (omp_argc) {
+    case 0: f(&gtid, &btid); break;
+    case 1: f(&gtid, &btid, a[0]); break;
+    case 2: f(&gtid, &btid, a[0], a[1]); break;
+    case 3: f(&gtid, &btid, a[0], a[1], a[2]); break;
+    case 4: f(&gtid, &btid, a[0], a[1], a[2], a[3]); break;
+    case 5: f(&gtid, &btid, a[0], a[1], a[2], a[3], a[4]); break;
+    case 6: f(&gtid, &btid, a[0], a[1], a[2], a[3], a[4], a[5]); break;
+    case 7: f(&gtid, &btid, a[0], a[1], a[2], a[3], a[4], a[5], a[6]); break;
+    case 8: f(&gtid, &btid, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]); break;
+    case 9: f(&gtid, &btid, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8]); break;
+    default: f(&gtid, &btid, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9]); break;
+  }
+}
+
+// a worker reads the job generation before the start barrier, and the master
+// forks only after it, so no fork can pass a worker that has not yet looked
+void omp_worker(uint32_t id) {
+  uint32_t g = omp_gen;
+  barrier();
+  for (;;) {
+    while (omp_gen == g) asm volatile("wfi" ::: "memory");
+    g = omp_gen;
+    run_job(id);
+    team_barrier();
+  }
+}
+
+void __kmpc_fork_call(void *loc, int32_t argc, micro_t fn, ...) {
+  (void)loc;
+  va_list ap;
+  va_start(ap, fn);
+  for (int32_t i = 0; i < argc && i < MAX_ARGS; i++) omp_args[i] = va_arg(ap, void *);
+  va_end(ap);
+  if (argc > MAX_ARGS) { puts_("omp: too many shared variables\n"); *CTRL_EOC = (99u << 1) | 1u; }
+  omp_fn = fn;
+  omp_argc = argc;
+  fence();
+  omp_gen = omp_gen + 1;
+  fence();                                     // a woken worker must see the new generation
+  *CTRL_WAKE = 0xffffffffu;
+  run_job(0);
+  team_barrier();
+}
+
+void __kmpc_barrier(void *loc, int32_t gtid) { (void)loc; (void)gtid; team_barrier(); }
+int32_t __kmpc_global_thread_num(void *loc) { (void)loc; return (int32_t)hartid(); }
+void __kmpc_push_num_threads(void *loc, int32_t gtid, int32_t n) { (void)loc; (void)gtid; (void)n; }
+
+// static schedules: 34 unchunked (one contiguous block each), 33 chunked
+void __kmpc_for_static_init_4(void *loc, int32_t gtid, int32_t sched, int32_t *plast,
+                              int32_t *plower, int32_t *pupper, int32_t *pstride,
+                              int32_t incr, int32_t chunk) {
+  (void)loc;
+  const int32_t lo = *plower, up = *pupper;
+  const uint32_t n = NUM_CORES;
+  const uint32_t trip = (uint32_t)((incr > 0 ? up - lo : lo - up) / (incr > 0 ? incr : -incr)) + 1;
+  if ((incr > 0 && up < lo) || (incr < 0 && up > lo)) { *plast = 0; return; }
+  if (sched == 33 && chunk > 0) {
+    *plower = lo + gtid * chunk * incr;
+    *pupper = *plower + (chunk - 1) * incr;
+    *pstride = (int32_t)n * chunk * incr;
+    const uint32_t last_chunk = (trip - 1) / (uint32_t)chunk;
+    *plast = (int32_t)(last_chunk % n) == gtid;
+    return;
+  }
+  const uint32_t per = trip / n, extra = trip % n, g = (uint32_t)gtid;
+  const uint32_t start = g * per + (g < extra ? g : extra);
+  const uint32_t count = per + (g < extra ? 1 : 0);
+  *plower = lo + (int32_t)start * incr;
+  *pupper = *plower + ((int32_t)count - 1) * incr;
+  *pstride = (int32_t)trip * incr;
+  *plast = count > 0 && start + count == trip;
+}
+void __kmpc_for_static_fini(void *loc, int32_t gtid) { (void)loc; (void)gtid; }
+
+// dynamic schedules: the first thread to reach a loop sets the shared counter
+// up; the others wait for it. A loop with nowait followed by another dynamic
+// loop is not supported: the second would reset the first's counter.
+void __kmpc_dispatch_init_4(void *loc, int32_t gtid, int32_t sched, int32_t lb, int32_t ub,
+                            int32_t st, int32_t chunk) {
+  (void)loc; (void)sched;
+  const uint32_t mine = ++my_dyn[gtid];
+  uint32_t expect = mine - 1;
+  if (__atomic_compare_exchange_n(&dyn_id, &expect, mine, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+    dyn_next = lb; dyn_ub = ub; dyn_st = st; dyn_chunk = chunk > 0 ? chunk : 1;
+    fence();
+    dyn_ready = mine;
+  } else {
+    while (dyn_ready != mine) ;
+  }
+}
+int32_t __kmpc_dispatch_next_4(void *loc, int32_t gtid, int32_t *plast, int32_t *plower,
+                               int32_t *pupper, int32_t *pstride) {
+  (void)loc; (void)gtid;
+  const int32_t st = dyn_st, ub = dyn_ub, step = dyn_chunk * st;
+  const int32_t i = __atomic_fetch_add(&dyn_next, step, __ATOMIC_RELAXED);
+  if (st > 0 ? i > ub : i < ub) return 0;
+  int32_t hi = i + step - st;
+  if (st > 0 ? hi > ub : hi < ub) hi = ub;
+  *plower = i; *pupper = hi; *pstride = st;
+  if (plast) *plast = hi == ub;
+  return 1;
+}
+
+static void lock(void) { while (__atomic_exchange_n(&omp_lock, 1, __ATOMIC_ACQUIRE)) ; }
+static void unlock(void) { __atomic_store_n(&omp_lock, 0, __ATOMIC_RELEASE); }
+void __kmpc_critical(void *loc, int32_t gtid, void *name) { (void)loc; (void)gtid; (void)name; lock(); }
+void __kmpc_end_critical(void *loc, int32_t gtid, void *name) { (void)loc; (void)gtid; (void)name; unlock(); }
+// 1: combine the private copies under the lock, then __kmpc_end_reduce_nowait
+int32_t __kmpc_reduce_nowait(void *loc, int32_t gtid, int32_t n, uint32_t size, void *data,
+                             void (*f)(void *, void *), void *lck) {
+  (void)loc; (void)gtid; (void)n; (void)size; (void)data; (void)f; (void)lck;
+  lock();
+  return 1;
+}
+void __kmpc_end_reduce_nowait(void *loc, int32_t gtid, void *lck) { (void)loc; (void)gtid; (void)lck; unlock(); }
+int32_t __kmpc_master(void *loc, int32_t gtid) { (void)loc; return gtid == 0; }
+void __kmpc_end_master(void *loc, int32_t gtid) { (void)loc; (void)gtid; }
+int32_t __kmpc_single(void *loc, int32_t gtid) {
+  (void)loc;
+  const uint32_t mine = ++my_single[gtid];
+  uint32_t expect = mine - 1;
+  return __atomic_compare_exchange_n(&single_id, &expect, mine, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+}
+void __kmpc_end_single(void *loc, int32_t gtid) { (void)loc; (void)gtid; }

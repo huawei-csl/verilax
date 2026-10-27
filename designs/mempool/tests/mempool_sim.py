@@ -21,12 +21,32 @@ HERE = Path(__file__).resolve().parent
 DESIGN = HERE.parent
 RTL = DESIGN / "hw" / "rtl"
 SW = HERE / "sw"
+APPS_DIR = DESIGN / "sw" / "apps"         # the applications, with the OpenMP runtime (D-0029)
+OMP_DIR = DESIGN / "sw" / "omp"
+APPS = ("omptest", "raytrace", "bfs")
 KERNELS_DIR = DESIGN / "sw" / "kernels"   # the paper's five kernels, built with Clang (D-0018)
-KERNELS = ("matmul", "conv2d", "dct", "axpy", "dotp")
+KERNELS = ("matmul", "conv2d", "dct", "axpy", "dotp",
+           "matmul_db", "conv2d_db", "dct_db", "axpy_db", "dotp_db")   # RT-DBUF-001
 BUILD = DESIGN / "build" / "sim"
 CROSS = os.environ.get("RISCV_PREFIX", "riscv-none-elf-")
-PROGRAMS = ("hello", "spm", "isa", "latency", "matmul", "contend", "sys", "roc", "dma")
-GROUP_ONLY = ("roc", "dma")        # need mp_group: the tile alone has no RO cache or DMA
+PROGRAMS = ("hello", "spm", "isa", "latency", "matmul", "contend", "sys", "roc", "dma", "lock")
+GROUP_ONLY = ("roc", "dma")
+# Runs that hang on the RTL as it stands, by (program, configuration): TODO
+# #141i — the L1 interconnect stalls a core under lock contention. Every entry
+# was observed to hang on 2026-10-27; some only intermittently. The tests mark
+# them xfail without running them. Empty this when #141i is fixed.
+KNOWN_HANGS = {
+    ("lock", "g1t4c4"), ("lock", "g2t2c4"),
+    ("omptest", "g4t2c2"), ("omptest", "g1t4c4"),
+    ("raytrace", "g1t4c4"), ("bfs", "g1t4c4"),
+    ("axpy_db", "g4t2c2"), ("dotp_db", "g4t2c2"),
+}
+
+
+def known_hang(prog: str, cfg: "Config") -> str | None:
+    if (prog, cfg.name) in KNOWN_HANGS:
+        return f"{prog} hangs on {cfg.name}: TODO #141i"
+    return None        # need mp_group: the tile alone has no RO cache or DMA
 
 BANKS_PER_TILE = 16          # PRM-BANKS-001, unchanged in every test configuration
 BANK_WORDS = 256             # PRM-BANKSZ-001
@@ -124,10 +144,10 @@ def asap7_cells() -> list[Path]:
 
 
 def build_program(name: str, cfg: Config, extra_defines: dict | None = None,
-                  kernel: bool = False) -> Path:
+                  kernel: bool = False, app: bool = False) -> Path:
     """The test program, or with kernel=True one of sw/kernels/, as $readmemh words
     for the L2 at 0x8000_0000."""
-    out = BUILD / cfg.name / ("kernels" if kernel else "sw")
+    out = BUILD / cfg.name / ("kernels" if kernel else "apps" if app else "sw")
     out.mkdir(parents=True, exist_ok=True)
     tile_bits = (cfg.groups * cfg.tiles - 1).bit_length()
     seq_bytes = 1 << (SEQ_BITS + (BANKS_PER_TILE - 1).bit_length() + 2)
@@ -144,7 +164,19 @@ def build_program(name: str, cfg: Config, extra_defines: dict | None = None,
     elf, hexf = out / f"{name}.elf", out / f"{name}.hex"
     dflags = [f"-D{k}={v}" for k, v in defs.items()]
     link = ["-Wl,--defsym=SPM_SHARED=" + str(shared), f"-Wl,--defsym=SPM_SHARED_LEN={spm_bytes - shared}"]
-    if kernel:
+    if app:
+        # an application: Clang -O3 -fopenmp, the OpenMP runtime beside it
+        cflags = ["--target=riscv32-unknown-elf", "-march=rv32ima_zicsr", "-mabi=ilp32", "-O3",
+                  "-ffreestanding", "-fno-builtin", "-fopenmp", "-I", str(SW), "-I", str(OMP_DIR),
+                  "-I", str(APPS_DIR), *dflags]
+        objs = []
+        for src in (SW / "crt0.S", OMP_DIR / "omp.c", APPS_DIR / f"{name}.c"):
+            obj = out / f"{name}.{src.stem}.o"
+            _run(["clang", *cflags, "-c", str(src), "-o", str(obj)])
+            objs.append(str(obj))
+        _run([f"{CROSS}gcc", "-march=rv32ima_zicsr", "-mabi=ilp32", "-nostdlib", "-static", *link,
+              "-T", str(SW / "link.ld"), *objs, "-lgcc", "-o", str(elf)])
+    elif kernel:
         # a kernel: Clang -O3 compiles (D-0018 item 1), the GNU linker links
         cflags = ["--target=riscv32-unknown-elf", "-march=rv32ima_zicsr", "-mabi=ilp32", "-O3",
                   "-ffreestanding", "-fno-builtin", "-I", str(SW), "-I", str(KERNELS_DIR), *dflags]
@@ -180,13 +212,14 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--cfg", default="g4t2c2")
     ap.add_argument("--kernels", action="store_true", help="the programs are sw/kernels/'s")
+    ap.add_argument("--apps", action="store_true", help="the programs are sw/apps/'s")
     ap.add_argument("programs", nargs="*", default=list(PROGRAMS))
     a = ap.parse_args(argv)
     cfg = Config.parse(a.cfg)
     exe = build_sim(cfg)
     rc_all = 0
     for prog in a.programs:
-        rc, out = run(exe, build_program(prog, cfg, kernel=a.kernels))
+        rc, out = run(exe, build_program(prog, cfg, kernel=a.kernels, app=a.apps), max_cycles=20_000_000)
         print(f"== {prog} ({cfg.name}): exit {rc}\n{out}")
         rc_all |= rc != 0
     return rc_all

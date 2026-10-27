@@ -322,6 +322,22 @@ module mempool_tb;
   end
 `endif
 
+`ifndef MP_TB_NO_CLUSTER
+  bit dump_now = 0;
+  if (!TileOnly) begin : g_dump
+    for (genvar gg = 0; gg < G; gg++) begin : g_g
+      for (genvar tt = 0; tt < T; tt++) begin : g_t
+        for (genvar cc = 0; cc < NumCoresPerTile; cc++) begin : g_c
+          always @(posedge clk) if (dump_now)
+            $display("[tb] core g%0d t%0d c%0d pc %08x out %b sleep %0d", gg, tt, cc,
+              g_cluster.dut.g_group[gg].i_group.g_tile[tt].i_tile.g_core[cc].i_core.pc_q,
+              g_cluster.dut.g_group[gg].i_group.g_tile[tt].i_tile.g_core[cc].i_core.sb_q != 0,
+              g_cluster.dut.g_group[gg].i_group.g_tile[tt].i_tile.g_core[cc].i_core.sleeping_q);
+        end
+      end
+    end
+  end
+`endif
   // ------------------------------------------------------------------- run
   initial begin
     string hex;
@@ -354,6 +370,10 @@ module mempool_tb;
       $fatal(1);
     end
     if (!done) begin
+      $display("[tb] sleeping %b", sleeping);
+`ifndef MP_TB_NO_CLUSTER
+      dump_now = 1; @(posedge clk); @(posedge clk);
+`endif
       $display("[tb] FAIL: timeout after %0d cycles", cycle);
       $fatal(1);
     end
