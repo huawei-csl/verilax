@@ -26,6 +26,7 @@ id-prefixes:
   - DES      # what a design's design.yaml brings to the harness
   - CLI      # the command lines: subcommands, shell variables, flags, exit codes
   - MAN      # the catalogue: one harness.yaml chunk per clause, verbatim (D-0006)
+  - FMT      # the NDF format every tree is written in, designs/NDF.md's normative half (D-0010)
   - VER      # verification / acceptance criteria
   - D        # decision records
   - Q        # open questions

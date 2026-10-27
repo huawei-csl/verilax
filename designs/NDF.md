@@ -1,7 +1,12 @@
 # NDF — the Normative Description Format
 
 The convention every `designs/<name>/ndf/` tree in this repository follows.
-This file is the authority on the format; a tree's own `ndf/README.md` states
+Its normative statement is the `FMT-*` clauses of the harness's own tree,
+[`docs/ndf-harness/30-interfaces/ndf-format.md`](../docs/ndf-harness/30-interfaces/ndf-format.md),
+which a test holds to `scripts/ndf.py` and to every `ndf.yaml`. This file
+explains those clauses, with the examples and the reasons. Where the two
+disagree, the clauses win, and the disagreement is a defect here (the harness
+tree's D-0010). A tree's own `ndf/README.md` states
 its *authority*, its *layout* and whatever it does **differently**, and inherits
 the rest from here rather than restating it. Each tree names this file under
 `sources: reference:` in its `ndf.yaml`, which is the machine-readable half of

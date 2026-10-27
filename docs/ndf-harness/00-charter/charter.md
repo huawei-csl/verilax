@@ -38,15 +38,14 @@ to a role and to a stage.
 
 In scope: `harness.yaml`; `scripts/harness.py`, `scripts/design.py` and
 `scripts/flow.sh`, which read it; the generators it names (`ndf2rtl`,
-`ndf2harness`, and the ones it names as missing); and each stage's owning script.
+`ndf2harness`, and the ones it names as missing); each stage's owning script;
+and the NDF format the harness is handed, with `scripts/ndf.py`, which lints it
+([[FMT-TREE-001]], [[D-0010]]).
 
 Out of scope, each for its own reason:
 
 - **The designs.** Each `designs/<name>/ndf/` is its own tree, and this tree says
   only what the harness owes every one of them.
-- **The NDF format.** `designs/NDF.md` is a format specification in prose and the
-  authority on it. Bringing it into clause form is later work (TODO #132f), and
-  until then this tree follows it and does not restate it.
 - **How agents work on this repository.** Worktrees, landing, claiming TODO items
   and dispatching sessions are about the people and agents who change the
   repository, not about what the harness does for a design.

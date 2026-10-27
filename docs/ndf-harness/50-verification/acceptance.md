@@ -129,3 +129,35 @@ of the 603 tests, and nine test modules never collected.
 
 What it does not check is that the tables are complete. Completeness comes from
 re-running the trace in `python-api.md` after the suite changes.
+
+## Every tree passes the format's linter {#VER-FMT-001}
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1
+     verifies=FMT-TREE-001,FMT-LADDER-001,FMT-HOLE-001 model=scripts/ndf.py -->
+
+`scripts/ndf.py --design <tree> check` MUST report no error for a tree that a
+change touches. `scripts/wt.sh verify` runs it for every design tree and for
+this one, and `scripts/tests/test_ndf_lint.py` holds each rule against fixtures.
+The rules are the mechanism of [[FMT-CLAUSE-001]] through [[FMT-LOG-001]]:
+`duplicate-id`, `dangling-ref`, `id-prefix`, `metadata-schema`,
+`keyword-discipline`, `ban-words`, `layer-refines`, `author-required`,
+`edge-target`, `derived-from`, `comment-tombstone`, `glossary-drift` and
+`due-care`.
+
+It does not check [[FMT-AUTH-001]]'s tie rule, [[FMT-PROV-001]]'s grading,
+or [[FMT-LOG-001]]'s requirement that an entry lands with its change. Each is a
+judgement about the content, which a linter cannot read.
+
+## The format's vocabulary and manifest are the linter's {#VER-FMT-002}
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1
+     verifies=FMT-TREE-001,FMT-AUTH-001
+     model=scripts/tests/test_ndf_format_schema.py -->
+
+`scripts/tests/test_ndf_format_schema.py` MUST pass on every commit that lands
+on `main`. It reads the tables of [[FMT-META-001]], [[FMT-SPELL-001]] and
+[[FMT-MAN-001]] out of the clauses at run time. It holds them equal to
+`ndf.py`'s accepted keys, enumerated values, edge keys and fold tables, and to
+every `ndf.yaml` in the repository. It also checks that `ndf.py`'s own reader
+agrees with a YAML parser on each key it reads.
+
+It does not check that a README's Authority section agrees with its
+`sources:` ([[FMT-AUTH-002]]). One is prose.

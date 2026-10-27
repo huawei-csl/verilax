@@ -11,6 +11,34 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-10-27 — The NDF format as clauses
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `30-interfaces/ndf-format.md` (new), `50-verification/acceptance.md`,
+  `00-charter/charter.md`, `00-charter/glossary.md`, `decisions/D-0010.md` (new),
+  `ndf.yaml`, `README.md`; outside the tree, `designs/NDF.md`'s opening and the
+  `ndf` skill's authority table · prefixes `FMT` (new) `VER` `CHR` `DEF` `D` ·
+  baseline `spec-v0.1`
+- **Kind:** added, manifest, decision
+- **Source:** `designs/NDF.md`; `scripts/ndf.py` (`META_KEYS`, `KINDS`, `LEVELS`,
+  `STATUSES`, `QUESTION_STATUSES`, `AUTHORITIES`, `EDGE_KEYS`, `DIALECT_*`,
+  `read_manifest`); the user's choice of "contracts and a schema test",
+  2026-10-27
+- **Clauses added:** `FMT-TREE-001` `FMT-CLAUSE-001` `FMT-ID-001` `FMT-REF-001`
+  `FMT-KW-001` `FMT-META-001` `FMT-SPELL-001` `FMT-LADDER-001` `FMT-AUTH-001`
+  `FMT-AUTH-002` `FMT-PROV-001` `FMT-HOLE-001` `FMT-LAYOUT-001` `FMT-MAN-001`
+  `FMT-LOG-001`; `VER-FMT-001` (bound to `scripts/ndf.py`), `VER-FMT-002` (bound to
+  the new `scripts/tests/test_ndf_format_schema.py`); `DEF-README-001`
+  `DEF-YAML-001`; `D-0010`
+- **Clauses modified:** `CHR-SCOPE-001`: the format moves into scope. No `since=`
+  was bumped.
+- **Manifest:** the `FMT` prefix is registered.
+- **Invalidates:** `designs/NDF.md` is no longer the authority on the format. It
+  explains the `FMT-*` clauses, which win a disagreement. Its metadata table
+  omits `domain=`, `superseded-by=`, `expected=`, and the statuses `deprecated`,
+  `superseded-by=ID` and `closed`. FMT-META-001 and FMT-SPELL-001 state them
+  (D-0010). Coverage goes to 3 of 18 L1 musts unverified.
+
 ### 2026-10-27 — The SDC is an input of `synth` and `pnr`, and cannot vouch alone
 
 - **Author:** andri · **Commit:** this entry's

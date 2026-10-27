@@ -76,3 +76,20 @@ What a run records for one stage. There are eight values.
 
 [[STG-STAGE-004]] maps exit codes to these, and [[CLI-SPAN-002]] gives the
 `not-run` gate.
+
+## README {#DEF-README-001}
+<!-- ndf: kind=def layer=L1 status=draft since=0.1 -->
+
+A tree's `README.md`, at the root of the tree. It carries the four sections of
+[[FMT-TREE-001]] and nothing the format already states. Unqualified, it means
+the tree's own README and not the repository's top-level `README.md`. The
+second is named by its path where a clause means it.
+
+## YAML {#DEF-YAML-001}
+<!-- ndf: kind=def layer=L1 status=draft since=0.1 -->
+
+The data format of `harness.yaml`, `design.yaml` and `ndf.yaml`. Each one is
+read by a hand-written reader for its own subset, not by a YAML library, so
+that the shell stages and the linter run before anything is installed. Tests
+hold the readers of `harness.yaml` and `ndf.yaml` to a real YAML parser
+([[FMT-MAN-001]]).

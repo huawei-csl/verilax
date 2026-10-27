@@ -52,6 +52,7 @@ docs/ndf-harness/
     cli.md              CLI-*    harness.py, design.py, flow.sh: subcommands, variables, flags, exits
     outputs.md          CLI-OUT-*  what each reporting command prints
     python-api.md       CLI-API-*  every module-level name the test suite reads, and return shapes
+    ndf-format.md       FMT-*    the NDF format every tree is written in (D-0010)
     source-anchors.md   CLI-SRC-*  the literals and regexes the suite lifts flow.sh code by
     lifted-spans.md     CLI-SPAN-*  what each lifted span is given and must do on its own
     messages.md         CLI-MSG-*  every message design.py and harness.py check emit, as templates
@@ -110,7 +111,9 @@ What is genuinely unsettled:
   freshness never reads the verdict.
 - [[Q-004]]: a relaxed `pnr` is PARTIAL, so `signoff` never measures the
   layout the relax search picked, although the search says it will.
-- `ndf.yaml` and `designs/NDF.md` are not yet in clause form (TODO #132f).
+- The NDF format is now in clause form (`FMT-*`, [[D-0010]]), but
+  `designs/NDF.md` still explains it in prose. The test holds the vocabulary and
+  the manifest shape, and not the prose rules, so the two can still drift.
 - The meaning of each field is stated twice, in the clause and in the legend in
   `harness.yaml`. The test catches a field that one of them lacks, but not a
   difference in what the two say it means.

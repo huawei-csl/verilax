@@ -18,14 +18,16 @@ repository owns. `fir` is the smallest and is meant to be read first.
 
 | | |
 |---|---|
-| [`designs/NDF.md`](../../../designs/NDF.md) | **the format, for this repository.** The authority on clause anatomy, metadata, the ladder, authority, provenance, layout, the manifest and the change log. Read it before writing anything. |
+| [`docs/ndf-harness/30-interfaces/ndf-format.md`](../../../docs/ndf-harness/30-interfaces/ndf-format.md) | **the format, as clauses** (`FMT-*`). The normative statement of clause anatomy, metadata, the ladder, authority, provenance, layout, the manifest and the change log. `scripts/tests/test_ndf_format_schema.py` holds its vocabulary and manifest tables to `ndf.py` and every `ndf.yaml`. |
+| [`designs/NDF.md`](../../../designs/NDF.md) | **the format, explained.** The same rules in prose, with the examples and the reasons. Read it before writing anything. Where it and the `FMT-*` clauses disagree, the clauses win. |
 | a tree's own `ndf/README.md` | that tree's **authority order, layout, deltas and status** — and *only* the deltas. It inherits the rest from `NDF.md` rather than restating it. |
 | [`toolchains/normative_language/`](../../../toolchains/normative_language/README.md) | **upstream NDF 0.2** — `normative_language.md` is the format's own specification, `schemas/` its JSON schemas, `crates/` the pinned Rust knowledge compiler. It is the source of the 0.2 spelling and of `conforms-to=` / `tracks=`. Its `ndf` binary is not built here. |
 | `scripts/ndf.py` | **what actually runs here.** Stdlib-only, one file, `--design <name>`. Every rule below is its rule. |
 | `scripts/ndf-check.sh` | the **gate** around it — per-design budget, three severities, the flow's `spec` stage. |
 
-The rule that follows: `NDF.md` says what a clause is, `ndf.py` says whether
-yours is one. Where they disagree, `NDF.md` wins and `ndf.py` has a bug — but do
+The rule that follows: the `FMT-*` clauses say what a clause is, and `ndf.py`
+says whether yours is one. Where they disagree, the clauses win and `ndf.py`
+has a bug, but do
 not land a tree that the linter refuses without saying so in the change log.
 
 ## Read the tree before you touch it
