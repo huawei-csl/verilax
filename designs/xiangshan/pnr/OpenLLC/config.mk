@@ -51,6 +51,11 @@ export CORE_MARGIN            = 4
 export PLACE_DENSITY_LB_ADDON = 0.20
 export MACRO_PLACE_HALO       = 10 10
 export MACRO_PLACE_CHANNEL    = 12 12
+# The 24 macros at rtl_macro_placer's 2026-10-16 positions, but slices_0's
+# dataStorage bank mirrored so its pin edge faces the core, not the die's left
+# edge 10 um away: job 5705525's global route overflowed only in front of that
+# edge (P-0001). macro-placement.tcl has the measurement.
+export MACRO_PLACEMENT_TCL    = $(abspath $(BLOCK_DIR)/macro-placement.tcl)
 
 export CTS_BUF_CELL    = BUFx8_ASAP7_75t_R
 
