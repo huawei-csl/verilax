@@ -30,7 +30,7 @@ module mempool_cluster
   localparam int unsigned MetaW = GW + TW + CW + TagW,
   localparam int unsigned ReqW  = TW + RowW + BW + 1 + 4 + 32 + 4 + MetaW,
   localparam int unsigned RspW  = 32 + MetaW,
-  localparam int unsigned IdW   = 1 + CW + TagW + ((T > 1) ? $clog2(T) : 0),
+  localparam int unsigned IdW   = 1 + CW + TagW + ((T > 1) ? $clog2(T) : 0) + 1,   // + the RO cache's bit
   localparam int unsigned NCG   = NumCoresPerTile * T,
   localparam int unsigned NC    = NCG * G
 ) (
@@ -39,6 +39,10 @@ module mempool_cluster
   input  logic [NC-1:0]                wake_i,
   output logic [NC-1:0]                sleeping_o,
   output logic [NC-1:0]                illegal_o,
+  // the RO caches' regions and flush, from the system (SYS-CTRL-001)
+  input  logic [3:0][31:0]             roc_start_i,
+  input  logic [3:0][31:0]             roc_end_i,
+  input  logic                         roc_flush_i,
   // one AXI master port per group
   output logic [G-1:0][IdW-1:0]        axi_aw_id_o,
   output logic [G-1:0][31:0]           axi_aw_addr_o,
@@ -84,6 +88,7 @@ module mempool_cluster
       .wake_i          (wake_i    [g*NCG +: NCG]),
       .sleeping_o      (sleeping_o[g*NCG +: NCG]),
       .illegal_o       (illegal_o [g*NCG +: NCG]),
+      .roc_start_i     (roc_start_i), .roc_end_i (roc_end_i), .roc_flush_i (roc_flush_i),
       .req_out_valid_o (rqo_valid[g]), .req_out_ready_i (rqo_ready[g]), .req_out_data_o (rqo_data[g]),
       .req_in_valid_i  (rqi_valid[g]), .req_in_ready_o  (rqi_ready[g]), .req_in_data_i  (rqi_data[g]),
       .rsp_out_valid_o (rso_valid[g]), .rsp_out_ready_i (rso_ready[g]), .rsp_out_data_o (rso_data[g]),

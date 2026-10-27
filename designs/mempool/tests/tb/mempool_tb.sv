@@ -12,8 +12,8 @@
 //                             (SYS-BOOT-001, D-0022)
 //   SPM          0x0000_0000, the cluster's own (ADDR-VIEW-001)
 //
-// The RO-cache registers are held and read back here, and drive roc_* for
-// the RO cache to come (D-0009 item 3); nothing consumes them yet.
+// The RO-cache registers are held and read back here and drive every
+// group's RO cache; a write to ROC_FLUSH is a one-cycle flush pulse.
 //
 // TileOnly=1 puts ONE mp_tile in place of the cluster, with no parameters
 // given, so the same bench runs the tile's RTL and its gate netlists: tile 0
@@ -41,7 +41,8 @@ module mempool_tb;
   localparam int unsigned G     = TileOnly ? 1 : NumGroups;      // AXI ports
   localparam int unsigned CW    = cl2(NumCoresPerTile);
   localparam int unsigned TagW  = cl2(NumOutstanding);
-  localparam int unsigned IdW   = 1 + CW + TagW + ((T > 1 && !TileOnly) ? $clog2(T) : 0);
+  localparam int unsigned IdW   = 1 + CW + TagW + ((T > 1 && !TileOnly) ? $clog2(T) : 0)
+                                + (TileOnly ? 0 : 1);   // the group's RO cache bit
   localparam int unsigned NC    = TileOnly ? NumCoresPerTile : NumCoresPerTile * T * G;
   localparam int unsigned L2Words = 1 << 22;   // 16 MiB (D-0013)
   localparam int unsigned L2Lat   = 12;
@@ -50,6 +51,8 @@ module mempool_tb;
   always #1 clk = ~clk;
 
   logic [NC-1:0]                wake, sleeping, illegal;
+  logic [3:0][31:0]             roc_start, roc_end;   // [START, END); END <= START is off
+  logic                         roc_flush, roc_flush_req;
   logic [G-1:0][IdW-1:0]        aw_id, ar_id, b_id, r_id;
   logic [G-1:0][31:0]           aw_addr, ar_addr;
   logic [G-1:0][2:0]            aw_size, ar_size;
@@ -68,6 +71,7 @@ module mempool_tb;
     ) dut (
       .clk_i (clk), .rst_ni (rst_n),
       .wake_i (wake), .sleeping_o (sleeping), .illegal_o (illegal),
+      .roc_start_i (roc_start), .roc_end_i (roc_end), .roc_flush_i (roc_flush),
       .axi_aw_id_o (aw_id), .axi_aw_addr_o (aw_addr), .axi_aw_size_o (aw_size),
       .axi_aw_valid_o (aw_valid), .axi_aw_ready_i (aw_ready),
       .axi_w_data_o (w_data), .axi_w_strb_o (w_strb), .axi_w_valid_o (w_valid),
@@ -109,7 +113,6 @@ module mempool_tb;
   int unsigned     exit_code = 0;
   logic [NC-1:0]   wake_q, wake_req;
   assign wake = wake_q;
-  logic [3:0][31:0] roc_start, roc_end;      // [START, END); END <= START is off
   int unsigned      roc_flushes = 0;
   localparam logic [31:0] BootRom [2] = '{32'h8000_02B7, 32'h0002_8067};
 
@@ -176,6 +179,7 @@ module mempool_tb;
         $write("%c", word[7:0]);
       end else if (a == 32'h4000_0010) begin
         roc_flushes++;
+        roc_flush_req = 1'b1;
       end else if (a >= 32'h4000_0020 && a < 32'h4000_0040) begin
         if (be != 4'hF) $fatal(1, "[tb] RO-cache register written with be %x", be);
         if (a[2]) roc_end[a[4:3]] = word; else roc_start[a[4:3]] = word;
@@ -186,6 +190,7 @@ module mempool_tb;
   always_ff @(posedge clk) begin
     cycle <= cycle + 1;
     wake_req = '0;
+    roc_flush_req = 1'b0;
     if (rst_n) begin
       for (int g = 0; g < G; g++) begin
         if (r_valid[g] && r_ready[g]) rq_h[g] = (rq_h[g] + 1) % QD;
@@ -214,6 +219,7 @@ module mempool_tb;
     end
     // a wake-up is a one-cycle pulse, registered like every other output
     wake_q <= wake_req;
+    roc_flush <= roc_flush_req;
     // the response channels, registered from the queues
     for (int g = 0; g < G; g++) begin
       aw_ready[g] <= !aw_held[g];
@@ -258,7 +264,7 @@ module mempool_tb;
       aw_held[g] = 0; w_held[g] = 0; rq_h[g] = 0; rq_t[g] = 0; bq_h[g] = 0; bq_t[g] = 0;
     end
     wake_q = '0;
-    roc_start = '0; roc_end = '0;
+    roc_start = '0; roc_end = '0; roc_flush = 1'b0;
     aw_ready = '0; w_ready = '0; ar_ready = '0; r_valid = '0; b_valid = '0;
     if (!$value$plusargs("l2=%s", hex)) begin
       $display("[tb] no +l2=<hex> given");

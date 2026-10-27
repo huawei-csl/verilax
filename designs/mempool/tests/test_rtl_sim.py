@@ -31,6 +31,8 @@ def sim(request):
 @pytest.mark.parametrize("prog", ms.PROGRAMS)
 def test_program(sim, prog):
     cfg, exe = sim
+    if prog in ms.GROUP_ONLY and cfg.tile_only:
+        pytest.skip(f"{prog} needs a group: the tile alone has no RO cache")
     rc, out = ms.run(exe, ms.build_program(prog, cfg))
     assert rc == 0, f"{prog} on {cfg.name}:\n{out}"
     assert "EOC 0" in out, out

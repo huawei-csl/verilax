@@ -9,5 +9,6 @@ mp_core.sv
 mp_bank.sv
 mp_icache.sv
 mp_tile.sv
+mp_roc.sv
 mp_group.sv
 mempool_cluster.sv

@@ -23,7 +23,8 @@ RTL = DESIGN / "hw" / "rtl"
 SW = HERE / "sw"
 BUILD = DESIGN / "build" / "sim"
 CROSS = os.environ.get("RISCV_PREFIX", "riscv-none-elf-")
-PROGRAMS = ("hello", "spm", "isa", "latency", "matmul", "contend", "sys")
+PROGRAMS = ("hello", "spm", "isa", "latency", "matmul", "contend", "sys", "roc")
+GROUP_ONLY = ("roc",)        # needs mp_group: the tile alone has no RO cache
 
 BANKS_PER_TILE = 16          # PRM-BANKS-001, unchanged in every test configuration
 BANK_WORDS = 256             # PRM-BANKSZ-001

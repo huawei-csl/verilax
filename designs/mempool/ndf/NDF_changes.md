@@ -4,6 +4,23 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-10-27 — the read-only cache, built
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/` · prefixes `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** [[D-0017]] item 3, [[D-0019]]; `hw/rtl/mp_roc.sv` and the
+  simulation programs `tests/sw/roc.c`, `sys.c`.
+- **Clauses added:** [[D-0023]] (where the cache sits, its stages, joining,
+  ordering by waiter ID, priorities, the flush, a behavioural data array).
+- **Clauses modified:** [[D-0009]]'s banner — item 3 superseded by [[D-0023]].
+  [[ROC-CACHE-001]], [[ROC-PIPE-001]] and [[ROC-ORD-001]] unchanged: the build
+  meets them as written.
+- **Invalidates:** the cluster's AXI ID width grows by one bit at every group
+  port; nothing hardened is above the tile.
+
+---
+
 ### 2026-10-27 — the evaluation system: boot ROM, RO-cache registers, 16 MiB L2
 
 - **Author:** agent · **Commit:** uncommitted

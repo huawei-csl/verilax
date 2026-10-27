@@ -7,8 +7,9 @@
 // tile, and registered at the boundary; its response is switched in the
 // target group by source tile and registered at that group's boundary. Those
 // two registers are the two cycles that make 3 into 5 (ICN-LAT-001, D-0008).
-// The read-only cache and the DMA are not built yet (D-0009): the AXI node is
-// the cache's bypass alone, and the tiles' DMA ports are tied off.
+// Behind the node sits the group's read-only cache (mp_roc.sv), which adds
+// one ID bit upstream. The DMA is not built yet (D-0009 item 4): the tiles'
+// DMA ports are tied off.
 module mp_group
   import mempool_pkg::*;
 #(
@@ -32,7 +33,8 @@ module mp_group
   localparam int unsigned ReqW  = TW + RowW + BW + 1 + 4 + 32 + 4 + MetaW,
   localparam int unsigned RspW  = 32 + MetaW,
   localparam int unsigned TIdW  = 1 + CW + TagW,
-  localparam int unsigned IdW   = TIdW + ((T > 1) ? $clog2(T) : 0),
+  localparam int unsigned NIdW  = TIdW + ((T > 1) ? $clog2(T) : 0),   // the node's
+  localparam int unsigned IdW   = NIdW + 1,                            // + the RO cache's
   localparam int unsigned NC    = NumCoresPerTile * T
 ) (
   input  logic                                clk_i,
@@ -41,6 +43,10 @@ module mp_group
   input  logic [NC-1:0]                       wake_i,
   output logic [NC-1:0]                       sleeping_o,
   output logic [NC-1:0]                       illegal_o,
+  // the RO cache's regions and flush (SYS-CTRL-001)
+  input  logic [3:0][31:0]                    roc_start_i,
+  input  logic [3:0][31:0]                    roc_end_i,
+  input  logic                                roc_flush_i,
   // towards the groups east, north and northeast: index d-1 for direction d
   output logic [2:0][T-1:0]                   req_out_valid_o,
   input  logic [2:0][T-1:0]                   req_out_ready_i,
@@ -192,6 +198,14 @@ module mp_group
   end
 
   // -------------------------------------------- the AXI tree's group node
+  logic [NIdW-1:0]   n_aw_id, n_ar_id, n_b_id, n_r_id;
+  logic [31:0]       n_aw_addr, n_ar_addr;
+  logic [2:0]        n_aw_size, n_ar_size;
+  logic              n_aw_valid, n_aw_ready, n_w_valid, n_w_ready, n_b_valid, n_b_ready;
+  logic              n_ar_valid, n_ar_ready, n_r_valid, n_r_ready;
+  logic [AxiDW-1:0]  n_w_data, n_r_data;
+  logic [AxiDW/8-1:0] n_w_strb;
+
   mp_axi_mux #(.NumIn(T), .InIdW(TIdW), .AxiDW(AxiDW)) i_axi_mux (
     .clk_i, .rst_ni,
     .s_aw_id_i (t_aw_id), .s_aw_addr_i (t_aw_addr), .s_aw_size_i (t_aw_size),
@@ -201,6 +215,28 @@ module mp_group
     .s_ar_id_i (t_ar_id), .s_ar_addr_i (t_ar_addr), .s_ar_size_i (t_ar_size),
     .s_ar_valid_i (t_ar_valid), .s_ar_ready_o (t_ar_ready),
     .s_r_id_o (t_r_id), .s_r_data_o (t_r_data), .s_r_valid_o (t_r_valid), .s_r_ready_i (t_r_ready),
+    .m_aw_id_o (n_aw_id), .m_aw_addr_o (n_aw_addr), .m_aw_size_o (n_aw_size),
+    .m_aw_valid_o (n_aw_valid), .m_aw_ready_i (n_aw_ready),
+    .m_w_data_o (n_w_data), .m_w_strb_o (n_w_strb), .m_w_valid_o (n_w_valid),
+    .m_w_ready_i (n_w_ready),
+    .m_b_id_i (n_b_id), .m_b_valid_i (n_b_valid), .m_b_ready_o (n_b_ready),
+    .m_ar_id_o (n_ar_id), .m_ar_addr_o (n_ar_addr), .m_ar_size_o (n_ar_size),
+    .m_ar_valid_o (n_ar_valid), .m_ar_ready_i (n_ar_ready),
+    .m_r_id_i (n_r_id), .m_r_data_i (n_r_data), .m_r_valid_i (n_r_valid),
+    .m_r_ready_o (n_r_ready)
+  );
+
+  // ------------------------------------------- the read-only cache (ROC-CACHE-001)
+  mp_roc #(.SIdW(NIdW), .AxiDW(AxiDW)) i_roc (
+    .clk_i, .rst_ni,
+    .region_start_i (roc_start_i), .region_end_i (roc_end_i), .flush_i (roc_flush_i),
+    .s_aw_id_i (n_aw_id), .s_aw_addr_i (n_aw_addr), .s_aw_size_i (n_aw_size),
+    .s_aw_valid_i (n_aw_valid), .s_aw_ready_o (n_aw_ready),
+    .s_w_data_i (n_w_data), .s_w_strb_i (n_w_strb), .s_w_valid_i (n_w_valid), .s_w_ready_o (n_w_ready),
+    .s_b_id_o (n_b_id), .s_b_valid_o (n_b_valid), .s_b_ready_i (n_b_ready),
+    .s_ar_id_i (n_ar_id), .s_ar_addr_i (n_ar_addr), .s_ar_size_i (n_ar_size),
+    .s_ar_valid_i (n_ar_valid), .s_ar_ready_o (n_ar_ready),
+    .s_r_id_o (n_r_id), .s_r_data_o (n_r_data), .s_r_valid_o (n_r_valid), .s_r_ready_i (n_r_ready),
     .m_aw_id_o (axi_aw_id_o), .m_aw_addr_o (axi_aw_addr_o), .m_aw_size_o (axi_aw_size_o),
     .m_aw_valid_o (axi_aw_valid_o), .m_aw_ready_i (axi_aw_ready_i),
     .m_w_data_o (axi_w_data_o), .m_w_strb_o (axi_w_strb_o), .m_w_valid_o (axi_w_valid_o),

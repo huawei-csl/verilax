@@ -32,7 +32,7 @@ def gate_sim(request):
     return cfg, ms.build_sim(cfg, netlist=net, cells=ms.asap7_cells(), tag=request.param)
 
 
-@pytest.mark.parametrize("prog", ms.PROGRAMS)
+@pytest.mark.parametrize("prog", [p for p in ms.PROGRAMS if p not in ms.GROUP_ONLY])
 def test_program_on_netlist(gate_sim, prog):
     cfg, exe = gate_sim
     rc, out = ms.run(exe, ms.build_program(prog, cfg), timeout=3600)
