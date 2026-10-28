@@ -2,8 +2,13 @@
 
 TODO #R9, task 2, variant `mempool-pulp`: the paper plus the Snitch, DMA-engine and
 CV32E40P sources ([D-0001](../ndf/decisions/D-0001.md)). This file is the
-companion of [`paper/paper.pdf`](paper/paper.pdf), the paper rewritten from our
-own results. Once TODO #141h's reproduction report exists, this file becomes its
+companion of the paper with our data: the original's own text, figures and
+tables with this repository's results put in, changed only where they need it.
+Since that text is IEEE's, it lives in the private repo, at
+`docs/reports-internal/mempool-paper/mempool-pulp/` (`paper.pdf`, and
+`paper-marked.pdf` with its text coloured by its relation to the original); its
+Makefile draws every figure and number with
+[`paper/scripts/make_figures.py`](paper/scripts/make_figures.py). Once TODO #141h's reproduction report exists, this file becomes its
 weekly refresh rather than a second copy.
 
 | Edition | Date | Session | Records |
@@ -164,7 +169,7 @@ IPC here counts barrier sleep (mempool D-0021 item 4). Power and GOPS/W need
 this variant's RTL, then #141e and #141f, and the 256-core sizes need #141g.
 This variant's larger Xpulpimg could move these numbers only through software
 that uses it. Clang 18 accepts `xcvalu`, `xcvmac` and `xcvmem` but emits **0**
-CORE-V instructions for the five kernels (the compiler table of `paper.pdf`), so the kernels stay
+CORE-V instructions for the five kernels ([`paper/generated/tab_xcv.tex`](paper/generated/tab_xcv.tex)), so the kernels stay
 as inherited.
 
 ### Fig. 13: scaling (VER-SCALE-001)
