@@ -1,6 +1,0 @@
-# latexmk's intermediates; paper.pdf itself is committed
-*.aux
-*.log
-*.fls
-*.fdb_latexmk
-*.out

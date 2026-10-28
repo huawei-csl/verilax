@@ -1,8 +1,11 @@
 # MemPool (`mempool`): how this repository's results differ from the paper's
 
 TODO #R9, task 2, variant `mempool` (the paper alone, [D-0001](../ndf/decisions/D-0001.md)).
-This file is the companion of [`paper/paper.pdf`](paper/paper.pdf), the paper rewritten
-from our own results. Once TODO #141h's reproduction report exists, this file
+This file is the companion of the paper with our results put in: the original's
+text, figures and tables with this repository's numbers, kept in the private repo at
+`docs/reports-internal/mempool-paper/mempool/` (`paper.pdf`, and `paper-marked.pdf`
+with its changes marked) because the text is IEEE's. Its figures, tables and numbers
+are drawn here, in [`paper/`](paper/), by `paper/scripts/make_figures.py`. Once TODO #141h's reproduction report exists, this file
 becomes its weekly refresh rather than a second copy.
 
 | Edition | Date | Session | Records |

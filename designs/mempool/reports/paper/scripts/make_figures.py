@@ -1,19 +1,27 @@
 #!/usr/bin/env python3
-"""Draw every figure and write every table and number of the paper from the records.
+r"""Draw every figure and write every table and number of the paper from the records.
 
 Reads data/runs.json (measure.py) and data/tile.json (collect_tile.py); writes
-figures/*.pdf and generated/*.tex. paper.tex inputs only these: a number in the
-paper's text is a macro from generated/macros.tex, never typed in.
+figures/*.pdf, generated/*.tex and derived.json. The paper itself (TODO #R9: the
+original's text with these results put in) lives in the private repo, at
+docs/reports-internal/mempool-paper/mempool/, whose Makefile runs this script
+with --out into its own build directory. A number in the paper's text is a macro
+from generated/macros.tex, never typed in. The fragments need nothing from the
+paper's source: macros.tex provides the marking macros (\verbatimtext,
+\adapted, \different) as plain text unless the document defines them first.
 
-The paper's own values appear only where a table or figure sets ours beside
-them, always in a column or series labelled as the paper's (tc23), and scaled
-from 256 to the reduced cluster's core count where the quantity is per core.
+tab1_paper.tex is Table I in the paper's own layout, ours only. The other tables
+set ours beside the paper's values (tc23), in a column labelled as the paper's,
+scaled from 256 to the reduced cluster's core count where the quantity is per
+core; DIFFERENCES.md reads those.
 
-    python3 designs/mempool/reports/paper/scripts/make_figures.py
+    python3 designs/mempool/reports/paper/scripts/make_figures.py [--out DIR]
 """
 from __future__ import annotations
 
+import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -25,6 +33,7 @@ HERE = Path(__file__).resolve().parent
 PAPER = HERE.parent
 FIG = PAPER / "figures"
 GEN = PAPER / "generated"
+DERIVED = PAPER / "data" / "derived.json"
 
 KERNELS = ("matmul", "conv2d", "dct", "axpy", "dotp")
 LABEL = {"matmul": "matmul", "conv2d": "2dconv", "dct": "dct", "axpy": "axpy", "dotp": "dotp"}
@@ -54,6 +63,7 @@ plt.rcParams.update({
     "grid.linewidth": 0.5, "axes.axisbelow": True, "legend.frameon": False,
     "pdf.fonttype": 42, "savefig.bbox": "tight", "savefig.pad_inches": 0.02,
 })
+SAVE = {"metadata": {"CreationDate": None}}  # byte-identical on a re-run
 COL = 3.45      # IEEEtran column width, inches
 
 
@@ -136,7 +146,7 @@ def fig_scaling(km):
     axes[0].set_ylabel("speed-up over one core")
     h, l = axes[0].get_legend_handles_labels()
     fig.legend(h, l, loc="upper center", bbox_to_anchor=(0.5, 1.12), ncol=2)
-    fig.savefig(FIG / "fig13_scaling.pdf")
+    fig.savefig(FIG / "fig13_scaling.pdf", **SAVE)
     plt.close(fig)
 
 
@@ -162,7 +172,7 @@ def fig_breakdown(km):
     ax.set_xlabel("share of the timed region's core-cycles (%)")
     ax.grid(axis="y", visible=False)
     ax.legend(loc="upper center", bbox_to_anchor=(0.45, -0.18), ncol=2)
-    fig.savefig(FIG / "fig14_breakdown.pdf")
+    fig.savefig(FIG / "fig14_breakdown.pdf", **SAVE)
     plt.close(fig)
 
 
@@ -187,7 +197,7 @@ def fig_dbuf(dm, cfg="g4t2c2"):
     ax.legend(handles=[Patch(color=C1, label="compute (until the last core arrives)"),
                        Patch(color=C2, label="DMA only (cores wait for the transfer)")],
               loc="upper center", bbox_to_anchor=(0.45, -0.3), ncol=2)
-    fig.savefig(FIG / "fig15_dbuf.pdf")
+    fig.savefig(FIG / "fig15_dbuf.pdf", **SAVE)
     plt.close(fig)
 
 
@@ -198,11 +208,25 @@ def tex_name(k: str) -> str:
     return k.capitalize().replace("2", "Two")
 
 
+def problem_size(k: str, cfg: str) -> str:
+    """A kernel's weak-scaled problem size on a cluster named g<G>t<T>c<C> (D-0027)."""
+    g, t, c = (int(x) for x in re.fullmatch(r"g(\d+)t(\d+)c(\d+)", cfg).groups())
+    cores, line = g * t * c, g * t * 16  # 16 banks per tile; a line is one word per bank
+    if k == "matmul":
+        n = {16: 64, 64: 128, 256: 256}[cores]
+        return f"{n} $\\times$ {n}"
+    if k in ("axpy", "dotp"):
+        return f"{384 * cores:,}".replace(",", "\\,")
+    rows = 96 * 4 // (16 // c) if k == "conv2d" else 48 * c
+    return f"{rows} $\\times$ {line}"
+
+
 def f(x, d=2):
     return f"{x:.{d}f}"
 
 
-# The colour of a cell by its relation to the paper (#R9; macros in paper.tex):
+# The marking of a cell by its relation to the paper (#R9; macros.tex provides
+# the three macros, the paper's source may colour them):
 # ours, in the paper's table, orange; the paper's own value as printed, green;
 # the paper's value rescaled (per core, or to 16 cores) or reworded, orange.
 PCT = "\\,\\%"
@@ -237,6 +261,18 @@ def write_tables(runs, tile, by, km, dm, am):
                          f"{ours(f(x['opc'] / x['cores'], 3))} & {paper} \\\\")
         lines.append("\\midrule" if k != KERNELS[-1] else "")
     (GEN / "tab1_kernels.tex").write_text("\n".join(lines).replace(",", "\\,") + "\n")
+
+    # Table I in the paper's own layout (Kernel, Size, Util, Power, OP/cycle,
+    # GOPS/W), ours only, a row per reduced cluster; power is not run yet
+    lines = []
+    for k in KERNELS:
+        for j, c in enumerate(CONFIGS):
+            x = km[(c, k)]
+            first = f"\\multirow{{3}}{{*}}{{{LABEL[k]}}}" if j == 0 else ""
+            lines.append(f"{first} & {ours(problem_size(k, c))} & {c} & {ours(f(x['ipc']))} & n/r & "
+                         f"{ours(f(x['opc'], 1))} & n/r \\\\")
+        lines.append("\\midrule" if k != KERNELS[-1] else "")
+    (GEN / "tab1_paper.tex").write_text("\n".join(lines) + "\n")
 
     # Fig. 13 as a table, beside the paper's fraction of ideal
     lines = []
@@ -310,23 +346,51 @@ def write_tables(runs, tile, by, km, dm, am):
         mac[f"Db{tex_name(k)}IPCLo"], mac[f"Db{tex_name(k)}IPCHi"] = f(min(v)), f(max(v))
         v = [km[(c, k)]["ipc"] for c in CONFIGS]
         mac[f"{tex_name(k)}IPCLo"], mac[f"{tex_name(k)}IPCHi"] = f(min(v)), f(max(v))
+        v = [km[(c, k)]["speed_bar"] / km[(c, k)]["cores"] * 100 for c in CONFIGS]
+        mac[f"Scale{tex_name(k)}Lo"], mac[f"Scale{tex_name(k)}Hi"] = f(min(v), 0), f(max(v), 0)
+        v = [km[(c, k)]["speed_nobar"] / km[(c, k)]["cores"] * 100 for c in CONFIGS]
+        mac[f"Scale{tex_name(k)}NbLo"], mac[f"Scale{tex_name(k)}NbHi"] = f(min(v), 0), f(max(v), 0)
+        v = [km[(c, k)]["sync"] * 100 for c in CONFIGS]
+        mac[f"Sync{tex_name(k)}Lo"], mac[f"Sync{tex_name(k)}Hi"] = f(min(v), 1), f(max(v), 1)
+        v = [km[(c, k)]["stall"] * 100 for c in CONFIGS]
+        mac[f"Stall{tex_name(k)}Lo"], mac[f"Stall{tex_name(k)}Hi"] = f(min(v), 0), f(max(v), 0)
+        v = [km[(c, k)]["opc"] for c in CONFIGS]
+        mac[f"{tex_name(k)}OPCLo"], mac[f"{tex_name(k)}OPCHi"] = f(min(v), 1), f(max(v), 1)
+        v = [dm[(c, k)]["steady_opc"] for c in CONFIGS]
+        mac[f"Db{tex_name(k)}OPCLo"], mac[f"Db{tex_name(k)}OPCHi"] = f(min(v), 1), f(max(v), 1)
+    mac["CoresReduced"] = str(km[(CONFIGS[0], KERNELS[0])]["cores"])
+    lat = {x: sorted({by[(c, "latency")]["latency"][x] for c in CONFIGS if x in by[(c, "latency")]["latency"]})
+           for x in ("local", "group", "remote-group")}
+    mac["LatLocal"], mac["LatGroup"], mac["LatRemote"] = (
+        "--".join(str(v) for v in lat[x]) for x in ("local", "group", "remote-group"))
     (GEN / "macros.tex").write_text(
         "% written by scripts/make_figures.py from data/runs.json and data/tile.json -- do not edit\n"
+        "% The marking of #R9, plain unless the document defines it before this file\n"
+        "\\providecommand{\\verbatimtext}[1]{#1}\n\\providecommand{\\adapted}[1]{#1}\n"
+        "\\providecommand{\\different}[1]{#1}\n"
         + "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(mac.items())))
 
     # a plain summary for DIFFERENCES.md's author and reviewer
     summ = {"kernels": {f"{c}/{k}": v for (c, k), v in km.items()},
             "dbuf": {f"{c}/{k}": {x: y for x, y in v.items() if x != "rounds"} for (c, k), v in dm.items()},
             "apps": {f"{c}/{a}": v for (c, a), v in am.items()}, "macros": mac}
-    (PAPER / "data" / "derived.json").write_text(json.dumps(summ, indent=1, default=float) + "\n")
+    DERIVED.write_text(json.dumps(summ, indent=1, default=float) + "\n")
 
 
 def main() -> int:
+    global FIG, GEN, DERIVED
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--out", type=Path, help="write figures/, generated/ and derived.json here "
+                    "instead of beside this script (the private paper's build directory)")
+    args = ap.parse_args()
+    if args.out:
+        FIG, GEN, DERIVED = args.out / "figures", args.out / "generated", args.out / "derived.json"
+        GEN.mkdir(parents=True, exist_ok=True)
     runs, tile, by = load()
     bad = [r for r in runs["runs"] if not r["ok"]]
     if bad:
         raise SystemExit(f"make_figures: {len(bad)} runs in the record did not pass; refusing to draw them")
-    FIG.mkdir(exist_ok=True)
+    FIG.mkdir(parents=True, exist_ok=True)
     km, dm, am = kernel_metrics(by), dbuf_metrics(by), app_metrics(by)
     fig_scaling(km)
     fig_breakdown(km)
