@@ -15,6 +15,40 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ---
 
+### 2026-10-28 — D-0031: the chain retimed one cycle a cell, one level of arithmetic a stage; 113 ps (8.85 GHz) at L = 16
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `decisions/D-0031.md`, `README.md`, `00-charter/charter.md`,
+  `00-charter/glossary.md`, `10-architecture/chain.md`, `20-behavior/filter.md`,
+  `30-interfaces/streaming.md`, `40-constraints/constraints.md`,
+  `50-verification/model.md` · prefixes `D` `ARCH` `MAC` `DEF` `FIR` `IO` `VER` `CON` `CHR` ·
+  baseline `spec-v0.1`
+- **Kind:** decision, refined
+- **Source:** the user, 2026-10-28 (quoted in D-0031: *"let's try the various options"*,
+  *"okay, let's do it"*, and the five-cycle load gap chosen over hardware);
+  `../ITERATIONS.md` I13 *register to register*, I14a–e, I14.
+- **Clauses added:** `D-0031`.
+- **Clauses modified:** `ARCH-CHAIN-001` (retimed one cycle a cell: no broadcast, the
+  sample and the enable travel down the chain, two registers a partial-sum hop; heading
+  extended); `ARCH-BLOCK-001` (the sample path to cell 5, the valid pipeline through the
+  cells, `L = 16`, the output adder in six chunks over four stages, the sign's three
+  copies); `MAC-CELL-001` (the element list: sample from upstream, the Booth rows
+  registered, three one-layer product stages, accumulate stages A and B, four enable
+  copies, the pair in halves; the cuts; the coefficient's read cycle); `MAC-REC-001`
+  (read as hardware, with the retimed argument for `r[k+1][n-1]`); `DEF-TRANSPOSED-001`
+  (the retimed form named); `FIR-LAT-001` (6 → 16 cycles, heading); `FIR-ADV-001` (cell
+  `k`'s pair loads `11 - k` cycles after acceptance); `IO-COEF-003` (`c_shift` low five
+  cycles after an accepted sample; a load costs eleven slots); `VER-STIM-001` (`load` and
+  `partial` carry the five quiet cycles); `CON-TIME-001` (the paths, the target 137 →
+  113 ps, I/O delays 22.6 ps, met-by figures); `CON-RES-001` (2341 / 4011 flip-flops;
+  area); `CON-PWR-001` (power at 113 ps); `CHR-GOAL-001` (latency, the local datapath).
+  The README's and the charter's target history. No `since=` bumped.
+- **Invalidates:** every published figure of the `L = 6` design is now history; the
+  surface map's flip-flop, enable, stage, adder and valid-pipeline rows (re-pointed at
+  `fir_params`' new shape constants); `tests/test_params.py`'s structure tests (rewritten
+  for the retimed chain); `fir6_model.LATENCY` and the bulk engine's (16), and
+  `fir6_model.load_cycles` (the gap). The 137 ps design is the git tag `fir10ghz-137ps`.
+
 ### 2026-10-27 — D-0030: 137 ps (7.30 GHz), the fastest period the current RTL closes at
 
 - **Author:** andri · **Commit:** this entry's

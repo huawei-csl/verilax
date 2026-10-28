@@ -92,6 +92,7 @@ GOALS = [  # (period ps as the log writes it, label, the record that set it)
     ("166.7", "6 GHz (D-0020)"),
     ("153.8", "6.5 GHz (D-0027)"),
     ("140", "7.14 GHz (D-0029)"),
+    ("113", "8.85 GHz (D-0031)"),
     ("100", "10 GHz (D-0016)"),
 ]
 
@@ -379,14 +380,14 @@ def figure_throughput(pts: list[dict], meta: dict, out: Path, png: bool = False)
                     ha="right" if on_left else "left", fontsize=7.5, color=INK2)
     # Iso-efficiency lines: constant throughput per area, through the plot's span,
     # each labelled near its left end, where no step sits, below the rising line.
-    xs, ytop = [300.0, 680.0], 8.5
+    xs, ytop = [300.0, 900.0], 10.0
     for eff, xl in ((5, 470.0), (10, 400.0), (15, 330.0)):   # GS/s per 1000 µm²
         ax.plot(xs, [eff * x / 1000.0 for x in xs], color=MUTED, linewidth=0.8,
                 linestyle=(0, (4, 3)), zorder=1)
         ax.annotate(f"{eff} GS/s per 1000 µm²", xy=(xl, eff * xl / 1000.0),
                     xytext=(2, -11), textcoords="offset points", ha="left",
                     rotation_mode="anchor", fontsize=7, color=MUTED)
-    ax.set_xlim(300, 680)
+    ax.set_xlim(300, 900)
     ax.set_ylim(0, ytop)
     ax.set_xlabel("area, µm² (post-route)")
     ax.set_ylabel("throughput, G samples / s (= 1 / target)")

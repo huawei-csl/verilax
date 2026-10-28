@@ -1,7 +1,7 @@
 <!-- report.template: the prose of the fir10ghz report, in Markdown. Edit this file,
      never REPORT.md; build.py fills every {{...}} from ITERATIONS.md, and its --check
      fails on any number here that the log and its records do not state. -->
-# fir10ghz — from a 2.0 ns probe to 137 ps: the architectural history of a six-tap FIR
+# fir10ghz — from a 2.0 ns probe to 113 ps: the architectural history of a six-tap FIR
 
 > **Generated** from [`ITERATIONS.md`](../ITERATIONS.md) (its rows as of {{date}}) by
 > `designs/fir10ghz/report/build.py`; the prose is `report.template`. Do not edit the
@@ -14,8 +14,15 @@
 
 ## Executive summary
 
-- **Where it ends.** `fir10ghz` closes its **137 ps (7.30 GHz)** target at ASAP7,
-  SLVT, TT setup with hold at FF, by **+1.93 ps** (cell 4's first product stage,
+- **Where it ends.** `fir10ghz` closes its **113 ps (8.85 GHz)** target at ASAP7,
+  SLVT, TT setup with hold at FF, by **+0.66 ps** (a Booth row register, register
+  to register; Fmax 8901.54 MHz), latency **L = 16**, 833 µm², 1528 routed
+  flip-flops, 35.1 mW = 3.97 pJ per sample, 0 router DRC
+  ([D-0031](../ndf/decisions/D-0031.md), step I14): the chain retimed one cycle a
+  cell, so the sample and the enable travel down it and a partial sum's hop takes
+  two registers, and one 3:2 layer a stage. That is 21 % more samples a second than
+  137 ps for 46 % more area and 73 % more energy per sample; 112 to 110 ps miss.
+  Before it, the block closed its **137 ps (7.30 GHz)** target by **+1.93 ps** (cell 4's first product stage,
   register to register; Fmax 7403.54 MHz), latency **L = 6**, 569 µm², 773 routed
   flip-flops, 16.8 mW = 2.30 pJ per sample, 0 router DRC
   ([D-0030](../ndf/decisions/D-0030.md), step I13): the fastest period I12's RTL
@@ -492,6 +499,38 @@ These three terms are the next steps, and none of them costs a cycle (TODO #146b
 them, cutting each stage to one 3:2 layer halves the logic term and leaves the
 overhead, and the latency ceiling of 25 has the room for it (TODO #146c). The wall
 here is this RTL's, not the node's.
+
+## 8.85 GHz: the chain retimed one cycle a cell
+
+At 137 ps every stage bound within 9 ps of the others, and the one that could not
+be cut where it stood was the accumulate stage: in the transposed chain a partial
+sum must reach the next cell in one cycle, so the upstream pair crossed a 4:2 and
+the enable mux in the cycle it was read. [D-0031](../ndf/decisions/D-0031.md)
+retimes the chain one cycle a cell. The sample and the enable enter cell 5 and
+travel down the chain through the cells' own registers, so there is no broadcast
+left, and cell `k` does everything one cycle after cell `k+1`. That lets the hop
+take two registers: stage A sums the product's rows with `s[k+1]` and registers
+them beside `k[k+1]`, and stage B adds those into the pair. The recurrence over
+accepted samples is unchanged; what changes is the cycle each cell works in, so
+the latency grows by one cycle a tap.
+
+With the hop cut, every stage could take one level of arithmetic: the five Booth
+rows registered as they are, then one 3:2 layer a stage. Four steps of probes
+(I14a–d) found what bound next — the adder's select chain (−12.75 ps at 115 ps
+over three stages), then the pair's enable buffer tree and the `y_data` port's
+sign-extension fan-out — and took them out: four pair enables a cell, the
+output's sign in three kept copies, the adder over four stages. The sweep
+(I14e) closes 118, 116 and 113 ps and misses 112, 111 and 110 ps.
+
+The whole flow at 113 ps closes by +0.66 ps, with the Booth rows, the pair and
+the `c_shift` port within 4 ps of each other. What it cost is in the throughput
+figure above: the point moves up and to the right, below the line I13 sat on —
+833 µm² against 569 µm², 1528 routed flip-flops against 773, and 3.97 pJ per
+sample against 2.30 pJ, most of it the added registers and their clock. The
+user also accepted an interface change: a coefficient load now waits five
+cycles after the last accepted sample, because cell 0 multiplies a sample five
+cycles after cell 5 does. The 137 ps design is kept as the git tag
+`fir10ghz-137ps`.
 
 ## What 4 GHz → 5.5 GHz → 6 GHz → 6.5 GHz cost, and what it bought
 

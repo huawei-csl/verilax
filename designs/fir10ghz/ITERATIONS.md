@@ -128,6 +128,12 @@ states it.
 | I13b | 2026-10-27 | the same | probe: the same | 136 | −0.000 ns in `pnr.txt` (under 0.5 ps), one endpoint; Fmax 7333.15 MHz | 571 | 773 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --clock-ns 0.136 --from pnr --to pnr` |
 | I13c | 2026-10-27 | the same | probe: the same | 134, 132, 130 | −0.001, −0.002, −0.003 ns (1, 5, 18 endpoints) | 577, 581, 586 | 773 | 6 | not run | 0 | met at FF | probe-only | `flow.sh --clock-ns 0.134 / 0.132 / 0.130 --from pnr --to pnr` |
 | I13 | 2026-10-27 | `b0301f1`-dirty (this row's commit carries it) | D-0030: no RTL change; **target 140 → 137 ps** (clause, SDC, `clock-ns`), the fastest that closes, the user's ask | 137 (SDC) | **135.07 (+1.93 ps, cell 4's first product stage), closes**; reg → reg Fmax 7403.54 MHz | 569 | 773 routed (1068 synthesis) | 6 | 16.8 / 2.30 | 0 (signoff 51: 36 in `fir6_top`, 15 in cells) | met at FF (0 violations) | kept | [D-0030](ndf/decisions/D-0030.md), run `status_fir10ghz_b0301f1_dirty1242bc6454bb` in worktree `todo-145`, then the whole flow on main |
+| I14a | 2026-10-28 | `e89a3fd` (worktree `todo-146`; pyCircuit `1afc298a`) | probe: the chain retimed one cycle a cell, the sample and the enable travelling down it, the accumulate 4:2 cut over two stages; L 6 → 12 | 125 | 131.6 (−7 ps; Fmax 7599.58 MHz); binds the first product stage −6.59, the pair's enable net −4.48, the output adder −4.18 | 681 | not recorded | 12 | not run | 0 | met at FF | probe-only | `flow.sh --clock-ns 0.125 --from synth --to pnr` |
+| I14b | 2026-10-28 | `d1da414` | probe: and one 3:2 layer a stage (Booth rows, then 5 → 4 → 3 → 2), two pair enables a cell, the adder in six chunks over three stages; L = 15 | 115 | 127.75 (−12.75 ps, the adder's first select stage); Fmax 7827.73 MHz | 818 | not recorded | 15 | not run | 0 | met at FF | probe-only | `flow.sh --clock-ns 0.115 --from synth --to pnr` |
+| I14c | 2026-10-28 | `d1da414`-dirty | probe: and the adder over four stages; L = 16 | 115 | 116.97 (−3 ps; the `y_data` port −2.51, the pair −1.97); Fmax 8549.39 MHz | 826 | not recorded | 16 | not run | 0 | met at FF | probe-only | the same |
+| I14d | 2026-10-28 | `c99d2f6` | probe: and four pair enables a cell, the output's sign in three kept copies | 115 | 116.08 (−1.08 ps, one endpoint, a Booth row); Fmax 8614.57 MHz | 824 | not recorded | 16 | not run | 0 | met at FF | probe-only | the same |
+| I14e | 2026-10-28 | `c99d2f6` | probe: the same, swept | 118, 116, 113, 112, 111, 110 | +0.002, +0.002, +0.001, −0.002, −0.004, −0.001 ns (0, 0, 0, 7, 5, 5 endpoints) | 813, 819, 833, 834, 832, 840 | not recorded | 16 | not run | 0 | met at FF | probe-only | `flow.sh --clock-ns 0.<p> --from synth --to pnr` |
+| I14 | 2026-10-28 | `cbcee19` (this row's commit carries it) | D-0031: **the chain retimed one cycle a cell** (no broadcast; the sample and the enable travel down it; the accumulate 4:2 cut over two stages), **one 3:2 layer a stage**, four pair enables a cell, the output's sign in three kept copies, the output adder in six chunks over four stages; **L 6 → 16**; a coefficient load waits five cycles after the last sample (IO-COEF-003); **target 137 → 113 ps** | 113 (SDC) | **112.34 (+0.66 ps, a Booth row register), closes**; reg → reg Fmax 8901.54 MHz | 833 | 1528 routed (2341 synthesis) | 16 | 35.1 / 3.97 | 0 (signoff 38: 25 in `fir6_top`, 13 in cells) | met at FF (0 violations) | kept | [D-0031](ndf/decisions/D-0031.md), the whole flow at 113 ps in worktree `todo-146` |
 
 ## F1 — the 2.0 ns synthesis probe (2026-08-28)
 
@@ -1467,3 +1473,68 @@ output, 13.28 ps at fanout 8), the accumulate pair's enable mux (`OA21`,
 **Next (TODO #146b, #146c).** Take the three non-arithmetic terms out first
 (no latency); then cut each stage to one 3:2 layer, which roughly halves the
 logic term and leaves the ~50 ps overhead — the latency ceiling of 25 has room.
+
+
+## I14 — the chain retimed one cycle a cell, one level of arithmetic a stage: 113 ps (8.85 GHz) at L = 16 (2026-10-28, kept)
+
+**Hypothesis.** From *I13, register to register*: every stage binds within 9 ps
+of the others and about 50 ps of each 137 ps cycle is clock-to-Q, setup and skew,
+so the next step is one level of arithmetic a stage. The stage that cannot be
+cut in the transposed chain is the accumulate stage: the upstream pair crosses a
+4:2 and the enable mux in the cycle it is read. Retiming the chain one cycle a
+cell lets that hop take two registers. The user, 2026-10-28: *"let's try the
+various options"*, and *"okay, let's do it"* to the change of architecture
+(TODO #146); for the coefficient load the five-cycle gap over hardware.
+
+**What changed** ([D-0031](ndf/decisions/D-0031.md)). In steps, each probed
+(I14a–e): the sample and the enable enter cell 5 and travel down the chain
+through the cells' own registers, and the 4:2 is cut — stage A, `q` rows and
+`s[k+1]` through one 3:2 layer, registered beside `k[k+1]`; stage B, one layer
+into the pair (I14a, L = 12, 125 ps reached 131.6). Then the product one 3:2
+layer a stage (the five Booth rows registered, then 5 → 4 → 3 → 2), two pair
+enables a cell and the adder in six chunks over three stages (I14b, L = 15,
+127.75 at 115, bound by the adder's first select stage, −12.75); the adder over
+four stages (I14c, L = 16, 116.97, bound by the `y_data` port −2.51 and the
+pair's enable buffer tree −1.97); four enables a cell and the output's sign in
+three kept copies, one driving at most five extension ports (I14d, 116.08, one
+endpoint −1.08). The sweep (I14e): 118, 116 and 113 ps close; 112, 111 and
+110 ps miss by one to four picoseconds.
+
+**Measurement.** The whole flow at 113 ps: **+0.66 ps at TT** (register to
+register, into a Booth row register: a coefficient register, a buffer, the
+digit select `AO21` and the sign's `XNOR2`; Fmax 8901.54 MHz = 112.34 ps), hold
+met at FF, 0 router DRC (signoff 38: 25 in `fir6_top`, 13 in cells; LVS
+unsupported on asap7), gate-level simulation passes, **833 µm²** at 50 %, 1528
+flip-flops routed of 2341, latency 16 measured, `lec` 4/4, 6 499 015 results
+matched at RTL, synth and pnr. Power **35.1 mW = 3.97 pJ per sample**
+(sequential 19.7, combinational 3.13, clock 12.2 mW), 100 % of 14 261 pins
+seeded. The design suite: 307 passed.
+
+```text
+                     I13 at 137     I14 at 113
+worst setup          +1.93          +0.66
+binds                cell 4's 1st   a Booth row register
+                     product stage
+reg->reg Fmax        7403.54 MHz    8901.54 MHz
+latency              6              16
+area um^2            569            833
+flip-flops routed    773            1528
+energy per sample    2.30 pJ        3.97 pJ
+throughput           7.30 GS/s      8.85 GS/s
+GS/s per 1000 um^2   12.83          10.62
+```
+
+**113 ps is 21 % faster than 137 ps, for 46 % more area, 73 % more energy per
+sample and ten cycles of latency.** The wall moved from ~136 to ~112–113 ps.
+The retiming is what made the gain possible: without it, one layer a stage
+stalled at ~163–167 ps on the pair (`experiments/deep-routes`, `l4_a3`,
+`l4_a6`, measured on 2026-10-20's structure, before the enable copies and the
+Booth rows).
+
+**Next.** The next limits stand within 4 ps of each other: the Booth rows
+(+0.66), the pair's high half (+1.88) and the `c_shift` port into the
+coefficient registers (+3.74). About 50 ps of the cycle is still clock-to-Q,
+setup (7.2 ps into the row registers) and skew, so a further cut buys little:
+the select-and-sign stage is two gates. Registering `c_shift` costs a cycle of
+the load protocol. Below ~110 ps the remaining terms are the flip-flop and the
+clock tree, not the arithmetic.

@@ -1,6 +1,6 @@
-# fir10ghz — from a 2.0 ns probe to 137 ps: the architectural history of a six-tap FIR
+# fir10ghz — from a 2.0 ns probe to 113 ps: the architectural history of a six-tap FIR
 
-> **Generated** from [`ITERATIONS.md`](../ITERATIONS.md) (its rows as of 2026-10-27) by
+> **Generated** from [`ITERATIONS.md`](../ITERATIONS.md) (its rows as of 2026-10-28) by
 > `designs/fir10ghz/report/build.py`; the prose is `report.template`. Do not edit the
 > generated file: change the log or the prose and rebuild. Every figure is quoted from
 > the log or from the record it names; a cell the log leaves blank is blank here. The
@@ -11,8 +11,15 @@
 
 ## Executive summary
 
-- **Where it ends.** `fir10ghz` closes its **137 ps (7.30 GHz)** target at ASAP7,
-  SLVT, TT setup with hold at FF, by **+1.93 ps** (cell 4's first product stage,
+- **Where it ends.** `fir10ghz` closes its **113 ps (8.85 GHz)** target at ASAP7,
+  SLVT, TT setup with hold at FF, by **+0.66 ps** (a Booth row register, register
+  to register; Fmax 8901.54 MHz), latency **L = 16**, 833 µm², 1528 routed
+  flip-flops, 35.1 mW = 3.97 pJ per sample, 0 router DRC
+  ([D-0031](../ndf/decisions/D-0031.md), step I14): the chain retimed one cycle a
+  cell, so the sample and the enable travel down it and a partial sum's hop takes
+  two registers, and one 3:2 layer a stage. That is 21 % more samples a second than
+  137 ps for 46 % more area and 73 % more energy per sample; 112 to 110 ps miss.
+  Before it, the block closed its **137 ps (7.30 GHz)** target by **+1.93 ps** (cell 4's first product stage,
   register to register; Fmax 7403.54 MHz), latency **L = 6**, 569 µm², 773 routed
   flip-flops, 16.8 mW = 2.30 pJ per sample, 0 router DRC
   ([D-0030](../ndf/decisions/D-0030.md), step I13): the fastest period I12's RTL
@@ -165,6 +172,12 @@ whatever its record calls it. From F7 on, setup is at TT and hold at FF.
 | I13b | probe: the same | 136 | −0.000 ns in `pnr.txt` (under 0.5 ps), one endpoint; Fmax 7333.15 MHz | 571 | 773 | 6 | not run | probe-only | `flow.sh --clock-ns 0.136 --from pnr --to pnr` |
 | I13c | probe: the same | 134, 132, 130 | −0.001, −0.002, −0.003 ns (1, 5, 18 endpoints) | 577, 581, 586 | 773 | 6 | not run | probe-only | `flow.sh --clock-ns 0.134 / 0.132 / 0.130 --from pnr --to pnr` |
 | **I13** | D-0030: no RTL change; **target 140 → 137 ps** (clause, SDC, `clock-ns`), the fastest that closes, the user's ask | 137 (SDC) | **135.07 (+1.93 ps, cell 4's first product stage), closes**; reg → reg Fmax 7403.54 MHz | 569 | 773 routed (1068 synthesis) | 6 | 16.8 / 2.30 | kept | [D-0030](../ndf/decisions/D-0030.md), run `status_fir10ghz_b0301f1_dirty1242bc6454bb` in worktree `todo-145`, then the whole flow on main |
+| I14a | probe: the chain retimed one cycle a cell, the sample and the enable travelling down it, the accumulate 4:2 cut over two stages; L 6 → 12 | 125 | 131.6 (−7 ps; Fmax 7599.58 MHz); binds the first product stage −6.59, the pair's enable net −4.48, the output adder −4.18 | 681 | not recorded | 12 | not run | probe-only | `flow.sh --clock-ns 0.125 --from synth --to pnr` |
+| I14b | probe: and one 3:2 layer a stage (Booth rows, then 5 → 4 → 3 → 2), two pair enables a cell, the adder in six chunks over three stages; L = 15 | 115 | 127.75 (−12.75 ps, the adder's first select stage); Fmax 7827.73 MHz | 818 | not recorded | 15 | not run | probe-only | `flow.sh --clock-ns 0.115 --from synth --to pnr` |
+| I14c | probe: and the adder over four stages; L = 16 | 115 | 116.97 (−3 ps; the `y_data` port −2.51, the pair −1.97); Fmax 8549.39 MHz | 826 | not recorded | 16 | not run | probe-only | the same |
+| I14d | probe: and four pair enables a cell, the output's sign in three kept copies | 115 | 116.08 (−1.08 ps, one endpoint, a Booth row); Fmax 8614.57 MHz | 824 | not recorded | 16 | not run | probe-only | the same |
+| I14e | probe: the same, swept | 118, 116, 113, 112, 111, 110 | +0.002, +0.002, +0.001, −0.002, −0.004, −0.001 ns (0, 0, 0, 7, 5, 5 endpoints) | 813, 819, 833, 834, 832, 840 | not recorded | 16 | not run | probe-only | `flow.sh --clock-ns 0.<p> --from synth --to pnr` |
+| **I14** | D-0031: **the chain retimed one cycle a cell** (no broadcast; the sample and the enable travel down it; the accumulate 4:2 cut over two stages), **one 3:2 layer a stage**, four pair enables a cell, the output's sign in three kept copies, the output adder in six chunks over four stages; **L 6 → 16**; a coefficient load waits five cycles after the last sample (IO-COEF-003); **target 137 → 113 ps** | 113 (SDC) | **112.34 (+0.66 ps, a Booth row register), closes**; reg → reg Fmax 8901.54 MHz | 833 | 1528 routed (2341 synthesis) | 16 | 35.1 / 3.97 | kept | [D-0031](../ndf/decisions/D-0031.md), the whole flow at 113 ps in worktree `todo-146` |
 
 ## The curves
 
@@ -221,6 +234,7 @@ The values plotted, as the log writes them (the table view of both figures):
 | I11 | kept | TT | 153.8 | 142.59 | yes | ~134–136 | 553 | 773 | 6 | 14.6 | 2.25 |
 | I12 | kept | TT | 140 | 134.16 | yes | — | 564 | 773 | 6 | 16.7 | 2.34 |
 | I13 | kept | TT | 137 | 135.07 | yes | — | 569 | 773 | 6 | 16.8 | 2.30 |
+| I14 | kept | TT | 113 | 112.34 | yes | — | 833 | 1528 | 16 | 35.1 | 3.97 |
 
 ### Throughput against area
 
@@ -250,6 +264,7 @@ same price per sample, and one that crosses them upward bought it cheaply.
 | I11 | kept | 153.8 | 6.50 | 553 | 11.76 | 6 | 2.25 |
 | I12 | kept | 140 | 7.14 | 564 | 12.66 | 6 | 2.34 |
 | I13 | kept | 137 | 7.30 | 569 | 12.83 | 6 | 2.30 |
+| I14 | kept | 113 | 8.85 | 833 | 10.62 | 16 | 3.97 |
 
 `fir`'s carry-save step (F9 → F11) was faster *and* smaller. Its pipeline cut (F13)
 bought rate with area, and at a better rate per area. From there `fir10ghz` nearly
@@ -607,6 +622,38 @@ These three terms are the next steps, and none of them costs a cycle (TODO #146b
 them, cutting each stage to one 3:2 layer halves the logic term and leaves the
 overhead, and the latency ceiling of 25 has the room for it (TODO #146c). The wall
 here is this RTL's, not the node's.
+
+## 8.85 GHz: the chain retimed one cycle a cell
+
+At 137 ps every stage bound within 9 ps of the others, and the one that could not
+be cut where it stood was the accumulate stage: in the transposed chain a partial
+sum must reach the next cell in one cycle, so the upstream pair crossed a 4:2 and
+the enable mux in the cycle it was read. [D-0031](../ndf/decisions/D-0031.md)
+retimes the chain one cycle a cell. The sample and the enable enter cell 5 and
+travel down the chain through the cells' own registers, so there is no broadcast
+left, and cell `k` does everything one cycle after cell `k+1`. That lets the hop
+take two registers: stage A sums the product's rows with `s[k+1]` and registers
+them beside `k[k+1]`, and stage B adds those into the pair. The recurrence over
+accepted samples is unchanged; what changes is the cycle each cell works in, so
+the latency grows by one cycle a tap.
+
+With the hop cut, every stage could take one level of arithmetic: the five Booth
+rows registered as they are, then one 3:2 layer a stage. Four steps of probes
+(I14a–d) found what bound next — the adder's select chain (−12.75 ps at 115 ps
+over three stages), then the pair's enable buffer tree and the `y_data` port's
+sign-extension fan-out — and took them out: four pair enables a cell, the
+output's sign in three kept copies, the adder over four stages. The sweep
+(I14e) closes 118, 116 and 113 ps and misses 112, 111 and 110 ps.
+
+The whole flow at 113 ps closes by +0.66 ps, with the Booth rows, the pair and
+the `c_shift` port within 4 ps of each other. What it cost is in the throughput
+figure above: the point moves up and to the right, below the line I13 sat on —
+833 µm² against 569 µm², 1528 routed flip-flops against 773, and 3.97 pJ per
+sample against 2.30 pJ, most of it the added registers and their clock. The
+user also accepted an interface change: a coefficient load now waits five
+cycles after the last accepted sample, because cell 0 multiplies a sample five
+cycles after cell 5 does. The 137 ps design is kept as the git tag
+`fir10ghz-137ps`.
 
 ## What 4 GHz → 5.5 GHz → 6 GHz → 6.5 GHz cost, and what it bought
 

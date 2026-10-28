@@ -163,7 +163,32 @@ first — one cut in every cell's tree and an output register, latency three —
 the period with it, on the evidence of a probe of that structure (`s2o@250`,
 +27 ps at 430 µm²).
 
-**This clause is met by the current build, by 1.93 ps.** Place-and-route on
+**This clause is met by the current build, by 0.66 ps.** Place-and-route on
+2026-10-28 at [[CON-TECH-001]]'s technology with the implementation of
+[[D-0031]] — the chain retimed one cycle a cell, one 3:2 layer a stage, four
+pair enables a cell, the output adder over four stages (`L = 16`), the
+registers' resets as [[D-0028]] and [[D-0029]] left them, [[D-0025]]'s
+implementation settings and the `rst` port a two-cycle path ([[D-0026]]) — the
+I/O delays at 20 % of 113 ps against [[D-0020]]'s reference, setup read at TT
+and hold at FF:
+
+```text ndf:normative
+setup   TT   +0.66 ps worst slack, TNS 0 ps, 0 violating endpoints      MET
+hold    FF   0 violating endpoints                                      MET
+Fmax    TT   8901.54 MHz   = 112.34 ps minimum period, register to register
+area         833 um^2 at 50 % utilisation
+DRC          0 over the abstract LEF the router routes against
+```
+
+The worst path at 113 ps is register to register, into a Booth row register: a
+coefficient register through a buffer, the digit select (`AO21`) and the sign's
+`XNOR2`, 43.28 ps of clock-to-Q, 55.66 ps of logic and 7.20 ps of setup, with
+the clock 75.47 ps to the launch and 68.58 ps to the capture. The next limits are
+within 4 ps of it: the pair's high half of `s` (+1.88 ps) and the `c_shift`
+port into the coefficient registers (+3.74 ps); the worst output path has
++6.04 ps. As at 137 ps the margin is below [[Q-010]]'s missing derate.
+
+**What [[D-0030]] measured at 137 ps: met by 1.93 ps.** Place-and-route on
 2026-10-27 at [[CON-TECH-001]]'s technology with the implementation of [[D-0029]]
 unchanged — the pipeline of [[D-0027]] (`L = 6`), its coefficient registers,
 data registers and accumulators without reset ([[D-0028]], [[D-0029]]),
@@ -460,6 +485,27 @@ clause carried until 2026-09-21 was seeded at 12 % of the pins, and nothing in
 the tool's output said so.
 
 ```text ndf:normative
+measured 2026-10-28, at CON-TECH-001's technology and CON-TIME-001's 113 ps,
+on the implementation of D-0031, annotated from a simulated trace of
+VER-STIM-001's own vocabulary (IO-RST-001's reset, a load, the drain), in
+100 fs ticks:
+
+  internal     28.6 mW    81 %
+  switching    6.39 mW    18 %
+  leakage      69.8 uW     0.2 %
+  total        35.1 mW    = 3.97 pJ per cycle
+
+  by group     sequential 19.7 mW, combinational 3.13 mW, clock 12.2 mW
+  driven       40 streams, 1555 cycles, 515 accepted samples
+  seeded       14261 of 14261 pins, 100 % of the netlist
+```
+
+**113 ps cost 73 % more energy per sample than 137 ps** ([[D-0031]]): 21 % more
+samples a second, from 755 more routed flip-flops clocked every cycle — the
+sequential and clock groups grew from 13.4 to 31.9 mW. At 137 ps on 2026-10-27
+it measured:
+
+```text ndf:normative
 measured 2026-10-27, at CON-TECH-001's technology and CON-TIME-001's 137 ps,
 on the implementation of D-0029 unchanged (D-0030), annotated from a simulated trace of
 VER-STIM-001's own vocabulary (IO-RST-001's reset, a load, the drain), in
@@ -603,7 +649,14 @@ needs more has departed from [[ARCH-CHAIN-001]]:
 The left column is the requirement, because [[PRM-ACCW-001]] defaults to 18. The
 right column is the explore point the same clause admits.
 
-Area, at [[CON-TECH-001]]'s technology and no other: **569 µm²** post-route at
+Area, at [[CON-TECH-001]]'s technology and no other: **833 µm²** post-route at
+50 % utilisation, measured 2026-10-28 against the 113 ps period
+[[CON-TIME-001]] states, on the implementation of [[D-0031]], 1528 flip-flops
+routed of 2341 — the four enable copies a cell, the sample registers and the
+sign's copies kept, the rows' constant bits folded. That is 264 µm² (46 %)
+over the 137 ps design, all of it the step's registers and the sizing the
+period buys; area rises from 813 µm² at 118 ps to 840 µm² at 110 ps across
+[[D-0031]]'s sweep. At 137 ps it was **569 µm²** post-route at
 50 % utilisation, measured 2026-10-27 against the 137 ps period
 [[CON-TIME-001]] states, on the implementation of [[D-0029]] unchanged ([[D-0030]]), 773
 flip-flops routed of 1068 — 5 µm² over 140 ps, the sizing the tighter period

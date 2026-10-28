@@ -7,7 +7,9 @@ moved the target to **181.8 ps (5.5 GHz)**, the name kept as history ([[D-0018]]
 2026-10-21 to **166.7 ps (6 GHz)** ([[D-0020]], [[D-0025]]), and on 2026-10-23 to
 **153.8 ps (6.5 GHz)** ([[D-0026]], [[D-0027]]), and on 2026-10-26 to **140 ps
 (7.14 GHz)** ([[D-0028]], [[D-0029]]), and on 2026-10-27 to **137 ps (7.30 GHz)**,
-the fastest it closes at ([[D-0030]]). At the fork it states
+the fastest it closes at ([[D-0030]]), and on 2026-10-28 to **113 ps (8.85 GHz)**,
+the fastest the chain retimed one cycle a cell closes at, latency sixteen
+([[D-0031]]). At the fork it states
 exactly what `fir` states — 250 ps, latency three — and it moves only by
 measured steps, each recorded in [`../ITERATIONS.md`](../ITERATIONS.md).
 [[D-0001]]…[[D-0015]] and the change log before its first entry are `fir`'s

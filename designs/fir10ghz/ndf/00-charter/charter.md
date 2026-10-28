@@ -11,7 +11,9 @@ clock's insertion ([[D-0020]], [[D-0025]]), and on 2026-10-23 to **153.8 ps
 [[D-0027]]), the accumulators without reset since 2026-10-26 ([[D-0028]]), and
 on 2026-10-26 to **140 ps (7.14 GHz)** with the coefficients without reset too
 ([[D-0029]]), and on 2026-10-27 to **137 ps (7.30 GHz)**, the fastest period that
-implementation closes at ([[D-0030]]); the clauses below
+implementation closed at ([[D-0030]]), and on 2026-10-28 to **113 ps (8.85 GHz)**
+with the chain retimed one cycle a cell and one level of arithmetic a stage,
+latency sixteen ([[D-0031]]); the clauses below
 state what the design meets today, and move toward that goal only as measured
 steps reach it.
 
@@ -85,13 +87,14 @@ The design SHOULD achieve:
    stall condition anywhere in the block ([[FIR-RATE-001]], [[CON-RATE-001]]).
 2. A small fixed latency: the result of a sample available a fixed number of
    cycles after that sample is accepted, the fewest the target period allows —
-   three at 250 ps ([[FIR-LAT-001]]). It was one cycle, "the cycle after", until
-   2026-10-14, when the user traded it for the period ([[D-0015]]).
+   three at 250 ps, sixteen at 113 ps ([[FIR-LAT-001]], [[D-0031]]). It was one
+   cycle, "the cycle after", until 2026-10-14, when the user traded it for the
+   period ([[D-0015]]); since [[D-0031]] it also grows by one cycle a tap.
 3. Full arithmetic unit utilisation: every multiplier does useful work on every
    accepted sample, with no bubble and no interleaving requirement ([[D-0001]]).
-4. A local datapath: cell-to-cell connections only, with one broadcast net as the
-   single exception, so the structure extends to more taps without a crossbar
-   ([[ARCH-CHAIN-001]]).
+4. A local datapath: cell-to-cell connections only, so the structure extends to
+   more taps without a crossbar ([[ARCH-CHAIN-001]]). Until [[D-0031]] the sample
+   net was a broadcast, the single exception.
 5. A defined result for every sample, except those before the first coefficient
    load after a reset and the first `TAPS - 1` after it, and across a coefficient
    change ([[FIR-RESET-001]], [[IO-COEF-002]]); the exception was bought for the
