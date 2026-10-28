@@ -11,6 +11,21 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-10-28 — The stage map says what the NDF feeds
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `30-interfaces/outputs.md`, `30-interfaces/python-api.md`,
+  `decisions/D-0011.md` (new) · prefixes `CLI` `D` · baseline `spec-v0.1`
+- **Kind:** refined, decision
+- **Source:** the user, 2026-10-28; `scripts/harness.py` `ndf_feed`, `ndf_feeds`,
+  `cmd_stages`
+- **Clauses added:** `D-0011`
+- **Clauses modified:** `CLI-OUT-005` (the second section, its line grammar and
+  its last line; no `since=` bumped); `CLI-API-001` (rows for `ndf_feed` and
+  `ndf_feeds`, which the suite now reads)
+- **Invalidates:** anything that parsed `harness.py stages` or `flow.sh --list`
+  up to the stage notes. Nothing in the repository does.
+
 ### 2026-10-27 — The NDF format as clauses
 
 - **Author:** andri · **Commit:** this entry's

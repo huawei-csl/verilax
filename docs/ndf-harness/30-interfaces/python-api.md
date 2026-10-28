@@ -68,6 +68,8 @@ lines_of | function | (spec: dict, field: str) -> list[str] | A `|` block as the
 listed | function | (spec: dict, field: str) -> list[str] | A field that may be one name or a list of them — `from`, `owed`, `classes`.
 load | function | () -> dict | read_yaml(MANIFEST), exiting with a message when the file is absent
 load_todo | function | (path: Path = <repo>/TODO.md) -> dict | governance: TODO.md as data
+ndf_feed | function | (manifest: dict, role: dict) -> str | How a role comes out of a design's NDF, or "" when nothing ties it to one.
+ndf_feeds | function | (manifest: dict) -> dict[str, list[tuple[str, str]]] | stage -> [(how, what)], in stage order, for the stage map.
 print_todo | function | (data: dict) -> None | governance: the burn-down report prints
 print_worktrees | function | (primary: Path, by_id: dict[str, dict]) -> None | governance: the worktree list report prints
 read_stamp | function | (path: Path) -> dict | A stage's own record of what it read and wrote, as `{meta, in, out}`.
