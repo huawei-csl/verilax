@@ -352,6 +352,27 @@ def sample_reg(m: CycleAwareCircuit, domain: CycleAwareDomain, *,
 sample_reg.__pycircuit_name__ = "sample_reg"
 
 
+def bit_reg(m: CycleAwareCircuit, domain: CycleAwareDomain, *,
+            inputs: dict | None = None, prefix: str = "bit_reg") -> dict:
+    """One flip-flop without reset: `q <- d` every cycle (D-0031).
+
+    A copy of a bit some other register also holds, kept a module of its own
+    for `acc_en_reg`'s reason, so that the copies are not merged back into one.
+    `fir6_top` holds the output register's sign bit in three of them, each
+    driving a third of `y_data`'s sign extension (D-0004).
+    """
+    d = _in(inputs, "d", m, domain, prefix, 1)
+    q = domain.signal(width=1, no_reset=True, name=f"{prefix}_q")
+    q <<= d
+    outs = {"q": q}
+    if inputs is None:
+        m.output(f"{prefix}_q", wire_of(q))
+    return outs
+
+
+bit_reg.__pycircuit_name__ = "bit_reg"
+
+
 def mac_cell(
     m: CycleAwareCircuit,
     domain: CycleAwareDomain,
@@ -385,8 +406,16 @@ def mac_cell(
     # after every reset (IO-COEF-001) defines it, zeros for the zero filter
     # D-0005's reset used to give.
     coef  = domain.signal(width=coef_bits(coef_w), no_reset=True, name=f"{prefix}_c")
-    acc_s = domain.signal(width=acc_w,  no_reset=True, name=f"{prefix}_s")
-    acc_k = domain.signal(width=acc_w,  no_reset=True, name=f"{prefix}_k")
+    # Each half of the pair in two registers, low and high, so that each loads
+    # under its own copy of the enable (D-0031); `s` and `k` are their
+    # concatenations, the same W-bit values as before.
+    lo_w = acc_w // 2
+    acc_s_lo = domain.signal(width=lo_w, no_reset=True, name=f"{prefix}_s_lo")
+    acc_s_hi = domain.signal(width=acc_w - lo_w, no_reset=True, name=f"{prefix}_s_hi")
+    acc_k_lo = domain.signal(width=lo_w, no_reset=True, name=f"{prefix}_k_lo")
+    acc_k_hi = domain.signal(width=acc_w - lo_w, no_reset=True, name=f"{prefix}_k_hi")
+    acc_s = cat(acc_s_hi, acc_s_lo)
+    acc_k = cat(acc_k_hi, acc_k_lo)
 
     # The cell's own copy of the accumulator enable (D-0019): a register of
     # `acc_v` in a module of its own, so that the six copies are not merged back
@@ -396,9 +425,13 @@ def mac_cell(
     # copies already were. Reset-low, so a sample in flight at a reset is never
     # accumulated (FIR-RESET-001).
     acc_en = domain.call(acc_en_reg, inputs={"d": acc_v}, prefix=f"{prefix}_en")["q"]
-    # D-0031: and a second copy, so each drives one half of the pair's enables.
-    # One flip-flop driving all 36 bound the pair at 125 ps on its buffer tree.
-    acc_en_k = domain.call(acc_en_reg, inputs={"d": acc_v}, prefix=f"{prefix}_enk")["q"]
+    # D-0031: and three more copies, so each of the four drives one half of one
+    # half of the pair (9 enables at W = 18). One flip-flop driving all 36 bound
+    # the pair at 125 ps on its buffer tree, two still needed one at 115 ps.
+    # `acc_en` itself is also the next cell's `acc_v` and drives the low half of `s`.
+    en_copies = [acc_en] + [
+        domain.call(acc_en_reg, inputs={"d": acc_v}, prefix=f"{prefix}_en{i}")["q"]
+        for i in (1, 2, 3)]
 
     # The cell's own register of the sample (D-0021): the port's `x_data`,
     # one cycle late, in a module of its own like the enable. Since D-0020 the
@@ -494,8 +527,12 @@ def mac_cell(
     # accepted sample and at no other time (FIR-ADV-001, DEF-SAMPLE-001),
     # `c_shift` moves the coefficient chain one place (IO-COEF-001).
     coef.assign(c_in, when=c_shift)
-    acc_s.assign(s_next, when=acc_en)
-    acc_k.assign(k_next, when=acc_en_k)
+    for reg, nxt, lsb, w, en in (
+            (acc_s_lo, s_next, 0, lo_w, en_copies[0]),
+            (acc_s_hi, s_next, lo_w, acc_w - lo_w, en_copies[1]),
+            (acc_k_lo, k_next, 0, lo_w, en_copies[2]),
+            (acc_k_hi, k_next, lo_w, acc_w - lo_w, en_copies[3])):
+        reg.assign(nxt.slice(lsb=lsb, width=w), when=en)
 
     return outs
 

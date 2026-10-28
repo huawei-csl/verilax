@@ -81,7 +81,7 @@ from fir_params import (
     adder_chunks,
     adder_cuts,
 )
-from mac_cell import booth_encode, mac_cell
+from mac_cell import bit_reg, booth_encode, mac_cell
 from widths import sext_to
 
 
@@ -338,7 +338,20 @@ def fir6_top(
     total = resolved
     y_q = _reg("y_q", acc_w)
     y_q <<= total
-    y_data = sext_to(y_q, result_w)
+    # D-0031: the sign extension from copies of the sign bit, five ports each at
+    # most. One flip-flop's sign driving 15 ports through one inverter missed the
+    # output delay at 115 ps.
+    ext = result_w - acc_w
+    if ext <= 0:
+        y_data = sext_to(y_q, result_w)
+    else:
+        sign_d = total.slice(lsb=acc_w - 1, width=1)
+        bits = []
+        for g in range((ext + 4) // 5):
+            copy = domain.call(bit_reg, inputs={"d": sign_d},
+                               prefix=f"{prefix}_ysign{g}" if prefix else f"ysign{g}")["q"]
+            bits += [copy] * min(5, ext - 5 * g)
+        y_data = cat(*reversed(bits), y_q)
 
     outs = {"y_valid": y_valid, "y_data": y_data}
 

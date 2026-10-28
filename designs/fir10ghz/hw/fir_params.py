@@ -45,7 +45,7 @@ PRODUCT_W = COEF_W + SAMPLE_W
 # in `ADDER_CHUNKS` conditional-sum chunks (4 since D-0022, 6 since D-0031).
 PRODUCT_STAGES = 4
 ADDER_CHUNKS = 6
-ADDER_STAGES = 3
+ADDER_STAGES = 4
 
 # 1 (the sample register) + the product stages + 2 (the accumulate stages A and
 # B) + taps - 1 (the systolic skew, one cycle a cell) + the adder stages.

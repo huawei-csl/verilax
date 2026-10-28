@@ -106,7 +106,7 @@ export PLACE_DENSITY          ?= 0.60
 # module's hierarchy (ORFS's SYNTH_KEEP_MODULES -> keep_hierarchy) stops that,
 # and OpenROAD links the netlist flat afterwards. tests/test_params.py checks
 # that this line is here.
-export SYNTH_KEEP_MODULES     = acc_en_reg sample_reg
+export SYNTH_KEEP_MODULES     = acc_en_reg sample_reg bit_reg
 
 # ── REPAIR AIMS 10 PS PAST ZERO (D-0025) ─────────────────────────────────
 # ORFS's repair_timing (after CTS and after global route) stops at zero slack
