@@ -39,6 +39,7 @@ APP_LABEL = {"raytrace": "ray tracing", "bfs": "BFS", "histeq": "histogram eq."}
 P_TAB1 = {"matmul": (0.88, 285), "conv2d": (0.87, 336), "dct": (0.93, 168), "axpy": (0.76, 90), "dotp": (0.74, 92)}
 P_FIG13 = {"matmul": (225, 231), "conv2d": (234, 256), "dct": (235, 256), "axpy": (195, 256), "dotp": (190, 245)}
 P_DBUF = {"matmul": (0.94, 306), "dct": (0.99, 178), "conv2d": (0.98, 381)}
+P_DBUF_REWORDED = {"matmul"}  # the paper prints this IPC as "94%"
 P_APP = {"raytrace": 0.91, "bfs": 0.51, "histeq": 0.40}
 
 # validated default categorical palette, slots in fixed order (dataviz skill)
@@ -201,6 +202,24 @@ def f(x, d=2):
     return f"{x:.{d}f}"
 
 
+# The colour of a cell by its relation to the paper (#R9; macros in paper.tex):
+# ours, in the paper's table, orange; the paper's own value as printed, green;
+# the paper's value rescaled (per core, or to 16 cores) or reworded, orange.
+PCT = "\\,\\%"
+
+
+def ours(x):
+    return f"\\adapted{{{x}}}"
+
+
+def tc23(x):
+    return f"\\verbatimtext{{{x}}}"
+
+
+def tc23_restated(x):
+    return f"\\adapted{{{x}}}"
+
+
 def write_tables(runs, tile, by, km, dm, am):
     GEN.mkdir(exist_ok=True)
     mac = {}
@@ -212,10 +231,10 @@ def write_tables(runs, tile, by, km, dm, am):
             x = km[(c, k)]
             pi, po = P_TAB1[k]
             first = f"\\multirow{{3}}{{*}}{{{LABEL[k]}}}" if j == 0 else ""
-            paper = (f"\\multirow{{3}}{{*}}{{{f(pi)}}} & \\multirow{{3}}{{*}}{{{f(po / 256, 3)}}}" if j == 0
-                     else " & ")
-            lines.append(f"{first} & {c} & {x['cycles']:,} & {f(x['ipc'])} & {f(x['opc'], 1)} & "
-                         f"{f(x['opc'] / x['cores'], 3)} & {paper} \\\\")
+            paper = (f"\\multirow{{3}}{{*}}{{{tc23(f(pi))}}} & \\multirow{{3}}{{*}}{{{tc23_restated(f(po / 256, 3))}}}"
+                     if j == 0 else " & ")
+            lines.append(f"{first} & {c} & {ours(format(x['cycles'], ','))} & {ours(f(x['ipc']))} & {ours(f(x['opc'], 1))} & "
+                         f"{ours(f(x['opc'] / x['cores'], 3))} & {paper} \\\\")
         lines.append("\\midrule" if k != KERNELS[-1] else "")
     (GEN / "tab1_kernels.tex").write_text("\n".join(lines).replace(",", "\\,") + "\n")
 
@@ -223,8 +242,8 @@ def write_tables(runs, tile, by, km, dm, am):
     lines = []
     for k in KERNELS:
         pb, pn = P_FIG13[k]
-        cells = " & ".join(f"{f(km[(c, k)]['speed_bar'], 1)} / {f(km[(c, k)]['speed_nobar'], 1)}" for c in CONFIGS)
-        lines.append(f"{LABEL[k]} & {cells} & {f(pb / 256 * 16, 1)} / {f(pn / 256 * 16, 1)} \\\\")
+        cells = " & ".join(ours(f"{f(km[(c, k)]['speed_bar'], 1)} / {f(km[(c, k)]['speed_nobar'], 1)}") for c in CONFIGS)
+        lines.append(f"{LABEL[k]} & {cells} & {tc23_restated(f'{f(pb / 256 * 16, 1)} / {f(pn / 256 * 16, 1)}')} \\\\")
     (GEN / "tab_scaling.tex").write_text("\n".join(lines) + "\n")
 
     # double-buffered
@@ -234,28 +253,30 @@ def write_tables(runs, tile, by, km, dm, am):
             d = dm[(c, k)]
             first = f"\\multirow{{3}}{{*}}{{{LABEL[k]}}}" if j == 0 else ""
             if k in P_DBUF:
-                pp = (f"\\multirow{{3}}{{*}}{{{f(P_DBUF[k][0])}}} & \\multirow{{3}}{{*}}{{{f(P_DBUF[k][1] / 256, 3)}}}"
+                ipc = (tc23_restated if k in P_DBUF_REWORDED else tc23)(f(P_DBUF[k][0]))
+                pp = (f"\\multirow{{3}}{{*}}{{{ipc}}} & \\multirow{{3}}{{*}}{{{tc23_restated(f(P_DBUF[k][1] / 256, 3))}}}"
                       if j == 0 else " & ")
             else:
                 pp = "\\multirow{3}{*}{--} & \\multirow{3}{*}{--}" if j == 0 else " & "
-            lines.append(f"{first} & {c} & {d['cycles']:,} & {f(d['ipc'])} & "
-                         f"{f(d['steady_opc'] / d['cores'], 3)} & {f(d['steady_compute_share'] * 100, 0)}\\,\\% & {pp} \\\\")
+            lines.append(f"{first} & {c} & {ours(format(d['cycles'], ','))} & {ours(f(d['ipc']))} & "
+                         f"{ours(f(d['steady_opc'] / d['cores'], 3))} & {ours(f(d['steady_compute_share'] * 100, 0) + PCT)} & "
+                         f"{pp} \\\\")
         lines.append("\\midrule" if k != KERNELS[-1] else "")
     (GEN / "tab_dbuf.tex").write_text("\n".join(lines).replace(",", "\\,").replace("\\\\,", "\\,") + "\n")
 
     # applications
     lines = []
     for a in APPS:
-        cells = " & ".join(f"{f(am[(c, a)]['speedup'], 1)}$\\times$ ({f(am[(c, a)]['of_ideal'] * 100, 0)}\\,\\%)"
+        cells = " & ".join(ours(f"{f(am[(c, a)]['speedup'], 1)}$\\times$ ({f(am[(c, a)]['of_ideal'] * 100, 0)}\\,\\%)")
                            for c in ("g4t2c2", "g1t4c4"))
-        lines.append(f"{APP_LABEL[a]} & {cells} & {f(P_APP[a] * 100, 0)}\\,\\% \\\\")
+        lines.append(f"{APP_LABEL[a]} & {cells} & {tc23(f(P_APP[a] * 100, 0) + PCT)} \\\\")
     (GEN / "tab_apps.tex").write_text("\n".join(lines) + "\n")
 
     # zero-load latency
     lines = []
     for c in CONFIGS:
         lat = by[(c, "latency")]["latency"]
-        cells = " & ".join(str(lat.get(x, "--")) for x in ("local", "group", "remote-group"))
+        cells = " & ".join(ours(lat[x]) if x in lat else "--" for x in ("local", "group", "remote-group"))
         lines.append(f"{c} & {cells} \\\\")
     (GEN / "tab_latency.tex").write_text("\n".join(lines) + "\n")
 
