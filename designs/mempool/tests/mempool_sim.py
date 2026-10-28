@@ -243,13 +243,16 @@ def run(exe: Path, hexf: Path, max_cycles: int = 2_000_000, timeout: int = 600, 
 
 
 def coverage_dumps(out: Path) -> list[Path]:
-    """The `coverage` stage's stimulus (TODO #131d): every test program on the
-    `tile` configuration, each as a VCD (`+vcd=`) of the testbench, of which
-    `hdl/scripts/port_coverage.py` reads the tile's ports."""
+    """The `coverage` stage's stimulus (TODO #131d): every test program the
+    `tile` configuration can run (not `GROUP_ONLY`'s, which need a group's
+    read-only cache and DMA), each as a VCD (`+vcd=`) of the testbench, of
+    which `hdl/scripts/port_coverage.py` reads the tile's ports."""
     cfg = Config.parse("tile")
     exe = build_sim(cfg)
     vcds = []
     for prog in PROGRAMS:
+        if prog in GROUP_ONLY and cfg.tile_only:
+            continue
         vcd = out / f"{prog}.vcd"
         rc, log = run(exe, build_program(prog, cfg), extra=(f"+vcd={vcd}",))
         if rc != 0 or "EOC 0" not in log:
