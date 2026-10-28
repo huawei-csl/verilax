@@ -44,6 +44,10 @@ GEN = PAPER / "generated"
 KERNELS = ("matmul", "conv2d", "dct", "axpy", "dotp")
 LABEL = {"matmul": "matmul", "conv2d": "2dconv", "dct": "dct", "axpy": "axpy", "dotp": "dotp"}
 CONFIGS = ("g4t2c2", "g1t4c4", "g2t2c4")
+# each reduced cluster in words, for a panel's title
+CFG_WORDS = {c: f"{c}: " + " \u00d7 ".join(f"{n} {w}{'s' if n != '1' else ''}" for n, w in
+                                          zip(re.fullmatch(r"g(\d+)t(\d+)c(\d+)", c).groups(), ("group", "tile", "core")))
+             for c in CONFIGS}
 APPS = ("raytrace", "bfs", "histeq")
 
 # The paper's values (tc23), for the comparison columns only; the mempool
@@ -132,12 +136,12 @@ def fig_scaling(km):
         ax.bar([x + w / 2 + 0.01 for x in xs], b, w, color=C2, label="without final barrier")
         n = km[(c, KERNELS[0])]["cores"]
         ax.axhline(n, color=INK2, lw=0.8, ls="--")
-        ax.text(len(KERNELS) - 0.5, n + 0.3, f"ideal {n}", ha="right", va="bottom", color=INK2, fontsize=6)
+        ax.text(-0.5, n + 0.3, f"ideal = {n}", ha="left", va="bottom", color=INK2, fontsize=6)
         ax.set_xticks(list(xs), [LABEL[k] for k in KERNELS], rotation=35, ha="right")
-        ax.set_title(c, color=INK)
+        ax.set_title(CFG_WORDS[c], color=INK)
         ax.set_ylim(0, 18.5)
         ax.grid(axis="x", visible=False)
-    axes[0].set_ylabel("speed-up over one core")
+    axes[0].set_ylabel(f"speed-up over one core ({n} cores)")
     h, l = axes[0].get_legend_handles_labels()
     fig.legend(h, l, loc="upper center", bbox_to_anchor=(0.5, 1.12), ncol=2)
     fig.savefig(FIG / "fig13_scaling.pdf", metadata={"CreationDate": None})
