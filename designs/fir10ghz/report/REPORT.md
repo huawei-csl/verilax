@@ -222,6 +222,41 @@ The values plotted, as the log writes them (the table view of both figures):
 | I12 | kept | TT | 140 | 134.16 | yes | — | 564 | 773 | 6 | 16.7 | 2.34 |
 | I13 | kept | TT | 137 | 135.07 | yes | — | 569 | 773 | 6 | 16.8 | 2.30 |
 
+### Throughput against area
+
+The block accepts a sample and delivers a result in every cycle
+([FIR-RATE-001](../ndf/20-behavior/filter.md)), so a step that closes its target
+runs at one sample per target period: throughput is 1 / target. This is the one
+figure here that divides a log cell rather than quoting it. Only the steps that
+closed their target at TT are on it — a step that missed has no rate it is known
+to run at, and the FF-era steps (F1–F6) were measured at the wrong corner. Circles are
+kept steps, joined in the order they were taken (F14, the reproduction, sits on
+F13 and I0 and its cell states no target result, so it is not drawn). The dashed lines are constant throughput per area: a
+step that moves up and to the right along one of them bought its speed at the
+same price per sample, and one that crosses them upward bought it cheaply.
+
+![Throughput (one sample per cycle) against area, every step that closed its target at TT](figures/throughput.svg)
+
+| step | verdict | target ps | throughput GS/s | area µm² | GS/s per 1000 µm² | L | energy pJ |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| F9 | kept | 600 | 1.67 | 358 | 4.66 | 1 | 1.27 |
+| F11 | kept | 400 | 2.50 | 327 | 7.65 | 1 | 1.18 |
+| F13 | kept | 250 | 4.00 | 454 | 8.81 | 3 | 1.76 |
+| I0 | kept | 250 | 4.00 | 454 | 8.81 | 3 | 1.76 |
+| I2 | kept | 250 | 4.00 | 529 | 7.56 | 5 | 2.21 |
+| I3 | kept | 181.8 | 5.50 | 551 | 9.98 | 5 | 2.29 |
+| I8 | kept | 166.7 | 6.00 | 597 | 10.05 | 6 | 2.55 |
+| I10 | kept | 153.8 | 6.50 | 612 | 10.62 | 6 | 2.57 |
+| I11 | kept | 153.8 | 6.50 | 553 | 11.76 | 6 | 2.25 |
+| I12 | kept | 140 | 7.14 | 564 | 12.66 | 6 | 2.34 |
+| I13 | kept | 137 | 7.30 | 569 | 12.83 | 6 | 2.30 |
+
+`fir`'s carry-save step (F9 → F11) was faster *and* smaller. Its pipeline cut (F13)
+bought rate with area, and at a better rate per area. From there `fir10ghz` nearly
+doubled the rate for about a quarter more area, and every kept step but I2 raised
+the rate per area. I11 is the only step that moved straight left: the same rate,
+for less area (the data registers without reset).
+
 ## The kept steps: what bound, what changed, what bound after
 
 **F3 — 500 ps, SLVT and tapered accumulators ([D-0009](../../fir/ndf/decisions/D-0009.md)).**
@@ -524,6 +559,54 @@ RTL change ([D-0030](../ndf/decisions/D-0030.md)) and closed it by +1.93 ps at
 569 µm² and 2.30 pJ per sample. What binds is cell 4's first product stage,
 with a 135.07 ps minimum period. The margin is the smallest this design has
 carried, and smaller than the derate Q-010 says is missing.
+
+## 7.30 GHz, register to register: where the 137 ps goes
+
+Every endpoint of I13's layout, read with OpenSTA at TT and grouped by the register
+it ends at (`ITERATIONS.md`, *I13, register to register*), shows a **balanced
+pipeline**. Each cell has the same stages, so each slack below is the worst of the six cells:
+
+| stage | endpoint register | worst slack ps |
+| --- | --- | ---: |
+| first product stage | `p0` | +1.93 |
+| accumulate pair | `s` | +1.95 |
+| accumulate pair | `k` | +6.78 |
+| first product stage | `p1` | +7.43 |
+| output adder, stage 1 | `oa_h1` | +8.24 |
+| second product stage | `q0` | +8.89 |
+| output register | `y_q` | +10.98 |
+| port `c_shift` → coefficient | `c` | +5.49 |
+| port → `y_data` | — | +19.50 |
+
+The six in-cell stages and the output adder all bind within 9 ps of each other.
+No single stage is the wall, so moving any one of them buys at most that much.
+The two worst paths, term by term (ps):
+
+| term | first product stage, cell 4 `c` → `p0` | accumulate pair, cell 2 `q0` → `s` |
+| --- | ---: | ---: |
+| clock-to-Q (`DFFHQNx1`) | 39.06 | 41.28 |
+| logic | 84.36 | 85.41 |
+| setup | 2.61 | 2.20 |
+| clock skew against the path | 9.03 | 6.15 |
+| slack | 1.93 | 1.95 |
+| **period** | **137.00** | **137.00** |
+
+The logic is four gates at 22–24 ps each. On the product stage these are an
+inverter (13.28 ps), the Booth digit select `AO22` (22.15) and two XOR levels.
+On the accumulate stage they are three `XNOR2`s and the pair's enable mux, an
+`OA21` (15.28). **About 50 ps of every cycle is not logic:** clock-to-Q, setup
+and skew. The clock tree's insertion is 65–75 ps. Three terms on these paths are
+not arithmetic:
+
+- the inverter behind the coefficient register, because ASAP7's `DFFHQN` has only
+  an inverted output;
+- the enable mux;
+- the 6–9 ps of skew.
+
+These three terms are the next steps, and none of them costs a cycle (TODO #146b). Below
+them, cutting each stage to one 3:2 layer halves the logic term and leaves the
+overhead, and the latency ceiling of 25 has the room for it (TODO #146c). The wall
+here is this RTL's, not the node's.
 
 ## What 4 GHz → 5.5 GHz → 6 GHz → 6.5 GHz cost, and what it bought
 

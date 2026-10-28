@@ -14,7 +14,11 @@ the report cannot disagree with the log: change a row and the next build changes
 the report, and `--check` (run by `scripts/tests/test_fir10ghz_report.py`, and so
 by `wt.sh verify`) fails until it has been rebuilt.
 
-**Nothing is computed.** A plotted value is a number that appears, as written, in
+**Nothing is computed** — with one exception, named here: throughput. The block
+accepts one sample and produces one result per cycle (FIR-RATE-001), so a step
+that closes its target at TT delivers 1 / target samples per second; the
+throughput-vs-area figure and its table divide 1000 by the target cell's number
+(GS/s from ps) and say so. Everything else: a plotted value is a number that appears, as written, in
 the log cell it was taken from — the first number of the cell unless `RULES` names
 another pattern for that row, and every rule asserts it still matches, so a log
 edit that moves a figure fails loudly instead of plotting the wrong one. A cell
@@ -329,6 +333,82 @@ def figures(pts: list[dict], meta: dict, out: Path, png: bool = False) -> None:
     plt.close(fig)
 
 
+def throughput_points(pts: list[dict], ff: set) -> list[dict]:
+    """The steps that closed their target at TT, with the rate that delivers.
+
+    One sample per cycle (FIR-RATE-001): throughput = 1 / target. A step that
+    missed its target has no rate it is known to run at, and an FF-corner step
+    (D-0012) none at TT, so neither is on the curve.
+    """
+    out = []
+    for p in pts:
+        if p["closes"] and p["target"] and p.get("area") and p["id"] not in ff:
+            out.append({**p, "gsps": 1000.0 / float(p["target"])})
+    return out
+
+
+def figure_throughput(pts: list[dict], meta: dict, out: Path, png: bool = False) -> None:
+    plt = _plt()
+    tp = throughput_points(pts, meta["ff"])
+    fig, ax = plt.subplots(figsize=(8.6, 4.6))
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    kept = [p for p in tp if p["verdict"] == "kept"]
+    other = [p for p in tp if p["verdict"] != "kept"]
+    # The kept steps in order: the path the design took through the plane.
+    ax.plot([f(p["area"]) for p in kept], [p["gsps"] for p in kept], "-", color=BLUE,
+            linewidth=1.0, alpha=0.45, zorder=2)
+    ax.plot([f(p["area"]) for p in kept], [p["gsps"] for p in kept], "o", color=BLUE,
+            markeredgecolor=SURFACE, markersize=8, linestyle="none",
+            label="kept step, closes its target at TT", zorder=3)
+    if other:
+        ax.plot([f(p["area"]) for p in other], [p["gsps"] for p in other], "o", color=SURFACE,
+                markeredgecolor=BLUE, markeredgewidth=1.6, markersize=8, linestyle="none",
+                label="reproduction", zorder=3)
+    # Labels: steps that share a point (F13, F14, I0 at 250 ps / 454 µm²) share a label.
+    groups: dict[tuple, list[str]] = {}
+    for p in tp:
+        groups.setdefault((p["area"], p["target"]), []).append(p["id"])
+    # I12 sits just below and left of I13: its label goes to the left.
+    left = {"I12"}
+    for (area, target), ids in groups.items():
+        y = 1000.0 / float(target)
+        on_left = left & set(ids)
+        ax.annotate(f"{', '.join(ids)}  {target} ps", xy=(float(area), y),
+                    xytext=(-7 if on_left else 7, -3), textcoords="offset points",
+                    ha="right" if on_left else "left", fontsize=7.5, color=INK2)
+    # Iso-efficiency lines: constant throughput per area, through the plot's span,
+    # each labelled near its left end, where no step sits, below the rising line.
+    xs, ytop = [300.0, 680.0], 8.5
+    for eff, xl in ((5, 470.0), (10, 400.0), (15, 330.0)):   # GS/s per 1000 µm²
+        ax.plot(xs, [eff * x / 1000.0 for x in xs], color=MUTED, linewidth=0.8,
+                linestyle=(0, (4, 3)), zorder=1)
+        ax.annotate(f"{eff} GS/s per 1000 µm²", xy=(xl, eff * xl / 1000.0),
+                    xytext=(2, -11), textcoords="offset points", ha="left",
+                    rotation_mode="anchor", fontsize=7, color=MUTED)
+    ax.set_xlim(300, 680)
+    ax.set_ylim(0, ytop)
+    ax.set_xlabel("area, µm² (post-route)")
+    ax.set_ylabel("throughput, G samples / s (= 1 / target)")
+    ax.legend(loc="upper left", fontsize=7.5)
+    fig.tight_layout()
+    _save(fig, out, "throughput", png)
+    plt.close(fig)
+
+
+def table_throughput(pts: list[dict], meta: dict) -> str:
+    head = ["step", "verdict", "target ps", "throughput GS/s", "area µm²",
+            "GS/s per 1000 µm²", "L", "energy pJ"]
+    out = ["| " + " | ".join(head) + " |",
+           "| --- | --- | " + " | ".join(["---:"] * (len(head) - 2)) + " |"]
+    for p in throughput_points(pts, meta["ff"]):
+        out.append("| " + " | ".join([
+            p["id"], p["verdict"], p["target"], f"{p['gsps']:.2f}", p["area"],
+            f"{1000.0 * p['gsps'] / float(p['area']):.2f}", p.get("L") or "—",
+            p.get("energy") or "—"]) + " |")
+    return "\n".join(out)
+
+
 # ── the tables ─────────────────────────────────────────────────────────────
 def _link_fix(cell: str, private: bool) -> str:
     """Log links are relative to designs/fir10ghz/; re-aim them, or drop them."""
@@ -404,6 +484,10 @@ def render(private: bool, fig_href: str) -> str:
         "{{steps}}": table_steps(rows, private),
         "{{points}}": table_points(pts, meta),
         "{{cost}}": table_cost(rows),
+        "{{throughput}}": table_throughput(pts, meta),
+        "{{fig:throughput}}": _figure("throughput", fig_href,
+                                      "Throughput (one sample per cycle) against area, every "
+                                      "step that closed its target at TT", private),
         "{{fig:period}}": _figure("period", fig_href,
                                   "Period per step: target, achieved, wall (log scale)", private),
         "{{fig:cost}}": _figure("cost", fig_href,
@@ -483,6 +567,7 @@ def main(argv=None) -> int:
     args.out.write_text(text, encoding="utf-8")
     rows, meta = read_log()
     figures(points(rows), meta, figdir, png=args.private)
+    figure_throughput(points(rows), meta, figdir, png=args.private)
     print(f"wrote {args.out} and the figures in {figdir}")
     return 0
 

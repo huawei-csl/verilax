@@ -1411,3 +1411,59 @@ same power.
 binds (as at I11e), and only a structural step moves it. The 1.93 ps margin is
 inside run-to-run noise and smaller than Q-010's missing derate.
 
+
+### I13, register to register (2026-10-28, TODO #146a; analysis, no new run)
+
+**What was measured.** Every endpoint's setup slack on I13's own layout
+(`build/pnr/results/asap7/fir6_top/base/6_final.odb`, the 137 ps run on main at
+`c9440b8`), read with OpenSTA over its SPEF at TT with propagated clocks
+(`report_checks -format end` over every register-to-register endpoint, then
+`-from [all_inputs]` and `-to [all_outputs]`), and the endpoints grouped by the
+register they end at. Each of the six cells holds the same stages, so a cell
+stage's slack is the worst over all six.
+
+```text
+stage (endpoint register)                          endpoints   worst slack ps
+cell, first product stage  p0 (pyc_reg_235)            78         +1.93
+cell, accumulate pair      s  (pyc_reg_10)            105         +1.95
+cell, accumulate pair      k  (pyc_reg_11)             92         +6.78
+cell, first product stage  p1 (pyc_reg_236)            54         +7.43
+output adder, stage 1      oa_h1 (pyc_reg_134)          5         +8.24
+cell, second product stage q0 (pyc_reg_259)            90         +8.89
+output register            y_q (pyc_reg_154)           18        +10.98
+cell, first product stage  p2 (pyc_reg_237)            54        +13.51
+cell, second product stage q1 (pyc_reg_260)            72        +17.17
+cell, coefficient          c  (pyc_reg_9)              90        +26.18
+port c_shift -> c (pyc_reg_9)                          90         +5.49
+port -> y_data                                         32        +19.50
+```
+
+**The two worst paths, term by term** (ps; the terms sum to the period):
+
+```text
+                      first product stage   accumulate pair s
+                      cell4 c[5] -> p0[8]   cell2 q0[11] -> s[11]
+clock-to-Q (DFFHQNx1)        39.06                41.28
+logic                        84.36                85.41
+                      INV 13.28, AO22 22.15, 3 x XNOR2 ~22-24,
+                      XOR2 22.76, XNOR2 23.62  OA21 (enable mux) 15.28
+setup                         2.61                 2.20
+clock skew against it         9.03                 6.15
+slack                         1.93                 1.95
+period                      137.00               137.00
+```
+
+**What it says.** The stages are balanced: the six in-cell stages and the
+output adder all bind within 9 ps of each other, so no single stage is the wall
+and moving one buys at most that. About 50 ps of every 137 ps cycle is
+clock-to-Q, setup and skew; the rest is four gates of logic at 22-24 ps each.
+The clock tree's insertion is 65-75 ps (setup skew on the worst path 9.69 ps,
+`report_clock_skew`). Three things on the worst paths are not arithmetic: the
+inverter behind the coefficient register (ASAP7's `DFFHQN` has only an inverted
+output, 13.28 ps at fanout 8), the accumulate pair's enable mux (`OA21`,
+15.28 ps), and the skew (6-9 ps). The ports come next: `c_shift` has +5.49 ps,
+`y_data` +19.50 ps.
+
+**Next (TODO #146b, #146c).** Take the three non-arithmetic terms out first
+(no latency); then cut each stage to one 3:2 layer, which roughly halves the
+logic term and leaves the ~50 ps overhead — the latency ceiling of 25 has room.
