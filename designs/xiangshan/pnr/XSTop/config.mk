@@ -62,3 +62,14 @@ export MAX_ROUTING_LAYER = M9
 # own grids are not tied to the top's here; that is a known gap of this first
 # assembly, recorded in #120o.
 export PDN_TCL = $(abspath $(TOP_DIR)/pdn.tcl)
+
+# --- placement ---------------------------------------------------------------------
+# Job 5707787 (2026-10-23) aborted 2 h 09 into timing-driven global placement:
+# its repair_design had inserted ~300 k buffers, then [CRITICAL RSZ-2008]
+# buffering pin input42884/Y: wire step options empty -- a port buffer's output
+# (P-0002). The top is glue between fixed macros, not a timing-closed netlist,
+# and ORFS itself leaves chip-level ports unbuffered. So placement is not
+# timing-driven and the ports are not buffered. The run that tried it first was
+# submitted with these as ORFS_VARS on 2026-10-28 (#120o).
+export GPL_TIMING_DRIVEN = 0
+export DONT_BUFFER_PORTS = 1
