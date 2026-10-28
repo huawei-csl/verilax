@@ -2,7 +2,8 @@
 r"""Draw every figure and write every table and number of the paper from the records.
 
 Reads data/runs.json (measure.py) and data/tile.json (collect_tile.py); writes
-figures/*.pdf, generated/*.tex and derived.json. The paper itself (TODO #R9: the
+figures/*.pdf, generated/*.tex and derived.json. The architecture diagrams (Figs. 1,
+2, 3, 8, 9) are draw_diagrams.py's, from the RTL's parameters and the NDF. The paper itself (TODO #R9: the
 original's text with these results put in) lives in the private repo, at
 docs/reports-internal/mempool-paper/mempool/, whose Makefile runs this script
 with --out into its own build directory. A number in the paper's text is a macro
@@ -27,6 +28,8 @@ from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import draw_diagrams  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -396,6 +399,7 @@ def main() -> int:
     fig_breakdown(km)
     fig_dbuf(dm)
     write_tables(runs, tile, by, km, dm, am)
+    draw_diagrams.draw(FIG, GEN)
     return 0
 
 

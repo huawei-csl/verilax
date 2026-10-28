@@ -13,7 +13,9 @@ becomes its weekly refresh rather than a second copy.
 | 1 (first) | 2026-10-28 | 25092a20 | [`paper/data/runs.json`](paper/data/runs.json) (56 RTL runs, commit `035d026`, 2026-10-28 10:40 UTC), [`paper/data/tile.json`](paper/data/tile.json) (the tile routed 2026-10-24) |
 
 **Changes since the last edition:** none. This is the first edition, so no
-placeholder was filled and no number moved.
+placeholder was filled and no number moved. Later on 2026-10-28 (TODO #141j) the
+placeholders of Figs. 1, 2, 3, 8 and 9 were replaced by diagrams drawn for this
+implementation; no number moved.
 
 ## How to read the verdicts
 
@@ -59,11 +61,20 @@ placeholder was filled and no number moved.
 
 ### Fig. 1, 2, 3, 8, 9: architecture diagrams
 
-These are drawings, not results. None is redrawn in this edition, so the paper
-keeps a placeholder for each. The architecture they show is built, with these
-exceptions: Top1 and Top4 of Fig. 2 are not built (D-0003), and Fig. 9's DMA
-frontend is this tree's own (D-0015). No #141 item owns the diagrams; the next
-#R9 edition should generate them.
+These are drawings, not results. Since 2026-10-28 (TODO #141j) each is drawn for
+this implementation by `paper/scripts/draw_diagrams.py` (TikZ), which reads the
+counts and widths from the RTL's defaults (`mempool_cluster.sv`, `mp_group.sv`,
+`mp_dma.sv`, `mempool_pkg.sv`'s directions) and stops if they disagree with the
+NDF's `PRM-*` defaults; a changed parameter redraws them. Where ours differs, the
+caption says so. The verdict judges the structure drawn against the paper's.
+
+| Figure | What is drawn | Differs from the paper's figure | Verdict | Rests on |
+| --- | --- | --- | --- | --- |
+| Fig. 1, hierarchy | tile (4 cores, L0 4×256 b, L1 I$ 2 KiB 2-way, 16 banks, 9×16 tile crossbar, 4 remote ports), group (16 tiles, local/E/N/NE 16×16 crossbars, AXI node with RO cache, 4 DMA backends), cluster (4 groups, g⊕1/2/3 links), system | the system (L2, control registers, boot ROM) is a simulation model; the DMA frontend, splitter and top distributor are drawn in the cluster | `reproduced` | D-0003, D-0005, D-0008, D-0022 |
+| Fig. 2, topologies | Top1, Top4, TopH, sized from the parameters | only TopH is built; its tile crossbar is 9×16, with the DMA port | TopH `reproduced`; Top1, Top4 `not run` (#141k) | D-0003 |
+| Fig. 3, scrambling | the bit fields at `s` = 6, `t` = 6, `b` = 4; the map in 64 B cells for all 64 tiles | the paper draws four tiles at word granularity; ours all 64 at one tile row per cell | `reproduced` | D-0012 |
+| Fig. 8, AXI tree | radix 16, one 8 KiB RO cache (crossbar, cache, bypass, mux), outer node | the DMA backends join after the cache, on its bypass side, not as leaves beside the tiles; no cluster-level node, the four group ports go to the system crossbar | `deviates` | D-0005, D-0019 item 2, D-0023 |
+| Fig. 9, DMA | frontend (queue of 2), splitter (4 KiB lines), cluster distributor 1:4, group distributor 1:4, 4 backends of 4 tiles each | the frontend's registers and the backend's four slots are this tree's own design, in 64 B units | chain `reproduced`; internals `deviates` | D-0015, D-0025 |
 
 ### Fig. 4: topology study (VER-NET-001)
 
@@ -287,5 +298,3 @@ account for them.
   the RTL (#141g).
 - No re-hardened tile. The routed tile is from 2026-10-24 and predates #141c's
   RTL (#141f).
-- No architecture diagrams. Fig. 1, 2, 3, 8 and 9 are placeholders; the next
-  #R9 edition should generate them.
