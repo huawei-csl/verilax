@@ -185,6 +185,9 @@ def fir6_top(
     # free.
     zero = cas(domain, m.const(0, width=acc_w), cycle=0)
     s_up, k_up = zero, zero
+    # D-0031: the sample and the enable enter at cell 5 and travel down the
+    # chain one cell a cycle, through each cell's own registers of them.
+    x_up, en_up = x_data, v2
     # D-0023: a coefficient is Booth-encoded once, where it enters the chain,
     # and travels encoded; cell 5's c_in is the encoded c_in port.
     c_up = booth_encode(m, domain, c_in, coef_w)
@@ -194,8 +197,8 @@ def fir6_top(
         cell = domain.call(
             cell_module,
             inputs={
-                "x_data":  x_data,
-                "acc_v":   v1,
+                "x_data":  x_up,
+                "acc_v":   en_up,
                 "c_in":    c_up,
                 "c_shift": c_shift,
                 "s_up":    s_up,
@@ -207,6 +210,7 @@ def fir6_top(
         # IO-COEF-001 shifts c[k] <- c[k+1]. Both edges run cell k+1 -> cell k,
         # so one loop carries both.
         s_up, k_up, c_up = cell["s"], cell["k"], cell["c"]
+        x_up, en_up = cell["x"], cell["en"]
 
     # ── 3, the rest. y_valid: x_valid delayed by five cycles, nothing more ──
     # FIR-LAT-001. No enable and no condition: `y_valid` is high in exactly the
@@ -214,13 +218,17 @@ def fir6_top(
     # variation and no warm-up. The pipeline free-runs, so a result in flight
     # arrives whatever the input does meanwhile; reset-low, so reset discards
     # the samples in flight (FIR-RESET-001, D-0015).
-    v3 = _valid("v3")
-    v3 <<= v2
-    v4 = _valid("v4")
-    v4 <<= v3
+    # Since D-0031 the count runs through the chain: cell 0's enable is high in
+    # the cycle before its pair loads, edge 4 + taps; then the output adder's two
+    # stages and the output register.
+    v_p = _valid("v_p")
+    v_p <<= en_up
+    v_o = _valid("v_o")
+    v_o <<= v_p
     y_valid = _valid("y_valid_q")
-    y_valid <<= v4
-    assert LATENCY == 6, "FIR-LAT-001: x_valid_q, v1, v2, v3, v4, y_valid_q — six cycles"
+    y_valid <<= v_o
+    assert LATENCY == 6 + taps, ("FIR-LAT-001: x_valid_q, v1, v2, one enable per cell, "
+                                 "v_p, v_o, y_valid_q")
 
     # ── 4 + 5. The result ────────────────────────────────────────────
     # Cell 0's partial sum r[0] = s[0] + k[0], resolved by the one

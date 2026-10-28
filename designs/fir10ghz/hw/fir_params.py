@@ -37,7 +37,7 @@ PRODUCT_W = COEF_W + SAMPLE_W
 # registered the sample input at the boundary, toward 166.7 ps (L = 6). `fir6_top`
 # asserts its valid pipeline is this deep, and the tests measure it out of the
 # block and compare.
-LATENCY = 6
+LATENCY = 12
 
 # IO-SIG-001: `y_data out 32`. D-0004 is why 32 and not the 18 FIR-RANGE-001
 # proves sufficient — the surplus bits are sign extension, not information.

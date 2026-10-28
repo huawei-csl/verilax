@@ -27,6 +27,7 @@ import fir6_model
 import fir6_sim
 from fir6_model import (
     LATENCY,
+    LOAD_GAP,
     N_TAPS,
     PROLOGUE,
     Cycle,
@@ -264,7 +265,7 @@ def test_the_cycle_reference_emits_before_it_updates():
         y_valid, y_data = simulate_reference(cycles, latency=latency)
 
         at = len(fresh_cycles(coefs))          # the cycle the sample is accepted
-        drain = len(reset_cycles()) + N_TAPS   # the cycle the drain starts in
+        drain = len(reset_cycles()) + len(load_cycles(coefs))   # the cycle the drain starts in
         assert y_valid[:drain + latency] == [0] * (drain + latency)
         assert y_valid[drain + latency:at + latency] == [1] * PROLOGUE
         assert y_valid[at + latency] == 1 and y_data[at + latency] == 21
@@ -316,10 +317,16 @@ def test_the_cycle_reference_holds_state_across_idle_cycles():
 # ── 5. Vocabulary — VER-STIM-001 ─────────────────────────────────────────
 
 def test_load_is_exactly_six_shifts_in_tap_order():
-    """`load(c)` — IO-COEF-001, and the length rule VER-STIM-001 makes normative."""
+    """`load(c)` — IO-COEF-001, and the length rule VER-STIM-001 makes normative.
+
+    Since D-0031 the six shifts follow IO-COEF-003's `LOAD_GAP` quiet cycles,
+    which are part of the pattern.
+    """
     coefs = [11, -22, 33, -44, 55, -66]
     cycles = load_cycles(coefs)
-    assert len(cycles) == N_TAPS
+    assert len(cycles) == LOAD_GAP + N_TAPS
+    assert all(c == Cycle() for c in cycles[:LOAD_GAP]), "the gap is quiet"
+    cycles = cycles[LOAD_GAP:]
     assert [c.c_in for c in cycles] == coefs, "tap 0 first, tap 5 last"
     assert all(c.c_shift == 1 and c.x_valid == 0 and c.rst == 0 for c in cycles)
 
@@ -339,7 +346,9 @@ def test_a_wrong_length_load_is_refused(count):
 def test_a_partial_load_is_shorter_than_a_set(count):
     """`partial(v)` — the rotated mixture, and it refuses to be a whole load."""
     cycles = partial_load_cycles([1] * count)
-    assert len(cycles) == count
+    assert len(cycles) == LOAD_GAP + count
+    assert all(c == Cycle() for c in cycles[:LOAD_GAP]), "the gap is quiet (D-0031)"
+    cycles = cycles[LOAD_GAP:]
     assert all(c.c_shift == 1 and c.x_valid == 0 for c in cycles)
     with pytest.raises(ValueError):
         partial_load_cycles([0] * N_TAPS)

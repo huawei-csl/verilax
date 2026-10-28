@@ -264,6 +264,12 @@ def undefined_cycles(cycles) -> set[int]:
     cycle of a reset still presents what was due in it (FIR-RESET-001).
     """
     out, prev = set(), 0
+    # A trace that opens in reset has no state before it for its first cycle to
+    # present: power-on leaves every register random (`POWER_ON`), so the first
+    # cycle of that reset is as undefined as the N - 1 after it. Which register
+    # bit happens to power on high is the simulator's draw, not the design's.
+    if cycles and cycles[0].rst:
+        out.add(0)
     for t, c in enumerate(cycles):
         if c.rst and not prev:
             out.update(range(t + 1, t + RESET_CYCLES))

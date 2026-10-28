@@ -42,7 +42,7 @@
 namespace {
 
 constexpr int MAX_TAPS = 6;   // PRM-TAPS-001: tap count N, default=6
-constexpr int LATENCY = 6;    // FIR-LAT-001: latency L, 6 cycles since D-0021 (5 since D-0017, 3 since D-0015, 1 before)
+constexpr int LATENCY = 12;   // FIR-LAT-001: latency L, 12 cycles since D-0031 (6 since D-0021, 5 since D-0017, 3 since D-0015, 1 before)
 constexpr int PROLOGUE = MAX_TAPS - 1;  // DEF-DRAIN-001: the drain after every load, FIR-RESET-001 since D-0028
 constexpr int RESET_CYCLES = 2;  // IO-RST-001: rst held N = 2 cycles, then N cycles with x_valid and c_shift low (D-0026)
 

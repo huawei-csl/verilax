@@ -26,7 +26,8 @@ SAMPLE_MIN = -128   # PRM-WIDTH-001: Wx = 8, so the sample alphabet is int8
 SAMPLE_MAX = 127
 COEF_MIN = -128     # PRM-WIDTH-001: Wc = 8
 COEF_MAX = 127
-LATENCY = 6         # FIR-LAT-001: latency L, 6 cycles since D-0021 (5 since D-0017, 3 since D-0015, 1 before)
+LATENCY = 12        # FIR-LAT-001: latency L, 12 cycles since D-0031 (6 since D-0021, 5 since D-0017, 3 since D-0015, 1 before)
+LOAD_GAP = 5        # IO-COEF-003: c_shift low for 5 cycles after the last accepted sample (D-0031; 0 before)
 RESET_CYCLES = 2    # IO-RST-001: rst held N = 2 cycles, then N with x_valid and c_shift low (D-0026; 1, with no window, before)
 
 
@@ -135,7 +136,19 @@ def load_cycles(coefs: Sequence[int]) -> list[Cycle]:
         raise ValueError(
             f"a coefficient load is exactly {N_TAPS} shifts, not {len(coefs)} "
             "(IO-COEF-001); a shorter burst is partial_load_cycles")
-    return [Cycle(c_shift=1, c_in=c) for c in coefs]
+    return quiet_before_load() + [Cycle(c_shift=1, c_in=c) for c in coefs]
+
+
+def quiet_before_load() -> list[Cycle]:
+    """IO-COEF-003's gap: `LOAD_GAP` cycles with `x_valid` and `c_shift` low.
+
+    Since D-0031 cell k multiplies a sample `5 - k` cycles after cell 5 does,
+    so the last sample accepted before a load still reads cell 0's coefficient
+    five cycles later; a shift in those cycles would reach it. The gap is part
+    of the `load` pattern, as the quiet cycles are part of `reset`'s, so no test
+    can follow a sample with a shift too early by accident.
+    """
+    return [Cycle()] * LOAD_GAP
 
 
 def partial_load_cycles(coefs: Sequence[int]) -> list[Cycle]:
@@ -149,7 +162,7 @@ def partial_load_cycles(coefs: Sequence[int]) -> list[Cycle]:
         raise ValueError(
             f"a partial load is fewer than {N_TAPS} shifts, not {len(coefs)} "
             "(IO-COEF-001); a whole set is load_cycles")
-    return [Cycle(c_shift=1, c_in=c) for c in coefs]
+    return quiet_before_load() + [Cycle(c_shift=1, c_in=c) for c in coefs]
 
 
 def sample_cycles(xs: Iterable[int]) -> list[Cycle]:

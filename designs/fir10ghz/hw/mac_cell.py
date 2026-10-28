@@ -388,10 +388,13 @@ def mac_cell(
     acc_s = domain.signal(width=acc_w,  no_reset=True, name=f"{prefix}_s")
     acc_k = domain.signal(width=acc_w,  no_reset=True, name=f"{prefix}_k")
 
-    # The cell's own copy of the accumulator enable, `x_valid` two cycles late
-    # (D-0019): a register of `acc_v` in a module of its own, so that the six
-    # copies are not merged back into one. Reset-low, as `v2` is, so a sample in
-    # flight at a reset is never accumulated (FIR-RESET-001).
+    # The cell's own copy of the accumulator enable (D-0019): a register of
+    # `acc_v` in a module of its own, so that the six copies are not merged back
+    # into one. Since D-0031 `acc_v` is the upstream cell's enable (cell 5's is
+    # the top level's `v2`), so each cell's enable is its upstream's one cycle
+    # later -- the skew of the systolic chain, carried by the registers the
+    # copies already were. Reset-low, so a sample in flight at a reset is never
+    # accumulated (FIR-RESET-001).
     acc_en = domain.call(acc_en_reg, inputs={"d": acc_v}, prefix=f"{prefix}_en")["q"]
 
     # The cell's own register of the sample (D-0021): the port's `x_data`,
@@ -401,8 +404,12 @@ def mac_cell(
     # cells' partial products bound the first product stage instead (I4b), so
     # the broadcast ends at six registers, one per cell, and each drives only
     # its own cell's rows.
+    # Since D-0031 the sample is not broadcast: `x_data` is the upstream cell's
+    # sample register (cell 5's is the port), so cell k multiplies a sample one
+    # cycle after cell k+1 does, in step with the enable above.
     assert sample_w == SAMPLE_W, "sample_reg is SAMPLE_W bits"
     x_data = domain.call(sample_reg, inputs={"d": x_data}, prefix=f"{prefix}_x")["q"]
+    x_out = x_data
 
     # ── Multiply-add, exactly, in carry-save form, in two stages ─────
     # MAC-REC-001: r[k][n] = c[k]*x[n] + r[k+1][n-1], with r = s + k. The
@@ -441,12 +448,26 @@ def mac_cell(
         reg <<= row
         staged.append(reg)
 
-    # Accumulate stage: the two registered product rows and the upstream pair,
-    # a 4:2 in two 3:2 layers. The pair is appended last, so it crosses both
-    # layers — the partial-sum path is two layers, down from three (D-0017).
-    s_next, k_next = compress(m, domain, staged + [s_up, k_up], acc_w)
+    # Accumulate, in two stages since D-0031: the 4:2 of D-0017 cut between its
+    # two 3:2 layers, so the hop from one cell's pair to the next takes two
+    # cycles. Stage A sums the two product rows with the upstream `s` and
+    # registers that with the upstream `k` beside it -- both read at the same
+    # edge, so both are r[k+1] of the same sample. Stage A loads every cycle and
+    # is read once, by stage B in the next; it is not the chain's state
+    # (FIR-ADV-001). Stage B, the second layer, loads the pair under `acc_en`.
+    # This is correct only because cell k runs one cycle behind cell k+1 (the
+    # sample and the enable above): stage A of cell k loads at the edge where
+    # cell k+1's pair loads the same sample, so it reads cell k+1's pair as it
+    # stood for the previous sample, as MAC-REC-001 asks.
+    a_s, a_c = compress(m, domain, staged + [s_up], acc_w, layers=1)
+    stage_a = []
+    for name, row in (("a0", a_s), ("a1", a_c), ("kd", k_up)):
+        reg = domain.signal(width=acc_w, no_reset=True, name=f"{prefix}_{name}")
+        reg <<= row
+        stage_a.append(reg)
+    s_next, k_next = compress(m, domain, stage_a, acc_w, layers=1)
 
-    outs = {"s": acc_s, "k": acc_k, "c": coef}
+    outs = {"s": acc_s, "k": acc_k, "c": coef, "x": x_out, "en": acc_en}
 
     if inputs is None:
         for key, v in outs.items():
