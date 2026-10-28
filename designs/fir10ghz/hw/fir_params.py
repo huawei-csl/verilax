@@ -163,3 +163,41 @@ def adder_cuts(levels: int, stages: int) -> list[int]:
     """
     base, extra = divmod(levels, stages)
     return [base + (1 if i < extra else 0) for i in range(stages)]
+
+
+def adder_flip_flops(width: int) -> int:
+    """The output adder's register bits at `width` (ARCH-BLOCK-001, D-0031).
+
+    Stage 1: the low chunk's sum and carry, every middle chunk's two candidates
+    with their carry outs, the high chunk's two. Then at each cut between select
+    stages: the bits chosen so far, the carry, and the candidates not yet chosen.
+    """
+    chunks = adder_chunks(width, ADDER_CHUNKS)
+    cands = [2 * (c + 1) for c in chunks[1:-1]] + [2 * chunks[-1]]
+    total = chunks[0] + 1 + sum(cands)
+    chosen = chunks[0]
+    for levels in adder_cuts(len(cands), ADDER_STAGES - 1)[:-1]:
+        chosen += sum(chunks[1:][:levels])
+        chunks = chunks[:1] + chunks[1 + levels:]
+        cands = cands[levels:]
+        total += chosen + 1 + sum(cands)
+    return total
+
+
+def sign_copies(width: int) -> int:
+    """Flip-flops holding the output register's sign for `y_data`'s extension (D-0031)."""
+    ext = RESULT_W - width
+    return 0 if ext <= 0 else (ext + 4) // 5
+
+
+# CON-RES-001's per-cell and top-level counts, as the code builds them (D-0031):
+# W-bit rows a cell registers besides its pair -- the five Booth rows, the
+# three product stages' 4, 3 and 2, and stage A's 3 -- its enable copies, and the
+# valid bits ahead of the chain and behind it.
+STAGE_ROWS = 5 + 4 + 3 + 2 + 3 if PRODUCT_STAGES == 4 else 6
+ENABLES_PER_CELL = 4
+VALID_FLIP_FLOPS = (1 + PRODUCT_STAGES) + (ADDER_STAGES + 1)
+ADDER_FLIP_FLOPS_MIN = adder_flip_flops(ACC_W_MIN)
+ADDER_FLIP_FLOPS_DEFAULT = adder_flip_flops(ACC_W_DEFAULT)
+SIGN_COPIES_MIN = sign_copies(ACC_W_MIN)
+SIGN_COPIES_DEFAULT = sign_copies(ACC_W_DEFAULT)

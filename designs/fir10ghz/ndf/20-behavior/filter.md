@@ -96,7 +96,7 @@ A `ready` output would carry the constant 1 for the lifetime of the design, and
 an interface signal with one reachable value is an untested path, not a feature
 ([[D-0002]]).
 
-## Fixed latency of six cycles {#FIR-LAT-001}
+## Fixed latency of sixteen cycles {#FIR-LAT-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-GOAL-001 -->
 
 If sample `n` is accepted in cycle `t`, then `y_valid` MUST be high and `y_data`
@@ -104,7 +104,7 @@ MUST equal `y[n]` in cycle `t+L`, and `y_valid` MUST be low in every cycle that
 is not `L` cycles after an accepted sample:
 
 ```text ndf:normative
-latency L         6 cycles        y_valid in cycle t+L is x_valid in cycle t
+latency L         16 cycles       y_valid in cycle t+L is x_valid in cycle t
 ```
 
 Latency is exactly `L` for every sample, with no variation and no warm-up:
@@ -114,12 +114,19 @@ sample's result appears `L` cycles after it was accepted whether or not any
 sample follows it, because the registers that carry it free-run
 ([[FIR-ADV-001]], [[D-0015]]).
 
-Six cycles are the sample's way through the block: the cycle it is accepted,
-at whose end every cell registers it; the cycle after, in which its product is
-formed and reduced to four rows; the next, in which those are reduced to two;
-the next, in which the product is added into the partial sums
-([[MAC-REC-001]]); and the two cycles in which cell 0's pair is resolved, its
-chunks added then selected, into the output register ([[ARCH-BLOCK-001]]).
+Sixteen cycles are the sample's way through the block ([[D-0031]]): the cycle
+it is accepted, at whose end cell 5 registers it; four cycles of product, the
+rows and then one 3:2 layer a cycle; two of accumulation, stage A and the pair;
+five more for the chain's skew, one a cell from cell 5 to cell 0
+([[ARCH-CHAIN-001]], [[MAC-REC-001]]); and the four cycles in which cell 0's
+pair is resolved, its chunks added and then selected over three stages, into the
+output register ([[ARCH-BLOCK-001]]).
+
+**It was six cycles from 2026-10-21 to 2026-10-28** ([[D-0021]]), the same way
+through a chain whose cells all ran in the same cycles, with two product stages,
+one accumulate stage and a two-stage adder. Retiming the chain one cycle a cell
+costs five cycles and is what lets the accumulate stage be cut; the other five
+are one level of arithmetic a stage ([[D-0031]]).
 
 **It was five cycles from 2026-10-20 to 2026-10-21** ([[D-0021]]). Once the
 input delay is measured against a clock that carries the block's insertion
@@ -150,18 +157,21 @@ the number a pipeline stage moves first, and when [[D-0015]] took that route the
 change appeared as a figure rather than as a failed assertion. Measured 1 on the
 emitted Verilog, the mapped netlist and the routed netlist alike until
 2026-10-14; 3 on all three from then until 2026-10-20 (TODO #124e, #130a);
-5 on all three from 2026-10-20 (I2, I3); 6 since 2026-10-21 (I4, [[D-0021]]).
+5 on all three from 2026-10-20 (I2, I3); 6 from 2026-10-21 (I4, [[D-0021]]);
+16 since 2026-10-28 (I14, [[D-0031]]).
 
 ## Data-driven advance {#FIR-ADV-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-INTENT-001 -->
 
 The state of the chain — the six coefficient registers and the six accumulator
 pairs — MUST advance exactly once per accepted sample and MUST remain unchanged
-in every other cycle. Each accumulator pair loads once per accepted sample, two
-cycles after it is accepted ([[MAC-CELL-001]], [[D-0017]]), and in no other
-cycle; so an idle cycle — `x_valid` low — MUST leave every accumulator holding
-its value unless the cycle two before it accepted a sample, and MUST leave every coefficient
-register holding its value unless it shifts one in ([[DEF-SAMPLE-001]]).
+in every other cycle. Cell `k`'s accumulator pair loads once per accepted
+sample, at the end of the cycle `11 - k` cycles after the one it was accepted in
+([[MAC-CELL-001]], [[D-0031]]), and in no other cycle; so an idle cycle —
+`x_valid` low — MUST leave cell `k`'s accumulator holding its value unless the
+cycle `11 - k` before it accepted a sample, and MUST leave every coefficient
+register holding its value unless it shifts one in ([[DEF-SAMPLE-001]]). Until
+2026-10-28 every pair loaded two cycles after acceptance ([[D-0017]]).
 
 The registers that carry a sample in flight are not the chain's state and are
 not held by an idle cycle: the stage registers, the valid bits and the output

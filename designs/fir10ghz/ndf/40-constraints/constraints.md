@@ -32,33 +32,35 @@ port; a path that touches a port carries that port's external delay, stated
 below:
 
 ```text ndf:normative
-sample path             x_data port -> broadcast net (fan-out 6)
-                                    -> each cell's sample register setup
+sample path             x_data port -> cell 5's sample register setup;
+                        x[k+1] -> cell k's sample register setup (D-0031)
 
-product path            x[k], c[k] (Booth-encoded) -> the digit's select of x or 2x
-                                    and its inversion -> one 3:2 layer
-                                    -> stage register setup
+row path                x[k], c[k] (Booth-encoded) -> the digit's select of x or 2x
+                                    and its inversion -> row register setup
 
-second stage path       stage register -> two 3:2 layers
-                                    -> second stage register setup
+product stage paths     row register -> one 3:2 layer -> product stage register
+                                    setup, and the same from each product
+                                    stage register to the next
 
-accumulate path         second stage register, s[k+1], k[k+1]
-                                    -> two 3:2 layers -> sum/carry register setup
+accumulate paths        last product stage register, s[k+1] -> one 3:2 layer
+                                    -> stage A register setup;
+                        stage A register -> one 3:2 layer and the enable mux
+                                    -> sum/carry register setup
 
-enable path             v1 -> each cell's enable register
-                        that register -> the enables of its own cell's sum
-                                    and carry registers
+enable path             v4 or e[k+1] -> each cell's four enable registers;
+                        each -> the enables of its quarter of the pair
 
-output adder path       s[0], k[0] -> four chunk-wide carry-propagate adders
+output adder path       s[0], k[0] -> six chunk-wide carry-propagate adders
                                     side by side (the low chunk, and the other
-                                    three each without and with a carry in)
-                                    -> output adder stage register setup
-                        stage register -> three 2:1 mux levels (the carries
-                                    selecting) -> output register setup
+                                    five each without and with a carry in)
+                                    -> output adder stage register setup;
+                        each stage register -> two, two, then one 2:1 mux
+                                    level -> the next, then the output register
 
 output path             output register -> y_data port
 
 control path            x_valid port -> v0;  v0 -> v1 -> v2 -> v3 -> v4
+                                    -> the cells' enables -> u0 .. u3
                                     -> y_valid register -> y_valid port
 
 reset path              rst port -> the reset tree -> every register's reset
@@ -72,13 +74,16 @@ the block idle for `N` after it, so the tree from the port is timed as an
 `N`-cycle path, `N = 2`; until then it was a single-cycle port path and from
 [[D-0023]] to [[D-0025]] the one that bound.
 
-Four terms are worth naming. The broadcast net is the only non-local wire in the
-block and its delay grows with the tap count, so it is the term that will bound
-[[PRM-TAPS-001]] at large `N`; since [[D-0015]] it ended at a register two layers
-into the tree, and since [[D-0021]] it ends at each cell's sample register. The tree's depth grows with the logarithm of its row count, no
-carry crosses more than one bit anywhere in it, and it is cut twice — every
-stage two 3:2 layers ([[MAC-CELL-001]], [[D-0017]]), but the first, which since
-[[D-0023]] is a Booth digit's select and one layer. The output adder is the one
+Four terms are worth naming. Since [[D-0031]] there is no broadcast: the sample
+travels cell to cell, so no wire grows with the tap count; until then the sample
+net was the only non-local wire in the block, the term that would have bound
+[[PRM-TAPS-001]] at large `N`, ending since [[D-0015]] at a register two layers
+into the tree and since [[D-0021]] at each cell's sample register. The tree's
+depth grows with the logarithm of its row count, no carry crosses more than one
+bit anywhere in it, and since [[D-0031]] it is cut after every 3:2 layer and after
+the Booth rows ([[MAC-CELL-001]]); from [[D-0017]] to [[D-0031]] it was cut twice,
+every stage two 3:2 layers but the first, which since [[D-0023]] was a Booth
+digit's select and one layer. The output adder is the one
 carry-propagate adder in the block, `W` bits wide ([[PRM-ACCW-001]]); since
 [[D-0015]] it runs between two registers and no port, since [[D-0017]] in
 two halves with a register between them, and since [[D-0019]] as a
@@ -99,15 +104,15 @@ carry-propagate adders in series, the wall the block could not be clocked past �
 and the clause said every path started at a register output, which the dominant
 one never did: it starts at the `x_data` port, behind the input delay.
 
-**Target period.** The clock period MUST be 137 ps — 7.30 GHz — at the technology
+**Target period.** The clock period MUST be 113 ps — 8.85 GHz — at the technology
 [[CON-TECH-001]] names. The number is a requirement on the block and not a report
 of what one build achieved, so an implementation that closes only slower is
 non-conforming however small the miss.
 
 ```text ndf:normative
-clock period      137 ps          = 7.30 GHz, one accepted sample per cycle
-input delay       27.4 ps         20 % of the period, on every non-clock input
-output delay      27.4 ps         20 % of the period, on every output
+clock period      113 ps          = 8.85 GHz, one accepted sample per cycle
+input delay       22.6 ps         20 % of the period, on every non-clock input
+output delay      22.6 ps         20 % of the period, on every output
 reference clock   the external delays are measured from the edge of a clock of
                   the same period whose SOURCE latency is 50 ps (early) to
                   77 ps (late): this block's own clock-tree insertion at TT and
@@ -132,10 +137,15 @@ port, while every register here sees the edge one insertion later: the inputs
 were credited and the outputs charged ~70 ps, and no port path could close
 below ~174 ps ([[D-0018]], [[Q-012]]).
 
-It is 137 ps since 2026-10-27: the user asked for the fastest period the
-design closes at as it stands (TODO #145), and [[D-0030]] is the sweep that
-found it — 138 and 137 ps close, 136 ps misses by less than half a picosecond on
-one endpoint, with no change to the implementation. It was 140 ps from 2026-10-26 to
+It is 113 ps since 2026-10-28: the user asked to go past 137 ps by changing the
+architecture (TODO #146), [[D-0031]] retimed the chain one cycle a cell and
+took one level of arithmetic a stage, and its sweep found 113 ps the fastest
+period that closes — 118, 116 and 113 ps close, 112, 111 and 110 ps miss by one
+to four picoseconds. It was 137 ps from 2026-10-27 to 2026-10-28: the user asked
+for the fastest period the design closed at as it stood (TODO #145), and
+[[D-0030]] is the sweep that found it — 138 and 137 ps close, 136 ps misses by
+less than half a picosecond on one endpoint, with no change to the
+implementation. It was 140 ps from 2026-10-26 to
 2026-10-27: [[D-0028]]'s registers without reset measured it closing by
 3.29 ps, the user set it (TODO #139), and [[D-0029]] takes the coefficient
 registers' reset too. It was 153.8 ps from 2026-10-23 to
@@ -571,18 +581,18 @@ needs more has departed from [[ARCH-CHAIN-001]]:
                                     W = 18              W = 32
                                     (the default)       (PRM-ACCW-001's
                                                          other option)
-  multiply-add compressor trees            6                 6     (each cut twice)
-  carry-propagate adders                   1                 1     (the output adder, two stages)
+  multiply-add compressor trees            6                 6     (cut after every 3:2 layer, D-0031)
+  carry-propagate adders                   1                 1     (the output adder, four stages)
   carry-propagate adder width             18                32 bits
   accumulator flip-flops         6 x 2 x 18 = 216    6 x 2 x 32 = 384 bits
-  stage flip-flops               6 x 6 x 18 = 648    6 x 6 x 32 = 1152 bits
+  stage flip-flops              6 x 17 x 18 = 1836  6 x 17 x 32 = 3264 bits  (5 + 4 + 3 + 2 rows, stage A's 3)
   coefficient flip-flops              6 x 15 =  90    6 x 15 =  90 bits     (Booth-encoded, D-0023, D-0027)
-  enable flip-flops                    6 x 1 =   6     6 x 1 =   6 bits     (one per cell)
+  enable flip-flops                    6 x 4 =  24     6 x 4 =  24 bits     (four per cell, D-0031)
   sample flip-flops                    6 x 8 =  48     6 x 8 =  48 bits     (one per cell, D-0021)
-  output adder flip-flops  5 + 1 + 2 x 5 + 2 x 5 + 2 x 5 = 36   8 + 1 + 2 x 9 + 2 x 9 + 2 x 8 = 61 bits
-  output register flip-flops                   18              32 bits
-  valid pipeline flip-flops                     6               6 bits
-  total flip-flops                            1068            1779
+  output adder flip-flops         42 + 32 + 22 = 96   67 + 53 + 39 = 159 bits   (stage 1, then each cut)
+  output register flip-flops            18 + 3 = 21              32 bits     (and its sign's copies, D-0031)
+  valid pipeline flip-flops                    10              10 bits     (five ahead of the chain, five behind)
+  total flip-flops                            2341            4011
 
   Cell 5's upstream pair is the constant (0, 0) (MAC-REC-001 line 1); an
   implementation MAY fold those two rows out of cell 5's tree.  Bits of a stage

@@ -67,6 +67,16 @@ A cell's stage register does hold one, half reduced, for the one cycle between
 a sample's acceptance and its accumulation ([[MAC-CELL-001]], [[D-0015]]); it is
 the sample in flight, not state, and it is overwritten in the next cycle.
 
+**Retimed one cycle a cell** since 2026-10-28 ([[D-0031]]): the chain here is
+the transposed form with one more register on every edge from cell `k+1` to cell
+`k` — the sample's and the partial sum's — so the sample is presented to cell
+`k` one cycle after cell `k+1` rather than to every cell at once, and a partial
+sum's hop takes two registers. That is a cut-set retiming, and it leaves the
+form's recurrence over accepted samples exactly as it is ([[MAC-REC-001]]):
+the products are of one sample in every cell, and the accumulation still
+travels. It changes the cycle each cell does it in, and so the latency
+([[FIR-LAT-001]]).
+
 ## Drained chain {#DEF-DRAIN-001}
 <!-- ndf: kind=def level=must layer=L1 status=draft since=0.1 -->
 

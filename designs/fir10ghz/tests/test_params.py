@@ -37,7 +37,13 @@ from fir_params import (
     N_TAPS,
     RESULT_W,
     SAMPLE_W,
+    ADDER_CHUNKS,
+    ADDER_STAGES,
+    ENABLES_PER_CELL,
+    STAGE_ROWS,
+    VALID_FLIP_FLOPS,
     adder_chunks,
+    adder_cuts,
     acc_bounds,
     acc_widths,
 )
@@ -119,13 +125,24 @@ def test_the_block_is_six_cells_a_valid_pipeline_and_an_output_register():
     assert sorted(inst for _, inst in instances) == [
         f"cell{k}" for k in range(N_TAPS)], (
         "six cells, one instance each, numbered along the chain — ARCH-CHAIN-001")
-    ch = adder_chunks(ACC_W_MIN)
-    oa_regs = [ch[0], 1] + [w + 1 for w in ch[1:-1] for _ in (0, 1)] + [ch[-1]] * 2
+    ch = adder_chunks(ACC_W_MIN, ADDER_CHUNKS)
+    cands = [w + 1 for w in ch[1:-1]] + [ch[-1]]
+    oa_regs = [ch[0], 1] + [c for c in cands for _ in (0, 1)]
+    # D-0031: at each cut between the select stages, the bits chosen so far,
+    # the carry, and the candidates not yet chosen.
+    chosen = ch[0]
+    for levels in adder_cuts(len(cands), ADDER_STAGES - 1)[:-1]:
+        chosen += sum(ch[1:1 + levels])
+        ch, cands = ch[:1] + ch[1 + levels:], cands[levels:]
+        oa_regs += [chosen, 1] + [c for c in cands for _ in (0, 1)]
     assert sorted(register_widths("fir6_top")) == sorted(
-            [1] * 6 + oa_regs + [ACC_W_MIN]), (
-        "the top level holds the six valid "
-        "bits, the output adder's stage register and the W-bit output register, "
-        "and nothing else — ARCH-BLOCK-001")
+            [1] * VALID_FLIP_FLOPS + oa_regs + [ACC_W_MIN]), (
+        "the top level holds the valid bits, the output adder's registers and the "
+        "W-bit output register, and nothing else — ARCH-BLOCK-001")
+    # The output register's sign copies are `bit_reg` instances (D-0031).
+    copies = re.findall(r"^\s*bit_reg\s+\w+\s*\(", module_body("fir6_top"), re.M)
+    assert len(copies) == (RESULT_W - ACC_W_MIN + 4) // 5, (
+        "the sign extension is driven by its own copies, five ports each at most")
     # The fourth thing since 2026-10-05 (D-0014): one W-bit adder resolving
     # cell 0's carry-save pair, in the top level — in two stages since
     # D-0017, and a conditional-sum adder cut between its levels since
@@ -136,10 +153,12 @@ def test_the_block_is_six_cells_a_valid_pipeline_and_an_output_register():
     # No adder wider than a chunk remains.
     top = module_body("fir6_top")
     widths = sorted(int(w) + 1 for w in re.findall(r"wire \[(\d+):0\] pyc_add_\d+;", top))
+    ch = adder_chunks(ACC_W_MIN, ADDER_CHUNKS)
     want = [ch[0] + 1] + [x for w in ch[1:-1] for x in (w + 1, w + 2)] + [ch[-1], ch[-1] + 1]
     assert widths == sorted(want), (
         "the top level holds the output adder and nothing else that adds: "
-        f"four chunks (D-0022), the upper three in both carry cases, got {widths} "
+        f"{ADDER_CHUNKS} chunks (D-0022, D-0031), all but the low one in both carry "
+        f"cases, got {widths} "
         "— ARCH-BLOCK-001")
 
 
@@ -161,51 +180,43 @@ def test_the_cells_are_identical_in_composition():
 
     for k in range(N_TAPS):
         regs = sorted(register_widths(by_instance[f"cell{k}"]))
-        assert regs == sorted([CW] + [width] * 4 + [width] * 2 + [width, width]), (
-            f"cell{k} is one {CW}-bit (Booth-encoded, D-0023, D-0027) coefficient register, four and two "
-            f"{width}-bit stage rows and a {width}-bit (sum, carry) pair, and "
-            f"nothing else — MAC-CELL-001")
+        half = [width // 2, width - width // 2]
+        assert regs == sorted([CW] + [width] * STAGE_ROWS + half + half), (
+            f"cell{k} is one {CW}-bit (Booth-encoded, D-0023, D-0027) coefficient register, "
+            f"{STAGE_ROWS} {width}-bit stage rows (D-0031) and a {width}-bit (sum, carry) "
+            f"pair in halves, and nothing else — MAC-CELL-001")
 
 
-def test_the_sample_net_is_the_only_broadcast():
-    """ARCH-CHAIN-001: every connection except the sample net is cell-to-cell.
+def test_every_data_connection_is_cell_to_cell():
+    """ARCH-CHAIN-001: every connection between the cells is between neighbours.
 
-    Each cell's `r_up` and `c_in` come from its upstream neighbour and from
-    nowhere else, so the structure extends to more taps without a crossbar
-    (PRM-TAPS-001); `x_data`, `x_valid`, `c_shift`, `clk` and `rst` reach all
-    six. Checked by counting how many instantiations tie each port to a
-    top-level input: six for the broadcast signals, one for `c_in` (cell 5) and
-    none for the upstream pair `s_up`/`k_up`, whose only constant source is
-    cell 5's zeros.
+    Since D-0031 the sample is not broadcast: it enters cell 5 from the port and
+    reaches every other cell from its upstream neighbour's sample register, and
+    the accumulator enable travels the same way. `c_shift` stays a broadcast --
+    every cell's coefficient shifts at the same edge (IO-COEF-001) -- as do
+    `clk` and `rst`. `r_up` and `c_in` come from the upstream neighbour, so the
+    structure extends to more taps without a crossbar (PRM-TAPS-001). Checked by
+    counting how many instantiations tie each port to a top-level input.
     """
     top = module_body("fir6_top")
     assert len(cell_instances()) == N_TAPS
     # DISTINCT modules, because a search for one module's port spelling already
-    # finds every instantiation of it — and two of the six cells share a shape
-    # under the tapered default, `(18,18)` at cells 0 and 1. Iterating the
-    # per-instance list would count those two twice.
+    # finds every instantiation of it.
     modules = list(dict.fromkeys(mod for mod, _ in cell_instances()))
 
-    # Since D-0021 each cell registers the sample in its own `sample_reg`, so
-    # the broadcast net ends at six registers.
-    for key, driver in (("x_data", "x_data"),
-                        ("c_shift", "c_shift")):
-        # A cell's ports carry its own module's name, so under the tapered
-        # default there is no single port spelling to count across the six —
-        # the broadcast is gathered per module and totals the tap count.
-        hits = [h for mod in modules
+    def sources(key):
+        return [h for mod in modules
                 for h in re.findall(rf"\.{cell_port(mod, key)}\((\w+)\)", top)]
-        assert hits == [driver] * N_TAPS, f"{key} is not a broadcast of {driver}"
 
-    # The accumulator enable's source is `v1`, x_valid one cycle late
-    # (MAC-CELL-001, D-0019): one net to all six cells, and not the port
-    # itself; each cell registers its own copy of it (checked below).
-    enables = [h for mod in modules
-               for h in re.findall(rf"\.{cell_port(mod, 'acc_v')}\((\w+)\)", top)]
-    assert len(enables) == N_TAPS and len(set(enables)) == 1, (
-        "acc_v is one broadcast net to all six cells")
-    assert enables[0] != "x_valid", "acc_v is x_valid delayed, not x_valid"
-
+    c_shift = sources("c_shift")
+    assert c_shift == ["c_shift"] * N_TAPS, "c_shift is a broadcast of the port"
+    for key, port in (("x_data", "x_data"), ("acc_v", "x_valid")):
+        got = sources(key)
+        from_cells = [h for h in got if h.startswith("pyc_instance_")]
+        assert len(got) == N_TAPS and len(from_cells) == N_TAPS - 1, (
+            f"{key}: cell 5 takes it from the top level, the other five from their "
+            f"upstream neighbour (D-0031), got {got}")
+        assert port not in got or key == "x_data", f"{key} is {port} delayed, not {port}"
 
     c_in_sources = [h for mod in modules
                     for h in re.findall(rf"\.{cell_port(mod, 'c_in')}\((\w+)\)", top)]
@@ -225,21 +236,24 @@ def test_the_sample_net_is_the_only_broadcast():
             f"{key} comes from the upstream neighbour or cell 5's zero, never a port")
 
 
-def test_every_cell_holds_its_own_enable_register():
-    """MAC-CELL-001, D-0019: one `acc_en_reg` per cell, one flip-flop in it.
+def test_every_cell_holds_its_own_enable_registers():
+    """MAC-CELL-001, D-0019, D-0031: four `acc_en_reg` per cell, one flip-flop each.
 
-    Six registers with one input are one register to synthesis, which is why
-    the copy is a module of its own; `pnr/config.mk` keeps that module's
-    hierarchy so the six survive place-and-route. Here: the module is one
-    1-bit register and nothing else, and every cell instantiates it once.
+    Registers with one input are one register to synthesis, which is why each
+    copy is a module instance of its own; `pnr/config.mk` keeps that module's
+    hierarchy so the copies survive place-and-route. Here: the module is one
+    1-bit register and nothing else, and every cell instantiates it four times.
     """
     assert register_widths("acc_en_reg") == [1], "acc_en_reg is one flip-flop"
     for mod in dict.fromkeys(m for m, _ in cell_instances()):
         insts = re.findall(r"^\s*acc_en_reg\s+\w+\s*\(", module_body(mod), re.M)
-        assert len(insts) == 1, f"{mod} holds one acc_en_reg, got {len(insts)}"
+        assert len(insts) == ENABLES_PER_CELL, (
+            f"{mod} holds {ENABLES_PER_CELL} acc_en_reg, got {len(insts)}")
     config = (Path(__file__).resolve().parents[1] / "pnr" / "config.mk").read_text()
-    assert re.search(r"^export\s+SYNTH_KEEP_MODULES\s*=\s*acc_en_reg\s+sample_reg\s*$", config, re.M), (
-        "pnr/config.mk keeps acc_en_reg's hierarchy, or synthesis merges the six copies")
+    assert re.search(r"^export\s+SYNTH_KEEP_MODULES\s*=\s*acc_en_reg\s+sample_reg\s+bit_reg\s*$",
+                     config, re.M), (
+        "pnr/config.mk keeps acc_en_reg's, sample_reg's and bit_reg's hierarchy, "
+        "or synthesis merges the copies")
 
 def test_the_rst_port_is_io_rst_001s_n_cycle_path():
     """IO-RST-001, D-0026: the SDC times `rst` as an N-cycle path, N the clause's.
@@ -261,38 +275,35 @@ def test_the_rst_port_is_io_rst_001s_n_cycle_path():
 
 
 def test_flip_flop_count_is_con_res_001s_default_column():
-    """CON-RES-001: 216 + 90 + 648 + 6 + 48 + 36 + 18 + 6 = 1068 register bits at W = 18.
+    """CON-RES-001: 216 + 1836 + 90 + 24 + 48 + 96 + 21 + 10 = 2341 register bits at W = 18.
 
     Counted from the netlist rather than from the parameter table, because the
-    clause is a statement about the block and not about the generator. Two
-    `W`-bit registers per cell since D-0014 — the carry-save pair — four more
-    since D-0015, the stage register, and two more since D-0017; one enable
-    flip-flop per cell since D-0019, in its own `acc_en_reg`; the output
-    adder's stage register, the output register and the five valid bits in the
-    top level. Synthesis prunes the stage rows' constant bits
-    and cell 5's constant pair, which `test_ndf_surface.py` compares against
-    the mapped netlist separately.
+    clause is a statement about the block and not about the generator. Since
+    D-0031 a cell holds its pair in halves, seventeen more W-bit rows (the five
+    Booth rows, the product stages' four, three and two, stage A's three), the
+    coefficient, four enable copies and its sample; the top level the output
+    adder's registers, the output register, its sign's three copies and ten
+    valid bits. Synthesis prunes the stage rows' constant bits and cell 5's
+    constant pair, which `test_ndf_surface.py` compares against the mapped
+    netlist separately.
     """
     width = acc_widths()[0]
     by_instance = {inst: mod for mod, inst in cell_instances()}
-    cells = [register_widths(by_instance[f"cell{k}"]) + register_widths("acc_en_reg")
+    cells = [register_widths(by_instance[f"cell{k}"])
+             + register_widths("acc_en_reg") * ENABLES_PER_CELL
              + register_widths("sample_reg")
              for k in range(N_TAPS)]
     per_cell = sum(cells[0])
     assert all(sum(c) == per_cell for c in cells)
 
-    assert N_TAPS * (per_cell - CW - 1 - SAMPLE_W) == 216 + 648, (
-        "CON-RES-001: 6 x 2 x 18 = 216 accumulator and 6 x 6 x 18 = 648 stage bits")
-    assert per_cell - CW - 1 - SAMPLE_W == 8 * width
+    assert N_TAPS * (per_cell - CW - ENABLES_PER_CELL - SAMPLE_W) == 216 + 1836, (
+        "CON-RES-001: 6 x 2 x 18 = 216 accumulator and 6 x 17 x 18 = 1836 stage bits")
+    assert per_cell - CW - ENABLES_PER_CELL - SAMPLE_W == (2 + STAGE_ROWS) * width
 
-    total = N_TAPS * per_cell + sum(register_widths("fir6_top"))
-    assert total == 1068, (
-        f"CON-RES-001 counts 1068 register bits at W = 18, netlist has {total}")
-    w32 = ACC_W_DEFAULT
-    assert (N_TAPS * 8 * w32 + N_TAPS * CW + N_TAPS
-            + (2 * w32 - adder_chunks(w32)[0] + 5) + w32 + N_TAPS * SAMPLE_W + 6) == 1779, (
-        "and 1779 at the 32-bit explore point — the right-hand column")
-
+    copies = len(re.findall(r"^\s*bit_reg\s+\w+\s*\(", module_body("fir6_top"), re.M))
+    total = N_TAPS * per_cell + sum(register_widths("fir6_top")) + copies
+    assert total == 2341, (
+        f"CON-RES-001 counts 2341 register bits at W = 18, netlist has {total}")
 
 def test_arithmetic_is_six_trees_and_one_adder():
     """CON-RES-001: six multiply-add trees, one carry-propagate adder.
@@ -383,9 +394,13 @@ def test_both_widths_elaborate_as_one_cell_module(mode):
 
     # D-0004: the result port stays 32 bits whichever width is chosen — the
     # surplus is combinational sign extension, not storage.
+    # Since D-0031 the extension is the sign's copies, concatenated above the
+    # output register rather than a `sext` of it.
     width = acc_widths(mode)[0]
     if width < RESULT_W:
-        assert re.search(rf"pyc\.sext %\w+ : i{width} -> i{RESULT_W}", mlir)
+        copies = re.findall(r"callee = @bit_reg\b", mlir)
+        assert len(copies) == (RESULT_W - width + 4) // 5, (
+            "the sign extension is driven by its own copies of the sign bit")
     assert f"-> (i1, i{RESULT_W})" in mlir
 
 

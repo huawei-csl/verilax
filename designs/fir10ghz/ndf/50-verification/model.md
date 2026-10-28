@@ -131,9 +131,11 @@ patterns MUST be defined once, with these meanings and no others:
 ```text ndf:normative
 reset          N cycles, rst high, then N cycles with x_valid
                and c_shift low; N = 2                           IO-RST-001
-load(c)        exactly six cycles, c_shift high, presenting
-               c[0], c[1], c[2], c[3], c[4], c[5] in that order IO-COEF-001
-partial(v)     fewer than six such cycles — the rotated mixture IO-COEF-001
+load(c)        five cycles with x_valid and c_shift low, then
+               exactly six cycles, c_shift high, presenting
+               c[0], c[1], c[2], c[3], c[4], c[5] in that order IO-COEF-001, -003
+partial(v)     the same five cycles, then fewer than six such
+               cycles — the rotated mixture                     IO-COEF-001, -003
 samples(x)     one cycle per element, x_valid high, x_data = x  FIR-RATE-001
 idle(m, g)     m cycles, x_valid low, x_data = g and ignored    FIR-ADV-001
 impulse        samples([1, 0, 0, 0, 0, 0])                      VER-COEF-001
@@ -143,7 +145,9 @@ drain          samples([0, 0, 0, 0, 0]) — five ACCEPTED zeros   DEF-DRAIN-001
 `reset` carries [[IO-RST-001]]'s quiet window in the pattern itself, so no
 test can follow a reset with a sample too early by accident; it was one cycle of
 `rst` until 2026-10-23 ([[D-0026]]). A test that means to drive a shorter reset,
-or none of the window, MUST build it explicitly from single cycles.
+or none of the window, MUST build it explicitly from single cycles. `load` and
+`partial` carry [[IO-COEF-003]]'s five quiet cycles the same way, since
+[[D-0031]]; until then they were the shifts alone.
 
 Two of these carry a rule the vocabulary MUST enforce rather than leave to its
 caller. `load` MUST reject an argument that is not exactly six coefficients: a
@@ -153,8 +157,8 @@ shorter burst is a different thing with a different meaning, and
 idle cycles, which is the single most likely way for a test in this tree to
 check nothing at all ([[FIR-ADV-001]], [[DEF-DRAIN-001]]).
 
-No pattern MAY assert `c_shift` and `x_valid` in the same cycle
-([[IO-COEF-003]]); a test that deliberately builds that violation to confirm it
+No pattern MAY assert `c_shift` and `x_valid` in the same cycle, or `c_shift`
+in the five cycles after `x_valid` ([[IO-COEF-003]]); a test that deliberately builds that violation to confirm it
 is flagged MUST construct it explicitly rather than through these patterns.
 
 Writing the protocol once, here, is what keeps each acceptance test about its

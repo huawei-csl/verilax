@@ -1,9 +1,10 @@
 # fir6_top timing constraints — ASAP7.
 #
-# 137 ps = 7.30 GHz. This period IS an NDF clause: CON-TIME-001 states it as a
+# 113 ps = 8.85 GHz. This period IS an NDF clause: CON-TIME-001 states it as a
 # MUST against the technology CON-TECH-001 names (ASAP7, TT, SLVT). Since
-# 2026-10-27 it is the fastest period D-0029's RTL closes at, unchanged (TODO
-# #145, D-0030: 137 closes by 1.93 ps, 136 misses by under 0.5 ps). It was
+# 2026-10-28 it is the fastest period D-0031's systolic chain closes at (TODO
+# #146: 113 closes, 112 and 111 miss). It was 137 ps (7.30 GHz) from 2026-10-27,
+# the fastest D-0029's RTL closed at (TODO #145, D-0030). It was
 # 140 ps from 2026-10-26 (TODO #139, D-0029), once D-0028's registers without
 # reset measured it closing and D-0029 took the coefficient registers' reset too.
 # Every consumer of this line takes a decimal (pnr.sh, synth.sh, ORFS's ABC
@@ -12,7 +13,7 @@
 # D-0025) from 2026-10-21, and 181.8 ps (5.5 GHz, D-0018, D-0019) from 2026-10-20.
 # Since 2026-10-21 the 20 % I/O delays are stated against a virtual clock that
 # carries the block's own insertion (D-0020, the section below).
-# designs/fir10ghz/design.yaml's `clock-ns: 0.137` is kept in step with it; the clause is
+# designs/fir10ghz/design.yaml's `clock-ns: 0.113` is kept in step with it; the clause is
 # the source, this file is what the physical flow builds against, and the manifest
 # is the fallback for a design that has no SDC.
 #
@@ -39,7 +40,7 @@ current_design fir6_top
 
 set clk_name        core_clock
 set clk_port_name   clk
-set clk_period      137
+set clk_period      113
 set clk_io_pct      0.2
 
 set clk_port [get_ports $clk_port_name]

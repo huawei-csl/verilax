@@ -219,12 +219,23 @@ coefficient bank, or a flush input that injects the five zero samples — is
 ## Load and sample are mutually exclusive {#IO-COEF-003}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-SCOPE-001 -->
 
-`c_shift` and `x_valid` MUST NOT be high in the same cycle. A cell's coefficient
-register is an operand of that cell's product stage, so a cell that shifts and
-multiplies at the same edge has no defined coefficient for that product
-([[MAC-CELL-001]]). The rule is about the cycle of acceptance only: a `c_shift`
-MAY be high while an earlier sample is still in the pipeline, because that
-sample's product no longer reads the coefficient ([[IO-COEF-002]], [[D-0015]]).
+`c_shift` and `x_valid` MUST NOT be high in the same cycle, and `c_shift` MUST
+NOT be high in any of the five cycles after a cycle in which `x_valid` was high:
+
+```text ndf:normative
+load gap          5 cycles        c_shift low in cycles t+1 .. t+5 after an
+                                  accepted sample in cycle t (D-0031)
+```
+
+A cell's coefficient register is an operand of that cell's product rows, so a
+cell whose coefficient shifts before it has multiplied an accepted sample has no
+defined coefficient for that product ([[MAC-CELL-001]]). Since [[D-0031]] cell
+`k` multiplies a sample in cycle `t + 6 - k`, cell 0 five cycles after cell 5,
+so the shifts are held off for five cycles; a `c_shift` MAY be high after that
+while the sample is still in the pipeline, because its products no longer read
+the coefficient ([[IO-COEF-002]], [[D-0015]]). Until 2026-10-28 every cell
+multiplied in the cycle after acceptance, and the rule was about the cycle of
+acceptance only.
 
 The rule is what keeps [[IO-COEF-002]] expressible. With the load and the stream
 separated, a coefficient set changes between two sample indices and the window
@@ -233,6 +244,7 @@ coefficient at a different sample index — cell 5 six samples before cell 0 —
 the mixed window would be ten results wide and dependent on the shift timing
 rather than five and dependent only on `n0`.
 
-The producer therefore lowers `x_valid` for the six cycles of a load. That costs
-six sample slots and, by [[FIR-ADV-001]], drains nothing. Relaxing this rule is
+The producer therefore lowers `x_valid` for the five cycles before a load and
+the six cycles of it. That costs eleven sample slots and, by [[FIR-ADV-001]],
+drains nothing; until [[D-0031]] it cost six. Relaxing this rule is
 part of [[Q-001]].

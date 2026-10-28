@@ -110,7 +110,7 @@ facts:
     fact: Partial-product array width
     unit: bits
     clause: MAC-CELL-001
-    ndf: {block: {row: 'product stage', nth: 2}}
+    ndf: {block: {row: 'product rows', nth: 2}}
     code: {symbol: PRODUCT_W}
     relation: eq
     verdict: agrees
@@ -179,16 +179,17 @@ facts:
     unit: bits
     clause: CON-RES-001
     ndf: {block: {row: 'total flip-flops', nth: 1}}
-    code: {expr: 'N_TAPS * (2 + 6) * ACC_W_DEFAULT + N_TAPS * (3 * ((COEF_W + 1) // 2) + 3) + N_TAPS + ACC_W_DEFAULT + (2 * ACC_W_DEFAULT - (ACC_W_DEFAULT // 4 + (ACC_W_DEFAULT % 4 > 0)) + 5) + N_TAPS * SAMPLE_W + LATENCY'}
+    code: {expr: 'N_TAPS * (2 + STAGE_ROWS) * ACC_W_DEFAULT + N_TAPS * (3 * ((COEF_W + 1) // 2) + 3) + N_TAPS * ENABLES_PER_CELL + ACC_W_DEFAULT + SIGN_COPIES_DEFAULT + ADDER_FLIP_FLOPS_DEFAULT + N_TAPS * SAMPLE_W + VALID_FLIP_FLOPS'}
     relation: eq
     verdict: agrees
     note: >
-      384 accumulator + 1152 stage + 48 coefficient + 49 output adder + 32
-      output + 5 valid. The `2` is the carry-save pair and the `6` the two
-      stage registers' rows, four and two (MAC-CELL-001, D-0017); the output
-      adder's stage register holds the low W/2 sum bits, their carry and the
-      pair's two high halves; the output register is W wide and the valid
-      pipeline is LATENCY deep (ARCH-BLOCK-001, D-0015, D-0017). Until
+      Since D-0031: the pair (`2`) and STAGE_ROWS more W-bit rows a cell, the
+      Booth-encoded coefficient, four enables and the sample a cell; the output
+      adder's registers (`adder_flip_flops`), the output register and its
+      sign's copies, and the valid bits ahead of and behind the chain
+      (ARCH-BLOCK-001, MAC-CELL-001). Until 2026-10-28 the stage rows were 6, the
+      enables one a cell, the adder two-staged and the valid pipeline LATENCY
+      deep (D-0017, D-0019, D-0021, D-0022). Until
       2026-10-20 the expression was `N * (2 + 4) * W + N * Wc + W + LATENCY`;
       until 2026-10-14 `N * 2 * W + N * Wc + 1`, the `+ 1` the one y_valid
       flip-flop.
@@ -198,7 +199,7 @@ facts:
     unit: bits
     clause: CON-RES-001
     ndf: {block: {row: 'total flip-flops', nth: 0}}
-    code: {expr: 'N_TAPS * (2 + 6) * ACC_W_MIN + N_TAPS * (3 * ((COEF_W + 1) // 2) + 3) + N_TAPS + ACC_W_MIN + (2 * ACC_W_MIN - (ACC_W_MIN // 4 + (ACC_W_MIN % 4 > 0)) + 5) + N_TAPS * SAMPLE_W + LATENCY'}
+    code: {expr: 'N_TAPS * (2 + STAGE_ROWS) * ACC_W_MIN + N_TAPS * (3 * ((COEF_W + 1) // 2) + 3) + N_TAPS * ENABLES_PER_CELL + ACC_W_MIN + SIGN_COPIES_MIN + ADDER_FLIP_FLOPS_MIN + N_TAPS * SAMPLE_W + VALID_FLIP_FLOPS'}
     relation: eq
     verdict: agrees
 
@@ -225,7 +226,7 @@ facts:
     unit: bits
     clause: CON-RES-001
     ndf: {block: {row: 'stage flip-flops', nth: 7}}
-    code: {expr: 'N_TAPS * 6 * ACC_W_DEFAULT'}
+    code: {expr: 'N_TAPS * STAGE_ROWS * ACC_W_DEFAULT'}
     relation: eq
     verdict: agrees
 
@@ -234,38 +235,38 @@ facts:
     unit: bits
     clause: CON-RES-001
     ndf: {block: {row: 'stage flip-flops', nth: 3}}
-    code: {expr: 'N_TAPS * 6 * ACC_W_MIN'}
+    code: {expr: 'N_TAPS * STAGE_ROWS * ACC_W_MIN'}
     relation: eq
     verdict: agrees
     note: >
-      Six W-bit rows per cell: the four product rows after two 3:2 layers
-      (D-0015) and the two after two more (D-0017), MAC-CELL-001. `6` is the
-      tree's shape at Wx = 8 — nine rows, 2 + 2 layers — and not a parameter;
-      a different sample width would move it. 4 until 2026-10-20.
+      Seventeen W-bit rows per cell since D-0031: the five Booth rows, the
+      three product stages' 4, 3 and 2, and stage A's 3 (MAC-CELL-001).
+      STAGE_ROWS is the tree's shape at Wx = Wc = 8 and not a parameter; a
+      different width would move it. 6 from 2026-10-20 (four rows after two
+      3:2 layers, two after two more, D-0015, D-0017), 4 before.
 
   - id: output-adder-flip-flops-default
     fact: Output adder stage flip-flops, the default
     unit: bits
     clause: CON-RES-001
-    ndf: {block: {row: 'output adder flip-flops', nth: 8}}
-    code: {expr: '2 * ACC_W_MIN - (ACC_W_MIN // 4 + (ACC_W_MIN % 4 > 0)) + 5'}
+    ndf: {block: {row: 'output adder flip-flops', nth: 3}}
+    code: {symbol: ADDER_FLIP_FLOPS_MIN}
     relation: eq
     verdict: agrees
     note: >
-      The register between the output adder's two levels (ARCH-BLOCK-001,
-      D-0017, D-0019, D-0022): four chunks c0..c3 (`adder_chunks`), the low
-      chunk's c0 sum bits and carry out, the two middle chunks' two candidate
-      sums with their carry outs (c + 1 each) and the high chunk's two (c3
-      each): c0 + 1 + 2 (W - c0) + 4 = 2 W - c0 + 5. `nth: 8` is the left
-      column's total (5, 1, 2, 5, 2, 5, 2, 5, 36, ...); 33 under D-0019's
-      three chunks, 28 under D-0017's two halves.
+      The output adder's registers (ARCH-BLOCK-001, D-0031): six chunks
+      (`adder_chunks`), stage 1's low sum and carry and every other chunk's two
+      candidates, then at each of the two cuts the bits chosen so far, the
+      carry and the candidates left (`adder_flip_flops`). `nth: 3` is the left
+      column's total (42, 32, 22, 96, ...). 36 under D-0022's four chunks and
+      one stage register, 33 under D-0019's three, 28 under D-0017's halves.
 
   - id: output-adder-flip-flops
     fact: Output adder stage flip-flops, 32-bit option
     unit: bits
     clause: CON-RES-001
-    ndf: {block: {row: 'output adder flip-flops', nth: 17}}
-    code: {expr: '2 * ACC_W_DEFAULT - (ACC_W_DEFAULT // 4 + (ACC_W_DEFAULT % 4 > 0)) + 5'}
+    ndf: {block: {row: 'output adder flip-flops', nth: 7}}
+    code: {symbol: ADDER_FLIP_FLOPS_DEFAULT}
     relation: eq
     verdict: agrees
 
@@ -274,13 +275,14 @@ facts:
     unit: bits
     clause: CON-RES-001
     ndf: {block: {row: 'enable flip-flops', nth: 2}}
-    code: {symbol: N_TAPS}
+    code: {expr: 'N_TAPS * ENABLES_PER_CELL'}
     relation: eq
     verdict: agrees
     note: >
-      Each cell's own register of `x_valid` two cycles late, in an
-      `acc_en_reg` instance whose hierarchy pnr/config.mk keeps (D-0019).
-      `nth: 2` is the left column's total (6, 1, 6, ...).
+      Each cell's own registers of the enable, in `acc_en_reg` instances whose
+      hierarchy pnr/config.mk keeps (D-0019): four a cell since D-0031, one per
+      half of each half of the pair, one until then. `nth: 2` is the left
+      column's total (6, 4, 24, ...).
 
   - id: output-register-width
     fact: Output register width
@@ -312,7 +314,7 @@ facts:
     unit: bits
     clause: CON-RES-001
     ndf: {block: {row: 'valid pipeline flip-flops', nth: 0}}
-    code: {symbol: LATENCY}
+    code: {symbol: VALID_FLIP_FLOPS}
     relation: eq
     verdict: agrees
 
@@ -728,6 +730,7 @@ clauses:
   D-0028: meta                  # the accumulators and the data registers lose their reset; the first TAPS - 1 results after a reset undefined
   D-0029: meta                  # the coefficient registers lose their reset, every stimulus loads zeros after one; the target 140 ps
   D-0030: meta                  # the target 140 -> 137 ps, the fastest the D-0029 RTL closes at; no RTL change
+  D-0031: meta                  # the chain retimed one cycle a cell, one 3:2 layer a stage, L = 16; its facts are the clauses' rows
   D-0026: meta                  # rst is a two-cycle path under IO-RST-001's protocol: the user's reading of the reset
   D-0020: meta                  # the I/O delays against a virtual clock carrying the insertion (50-77 ps), Q-012 option 2
 
@@ -761,3 +764,16 @@ code_symbols:
     ACC_W_DEFAULT: fact
     ACC_W_MIN: fact
     LATENCY: fact
+    # D-0031: the pipeline's shape (MAC-CELL-001, ARCH-BLOCK-001). Compared
+    # through what they determine -- LATENCY and CON-RES-001's rows -- not by a
+    # row of their own.
+    PRODUCT_STAGES: derived
+    ADDER_CHUNKS: derived
+    ADDER_STAGES: derived
+    STAGE_ROWS: fact
+    ENABLES_PER_CELL: fact
+    VALID_FLIP_FLOPS: fact
+    ADDER_FLIP_FLOPS_MIN: fact
+    ADDER_FLIP_FLOPS_DEFAULT: fact
+    SIGN_COPIES_MIN: fact
+    SIGN_COPIES_DEFAULT: fact
