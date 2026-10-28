@@ -58,7 +58,9 @@ these rules:
   a wrapped line containing a colon is still prose.
 - **Unknown keys** are ignored.
 - **The old two-block form**, `not-applicable:` or `unserved:` as top-level
-  sections, MUST be refused by name by `check`.
+  sections, MUST be refused by name by `check`. `read_manifest` appends
+  ``"`<key>:` is the old two-block form"`` to `Design.legacy` for each such
+  section it meets, and `problems()` reports the list ([[CLI-MSG-001]]).
 
 ## A `flow:` row {#DES-FLOW-001}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=HAR-VRD-002

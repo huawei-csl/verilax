@@ -120,3 +120,56 @@ FLOW_FRESHAT_<s>     its oldest output's time, YYYY-MM-DD HH:MM, or —
 A stage in `FLOW_CURRENT` is recorded `reused`, with `FLOW_FRESHWHY_<s>` as its
 reason. The build root is `--build`, else `$FLOW_BUILD_ROOT`, else the
 manifest's.
+
+## The words of each verdict, and its witness {#STG-FRESH-006}
+<!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=STG-FRESH-002
+     derived-from=scripts/harness.py -->
+
+The suite reads a row's `why` for the fact that decided it, for example "after
+rtl" on a stage made stale from above. Each rule of [[STG-FRESH-002]] MUST give
+its `why` from this table. `{…}` is the expression interpolated there, as in
+[[CLI-MSG-001]]. `name` is the stage, `io` is its `stage_io()`, `present` its
+inputs on disk, `doomed` maps a doomed path to the stage that will rewrite it,
+and `_short(p)` is `p` after its first `/build/`, or `p` when it has none:
+
+```text ndf:normative
+rule | template
+1    | {design.stage_verdict(name)[1] or FRESHNESS.get(NA, "")}
+2    | {(lines_of(stage, "missing") or [FRESHNESS[MISSING]])[0]}
+3    | {(stage.get("reuse-why") or FRESHNESS[ALWAYS]).strip()}
+4    | {name} declares no artifact; nothing on disk can answer for it
+5    | {io['out'][0]} is written by no input this manifest names, so nothing can say whether it still holds
+6    | {_short(gone[0])} was never written, and {len(gone) - 1} more
+7    | {name} wrote none of its optional artifacts; nothing can answer for it
+8    | none of the {len(io['in'])} input(s) {name} is made from is on disk, so nothing can say whether its output still holds
+8    | only {_short(present[0])} is on disk of what {name} is made from, and it is a constraint rather than a source: it can stale the stage but never say it still holds
+9    | after {doomed[upstream[0]]}, which will rewrite {_short(upstream[0])}
+10   | {_short(row['witness'])} changed since {_short(io['out'][0])}
+11   | {len(io['out'])} output(s) newer than {len(present)} input(s)
+11   | {_short(touched[0])} was touched and its bytes did not change (+{len(touched) - 1} more)
+```
+
+Rule 6 drops `, and … more` when one output is gone, and the touched form of
+rule 11 drops ` (+… more)` when one input was touched. Rule 8's second form is
+the one for a lone `vouches: never` input on disk. Rule 9 names the first
+doomed input in `io['in']` order, and rule 10 the first newer input whose
+digest does not match the stamp.
+
+The `FRESHNESS` constant maps each verdict to the claim it makes, and is also
+the fallback in rules 1 to 3:
+
+```text ndf:normative
+current   every output is present and no input is newer — `--reuse` skips it
+stale     an input changed, or a stage above it will rewrite one
+absent    an output the manifest declares was never written
+unknown   the manifest names nothing on disk that could answer — it runs
+always    the stage writes nothing of its own, so there is nothing to reuse
+n/a       this design has no need of what the stage does
+MISSING   this repository does not implement the stage
+```
+
+A row's `witness` MUST be `""`, except under rule 10, where it is the newest
+file of the changed input, from `age()`, repository-relative when it lies in the
+repository and absolute otherwise. `age(path)` MUST return `None` for an absent
+path, else `{mtime, witness, files, bytes}`: the newest file's mtime, that
+file as a `Path`, the number of regular files, and their total size.

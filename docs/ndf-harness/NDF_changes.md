@@ -11,6 +11,49 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-10-28 — What the eleventh clean-room rebuild still had to guess
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `20-behavior/freshness.md`, `30-interfaces/messages.md`,
+  `30-interfaces/python-api.md`, `30-interfaces/cli.md`,
+  `30-interfaces/outputs.md`, `30-interfaces/design-manifest.md` · prefixes
+  `STG` `CLI` `DES` · baseline `spec-v0.1`
+- **Kind:** added, refined
+- **Source:** the eleventh clean-room rebuild (2026-10-28), scored with the real
+  suite: `harness.yaml` byte-identical, 677 of the 799 tests that the real
+  scripts pass. Of the 122 failures, 18 are the governance functions that
+  CHR-SCOPE-001 leaves out, and about 70 are `flow_report.py`'s rendering,
+  which CLI-REP-001 calls presentation. This entry closes the other 34. Each one
+  was checked against `scripts/harness.py` (`age`, `freshness`, `resolve`,
+  `cmd_freshness`, `cmd_check`), `scripts/design.py` (`stage_verdict`,
+  `applicable`, `read_manifest`), `scripts/ndf2manifest.py` (`SECTIONS`,
+  `where`, `absorb`) and `scripts/flow.sh` (`die`, `warn`, `meta`, the locks,
+  `--help`).
+- **Clauses added:** `STG-FRESH-006` (each rule's `why` as a template, the
+  `FRESHNESS` claims, `witness`, and `age()`'s keys); `CLI-MSG-003` (all 73
+  messages `flow.sh` passes to `die` and `warn`, and their prefixes)
+- **Clauses modified:**
+  - `CLI-MSG-001`, `CLI-MSG-002`: where a template must be written for the test
+    to read it; the `from` column says `cmd_check`, as CLI-API-001 does; the
+    types of the two signoff-drc constants; what `field_name` holds;
+  - `CLI-API-001`: `fill`, which the #144a tests read after the 2026-10-26
+    trace; `CLI-API-003`: `TOP_FILE`;
+  - `CLI-API-005`: shapes for `age()`, `Design`'s methods, `Chunk` and
+    `Clause`; the order `resolve()` decides in and its `detail` on each
+    branch; `stage_verdict`'s order; `SECTIONS`' values; each chunk's heading
+    and metadata; how `absorb()` numbers and deprecates;
+  - `CLI-FLOW-001`: the layout of `--help`;
+  - `CLI-FLOW-002`: the experiment lock; every `meta.tsv` key, as a table;
+  - `CLI-OUT-006`: the title's sources, and the two lines after the table;
+  - `DES-SYN-001`: the words `read_manifest` puts in `Design.legacy`.
+  No `since=` was bumped.
+- **Tests:** `test_harness_ndf_api.py` holds the new shapes, `SECTIONS`, every
+  `why` that `freshness()` assigns, `FRESHNESS`, and the `flow.sh` message
+  table, the last by the extraction rule CLI-MSG-003 states.
+  `test_harness_ndf_cli.py` holds the `meta.tsv` keys to the `meta` calls.
+- **Invalidates:** nothing. Rewording a `flow.sh` message or adding a
+  `meta.tsv` key now fails until its row follows.
+
 ### 2026-10-28 — The stage map says what the NDF feeds
 
 - **Author:** andri · **Commit:** this entry's

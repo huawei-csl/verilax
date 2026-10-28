@@ -155,3 +155,13 @@ def test_freshness_shell_prints_only_stg_fresh_005_families():
     stray = sorted({n for n in names if not any(f.match(n) for f in families)})
     assert not stray, f"freshness --shell prints {stray}, which STG-FRESH-005 does not name"
     assert "FLOW_CURRENT" in names and any(n.startswith("FLOW_FRESH_") for n in names)
+
+
+def test_meta_tsv_keys_are_exactly_cli_flow_002():
+    """The run record's keys: the board, the cluster fold and the tests all read
+    `meta.tsv` by key (`design_build`, `pnr_variant`, `moved_paths`), so a key a
+    rebuild cannot know is a key it cannot write."""
+    want = [r.split()[0] for r in rows("CLI-FLOW-002")]
+    src = (REPO_ROOT / "scripts" / "flow.sh").read_text()
+    have = list(dict.fromkeys(re.findall(r"(?<![\w-])meta ([a-z_]+) ", src)))
+    assert sorted(want) == sorted(have)

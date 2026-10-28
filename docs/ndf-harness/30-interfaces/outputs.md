@@ -127,7 +127,8 @@ hand-written roles appears on the last line. After that, the command prints the
 
 The output MUST be a title line,
 `<name> — <build>/ against <its sources>`, then a blank line, then one table
-with one row per stage:
+with one row per stage. `<its sources>` is the design's `ndf:`, or `⟨no NDF⟩`,
+followed by `, <rtl.root>` when the design has one:
 
 ```text ndf:normative
 header  stage  verdict  written  newest input  why
@@ -136,8 +137,20 @@ header  stage  verdict  written  newest input  why
 `verdict` MUST be one of `current`, `stale`, `absent`, `unknown`, `always`,
 `n/a` and `MISSING`, decided by [[STG-FRESH-002]]. Times are
 `YYYY-MM-DD HH:MM`, or `—`. A `why` longer than the column is cut short with
-`…`. With `--artifacts`, there is one row per file instead. With `--shell`, the
-verdicts are printed as eval-able assignments instead of a table.
+`…`, cut at a word where the second half of the column has a space. After the
+table come a blank line and two lines, indented by two spaces:
+
+```text ndf:normative
+  <n> stage(s) current — `scripts/flow.sh --design <name> --reuse` skips them and says so in its report.
+  A `current` row is evidence, not a promise: it names both dates and the file
+  that carries the newer one. Nothing here is reused unless --reuse is given.
+```
+
+`<n>` counts the `current` rows, and is `0` for a build root that holds nothing.
+With `--artifacts`, a per-file table follows. With `--shell`, the verdicts are
+printed as eval-able assignments instead of a table, and nothing else
+([[STG-FRESH-005]]). The command takes no lock and writes nothing, so it can
+answer for a build root that does not exist yet.
 
 ## `design.py list` {#CLI-OUT-007}
 <!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=CLI-OUT-001 -->

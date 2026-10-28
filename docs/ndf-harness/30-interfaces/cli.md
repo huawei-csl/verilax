@@ -156,6 +156,13 @@ option             effect
 -h, --help         the usage text
 ```
 
+`--help` MUST print a usage text with a line `Options:`. After it, each option
+in the table starts a line indented by two to six spaces, written `-k,
+--keep-going` when it has a short form and `--flag` otherwise, followed by its
+argument, if any, and a description. A description that wraps continues on
+lines indented further. No other line after `Options:` may start with a
+`--flag` at that indent, so the options it lists are exactly the table's.
+
 `--clock-ns` measures a clock; it does not retarget the design. The value MUST
 be a plain decimal number of nanoseconds, and it MUST round to at least 1 ps.
 The run MUST refuse to start unless the design's SDC exists and states
@@ -200,13 +207,18 @@ signalled one MUST.
 A run of `scripts/flow.sh --design <name>` MUST:
 
 - **take a pid lock** at `<build>/.flow.pid`, and refuse to start while a live
-  process holds it;
+  process holds it, meaning one whose command line contains `flow.sh`. A lock
+  whose pid is gone is taken over with a warning;
+- **respect an experiment's lock** at `<build>/.experiment.pid`. While it names
+  a live process whose command line contains `experiment.py`, the run MUST
+  refuse to start, before taking its own lock, unless that process is one of
+  its ancestors. An experiment whose script calls `flow.sh` is the writer, not
+  a rival. A stale experiment lock is removed with a warning;
 - **run a copy of itself**, kept as `<build>/flow-logs/<run>/flow.sh`, so that an
   edit to the script during the run never splices into it;
 - **write each stage's log** under `<build>/flow-logs/<run>/`, together with
   `meta.tsv`, `key<TAB>value` rows appended so that the last row for a key
-  wins. It records at least `design`, `branch`, `commit`, `dirty`, `date`,
-  `invocation`, `clock_ns` and `cores`;
+  wins. The keys are those of the table below;
 - **record every stage's verdict**: `ok`, `FAIL`, `KILLED`, `MISSING`,
   `PARTIAL`, `n/a`, `reused` or `not-run`. A stage that the design's `flow:`
   row skips MUST be recorded `n/a` with that row's reason, whether the row says
@@ -218,6 +230,69 @@ A run of `scripts/flow.sh --design <name>` MUST:
 
 Everything it writes MUST be under the build root or the status directory, and
 both are gitignored.
+
+`meta.tsv` is truncated when the run starts, and its keys MUST be exactly these.
+`meta <key> <value>` appends one row:
+
+```text ndf:normative
+key               value
+name              the run's name (CLI-RUN-001); rewritten when the tree moved
+design            the design
+design_title      its title:
+design_ndf        its ndf:
+design_rtl        its rtl.root
+design_top        its rtl.top
+design_build      --build's root, absolute when it lies outside the repository and repository-relative inside it; else the manifest's build:
+pnr_variant       base, or the variant pnr measures; --relax-clock rewrites it to the winner
+clock_target_ps   the SDC's period, when one was read
+clock_ns          --clock-ns, or the period the relax search settled on
+clock_ps          the same, in ps
+repo              the checkout's absolute path
+branch            git branch
+commit            short HEAD
+dirty             yes or no
+patchid           with dirty=yes: the start snapshot's patch id
+patch             with dirty=yes: where the patch is kept under the status board
+date              YYYY-MM-DD HH:MM UTC
+invocation        scripts/flow.sh <the arguments as given>
+flow_copy         yes when the run reads its own copy of flow.sh
+stages_selected   the selected stages, space-separated
+reuse             yes or no
+pycircuit_root    PYCIRCUIT_ROOT
+pycircuit_rev     its short HEAD, or ?
+pycircuit_pin     the submodule pin's short sha, or not pinned
+pycc              PYCC
+orfs              OPENROAD_ROOT's 8-digit HEAD, then its repository-relative path
+orfs_pin          the toolchains/openroad pin, or not pinned
+python            python --version
+yosys             yosys -V without its git sha, or not on PATH
+verilator         verilator --version, or not on PATH
+gpp               g++ --version's first line, or not on PATH
+cmake             cmake --version's first line, or not on PATH
+pandoc            pandoc --version's first line, or not on PATH
+host              uname -n
+kernel            uname -sr
+cores             PNR_CORES, else "<nproc> (every core; no --cores)"
+running           the stage the board is waiting on, or empty once nothing runs
+relax_verdict     the relax search's verdict
+relax_file        the relax search's relax.tsv
+mem_floor         the floor in GiB, or why it is off
+mem_floor_fired   what the floor saw when it stopped the run
+stopped           the signal or cause that stopped the run
+stopped_stage     the stage it stopped
+commit_end        HEAD after the last stage, when only non-inputs moved
+moved_elsewhere_n how many non-input paths moved
+moved_elsewhere   those paths, ", "-joined
+moved_paths_n     how many input paths moved
+moved_paths       those paths, ", "-joined
+tree_moved        yes when an input moved
+dirty_end         the end snapshot's dirty
+patchid_end       the end snapshot's patch id
+patch_end         where the end patch is kept
+```
+
+`scripts/tests/test_harness_ndf_cli.py` holds this table to the `meta` calls in
+`flow.sh` ([[VER-CLI-001]]).
 
 ## The status board {#CLI-REP-001}
 <!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=CLI-FLOW-002

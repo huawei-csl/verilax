@@ -107,6 +107,13 @@ What is genuinely unsettled:
   contract ([[HAR-CLASS-002]], [[HAR-CLASS-003]]) has a criterion either. Each
   is held by the design trees' own `model.md`, which this tree does not yet
   cite.
+- **What a rebuild from this tree cannot pass.** The eleventh clean-room
+  rebuild (2026-10-28) passed 677 of the 799 tests the real scripts pass. Two
+  groups of failures are deliberate: the governance functions that
+  [[CHR-SCOPE-001]] leaves out (18 tests), and `flow_report.py`'s rendering
+  (about 70: each stage's headline and figure note, the input formats it
+  parses), which [[CLI-REP-001]] calls presentation. Whether the board's words
+  belong in the tree is open.
 - [[Q-005]]: `--reuse` can reuse a stage whose last verdict was FAIL, because
   freshness never reads the verdict.
 - [[Q-004]]: a relaxed `pnr` is PARTIAL, so `signoff` never measures the

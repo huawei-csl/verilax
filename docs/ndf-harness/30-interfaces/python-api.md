@@ -59,6 +59,7 @@ cmd_stages | function | (args) -> int | The stage map — what `scripts/flow.sh 
 command_of | function | (stage: dict) -> list[str] | A stage's command lines, each prefixed by how it is run.
 derived | function | (design, template: str) -> str | A path that is a function of the design's name, or "" if it is not one yet.
 digest | function | (path: Path, cap: int = 67108864) -> str | A fingerprint of a path's CONTENT, or "" when it is too big to be worth one.
+fill | function | (design, text: str, build: str = '', variant: str = 'base') -> str | `<key>` templates resolved to a path that can be stat'd (STG-STAGE-003): unlike `shell()`, values are substituted, not left as `${…}`
 freshness | function | (manifest: dict, design, build: str = '', variant: str = 'base') -> dict[str, dict] | Every stage of one design: is what it last wrote still current?
 graph | function | (manifest: dict) -> tuple[dict[str, tuple[int, int]], list[tuple[str, str, str]]] | Every drawn artifact's place, and the edges between them.
 implemented | function | (stage: dict) -> bool | (i) in the stage map: something here runs it, rather than reporting a gap.
@@ -123,6 +124,7 @@ signature given:
 name | kind | signature or value | meaning
 MANIFEST | Path | — | the path <repo>/harness.yaml
 SECTIONS | dict | — | section -> (file, area, noun, refines, layer) for the catalogue
+TOP_FILE | str | '00-top.md' | the catalogue file that holds the top-level scalars, which belong to no section
 absorb | function | (manifest: str, root: Path = <repo>/docs/ndf-harness/10-architecture/manifest) -> list[str] | Rewrite the catalogue from `manifest`, keeping every ID a name already has.
 build | function | (root: Path = <repo>/docs/ndf-harness/10-architecture/manifest) -> str | The manifest the tree states: every live block, in file then clause order.
 main | function | (argv: list[str] | None = None) -> int | the CLI: --check / --write / --absorb [--manifest P] [--catalogue P]
@@ -182,6 +184,10 @@ shape | resolve() | role verdict path via detail conflicts
 shape | freshness() row | stage outputs inputs out_time in_time witness stamp verdict why
 shape | stage_io() | out in optional
 shape | read_stamp() | meta in out
+shape | age() | mtime witness files bytes
+shape | Design methods | stage_verdict applicable
+shape | Chunk | section key text
+shape | Clause | id title meta text file
 ```
 
 The value types follow from the code's own reading of each file:
@@ -191,11 +197,33 @@ The value types follow from the code's own reading of each file:
   path, stage to verdict, and stage to reason for the last two. `legacy` is
   `list[str]` and `path` is a `Path` or `None`. `stage_verdict(stage)` returns
   `(run|n/a, reason)`, and an `unserved` row returns `n/a` there
-  ([[CLI-ENV-001]]).
+  ([[CLI-ENV-001]]). `applicable()` returns the stages, in `STAGES` order,
+  whose `stage_verdict` is `run`.
 - **`resolve()`.** `verdict` is one of [[HAR-VRD-001]]'s four. `path` is
   repository-relative, or `""`. `via` names the binding that hit, such as
   `design.yaml <field>`, `ndf <clause> <key>=`, `derived` or `repository`, or
   is `""`. `conflicts` is a sorted list of the other paths.
+  It decides in this order, and `detail` follows the branch taken:
+  1. **Derived `n/a`.** The role names stages, and every one is `n/a` for the
+     design and none of them is `unserved`. The verdict is `n/a`, and
+     `detail` is `<stage>: <reason>` for the role's *first* stage, with the
+     design's own reason from `stage_verdict` ([[HAR-VRD-002]]).
+  2. **Bindings.** Each `bound-by:` entry is tried in order and each one that
+     resolves is a hit. `ndf-meta:<key>` gives one hit per `<key>=<path>` in
+     the design's NDF, with `via` `ndf <clause> <key>=` and `detail` the
+     clause ID. `manifest:<field>` gives a hit when the field is non-empty.
+     `derived:<template>` gives a hit when `derived()` returns an address.
+     `repository:<path>` gives a hit only when the role names no stages, or at
+     least one of them is `run` for the design. A repository script cannot
+     serve a design whose stages are all unserved.
+  3. **No hit, optional role.** The verdict is `n/a`, with `NOT_OWED` as `detail`.
+  4. **No hit.** The verdict is `unbound`, and `detail` is `nothing names this
+     artifact — not a clause, not the manifest`. When one of the role's stages
+     is unserved, it is followed by `; <stage> is unserved: <reason>` for the
+     first such stage.
+  5. **A hit.** The first hit wins: `present` if its path exists under the
+     repository, `MISSING` if not. `detail` is the clause ID for an
+     `ndf-meta` hit and `""` for every other kind.
 - **`freshness()`** returns stage name to row, in manifest order. `out_time` and
   `in_time` are epoch floats or `None`. `stamp` is `read_stamp()`'s result.
   `verdict` is one of [[STG-FRESH-002]]'s, and `why` is one line.
@@ -207,3 +235,53 @@ The value types follow from the code's own reading of each file:
 - **`read_yaml()`** returns nested `dict`s. Every scalar is a `str`, a flow list
   is a `list[str]`, and a `|` block is one `str`, dedented by its smallest
   indent, with leading and trailing newlines stripped.
+- **`stage_verdict(stage)`** checks, in order: a `n/a` row, an `unserved` row
+  (`n/a` with its reason), `params` with no `surface:`, and `unit` with no
+  `tests:` (each `n/a` with the derived reason of [[CLI-MSG-001]]). Otherwise
+  it returns `("run", "")`.
+- **`Chunk`** and **`Clause`** are dataclasses. A `Chunk`'s `section` is `""`
+  for a top-level scalar, and otherwise the mapping section it sits in. Its
+  `key` is the scalar's key, the section's own name for the section line, or
+  the entry's name, and its `text` is verbatim, ending in a newline. A section
+  line is therefore the chunk whose `section` equals its `key`, and every
+  section has one. A `Clause`'s `title` is the heading text without its
+  `{#ID}`. `meta` is the inside of its `<!-- ndf: … -->` comment, `text` is
+  its normative block, and `file` is its file's name. It is deprecated when
+  `meta` holds `status=deprecated`.
+
+`SECTIONS` MUST hold exactly the nine mapping sections, in this order, each to
+`(file, area, noun, refines, layer)`. `area` is the middle part of the clause ID
+`MAN-<area>-NNN`, and the top-level scalars go to `TOP_FILE`:
+
+```text ndf:normative
+section      file                area   noun          refines        layer
+provenance   01-provenance.md    PROV   Provenance    HAR-PROV-001   L2
+verdicts     02-verdicts.md      VRD    Verdict       HAR-VRD-001    L2
+bindings     03-bindings.md      BIND   Binding kind  HAR-BIND-001   L3
+classes      04-classes.md       CLASS  Class         HAR-CLASS-001  L2
+roles        05-roles.md         ROLE   Role          HAR-ROLE-001   L3
+generators   06-generators.md    GEN    Generator     HAR-GEN-001    L3
+stages       07-stages.md        STAGE  Stage         STG-STAGE-001  L3
+stage-notes  08-stage-notes.md   NOTE   Stage note    STG-MAP-001    L2
+artifacts    09-artifacts.md     ART    Artifact      STG-ART-001    L3
+```
+
+Each chunk becomes one clause, whose heading and metadata follow from where the
+chunk sits:
+
+```text ndf:normative
+chunk               file       area   heading                       refines      layer
+top-level scalar    TOP_FILE   TOP    Top-level `<key>:`            STG-MAP-001  L2
+section line        its file   SECT   The `<key>:` section          STG-MAP-001  L2
+entry               its file   area   <noun> `<key>`                refines      layer
+```
+
+The metadata is `kind=arch layer=<layer> status=draft since=0.1
+refines=<refines> derived-from=harness.yaml`. `absorb()` matches each chunk to an
+existing clause by its file and the first backticked name in its heading, with a
+trailing `:` dropped, and keeps that clause's ID. A new chunk takes the highest
+number already used in its area plus one, as three digits, and adds the note
+`new  <id>  <heading>`. An old clause that no chunk matches is kept, set to
+`status=deprecated`, with the note
+`gone <id>  <heading> — kept as status=deprecated; confirm it`, unless it was
+already deprecated.

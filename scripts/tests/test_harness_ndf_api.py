@@ -120,6 +120,26 @@ def test_the_shapes_cli_api_005_states_are_what_the_functions_return():
     row = next(iter(HM.freshness(manifest, fir).values()))
     assert list(row) == want["freshness() row"]
     assert list(HM.stage_io(manifest, fir, "synth")) == want["stage_io()"]
+    assert list(HM.age(API) or {}) == want["age()"]
+    for method in want["Design methods"]:
+        assert callable(getattr(type(fir), method)), method
+    NM = load("ndf2manifest.py")
+    assert [f.name for f in dataclasses.fields(NM.Chunk)] == want["Chunk"]
+    assert [f.name for f in dataclasses.fields(NM.Clause)] == want["Clause"]
+
+
+def test_sections_and_their_clauses_are_cli_api_005():
+    text = API.read_text()
+    at = text.find("{#CLI-API-005}")
+    block = re.findall(r"```text ndf:normative\n(.*?)```", text[at:], re.S)[1]
+    want = {}
+    for line in block.splitlines()[1:]:
+        section, file, area, rest = line.split(None, 3)
+        noun, refines, layer = rest.rsplit(None, 2)
+        want[section] = (file, area, noun.strip(), refines, layer)
+    NM = load("ndf2manifest.py")
+    assert list(NM.SECTIONS) == list(want)
+    assert NM.SECTIONS == want
 
 
 def test_read_stamp_and_read_yaml_types(tmp_path):
@@ -217,6 +237,54 @@ def test_harness_check_messages_are_cli_msg_002():
     want = [m for m in emitted("harness.py", {"cmd_check"}, "print")
             if not m.startswith("\n") and "problem(s)" not in m]
     assert sorted(message_table("CLI-MSG-002")) == sorted(want)
+
+
+FRESH = REPO_ROOT / "docs" / "ndf-harness" / "20-behavior" / "freshness.md"
+
+
+def _assigned(script: str, func: str, target: str) -> list[str]:
+    """Every value `func` assigns to `target` that renders as a template."""
+    src = (REPO_ROOT / "scripts" / script).read_text()
+    out = []
+    for fn in _ast.walk(_ast.parse(src)):
+        if isinstance(fn, _ast.FunctionDef) and fn.name == func:
+            for node in _ast.walk(fn):
+                if isinstance(node, _ast.Assign) and any(
+                        _ast.get_source_segment(src, t) == target for t in node.targets):
+                    got = _render(node.value, src)
+                    if got and got not in out:
+                        out.append(got)
+    return out
+
+
+def test_every_freshness_why_is_stg_fresh_006():
+    text = FRESH.read_text()
+    at = text.find("{#STG-FRESH-006}")
+    blocks = re.findall(r"```text ndf:normative\n(.*?)```", text[at:], re.S)
+    rules = [line.split(" | ", 1)[1] for line in blocks[0].splitlines()[1:]]
+    stray = [w for w in _assigned("harness.py", "freshness", 'row["why"]') if w not in rules]
+    assert not stray, f"freshness() says {stray}, which STG-FRESH-006 does not list"
+    claims = dict(line.split(None, 1) for line in blocks[1].splitlines())
+    assert load("harness.py").FRESHNESS == claims
+
+
+def flow_messages() -> list[str]:
+    """CLI-MSG-003's extraction rule, applied to flow.sh."""
+    src = (REPO_ROOT / "scripts" / "flow.sh").read_text()
+    src = "\n".join(l for l in src.splitlines() if not l.lstrip().startswith("#"))
+    out = []
+    for call, first in re.findall(r'(?<![\w-])(die|warn) (?:\\\n\s*)?"((?:[^"\\\n]|\\.)*)', src):
+        row = f"{call} | {first}"
+        if first.strip() and row not in out:
+            out.append(row)
+    return out
+
+
+def test_flow_sh_messages_are_cli_msg_003():
+    text = MESSAGES.read_text()
+    at = text.find("{#CLI-MSG-003}")
+    block = re.search(r"```text ndf:normative\n(.*?)```", text[at:], re.S).group(1)
+    assert block.splitlines()[1:] == flow_messages()
 
 
 def test_the_signoff_drc_constants_are_the_clauses():

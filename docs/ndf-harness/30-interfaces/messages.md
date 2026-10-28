@@ -10,6 +10,16 @@ script's source and checks that the table matches them exactly ([[VER-API-001]])
 Each problem is one line. A check prints every one it finds, and exits 1 if
 there are any ([[CLI-DES-001]], [[CLI-HAR-001]]).
 
+The test reads each template from the source, so where it is written matters
+as much as its words. A `design.py` row MUST be the first argument of an
+`.append(...)` call written in the body of the function its `from` column
+names: `problems`, `gaps` (the `gap` rows) or `_check_signoff_drc`. A
+`harness.py` row MUST be the first argument of a `print(...)` call written in
+the body of `cmd_check` itself, not in a helper it calls. That argument is a
+string or an f-string, possibly `+`-joined or split across adjacent literals.
+Each `{…}` holds the f-string's expression verbatim, with runs of whitespace
+folded to one space. A template is listed once, however many calls emit it.
+
 ## `design.py`: problems, gaps and derived reasons {#CLI-MSG-001}
 <!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=DES-MAN-001
      derived-from=scripts/design.py -->
@@ -47,8 +57,13 @@ derived | no clause-to-code surface map is declared for this design
 derived | no test root is declared for this design
 ```
 
+In the two `flow:` rows that name a field, `field_name` is the key as the
+manifest spells it, colon included: `surface:` for `params`, `tests:` for
+`unit`, and `value` is that field's value.
+
 The signoff-drc check reads two constants, and `design.py` MUST define them
-with these values:
+with these values. `SIGNOFF_DRC_ENGINES` is a `dict` from deck to a `set` of
+engines, in the order shown, and `SIGNOFF_DRC_SPLIT` is a `set`:
 
 ```text ndf:normative
 SIGNOFF_DRC_ENGINES   full: deep · metal: deep, tiled · front: deep · lup: deep
@@ -68,39 +83,136 @@ problem(s)` or `FAIL: <n> problem(s)`:
 
 ```text ndf:normative
 from | template
-check | role {name}: generator {gen!r} is not declared under generators:
-check | role {name}: provenance {role.get('provenance')!r} is not declared
-check | stages: {extra or absent} is in one of stages: and scripts/design.py STAGES and not the other
-check | stages: the same names in a different ORDER from scripts/design.py STAGES — the order IS the flow
-check | stage {name}: no map: — the stage table has a column for who owns it
-check | stage {name}: reuse: {stage['reuse']} and no reuse-why: — --freshness prints that line as the verdict's reason
-check | stage {name}: reuse-why: with no reuse: — it explains nothing
-check | artifact {name}: no path:
-check | artifact {name}: written by {art['by']!r}, which is not a stage
-check | artifact {name}: drawn (it has a kind) and has no title
-check | artifact {name}: at {at!r} is not a column and a row
-check | artifact {name}: collected, and nothing says which stage wrote it
-check | artifact {name}: presence: optional and no why: — say what writes it
-check | artifact {name}: vouches {art['vouches']!r} — only `never` means anything
-check | artifact {name}: vouches: never and no why: — say what it cannot answer for
-check | {name}: no `class:` — nothing says which harness this design needs
-check | {name}: class {klass!r} is not one of {', '.join(manifest['classes'])}
-check | role {name}: class {klass!r} is not declared under classes:
-check | role {name}: {stage!r} is not a flow.sh stage (see scripts/design.py STAGES)
-check | role {name}: binding kind {kind!r} is not declared under bindings:
-check | stage {name}: requires: needs both a command and the missing: body to report when the path is not there
-check | stage {name}: names {how + ['missing'] * bool(stage.get('missing')) or 'none'} of owner/body/missing — a stage runs a command, or has a body here, or reports a gap
-check | stage {name}: {field} {value!r} is not one of {allowed}
-check | stage {name}: needs-stage {need_stage!r} is not a stage in this file
-check | stage {name}: owed {role!r} is not a role in this file
-check | artifact {name}: made from {src!r}, which is not an artifact
-check | artifact {name}: {field} {value!r} is not one of {allowed}
-check | artifact {name}: is made, transitively, from itself
-check | generator {gen}: writes {role!r}, which is not a role
-check | {name}: harness.{role} is not a role in harness.yaml
-check | {name}: {r['role']} resolves to {r['path']} via {r['via']} and also to {', '.join(r['conflicts'])} — two addresses for one artifact
-check | stage {name}: needs-stage {need_stage!r} does not run before it
-check | stage {name}: <{left}> is not a template key ({', '.join(SHELL_VARS)})
-check | generator {gen}: claims {role!r}, which names {manifest['roles'][role].get('generator')!r} instead
-check | {name}: harness.{role} belongs to {'/'.join(role_classes(manifest['roles'][role]))}, not to {klass}
+cmd_check | role {name}: generator {gen!r} is not declared under generators:
+cmd_check | role {name}: provenance {role.get('provenance')!r} is not declared
+cmd_check | stages: {extra or absent} is in one of stages: and scripts/design.py STAGES and not the other
+cmd_check | stages: the same names in a different ORDER from scripts/design.py STAGES — the order IS the flow
+cmd_check | stage {name}: no map: — the stage table has a column for who owns it
+cmd_check | stage {name}: reuse: {stage['reuse']} and no reuse-why: — --freshness prints that line as the verdict's reason
+cmd_check | stage {name}: reuse-why: with no reuse: — it explains nothing
+cmd_check | artifact {name}: no path:
+cmd_check | artifact {name}: written by {art['by']!r}, which is not a stage
+cmd_check | artifact {name}: drawn (it has a kind) and has no title
+cmd_check | artifact {name}: at {at!r} is not a column and a row
+cmd_check | artifact {name}: collected, and nothing says which stage wrote it
+cmd_check | artifact {name}: presence: optional and no why: — say what writes it
+cmd_check | artifact {name}: vouches {art['vouches']!r} — only `never` means anything
+cmd_check | artifact {name}: vouches: never and no why: — say what it cannot answer for
+cmd_check | {name}: no `class:` — nothing says which harness this design needs
+cmd_check | {name}: class {klass!r} is not one of {', '.join(manifest['classes'])}
+cmd_check | role {name}: class {klass!r} is not declared under classes:
+cmd_check | role {name}: {stage!r} is not a flow.sh stage (see scripts/design.py STAGES)
+cmd_check | role {name}: binding kind {kind!r} is not declared under bindings:
+cmd_check | stage {name}: requires: needs both a command and the missing: body to report when the path is not there
+cmd_check | stage {name}: names {how + ['missing'] * bool(stage.get('missing')) or 'none'} of owner/body/missing — a stage runs a command, or has a body here, or reports a gap
+cmd_check | stage {name}: {field} {value!r} is not one of {allowed}
+cmd_check | stage {name}: needs-stage {need_stage!r} is not a stage in this file
+cmd_check | stage {name}: owed {role!r} is not a role in this file
+cmd_check | artifact {name}: made from {src!r}, which is not an artifact
+cmd_check | artifact {name}: {field} {value!r} is not one of {allowed}
+cmd_check | artifact {name}: is made, transitively, from itself
+cmd_check | generator {gen}: writes {role!r}, which is not a role
+cmd_check | {name}: harness.{role} is not a role in harness.yaml
+cmd_check | {name}: {r['role']} resolves to {r['path']} via {r['via']} and also to {', '.join(r['conflicts'])} — two addresses for one artifact
+cmd_check | stage {name}: needs-stage {need_stage!r} does not run before it
+cmd_check | stage {name}: <{left}> is not a template key ({', '.join(SHELL_VARS)})
+cmd_check | generator {gen}: claims {role!r}, which names {manifest['roles'][role].get('generator')!r} instead
+cmd_check | {name}: harness.{role} belongs to {'/'.join(role_classes(manifest['roles'][role]))}, not to {klass}
 ```
+
+## `flow.sh`: what it refuses and warns about {#CLI-MSG-003}
+<!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=CLI-FLOW-001
+     derived-from=scripts/flow.sh -->
+
+`flow.sh` reports through two functions. `die <msg>` MUST print
+`[flow] error: <msg>` to stderr and exit 1, and `warn <msg>` MUST print
+`[flow] warn: <msg>` to stderr. The prefix, colon included, is wrapped in
+`\033[31m` … `\033[0m` for an error and `\033[33m` … `\033[0m` for a warning.
+The suite
+asserts on the words. Every `die` and `warn` call in `flow.sh` MUST pass one of
+these messages, given as the source spells the first line of its double-quoted
+argument. A `die \` whose argument starts on the next line counts, and comment
+lines do not. `${…}` and `$(…)` stay unexpanded, and a row ends where the source
+line ends or at the first unescaped `"`, even one inside `$(…)`. A message may
+continue on further lines, which this table does not show:
+
+```text ndf:normative
+call | first line
+warn | $1 is not on PATH — $2
+warn | could not fingerprint ${1}'s inputs — the next --reuse falls back to mtimes
+die | pyCircuit frontend not found at ${PYCIRCUIT_ROOT}. Populate the pin with
+warn | pycc not found at ${PYCC} — build it from this checkout:
+warn |   bash ${PYCIRCUIT_ROOT}/flows/scripts/pyc build
+warn | toolchains/openroad is not initialised here or in the main checkout (pnr and signoff cannot run)
+die | stage ${s}: harness.yaml gives it no command and no missing body
+warn | --relax-clock has no target to start from: no \`set clk_period\` in ${DESIGN_SDC}
+warn | attempt ${n} did not produce a judgeable run (pnr.sh exit ${rc}) — the search stops here
+warn | ${DESIGN_TOP} does NOT meet its ${CLOCK_TARGET_PS} ps target — it closes at ${winner_ps} ps
+warn |   the layout this run stands behind is variant ${winner};
+warn |   signoff and conform-pnr measure IT, and base keeps the target's own evidence.
+warn |   ${DESIGN_SDC} is unchanged: moving the target means moving its NDF clause first.
+warn | ${DESIGN_TOP} closed at NONE of the ${RELAX_ATTEMPTS} clocks tried, ${RELAX_FLOOR_NS} ns included
+warn |   that is a finding about the design, not a failed search — relax.tsv lists every attempt
+die | --design was given an empty name — a stray comma in '${DESIGNS[*]}'
+die | --design names '${d}' twice, and the second run would overwrite the
+die | no design manifest for '${d}' — scripts/flow.sh --designs
+warn | ${d} was signalled (exit ${rc}) — stopping the sequence here
+warn | stopped by SIG${SEQ_STOPPED} after ${d} — the sequence ends here; ${d}'s own run finished
+die | unknown option: $1
+die | --cores / PNR_CORES was given '${PNR_CORES}', which is not a positive thread count
+die | --build names ONE root and --design names ${#DESIGNS[@]} runs.
+die | --build ${BUILD_ROOT}: that directory cannot be created
+die | --build ${BUILD_ABS} contains this repository.
+die | --build ${BUILD_ABS}: cannot be expressed relative to ${REPO_DIR}
+die | no design manifest for '${DESIGN}' — scripts/flow.sh --designs
+die | harness.yaml does not describe the flow — scripts/harness.py check
+die | harness.yaml gives ${s} a shell body and stage_${s//-/_}() is not in this file
+die | --clock-ns wants a number of nanoseconds, got '${CLOCK_NS}'
+die | --clock-ns ${CLOCK_NS} rounds to ${CLOCK_PS} ps — pick a period ORFS can use
+die | --clock-ns has nothing to swap: ${DESIGN_SDC} does not exist.
+die | --clock-ns has nothing to swap: no \`set clk_period\` in ${DESIGN_SDC}
+die | --clock-ns and --relax-clock ask different questions:
+warn | --artifacts says how to print --freshness and this run was not asked for one
+die | --reuse and --relax-clock ask incompatible things of the same directory:
+warn | freshness could not be measured — nothing is reused and nothing is vouched for
+die | --mem-floor was given '${MEM_FLOOR_GIB}', which is not a size in GiB
+die | another flow run (pid ${OTHER}) is measuring ${BUILD_SHOWN} right now.
+warn | stale lock ${LOCK#
+die | an experiment (pid ${OTHER}) is measuring ${BUILD_SHOWN} right now.
+warn | stale lock ${EXP_LOCK#
+die | unknown stage: $s (see --list)
+warn | --exclude ${x}: this run was not going to run it
+die | --exclude left no stages to run
+warn | this run skips ${#STALE_SKIPPED[@]} stage(s) whose artifacts are NOT current:
+warn |   ${s} — $(fresh_why 
+warn |   The stages below them will read what is on disk. Nothing here refuses
+warn |   that — it is what --from and --exclude are for — but the numbers this
+warn |   run produces describe those files and not the tree they came from.
+warn |   scripts/flow.sh --design ${DESIGN} --freshness is the whole picture.
+warn | EXPLORATORY clock ${CLOCK_NS} ns (${CLOCK_PS} ps), not ${DESIGN_SDC}'s ${CLOCK_TARGET_PS} ps target
+warn |   pnr and signoff measure variant ${PNR_VARIANT}; base is left untouched
+warn |   synth still maps against the SDC — its area.txt has no variant to write into
+warn | mem-floor: ${KILLED_WHY} — stopped ${s} after ${SECS[$s]}s
+warn |   The run stopped ITSELF. Nothing was OOM-killed and no neighbouring process
+warn |   was touched, which is the whole difference this makes: run.tsv, meta.tsv and
+warn |   every stage log are intact and name the cause. Like any stopped run it
+warn |   still writes a report, and it leads with this stop — what the run had
+warn |   measured before the floor fired is exactly what the floor exists to save.
+warn |   --mem-floor 0 disarms it, and a host that then runs out is left to
+warn |   systemd-oomd, which kills on pressure across the whole user slice and not
+warn |   only this run — that is how one run took three of another project's
+warn |   shells with it (TODO #100).
+warn | stopped by ${STOP_WHY}
+warn |   the report covers what the run established BEFORE the stop — it is not a complete flow
+warn |   the partial record and its reason are ${RUN_DIR#
+warn | the tree moved during this run (${COMMIT} → ${END_COMMIT}), none of it an input of ${DESIGN}: the numbers stand
+warn | the working tree CHANGED DURING THIS RUN: ${PATCH_ID:-clean} → ${END_PATCH_ID:-clean}
+warn | no single tree state owns these numbers — the run is renamed ${NAME}
+warn | paths that changed (${MOVED_N}): $(printf '%s ' 
+warn | the two snapshots name no differing path — the ids differ, the trees do not
+warn | status report could not be written
+```
+
+A row MUST NOT be reworded without its call, and a call MUST NOT be added
+without its row. `scripts/tests/test_harness_ndf_api.py` extracts the calls
+with the rule above and compares the two lists ([[VER-API-001]]).
