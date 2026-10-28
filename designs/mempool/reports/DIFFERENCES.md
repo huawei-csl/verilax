@@ -1,0 +1,288 @@
+# MemPool (`mempool`): how this repository's results differ from the paper's
+
+TODO #R9, task 2, variant `mempool` (the paper alone, [D-0001](../ndf/decisions/D-0001.md)).
+This file is the companion of [`paper/paper.pdf`](paper/paper.pdf), the paper rewritten
+from our own results. Once TODO #141h's reproduction report exists, this file
+becomes its weekly refresh rather than a second copy.
+
+| Edition | Date | Session | Records |
+| --- | --- | --- | --- |
+| 1 (first) | 2026-10-28 | 25092a20 | [`paper/data/runs.json`](paper/data/runs.json) (56 RTL runs, commit `035d026`, 2026-10-28 10:40 UTC), [`paper/data/tile.json`](paper/data/tile.json) (the tile routed 2026-10-24) |
+
+**Changes since the last edition:** none. This is the first edition, so no
+placeholder was filled and no number moved.
+
+## How to read the verdicts
+
+- **Source.** The paper is IEEE TC 72(12), 2023, `tc23`, at
+  `docs/reports-internal/papers/MemPool_A_Scalable_Manycore_Architecture_With_a_Low-Latency_Shared_L1_Memory.pdf`.
+  Its values here are the ones restated in
+  [`ndf/50-verification/acceptance.md`](../ndf/50-verification/acceptance.md). A
+  `≈` marks a value read off a plot.
+- **Ours.** Every number comes from the two records above, through
+  `paper/scripts/make_figures.py` (`paper/data/derived.json` holds the derived
+  values).
+  - **Reduced clusters.** Results marked *16c* come from RTL simulation of the
+    three 16-core reduced clusters `g4t2c2`, `g1t4c4` and `g2t2c4`, weak-scaled
+    so that each core does one 256-core core's work ([D-0027](../ndf/decisions/D-0027.md)).
+    A range spans the three clusters.
+  - **Comparison.** Per-core values are set against the paper's divided by 256.
+    Speed-ups are compared as a fraction of ideal.
+- **Normalisation** follows [D-0020](../ndf/decisions/D-0020.md). Cycle-derived
+  values are compared directly. Frequency is in FO4 gate delays per cycle, area
+  in kGE and shares, and power and energy as shares and ratios to `add`.
+- **Verdicts.** They are VER-TOL-001's four, as fixed by
+  [D-0021](../ndf/decisions/D-0021.md): `reproduced`, `deviates`,
+  `not reproduced` and `not run`.
+  - Every paper criterion is about the 256-core cluster. A 16-core result can
+    therefore only *indicate* a verdict, and the verdict column says
+    **`not run`** until the 256-core run exists (TODO #141g).
+  - The indication comes after the arrow, for example `not run → indicates deviates`.
+- **ASAP7 against 22FDX is a known limitation.** Absolute mm², W, MHz and
+  GOPS/W are never judged ([D-0020](../ndf/decisions/D-0020.md), "What was spent").
+
+## Per figure, table and headline claim
+
+### Headline claims (abstract, §I, §X)
+
+| Claim | Paper | Ours | Normalisation | Verdict | Rests on |
+| --- | --- | --- | --- | --- | --- |
+| L1 within at most 5 cycles at zero load | 1 / 3 / 5 cycles | **1 / 3 / 5** on all three 16c clusters (`g1t4c4` has no remote group) | exact | `reproduced` at 16c; the 256-core all-pairs sweep of VER-LAT-001 is still owed (#141g) | D-0003, D-0014 |
+| 600 MHz at TT = 60 gate delays | 60 | the stale tile: 339 MHz at TT = **≈150 FO4** (FO4 = 19.6 ps, read from the ASAP7 TT library). The cluster has not been routed | gate delays (FO4) per cycle, ±25 % | `not run` (the cluster is owed by #141f). The tile alone indicates `deviates`, about 2.5× | D-0006, D-0020 |
+| 229 GOPS, 180 GOPS/W (2dconv double-buffered) | 229 GOPS, 180 GOPS/W | not yet (needs post-layout power) | GOPS/W → OP per add-equivalent | `not run` (#141e, #141f, #141g) | D-0020 |
+| IPC 0.96 / "up to 96 %" utilisation (§I, §X; the double-buffered runs) | 0.96 | double-buffered whole-run IPC **0.37–0.79** (16c) | direct, ±5 % | `not run` → indicates `deviates` | D-0021 item 4, D-0028 |
+| Memory stalls "< 2 %" (abstract) / "4 %" (§I, §X) | ≤ 4 % (D-0021 item 3) | all stalls together **12–46 %** of core-cycles (16c). Memory stalls cannot yet be split from RAW and instruction-path stalls | share of cycles | not a criterion. Our number is **not consistent** with the paper's, even as an upper bound | D-0021 item 3 |
+| 12.8 mm², 482 MHz worst case (§VI-B) | 12.8 mm² | not yet (no cluster layout) | kGE; SS period as the 482/600 ratio | `not run` (#141f) | D-0020 |
+
+### Fig. 1, 2, 3, 8, 9: architecture diagrams
+
+These are drawings, not results. None is redrawn in this edition, so the paper
+keeps a placeholder for each. The architecture they show is built, with these
+exceptions: Top1 and Top4 of Fig. 2 are not built (D-0003), and Fig. 9's DMA
+frontend is this tree's own (D-0015). No #141 item owns the diagrams; the next
+#R9 edition should generate them.
+
+### Fig. 4: topology study (VER-NET-001)
+
+| | Paper | Ours | Verdict | Rests on |
+| --- | --- | --- | --- | --- |
+| Saturation, Top1 / Top4 / TopH | 0.10 / ≈0.37 / ≈0.40 req/core/cycle | not yet: there is no traffic generator (VER-TG-001), and Top1 and Top4 have no model | `not run` (#141g) | D-0003, D-0014 (the two-class arbiter and generation-counted latency may move the knee) |
+| TopH average latency ≤ 6 cycles up to λ = 0.35 | ≤ 6 | not yet | `not run` (#141g) | D-0014 |
+
+### Fig. 5: hybrid addressing under load (VER-HYB-001)
+
+| | Paper | Ours | Verdict | Rests on |
+| --- | --- | --- | --- | --- |
+| Throughput at p_local = 0 / 25 / 50 / 75 / 100 % | ≈0.40 / 0.52 / 0.65 / 0.77 / 0.92 | not yet | `not run` (#141g) | D-0012 (s = 6) |
+| "25 % stack accesses gain up to 27 %" | 27 % | not yet | `not run` (#141g) | D-0012 |
+| The address map is a bijection, and sequential regions stay in their tile (VER-ADDR-001) | (the design's claim) | **passes** for every legal `s` (`tests/test_addressing.py`) | `reproduced` (functional) | D-0012 |
+
+### Fig. 6, Fig. 7, §IV-B: instruction-cache ablation (VER-IC-001)
+
+| | Paper | Ours | Verdict | Rests on |
+| --- | --- | --- | --- | --- |
+| Areas: Baseline / 2-Way / L1-Tag Latch / L1-All Latch / L1-Tag+L0 Latch / Serial L1 | 149 / 163 / 161 / 217 / 153 / 123 kGE | not yet: only Serial L1 is built, with flip-flops in place of latches | `not run` (#141g, #141f) | D-0004, D-0026 |
+| Power saved per tile, small / big kernel | −5.9 mW (−75 %) / −4.4 mW (−48 %) | not yet (no power stage) | `not run` (#141e, #141f, #141g) | D-0020 |
+| Performance, final vs baseline | +2 % | not yet | `not run` (#141g) | D-0024 |
+| Tile energy, small / big | ≈ −28 % / ≈ −24 % | not yet | `not run` | — |
+
+### §V-E: AXI radix and RO cache (VER-AXI-001)
+
+| | Paper | Ours | Verdict | Rests on |
+| --- | --- | --- | --- | --- |
+| Radix 8 / radix 16 over flat, cacheless | 1.59× / 1.54× | not yet: only radix 16 is built | `not run` (#141g) | D-0005, D-0019, D-0023 |
+
+### Fig. 10: DMA backend count (VER-DMA-001)
+
+| | Paper | Ours | Verdict | Rests on |
+| --- | --- | --- | --- | --- |
+| Utilisation 8 KiB → 512 KiB, 1–8 backends | ≈53 → ≈99 % | not yet: no bus monitor; the reduced clusters have one tile per backend | `not run` (#141g) | D-0015, D-0025 |
+| Collapse at 16 backends | ≈35–50 % | not yet | `not run` | D-0025 |
+
+### Fig. 11, Fig. 12: floorplan and area (VER-AREA-001)
+
+| | Paper | Ours | Normalisation | Verdict | Rests on |
+| --- | --- | --- | --- | --- | --- |
+| Group and cluster die shots | a group and the cluster | only **one tile** is routed (ORFS image in the paper as its own figure), and it is stale | — | `not run` (#141f) | D-0006 |
+| Tile area | 699 kGE, of which 265 kGE are SPM banks | stale tile: **267 kGE** of standard cells, plus 17 FakeRAM macros of 5 425 µm². That is **329 kGE** with the macros counted as area. Correcting for flip-flops instead of latches subtracts 9.8 kGE | kGE (NAND2x1 = 0.08748 µm²), ±25 % | `not run`. The tile alone indicates `deviates`, at 0.47× | D-0006, D-0020, D-0026 |
+| Group 12 MGE; cluster 12.8 mm² | 12 MGE / 12.8 mm² | not yet | kGE | `not run` (#141f) | — |
+| Shares (tiles, interconnect, DMA; cores, banks, I$ within a tile) | Fig. 12 | not yet: no hierarchical area report | ±10 points | `not run` (#141f) | — |
+
+### Table I: kernels (VER-KERN-001)
+
+| Kernel | IPC: paper / ours (16c) | OP/cycle/core: paper ÷ 256 / ours (16c) | Power, GOPS/W | Verdict (IPC; OP/cycle) | Rests on |
+| --- | --- | --- | --- | --- | --- |
+| matmul | 0.88 / **0.81–0.84** | 1.113 / **0.93–0.97** | not yet | `not run` → indicates `deviates` (−4 to −8 %; −13 to −17 %) | D-0027, D-0018 |
+| 2dconv | 0.87 / **0.49–0.51** | 1.312 / **0.42–0.43** | not yet | `not run` → indicates `deviates` (≈ −42 %; ≈ −68 %) | D-0027 |
+| dct | 0.93 / **0.65** | 0.656 / **0.32** | not yet | `not run` → indicates `deviates` (−30 %; −51 %) | D-0027 |
+| axpy | 0.76 / **0.59–0.61** | 0.352 / **0.25–0.26** | not yet | `not run` → indicates `deviates` (−20 %; −27 %) | D-0027 |
+| dotp | 0.74 / **0.63–0.67** | 0.359 / **0.34–0.36** | not yet | `not run` → indicates `deviates` for IPC (−10 to −15 %); OP/cycle sits at the ±5 % edge (−0.5 to −5 %) | D-0027 |
+
+IPC here counts barrier sleep (D-0021 item 4). It is measured with `minstret`
+in an instrumented copy of the kernels (`paper/scripts/measure.py`). Power and
+GOPS/W need #141e/#141f, and the 256-core sizes need #141g.
+
+### Fig. 13: scaling (VER-SCALE-001)
+
+As a fraction of ideal, with the barrier / without it. D-0021 item 5 defines
+the idealized core: one core alone on its share of the problem.
+
+| Kernel | Paper (256c, ≈) | Ours (16c) | Tolerance ±5 points of axis | Verdict |
+| --- | --- | --- | --- | --- |
+| matmul | 88 / 90 % | **83–93 / 85–96 %** | inside | `not run` → indicates `reproduced` |
+| 2dconv | 91 / 100 % | **74–87 / 79–89 %** | outside on all but `g4t2c2` with the barrier | `not run` → indicates `deviates` (lower) |
+| dct | 92 / 100 % | **99–100 / 99–100 %** | with the barrier, outside (higher) | `not run` → indicates `deviates` (better) |
+| axpy | 76 / 100 % | **99–104 / 100–105 %** | with the barrier, outside (higher) | `not run` → indicates `deviates` (better) |
+| dotp | 74 / 96 % | **96–97 / 99–100 %** | with the barrier, outside (higher) | `not run` → indicates `deviates` (better) |
+| Text claim: memory-bound kernels reach at least 75 % | ≥ 75 % | ≥ 96 % | direction | indicates `reproduced` |
+| Text claim: about 10 % is lost to synchronisation in compute-bound kernels | ≈ 10 % | ≤ 7.4 % of cycles asleep at the barrier | direction | indicates `reproduced` (a smaller loss, at 16 cores) |
+
+### Fig. 14: cycle breakdown (VER-BRK-001)
+
+| Kernel | Paper: compute+control / sync / stalls (I$+LSU+RAW), % | Ours (16c): issue (IPC) / sync / stalls together, % | Verdict |
+| --- | --- | --- | --- |
+| matmul | 88 / 3 / 9 | **81–84 / 1–3 / 12–18** | `not run` → indicates `deviates` (stalls +3 to +9 points) |
+| 2dconv | 88 / 10 / 2 | **49–51 / 3–7 / 44–46** | `not run` → indicates `not reproduced` (the paper's text says stalls are negligible) |
+| dct | 93 / 3 / 4 | **65 / 0.1 / 35** | `not run` → indicates `not reproduced` |
+| axpy | 75 / 25 / 0 | **59–61 / 2 / 37–39** | `not run` → indicates `not reproduced` |
+| dotp | 74 / 22 / 4 | **63–67 / 3–4 / 30–34** | `not run` → indicates `not reproduced` |
+
+The compute/control split and the I$/LSU/RAW split need VER-CNT-001's
+classification (#141g). "Stalls together" is 1 − IPC − sleep.
+
+### Fig. 15, §VIII-B-1: double-buffered kernels (VER-DBUF-001)
+
+| Kernel | Paper, steady rounds | Ours (16c) | Verdict | Rests on |
+| --- | --- | --- | --- | --- |
+| matmul | IPC 0.94; 306 OP/cycle = 1.195 per core | whole-run IPC **0.69–0.79**; steady **0.81–0.95** OP/cycle/core; computing **99 %** of each steady round | `not run` → indicates `deviates` | D-0028 |
+| 2dconv | IPC 0.98; 381 OP/cycle = 1.488 per core | **0.46–0.50**; **0.41–0.43**; **99 %** | `not run` → indicates `deviates` | D-0028 |
+| dct | IPC 0.99; 178 OP/cycle = 0.695 per core | **0.63–0.65**; **0.32–0.33**; **100 %** | `not run` → indicates `deviates` | D-0028 |
+| axpy | compute phases 35 % of a steady round | computing **66–93 %** of a steady round | `not run` → indicates `deviates` (more of each round spent computing) | D-0028 |
+| dotp | compute phases 51 % of a steady round | **72–93 %** | `not run` → indicates `deviates` | D-0028 |
+| Text claim: double buffering beats single rounds | higher | **lower** (matmul IPC 0.69–0.79 against 0.81–0.84 single-round) | `not run` → indicates `not reproduced` | D-0028 |
+| DMA setup ≈ 30 cycles; L2 at 12 cycles | 30 / 12 | L2 at 12 cycles, by construction (+1 cycle from D-0030's registered adapter); DMA setup not measured | `not run` | D-0013, D-0030 |
+
+### §VIII-B-2: applications (VER-APP-001)
+
+| Application | Paper, % of ideal (256c) | Ours, speed-up of 16 (% of ideal) | Tolerance | Verdict | Rests on |
+| --- | --- | --- | --- | --- | --- |
+| ray tracing | 91 % | **15.0–15.3× (94–96 %)** | ±5 % | `not run` → indicates `deviates` at the edge (+3 to +5 points, +3 to +5 %) | D-0029 (invented scene, 16 pixels per core) |
+| BFS | 51 % | **7.4–8.6× (46–53 %)** | ±5 % | `not run` → indicates `reproduced` on `g4t2c2`, `deviates` on `g1t4c4` | D-0029 (8 192 vertices at 256c) |
+| histogram equalization | 40 % | **4.5–4.7× (28–29 %)** | ±5 % | `not run` → indicates `deviates` (lower) | D-0029 (Halide through its C backend, eight partial histograms) |
+| The losses split (imbalance, scheduling, extra instructions) | 3 / 6 %, 32 / 17 % | not yet | — | `not run` (#141g) | — |
+
+### Fig. 16: energy per instruction (VER-EPI-001)
+
+| | Paper | Ours | Normalisation | Verdict |
+| --- | --- | --- | --- | --- |
+| add / mul / mac / local lw / remote lw | 5.73 / 9.66 / 9.87 / 6.98 / 12.71 pJ | not yet | ratio to `add` | `not run` (#141e, #141f, #141g) |
+| remote/local 1.8×; remote lw 29 % above a MAC; MAC +0.2 pJ over mul | 1.8×, 29 %, 0.2 pJ | not yet | ±15 % | `not run` |
+
+### Fig. 17: power breakdown (VER-POW-001)
+
+| | Paper | Ours | Verdict |
+| --- | --- | --- | --- |
+| Cores 56 %, SPM interconnect 30 %, banks 7 % (matmul) | as stated | not yet. The tile's ORFS report has a default-activity estimate (0.123 W), which is not CON-METH-001's measurement and is not used | `not run` (#141e, #141f, #141g) |
+
+### Table II: related work
+
+The rows for other systems are the paper's statements about them, unchanged
+and not re-checked. Our row: 32-bit RISC-V; 256 cluster PEs and 256 total at
+the design point, elaborated but not simulated (the measurements are at 16);
+independent PEs; a low-latency interconnect, measured 1/3/5 at 16c; open
+source.
+
+## Architectural deviations from the paper
+
+Each of these is declared in its decision record. The verdicts above already
+account for them.
+
+| Deviation | What the paper has | What this implementation has | Record |
+| --- | --- | --- | --- |
+| Implementation language and flow | Fusion Compiler, flat group hardened, then the cluster | hand-written SystemVerilog through ORFS; only **one tile** hardened | D-0006 |
+| Technology | GF 22FDX, commercial SRAM | **ASAP7** RVT with **FakeRAM2.0** macros (fixed 218 ps access, plausible but uncharacterised area) | D-0006, D-0020 |
+| Latch arrays | L0 lines and L1 tags in latch SCMs | **flip-flops** (+9.8 kGE per tile, subtracted for area; power not corrected) | D-0026 |
+| Core | Snitch, extended | a core **designed here** from the paper's properties: single stage, scoreboard, 8 outstanding, **no forwarding**, iterative divide, illegal instruction halts | D-0010 |
+| Xpulpimg | the full extension | only MAC (`p.mac`, plus this tree's `p.msu`) and post-increment loads and stores, in custom-opcode encodings | D-0011 |
+| Sequential region | open in the paper | `s = 6`, 4 KiB per tile | D-0012 |
+| Interconnect internals | open in the paper | skid-buffer registers at tile and group boundaries, 9×16 and 21×9 tile crossbars, **two-class** bank arbitration | D-0014, D-0030 |
+| LR/SC | standard, with forward progress | **one owned reservation per bank**. It livelocks under contention (Q-013, open), so the runtime uses AMOs only | D-0016, D-0030 |
+| L2, control registers, boot ROM | the SoC around the cluster | a **simulation model** in the testbench. The boot ROM holds two instructions | D-0013, D-0022 |
+| RO cache | outlined | 512-bit, 2-way, 64 sets, 4 misses (interim), flip-flop tags, a behavioural data array, a stricter ordering rule | D-0017, D-0023 |
+| DMA | modular engine, its interface not described | own 1-D frontend (6 polled registers); 64-byte transfers; four slots shared by both directions; queue of 2, 4 bursts (interim) | D-0015, D-0025 |
+| Tile AXI adapter | not described | registered request (+1 cycle to L2) | D-0019, D-0030 |
+| L1 I$ refill | not described | one refill in flight (interim) | D-0017 |
+| Compiler | GCC and LLVM extended, latency-aware scheduling | **unmodified Clang -O3**, Xpulpimg by inline assembly, the GNU linker | D-0018, D-0027 |
+| Kernels | the paper's own, tuned | written here from outlines, **untuned**, weak-scaled | D-0027, D-0028 |
+| Double-buffer handover | the first core of the next round checks the DMA | the **last core** of the round programs it and waits | D-0028 |
+| OpenMP | own runtime | own runtime on Clang's `__kmpc` ABI, one spin lock for every critical section | D-0029 |
+| Halide | the LLVM RISC-V backend | the **C backend** (Halide 18's RISC-V backend demands RVV) | D-0029 |
+| Application inputs | not given | invented or resized: 64×64 rays, 8 192 BFS vertices, a 256×256 image (at 256 cores) | D-0018, D-0029 |
+| Evaluation size | 256 cores in RTL simulation | 16-core reduced clusters; the 256-core cluster is elaborated only | D-0006 |
+
+## Where the story changed
+
+1. **Per-core efficiency is well below the paper's, while scaling is not.**
+   The paper's story is near-ideal scaling *and* high IPC with very few stalls.
+   Ours at 16 cores scales near-ideally (74–104 % of ideal with the barrier),
+   but issues only 0.49–0.84 IPC, with 12–46 % of core-cycles stalled. The
+   paper's "less than 2 %" or "4 %" of memory stalls is not consistent with
+   that. This edition cannot yet say which of three candidates dominates:
+   - RAW stalls from the latency-unaware compiler and the core without
+     forwarding (D-0010, D-0018);
+   - bank conflicts;
+   - the instruction path.
+
+   VER-CNT-001's classification (#141g) will split them.
+2. **Double buffering does not pay off here.** The paper's steady
+   double-buffered rounds outperform single runs, through fused rounds and
+   drifting cores. Ours underperform their single-round versions on every
+   compute-bound kernel. Transfers are hidden, though: 99–100 % of each steady
+   round is compute, so the loss is in the compute phases themselves. D-0028's
+   choices are candidates, none confirmed:
+   - matmul keeps B resident, with smaller buffers;
+   - 2dconv streams its halo rows twice;
+   - the last core does the DMA handover.
+3. **The barrier is not what limits the memory-bound kernels.** In the paper,
+   axpy and dotp lose about 25 % to the final barrier. At 16 cores they lose
+   2–4 %, and their losses are stalls instead. This is likely a scale effect
+   (16 cores, short barrier). The 256-core run will tell.
+4. **Some single-core runs are slower than their parallel share.** On
+   `g1t4c4` and `g2t2c4`, axpy runs above ideal (104 %). One core alone runs
+   slower than the same core among tile-mates. A plausible cause is that the
+   lone core warms its tile's instruction cache alone, but this is not
+   confirmed. The paper reports no such effect.
+5. **Histogram equalization parallelises worse** at 16 cores (28–29 %) than the
+   paper's at 256 (40 %), although Amdahl's law favours the smaller count.
+   Candidates are the runtime's eight fixed partial histograms and its single
+   lock (D-0029).
+6. **The clock is bound by the core, not the interconnect.** The paper's
+   limiting path is the group-to-group interconnect, and its deepest logic path
+   is in the IPU. The only layout here is a tile, whose limiting path is the
+   single-stage core's own fetch → L0 → decode → address → bank-decode →
+   crossbar → bank write-enable (D-0006), at about 150 FO4.
+   - D-0020 notes that FO4 may differ from the paper's "gate delay" by a factor
+     of 1.5–2.
+   - The tile is stale against the current RTL, which TODO #141c changed.
+7. **Synchronisation primitives changed.** The paper offers LR/SC for mutexes.
+   Here LR/SC livelocks under contention with one owned reservation per bank,
+   and the runtime and BFS were moved to AMOs (D-0030, Q-013 open). Three
+   contention hangs were found and fixed on the way, in the bank's turn flag,
+   the tile's AXI adapter and the runtime's LR/SC (#141i). The paper reports
+   none.
+
+## What this edition could not do
+
+- Nothing at 256 cores. The model is too large for this desktop, and #141g runs
+  it on the cluster.
+- No power, energy or post-layout figure. The `power` stage is unbound (#141e),
+  and no group or cluster layout exists (#141f).
+- None of the topology, hybrid-addressing-under-load, I$, AXI or DMA studies.
+  They need traffic generators, alternative configurations and bus monitors
+  (#141g).
+- Fig. 14's six-way split. It needs VER-CNT-001's per-cycle classification in
+  the RTL (#141g).
+- No re-hardened tile. The routed tile is from 2026-10-24 and predates #141c's
+  RTL (#141f).
+- No architecture diagrams. Fig. 1, 2, 3, 8 and 9 are placeholders; the next
+  #R9 edition should generate them.

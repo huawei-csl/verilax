@@ -1,0 +1,318 @@
+#!/usr/bin/env python3
+"""Draw every figure and write every table and number of the paper from the records.
+
+Reads data/runs.json (measure.py) and data/tile.json (collect_tile.py); writes
+figures/*.pdf and generated/*.tex. paper.tex inputs only these: a number in the
+paper's text is a macro from generated/macros.tex, never typed in.
+
+The paper's own values appear only where a table or figure sets ours beside
+them, always in a column or series labelled as the paper's (tc23), and scaled
+from 256 to the reduced cluster's core count where the quantity is per core.
+
+    python3 designs/mempool/reports/paper/scripts/make_figures.py
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+
+HERE = Path(__file__).resolve().parent
+PAPER = HERE.parent
+FIG = PAPER / "figures"
+GEN = PAPER / "generated"
+
+KERNELS = ("matmul", "conv2d", "dct", "axpy", "dotp")
+LABEL = {"matmul": "matmul", "conv2d": "2dconv", "dct": "dct", "axpy": "axpy", "dotp": "dotp"}
+CONFIGS = ("g4t2c2", "g1t4c4", "g2t2c4")
+CFG_TEX = {"g4t2c2": "4\\,g $\\times$ 2\\,t $\\times$ 2\\,c", "g1t4c4": "1\\,g $\\times$ 4\\,t $\\times$ 4\\,c",
+           "g2t2c4": "2\\,g $\\times$ 2\\,t $\\times$ 4\\,c"}
+APPS = ("raytrace", "bfs", "histeq")
+APP_LABEL = {"raytrace": "ray tracing", "bfs": "BFS", "histeq": "histogram eq."}
+
+# The paper's values (tc23), for the comparison columns only; acceptance.md
+# restates each (VER-KERN-001, VER-SCALE-001, VER-DBUF-001, VER-APP-001).
+P_TAB1 = {"matmul": (0.88, 285), "conv2d": (0.87, 336), "dct": (0.93, 168), "axpy": (0.76, 90), "dotp": (0.74, 92)}
+P_FIG13 = {"matmul": (225, 231), "conv2d": (234, 256), "dct": (235, 256), "axpy": (195, 256), "dotp": (190, 245)}
+P_DBUF = {"matmul": (0.94, 306), "dct": (0.99, 178), "conv2d": (0.98, 381)}
+P_APP = {"raytrace": 0.91, "bfs": 0.51, "histeq": 0.40}
+
+# validated default categorical palette, slots in fixed order (dataviz skill)
+C1, C2, C3, C4 = "#2a78d6", "#eb6834", "#1baf7a", "#eda100"
+INK, INK2, GRID = "#0b0b0b", "#52514e", "#d9d8d4"
+
+plt.rcParams.update({
+    "font.family": "serif", "font.size": 7, "axes.titlesize": 7, "axes.labelsize": 7,
+    "xtick.labelsize": 6.5, "ytick.labelsize": 6.5, "legend.fontsize": 6.5,
+    "axes.edgecolor": INK2, "axes.labelcolor": INK, "xtick.color": INK2, "ytick.color": INK2,
+    "axes.spines.top": False, "axes.spines.right": False, "axes.grid": True, "grid.color": GRID,
+    "grid.linewidth": 0.5, "axes.axisbelow": True, "legend.frameon": False,
+    "pdf.fonttype": 42, "savefig.bbox": "tight", "savefig.pad_inches": 0.02,
+})
+COL = 3.45      # IEEEtran column width, inches
+
+
+def load():
+    runs = json.loads((PAPER / "data" / "runs.json").read_text())
+    tile = json.loads((PAPER / "data" / "tile.json").read_text())
+    by = {(r["config"], r["program"]): r for r in runs["runs"]}
+    return runs, tile, by
+
+
+def kernel_metrics(by):
+    m = {}
+    for c in CONFIGS:
+        for k in KERNELS:
+            p, s = by[(c, k)], by[(c, f"{k}_solo")]
+            n = p["cores"]
+            fin_mean = p["fin_sum"] / n
+            ipc = p["instret"] / (n * p["cycles"])
+            sync = 1 - fin_mean / p["cycles"]
+            m[(c, k)] = {
+                "cores": n, "cycles": p["cycles"], "ops": p["ops"], "opc": p["ops"] / p["cycles"],
+                "ipc": ipc, "sync": sync, "stall": max(0.0, 1 - ipc - sync),
+                "solo": s["cycles"], "speed_bar": n * s["cycles"] / p["cycles"],
+                "speed_nobar": n * s["cycles"] / fin_mean,
+            }
+    return m
+
+
+def dbuf_metrics(by):
+    m = {}
+    for c in CONFIGS:
+        for k in KERNELS:
+            r = by[(c, f"{k}_db")]
+            n, db = r["cores"], r["db"]
+            starts = [db["start"]] + [x["wake"] for x in db["rounds"][:-1]]
+            rounds = []
+            for i, x in enumerate(db["rounds"]):
+                s = starts[i]
+                rounds.append({"start": s, "mean_end": x["arr_sum"] / n, "last": x["last"], "wake": x["wake"],
+                               "compute_share": (x["last"] - s) / (x["wake"] - s)})
+            steady = [1, 2]
+            span = rounds[2]["wake"] - rounds[0]["wake"]
+            m[(c, k)] = {"cores": n, "cycles": r["cycles"], "opc": r["ops"] / r["cycles"],
+                         "ipc": r["instret"] / (n * r["cycles"]),
+                         "steady_opc": (r["ops"] / 4) * len(steady) / span,
+                         "steady_compute_share": sum(rounds[i]["last"] - rounds[i]["start"] for i in steady) / span,
+                         "initial": db["start"], "rounds": rounds}
+    return m
+
+
+def app_metrics(by):
+    m = {}
+    for c in ("g4t2c2", "g1t4c4"):
+        for a in APPS:
+            r = by[(c, a)]
+            sp = r["serial"] / r["parallel"]
+            m[(c, a)] = {"cores": r["cores"], "parallel": r["parallel"], "serial": r["serial"],
+                         "speedup": sp, "of_ideal": sp / r["cores"]}
+    return m
+
+
+# --- figures -------------------------------------------------------------------
+
+def fig_scaling(km):
+    fig, axes = plt.subplots(1, 3, figsize=(COL * 2.05, 1.55), sharey=True)
+    w = 0.38
+    for ax, c in zip(axes, CONFIGS):
+        xs = range(len(KERNELS))
+        a = [km[(c, k)]["speed_bar"] for k in KERNELS]
+        b = [km[(c, k)]["speed_nobar"] for k in KERNELS]
+        ax.bar([x - w / 2 - 0.01 for x in xs], a, w, color=C1, label="with final barrier")
+        ax.bar([x + w / 2 + 0.01 for x in xs], b, w, color=C2, label="without final barrier")
+        n = km[(c, KERNELS[0])]["cores"]
+        ax.axhline(n, color=INK2, lw=0.8, ls="--")
+        ax.text(len(KERNELS) - 0.5, n + 0.3, f"ideal {n}", ha="right", va="bottom", color=INK2, fontsize=6)
+        ax.set_xticks(list(xs), [LABEL[k] for k in KERNELS], rotation=35, ha="right")
+        ax.set_title(c, color=INK)
+        ax.set_ylim(0, 18.5)
+        ax.grid(axis="x", visible=False)
+    axes[0].set_ylabel("speed-up over one core")
+    h, l = axes[0].get_legend_handles_labels()
+    fig.legend(h, l, loc="upper center", bbox_to_anchor=(0.5, 1.12), ncol=2)
+    fig.savefig(FIG / "fig13_scaling.pdf")
+    plt.close(fig)
+
+
+def fig_breakdown(km):
+    rows = [(c, k) for k in KERNELS for c in CONFIGS]
+    fig, ax = plt.subplots(figsize=(COL, 2.6))
+    ys = []
+    y = 0
+    for i, (c, k) in enumerate(rows):
+        if i and rows[i - 1][1] != k:
+            y += 0.6
+        ys.append(y)
+        y += 1
+    parts = (("ipc", "issuing (IPC)", C1), ("stall", "stalled (I\\$, LSU, RAW together)", C4),
+             ("sync", "asleep at the final barrier", C3))
+    for key, lab, col in parts:
+        left = [sum(km[r][p[0]] for p in parts[:[q[0] for q in parts].index(key)]) * 100 for r in rows]
+        ax.barh(ys, [km[r][key] * 100 for r in rows], 0.8, left=left, color=col, label=lab.replace("\\$", "$"),
+                edgecolor="white", linewidth=0.6)
+    ax.set_yticks(ys, [f"{LABEL[k]}  {c}" for c, k in rows], fontsize=6)
+    ax.invert_yaxis()
+    ax.set_xlim(0, 100)
+    ax.set_xlabel("share of the timed region's core-cycles (%)")
+    ax.grid(axis="y", visible=False)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.45, -0.18), ncol=2)
+    fig.savefig(FIG / "fig14_breakdown.pdf")
+    plt.close(fig)
+
+
+def fig_dbuf(dm, cfg="g4t2c2"):
+    fig, ax = plt.subplots(figsize=(COL, 1.9))
+    for i, k in enumerate(KERNELS):
+        d = dm[(cfg, k)]
+        tot = d["rounds"][-1]["wake"]
+        ax.broken_barh([(0, d["initial"] / tot * 100)], (i - 0.35, 0.7), color=C2)
+        for r in d["rounds"]:
+            ax.broken_barh([(r["start"] / tot * 100, (r["last"] - r["start"]) / tot * 100)], (i - 0.35, 0.7),
+                           color=C1, edgecolor="white", linewidth=0.6)
+            ax.broken_barh([(r["last"] / tot * 100, (r["wake"] - r["last"]) / tot * 100)], (i - 0.35, 0.7),
+                           color=C2, edgecolor="white", linewidth=0.6)
+        ax.text(101, i, f"{tot:,} cyc", va="center", fontsize=6, color=INK2)
+    ax.set_yticks(range(len(KERNELS)), [LABEL[k] + "_db" for k in KERNELS])
+    ax.invert_yaxis()
+    ax.set_xlim(0, 100)
+    ax.set_xlabel(f"time, % of the run ({cfg}); four rounds")
+    ax.grid(axis="y", visible=False)
+    from matplotlib.patches import Patch
+    ax.legend(handles=[Patch(color=C1, label="compute (until the last core arrives)"),
+                       Patch(color=C2, label="DMA only (cores wait for the transfer)")],
+              loc="upper center", bbox_to_anchor=(0.45, -0.3), ncol=2)
+    fig.savefig(FIG / "fig15_dbuf.pdf")
+    plt.close(fig)
+
+
+# --- tables and macros -------------------------------------------------------------
+
+def tex_name(k: str) -> str:
+    """A kernel's name as part of a TeX macro name, which takes letters only."""
+    return k.capitalize().replace("2", "Two")
+
+
+def f(x, d=2):
+    return f"{x:.{d}f}"
+
+
+def write_tables(runs, tile, by, km, dm, am):
+    GEN.mkdir(exist_ok=True)
+    mac = {}
+
+    # Table I, reduced: IPC and OP/cycle; power and GOPS/W not run
+    lines = []
+    for k in KERNELS:
+        for j, c in enumerate(CONFIGS):
+            x = km[(c, k)]
+            pi, po = P_TAB1[k]
+            first = f"\\multirow{{3}}{{*}}{{{LABEL[k]}}}" if j == 0 else ""
+            paper = (f"\\multirow{{3}}{{*}}{{{f(pi)}}} & \\multirow{{3}}{{*}}{{{f(po / 256, 3)}}}" if j == 0
+                     else " & ")
+            lines.append(f"{first} & {c} & {x['cycles']:,} & {f(x['ipc'])} & {f(x['opc'], 1)} & "
+                         f"{f(x['opc'] / x['cores'], 3)} & {paper} \\\\")
+        lines.append("\\midrule" if k != KERNELS[-1] else "")
+    (GEN / "tab1_kernels.tex").write_text("\n".join(lines).replace(",", "\\,") + "\n")
+
+    # Fig. 13 as a table, beside the paper's fraction of ideal
+    lines = []
+    for k in KERNELS:
+        pb, pn = P_FIG13[k]
+        cells = " & ".join(f"{f(km[(c, k)]['speed_bar'], 1)} / {f(km[(c, k)]['speed_nobar'], 1)}" for c in CONFIGS)
+        lines.append(f"{LABEL[k]} & {cells} & {f(pb / 256 * 16, 1)} / {f(pn / 256 * 16, 1)} \\\\")
+    (GEN / "tab_scaling.tex").write_text("\n".join(lines) + "\n")
+
+    # double-buffered
+    lines = []
+    for k in KERNELS:
+        for j, c in enumerate(CONFIGS):
+            d = dm[(c, k)]
+            first = f"\\multirow{{3}}{{*}}{{{LABEL[k]}}}" if j == 0 else ""
+            if k in P_DBUF:
+                pp = (f"\\multirow{{3}}{{*}}{{{f(P_DBUF[k][0])}}} & \\multirow{{3}}{{*}}{{{f(P_DBUF[k][1] / 256, 3)}}}"
+                      if j == 0 else " & ")
+            else:
+                pp = "\\multirow{3}{*}{--} & \\multirow{3}{*}{--}" if j == 0 else " & "
+            lines.append(f"{first} & {c} & {d['cycles']:,} & {f(d['ipc'])} & "
+                         f"{f(d['steady_opc'] / d['cores'], 3)} & {f(d['steady_compute_share'] * 100, 0)}\\,\\% & {pp} \\\\")
+        lines.append("\\midrule" if k != KERNELS[-1] else "")
+    (GEN / "tab_dbuf.tex").write_text("\n".join(lines).replace(",", "\\,").replace("\\\\,", "\\,") + "\n")
+
+    # applications
+    lines = []
+    for a in APPS:
+        cells = " & ".join(f"{f(am[(c, a)]['speedup'], 1)}$\\times$ ({f(am[(c, a)]['of_ideal'] * 100, 0)}\\,\\%)"
+                           for c in ("g4t2c2", "g1t4c4"))
+        lines.append(f"{APP_LABEL[a]} & {cells} & {f(P_APP[a] * 100, 0)}\\,\\% \\\\")
+    (GEN / "tab_apps.tex").write_text("\n".join(lines) + "\n")
+
+    # zero-load latency
+    lines = []
+    for c in CONFIGS:
+        lat = by[(c, "latency")]["latency"]
+        cells = " & ".join(str(lat.get(x, "--")) for x in ("local", "group", "remote-group"))
+        lines.append(f"{c} & {cells} \\\\")
+    (GEN / "tab_latency.tex").write_text("\n".join(lines) + "\n")
+
+    # macros used in the text
+    g = km[("g4t2c2", "matmul")]
+    mac.update({
+        "RunDate": runs["date"], "RunCommit": runs["commit"], "RunCount": str(len(runs["runs"])),
+        "RunsOk": str(sum(r["ok"] for r in runs["runs"])), "Simulator": runs["simulator"],
+        "TileFmax": f(tile["fmax_MHz"], 0), "TileAreaUm": f"{tile['area_um2']:,.0f}".replace(",", "\\,"),
+        "TileStdKGE": f(tile["stdcell_kGE"], 0), "TileTotalKGE": f(tile["total_kGE_macros_included"], 0),
+        "TileMacroUm": f"{tile['macro_area_um2']:,.0f}".replace(",", "\\,"), "TileMacros": str(tile["macro_count"]),
+        "FOFour": f(tile["gate_delay"]["fo4_ps"], 1), "TilePeriodFO": f(tile["period_in_fo4_at_fmax"], 0),
+        "TileTargetFO": f(tile["period_in_fo4_at_target"], 0),
+        "MatmulIPC": f(g["ipc"]), "MatmulOPCcore": f(g["opc"] / 16, 2),
+    })
+    ipcs = [km[(c, k)]["ipc"] for c in CONFIGS for k in KERNELS]
+    mac["IPCmin"], mac["IPCmax"] = f(min(ipcs)), f(max(ipcs))
+    fr_bar = [km[(c, k)]["speed_bar"] / 16 for c in CONFIGS for k in KERNELS]
+    mac["ScaleMin"], mac["ScaleMax"] = f(min(fr_bar) * 100, 0), f(max(fr_bar) * 100, 0)
+    syncs = [km[(c, k)]["sync"] for c in CONFIGS for k in KERNELS]
+    mac["SyncMax"] = f(max(syncs) * 100, 1)
+    stalls = [km[(c, k)]["stall"] for c in CONFIGS for k in KERNELS]
+    mac["StallMin"], mac["StallMax"] = f(min(stalls) * 100, 0), f(max(stalls) * 100, 0)
+    for a in APPS:
+        v = [am[(c, a)]["of_ideal"] * 100 for c in ("g4t2c2", "g1t4c4")]
+        mac[f"App{a.capitalize()}Lo"], mac[f"App{a.capitalize()}Hi"] = f(min(v), 0), f(max(v), 0)
+    for k in KERNELS:
+        v = [dm[(c, k)]["steady_compute_share"] * 100 for c in CONFIGS]
+        mac[f"Db{tex_name(k)}ShareLo"], mac[f"Db{tex_name(k)}ShareHi"] = f(min(v), 0), f(max(v), 0)
+        v = [dm[(c, k)]["ipc"] for c in CONFIGS]
+        mac[f"Db{tex_name(k)}IPCLo"], mac[f"Db{tex_name(k)}IPCHi"] = f(min(v)), f(max(v))
+        v = [km[(c, k)]["ipc"] for c in CONFIGS]
+        mac[f"{tex_name(k)}IPCLo"], mac[f"{tex_name(k)}IPCHi"] = f(min(v)), f(max(v))
+    (GEN / "macros.tex").write_text(
+        "% written by scripts/make_figures.py from data/runs.json and data/tile.json -- do not edit\n"
+        + "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(mac.items())))
+
+    # a plain summary for DIFFERENCES.md's author and reviewer
+    summ = {"kernels": {f"{c}/{k}": v for (c, k), v in km.items()},
+            "dbuf": {f"{c}/{k}": {x: y for x, y in v.items() if x != "rounds"} for (c, k), v in dm.items()},
+            "apps": {f"{c}/{a}": v for (c, a), v in am.items()}, "macros": mac}
+    (PAPER / "data" / "derived.json").write_text(json.dumps(summ, indent=1, default=float) + "\n")
+
+
+def main() -> int:
+    runs, tile, by = load()
+    bad = [r for r in runs["runs"] if not r["ok"]]
+    if bad:
+        raise SystemExit(f"make_figures: {len(bad)} runs in the record did not pass; refusing to draw them")
+    FIG.mkdir(exist_ok=True)
+    km, dm, am = kernel_metrics(by), dbuf_metrics(by), app_metrics(by)
+    fig_scaling(km)
+    fig_breakdown(km)
+    fig_dbuf(dm)
+    write_tables(runs, tile, by, km, dm, am)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
