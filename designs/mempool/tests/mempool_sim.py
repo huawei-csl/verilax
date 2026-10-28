@@ -23,7 +23,18 @@ RTL = DESIGN / "hw" / "rtl"
 SW = HERE / "sw"
 APPS_DIR = DESIGN / "sw" / "apps"         # the applications, with the OpenMP runtime (D-0029)
 OMP_DIR = DESIGN / "sw" / "omp"
-APPS = ("omptest", "raytrace", "bfs")
+HALIDE_DIR = DESIGN / "sw" / "halide"     # the Halide pipeline's generated C and its runtime
+APPS = ("omptest", "raytrace", "bfs", "histeq")
+
+
+def newlib_cxx_includes() -> list[str]:
+    """The GNU RISC-V toolchain's C++ and newlib header directories, for Clang
+    compiling Halide's C++ output (D-0029); not GCC's own compiler headers."""
+    p = subprocess.run([f"{CROSS}g++", "-march=rv32ima_zicsr", "-mabi=ilp32", "-xc++", "-E", "-v", "-"],
+                       input="", text=True, capture_output=True)
+    lines = p.stderr.split("#include <...> search starts here:")[1].split("End of search list")[0]
+    dirs = [d.strip() for d in lines.splitlines() if d.strip()]
+    return [d for d in dirs if "/include/c++/" in d or d.rstrip("/").endswith("riscv-none-elf/include")]
 KERNELS_DIR = DESIGN / "sw" / "kernels"   # the paper's five kernels, built with Clang (D-0018)
 KERNELS = ("matmul", "conv2d", "dct", "axpy", "dotp",
            "matmul_db", "conv2d_db", "dct_db", "axpy_db", "dotp_db")   # RT-DBUF-001
@@ -163,10 +174,21 @@ def build_program(name: str, cfg: Config, extra_defines: dict | None = None,
         cflags = ["--target=riscv32-unknown-elf", "-march=rv32ima_zicsr", "-mabi=ilp32", "-O3",
                   "-ffreestanding", "-fno-builtin", "-fopenmp", "-I", str(SW), "-I", str(OMP_DIR),
                   "-I", str(APPS_DIR), *dflags]
+        srcs = [SW / "crt0.S", OMP_DIR / "omp.c", APPS_DIR / f"{name}.c"]
+        if name == "histeq":                # Halide: its runtime here, its pipeline as C++
+            cflags += ["-I", str(HALIDE_DIR)]
+            srcs.append(HALIDE_DIR / "halide_rt.c")
         objs = []
-        for src in (SW / "crt0.S", OMP_DIR / "omp.c", APPS_DIR / f"{name}.c"):
+        for src in srcs:
             obj = out / f"{name}.{src.stem}.o"
             _run(["clang", *cflags, "-c", str(src), "-o", str(obj)])
+            objs.append(str(obj))
+        if name == "histeq":
+            obj = out / f"{name}.pipeline.o"
+            isys = [a for d in newlib_cxx_includes() for a in ("-isystem", d)]
+            _run(["clang++", "-x", "c++", "-std=c++17", "--target=riscv32-unknown-elf", "-march=rv32ima_zicsr",
+                  "-mabi=ilp32", "-O3", "-fno-exceptions", "-fno-rtti", "-nostdinc++", *isys,
+                  "-c", str(HALIDE_DIR / "histeq_pipeline.c"), "-o", str(obj)])
             objs.append(str(obj))
         _run([f"{CROSS}gcc", "-march=rv32ima_zicsr", "-mabi=ilp32", "-nostdlib", "-static", *link,
               "-T", str(SW / "link.ld"), *objs, "-lgcc", "-o", str(elf)])

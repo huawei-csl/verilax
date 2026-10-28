@@ -327,6 +327,15 @@ module mempool_tb;
 
 `ifndef MP_TB_NO_CLUSTER
   bit dump_now = 0;
+  // +watch_lo=<hex> +watch_hi=<hex> +watch_core=<n>: report stores into
+  // [lo, hi) by any core but that one
+  logic [31:0] watch_lo = 0, watch_hi = 0;
+  int unsigned watch_core = 0;
+  initial begin
+    void'($value$plusargs("watch_lo=%h", watch_lo));
+    void'($value$plusargs("watch_hi=%h", watch_hi));
+    void'($value$plusargs("watch_core=%d", watch_core));
+  end
   if (!TileOnly) begin : g_dump
     for (genvar gg = 0; gg < G; gg++) begin : g_g
       always @(posedge clk) if (dump_now)
@@ -343,6 +352,12 @@ module mempool_tb;
           g_cluster.dut.g_group[gg].i_group.i_axi_outer.w_open_q);
       for (genvar tt = 0; tt < T; tt++) begin : g_t
         for (genvar cc = 0; cc < NumCoresPerTile; cc++) begin : g_c
+`define CC g_cluster.dut.g_group[gg].i_group.g_tile[tt].i_tile.g_core[cc].i_core
+          always @(posedge clk) if (watch_lo != watch_hi && `CC.data_req_valid_o && `CC.data_req_ready_i
+                                    && `CC.data_req_write_o && `CC.data_req_addr_o >= watch_lo
+                                    && `CC.data_req_addr_o < watch_hi && ((gg * T + tt) * NumCoresPerTile + cc) != watch_core)
+            $display("[%0d] watch: core %0d pc %08x writes %08x", cycle, (gg * T + tt) * NumCoresPerTile + cc,
+                     `CC.pc_q, `CC.data_req_addr_o);
           always @(posedge clk) if (dump_now)
             $display("[tb] core g%0d t%0d c%0d pc %08x sb %0d sleep %0d ok %0d haz %0d slot %0d rv %0d rr %0d empty %0d", gg, tt, cc,
               g_cluster.dut.g_group[gg].i_group.g_tile[tt].i_tile.g_core[cc].i_core.pc_q,
@@ -399,6 +414,9 @@ module mempool_tb;
     rst_n = 1'b1;
     while (!done && cycle < max_cycles && illegal == '0) @(posedge clk);
     if (illegal != '0) begin
+`ifndef MP_TB_NO_CLUSTER
+      dump_now = 1; @(posedge clk); @(posedge clk);
+`endif
       $display("[tb] FAIL: illegal instruction, cores %b", illegal);
       $fatal(1);
     end

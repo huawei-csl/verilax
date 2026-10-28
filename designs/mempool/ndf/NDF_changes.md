@@ -4,6 +4,21 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-10-28 — histogram equalization in Halide; the software of TODO #141d complete
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/D-0029.md` · prefixes `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** `sw/halide/` (the generator, its committed C, the runtime),
+  `sw/apps/histeq.c`.
+- **Clauses added:** none.
+- **Clauses modified:** [[D-0029]] item 4 — the pipeline is built (its
+  schedule, the heap pool, the committed C), and the three applications'
+  first speed-ups.
+- **Invalidates:** nothing measured.
+
+---
+
 ### 2026-10-28 — three hangs under contention fixed; LR/SC's forward progress asked
 
 - **Author:** agent · **Commit:** uncommitted

@@ -173,3 +173,20 @@ int32_t __kmpc_single(void *loc, int32_t gtid) {
   return __atomic_fetch_add(&single_arrive, 1, __ATOMIC_ACQ_REL) % NUM_CORES == 0;
 }
 void __kmpc_end_single(void *loc, int32_t gtid) { (void)loc; (void)gtid; }
+
+// the unsigned variants Clang picks for some loops: the cluster's loop bounds
+// stay below 2^31, so they forward to the signed ones
+void __kmpc_for_static_init_4u(void *loc, int32_t gtid, int32_t sched, int32_t *plast,
+                               uint32_t *plower, uint32_t *pupper, int32_t *pstride,
+                               int32_t incr, int32_t chunk) {
+  __kmpc_for_static_init_4(loc, gtid, sched, plast, (int32_t *)plower, (int32_t *)pupper, pstride,
+                           incr, chunk);
+}
+void __kmpc_dispatch_init_4u(void *loc, int32_t gtid, int32_t sched, uint32_t lb, uint32_t ub,
+                             int32_t st, int32_t chunk) {
+  __kmpc_dispatch_init_4(loc, gtid, sched, (int32_t)lb, (int32_t)ub, st, chunk);
+}
+int32_t __kmpc_dispatch_next_4u(void *loc, int32_t gtid, int32_t *plast, uint32_t *plower,
+                                uint32_t *pupper, int32_t *pstride) {
+  return __kmpc_dispatch_next_4(loc, gtid, plast, (int32_t *)plower, (int32_t *)pupper, pstride);
+}
