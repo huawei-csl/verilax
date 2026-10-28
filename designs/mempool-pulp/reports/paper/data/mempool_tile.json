@@ -1,0 +1,39 @@
+{
+ "import": {
+  "imported_by": "designs/mempool-pulp/reports/paper/scripts/import_records.py",
+  "imported_on": "2026-10-28 10:56 UTC",
+  "imported_at_commit": "81167fe",
+  "inputs_unchanged_since_record": [
+   "designs/mempool/hw",
+   "designs/mempool/sw",
+   "designs/mempool/tests"
+  ],
+  "source": "designs/mempool/reports/paper/data/tile.json",
+  "source_last_commit": "81167fe"
+ },
+ "written_by": "designs/mempool/reports/paper/scripts/collect_tile.py",
+ "source": "designs/mempool/build/pnr/logs/asap7/mp_tile/base/6_report.json (main checkout)",
+ "routed": "2026-10-24, commit f85337c (D-0006); stale since #141c, re-hardened by #141f",
+ "clock_target_ps": 3000.0,
+ "fmax_MHz": 339.11,
+ "area_um2": 28808.3,
+ "macro_area_um2": 5425.34,
+ "macro_count": 17,
+ "stdcell_area_um2": 23383.0,
+ "stdcell_kGE": 267.3,
+ "total_kGE_macros_included": 329.3,
+ "sequential_area_um2": 4990.08,
+ "combinational_area_um2": 14549.9,
+ "buffer_inverter_area_um2": 3410.1,
+ "die_area_um2": 94821.5,
+ "gate_delay": {
+  "library": "flow/platforms/asap7/lib/NLDM/asap7sc7p5t_INVBUF_RVT_TT_nldm_220122.lib.gz",
+  "cell": "INVx1_ASAP7_75t_R",
+  "input_cap_fF": 0.619928,
+  "load_fF": 2.4797,
+  "slew_ps": 24.332,
+  "fo4_ps": 19.599
+ },
+ "period_in_fo4_at_target": 153.1,
+ "period_in_fo4_at_fmax": 150.5
+}

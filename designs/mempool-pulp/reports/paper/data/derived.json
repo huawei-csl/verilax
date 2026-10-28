@@ -1,0 +1,244 @@
+{
+ "transferred": {
+  "latency": "the interconnect, address map and banks are inherited unchanged",
+  "kernels": "same core timing for these binaries: the MAC differs only in its encoding (2 pipelined stages in both trees), and no timed code divides (isa_delta.json)"
+ },
+ "not_transferred": {
+  "dbuf": "DMA-BE-001: two outstanding transactions and a realigning backend, against the mempool variant's four bursts; every round's transfer time changes",
+  "apps": "CORE-OPEN-001: the timed code divides, and this variant's divider exits early",
+  "tile": "CORE-OPEN-001 and ISA-XPULP-001: the IPU gains the 16x16 MAC, ALU and clip groups and an early-exit divider, so the tile's area and paths change"
+ },
+ "kernels": {
+  "g4t2c2/matmul": {
+   "cores": 16,
+   "cycles": 33890,
+   "ops": 524288,
+   "opc": 15.47028622012393,
+   "ipc": 0.8423945116553556,
+   "sync": 0.0339074948362349,
+   "stall": 0.12369799350840949,
+   "solo": 31370,
+   "speed_bar": 14.810268515786367,
+   "speed_nobar": 15.330072882902488
+  },
+  "g4t2c2/conv2d": {
+   "cores": 16,
+   "cycles": 15188,
+   "ops": 104328,
+   "opc": 6.869107189886753,
+   "ipc": 0.5139419278377667,
+   "sync": 0.028476428759547034,
+   "stall": 0.45758164340268626,
+   "solo": 13148,
+   "speed_bar": 13.850934948643665,
+   "speed_nobar": 14.25692114804649
+  },
+  "g4t2c2/dct": {
+   "cores": 16,
+   "cycles": 75950,
+   "ops": 393216,
+   "opc": 5.177300855826202,
+   "ipc": 0.6453571428571429,
+   "sync": 0.0007373271889400401,
+   "stall": 0.3539055299539171,
+   "solo": 75893,
+   "speed_bar": 15.987992100065833,
+   "speed_nobar": 15.999789179645294
+  },
+  "g4t2c2/axpy": {
+   "cores": 16,
+   "cycles": 2932,
+   "ops": 12288,
+   "opc": 4.190995907230559,
+   "ipc": 0.589955661664393,
+   "sync": 0.015603683492496634,
+   "stall": 0.3944406548431104,
+   "solo": 2894,
+   "speed_bar": 15.792633015006821,
+   "speed_nobar": 16.042962321351233
+  },
+  "g4t2c2/dotp": {
+   "cores": 16,
+   "cycles": 2152,
+   "ops": 12288,
+   "opc": 5.710037174721189,
+   "ipc": 0.6271491635687733,
+   "sync": 0.03313777881040891,
+   "stall": 0.3397130576208178,
+   "solo": 2073,
+   "speed_bar": 15.41263940520446,
+   "speed_nobar": 15.940884923853293
+  },
+  "g1t4c4/matmul": {
+   "cores": 16,
+   "cycles": 35305,
+   "ops": 524288,
+   "opc": 14.850247840249256,
+   "ipc": 0.8086319218241043,
+   "sync": 0.015049213992352373,
+   "stall": 0.17631886418354337,
+   "solo": 29465,
+   "speed_bar": 13.353349383939952,
+   "speed_nobar": 13.557377255431998
+  },
+  "g1t4c4/conv2d": {
+   "cores": 16,
+   "cycles": 15259,
+   "ops": 104904,
+   "opc": 6.874893505472181,
+   "ipc": 0.5070327347794744,
+   "sync": 0.045116816305131424,
+   "stall": 0.44785044891539416,
+   "solo": 11628,
+   "speed_bar": 12.192673176486009,
+   "speed_nobar": 12.768758927460762
+  },
+  "g1t4c4/dct": {
+   "cores": 16,
+   "cycles": 75594,
+   "ops": 393216,
+   "opc": 5.201682673228034,
+   "ipc": 0.6483302246210016,
+   "sync": 0.0007143424081276217,
+   "stall": 0.35095543297087073,
+   "solo": 74564,
+   "speed_bar": 15.781993279889939,
+   "speed_nobar": 15.793275086047128
+  },
+  "g1t4c4/axpy": {
+   "cores": 16,
+   "cycles": 3065,
+   "ops": 12288,
+   "opc": 4.0091353996737356,
+   "ipc": 0.6113376835236541,
+   "sync": 0.016150081566068564,
+   "stall": 0.3725122349102773,
+   "solo": 3182,
+   "speed_bar": 16.610766721044044,
+   "speed_nobar": 16.883435582822084
+  },
+  "g1t4c4/dotp": {
+   "cores": 16,
+   "cycles": 2255,
+   "ops": 12288,
+   "opc": 5.449223946784922,
+   "ipc": 0.6628048780487805,
+   "sync": 0.034894678492239484,
+   "stall": 0.30230044345898,
+   "solo": 2170,
+   "speed_bar": 15.39689578713969,
+   "speed_nobar": 15.953591223686855
+  },
+  "g2t2c4/matmul": {
+   "cores": 16,
+   "cycles": 33923,
+   "ops": 524288,
+   "opc": 15.455236859947528,
+   "ipc": 0.8415750375851192,
+   "sync": 0.011023125902779873,
+   "stall": 0.14740183651210093,
+   "solo": 30481,
+   "speed_bar": 14.376558677003803,
+   "speed_nobar": 14.536799649766666
+  },
+  "g2t2c4/conv2d": {
+   "cores": 16,
+   "cycles": 15812,
+   "ops": 104904,
+   "opc": 6.634454844421958,
+   "ipc": 0.48930005691879586,
+   "sync": 0.07380075259296737,
+   "stall": 0.4368991904882368,
+   "solo": 11628,
+   "speed_bar": 11.766253478370858,
+   "speed_nobar": 12.70380375638547
+  },
+  "g2t2c4/dct": {
+   "cores": 16,
+   "cycles": 75597,
+   "ops": 393216,
+   "opc": 5.201476249057502,
+   "ipc": 0.6483044962101671,
+   "sync": 0.0007672262126804386,
+   "stall": 0.3509282775771525,
+   "solo": 74555,
+   "speed_bar": 15.779462147968834,
+   "speed_nobar": 15.79157786044295
+  },
+  "g2t2c4/axpy": {
+   "cores": 16,
+   "cycles": 3054,
+   "ops": 12288,
+   "opc": 4.023575638506876,
+   "ipc": 0.6135396201702685,
+   "sync": 0.014734774066797685,
+   "stall": 0.3717256057629338,
+   "solo": 3174,
+   "speed_bar": 16.6286836935167,
+   "speed_nobar": 16.877367896311068
+  },
+  "g2t2c4/dotp": {
+   "cores": 16,
+   "cycles": 2234,
+   "ops": 12288,
+   "opc": 5.500447627573859,
+   "ipc": 0.6690353625783348,
+   "sync": 0.029767233661593506,
+   "stall": 0.30119740376007165,
+   "solo": 2164,
+   "speed_bar": 15.498657117278425,
+   "speed_nobar": 15.974163783160323
+  }
+ },
+ "latency": {
+  "g4t2c2": {
+   "local": 1,
+   "group": 3,
+   "remote-group": 5
+  },
+  "g1t4c4": {
+   "local": 1,
+   "group": 3
+  },
+  "g2t2c4": {
+   "local": 1,
+   "group": 3,
+   "remote-group": 5
+  }
+ },
+ "macros": {
+  "RunDate": "2026-10-28 10:40 UTC",
+  "RunCommit": "035d026",
+  "RunCount": "56",
+  "RunsOk": "56",
+  "RunsUsed": "33",
+  "ImportDate": "2026-10-28 10:56 UTC",
+  "ImportCommit": "81167fe",
+  "IsaDate": "2026-10-28 10:55 UTC",
+  "IsaCommit": "81167fe",
+  "IsaCompiler": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+  "MatmulIPC": "0.84",
+  "MatmulOPCcore": "0.97",
+  "XcvTotal": "0",
+  "DivRaytrace": "14",
+  "DivBfs": "6",
+  "DivHisteq": "10",
+  "IPCmin": "0.49",
+  "IPCmax": "0.84",
+  "ScaleMin": "74",
+  "ScaleMax": "104",
+  "SyncMax": "7.4",
+  "StallMin": "12",
+  "StallMax": "46",
+  "MatmulIPCLo": "0.81",
+  "MatmulIPCHi": "0.84",
+  "ConvTwodIPCLo": "0.49",
+  "ConvTwodIPCHi": "0.51",
+  "DctIPCLo": "0.65",
+  "DctIPCHi": "0.65",
+  "AxpyIPCLo": "0.59",
+  "AxpyIPCHi": "0.61",
+  "DotpIPCLo": "0.63",
+  "DotpIPCHi": "0.67"
+ }
+}

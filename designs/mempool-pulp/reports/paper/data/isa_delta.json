@@ -1,0 +1,347 @@
+{
+ "written_by": "designs/mempool-pulp/reports/paper/scripts/isa_delta.py",
+ "date": "2026-10-28 10:55 UTC",
+ "commit": "81167fe",
+ "config": "g4t2c2",
+ "compiler": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+ "untimed_functions": [
+  "_start",
+  "putc_",
+  "puth",
+  "puts_",
+  "putu",
+  "report"
+ ],
+ "programs": [
+  {
+   "program": "matmul",
+   "config": "g4t2c2",
+   "attribution": "source lines (-gline-tables-only)",
+   "instructions": 486,
+   "counts": {
+    "divu": 3,
+    "remu": 1,
+    "p.mac": 16
+   },
+   "divides": 4,
+   "divides_by_function": {
+    "_start": 2,
+    "report": 2
+   },
+   "divides_timed": 0,
+   "timed_divide_functions": []
+  },
+  {
+   "program": "matmul_db",
+   "config": "g4t2c2",
+   "attribution": "source lines (-gline-tables-only)",
+   "instructions": 608,
+   "counts": {
+    "divu": 3,
+    "remu": 1,
+    "p.mac": 16
+   },
+   "divides": 4,
+   "divides_by_function": {
+    "_start": 2,
+    "report": 2
+   },
+   "divides_timed": 0,
+   "timed_divide_functions": []
+  },
+  {
+   "program": "conv2d",
+   "config": "g4t2c2",
+   "attribution": "source lines (-gline-tables-only)",
+   "instructions": 673,
+   "counts": {
+    "divu": 3,
+    "remu": 1,
+    "p.mac": 108
+   },
+   "divides": 4,
+   "divides_by_function": {
+    "_start": 2,
+    "report": 2
+   },
+   "divides_timed": 0,
+   "timed_divide_functions": []
+  },
+  {
+   "program": "conv2d_db",
+   "config": "g4t2c2",
+   "attribution": "source lines (-gline-tables-only)",
+   "instructions": 767,
+   "counts": {
+    "divu": 3,
+    "remu": 1,
+    "p.mac": 108
+   },
+   "divides": 4,
+   "divides_by_function": {
+    "_start": 2,
+    "report": 2
+   },
+   "divides_timed": 0,
+   "timed_divide_functions": []
+  },
+  {
+   "program": "dct",
+   "config": "g4t2c2",
+   "attribution": "source lines (-gline-tables-only)",
+   "instructions": 814,
+   "counts": {
+    "divu": 3,
+    "remu": 1,
+    "p.mac": 16
+   },
+   "divides": 4,
+   "divides_by_function": {
+    "_start": 2,
+    "report": 2
+   },
+   "divides_timed": 0,
+   "timed_divide_functions": []
+  },
+  {
+   "program": "dct_db",
+   "config": "g4t2c2",
+   "attribution": "source lines (-gline-tables-only)",
+   "instructions": 921,
+   "counts": {
+    "divu": 3,
+    "remu": 1,
+    "p.mac": 16
+   },
+   "divides": 4,
+   "divides_by_function": {
+    "_start": 2,
+    "report": 2
+   },
+   "divides_timed": 0,
+   "timed_divide_functions": []
+  },
+  {
+   "program": "axpy",
+   "config": "g4t2c2",
+   "attribution": "source lines (-gline-tables-only)",
+   "instructions": 405,
+   "counts": {
+    "divu": 3,
+    "remu": 1,
+    "p.mac": 8
+   },
+   "divides": 4,
+   "divides_by_function": {
+    "_start": 2,
+    "report": 2
+   },
+   "divides_timed": 0,
+   "timed_divide_functions": []
+  },
+  {
+   "program": "axpy_db",
+   "config": "g4t2c2",
+   "attribution": "source lines (-gline-tables-only)",
+   "instructions": 592,
+   "counts": {
+    "divu": 3,
+    "remu": 1,
+    "p.mac": 8
+   },
+   "divides": 4,
+   "divides_by_function": {
+    "_start": 2,
+    "report": 2
+   },
+   "divides_timed": 0,
+   "timed_divide_functions": []
+  },
+  {
+   "program": "dotp",
+   "config": "g4t2c2",
+   "attribution": "source lines (-gline-tables-only)",
+   "instructions": 379,
+   "counts": {
+    "divu": 3,
+    "remu": 1,
+    "p.mac": 8
+   },
+   "divides": 4,
+   "divides_by_function": {
+    "_start": 2,
+    "report": 2
+   },
+   "divides_timed": 0,
+   "timed_divide_functions": []
+  },
+  {
+   "program": "dotp_db",
+   "config": "g4t2c2",
+   "attribution": "source lines (-gline-tables-only)",
+   "instructions": 549,
+   "counts": {
+    "divu": 3,
+    "remu": 1,
+    "p.mac": 8
+   },
+   "divides": 4,
+   "divides_by_function": {
+    "_start": 2,
+    "report": 2
+   },
+   "divides_timed": 0,
+   "timed_divide_functions": []
+  },
+  {
+   "program": "raytrace",
+   "config": "g4t2c2",
+   "attribution": "source lines (-gline-tables-only)",
+   "instructions": 1762,
+   "counts": {
+    "divu": 5,
+    "remu": 1,
+    "div": 10
+   },
+   "divides": 16,
+   "divides_by_function": {
+    "_start": 2,
+    "__kmpc_for_static_init_4": 3,
+    "__kmpc_for_static_init_4u": 1,
+    "shade": 8,
+    "main": 2
+   },
+   "divides_timed": 14,
+   "timed_divide_functions": [
+    "__kmpc_for_static_init_4",
+    "__kmpc_for_static_init_4u",
+    "main",
+    "shade"
+   ]
+  },
+  {
+   "program": "bfs",
+   "config": "g4t2c2",
+   "attribution": "function symbols (-g moved the register allocation)",
+   "instructions": 1518,
+   "counts": {
+    "divu": 5,
+    "remu": 1,
+    "div": 2
+   },
+   "divides": 8,
+   "divides_by_function": {
+    "_start": 2,
+    "__kmpc_for_static_init_4": 2,
+    "__kmpc_for_static_init_4u": 2,
+    "main": 2
+   },
+   "divides_timed": 6,
+   "timed_divide_functions": [
+    "__kmpc_for_static_init_4",
+    "__kmpc_for_static_init_4u",
+    "main"
+   ]
+  },
+  {
+   "program": "histeq",
+   "config": "g4t2c2",
+   "attribution": "function symbols (-g moved the register allocation)",
+   "instructions": 2949,
+   "counts": {
+    "divu": 5,
+    "remu": 1,
+    "div": 6
+   },
+   "divides": 12,
+   "divides_by_function": {
+    "_start": 2,
+    "__kmpc_for_static_init_4": 2,
+    "__kmpc_for_static_init_4u": 2,
+    "main": 3,
+    "histeq": 2,
+    "_ZL25histeq_par_for_out_s0_y_yPviPh": 1
+   },
+   "divides_timed": 10,
+   "timed_divide_functions": [
+    "_ZL25histeq_par_for_out_s0_y_yPviPh",
+    "__kmpc_for_static_init_4",
+    "__kmpc_for_static_init_4u",
+    "histeq",
+    "main"
+   ]
+  }
+ ],
+ "xcv_kernels": {
+  "matmul": {
+   "as_built": {
+    "instructions": 476,
+    "cv": {},
+    "outside_subset": [],
+    "mul": 8
+   },
+   "xcv": {
+    "instructions": 494,
+    "cv": {},
+    "outside_subset": [],
+    "mul": 24
+   }
+  },
+  "conv2d": {
+   "as_built": {
+    "instructions": 663,
+    "cv": {},
+    "outside_subset": [],
+    "mul": 10
+   },
+   "xcv": {
+    "instructions": 662,
+    "cv": {},
+    "outside_subset": [],
+    "mul": 10
+   }
+  },
+  "dct": {
+   "as_built": {
+    "instructions": 804,
+    "cv": {},
+    "outside_subset": [],
+    "mul": 75
+   },
+   "xcv": {
+    "instructions": 1224,
+    "cv": {},
+    "outside_subset": [],
+    "mul": 203
+   }
+  },
+  "axpy": {
+   "as_built": {
+    "instructions": 395,
+    "cv": {},
+    "outside_subset": [],
+    "mul": 8
+   },
+   "xcv": {
+    "instructions": 410,
+    "cv": {},
+    "outside_subset": [],
+    "mul": 8
+   }
+  },
+  "dotp": {
+   "as_built": {
+    "instructions": 373,
+    "cv": {},
+    "outside_subset": [],
+    "mul": 7
+   },
+   "xcv": {
+    "instructions": 381,
+    "cv": {},
+    "outside_subset": [],
+    "mul": 15
+   }
+  }
+ }
+}
