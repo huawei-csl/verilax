@@ -99,13 +99,18 @@ mountpoint -q "${R}${REPO_DIR}" || mount --bind "${REPO_DIR}" "${R}${REPO_DIR}"
 # batch.sh's entries (conda env, cross compiler: shared storage, mounted at
 # their own paths) ahead of the userland's.
 envs=(VERILAX_CHROOT=1 "PATH=${PATH}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-      QT_QPA_PLATFORM=offscreen)
+      QT_QPA_PLATFORM=offscreen
+      # The job inherits the node's /run/user/<uid>, which the userland has
+      # not got, and OpenROAD's Qt (final_report.tcl's images) refuses to
+      # start without it: GUI-0077 ended 6_report in job 5807621. A private
+      # one under the node's /tmp, made below.
+      "XDG_RUNTIME_DIR=/tmp/xdg-runtime-${SLURM_JOB_ID:-$$}")
 # KLayout's wrapper refuses a cgroup cap above the one it asks for, and here the
 # cap is the job's --mem (SLURM sets memory.max to it, swap 0): ask for that.
 [ -n "${SLURM_MEM_PER_NODE:-}" ] && envs+=("KLAYOUT_MEM_MAX=${KLAYOUT_MEM_MAX:-${SLURM_MEM_PER_NODE}M}")
 for e in ${SLURM_CHROOT_ENV:-}; do envs+=("${e}"); done
 unset VERILAX_CHROOT_STAGE
-exec chroot "${R}" /usr/bin/env "${envs[@]}" bash -c 'cd "$1" && shift && {
+exec chroot "${R}" /usr/bin/env "${envs[@]}" bash -c 'mkdir -p -m 700 "$XDG_RUNTIME_DIR" && cd "$1" && shift && {
     printf "[chroot] in %s: openroad %s, yosys %s, git %s\n" "$(. /etc/os-release; echo "$PRETTY_NAME")" \
         "$("${OPENROAD_EXE:-openroad}" -version 2>/dev/null | head -1)" \
         "$("${YOSYS_EXE:-yosys}" -V 2>/dev/null | cut -d" " -f2)" \
