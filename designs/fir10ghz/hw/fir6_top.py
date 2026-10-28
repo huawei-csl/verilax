@@ -75,7 +75,11 @@ from fir_params import (
     RESULT_W,
     SAMPLE_W,
     acc_widths,
+    ADDER_CHUNKS,
+    ADDER_STAGES,
+    PRODUCT_STAGES,
     adder_chunks,
+    adder_cuts,
 )
 from mac_cell import booth_encode, mac_cell
 from widths import sext_to
@@ -168,10 +172,13 @@ def fir6_top(
     x_valid_q = _valid("x_valid_q")
     x_valid_q <<= x_valid
 
-    v1 = _valid("v1")
-    v1 <<= x_valid_q
-    v2 = _valid("v2")
-    v2 <<= v1
+    # D-0031: one valid bit per product stage behind `x_valid_q`; the last is
+    # cell 5's `acc_v`, so cell 5's enable is high in the cycle its stage B loads.
+    v_prev = x_valid_q
+    for i in range(1, PRODUCT_STAGES + 1):
+        v = _valid(f"v{i}")
+        v <<= v_prev
+        v_prev = v
 
     # ── 1 + 2. The chain, and the broadcast net that feeds it ────────
     # `x_data` and `v1` go to every cell unchanged and in the same cycle —
@@ -187,7 +194,7 @@ def fir6_top(
     s_up, k_up = zero, zero
     # D-0031: the sample and the enable enter at cell 5 and travel down the
     # chain one cell a cycle, through each cell's own registers of them.
-    x_up, en_up = x_data, v2
+    x_up, en_up = x_data, v_prev
     # D-0023: a coefficient is Booth-encoded once, where it enters the chain,
     # and travels encoded; cell 5's c_in is the encoded c_in port.
     c_up = booth_encode(m, domain, c_in, coef_w)
@@ -221,14 +228,17 @@ def fir6_top(
     # Since D-0031 the count runs through the chain: cell 0's enable is high in
     # the cycle before its pair loads, edge 4 + taps; then the output adder's two
     # stages and the output register.
-    v_p = _valid("v_p")
-    v_p <<= en_up
-    v_o = _valid("v_o")
-    v_o <<= v_p
-    y_valid = _valid("y_valid_q")
-    y_valid <<= v_o
-    assert LATENCY == 6 + taps, ("FIR-LAT-001: x_valid_q, v1, v2, one enable per cell, "
-                                 "v_p, v_o, y_valid_q")
+    # Cell 0's enable is high in the cycle before its pair loads; one bit for
+    # that load, then one for each adder stage.
+    v_prev = en_up
+    for i in range(ADDER_STAGES + 1):
+        v = _valid("y_valid_q" if i == ADDER_STAGES else f"v_o{i}")
+        v <<= v_prev
+        v_prev = v
+    y_valid = v_prev
+    assert LATENCY == 1 + PRODUCT_STAGES + 1 + taps + ADDER_STAGES, (
+        "FIR-LAT-001: x_valid_q, one valid bit a product stage, one enable a cell "
+        "(cell 0's one stage after its stage A), one valid bit an adder stage")
 
     # ── 4 + 5. The result ────────────────────────────────────────────
     # Cell 0's partial sum r[0] = s[0] + k[0], resolved by the one
@@ -254,9 +264,10 @@ def fir6_top(
         return domain.signal(width=width, no_reset=True,
                              name=f"{prefix}_{name}" if prefix else name)
 
-    # Four chunks since D-0022, low first: 5 / 4 / 4 / 5 at W = 18,
-    # 8 / 8 / 8 / 8 at W = 32 (`adder_chunks`). Three of W // 3 from D-0019.
-    widths = adder_chunks(acc_w)
+    # Four chunks since D-0022, low first: 5 / 4 / 4 / 5 at W = 18; since
+    # D-0031 `ADDER_CHUNKS` of them (3 bits each at W = 18), and the carries'
+    # select chain cut into `ADDER_STAGES - 1` stages (`adder_cuts`).
+    widths = adder_chunks(acc_w, ADDER_CHUNKS)
     lsbs = [sum(widths[:i]) for i in range(len(widths))]
     one = cas(domain, m.const(1, width=1), cycle=0)
 
@@ -292,26 +303,39 @@ def fir6_top(
         else:
             r0 <<= sx.zext(ww) + kx.zext(ww)
             r1 <<= _plus_one(sx.zext(ww), kx.zext(ww), ww)
-        cands.append((w, r0, r1))
+        cands.append((w, ww, r0, r1))
 
-    # Stage 2: the low carry picks the first middle chunk and its carry out,
-    # that carry the next, and the last the high chunk -- three 2:1 muxes deep
-    # at four chunks, no carry chain. D-0017's stage 2 added the high halves
-    # behind the cut (~182 ps); carry-selecting it in two halves moved the bind
-    # to the 9-bit adds in front (~180 ps); three chunks of 6 bound I4 at 166 ps
-    # on the 7-bit `+1` add of the mid chunk (-13.06 ps), with 21 ps to spare
-    # behind the cut -- so four chunks and one more mux level.
-    carry, parts = oa_c, [oa_lo]
-    for i, (w, r0, r1) in enumerate(cands):
-        sel = carry.select(r1, r0)
-        if i == len(cands) - 1:
-            parts.append(sel)
-        else:
-            parts.append(sel.slice(lsb=0, width=w))
-            carry = sel.slice(lsb=w, width=1)
-    total = parts[-1]
-    for p in reversed(parts[:-1]):
-        total = cat(total, p)
+    # Then the selects: the low carry picks the first middle chunk and its carry
+    # out, that carry the next, and the last the high chunk -- one 2:1 mux level
+    # a chunk, no carry chain. Since D-0031 the chain is cut into stages of
+    # `adder_cuts` levels each: at a cut, the carry, the bits resolved so far
+    # and the candidates not yet chosen are registered.
+    cuts = adder_cuts(len(cands), ADDER_STAGES - 1)
+    carry, resolved, rw = oa_c, oa_lo, w0
+    for stage, levels in enumerate(cuts):
+        for _ in range(levels):
+            w, ww, r0, r1 = cands.pop(0)
+            sel = carry.select(r1, r0)
+            if not cands:
+                resolved = cat(sel, resolved)
+            else:
+                resolved = cat(sel.slice(lsb=0, width=w), resolved)
+                carry = sel.slice(lsb=w, width=1)
+            rw += w
+        if stage == len(cuts) - 1:
+            break
+        rr = _reg(f"oc{stage}_lo", rw)
+        rr <<= resolved
+        rc = _reg(f"oc{stage}_c", 1)
+        rc <<= carry
+        nxt = []
+        for j, (w, ww, r0, r1) in enumerate(cands):
+            q0, q1 = _reg(f"oc{stage}_{j}0", ww), _reg(f"oc{stage}_{j}1", ww)
+            q0 <<= r0
+            q1 <<= r1
+            nxt.append((w, ww, q0, q1))
+        cands, carry, resolved = nxt, rc, rr
+    total = resolved
     y_q = _reg("y_q", acc_w)
     y_q <<= total
     y_data = sext_to(y_q, result_w)

@@ -37,7 +37,19 @@ PRODUCT_W = COEF_W + SAMPLE_W
 # registered the sample input at the boundary, toward 166.7 ps (L = 6). `fir6_top`
 # asserts its valid pipeline is this deep, and the tests measure it out of the
 # block and compare.
-LATENCY = 12
+# D-0031: the pipeline's shape, which the latency is the sum of. The product
+# is formed over `PRODUCT_STAGES` registered stages between the cell's sample
+# register and the accumulate stages (2 until D-0031: the Booth layer, then two
+# 3:2 layers; 4 since: the Booth rows, one 3:2 layer, then one 3:2 layer a
+# stage); the output adder over `ADDER_STAGES` (2 since D-0017, 3 since D-0031)
+# in `ADDER_CHUNKS` conditional-sum chunks (4 since D-0022, 6 since D-0031).
+PRODUCT_STAGES = 4
+ADDER_CHUNKS = 6
+ADDER_STAGES = 3
+
+# 1 (the sample register) + the product stages + 2 (the accumulate stages A and
+# B) + taps - 1 (the systolic skew, one cycle a cell) + the adder stages.
+LATENCY = 1 + PRODUCT_STAGES + 2 + (N_TAPS - 1) + ADDER_STAGES
 
 # IO-SIG-001: `y_data out 32`. D-0004 is why 32 and not the 18 FIR-RANGE-001
 # proves sufficient — the surplus bits are sign extension, not information.
@@ -142,3 +154,12 @@ def adder_chunks(width: int, n: int = 4) -> list[int]:
     for i in order[:extra]:
         out[i] += 1
     return out
+
+
+def adder_cuts(levels: int, stages: int) -> list[int]:
+    """How many of the output adder's `levels` select levels each of its last
+    `stages` stages takes (D-0031): as even as they go, the extra levels first,
+    because the first select stage starts from registers with the most fan-out.
+    """
+    base, extra = divmod(levels, stages)
+    return [base + (1 if i < extra else 0) for i in range(stages)]

@@ -26,7 +26,7 @@ SAMPLE_MIN = -128   # PRM-WIDTH-001: Wx = 8, so the sample alphabet is int8
 SAMPLE_MAX = 127
 COEF_MIN = -128     # PRM-WIDTH-001: Wc = 8
 COEF_MAX = 127
-LATENCY = 12        # FIR-LAT-001: latency L, 12 cycles since D-0031 (6 since D-0021, 5 since D-0017, 3 since D-0015, 1 before)
+LATENCY = 15        # FIR-LAT-001: latency L, 15 cycles since D-0031 (6 since D-0021, 5 since D-0017, 3 since D-0015, 1 before)
 LOAD_GAP = 5        # IO-COEF-003: c_shift low for 5 cycles after the last accepted sample (D-0031; 0 before)
 RESET_CYCLES = 2    # IO-RST-001: rst held N = 2 cycles, then N with x_valid and c_shift low (D-0026; 1, with no window, before)
 

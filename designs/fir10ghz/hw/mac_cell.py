@@ -102,7 +102,7 @@ from pycircuit import (
     wire_of,
 )
 
-from fir_params import ACC_W_MIN, COEF_W, SAMPLE_W
+from fir_params import ACC_W_MIN, COEF_W, PRODUCT_STAGES, SAMPLE_W
 
 
 def _in(io, key, m, domain, prefix, width):
@@ -396,6 +396,9 @@ def mac_cell(
     # copies already were. Reset-low, so a sample in flight at a reset is never
     # accumulated (FIR-RESET-001).
     acc_en = domain.call(acc_en_reg, inputs={"d": acc_v}, prefix=f"{prefix}_en")["q"]
+    # D-0031: and a second copy, so each drives one half of the pair's enables.
+    # One flip-flop driving all 36 bound the pair at 125 ps on its buffer tree.
+    acc_en_k = domain.call(acc_en_reg, inputs={"d": acc_v}, prefix=f"{prefix}_enk")["q"]
 
     # The cell's own register of the sample (D-0021): the port's `x_data`,
     # one cycle late, in a module of its own like the enable. Since D-0020 the
@@ -429,24 +432,36 @@ def mac_cell(
     # where a partial-product gate and a second layer were.
     # Since D-0027 the layer is written out with the rows' signs folded out of
     # its sum: the same four rows, one XOR level shorter (booth_first_layer).
-    rows = booth_first_layer(m, domain, coef, x_data, acc_w, coef_w=coef_w, x_w=sample_w)
-    assert len(rows) == 4, "MAC-CELL-001: one layer leaves four product rows of five"
-    staged = []
-    for i, row in enumerate(rows):
-        reg = domain.signal(width=acc_w, no_reset=True, name=f"{prefix}_p{i}")
-        reg <<= row
-        staged.append(reg)
+    def _stage(rows, tag):
+        out = []
+        for i, row in enumerate(rows):
+            reg = domain.signal(width=acc_w, no_reset=True, name=f"{prefix}_{tag}{i}")
+            reg <<= row
+            out.append(reg)
+        return out
 
-    # Second product stage (D-0017): the four registered rows, two more 3:2
-    # layers to two, registered again. Like the first, this register loads every
-    # cycle and is read only under `acc_en`, which is `x_valid` two cycles late.
-    rows = compress(m, domain, staged, acc_w, layers=2)
-    assert len(rows) == 2, "MAC-CELL-001: two more layers leave two product rows"
-    staged = []
-    for i, row in enumerate(rows):
-        reg = domain.signal(width=acc_w, no_reset=True, name=f"{prefix}_q{i}")
-        reg <<= row
-        staged.append(reg)
+    if PRODUCT_STAGES == 2:
+        rows = booth_first_layer(m, domain, coef, x_data, acc_w, coef_w=coef_w, x_w=sample_w)
+        assert len(rows) == 4, "MAC-CELL-001: one layer leaves four product rows of five"
+        staged = _stage(rows, "p")
+        # Second product stage (D-0017): the four registered rows, two more 3:2
+        # layers to two, registered again. Like the first, this register loads every
+        # cycle and is read only under `acc_en`.
+        rows = compress(m, domain, staged, acc_w, layers=2)
+        assert len(rows) == 2, "MAC-CELL-001: two more layers leave two product rows"
+        staged = _stage(rows, "q")
+    else:
+        # D-0031: one level of arithmetic a stage. The five Booth rows as they
+        # are (the select and the sign), then one 3:2 layer a stage, 5 -> 4 ->
+        # 3 -> 2. Each stage loads every cycle and is read only under `acc_en`.
+        assert PRODUCT_STAGES == 4, "the product is 2 stages (D-0017) or 4 (D-0031)"
+        rows = booth_rows(m, domain, coef, x_data, acc_w, coef_w=coef_w, x_w=sample_w)
+        assert len(rows) == 5, "MAC-CELL-001: five Booth rows at 8 x 8"
+        staged = _stage(rows, "r")
+        for tag, want in (("p", 4), ("o", 3), ("q", 2)):
+            rows = compress(m, domain, staged, acc_w, layers=1)
+            assert len(rows) == want, f"MAC-CELL-001: one layer leaves {want} rows"
+            staged = _stage(rows, tag)
 
     # Accumulate, in two stages since D-0031: the 4:2 of D-0017 cut between its
     # two 3:2 layers, so the hop from one cell's pair to the next takes two
@@ -480,7 +495,7 @@ def mac_cell(
     # `c_shift` moves the coefficient chain one place (IO-COEF-001).
     coef.assign(c_in, when=c_shift)
     acc_s.assign(s_next, when=acc_en)
-    acc_k.assign(k_next, when=acc_en)
+    acc_k.assign(k_next, when=acc_en_k)
 
     return outs
 
