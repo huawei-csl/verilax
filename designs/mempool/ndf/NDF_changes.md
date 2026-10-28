@@ -4,6 +4,24 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-10-28 — three hangs under contention fixed; LR/SC's forward progress asked
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/`, `open/` · prefixes `D` `Q` · baseline `spec-v0.1`
+- **Kind:** decision, question
+- **Source:** `hw/rtl/mp_tile_xbar.sv`, `hw/rtl/mp_tile.sv` (`mp_tile_axi`),
+  `sw/omp/omp.c`, `sw/apps/bfs.c`; `tests/sw/lock.c`.
+- **Clauses added:** [[D-0030]] (the bank's turn flag moves only on an
+  accepted grant; the tile's AXI adapter registers a request before driving
+  it; the runtime claims with AMOs, not LR/SC), [[Q-013]] (LR/SC livelocks
+  under contention with one reservation per bank).
+- **Clauses modified:** none; [[ICN-ARB-001]] and [[D-0014]] item 4 now hold
+  as written. Every run marked an expected failure for TODO #141i passes.
+- **Invalidates:** the hardened tile ([[D-0006]]), already stale; one cycle
+  more on every core L2 access.
+
+---
+
 ### 2026-10-27 — the OpenMP runtime, two applications, the Halide route; an interconnect hang found
 
 - **Author:** agent · **Commit:** uncommitted

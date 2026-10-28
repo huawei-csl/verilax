@@ -68,4 +68,4 @@ static int check(void) {
   for (int p = 0; p < SIDE * SIDE; p++) lit += ref[p] != 0;
   return lit < SIDE * SIDE / 8 ? 2 : 0;          // the scene is actually in view
 }
-APP_MAIN("raytrace", par, ser, check)
+APP_MAIN("raytrace", no_setup, par, ser, check)

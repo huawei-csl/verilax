@@ -10,4 +10,4 @@
 `python3 designs/mempool/tests/mempool_sim.py --cfg g1t4c4 --kernels matmul` builds and
 runs one; [`../tests/test_kernels.py`](../tests/test_kernels.py) runs all of
 them; `--apps raytrace` likewise. Still owed (TODO #141d): the Halide histogram
-equalization; the OpenMP applications hang on four-core tiles until TODO #141i.
+equalization.

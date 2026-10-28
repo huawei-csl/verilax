@@ -525,20 +525,31 @@ module mp_tile_axi #(
   input  logic               axi_r_valid_i,
   output logic               axi_r_ready_o
 );
+  // the request is taken into a register at its handshake and driven onto AXI
+  // from there: AW and W may be taken in different cycles, and between them
+  // neither the crossbar's grant nor a waiting core's tag is stable (TODO #141i)
+  logic                       held_q;
+  logic [CW-1:0]              held_core_q;
+  logic [$bits(req_data_i)-1:0] held_data_q;
   logic [31:0]     addr, wdata;
   logic            write;
   logic [3:0]      be, amo;
   logic [TagW-1:0] tag;
-  assign {addr, write, be, wdata, amo, tag} = req_data_i;
+  logic            req_v;
+  logic [CW-1:0]   req_core;
+  logic            held_done;
+  assign {addr, write, be, wdata, amo, tag} = held_data_q;
+  assign req_v    = held_q;
+  assign req_core = held_core_q;
 
   // writes: AW and W leave together; either may be taken first
   logic aw_done_q, w_done_q, aw_ok, w_ok, wr_fire;
-  assign axi_aw_valid_o = req_valid_i && write && !aw_done_q;
-  assign axi_w_valid_o  = req_valid_i && write && !w_done_q;
+  assign axi_aw_valid_o = req_v && write && !aw_done_q;
+  assign axi_w_valid_o  = req_v && write && !w_done_q;
   assign aw_ok   = aw_done_q || axi_aw_ready_i;
   assign w_ok    = w_done_q  || axi_w_ready_i;
-  assign wr_fire = req_valid_i && write && aw_ok && w_ok;
-  assign axi_aw_id_o   = {1'b0, req_core_i, tag};
+  assign wr_fire = req_v && write && aw_ok && w_ok;
+  assign axi_aw_id_o   = {1'b0, req_core, tag};
   assign axi_aw_addr_o = {addr[31:2], 2'b00};
   assign axi_aw_size_o = 3'd2;
   assign axi_w_data_o  = {(AxiDW/32){wdata}};
@@ -547,19 +558,32 @@ module mp_tile_axi #(
   // reads: the cores' and the refills', round-robin
   logic       rd_core, rd_fire_core, rd_fire_refill, pick_refill_q;
   logic       pick_refill;
-  assign rd_core     = req_valid_i && !write;
+  assign rd_core     = req_v && !write;
   assign pick_refill = refill_valid_i && (!rd_core || pick_refill_q);
   assign axi_ar_valid_o = rd_core || refill_valid_i;
-  assign axi_ar_id_o    = pick_refill ? {1'b1, {(CW+TagW){1'b0}}} : {1'b0, req_core_i, tag};
+  assign axi_ar_id_o    = pick_refill ? {1'b1, {(CW+TagW){1'b0}}} : {1'b0, req_core, tag};
   assign axi_ar_addr_o  = pick_refill ? refill_addr_i : {addr[31:2], 2'b00};
   assign axi_ar_size_o  = pick_refill ? 3'd5 : 3'd2;
   assign rd_fire_core   = axi_ar_ready_i && rd_core && !pick_refill;
   assign rd_fire_refill = axi_ar_ready_i && pick_refill;
   assign refill_ready_o = rd_fire_refill;
-  assign req_ready_o    = wr_fire || rd_fire_core;
+  assign held_done   = wr_fire || rd_fire_core;
+  assign req_ready_o = !held_q || held_done;
 
   // the word offset of each core read, by {core, tag}
   logic [(1<<(CW+TagW))-1:0][OffW-1:0] off_q;
+
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) held_q <= 1'b0;
+    else if (req_valid_i && req_ready_o) held_q <= 1'b1;
+    else if (held_done) held_q <= 1'b0;
+  end
+  always_ff @(posedge clk_i) begin
+    if (req_valid_i && req_ready_o) begin
+      held_core_q <= req_core_i;
+      held_data_q <= req_data_i;
+    end
+  end
 
   always_ff @(posedge clk_i or negedge rst_ni) begin
     if (!rst_ni) begin
@@ -579,7 +603,7 @@ module mp_tile_axi #(
     end
   end
   always_ff @(posedge clk_i) begin
-    if (rd_fire_core) off_q[{req_core_i, tag}] <= addr[OffW+1:2];
+    if (rd_fire_core) off_q[{req_core, tag}] <= addr[OffW+1:2];
   end
 
   // responses: a refill's R to the cache; the cores' B before their R

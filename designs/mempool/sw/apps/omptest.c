@@ -5,7 +5,7 @@
 #define N (8 * NUM_CORES + 3)
 L1 int32_t a[N];
 L1 volatile int32_t hits[NUM_CORES];
-static int32_t sum, crit, mast, sing, atom, after;
+L1 int32_t sum, crit, mast, sing, atom, after;     // in L1: an AMO to L2 is not atomic (D-0019)
 
 static void par(void) {
 #pragma omp parallel for schedule(static)
@@ -39,4 +39,4 @@ static int check(void) {
   if (busy < 2) err |= 16;                      // the dynamic loop was shared
   return err;
 }
-APP_MAIN("omptest", par, ser, check)
+APP_MAIN("omptest", no_setup, par, ser, check)

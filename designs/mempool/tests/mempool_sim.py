@@ -31,16 +31,10 @@ BUILD = DESIGN / "build" / "sim"
 CROSS = os.environ.get("RISCV_PREFIX", "riscv-none-elf-")
 PROGRAMS = ("hello", "spm", "isa", "latency", "matmul", "contend", "sys", "roc", "dma", "lock")
 GROUP_ONLY = ("roc", "dma")
-# Runs that hang on the RTL as it stands, by (program, configuration): TODO
-# #141i — the L1 interconnect stalls a core under lock contention. Every entry
-# was observed to hang on 2026-10-27; some only intermittently. The tests mark
-# them xfail without running them. Empty this when #141i is fixed.
-KNOWN_HANGS = {
-    ("lock", "g1t4c4"), ("lock", "g2t2c4"),
-    ("omptest", "g4t2c2"), ("omptest", "g1t4c4"),
-    ("raytrace", "g1t4c4"), ("bfs", "g1t4c4"),
-    ("axpy_db", "g4t2c2"), ("dotp_db", "g4t2c2"),
-}
+# Runs that hang on the RTL as it stands, by (program, configuration); the
+# tests mark them xfail without running them. Empty since TODO #141i's fix:
+# every run that hung on the tile crossbar's starved external ports passes.
+KNOWN_HANGS: set[tuple[str, str]] = set()
 
 
 def known_hang(prog: str, cfg: "Config") -> str | None:

@@ -1,25 +1,25 @@
 // Breadth-first search, OpenMP (RT-APP-001, D-0029): a random graph of 32
 // vertices per core — 8 192 at 256 cores — each with 16 out-edges, seeded.
-// All cores search the current level in parallel, claiming a vertex with an
-// atomic compare-and-swap on its level and appending it to the next level's
-// queue with amoadd.w; a barrier between levels.
+// All cores search the current level in parallel, claiming a vertex with
+// amoswap.w on its claimed flag — not LR/SC, which livelocks under contention
+// (Q-013) — and appending it to the next level's queue with amoadd.w; a
+// barrier between levels.
 #include "app.h"
 #define V (32 * NUM_CORES)
 #define DEG 16
 L1 int32_t adj[V * DEG];
-L1 volatile int32_t level[V];
+L1 volatile int32_t level[V], claimed[V];
 L1 int32_t q0[V], q1[V], ref[V];
 L1 volatile int32_t qn;
-static int32_t nf, depth;
+L1 int32_t nf, depth;
 
 static void build(void) {
   uint32_t s = 12345u;
   for (int i = 0; i < V * DEG; i++) { s = s * 1664525u + 1013904223u; adj[i] = (int32_t)((s >> 8) % V); }
 }
 static void par(void) {
-  build();
-  for (int i = 0; i < V; i++) level[i] = -1;
-  level[0] = 0; q0[0] = 0; nf = 1; depth = 0;
+  for (int i = 0; i < V; i++) { level[i] = -1; claimed[i] = 0; }
+  level[0] = 0; claimed[0] = 1; q0[0] = 0; nf = 1; depth = 0;
 #pragma omp parallel
   {
     while (nf > 0) {
@@ -29,10 +29,10 @@ static void par(void) {
         const int32_t u = cur[i];
         for (int e = 0; e < DEG; e++) {
           const int32_t v = adj[u * DEG + e];
-          int32_t expect = -1;
-          if (level[v] == -1 &&
-              __atomic_compare_exchange_n(&level[v], &expect, depth + 1, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED))
+          if (level[v] == -1 && __atomic_exchange_n(&claimed[v], 1, __ATOMIC_RELAXED) == 0) {
+            level[v] = depth + 1;
             nxt[__atomic_fetch_add(&qn, 1, __ATOMIC_RELAXED)] = v;
+          }
         }
       }
 #pragma omp single
@@ -59,4 +59,4 @@ static int check(void) {
   for (int i = 0; i < V; i++) { if (level[i] != ref[i]) return 1; reached += ref[i] >= 0; }
   return reached < V / 2 ? 2 : 0;
 }
-APP_MAIN("bfs", par, ser, check)
+APP_MAIN("bfs", build, par, ser, check)

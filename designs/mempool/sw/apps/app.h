@@ -6,10 +6,12 @@
 #include "runtime.h"
 #include "omp.h"
 DEFINE_BARRIER
-#define APP_MAIN(name, parallel_fn, serial_fn, check_fn)                       \
+// setup_fn runs first, untimed, on core 0 (the input, e.g. BFS's graph)
+#define APP_MAIN(name, setup_fn, parallel_fn, serial_fn, check_fn)             \
   int main(uint32_t id) {                                                     \
     if (id != 0) omp_worker(id);                                              \
     barrier();                                 /* the workers are listening */\
+    setup_fn();                                                               \
     uint32_t t0 = rdcycle(); parallel_fn(); uint32_t t1 = rdcycle();          \
     serial_fn(); uint32_t t2 = rdcycle();                                     \
     int err = check_fn();                                                     \
@@ -19,4 +21,5 @@ DEFINE_BARRIER
     puts_(" of "); putu(NUM_CORES); puts_(err ? " FAIL\n" : " ok\n");         \
     return err;                                                               \
   }
+static inline void no_setup(void) {}
 #endif

@@ -24,9 +24,9 @@ L1 volatile uint32_t omp_gen;                    // one more per fork
 L1 volatile uint32_t ob_count, ob_gen;           // the team barrier
 L1 volatile uint32_t omp_lock;
 L1 volatile int32_t  dyn_next, dyn_ub, dyn_st, dyn_chunk;
-L1 volatile uint32_t dyn_id, dyn_ready;          // which loop the shared state is for
-L1 volatile uint32_t single_id;
-L1 uint32_t          my_dyn[NUM_CORES], my_single[NUM_CORES];
+L1 volatile uint32_t dyn_arrive, dyn_ready;      // arrivals at dynamic loops; the loop set up
+L1 volatile uint32_t single_arrive;
+L1 uint32_t          my_dyn[NUM_CORES];
 
 int omp_get_thread_num(void) { return (int)hartid(); }
 int omp_get_num_threads(void) { return NUM_CORES; }
@@ -123,15 +123,16 @@ void __kmpc_for_static_init_4(void *loc, int32_t gtid, int32_t sched, int32_t *p
 }
 void __kmpc_for_static_fini(void *loc, int32_t gtid) { (void)loc; (void)gtid; }
 
-// dynamic schedules: the first thread to reach a loop sets the shared counter
+// dynamic schedules: every thread reaches a loop once, and the first to
+// arrive — by amoadd.w on an arrival count, never LR/SC, which livelocks under
+// contention with one reservation per bank (Q-013) — sets the shared counter
 // up; the others wait for it. A loop with nowait followed by another dynamic
 // loop is not supported: the second would reset the first's counter.
 void __kmpc_dispatch_init_4(void *loc, int32_t gtid, int32_t sched, int32_t lb, int32_t ub,
                             int32_t st, int32_t chunk) {
   (void)loc; (void)sched;
   const uint32_t mine = ++my_dyn[gtid];
-  uint32_t expect = mine - 1;
-  if (__atomic_compare_exchange_n(&dyn_id, &expect, mine, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+  if (__atomic_fetch_add(&dyn_arrive, 1, __ATOMIC_ACQ_REL) % NUM_CORES == 0) {
     dyn_next = lb; dyn_ub = ub; dyn_st = st; dyn_chunk = chunk > 0 ? chunk : 1;
     fence();
     dyn_ready = mine;
@@ -166,10 +167,9 @@ int32_t __kmpc_reduce_nowait(void *loc, int32_t gtid, int32_t n, uint32_t size, 
 void __kmpc_end_reduce_nowait(void *loc, int32_t gtid, void *lck) { (void)loc; (void)gtid; (void)lck; unlock(); }
 int32_t __kmpc_master(void *loc, int32_t gtid) { (void)loc; return gtid == 0; }
 void __kmpc_end_master(void *loc, int32_t gtid) { (void)loc; (void)gtid; }
+// the first of the team to arrive runs the single block (every thread arrives)
 int32_t __kmpc_single(void *loc, int32_t gtid) {
-  (void)loc;
-  const uint32_t mine = ++my_single[gtid];
-  uint32_t expect = mine - 1;
-  return __atomic_compare_exchange_n(&single_id, &expect, mine, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+  (void)loc; (void)gtid;
+  return __atomic_fetch_add(&single_arrive, 1, __ATOMIC_ACQ_REL) % NUM_CORES == 0;
 }
 void __kmpc_end_single(void *loc, int32_t gtid) { (void)loc; (void)gtid; }

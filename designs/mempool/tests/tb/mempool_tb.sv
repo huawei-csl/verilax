@@ -313,6 +313,9 @@ module mempool_tb;
                  `C0.data_req_addr_o, `C0.data_req_write_o, `C0.data_req_be_o,
                  `C0.data_req_wdata_o, `C0.data_req_amo_o, `C0.data_req_tag_o);
       if (ar_valid[0] && ar_ready[0]) $display("[%0d] ar0 %08x id %x size %0d", cycle, ar_addr[0], ar_id[0], ar_size[0]);
+      if (aw_valid[0] && aw_ready[0]) $display("[%0d] aw0 %08x id %x", cycle, aw_addr[0], aw_id[0]);
+      if (w_valid[0] && w_ready[0])   $display("[%0d] w0", cycle);
+      if (b_valid[0] && b_ready[0])   $display("[%0d] b0 id %x", cycle, b_id[0]);
       if (r_valid[0] && r_ready[0])   $display("[%0d] r0 id %x", cycle, r_id[0]);
       if (r_valid[0] && !r_ready[0])  $display("[%0d] r0 stalled id %x", cycle, r_id[0]);
       if (`C0.data_rsp_valid_i)
@@ -326,14 +329,44 @@ module mempool_tb;
   bit dump_now = 0;
   if (!TileOnly) begin : g_dump
     for (genvar gg = 0; gg < G; gg++) begin : g_g
+      always @(posedge clk) if (dump_now)
+        $display("[tb] group %0d tiles aw %b/%b w %b/%b b %b/%b | node aw %0d/%0d w %0d/%0d b %0d/%0d lock %0d aw_owed %0d idx %0d | outer w_open %0d",
+          gg, g_cluster.dut.g_group[gg].i_group.t_aw_valid, g_cluster.dut.g_group[gg].i_group.t_aw_ready,
+          g_cluster.dut.g_group[gg].i_group.t_w_valid, g_cluster.dut.g_group[gg].i_group.t_w_ready,
+          g_cluster.dut.g_group[gg].i_group.t_b_valid, g_cluster.dut.g_group[gg].i_group.t_b_ready,
+          g_cluster.dut.g_group[gg].i_group.n_aw_valid, g_cluster.dut.g_group[gg].i_group.n_aw_ready,
+          g_cluster.dut.g_group[gg].i_group.n_w_valid, g_cluster.dut.g_group[gg].i_group.n_w_ready,
+          g_cluster.dut.g_group[gg].i_group.n_b_valid, g_cluster.dut.g_group[gg].i_group.n_b_ready,
+          g_cluster.dut.g_group[gg].i_group.i_axi_mux.g_mux.lock_q,
+          g_cluster.dut.g_group[gg].i_group.i_axi_mux.g_mux.lock_aw_q,
+          g_cluster.dut.g_group[gg].i_group.i_axi_mux.g_mux.lock_idx_q,
+          g_cluster.dut.g_group[gg].i_group.i_axi_outer.w_open_q);
       for (genvar tt = 0; tt < T; tt++) begin : g_t
         for (genvar cc = 0; cc < NumCoresPerTile; cc++) begin : g_c
           always @(posedge clk) if (dump_now)
-            $display("[tb] core g%0d t%0d c%0d pc %08x out %b sleep %0d", gg, tt, cc,
+            $display("[tb] core g%0d t%0d c%0d pc %08x sb %0d sleep %0d ok %0d haz %0d slot %0d rv %0d rr %0d empty %0d", gg, tt, cc,
               g_cluster.dut.g_group[gg].i_group.g_tile[tt].i_tile.g_core[cc].i_core.pc_q,
               g_cluster.dut.g_group[gg].i_group.g_tile[tt].i_tile.g_core[cc].i_core.sb_q != 0,
-              g_cluster.dut.g_group[gg].i_group.g_tile[tt].i_tile.g_core[cc].i_core.sleeping_q);
+              g_cluster.dut.g_group[gg].i_group.g_tile[tt].i_tile.g_core[cc].i_core.sleeping_q,
+              g_cluster.dut.g_group[gg].i_group.g_tile[tt].i_tile.g_core[cc].i_core.inst_ok,
+              g_cluster.dut.g_group[gg].i_group.g_tile[tt].i_tile.g_core[cc].i_core.hazard,
+              g_cluster.dut.g_group[gg].i_group.g_tile[tt].i_tile.g_core[cc].i_core.slot_free,
+              g_cluster.dut.g_group[gg].i_group.g_tile[tt].i_tile.g_core[cc].i_core.data_req_valid_o,
+              g_cluster.dut.g_group[gg].i_group.g_tile[tt].i_tile.g_core[cc].i_core.data_req_ready_i,
+              g_cluster.dut.g_group[gg].i_group.g_tile[tt].i_tile.g_core[cc].i_core.lsu_empty);
         end
+        always @(posedge clk) if (dump_now)
+          $display("[tb] tile g%0d t%0d ro_valid %b ro_ready %b out_valid %b out_ready %b in_valid %b in_ready %b rs_in_v %b rs_in_r %b rs_out_v %b rs_out_r %b", gg, tt,
+            g_cluster.dut.g_group[gg].i_group.g_tile[tt].i_tile.ro_valid,
+            g_cluster.dut.g_group[gg].i_group.g_tile[tt].i_tile.ro_ready,
+            g_cluster.dut.g_group[gg].i_group.g_tile[tt].i_tile.req_out_valid_o,
+            g_cluster.dut.g_group[gg].i_group.g_tile[tt].i_tile.req_out_ready_i,
+            g_cluster.dut.g_group[gg].i_group.g_tile[tt].i_tile.req_in_valid_i,
+            g_cluster.dut.g_group[gg].i_group.g_tile[tt].i_tile.req_in_ready_o,
+            g_cluster.dut.g_group[gg].i_group.g_tile[tt].i_tile.rsp_in_valid_i,
+            g_cluster.dut.g_group[gg].i_group.g_tile[tt].i_tile.rsp_in_ready_o,
+            g_cluster.dut.g_group[gg].i_group.g_tile[tt].i_tile.rsp_out_valid_o,
+            g_cluster.dut.g_group[gg].i_group.g_tile[tt].i_tile.rsp_out_ready_i);
       end
     end
   end
@@ -371,6 +404,11 @@ module mempool_tb;
     end
     if (!done) begin
       $display("[tb] sleeping %b", sleeping);
+      for (int g = 0; g < G; g++)
+        $display("[tb] port %0d aw %0d/%0d w %0d/%0d b %0d/%0d ar %0d/%0d r %0d/%0d held aw %0d w %0d cnt %0d len %0d bq %0d rq %0d", g,
+          aw_valid[g], aw_ready[g], w_valid[g], w_ready[g], b_valid[g], b_ready[g], ar_valid[g], ar_ready[g],
+          r_valid[g], r_ready[g], aw_held[g], w_held[g], w_cnt[g], aw_hlen[g], (bq_t[g] + QD - bq_h[g]) % QD,
+          (rq_t[g] + QD - rq_h[g]) % QD);
 `ifndef MP_TB_NO_CLUSTER
       dump_now = 1; @(posedge clk); @(posedge clk);
 `endif

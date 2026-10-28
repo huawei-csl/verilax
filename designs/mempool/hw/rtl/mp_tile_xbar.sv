@@ -6,9 +6,12 @@
 // the same cycle: that ready leaves the tile and lands on a register in
 // another tile, and through a single class it would sit at the end of the
 // core's whole fetch-to-bank path (D-0008). External requests win a bank by
-// default; when a core loses one, the bank's turn flag gives the cores the
-// next cycle outright, with the external ports held off, so no requester of
-// either class starves.
+// default; when a core loses one to an external request that the bank takes,
+// the bank's turn flag gives the cores the next cycle outright, with the
+// external ports held off, so no requester of either class starves. The flag
+// moves only on a grant the bank accepts: moving it in a cycle the bank was
+// busy (an AMO's write-back) let the cores take every free cycle and starved
+// the external ports (TODO #141i).
 module mp_tile_xbar #(
   parameter int unsigned NC = 4,         // cores, inputs 0 .. NC-1
   parameter int unsigned NE = 5,         // external ports, inputs NC .. NC+NE-1
@@ -66,8 +69,9 @@ module mp_tile_xbar #(
     always_ff @(posedge clk_i or negedge rst_ni) begin
       if (!rst_ni)                         turn_q[o] <= 1'b0;
       else if (!cany)                      turn_q[o] <= 1'b0;
-      else if (use_ext)                    turn_q[o] <= 1'b1;  // a core lost: its turn next
-      else if (out_ready_i[o])             turn_q[o] <= 1'b0;  // a core won
+      else if (use_ext && out_ready_i[o])  turn_q[o] <= 1'b1;  // a core lost: its turn next
+      else if (!use_ext && out_ready_i[o]) turn_q[o] <= 1'b0;  // a core won
+      // neither moved (the bank was busy): the turn stays where it is
     end
   end
 
