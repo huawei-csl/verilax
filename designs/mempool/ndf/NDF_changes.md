@@ -4,6 +4,23 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-10-29 — the group from hardened tiles, the flat group deferred
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/D-0031.md` · prefixes `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** the user's choice of 2026-10-29; the tile's route measurement
+  (`build/pnr/harden-mp_tile.tsv`, job 5718278).
+- **Clauses added:** [[D-0031]] (tile, then a group of sixteen tile macros
+  and its glue, then the cluster of four group macros; a flat group stays a
+  later attempt).
+- **Clauses modified:** none. [[CON-FLOW-001]] still states the paper's flow;
+  D-0031 records where this implementation departs from it.
+- **Invalidates:** nothing measured yet. The group's area, when it is
+  measured, is the area of a tile-based group, not of a flat one.
+
+---
+
 ### 2026-10-28 — histogram equalization in Halide; the software of TODO #141d complete
 
 - **Author:** agent · **Commit:** uncommitted
