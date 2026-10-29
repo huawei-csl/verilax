@@ -48,7 +48,7 @@ module mempool_cluster
   input  logic [3:0][31:0]             roc_start_i,
   input  logic [3:0][31:0]             roc_end_i,
   input  logic                         roc_flush_i,
-  // the DMA frontend's register window (0x4000_1000, D-0015), driven by the system
+  // the DMA frontend's register window (0x4000_1000, D-0004), driven by the system
   input  logic                         dma_reg_valid_i,
   output logic                         dma_reg_ready_o,
   input  logic                         dma_reg_write_i,

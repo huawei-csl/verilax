@@ -19,9 +19,10 @@ L1 volatile uint32_t db_last;                  // the id of the last transfer st
 static inline uint32_t dma_copy(uint32_t dst, uint32_t src, uint32_t len) {
   DMA_REG[0] = src; DMA_REG[1] = dst; DMA_REG[2] = len;
   fence();
-  return db_last = DMA_REG[3];
+  return db_last = DMA_REG[5];                 // transfer_id: reading it launches (D-0004)
 }
-static inline void dma_wait(uint32_t id) { while ((int32_t)(DMA_REG[4] - id) < 0) ; }
+// status: the id of the last transfer completed
+static inline void dma_wait(uint32_t id) { while ((int32_t)(DMA_REG[3] - id) < 0) ; }
 
 // the kernel provides these: start round r's input (returns its id, 0 if
 // none) and round r's output (likewise)

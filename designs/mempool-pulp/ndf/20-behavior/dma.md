@@ -32,8 +32,9 @@ at `0x4000_1000` ([[D-0004]]):
                            incrementing from 1 at reset
 ```
 
-Transfers are one-dimensional, one side in the SPM's interleaved range and the
-other outside the SPM; completion is found by polling `status`.
+Transfers are one-dimensional and byte-granular: any source, destination and
+length, one side in the SPM's interleaved range and the other outside the SPM
+([[D-0005]]). Completion is found by polling `status`.
 
 ## The backend {#DMA-BE-001}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 origin=idma#II-C origin-status=interpretation refines=DMA-CHAIN-001 tracks=ndf://mempool/DMA-BE-001 -->
@@ -43,10 +44,14 @@ Each group MUST have four backends, each owning four tiles' SPM, as in
 ([[D-0004]]):
 
 ```text ndf:normative
-legalizer        splits at 4 KiB and at 256 beats; a 256-byte line share is one
-                 4-beat 512-bit burst
-transport        read and write decoupled by FIFOs; two outstanding transactions
-                 (interim until VER-DMA-001)
-dataflow         realigns the byte stream to bus boundaries at both ends
+legalizer        splits at 4 KiB and at 256 beats; a 256-byte line share lies in
+                 at most five 512-bit beats, one burst, or two across a 4 KiB page
+transport        read and write decoupled; two outstanding line requests per
+                 backend (interim until VER-DMA-001)
+dataflow         realigns the byte stream to bus boundaries at both ends: byte
+                 enables on the tiles' words, strobes on the AXI beats
 latency          2 cycles from a 1-D transfer to its read request, +1 per midend
 ```
+
+How the share's bytes map to beats, and what the two outstanding
+transactions count, are [[D-0005]]'s.

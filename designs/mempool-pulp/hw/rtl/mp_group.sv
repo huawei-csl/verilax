@@ -291,7 +291,7 @@ module mp_group
   logic [NBE-1:0][DReqW-1:0]  be_req;
   mp_dma_dist #(.NumChild(NBE), .RPC(TPB), .RowW(RowW), .RunW(RunW)) i_dist (
     .clk_i, .rst_ni,
-    .base_i      ((RunW+1)'(group_id_i) * (RunW+1)'(T)),
+    .base_i      ((RunW+7)'(group_id_i) * (RunW+7)'(T * 64)),
     .req_valid_i (dma_req_valid_i), .req_ready_o (dma_req_ready_o), .req_i (dma_req_i),
     .done_o      (dma_done_o),
     .c_valid_o   (be_valid), .c_ready_i (be_ready), .c_req_o (be_req), .c_done_i (be_done)
@@ -301,7 +301,7 @@ module mp_group
     mp_dma_be #(.TPB(TPB), .NumBanks(NumBanksPerTile), .RowW(RowW), .RunW(RunW), .TW(TW),
                 .BW(BW), .MetaW(MetaW), .AxiDW(AxiDW)) i_be (
       .clk_i, .rst_ni,
-      .base_i        ((RunW+1)'(group_id_i) * (RunW+1)'(T) + (RunW+1)'(b * TPB)),
+      .base_i        ((RunW+7)'(group_id_i) * (RunW+7)'(T * 64) + (RunW+7)'(b * TPB * 64)),
       .req_valid_i   (be_valid[b]), .req_ready_o (be_ready[b]), .req_i (be_req[b]),
       .done_o        (be_done[b]),
       .t_req_valid_o (td_req_valid[b*TPB +: TPB]), .t_req_ready_i (td_req_ready[b*TPB +: TPB]),
@@ -310,7 +310,8 @@ module mp_group
       .t_rsp_data_i  (td_rsp_data [b*TPB +: TPB]),
       .aw_addr_o (o_aw_addr[O]), .aw_len_o (o_aw_len[O]), .aw_valid_o (o_aw_valid[O]),
       .aw_ready_i (o_aw_ready[O]),
-      .w_data_o (o_w_data[O]), .w_last_o (o_w_last[O]), .w_valid_o (o_w_valid[O]),
+      .w_data_o (o_w_data[O]), .w_strb_o (o_w_strb[O]), .w_last_o (o_w_last[O]),
+      .w_valid_o (o_w_valid[O]),
       .w_ready_i (o_w_ready[O]),
       .b_valid_i (o_b_valid[O]), .b_ready_o (o_b_ready[O]),
       .ar_addr_o (o_ar_addr[O]), .ar_len_o (o_ar_len[O]), .ar_valid_o (o_ar_valid[O]),
@@ -319,7 +320,6 @@ module mp_group
     );
     assign o_aw_id[O] = '0; assign o_ar_id[O] = '0;
     assign o_aw_size[O] = 3'($clog2(AxiDW / 8)); assign o_ar_size[O] = 3'($clog2(AxiDW / 8));
-    assign o_w_strb[O] = '1;
   end
 
   // ------------------------------------------ the outer node: the group's port

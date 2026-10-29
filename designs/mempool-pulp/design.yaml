@@ -95,8 +95,8 @@ flow:
     designs/mempool-pulp/hw/rtl/ IS the RTL, read by ORFS's slang front-end (D-0006)
   backends:      n/a       same as rtl — there is no pyCircuit source to lower
   check-pycc:    n/a       same as rtl — there is no pyCircuit source to lower
-  soc:           n/a       no register blocks or memory map are generated: D-0015's DMA frontend
-    registers are a handful of words written in mp_dma.sv straight from their clauses, and
+  soc:           n/a       no register blocks or memory map are generated: D-0004's DMA register
+    frontend is a handful of words written in mp_dma.sv straight from DMA-SW-001, and
     the evaluation system around the cluster — L2, boot ROM, SYS-CTRL-001's control
     registers — is the testbench's model (D-0022, tests/tb/mempool_tb.sv), so there is no
     hw/spec to generate from

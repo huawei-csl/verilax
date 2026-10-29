@@ -4,6 +4,23 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-10-29 — the DMA built to D-0004, byte-granular (D-0005)
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `20-behavior/dma.md`, `decisions/` · prefixes `DMA` `D` · baseline `spec-v0.1`
+- **Kind:** decision, refined
+- **Source:** `idma` §II-C, §IV-C; `mempool:D-0025`; the user's choice of full
+  realignment, 2026-10-29; `hw/rtl/mp_dma.sv` as built.
+- **Clauses added:** [[D-0005]] (byte-granular transfers in place of
+  `mempool:D-0025` item 1, the legalizer's beats and page split, the
+  realignment, two line requests per backend, a register per midend).
+- **Clauses modified:** [[DMA-SW-001]] (transfers are byte-granular),
+  [[DMA-BE-001]] (the normative block: up to five beats per share, two bursts
+  across a 4 KiB page, byte enables and strobes, what "two outstanding" counts).
+  `since=` unchanged.
+- **Invalidates:** nothing published; this tree had no implementation until
+  TODO #148a.
+
 ### 2026-10-27 — tree created: the cited sources admitted, deltas over mempool
 
 - **Author:** agent · **Commit:** uncommitted
