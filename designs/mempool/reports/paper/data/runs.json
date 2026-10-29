@@ -1,7 +1,7 @@
 {
  "written_by": "designs/mempool/reports/paper/scripts/measure.py",
- "date": "2026-10-28 10:40 UTC",
- "commit": "035d026",
+ "date": "2026-10-29 16:26 UTC",
+ "commit": "e1181de",
  "rtl_sw_dirty": false,
  "simulator": "Verilator 5.044 2026-01-01 rev conda-forge build 0",
  "runs": [
@@ -32,17 +32,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 4 groups x 2 tiles x 2 cores, 16 banks/tile",
-    "R9 instret 456780 fin_sum 523854 fin_max 33869 fin0 31871",
-    "matmul cycles 33890 ops 524288 op/cycle x100 1547 ok 0",
-    "[tb] EOC 0 after 64350 cycles"
+    "R9 instret 456896 fin_sum 518737 fin_max 32760 fin0 32081",
+    "matmul cycles 32784 ops 524288 op/cycle x100 1599 ok 0",
+    "[tb] EOC 0 after 63256 cycles"
    ],
-   "cycles": 33890,
+   "cycles": 32784,
    "ops": 524288,
    "self_check": true,
-   "instret": 456780,
-   "fin_sum": 523854,
-   "fin_max": 33869,
-   "fin0": 31871
+   "instret": 456896,
+   "fin_sum": 518737,
+   "fin_max": 32760,
+   "fin0": 32081
   },
   {
    "program": "matmul_solo",
@@ -52,17 +52,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 4 groups x 2 tiles x 2 cores, 16 banks/tile",
-    "R9 instret 456856 fin_sum 4294949751 fin_max 4294964035 fin0 31370",
-    "matmul cycles 31370 ops 524288 op/cycle x100 1671 ok 0",
-    "[tb] EOC 0 after 95915 cycles"
+    "R9 instret 456964 fin_sum 4294950089 fin_max 4294964057 fin0 31378",
+    "matmul cycles 31378 ops 524288 op/cycle x100 1670 ok 0",
+    "[tb] EOC 0 after 97478 cycles"
    ],
-   "cycles": 31370,
+   "cycles": 31378,
    "ops": 524288,
    "self_check": true,
-   "instret": 456856,
-   "fin_sum": 4294949751,
-   "fin_max": 4294964035,
-   "fin0": 31370
+   "instret": 456964,
+   "fin_sum": 4294950089,
+   "fin_max": 4294964057,
+   "fin0": 31378
   },
   {
    "program": "matmul_db",
@@ -73,11 +73,11 @@
    "output": [
     "[tb] 16 cores: 4 groups x 2 tiles x 2 cores, 16 banks/tile",
     "R9 instret 459911 fin_sum 4294891936 fin_max 4294962586 fin0 4294962586",
-    "R9DB start 737 | r0 arr_sum 166567 last 11306 wake 11485 | r1 arr_sum 333343 last 21849 wake 21983 | r2 arr_sum 498106 last 31529 wake 31618 | r3 arr_sum 655068 last 41556 wake 41773",
-    "matmul_db cycles 41829 ops 524288 op/cycle x100 1253 ok 0",
-    "[tb] EOC 0 after 76948 cycles"
+    "R9DB start 737 | r0 arr_sum 166567 last 11306 wake 11485 | r1 arr_sum 333343 last 21849 wake 21983 | r2 arr_sum 498106 last 31529 wake 31618 | r3 arr_sum 655069 last 41383 wake 41600",
+    "matmul_db cycles 41654 ops 524288 op/cycle x100 1258 ok 0",
+    "[tb] EOC 0 after 76775 cycles"
    ],
-   "cycles": 41829,
+   "cycles": 41654,
    "ops": 524288,
    "self_check": true,
    "instret": 459911,
@@ -103,9 +103,9 @@
       "wake": 31618
      },
      {
-      "arr_sum": 655068,
-      "last": 41556,
-      "wake": 41773
+      "arr_sum": 655069,
+      "last": 41383,
+      "wake": 41600
      }
     ]
    }
@@ -118,17 +118,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 4 groups x 2 tiles x 2 cores, 16 banks/tile",
-    "R9 instret 124892 fin_sum 236088 fin_max 15161 fin0 13176",
-    "2dconv cycles 15188 ops 104328 op/cycle x100 686 ok 0",
-    "[tb] EOC 0 after 32673 cycles"
+    "R9 instret 125006 fin_sum 236699 fin_max 15200 fin0 13191",
+    "2dconv cycles 15229 ops 104328 op/cycle x100 685 ok 0",
+    "[tb] EOC 0 after 32863 cycles"
    ],
-   "cycles": 15188,
+   "cycles": 15229,
    "ops": 104328,
    "self_check": true,
-   "instret": 124892,
-   "fin_sum": 236088,
-   "fin_max": 15161,
-   "fin0": 13176
+   "instret": 125006,
+   "fin_sum": 236699,
+   "fin_max": 15200,
+   "fin0": 13191
   },
   {
    "program": "conv2d_solo",
@@ -138,17 +138,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 4 groups x 2 tiles x 2 cores, 16 banks/tile",
-    "R9 instret 124968 fin_sum 4294947279 fin_max 4294965085 fin0 13148",
-    "2dconv cycles 13148 ops 104328 op/cycle x100 793 ok 0",
-    "[tb] EOC 0 after 47519 cycles"
+    "R9 instret 125092 fin_sum 4294947874 fin_max 4294965123 fin0 13173",
+    "2dconv cycles 13173 ops 104328 op/cycle x100 791 ok 0",
+    "[tb] EOC 0 after 46272 cycles"
    ],
-   "cycles": 13148,
+   "cycles": 13173,
    "ops": 104328,
    "self_check": true,
-   "instret": 124968,
-   "fin_sum": 4294947279,
-   "fin_max": 4294965085,
-   "fin0": 13148
+   "instret": 125092,
+   "fin_sum": 4294947874,
+   "fin_max": 4294965123,
+   "fin0": 13173
   },
   {
    "program": "conv2d_db",
@@ -204,17 +204,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 4 groups x 2 tiles x 2 cores, 16 banks/tile",
-    "R9 instret 784238 fin_sum 1214304 fin_max 75895 fin0 75894",
-    "dct cycles 75950 ops 393216 op/cycle x100 517 ok 0",
-    "[tb] EOC 0 after 117486 cycles"
+    "R9 instret 784367 fin_sum 1214508 fin_max 75914 fin0 75888",
+    "dct cycles 75957 ops 393216 op/cycle x100 517 ok 0",
+    "[tb] EOC 0 after 117228 cycles"
    ],
-   "cycles": 75950,
+   "cycles": 75957,
    "ops": 393216,
    "self_check": true,
-   "instret": 784238,
-   "fin_sum": 1214304,
-   "fin_max": 75895,
-   "fin0": 75894
+   "instret": 784367,
+   "fin_sum": 1214508,
+   "fin_max": 75914,
+   "fin0": 75888
   },
   {
    "program": "dct_solo",
@@ -224,17 +224,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 4 groups x 2 tiles x 2 cores, 16 banks/tile",
-    "R9 instret 784313 fin_sum 6698 fin_max 4294962683 fin0 75893",
-    "dct cycles 75893 ops 393216 op/cycle x100 518 ok 0",
-    "[tb] EOC 0 after 193474 cycles"
+    "R9 instret 784453 fin_sum 6842 fin_max 4294962693 fin0 75887",
+    "dct cycles 75887 ops 393216 op/cycle x100 518 ok 0",
+    "[tb] EOC 0 after 193226 cycles"
    ],
-   "cycles": 75893,
+   "cycles": 75887,
    "ops": 393216,
    "self_check": true,
-   "instret": 784313,
-   "fin_sum": 6698,
-   "fin_max": 4294962683,
-   "fin0": 75893
+   "instret": 784453,
+   "fin_sum": 6842,
+   "fin_max": 4294962693,
+   "fin0": 75887
   },
   {
    "program": "dct_db",
@@ -290,17 +290,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 4 groups x 2 tiles x 2 cores, 16 banks/tile",
-    "R9 instret 27676 fin_sum 46180 fin_max 2895 fin0 2876",
-    "axpy cycles 2932 ops 12288 op/cycle x100 419 ok 0",
-    "[tb] EOC 0 after 8466 cycles"
+    "R9 instret 27790 fin_sum 46680 fin_max 2929 fin0 2884",
+    "axpy cycles 2976 ops 12288 op/cycle x100 412 ok 0",
+    "[tb] EOC 0 after 8478 cycles"
    ],
-   "cycles": 2932,
+   "cycles": 2976,
    "ops": 12288,
    "self_check": true,
-   "instret": 27676,
-   "fin_sum": 46180,
-   "fin_max": 2895,
-   "fin0": 2876
+   "instret": 27790,
+   "fin_sum": 46680,
+   "fin_max": 2929,
+   "fin0": 2884
   },
   {
    "program": "axpy_solo",
@@ -310,17 +310,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 4 groups x 2 tiles x 2 cores, 16 banks/tile",
-    "R9 instret 27752 fin_sum 4294938990 fin_max 4294965216 fin0 2894",
-    "axpy cycles 2894 ops 12288 op/cycle x100 424 ok 0",
-    "[tb] EOC 0 after 11688 cycles"
+    "R9 instret 27876 fin_sum 4294939258 fin_max 4294965234 fin0 2892",
+    "axpy cycles 2892 ops 12288 op/cycle x100 424 ok 0",
+    "[tb] EOC 0 after 11629 cycles"
    ],
-   "cycles": 2894,
+   "cycles": 2892,
    "ops": 12288,
    "self_check": true,
-   "instret": 27752,
-   "fin_sum": 4294938990,
-   "fin_max": 4294965216,
-   "fin0": 2894
+   "instret": 27876,
+   "fin_sum": 4294939258,
+   "fin_max": 4294965234,
+   "fin0": 2892
   },
   {
    "program": "axpy_db",
@@ -331,7 +331,7 @@
    "output": [
     "[tb] 16 cores: 4 groups x 2 tiles x 2 cores, 16 banks/tile",
     "R9 instret 56182 fin_sum 4294765360 fin_max 4294954675 fin0 4294954675",
-    "R9DB start 865 | r0 arr_sum 36008 last 2293 wake 2464 | r1 arr_sum 59630 last 3783 wake 3916 | r2 arr_sum 83122 last 5244 wake 5321 | r3 arr_sum 105074 last 6616 wake 7081",
+    "R9DB start 865 | r0 arr_sum 36008 last 2293 wake 2464 | r1 arr_sum 59635 last 3783 wake 3916 | r2 arr_sum 83122 last 5244 wake 5321 | r3 arr_sum 105074 last 6616 wake 7081",
     "axpy_db cycles 7103 ops 24576 op/cycle x100 345 ok 0",
     "[tb] EOC 0 after 41065 cycles"
    ],
@@ -351,7 +351,7 @@
       "wake": 2464
      },
      {
-      "arr_sum": 59630,
+      "arr_sum": 59635,
       "last": 3783,
       "wake": 3916
      },
@@ -376,17 +376,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 4 groups x 2 tiles x 2 cores, 16 banks/tile",
-    "R9 instret 21594 fin_sum 33291 fin_max 2086 fin0 2066",
-    "dotp cycles 2152 ops 12288 op/cycle x100 571 ok 0",
-    "[tb] EOC 0 after 55337 cycles"
+    "R9 instret 21710 fin_sum 33641 fin_max 2114 fin0 2064",
+    "dotp cycles 2161 ops 12288 op/cycle x100 568 ok 0",
+    "[tb] EOC 0 after 55420 cycles"
    ],
-   "cycles": 2152,
+   "cycles": 2161,
    "ops": 12288,
    "self_check": true,
-   "instret": 21594,
-   "fin_sum": 33291,
-   "fin_max": 2086,
-   "fin0": 2066
+   "instret": 21710,
+   "fin_sum": 33641,
+   "fin_max": 2114,
+   "fin0": 2064
   },
   {
    "program": "dotp_solo",
@@ -396,17 +396,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 4 groups x 2 tiles x 2 cores, 16 banks/tile",
-    "R9 instret 21672 fin_sum 4294938274 fin_max 4294965223 fin0 2073",
-    "dotp cycles 2073 ops 12288 op/cycle x100 592 ok 0",
-    "[tb] EOC 0 after 57723 cycles"
+    "R9 instret 21796 fin_sum 4294938388 fin_max 4294965231 fin0 2067",
+    "dotp cycles 2067 ops 12288 op/cycle x100 594 ok 0",
+    "[tb] EOC 0 after 57738 cycles"
    ],
-   "cycles": 2073,
+   "cycles": 2067,
    "ops": 12288,
    "self_check": true,
-   "instret": 21672,
-   "fin_sum": 4294938274,
-   "fin_max": 4294965223,
-   "fin0": 2073
+   "instret": 21796,
+   "fin_sum": 4294938388,
+   "fin_max": 4294965231,
+   "fin0": 2067
   },
   {
    "program": "dotp_db",
@@ -539,17 +539,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 1 groups x 4 tiles x 4 cores, 16 banks/tile",
-    "R9 instret 456780 fin_sum 556379 fin_max 35284 fin0 33977",
-    "matmul cycles 35305 ops 524288 op/cycle x100 1485 ok 0",
-    "[tb] EOC 0 after 66806 cycles"
+    "R9 instret 456896 fin_sum 558461 fin_max 35705 fin0 34274",
+    "matmul cycles 35729 ops 524288 op/cycle x100 1467 ok 0",
+    "[tb] EOC 0 after 67324 cycles"
    ],
-   "cycles": 35305,
+   "cycles": 35729,
    "ops": 524288,
    "self_check": true,
-   "instret": 456780,
-   "fin_sum": 556379,
-   "fin_max": 35284,
-   "fin0": 33977
+   "instret": 456896,
+   "fin_sum": 558461,
+   "fin_max": 35705,
+   "fin0": 34274
   },
   {
    "program": "matmul_solo",
@@ -559,17 +559,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 1 groups x 4 tiles x 4 cores, 16 banks/tile",
-    "R9 instret 456856 fin_sum 4294932066 fin_max 4294962983 fin0 29465",
-    "matmul cycles 29465 ops 524288 op/cycle x100 1779 ok 0",
-    "[tb] EOC 0 after 97737 cycles"
+    "R9 instret 456964 fin_sum 4294932143 fin_max 4294962989 fin0 29452",
+    "matmul cycles 29452 ops 524288 op/cycle x100 1780 ok 0",
+    "[tb] EOC 0 after 97323 cycles"
    ],
-   "cycles": 29465,
+   "cycles": 29452,
    "ops": 524288,
    "self_check": true,
-   "instret": 456856,
-   "fin_sum": 4294932066,
-   "fin_max": 4294962983,
-   "fin0": 29465
+   "instret": 456964,
+   "fin_sum": 4294932143,
+   "fin_max": 4294962989,
+   "fin0": 29452
   },
   {
    "program": "matmul_db",
@@ -580,11 +580,11 @@
    "output": [
     "[tb] 16 cores: 1 groups x 4 tiles x 4 cores, 16 banks/tile",
     "R9 instret 459910 fin_sum 4294700032 fin_max 4294950592 fin0 4294950592",
-    "R9DB start 1378 | r0 arr_sum 175821 last 11463 wake 11630 | r1 arr_sum 334478 last 21431 wake 21574 | r2 arr_sum 490796 last 31222 wake 31316 | r3 arr_sum 650401 last 41206 wake 41574",
-    "matmul_db cycles 41611 ops 524288 op/cycle x100 1259 ok 0",
-    "[tb] EOC 0 after 88814 cycles"
+    "R9DB start 1378 | r0 arr_sum 175820 last 11463 wake 11631 | r1 arr_sum 334356 last 21455 wake 21598 | r2 arr_sum 492656 last 31322 wake 31417 | r3 arr_sum 652879 last 41332 wake 41700",
+    "matmul_db cycles 41738 ops 524288 op/cycle x100 1256 ok 0",
+    "[tb] EOC 0 after 88939 cycles"
    ],
-   "cycles": 41611,
+   "cycles": 41738,
    "ops": 524288,
    "self_check": true,
    "instret": 459910,
@@ -595,24 +595,24 @@
     "start": 1378,
     "rounds": [
      {
-      "arr_sum": 175821,
+      "arr_sum": 175820,
       "last": 11463,
-      "wake": 11630
+      "wake": 11631
      },
      {
-      "arr_sum": 334478,
-      "last": 21431,
-      "wake": 21574
+      "arr_sum": 334356,
+      "last": 21455,
+      "wake": 21598
      },
      {
-      "arr_sum": 490796,
-      "last": 31222,
-      "wake": 31316
+      "arr_sum": 492656,
+      "last": 31322,
+      "wake": 31417
      },
      {
-      "arr_sum": 650401,
-      "last": 41206,
-      "wake": 41574
+      "arr_sum": 652879,
+      "last": 41332,
+      "wake": 41700
      }
     ]
    }
@@ -625,17 +625,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 1 groups x 4 tiles x 4 cores, 16 banks/tile",
-    "R9 instret 123789 fin_sum 233129 fin_max 15236 fin0 11643",
-    "2dconv cycles 15259 ops 104904 op/cycle x100 687 ok 0",
-    "[tb] EOC 0 after 34231 cycles"
+    "R9 instret 123903 fin_sum 233112 fin_max 15225 fin0 11593",
+    "2dconv cycles 15247 ops 104904 op/cycle x100 688 ok 0",
+    "[tb] EOC 0 after 33835 cycles"
    ],
-   "cycles": 15259,
+   "cycles": 15247,
    "ops": 104904,
    "self_check": true,
-   "instret": 123789,
-   "fin_sum": 233129,
-   "fin_max": 15236,
-   "fin0": 11643
+   "instret": 123903,
+   "fin_sum": 233112,
+   "fin_max": 15225,
+   "fin0": 11593
   },
   {
    "program": "conv2d_solo",
@@ -645,17 +645,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 1 groups x 4 tiles x 4 cores, 16 banks/tile",
-    "R9 instret 123865 fin_sum 4294943899 fin_max 4294964961 fin0 11628",
-    "2dconv cycles 11628 ops 104904 op/cycle x100 902 ok 0",
-    "[tb] EOC 0 after 46018 cycles"
+    "R9 instret 123989 fin_sum 4294944253 fin_max 4294964989 fin0 11562",
+    "2dconv cycles 11562 ops 104904 op/cycle x100 907 ok 0",
+    "[tb] EOC 0 after 45943 cycles"
    ],
-   "cycles": 11628,
+   "cycles": 11562,
    "ops": 104904,
    "self_check": true,
-   "instret": 123865,
-   "fin_sum": 4294943899,
-   "fin_max": 4294964961,
-   "fin0": 11628
+   "instret": 123989,
+   "fin_sum": 4294944253,
+   "fin_max": 4294964989,
+   "fin0": 11562
   },
   {
    "program": "conv2d_db",
@@ -711,17 +711,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 1 groups x 4 tiles x 4 cores, 16 banks/tile",
-    "R9 instret 784158 fin_sum 1208640 fin_max 75543 fin0 75540",
-    "dct cycles 75594 ops 393216 op/cycle x100 520 ok 0",
-    "[tb] EOC 0 after 116890 cycles"
+    "R9 instret 784287 fin_sum 1208912 fin_max 75560 fin0 75555",
+    "dct cycles 75646 ops 393216 op/cycle x100 519 ok 0",
+    "[tb] EOC 0 after 116817 cycles"
    ],
-   "cycles": 75594,
+   "cycles": 75646,
    "ops": 393216,
    "self_check": true,
-   "instret": 784158,
-   "fin_sum": 1208640,
-   "fin_max": 75543,
-   "fin0": 75540
+   "instret": 784287,
+   "fin_sum": 1208912,
+   "fin_max": 75560,
+   "fin0": 75555
   },
   {
    "program": "dct_solo",
@@ -731,16 +731,16 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 1 groups x 4 tiles x 4 cores, 16 banks/tile",
-    "R9 instret 784249 fin_sum 1199 fin_max 4294962405 fin0 74564",
+    "R9 instret 784373 fin_sum 1184 fin_max 4294962404 fin0 74564",
     "dct cycles 74564 ops 393216 op/cycle x100 527 ok 0",
-    "[tb] EOC 0 after 191693 cycles"
+    "[tb] EOC 0 after 191403 cycles"
    ],
    "cycles": 74564,
    "ops": 393216,
    "self_check": true,
-   "instret": 784249,
-   "fin_sum": 1199,
-   "fin_max": 4294962405,
+   "instret": 784373,
+   "fin_sum": 1184,
+   "fin_max": 4294962404,
    "fin0": 74564
   },
   {
@@ -797,17 +797,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 1 groups x 4 tiles x 4 cores, 16 banks/tile",
-    "R9 instret 29980 fin_sum 48248 fin_max 3017 fin0 3015",
-    "axpy cycles 3065 ops 12288 op/cycle x100 400 ok 0",
-    "[tb] EOC 0 after 9401 cycles"
+    "R9 instret 30094 fin_sum 51320 fin_max 3215 fin0 3207",
+    "axpy cycles 3259 ops 12288 op/cycle x100 377 ok 0",
+    "[tb] EOC 0 after 9623 cycles"
    ],
-   "cycles": 3065,
+   "cycles": 3259,
    "ops": 12288,
    "self_check": true,
-   "instret": 29980,
-   "fin_sum": 48248,
-   "fin_max": 3017,
-   "fin0": 3015
+   "instret": 30094,
+   "fin_sum": 51320,
+   "fin_max": 3215,
+   "fin0": 3207
   },
   {
    "program": "axpy_solo",
@@ -817,17 +817,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 1 groups x 4 tiles x 4 cores, 16 banks/tile",
-    "R9 instret 30056 fin_sum 4294929078 fin_max 4294964536 fin0 3182",
-    "axpy cycles 3182 ops 12288 op/cycle x100 386 ok 0",
-    "[tb] EOC 0 after 12972 cycles"
+    "R9 instret 30180 fin_sum 4294929068 fin_max 4294964535 fin0 3187",
+    "axpy cycles 3187 ops 12288 op/cycle x100 385 ok 0",
+    "[tb] EOC 0 after 13050 cycles"
    ],
-   "cycles": 3182,
+   "cycles": 3187,
    "ops": 12288,
    "self_check": true,
-   "instret": 30056,
-   "fin_sum": 4294929078,
-   "fin_max": 4294964536,
-   "fin0": 3182
+   "instret": 30180,
+   "fin_sum": 4294929068,
+   "fin_max": 4294964535,
+   "fin0": 3187
   },
   {
    "program": "axpy_db",
@@ -837,15 +837,15 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 1 groups x 4 tiles x 4 cores, 16 banks/tile",
-    "R9 instret 61069 fin_sum 4294176320 fin_max 4294917860 fin0 4294917860",
-    "R9DB start 1643 | r0 arr_sum 50059 last 3193 wake 3352 | r1 arr_sum 75850 last 4910 wake 5595 | r2 arr_sum 111435 last 7021 wake 7878 | r3 arr_sum 147938 last 9285 wake 10137",
-    "axpy_db cycles 10163 ops 24576 op/cycle x100 241 ok 0",
-    "[tb] EOC 0 after 81020 cycles"
+    "R9 instret 61072 fin_sum 4294176320 fin_max 4294917860 fin0 4294917860",
+    "R9DB start 1643 | r0 arr_sum 50054 last 3189 wake 3348 | r1 arr_sum 75659 last 4903 wake 5586 | r2 arr_sum 111330 last 7023 wake 7874 | r3 arr_sum 147964 last 9312 wake 10164",
+    "axpy_db cycles 10186 ops 24576 op/cycle x100 241 ok 0",
+    "[tb] EOC 0 after 81047 cycles"
    ],
-   "cycles": 10163,
+   "cycles": 10186,
    "ops": 24576,
    "self_check": true,
-   "instret": 61069,
+   "instret": 61072,
    "fin_sum": 4294176320,
    "fin_max": 4294917860,
    "fin0": 4294917860,
@@ -853,24 +853,24 @@
     "start": 1643,
     "rounds": [
      {
-      "arr_sum": 50059,
-      "last": 3193,
-      "wake": 3352
+      "arr_sum": 50054,
+      "last": 3189,
+      "wake": 3348
      },
      {
-      "arr_sum": 75850,
-      "last": 4910,
-      "wake": 5595
+      "arr_sum": 75659,
+      "last": 4903,
+      "wake": 5586
      },
      {
-      "arr_sum": 111435,
-      "last": 7021,
-      "wake": 7878
+      "arr_sum": 111330,
+      "last": 7023,
+      "wake": 7874
      },
      {
-      "arr_sum": 147938,
-      "last": 9285,
-      "wake": 10137
+      "arr_sum": 147964,
+      "last": 9312,
+      "wake": 10164
      }
     ]
    }
@@ -883,17 +883,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 1 groups x 4 tiles x 4 cores, 16 banks/tile",
-    "R9 instret 23914 fin_sum 34821 fin_max 2189 fin0 2186",
-    "dotp cycles 2255 ops 12288 op/cycle x100 544 ok 0",
-    "[tb] EOC 0 after 55676 cycles"
+    "R9 instret 24030 fin_sum 34777 fin_max 2185 fin0 2165",
+    "dotp cycles 2252 ops 12288 op/cycle x100 545 ok 0",
+    "[tb] EOC 0 after 55702 cycles"
    ],
-   "cycles": 2255,
+   "cycles": 2252,
    "ops": 12288,
    "self_check": true,
-   "instret": 23914,
-   "fin_sum": 34821,
-   "fin_max": 2189,
-   "fin0": 2186
+   "instret": 24030,
+   "fin_sum": 34777,
+   "fin_max": 2185,
+   "fin0": 2165
   },
   {
    "program": "dotp_solo",
@@ -903,17 +903,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 1 groups x 4 tiles x 4 cores, 16 banks/tile",
-    "R9 instret 23992 fin_sum 4294935536 fin_max 4294965034 fin0 2170",
-    "dotp cycles 2170 ops 12288 op/cycle x100 566 ok 0",
-    "[tb] EOC 0 after 58045 cycles"
+    "R9 instret 24116 fin_sum 4294935430 fin_max 4294965027 fin0 2169",
+    "dotp cycles 2169 ops 12288 op/cycle x100 566 ok 0",
+    "[tb] EOC 0 after 58107 cycles"
    ],
-   "cycles": 2170,
+   "cycles": 2169,
    "ops": 12288,
    "self_check": true,
-   "instret": 23992,
-   "fin_sum": 4294935536,
-   "fin_max": 4294965034,
-   "fin0": 2170
+   "instret": 24116,
+   "fin_sum": 4294935430,
+   "fin_max": 4294965027,
+   "fin0": 2169
   },
   {
    "program": "dotp_db",
@@ -924,7 +924,7 @@
    "output": [
     "[tb] 16 cores: 1 groups x 4 tiles x 4 cores, 16 banks/tile",
     "R9 instret 49058 fin_sum 4294176208 fin_max 4294917853 fin0 4294917853",
-    "R9DB start 1641 | r0 arr_sum 44728 last 2861 wake 3178 | r1 arr_sum 67531 last 4269 wake 4700 | r2 arr_sum 92054 last 5800 wake 6231 | r3 arr_sum 116291 last 7318 wake 7346",
+    "R9DB start 1641 | r0 arr_sum 44728 last 2861 wake 3178 | r1 arr_sum 67530 last 4271 wake 4700 | r2 arr_sum 92054 last 5799 wake 6231 | r3 arr_sum 116291 last 7318 wake 7346",
     "dotp_db cycles 7404 ops 24576 op/cycle x100 331 ok 0",
     "[tb] EOC 0 after 159655 cycles"
    ],
@@ -944,13 +944,13 @@
       "wake": 3178
      },
      {
-      "arr_sum": 67531,
-      "last": 4269,
+      "arr_sum": 67530,
+      "last": 4271,
       "wake": 4700
      },
      {
       "arr_sum": 92054,
-      "last": 5800,
+      "last": 5799,
       "wake": 6231
      },
      {
@@ -1048,17 +1048,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 2 groups x 2 tiles x 4 cores, 16 banks/tile",
-    "R9 instret 456780 fin_sum 536785 fin_max 33898 fin0 33608",
-    "matmul cycles 33923 ops 524288 op/cycle x100 1545 ok 0",
-    "[tb] EOC 0 after 65017 cycles"
+    "R9 instret 456896 fin_sum 538890 fin_max 34134 fin0 33729",
+    "matmul cycles 34162 ops 524288 op/cycle x100 1534 ok 0",
+    "[tb] EOC 0 after 65343 cycles"
    ],
-   "cycles": 33923,
+   "cycles": 34162,
    "ops": 524288,
    "self_check": true,
-   "instret": 456780,
-   "fin_sum": 536785,
-   "fin_max": 33898,
-   "fin0": 33608
+   "instret": 456896,
+   "fin_sum": 538890,
+   "fin_max": 34134,
+   "fin0": 33729
   },
   {
    "program": "matmul_solo",
@@ -1068,17 +1068,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 2 groups x 2 tiles x 4 cores, 16 banks/tile",
-    "R9 instret 456856 fin_sum 4294939262 fin_max 4294963395 fin0 30481",
-    "matmul cycles 30481 ops 524288 op/cycle x100 1720 ok 0",
-    "[tb] EOC 0 after 95033 cycles"
+    "R9 instret 456964 fin_sum 4294939248 fin_max 4294963395 fin0 30467",
+    "matmul cycles 30467 ops 524288 op/cycle x100 1720 ok 0",
+    "[tb] EOC 0 after 95491 cycles"
    ],
-   "cycles": 30481,
+   "cycles": 30467,
    "ops": 524288,
    "self_check": true,
-   "instret": 456856,
-   "fin_sum": 4294939262,
+   "instret": 456964,
+   "fin_sum": 4294939248,
    "fin_max": 4294963395,
-   "fin0": 30481
+   "fin0": 30467
   },
   {
    "program": "matmul_db",
@@ -1089,11 +1089,11 @@
    "output": [
     "[tb] 16 cores: 2 groups x 2 tiles x 4 cores, 16 banks/tile",
     "R9 instret 459907 fin_sum 4294830768 fin_max 4294958763 fin0 4294958763",
-    "R9DB start 1376 | r0 arr_sum 157833 last 10020 wake 10190 | r1 arr_sum 295632 last 18704 wake 18839 | r2 arr_sum 433921 last 27302 wake 27394 | r3 arr_sum 571064 last 35869 wake 36228",
-    "matmul_db cycles 36279 ops 524288 op/cycle x100 1445 ok 0",
-    "[tb] EOC 0 after 75289 cycles"
+    "R9DB start 1376 | r0 arr_sum 157832 last 10020 wake 10190 | r1 arr_sum 296859 last 18716 wake 18855 | r2 arr_sum 434174 last 27321 wake 27413 | r3 arr_sum 571260 last 35863 wake 36221",
+    "matmul_db cycles 36275 ops 524288 op/cycle x100 1445 ok 0",
+    "[tb] EOC 0 after 75280 cycles"
    ],
-   "cycles": 36279,
+   "cycles": 36275,
    "ops": 524288,
    "self_check": true,
    "instret": 459907,
@@ -1104,24 +1104,24 @@
     "start": 1376,
     "rounds": [
      {
-      "arr_sum": 157833,
+      "arr_sum": 157832,
       "last": 10020,
       "wake": 10190
      },
      {
-      "arr_sum": 295632,
-      "last": 18704,
-      "wake": 18839
+      "arr_sum": 296859,
+      "last": 18716,
+      "wake": 18855
      },
      {
-      "arr_sum": 433921,
-      "last": 27302,
-      "wake": 27394
+      "arr_sum": 434174,
+      "last": 27321,
+      "wake": 27413
      },
      {
-      "arr_sum": 571064,
-      "last": 35869,
-      "wake": 36228
+      "arr_sum": 571260,
+      "last": 35863,
+      "wake": 36221
      }
     ]
    }
@@ -1134,17 +1134,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 2 groups x 2 tiles x 4 cores, 16 banks/tile",
-    "R9 instret 123789 fin_sum 234321 fin_max 15785 fin0 11670",
-    "2dconv cycles 15812 ops 104904 op/cycle x100 663 ok 0",
-    "[tb] EOC 0 after 34775 cycles"
+    "R9 instret 123903 fin_sum 234426 fin_max 15806 fin0 11584",
+    "2dconv cycles 15831 ops 104904 op/cycle x100 662 ok 0",
+    "[tb] EOC 0 after 34759 cycles"
    ],
-   "cycles": 15812,
+   "cycles": 15831,
    "ops": 104904,
    "self_check": true,
-   "instret": 123789,
-   "fin_sum": 234321,
-   "fin_max": 15785,
-   "fin0": 11670
+   "instret": 123903,
+   "fin_sum": 234426,
+   "fin_max": 15806,
+   "fin0": 11584
   },
   {
    "program": "conv2d_solo",
@@ -1154,17 +1154,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 2 groups x 2 tiles x 4 cores, 16 banks/tile",
-    "R9 instret 123865 fin_sum 4294943689 fin_max 4294964947 fin0 11628",
-    "2dconv cycles 11628 ops 104904 op/cycle x100 902 ok 0",
-    "[tb] EOC 0 after 46656 cycles"
+    "R9 instret 123989 fin_sum 4294944171 fin_max 4294964984 fin0 11555",
+    "2dconv cycles 11555 ops 104904 op/cycle x100 907 ok 0",
+    "[tb] EOC 0 after 46511 cycles"
    ],
-   "cycles": 11628,
+   "cycles": 11555,
    "ops": 104904,
    "self_check": true,
-   "instret": 123865,
-   "fin_sum": 4294943689,
-   "fin_max": 4294964947,
-   "fin0": 11628
+   "instret": 123989,
+   "fin_sum": 4294944171,
+   "fin_max": 4294964984,
+   "fin0": 11555
   },
   {
    "program": "conv2d_db",
@@ -1175,7 +1175,7 @@
    "output": [
     "[tb] 16 cores: 2 groups x 2 tiles x 4 cores, 16 banks/tile",
     "R9 instret 247830 fin_sum 4294767472 fin_max 4294954807 fin0 4294954807",
-    "R9DB start 886 | r0 arr_sum 133783 last 8939 wake 9064 | r1 arr_sum 261999 last 16972 wake 17097 | r2 arr_sum 390517 last 25005 wake 25088 | r3 arr_sum 518343 last 32986 wake 33822",
+    "R9DB start 886 | r0 arr_sum 133786 last 8939 wake 9064 | r1 arr_sum 262002 last 16972 wake 17097 | r2 arr_sum 390517 last 25005 wake 25088 | r3 arr_sum 518343 last 32986 wake 33822",
     "2dconv_db cycles 33864 ops 209808 op/cycle x100 619 ok 0",
     "[tb] EOC 0 after 80671 cycles"
    ],
@@ -1190,12 +1190,12 @@
     "start": 886,
     "rounds": [
      {
-      "arr_sum": 133783,
+      "arr_sum": 133786,
       "last": 8939,
       "wake": 9064
      },
      {
-      "arr_sum": 261999,
+      "arr_sum": 262002,
       "last": 16972,
       "wake": 17097
      },
@@ -1220,17 +1220,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 2 groups x 2 tiles x 4 cores, 16 banks/tile",
-    "R9 instret 784158 fin_sum 1208624 fin_max 75541 fin0 75540",
-    "dct cycles 75597 ops 393216 op/cycle x100 520 ok 0",
-    "[tb] EOC 0 after 116692 cycles"
+    "R9 instret 784287 fin_sum 1209064 fin_max 75576 fin0 75558",
+    "dct cycles 75649 ops 393216 op/cycle x100 519 ok 0",
+    "[tb] EOC 0 after 116640 cycles"
    ],
-   "cycles": 75597,
+   "cycles": 75649,
    "ops": 393216,
    "self_check": true,
-   "instret": 784158,
-   "fin_sum": 1208624,
-   "fin_max": 75541,
-   "fin0": 75540
+   "instret": 784287,
+   "fin_sum": 1209064,
+   "fin_max": 75576,
+   "fin0": 75558
   },
   {
    "program": "dct_solo",
@@ -1240,17 +1240,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 2 groups x 2 tiles x 4 cores, 16 banks/tile",
-    "R9 instret 784249 fin_sum 3860 fin_max 4294962583 fin0 74555",
-    "dct cycles 74555 ops 393216 op/cycle x100 527 ok 0",
-    "[tb] EOC 0 after 191638 cycles"
+    "R9 instret 784373 fin_sum 4196 fin_max 4294962605 fin0 74561",
+    "dct cycles 74561 ops 393216 op/cycle x100 527 ok 0",
+    "[tb] EOC 0 after 191308 cycles"
    ],
-   "cycles": 74555,
+   "cycles": 74561,
    "ops": 393216,
    "self_check": true,
-   "instret": 784249,
-   "fin_sum": 3860,
-   "fin_max": 4294962583,
-   "fin0": 74555
+   "instret": 784373,
+   "fin_sum": 4196,
+   "fin_max": 4294962605,
+   "fin0": 74561
   },
   {
    "program": "dct_db",
@@ -1306,17 +1306,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 2 groups x 2 tiles x 4 cores, 16 banks/tile",
-    "R9 instret 29980 fin_sum 48144 fin_max 3016 fin0 3015",
-    "axpy cycles 3054 ops 12288 op/cycle x100 402 ok 0",
-    "[tb] EOC 0 after 9399 cycles"
+    "R9 instret 30094 fin_sum 51584 fin_max 3249 fin0 3205",
+    "axpy cycles 3281 ops 12288 op/cycle x100 374 ok 0",
+    "[tb] EOC 0 after 9655 cycles"
    ],
-   "cycles": 3054,
+   "cycles": 3281,
    "ops": 12288,
    "self_check": true,
-   "instret": 29980,
-   "fin_sum": 48144,
-   "fin_max": 3016,
-   "fin0": 3015
+   "instret": 30094,
+   "fin_sum": 51584,
+   "fin_max": 3249,
+   "fin0": 3205
   },
   {
    "program": "axpy_solo",
@@ -1326,17 +1326,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 2 groups x 2 tiles x 4 cores, 16 banks/tile",
-    "R9 instret 30056 fin_sum 4294928740 fin_max 4294964514 fin0 3174",
-    "axpy cycles 3174 ops 12288 op/cycle x100 387 ok 0",
-    "[tb] EOC 0 after 13021 cycles"
+    "R9 instret 30180 fin_sum 4294929028 fin_max 4294964533 fin0 3177",
+    "axpy cycles 3177 ops 12288 op/cycle x100 386 ok 0",
+    "[tb] EOC 0 after 13088 cycles"
    ],
-   "cycles": 3174,
+   "cycles": 3177,
    "ops": 12288,
    "self_check": true,
-   "instret": 30056,
-   "fin_sum": 4294928740,
-   "fin_max": 4294964514,
-   "fin0": 3174
+   "instret": 30180,
+   "fin_sum": 4294929028,
+   "fin_max": 4294964533,
+   "fin0": 3177
   },
   {
    "program": "axpy_db",
@@ -1346,15 +1346,15 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 2 groups x 2 tiles x 4 cores, 16 banks/tile",
-    "R9 instret 61045 fin_sum 4294569248 fin_max 4294942418 fin0 4294942418",
-    "R9DB start 1641 | r0 arr_sum 50050 last 3178 wake 3350 | r1 arr_sum 75652 last 4893 wake 5574 | r2 arr_sum 111576 last 7134 wake 7865 | r3 arr_sum 147853 last 9329 wake 10172",
-    "axpy_db cycles 10210 ops 24576 op/cycle x100 240 ok 0",
-    "[tb] EOC 0 after 56475 cycles"
+    "R9 instret 61072 fin_sum 4294569248 fin_max 4294942418 fin0 4294942418",
+    "R9DB start 1641 | r0 arr_sum 50050 last 3178 wake 3350 | r1 arr_sum 75654 last 4892 wake 5575 | r2 arr_sum 111073 last 6984 wake 7865 | r3 arr_sum 147944 last 9330 wake 10173",
+    "axpy_db cycles 10196 ops 24576 op/cycle x100 241 ok 0",
+    "[tb] EOC 0 after 56477 cycles"
    ],
-   "cycles": 10210,
+   "cycles": 10196,
    "ops": 24576,
    "self_check": true,
-   "instret": 61045,
+   "instret": 61072,
    "fin_sum": 4294569248,
    "fin_max": 4294942418,
    "fin0": 4294942418,
@@ -1367,19 +1367,19 @@
       "wake": 3350
      },
      {
-      "arr_sum": 75652,
-      "last": 4893,
-      "wake": 5574
+      "arr_sum": 75654,
+      "last": 4892,
+      "wake": 5575
      },
      {
-      "arr_sum": 111576,
-      "last": 7134,
+      "arr_sum": 111073,
+      "last": 6984,
       "wake": 7865
      },
      {
-      "arr_sum": 147853,
-      "last": 9329,
-      "wake": 10172
+      "arr_sum": 147944,
+      "last": 9330,
+      "wake": 10173
      }
     ]
    }
@@ -1392,17 +1392,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 2 groups x 2 tiles x 4 cores, 16 banks/tile",
-    "R9 instret 23914 fin_sum 34680 fin_max 2183 fin0 2183",
-    "dotp cycles 2234 ops 12288 op/cycle x100 550 ok 0",
-    "[tb] EOC 0 after 55661 cycles"
+    "R9 instret 24030 fin_sum 35030 fin_max 2214 fin0 2165",
+    "dotp cycles 2259 ops 12288 op/cycle x100 543 ok 0",
+    "[tb] EOC 0 after 55697 cycles"
    ],
-   "cycles": 2234,
+   "cycles": 2259,
    "ops": 12288,
    "self_check": true,
-   "instret": 23914,
-   "fin_sum": 34680,
-   "fin_max": 2183,
-   "fin0": 2183
+   "instret": 24030,
+   "fin_sum": 35030,
+   "fin_max": 2214,
+   "fin0": 2165
   },
   {
    "program": "dotp_solo",
@@ -1412,17 +1412,17 @@
    "ok": true,
    "output": [
     "[tb] 16 cores: 2 groups x 2 tiles x 4 cores, 16 banks/tile",
-    "R9 instret 23992 fin_sum 4294935305 fin_max 4294965019 fin0 2164",
-    "dotp cycles 2164 ops 12288 op/cycle x100 567 ok 0",
-    "[tb] EOC 0 after 58082 cycles"
+    "R9 instret 24116 fin_sum 4294935543 fin_max 4294965035 fin0 2162",
+    "dotp cycles 2162 ops 12288 op/cycle x100 568 ok 0",
+    "[tb] EOC 0 after 58095 cycles"
    ],
-   "cycles": 2164,
+   "cycles": 2162,
    "ops": 12288,
    "self_check": true,
-   "instret": 23992,
-   "fin_sum": 4294935305,
-   "fin_max": 4294965019,
-   "fin0": 2164
+   "instret": 24116,
+   "fin_sum": 4294935543,
+   "fin_max": 4294965035,
+   "fin0": 2162
   },
   {
    "program": "dotp_db",
@@ -1433,7 +1433,7 @@
    "output": [
     "[tb] 16 cores: 2 groups x 2 tiles x 4 cores, 16 banks/tile",
     "R9 instret 49061 fin_sum 4294568928 fin_max 4294942398 fin0 4294942398",
-    "R9DB start 1639 | r0 arr_sum 44816 last 2861 wake 3182 | r1 arr_sum 67510 last 4271 wake 4700 | r2 arr_sum 92058 last 5800 wake 6236 | r3 arr_sum 116324 last 7312 wake 7340",
+    "R9DB start 1639 | r0 arr_sum 44816 last 2861 wake 3181 | r1 arr_sum 67505 last 4269 wake 4702 | r2 arr_sum 92078 last 5802 wake 6236 | r3 arr_sum 116324 last 7312 wake 7340",
     "dotp_db cycles 7399 ops 24576 op/cycle x100 332 ok 0",
     "[tb] EOC 0 after 135105 cycles"
    ],
@@ -1450,16 +1450,16 @@
      {
       "arr_sum": 44816,
       "last": 2861,
-      "wake": 3182
+      "wake": 3181
      },
      {
-      "arr_sum": 67510,
-      "last": 4271,
-      "wake": 4700
+      "arr_sum": 67505,
+      "last": 4269,
+      "wake": 4702
      },
      {
-      "arr_sum": 92058,
-      "last": 5800,
+      "arr_sum": 92078,
+      "last": 5802,
       "wake": 6236
      },
      {

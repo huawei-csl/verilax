@@ -4,6 +4,22 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-10-29 — the idealized core runs the parallel run's binary
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/D-0021.md` · prefixes `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** a `+trace_rsp` trace of axpy's core 0 on `g1t4c4`: the solo
+  build's extra `wfi` wait moved the loop from `0x80000220` to `0x8000023c`,
+  over four 32-byte lines (the L0's whole capacity) instead of three.
+- **Clauses added:** none.
+- **Clauses modified:** [[D-0021]] item 5 — the baseline is the parallel
+  run's own image with one word set, not a separate build.
+- **Invalidates:** the Fig. 13 speedups of `reports/paper/data/runs.json`
+  before this entry (axpy 16.6–16.9× on 16 cores); `measure.py` re-run.
+
+---
+
 ### 2026-10-29 — the group from hardened tiles, the flat group deferred
 
 - **Author:** agent · **Commit:** uncommitted

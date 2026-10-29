@@ -10,7 +10,11 @@ What runs, on each 16-core reduced cluster of tests/README.md:
   latency        tests/sw/latency.c: zero-load round trip, own tile / group / remote
   <kernel>       the five kernels of sw/kernels/ on every core, instrumented (below)
   <kernel>_solo  the same binary's work for core 0 alone, every other core asleep:
-                 the idealized single core of VER-IDEAL-001 / D-0021 item 5
+                 the idealized single core of VER-IDEAL-001 / D-0021 item 5. It is
+                 <kernel>'s own image with one L2 word, r9_solo, set to 1, so both
+                 runs execute the same code at the same addresses (TODO #149: a
+                 separately compiled solo binary moved axpy's loop across an L0
+                 line and slowed the baseline by about 5 %)
   <kernel>_db    the double-buffered variants, with every round's phases timed
   <app>          the applications of sw/apps/, unmodified (they time themselves)
 
@@ -54,24 +58,29 @@ KERNEL_H = [
 
 // --- R9 instrumentation (reports/paper/scripts/measure.py); in L2 ---
 uint32_t r9_ir0[NUM_CORES], r9_ir1[NUM_CORES], r9_fin[NUM_CORES];
+volatile uint32_t r9_solo = 7;                       // 1 in a solo run (solo_image sets it)
 volatile uint32_t r9_solo_done = 7;                  // 1 once core 0 is done
+L1 volatile uint32_t r9_solo_l1;                     // r9_solo where core 0 reads it locally
 volatile uint32_t r9_db_on = 7;                      // 1 in a double-buffered run
 uint32_t r9_db_arr[4 * NUM_CORES], r9_db_last[4], r9_db_wake[4], r9_db_start;
 """),
     # region_begin: instret before the barrier (its store is then outside the
-    # timed region); in a solo run every core but 0 sleeps until 0 is done
+    # timed region); in a solo run every core but 0 sleeps until 0 is done.
+    # Solo is a run-time switch, read where it costs the timed region
+    # nothing: into a local before the barrier, and by core 0 from its own
+    # bank at the end
     ("""static inline void region_begin(uint32_t id) {
   barrier();
   if (id == 0) kernel_t0 = rdcycle();
 }""",
      """static inline void region_begin(uint32_t id) {
   r9_ir0[id] = rdinstret();
+  uint32_t solo = r9_solo;
+  if (id == 0) r9_solo_l1 = solo;
   fence();
   barrier();
   if (id == 0) kernel_t0 = rdcycle();
-#ifdef R9_SOLO
-  else while (r9_solo_done != 1) asm volatile("wfi" ::: "memory");
-#endif
+  else if (solo == 1) while (r9_solo_done != 1) asm volatile("wfi" ::: "memory");
 }"""),
     # region_end: each core's own finish before the barrier, instret after it
     ("""static inline void region_end(uint32_t id) {
@@ -80,20 +89,18 @@ uint32_t r9_db_arr[4 * NUM_CORES], r9_db_last[4], r9_db_wake[4], r9_db_start;
 }""",
      """static inline void region_end(uint32_t id) {
   uint32_t f = rdcycle();
-#ifdef R9_SOLO
-  if (id == 0) {
+  if (id == 0 && r9_solo_l1 == 1) {
     kernel_t1 = f;
     r9_fin[0] = f;
     r9_solo_done = 1;
     fence();
     for (uint32_t c = 1; c < NUM_CORES; c++) *CTRL_WAKE = c;
+    barrier();
+  } else {
+    barrier();
+    if (id == 0) kernel_t1 = rdcycle();
+    if (r9_solo != 1) r9_fin[id] = f;
   }
-  barrier();
-#else
-  barrier();
-  if (id == 0) kernel_t1 = rdcycle();
-  r9_fin[id] = f;
-#endif
   r9_ir1[id] = rdinstret();
   fence();
 }"""),
@@ -177,15 +184,31 @@ def patch(text: str, subs, what: str) -> str:
 
 
 def overlay(dst: Path) -> Path:
-    """sw/kernels/ copied to dst with the instrumentation in, plus <k>_solo.c."""
+    """sw/kernels/ copied to dst with the instrumentation in."""
     if dst.exists():
         shutil.rmtree(dst)
     shutil.copytree(ms.KERNELS_DIR, dst)
     (dst / "kernel.h").write_text(patch((dst / "kernel.h").read_text(), KERNEL_H, "kernel.h"))
     (dst / "dbuf.h").write_text(patch((dst / "dbuf.h").read_text(), DBUF_H, "dbuf.h"))
-    for k in KERNELS:
-        (dst / f"{k}_solo.c").write_text("#define R9_SOLO 1\n" + (dst / f"{k}.c").read_text())
     return dst
+
+
+def solo_image(hexf: Path) -> Path:
+    """<k>.hex with r9_solo set to 1, as <k>_solo.hex: the same binary, run solo."""
+    elf = hexf.with_suffix(".elf")
+    syms = subprocess.run([f"{ms.CROSS}nm", str(elf)], text=True, capture_output=True,
+                          check=True).stdout
+    m = re.search(r"^([0-9a-f]+) [dDgG] r9_solo$", syms, re.M)
+    if not m:
+        raise SystemExit(f"measure.py: no r9_solo in {elf}")
+    i = (int(m.group(1), 16) - 0x8000_0000) // 4         # the image starts at the L2's base
+    words = hexf.read_text().split()
+    if words[i] != "00000007":
+        raise SystemExit(f"measure.py: {hexf} word {i} is {words[i]}, not r9_solo's initial 7")
+    words[i] = "00000001"
+    out = hexf.with_name(f"{hexf.stem}_solo.hex")
+    out.write_text("\n".join(words) + "\n")
+    return out
 
 
 # --- parsing -----------------------------------------------------------------
@@ -237,8 +260,10 @@ def main(argv=None) -> int:
         cfg = ms.Config.parse(c)
         jobs.append(("latency", "latency", cfg, ms.build_program("latency", cfg)))
         for k in KERNELS:
-            for name in (k, f"{k}_solo", f"{k}_db"):
-                jobs.append(("kernel", name, cfg, ms.build_program(name, cfg, kernel=True)))
+            hexf = ms.build_program(k, cfg, kernel=True)
+            jobs.append(("kernel", k, cfg, hexf))
+            jobs.append(("kernel", f"{k}_solo", cfg, solo_image(hexf)))
+            jobs.append(("kernel", f"{k}_db", cfg, ms.build_program(f"{k}_db", cfg, kernel=True)))
         if c in APP_CONFIGS:
             for app in ms.APPS:
                 jobs.append(("app", app, cfg, ms.build_program(app, cfg, app=True)))

@@ -134,10 +134,10 @@ caption says so. The verdict judges the structure drawn against the paper's.
 
 | Kernel | IPC: paper / ours (16c) | OP/cycle/core: paper ÷ 256 / ours (16c) | Power, GOPS/W | Verdict (IPC; OP/cycle) | Rests on |
 | --- | --- | --- | --- | --- | --- |
-| matmul | 0.88 / **0.81–0.84** | 1.113 / **0.93–0.97** | not yet | `not run` → indicates `deviates` (−4 to −8 %; −13 to −17 %) | D-0027, D-0018 |
+| matmul | 0.88 / **0.80–0.87** | 1.113 / **0.92–1.00** | not yet | `not run` → indicates `deviates` (−1 to −9 %; −10 to −17 %) | D-0027, D-0018 |
 | 2dconv | 0.87 / **0.49–0.51** | 1.312 / **0.42–0.43** | not yet | `not run` → indicates `deviates` (≈ −42 %; ≈ −68 %) | D-0027 |
 | dct | 0.93 / **0.65** | 0.656 / **0.32** | not yet | `not run` → indicates `deviates` (−30 %; −51 %) | D-0027 |
-| axpy | 0.76 / **0.59–0.61** | 0.352 / **0.25–0.26** | not yet | `not run` → indicates `deviates` (−20 %; −27 %) | D-0027 |
+| axpy | 0.76 / **0.57–0.58** | 0.352 / **0.23–0.26** | not yet | `not run` → indicates `deviates` (−24 %; −26 to −34 %) | D-0027 |
 | dotp | 0.74 / **0.63–0.67** | 0.359 / **0.34–0.36** | not yet | `not run` → indicates `deviates` for IPC (−10 to −15 %); OP/cycle sits at the ±5 % edge (−0.5 to −5 %) | D-0027 |
 
 IPC here counts barrier sleep (D-0021 item 4). It is measured with `minstret`
@@ -147,15 +147,20 @@ GOPS/W need #141e/#141f, and the 256-core sizes need #141g.
 ### Fig. 13: scaling (VER-SCALE-001)
 
 As a fraction of ideal, with the barrier / without it. D-0021 item 5 defines
-the idealized core: one core alone on its share of the problem.
+the idealized core: one core alone on its share of the problem, running the
+parallel run's own binary. Until TODO #149 it ran a separately compiled one,
+whose loop sat elsewhere in the L0; that put axpy at 99–105 % of ideal and
+moved dct and dotp by under a point. Code placement still moves a run by
+a few percent (matmul on `g4t2c2` gained 3 % when the instrumentation
+changed), now the same way in both runs of a bar.
 
 | Kernel | Paper (256c, ≈) | Ours (16c) | Tolerance ±5 points of axis | Verdict |
 | --- | --- | --- | --- | --- |
-| matmul | 88 / 90 % | **83–93 / 85–96 %** | inside | `not run` → indicates `reproduced` |
-| 2dconv | 91 / 100 % | **74–87 / 79–89 %** | outside on all but `g4t2c2` with the barrier | `not run` → indicates `deviates` (lower) |
+| matmul | 88 / 90 % | **82–96 / 84–97 %** | inside on `g2t2c4` only: `g1t4c4` lower, `g4t2c2` higher | `not run` → indicates `deviates` (both ways) |
+| 2dconv | 91 / 100 % | **73–86 / 79–89 %** | outside on all but `g4t2c2` with the barrier | `not run` → indicates `deviates` (lower) |
 | dct | 92 / 100 % | **99–100 / 99–100 %** | with the barrier, outside (higher) | `not run` → indicates `deviates` (better) |
-| axpy | 76 / 100 % | **99–104 / 100–105 %** | with the barrier, outside (higher) | `not run` → indicates `deviates` (better) |
-| dotp | 74 / 96 % | **96–97 / 99–100 %** | with the barrier, outside (higher) | `not run` → indicates `deviates` (better) |
+| axpy | 76 / 100 % | **97–98 / 99 %** | with the barrier, outside (higher) | `not run` → indicates `deviates` (better) |
+| dotp | 74 / 96 % | **96 / 98–100 %** | with the barrier, outside (higher) | `not run` → indicates `deviates` (better) |
 | Text claim: memory-bound kernels reach at least 75 % | ≥ 75 % | ≥ 96 % | direction | indicates `reproduced` |
 | Text claim: about 10 % is lost to synchronisation in compute-bound kernels | ≈ 10 % | ≤ 7.4 % of cycles asleep at the barrier | direction | indicates `reproduced` (a smaller loss, at 16 cores) |
 
@@ -163,10 +168,10 @@ the idealized core: one core alone on its share of the problem.
 
 | Kernel | Paper: compute+control / sync / stalls (I$+LSU+RAW), % | Ours (16c): issue (IPC) / sync / stalls together, % | Verdict |
 | --- | --- | --- | --- |
-| matmul | 88 / 3 / 9 | **81–84 / 1–3 / 12–18** | `not run` → indicates `deviates` (stalls +3 to +9 points) |
+| matmul | 88 / 3 / 9 | **80–87 / 1–2 / 12–18** | `not run` → indicates `deviates` (stalls +3 to +9 points) |
 | 2dconv | 88 / 10 / 2 | **49–51 / 3–7 / 44–46** | `not run` → indicates `not reproduced` (the paper's text says stalls are negligible) |
 | dct | 93 / 3 / 4 | **65 / 0.1 / 35** | `not run` → indicates `not reproduced` |
-| axpy | 75 / 25 / 0 | **59–61 / 2 / 37–39** | `not run` → indicates `not reproduced` |
+| axpy | 75 / 25 / 0 | **57–58 / 2 / 40–41** | `not run` → indicates `not reproduced` |
 | dotp | 74 / 22 / 4 | **63–67 / 3–4 / 30–34** | `not run` → indicates `not reproduced` |
 
 The compute/control split and the I$/LSU/RAW split need VER-CNT-001's
@@ -179,9 +184,9 @@ classification (#141g). "Stalls together" is 1 − IPC − sleep.
 | matmul | IPC 0.94; 306 OP/cycle = 1.195 per core | whole-run IPC **0.69–0.79**; steady **0.81–0.95** OP/cycle/core; computing **99 %** of each steady round | `not run` → indicates `deviates` | D-0028 |
 | 2dconv | IPC 0.98; 381 OP/cycle = 1.488 per core | **0.46–0.50**; **0.41–0.43**; **99 %** | `not run` → indicates `deviates` | D-0028 |
 | dct | IPC 0.99; 178 OP/cycle = 0.695 per core | **0.63–0.65**; **0.32–0.33**; **100 %** | `not run` → indicates `deviates` | D-0028 |
-| axpy | compute phases 35 % of a steady round | computing **66–93 %** of a steady round | `not run` → indicates `deviates` (more of each round spent computing) | D-0028 |
+| axpy | compute phases 35 % of a steady round | computing **65–93 %** of a steady round | `not run` → indicates `deviates` (more of each round spent computing) | D-0028 |
 | dotp | compute phases 51 % of a steady round | **72–93 %** | `not run` → indicates `deviates` | D-0028 |
-| Text claim: double buffering beats single rounds | higher | **lower** (matmul IPC 0.69–0.79 against 0.81–0.84 single-round) | `not run` → indicates `not reproduced` | D-0028 |
+| Text claim: double buffering beats single rounds | higher | **lower** (matmul IPC 0.69–0.79 against 0.80–0.87 single-round) | `not run` → indicates `not reproduced` | D-0028 |
 | DMA setup ≈ 30 cycles; L2 at 12 cycles | 30 / 12 | L2 at 12 cycles, by construction (+1 cycle from D-0030's registered adapter); DMA setup not measured | `not run` | D-0013, D-0030 |
 
 ### §8.2.2: applications (VER-APP-001)
@@ -246,8 +251,8 @@ account for them.
 
 1. **Per-core efficiency is well below the paper's, while scaling is not.**
    The paper's story is near-ideal scaling *and* high IPC with very few stalls.
-   Ours at 16 cores scales near-ideally (74–104 % of ideal with the barrier),
-   but issues only 0.49–0.84 IPC, with 12–46 % of core-cycles stalled. The
+   Ours at 16 cores scales near-ideally (73–100 % of ideal with the barrier),
+   but issues only 0.49–0.87 IPC, with 12–46 % of core-cycles stalled. The
    paper's "less than 2 %" or "4 %" of memory stalls is not consistent with
    that. This edition cannot yet say which of three candidates dominates:
    - RAW stalls from the latency-unaware compiler and the core without
@@ -269,11 +274,13 @@ account for them.
    axpy and dotp lose about 25 % to the final barrier. At 16 cores they lose
    2–4 %, and their losses are stalls instead. This is likely a scale effect
    (16 cores, short barrier). The 256-core run will tell.
-4. **Some single-core runs are slower than their parallel share.** On
-   `g1t4c4` and `g2t2c4`, axpy runs above ideal (104 %). One core alone runs
-   slower than the same core among tile-mates. A plausible cause is that the
-   lone core warms its tile's instruction cache alone, but this is not
-   confirmed. The paper reports no such effect.
+4. **Code placement moves a run by a few percent.** axpy once ran above
+   ideal (104 %) on `g1t4c4` and `g2t2c4`. It was not the lone core: the
+   single-core baseline was then a separately compiled binary, whose loop
+   spanned four 32-byte lines, the L0's whole capacity, instead of three.
+   Every other iteration then missed (TODO #149). Both runs of a bar now share
+   one binary, and no kernel exceeds ideal. The same sensitivity remains in
+   absolute cycles; it is a property of a four-line L0 under -O3.
 5. **Histogram equalization parallelises worse** at 16 cores (28–29 %) than the
    paper's at 256 (40 %), although Amdahl's law favours the smaller count.
    Candidates are the runtime's eight fixed partial histograms and its single
