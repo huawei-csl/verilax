@@ -1,0 +1,91 @@
+# MemPool's group, assembled over sixteen hardened tiles (TODO #141f, D-0031).
+#
+# The paper implemented the group flat (CON-FLOW-001); D-0031 records why this
+# one is built from tile macros instead, and what that costs. ../config.mk
+# hardens one tile (D-0006); this file is the group around sixteen of its
+# abstracts: the four group crossbars (local, east, north, north-east), the AXI
+# tree with the RO cache and the DMA's group half. Synth blackboxes mp_tile
+# from the tile's liberty view (ORFS's slang path passes --blackboxed-module
+# for every ADDITIONAL_LIBS cell), so the group's netlist is that glue alone.
+# One abstract serves all sixteen tiles: tile_id_i and group_id_i are ports.
+#
+# The abstract is listed by hand, where the tile's run wrote it, rather than
+# through ORFS's BLOCKS. BLOCKS would look for it under the group's own
+# nickname and rebuild a missing tile on the host (the same reason as
+# designs/xiangshan/pnr/XSTop/config.mk).
+#
+# Run by designs/mempool/pnr/harden.sh group, which generates the tile's
+# abstract first if it is missing.
+GROUP_DIR := $(dir $(lastword $(MAKEFILE_LIST)))
+DESIGN_DIR := $(abspath $(GROUP_DIR)/../..)
+MP_SYN := $(DESIGN_DIR)/build/syn
+
+export PLATFORM        = asap7
+export DESIGN_NAME     = mp_group
+export DESIGN_NICKNAME = mp_group
+
+export VERILOG_FILES        = $(shell cat $(MP_SYN)/mp_tile.files.f 2>/dev/null)
+export VERILOG_INCLUDE_DIRS = $(DESIGN_DIR)/hw/rtl
+export SDC_FILE      = $(abspath $(GROUP_DIR)/constraint.sdc)
+export SYNTH_HDL_FRONTEND = slang
+export SYNTH_HIERARCHICAL = 0
+
+export CORNER       = TC
+export CORNERS      = tc bc
+export TC_LIB_FILES = $(TC_NLDM_LIB_FILES) $(ADDITIONAL_LIBS)
+export BC_LIB_FILES = $(BC_NLDM_LIB_FILES) $(ADDITIONAL_LIBS)
+
+# The tile, from its own run (../config.mk, WORK_HOME build/pnr). The group's
+# WORK_HOME is the same build root, so its results sit beside the tile's
+# under results/asap7/mp_group/base.
+MP_TILE_RES := $(DESIGN_DIR)/build/pnr/results/asap7/mp_tile/base
+export ADDITIONAL_LEFS = $(MP_TILE_RES)/mp_tile.lef
+export ADDITIONAL_LIBS = $(MP_TILE_RES)/mp_tile_typ.lib
+export ADDITIONAL_GDS  = $(MP_TILE_RES)/6_final.gds
+
+# --- floorplan ---------------------------------------------------------------
+# CON-FLOOR-001: the tiles in a 4x4 grid, the upper half flipped, a central
+# area between the halves for the interconnects, and the AXI tree and RO cache
+# on the left edge. The die is sized from the tile's abstract, so a re-hardened
+# tile of a different size moves everything with it (macro-placement.tcl reads
+# the same numbers from the database):
+#
+#   MP_LEFT     the strip on the left edge for the AXI tree, RO cache and DMA
+#   MP_CHAN     the channel between neighbouring tiles, for the remote ports
+#   MP_CENTER   the central channel between the lower and the upper half
+#   MP_EDGE     the margin on the other three sides
+#
+# The glue is small next to the tiles (CON-AREA-002: 776 of 11 958 kGE, 6 %),
+# but every tile's 2200 pins end in it, so the channels are sized for wires,
+# not for cells. These are a first guess; the first floorplan measures them.
+export MP_LEFT   ?= 120
+export MP_CHAN   ?= 30
+export MP_CENTER ?= 100
+export MP_EDGE   ?= 10
+MP_TILE_W := $(shell awk '/^ *SIZE/ { print $$2; exit }' $(MP_TILE_RES)/mp_tile.lef 2>/dev/null)
+MP_TILE_H := $(shell awk '/^ *SIZE/ { print $$4; exit }' $(MP_TILE_RES)/mp_tile.lef 2>/dev/null)
+MP_DIE_W  := $(shell awk 'BEGIN { if ("$(MP_TILE_W)" != "") print $(MP_LEFT) + 4 * $(MP_TILE_W) + 3 * $(MP_CHAN) + $(MP_EDGE) }')
+MP_DIE_H  := $(shell awk 'BEGIN { if ("$(MP_TILE_H)" != "") print 2 * $(MP_EDGE) + 4 * $(MP_TILE_H) + 2 * $(MP_CHAN) + $(MP_CENTER) }')
+export MP_TILE_W MP_TILE_H
+export DIE_AREA  = 0 0 $(MP_DIE_W) $(MP_DIE_H)
+export CORE_AREA = 2 2 $(shell awk 'BEGIN { print $(or $(MP_DIE_W),4) - 2, $(or $(MP_DIE_H),4) - 2 }')
+export MACRO_PLACEMENT_TCL = $(abspath $(GROUP_DIR)/macro-placement.tcl)
+export MACRO_PLACE_HALO    = 4 4
+export IO_CONSTRAINTS      = $(abspath $(GROUP_DIR)/io.tcl)
+
+# The tiles are obstructed to M7 over their whole area, so the group routes in
+# the channels on M2-M7 and over the tiles on M8-M9.
+export MIN_ROUTING_LAYER = M2
+export MAX_ROUTING_LAYER = M9
+
+# The platform's standard-cell grid without its macro grids, as XSTop's: the
+# tile's VDD/VSS are M6 straps under an abstract that obstructs M1-M7, which
+# the default macro grid cannot reach (PDN-0006). The tiles' grids are not
+# tied to the group's here; power analysis reads activity, not IR drop, and
+# the gap is #141f's to close before the group is signed off.
+export PDN_TCL = $(abspath $(GROUP_DIR)/pdn.tcl)
+
+export PLACE_DENSITY_LB_ADDON = 0.10
+export TNS_END_PERCENT        = 100
+export SLEW_MARGIN = 20
+export CAP_MARGIN  = 20
