@@ -14,8 +14,9 @@
 //   * no forwarding: an instruction whose operand is pending waits until the
 //     register is written;
 //   * M runs in the IPU: multiplies and MACs in two pipelined stages, divide
-//     and remainder iteratively (32 cycles), which is the one IPU operation
-//     that does not accept one instruction per cycle;
+//     and remainder bit-serially from the dividend's leading one, at most 32
+//     cycles (D-0002, the one delta from the mempool tree's core), which is
+//     the one IPU operation that does not accept one instruction per cycle;
 //   * every memory request is answered, stores included, so `fence` can wait
 //     for its stores to take effect (SYNC-MM-001);
 //   * `wfi` is the sleep instruction, with a sticky wake-up (SYNC-WAKE-001);
@@ -511,7 +512,10 @@ endmodule
 
 // The integer processing unit (CORE-IPU-001): M's multiplies and the
 // Xpulpimg MAC in two pipelined stages, one instruction per cycle; divide and
-// remainder iteratively in the first stage, 32 cycles, holding the pipe.
+// remainder bit-serially in the first stage, holding the pipe. The dividend's
+// magnitude is pre-shifted past its leading zeros, which would only shift
+// zeros through a zero remainder, so a divide takes one cycle per significant
+// dividend bit: at most 32, none for a zero dividend (D-0002 item 1).
 module mp_ipu (
   input  logic        clk_i,
   input  logic        rst_ni,
@@ -562,7 +566,7 @@ module mp_ipu (
     endcase
   end
 
-  // iterative restoring divider on magnitudes
+  // bit-serial restoring divider on magnitudes, with early exit
   logic        div_busy_q, div_done_q;
   logic [5:0]  div_cnt_q;
   logic [31:0] div_q_q, div_r_q, div_d_q;
@@ -574,6 +578,16 @@ module mp_ipu (
 
   logic [32:0] div_trial;
   assign div_trial = {div_r_q, div_q_q[31]} - {1'b0, div_d_q};
+
+  // the dividend's magnitude and its leading zeros (32 for zero)
+  logic [31:0] div_a_mag;
+  logic [5:0]  div_lz;
+  assign div_a_mag = (div_signed && s1_a_q[31]) ? -s1_a_q : s1_a_q;
+  always_comb begin
+    div_lz = 6'd32;
+    for (int i = 0; i < 32; i++)
+      if (div_a_mag[i]) div_lz = 6'(31 - i);
+  end
 
   always_comb begin
     if (div_zero)
@@ -604,8 +618,9 @@ module mp_ipu (
         div_busy_q <= 1'b0;
         div_done_q <= 1'b0;
       end else if (s1_valid_q && s1_is_div && !div_zero && !div_busy_q && !div_done_q) begin
-        div_busy_q <= 1'b1;
-        div_cnt_q  <= 6'd32;
+        div_busy_q <= (div_lz != 6'd32);
+        div_done_q <= (div_lz == 6'd32);
+        div_cnt_q  <= 6'd32 - div_lz;
       end else if (div_busy_q) begin
         if (div_cnt_q == 6'd1) begin
           div_busy_q <= 1'b0;
@@ -629,7 +644,7 @@ module mp_ipu (
       s2_data_q <= s1_is_div ? div_res : mul_res;
     end
     if (s1_valid_q && s1_is_div && !div_zero && !div_busy_q && !div_done_q) begin
-      div_q_q     <= (div_signed && s1_a_q[31]) ? -s1_a_q : s1_a_q;
+      div_q_q     <= div_a_mag << div_lz;
       div_d_q     <= (div_signed && s1_b_q[31]) ? -s1_b_q : s1_b_q;
       div_r_q     <= '0;
       div_neg_q   <= div_signed && (s1_a_q[31] ^ s1_b_q[31]);
