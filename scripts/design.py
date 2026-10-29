@@ -357,12 +357,15 @@ def load(name: str, root: Path | None = None) -> Design:
 # Absent means the platform's full deck on its own engine. A design whose GDS the
 # full deck does not finish on names a split instead, and the split has to be
 # the WHOLE deck: metal + front + lup is every rule exactly once (front is every
-# section but the metal stack, minus the one rule lup runs). The engines are the
+# section but the metal stack, minus the one rule lup runs), and so is
+# metal + near + far + lup (near + far is front, its two 1 mm rules apart so the
+# rest can tile -- P-0007). The engines are the
 # ones hdl/scripts/signoff.sh accepts for each deck, refused here first so a
 # manifest cannot ask for a run that dies at its first line.
 SIGNOFF_DRC_ENGINES = {"full": {"deep"}, "metal": {"deep", "tiled"},
-                       "front": {"deep"}, "lup": {"deep"}}
-SIGNOFF_DRC_SPLIT = {"metal", "front", "lup"}
+                       "front": {"deep"}, "near": {"deep", "tiled"},
+                       "far": {"deep"}, "lup": {"deep"}}
+SIGNOFF_DRC_SPLITS = ({"metal", "front", "lup"}, {"metal", "near", "far", "lup"})
 
 
 def _check_signoff_drc(design: Design) -> list[str]:
@@ -383,9 +386,10 @@ def _check_signoff_drc(design: Design) -> list[str]:
         return out
     if decks == ["full"]:
         return []
-    if sorted(decks) != sorted(SIGNOFF_DRC_SPLIT):
+    if not any(sorted(decks) == sorted(s) for s in SIGNOFF_DRC_SPLITS):
         out.append(f"signoff-drc: {' '.join(decks)} is not the whole deck — either full/deep, "
-                   f"or each of {', '.join(sorted(SIGNOFF_DRC_SPLIT))} exactly once")
+                   f"or each deck of one split exactly once: "
+                   f"{' | '.join(', '.join(sorted(s)) for s in SIGNOFF_DRC_SPLITS)}")
     if design.flow.get("signoff") not in (None, RUN):
         out.append("signoff-drc: is set but the signoff row does not say run")
     return out

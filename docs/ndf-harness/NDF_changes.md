@@ -11,6 +11,20 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-10-29 — The front-end DRC deck splits again, near and far
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `30-interfaces/messages.md`, `decisions/D-0013.md` (new) · prefixes
+  `CLI` `D` · baseline `spec-v0.1`
+- **Kind:** decision, modified
+- **Source:** the user, 2026-10-29, choosing a way through P-0007
+- **Clauses added:** `D-0013`
+- **Clauses modified:** `CLI-MSG-001`. `SIGNOFF_DRC_ENGINES` gains `near: deep,
+  tiled` and `far: deep`. `SIGNOFF_DRC_SPLIT` becomes `SIGNOFF_DRC_SPLITS`, the
+  two accepted splits. The incomplete-split message lists both. No `since=`
+  bumped
+- **Invalidates:** a rebuild that defines `SIGNOFF_DRC_SPLIT` as one set
+
 ### 2026-10-29 — The board's words stay presentation
 
 - **Author:** andri · **Commit:** this entry's

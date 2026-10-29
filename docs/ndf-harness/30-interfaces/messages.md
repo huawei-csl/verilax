@@ -31,7 +31,7 @@ row that its field decides:
 
 ```text ndf:normative
 from | template
-_check_signoff_drc | signoff-drc: {' '.join(decks)} is not the whole deck — either full/deep, or each of {', '.join(sorted(SIGNOFF_DRC_SPLIT))} exactly once
+_check_signoff_drc | signoff-drc: {' '.join(decks)} is not the whole deck — either full/deep, or each deck of one split exactly once: {' | '.join(', '.join(sorted(s)) for s in SIGNOFF_DRC_SPLITS)}
 _check_signoff_drc | signoff-drc: is set but the signoff row does not say run
 _check_signoff_drc | signoff-drc: {spec!r} is not <deck>/<engine> with a deck of {', '.join(SIGNOFF_DRC_ENGINES)}
 _check_signoff_drc | signoff-drc: {deck} runs on {'/'.join(sorted(SIGNOFF_DRC_ENGINES[deck]))}, not {engine!r} (hdl/scripts/signoff.sh says why)
@@ -63,16 +63,18 @@ manifest spells it, colon included: `surface:` for `params`, `tests:` for
 
 The signoff-drc check reads two constants, and `design.py` MUST define them
 with these values. `SIGNOFF_DRC_ENGINES` is a `dict` from deck to a `set` of
-engines, in the order shown, and `SIGNOFF_DRC_SPLIT` is a `set`:
+engines, in the order shown, and `SIGNOFF_DRC_SPLITS` is a `tuple` of `set`s,
+one per split, in the order shown ([[D-0013]]):
 
 ```text ndf:normative
-SIGNOFF_DRC_ENGINES   full: deep · metal: deep, tiled · front: deep · lup: deep
-SIGNOFF_DRC_SPLIT     metal, front, lup
+SIGNOFF_DRC_ENGINES   full: deep · metal: deep, tiled · front: deep · near: deep, tiled · far: deep · lup: deep
+SIGNOFF_DRC_SPLITS    metal, front, lup | metal, near, far, lup
 ```
 
 A `signoff-drc:` value is a space-separated list of `<deck>/<engine>`. It MUST
-be either `full/deep` alone, or each of the split decks exactly once, and it is
-allowed only when the design's `signoff` row says `run`.
+be either `full/deep` alone, or each deck of one of the splits exactly once, and
+it is allowed only when the design's `signoff` row says `run`. `near` and `far`
+are `front` in two: `far` is its two rules that reach 1 mm, `near` the rest.
 
 ## `harness.py check` {#CLI-MSG-002}
 <!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=CLI-HAR-001

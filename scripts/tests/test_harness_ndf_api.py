@@ -290,8 +290,9 @@ def test_flow_sh_messages_are_cli_msg_003():
 def test_the_signoff_drc_constants_are_the_clauses():
     DM = load("design.py")
     text = MESSAGES.read_text()
-    split = re.search(r"^SIGNOFF_DRC_SPLIT\s+(.*)$", text, re.M).group(1)
-    assert DM.SIGNOFF_DRC_SPLIT == {d.strip() for d in split.split(",")}
+    splits = re.search(r"^SIGNOFF_DRC_SPLITS\s+(.*)$", text, re.M).group(1)
+    assert DM.SIGNOFF_DRC_SPLITS == tuple({d.strip() for d in s.split(",")}
+                                          for s in splits.split("|"))
     row = re.search(r"^SIGNOFF_DRC_ENGINES\s+(.*)$", text, re.M).group(1)
     engines = {deck.strip(): {e.strip() for e in rest.split(",")}
                for deck, rest in (part.split(":") for part in row.split("·"))}

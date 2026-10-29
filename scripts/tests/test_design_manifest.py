@@ -350,6 +350,12 @@ def test_the_three_deck_split_and_the_full_deck_are_both_accepted():
     assert _signoff_drc_problems("full/deep") == []
 
 
+def test_front_in_two_is_accepted_and_only_near_tiles():
+    # P-0007: near + far is front, so a split may name either, never both.
+    assert _signoff_drc_problems("metal/tiled near/tiled far/deep lup/deep") == []
+    assert _signoff_drc_problems("metal/tiled near/deep far/deep lup/deep") == []
+
+
 @pytest.mark.parametrize("value, says", [
     ("metal/tiled front/deep", "is not the whole deck"),
     ("metal/tiled front/deep lup/deep lup/deep", "is not the whole deck"),
@@ -357,6 +363,9 @@ def test_the_three_deck_split_and_the_full_deck_are_both_accepted():
     ("front/tiled metal/tiled lup/deep", "front runs on deep"),
     ("lup/tiled metal/tiled front/deep", "lup runs on deep"),
     ("full/tiled", "full runs on deep"),
+    ("metal/tiled near/tiled lup/deep", "is not the whole deck"),
+    ("metal/tiled front/deep near/tiled far/deep lup/deep", "is not the whole deck"),
+    ("metal/tiled near/tiled far/tiled lup/deep", "far runs on deep"),
     ("metal", "is not <deck>/<engine>"),
     ("gate/deep", "is not <deck>/<engine>"),
 ])

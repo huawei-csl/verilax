@@ -13,6 +13,9 @@
 #                                         # ...on every core, at the cost of the
 #                                         # per-cell split and of comparability
 #   hdl/scripts/signoff.sh --drc-deck front   # every other section minus ACTIVE.LUP.1, deep (#122)
+#   hdl/scripts/signoff.sh --drc-deck near --drc-engine tiled
+#                                         # front minus its two 1 mm rules, on every core (P-0007)
+#   hdl/scripts/signoff.sh --drc-deck far     # GATE.AUX.2 and ACTIVE.AUX.3 alone, deep (P-0007)
 #   hdl/scripts/signoff.sh --drc-deck lup     # ACTIVE.LUP.1 alone, its 30 um sizing grown
 #                                         # stepwise: the deck's answer, in minutes (#122)
 #   SIGNOFF_DRC_REUSE=1 hdl/scripts/signoff.sh  # a split-deck design: keep a deck's record
@@ -49,7 +52,7 @@
 # run the kernel ended at the cap is an `error` row that says so, with the peak.
 # That is the answer to a full-deck run that paged 260 GB through this host over
 # a day (2026-10-13): the deck that does not fit is the finding, and the levers
-# are the deck's -- --drc-deck metal/front/lup, declared per design as
+# are the deck's -- --drc-deck metal/front/near/far/lup, declared per design as
 # `signoff-drc:` in design.yaml (#122) -- not a bigger cap.
 #
 # WHAT `glsim` COSTS AND WHY IT IS PER DESIGN. There is no general "simulate the
@@ -110,6 +113,12 @@
 #                        section but the metal stack minus the latch-up rule,
 #                        deep; and the latch-up rule alone, grown stepwise.
 #                        With drc-metal-tiled they cover all 266 rules
+#   drc-near[-tiled].{lyrdb,tsv,log}, asap7-near[-tiled].lydrc
+#   drc-far.{lyrdb,tsv,log}, asap7-far.lydrc
+#                        front again, in two (P-0007): far is the two rules
+#                        that reach 1 mm (GATE.AUX.2, ACTIVE.AUX.3), deep;
+#                        near is the other 97, which reach under 1 um and so
+#                        can tile. near + far is front, rule for rule
 #   signoff-<deck>[-tiled].txt
 #                        a subset run's record. Only the full deck writes
 #                        signoff.txt, for the reason the lyrdb names follow
@@ -161,7 +170,7 @@ while [ $# -gt 0 ]; do
         --variant) VARIANT=${2:?--variant needs a name}; shift 2 ;;
         --only)    ONLY+=("${2:?--only needs a leg}"); shift 2 ;;
         --skip)    SKIP+=("${2:?--skip needs a leg}"); shift 2 ;;
-        --drc-deck) DRC_DECK=${2:?--drc-deck needs full, metal, front or lup}; DRC_DECK_GIVEN=1; shift 2 ;;
+        --drc-deck) DRC_DECK=${2:?--drc-deck needs full, metal, front, near, far or lup}; DRC_DECK_GIVEN=1; shift 2 ;;
         --drc-engine) DRC_ENGINE=${2:?--drc-engine needs deep or tiled}; shift 2 ;;
         --cycles)  GLSIM_CYCLES=${2:?--cycles needs a number}; shift 2 ;;
         --dry-run) DRY=1; shift ;;
@@ -175,7 +184,7 @@ for l in "${ONLY[@]:-}" "${SKIP[@]:-}"; do
     printf '%s\n' "${ALL_LEGS[@]}" | grep -qxF "${l}" \
         || die "no such leg: ${l} (legs: ${ALL_LEGS[*]})"
 done
-case "${DRC_DECK}" in full|metal|front|lup) ;; *) die "no such DRC deck: ${DRC_DECK} (full, metal, front or lup)" ;; esac
+case "${DRC_DECK}" in full|metal|front|near|far|lup) ;; *) die "no such DRC deck: ${DRC_DECK} (full, metal, front, near, far or lup)" ;; esac
 case "${DRC_ENGINE}" in deep|tiled) ;; *) die "no such DRC engine: ${DRC_ENGINE} (deep or tiled)" ;; esac
 # The tiled engine is a property of a GENERATED deck, and only a subset deck is
 # one. Asking for it over the vendored deck would be asking this script to edit
@@ -184,12 +193,15 @@ case "${DRC_ENGINE}" in deep|tiled) ;; *) die "no such DRC engine: ${DRC_ENGINE}
 # subset takes is not a free choice either, and each refusal names why:
 #   metal  deep or tiled -- the metal stack reaches 1 um, the deck's own border
 #   front  deep only -- GATE.AUX.2 reaches 1 mm, and no tile border covers that
+#   near   deep or tiled -- front without the two 1 mm rules reaches 1 um
+#   far    deep only -- it IS the two 1 mm rules (GATE.AUX.2, ACTIVE.AUX.3)
 #   lup    deep only, grown stepwise -- the deck's own expression ran 24 h past
 #          260 GB deep, and tiled with its 30 um border it died at a 70G cap in
 #          146 s holding 11 M clipped pieces (#122, #123)
 case "${DRC_DECK}:${DRC_ENGINE}" in
     full:tiled)  die "--drc-engine tiled needs a generated deck (--drc-deck metal): the engine is written into the subset deck, not into the platform's own" ;;
-    front:tiled) die "--drc-deck front runs deep only: GATE.AUX.2 reaches 1 mm (gate.sized(1.dbu,1.mm)), and no tile border covers that" ;;
+    front:tiled) die "--drc-deck front runs deep only: GATE.AUX.2 reaches 1 mm (gate.sized(1.dbu,1.mm)), and no tile border covers that — --drc-deck near tiles the rest" ;;
+    far:tiled)   die "--drc-deck far runs deep only: GATE.AUX.2 and ACTIVE.AUX.3 reach 1 mm, and no tile border covers that" ;;
     lup:tiled)   die "--drc-deck lup runs deep, grown stepwise: tiled with its 30 um border it died at a 70G cap in 146 s on cva6-ara (#122)" ;;
 esac
 # One tag names everything a subset run writes -- its deck, its report, its log
@@ -460,6 +472,13 @@ leg_drc() {
     #          tiled. Grown in doubling steps with a merge after each it is the
     #          same union (scripts/tests/test_drc_subset.py proves the answer
     #          against the vendored rule), in 541 s at 8.6 GiB on cva6-ara.
+    #   near   front minus GATE.AUX.2 and ACTIVE.AUX.3, deep or tiled
+    #   far    GATE.AUX.2 and ACTIVE.AUX.3 alone, deep
+    #          front in two (P-0007). On cva6-ara the deep engine flattened
+    #          front's derived layers and ran single-threaded for 3 d 9 h without
+    #          finishing; only these two rules reach further than a 1 um tile
+    #          border, so near tiles on every core and far stays deep, where it
+    #          finished (GATE.AUX.2 in 71 min, both 0 violations, 2026-10-24/25).
     local -a subset_args=() border_args=()
     local label="" what=""
     case "${DRC_DECK}" in
@@ -467,6 +486,11 @@ leg_drc() {
                label="metal-stack subset"; what="sections M1..M9/V0..V9" ;;
         front) subset_args=(--keep-sections '^(?!(M[1-9]|V[0-9])$)' --drop-rule ACTIVE.LUP.1)
                label="front-end subset"; what="every section but M1..M9/V0..V9, minus ACTIVE.LUP.1" ;;
+        near)  subset_args=(--keep-sections '^(?!(M[1-9]|V[0-9])$)' --drop-rule ACTIVE.LUP.1
+                            --drop-rule GATE.AUX.2 --drop-rule ACTIVE.AUX.3)
+               label="front-end subset, short reach"; what="front minus GATE.AUX.2 and ACTIVE.AUX.3" ;;
+        far)   subset_args=(--keep-rule GATE.AUX.2 --keep-rule ACTIVE.AUX.3)
+               label="front-end 1 mm rules"; what="GATE.AUX.2 and ACTIVE.AUX.3 alone" ;;
         lup)   subset_args=(--keep-rule ACTIVE.LUP.1 --grow-stepwise)
                label="latch-up rule alone"; what="ACTIVE.LUP.1 alone, grown stepwise" ;;
     esac

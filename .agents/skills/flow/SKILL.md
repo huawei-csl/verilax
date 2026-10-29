@@ -100,7 +100,8 @@ before KLayout starts, and the scope's peak written to the stage log and to
 `KILLED at the 80G cap` in the log and an `error` row that says so. That means
 the deck does not fit, and the levers are the deck's, not a bigger cap.
 A design whose GDS the full deck cannot finish declares a split in its own
-`design.yaml`. cva6-ara's is `signoff-drc: metal/tiled front/deep lup/deep`.
+`design.yaml`. cva6-ara's is `signoff-drc: metal/tiled near/tiled far/deep lup/deep`
+(`near` + `far` is `front`, its two 1 mm rules apart so the rest can tile: D-0013).
 Each deck runs as `signoff.sh --only drc --drc-deck <d> --drc-engine <e>` with its
 own `signoff-<deck>[-tiled].txt`, and the drc row of `signoff.txt` is their
 roll-up (#122). `design.py check` refuses a split that is not the whole deck.
