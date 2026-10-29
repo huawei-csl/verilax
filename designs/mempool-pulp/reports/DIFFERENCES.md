@@ -4,7 +4,8 @@ TODO #R9, task 2, variant `mempool-pulp`: the paper plus the Snitch, DMA-engine 
 CV32E40P sources ([D-0001](../ndf/decisions/D-0001.md)). This file is the
 companion of the paper with our data: the original's own text, figures and
 tables with this repository's results put in, changed only where they need it.
-Since that text is IEEE's, it lives in the private repo, at
+Since that text is the paper's own (arXiv 2303.17742v2, under arXiv's
+non-exclusive licence, not a CC one), it lives in the private repo, at
 `docs/reports-internal/mempool-paper/mempool-pulp/` (`paper.pdf`, and
 `paper-marked.pdf` with its text coloured by its relation to the original); its
 Makefile draws every figure and number with
@@ -16,7 +17,9 @@ weekly refresh rather than a second copy.
 | 1 (first) | 2026-10-28 | 25f6d47b | [`paper/data/mempool_runs.json`](paper/data/mempool_runs.json): the mempool variant's 56 RTL runs (commit `035d026`, 2026-10-28 10:40 UTC), snapshot at `81167fe`. [`paper/data/isa_delta.json`](paper/data/isa_delta.json): this variant's own analysis of which of them transfer (2026-10-28 10:55 UTC) |
 
 **Changes since the last edition:** none. This is the first edition, so no
-placeholder was filled and no number moved.
+placeholder was filled and no number moved. On 2026-10-29 the paper's base text
+moved from the IEEE PDF to the arXiv version (see **Source** below); no paper
+value and no number of ours moved.
 
 ## This variant has no RTL
 
@@ -33,10 +36,10 @@ program from the binaries, not assumed
 | Measurement | Transfers? | Why |
 | --- | --- | --- |
 | Zero-load latency, address map | **yes** | The interconnect, banks and scrambler are inherited unchanged. |
-| The five kernels (Table I, Fig. 13, Fig. 14) | **yes** | No divide in timed code: each binary has 4 divides, 2 in `_start` and 2 in `report()`. The MAC's encoding differs but its timing does not (2 pipelined IPU stages in both trees). The post-increment word accesses have the same encodings in both trees. |
-| Double-buffered kernels (Fig. 15, §VIII-B-1) | no | [DMA-BE-001](../ndf/20-behavior/dma.md): 2 outstanding transactions and realignment, against the mempool backend's 4 bursts. Every transfer's time changes. |
-| Applications (§VIII-B-2) | no | [CORE-OPEN-001](../ndf/20-behavior/core.md): the early-exit divider. Ray tracing, BFS and histogram equalization have 14, 6 and 10 static divides in timed code: their own arithmetic and the OpenMP static-schedule set-up. |
-| The routed tile (§VI) | no | The IPU gains the 16×16 MAC, ALU and clip groups and an early-exit divider ([D-0002](../ndf/decisions/D-0002.md), [D-0003](../ndf/decisions/D-0003.md)), so area and paths change. |
+| The five kernels (Table 1, Fig. 13, Fig. 14) | **yes** | No divide in timed code: each binary has 4 divides, 2 in `_start` and 2 in `report()`. The MAC's encoding differs but its timing does not (2 pipelined IPU stages in both trees). The post-increment word accesses have the same encodings in both trees. |
+| Double-buffered kernels (Fig. 15, §8.2.1) | no | [DMA-BE-001](../ndf/20-behavior/dma.md): 2 outstanding transactions and realignment, against the mempool backend's 4 bursts. Every transfer's time changes. |
+| Applications (§8.2.2) | no | [CORE-OPEN-001](../ndf/20-behavior/core.md): the early-exit divider. Ray tracing, BFS and histogram equalization have 14, 6 and 10 static divides in timed code: their own arithmetic and the OpenMP static-schedule set-up. |
+| The routed tile (§6) | no | The IPU gains the 16×16 MAC, ALU and clip groups and an early-exit divider ([D-0002](../ndf/decisions/D-0002.md), [D-0003](../ndf/decisions/D-0003.md)), so area and paths change. |
 
 The rule is static and conservative. For bfs and histeq, `-gline-tables-only`
 moved Clang's register allocation, so their divides are attributed to function
@@ -46,8 +49,13 @@ cycles do not move. It is owed to the next edition.
 
 ## How to read the verdicts
 
-- **Source.** The paper is IEEE TC 72(12), 2023, `tc23`, at
-  `docs/reports-internal/papers/MemPool_A_Scalable_Manycore_Architecture_With_a_Low-Latency_Shared_L1_Memory.pdf`.
+- **Source.** Since 2026-10-29 the paper's text is the arXiv version, 2303.17742v2
+  (28 Nov 2023), from its LaTeX source at
+  `docs/reports-internal/papers/arxiv-2303.17742v2/src/main.tex`, published as IEEE TC
+  72(12), 2023, `tc23`, DOI 10.1109/TC.2023.3307796. Section and table numbers are
+  arXiv's (§8.2.1, Table 1), not the IEEE PDF's roman ones (§VIII-B-1, Table I); every
+  paper value quoted here is the same in both (the mempool edition checked them, the
+  plotted ones against the arXiv source's own figures).
   Its values here are the ones restated in the mempool tree's
   [`acceptance.md`](../../mempool/ndf/50-verification/acceptance.md), which this
   tree inherits. A `≈` marks a value read off a plot.
@@ -82,7 +90,7 @@ cycles do not move. It is owed to the next edition.
 
 ## Per figure, table and headline claim
 
-### Headline claims (abstract, §I, §X)
+### Headline claims (abstract, §1, §10)
 
 | Claim | Paper | Ours | Normalisation | Verdict | Rests on |
 | --- | --- | --- | --- | --- | --- |
@@ -90,8 +98,8 @@ cycles do not move. It is owed to the next edition.
 | 600 MHz at TT = 60 gate delays | 60 | not yet: no RTL of this variant, so no layout. The mempool variant's tile is not this variant's (larger IPU) | gate delays (FO4) per cycle, ±25 % | `not run` (RTL fork, then #141f) | D-0002, D-0003, mempool D-0020 |
 | 229 GOPS, 180 GOPS/W (2dconv double-buffered) | 229 GOPS, 180 GOPS/W | not yet | GOPS/W → OP per add-equivalent | `not run` (RTL fork, #141e, #141f, #141g) | DMA-BE-001, mempool D-0020 |
 | IPC 0.96 / "up to 96 %" utilisation (the double-buffered runs) | 0.96 | not yet: the double-buffered runs rest on the DMA backend this variant replaces | direct, ±5 % | `not run` | D-0004 |
-| Memory stalls "< 2 %" (abstract) / "4 %" (§I, §X) | ≤ 4 % (mempool D-0021 item 3) | all stalls together **12–46 %** of core-cycles in the single-round kernels (16c, transferred). Memory stalls cannot yet be split from RAW and instruction-path stalls | share of cycles | not a criterion. Our number is **not consistent** with the paper's, even as an upper bound | mempool D-0021 item 3 |
-| 12.8 mm², 482 MHz worst case (§VI-B) | 12.8 mm² | not yet | kGE; SS period as the 482/600 ratio | `not run` (RTL fork, #141f) | mempool D-0020 |
+| Memory stalls "< 2 %" (abstract) / "4 %" (§1, §10) | ≤ 4 % (mempool D-0021 item 3) | all stalls together **12–46 %** of core-cycles in the single-round kernels (16c, transferred). Memory stalls cannot yet be split from RAW and instruction-path stalls | share of cycles | not a criterion. Our number is **not consistent** with the paper's, even as an upper bound | mempool D-0021 item 3 |
+| 12.8 mm², 482 MHz worst case (§6.2) | 12.8 mm² | not yet | kGE; SS period as the 482/600 ratio | `not run` (RTL fork, #141f) | mempool D-0020 |
 
 ### Fig. 1, 2, 3, 8, 9: architecture diagrams
 
@@ -119,7 +127,7 @@ replace the cores, and the interconnect is inherited.
 | "25 % stack accesses gain up to 27 %" | 27 % | not yet | `not run` (#141g) | mempool D-0012 |
 | The address map is a bijection, and sequential regions stay in their tile (VER-ADDR-001) | (the design's claim) | **passes** for every legal `s` (the mempool tree's `tests/test_addressing.py`), transferred: the scrambler is inherited | `reproduced` (functional) | mempool D-0012 |
 
-### Fig. 6, Fig. 7, §IV-B: instruction-cache ablation (VER-IC-001)
+### Fig. 6, Fig. 7, §4.2: instruction-cache ablation (VER-IC-001)
 
 | | Paper | Ours | Verdict | Rests on |
 | --- | --- | --- | --- | --- |
@@ -128,7 +136,7 @@ replace the cores, and the interconnect is inherited.
 | Performance, final vs baseline | +2 % | not yet | `not run` (#141g) | mempool D-0024 |
 | Tile energy, small / big | ≈ −28 % / ≈ −24 % | not yet | `not run` | — |
 
-### §V-E: AXI radix and RO cache (VER-AXI-001)
+### §5.5: AXI radix and RO cache (VER-AXI-001)
 
 | | Paper | Ours | Verdict | Rests on |
 | --- | --- | --- | --- | --- |
@@ -152,7 +160,7 @@ The same study also settles DMA-BE-001's interim outstanding count of two.
 | Group 12 MGE; cluster 12.8 mm² | 12 MGE / 12.8 mm² | not yet | kGE | `not run` (#141f) | — |
 | Shares (tiles, interconnect, DMA; cores, banks, I$ within a tile) | Fig. 12 | not yet. The IPU's share is where this variant should differ most from the mempool one | ±10 points | `not run` (#141f) | D-0003 |
 
-### Table I: kernels (VER-KERN-001)
+### Table 1: kernels (VER-KERN-001)
 
 All values below are transferred from the mempool variant's runs (see "This
 variant has no RTL").
@@ -204,7 +212,7 @@ also what would close [Q-001](../ndf/open/Q-001.md): it shows whether the
 control instructions a left-out CORE-V group (hardware loops) would remove are
 a large share.
 
-### Fig. 15, §VIII-B-1: double-buffered kernels (VER-DBUF-001)
+### Fig. 15, §8.2.1: double-buffered kernels (VER-DBUF-001)
 
 | Kernel | Paper, steady rounds | Ours | Verdict | Rests on |
 | --- | --- | --- | --- | --- |
@@ -220,7 +228,7 @@ The double-buffered kernels also need porting to this variant's register map
 (launch by reading `transfer_id` at 0x14, completion by polling `status` at
 0x0C) before they can run on its RTL.
 
-### §VIII-B-2: applications (VER-APP-001)
+### §8.2.2: applications (VER-APP-001)
 
 | Application | Paper, % of ideal (256c) | Ours | Verdict | Rests on |
 | --- | --- | --- | --- | --- |
@@ -247,7 +255,7 @@ by amounts that depend on the operands.
 | --- | --- | --- | --- |
 | Cores 56 %, SPM interconnect 30 %, banks 7 % (matmul) | as stated | not yet | `not run` (RTL fork, #141e, #141f, #141g) |
 
-### Table II: related work
+### Table 2: related work
 
 The rows for other systems are the paper's statements about them, unchanged
 and not re-checked. Our row: 32-bit RISC-V; 256 cluster PEs and 256 total at
