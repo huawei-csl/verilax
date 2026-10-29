@@ -112,8 +112,9 @@ What is genuinely unsettled:
   groups of failures are deliberate: the governance functions that
   [[CHR-SCOPE-001]] leaves out (18 tests), and `flow_report.py`'s rendering
   (about 70: each stage's headline and figure note, the input formats it
-  parses), which [[CLI-REP-001]] calls presentation. Whether the board's words
-  belong in the tree is open.
+  parses), which [[CLI-REP-001]] calls presentation. The user decided on
+  2026-10-29 that the board's words stay out ([[D-0012]]), so a rebuild is
+  complete without them.
 - [[Q-005]]: `--reuse` can reuse a stage whose last verdict was FAIL, because
   freshness never reads the verdict.
 - [[Q-004]]: a relaxed `pnr` is PARTIAL, so `signoff` never measures the

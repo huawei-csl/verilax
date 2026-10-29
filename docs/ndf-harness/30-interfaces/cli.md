@@ -340,9 +340,10 @@ its `at:` when one is given. Otherwise its column is its depth in the `from`
 graph and its row is its order within that column. A stage the design skips is
 dropped from the figure, along with its boxes and edges.
 
-The rest of the rendering is presentation and outside what this tree fixes:
-which headline each stage's cell quotes from its log, the theme, and the
-HTML. `scripts/build_report.py` owns the theme.
+The rest of the rendering is presentation and outside what this tree fixes
+([[D-0012]]): which headline each stage's cell quotes from its log, the log
+formats it parses to find it, the theme, and the HTML.
+`scripts/build_report.py` owns the theme.
 
 ## A run's identity, and a tree that moves under it {#CLI-RUN-001}
 <!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=CLI-FLOW-002

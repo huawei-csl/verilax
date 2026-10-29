@@ -11,6 +11,20 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-10-29 — The board's words stay presentation
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `30-interfaces/cli.md`, `decisions/D-0012.md` (new), `README.md`
+  · prefixes `CLI` `D` · baseline `spec-v0.1`
+- **Kind:** decision, refined
+- **Source:** the user, 2026-10-29, closing what the 2026-10-28 entry below left
+  open
+- **Clauses added:** `D-0012`
+- **Clauses modified:** `CLI-REP-001` cites D-0012 and names the parsed log
+  formats as presentation as well; no `since=` bumped
+- **Invalidates:** nothing. The ~70 `flow_report.py` rendering tests stay
+  outside what a rebuild from this tree is held to.
+
 ### 2026-10-28 — What the eleventh clean-room rebuild still had to guess
 
 - **Author:** andri · **Commit:** this entry's
