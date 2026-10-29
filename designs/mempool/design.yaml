@@ -85,22 +85,39 @@ flow:
     designs/mempool/hw/rtl/ IS the RTL, read by ORFS's slang front-end (D-0006)
   backends:      n/a       same as rtl — there is no pyCircuit source to lower
   check-pycc:    n/a       same as rtl — there is no pyCircuit source to lower
-  soc:           run
-  fw:            run
+  soc:           n/a       no register blocks or memory map are generated: D-0015's DMA frontend
+    registers are a handful of words written in mp_dma.sv straight from their clauses, and
+    the evaluation system around the cluster — L2, boot ROM, SYS-CTRL-001's control
+    registers — is the testbench's model (D-0022, tests/tb/mempool_tb.sv), so there is no
+    hw/spec to generate from
+  fw:            n/a       the programs are compiled by tests/mempool_sim.py, per configuration:
+    the hart, tile and group counts and the address map are -D defines of the cluster each
+    program runs on, so there is no one build of a program for this stage to make; the
+    unit and conform-* stages compile what they run
   rtlsim:        run
   conform-rtl:   run
   check-backends: n/a       same as rtl — there is no pyCircuit source, so there are no two
     lowerings to compare
-  sweep:         run
+  sweep:         n/a       check-backends across a corpus — same reason as check-backends: there
+    are no two lowerings to compare. The corpus itself (tests/sw/, sw/kernels/, sw/apps/)
+    runs on every reduced cluster in the unit stage
   coverage:      run
-  isa:           run
+  isa:           unserved  owed: VER-ISA-001 compares the retire stream against VER-MODEL-001's
+    golden ISA model of one RV32IMA + Xpulpimg hart, and neither the model nor the core's
+    retire stream exists yet. Until then every program checks its own result
   synth:         run
-  lec:           run
+  lec:           unserved  owed an RTL-vs-netlist proof of the hardened tile, but lec.sh reads
+    pyCircuit's emitted <top>.v and this design's RTL is hand-written SystemVerilog that
+    ORFS's slang front-end maps (D-0006); no equivalence flow here reads that source set yet.
+    conform-synth and conform-pnr run the tile's programs on both netlists meanwhile
   conform-synth: run
   pnr:           run
   conform-pnr:   run
   signoff:       run
-  power:         run
+  power:         unserved  owed post-layout power from simulated activity (VER-POW-001), but
+    hdl/scripts/power.sh drives only the fir6_sim harness and exits 42 for this design: the
+    tile's program-driven bench (tests/tb/mp_tile_world.sv) records no VCD yet. TODO #141q
+    builds that stage, tile first
   esl:           n/a       the paper measures from RTL simulation, not from a model —
     VER-CNT-001 requires the cycle classification to come from the RTL — and no
     performance model in this repository models this design

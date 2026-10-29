@@ -1,9 +1,10 @@
 """The hardened tile's gate netlists run the same programs as its RTL.
 
-The flow's `conform-synth` and `conform-pnr` legs serve pyCircuit designs and
-firmware-oracle SoCs; this design is neither yet, so the check lives here,
-outside the `unit` stage (marker `needs_sim`), and is run by hand after
-`synth` or `pnr`:
+The flow's `conform-rtl`, `conform-synth` and `conform-pnr` legs run this file
+(TODO #141e): `hdl/scripts/conform.sh` points it at one artifact through
+`FIR6_VERILOG` — the design's filelist `hw/rtl/mempool.f` for the rtl leg, ORFS's
+`1_2_yosys.v` or `6_final.v` for the gate legs. Outside the `unit` stage (marker
+`needs_sim`); run by hand, with no artifact named, it takes both netlists:
 
     python3 -m pytest designs/mempool/tests -m needs_sim -q
 
@@ -11,6 +12,7 @@ Each netlist is read with the ASAP7 RVT cell models and the SRAM macros'
 models, in tb/mp_tile_world.sv exactly as the RTL is. A Verilator build of the
 tile netlist takes about 20 minutes and 4 GB.
 """
+import os
 from pathlib import Path
 
 import pytest
@@ -21,14 +23,24 @@ pytestmark = pytest.mark.needs_sim
 
 RESULTS = ms.DESIGN / "build" / "pnr" / "results" / "asap7" / "mp_tile" / "base"
 NETLISTS = {"synth": RESULTS / "1_2_yosys.v", "pnr": RESULTS / "6_final.v"}
+# The one artifact a conform leg names. A filelist is the RTL itself, built as
+# `rtlsim` builds it; a netlist is read with this suite's own cell set, which
+# adds the set/reset flip-flop the platform's models lack (tb/asap7_dffasr.v).
+ARTIFACT = os.environ.get("FIR6_VERILOG")
+if ARTIFACT:
+    NETLISTS = {Path(os.environ.get("FIR6_SIM_DIR", "flow")).name: Path(ARTIFACT)}
 
 
 @pytest.fixture(scope="module", params=sorted(NETLISTS))
 def gate_sim(request):
     net = NETLISTS[request.param]
-    if not net.exists():
-        pytest.skip(f"no {net.name}: run the {request.param} stage first")
     cfg = ms.Config.parse("tile")
+    if net.suffix == ".f":
+        return cfg, ms.build_sim(cfg)
+    if not net.exists():
+        if ARTIFACT:
+            pytest.fail(f"no {net}: the leg's artifact is missing")
+        pytest.skip(f"no {net.name}: run the {request.param} stage first")
     return cfg, ms.build_sim(cfg, netlist=net, cells=ms.asap7_cells(), tag=request.param)
 
 

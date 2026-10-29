@@ -181,6 +181,19 @@ case "${ORACLE}" in
     *)            LEG_LOG=pytest.log ;;
 esac
 
+# A GOLDEN SUITE OVER HAND-WRITTEN SYSTEMVERILOG (mempool, TODO #141e). Such a
+# design has no pyCircuit source and no `hw/soc`, but it has RTL all the same:
+# its manifest marks `rtl` n/a and its `pnr/config.mk` names the sources ORFS's
+# slang front-end reads, the predicate synth.sh and pnr.sh already branch on.
+# Its suite builds its own model from the design's filelist, so the rtl leg's
+# artifact is that filelist and the gate legs' are ORFS's own results tree.
+HANDWRITTEN=0
+if [ "${ORACLE}" = golden ] && [ "${DESIGN_HAS_IMPL:-0}" != 1 ] \
+   && case " ${DESIGN_NA:-} " in *" rtl "*) true ;; *) false ;; esac \
+   && grep -q '^export VERILOG_FILES' "${REPO_DIR}/designs/${DESIGN}/pnr/config.mk" 2>/dev/null; then
+    HANDWRITTEN=1
+fi
+
 # The three legs, and the only three lines that differ between them.
 #
 # --x-assign 0 --x-initial 0: ASAP7's flip-flops have no reset pin — a
@@ -223,6 +236,11 @@ case "${AGAINST}" in
             WHAT="the vendored RTL"
             WRITER="vendored in designs/${DESIGN}/hw -- see its README"
         fi
+        if [ "${HANDWRITTEN}" = 1 ]; then
+            NETLIST="$(ls "${REPO_DIR}/designs/${DESIGN}"/hw/rtl/*.f 2>/dev/null | head -1)"
+            WHAT="the hand-written RTL"
+            WRITER="hand-written in designs/${DESIGN}/hw/rtl"
+        fi
         # The one leg that also carries the structural clauses. IO-SIG-001's
         # port list and CON-RES-001's flip-flop count are claims about THIS
         # file, and no gate netlist can answer them (designs/fir/tests/conftest.py).
@@ -233,7 +251,7 @@ case "${AGAINST}" in
         # A design this repository does not emit RTL for is synthesised by ORFS's
         # slang front-end (`synth.sh` execs `pnr.sh --to synth`), so its gate
         # netlist is in ORFS's own results tree and there is no `.mapped.v`.
-        [ "${ORACLE}" = firmware ] && \
+        { [ "${ORACLE}" = firmware ] || [ "${HANDWRITTEN}" = 1 ]; } && \
             NETLIST="${BUILD}/pnr/results/asap7/${DESIGN_TOP}/${VARIANT}/1_2_yosys.v"
         EXTRA_V=("${CELL_V[@]}")
         VFLAGS="${GATE_FLAGS}"
@@ -258,7 +276,7 @@ esac
 # Asked of the GENERATOR path only. A firmware-oracle design has no pyCircuit
 # source by definition — its RTL is vendored — and it has a netlist all the
 # same, so this gate would refuse the very legs that can run.
-if [ "${ORACLE}" != firmware ] && [ "${DESIGN_HAS_IMPL:-0}" != 1 ]; then
+if [ "${ORACLE}" != firmware ] && [ "${HANDWRITTEN}" = 0 ] && [ "${DESIGN_HAS_IMPL:-0}" != 1 ]; then
     printf '\033[33m  # %s\033[0m\n' "${WRITER}"
     printf '    \033[33m↳\033[0m %s\n' \
         "${DESIGN} has no pyCircuit implementation, so there is no ${AGAINST} artifact to check" \
@@ -305,6 +323,16 @@ oracle_files() {
         *)
             [ -n "${DESIGN_TESTS}" ] && \
                 find "${REPO_DIR}/${DESIGN_TESTS}" -type f -name '*.py' -o -type f -name '*.cpp' | sort
+            # A hand-written design's suite also brings its testbench as
+            # SystemVerilog and its programs as C, and its rtl leg's artifact is a
+            # filelist whose bytes are names: the sources it names are what that
+            # verdict is about.
+            if [ "${HANDWRITTEN}" = 1 ]; then
+                find "${REPO_DIR}/${DESIGN_TESTS}" -type f \( -name '*.sv' -o -name '*.v' \
+                     -o -name '*.c' -o -name '*.h' -o -name '*.S' -o -name '*.ld' \) | sort
+                [ "${AGAINST}" = rtl ] && \
+                    find "$(dirname "${NETLIST}")" -type f \( -name '*.sv' -o -name '*.svh' \) | sort
+            fi
             ;;
     esac
     return 0
@@ -435,6 +463,8 @@ fi
 # Collection only, no fixtures, ~0.1s for all three calls — the run it annotates
 # is a hundred seconds of Verilator.
 collect() {                      # marker expression -> nodeids, one per line
+    # Collected as the leg will run, artifact named: a suite may parametrise on it.
+    FIR6_VERILOG="${NETLIST}" FIR6_SIM_DIR="${OUT}" \
     "${PYTHON:-python3}" -m pytest "${REPO_DIR}/${DESIGN_TESTS}" \
         -q --collect-only -m "$1" 2>/dev/null | grep '::' | sort
 }
