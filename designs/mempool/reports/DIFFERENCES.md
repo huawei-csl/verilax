@@ -4,7 +4,8 @@ TODO #R9, task 2, variant `mempool` (the paper alone, [D-0001](../ndf/decisions/
 This file is the companion of the paper with our results put in: the original's
 text, figures and tables with this repository's numbers, kept in the private repo at
 `docs/reports-internal/mempool-paper/mempool/` (`paper.pdf`, and `paper-marked.pdf`
-with its changes marked) because the text is IEEE's. Its figures, tables and numbers
+with its changes marked) because the text is the paper's own (arXiv 2303.17742v2, under arXiv's
+non-exclusive licence, not a CC one). Its figures, tables and numbers
 are drawn here, in [`paper/`](paper/), by `paper/scripts/make_figures.py`. Once TODO #141h's reproduction report exists, this file
 becomes its weekly refresh rather than a second copy.
 
@@ -15,12 +16,19 @@ becomes its weekly refresh rather than a second copy.
 **Changes since the last edition:** none. This is the first edition, so no
 placeholder was filled and no number moved. Later on 2026-10-28 (TODO #141j) the
 placeholders of Figs. 1, 2, 3, 8 and 9 were replaced by diagrams drawn for this
-implementation; no number moved.
+implementation; no number moved. On 2026-10-29 the paper's base text moved from
+the IEEE PDF to the arXiv version (see **Source** below); no paper value and no
+number of ours moved.
 
 ## How to read the verdicts
 
-- **Source.** The paper is IEEE TC 72(12), 2023, `tc23`, at
-  `docs/reports-internal/papers/MemPool_A_Scalable_Manycore_Architecture_With_a_Low-Latency_Shared_L1_Memory.pdf`.
+- **Source.** Since 2026-10-29 the paper's text is the arXiv version, 2303.17742v2
+  (28 Nov 2023), from its LaTeX source at
+  `docs/reports-internal/papers/arxiv-2303.17742v2/src/main.tex`, published as IEEE TC
+  72(12), 2023, `tc23`, DOI 10.1109/TC.2023.3307796. Section and table numbers are
+  arXiv's (§8.2.1, Table 1), not the IEEE PDF's roman ones (§VIII-B-1, Table I); every
+  paper value quoted here is the same in both, the plotted ones checked against the
+  arXiv source's own figures.
   Its values here are the ones restated in
   [`ndf/50-verification/acceptance.md`](../ndf/50-verification/acceptance.md). A
   `≈` marks a value read off a plot.
@@ -48,16 +56,16 @@ implementation; no number moved.
 
 ## Per figure, table and headline claim
 
-### Headline claims (abstract, §I, §X)
+### Headline claims (abstract, §1, §10)
 
 | Claim | Paper | Ours | Normalisation | Verdict | Rests on |
 | --- | --- | --- | --- | --- | --- |
 | L1 within at most 5 cycles at zero load | 1 / 3 / 5 cycles | **1 / 3 / 5** on all three 16c clusters (`g1t4c4` has no remote group) | exact | `reproduced` at 16c; the 256-core all-pairs sweep of VER-LAT-001 is still owed (#141g) | D-0003, D-0014 |
 | 600 MHz at TT = 60 gate delays | 60 | the stale tile: 339 MHz at TT = **≈150 FO4** (FO4 = 19.6 ps, read from the ASAP7 TT library). The cluster has not been routed | gate delays (FO4) per cycle, ±25 % | `not run` (the cluster is owed by #141f). The tile alone indicates `deviates`, about 2.5× | D-0006, D-0020 |
 | 229 GOPS, 180 GOPS/W (2dconv double-buffered) | 229 GOPS, 180 GOPS/W | not yet (needs post-layout power) | GOPS/W → OP per add-equivalent | `not run` (#141e, #141f, #141g) | D-0020 |
-| IPC 0.96 / "up to 96 %" utilisation (§I, §X; the double-buffered runs) | 0.96 | double-buffered whole-run IPC **0.37–0.79** (16c) | direct, ±5 % | `not run` → indicates `deviates` | D-0021 item 4, D-0028 |
-| Memory stalls "< 2 %" (abstract) / "4 %" (§I, §X) | ≤ 4 % (D-0021 item 3) | all stalls together **12–46 %** of core-cycles (16c). Memory stalls cannot yet be split from RAW and instruction-path stalls | share of cycles | not a criterion. Our number is **not consistent** with the paper's, even as an upper bound | D-0021 item 3 |
-| 12.8 mm², 482 MHz worst case (§VI-B) | 12.8 mm² | not yet (no cluster layout) | kGE; SS period as the 482/600 ratio | `not run` (#141f) | D-0020 |
+| IPC 0.96 / "up to 96 %" utilisation (§1, §10; the double-buffered runs) | 0.96 | double-buffered whole-run IPC **0.37–0.79** (16c) | direct, ±5 % | `not run` → indicates `deviates` | D-0021 item 4, D-0028 |
+| Memory stalls "< 2 %" (abstract) / "4 %" (§1, §10) | ≤ 4 % (D-0021 item 3) | all stalls together **12–46 %** of core-cycles (16c). Memory stalls cannot yet be split from RAW and instruction-path stalls | share of cycles | not a criterion. Our number is **not consistent** with the paper's, even as an upper bound | D-0021 item 3 |
+| 12.8 mm², 482 MHz worst case (§6.2) | 12.8 mm² | not yet (no cluster layout) | kGE; SS period as the 482/600 ratio | `not run` (#141f) | D-0020 |
 
 ### Fig. 1, 2, 3, 8, 9: architecture diagrams
 
@@ -91,7 +99,7 @@ caption says so. The verdict judges the structure drawn against the paper's.
 | "25 % stack accesses gain up to 27 %" | 27 % | not yet | `not run` (#141g) | D-0012 |
 | The address map is a bijection, and sequential regions stay in their tile (VER-ADDR-001) | (the design's claim) | **passes** for every legal `s` (`tests/test_addressing.py`) | `reproduced` (functional) | D-0012 |
 
-### Fig. 6, Fig. 7, §IV-B: instruction-cache ablation (VER-IC-001)
+### Fig. 6, Fig. 7, §4.2: instruction-cache ablation (VER-IC-001)
 
 | | Paper | Ours | Verdict | Rests on |
 | --- | --- | --- | --- | --- |
@@ -100,7 +108,7 @@ caption says so. The verdict judges the structure drawn against the paper's.
 | Performance, final vs baseline | +2 % | not yet | `not run` (#141g) | D-0024 |
 | Tile energy, small / big | ≈ −28 % / ≈ −24 % | not yet | `not run` | — |
 
-### §V-E: AXI radix and RO cache (VER-AXI-001)
+### §5.5: AXI radix and RO cache (VER-AXI-001)
 
 | | Paper | Ours | Verdict | Rests on |
 | --- | --- | --- | --- | --- |
@@ -122,7 +130,7 @@ caption says so. The verdict judges the structure drawn against the paper's.
 | Group 12 MGE; cluster 12.8 mm² | 12 MGE / 12.8 mm² | not yet | kGE | `not run` (#141f) | — |
 | Shares (tiles, interconnect, DMA; cores, banks, I$ within a tile) | Fig. 12 | not yet: no hierarchical area report | ±10 points | `not run` (#141f) | — |
 
-### Table I: kernels (VER-KERN-001)
+### Table 1: kernels (VER-KERN-001)
 
 | Kernel | IPC: paper / ours (16c) | OP/cycle/core: paper ÷ 256 / ours (16c) | Power, GOPS/W | Verdict (IPC; OP/cycle) | Rests on |
 | --- | --- | --- | --- | --- | --- |
@@ -164,7 +172,7 @@ the idealized core: one core alone on its share of the problem.
 The compute/control split and the I$/LSU/RAW split need VER-CNT-001's
 classification (#141g). "Stalls together" is 1 − IPC − sleep.
 
-### Fig. 15, §VIII-B-1: double-buffered kernels (VER-DBUF-001)
+### Fig. 15, §8.2.1: double-buffered kernels (VER-DBUF-001)
 
 | Kernel | Paper, steady rounds | Ours (16c) | Verdict | Rests on |
 | --- | --- | --- | --- | --- |
@@ -176,7 +184,7 @@ classification (#141g). "Stalls together" is 1 − IPC − sleep.
 | Text claim: double buffering beats single rounds | higher | **lower** (matmul IPC 0.69–0.79 against 0.81–0.84 single-round) | `not run` → indicates `not reproduced` | D-0028 |
 | DMA setup ≈ 30 cycles; L2 at 12 cycles | 30 / 12 | L2 at 12 cycles, by construction (+1 cycle from D-0030's registered adapter); DMA setup not measured | `not run` | D-0013, D-0030 |
 
-### §VIII-B-2: applications (VER-APP-001)
+### §8.2.2: applications (VER-APP-001)
 
 | Application | Paper, % of ideal (256c) | Ours, speed-up of 16 (% of ideal) | Tolerance | Verdict | Rests on |
 | --- | --- | --- | --- | --- | --- |
@@ -198,7 +206,7 @@ classification (#141g). "Stalls together" is 1 − IPC − sleep.
 | --- | --- | --- | --- |
 | Cores 56 %, SPM interconnect 30 %, banks 7 % (matmul) | as stated | not yet. The tile's ORFS report has a default-activity estimate (0.123 W), which is not CON-METH-001's measurement and is not used | `not run` (#141e, #141f, #141g) |
 
-### Table II: related work
+### Table 2: related work
 
 The rows for other systems are the paper's statements about them, unchanged
 and not re-checked. Our row: 32-bit RISC-V; 256 cluster PEs and 256 total at
