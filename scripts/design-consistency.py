@@ -187,6 +187,22 @@ def _exists(rel: str) -> bool:
     return (REPO_ROOT / rel).exists()
 
 
+def _delta_base(ndf: str) -> str | None:
+    """The sibling tree a delta tree inherits from, or None.
+
+    A delta tree (mempool-pulp's) holds only the clauses it replaces and names
+    the tree it inherits the rest from among its `sources:` as `../../<d>/ndf`;
+    the members it does not carry are that tree's. A regex, like `_testpaths`,
+    so this runs before anything is installed.
+    """
+    try:
+        text = (REPO_ROOT / ndf / "ndf.yaml").read_text()
+    except OSError:
+        return None
+    m = re.search(r"^\s*-\s*\.\./\.\./([\w.-]+)/ndf\b", text, re.M)
+    return f"designs/{m.group(1)}/ndf" if m else None
+
+
 def _testpaths() -> list[str]:
     """`pyproject.toml`'s `testpaths`, so "a bare pytest collects it" is checkable.
 
@@ -228,11 +244,17 @@ def check_design(name: str) -> list[Finding]:
         add("ndf-root", OK, d.ndf)
 
     missing = [m for m in NDF_MEMBERS if d.ndf and not _exists(f"{d.ndf}/{m}")]
+    base = _delta_base(d.ndf) if d.ndf else None
+    inherited = [m for m in missing if base and _exists(f"{base}/{m}")]
+    missing = [m for m in missing if m not in inherited]
     if not d.ndf or not _exists(d.ndf):
         add("ndf-shape", PENDING, "no tree to check yet")
     elif missing:
         add("ndf-shape", DIVERGES, f"{d.ndf}/ lacks {', '.join(missing)}",
             "every tree carries the same members — see `rules`")
+    elif inherited:
+        add("ndf-shape", OK, f"{len(NDF_MEMBERS)} members, "
+            f"{', '.join(inherited)} inherited from {base}/")
     else:
         add("ndf-shape", OK, f"{len(NDF_MEMBERS)} members")
 

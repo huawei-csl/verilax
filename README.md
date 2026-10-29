@@ -109,6 +109,7 @@ elaborated the design.
 | [`cva6-ara`](designs/cva6-ara/ndf/README.md) | a CVA6 + Ara vector CPU complex, `cv64a6_imafdcv_sv39` hosting Ara at 2 lanes / VLEN 2048. Clauses read out of somebody else's configuration packages, honestly labelled as interpretation | `compute` | 11 / 26 |
 | [`xiangshan`](designs/xiangshan/ndf/README.md) | XiangShan Kunminghu at `MinimalConfig` — an 8-wide out-of-order RV64GCVH core with a 48-entry reorder buffer, measured once at 1.389 instructions per cycle. The Chisel is vendored and elaborated here (D-0007); every parameter clause is gated against it, and the physical stages run on its elaboration | `compute` | 7 / 26 |
 | [`mempool`](designs/mempool/ndf/README.md) | MemPool — 256 RISC-V cores sharing a 1 MiB L1 that each reaches in at most five cycles, re-derived from its TC 2023 paper alone (a clean room, D-0001). A first implementation in parameterised SystemVerilog, simulated on reduced clusters; the flow hardens one tile (D-0006) | `compute` | 11 / 26 |
+| [`mempool-pulp`](designs/mempool-pulp/ndf/README.md) | `mempool` again, with the sources its paper cites for the core, the DMA engine and the ISA extension admitted (D-0001), so the two can be compared figure by figure. A delta tree; its RTL, programs and tests are forked from `mempool`'s and change only where a clause here replaces one there | `compute` | 11 / 26 |
 
 <!-- /designs -->
 

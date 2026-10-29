@@ -1,0 +1,134 @@
+# Implementation manifest for MemPool-PULP — mempool with the PULP sources admitted.
+# Schema: scripts/design.py. Every path is repo-relative.
+#
+# FORKED from designs/mempool/ at 803e48b (TODO #148a): this manifest, hw/,
+# sw/, tests/ and pnr/ were copied with their paths renamed and nothing else
+# changed, and the copied tests passed unchanged (93 passed, 18 needs_sim
+# skipped). Every later difference is a clause of designs/mempool-pulp/ndf/
+# that tracks= its mempool twin. Below, an unprefixed D-*/clause reference
+# that this tree does not define is the mempool tree's (mempool:D-0006, ...).
+#
+# The mempool tree's header follows.
+#
+#
+# The tree is re-derived from the TC 2023 paper alone (D-0001). Its first
+# implementation is hand-written, parameterised SystemVerilog under
+# designs/mempool-pulp/hw/rtl/ (D-0006): one source elaborates every configuration,
+# from the paper's 256-core cluster (mempool_cluster with its defaults) down to
+# a single tile.
+#
+# WHICH CONFIGURATION EACH STAGE MEASURES (D-0006):
+#   synth, pnr, signoff, power   ONE TILE — mp_tile with the paper's tile
+#                                parameters (4 cores, 16 x 1 KiB banks, 2 KiB
+#                                L1 I$), elaborated in the full cluster's
+#                                address map (16 tiles/group, 4 groups). Not
+#                                the group, not the cluster.
+#   unit                         small clusters in RTL simulation (Verilator):
+#                                4 groups x 2 tiles x 2 cores and smaller, the
+#                                full TopH topology at reduced size, plus an
+#                                elaboration of the full 256-core cluster.
+design: mempool-pulp
+title: MemPool-PULP — mempool's 256-core shared-L1 RISC-V manycore, from its paper; synth, pnr and signoff measure ONE TILE (mp_tile — 4 cores, 16 x 1 KiB banks, 3.0 ns), not the cluster (D-0006)
+
+ndf: designs/mempool-pulp/ndf
+
+# harness.yaml's design class. `compute`: every core runs its own RV32IMA +
+# Xpulpimg instruction stream (CHR-000), and VER-MODEL-001 makes the conformance
+# check a differential one against a golden ISA model. The model, the corpus and
+# the kernels (RT-KERN-001) are all still to be written, and an entry naming a
+# file that does not exist would claim otherwise, so one role is bound: the
+# runner. tests/mempool_sim.py builds the RTL model through hdl/scripts/rtlsim.py
+# and boots a program on it, and it is what the `rtlsim` and `coverage` stages
+# reach (TODO #131c/#131d). What it emits is the program's own verdict and the
+# per-cycle dump of the tile's ports, not yet an event stream a comparator joins.
+class: compute
+
+harness:
+  program-runner: designs/mempool-pulp/tests/mempool_sim.py   # model(), coverage_dumps()
+
+# The reduced configuration's top: the tile the flow hardens (D-0006). The
+# design point's top is mempool_cluster; it is elaborated and simulated, not
+# hardened.
+rtl:
+  top: mp_tile
+
+# 3000 ps at TT: CON-TIME-001's "about 60 gate delays" as this flow measured
+# them in ASAP7 RVT (D-0006; 1000 ps was the first reading and missed by
+# 1360 ps; placed, the path is 2.4-2.7 ns before the clock tree).
+# designs/mempool-pulp/pnr/constraint.sdc states the same period and takes
+# precedence; the two are kept in step on purpose.
+clock-ns: 3.0
+
+build: designs/mempool-pulp/build
+
+# Which DRC decks `signoff` runs over the tile's layout -- cva6-ara's split
+# (see its design.yaml for each deck). ASAP7's full deck in one deep run was
+# still inside one enclosure rule after 40 minutes on this 280 MB GDS
+# (2026-10-24), where the split decks are each on the engine they finish on;
+# together they are every rule once, and signoff.txt's drc row rolls them up.
+signoff-drc: metal/tiled front/deep lup/deep
+
+tests: designs/mempool-pulp/tests
+
+# What the flow does for this design, stage by stage, in the order it runs them.
+# Every stage `harness.yaml` declares has a row here and `scripts/design.py
+# check` refuses a manifest that is missing one: a stage added to the flow is a
+# question every design has to answer, and silence would answer it by skipping.
+#
+#   run        the flow runs it. Whether it SUCCEEDS is a question for the run
+#   n/a        this design has no need of what the stage does, with the reason
+#   unserved   it is owed what the stage does and this repository cannot provide
+#              it — the flow skips it either way, and `scripts/harness.py` reads
+#              the two apart, so an unserved stage never excuses a harness role
+flow:
+  deps:          run
+  spec:          run
+  params:        n/a       no clause-to-code surface map is declared for this design: the
+    PRM clauses have no implementation yet whose parameters one could read
+  unit:          run
+  impl:          n/a       the implementation is hand-written SystemVerilog (D-0006), not a
+    pyCircuit source this stage could count; designs/mempool-pulp/hw/rtl/ is the implementation
+  impl-gate:     n/a       this gate is pyCircuit's own (scripts/ndf2rtl.py drives a DSL through
+    pycc); this design's RTL is hand-written SystemVerilog, so what it is owed is a gate that
+    holds RTL against the NDF, and that is a different stage from this one
+  rtl:           n/a       there is no pyCircuit source to lower: the SystemVerilog under
+    designs/mempool-pulp/hw/rtl/ IS the RTL, read by ORFS's slang front-end (D-0006)
+  backends:      n/a       same as rtl — there is no pyCircuit source to lower
+  check-pycc:    n/a       same as rtl — there is no pyCircuit source to lower
+  soc:           n/a       no register blocks or memory map are generated: D-0015's DMA frontend
+    registers are a handful of words written in mp_dma.sv straight from their clauses, and
+    the evaluation system around the cluster — L2, boot ROM, SYS-CTRL-001's control
+    registers — is the testbench's model (D-0022, tests/tb/mempool_tb.sv), so there is no
+    hw/spec to generate from
+  fw:            n/a       the programs are compiled by tests/mempool_sim.py, per configuration:
+    the hart, tile and group counts and the address map are -D defines of the cluster each
+    program runs on, so there is no one build of a program for this stage to make; the
+    unit and conform-* stages compile what they run
+  rtlsim:        run
+  conform-rtl:   run
+  check-backends: n/a       same as rtl — there is no pyCircuit source, so there are no two
+    lowerings to compare
+  sweep:         n/a       check-backends across a corpus — same reason as check-backends: there
+    are no two lowerings to compare. The corpus itself (tests/sw/, sw/kernels/, sw/apps/)
+    runs on every reduced cluster in the unit stage
+  coverage:      run
+  isa:           unserved  owed: VER-ISA-001 compares the retire stream against VER-MODEL-001's
+    golden ISA model of one RV32IMA + Xpulpimg hart, and neither the model nor the core's
+    retire stream exists yet. Until then every program checks its own result
+  synth:         run
+  lec:           unserved  owed an RTL-vs-netlist proof of the hardened tile, but lec.sh reads
+    pyCircuit's emitted <top>.v and this design's RTL is hand-written SystemVerilog that
+    ORFS's slang front-end maps (D-0006); no equivalence flow here reads that source set yet.
+    conform-synth and conform-pnr run the tile's programs on both netlists meanwhile
+  conform-synth: run
+  pnr:           run
+  conform-pnr:   run
+  signoff:       run
+  power:         unserved  owed post-layout power from simulated activity (VER-POW-001), but
+    hdl/scripts/power.sh drives only the fir6_sim harness and exits 42 for this design: the
+    tile's program-driven bench (tests/tb/mp_tile_world.sv) records no VCD yet. TODO #141q
+    builds that stage, tile first
+  esl:           n/a       the paper measures from RTL simulation, not from a model —
+    VER-CNT-001 requires the cycle classification to come from the RTL — and no
+    performance model in this repository models this design
+  model:         n/a       model/tests exercises that performance model
