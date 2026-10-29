@@ -180,6 +180,11 @@ pull_one "${SLURM_LOGDIR}/*.out" "${REPO_DIR}/${SLURM_LOGDIR}" "job logs"
 # folded carries logs/runs/<run>/.folded (flow.sh writes it for its own runs,
 # this script for the ones it folds), and the marker never crosses the wire. So
 # a record that pushback.sh already delivered is folded here just the same.
+# A record is named by design and commit, so a second clean run at the same
+# commit REPLACES the first one's run.tsv and meta.tsv under the same name, and
+# the old marker would hide it (job 5833069's conform stages, landing on job
+# 5833046's pnr record, TODO #140). So a run.tsv newer than its marker is new
+# too: rsync keeps the cluster's mtimes, and the marker is written here after.
 # Folding is order-independent besides: a row is never replaced by an older one.
 PY="${REPO_DIR}/.venv/bin/python"; [ -x "${PY}" ] || PY=python3
 RSYNC+=(--exclude .folded)
@@ -187,7 +192,8 @@ pull_rel "designs/*/reports/status/logs/runs" "run records"
 pull_rel "designs/*/reports/status/logs/patches" "patches"
 NEW_RUNS=()
 for r in "${REPO_DIR}"/designs/*/reports/status/logs/runs/*/; do
-    [ -d "${r}" ] && [ ! -e "${r}.folded" ] && NEW_RUNS+=("$(r="${r%/}"; echo "${r#"${REPO_DIR}/"}")")
+    [ -d "${r}" ] || continue
+    [ ! -e "${r}.folded" ] || [ "${r}run.tsv" -nt "${r}.folded" ] && NEW_RUNS+=("$(r="${r%/}"; echo "${r#"${REPO_DIR}/"}")")
 done
 
 if [ "${#NEW_RUNS[@]}" = 0 ]; then
