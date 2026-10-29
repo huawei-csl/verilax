@@ -118,8 +118,8 @@ A stage with an independent oracle MUST write a tally, the artifact it marks
 
 ```text ndf:normative
 compared   required   comparisons made against the oracle; comparisons, not tests or cycles
-matched    required   of those, the ones that agreed
-oracle     optional   independent | co-generated; absent means independent
+matched    required   of those, the ones that agreed; absent when oracle is unbanded
+oracle     optional   independent | co-generated | unbanded; absent means independent
 subject    optional   what was compared, when it is not the design itself
 streams    optional   context, printed when non-zero
 traces     optional   likewise
@@ -130,6 +130,11 @@ samples    optional   likewise
 The run summary MUST print, under each such stage,
 `<compared> compared · <pct>% matched[ · drove <context>]`. The percentage has
 three decimals and MUST NOT round up to `100.000` while `matched < compared`.
+
+An `unbanded` tally is a measurement against a reference with no agreed band
+([[D-0015]]). It has no `matched`, and the summary MUST print
+`<compared> timed, no band` for it, with no percentage. It MUST NOT enter any
+total.
 
 Totals MUST be kept per oracle kind and never summed across kinds. The ratio is
 recomputed from the summed counts, never averaged. A million co-generated

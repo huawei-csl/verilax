@@ -783,6 +783,29 @@ artifacts:
     collect: keep
 ```
 
+## Artifact `perf-stimulus` {#MAN-ART-039}
+<!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=STG-ART-001 derived-from=harness.yaml -->
+
+```text ndf:normative
+
+  perf-stimulus:
+    path: <build>/perf/stimulus.tsv
+    by: perf
+    collect: keep
+    records: stimulus
+```
+
+## Artifact `perf-table` {#MAN-ART-040}
+<!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=STG-ART-001 derived-from=harness.yaml -->
+
+```text ndf:normative
+
+  perf-table:
+    path: <build>/perf/perf.tsv
+    by: perf
+    collect: keep
+```
+
 ## Artifact `multidriven` {#MAN-ART-034}
 <!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=STG-ART-001 derived-from=harness.yaml -->
 

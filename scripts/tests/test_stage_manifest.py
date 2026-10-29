@@ -69,9 +69,11 @@ def test_both_readings_of_the_stage_list_agree():
 
 def test_the_order_is_the_manifest_key_order():
     """No separate `order:` field to disagree with the entries — the block's own
-    key order IS the run order, and `deps` first and `model` last is the flow."""
+    key order IS the run order, and `deps` first and `perf` last is the flow —
+    `perf` reads what `esl` and `sweep` wrote (TODO #131b)."""
     assert list(STAGES)[0] == "deps"
-    assert list(STAGES)[-1] == "model"
+    assert list(STAGES)[-1] == "perf"
+    assert list(STAGES).index("perf") > max(list(STAGES).index(s) for s in ("esl", "sweep"))
     assert list(STAGES).index("impl") < list(STAGES).index("rtl")
     # `conform-<leg>` comes after the stage that writes what it reads.
     for leg, writer in (("rtl", "rtl"), ("synth", "synth"), ("pnr", "pnr")):
@@ -175,7 +177,7 @@ def test_the_policy_lists_are_the_ones_the_driver_used_to_hold():
     soft = [n for n, s in STAGES.items() if s.get("on-fail") == "soft"]
     partial = [n for n, s in STAGES.items() if s.get("on-exit-2") == "partial"]
     assert set(soft) == {"spec", "lec", "isa", "impl-gate", "coverage",
-                         "esl"}
+                         "esl", "perf"}
     assert set(partial) == {"spec", "lec", "isa", "pnr", "signoff", "sweep"}
     # Soft-fail is about a FAIL not stopping the run and partial is about exit 2
     # not being a FAIL at all. The two sets used to nest, and `impl-gate` is
@@ -198,10 +200,9 @@ def test_the_policy_lists_are_the_ones_the_driver_used_to_hold():
     # last stages, so halting there discarded nothing downstream but each other.
     # (`area`, the floorplan side path, was soft for the same reason and has
     # since been removed: no design here brings a workbook.) `model` is
-    # deliberately NOT soft. Nothing follows
-    # it, and it is the only check in the flow that can contradict the stage
-    # above it -- no stage here compares a cycle count against anything, so the
-    # model's own tests failing is the one verdict of the three that gates.
+    # deliberately NOT soft: the model's own tests failing is the one verdict
+    # about the model that gates. `perf` (TODO #131b) is soft because it is
+    # report-only — no band is agreed (#131a), so it measures and judges nothing.
     assert set(soft) & set(partial) == {"spec", "lec", "isa"}
 
 
@@ -242,8 +243,9 @@ def test_a_collected_artifact_says_which_stage_wrote_it():
     # asserted rather than derived so that adding a collected artifact is a
     # deliberate act: a run's report is built from exactly these files. 28 since
     # 2026-10-23: conform/pnr/run.log, the routed netlist's firmware log on the
-    # vendored path (TODO #122).
-    assert len(collected) == 28
+    # vendored path (TODO #122). 30 since 2026-10-29: `perf`'s table and tally
+    # (TODO #131b).
+    assert len(collected) == 30
     for name, art in collected:
         assert art["by"] in STAGES, name
         assert art["collect"] in ("keep", "stamp"), name
@@ -281,10 +283,11 @@ def test_a_when_splits_one_stage_over_two_paths_and_never_strands_a_design():
 
 def test_a_tally_belongs_to_a_stage_with_an_independent_oracle():
     """`records: stimulus` is what the summary totals, and a stage that drove
-    nothing cannot record what it drove."""
+    nothing cannot record what it drove. `perf`'s reference is an ESL model with
+    no agreed band, and its tally says so (`oracle unbanded`, TODO #131b)."""
     tallies = {a["by"] for a in ARTIFACTS.values()
                if a.get("records") == "stimulus"}
-    assert tallies == {"check-pycc", "conform-rtl", "conform-synth", "conform-pnr"}
+    assert tallies == {"check-pycc", "conform-rtl", "conform-synth", "conform-pnr", "perf"}
 
 
 # ---------------------------------------------------------------- the figure

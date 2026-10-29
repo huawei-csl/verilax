@@ -979,8 +979,8 @@ stages:
       that invited reading it as cycle-ACCURATE. It is a performance model: written
       independently of the RTL from the microarchitecture, trace-driven, and it says
       roughly when things happen. It is the `perf` oracle the ladder names, and the
-      comparison that would make it one -- its cycle counts against the RTL's within
-      a stated band -- is owed and not yet written (TODO #129).
+      comparison that makes it one -- its cycle counts against the RTL's -- is the
+      `perf` stage below (TODO #131b), report-only until a band is chosen.
 
       A side path: a performance model is a description of a design that exists BESIDE the
       flow rather than in it, so its role, `perf-model`, is optional — a design can be complete
@@ -1040,8 +1040,9 @@ stages:
     why: |
       `tier: verification` for `model-selfcheck`'s reason, one tier up. Everything the
       stage above reports is a claim the model makes, and a model that is wrong reports a
-      confident cycle count that nothing else in this flow can contradict — no stage here
-      compares a cycle number against anything. Its own tests are the only check there is.
+      confident cycle count that, until `perf` below, nothing else in this flow could
+      contradict. Its own tests check the model against itself; `perf` checks it against
+      the RTL, and only reports, since no band is agreed (TODO #131a).
 
       The whole suite, with no `-m` selection — unlike `unit`, whose markers hold back the
       tests that need an artifact the flow has not built at that point. Nothing under
@@ -1049,4 +1050,52 @@ stages:
       also why it is not `on-fail: soft` while the two stages above it are: those two
       describe a design beside the flow and a failure in either says nothing about the
       other, but this one is the last word on whether the description is worth reading.
+```
+
+## Stage `perf` {#MAN-STAGE-027}
+<!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=STG-STAGE-001 derived-from=harness.yaml -->
+
+```text ndf:normative
+
+  perf:
+    title: the ESL model's cycle counts vs the RTL's
+    map: hdl/scripts/perf_compare.py
+    tier: verification
+    run: python
+    requires: <repo>/designs/<name>/model/scripts/cycle_model.py
+    owner: hdl/scripts/perf_compare.py --build <build>
+    gap: hdl/scripts/perf_compare.py --build <build>
+    on-fail: soft
+    missing: |
+      compare this design's cycle model against its RTL
+      <name> brings no model/scripts/cycle_model.py, and its manifest says it runs this stage
+      there is no ESL model here to compare — see the esl stage
+    why: |
+      THE `perf` RUNG OF THE MODEL LADDER (TODO #131b), and the comparison the `esl`
+      stage's own note says is owed: its cycle count per trace against the RTL's, over
+      the corpus `sweep` has just replayed on the Verilog. `hdl/scripts/perf_compare.py`
+      joins `<build>/esl/corpus.tsv` to `sweep`'s summary by trace name and records the
+      ratio per trace in `<build>/perf/perf.tsv`.
+
+      The RTL's count is the cycle of its LAST RETIRE, read from the Verilog's own retire
+      log, and not the summary's `cycles` column, which is the budget the trace was run
+      for and the same whatever the design did. A trace is compared only when the RTL
+      drained: not capped, and quiet for the driver's stall window before the budget ran
+      out. A capped trace's count is a lower bound and an undrained one never finished;
+      both are listed with their state and never counted. At a 60 000-cycle cap that is
+      14 of 35 traces on the one design that brings a model.
+
+      A STAGE OF ITS OWN, AND NOT A LEVEL INSIDE `conform-rtl` (the choice #131b left to
+      the item, made with the user on 2026-10-29). The subject is the ESL model — whether
+      it says roughly when the RTL finishes — and the RTL is the reference, the reverse of
+      every `conform-*` leg. It also reads `sweep`'s output, which `conform-rtl` runs
+      before, and the one design with a model marks `conform-rtl` `n/a`. So it sits
+      under `esl` beside `model`, last in the flow, and a design without a model answers
+      it `n/a` with the same reason it gives `esl`.
+
+      REPORT-ONLY, AND `on-fail: soft` (#131a, decided 2026-10-29). No band is agreed, so
+      no trace fails: the tally's oracle is `unbanded`, which the report keeps apart from
+      the matched/compared totals rather than letting 14 ratios read as 14 agreements.
+      Exit 1 means nothing could be compared at all. When a band is chosen it is written
+      into the script, and `matched` becomes the traces inside it.
 ```

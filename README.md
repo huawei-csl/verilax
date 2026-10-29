@@ -103,13 +103,13 @@ elaborated the design.
 
 | Design | What it is | Class | Stages that apply |
 | --- | --- | --- | ---: |
-| [`fir`](designs/fir/ndf/README.md) | a 6-tap fixed-point systolic FIR — one `int8` sample per clock, `int32` exact result, no processor. The smallest tree, and the only design here whose RTL was written *from* its normative description | `dataflow` | 19 / 26 |
-| [`fir10ghz`](designs/fir10ghz/ndf/README.md) | `fir`, forked to be driven from 250 ps to a 100 ps period with latency up to 25 cycles, one measured architectural step at a time — each logged in [`ITERATIONS.md`](designs/fir10ghz/ITERATIONS.md), `fir`'s own history included | `dataflow` | 19 / 26 |
-| [`rv32i`](designs/rv32i/ndf/README.md) | a minimal RV32I core — single-cycle, Harvard, no CSRs, no traps, no privilege modes. A specification with a golden model and a program corpus, and no implementation yet | `compute` | 17 / 26 |
-| [`cva6-ara`](designs/cva6-ara/ndf/README.md) | a CVA6 + Ara vector CPU complex, `cv64a6_imafdcv_sv39` hosting Ara at 2 lanes / VLEN 2048. Clauses read out of somebody else's configuration packages, honestly labelled as interpretation | `compute` | 11 / 26 |
-| [`xiangshan`](designs/xiangshan/ndf/README.md) | XiangShan Kunminghu at `MinimalConfig` — an 8-wide out-of-order RV64GCVH core with a 48-entry reorder buffer, measured once at 1.389 instructions per cycle. The Chisel is vendored and elaborated here (D-0007); every parameter clause is gated against it, and the physical stages run on its elaboration | `compute` | 7 / 26 |
-| [`mempool`](designs/mempool/ndf/README.md) | MemPool — 256 RISC-V cores sharing a 1 MiB L1 that each reaches in at most five cycles, re-derived from its TC 2023 paper alone (a clean room, D-0001). A first implementation in parameterised SystemVerilog, simulated on reduced clusters; the flow hardens one tile (D-0006) | `compute` | 11 / 26 |
-| [`mempool-pulp`](designs/mempool-pulp/ndf/README.md) | `mempool` again, with the sources its paper cites for the core, the DMA engine and the ISA extension admitted (D-0001), so the two can be compared figure by figure. A delta tree; its RTL, programs and tests are forked from `mempool`'s and change only where a clause here replaces one there | `compute` | 11 / 26 |
+| [`fir`](designs/fir/ndf/README.md) | a 6-tap fixed-point systolic FIR — one `int8` sample per clock, `int32` exact result, no processor. The smallest tree, and the only design here whose RTL was written *from* its normative description | `dataflow` | 19 / 27 |
+| [`fir10ghz`](designs/fir10ghz/ndf/README.md) | `fir`, forked to be driven from 250 ps to a 100 ps period with latency up to 25 cycles, one measured architectural step at a time — each logged in [`ITERATIONS.md`](designs/fir10ghz/ITERATIONS.md), `fir`'s own history included | `dataflow` | 19 / 27 |
+| [`rv32i`](designs/rv32i/ndf/README.md) | a minimal RV32I core — single-cycle, Harvard, no CSRs, no traps, no privilege modes. A specification with a golden model and a program corpus, and no implementation yet | `compute` | 17 / 27 |
+| [`cva6-ara`](designs/cva6-ara/ndf/README.md) | a CVA6 + Ara vector CPU complex, `cv64a6_imafdcv_sv39` hosting Ara at 2 lanes / VLEN 2048. Clauses read out of somebody else's configuration packages, honestly labelled as interpretation | `compute` | 11 / 27 |
+| [`xiangshan`](designs/xiangshan/ndf/README.md) | XiangShan Kunminghu at `MinimalConfig` — an 8-wide out-of-order RV64GCVH core with a 48-entry reorder buffer, measured once at 1.389 instructions per cycle. The Chisel is vendored and elaborated here (D-0007); every parameter clause is gated against it, and the physical stages run on its elaboration | `compute` | 7 / 27 |
+| [`mempool`](designs/mempool/ndf/README.md) | MemPool — 256 RISC-V cores sharing a 1 MiB L1 that each reaches in at most five cycles, re-derived from its TC 2023 paper alone (a clean room, D-0001). A first implementation in parameterised SystemVerilog, simulated on reduced clusters; the flow hardens one tile (D-0006) | `compute` | 11 / 27 |
+| [`mempool-pulp`](designs/mempool-pulp/ndf/README.md) | `mempool` again, with the sources its paper cites for the core, the DMA engine and the ISA extension admitted (D-0001), so the two can be compared figure by figure. A delta tree; its RTL, programs and tests are forked from `mempool`'s and change only where a clause here replaces one there | `compute` | 11 / 27 |
 
 <!-- /designs -->
 
@@ -136,8 +136,8 @@ name — cannot be published here.
 
 ## The flow
 
-`scripts/flow.sh --design <name>` runs **26 stages** in order — 10 of them carry
-the design forward, and the other 16 are `tier: verification`: they check what
+`scripts/flow.sh --design <name>` runs **27 stages** in order — 10 of them carry
+the design forward, and the other 17 are `tier: verification`: they check what
 the stage above them just produced, and `flow.sh --list` indents them under it.
 
 <!-- stages: checked against harness.yaml by scripts/tests/test_readme_flow.py -->
@@ -153,7 +153,7 @@ the stage above them just produced, and `flow.sh --list` indents them under it.
 | `rtlsim` | an RTL simulator of the design (Verilator) | `conform-rtl`, `check-backends`, `sweep`, `coverage`, `isa` |
 | `synth` | Verilog → ASAP7 gate netlist, area and a pre-layout timing bound | `lec`, `conform-synth` |
 | `pnr` | ORFS to a placed, routed GDS, one clock per run | `conform-pnr`, `signoff`, `power` |
-| `esl` | an ESL performance model (side path) | `model` |
+| `esl` | an ESL performance model (side path) | `model`, `perf` |
 
 <!-- /stages -->
 
@@ -186,7 +186,7 @@ the RTL checks the lowering, not the design:
 | --- | --- | --- | --- |
 | `func` | what is computed | architectural events, exact | `conform-*` (fir, rv32i); `isa` (against the generated model) |
 | `ca` | every port, every cycle — and it must agree with `func` first | per cycle, exact, with declared don't-cares | `conform-*` (fir); rv32i's is written and checked against `func`, and waits for RTL |
-| `perf` | roughly when — an ESL model | cycle-stamped events, within a stated band | owed: nothing compares `esl` against the RTL yet |
+| `perf` | roughly when — an ESL model | cycles per trace, within a stated band | `perf` — report-only until a band is agreed (TODO #131a): each trace's ratio is recorded, none is judged |
 | `self` | the program checks itself | per program | `conform-*` (cva6-ara's firmware) — the weakest, and reported as such |
 
 The verification stages, read through that table:
@@ -197,6 +197,7 @@ The verification stages, read through that table:
 | `check-backends`, `sweep` | generated CA (pycc's C++) against RTL, per cycle | no — a check that the two lowerings agree |
 | `coverage` | which interface ports an RTL run ever moved, from the dump every `rtlsim` model can write | no — a measure of how much the comparisons above exercised |
 | `isa` | the generated model's retire stream against an architecture model | yes, at `func`; it reaches the RTL through `check-backends` |
+| `perf` | an ESL model's cycle count per trace against the RTL's last retire, over the `sweep` corpus | of the model, at `perf` — the RTL is the reference; report-only, no band yet |
 | `conform-rtl`, `conform-synth`, `conform-pnr` | the design's oracles against RTL, the mapped netlist and the routed netlist | yes — one stage per artifact, each oracle level the design brings inside it |
 
 | Design | `func` | `ca` | `perf` | `self` | generated CA |
@@ -254,7 +255,7 @@ fail policy; its `artifacts:` block is every file the flow writes, what it was
 made `from` and the stage that wrote it `by` — which is also what the report's
 figure and the `--freshness` check are derived from. `flow.sh` reads all of it
 through one `harness.py stage-env` eval. Only 4 stages keep a bash body in the
-driver, because their logic is not a command; the other 22 have none.
+driver, because their logic is not a command; the other 23 have none.
 
 So a request to add, remove or change a stage is a change to `harness.yaml` and
 to **every** `designs/*/design.yaml` — a new stage is a question each design has

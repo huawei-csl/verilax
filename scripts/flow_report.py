@@ -87,6 +87,7 @@ HEADLINE = {
     "conform-pnr": r"(satisfies|DISAGREES|reusing the verdict|could not)",
     "esl": r"\d+ passed",
     "model": r"\d+ passed",
+    "perf": r"^\[perf\] (\d+ of|no trace)",
 }
 
 
@@ -990,6 +991,7 @@ STIMULUS_STAGES = {
     # stage's old name, `verify-sys`, because the design's harness writes it.
     "check-backends": "backends/sys/stimulus-verify-sys.tsv",
     "sweep":         "backends/sys/stimulus-sweep.tsv",
+    "perf":          "perf/stimulus.tsv",
 }
 # Printed as context after the pass rate, in this order, when a tally carries them.
 STIMULUS_CONTEXT = ("streams", "traces", "cycles", "samples", "ports")
@@ -1004,9 +1006,16 @@ STIMULUS_CONTEXT = ("streams", "traces", "cycles", "samples", "ports")
 # checks of the design, which is the overclaim `sim/verif/README.md` exists to
 # prevent. A tally with no `oracle` field is `independent` — every writer that
 # predates the field is one.
+#
+# `unbanded` is the third, and it is a reference with no verdict: `perf` times an
+# ESL model against the RTL, and until a band is agreed (TODO #131a) a ratio is
+# recorded and not judged. Its tally carries `compared` (traces timed) and no
+# `matched`, and every place below that prints a pass rate prints "no band"
+# for it instead — 14 ratios must never read as 14 agreements.
 ORACLE_KINDS = {
     "independent":  "an independently written model",
     "co-generated": "the other backend from the same MLIR",
+    "unbanded":     "an ESL model, with no agreed band (report-only)",
 }
 
 
@@ -1035,6 +1044,13 @@ def read_stimulus(path: Path) -> dict:
         except ValueError:
             continue
     return out if out.get("compared", 0) > 0 else {}
+
+
+def stimulus_said(t: dict) -> str:
+    """"N compared, P % matched" for a tally, or what an unbanded one can say."""
+    if t["oracle"] == "unbanded":
+        return f"{thin(t['compared'])} timed, no band"
+    return f"{thin(t['compared'])} compared, {stimulus_pct(t['compared'], t['matched'])} % matched"
 
 
 def stimulus_pct(compared: int, matched: int) -> str:
@@ -2774,8 +2790,7 @@ def main() -> int:
     stimulus_rows = read_all_stimulus(build, {s_: st_ for s_, st_, _ in stages})
     stimulus_by_stage = dict(stimulus_rows)
     for _stage, _t in stimulus_rows:
-        _add = (f"{thin(_t['compared'])} compared, "
-                f"{stimulus_pct(_t['compared'], _t['matched'])} % matched")
+        _add = stimulus_said(_t)
         if _stage in conform_head:
             conform_head[_stage] += f" · {_add}"
 
@@ -3152,8 +3167,7 @@ def main() -> int:
             hl = headline(s, lines)
             if s in stimulus_by_stage:
                 _t = stimulus_by_stage[s]
-                _add = (f"{thin(_t['compared'])} compared, "
-                        f"{stimulus_pct(_t['compared'], _t['matched'])} % matched")
+                _add = stimulus_said(_t)
                 hl = _add if hl == "—" else f"{hl} · {_add}"
         if s in out_of_sync and st not in ("running", "pending"):
             mark += " ⚠ out of sync"
@@ -3266,18 +3280,22 @@ def main() -> int:
         A("| --- | --- | --- | --: | --: | --: | --- |")
         for _stage, t in stimulus_rows:
             ctx = ", ".join(f"{thin(t[k])} {k}" for k in STIMULUS_CONTEXT if t.get(k))
-            pct = stimulus_pct(t["compared"], t["matched"])
-            mark = "" if t["matched"] == t["compared"] else "❌ "
+            if t["oracle"] == "unbanded":
+                matched, success = "—", "no band"
+            else:
+                mark = "" if t["matched"] == t["compared"] else "❌ "
+                matched = thin(t["matched"])
+                success = f"{mark}{stimulus_pct(t['compared'], t['matched'])} %"
             A(f"| `{_stage}` | {ORACLE_KINDS.get(t['oracle'], t['oracle'])} | "
               f"{t.get('subject', design)} | {thin(t['compared'])} | "
-              f"{thin(t['matched'])} | {mark}{pct} % | {ctx or '—'} |")
+              f"{matched} | {success} | {ctx or '—'} |")
         # One subtotal per oracle kind, never one grand total across them. Two
         # lowerings of one MLIR agreeing is not the same evidence as a design
         # agreeing with a model written apart from it, and a single number would
         # be the report deciding they are.
         for kind, blurb in ORACLE_KINDS.items() if len(stimulus_rows) > 1 else ():
             rows_k = [t for _, t in stimulus_rows if t["oracle"] == kind]
-            if not rows_k:
+            if not rows_k or kind == "unbanded":
                 continue
             c_k = sum(t["compared"] for t in rows_k)
             m_k = sum(t["matched"] for t in rows_k)
@@ -3304,7 +3322,10 @@ def main() -> int:
           "against each other: worth running, and unable in principle to disagree "
           "with the source they were both generated from, so a million of those "
           "cycles is not a million checks of the design. `sim/verif/README.md` "
-          "makes the same point about what a `PASS` there means.")
+          "makes the same point about what a `PASS` there means. *An ESL model, "
+          "with no agreed band* is `perf`: each trace's cycle count is timed "
+          "against the RTL's and recorded, but no band is agreed yet, so nothing "
+          "there matched or failed and it is in no total.")
         A("")
         A("The **subject** column carries the rest: `conform-*` compares this "
           "design, and `check-pycc` compares the *code generator* — a fixed "

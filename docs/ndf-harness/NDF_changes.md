@@ -11,6 +11,24 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-10-30 — `perf`: the ESL model against the RTL, report-only
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `20-behavior/flow-stages.md`, `10-architecture/manifest/07-stages.md`,
+  `10-architecture/manifest/09-artifacts.md` (absorbed from `harness.yaml`),
+  `decisions/D-0015.md` (new) · prefixes `STG` `MAN` `D` · baseline `spec-v0.1`
+- **Kind:** decision, manifest, refined
+- **Source:** the user, 2026-10-29, answering TODO #131a (report-only first) and
+  #131b (a stage of its own)
+- **Clauses added:** `D-0015`; `MAN-STAGE-027` (`perf`), `MAN-ART-039`
+  (`perf-stimulus`), `MAN-ART-040` (`perf-table`) by `ndf2manifest.py --absorb`
+- **Clauses modified:** `STG-TALLY-001` adds a third oracle kind, `unbanded`. Its
+  tally has no `matched`, its summary line has no percentage, and it is in no
+  total. `MAN-STAGE-025` and `MAN-STAGE-026` (`esl`, `model`) say the comparison
+  now exists. No `since=` bumped.
+- **Invalidates:** nothing published. Stage counts go from 26 to 27 (10 + 17), and
+  every `N / 26` becomes `N / 27`.
+
 ### 2026-10-30 — The performance model is a role
 
 - **Author:** andri · **Commit:** this entry's

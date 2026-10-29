@@ -150,3 +150,4 @@ flow:
   power:         run
   esl:           n/a       no performance model in this repository models this design
   model:         n/a       model/tests exercises that performance model
+  perf:          n/a       there is no performance model here to compare against the RTL
