@@ -10,8 +10,9 @@ This file is generated: `python3 make_report.py` writes it from
 [`ledger.yaml`](ledger.yaml) and the paper's records below. The records are
 produced by `paper/scripts/measure.py` and condensed by `paper/scripts/make_figures.py`.
 A row whose measurement exists in those records gets its value and verdict from them.
-Every other row says what owes it. **Status: draft.** #141g's runs (#141k–#141s)
-are still open, so most verdicts are `not run`. [`../DIFFERENCES.md`](../DIFFERENCES.md),
+Every other row says what owes it; a row stating ours at 256 cores restates the run's own
+record and the item that made it. **Status: draft.** Of #141g's runs (#141k–#141s) only
+#141k's network study has landed, so most verdicts are still `not run`. [`../DIFFERENCES.md`](../DIFFERENCES.md),
 #R9's companion to the paper, becomes this report's weekly refresh.
 
 | Records | Date | Commit |
@@ -42,8 +43,8 @@ are still open, so most verdicts are `not run`. [`../DIFFERENCES.md`](../DIFFERE
 | Criterion | Figures and tables | Verdict | Owed by |
 | --- | --- | --- | --- |
 | VER-LAT-001 | Headline claims (abstract, §1, §10) | `not run` | #141g |
-| VER-NET-001 | Fig. 4: the topology study | `not run` | #141k |
-| VER-HYB-001 | Fig. 5: hybrid addressing under load | `not run` | #141k |
+| VER-NET-001 | Fig. 4: the topology study | `deviates` | — |
+| VER-HYB-001 | Fig. 5: hybrid addressing under load | `deviates` | — |
 | VER-IC-001 | §4, Figs. 6 and 7: the instruction-cache ablation | `not run` | #141l |
 | VER-AXI-001 | §5.5: the AXI radix and the RO cache | `not run` | #141m |
 | VER-DMA-001 | Fig. 10: DMA backends per group | `not run` | #141n |
@@ -78,34 +79,49 @@ Drawings, not results: each is drawn for this implementation by
 `paper/scripts/draw_diagrams.py` from the RTL's parameters (TODO #141j). The verdict
 judges the structure drawn against the paper's.
 
-Verdict: **`not run`**
+Verdict: **`deviates`**
 
 | Quantity | Paper | Ours | Normalisation | Verdict | Rests on |
 | --- | --- | --- | --- | --- | --- |
 | Fig. 1, the hierarchy: tile, group, cluster | as drawn | the same hierarchy; the system around it is a simulation model | the same direction or order | `reproduced` | D-0003, D-0005, D-0008, D-0022 |
 | Fig. 2, TopH | as drawn | TopH, its tile crossbar 9×16 with the DMA port | the same direction or order | `reproduced` | D-0003 |
-| Fig. 2, Top1 and Top4 | as drawn | drawn, not built | the same direction or order | `not run` — #141k | D-0003 |
+| Fig. 2, Top1 and Top4 | as drawn | drawn; built in simulation only, as configurations of the same tile joined by butterflies (#141k) | the same direction or order | `reproduced` | D-0003, D-0032 |
 | Fig. 3, address scrambling at s = 6 | as drawn | the same bit fields, drawn for all 64 tiles | the same direction or order | `reproduced` | D-0012 |
 | Fig. 8, the AXI tree | DMA backends as leaves beside the tiles | radix 16 with one RO cache; the DMA backends join on the cache's bypass side, no cluster-level node | the same direction or order | `deviates` (D-0023's placement of the backends) | D-0005, D-0019, D-0023 |
 | Fig. 9, the DMA chain | frontend, splitter, two distributors, backends | the same chain; the frontend's registers and the backend's slots are this tree's own | the same direction or order | `reproduced` | D-0015, D-0025 |
 
 ### Fig. 4: the topology study
 
-Criterion verdict: **`not run`** — owed by #141k
+256 traffic generators in place of the cores (VER-TG-001), on TopH as built and on
+Top1 and Top4 as configurations of the same tile (TODO #141k); λ = 0.01–0.50, each point
+10 000 cycles after 1 000 of warm-up, recorded in
+[`paper/data/net.json`](../paper/data/net.json). Latency is counted from generation, as
+the paper's plot data shows Fig. 4 counts it ([D-0032](../../ndf/decisions/D-0032.md)).
+
+Criterion verdict: **`deviates`**
 
 | Quantity | Paper | Ours | Normalisation | Verdict | Rests on |
 | --- | --- | --- | --- | --- | --- |
-| saturation, Top1 / Top4 / TopH | 0.10 / ≈0.37 / ≈0.40 req/core/cycle | not yet (no traffic generator, VER-TG-001; no Top1 or Top4 model) | plot read-off, ±5 % of the full axis | `not run` — #141k | D-0003, D-0014 |
-| TopH average latency up to λ = 0.35 | ≤ 6 cycles | not yet | plot read-off, ±5 % of the full axis | `not run` — #141k | D-0014 |
+| saturation, TopH | 0.40 req/core/cycle | **0.392** (256c) | plot read-off, ±5 % of the full axis | `reproduced` | D-0014, D-0032 |
+| saturation, Top4 | ≈0.37 req/core/cycle | **0.300** (256c), −19 % | plot read-off, ±5 % of the full axis | `deviates` (our butterfly switches are unbuffered but for the midway register, so a blocked head blocks its input; the paper does not say what its switches buffer) | D-0032 |
+| saturation, Top1 | 0.10 req/core/cycle | **0.085** (256c), −15 % | plot read-off, ±5 % of the full axis | `deviates` (the same unbuffered butterfly switches) | D-0032 |
+| ranking TopH > Top4 > Top1; TopH's latency below Top4's at every load | (text) | **holds** at every load (256c) | the same direction or order | `reproduced` | D-0032 |
+| zero-load average latency, TopH / Top4 / Top1 | 4.47 / 4.93 / 4.95 cycles (plot data) | **4.49 / 4.96 / 5.04** (256c) | plot read-off, ±5 % of the full axis | `reproduced` | D-0014 |
+| TopH average latency up to λ = 0.35 | ≤ 6 cycles (6.11 in its plot data) | **7.1** (256c; 5.5 counted from issue), +18 % | plot read-off, ±5 % of the full axis | `deviates` (the queueing at the port, presumably D-0014's two-class bank arbiter) | D-0014, D-0032 |
 
 ### Fig. 5: hybrid addressing under load
 
-Criterion verdict: **`not run`** — owed by #141k
+TopH with 256 generators (TODO #141k). A request goes uniformly into the generator's own
+tile's 4 KiB sequential region with probability `p_local`, and otherwise uniformly over
+every other SPM word; λ = 0.01–1.00.
+
+Criterion verdict: **`deviates`**
 
 | Quantity | Paper | Ours | Normalisation | Verdict | Rests on |
 | --- | --- | --- | --- | --- | --- |
-| throughput at p_local = 0 / 25 / 50 / 75 / 100 % | ≈0.40 / 0.52 / 0.65 / 0.77 / 0.92 | not yet | plot read-off, ±5 % of the full axis | `not run` — #141k | D-0012 |
-| 25 % stack accesses gain up to 27 % | 27 | not yet | cycle-derived, ±5 % of the paper's | `not run` — #141k | D-0012 |
+| saturation at p_local = 0 / 25 / 50 / 75 / 100 % | ≈0.40 / 0.52 / 0.65 / 0.77 / 0.92 (plot data 0.401 / 0.514 / 0.641 / 0.756 / 0.906) | **0.391 / 0.466 / 0.600 / 0.765 / 0.907** (256c) | plot read-off, ±5 % of the full axis | `deviates` (0, 75 and 100 % are inside ±0.05, while 25 % (−0.054) and 50 % (−0.050) sit at the edge or just past it; mixed traffic is where D-0014's arbiter favours incoming remote requests over the tile's own) | D-0012, D-0014, D-0032 |
+| zero-load latency falls with p_local | 4.47 / 3.59 / 2.75 / 1.87 / 1.00 cycles (plot data) | **4.49 / 3.63 / 2.75 / 1.87 / 1.01** (256c) | plot read-off, ±5 % of the full axis | `reproduced` | D-0032 |
+| 25 % stack accesses gain up to 27 % | 27 | **+19 %** (256c; saturation at 25 % over 0 %, no program on the cores, D-0032 item 6) | cycle-derived, ±5 % of the paper's | `deviates` (the same arbitration of mixed traffic) | D-0012, D-0032 |
 | the map is a bijection; sequential regions stay in their tile (VER-ADDR-001) | the design's claim | **passes** for every legal `s` (`tests/test_addressing.py`) | the same direction or order | `reproduced` | D-0012 |
 
 ### §4, Figs. 6 and 7: the instruction-cache ablation
