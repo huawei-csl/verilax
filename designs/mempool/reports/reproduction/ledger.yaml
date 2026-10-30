@@ -91,11 +91,11 @@ sections:
       - quantity: memory stalls < 2 % (abstract) / 4 % (§1, §10)
         paper_text: ≤ 4 % (D-0021 item 3)
         kind: claim
-        ours: "all stalls together **12–46 %** of core-cycles (16c); memory stalls not yet split from RAW and I$"
+        ours: "LSU (memory) stalls **0–1.3 %** of core-cycles outside matmul, **4–14 %** in it (16c); RAW 3–45 %, I$ 0.3–7 %"
         verdict: not run
-        indicates: not reproduced
+        indicates: deviates
         owner: "#141s, VER-CNT-001"
-        rests_on: [D-0021]
+        rests_on: [D-0021, D-0035]
       - quantity: 12.8 mm², 482 MHz worst case (§6.2)
         paper_text: 12.8 mm²; SS/TT = 482/600
         kind: tech-abs
@@ -388,14 +388,14 @@ sections:
       - quantity: memory-bound kernels reach at least 75 %
         paper_text: ≥ 75 %
         kind: claim
-        ours: ≥ 96 % (16c)
+        ours: ≥ 95 % (16c)
         verdict: not run
         indicates: reproduced
         owner: "#141p"
       - quantity: about 10 % lost to synchronisation in compute-bound kernels
         paper_text: ≈ 10 %
         kind: claim
-        ours: ≤ 7.4 % of cycles asleep at the barrier (16c)
+        ours: ≤ 7.5 % of cycles asleep at the barrier (16c)
         verdict: not run
         indicates: reproduced
         owner: "#141p"
@@ -404,9 +404,11 @@ sections:
     clauses: [VER-BRK-001]
     owner: "#141p (256c), #141s (the six classes)"
     note: |
-      Ours has three parts until VER-CNT-001's counters exist (#141s): issue (IPC) against the
+      Two readings. The first fifteen rows need no counters: issue (IPC) against the
       paper's compute + control, sleep at the barrier against its synchronisation, and
-      1 − IPC − sleep against its I$ + LSU + RAW stalls.
+      1 − IPC − sleep against its I$ + LSU + RAW stalls. The thirty after them are VER-CNT-001's
+      classes, counted in the core (D-0035; #141s); a record made before the counters (the
+      256-core run of #141p) has the first reading only.
     rows:
       - {item: matmul, quantity: compute + control, paper: 88, kind: cycles-share, measure: {table: kernels, metric: ipc, percent: true, digits: 0}, owner: "#141p"}
       - {item: matmul, quantity: synchronisation, paper: 3, kind: cycles-share, measure: {table: kernels, metric: sync, percent: true, digits: 0}, owner: "#141p"}
@@ -423,11 +425,36 @@ sections:
       - {item: dotp, quantity: compute + control, paper: 74, kind: cycles-share, measure: {table: kernels, metric: ipc, percent: true, digits: 0}, owner: "#141p"}
       - {item: dotp, quantity: synchronisation, paper: 22, kind: cycles-share, measure: {table: kernels, metric: sync, percent: true, digits: 0}, owner: "#141p"}
       - {item: dotp, quantity: stalls, paper: 4, kind: cycles-share, measure: {table: kernels, metric: stall, percent: true, digits: 0}, owner: "#141p"}
-      - quantity: compute / control, I$ / LSU / RAW split
-        paper_text: Fig. 14's six classes
-        kind: cycles-share
-        verdict: not run
-        owner: "#141s"
+      - {item: matmul, quantity: "compute", paper: 56, kind: cycles-share, measure: {table: kernels, metric: cls_compute, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: matmul, quantity: "control", paper: 32, kind: cycles-share, measure: {table: kernels, metric: cls_control, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: matmul, quantity: "synchronisation (counted)", paper: 3, kind: cycles-share, measure: {table: kernels, metric: cls_sync, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: matmul, quantity: "I$", paper: 0, kind: cycles-share, measure: {table: kernels, metric: cls_icache, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: matmul, quantity: "LSU", paper: 8, kind: cycles-share, measure: {table: kernels, metric: cls_lsu, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: matmul, quantity: "RAW", paper: 1, kind: cycles-share, measure: {table: kernels, metric: cls_raw, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: conv2d, quantity: "compute", paper: 66, kind: cycles-share, measure: {table: kernels, metric: cls_compute, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: conv2d, quantity: "control", paper: 22, kind: cycles-share, measure: {table: kernels, metric: cls_control, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: conv2d, quantity: "synchronisation (counted)", paper: 10, kind: cycles-share, measure: {table: kernels, metric: cls_sync, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: conv2d, quantity: "I$", paper: 2, kind: cycles-share, measure: {table: kernels, metric: cls_icache, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: conv2d, quantity: "LSU", paper: 0, kind: cycles-share, measure: {table: kernels, metric: cls_lsu, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: conv2d, quantity: "RAW", paper: 0, kind: cycles-share, measure: {table: kernels, metric: cls_raw, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: dct, quantity: "compute", paper: 65, kind: cycles-share, measure: {table: kernels, metric: cls_compute, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: dct, quantity: "control", paper: 28, kind: cycles-share, measure: {table: kernels, metric: cls_control, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: dct, quantity: "synchronisation (counted)", paper: 3, kind: cycles-share, measure: {table: kernels, metric: cls_sync, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: dct, quantity: "I$", paper: 2, kind: cycles-share, measure: {table: kernels, metric: cls_icache, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: dct, quantity: "LSU", paper: 1, kind: cycles-share, measure: {table: kernels, metric: cls_lsu, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: dct, quantity: "RAW", paper: 1, kind: cycles-share, measure: {table: kernels, metric: cls_raw, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: axpy, quantity: "compute", paper: 17, kind: cycles-share, measure: {table: kernels, metric: cls_compute, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: axpy, quantity: "control", paper: 58, kind: cycles-share, measure: {table: kernels, metric: cls_control, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: axpy, quantity: "synchronisation (counted)", paper: 25, kind: cycles-share, measure: {table: kernels, metric: cls_sync, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: axpy, quantity: "I$", paper: 0, kind: cycles-share, measure: {table: kernels, metric: cls_icache, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: axpy, quantity: "LSU", paper: 0, kind: cycles-share, measure: {table: kernels, metric: cls_lsu, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: axpy, quantity: "RAW", paper: 0, kind: cycles-share, measure: {table: kernels, metric: cls_raw, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: dotp, quantity: "compute", paper: 18, kind: cycles-share, measure: {table: kernels, metric: cls_compute, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: dotp, quantity: "control", paper: 56, kind: cycles-share, measure: {table: kernels, metric: cls_control, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: dotp, quantity: "synchronisation (counted)", paper: 22, kind: cycles-share, measure: {table: kernels, metric: cls_sync, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: dotp, quantity: "I$", paper: 1, kind: cycles-share, measure: {table: kernels, metric: cls_icache, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: dotp, quantity: "LSU", paper: 3, kind: cycles-share, measure: {table: kernels, metric: cls_lsu, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: dotp, quantity: "RAW", paper: 0, kind: cycles-share, measure: {table: kernels, metric: cls_raw, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
 
   - title: "Fig. 15, §8.2.1: double-buffered kernels"
     clauses: [VER-DBUF-001]

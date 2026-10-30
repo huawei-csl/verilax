@@ -19,7 +19,8 @@ fence      the RVWMO ordering instructions                           SYNC-MM-001
 No floating-point extension and no compressed-instruction extension are
 implemented. Whether `Zicsr` and `Zifencei` are, and which CSRs exist, is not
 stated. This tree implements `Zicsr`'s instructions on a read-only set —
-`mhartid`, `mcycle`, `minstret` and their aliases — and `fence.i` as a `fence`
+`mhartid`, `mcycle`, `minstret` and their aliases, and in simulation the six
+cycle-class counters of [[D-0035]] with their `mcountinhibit` — and `fence.i` as a `fence`
 ([[CORE-OPEN-001]], [[D-0010]]).
 
 ## Xpulpimg {#ISA-XPULP-001}

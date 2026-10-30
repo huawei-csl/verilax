@@ -4,6 +4,25 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-10-30 — Fig. 14's six cycle classes, counted in the core
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/D-0035.md`, `20-behavior/core.md`, `30-interfaces/isa.md` ·
+  prefixes `D` `CORE` `ISA` · baseline `spec-v0.1`
+- **Kind:** decision, modified
+- **Source:** `tc23` §V-B, Fig. 14; `reports/paper/scripts/measure.py`'s runs
+  (`reports/paper/data/runs.json`).
+- **Clauses added:** [[D-0035]] (six simulation-only counters in `mp_core`
+  and an `mcountinhibit`; compute by opcode; a load-use wait is RAW; the
+  window of the timed region).
+- **Clauses modified:** [[CORE-OPEN-001]] (the CSR line names
+  `mhpmcounter3..8`), [[ISA-SET-001]]'s CSR sentence likewise.
+- **Invalidates:** no synthesized result (synthesis does not build the
+  counters). The 16-core record `reports/paper/data/runs.json` is re-made:
+  the instrumentation moved the kernels' loops, and their cycles with them.
+
+---
+
 ### 2026-10-30 — §V-E's AXI radix and RO-cache line as parameters, and how they are timed
 
 - **Author:** agent · **Commit:** uncommitted

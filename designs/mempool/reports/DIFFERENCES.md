@@ -158,11 +158,11 @@ uniformly over every other SPM word. λ = 0.01–1.00 in steps of 0.01.
 
 | Kernel | IPC: paper / ours (16c) | OP/cycle/core: paper ÷ 256 / ours (16c) | Power, GOPS/W | Verdict (IPC; OP/cycle) | Rests on |
 | --- | --- | --- | --- | --- | --- |
-| matmul | 0.88 / **0.80–0.87** | 1.113 / **0.92–1.00** | not yet | `not run` → indicates `deviates` (−1 to −9 %; −10 to −17 %) | D-0027, D-0018 |
-| 2dconv | 0.87 / **0.49–0.51** | 1.312 / **0.42–0.43** | not yet | `not run` → indicates `deviates` (≈ −42 %; ≈ −68 %) | D-0027 |
-| dct | 0.93 / **0.65** | 0.656 / **0.32** | not yet | `not run` → indicates `deviates` (−30 %; −51 %) | D-0027 |
-| axpy | 0.76 / **0.57–0.58** | 0.352 / **0.23–0.26** | not yet | `not run` → indicates `deviates` (−24 %; −26 to −34 %) | D-0027 |
-| dotp | 0.74 / **0.63–0.67** | 0.359 / **0.34–0.36** | not yet | `not run` → indicates `deviates` for IPC (−10 to −15 %); OP/cycle sits at the ±5 % edge (−0.5 to −5 %) | D-0027 |
+| matmul | 0.88 / **0.80–0.86** | 1.113 / **0.92–0.98** | not yet | `not run` → indicates `deviates` (−3 to −9 %; −12 to −17 %) | D-0027, D-0018 |
+| 2dconv | 0.87 / **0.49–0.52** | 1.312 / **0.41–0.43** | not yet | `not run` → indicates `deviates` (≈ −42 %; ≈ −68 %) | D-0027 |
+| dct | 0.93 / **0.64–0.66** | 0.656 / **0.32–0.33** | not yet | `not run` → indicates `deviates` (−29 to −31 %; −49 to −51 %) | D-0027 |
+| axpy | 0.76 / **0.58–0.59** | 0.352 / **0.23–0.26** | not yet | `not run` → indicates `deviates` (−22 to −23 %; −27 to −33 %) | D-0027 |
+| dotp | 0.74 / **0.64–0.68** | 0.359 / **0.34–0.35** | not yet | `not run` → indicates `deviates` for IPC (−8 to −14 %); OP/cycle sits at the ±5 % edge (−1.7 to −5 %) | D-0027 |
 
 IPC here counts barrier sleep (D-0021 item 4). It is measured with `minstret`
 in an instrumented copy of the kernels (`paper/scripts/measure.py`). Power and
@@ -176,30 +176,48 @@ parallel run's own binary. Until TODO #149 it ran a separately compiled one,
 whose loop sat elsewhere in the L0; that put axpy at 99–105 % of ideal and
 moved dct and dotp by under a point. Code placement still moves a run by
 a few percent (matmul on `g4t2c2` gained 3 % when the instrumentation
-changed), now the same way in both runs of a bar.
+changed, and lost 5 % when #141s's counter reads went in, D-0035), now the
+same way in both runs of a bar.
 
 | Kernel | Paper (256c, ≈) | Ours (16c) | Tolerance ±5 points of axis | Verdict |
 | --- | --- | --- | --- | --- |
-| matmul | 88 / 90 % | **82–96 / 84–97 %** | inside on `g2t2c4` only: `g1t4c4` lower, `g4t2c2` higher | `not run` → indicates `deviates` (both ways) |
+| matmul | 88 / 90 % | **83–91 / 85–95 %** | inside on `g4t2c2` and `g2t2c4`; `g1t4c4` lower | `not run` → indicates `deviates` (lower, on `g1t4c4`) |
 | 2dconv | 91 / 100 % | **73–86 / 79–89 %** | outside on all but `g4t2c2` with the barrier | `not run` → indicates `deviates` (lower) |
 | dct | 92 / 100 % | **99–100 / 99–100 %** | with the barrier, outside (higher) | `not run` → indicates `deviates` (better) |
-| axpy | 76 / 100 % | **97–98 / 99 %** | with the barrier, outside (higher) | `not run` → indicates `deviates` (better) |
-| dotp | 74 / 96 % | **96 / 98–100 %** | with the barrier, outside (higher) | `not run` → indicates `deviates` (better) |
-| Text claim: memory-bound kernels reach at least 75 % | ≥ 75 % | ≥ 96 % | direction | indicates `reproduced` |
-| Text claim: about 10 % is lost to synchronisation in compute-bound kernels | ≈ 10 % | ≤ 7.4 % of cycles asleep at the barrier | direction | indicates `reproduced` (a smaller loss, at 16 cores) |
+| axpy | 76 / 100 % | **97 / 99 %** | with the barrier, outside (higher) | `not run` → indicates `deviates` (better) |
+| dotp | 74 / 96 % | **95–97 / 98–100 %** | with the barrier, outside (higher) | `not run` → indicates `deviates` (better) |
+| Text claim: memory-bound kernels reach at least 75 % | ≥ 75 % | ≥ 95 % | direction | indicates `reproduced` |
+| Text claim: about 10 % is lost to synchronisation in compute-bound kernels | ≈ 10 % | ≤ 7.5 % of cycles asleep at the barrier | direction | indicates `reproduced` (a smaller loss, at 16 cores) |
 
 ### Fig. 14: cycle breakdown (VER-BRK-001)
 
 | Kernel | Paper: compute+control / sync / stalls (I$+LSU+RAW), % | Ours (16c): issue (IPC) / sync / stalls together, % | Verdict |
 | --- | --- | --- | --- |
-| matmul | 88 / 3 / 9 | **80–87 / 1–2 / 12–18** | `not run` → indicates `deviates` (stalls +3 to +9 points) |
-| 2dconv | 88 / 10 / 2 | **49–51 / 3–7 / 44–46** | `not run` → indicates `not reproduced` (the paper's text says stalls are negligible) |
-| dct | 93 / 3 / 4 | **65 / 0.1 / 35** | `not run` → indicates `not reproduced` |
-| axpy | 75 / 25 / 0 | **57–58 / 2 / 40–41** | `not run` → indicates `not reproduced` |
-| dotp | 74 / 22 / 4 | **63–67 / 3–4 / 30–34** | `not run` → indicates `not reproduced` |
+| matmul | 88 / 3 / 9 | **80–86 / 1–4 / 13–17** | `not run` → indicates `deviates` (stalls +4 to +8 points) |
+| 2dconv | 88 / 10 / 2 | **49–52 / 3–7 / 44–46** | `not run` → indicates `not reproduced` (the paper's text says stalls are negligible) |
+| dct | 93 / 3 / 4 | **64–66 / 0.1 / 34–36** | `not run` → indicates `not reproduced` |
+| axpy | 75 / 25 / 0 | **58–59 / 2 / 39–40** | `not run` → indicates `not reproduced` |
+| dotp | 74 / 22 / 4 | **64–68 / 3 / 29–34** | `not run` → indicates `not reproduced` |
 
-The compute/control split and the I$/LSU/RAW split need VER-CNT-001's
-classification (#141g). "Stalls together" is 1 − IPC − sleep.
+"Stalls together" is 1 − IPC − sleep. The six classes of VER-CNT-001, counted
+in the core (D-0035, #141s), split it; `paper/figures/fig14_breakdown.pdf`
+draws them:
+
+| Kernel | Paper: compute / control / sync / I$ / LSU / RAW, % | Ours (16c), % | Verdict | Rests on |
+| --- | --- | --- | --- | --- |
+| matmul | 56 / 32 / 3 / 0 / 8 / 1 | **46–49 / 34–36 / 1–4 / 0–1 / 4–14 / 3–9** | `not run` → indicates `deviates` (compute −7 to −10 points; LSU outside on `g1t4c4`; RAW +2 to +8) | D-0035 |
+| 2dconv | 66 / 22 / 10 / 2 / 0 / 0 | **21 / 28–30 / 3–7 / 1 / 0 / 43–45** | `not run` → indicates `not reproduced` (RAW 43–45 points) | D-0035 |
+| dct | 65 / 28 / 3 / 2 / 1 / 1 | **18 / 46–48 / 0 / 1–3 / 0–1 / 32–33** | `not run` → indicates `not reproduced` (RAW 32 points; compute counts only register-register arithmetic) | D-0035 |
+| axpy | 17 / 58 / 25 / 0 / 0 / 0 | **12–13 / 44–45 / 2 / 2–7 / 0 / 35–39** | `not run` → indicates `not reproduced` (RAW, not synchronisation) | D-0035 |
+| dotp | 18 / 56 / 22 / 1 / 3 / 0 | **17–18 / 43–48 / 1–2 / 2–3 / 0–1 / 30–34** | `not run` → indicates `not reproduced` (RAW, not synchronisation) | D-0035 |
+
+What the split shows: the stalls the three-part reading could not place are
+**RAW**, almost all of them — a load's consumer waiting for its data (the
+core has no forwarding and 1/3/5-cycle loads, D-0007, D-0010), and a MAC's
+consumer waiting for the IPU. The paper's RAW is about 1 % everywhere. The
+memory-bound kernels' missing synchronisation is the barrier: at 16 cores
+every core finishes within a few cycles of the others, where the paper's
+256 lose a quarter of the time there.
 
 ### Fig. 15, §8.2.1: double-buffered kernels (VER-DBUF-001)
 
@@ -276,15 +294,19 @@ account for them.
 1. **Per-core efficiency is well below the paper's, while scaling is not.**
    The paper's story is near-ideal scaling *and* high IPC with very few stalls.
    Ours at 16 cores scales near-ideally (73–100 % of ideal with the barrier),
-   but issues only 0.49–0.87 IPC, with 12–46 % of core-cycles stalled. The
+   but issues only 0.49–0.86 IPC, with 13–46 % of core-cycles stalled. The
    paper's "less than 2 %" or "4 %" of memory stalls is not consistent with
-   that. This edition cannot yet say which of three candidates dominates:
+   that. VER-CNT-001's classification (D-0035, #141s) says which of three
+   candidates dominates:
    - RAW stalls from the latency-unaware compiler and the core without
-     forwarding (D-0010, D-0018);
-   - bank conflicts;
-   - the instruction path.
+     forwarding (D-0010, D-0018): **3–45 %** of core-cycles, the bulk
+     everywhere but matmul;
+   - bank conflicts, which the core sees as refused requests (LSU): at most
+     1.3 % outside matmul, which loses 4–14 % there;
+   - the instruction path (I$): **0.3–7 %**.
 
-   VER-CNT-001's classification (#141g) will split them.
+   So the memory stalls the paper counts are within its 4 % outside matmul;
+   the gap is the core's RAW waits, which the paper's Snitch hides.
 2. **Double buffering does not pay off here.** The paper's steady
    double-buffered rounds outperform single runs, through fused rounds and
    drifting cores. Ours underperform their single-round versions on every
@@ -333,7 +355,5 @@ account for them.
 - None of the topology, hybrid-addressing-under-load, I$, AXI or DMA studies.
   They need traffic generators, alternative configurations and bus monitors
   (#141g).
-- Fig. 14's six-way split. It needs VER-CNT-001's per-cycle classification in
-  the RTL (#141g).
 - No re-hardened tile. The routed tile is from 2026-10-24 and predates #141c's
   RTL (#141f).

@@ -17,7 +17,7 @@ record and the item that made it. **Status: draft.** Of #141g's runs (#141k–#1
 
 | Records | Date | Commit |
 | --- | --- | --- |
-| [`paper/data/derived.json`](../paper/data/derived.json): 56 RTL runs on the 16-core reduced clusters | 2026-10-29 16:26 UTC | `e1181de` |
+| [`paper/data/derived.json`](../paper/data/derived.json): 56 RTL runs on the 16-core reduced clusters | 2026-10-30 16:26 UTC | `1aa214f` |
 | `paper/data/derived256.json`: the 256-core cluster | not yet (TODO #141p) | |
 
 ## How to read it
@@ -70,7 +70,7 @@ Criterion verdict: **`not run`** — owed by #141g
 | 600 MHz at TT = 60 gate delays | 60 | the stale tile: 339 MHz at TT = **≈150 FO4** (FO4 = 19.6 ps); no cluster routed | technology-normalised (D-0020), ±25 % | `not run` → indicates `deviates` — #141s, #141f | D-0006, D-0020 |
 | 229 GOPS, 180 GOPS/W (2dconv, double-buffered) | 180 GOPS/W | not yet (needs post-layout power) | technology-normalised (D-0020), ±25 % | `not run` — #141q | D-0020 |
 | IPC up to 0.96 (the double-buffered runs) | 0.96 | double-buffered whole-run IPC **0.37–0.79** (16c) | cycle-derived, ±5 % of the paper's | `not run` → indicates `deviates` — #141p | D-0021, D-0028 |
-| memory stalls < 2 % (abstract) / 4 % (§1, §10) | ≤ 4 % (D-0021 item 3) | all stalls together **12–46 %** of core-cycles (16c); memory stalls not yet split from RAW and I$ | the same direction or order | `not run` → indicates `not reproduced` — #141s, VER-CNT-001 | D-0021 |
+| memory stalls < 2 % (abstract) / 4 % (§1, §10) | ≤ 4 % (D-0021 item 3) | LSU (memory) stalls **0–1.3 %** of core-cycles outside matmul, **4–14 %** in it (16c); RAW 3–45 %, I$ 0.3–7 % | the same direction or order | `not run` → indicates `deviates` — #141s, VER-CNT-001 | D-0021, D-0035 |
 | 12.8 mm², 482 MHz worst case (§6.2) | 12.8 mm²; SS/TT = 482/600 | not yet (no cluster layout) | technology-normalised (D-0020), ±25 % | `not run` — #141f, #141o | D-0020 |
 
 ### Figs. 1, 2, 3, 8, 9: architecture diagrams
@@ -181,16 +181,16 @@ Criterion verdict: **`not run`** — owed by #141p (performance), #141q (power)
 
 | Quantity | Paper | Ours | Normalisation | Verdict | Rests on |
 | --- | --- | --- | --- | --- | --- |
-| matmul: IPC | 0.88 | **0.80–0.87** (16c) | cycle-derived, ±5 % of the paper's | `not run` → indicates `reproduced` on `g4t2c2` only — #141p | D-0027, D-0018 |
-| matmul: OP/cycle | 285 (= 1.113 per core) | **0.917–1.000** (16c) | cycle-derived, ±5 % of the paper's | `not run` → indicates `deviates` (lower) — #141p | D-0027 |
-| conv2d: IPC | 0.87 | **0.49–0.51** (16c) | cycle-derived, ±5 % of the paper's | `not run` → indicates `deviates` (lower) — #141p | D-0027 |
-| conv2d: OP/cycle | 336 (= 1.312 per core) | **0.414–0.430** (16c) | cycle-derived, ±5 % of the paper's | `not run` → indicates `deviates` (lower) — #141p | D-0027 |
-| dct: IPC | 0.93 | **0.65** (16c) | cycle-derived, ±5 % of the paper's | `not run` → indicates `deviates` (lower) — #141p | D-0027 |
-| dct: OP/cycle | 168 (= 0.656 per core) | **0.324–0.325** (16c) | cycle-derived, ±5 % of the paper's | `not run` → indicates `deviates` (lower) — #141p | D-0027 |
-| axpy: IPC | 0.76 | **0.57–0.58** (16c) | cycle-derived, ±5 % of the paper's | `not run` → indicates `deviates` (lower) — #141p | D-0027 |
-| axpy: OP/cycle | 90 (= 0.352 per core) | **0.234–0.258** (16c) | cycle-derived, ±5 % of the paper's | `not run` → indicates `deviates` (lower) — #141p | D-0027 |
-| dotp: IPC | 0.74 | **0.63–0.67** (16c) | cycle-derived, ±5 % of the paper's | `not run` → indicates `deviates` (lower) — #141p | D-0027 |
-| dotp: OP/cycle | 92 (= 0.359 per core) | **0.340–0.355** (16c) | cycle-derived, ±5 % of the paper's | `not run` → indicates `reproduced` on `g4t2c2` only — #141p | D-0027 |
+| matmul: IPC | 0.88 | **0.80–0.86** (16c) | cycle-derived, ±5 % of the paper's | `not run` → indicates `reproduced` on `g2t2c4` only — #141p | D-0027, D-0018 |
+| matmul: OP/cycle | 285 (= 1.113 per core) | **0.922–0.982** (16c) | cycle-derived, ±5 % of the paper's | `not run` → indicates `deviates` (lower) — #141p | D-0027 |
+| conv2d: IPC | 0.87 | **0.49–0.52** (16c) | cycle-derived, ±5 % of the paper's | `not run` → indicates `deviates` (lower) — #141p | D-0027 |
+| conv2d: OP/cycle | 336 (= 1.312 per core) | **0.413–0.429** (16c) | cycle-derived, ±5 % of the paper's | `not run` → indicates `deviates` (lower) — #141p | D-0027 |
+| dct: IPC | 0.93 | **0.64–0.66** (16c) | cycle-derived, ±5 % of the paper's | `not run` → indicates `deviates` (lower) — #141p | D-0027 |
+| dct: OP/cycle | 168 (= 0.656 per core) | **0.320–0.332** (16c) | cycle-derived, ±5 % of the paper's | `not run` → indicates `deviates` (lower) — #141p | D-0027 |
+| axpy: IPC | 0.76 | **0.58–0.59** (16c) | cycle-derived, ±5 % of the paper's | `not run` → indicates `deviates` (lower) — #141p | D-0027 |
+| axpy: OP/cycle | 90 (= 0.352 per core) | **0.234–0.257** (16c) | cycle-derived, ±5 % of the paper's | `not run` → indicates `deviates` (lower) — #141p | D-0027 |
+| dotp: IPC | 0.74 | **0.64–0.68** (16c) | cycle-derived, ±5 % of the paper's | `not run` → indicates `deviates` (lower) — #141p | D-0027 |
+| dotp: OP/cycle | 92 (= 0.359 per core) | **0.341–0.353** (16c) | cycle-derived, ±5 % of the paper's | `not run` → indicates `reproduced` — #141p | D-0027 |
 | power and GOPS/W, every kernel | Table 1 | not yet (no power stage) | technology-normalised (D-0020), ±25 % | `not run` — #141q | D-0020 |
 
 ### Fig. 13: scaling
@@ -203,45 +203,76 @@ Criterion verdict: **`not run`** — owed by #141p
 
 | Quantity | Paper | Ours | Normalisation | Verdict | Rests on |
 | --- | --- | --- | --- | --- | --- |
-| matmul: with barrier | ≈225 (= 88 % of ideal) | **82–96 %** (16c) | plot read-off, ±5 % of the full axis | `not run` → indicates `reproduced` on `g2t2c4` only — #141p | — |
-| matmul: without barrier | ≈231 (= 90 % of ideal) | **84–97 %** (16c) | plot read-off, ±5 % of the full axis | `not run` → indicates `reproduced` on `g2t2c4` only — #141p | — |
+| matmul: with barrier | ≈225 (= 88 % of ideal) | **83–91 %** (16c) | plot read-off, ±5 % of the full axis | `not run` → indicates `reproduced` — #141p | — |
+| matmul: without barrier | ≈231 (= 90 % of ideal) | **85–95 %** (16c) | plot read-off, ±5 % of the full axis | `not run` → indicates `reproduced` on `g4t2c2`, `g2t2c4` only — #141p | — |
 | conv2d: with barrier | ≈234 (= 91 % of ideal) | **73–86 %** (16c) | plot read-off, ±5 % of the full axis | `not run` → indicates `reproduced` on `g4t2c2` only — #141p | — |
 | conv2d: without barrier | ≈256 (= 100 % of ideal) | **79–89 %** (16c) | plot read-off, ±5 % of the full axis | `not run` → indicates `deviates` (lower) — #141p | — |
 | dct: with barrier | ≈235 (= 92 % of ideal) | **99–100 %** (16c) | plot read-off, ±5 % of the full axis | `not run` → indicates `deviates` (higher) — #141p | — |
 | dct: without barrier | ≈256 (= 100 % of ideal) | **99–100 %** (16c) | plot read-off, ±5 % of the full axis | `not run` → indicates `reproduced` — #141p | — |
-| axpy: with barrier | ≈195 (= 76 % of ideal) | **97–98 %** (16c) | plot read-off, ±5 % of the full axis | `not run` → indicates `deviates` (higher) — #141p | — |
+| axpy: with barrier | ≈195 (= 76 % of ideal) | **97 %** (16c) | plot read-off, ±5 % of the full axis | `not run` → indicates `deviates` (higher) — #141p | — |
 | axpy: without barrier | ≈256 (= 100 % of ideal) | **99 %** (16c) | plot read-off, ±5 % of the full axis | `not run` → indicates `reproduced` — #141p | — |
-| dotp: with barrier | ≈190 (= 74 % of ideal) | **96 %** (16c) | plot read-off, ±5 % of the full axis | `not run` → indicates `deviates` (higher) — #141p | — |
+| dotp: with barrier | ≈190 (= 74 % of ideal) | **95–97 %** (16c) | plot read-off, ±5 % of the full axis | `not run` → indicates `deviates` (higher) — #141p | — |
 | dotp: without barrier | ≈245 (= 96 % of ideal) | **98–100 %** (16c) | plot read-off, ±5 % of the full axis | `not run` → indicates `reproduced` — #141p | — |
-| memory-bound kernels reach at least 75 % | ≥ 75 % | ≥ 96 % (16c) | the same direction or order | `not run` → indicates `reproduced` — #141p | — |
-| about 10 % lost to synchronisation in compute-bound kernels | ≈ 10 % | ≤ 7.4 % of cycles asleep at the barrier (16c) | the same direction or order | `not run` → indicates `reproduced` — #141p | — |
+| memory-bound kernels reach at least 75 % | ≥ 75 % | ≥ 95 % (16c) | the same direction or order | `not run` → indicates `reproduced` — #141p | — |
+| about 10 % lost to synchronisation in compute-bound kernels | ≈ 10 % | ≤ 7.5 % of cycles asleep at the barrier (16c) | the same direction or order | `not run` → indicates `reproduced` — #141p | — |
 
 ### Fig. 14: cycle breakdown
 
-Ours has three parts until VER-CNT-001's counters exist (#141s): issue (IPC) against the
+Two readings. The first fifteen rows need no counters: issue (IPC) against the
 paper's compute + control, sleep at the barrier against its synchronisation, and
-1 − IPC − sleep against its I$ + LSU + RAW stalls.
+1 − IPC − sleep against its I$ + LSU + RAW stalls. The thirty after them are VER-CNT-001's
+classes, counted in the core (D-0035; #141s); a record made before the counters (the
+256-core run of #141p) has the first reading only.
 
 Criterion verdict: **`not run`** — owed by #141p (256c), #141s (the six classes)
 
 | Quantity | Paper | Ours | Normalisation | Verdict | Rests on |
 | --- | --- | --- | --- | --- | --- |
-| matmul: compute + control | 88 % | **80–87 %** (16c) | share of cycles, ±5 points | `not run` → indicates `reproduced` on `g4t2c2`, `g2t2c4` only — #141p | — |
-| matmul: synchronisation | 3 % | **1–2 %** (16c) | share of cycles, ±5 points | `not run` → indicates `reproduced` — #141p | — |
-| matmul: stalls | 9 % | **12–18 %** (16c) | share of cycles, ±5 points | `not run` → indicates `reproduced` on `g4t2c2` only — #141p | — |
-| conv2d: compute + control | 88 % | **49–51 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (lower) — #141p | — |
-| conv2d: synchronisation | 10 % | **3–7 %** (16c) | share of cycles, ±5 points | `not run` → indicates `reproduced` on `g2t2c4` only — #141p | — |
+| matmul: compute + control | 88 % | **80–86 %** (16c) | share of cycles, ±5 points | `not run` → indicates `reproduced` on `g2t2c4` only — #141p | — |
+| matmul: synchronisation | 3 % | **1–4 %** (16c) | share of cycles, ±5 points | `not run` → indicates `reproduced` — #141p | — |
+| matmul: stalls | 9 % | **13–17 %** (16c) | share of cycles, ±5 points | `not run` → indicates `reproduced` on `g4t2c2`, `g2t2c4` only — #141p | — |
+| conv2d: compute + control | 88 % | **49–52 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (lower) — #141p | — |
+| conv2d: synchronisation | 10 % | **3–8 %** (16c) | share of cycles, ±5 points | `not run` → indicates `reproduced` on `g2t2c4` only — #141p | — |
 | conv2d: stalls | 2 % | **44–46 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (higher) — #141p | — |
-| dct: compute + control | 93 % | **65 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (lower) — #141p | — |
+| dct: compute + control | 93 % | **64–66 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (lower) — #141p | — |
 | dct: synchronisation | 3 % | **0 %** (16c) | share of cycles, ±5 points | `not run` → indicates `reproduced` — #141p | — |
-| dct: stalls | 4 % | **35 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (higher) — #141p | — |
-| axpy: compute + control | 75 % | **57–58 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (lower) — #141p | — |
+| dct: stalls | 4 % | **34–36 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (higher) — #141p | — |
+| axpy: compute + control | 75 % | **58–59 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (lower) — #141p | — |
 | axpy: synchronisation | 25 % | **2 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (lower) — #141p | — |
-| axpy: stalls | 0 % | **40–41 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (higher) — #141p | — |
-| dotp: compute + control | 74 % | **63–67 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (lower) — #141p | — |
+| axpy: stalls | 0 % | **39–40 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (higher) — #141p | — |
+| dotp: compute + control | 74 % | **64–68 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (lower) — #141p | — |
 | dotp: synchronisation | 22 % | **3 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (lower) — #141p | — |
-| dotp: stalls | 4 % | **30–35 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (higher) — #141p | — |
-| compute / control, I$ / LSU / RAW split | Fig. 14's six classes | not yet | share of cycles, ±5 points | `not run` — #141s | — |
+| dotp: stalls | 4 % | **29–34 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (higher) — #141p | — |
+| matmul: compute | 56 % | **46–49 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (lower) — #141s | D-0035 |
+| matmul: control | 32 % | **34–36 %** (16c) | share of cycles, ±5 points | `not run` → indicates `reproduced` — #141s | D-0035 |
+| matmul: synchronisation (counted) | 3 % | **1–4 %** (16c) | share of cycles, ±5 points | `not run` → indicates `reproduced` — #141s | D-0035 |
+| matmul: I$ | 0 % | **0–1 %** (16c) | share of cycles, ±5 points | `not run` → indicates `reproduced` — #141s | D-0035 |
+| matmul: LSU | 8 % | **4–14 %** (16c) | share of cycles, ±5 points | `not run` → indicates `reproduced` on `g4t2c2`, `g2t2c4` only — #141s | D-0035 |
+| matmul: RAW | 1 % | **3–9 %** (16c) | share of cycles, ±5 points | `not run` → indicates `reproduced` on `g1t4c4`, `g2t2c4` only — #141s | D-0035 |
+| conv2d: compute | 66 % | **21 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (lower) — #141s | D-0035 |
+| conv2d: control | 22 % | **28–30 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (higher) — #141s | D-0035 |
+| conv2d: synchronisation (counted) | 10 % | **3–7 %** (16c) | share of cycles, ±5 points | `not run` → indicates `reproduced` on `g2t2c4` only — #141s | D-0035 |
+| conv2d: I$ | 2 % | **1 %** (16c) | share of cycles, ±5 points | `not run` → indicates `reproduced` — #141s | D-0035 |
+| conv2d: LSU | 0 % | **0 %** (16c) | share of cycles, ±5 points | `not run` → indicates `reproduced` — #141s | D-0035 |
+| conv2d: RAW | 0 % | **43–45 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (higher) — #141s | D-0035 |
+| dct: compute | 65 % | **18 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (lower) — #141s | D-0035 |
+| dct: control | 28 % | **46–48 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (higher) — #141s | D-0035 |
+| dct: synchronisation (counted) | 3 % | **0 %** (16c) | share of cycles, ±5 points | `not run` → indicates `reproduced` — #141s | D-0035 |
+| dct: I$ | 2 % | **1–3 %** (16c) | share of cycles, ±5 points | `not run` → indicates `reproduced` — #141s | D-0035 |
+| dct: LSU | 1 % | **0–1 %** (16c) | share of cycles, ±5 points | `not run` → indicates `reproduced` — #141s | D-0035 |
+| dct: RAW | 1 % | **32–33 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (higher) — #141s | D-0035 |
+| axpy: compute | 17 % | **12–13 %** (16c) | share of cycles, ±5 points | `not run` → indicates `reproduced` on `g4t2c2` only — #141s | D-0035 |
+| axpy: control | 58 % | **44–45 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (lower) — #141s | D-0035 |
+| axpy: synchronisation (counted) | 25 % | **2 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (lower) — #141s | D-0035 |
+| axpy: I$ | 0 % | **2–7 %** (16c) | share of cycles, ±5 points | `not run` → indicates `reproduced` on `g4t2c2` only — #141s | D-0035 |
+| axpy: LSU | 0 % | **0 %** (16c) | share of cycles, ±5 points | `not run` → indicates `reproduced` — #141s | D-0035 |
+| axpy: RAW | 0 % | **35–39 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (higher) — #141s | D-0035 |
+| dotp: compute | 18 % | **17–18 %** (16c) | share of cycles, ±5 points | `not run` → indicates `reproduced` — #141s | D-0035 |
+| dotp: control | 56 % | **43–48 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (lower) — #141s | D-0035 |
+| dotp: synchronisation (counted) | 22 % | **1–2 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (lower) — #141s | D-0035 |
+| dotp: I$ | 1 % | **2–3 %** (16c) | share of cycles, ±5 points | `not run` → indicates `reproduced` — #141s | D-0035 |
+| dotp: LSU | 3 % | **0–1 %** (16c) | share of cycles, ±5 points | `not run` → indicates `reproduced` — #141s | D-0035 |
+| dotp: RAW | 0 % | **30–34 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (higher) — #141s | D-0035 |
 
 ### Fig. 15, §8.2.1: double-buffered kernels
 

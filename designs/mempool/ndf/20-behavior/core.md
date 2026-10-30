@@ -105,7 +105,9 @@ write ports  port 0: results that retire at issue; port 1: a memory response,
 IPU          M and the Xpulpimg MAC; multiply and MAC 2 pipelined stages;
              divide and remainder iterative, 32 cycles
 CSRs         mhartid, mcycle, minstret, their high halves and user aliases;
-             read-only, writes ignored
+             read-only, writes ignored; in simulation only, mhpmcounter3..8
+             (the six cycle classes of VER-CNT-001) and a writable
+             mcountinhibit that pauses them (D-0035)
 sleep        wfi, until a wake-up; a wake-up to an awake core is kept
 illegal      an illegal instruction, ecall, ebreak or mret halts the core
 ```

@@ -104,7 +104,7 @@ def kernel_metrics(by, configs=CONFIGS):
             }
             if "classes" in p:   # VER-CNT-001's six classes from the core's counters (D-0035)
                 tot = sum(p["classes"].values())   # n x cycles, give or take a few per core
-                m[(c, k)]["classes"] = {x: v / tot for x, v in p["classes"].items()}
+                m[(c, k)].update({f"cls_{x}": v / tot for x, v in p["classes"].items()})
     return m
 
 
@@ -322,17 +322,16 @@ def fig_breakdown(km, configs=CONFIGS, name="fig14_breakdown.pdf"):
             y += 0.6
         ys.append(y)
         y += 1
-    if all("classes" in km[r] for r in rows):   # the paper's six classes, from the counters
-        parts = (("compute", "compute", C1), ("control", "control", C2), ("sync", "synchronization", C3),
-                 ("icache", "I$", C4), ("lsu", "LSU", C5), ("raw", "RAW", C6))
-        share = {r: km[r]["classes"] for r in rows}
+    if all("cls_compute" in km[r] for r in rows):   # the paper's six classes, from the counters
+        parts = (("cls_compute", "compute", C1), ("cls_control", "control", C2),
+                 ("cls_sync", "synchronization", C3), ("cls_icache", "I$", C4), ("cls_lsu", "LSU", C5),
+                 ("cls_raw", "RAW", C6))
     else:   # a record from before the counters: three parts, from instret and the finish times
         parts = (("ipc", "issuing (IPC)", C1), ("stall", "stalled (I$, LSU, RAW together)", C4),
                  ("sync", "asleep at the final barrier", C3))
-        share = {r: km[r] for r in rows}
     for i, (key, lab, col) in enumerate(parts):
-        left = [sum(share[r][q[0]] for q in parts[:i]) * 100 for r in rows]
-        ax.barh(ys, [share[r][key] * 100 for r in rows], 0.8, left=left, color=col, label=lab,
+        left = [sum(km[r][q[0]] for q in parts[:i]) * 100 for r in rows]
+        ax.barh(ys, [km[r][key] * 100 for r in rows], 0.8, left=left, color=col, label=lab,
                 edgecolor="white", linewidth=0.6)
     ax.set_yticks(ys, [f"{LABEL[k]}  {c}" for c, k in rows], fontsize=6)
     ax.invert_yaxis()
