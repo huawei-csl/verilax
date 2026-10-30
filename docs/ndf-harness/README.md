@@ -99,14 +99,14 @@ clause fails a test.
 
 What is genuinely unsettled:
 
-- Three of fourteen L1 must-level contracts have no acceptance criterion
-  (`coverage --list`). The fixed gate of
-  [[HAR-PROV-003]] is `ndf2rtl.py`'s own, and no criterion here cites it yet.
-  [[HAR-PROV-005]] is checked only in its count half: the `why:` it asks for is
-  prose, which no check can read. Neither class
-  contract ([[HAR-CLASS-002]], [[HAR-CLASS-003]]) has a criterion either. Each
-  is held by the design trees' own `model.md`, which this tree does not yet
-  cite.
+- One of eighteen L1 must-level contracts has no acceptance criterion
+  (`coverage --list`). It is [[HAR-CLASS-003]], the differential test of a
+  compute design. A criterion would fail today: no compute design binds a
+  `stream-comparator`, and most bind no `arch-model` or `program-corpus`
+  (`harness.py report`). [[VER-CONTRACT-001]] covers [[HAR-PROV-003]] and
+  [[HAR-CLASS-002]] in their manifest halves only. [[HAR-PROV-005]] is checked
+  only in its count half: the `why:` it asks for is prose, which no check can
+  read.
 - **What a rebuild from this tree cannot pass.** The eleventh clean-room
   rebuild (2026-10-28) passed 677 of the 799 tests the real scripts pass. Two
   groups of failures are deliberate: the governance functions that

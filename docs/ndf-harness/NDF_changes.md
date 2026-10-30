@@ -11,6 +11,24 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-10-30 — Two L1 contracts get a criterion, and SDC a definition
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `50-verification/acceptance.md`, `00-charter/glossary.md`, `README.md`
+  · prefixes `VER` `DEF` · baseline `spec-v0.1`
+- **Kind:** added
+- **Source:** `coverage --list` (3 of 18 L1 musts unverified) and `check`'s one
+  `glossary-drift` warning
+- **Clauses added:** `VER-CONTRACT-001`, bound to the new
+  `scripts/tests/test_harness_ndf_contracts.py`, verifies `HAR-PROV-003` (every
+  `agentic` role's generator has a tracked script, a gate and evidence, and its
+  `gate:` chain is what `gates_for()` runs) and `HAR-CLASS-002` (a dataflow
+  design's oracle, cycle reference and stimulus vocabulary are bound by its own
+  tree, and its oracle passes the `independent` gate); `DEF-SDC-001`
+- **Clauses modified:** none. No `since=` bumped.
+- **Invalidates:** nothing published. Coverage goes from 15 to 17 of 18 L1
+  musts; `HAR-CLASS-003` stays unverified, for the reason the README gives.
+
 ### 2026-10-30 — `perf`: the ESL model against the RTL, report-only
 
 - **Author:** andri · **Commit:** this entry's

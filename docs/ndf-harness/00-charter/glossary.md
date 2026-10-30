@@ -52,6 +52,14 @@ OpenROAD-flow-scripts, the Makefile place-and-route flow vendored at
 `toolchains/openroad`, and ASAP7, the predictive 7 nm process design kit
 (**PDK**) it ships as a platform. Both are vendored, and neither is a role ([[HAR-PROV-005]]).
 
+## SDC {#DEF-SDC-001}
+<!-- ndf: kind=def layer=L1 status=draft since=0.1 -->
+
+Synopsys Design Constraints, the Tcl file of timing constraints a design's
+`constraints` role resolves to: `designs/<name>/pnr/constraint.sdc`, or
+`FLOW_SDC` ([[CLI-ENV-001]]). The flow reads one fact from it, the clock period
+that `set clk_period` states in ps, and hands the whole file to ORFS.
+
 ## MISSING {#DEF-MISSING-001}
 <!-- ndf: kind=def layer=L1 status=draft since=0.1 -->
 

@@ -161,3 +161,26 @@ agrees with a YAML parser on each key it reads.
 
 It does not check that a README's Authority section agrees with its
 `sources:` ([[FMT-AUTH-002]]). One is prose.
+
+## An agentic role's gate, and a dataflow tree's oracle {#VER-CONTRACT-001}
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1
+     verifies=HAR-PROV-003,HAR-CLASS-002
+     model=scripts/tests/test_harness_ndf_contracts.py -->
+
+`scripts/tests/test_harness_ndf_contracts.py` MUST pass on every commit that
+lands on `main`. For [[HAR-PROV-003]], it checks that every role marked
+`agentic` names a generator that is itself `agentic`, whose `script:` is a file
+this repository tracks and whose `gate:` and `evidence:` are not `none`
+([[HAR-GEN-001]]). It also checks that the `gate:` chain is the list of gates
+the script's `gates_for()` runs, in order.
+
+For [[HAR-CLASS-002]], it checks every design of class `dataflow`. Its oracle,
+cycle reference and stimulus vocabulary MUST resolve `present` through an
+`ndf-meta:` binding, which is a clause of the design's own tree, and its oracle
+MUST pass `ndf2harness.py`'s `independent` gate.
+`scripts/tests/test_ndf2harness.py` holds that gate and the `bound` gate against
+fixtures.
+
+It does not check that the agent's own report never counts as the verdict, or
+that the flow measures a dataflow design's latency rather than reading it back
+from the clause. Both are properties of code paths, not of the manifests.
