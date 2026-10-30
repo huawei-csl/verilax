@@ -1,13 +1,20 @@
 // One 4 x 4 output tile of C = A·B, both matmul kernels (RT-KERN-001): `a` at
 // the tile's first row of A, `b` at its first column of B, `c` at its corner
-// of C, every matrix `n` words a row. 8 loads per 16 MACs.
+// of C, every matrix N words a row (N, defined before this header). 8 loads
+// per 16 MACs. One load of each operand post-increments its pointer
+// (ISA-XPULP-001): A's third row by a word, B's fourth column by a row, so the
+// loop needs no address update, and it ends on A's pointer, so no counter. A's
+// rows sit at -2N, -N and +N words from it, in a load's reach at N = 256.
 #ifndef MATMUL_CORE_H
 #define MATMUL_CORE_H
-static void mm_tile(const int32_t *a, const int32_t *b, int32_t *c, uint32_t n) {
+static void mm_tile(const int32_t *a, const int32_t *b, int32_t *c) {
   int32_t r[4][4] = {{0}};
-  for (uint32_t k = 0; k < n; k++) {
-    int32_t a0 = a[k], a1 = a[n + k], a2 = a[2 * n + k], a3 = a[3 * n + k];
-    int32_t b0 = b[k * n], b1 = b[k * n + 1], b2 = b[k * n + 2], b3 = b[k * n + 3];
+  const int32_t *pa = a + 2 * N, *pb = b + 3, *const end = pa + N;
+  while (pa != end) {
+    int32_t a0 = pa[-2 * N], a1 = pa[-N], a2, a3 = pa[N];
+    int32_t b0 = pb[-3], b1 = pb[-2], b2 = pb[-1], b3;
+    P_LW_INC(a2, pa);
+    CV_LOAD_PI("cv.lw", b3, pb, 4 * N);
     r[0][0] = p_mac(r[0][0], a0, b0); r[0][1] = p_mac(r[0][1], a0, b1);
     r[0][2] = p_mac(r[0][2], a0, b2); r[0][3] = p_mac(r[0][3], a0, b3);
     r[1][0] = p_mac(r[1][0], a1, b0); r[1][1] = p_mac(r[1][1], a1, b1);
@@ -18,7 +25,7 @@ static void mm_tile(const int32_t *a, const int32_t *b, int32_t *c, uint32_t n) 
     r[3][2] = p_mac(r[3][2], a3, b2); r[3][3] = p_mac(r[3][3], a3, b3);
   }
   for (uint32_t i = 0; i < 4; i++)
-    for (uint32_t j = 0; j < 4; j++) c[i * n + j] = r[i][j];
+    for (uint32_t j = 0; j < 4; j++) c[i * N + j] = r[i][j];
 }
 static int32_t a_of(uint32_t i, uint32_t k) { return (int32_t)((i + 2 * k) & 15) - 7; }
 static int32_t b_of(uint32_t k, uint32_t j) { return (int32_t)((3 * k + j) & 15) - 8; }

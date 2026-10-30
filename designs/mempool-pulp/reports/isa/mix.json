@@ -1,0 +1,266 @@
+{
+ "commit": "e267a60",
+ "configs": {
+  "g4t2c2": {
+   "matmul": {
+    "total": 26507,
+    "classes": {
+     "xpulp-mac": 16384,
+     "xpulp-mem": 2048,
+     "xpulp-alu": 0,
+     "load": 6177,
+     "store": 289,
+     "amo": 1,
+     "alu": 565,
+     "mul/div": 0,
+     "branch": 1042,
+     "jump": 0,
+     "system": 1
+    },
+    "loop_branches": 1023
+   },
+   "conv2d": {
+    "total": 6980,
+    "classes": {
+     "xpulp-mac": 2898,
+     "xpulp-mem": 0,
+     "xpulp-alu": 0,
+     "load": 2898,
+     "store": 323,
+     "amo": 1,
+     "alu": 562,
+     "mul/div": 0,
+     "branch": 296,
+     "jump": 1,
+     "system": 1
+    },
+    "loop_branches": 33
+   },
+   "dct": {
+    "total": 48979,
+    "classes": {
+     "xpulp-mac": 12288,
+     "xpulp-mem": 0,
+     "xpulp-alu": 0,
+     "load": 23967,
+     "store": 1578,
+     "amo": 1,
+     "alu": 9402,
+     "mul/div": 0,
+     "branch": 1742,
+     "jump": 0,
+     "system": 1
+    },
+    "loop_branches": 1523
+   },
+   "axpy": {
+    "total": 1602,
+    "classes": {
+     "xpulp-mac": 384,
+     "xpulp-mem": 96,
+     "xpulp-alu": 0,
+     "load": 720,
+     "store": 337,
+     "amo": 1,
+     "alu": 13,
+     "mul/div": 0,
+     "branch": 50,
+     "jump": 0,
+     "system": 1
+    },
+    "loop_branches": 47
+   },
+   "dotp": {
+    "total": 1222,
+    "classes": {
+     "xpulp-mac": 384,
+     "xpulp-mem": 96,
+     "xpulp-alu": 0,
+     "load": 672,
+     "store": 1,
+     "amo": 2,
+     "alu": 16,
+     "mul/div": 0,
+     "branch": 50,
+     "jump": 0,
+     "system": 1
+    },
+    "loop_branches": 47
+   }
+  },
+  "g1t4c4": {
+   "matmul": {
+    "total": 26507,
+    "classes": {
+     "xpulp-mac": 16384,
+     "xpulp-mem": 2048,
+     "xpulp-alu": 0,
+     "load": 6177,
+     "store": 289,
+     "amo": 1,
+     "alu": 565,
+     "mul/div": 0,
+     "branch": 1042,
+     "jump": 0,
+     "system": 1
+    },
+    "loop_branches": 1023
+   },
+   "conv2d": {
+    "total": 6073,
+    "classes": {
+     "xpulp-mac": 2538,
+     "xpulp-mem": 0,
+     "xpulp-alu": 0,
+     "load": 2538,
+     "store": 283,
+     "amo": 1,
+     "alu": 395,
+     "mul/div": 0,
+     "branch": 285,
+     "jump": 32,
+     "system": 1
+    },
+    "loop_branches": 2
+   },
+   "dct": {
+    "total": 48990,
+    "classes": {
+     "xpulp-mac": 12288,
+     "xpulp-mem": 0,
+     "xpulp-alu": 0,
+     "load": 23967,
+     "store": 1582,
+     "amo": 1,
+     "alu": 9409,
+     "mul/div": 0,
+     "branch": 1742,
+     "jump": 0,
+     "system": 1
+    },
+    "loop_branches": 1523
+   },
+   "axpy": {
+    "total": 1650,
+    "classes": {
+     "xpulp-mac": 384,
+     "xpulp-mem": 192,
+     "xpulp-alu": 0,
+     "load": 672,
+     "store": 289,
+     "amo": 1,
+     "alu": 13,
+     "mul/div": 0,
+     "branch": 98,
+     "jump": 0,
+     "system": 1
+    },
+    "loop_branches": 95
+   },
+   "dotp": {
+    "total": 1271,
+    "classes": {
+     "xpulp-mac": 384,
+     "xpulp-mem": 192,
+     "xpulp-alu": 0,
+     "load": 576,
+     "store": 1,
+     "amo": 2,
+     "alu": 17,
+     "mul/div": 0,
+     "branch": 98,
+     "jump": 0,
+     "system": 1
+    },
+    "loop_branches": 95
+   }
+  },
+  "g2t2c4": {
+   "matmul": {
+    "total": 26507,
+    "classes": {
+     "xpulp-mac": 16384,
+     "xpulp-mem": 2048,
+     "xpulp-alu": 0,
+     "load": 6177,
+     "store": 289,
+     "amo": 1,
+     "alu": 565,
+     "mul/div": 0,
+     "branch": 1042,
+     "jump": 0,
+     "system": 1
+    },
+    "loop_branches": 1023
+   },
+   "conv2d": {
+    "total": 6073,
+    "classes": {
+     "xpulp-mac": 2538,
+     "xpulp-mem": 0,
+     "xpulp-alu": 0,
+     "load": 2538,
+     "store": 283,
+     "amo": 1,
+     "alu": 395,
+     "mul/div": 0,
+     "branch": 285,
+     "jump": 32,
+     "system": 1
+    },
+    "loop_branches": 2
+   },
+   "dct": {
+    "total": 48990,
+    "classes": {
+     "xpulp-mac": 12288,
+     "xpulp-mem": 0,
+     "xpulp-alu": 0,
+     "load": 23967,
+     "store": 1582,
+     "amo": 1,
+     "alu": 9409,
+     "mul/div": 0,
+     "branch": 1742,
+     "jump": 0,
+     "system": 1
+    },
+    "loop_branches": 1523
+   },
+   "axpy": {
+    "total": 1650,
+    "classes": {
+     "xpulp-mac": 384,
+     "xpulp-mem": 192,
+     "xpulp-alu": 0,
+     "load": 672,
+     "store": 289,
+     "amo": 1,
+     "alu": 13,
+     "mul/div": 0,
+     "branch": 98,
+     "jump": 0,
+     "system": 1
+    },
+    "loop_branches": 95
+   },
+   "dotp": {
+    "total": 1271,
+    "classes": {
+     "xpulp-mac": 384,
+     "xpulp-mem": 192,
+     "xpulp-alu": 0,
+     "load": 576,
+     "store": 1,
+     "amo": 2,
+     "alu": 17,
+     "mul/div": 0,
+     "branch": 98,
+     "jump": 0,
+     "system": 1
+    },
+    "loop_branches": 95
+   }
+  }
+ }
+}

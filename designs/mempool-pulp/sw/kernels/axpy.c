@@ -12,10 +12,17 @@ int main(uint32_t id) {
   for (uint32_t i = own; i < L; i += WORDS_PER_LINE)
     for (uint32_t w = 0; w < WPC; w++) { X[i + w] = (int32_t)(i + w); Y[i + w] = 2 * (int32_t)(i + w) + 1; }
   region_begin(id);
-  for (uint32_t i = own; i < L; i += WORDS_PER_LINE) {
-    int32_t *x = X + i, *y = Y + i;
+  // x and y point at the last of the core's WPC words in a line, whose access
+  // post-increments them a line on (ISA-XPULP-001); the loop ends on x
+  const uint32_t step = 4 * WORDS_PER_LINE;
+  const int32_t *x = X + own + WPC - 1, *const end = x + L;
+  int32_t *y = Y + own + WPC - 1;
+  while (x != end) {
 #pragma clang loop unroll(full)
-    for (uint32_t w = 0; w < WPC; w++) y[w] = p_mac(y[w], a, x[w]);
+    for (int32_t w = 1 - WPC; w < 0; w++) y[w] = p_mac(y[w], a, x[w]);
+    int32_t xl;
+    CV_LOAD_PR("cv.lw", xl, x, step);
+    CV_STORE_PR("cv.sw", p_mac(*y, a, xl), y, step);
   }
   region_end(id);
   for (uint32_t i = own; i < L; i += WORDS_PER_LINE)

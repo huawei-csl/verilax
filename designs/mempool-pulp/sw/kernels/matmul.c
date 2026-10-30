@@ -25,7 +25,7 @@ int main(uint32_t id) {
   region_begin(id);
   for (uint32_t t = id; t < TILES; t += NUM_CORES) {
     const uint32_t i = (t / (N / 4)) * 4, j = (t % (N / 4)) * 4;
-    mm_tile(A + i * N, B + j, C + i * N + j, N);
+    mm_tile(A + i * N, B + j, C + i * N + j);
   }
   region_end(id);
   // two entries of each own tile, against a scalar dot product

@@ -4,6 +4,22 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-10-29 — Xpulpimg built to D-0003 (D-0006)
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `30-interfaces/isa.md`, `decisions/`, `open/` · prefixes `ISA` `D` `Q` · baseline `spec-v0.1`
+- **Kind:** decision, refined
+- **Source:** `cv32e40p`, the custom-extension chapter's Tables 18–25, 34–36,
+  41–47 (read 2026-10-29); `hw/rtl/mp_core.sv` and `tests/sw/isa.c` as built.
+- **Clauses added:** [[D-0006]] (the 16 × 16 sums exact, reserved encodings
+  illegal, where each group runs, the assemblers as the toolchain).
+- **Clauses modified:** [[ISA-XPULP-001]] (prose: the 16 × 16 overflow and the
+  reserved encodings, by reference to [[D-0006]]). The normative table is
+  unchanged. `since=` unchanged. [[Q-001]] (what the kernels' instruction mix
+  measures so far; still open).
+- **Invalidates:** nothing published. The mempool tree's `p.mac` encoding,
+  which this tree inherited at the fork (#148a), is gone.
+
 ### 2026-10-29 — the DMA built to D-0004, byte-granular (D-0005)
 
 - **Author:** agent · **Commit:** uncommitted

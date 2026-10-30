@@ -5,8 +5,10 @@
 // CORE-IPU-001).
 //
 // Designed fresh from those clauses, with no source beyond the paper's
-// properties and the RISC-V specifications (Q-001 reading 1, D-0007). What
-// D-0007 fixes that the paper does not:
+// properties and the RISC-V specifications (Q-001 reading 1, D-0007). Its
+// Xpulpimg is this tree's ISA-XPULP-001: the CORE-V memory, MAC and ALU groups
+// with the CV32E40P manual's encodings (D-0003, D-0006). What D-0007 fixes
+// that the paper does not:
 //   * write port 0 belongs to everything that retires at issue (ALU, jumps,
 //     CSRs, the post-increment base update); write port 1 to everything that
 //     retires later. On port 1 a memory response always wins and the IPU's
@@ -55,16 +57,17 @@ module mp_core #(
 
   // ---------------------------------------------------------------- opcodes
   localparam logic [6:0] OpLoad   = 7'b0000011;
-  localparam logic [6:0] OpCust0  = 7'b0001011;  // p.lX  rd, imm(rs1!)  post-increment load
+  localparam logic [6:0] OpCust0  = 7'b0001011;  // cv.lX rD, (rs1), Imm  post-increment load
   localparam logic [6:0] OpMiscM  = 7'b0001111;  // fence, fence.i
   localparam logic [6:0] OpImm    = 7'b0010011;
   localparam logic [6:0] OpAuipc  = 7'b0010111;
   localparam logic [6:0] OpStore  = 7'b0100011;
-  localparam logic [6:0] OpCust1  = 7'b0101011;  // p.sX  rs2, imm(rs1!) post-increment store
+  localparam logic [6:0] OpCust1  = 7'b0101011;  // cv.sX rs2, (rs1), Imm; funct3 011: reg-reg
+                                                 // and indexed loads/stores, cv.mac/msu, ALU
   localparam logic [6:0] OpAmo    = 7'b0101111;
   localparam logic [6:0] OpReg    = 7'b0110011;
   localparam logic [6:0] OpLui    = 7'b0110111;
-  localparam logic [6:0] OpCust2  = 7'b1011011;  // p.mac / p.msu
+  localparam logic [6:0] OpCust2  = 7'b1011011;  // cv.{mul,mac}{s,hhs,u,hhu}[R]N, funct3 1xx
   localparam logic [6:0] OpBranch = 7'b1100011;
   localparam logic [6:0] OpJalr   = 7'b1100111;
   localparam logic [6:0] OpJal    = 7'b1101111;
@@ -107,17 +110,24 @@ module mp_core #(
   cls_e        cls;
   logic        use_rs1, use_rs2, use_rs3, wr_rd, post_inc;
   logic [31:0] alu_a, alu_b;
-  logic [3:0]  alu_op;            // see the ALU below
+  logic [4:0]  alu_op;            // see the ALU below
   logic [3:0]  ipu_op;
   logic [3:0]  amo_op;
-  logic [31:0] mem_imm;
+  logic [31:0] mem_imm;           // the address offset, or the post-increment
+  logic [1:0]  mem_size;          // 0 byte, 1 half, 2 word
+  logic        mem_sext;
 
-  localparam logic [3:0] AluAdd = 4'd0, AluSub = 4'd1, AluSll = 4'd2, AluSlt = 4'd3,
-                         AluSltu = 4'd4, AluXor = 4'd5, AluSrl = 4'd6, AluSra = 4'd7,
-                         AluOr = 4'd8, AluAnd = 4'd9, AluB = 4'd10;
+  localparam logic [4:0] AluAdd = 5'd0, AluSub = 5'd1, AluSll = 5'd2, AluSlt = 5'd3,
+                         AluSltu = 5'd4, AluXor = 5'd5, AluSrl = 5'd6, AluSra = 5'd7,
+                         AluOr = 5'd8, AluAnd = 5'd9, AluB = 5'd10,
+                         // Xpulpimg's ALU group (ISA-XPULP-001)
+                         AluAbs = 5'd11, AluSle = 5'd12, AluSleu = 5'd13, AluMin = 5'd14,
+                         AluMinu = 5'd15, AluMax = 5'd16, AluMaxu = 5'd17, AluExths = 5'd18,
+                         AluExthz = 5'd19, AluExtbs = 5'd20, AluExtbz = 5'd21, AluClip = 5'd22,
+                         AluClipu = 5'd23, AluClipr = 5'd24, AluClipur = 5'd25;
   localparam logic [3:0] IpuMul = 4'd0, IpuMulh = 4'd1, IpuMulhsu = 4'd2, IpuMulhu = 4'd3,
                          IpuDiv = 4'd4, IpuDivu = 4'd5, IpuRem = 4'd6, IpuRemu = 4'd7,
-                         IpuMac = 4'd8, IpuMsu = 4'd9;
+                         IpuMac = 4'd8, IpuMsu = 4'd9, IpuMul16 = 4'd10;
 
   logic [31:0] rs1_val, rs2_val, rs3_val;
   assign rs1_val = (rs1 == 5'd0) ? 32'd0 : rf_q[rs1];
@@ -137,6 +147,8 @@ module mp_core #(
     ipu_op   = IpuMul;
     amo_op   = AmoNone;
     mem_imm  = imm_i;
+    mem_size = funct3[1:0];
+    mem_sext = !funct3[2];
     unique case (opcode)
       OpLui: begin
         cls = ClsAlu; wr_rd = 1'b1; alu_b = imm_u; alu_op = AluB;
@@ -157,12 +169,60 @@ module mp_core #(
         cls = ClsLoad; use_rs1 = 1'b1; wr_rd = 1'b1; mem_imm = imm_i;
         post_inc = (opcode == OpCust0);
       end
-      OpStore, OpCust1: if (funct3 inside {3'b000, 3'b001, 3'b010}) begin
+      OpStore: if (funct3 inside {3'b000, 3'b001, 3'b010}) begin
         cls = ClsStore; use_rs1 = 1'b1; use_rs2 = 1'b1; mem_imm = imm_s;
-        post_inc = (opcode == OpCust1);
+      end
+      OpCust1: if (funct3 inside {3'b000, 3'b001, 3'b010}) begin
+        cls = ClsStore; use_rs1 = 1'b1; use_rs2 = 1'b1; mem_imm = imm_s; post_inc = 1'b1;
+      end else if (funct3 == 3'b011) begin
+        // funct7: 000_uixs loads (u unsigned, i indexed, s size), 001_0ixs
+        // stores whose offset is rs3 in the rd field, 100_100m cv.mac/msu,
+        // 010_1xxx / 011_00xx / 011_10xx the ALU group (ISA-XPULP-001)
+        unique casez (funct7)
+          7'b000_????: if (funct7[1:0] != 2'b11 && !(funct7[1] && funct7[3])) begin
+            cls = ClsLoad; use_rs1 = 1'b1; use_rs2 = 1'b1; wr_rd = 1'b1; mem_imm = rs2_val;
+            post_inc = !funct7[2]; mem_size = funct7[1:0]; mem_sext = !funct7[3];
+          end
+          7'b001_0???: if (funct7[1:0] != 2'b11) begin
+            cls = ClsStore; use_rs1 = 1'b1; use_rs2 = 1'b1; use_rs3 = 1'b1; mem_imm = rs3_val;
+            post_inc = !funct7[2]; mem_size = funct7[1:0];
+          end
+          7'b100_100?: begin
+            cls = ClsIpu; use_rs1 = 1'b1; use_rs2 = 1'b1; use_rs3 = 1'b1; wr_rd = 1'b1;
+            ipu_op = funct7[0] ? IpuMsu : IpuMac;
+          end
+          7'b010_1???, 7'b011_00??, 7'b011_10??: begin
+            cls = ClsAlu; use_rs1 = 1'b1; wr_rd = 1'b1; alu_b = rs2_val;
+            unique case (funct7)
+              7'b010_1000: alu_op = AluAbs;
+              7'b010_1001: alu_op = AluSle;
+              7'b010_1010: alu_op = AluSleu;
+              7'b010_1011: alu_op = AluMin;
+              7'b010_1100: alu_op = AluMinu;
+              7'b010_1101: alu_op = AluMax;
+              7'b010_1110: alu_op = AluMaxu;
+              7'b011_0000: alu_op = AluExths;
+              7'b011_0001: alu_op = AluExthz;
+              7'b011_0010: alu_op = AluExtbs;
+              7'b011_0011: alu_op = AluExtbz;
+              7'b011_1000: alu_op = AluClip;
+              7'b011_1001: alu_op = AluClipu;
+              7'b011_1010: alu_op = AluClipr;
+              7'b011_1011: alu_op = AluClipur;
+              default:     cls = ClsIllegal;
+            endcase
+            // two-register forms read rs2; cv.clip[u] takes Is2 in its place,
+            // and the one-operand forms hold zero there
+            if (alu_op inside {AluSle, AluSleu, AluMin, AluMinu, AluMax, AluMaxu,
+                               AluClipr, AluClipur}) use_rs2 = 1'b1;
+            else if (alu_op inside {AluClip, AluClipu}) alu_b = {27'b0, rs2};
+            else if (rs2 != 5'd0) cls = ClsIllegal;
+          end
+          default: ;
+        endcase
       end
       OpAmo: if (funct3 == 3'b010) begin
-        cls = ClsAmo; use_rs1 = 1'b1; wr_rd = 1'b1; use_rs2 = 1'b1; mem_imm = '0;
+        cls = ClsAmo; use_rs1 = 1'b1; wr_rd = 1'b1; use_rs2 = 1'b1; mem_imm = '0; mem_size = 2'd2;
         unique case (inst[31:27])
           5'b00010: begin amo_op = AmoLr; use_rs2 = 1'b0; if (rs2 != 5'd0) cls = ClsIllegal; end
           5'b00011: amo_op = AmoSc;
@@ -216,9 +276,11 @@ module mp_core #(
           if (funct7[5] && !(funct3 == 3'b000 || funct3 == 3'b101)) cls = ClsIllegal;
         end
       end
-      OpCust2: if (funct3 == 3'b000 && (funct7 == 7'b0000000 || funct7 == 7'b0000001)) begin
-        cls = ClsIpu; use_rs1 = 1'b1; use_rs2 = 1'b1; use_rs3 = 1'b1; wr_rd = 1'b1;
-        ipu_op = funct7[0] ? IpuMsu : IpuMac;
+      // the 16 x 16 multiplies (funct3 10u) and MACs (11u), f2 and Is3 in
+      // funct7's place, decoded by the IPU (ISA-XPULP-001, D-0006)
+      OpCust2: if (funct3[2]) begin
+        cls = ClsIpu; use_rs1 = 1'b1; use_rs2 = 1'b1; use_rs3 = funct3[1]; wr_rd = 1'b1;
+        ipu_op = IpuMul16;
       end
       OpMiscM: if (funct3 == 3'b000 || funct3 == 3'b001) begin
         cls = ClsFence;
@@ -239,7 +301,17 @@ module mp_core #(
   end
 
   // ------------------------------------------------------------------ ALU
-  logic [31:0] alu_res;
+  // The clips' bounds: hi = 2^(Is2-1) - 1 (0 for Is2 = 0) or rs2 & 0x7FFFFFFF,
+  // lo = -(hi + 1) = ~hi for cv.clip[r] and 0 for the unsigned forms -- the
+  // manual's values, its Is2 = 0 note included.
+  logic [31:0] alu_res, clip_hi, clip_lo;
+  always_comb begin
+    if (alu_op == AluClip || alu_op == AluClipu)
+      clip_hi = (alu_b[4:0] == 5'd0) ? 32'd0 : (32'd1 << (alu_b[4:0] - 5'd1)) - 32'd1;
+    else
+      clip_hi = {1'b0, alu_b[30:0]};
+    clip_lo = (alu_op == AluClipu || alu_op == AluClipur) ? 32'd0 : ~clip_hi;
+  end
   always_comb begin
     unique case (alu_op)
       AluAdd:  alu_res = alu_a + alu_b;
@@ -253,6 +325,20 @@ module mp_core #(
       AluOr:   alu_res = alu_a | alu_b;
       AluAnd:  alu_res = alu_a & alu_b;
       AluB:    alu_res = alu_b;
+      AluAbs:  alu_res = alu_a[31] ? -alu_a : alu_a;
+      AluSle:  alu_res = {31'b0, $signed(alu_a) <= $signed(alu_b)};
+      AluSleu: alu_res = {31'b0, alu_a <= alu_b};
+      AluMin:  alu_res = ($signed(alu_a) < $signed(alu_b)) ? alu_a : alu_b;
+      AluMinu: alu_res = (alu_a < alu_b) ? alu_a : alu_b;
+      AluMax:  alu_res = ($signed(alu_a) < $signed(alu_b)) ? alu_b : alu_a;
+      AluMaxu: alu_res = (alu_a < alu_b) ? alu_b : alu_a;
+      AluExths: alu_res = {{16{alu_a[15]}}, alu_a[15:0]};
+      AluExthz: alu_res = {16'b0, alu_a[15:0]};
+      AluExtbs: alu_res = {{24{alu_a[7]}}, alu_a[7:0]};
+      AluExtbz: alu_res = {24'b0, alu_a[7:0]};
+      AluClip, AluClipu, AluClipr, AluClipur:
+        alu_res = ($signed(alu_a) <= $signed(clip_lo)) ? clip_lo
+                : ($signed(alu_a) >= $signed(clip_hi)) ? clip_hi : alu_a;
       default: alu_res = '0;
     endcase
   end
@@ -319,9 +405,7 @@ module mp_core #(
   end
 
   logic [31:0] mem_addr;
-  logic [1:0]  mem_size;
   assign mem_addr = rs1_val + (post_inc ? 32'd0 : mem_imm);
-  assign mem_size = (cls == ClsAmo) ? 2'd2 : funct3[1:0];
 
   logic [3:0]  st_be;
   logic [31:0] st_data;
@@ -348,6 +432,7 @@ module mp_core #(
     .in_a_i      (rs1_val),
     .in_b_i      (rs2_val),
     .in_c_i      (rs3_val),
+    .in_mode_i   ({inst[31:30], funct3[1:0], inst[29:25]}),
     .in_rd_i     (rd),
     .out_valid_o (ipu_out_valid),
     .out_ready_i (ipu_out_ready),
@@ -499,7 +584,7 @@ module mp_core #(
         slot_q[free_tag].wb     <= (cls != ClsStore) && (rd != 5'd0);
         slot_q[free_tag].rd     <= rd;
         slot_q[free_tag].size   <= mem_size;
-        slot_q[free_tag].sext   <= !funct3[2];
+        slot_q[free_tag].sext   <= mem_sext;
         slot_q[free_tag].offset <= (cls == ClsLoad) ? mem_addr[1:0] : 2'b00;
       end
     end
@@ -511,7 +596,7 @@ module mp_core #(
 endmodule
 
 // The integer processing unit (CORE-IPU-001): M's multiplies and the
-// Xpulpimg MAC in two pipelined stages, one instruction per cycle; divide and
+// Xpulpimg MACs in two pipelined stages, one instruction per cycle; divide and
 // remainder bit-serially in the first stage, holding the pipe. The dividend's
 // magnitude is pre-shifted past its leading zeros, which would only shift
 // zeros through a zero remainder, so a divide takes one cycle per significant
@@ -525,6 +610,7 @@ module mp_ipu (
   input  logic [31:0] in_a_i,
   input  logic [31:0] in_b_i,
   input  logic [31:0] in_c_i,
+  input  logic [8:0]  in_mode_i,   // IpuMul16: {f2 (round, high halves), mac, unsigned, Is3}
   input  logic [4:0]  in_rd_i,
   output logic        out_valid_o,
   input  logic        out_ready_i,
@@ -535,6 +621,7 @@ module mp_ipu (
   logic        s1_valid_q;
   logic [3:0]  s1_op_q;
   logic [31:0] s1_a_q, s1_b_q, s1_c_q;
+  logic [8:0]  s1_mode_q;
   logic [4:0]  s1_rd_q;
   // stage 2: result
   logic        s2_valid_q;
@@ -545,15 +632,34 @@ module mp_ipu (
   assign s1_is_div = (s1_op_q[3:2] == 2'b01);
   assign s2_ready  = !s2_valid_q || out_ready_i;
 
-  // multiplier: 33x33 signed covers all four multiplies
+  // multiplier: 33x33 signed covers all four multiplies, and the 16 x 16
+  // forms on the halves f2[0] selects, sign- or zero-extended
   logic        a_sgn, b_sgn;
   logic signed [32:0] ma, mb;
   logic signed [65:0] prod;
+  logic        m16, m16_sgn, m16_hh, m16_rnd, m16_acc;
+  logic [4:0]  m16_sh;
+  logic [15:0] a16, b16;
+  assign m16     = (s1_op_q == 4'd10);
+  assign {m16_rnd, m16_hh, m16_acc} = {s1_mode_q[8], s1_mode_q[7], s1_mode_q[6]};
+  assign m16_sgn = !s1_mode_q[5];
+  assign m16_sh  = s1_mode_q[4:0];
+  assign a16     = m16_hh ? s1_a_q[31:16] : s1_a_q[15:0];
+  assign b16     = m16_hh ? s1_b_q[31:16] : s1_b_q[15:0];
   assign a_sgn = (s1_op_q == 4'd1) || (s1_op_q == 4'd2);
   assign b_sgn = (s1_op_q == 4'd1);
-  assign ma    = {a_sgn & s1_a_q[31], s1_a_q};
-  assign mb    = {b_sgn & s1_b_q[31], s1_b_q};
+  assign ma    = m16 ? {{17{m16_sgn & a16[15]}}, a16} : {a_sgn & s1_a_q[31], s1_a_q};
+  assign mb    = m16 ? {{17{m16_sgn & b16[15]}}, b16} : {b_sgn & s1_b_q[31], s1_b_q};
   assign prod  = ma * mb;
+
+  // the 16 x 16 result: product, rD and the rounding term 2^(Is3-1) (none for
+  // Is3 = 0) summed exactly in 34 bits, then shifted, arithmetically for the
+  // signed forms (D-0006)
+  logic [33:0] m16_sum, m16_c, m16_r, m16_shifted;
+  assign m16_c       = !m16_acc ? 34'd0 : {{2{m16_sgn & s1_c_q[31]}}, s1_c_q};
+  assign m16_r       = (m16_rnd && m16_sh != 5'd0) ? (34'd1 << (m16_sh - 5'd1)) : 34'd0;
+  assign m16_sum     = prod[33:0] + m16_c + m16_r;
+  assign m16_shifted = m16_sgn ? 34'($signed(m16_sum) >>> m16_sh) : (m16_sum >> m16_sh);
 
   logic [31:0] mul_res;
   always_comb begin
@@ -562,6 +668,7 @@ module mp_ipu (
       4'd1, 4'd2, 4'd3: mul_res = prod[63:32];
       4'd8:    mul_res = s1_c_q + prod[31:0];
       4'd9:    mul_res = s1_c_q - prod[31:0];
+      4'd10:   mul_res = m16_shifted[31:0];
       default: mul_res = prod[31:0];
     endcase
   end
@@ -637,6 +744,7 @@ module mp_ipu (
       s1_a_q  <= in_a_i;
       s1_b_q  <= in_b_i;
       s1_c_q  <= in_c_i;
+      s1_mode_q <= in_mode_i;
       s1_rd_q <= in_rd_i;
     end
     if (s1_adv && s2_ready) begin

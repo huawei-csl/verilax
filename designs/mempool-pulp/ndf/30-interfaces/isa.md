@@ -36,4 +36,6 @@ ALU        cv.abs cv.sle cv.sleu cv.min cv.minu         custom-1   011    010_10
 
 A post-increment load whose `rD` is its `rs1` writes the loaded value, not the
 incremented address — the manual's rule. A MAC counts as two operations
-(`mempool:DEF-OP-001`).
+(`mempool:DEF-OP-001`). The 16 × 16 forms sum product, `rD` and the rounding
+term exactly before the shift, signed or unsigned with the form; an encoding
+in these opcodes the table does not list is illegal ([[D-0006]]).

@@ -43,6 +43,14 @@ KERNELS = ("matmul", "conv2d", "dct", "axpy", "dotp",
            "matmul_db", "conv2d_db", "dct_db", "axpy_db", "dotp_db")   # RT-DBUF-001
 BUILD = DESIGN / "build" / "sim"
 CROSS = os.environ.get("RISCV_PREFIX", "riscv-none-elf-")
+# Programs compile for this tree's Xpulpimg: the CORE-V memory, MAC and ALU
+# groups (ISA-XPULP-001, D-0003), which Clang 18 and GCC 15 assemble under
+# their own names. Neither generates them; the runtime's intrinsics do. GCC's
+# driver does not know xcvmem, though its assembler does: the runtime's memory
+# intrinsics enable it themselves. Links keep the plain ISA, which picks
+# libgcc's multilib.
+MARCH = "-march=rv32ima_zicsr_xcvalu_xcvmac_xcvmem"
+GCC_MARCH = "-march=rv32ima_zicsr_xcvalu_xcvmac"
 PROGRAMS = ("hello", "spm", "isa", "latency", "matmul", "contend", "sys", "roc", "dma", "lock")
 GROUP_ONLY = ("roc", "dma")
 # Runs that hang on the RTL as it stands, by (program, configuration); the
@@ -189,7 +197,7 @@ def build_program(name: str, cfg: Config, extra_defines: dict | None = None,
     link = ["-Wl,--defsym=SPM_SHARED=" + str(shared), f"-Wl,--defsym=SPM_SHARED_LEN={spm_bytes - shared}"]
     if app:
         # an application: Clang -O3 -fopenmp, the OpenMP runtime beside it
-        cflags = ["--target=riscv32-unknown-elf", "-march=rv32ima_zicsr", "-mabi=ilp32", "-O3",
+        cflags = ["--target=riscv32-unknown-elf", MARCH, "-mabi=ilp32", "-O3",
                   "-ffreestanding", "-fno-builtin", "-fopenmp", "-I", str(SW), "-I", str(OMP_DIR),
                   "-I", str(APPS_DIR), *dflags]
         srcs = [SW / "crt0.S", OMP_DIR / "omp.c", APPS_DIR / f"{name}.c"]
@@ -204,7 +212,7 @@ def build_program(name: str, cfg: Config, extra_defines: dict | None = None,
         if name == "histeq":
             obj = out / f"{name}.pipeline.o"
             isys = [a for d in newlib_cxx_includes() for a in ("-isystem", d)]
-            _run(["clang++", "-x", "c++", "-std=c++17", "--target=riscv32-unknown-elf", "-march=rv32ima_zicsr",
+            _run(["clang++", "-x", "c++", "-std=c++17", "--target=riscv32-unknown-elf", MARCH,
                   "-mabi=ilp32", "-O3", "-fno-exceptions", "-fno-rtti", "-nostdinc++", *isys,
                   "-c", str(HALIDE_DIR / "histeq_pipeline.c"), "-o", str(obj)])
             objs.append(str(obj))
@@ -212,7 +220,7 @@ def build_program(name: str, cfg: Config, extra_defines: dict | None = None,
               "-T", str(SW / "link.ld"), *objs, "-lgcc", "-o", str(elf)])
     elif kernel:
         # a kernel: Clang -O3 compiles (D-0018 item 1), the GNU linker links
-        cflags = ["--target=riscv32-unknown-elf", "-march=rv32ima_zicsr", "-mabi=ilp32", "-O3",
+        cflags = ["--target=riscv32-unknown-elf", MARCH, "-mabi=ilp32", "-O3",
                   "-ffreestanding", "-fno-builtin", "-I", str(SW), "-I", str(KERNELS_DIR), *dflags]
         objs = []
         for src in (SW / "crt0.S", KERNELS_DIR / f"{name}.c"):
@@ -222,7 +230,7 @@ def build_program(name: str, cfg: Config, extra_defines: dict | None = None,
         _run([f"{CROSS}gcc", "-march=rv32ima_zicsr", "-mabi=ilp32", "-nostdlib", "-static", *link,
               "-T", str(KERNELS_DIR / "link.ld"), *objs, "-o", str(elf)])
     else:
-        flags = ["-march=rv32ima_zicsr", "-mabi=ilp32", "-O2", "-nostdlib", "-ffreestanding",
+        flags = [GCC_MARCH, "-mabi=ilp32", "-O2", "-nostdlib", "-ffreestanding",
                  "-fno-builtin", "-static", "-I", str(SW), *dflags]
         _run([f"{CROSS}gcc", *flags, *link, "-T", str(SW / "link.ld"),
               str(SW / "crt0.S"), str(SW / f"{name}.c"), "-o", str(elf)])

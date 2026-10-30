@@ -14,7 +14,7 @@ module mp_ipu_tb;
   mp_ipu i_dut (
     .clk_i(clk), .rst_ni(rst_n),
     .in_valid_i(in_valid), .in_ready_o(in_ready),
-    .in_op_i(in_op), .in_a_i(in_a), .in_b_i(in_b), .in_c_i(32'd0), .in_rd_i(in_rd),
+    .in_op_i(in_op), .in_a_i(in_a), .in_b_i(in_b), .in_c_i(32'd0), .in_mode_i(9'd0), .in_rd_i(in_rd),
     .out_valid_o(out_valid), .out_ready_i(1'b1), .out_rd_o(out_rd), .out_data_o(out_data)
   );
 

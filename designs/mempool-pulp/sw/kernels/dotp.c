@@ -16,10 +16,17 @@ int main(uint32_t id) {
     for (uint32_t w = 0; w < WPC; w++) { X[i + w] = (int32_t)((i + w) & 255); Y[i + w] = 3 - (int32_t)(w & 1); }
   region_begin(id);
   int32_t acc = 0;
-  for (uint32_t i = own; i < L; i += WORDS_PER_LINE) {
-    int32_t *x = X + i, *y = Y + i;
+  // x and y point at the last of the core's WPC words in a line, whose load
+  // post-increments them a line on (ISA-XPULP-001); the loop ends on x
+  const uint32_t step = 4 * WORDS_PER_LINE;
+  const int32_t *x = X + own + WPC - 1, *const end = x + L, *y = Y + own + WPC - 1;
+  while (x != end) {
 #pragma clang loop unroll(full)
-    for (uint32_t w = 0; w < WPC; w++) acc = p_mac(acc, x[w], y[w]);
+    for (int32_t w = 1 - WPC; w < 0; w++) acc = p_mac(acc, x[w], y[w]);
+    int32_t xl, yl;
+    CV_LOAD_PR("cv.lw", xl, x, step);
+    CV_LOAD_PR("cv.lw", yl, y, step);
+    acc = p_mac(acc, xl, yl);
   }
   __atomic_fetch_add(&group_sum[id / CORES_PER_GROUP], acc, __ATOMIC_RELAXED);
   region_end(id);

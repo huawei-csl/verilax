@@ -2,7 +2,6 @@
 // the four rounds brings in N/4 rows of A and sends out the same rows of C. The
 // initial transfer phase loads B with round 0's rows of A, B first.
 #include "dbuf.h"
-#include "matmul_core.h"
 #if NUM_CORES == 256
 #define N 256
 #elif NUM_CORES == 64
@@ -12,6 +11,7 @@
 #else
 #error "matmul_db: NUM_CORES must be 16, 64 or 256"
 #endif
+#include "matmul_core.h"
 #define NR (N / ROUNDS)                              // rows per round
 #define B_SPM ((int32_t *)DATA_BASE)
 #define ABUF(b) (B_SPM + N * N + (b) * 2 * NR * N)   // buffer b: [A rows | C rows]
@@ -36,7 +36,7 @@ int main(uint32_t id) {
     int32_t *a = ABUF(r % 2), *c = a + NR * N;
     for (uint32_t t = id; t < tiles; t += NUM_CORES) {
       const uint32_t i = (t / (N / 4)) * 4, j = (t % (N / 4)) * 4;
-      mm_tile(a + i * N, B_SPM + j, c + i * N + j, N);
+      mm_tile(a + i * N, B_SPM + j, c + i * N + j);
     }
     round_barrier(r);
   }

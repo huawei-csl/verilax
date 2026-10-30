@@ -55,18 +55,46 @@ static void barrier(void) {
 
 #define DEFINE_BARRIER L1 volatile uint32_t barrier_count;
 
-// Xpulpimg, in the custom opcode space (Q-002 reading 1, D-0007)
-static inline int32_t p_mac(int32_t acc, int32_t a, int32_t b) {
-  asm volatile(".insn r 0x5b, 0, 0, %0, %1, %2" : "+r"(acc) : "r"(a), "r"(b));
+// Xpulpimg: the CORE-V memory, MAC and ALU groups under the CV32E40P manual's
+// mnemonics (ISA-XPULP-001, D-0003), which the build's -march admits. The
+// compilers assemble them but generate none, so the kernels call these.
+static inline int32_t p_mac(int32_t acc, int32_t a, int32_t b) {     // acc + a*b
+  asm volatile("cv.mac %0, %1, %2" : "+r"(acc) : "r"(a), "r"(b));
   return acc;
 }
-static inline int32_t p_msu(int32_t acc, int32_t a, int32_t b) {
-  asm volatile(".insn r 0x5b, 0, 1, %0, %1, %2" : "+r"(acc) : "r"(a), "r"(b));
+static inline int32_t p_msu(int32_t acc, int32_t a, int32_t b) {     // acc - a*b
+  asm volatile("cv.msu %0, %1, %2" : "+r"(acc) : "r"(a), "r"(b));
   return acc;
 }
-// lw rd, 0(rs1); rs1 += 4
-#define P_LW_INC(rd, ptr) \
-  asm volatile(".insn i 0x0b, 2, %0, 4(%1)" : "=r"(rd), "+r"(ptr) :: "memory")
-// sw rs2, 0(rs1); rs1 += 4
-#define P_SW_INC(val, ptr) \
-  asm volatile(".insn s 0x2b, 2, %1, 4(%0)" : "+r"(ptr) : "r"(val) : "memory")
+// the 16 x 16 forms, Is3 a constant 0..31: CV_MUL16("cv.mulsrn", a, b, 4)
+#define CV_MUL16(mn, a, b, is3) ({ uint32_t r_; \
+  asm volatile(mn " %0, %1, %2, %3" : "=r"(r_) : "r"(a), "r"(b), "i"(is3)); r_; })
+#define CV_MAC16(mn, acc, a, b, is3) ({ uint32_t r_ = (acc); \
+  asm volatile(mn " %0, %1, %2, %3" : "+r"(r_) : "r"(a), "r"(b), "i"(is3)); r_; })
+// the ALU group: CV_ALU1("cv.abs", x), CV_ALU2("cv.max", x, y), CV_CLIP("cv.clip", x, 8)
+#define CV_ALU1(mn, a) ({ uint32_t r_; asm volatile(mn " %0, %1" : "=r"(r_) : "r"(a)); r_; })
+#define CV_ALU2(mn, a, b) ({ uint32_t r_; \
+  asm volatile(mn " %0, %1, %2" : "=r"(r_) : "r"(a), "r"(b)); r_; })
+#define CV_CLIP(mn, a, is2) ({ uint32_t r_; \
+  asm volatile(mn " %0, %1, %2" : "=r"(r_) : "r"(a), "i"(is2)); r_; })
+static inline int32_t cv_max(int32_t a, int32_t b) { return (int32_t)CV_ALU2("cv.max", a, b); }
+static inline int32_t cv_min(int32_t a, int32_t b) { return (int32_t)CV_ALU2("cv.min", a, b); }
+// post-increment loads and stores: rd = *ptr; ptr += inc (a constant, or a
+// register for the _R forms), in bytes. GCC's driver does not take xcvmem in
+// -march, though its assembler knows the group, so each one enables it.
+#define CV_MEM(insn) ".option push\n.option arch, +xcvmem\n" insn "\n.option pop"
+#define CV_LOAD_PI(mn, rd, ptr, inc) \
+  asm volatile(CV_MEM(mn " %0, (%1), %2") : "=r"(rd), "+r"(ptr) : "i"(inc) : "memory")
+#define CV_LOAD_PR(mn, rd, ptr, inc) \
+  asm volatile(CV_MEM(mn " %0, (%1), %2") : "=&r"(rd), "+r"(ptr) : "r"(inc) : "memory")
+#define CV_LOAD_IX(mn, rd, base, idx) \
+  asm volatile(CV_MEM(mn " %0, %2(%1)") : "=r"(rd) : "r"(base), "r"(idx) : "memory")
+#define CV_STORE_PI(mn, val, ptr, inc) \
+  asm volatile(CV_MEM(mn " %1, (%0), %2") : "+r"(ptr) : "r"(val), "i"(inc) : "memory")
+#define CV_STORE_PR(mn, val, ptr, inc) \
+  asm volatile(CV_MEM(mn " %1, (%0), %2") : "+r"(ptr) : "r"(val), "r"(inc) : "memory")
+#define CV_STORE_IX(mn, val, base, idx) \
+  asm volatile(CV_MEM(mn " %0, %2(%1)") :: "r"(val), "r"(base), "r"(idx) : "memory")
+// lw rd, 0(rs1); rs1 += 4 -- and sw
+#define P_LW_INC(rd, ptr)  CV_LOAD_PI("cv.lw", rd, ptr, 4)
+#define P_SW_INC(val, ptr) CV_STORE_PI("cv.sw", val, ptr, 4)
