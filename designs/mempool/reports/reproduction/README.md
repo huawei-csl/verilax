@@ -47,7 +47,7 @@ record and the item that made it. **Status: draft.** Of #141g's runs (#141k–#1
 | VER-HYB-001 | Fig. 5: hybrid addressing under load | `deviates` | — |
 | VER-IC-001 | §4, Figs. 6 and 7: the instruction-cache ablation | `not run` | #141l |
 | VER-AXI-001 | §5.5: the AXI radix and the RO cache | `not run` | #141m |
-| VER-DMA-001 | Fig. 10: DMA backends per group | `not run` | #141n |
+| VER-DMA-001 | Fig. 10: DMA backends per group | `deviates` | — |
 | VER-KERN-001 | Table 1: kernels | `not run` | #141p (performance), #141q (power) |
 | VER-SCALE-001 | Fig. 13: scaling | `not run` | #141p |
 | VER-BRK-001 | Fig. 14: cycle breakdown | `not run` | #141p (256c), #141s (the six classes) |
@@ -145,12 +145,22 @@ Criterion verdict: **`not run`** — owed by #141m
 
 ### Fig. 10: DMA backends per group
 
-Criterion verdict: **`not run`** — owed by #141n
+The 256-core model with 1, 2, 4, 8 and 16 backends per group (`NumDmaBackends`; four is
+the design's own), each transfer alone, 8–512 KiB in each direction; utilisation is the
+bytes over 64 B × 4 ports × the window from the frontend's `START` to its `DONE`
+([Q-014](../../ndf/open/Q-014.md), [D-0033](../../ndf/decisions/D-0033.md)), recorded in
+[`paper/data/dma.json`](../paper/data/dma.json). The paper does not say which direction it
+measured: inbound reproduces its 1–8 curves, outbound its 16.
+
+Criterion verdict: **`deviates`**
 
 | Quantity | Paper | Ours | Normalisation | Verdict | Rests on |
 | --- | --- | --- | --- | --- | --- |
-| utilisation 8 KiB → 512 KiB, 1–8 backends | ≈53 → ≈99 % | not yet | plot read-off, ±5 % of the full axis | `not run` — #141n | D-0015, D-0025 |
-| collapse at 16 backends | ≈35–50 % | not yet | plot read-off, ±5 % of the full axis | `not run` — #141n | D-0025 |
+| utilisation 8 KiB → 512 KiB, 1, 2, 4 backends, L2 → SPM | ≈53 → ≈99 % | **50 → 96.6 %** at each count (256c), within 3 points | plot read-off, ±5 % of the full axis | `reproduced` | D-0025, D-0033 |
+| utilisation 8 KiB → 512 KiB, 8 backends, L2 → SPM | ≈50 → ≈98 % | **50 → 96.6 %** (256c), within 1.7 points | plot read-off, ±5 % of the full axis | `reproduced` | D-0033 |
+| utilisation at 512 KiB, 1 / 2 / 4 / 8 backends, SPM → L2 | ≈99 / ≈99 / ≈99 / ≈98 % | **92.8 / 87.7 / 79.0 / 66.0 %** (256c) | plot read-off, ±5 % of the full axis | `deviates` (the group's outer AXI node takes no new AW until the last W of the previous burst, one cycle per write burst: b-beat bursts cap at b/(b+1) (P-0008)) | D-0025, D-0033 |
+| collapse at 16 backends, SPM → L2 | ≈35 → ≈50 % | **33.7 → 49.6 %** (256c), within 1.3 points | plot read-off, ±5 % of the full axis | `reproduced` | D-0033 |
+| collapse at 16 backends, L2 → SPM | ≈35 → ≈50 % | **50 → 95.6 %** (256c): no collapse | plot read-off, ±5 % of the full axis | `deviates` (the bench's L2 takes an AR every cycle, so a single-beat read burst costs no extra cycle; what the paper's system charges per burst is not stated (Q-014)) | D-0033 |
 
 ### Figs. 11 and 12: layouts and area
 

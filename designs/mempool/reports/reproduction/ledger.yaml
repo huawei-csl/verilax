@@ -277,19 +277,46 @@ sections:
   - title: "Fig. 10: DMA backends per group"
     clauses: [VER-DMA-001]
     owner: "#141n"
+    note: |
+      The 256-core model with 1, 2, 4, 8 and 16 backends per group (`NumDmaBackends`; four is
+      the design's own), each transfer alone, 8–512 KiB in each direction; utilisation is the
+      bytes over 64 B × 4 ports × the window from the frontend's `START` to its `DONE`
+      ([Q-014](../../ndf/open/Q-014.md), [D-0033](../../ndf/decisions/D-0033.md)), recorded in
+      [`paper/data/dma.json`](../paper/data/dma.json). The paper does not say which direction it
+      measured: inbound reproduces its 1–8 curves, outbound its 16.
     rows:
-      - quantity: utilisation 8 KiB → 512 KiB, 1–8 backends
+      - quantity: utilisation 8 KiB → 512 KiB, 1, 2, 4 backends, L2 → SPM
         paper_text: ≈53 → ≈99 %
         kind: plot
-        verdict: not run
-        owner: "#141n"
-        rests_on: [D-0015, D-0025]
-      - quantity: collapse at 16 backends
-        paper_text: ≈35–50 %
+        ours: "**50 → 96.6 %** at each count (256c), within 3 points"
+        verdict: reproduced
+        rests_on: [D-0025, D-0033]
+      - quantity: utilisation 8 KiB → 512 KiB, 8 backends, L2 → SPM
+        paper_text: ≈50 → ≈98 %
         kind: plot
-        verdict: not run
-        owner: "#141n"
-        rests_on: [D-0025]
+        ours: "**50 → 96.6 %** (256c), within 1.7 points"
+        verdict: reproduced
+        rests_on: [D-0033]
+      - quantity: utilisation at 512 KiB, 1 / 2 / 4 / 8 backends, SPM → L2
+        paper_text: ≈99 / ≈99 / ≈99 / ≈98 %
+        kind: plot
+        ours: "**92.8 / 87.7 / 79.0 / 66.0 %** (256c)"
+        verdict: deviates
+        cause: "the group's outer AXI node takes no new AW until the last W of the previous burst, one cycle per write burst: b-beat bursts cap at b/(b+1) (P-0008)"
+        rests_on: [D-0025, D-0033]
+      - quantity: collapse at 16 backends, SPM → L2
+        paper_text: ≈35 → ≈50 %
+        kind: plot
+        ours: "**33.7 → 49.6 %** (256c), within 1.3 points"
+        verdict: reproduced
+        rests_on: [D-0033]
+      - quantity: collapse at 16 backends, L2 → SPM
+        paper_text: ≈35 → ≈50 %
+        kind: plot
+        ours: "**50 → 95.6 %** (256c): no collapse"
+        verdict: deviates
+        cause: "the bench's L2 takes an AR every cycle, so a single-beat read burst costs no extra cycle; what the paper's system charges per burst is not stated (Q-014)"
+        rests_on: [D-0033]
 
   - title: "Figs. 11 and 12: layouts and area"
     clauses: [VER-AREA-001]
