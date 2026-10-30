@@ -20,3 +20,7 @@
 	url = https://github.com/OpenXiangShan/XiangShan.git
 	branch = kunminghu-v3
 	ignore = dirty
+[submodule "toolchains/pycircuit6"]
+	path = toolchains/pycircuit6
+	url = https://github.com/huawei-csl/pyCircuit.git
+	branch = pyc6
