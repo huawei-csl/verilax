@@ -4,6 +4,23 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-10-30 — §V-E's AXI radix and RO-cache line as parameters, and how they are timed
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `open/Q-015.md`, `decisions/D-0034.md` · prefixes `Q`, `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** `tc23` §V-A, §V-B, §V-E; the runs of
+  `reports/paper/scripts/axi_study.py` (`reports/paper/data/axi.json`).
+- **Clauses added:** [[Q-015]] (raised and closed), [[D-0034]] (`mp_group`'s
+  `AxiRadix`, `RocEnable`, `RocLineBits`; the cacheless baseline; split reads
+  on lines narrower than a refill; what a cold run times).
+- **Clauses modified:** none. The design point — radix 16, one 8 KiB cache of
+  512-bit lines ([[AXI-TREE-001]], [[ROC-CACHE-001]], [[D-0005]]) — is every
+  parameter's default and builds unchanged.
+- **Invalidates:** nothing measured: the default build is the same RTL.
+
+---
+
 ### 2026-10-30 — Fig. 10 measured: the DMA's counts final, the collapse on the write path
 
 - **Author:** agent · **Commit:** uncommitted

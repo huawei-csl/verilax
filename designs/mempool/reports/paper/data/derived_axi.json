@@ -1,0 +1,235 @@
+{
+ "record": {
+  "date": "2026-10-30T14:33:28Z",
+  "commit": "d58f580",
+  "simulator": "Verilator 5.044 2026-01-01 rev conda-forge build 0",
+  "config": "g4t16c4"
+ },
+ "variants": {
+  "flat": {
+   "radix": 16,
+   "roc": false,
+   "line_bits": 512,
+   "region": 146447,
+   "total": 257490,
+   "speed_region": 1.0,
+   "speed_total": 1.0,
+   "cold_cost": 716,
+   "cold_cost_share": 0.004931299287165536,
+   "dma": {
+    "16": {
+     "in": 131,
+     "out": 144
+    },
+    "64": {
+     "in": 327,
+     "out": 384
+    },
+    "256": {
+     "in": 1110,
+     "out": 1344
+    }
+   }
+  },
+  "r16": {
+   "radix": 16,
+   "roc": true,
+   "line_bits": 512,
+   "region": 144559,
+   "total": 255583,
+   "speed_region": 1.0130604113199455,
+   "speed_total": 1.007461372626505,
+   "cold_cost": 1571,
+   "cold_cost_share": 0.010728016443706936,
+   "dma": {
+    "16": {
+     "in": 135,
+     "out": 150
+    },
+    "64": {
+     "in": 331,
+     "out": 384
+    },
+    "256": {
+     "in": 1114,
+     "out": 1347
+    }
+   }
+  },
+  "r8": {
+   "radix": 8,
+   "roc": true,
+   "line_bits": 512,
+   "region": 145029,
+   "total": 256043,
+   "speed_region": 1.009777354873853,
+   "speed_total": 1.0056513944923313,
+   "cold_cost": -2088,
+   "cold_cost_share": -0.014551131057744575,
+   "dma": {
+    "16": {
+     "in": 129,
+     "out": 144
+    },
+    "64": {
+     "in": 325,
+     "out": 384
+    },
+    "256": {
+     "in": 1108,
+     "out": 1344
+    }
+   }
+  },
+  "r4": {
+   "radix": 4,
+   "roc": true,
+   "line_bits": 512,
+   "region": 144276,
+   "total": 255273,
+   "speed_region": 1.0150475477556904,
+   "speed_total": 1.0086848197811755,
+   "cold_cost": 182,
+   "cold_cost_share": 0.0012484308870032857,
+   "dma": {
+    "16": {
+     "in": 129,
+     "out": 144
+    },
+    "64": {
+     "in": 325,
+     "out": 384
+    },
+    "256": {
+     "in": 1108,
+     "out": 1344
+    }
+   }
+  },
+  "r16-l128": {
+   "radix": 16,
+   "roc": true,
+   "line_bits": 128,
+   "region": 145090,
+   "total": 252412,
+   "speed_region": 1.0093528154938314,
+   "speed_total": 1.020117902476903,
+   "cold_cost": 346,
+   "cold_cost_share": 0.0023748567192658538,
+   "dma": {
+    "16": {
+     "in": 135,
+     "out": 150
+    },
+    "64": {
+     "in": 331,
+     "out": 384
+    },
+    "256": {
+     "in": 1114,
+     "out": 1347
+    }
+   }
+  },
+  "r16-l256": {
+   "radix": 16,
+   "roc": true,
+   "line_bits": 256,
+   "region": 146306,
+   "total": 257379,
+   "speed_region": 1.0009637335447623,
+   "speed_total": 1.000431270616484,
+   "cold_cost": 1081,
+   "cold_cost_share": 0.00740334897099613,
+   "dma": {
+    "16": {
+     "in": 135,
+     "out": 150
+    },
+    "64": {
+     "in": 331,
+     "out": 384
+    },
+    "256": {
+     "in": 1114,
+     "out": 1347
+    }
+   }
+  },
+  "r16-l1024": {
+   "radix": 16,
+   "roc": true,
+   "line_bits": 1024,
+   "region": 144081,
+   "total": 255069,
+   "speed_region": 1.0164213185638633,
+   "speed_total": 1.0094915493454713,
+   "cold_cost": 237,
+   "cold_cost_share": 0.00163895881165113,
+   "dma": {
+    "16": {
+     "in": 135,
+     "out": 150
+    },
+    "64": {
+     "in": 331,
+     "out": 384
+    },
+    "256": {
+     "in": 1114,
+     "out": 1347
+    }
+   }
+  },
+  "r8-l128": {
+   "radix": 8,
+   "roc": true,
+   "line_bits": 128,
+   "region": 146511,
+   "total": 255356,
+   "speed_region": 0.9995631727310578,
+   "speed_total": 1.0083569604787042,
+   "cold_cost": -988,
+   "cold_cost_share": -0.0068473688222941455,
+   "dma": {
+    "16": {
+     "in": 129,
+     "out": 144
+    },
+    "64": {
+     "in": 325,
+     "out": 384
+    },
+    "256": {
+     "in": 1108,
+     "out": 1344
+    }
+   }
+  },
+  "r8-l256": {
+   "radix": 8,
+   "roc": true,
+   "line_bits": 256,
+   "region": 144857,
+   "total": 255984,
+   "speed_region": 1.0109763421857418,
+   "speed_total": 1.0058831801987624,
+   "cold_cost": -1814,
+   "cold_cost_share": -0.012619832755909895,
+   "dma": {
+    "16": {
+     "in": 129,
+     "out": 144
+    },
+    "64": {
+     "in": 325,
+     "out": 384
+    },
+    "256": {
+     "in": 1108,
+     "out": 1344
+    }
+   }
+  }
+ }
+}

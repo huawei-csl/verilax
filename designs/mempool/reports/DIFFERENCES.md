@@ -132,7 +132,9 @@ uniformly over every other SPM word. λ = 0.01–1.00 in steps of 0.01.
 
 | | Paper | Ours | Verdict | Rests on |
 | --- | --- | --- | --- | --- |
-| Radix 8 / radix 16 over flat, cacheless | 1.59× / 1.54× | not yet: only radix 16 is built | `not run` (#141g) | D-0005, D-0019, D-0023 |
+| Radix 8 / radix 16 over flat, cacheless (cold *matmul*, 256 × 256, 256 cores) | 1.59× / 1.54× | 1.01× / 1.01× (timed region; whole program 1.01× / 1.01×); radix 4 1.02× | `not reproduced` — the size is out of ±5 % and the ranking is not radix 8 first; cause: the cold start costs 716 cycles, 0.5 % of the 146 k-cycle region on the cacheless tree (cold pass minus warm), so no tree can gain more, and every variant falls within 1.00–1.02×, inside the run-to-run spread | D-0034, D-0005, D-0019, D-0023 |
+| RO cache best with a line ≥ the tile cache's (256 bit) | direction | 128 / 256 / 512 / 1024 bit at radix 16: 1.01 / 1.00 / 1.01 / 1.02× — no line-width effect beyond the spread | `not reproduced` — same cause | D-0034 |
+| DMA performance independent of the radix | direction | 16 / 64 / 256 KiB in: 129–135 / 325–331 / 1108–1114 cycles over radix 4, 8, 16 and cacheless; out the same within 6 cycles | `reproduced` | D-0034, D-0019 item 2 |
 
 ### Fig. 10: DMA backend count (VER-DMA-001)
 

@@ -43,6 +43,9 @@ module mempool_tb;
   parameter int unsigned NumOutstanding   = 8;
   parameter bit          TileOnly         = 1'b0;
   parameter int unsigned NumDmaBackends   = 0;           // per group; 0: the design's own
+  parameter int unsigned AxiRadix         = 16;          // VER-AXI-001's space (D-0034)
+  parameter bit          RocEnable        = 1'b1;
+  parameter int unsigned RocLineBits      = 512;
   localparam int unsigned AxiDW = 512;
   localparam int unsigned T     = NumTilesPerGroup;
   localparam int unsigned G     = TileOnly ? 1 : NumGroups;      // AXI ports
@@ -51,7 +54,8 @@ module mempool_tb;
   localparam int unsigned NBE   = (NumDmaBackends != 0) ? NumDmaBackends
                                 : (T >= 4) ? 4 : T;      // DMA backends per group
   localparam int unsigned IdW   = 1 + CW + TagW + ((T > 1 && !TileOnly) ? $clog2(T) : 0)
-                                + (TileOnly ? 0 : 1 + $clog2(1 + NBE));   // RO cache, outer node
+                                + (TileOnly ? 0 : 1 + $clog2(1 + NBE))    // RO cache, outer node
+                                + ((!TileOnly && AxiRadix < T) ? 1 : 0);  // a lower level's cache
   localparam int unsigned NC    = TileOnly ? NumCoresPerTile : NumCoresPerTile * T * G;
   localparam int unsigned L2Words = 1 << 22;   // 16 MiB (D-0013)
   localparam int unsigned L2Lat   = 12;
@@ -83,7 +87,9 @@ module mempool_tb;
       .NumTilesPerGroup(NumTilesPerGroup), .NumGroups      (NumGroups),
       .BankWords       (BankWords),        .SeqBits        (SeqBits),
       .NumOutstanding  (NumOutstanding),   .AxiDW          (AxiDW),
-      .NumDmaBackends  (NumDmaBackends)
+      .NumDmaBackends  (NumDmaBackends),
+      .AxiRadix        (AxiRadix),         .RocEnable      (RocEnable),
+      .RocLineBits     (RocLineBits)
     ) dut (
       .clk_i (clk), .rst_ni (rst_n),
       .wake_i (wake), .sleeping_o (sleeping), .illegal_o (illegal),

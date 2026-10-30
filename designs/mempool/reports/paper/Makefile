@@ -6,6 +6,8 @@
 #   make            figures/*.pdf, generated/*.tex and data/derived.json from data/*.json
 #   make measure    re-run the reduced-cluster simulations (~2 min, 8 jobs) and
 #                   re-snapshot the routed tile, then redraw everything
+#   make axi        the §V-E study on 256 cores into data/axi.json (TODO #141m; nine
+#                   models, ~15 min each to build, one at a time), then redraw
 #   make measure256 the same runs on the full 256-core cluster into data/runs256.json
 #                   (TODO #141p; ~12 min to build the model, then hours: raytrace's
 #                   serial reference is ~33M cycles at ~1k cycles/s); once that record
@@ -33,12 +35,19 @@ FULL    := figures/fig13_scaling_256.pdf figures/fig14_breakdown_256.pdf figures
            generated/tab1_256.tex generated/tab_scaling_256.tex generated/tab_dbuf_256.tex \
            generated/tab_apps_256.tex data/derived256.json
 
-all: $(FIGURES) $(GEN) $(if $(wildcard data/runs256.json),$(FULL))
+# §V-E (TODO #141m): the AXI radix and the RO cache's line, from data/axi.json
+AXI     := figures/secVE_axi.pdf generated/tab_axi.tex generated/tab_axi_dma.tex \
+           generated/macros_axi.tex data/derived_axi.json
+
+all: $(FIGURES) $(GEN) $(if $(wildcard data/runs256.json),$(FULL)) $(if $(wildcard data/axi.json),$(AXI))
 
 $(FIGURES) $(GEN) &: scripts/make_figures.py scripts/draw_diagrams.py data/runs.json data/tile.json data/net.json data/dma.json $(DIAGRAM_SRC)
 	$(PY) scripts/make_figures.py
 
 $(FULL) &: scripts/make_figures.py data/runs256.json
+	$(PY) scripts/make_figures.py
+
+$(AXI) &: scripts/make_figures.py data/axi.json
 	$(PY) scripts/make_figures.py
 
 measure:
@@ -57,4 +66,9 @@ measure-net:
 	$(PY) ../../tests/mempool_net.py fig5 --out data/net.json --jobs 12
 	$(MAKE) all
 
-.PHONY: all measure measure256 measure-net
+
+axi:
+	$(PY) scripts/axi_study.py --cfg g4t16c4 --jobs 8
+	$(MAKE) all
+
+.PHONY: all measure measure256 measure-net axi

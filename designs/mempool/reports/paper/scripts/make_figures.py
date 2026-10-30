@@ -3,7 +3,8 @@ r"""Draw every figure and write every table and number of the paper from the rec
 
 Reads data/runs.json (measure.py), data/tile.json (collect_tile.py) and
 data/net.json (tests/mempool_net.py, the network study of Figs. 4 and 5); writes
-figures/*.pdf, generated/*.tex and derived.json. With data/runs256.json (measure.py
+figures/*.pdf, generated/*.tex and derived.json. With data/axi.json (axi_study.py,
+TODO #141m) also §V-E's figure and tables. With data/runs256.json (measure.py
 --configs g4t16c4, TODO #141p) it also writes Table I and Figs. 13-15 on the full
 256-core cluster: *_256.pdf, *_256.tex and derived256.json. With data/dma.json (measure_dma.py, the 256-core model per DMA backend count, TODO #141n)
 it draws Fig. 10. The architecture diagrams (Figs. 1,
@@ -594,6 +595,125 @@ def write_full(runs, by):
     DERIVED.with_name("derived256.json").write_text(json.dumps(summ, indent=1, default=float) + "\n")
 
 
+P_AXI = {8: 1.59, 16: 1.54}    # tc23 §V-E: cold-cache matmul, speed-up over the flat cacheless tree
+
+
+def axi_metrics(rec):
+    """data/axi.json (axi_study.py, TODO #141m): per variant, the cold matmul's
+    speed-up over the cacheless tree, by its timed region and by the whole
+    program, and the cold start's own cost (matmul_x2's cold pass minus its warm).
+    On the cacheless tree that cost bounds what any tree can gain; per variant it
+    is noise, since the warm pass alone moves by several % between variants."""
+    by = {(r["variant"], r["program"]): r for r in rec["runs"]}
+    base = rec["baseline"]
+    b, bx = by[(base, "matmul")], by[(base, "matmul_x2")]
+    out = {}
+    for (v, p), r in by.items():
+        if p != "matmul":
+            continue
+        x = by[(v, "matmul_x2")]
+        out[v] = {"radix": r["radix"], "roc": r["roc"], "line_bits": r["line_bits"],
+                  "region": r["region_cycles"], "total": r["total_cycles"],
+                  "speed_region": b["region_cycles"] / r["region_cycles"],
+                  "speed_total": b["total_cycles"] / r["total_cycles"],
+                  "cold_cost": x["cold_cycles"] - x["warm_cycles"],
+                  "cold_cost_share": (x["cold_cycles"] - x["warm_cycles"]) / x["cold_cycles"],
+                  "dma": by[(v, "axi_dma")]["dma"]}
+    return out
+
+
+def write_axi(rec):
+    """§V-E (VER-AXI-001): the AXI tree's radix and the RO cache's line, from
+    data/axi.json. figures/secVE_axi.pdf: (a) the cold matmul's speed-up over
+    the cacheless tree per radix, the paper's two values beside; (b) the same
+    over the RO cache's line. generated/tab_axi.tex and tab_axi_dma.tex, and
+    macros_axi.tex."""
+    am = axi_metrics(rec)
+    lines_ = sorted({m["line_bits"] for m in am.values()})
+    radices = sorted({m["radix"] for m in am.values() if m["roc"]})
+    at = lambda r, l: next((v for v, m in am.items() if m["roc"] and m["radix"] == r and m["line_bits"] == l), None)
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(COL * 2.05, 1.6), gridspec_kw={"width_ratios": [1, 1.3]})
+    xs = list(range(len(radices)))
+    w = 0.38
+    ours_ = [am[at(r, 512)]["speed_region"] for r in radices]
+    ax1.bar([x - w / 2 - 0.01 for x in xs], ours_, w, color=C1, label="ours (timed region)")
+    ax1.bar([x + w / 2 + 0.01 for x in xs], [P_AXI.get(r, 0) for r in radices], w, color=C2, label="tc23")
+    for x, v in zip(xs, ours_):
+        ax1.text(x - w / 2, v + 0.03, f(v), ha="center", va="bottom", color=INK, fontsize=6)
+    for x, r in zip(xs, radices):
+        if r in P_AXI:
+            ax1.text(x + w / 2, P_AXI[r] + 0.03, f(P_AXI[r]), ha="center", va="bottom", color=INK, fontsize=6)
+    ax1.axhline(1, color=INK2, lw=0.8, ls="--")
+    ncache = lambda r: 1 if r >= 16 else 16 // r + 1          # per group of 16 tiles
+    ax1.set_xticks(xs, [f"radix {r}\n{ncache(r)} RO cache{'s' if ncache(r) > 1 else ''}" for r in radices])
+    ax1.set_ylabel("speed-up over cacheless tree")
+    ax1.set_ylim(0, 2.0)
+    ax1.grid(axis="x", visible=False)
+    ax1.set_title("(a) radix, 512-bit lines", color=INK)
+    ax1.legend(loc="upper left", ncol=2)
+    for i, r in enumerate(radices):
+        pts = [(l, am[v]["speed_region"]) for l in lines_ if (v := at(r, l))]
+        if len(pts) < 2:
+            continue
+        col = {16: C1, 8: C3}.get(r, INK2)     # not C2: panel (a)'s tc23
+        ax2.plot([p[0] for p in pts], [p[1] for p in pts], color=col, lw=2, marker="o", ms=4,
+                 label=f"radix {r}")
+    ax2.axhline(1, color=INK2, lw=0.8, ls="--")
+    ax2.axvline(256, color=INK2, lw=0.6, ls=":")
+    ax2.text(256, 0.02, " tile I$ line", ha="left", va="bottom", color=INK2, fontsize=6,
+             transform=ax2.get_xaxis_transform())
+    ax2.set_xscale("log", base=2)
+    ax2.set_xticks(lines_, [str(l) for l in lines_])
+    ax2.minorticks_off()
+    ax2.set_xlabel("RO-cache line (bit)")
+    ax2.set_title("(b) line width", color=INK)
+    ax2.set_ylabel("speed-up")
+    ax2.legend(loc="lower right")
+    lo = min(m["speed_region"] for m in am.values())
+    hi = max(m["speed_region"] for m in am.values())
+    ax2.set_ylim(min(0.9, lo - 0.02), max(1.1, hi + 0.02))
+    fig.savefig(FIG / "secVE_axi.pdf", **SAVE)
+    plt.close(fig)
+
+    rows = []
+    order = ["flat"] + sorted((v for v in am if v != "flat"),
+                              key=lambda v: (-am[v]["radix"], am[v]["line_bits"]))
+    for v in order:
+        m = am[v]
+        tree = (f"radix {m['radix']}, " + (f"{m['line_bits']}-bit lines" if m["roc"] else "no cache"))
+        p = tc23(f(P_AXI[m["radix"]])) if m["roc"] and m["line_bits"] == 512 and m["radix"] in P_AXI else "--"
+        rows.append(f"{tree} & {ours(thin(m['region']))} & {ours(f(m['speed_region']))} & "
+                    f"{ours(thin(m['total']))} & {ours(f(m['speed_total']))} & {p} \\\\")
+    (GEN / "tab_axi.tex").write_text("\n".join(rows) + "\n")
+    sizes = sorted({int(k) for m in am.values() for k in m["dma"]})
+    rows = []
+    for r in sorted({m["radix"] for m in am.values()}, reverse=True):
+        for v in [v for v in order if am[v]["radix"] == r and am[v]["line_bits"] == 512]:
+            m = am[v]
+            tree = f"radix {r}" + ("" if m["roc"] else ", no cache")
+            cells = " & ".join(f"{ours(thin(m['dma'][str(s)]['in']))} & {ours(thin(m['dma'][str(s)]['out']))}"
+                               for s in sizes)
+            rows.append(f"{tree} & {cells} \\\\")
+    (GEN / "tab_axi_dma.tex").write_text("\n".join(rows) + "\n")
+    dma_spread = max((max(m["dma"][str(s)][d] for m in am.values()) / min(m["dma"][str(s)][d] for m in am.values())
+                      - 1) for s in sizes for d in ("in", "out"))
+    mac = {"AxiCores": str(256 if rec["config"] == "g4t16c4" else rec["config"]),
+           "AxiDmaSpread": f(dma_spread * 100, 1),
+           "AxiColdShareFlat": f(am["flat"]["cold_cost_share"] * 100, 1),
+           "AxiColdCostFlat": thin(am["flat"]["cold_cost"])}
+    names = {4: "Four", 8: "Eight", 16: "Sixteen"}
+    for r in radices:
+        v = at(r, 512)
+        mac[f"AxiSpeed{names[r]}"] = f(am[v]["speed_region"])
+        mac[f"AxiSpeedTotal{names[r]}"] = f(am[v]["speed_total"])
+    (GEN / "macros_axi.tex").write_text(
+        "% written by scripts/make_figures.py from data/axi.json -- do not edit\n"
+        + "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(mac.items())))
+    summ = {"record": {k: rec[k] for k in ("date", "commit", "simulator", "config")}, "variants": am}
+    DERIVED.with_name("derived_axi.json").write_text(json.dumps(summ, indent=1, default=float) + "\n")
+
+
 def main() -> int:
     global FIG, GEN, DERIVED
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -631,6 +751,13 @@ def main() -> int:
         if bad:
             raise SystemExit(f"make_figures: runs256.json has runs that did not pass: {bad}")
         write_full(runs256, {(r["config"], r["program"]): r for r in runs256["runs"]})
+    axi = PAPER / "data" / "axi.json"
+    if axi.exists():
+        rec = json.loads(axi.read_text())
+        bad = [f"{r['variant']}/{r['program']}" for r in rec["runs"] if not r["ok"]]
+        if bad:
+            raise SystemExit(f"make_figures: axi.json has runs that did not pass: {bad}")
+        write_axi(rec)
     return 0
 
 
