@@ -1,0 +1,460 @@
+# The reproduction report's ledger (TODO #141h): one row per number or claim of
+# the MemPool paper (arXiv 2303.17742v2 = IEEE TC 72(12), 2023), by figure and table.
+# make_report.py renders it into README.md; never edit README.md by hand.
+#
+# A row:
+#   quantity, item     what is compared (item: the kernel or application, if any)
+#   paper | paper_text the paper's value as acceptance.md restates it; approx: true for a plot read-off
+#   kind               VER-TOL-001's tolerance kind: exact, text, plot, cycles-share, share,
+#                      tech-abs, tech-ratio, claim
+#   measure            {table, metric, item?, per_core?, percent?, digits?}: ours from
+#                      ../paper/data/derived.json and derived256.json; the verdict is computed
+#   ours, verdict      otherwise: ours in words and its verdict (one of VER-TOL-001's four),
+#                      indicates: what a 16-core result points to
+#   cause              required for `deviates`
+#   owner              the TODO item owing the measurement; required for `not run`
+#   rests_on           the D-*s the number depends on
+
+preamble: |
+  # MemPool (`mempool`): the reproduction report
+
+  TODO #141h. For every figure, table and headline claim of the MemPool paper
+  (arXiv 2303.17742v2, published as IEEE TC 72(12), 2023, DOI 10.1109/TC.2023.3307796),
+  this report gives the paper's value, ours, the normalisation, the verdict and the
+  decisions (`D-*`) it rests on. The criteria are the reproduction clauses of
+  [`ndf/50-verification/acceptance.md`](../../ndf/50-verification/acceptance.md).
+
+  This file is generated: `python3 make_report.py` writes it from
+  [`ledger.yaml`](ledger.yaml) and the paper's records below. The records are
+  produced by `paper/scripts/measure.py` and condensed by `paper/scripts/make_figures.py`.
+  A row whose measurement exists in those records gets its value and verdict from them.
+  Every other row says what owes it. **Status: draft.** #141g's runs (#141k–#141s)
+  are still open, so most verdicts are `not run`. [`../DIFFERENCES.md`](../DIFFERENCES.md),
+  #R9's companion to the paper, becomes this report's weekly refresh.
+
+reading: |
+  ## How to read it
+
+  - **Paper.** The values restated in `acceptance.md`, section and table numbers as in arXiv.
+    `≈` marks a value read off a plot.
+  - **Ours.** *256c* is the paper's 256-core cluster (`g4t16c4`, TODO #141p). *16c* is the
+    range over the three 16-core reduced clusters `g4t2c2`, `g1t4c4` and `g2t2c4`, weak-scaled
+    so that each core does one 256-core core's work ([D-0027](../../ndf/decisions/D-0027.md)).
+    Per-core quantities are compared against the paper's value divided by 256.
+  - **Normalisation.** The tolerance kinds of VER-TOL-001, with technology-bound numbers
+    normalised by [D-0020](../../ndf/decisions/D-0020.md): area in kGE, period in FO4 gate
+    delays, power and energy as shares and ratios to `add`. Absolute mm², W, MHz and GOPS/W
+    are never judged (ASAP7 against 22FDX).
+  - **Verdicts.** VER-TOL-001's four, fixed by [D-0021](../../ndf/decisions/D-0021.md):
+    `reproduced`, `deviates` (a number outside its tolerance, the same direction, its
+    cause named), `not reproduced` (a direction, ranking or claim differs) and `not run`
+    (naming what owes it). Every criterion is about the 256-core cluster, so a 16-core result
+    only *indicates* a verdict, after the arrow. A criterion's verdict is its worst row's.
+
+sections:
+  - title: "Headline claims (abstract, §1, §10)"
+    clauses: [VER-LAT-001]
+    owner: "#141g"
+    rows:
+      - quantity: L1 latency at zero load, local / group / remote
+        paper_text: 1 / 3 / 5 cycles
+        kind: exact
+        ours: "**1 / 3 / 5** on all three 16c clusters (`g1t4c4` has no remote group)"
+        verdict: not run
+        indicates: reproduced
+        owner: "#141g, VER-LAT-001's 256-core all-pairs sweep"
+        rests_on: [D-0003, D-0014]
+      - quantity: 600 MHz at TT = 60 gate delays
+        paper: 60
+        kind: tech-abs
+        ours: "the stale tile: 339 MHz at TT = **≈150 FO4** (FO4 = 19.6 ps); no cluster routed"
+        verdict: not run
+        indicates: deviates
+        owner: "#141s, #141f"
+        rests_on: [D-0006, D-0020]
+      - quantity: 229 GOPS, 180 GOPS/W (2dconv, double-buffered)
+        paper_text: 180 GOPS/W
+        kind: tech-abs
+        ours: not yet (needs post-layout power)
+        verdict: not run
+        owner: "#141q"
+        rests_on: [D-0020]
+      - quantity: IPC up to 0.96 (the double-buffered runs)
+        paper: 0.96
+        kind: text
+        ours: double-buffered whole-run IPC **0.37–0.79** (16c)
+        verdict: not run
+        indicates: deviates
+        owner: "#141p"
+        rests_on: [D-0021, D-0028]
+      - quantity: memory stalls < 2 % (abstract) / 4 % (§1, §10)
+        paper_text: ≤ 4 % (D-0021 item 3)
+        kind: claim
+        ours: "all stalls together **12–46 %** of core-cycles (16c); memory stalls not yet split from RAW and I$"
+        verdict: not run
+        indicates: not reproduced
+        owner: "#141s, VER-CNT-001"
+        rests_on: [D-0021]
+      - quantity: 12.8 mm², 482 MHz worst case (§6.2)
+        paper_text: 12.8 mm²; SS/TT = 482/600
+        kind: tech-abs
+        ours: not yet (no cluster layout)
+        verdict: not run
+        owner: "#141f, #141o"
+        rests_on: [D-0020]
+
+  - title: "Figs. 1, 2, 3, 8, 9: architecture diagrams"
+    note: |
+      Drawings, not results: each is drawn for this implementation by
+      `paper/scripts/draw_diagrams.py` from the RTL's parameters (TODO #141j). The verdict
+      judges the structure drawn against the paper's.
+    rows:
+      - quantity: "Fig. 1, the hierarchy: tile, group, cluster"
+        paper_text: as drawn
+        kind: claim
+        ours: the same hierarchy; the system around it is a simulation model
+        verdict: reproduced
+        rests_on: [D-0003, D-0005, D-0008, D-0022]
+      - quantity: "Fig. 2, TopH"
+        paper_text: as drawn
+        kind: claim
+        ours: TopH, its tile crossbar 9×16 with the DMA port
+        verdict: reproduced
+        rests_on: [D-0003]
+      - quantity: "Fig. 2, Top1 and Top4"
+        paper_text: as drawn
+        kind: claim
+        ours: drawn, not built
+        verdict: not run
+        owner: "#141k"
+        rests_on: [D-0003]
+      - quantity: "Fig. 3, address scrambling at s = 6"
+        paper_text: as drawn
+        kind: claim
+        ours: the same bit fields, drawn for all 64 tiles
+        verdict: reproduced
+        rests_on: [D-0012]
+      - quantity: "Fig. 8, the AXI tree"
+        paper_text: DMA backends as leaves beside the tiles
+        kind: claim
+        ours: radix 16 with one RO cache; the DMA backends join on the cache's bypass side, no cluster-level node
+        verdict: deviates
+        cause: D-0023's placement of the backends
+        rests_on: [D-0005, D-0019, D-0023]
+      - quantity: "Fig. 9, the DMA chain"
+        paper_text: frontend, splitter, two distributors, backends
+        kind: claim
+        ours: the same chain; the frontend's registers and the backend's slots are this tree's own
+        verdict: reproduced
+        rests_on: [D-0015, D-0025]
+
+  - title: "Fig. 4: the topology study"
+    clauses: [VER-NET-001]
+    owner: "#141k"
+    rows:
+      - quantity: saturation, Top1 / Top4 / TopH
+        paper_text: 0.10 / ≈0.37 / ≈0.40 req/core/cycle
+        kind: plot
+        ours: not yet (no traffic generator, VER-TG-001; no Top1 or Top4 model)
+        verdict: not run
+        owner: "#141k"
+        rests_on: [D-0003, D-0014]
+      - quantity: TopH average latency up to λ = 0.35
+        paper_text: ≤ 6 cycles
+        kind: plot
+        verdict: not run
+        owner: "#141k"
+        rests_on: [D-0014]
+
+  - title: "Fig. 5: hybrid addressing under load"
+    clauses: [VER-HYB-001]
+    owner: "#141k"
+    rows:
+      - quantity: throughput at p_local = 0 / 25 / 50 / 75 / 100 %
+        paper_text: ≈0.40 / 0.52 / 0.65 / 0.77 / 0.92
+        kind: plot
+        verdict: not run
+        owner: "#141k"
+        rests_on: [D-0012]
+      - quantity: 25 % stack accesses gain up to 27 %
+        paper: 27
+        kind: text
+        verdict: not run
+        owner: "#141k"
+        rests_on: [D-0012]
+      - quantity: the map is a bijection; sequential regions stay in their tile (VER-ADDR-001)
+        paper_text: the design's claim
+        kind: claim
+        ours: "**passes** for every legal `s` (`tests/test_addressing.py`)"
+        verdict: reproduced
+        rests_on: [D-0012]
+
+  - title: "§4, Figs. 6 and 7: the instruction-cache ablation"
+    clauses: [VER-IC-001]
+    owner: "#141l"
+    rows:
+      - quantity: tile area, Baseline / 2-Way / L1-Tag Latch / L1-All Latch / L1-Tag+L0 Latch / Serial L1
+        paper_text: 149 / 163 / 161 / 217 / 153 / 123 kGE
+        kind: tech-abs
+        ours: only Serial L1 is built, with flip-flops for latches
+        verdict: not run
+        owner: "#141l"
+        rests_on: [D-0004, D-0026]
+      - quantity: power saved per tile, small / big kernel
+        paper_text: −75 % / −48 %
+        kind: tech-ratio
+        verdict: not run
+        owner: "#141l, #141q"
+        rests_on: [D-0020]
+      - quantity: performance, final against baseline
+        paper_text: +2 %
+        kind: text
+        verdict: not run
+        owner: "#141l"
+        rests_on: [D-0024]
+      - quantity: tile energy, small / big kernel
+        paper_text: ≈ −28 % / ≈ −24 %
+        kind: tech-ratio
+        verdict: not run
+        owner: "#141l, #141q"
+
+  - title: "§5.5: the AXI radix and the RO cache"
+    clauses: [VER-AXI-001]
+    owner: "#141m"
+    rows:
+      - quantity: radix 8 / radix 16, over flat and cacheless
+        paper_text: 1.59× / 1.54×
+        kind: text
+        ours: only radix 16 is built
+        verdict: not run
+        owner: "#141m"
+        rests_on: [D-0005, D-0019, D-0023]
+
+  - title: "Fig. 10: DMA backends per group"
+    clauses: [VER-DMA-001]
+    owner: "#141n"
+    rows:
+      - quantity: utilisation 8 KiB → 512 KiB, 1–8 backends
+        paper_text: ≈53 → ≈99 %
+        kind: plot
+        verdict: not run
+        owner: "#141n"
+        rests_on: [D-0015, D-0025]
+      - quantity: collapse at 16 backends
+        paper_text: ≈35–50 %
+        kind: plot
+        verdict: not run
+        owner: "#141n"
+        rests_on: [D-0025]
+
+  - title: "Figs. 11 and 12: layouts and area"
+    clauses: [VER-AREA-001]
+    owner: "#141o"
+    rows:
+      - quantity: tile area
+        paper_text: 699 kGE (265 kGE of SPM banks)
+        kind: tech-abs
+        ours: "the stale tile: **329 kGE** with the FakeRAM macros counted (267 kGE of cells)"
+        verdict: not run
+        indicates: deviates
+        owner: "#141f, #141o"
+        rests_on: [D-0006, D-0020, D-0026]
+      - quantity: group / cluster
+        paper_text: 12 MGE / 12.8 mm²
+        kind: tech-abs
+        verdict: not run
+        owner: "#141f, #141o"
+        rests_on: [D-0020]
+      - quantity: shares (tiles, interconnect, DMA; cores, banks, I$ in a tile)
+        paper_text: Fig. 12
+        kind: share
+        verdict: not run
+        owner: "#141o"
+
+  - title: "Table 1: kernels"
+    clauses: [VER-KERN-001]
+    owner: "#141p (performance), #141q (power)"
+    note: |
+      IPC counts barrier sleep (D-0021 item 4), measured with `minstret` in an
+      instrumented copy of the kernels.
+    rows:
+      - {item: matmul, quantity: IPC, paper: 0.88, kind: text, measure: {table: kernels, metric: ipc}, owner: "#141p", rests_on: [D-0027, D-0018]}
+      - {item: matmul, quantity: OP/cycle, paper: 285, kind: text, measure: {table: kernels, metric: opc, per_core: true, digits: 3}, owner: "#141p", rests_on: [D-0027]}
+      - {item: conv2d, quantity: IPC, paper: 0.87, kind: text, measure: {table: kernels, metric: ipc}, owner: "#141p", rests_on: [D-0027]}
+      - {item: conv2d, quantity: OP/cycle, paper: 336, kind: text, measure: {table: kernels, metric: opc, per_core: true, digits: 3}, owner: "#141p", rests_on: [D-0027]}
+      - {item: dct, quantity: IPC, paper: 0.93, kind: text, measure: {table: kernels, metric: ipc}, owner: "#141p", rests_on: [D-0027]}
+      - {item: dct, quantity: OP/cycle, paper: 168, kind: text, measure: {table: kernels, metric: opc, per_core: true, digits: 3}, owner: "#141p", rests_on: [D-0027]}
+      - {item: axpy, quantity: IPC, paper: 0.76, kind: text, measure: {table: kernels, metric: ipc}, owner: "#141p", rests_on: [D-0027]}
+      - {item: axpy, quantity: OP/cycle, paper: 90, kind: text, measure: {table: kernels, metric: opc, per_core: true, digits: 3}, owner: "#141p", rests_on: [D-0027]}
+      - {item: dotp, quantity: IPC, paper: 0.74, kind: text, measure: {table: kernels, metric: ipc}, owner: "#141p", rests_on: [D-0027]}
+      - {item: dotp, quantity: OP/cycle, paper: 92, kind: text, measure: {table: kernels, metric: opc, per_core: true, digits: 3}, owner: "#141p", rests_on: [D-0027]}
+      - quantity: power and GOPS/W, every kernel
+        paper_text: Table 1
+        kind: tech-abs
+        ours: not yet (no power stage)
+        verdict: not run
+        owner: "#141q"
+        rests_on: [D-0020]
+
+  - title: "Fig. 13: scaling"
+    clauses: [VER-SCALE-001]
+    owner: "#141p"
+    note: |
+      Speed-up over the idealised single core (D-0021 item 5: one core alone on its share,
+      running the parallel run's own binary), as a fraction of ideal, with the final barrier
+      and without it.
+    rows:
+      - {item: matmul, quantity: with barrier, paper: 225, approx: true, kind: plot, measure: {table: kernels, metric: speed_bar, per_core: true, percent: true, digits: 0}, owner: "#141p"}
+      - {item: matmul, quantity: without barrier, paper: 231, approx: true, kind: plot, measure: {table: kernels, metric: speed_nobar, per_core: true, percent: true, digits: 0}, owner: "#141p"}
+      - {item: conv2d, quantity: with barrier, paper: 234, approx: true, kind: plot, measure: {table: kernels, metric: speed_bar, per_core: true, percent: true, digits: 0}, owner: "#141p"}
+      - {item: conv2d, quantity: without barrier, paper: 256, approx: true, kind: plot, measure: {table: kernels, metric: speed_nobar, per_core: true, percent: true, digits: 0}, owner: "#141p"}
+      - {item: dct, quantity: with barrier, paper: 235, approx: true, kind: plot, measure: {table: kernels, metric: speed_bar, per_core: true, percent: true, digits: 0}, owner: "#141p"}
+      - {item: dct, quantity: without barrier, paper: 256, approx: true, kind: plot, measure: {table: kernels, metric: speed_nobar, per_core: true, percent: true, digits: 0}, owner: "#141p"}
+      - {item: axpy, quantity: with barrier, paper: 195, approx: true, kind: plot, measure: {table: kernels, metric: speed_bar, per_core: true, percent: true, digits: 0}, owner: "#141p"}
+      - {item: axpy, quantity: without barrier, paper: 256, approx: true, kind: plot, measure: {table: kernels, metric: speed_nobar, per_core: true, percent: true, digits: 0}, owner: "#141p"}
+      - {item: dotp, quantity: with barrier, paper: 190, approx: true, kind: plot, measure: {table: kernels, metric: speed_bar, per_core: true, percent: true, digits: 0}, owner: "#141p"}
+      - {item: dotp, quantity: without barrier, paper: 245, approx: true, kind: plot, measure: {table: kernels, metric: speed_nobar, per_core: true, percent: true, digits: 0}, owner: "#141p"}
+      - quantity: memory-bound kernels reach at least 75 %
+        paper_text: ≥ 75 %
+        kind: claim
+        ours: ≥ 96 % (16c)
+        verdict: not run
+        indicates: reproduced
+        owner: "#141p"
+      - quantity: about 10 % lost to synchronisation in compute-bound kernels
+        paper_text: ≈ 10 %
+        kind: claim
+        ours: ≤ 7.4 % of cycles asleep at the barrier (16c)
+        verdict: not run
+        indicates: reproduced
+        owner: "#141p"
+
+  - title: "Fig. 14: cycle breakdown"
+    clauses: [VER-BRK-001]
+    owner: "#141p (256c), #141s (the six classes)"
+    note: |
+      Ours has three parts until VER-CNT-001's counters exist (#141s): issue (IPC) against the
+      paper's compute + control, sleep at the barrier against its synchronisation, and
+      1 − IPC − sleep against its I$ + LSU + RAW stalls.
+    rows:
+      - {item: matmul, quantity: compute + control, paper: 88, kind: cycles-share, measure: {table: kernels, metric: ipc, percent: true, digits: 0}, owner: "#141p"}
+      - {item: matmul, quantity: synchronisation, paper: 3, kind: cycles-share, measure: {table: kernels, metric: sync, percent: true, digits: 0}, owner: "#141p"}
+      - {item: matmul, quantity: stalls, paper: 9, kind: cycles-share, measure: {table: kernels, metric: stall, percent: true, digits: 0}, owner: "#141p"}
+      - {item: conv2d, quantity: compute + control, paper: 88, kind: cycles-share, measure: {table: kernels, metric: ipc, percent: true, digits: 0}, owner: "#141p"}
+      - {item: conv2d, quantity: synchronisation, paper: 10, kind: cycles-share, measure: {table: kernels, metric: sync, percent: true, digits: 0}, owner: "#141p"}
+      - {item: conv2d, quantity: stalls, paper: 2, kind: cycles-share, measure: {table: kernels, metric: stall, percent: true, digits: 0}, owner: "#141p"}
+      - {item: dct, quantity: compute + control, paper: 93, kind: cycles-share, measure: {table: kernels, metric: ipc, percent: true, digits: 0}, owner: "#141p"}
+      - {item: dct, quantity: synchronisation, paper: 3, kind: cycles-share, measure: {table: kernels, metric: sync, percent: true, digits: 0}, owner: "#141p"}
+      - {item: dct, quantity: stalls, paper: 4, kind: cycles-share, measure: {table: kernels, metric: stall, percent: true, digits: 0}, owner: "#141p"}
+      - {item: axpy, quantity: compute + control, paper: 75, kind: cycles-share, measure: {table: kernels, metric: ipc, percent: true, digits: 0}, owner: "#141p"}
+      - {item: axpy, quantity: synchronisation, paper: 25, kind: cycles-share, measure: {table: kernels, metric: sync, percent: true, digits: 0}, owner: "#141p"}
+      - {item: axpy, quantity: stalls, paper: 0, kind: cycles-share, measure: {table: kernels, metric: stall, percent: true, digits: 0}, owner: "#141p"}
+      - {item: dotp, quantity: compute + control, paper: 74, kind: cycles-share, measure: {table: kernels, metric: ipc, percent: true, digits: 0}, owner: "#141p"}
+      - {item: dotp, quantity: synchronisation, paper: 22, kind: cycles-share, measure: {table: kernels, metric: sync, percent: true, digits: 0}, owner: "#141p"}
+      - {item: dotp, quantity: stalls, paper: 4, kind: cycles-share, measure: {table: kernels, metric: stall, percent: true, digits: 0}, owner: "#141p"}
+      - quantity: compute / control, I$ / LSU / RAW split
+        paper_text: Fig. 14's six classes
+        kind: cycles-share
+        verdict: not run
+        owner: "#141s"
+
+  - title: "Fig. 15, §8.2.1: double-buffered kernels"
+    clauses: [VER-DBUF-001]
+    owner: "#141p"
+    note: |
+      The paper's IPC is its steady rounds'; ours is the whole run's, so it understates.
+      OP/cycle is the steady rounds' on both sides.
+    rows:
+      - {item: matmul, quantity: IPC, paper: 0.94, kind: text, measure: {table: dbuf, metric: ipc}, owner: "#141p", rests_on: [D-0028]}
+      - {item: matmul, quantity: OP/cycle (steady), paper: 306, kind: text, measure: {table: dbuf, metric: steady_opc, per_core: true, digits: 3}, owner: "#141p", rests_on: [D-0028]}
+      - {item: conv2d, quantity: IPC, paper: 0.98, kind: text, measure: {table: dbuf, metric: ipc}, owner: "#141p", rests_on: [D-0028]}
+      - {item: conv2d, quantity: OP/cycle (steady), paper: 381, kind: text, measure: {table: dbuf, metric: steady_opc, per_core: true, digits: 3}, owner: "#141p", rests_on: [D-0028]}
+      - {item: dct, quantity: IPC, paper: 0.99, kind: text, measure: {table: dbuf, metric: ipc}, owner: "#141p", rests_on: [D-0028]}
+      - {item: dct, quantity: OP/cycle (steady), paper: 178, kind: text, measure: {table: dbuf, metric: steady_opc, per_core: true, digits: 3}, owner: "#141p", rests_on: [D-0028]}
+      - {item: axpy, quantity: compute share of a steady round, paper: 35, kind: cycles-share, measure: {table: dbuf, metric: steady_compute_share, percent: true, digits: 0}, owner: "#141p", rests_on: [D-0028]}
+      - {item: dotp, quantity: compute share of a steady round, paper: 51, kind: cycles-share, measure: {table: dbuf, metric: steady_compute_share, percent: true, digits: 0}, owner: "#141p", rests_on: [D-0028]}
+      - quantity: double buffering beats single rounds
+        paper_text: higher
+        kind: claim
+        ours: lower (matmul IPC 0.69–0.79 against 0.80–0.87 single-round, 16c)
+        verdict: not run
+        indicates: not reproduced
+        owner: "#141p"
+        rests_on: [D-0028]
+      - quantity: DMA setup; L2 latency
+        paper_text: ≈30 / 12 cycles
+        kind: text
+        ours: L2 at 12 cycles by construction (+1 from the registered adapter); setup not measured
+        verdict: not run
+        owner: "#141n"
+        rests_on: [D-0013, D-0030]
+
+  - title: "§8.2.2: applications"
+    clauses: [VER-APP-001]
+    owner: "#141p"
+    rows:
+      - {item: ray tracing, quantity: fraction of ideal, paper: 91, kind: text, measure: {table: apps, item: raytrace, metric: of_ideal, percent: true, digits: 0}, owner: "#141p", rests_on: [D-0029]}
+      - {item: BFS, quantity: fraction of ideal, paper: 51, kind: text, measure: {table: apps, item: bfs, metric: of_ideal, percent: true, digits: 0}, owner: "#141p", rests_on: [D-0029]}
+      - {item: histogram equalization, quantity: fraction of ideal, paper: 40, kind: text, measure: {table: apps, item: histeq, metric: of_ideal, percent: true, digits: 0}, owner: "#141p", rests_on: [D-0029]}
+      - quantity: the losses split (imbalance, scheduling, extra instructions)
+        paper_text: 3 / 6 %, 32 / 17 %
+        kind: cycles-share
+        verdict: not run
+        owner: "#141p"
+
+  - title: "Fig. 16: energy per instruction"
+    clauses: [VER-EPI-001]
+    owner: "#141r"
+    rows:
+      - quantity: add / mul / mac / local lw / remote lw, as ratios to add
+        paper_text: 5.73 / 9.66 / 9.87 / 6.98 / 12.71 pJ
+        kind: tech-ratio
+        verdict: not run
+        owner: "#141r"
+        rests_on: [D-0020]
+      - quantity: remote/local 1.8×; remote lw 29 % above a MAC
+        paper_text: 1.8×, 29 %
+        kind: tech-ratio
+        verdict: not run
+        owner: "#141r"
+
+  - title: "Fig. 17: power breakdown"
+    clauses: [VER-POW-001]
+    owner: "#141q"
+    rows:
+      - quantity: cores / SPM interconnect / banks (matmul)
+        paper_text: 56 / 30 / 7 %
+        kind: share
+        ours: not yet (the tile's default-activity estimate is not CON-METH-001's measurement)
+        verdict: not run
+        owner: "#141q"
+        rests_on: [D-0020]
+
+  - title: "§6.2: timing"
+    clauses: [VER-TIME-001]
+    owner: "#141s"
+    rows:
+      - quantity: period at TT
+        paper_text: ≈60 gate delays
+        kind: tech-abs
+        ours: "the stale tile: **≈150 FO4**, bound by the core's own path"
+        verdict: not run
+        indicates: deviates
+        owner: "#141s"
+        rests_on: [D-0006, D-0020]
+      - quantity: limiting path's class
+        paper_text: group-to-group interconnect
+        kind: claim
+        ours: the tile's single-stage core (fetch → L0 → decode → bank → crossbar)
+        verdict: not run
+        indicates: not reproduced
+        owner: "#141s"
+        rests_on: [D-0006]
+
+closing: |
+  ## Where the story changed
+
+  [`../DIFFERENCES.md`](../DIFFERENCES.md) tells it at 16 cores: near-ideal scaling but well
+  under the paper's IPC, double buffering not paying off, the clock bound by the core rather
+  than the interconnect. This section is rewritten from the 256-core verdicts once #141g's
+  runs are in.
