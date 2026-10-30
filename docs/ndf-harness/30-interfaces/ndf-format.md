@@ -109,6 +109,7 @@ unit            on kind=option
 default         on kind=option
 explore         on kind=option
 model           the executable a verif clause is checked by
+perf-model      the design's performance model, never its golden one (D-0014)
 date            on kind=decision and kind=question
 author          on kind=decision and kind=question
 ```

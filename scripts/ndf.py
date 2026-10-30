@@ -225,6 +225,8 @@ QUESTION_STATUSES = {"open", "resolved", "closed"}
 SUPERSEDED = re.compile(r"^superseded-by=([A-Za-z0-9][A-Za-z0-9._-]*)$")
 META_KEYS = {
     "kind", "level", "layer", "status", "since", "author", "date", "model",
+    # names the performance model, never the golden one (TODO #147)
+    "perf-model",
     "origin", "origin-status", "authority", "unit", "default", "explore",
     # edge keys — validated as ID lists by edge-target
     "refines", "depends-on", "conflicts-with", "verifies", "derived-from",

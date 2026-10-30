@@ -11,6 +11,25 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-10-30 — The performance model is a role
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `10-architecture/manifest/03-bindings.md`, `05-roles.md`,
+  `06-generators.md`, `07-stages.md` (absorbed from `harness.yaml`),
+  `30-interfaces/ndf-format.md`, `decisions/D-0014.md` (new) · prefixes `MAN`
+  `FMT` `D` · baseline `spec-v0.1`
+- **Kind:** decision, added
+- **Source:** the user, 2026-10-30, choosing among the links TODO #147 listed
+- **Clauses added:** `MAN-ROLE-020` (`perf-model`), `MAN-GEN-005` (`ndf2model`),
+  `D-0014`
+- **Clauses modified:** `MAN-BIND-001` (the `ndf-meta` binding names `perf-model=`
+  as the first role-tagged key) and `MAN-STAGE-025`, `esl` (its side path is now
+  an optional role, not owed to none); `FMT-META-001` admits `perf-model=`;
+  no `since=` bumped
+- **Invalidates:** nothing published. `harness.py stages` moves `esl` and
+  `model` out of "Nothing in the NDF feeds". The NDF metadata vocabulary gains
+  `perf-model=` (`scripts/ndf.py` `META_KEYS`, `designs/NDF.md`).
+
 ### 2026-10-29 — The front-end DRC deck splits again, near and far
 
 - **Author:** andri · **Commit:** this entry's

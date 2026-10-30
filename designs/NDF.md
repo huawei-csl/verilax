@@ -62,6 +62,7 @@ whitespace, wrapping onto continuation lines as needed.
 | `depends-on=` `conflicts-with=` `verifies=` `affects=` `blocks=` `couples-with=` | `ID` | the remaining edges, declared in `ndf.yaml` under `edges:` |
 | `unit=` `default=` `explore=` | — | on `kind=option` clauses: the design-space parameter's units, its default, and the range worth exploring |
 | `model=` | path | binds a verification clause to the executable that does the checking |
+| `perf-model=` | path | names the design's performance model (`harness.yaml`'s `perf-model` role); kept apart from `model=` so neither is read as the other |
 | `date=` `author=` | — | on `decisions/D-*` and `open/Q-*` |
 
 ### Two spellings of this table

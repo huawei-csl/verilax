@@ -121,6 +121,10 @@ bindings:
     by this key. That is a limitation of the key and not of the scheme: the fix is
     a role-tagged metadata key, and it is an NDF schema change, which is a clause
     edit and needs the approval `NDF_changes.md` requires.
+
+    The first such key is `perf-model=` (TODO #147, the harness tree's D-0014): it
+    names the performance model and nothing else, so it cannot be read as the
+    golden model's address, nor `model=` as its.
   manifest: |
     `manifest:<field>` — a field of the design's `design.yaml`, either one that
     already exists (`tests`, `surface`, `rtl.entry`) or an entry of its `harness:`
@@ -608,6 +612,35 @@ roles:
       design's script still runs, behind this one. What stays each design's is the
       stimulus, `coverage_dumps()` in the simulator module its `design.yaml` binds.
 
+  # ---- admissible in either class -----------------------------------------
+
+  perf-model:
+    title: the performance model — when things happen, beside what they compute
+    classes: [dataflow, compute]
+    scope: design
+    optional: true
+    bound-by: [ndf-meta:perf-model, manifest:harness.perf-model, derived:designs/<name>/model]
+    stages: [esl, model]
+    generator: ndf2model
+    provenance: hand
+    why: |
+      The ESL rung of the model ladder: a trace-driven model written from the
+      microarchitecture and independently of the RTL, which says roughly when
+      things happen. Optional, because a design is complete without one — every
+      design this repository carries marks `esl` and `model` `n/a` — and when a
+      design brings one, it is the design's, not this repository's.
+
+      It was owed to no role until TODO #147 (D-0014 in `docs/ndf-harness/`), and
+      so the stage map listed `esl` and `model` among the stages nothing in the NDF
+      feeds: a new NDF brought no performance model, and nothing tied the model's
+      widths, depths and latencies to the clauses that state them. The role is the
+      first half of that tie. `perf-model=` is the NDF naming its own model, and the
+      first ROLE-TAGGED metadata key — `model=` already names the golden model, and
+      a tree with both would bind this role to the wrong file. The second half, the
+      model's parameters read back out of the L2 clauses the way `params` reads the
+      RTL's, and the third, `ndf2model` writing the model from those clauses, are
+      owed and not written.
+
 # ------------------------------------------------------------- the generators
 
 # What turns a normative input into a repository artifact. A generator named here
@@ -690,6 +723,19 @@ generators:
     note: |
       An SDC is a transcription of the constraint clauses and is currently typed
       out beside them. Small, and the first of these three that could be closed.
+  ndf2model:
+    script: none
+    provenance: hand
+    reads: [designs/<name>/ndf/10-architecture, designs/<name>/ndf/20-behavior]
+    writes: [perf-model]
+    gate: none
+    evidence: none
+    note: |
+      Would write the performance model from the L2 mechanism clauses — the widths,
+      depths and latencies a microarchitecture states — gated, like `ndf2harness`,
+      on a model that imports nothing from the RTL. The one model a design here
+      brings is hand-written beside its tree, and nothing checks its parameters
+      against the clauses yet: that check comes first (TODO #147's follow-ups).
 
 # Everything below `rtl` in the stage list is already a function of its input by
 # construction — `pycc` lowers one `.mlir` to Verilog and C++, yosys maps it, ORFS
@@ -1510,7 +1556,7 @@ stages:
       a stated band -- is owed and not yet written (TODO #129).
 
       A side path: a performance model is a description of a design that exists BESIDE the
-      flow rather than in it, owed to no harness role, so a design can be complete
+      flow rather than in it, so its role, `perf-model`, is optional — a design can be complete
       without one and `fir`, `rv32i`, `cva6-ara` and `xiangshan` mark it and `model`
       `n/a`. The command is a function of `<name>` and nothing else, and a design
       without the script reports `missing`. (There was a second side path, `area`, a

@@ -983,7 +983,7 @@ stages:
       a stated band -- is owed and not yet written (TODO #129).
 
       A side path: a performance model is a description of a design that exists BESIDE the
-      flow rather than in it, owed to no harness role, so a design can be complete
+      flow rather than in it, so its role, `perf-model`, is optional — a design can be complete
       without one and `fir`, `rv32i`, `cva6-ara` and `xiangshan` mark it and `model`
       `n/a`. The command is a function of `<name>` and nothing else, and a design
       without the script reports `missing`. (There was a second side path, `area`, a

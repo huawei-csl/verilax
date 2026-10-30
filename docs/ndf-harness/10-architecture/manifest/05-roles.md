@@ -521,3 +521,38 @@ roles:
       design's script still runs, behind this one. What stays each design's is the
       stimulus, `coverage_dumps()` in the simulator module its `design.yaml` binds.
 ```
+
+## Role `perf-model` {#MAN-ROLE-020}
+<!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=HAR-ROLE-001 derived-from=harness.yaml -->
+
+```text ndf:normative
+
+  # ---- admissible in either class -----------------------------------------
+
+  perf-model:
+    title: the performance model — when things happen, beside what they compute
+    classes: [dataflow, compute]
+    scope: design
+    optional: true
+    bound-by: [ndf-meta:perf-model, manifest:harness.perf-model, derived:designs/<name>/model]
+    stages: [esl, model]
+    generator: ndf2model
+    provenance: hand
+    why: |
+      The ESL rung of the model ladder: a trace-driven model written from the
+      microarchitecture and independently of the RTL, which says roughly when
+      things happen. Optional, because a design is complete without one — every
+      design this repository carries marks `esl` and `model` `n/a` — and when a
+      design brings one, it is the design's, not this repository's.
+
+      It was owed to no role until TODO #147 (D-0014 in `docs/ndf-harness/`), and
+      so the stage map listed `esl` and `model` among the stages nothing in the NDF
+      feeds: a new NDF brought no performance model, and nothing tied the model's
+      widths, depths and latencies to the clauses that state them. The role is the
+      first half of that tie. `perf-model=` is the NDF naming its own model, and the
+      first ROLE-TAGGED metadata key — `model=` already names the golden model, and
+      a tree with both would bind this role to the wrong file. The second half, the
+      model's parameters read back out of the L2 clauses the way `params` reads the
+      RTL's, and the third, `ndf2model` writing the model from those clauses, are
+      owed and not written.
+```

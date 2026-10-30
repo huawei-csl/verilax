@@ -121,3 +121,22 @@ generators:
       An SDC is a transcription of the constraint clauses and is currently typed
       out beside them. Small, and the first of these three that could be closed.
 ```
+
+## Generator `ndf2model` {#MAN-GEN-005}
+<!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=HAR-GEN-001 derived-from=harness.yaml -->
+
+```text ndf:normative
+  ndf2model:
+    script: none
+    provenance: hand
+    reads: [designs/<name>/ndf/10-architecture, designs/<name>/ndf/20-behavior]
+    writes: [perf-model]
+    gate: none
+    evidence: none
+    note: |
+      Would write the performance model from the L2 mechanism clauses — the widths,
+      depths and latencies a microarchitecture states — gated, like `ndf2harness`,
+      on a model that imports nothing from the RTL. The one model a design here
+      brings is hand-written beside its tree, and nothing checks its parameters
+      against the clauses yet: that check comes first (TODO #147's follow-ups).
+```

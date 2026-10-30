@@ -37,6 +37,10 @@ bindings:
     by this key. That is a limitation of the key and not of the scheme: the fix is
     a role-tagged metadata key, and it is an NDF schema change, which is a clause
     edit and needs the approval `NDF_changes.md` requires.
+
+    The first such key is `perf-model=` (TODO #147, the harness tree's D-0014): it
+    names the performance model and nothing else, so it cannot be read as the
+    golden model's address, nor `model=` as its.
 ```
 
 ## Binding kind `manifest` {#MAN-BIND-002}
