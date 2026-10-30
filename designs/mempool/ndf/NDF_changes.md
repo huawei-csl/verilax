@@ -4,6 +4,25 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-10-30 — Fig. 10 measured: the DMA's counts final, the collapse on the write path
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `open/Q-014.md`, `decisions/D-0033.md`, `20-behavior/dma.md`,
+  `README.md` § Status; notes on `D-0015`, `D-0025`, `Q-006` · prefixes `Q` `D` `DMA` · baseline `spec-v0.1`
+- **Kind:** question, decision
+- **Source:** `tc23` §5.5, Fig. 10; the sweep on the 256-core model,
+  `reports/paper/data/dma.json` (`reports/paper/scripts/measure_dma.py`).
+- **Clauses added:** [[Q-014]] (opened and closed: direction, window, system of
+  Fig. 10), [[D-0033]].
+- **Clauses modified:** [[DMA-BE-001]] (four outstanding bursts final; the
+  collapse reproduced on writes only), [[DMA-SW-001]] (queue of two final).
+  `since=` unchanged.
+- **Invalidates:** nothing measured. DIFFERENCES.md's Fig. 10 rows move from
+  `not run` to verdicts. RTL: `NumDmaBackends` (default 0 = four) added to
+  `mp_group`, `mempool_cluster` and the bench; the default elaborates unchanged.
+
+---
+
 ### 2026-10-30 — the network study run: Figs. 4 and 5 at 256 generators
 
 - **Author:** agent · **Commit:** uncommitted

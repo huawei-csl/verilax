@@ -61,3 +61,14 @@ def test_design_point_elaborates():
                         *srcs], text=True, capture_output=True, timeout=900)
     assert p.returncode == 0, p.stderr
     assert "%Error" not in p.stderr, p.stderr
+
+
+@pytest.mark.parametrize("nbe", [1, 2])
+def test_dma_backend_count(nbe):
+    """VER-DMA-001's sweep (TODO #141n): the DMA with NumDmaBackends other than the
+    design's own four, here one backend of four tiles and two of two on g1t4c4."""
+    cfg = ms.Config.parse("g1t4c4")
+    exe = ms.build_sim(cfg, tag=f"be{nbe}", params=(f"NumDmaBackends={nbe}",))
+    rc, out = ms.run(exe, ms.build_program("dma", cfg))
+    assert rc == 0, out
+    assert "EOC 0" in out and " ok 0" in out, out

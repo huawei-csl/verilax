@@ -21,7 +21,7 @@
 PY      ?= $(shell git rev-parse --show-toplevel)/.venv/bin/python3
 DIAGRAMS := figures/fig01_hierarchy.pdf figures/fig02_topologies.pdf figures/fig03_scrambling.pdf \
             figures/fig08_axi.pdf figures/fig09_dma.pdf
-FIGURES := $(DIAGRAMS) figures/fig04_network.pdf figures/fig05_hybrid.pdf figures/fig13_scaling.pdf figures/fig14_breakdown.pdf figures/fig15_dbuf.pdf
+FIGURES := $(DIAGRAMS) figures/fig04_network.pdf figures/fig05_hybrid.pdf figures/fig10_dma.pdf figures/fig13_scaling.pdf figures/fig14_breakdown.pdf figures/fig15_dbuf.pdf
 GEN     := generated/macros.tex generated/tab1_paper.tex generated/tab1_kernels.tex \
            generated/tab_scaling.tex generated/tab_dbuf.tex generated/tab_apps.tex \
            generated/tab_latency.tex generated/tab_network.tex generated/diagram_params.tex
@@ -35,7 +35,7 @@ FULL    := figures/fig13_scaling_256.pdf figures/fig14_breakdown_256.pdf figures
 
 all: $(FIGURES) $(GEN) $(if $(wildcard data/runs256.json),$(FULL))
 
-$(FIGURES) $(GEN) &: scripts/make_figures.py scripts/draw_diagrams.py data/runs.json data/tile.json data/net.json $(DIAGRAM_SRC)
+$(FIGURES) $(GEN) &: scripts/make_figures.py scripts/draw_diagrams.py data/runs.json data/tile.json data/net.json data/dma.json $(DIAGRAM_SRC)
 	$(PY) scripts/make_figures.py
 
 $(FULL) &: scripts/make_figures.py data/runs256.json

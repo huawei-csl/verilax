@@ -63,12 +63,13 @@ port on one side"; Fig. 8 draws them as leaves of the AXI tree beside the
 tiles. The AXI master port is this tree's reading of both, joined to the
 group node on the RO cache's bypass side ([[D-0019]]). Each backend moves its
 256 contiguous bytes of a line as one AXI burst of four 512-bit beats, with
-four bursts outstanding per direction — that count interim until
-[[VER-DMA-001]] runs ([[D-0015]]).
+four bursts outstanding per direction ([[D-0015]]), a count
+[[VER-DMA-001]]'s run made final ([[D-0033]]).
 
 Four is the paper's measurement, not a free choice: with one backend per tile
 each backend owns only 512 contiguous bits of a line and cannot form AXI
-bursts, and the bus utilization collapses ([[VER-DMA-001]]).
+bursts, and the bus utilization collapses ([[VER-DMA-001]]). This tree
+reproduces the collapse on the write path only ([[D-0033]]).
 
 ## Setup cost and completion {#DMA-SW-001}
 <!-- ndf: kind=req level=should layer=L2 status=draft since=0.1 origin=tc23#VIII-B-1 origin-status=verbatim refines=DMA-ARCH-001 -->
@@ -90,5 +91,5 @@ interleaved range and the other outside the SPM:
 0x0C  START   R   launches SRC -> DST, LEN; returns the transfer's id, 1, 2, 3, ... from reset
 0x10  DONE    R   the id of the last transfer completed; completion is in launch order
 0x14  BUSY    R   1 while any transfer is queued or in flight
-queue             two transfers (interim until VER-DMA-001); a START beyond it waits
+queue             two transfers (final, D-0033); a START beyond it waits
 ```

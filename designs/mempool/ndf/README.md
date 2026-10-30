@@ -110,9 +110,10 @@ map ([[D-0013]]), the interconnect's registers and arbitration ([[D-0014]]),
 the DMA's interface ([[D-0015]]), LR/SC ([[D-0016]]), the cache geometries
 ([[D-0017]]), the software's open facts ([[D-0018]]) and the AXI sharing
 ([[D-0019]]) — closing [[Q-001]] to [[Q-006]] and [[Q-009]] to [[Q-012]].
-Five numbers in them stay interim, each until the run that can judge it: the
-DMA's queue depth and outstanding bursts, the L1's refills and the RO cache's
-misses in flight, and the applications' inputs. The technology and the
+Three numbers in them stay interim, each until the run that can judge it: the
+L1's refills and the RO cache's misses in flight, and the applications' inputs.
+The DMA's queue depth and outstanding bursts were made final by
+[[VER-DMA-001]]'s run ([[D-0033]], closing [[Q-014]]). The technology and the
 normalization of each kind of figure ([[D-0020]]) and what counts as a
 reproduced number ([[D-0021]]) closed the last two, [[Q-007]] and [[Q-008]]
 (2026-10-27, TODO #141a). `ndf.py status` lists any open question by the

@@ -138,8 +138,10 @@ uniformly over every other SPM word. λ = 0.01–1.00 in steps of 0.01.
 
 | | Paper | Ours | Verdict | Rests on |
 | --- | --- | --- | --- | --- |
-| Utilisation 8 KiB → 512 KiB, 1–8 backends | ≈53 → ≈99 % | not yet: no bus monitor; the reduced clusters have one tile per backend | `not run` (#141g) | D-0015, D-0025 |
-| Collapse at 16 backends | ≈35–50 % | not yet | `not run` | D-0025 |
+| Utilisation 8 KiB → 512 KiB, 1, 2, 4 backends | ≈53 → ≈99 % | **L2 → SPM: 50 → 96.6 %** at each count (within 3 points everywhere). SPM → L2: 49 → 93 % (1), 48 → 88 % (2), 45 → 79 % (4): one `AW` cycle per write burst at the outer node (P-0008) | in `reproduced`; out `deviates` | D-0025, D-0033 |
+| Utilisation, 8 backends | ≈50 → ≈98 % | L2 → SPM: 50 → 96.6 % (within 1.7 points); SPM → L2: 40.5 → 66.0 % (2-beat bursts) | in `reproduced`; out `deviates` | D-0033 |
+| Collapse at 16 backends | ≈35 → ≈50 % | **SPM → L2: 33.7 → 49.6 %** (within 1.3 points): single-beat bursts, one `AW` cycle each. L2 → SPM does not collapse (50 → 95.6 %): the L2 model takes an `AR` every cycle | out `reproduced`; in `deviates` | D-0033, Q-014 |
+| How measured | not stated | the 256-core model per backend count (`NumDmaBackends`), each transfer alone, window from the frontend's `START` to its `DONE`, bytes over 64 B × 4 ports × window; `paper/data/dma.json` (`measure_dma.py`), Fig. 10 drawn by `make_figures.py` | — | Q-014, D-0033 |
 
 ### Fig. 11, Fig. 12: floorplan and area (VER-AREA-001)
 

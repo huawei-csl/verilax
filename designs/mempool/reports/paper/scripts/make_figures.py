@@ -5,7 +5,8 @@ Reads data/runs.json (measure.py), data/tile.json (collect_tile.py) and
 data/net.json (tests/mempool_net.py, the network study of Figs. 4 and 5); writes
 figures/*.pdf, generated/*.tex and derived.json. With data/runs256.json (measure.py
 --configs g4t16c4, TODO #141p) it also writes Table I and Figs. 13-15 on the full
-256-core cluster: *_256.pdf, *_256.tex and derived256.json. The architecture diagrams (Figs. 1,
+256-core cluster: *_256.pdf, *_256.tex and derived256.json. With data/dma.json (measure_dma.py, the 256-core model per DMA backend count, TODO #141n)
+it draws Fig. 10. The architecture diagrams (Figs. 1,
 2, 3, 8, 9) are draw_diagrams.py's, from the RTL's parameters and the NDF. The paper itself (TODO #R9: the
 original's text with these results put in) lives in the private repo, at
 docs/reports-internal/mempool-paper/mempool/, whose Makefile runs this script
@@ -63,7 +64,7 @@ P_DBUF_REWORDED = {"matmul"}  # the paper prints this IPC as "94%"
 P_APP = {"raytrace": 0.91, "bfs": 0.51, "histeq": 0.40}
 
 # validated default categorical palette, slots in fixed order (dataviz skill)
-C1, C2, C3, C4 = "#2a78d6", "#eb6834", "#1baf7a", "#eda100"
+C1, C2, C3, C4, C5 = "#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4"
 INK, INK2, GRID = "#0b0b0b", "#52514e", "#d9d8d4"
 
 plt.rcParams.update({
@@ -239,6 +240,47 @@ def write_net(nm, mac):
         mac[f"Hyb{TEX_PLOCAL[q]}Sat"] = f(nm[f"p{q}"]["sat"], 3)
     mac["HybGainTwentyFive"] = f(nm["gain25"] * 100, 0)
     mac["NetCycles"] = str(nm["cycles"])
+
+
+def paper_dma():
+    """Fig. 10 as VER-DMA-001 restates it: {backends: [% per size]}, and the sizes in KiB."""
+    text = (PAPER.parents[1] / "ndf" / "50-verification" / "acceptance.md").read_text()
+    body = text.split("{#VER-DMA-001}", 1)[1].split("```text ndf:normative", 1)[1].split("```", 1)[0]
+    lines = [l for l in body.splitlines() if l.strip()]
+    sizes = [int(x) for x in lines[0].split()[1:-1]]
+    rows = {}
+    for l in lines[1:]:
+        who, vals = re.match(r"\s*([\d, ]+?)\s{2,}(.*)", l).groups()
+        pct = [float(v.strip("≈%")) for v in vals.split() if v != "%"]
+        for b in who.split(","):
+            rows[int(b)] = pct
+    return sizes, rows
+
+
+def fig_dma(dma):
+    """Fig. 10: group-port utilization per backend count and transfer size, both directions."""
+    sizes, paper = paper_dma()
+    cols = dict(zip((1, 2, 4, 8, 16), (C1, C2, C3, C4, C5)))
+    fig, axes = plt.subplots(1, 2, figsize=(COL * 2.05, 1.75), sharey=True)
+    for ax, d, title in zip(axes, ("in", "out"), ("L2 \u2192 SPM", "SPM \u2192 L2")):
+        for p in dma["points"]:
+            t = sorted((x for x in p["transfers"] if x["dir"] == d), key=lambda x: x["bytes"])
+            ax.plot([x["bytes"] // 1024 for x in t], [100 * x["util"] for x in t], marker="o", ms=2.5,
+                    lw=1.1, color=cols[p["backends"]], label=f"{p['backends']} backend{'s' if p['backends'] > 1 else ''}")
+        for b in (4, 16):
+            ax.plot(sizes, paper[b], ls="--", lw=0.8, marker="x", ms=3, color=cols[b], alpha=0.7,
+                    label=f"paper, {'1/2/4' if b == 4 else b}")
+        ax.set_xscale("log", base=2)
+        ax.set_xticks(sizes, [str(s) for s in sizes])
+        ax.minorticks_off()
+        ax.set_xlabel("transfer size (KiB)")
+        ax.set_title(title, color=INK)
+        ax.set_ylim(0, 105)
+    axes[0].set_ylabel("group AXI port utilization (%)")
+    h, l = axes[0].get_legend_handles_labels()
+    fig.legend(h, l, loc="upper center", bbox_to_anchor=(0.5, 1.14), ncol=7)
+    fig.savefig(FIG / "fig10_dma.pdf", **SAVE)
+    plt.close(fig)
 
 
 def fig_scaling(km, configs=CONFIGS, name="fig13_scaling.pdf"):
@@ -574,6 +616,12 @@ def main() -> int:
     nm = net_metrics(net)
     fig_network(net)
     fig_hybrid(net)
+    dma_path = PAPER / "data" / "dma.json"
+    if dma_path.exists():
+        dma = json.loads(dma_path.read_text())
+        if not all(p["ok"] for p in dma["points"]):
+            raise SystemExit("make_figures: a DMA sweep in data/dma.json did not pass; refusing to draw it")
+        fig_dma(dma)
     write_tables(runs, tile, by, km, dm, am, nm)
     draw_diagrams.draw(FIG, GEN)
     full = PAPER / "data" / "runs256.json"

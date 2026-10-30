@@ -24,6 +24,9 @@ module mp_group
   parameter int unsigned NumOutstanding   = 8,
   parameter int unsigned AxiDW            = 512,
   parameter logic [31:0] BootAddr         = 32'h4001_0000,
+  // DMA backends per group; 0 is the design's own count, DefNBE (PRM-DMABE-001,
+  // D-0025). Any other divisor of T is VER-DMA-001's sweep (TODO #141n).
+  parameter int unsigned NumDmaBackends   = 0,
   localparam int unsigned T     = NumTilesPerGroup,
   localparam int unsigned CW    = cl2(NumCoresPerTile),
   localparam int unsigned BW    = cl2(NumBanksPerTile),
@@ -37,7 +40,8 @@ module mp_group
   localparam int unsigned TIdW  = 1 + CW + TagW,
   localparam int unsigned NIdW  = TIdW + ((T > 1) ? $clog2(T) : 0),   // the node's
   localparam int unsigned RIdW  = NIdW + 1,                            // + the RO cache's
-  localparam int unsigned NBE   = (T >= 4) ? 4 : T,                    // PRM-DMABE-001
+  localparam int unsigned DefNBE = (T >= 4) ? 4 : T,                   // PRM-DMABE-001
+  localparam int unsigned NBE   = (NumDmaBackends != 0) ? NumDmaBackends : DefNBE,
   localparam int unsigned TPB   = T / NBE,
   localparam int unsigned IdW   = RIdW + $clog2(1 + NBE),              // + the outer node's
   localparam int unsigned NT    = T * NumGroups,
@@ -262,6 +266,10 @@ module mp_group
   logic [NO-1:0][AxiDW-1:0]   o_w_data, o_r_data;
   logic [NO-1:0][AxiDW/8-1:0] o_w_strb;
 
+
+  if (NBE == 0 || T % NBE != 0) begin : g_bad_nbe
+    $error("mp_group: NumDmaBackends %0d does not divide %0d tiles", NumDmaBackends, T);
+  end
 
   // ------------------------------------------- the read-only cache (ROC-CACHE-001)
   mp_roc #(.SIdW(NIdW), .AxiDW(AxiDW)) i_roc (
