@@ -6,6 +6,10 @@
 #   make            figures/*.pdf, generated/*.tex and data/derived.json from data/*.json
 #   make measure    re-run the reduced-cluster simulations (~2 min, 8 jobs) and
 #                   re-snapshot the routed tile, then redraw everything
+#   make measure256 the same runs on the full 256-core cluster into data/runs256.json
+#                   (TODO #141p; ~12 min to build the model, then hours: raytrace's
+#                   serial reference is ~33M cycles at ~1k cycles/s); once that record
+#                   exists, `make` also draws Table I and Figs. 13-15 at 256 cores
 #
 # Every figure and every number comes from data/runs.json (scripts/measure.py)
 # and data/tile.json (scripts/collect_tile.py) through scripts/make_figures.py;
@@ -22,9 +26,16 @@ GEN     := generated/macros.tex generated/tab1_paper.tex generated/tab1_kernels.
 DIAGRAM_SRC := $(addprefix ../../hw/rtl/,mempool_pkg.sv mempool_cluster.sv mp_group.sv mp_tile.sv mp_dma.sv) \
                ../../ndf/40-constraints/parameters.md ../../ndf/30-interfaces/system.md
 
-all: $(FIGURES) $(GEN)
+FULL    := figures/fig13_scaling_256.pdf figures/fig14_breakdown_256.pdf figures/fig15_dbuf_256.pdf \
+           generated/tab1_256.tex generated/tab_scaling_256.tex generated/tab_dbuf_256.tex \
+           generated/tab_apps_256.tex data/derived256.json
+
+all: $(FIGURES) $(GEN) $(if $(wildcard data/runs256.json),$(FULL))
 
 $(FIGURES) $(GEN) &: scripts/make_figures.py scripts/draw_diagrams.py data/runs.json data/tile.json $(DIAGRAM_SRC)
+	$(PY) scripts/make_figures.py
+
+$(FULL) &: scripts/make_figures.py data/runs256.json
 	$(PY) scripts/make_figures.py
 
 measure:
@@ -32,4 +43,9 @@ measure:
 	$(PY) scripts/collect_tile.py
 	$(MAKE) all
 
-.PHONY: all measure
+measure256:
+	$(PY) scripts/measure.py --configs g4t16c4 --out data/runs256.json --jobs 8 \
+	    --max-cycles 60000000 --timeout 50000
+	$(MAKE) all
+
+.PHONY: all measure measure256

@@ -2,7 +2,9 @@
 r"""Draw every figure and write every table and number of the paper from the records.
 
 Reads data/runs.json (measure.py) and data/tile.json (collect_tile.py); writes
-figures/*.pdf, generated/*.tex and derived.json. The architecture diagrams (Figs. 1,
+figures/*.pdf, generated/*.tex and derived.json. With data/runs256.json (measure.py
+--configs g4t16c4, TODO #141p) it also writes Table I and Figs. 13-15 on the full
+256-core cluster: *_256.pdf, *_256.tex and derived256.json. The architecture diagrams (Figs. 1,
 2, 3, 8, 9) are draw_diagrams.py's, from the RTL's parameters and the NDF. The paper itself (TODO #R9: the
 original's text with these results put in) lives in the private repo, at
 docs/reports-internal/mempool-paper/mempool/, whose Makefile runs this script
@@ -41,12 +43,13 @@ DERIVED = PAPER / "data" / "derived.json"
 KERNELS = ("matmul", "conv2d", "dct", "axpy", "dotp")
 LABEL = {"matmul": "matmul", "conv2d": "2dconv", "dct": "dct", "axpy": "axpy", "dotp": "dotp"}
 CONFIGS = ("g4t2c2", "g1t4c4", "g2t2c4")
+FULL = "g4t16c4"          # the paper's 256-core cluster, data/runs256.json (TODO #141p)
 CFG_TEX = {"g4t2c2": "4\\,g $\\times$ 2\\,t $\\times$ 2\\,c", "g1t4c4": "1\\,g $\\times$ 4\\,t $\\times$ 4\\,c",
            "g2t2c4": "2\\,g $\\times$ 2\\,t $\\times$ 4\\,c"}
 # each reduced cluster in words, for a panel's title
 CFG_WORDS = {c: f"{c}: " + " \u00d7 ".join(f"{n} {w}{'s' if n != '1' else ''}" for n, w in
                                           zip(re.fullmatch(r"g(\d+)t(\d+)c(\d+)", c).groups(), ("group", "tile", "core")))
-             for c in CONFIGS}
+             for c in CONFIGS + (FULL,)}
 APPS = ("raytrace", "bfs", "histeq")
 APP_LABEL = {"raytrace": "ray tracing", "bfs": "BFS", "histeq": "histogram eq."}
 
@@ -81,9 +84,9 @@ def load():
     return runs, tile, by
 
 
-def kernel_metrics(by):
+def kernel_metrics(by, configs=CONFIGS):
     m = {}
-    for c in CONFIGS:
+    for c in configs:
         for k in KERNELS:
             p, s = by[(c, k)], by[(c, f"{k}_solo")]
             n = p["cores"]
@@ -99,9 +102,9 @@ def kernel_metrics(by):
     return m
 
 
-def dbuf_metrics(by):
+def dbuf_metrics(by, configs=CONFIGS):
     m = {}
-    for c in CONFIGS:
+    for c in configs:
         for k in KERNELS:
             r = by[(c, f"{k}_db")]
             n, db = r["cores"], r["db"]
@@ -121,9 +124,9 @@ def dbuf_metrics(by):
     return m
 
 
-def app_metrics(by):
+def app_metrics(by, configs=("g4t2c2", "g1t4c4")):
     m = {}
-    for c in ("g4t2c2", "g1t4c4"):
+    for c in configs:
         for a in APPS:
             r = by[(c, a)]
             sp = r["serial"] / r["parallel"]
@@ -134,10 +137,12 @@ def app_metrics(by):
 
 # --- figures -------------------------------------------------------------------
 
-def fig_scaling(km):
-    fig, axes = plt.subplots(1, 3, figsize=(COL * 2.05, 1.55), sharey=True)
+def fig_scaling(km, configs=CONFIGS, name="fig13_scaling.pdf"):
+    fig, axes = plt.subplots(1, len(configs), figsize=(COL * 2.05 / 3 * max(len(configs), 1.5), 1.55), sharey=True,
+                             squeeze=False)
+    axes = axes[0]
     w = 0.38
-    for ax, c in zip(axes, CONFIGS):
+    for ax, c in zip(axes, configs):
         xs = range(len(KERNELS))
         a = [km[(c, k)]["speed_bar"] for k in KERNELS]
         b = [km[(c, k)]["speed_nobar"] for k in KERNELS]
@@ -145,21 +150,21 @@ def fig_scaling(km):
         ax.bar([x + w / 2 + 0.01 for x in xs], b, w, color=C2, label="without final barrier")
         n = km[(c, KERNELS[0])]["cores"]
         ax.axhline(n, color=INK2, lw=0.8, ls="--")
-        ax.text(-0.5, n + 0.3, f"ideal = {n}", ha="left", va="bottom", color=INK2, fontsize=6)
+        ax.text(-0.5, n + 0.3 * n / 16, f"ideal = {n}", ha="left", va="bottom", color=INK2, fontsize=6)
         ax.set_xticks(list(xs), [LABEL[k] for k in KERNELS], rotation=35, ha="right")
         ax.set_title(CFG_WORDS[c], color=INK)
-        ax.set_ylim(0, 18.5)
+        ax.set_ylim(0, 18.5 * n / 16)
         ax.grid(axis="x", visible=False)
     axes[0].set_ylabel(f"speed-up over one core ({n} cores)")
     h, l = axes[0].get_legend_handles_labels()
     fig.legend(h, l, loc="upper center", bbox_to_anchor=(0.5, 1.12), ncol=2)
-    fig.savefig(FIG / "fig13_scaling.pdf", **SAVE)
+    fig.savefig(FIG / name, **SAVE)
     plt.close(fig)
 
 
-def fig_breakdown(km):
-    rows = [(c, k) for k in KERNELS for c in CONFIGS]
-    fig, ax = plt.subplots(figsize=(COL, 2.6))
+def fig_breakdown(km, configs=CONFIGS, name="fig14_breakdown.pdf"):
+    rows = [(c, k) for k in KERNELS for c in configs]
+    fig, ax = plt.subplots(figsize=(COL, max(1.6, 2.6 * len(rows) / 15)))
     ys = []
     y = 0
     for i, (c, k) in enumerate(rows):
@@ -179,11 +184,11 @@ def fig_breakdown(km):
     ax.set_xlabel("share of the timed region's core-cycles (%)")
     ax.grid(axis="y", visible=False)
     ax.legend(loc="upper center", bbox_to_anchor=(0.45, -0.18), ncol=2)
-    fig.savefig(FIG / "fig14_breakdown.pdf", **SAVE)
+    fig.savefig(FIG / name, **SAVE)
     plt.close(fig)
 
 
-def fig_dbuf(dm, cfg="g4t2c2"):
+def fig_dbuf(dm, cfg="g4t2c2", name="fig15_dbuf.pdf"):
     fig, ax = plt.subplots(figsize=(COL, 1.9))
     for i, k in enumerate(KERNELS):
         d = dm[(cfg, k)]
@@ -204,7 +209,7 @@ def fig_dbuf(dm, cfg="g4t2c2"):
     ax.legend(handles=[Patch(color=C1, label="compute (until the last core arrives)"),
                        Patch(color=C2, label="DMA only (cores wait for the transfer)")],
               loc="upper center", bbox_to_anchor=(0.45, -0.3), ncol=2)
-    fig.savefig(FIG / "fig15_dbuf.pdf", **SAVE)
+    fig.savefig(FIG / name, **SAVE)
     plt.close(fig)
 
 
@@ -226,6 +231,11 @@ def problem_size(k: str, cfg: str) -> str:
         return f"{384 * cores:,}".replace(",", "\\,")
     rows = 96 * 4 // (16 // c) if k == "conv2d" else 48 * c
     return f"{rows} $\\times$ {line}"
+
+
+def thin(n: int) -> str:
+    """An integer with TeX thin spaces between its thousands."""
+    return f"{n:,}".replace(",", "\\,")
 
 
 def f(x, d=2):
@@ -384,6 +394,59 @@ def write_tables(runs, tile, by, km, dm, am):
     DERIVED.write_text(json.dumps(summ, indent=1, default=float) + "\n")
 
 
+def write_full(runs, by):
+    """Table I and Figs. 13-15 on the full 256-core cluster (TODO #141p), from
+    data/runs256.json: the paper's values beside ours as printed, no rescaling."""
+    c = FULL
+    km, dm = kernel_metrics(by, (c,)), dbuf_metrics(by, (c,))
+    am = app_metrics(by, (c,)) if all((c, a) in by for a in APPS) else {}
+    fig_scaling(km, (c,), "fig13_scaling_256.pdf")
+    fig_breakdown(km, (c,), "fig14_breakdown_256.pdf")
+    fig_dbuf(dm, c, "fig15_dbuf_256.pdf")
+
+    # Table I: cycles, IPC, OP/cycle, ours then the paper's
+    lines = []
+    for k in KERNELS:
+        x, (pi, po) = km[(c, k)], P_TAB1[k]
+        lines.append(f"{LABEL[k]} & {ours(problem_size(k, c))} & {ours(thin(x['cycles']))} & "
+                     f"{ours(f(x['ipc']))} & {tc23(f(pi))} & {ours(f(x['opc'], 0))} & {tc23(str(po))} \\\\")
+    (GEN / "tab1_256.tex").write_text("\n".join(lines) + "\n")
+
+    # Fig. 13: speed-up over the idealised single core, with / without the final barrier
+    lines = []
+    for k in KERNELS:
+        x, (pb, pn) = km[(c, k)], P_FIG13[k]
+        lines.append(f"{LABEL[k]} & {ours(f(x['speed_bar'], 0))} & {ours(f(x['speed_nobar'], 0))} & "
+                     f"{tc23(str(pb))} & {tc23(str(pn))} \\\\")
+    (GEN / "tab_scaling_256.tex").write_text("\n".join(lines) + "\n")
+
+    # double-buffered
+    lines = []
+    for k in KERNELS:
+        d = dm[(c, k)]
+        if k in P_DBUF:
+            ipc = (tc23_restated if k in P_DBUF_REWORDED else tc23)(f(P_DBUF[k][0]))
+            pp = f"{ipc} & {tc23(str(P_DBUF[k][1]))}"
+        else:
+            pp = "-- & --"
+        lines.append(f"{LABEL[k]} & {ours(thin(d['cycles']))} & {ours(f(d['ipc']))} & "
+                     f"{ours(f(d['steady_opc'], 0))} & {ours(f(d['steady_compute_share'] * 100, 0) + PCT)} & {pp} \\\\")
+    (GEN / "tab_dbuf_256.tex").write_text("\n".join(lines) + "\n")
+
+    if am:
+        lines = [f"{APP_LABEL[a]} & {ours(f(am[(c, a)]['speedup'], 1) + '$\\times$')} & "
+                 f"{ours(f(am[(c, a)]['of_ideal'] * 100, 0) + PCT)} & {tc23(f(P_APP[a] * 100, 0) + PCT)} \\\\"
+                 for a in APPS]
+        (GEN / "tab_apps_256.tex").write_text("\n".join(lines) + "\n")
+
+    lat = by[(c, "latency")]["latency"]
+    summ = {"record": {k: runs[k] for k in ("date", "commit", "simulator")}, "latency": lat,
+            "kernels": {k: km[(c, k)] for k in KERNELS},
+            "dbuf": {k: {x: y for x, y in dm[(c, k)].items() if x != "rounds"} for k in KERNELS},
+            "apps": {a: am[(c, a)] for a in APPS} if am else "not run"}
+    DERIVED.with_name("derived256.json").write_text(json.dumps(summ, indent=1, default=float) + "\n")
+
+
 def main() -> int:
     global FIG, GEN, DERIVED
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -404,6 +467,13 @@ def main() -> int:
     fig_dbuf(dm)
     write_tables(runs, tile, by, km, dm, am)
     draw_diagrams.draw(FIG, GEN)
+    full = PAPER / "data" / "runs256.json"
+    if full.exists():
+        runs256 = json.loads(full.read_text())
+        bad = [r["program"] for r in runs256["runs"] if not r["ok"]]
+        if bad:
+            raise SystemExit(f"make_figures: runs256.json has runs that did not pass: {bad}")
+        write_full(runs256, {(r["config"], r["program"]): r for r in runs256["runs"]})
     return 0
 
 
