@@ -1,6 +1,6 @@
 {
- "this": "172ce5e",
- "mempool": "4994c8b",
+ "this": "cf54195",
+ "mempool": "c365085",
  "cycles": {
   "g4t2c2": {
    "mempool": {
@@ -24,12 +24,12 @@
     "histeq (serial)": 442768
    },
    "mempool-pulp": {
-    "matmul": 33619,
+    "matmul": 32453,
     "conv2d": 15236,
     "dct": 74581,
-    "axpy": 2952,
-    "dotp": 2159,
-    "matmul_db": 41194,
+    "axpy": 2914,
+    "dotp": 2024,
+    "matmul_db": 33694,
     "conv2d_db": 31629,
     "dct_db": 152654,
     "axpy_db": 6956,
@@ -66,12 +66,12 @@
     "histeq (serial)": 395539
    },
    "mempool-pulp": {
-    "matmul": 36029,
+    "matmul": 33343,
     "conv2d": 15300,
     "dct": 77576,
-    "axpy": 3092,
-    "dotp": 2260,
-    "matmul_db": 41804,
+    "axpy": 2861,
+    "dotp": 2029,
+    "matmul_db": 38951,
     "conv2d_db": 32728,
     "dct_db": 156155,
     "axpy_db": 10176,
@@ -108,12 +108,12 @@
     "histeq (serial)": 423920
    },
    "mempool-pulp": {
-    "matmul": 33868,
+    "matmul": 31446,
     "conv2d": 15846,
     "dct": 77579,
-    "axpy": 3095,
-    "dotp": 2243,
-    "matmul_db": 36569,
+    "axpy": 2864,
+    "dotp": 2012,
+    "matmul_db": 34404,
     "conv2d_db": 33846,
     "dct_db": 156129,
     "axpy_db": 10172,
