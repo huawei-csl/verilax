@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 r"""Draw every figure and write every table and number of the paper from the records.
 
-Reads data/runs.json (measure.py) and data/tile.json (collect_tile.py); writes
+Reads data/runs.json (measure.py), data/tile.json (collect_tile.py) and
+data/net.json (tests/mempool_net.py, the network study of Figs. 4 and 5); writes
 figures/*.pdf, generated/*.tex and derived.json. With data/runs256.json (measure.py
 --configs g4t16c4, TODO #141p) it also writes Table I and Figs. 13-15 on the full
 256-core cluster: *_256.pdf, *_256.tex and derived256.json. The architecture diagrams (Figs. 1,
@@ -137,6 +138,109 @@ def app_metrics(by, configs=("g4t2c2", "g1t4c4")):
 
 # --- figures -------------------------------------------------------------------
 
+# --- the network study (Figs. 4 and 5, VER-NET-001, VER-HYB-001, D-0032) ----------
+
+TOPOS = (("toph", "TopH", C1), ("top4", "Top4", C2), ("top1", "Top1", C3))
+TEX_TOPO = {"toph": "TopH", "top4": "TopFour", "top1": "TopOne"}     # macro names take no digits
+TEX_PLOCAL = {"0.00": "Zero", "0.25": "TwentyFive", "0.50": "Fifty", "0.75": "SeventyFive", "1.00": "Hundred"}
+PLOCAL = ("0.00", "0.25", "0.50", "0.75", "1.00")
+# the paper's saturation throughputs (tc23 §3.3.1, Fig. 5), restated in VER-NET-001 / VER-HYB-001
+P_NET_SAT = {"top1": 0.10, "top4": 0.37, "toph": 0.40}
+P_HYB_SAT = {"0.00": 0.40, "0.25": 0.52, "0.50": 0.65, "0.75": 0.77, "1.00": 0.92}
+
+
+def saturation(curve) -> float:
+    """Accepted throughput on the plateau: the mean of the five highest loads."""
+    return sum(p["throughput"] for p in curve[-5:]) / 5
+
+
+def net_metrics(net):
+    m = {"cycles": net["fig4"]["cycles"], "warmup": net["fig4"]["warmup"], "vehicle": net["vehicle"]}
+    for t, _, _ in TOPOS:
+        c = net["fig4"]["curves"][t]
+        at = {round(p["lambda"], 3): p for p in c}
+        m[t] = {"sat": saturation(c), "zero": c[0]["latency"],
+                "lat35": at[0.35]["latency"], "lat35_issue": at[0.35]["latency_issue"],
+                # the load where the generation-counted latency first exceeds 20 cycles
+                "knee": next((p["lambda"] for p in c if p["latency"] > 20), None)}
+    for q in PLOCAL:
+        c = net["fig5"]["curves"][q]
+        m[f"p{q}"] = {"sat": saturation(c), "zero": c[0]["latency"]}
+    m["gain25"] = m["p0.25"]["sat"] / m["p0.00"]["sat"] - 1
+    return m
+
+
+def fig_network(net):
+    fig, (a, b) = plt.subplots(1, 2, figsize=(COL, 1.45))
+    for t, name, col in TOPOS:
+        c = net["fig4"]["curves"][t]
+        x = [p["lambda"] for p in c]
+        a.plot(x, [p["throughput"] for p in c], color=col, lw=1.2, label=name)
+        b.plot(x, [p["latency"] for p in c], color=col, lw=1.2)
+    for ax in (a, b):
+        ax.set_xlim(0, 0.5)
+        ax.set_xlabel("injected load (req/core/cycle)")
+    a.set_ylim(0, 0.5)
+    a.set_ylabel("throughput (req/core/cycle)")
+    b.set_ylim(0, 20)
+    b.set_ylabel("average latency (cycles)")
+    a.legend(loc="upper left")
+    fig.tight_layout(w_pad=1.0)
+    fig.savefig(FIG / "fig04_network.pdf", **SAVE)
+    plt.close(fig)
+
+
+def fig_hybrid(net):
+    fig, (a, b) = plt.subplots(1, 2, figsize=(COL, 1.45))
+    cols = (C1, C2, C3, C4, INK2)
+    for q, col in zip(PLOCAL, cols):
+        c = net["fig5"]["curves"][q]
+        x = [p["lambda"] for p in c]
+        lab = f"{float(q) * 100:.0f} %"
+        a.plot(x, [p["throughput"] for p in c], color=col, lw=1.2, label=lab)
+        b.plot(x, [p["latency"] for p in c], color=col, lw=1.2)
+    for ax in (a, b):
+        ax.set_xlim(0, 1)
+        ax.set_xlabel("injected load (req/core/cycle)")
+    a.set_ylim(0, 1)
+    a.set_ylabel("throughput (req/core/cycle)")
+    b.set_ylim(0, 20)
+    b.set_ylabel("average latency (cycles)")
+    h, l = a.get_legend_handles_labels()
+    fig.tight_layout(w_pad=1.0)
+    fig.legend(h, l, loc="lower center", bbox_to_anchor=(0.5, 0.97), ncol=5, handlelength=1.2,
+               columnspacing=0.9, title="$p_{local}$", title_fontsize=6.5)
+    fig.savefig(FIG / "fig05_hybrid.pdf", **SAVE)
+    plt.close(fig)
+
+
+def write_net(nm, mac):
+    """Ours beside the paper's saturation throughputs; the macros of §3.3."""
+    lines = ["% written by scripts/make_figures.py from data/net.json -- do not edit",
+             "topology & \\multicolumn{2}{c}{saturation (req/core/cycle)} & zero-load latency & latency at 0.35 \\\\",
+             " & paper & ours & (cycles) & (cycles) \\\\"]
+    for t, name, _ in TOPOS:
+        x = nm[t]
+        lines.append(f"{name} & {tc23(f(P_NET_SAT[t]))} & {ours(f(x['sat'], 3))} & {ours(f(x['zero']))} & "
+                     f"{ours(f(x['lat35'], 1) if x['lat35'] < 100 else '$>$100')} \\\\")
+    lines.append("\\midrule")
+    lines.append("$p_{local}$ & & & & \\\\")
+    for q in PLOCAL:
+        x = nm[f"p{q}"]
+        lines.append(f"{float(q) * 100:.0f}\\,\\% & {tc23(f(P_HYB_SAT[q]))} & {ours(f(x['sat'], 3))} & "
+                     f"{ours(f(x['zero']))} & \\\\")
+    (GEN / "tab_network.tex").write_text("\n".join(lines) + "\n")
+    for t, _, _ in TOPOS:
+        mac[f"Net{TEX_TOPO[t]}Sat"] = f(nm[t]["sat"], 3)
+        mac[f"Net{TEX_TOPO[t]}Zero"] = f(nm[t]["zero"], 2)
+    mac["NetTopHLatThirtyFive"] = f(nm["toph"]["lat35"], 1)
+    mac["NetTopHLatThirtyFiveIssue"] = f(nm["toph"]["lat35_issue"], 1)
+    for q in PLOCAL:
+        mac[f"Hyb{TEX_PLOCAL[q]}Sat"] = f(nm[f"p{q}"]["sat"], 3)
+    mac["HybGainTwentyFive"] = f(nm["gain25"] * 100, 0)
+    mac["NetCycles"] = str(nm["cycles"])
+
+
 def fig_scaling(km, configs=CONFIGS, name="fig13_scaling.pdf"):
     fig, axes = plt.subplots(1, len(configs), figsize=(COL * 2.05 / 3 * max(len(configs), 1.5), 1.55), sharey=True,
                              squeeze=False)
@@ -261,7 +365,7 @@ def tc23_restated(x):
     return f"\\adapted{{{x}}}"
 
 
-def write_tables(runs, tile, by, km, dm, am):
+def write_tables(runs, tile, by, km, dm, am, nm):
     GEN.mkdir(exist_ok=True)
     mac = {}
 
@@ -376,6 +480,7 @@ def write_tables(runs, tile, by, km, dm, am):
         v = [dm[(c, k)]["steady_opc"] for c in CONFIGS]
         mac[f"Db{tex_name(k)}OPCLo"], mac[f"Db{tex_name(k)}OPCHi"] = f(min(v), 1), f(max(v), 1)
     mac["CoresReduced"] = str(km[(CONFIGS[0], KERNELS[0])]["cores"])
+    write_net(nm, mac)
     lat = {x: sorted({by[(c, "latency")]["latency"][x] for c in CONFIGS if x in by[(c, "latency")]["latency"]})
            for x in ("local", "group", "remote-group")}
     mac["LatLocal"], mac["LatGroup"], mac["LatRemote"] = (
@@ -390,7 +495,7 @@ def write_tables(runs, tile, by, km, dm, am):
     # a plain summary for DIFFERENCES.md's author and reviewer
     summ = {"kernels": {f"{c}/{k}": v for (c, k), v in km.items()},
             "dbuf": {f"{c}/{k}": {x: y for x, y in v.items() if x != "rounds"} for (c, k), v in dm.items()},
-            "apps": {f"{c}/{a}": v for (c, a), v in am.items()}, "macros": mac}
+            "apps": {f"{c}/{a}": v for (c, a), v in am.items()}, "network": nm, "macros": mac}
     DERIVED.write_text(json.dumps(summ, indent=1, default=float) + "\n")
 
 
@@ -465,7 +570,11 @@ def main() -> int:
     fig_scaling(km)
     fig_breakdown(km)
     fig_dbuf(dm)
-    write_tables(runs, tile, by, km, dm, am)
+    net = json.loads((PAPER / "data" / "net.json").read_text())
+    nm = net_metrics(net)
+    fig_network(net)
+    fig_hybrid(net)
+    write_tables(runs, tile, by, km, dm, am, nm)
     draw_diagrams.draw(FIG, GEN)
     full = PAPER / "data" / "runs256.json"
     if full.exists():

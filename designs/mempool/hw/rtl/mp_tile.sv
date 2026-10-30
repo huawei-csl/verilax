@@ -29,6 +29,12 @@ module mp_tile
   parameter int unsigned NumOutstanding  = 8,      // PRM-OUTST-001
   parameter int unsigned AxiDW           = 512,    // PRM-AXIW-001
   parameter logic [31:0] BootAddr        = 32'h4001_0000,
+  // The network study's topologies (VER-NET-001, D-0032); 0 is the design.
+  // Which remote port a request leaves by: 0 TopH, by direction
+  // (ICN-DIR-001); 1 Top1, every request through port 0; 4 Top4, core c
+  // through port c. Top1 and Top4 are elaborated as one group of all the
+  // tiles, their ports joined by butterflies (tests/tb/mp_net_tb.sv).
+  parameter int unsigned Topology        = 0,
   // derived widths, all at least one bit
   localparam int unsigned CW    = cl2(NumCoresPerTile),
   localparam int unsigned BW    = cl2(NumBanksPerTile),
@@ -125,10 +131,25 @@ module mp_tile
   logic [26:0]            l1_rsp_addr;
   logic [255:0]           l1_rsp_data;
 
+  if (!(Topology == 0 || Topology == 1 || (Topology == 4 && N <= NumDirs))) begin : g_bad_topo
+    $error("mp_tile: Topology must be 0 (TopH), 1 (Top1) or 4 (Top4, at most four cores)");
+  end
+
   for (genvar c = 0; c < N; c++) begin : g_core
     logic [31:0] hart_id;
     assign hart_id = 32'((32'(group_id_i) * NumTilesPerGroup + 32'(tile_id_i)) * N + c);
+`ifdef MP_TRAFFIC_GEN
+    // the network study's traffic generator in the core's place, on the same
+    // ports and under the same name (VER-TG-001, tests/tb/mp_tg.sv); a
+    // simulation-only build, never hardened (D-0032)
+    mp_tg #(
+      .NumOutstanding (NumOutstanding), .BootAddr (BootAddr), .CoresPerTile (N),
+      .SpmBytes       (NumBanksPerTile * BankWords * 4 * NumTilesPerGroup * NumGroups),
+      .SeqBytes       ((Tb > 0) ? (NumBanksPerTile * 4) << SeqBits : 0)
+    ) i_core (
+`else
     mp_core #(.NumOutstanding(NumOutstanding), .BootAddr(BootAddr)) i_core (
+`endif
       .clk_i, .rst_ni,
       .hart_id_i        (hart_id),
       .wake_i           (wake_i[c]),
@@ -217,7 +238,8 @@ module mp_tile
     assign c_bank[c]  = BW'((s >> 2) & ((32'd1 << Bb) - 1));
     assign c_row[c]   = RowW'((s >> (2 + Bb + Tb)) & ((32'd1 << Rb) - 1));
     assign c_ttile[c] = TW'(ttile);
-    assign c_dir[c]   = 2'(tgrp) ^ 2'(group_id_i);
+    assign c_dir[c]   = (Topology == 1) ? 2'd0 :
+                        (Topology == 4) ? 2'(c) : 2'(tgrp) ^ 2'(group_id_i);
     assign c_dst[c]   = !in_spm ? DstAxi :
                         (GW'(tgrp) == group_id_i && TW'(ttile) == tile_id_i) ? DstLocal : DstRemote;
     assign c_meta[c]  = {group_id_i, tile_id_i, CW'(c), c_req_tag[c]};

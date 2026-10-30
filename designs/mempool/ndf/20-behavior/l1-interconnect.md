@@ -186,3 +186,7 @@ Top4   4 remote request ports per tile, one per core; four independent 64×64
 ```
 
 Fig. 4's zero-load average latencies read ≈ 4–5 cycles for all three.
+This tree models Top1 and Top4 as configurations of the tile it builds, with
+the cores' remote requests keyed to one port or to one port per core, joined
+by butterflies of 4×4 round-robin switches with the midway register after the
+first layer, and responses returned through a mirror network ([[D-0032]]).

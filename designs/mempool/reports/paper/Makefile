@@ -10,18 +10,21 @@
 #                   (TODO #141p; ~12 min to build the model, then hours: raytrace's
 #                   serial reference is ~33M cycles at ~1k cycles/s); once that record
 #                   exists, `make` also draws Table I and Figs. 13-15 at 256 cores
+#   make measure-net  re-run the network study of Figs. 4 and 5 (TODO #141k): three
+#                   256-generator models (~7 min each to build, ~3 GB), ~650 load
+#                   points of ~9 s (12 jobs), into data/net.json; then redraw
 #
-# Every figure and every number comes from data/runs.json (scripts/measure.py)
-# and data/tile.json (scripts/collect_tile.py) through scripts/make_figures.py;
+# Every figure and every number comes from data/runs.json (scripts/measure.py),
+# data/tile.json (scripts/collect_tile.py) and data/net.json (tests/mempool_net.py) through scripts/make_figures.py;
 # the architecture diagrams from the RTL's parameters and the NDF (scripts/draw_diagrams.py).
 
 PY      ?= $(shell git rev-parse --show-toplevel)/.venv/bin/python3
 DIAGRAMS := figures/fig01_hierarchy.pdf figures/fig02_topologies.pdf figures/fig03_scrambling.pdf \
             figures/fig08_axi.pdf figures/fig09_dma.pdf
-FIGURES := $(DIAGRAMS) figures/fig13_scaling.pdf figures/fig14_breakdown.pdf figures/fig15_dbuf.pdf
+FIGURES := $(DIAGRAMS) figures/fig04_network.pdf figures/fig05_hybrid.pdf figures/fig13_scaling.pdf figures/fig14_breakdown.pdf figures/fig15_dbuf.pdf
 GEN     := generated/macros.tex generated/tab1_paper.tex generated/tab1_kernels.tex \
            generated/tab_scaling.tex generated/tab_dbuf.tex generated/tab_apps.tex \
-           generated/tab_latency.tex generated/diagram_params.tex
+           generated/tab_latency.tex generated/tab_network.tex generated/diagram_params.tex
 # what draw_diagrams.py reads the counts and widths from
 DIAGRAM_SRC := $(addprefix ../../hw/rtl/,mempool_pkg.sv mempool_cluster.sv mp_group.sv mp_tile.sv mp_dma.sv) \
                ../../ndf/40-constraints/parameters.md ../../ndf/30-interfaces/system.md
@@ -32,7 +35,7 @@ FULL    := figures/fig13_scaling_256.pdf figures/fig14_breakdown_256.pdf figures
 
 all: $(FIGURES) $(GEN) $(if $(wildcard data/runs256.json),$(FULL))
 
-$(FIGURES) $(GEN) &: scripts/make_figures.py scripts/draw_diagrams.py data/runs.json data/tile.json $(DIAGRAM_SRC)
+$(FIGURES) $(GEN) &: scripts/make_figures.py scripts/draw_diagrams.py data/runs.json data/tile.json data/net.json $(DIAGRAM_SRC)
 	$(PY) scripts/make_figures.py
 
 $(FULL) &: scripts/make_figures.py data/runs256.json
@@ -48,4 +51,10 @@ measure256:
 	    --max-cycles 60000000 --timeout 50000
 	$(MAKE) all
 
-.PHONY: all measure measure256
+measure-net:
+	rm -f data/net.json
+	$(PY) ../../tests/mempool_net.py fig4 --out data/net.json --jobs 12
+	$(PY) ../../tests/mempool_net.py fig5 --out data/net.json --jobs 12
+	$(MAKE) all
+
+.PHONY: all measure measure256 measure-net

@@ -16,7 +16,9 @@ becomes its weekly refresh rather than a second copy.
 **Changes since the last edition:** none. This is the first edition, so no
 placeholder was filled and no number moved. Later on 2026-10-28 (TODO #141j) the
 placeholders of Figs. 1, 2, 3, 8 and 9 were replaced by diagrams drawn for this
-implementation; no number moved. On 2026-10-29 the paper's base text moved from
+implementation; no number moved. On 2026-10-30 (TODO #141k) Figs. 4 and 5 were
+run at 256 traffic generators, recorded in [`paper/data/net.json`](paper/data/net.json)
+and drawn; their rows below have verdicts. On 2026-10-29 the paper's base text moved from
 the IEEE PDF to the arXiv version (see **Source** below); no paper value and no
 number of ours moved.
 
@@ -79,24 +81,42 @@ caption says so. The verdict judges the structure drawn against the paper's.
 | Figure | What is drawn | Differs from the paper's figure | Verdict | Rests on |
 | --- | --- | --- | --- | --- |
 | Fig. 1, hierarchy | tile (4 cores, L0 4×256 b, L1 I$ 2 KiB 2-way, 16 banks, 9×16 tile crossbar, 4 remote ports), group (16 tiles, local/E/N/NE 16×16 crossbars, AXI node with RO cache, 4 DMA backends), cluster (4 groups, g⊕1/2/3 links), system | the system (L2, control registers, boot ROM) is a simulation model; the DMA frontend, splitter and top distributor are drawn in the cluster | `reproduced` | D-0003, D-0005, D-0008, D-0022 |
-| Fig. 2, topologies | Top1, Top4, TopH, sized from the parameters | only TopH is built; its tile crossbar is 9×16, with the DMA port | TopH `reproduced`; Top1, Top4 `not run` (#141k) | D-0003 |
+| Fig. 2, topologies | Top1, Top4, TopH, sized from the parameters | only TopH is built; its tile crossbar is 9×16, with the DMA port. Top1 and Top4 exist in simulation, as configurations of the same tile joined by butterflies | `reproduced` | D-0003, D-0032 |
 | Fig. 3, scrambling | the bit fields at `s` = 6, `t` = 6, `b` = 4; the map in 64 B cells for all 64 tiles | the paper draws four tiles at word granularity; ours all 64 at one tile row per cell | `reproduced` | D-0012 |
 | Fig. 8, AXI tree | radix 16, one 8 KiB RO cache (crossbar, cache, bypass, mux), outer node | the DMA backends join after the cache, on its bypass side, not as leaves beside the tiles; no cluster-level node, the four group ports go to the system crossbar | `deviates` | D-0005, D-0019 item 2, D-0023 |
 | Fig. 9, DMA | frontend (queue of 2), splitter (4 KiB lines), cluster distributor 1:4, group distributor 1:4, 4 backends of 4 tiles each | the frontend's registers and the backend's four slots are this tree's own design, in 64 B units | chain `reproduced`; internals `deviates` | D-0015, D-0025 |
 
 ### Fig. 4: topology study (VER-NET-001)
 
+256 traffic generators in place of the cores, on TopH as built and on Top1 and
+Top4 as configurations of the same tile; λ = 0.01–0.50 in steps of 0.01, each
+point 10 000 cycles after 1 000 of warm-up. Latency is counted from generation,
+as the paper's plot data shows Fig. 4 counts it
+([D-0032](../ndf/decisions/D-0032.md)). The paper's values are its text's; its
+plot data, in the arXiv source, agrees with them.
+
 | | Paper | Ours | Verdict | Rests on |
 | --- | --- | --- | --- | --- |
-| Saturation, Top1 / Top4 / TopH | 0.10 / ≈0.37 / ≈0.40 req/core/cycle | not yet: there is no traffic generator (VER-TG-001), and Top1 and Top4 have no model | `not run` (#141g) | D-0003, D-0014 (the two-class arbiter and generation-counted latency may move the knee) |
-| TopH average latency ≤ 6 cycles up to λ = 0.35 | ≤ 6 | not yet | `not run` (#141g) | D-0014 |
+| Saturation, TopH | 0.40 req/core/cycle | **0.392** | `reproduced` (−2 %) | D-0014, D-0032 |
+| Saturation, Top4 | ≈0.37 | **0.300** | `deviates` (−19 %): our butterfly switches are unbuffered but for the midway register, so a blocked head blocks its input. The paper does not say what its switches buffer | D-0032 |
+| Saturation, Top1 | 0.10 | **0.085** | `deviates` (−15 %), the same cause | D-0032 |
+| Ranking TopH > Top4 > Top1; TopH's latency below Top4's at every load | (text) | **holds** at every load | `reproduced` | D-0032 |
+| Zero-load average latency, TopH / Top4 / Top1 | 4.47 / 4.93 / 4.95 (plot data) | **4.49 / 4.96 / 5.04** | `reproduced` (±5 % of the 20-cycle axis) | D-0014 |
+| TopH average latency ≤ 6 cycles up to λ = 0.35 | 6 (6.11 in its data) | **7.1** (5.5 counted from issue) | `deviates` (+18 %): the queueing at the port, presumably D-0014's two-class bank arbiter | D-0014, D-0032 |
+| VER-NET-001 as a whole | | | `deviates` | |
 
 ### Fig. 5: hybrid addressing under load (VER-HYB-001)
 
+TopH with 256 generators. A request goes uniformly into the generator's own
+tile's 4 KiB sequential region with probability `p_local`, and otherwise
+uniformly over every other SPM word. λ = 0.01–1.00 in steps of 0.01.
+
 | | Paper | Ours | Verdict | Rests on |
 | --- | --- | --- | --- | --- |
-| Throughput at p_local = 0 / 25 / 50 / 75 / 100 % | ≈0.40 / 0.52 / 0.65 / 0.77 / 0.92 | not yet | `not run` (#141g) | D-0012 (s = 6) |
-| "25 % stack accesses gain up to 27 %" | 27 % | not yet | `not run` (#141g) | D-0012 |
+| Saturation at p_local = 0 / 25 / 50 / 75 / 100 % | ≈0.40 / 0.52 / 0.65 / 0.77 / 0.92 (plot data 0.401 / 0.514 / 0.641 / 0.756 / 0.906) | **0.391 / 0.466 / 0.600 / 0.765 / 0.907** | `deviates`: 0, 75 and 100 % are inside ±0.05 (5 % of the axis), while 25 % (−0.054) and 50 % (−0.050) sit at the edge or just past it. Mixed traffic is where D-0014's arbiter favours incoming remote requests over the tile's own | D-0012, D-0014, D-0032 |
+| Zero-load latency falls with p_local | 4.47 / 3.59 / 2.75 / 1.87 / 1.00 (plot data) | **4.49 / 3.63 / 2.75 / 1.87 / 1.01** | `reproduced` | D-0032 |
+| "25 % stack accesses gain up to 27 %" | 27 % | **+19 %** (saturation at 25 % over 0 %; no program on cores, D-0032 item 6) | `deviates`, the same cause | D-0012, D-0032 |
+| VER-HYB-001 as a whole | | | `deviates` | |
 | The address map is a bijection, and sequential regions stay in their tile (VER-ADDR-001) | (the design's claim) | **passes** for every legal `s` (`tests/test_addressing.py`) | `reproduced` (functional) | D-0012 |
 
 ### Fig. 6, Fig. 7, §4.2: instruction-cache ablation (VER-IC-001)

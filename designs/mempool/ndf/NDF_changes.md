@@ -4,6 +4,25 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-10-30 — the network study run: Figs. 4 and 5 at 256 generators
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/D-0032.md`, `50-verification/model.md`,
+  `20-behavior/l1-interconnect.md` · prefixes `D`, `VER`, `ICN` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** `tc23` §3.1, §3.3, Figs. 4 and 5, with the figures' own plot
+  data in the arXiv source; the runs in `reports/paper/data/net.json`.
+- **Clauses added:** [[D-0032]] (the generator, Top1 and Top4 as tile
+  configurations joined by butterflies, Fig. 4 counted from generation, the
+  measurement, and the "+27 %" read as Fig. 5's saturation ratio).
+- **Clauses modified:** [[VER-TG-001]] (which latency Fig. 4 plots, now
+  known, and that every request is a load); [[ICN-ALT-001]] (how this tree
+  models Top1 and Top4). `since=` unchanged.
+- **Invalidates:** nothing measured before. DIFFERENCES.md's Fig. 2, 4 and 5
+  rows move from `not run` to verdicts.
+
+---
+
 ### 2026-10-29 — the idealized core runs the parallel run's binary
 
 - **Author:** agent · **Commit:** uncommitted

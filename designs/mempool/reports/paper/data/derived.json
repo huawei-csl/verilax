@@ -362,6 +362,58 @@
    "of_ideal": 0.2813702196676531
   }
  },
+ "network": {
+  "cycles": 10000,
+  "warmup": 1000,
+  "vehicle": {
+   "config": "g4t16c4",
+   "cores": 256,
+   "seq_bits": 6,
+   "tiles": 64
+  },
+  "toph": {
+   "sat": 0.39161755699430056,
+   "zero": 4.4899791070184945,
+   "lat35": 7.070244118129816,
+   "lat35_issue": 5.523731256790209,
+   "knee": 0.39
+  },
+  "top4": {
+   "sat": 0.2996978427157284,
+   "zero": 4.962584639195202,
+   "lat35": 833.5281958088137,
+   "lat35_issue": 13.03465443706526,
+   "knee": 0.3
+  },
+  "top1": {
+   "sat": 0.08473574517548245,
+   "zero": 5.038227897078738,
+   "lat35": 4547.6428471821955,
+   "lat35_issue": 12.61782068683413,
+   "knee": 0.09
+  },
+  "p0.00": {
+   "sat": 0.39086146072892713,
+   "zero": 4.4899791070184945
+  },
+  "p0.25": {
+   "sat": 0.4663624262573743,
+   "zero": 3.626685262668526
+  },
+  "p0.50": {
+   "sat": 0.6002189624787521,
+   "zero": 2.749690018598884
+  },
+  "p0.75": {
+   "sat": 0.7651349708779123,
+   "zero": 1.8743412895226286
+  },
+  "p1.00": {
+   "sat": 0.906620900409959,
+   "zero": 1.00623789228981
+  },
+  "gain25": 0.19316554102735917
+ },
  "macros": {
   "RunDate": "2026-10-29 16:26 UTC",
   "RunCommit": "e1181de",
@@ -483,6 +535,21 @@
   "DbDotpOPCLo": "4.0",
   "DbDotpOPCHi": "5.4",
   "CoresReduced": "16",
+  "NetTopHSat": "0.392",
+  "NetTopHZero": "4.49",
+  "NetTopFourSat": "0.300",
+  "NetTopFourZero": "4.96",
+  "NetTopOneSat": "0.085",
+  "NetTopOneZero": "5.04",
+  "NetTopHLatThirtyFive": "7.1",
+  "NetTopHLatThirtyFiveIssue": "5.5",
+  "HybZeroSat": "0.391",
+  "HybTwentyFiveSat": "0.466",
+  "HybFiftySat": "0.600",
+  "HybSeventyFiveSat": "0.765",
+  "HybHundredSat": "0.907",
+  "HybGainTwentyFive": "19",
+  "NetCycles": "10000",
   "LatLocal": "1",
   "LatGroup": "3",
   "LatRemote": "5"
