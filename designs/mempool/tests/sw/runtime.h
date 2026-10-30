@@ -35,6 +35,9 @@ static inline void rdcounters(uint32_t c[CNT_N]) {
   asm volatile("csrr %0, mhpmcounter7" : "=r"(c[4]));
   asm volatile("csrr %0, mhpmcounter8" : "=r"(c[5]));
 }
+// mcountinhibit's bits for the six: set, the classes stop counting
+#define CNT_ALL (0x3fu << 3)
+static inline void cnt_inhibit(uint32_t m) { asm volatile("csrw mcountinhibit, %0" :: "r"(m)); }
 static inline void fence(void) { asm volatile("fence rw, rw" ::: "memory"); }
 
 static void putc_(char c) { *CTRL_PUTCHAR = (uint32_t)c; }

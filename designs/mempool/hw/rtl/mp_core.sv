@@ -20,8 +20,8 @@
 //     for its stores to take effect (SYNC-MM-001);
 //   * `wfi` is the sleep instruction, with a sticky wake-up (SYNC-WAKE-001);
 //   * an illegal instruction halts the core and raises illegal_o.
-// In simulation only, six counters classify every cycle as VER-CNT-001 asks
-// (D-0035); synthesis does not build them.
+// In simulation only, six counters classify every cycle as VER-CNT-001 asks,
+// with mcountinhibit to pause them (D-0035); synthesis does not build them.
 module mp_core #(
   parameter int unsigned NumOutstanding = 8,          // PRM-OUTST-001
   parameter logic [31:0] BootAddr       = 32'h4001_0000,
@@ -80,6 +80,7 @@ module mp_core #(
                           CntIcache = 3, CntLsu = 4, CntRaw = 5;
   logic [5:0][31:0] cnt_q;
   logic [2:0]       cnt_sel;
+  logic [8:3]       inhibit_q;         // mcountinhibit's bits for counters 3..8
 `endif
 
   logic [31:0][31:0] rf_q;
@@ -297,6 +298,7 @@ module mp_core #(
       12'hB06, 12'hC06: csr_rdata = cnt_q[CntIcache];
       12'hB07, 12'hC07: csr_rdata = cnt_q[CntLsu];
       12'hB08, 12'hC08: csr_rdata = cnt_q[CntRaw];
+      12'h320:          csr_rdata = {23'b0, inhibit_q, 3'b0};
 `endif
       default:          csr_rdata = '0;
     endcase
@@ -529,7 +531,9 @@ module mp_core #(
   // takes immediates), else control. A core that does not issue is asleep
   // (sync; a halted core counts here too), or waits for its instruction (I$),
   // for an operand or for the IPU's result path (RAW), or for the LSU: a full
-  // slot table, a refused request, a fence draining.
+  // slot table, a refused request, a fence draining. mcountinhibit, the one
+  // writable CSR, stops a class's counter while its bit is set, so software
+  // can leave a barrier's sleep out of a measured region.
   logic is_compute;
   assign is_compute = (cls == ClsIpu) || (cls == ClsAlu && opcode == OpReg);
   always_comb begin
@@ -540,9 +544,22 @@ module mp_core #(
     else if (cls == ClsIpu)          cnt_sel = CntRaw;
     else                             cnt_sel = CntLsu;
   end
+  logic [31:0] csr_wsrc;
+  assign csr_wsrc = funct3[2] ? {27'b0, rs1} : rs1_val;
   always_ff @(posedge clk_i or negedge rst_ni) begin
-    if (!rst_ni) cnt_q <= '0;
-    else         cnt_q[cnt_sel] <= cnt_q[cnt_sel] + 32'd1;
+    if (!rst_ni) begin
+      cnt_q     <= '0;
+      inhibit_q <= '0;
+    end else begin
+      if (!inhibit_q[3 + cnt_sel]) cnt_q[cnt_sel] <= cnt_q[cnt_sel] + 32'd1;
+      if (issue && cls == ClsCsr && csr_addr == 12'h320)
+        unique case (funct3[1:0])
+          2'b01:   inhibit_q <= csr_wsrc[8:3];
+          2'b10:   inhibit_q <= inhibit_q | csr_wsrc[8:3];
+          2'b11:   inhibit_q <= inhibit_q & ~csr_wsrc[8:3];
+          default: ;
+        endcase
+    end
   end
 `endif
 

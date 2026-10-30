@@ -1,6 +1,7 @@
 // The cycle classification of VER-CNT-001 (D-0035): six counters, one per
 // class, whose sum is mcycle; a burst of register-register arithmetic lands
-// in compute, and a core waiting at the barrier for a late core 0 in sync.
+// in compute, a core waiting at the barrier for a late core 0 in sync, and
+// mcountinhibit stops them all.
 #include "runtime.h"
 DEFINE_BARRIER
 L1 volatile uint32_t err_mask;
@@ -34,6 +35,16 @@ int main(uint32_t id) {
   barrier();
   rdcounters(b);
   if (id != 0 && b[CNT_SYNC] - a[CNT_SYNC] < 100) err |= 4;
+
+  // inhibited, nothing counts; released, everything does again
+  cnt_inhibit(CNT_ALL);
+  rdcounters(a);
+  for (volatile int i = 0; i < 20; i++) ;
+  rdcounters(b);
+  cnt_inhibit(0);
+  if (sum6(b) != sum6(a)) err |= 8;
+  rdcounters(b);
+  if (sum6(b) <= sum6(a)) err |= 16;
 
   __atomic_fetch_or(&err_mask, err, __ATOMIC_RELAXED);
   barrier();

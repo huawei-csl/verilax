@@ -103,9 +103,8 @@ def kernel_metrics(by, configs=CONFIGS):
                 "speed_nobar": n * s["cycles"] / fin_mean,
             }
             if "classes" in p:   # VER-CNT-001's six classes from the core's counters (D-0035)
-                cls = dict(p["classes"])
-                cls["sync"] -= p["classes_pad"]   # the barriers' sleep outside the timed region
-                m[(c, k)]["classes"] = {x: v / (n * p["cycles"]) for x, v in cls.items()}
+                tot = sum(p["classes"].values())   # n x cycles, give or take a few per core
+                m[(c, k)]["classes"] = {x: v / tot for x, v in p["classes"].items()}
     return m
 
 

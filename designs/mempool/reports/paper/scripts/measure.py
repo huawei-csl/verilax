@@ -80,11 +80,13 @@ uint32_t r9_c0[CNT_N * NUM_CORES], r9_c1[CNT_N * NUM_CORES];   // VER-CNT-001's 
 }""",
      """static inline void region_begin(uint32_t id) {
   r9_ir0[id] = rdinstret();
+  cnt_inhibit(CNT_ALL);                              // the classes resume at the wake-up
   rdcounters(&r9_c0[CNT_N * id]);
   uint32_t solo = r9_solo;
   if (id == 0) r9_solo_l1 = solo;
   fence();
   barrier();
+  cnt_inhibit(0);
   if (id == 0) kernel_t0 = rdcycle();
   else if (solo == 1) while (r9_solo_done != 1) asm volatile("wfi" ::: "memory");
 }"""),
@@ -104,6 +106,7 @@ uint32_t r9_c0[CNT_N * NUM_CORES], r9_c1[CNT_N * NUM_CORES];   // VER-CNT-001's 
     barrier();
   } else {
     barrier();
+    cnt_inhibit(CNT_ALL);                            // and stop at the last wake-up
     if (id == 0) kernel_t1 = rdcycle();
     if (r9_solo != 1) r9_fin[id] = f;
   }
@@ -125,21 +128,15 @@ uint32_t r9_c0[CNT_N * NUM_CORES], r9_c1[CNT_N * NUM_CORES];   // VER-CNT-001's 
     puts_("R9 instret "); putu(ir); puts_(" fin_sum "); putu(fs); puts_(" fin_max "); putu(fm);
     puts_(" fin0 "); putu(r9_fin[0] - kernel_t0); puts_("\\n");
     if (r9_db_on != 1 && r9_solo != 1) {
-      // each class's cycles from just before the first barrier to just after
-      // the last; pad is how many of them lie outside kernel_t0..kernel_t1
-      uint32_t pad = 0;
+      // each class's cycles from the wake-up of the first barrier to that of
+      // the last, summed over the cores
       puts_("R9 cnt");
       for (uint32_t k = 0; k < CNT_N; k++) {
         uint32_t s = 0;
         for (uint32_t i = 0; i < NUM_CORES; i++) s += r9_c1[CNT_N * i + k] - r9_c0[CNT_N * i + k];
         puts_(" "); putu(s);
       }
-      for (uint32_t i = 0; i < NUM_CORES; i++) {
-        uint32_t b = 0, e = 0;
-        for (uint32_t k = 0; k < CNT_N; k++) { b += r9_c0[CNT_N * i + k]; e += r9_c1[CNT_N * i + k]; }
-        pad += (kernel_t0 - b) + (e - kernel_t1);
-      }
-      puts_(" pad "); putu(pad); puts_("\\n");
+      puts_("\\n");
     }
     if (r9_db_on == 1) {
       puts_("R9DB start "); putu(r9_db_start - kernel_t0);
@@ -257,10 +254,9 @@ def parse(kind: str, name: str, cfg: ms.Config, rc: int, out: str) -> dict:
         rec["fin_sum"] = num(r"fin_sum (\d+)", out)
         rec["fin_max"] = num(r"fin_max (\d+)", out)
         rec["fin0"] = num(r"fin0 (\d+)", out)
-        m = re.search(r"R9 cnt (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) pad (\d+)", out)
+        m = re.search(r"R9 cnt (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)", out)
         if m:   # VER-CNT-001's six classes, summed over the cores (D-0035)
-            rec["classes"] = dict(zip(CLASSES, map(int, m.groups()[:6])))
-            rec["classes_pad"] = int(m.group(7))
+            rec["classes"] = dict(zip(CLASSES, map(int, m.groups())))
         m = re.search(r"R9DB start (\d+)(.*)", out)
         if m:
             rec["db"] = {"start": int(m.group(1)), "rounds": [
