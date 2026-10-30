@@ -20,6 +20,8 @@
 //     for its stores to take effect (SYNC-MM-001);
 //   * `wfi` is the sleep instruction, with a sticky wake-up (SYNC-WAKE-001);
 //   * an illegal instruction halts the core and raises illegal_o.
+// In simulation only, six counters classify every cycle as VER-CNT-001 asks
+// (D-0035); synthesis does not build them.
 module mp_core #(
   parameter int unsigned NumOutstanding = 8,          // PRM-OUTST-001
   parameter logic [31:0] BootAddr       = 32'h4001_0000,
@@ -73,6 +75,12 @@ module mp_core #(
   logic [31:0] pc_q, pc_d;
   logic        sleeping_q, wake_pending_q, halted_q;
   logic [63:0] cycle_q, instret_q;
+`ifndef SYNTHESIS
+  localparam int unsigned CntCompute = 0, CntControl = 1, CntSync = 2,
+                          CntIcache = 3, CntLsu = 4, CntRaw = 5;
+  logic [5:0][31:0] cnt_q;
+  logic [2:0]       cnt_sel;
+`endif
 
   logic [31:0][31:0] rf_q;
   logic [31:0]       sb_q;            // the scoreboard: register has a write in flight
@@ -282,6 +290,14 @@ module mp_core #(
       12'hB80, 12'hC80: csr_rdata = cycle_q[63:32];
       12'hB02, 12'hC02: csr_rdata = instret_q[31:0];
       12'hB82, 12'hC82: csr_rdata = instret_q[63:32];
+`ifndef SYNTHESIS
+      12'hB03, 12'hC03: csr_rdata = cnt_q[CntCompute];
+      12'hB04, 12'hC04: csr_rdata = cnt_q[CntControl];
+      12'hB05, 12'hC05: csr_rdata = cnt_q[CntSync];
+      12'hB06, 12'hC06: csr_rdata = cnt_q[CntIcache];
+      12'hB07, 12'hC07: csr_rdata = cnt_q[CntLsu];
+      12'hB08, 12'hC08: csr_rdata = cnt_q[CntRaw];
+`endif
       default:          csr_rdata = '0;
     endcase
   end
@@ -503,6 +519,32 @@ module mp_core #(
       end
     end
   end
+
+`ifndef SYNTHESIS
+  // ------------------------------------------- cycle classification
+  // VER-CNT-001 and D-0035: every cycle lands in exactly one counter, read as
+  // mhpmcounter3..8, so their sum is mcycle's. An instruction that issues is
+  // compute if it goes to the IPU (multiplies, MACs, divides) or is a
+  // register-register ALU operation (the data additions; address arithmetic
+  // takes immediates), else control. A core that does not issue is asleep
+  // (sync; a halted core counts here too), or waits for its instruction (I$),
+  // for an operand or for the IPU's result path (RAW), or for the LSU: a full
+  // slot table, a refused request, a fence draining.
+  logic is_compute;
+  assign is_compute = (cls == ClsIpu) || (cls == ClsAlu && opcode == OpReg);
+  always_comb begin
+    if (issue)                       cnt_sel = is_compute ? CntCompute : CntControl;
+    else if (sleeping_q || halted_q) cnt_sel = CntSync;
+    else if (!inst_valid_i)          cnt_sel = CntIcache;
+    else if (hazard)                 cnt_sel = CntRaw;
+    else if (cls == ClsIpu)          cnt_sel = CntRaw;
+    else                             cnt_sel = CntLsu;
+  end
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) cnt_q <= '0;
+    else         cnt_q[cnt_sel] <= cnt_q[cnt_sel] + 32'd1;
+  end
+`endif
 
   assign sleeping_o = sleeping_q;
   assign illegal_o  = halted_q;

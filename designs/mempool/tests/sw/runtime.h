@@ -24,6 +24,17 @@ static inline uint32_t rdcycle(void) {
 static inline uint32_t rdinstret(void) {
   uint32_t r; asm volatile("csrr %0, minstret" : "=r"(r)); return r;
 }
+// The cycle classes of VER-CNT-001 (D-0035), mhpmcounter3..8 in this order;
+// simulation only, a synthesized core reads them as zero.
+enum { CNT_COMPUTE, CNT_CONTROL, CNT_SYNC, CNT_ICACHE, CNT_LSU, CNT_RAW, CNT_N };
+static inline void rdcounters(uint32_t c[CNT_N]) {
+  asm volatile("csrr %0, mhpmcounter3" : "=r"(c[0]));
+  asm volatile("csrr %0, mhpmcounter4" : "=r"(c[1]));
+  asm volatile("csrr %0, mhpmcounter5" : "=r"(c[2]));
+  asm volatile("csrr %0, mhpmcounter6" : "=r"(c[3]));
+  asm volatile("csrr %0, mhpmcounter7" : "=r"(c[4]));
+  asm volatile("csrr %0, mhpmcounter8" : "=r"(c[5]));
+}
 static inline void fence(void) { asm volatile("fence rw, rw" ::: "memory"); }
 
 static void putc_(char c) { *CTRL_PUTCHAR = (uint32_t)c; }

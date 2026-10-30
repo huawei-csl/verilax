@@ -43,7 +43,7 @@ KERNELS = ("matmul", "conv2d", "dct", "axpy", "dotp",
            "matmul_db", "conv2d_db", "dct_db", "axpy_db", "dotp_db")   # RT-DBUF-001
 BUILD = DESIGN / "build" / "sim"
 CROSS = os.environ.get("RISCV_PREFIX", "riscv-none-elf-")
-PROGRAMS = ("hello", "spm", "isa", "latency", "matmul", "contend", "sys", "roc", "dma", "lock")
+PROGRAMS = ("hello", "spm", "isa", "latency", "matmul", "contend", "sys", "roc", "dma", "lock", "counters")
 GROUP_ONLY = ("roc", "dma")
 # Runs that hang on the RTL as it stands, by (program, configuration); the
 # tests mark them xfail without running them. Empty since TODO #141i's fix:

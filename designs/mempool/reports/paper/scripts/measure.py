@@ -52,6 +52,7 @@ import mempool_sim as ms  # noqa: E402
 CONFIGS = ("g4t2c2", "g1t4c4", "g2t2c4")
 APP_CONFIGS = ("g4t2c2", "g1t4c4", "g4t16c4")   # tests/test_apps.py's, and the full cluster
 KERNELS = ("matmul", "conv2d", "dct", "axpy", "dotp")
+CLASSES = ("compute", "control", "sync", "icache", "lsu", "raw")   # runtime.h's CNT_* order
 
 # --- the instrumentation, as exact substitutions into copies ---------------
 
@@ -66,6 +67,7 @@ volatile uint32_t r9_solo_done = 7;                  // 1 once core 0 is done
 L1 volatile uint32_t r9_solo_l1;                     // r9_solo where core 0 reads it locally
 volatile uint32_t r9_db_on = 7;                      // 1 in a double-buffered run
 uint32_t r9_db_arr[4 * NUM_CORES], r9_db_last[4], r9_db_wake[4], r9_db_start;
+uint32_t r9_c0[CNT_N * NUM_CORES], r9_c1[CNT_N * NUM_CORES];   // VER-CNT-001's classes
 """),
     # region_begin: instret before the barrier (its store is then outside the
     # timed region); in a solo run every core but 0 sleeps until 0 is done.
@@ -78,6 +80,7 @@ uint32_t r9_db_arr[4 * NUM_CORES], r9_db_last[4], r9_db_wake[4], r9_db_start;
 }""",
      """static inline void region_begin(uint32_t id) {
   r9_ir0[id] = rdinstret();
+  rdcounters(&r9_c0[CNT_N * id]);
   uint32_t solo = r9_solo;
   if (id == 0) r9_solo_l1 = solo;
   fence();
@@ -105,6 +108,7 @@ uint32_t r9_db_arr[4 * NUM_CORES], r9_db_last[4], r9_db_wake[4], r9_db_start;
     if (r9_solo != 1) r9_fin[id] = f;
   }
   r9_ir1[id] = rdinstret();
+  rdcounters(&r9_c1[CNT_N * id]);
   fence();
 }"""),
     ("""  barrier();
@@ -120,6 +124,23 @@ uint32_t r9_db_arr[4 * NUM_CORES], r9_db_last[4], r9_db_wake[4], r9_db_start;
     }
     puts_("R9 instret "); putu(ir); puts_(" fin_sum "); putu(fs); puts_(" fin_max "); putu(fm);
     puts_(" fin0 "); putu(r9_fin[0] - kernel_t0); puts_("\\n");
+    if (r9_db_on != 1 && r9_solo != 1) {
+      // each class's cycles from just before the first barrier to just after
+      // the last; pad is how many of them lie outside kernel_t0..kernel_t1
+      uint32_t pad = 0;
+      puts_("R9 cnt");
+      for (uint32_t k = 0; k < CNT_N; k++) {
+        uint32_t s = 0;
+        for (uint32_t i = 0; i < NUM_CORES; i++) s += r9_c1[CNT_N * i + k] - r9_c0[CNT_N * i + k];
+        puts_(" "); putu(s);
+      }
+      for (uint32_t i = 0; i < NUM_CORES; i++) {
+        uint32_t b = 0, e = 0;
+        for (uint32_t k = 0; k < CNT_N; k++) { b += r9_c0[CNT_N * i + k]; e += r9_c1[CNT_N * i + k]; }
+        pad += (kernel_t0 - b) + (e - kernel_t1);
+      }
+      puts_(" pad "); putu(pad); puts_("\\n");
+    }
     if (r9_db_on == 1) {
       puts_("R9DB start "); putu(r9_db_start - kernel_t0);
       for (uint32_t r = 0; r < 4; r++) {
@@ -236,6 +257,10 @@ def parse(kind: str, name: str, cfg: ms.Config, rc: int, out: str) -> dict:
         rec["fin_sum"] = num(r"fin_sum (\d+)", out)
         rec["fin_max"] = num(r"fin_max (\d+)", out)
         rec["fin0"] = num(r"fin0 (\d+)", out)
+        m = re.search(r"R9 cnt (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) pad (\d+)", out)
+        if m:   # VER-CNT-001's six classes, summed over the cores (D-0035)
+            rec["classes"] = dict(zip(CLASSES, map(int, m.groups()[:6])))
+            rec["classes_pad"] = int(m.group(7))
         m = re.search(r"R9DB start (\d+)(.*)", out)
         if m:
             rec["db"] = {"start": int(m.group(1)), "rounds": [

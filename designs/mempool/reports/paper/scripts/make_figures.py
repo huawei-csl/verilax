@@ -65,7 +65,7 @@ P_DBUF_REWORDED = {"matmul"}  # the paper prints this IPC as "94%"
 P_APP = {"raytrace": 0.91, "bfs": 0.51, "histeq": 0.40}
 
 # validated default categorical palette, slots in fixed order (dataviz skill)
-C1, C2, C3, C4, C5 = "#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4"
+C1, C2, C3, C4, C5, C6 = "#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300"
 INK, INK2, GRID = "#0b0b0b", "#52514e", "#d9d8d4"
 
 plt.rcParams.update({
@@ -102,6 +102,10 @@ def kernel_metrics(by, configs=CONFIGS):
                 "solo": s["cycles"], "speed_bar": n * s["cycles"] / p["cycles"],
                 "speed_nobar": n * s["cycles"] / fin_mean,
             }
+            if "classes" in p:   # VER-CNT-001's six classes from the core's counters (D-0035)
+                cls = dict(p["classes"])
+                cls["sync"] -= p["classes_pad"]   # the barriers' sleep outside the timed region
+                m[(c, k)]["classes"] = {x: v / (n * p["cycles"]) for x, v in cls.items()}
     return m
 
 
@@ -319,18 +323,24 @@ def fig_breakdown(km, configs=CONFIGS, name="fig14_breakdown.pdf"):
             y += 0.6
         ys.append(y)
         y += 1
-    parts = (("ipc", "issuing (IPC)", C1), ("stall", "stalled (I\\$, LSU, RAW together)", C4),
-             ("sync", "asleep at the final barrier", C3))
-    for key, lab, col in parts:
-        left = [sum(km[r][p[0]] for p in parts[:[q[0] for q in parts].index(key)]) * 100 for r in rows]
-        ax.barh(ys, [km[r][key] * 100 for r in rows], 0.8, left=left, color=col, label=lab.replace("\\$", "$"),
+    if all("classes" in km[r] for r in rows):   # the paper's six classes, from the counters
+        parts = (("compute", "compute", C1), ("control", "control", C2), ("sync", "synchronization", C3),
+                 ("icache", "I$", C4), ("lsu", "LSU", C5), ("raw", "RAW", C6))
+        share = {r: km[r]["classes"] for r in rows}
+    else:   # a record from before the counters: three parts, from instret and the finish times
+        parts = (("ipc", "issuing (IPC)", C1), ("stall", "stalled (I$, LSU, RAW together)", C4),
+                 ("sync", "asleep at the final barrier", C3))
+        share = {r: km[r] for r in rows}
+    for i, (key, lab, col) in enumerate(parts):
+        left = [sum(share[r][q[0]] for q in parts[:i]) * 100 for r in rows]
+        ax.barh(ys, [share[r][key] * 100 for r in rows], 0.8, left=left, color=col, label=lab,
                 edgecolor="white", linewidth=0.6)
     ax.set_yticks(ys, [f"{LABEL[k]}  {c}" for c, k in rows], fontsize=6)
     ax.invert_yaxis()
     ax.set_xlim(0, 100)
     ax.set_xlabel("share of the timed region's core-cycles (%)")
     ax.grid(axis="y", visible=False)
-    ax.legend(loc="upper center", bbox_to_anchor=(0.45, -0.18), ncol=2)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.45, -0.18), ncol=3 if len(parts) == 6 else 2)
     fig.savefig(FIG / name, **SAVE)
     plt.close(fig)
 
