@@ -26,6 +26,9 @@ change to the kernels' harness stops this script instead of measuring
 something else. Sizes, flags and the timed region are the kernels' own.
 
     python3 designs/mempool/reports/paper/scripts/measure.py [--jobs 8]
+
+With --configs g4t16c4 --out data/runs256.json, the same runs on the full
+256-core cluster (TODO #141p): Table I and Figs. 13-15 at the paper's size.
 """
 from __future__ import annotations
 
@@ -47,7 +50,7 @@ sys.path.insert(0, str(DESIGN / "tests"))
 import mempool_sim as ms  # noqa: E402
 
 CONFIGS = ("g4t2c2", "g1t4c4", "g2t2c4")
-APP_CONFIGS = ("g4t2c2", "g1t4c4")          # the ones tests/test_apps.py runs
+APP_CONFIGS = ("g4t2c2", "g1t4c4", "g4t16c4")   # tests/test_apps.py's, and the full cluster
 KERNELS = ("matmul", "conv2d", "dct", "axpy", "dotp")
 
 # --- the instrumentation, as exact substitutions into copies ---------------
@@ -249,14 +252,19 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--jobs", type=int, default=8)
     ap.add_argument("--out", type=Path, default=PAPER / "data" / "runs.json")
+    ap.add_argument("--configs", nargs="+", default=list(CONFIGS))
+    # at 256 cores the model runs ~1k cycles/s and raytrace's serial reference
+    # alone is ~33M cycles: g4t16c4 wants --max-cycles 60000000 --timeout 50000
+    ap.add_argument("--max-cycles", type=int, default=20_000_000)
+    ap.add_argument("--timeout", type=int, default=1800, help="seconds per run")
     a = ap.parse_args(argv)
 
-    sims = {c: ms.build_sim(ms.Config.parse(c)) for c in CONFIGS}   # in build/sim, as the tests do
+    sims = {c: ms.build_sim(ms.Config.parse(c)) for c in a.configs}   # in build/sim, as the tests do
     ms.BUILD = DESIGN / "build" / "r9-paper"                        # the instrumented programs apart
     ms.KERNELS_DIR = overlay(ms.BUILD / "kernels-instr")
 
     jobs = []
-    for c in CONFIGS:
+    for c in a.configs:
         cfg = ms.Config.parse(c)
         jobs.append(("latency", "latency", cfg, ms.build_program("latency", cfg)))
         for k in KERNELS:
@@ -270,12 +278,18 @@ def main(argv=None) -> int:
 
     def one(j):
         kind, name, cfg, hexf = j
-        rc, out = ms.run(sims[cfg.name], hexf, max_cycles=20_000_000, timeout=1800)
+        try:
+            rc, out = ms.run(sims[cfg.name], hexf, max_cycles=a.max_cycles, timeout=a.timeout)
+        except subprocess.TimeoutExpired:
+            rc, out = -1, f"timed out after {a.timeout} s"
         print(f"  {cfg.name:7s} {name:12s} exit {rc}", flush=True)
         return parse(kind, name, cfg, rc, out)
 
+    # the applications first: they are the longest, and the pool drains in order
+    order = sorted(range(len(jobs)), key=lambda i: jobs[i][0] != "app")
     with ThreadPoolExecutor(a.jobs) as pool:
-        runs = list(pool.map(one, jobs))
+        done = dict(zip(order, pool.map(one, [jobs[i] for i in order])))
+    runs = [done[i] for i in range(len(jobs))]
 
     head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=REPO,
                           text=True, capture_output=True).stdout.strip()
