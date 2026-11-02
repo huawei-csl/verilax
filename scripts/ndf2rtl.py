@@ -552,12 +552,19 @@ def summarise_tool(name: str, payload: dict) -> str:
 
 def run_round(brief: str, board: Board, r: Round, log: Path, *,
               model: str | None, permission_mode: str, allow: list[str],
-              timeout: int) -> int:
-    """One `agent -p` turn, streamed onto the board. Returns the exit status."""
+              timeout: int, disallow: list[str] | None = None) -> int:
+    """One `agent -p` turn, streamed onto the board. Returns the exit status.
+
+    `disallow` is passed as `--disallowedTools`: deny rules, which win over the
+    allowlist — `scripts/ndf2perfsim.py` uses them to keep the round's file tools
+    out of the RTL it must be independent of (TODO #154).
+    """
     cmd = ["agent", "-p", brief,
            "--output-format", "stream-json", "--verbose",
            "--permission-mode", permission_mode,
            "--allowedTools", *allow]
+    if disallow:
+        cmd += ["--disallowedTools", *disallow]
     if model:
         cmd += ["--model", model]
 

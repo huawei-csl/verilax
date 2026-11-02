@@ -319,6 +319,9 @@ def main(argv: list[str] | None = None) -> int:
                              "which the `model` stage writes)")
     parser.add_argument("--write-only", action="store_true",
                         help="write the TOML and stop before running the model; exit 0 once written")
+    parser.add_argument("--build-dir", type=Path,
+                        help="where the model is built for `accepted` (default: <build>/esl/gfsim-build, "
+                             "the esl stage's own; scripts/ndf2perfsim.py points it at its own tree)")
     parser.add_argument("--python", default=sys.executable)
     args = parser.parse_args(argv)
 
@@ -362,7 +365,8 @@ def main(argv: list[str] | None = None) -> int:
     else:
         cli = root / MODEL_CLI_REL
         accepted = out / "accepted.json"
-        ok, why = accept(cli, toml, accepted, build / "esl" / "gfsim-build", args.python)
+        ok, why = accept(cli, toml, accepted, args.build_dir or build / "esl" / "gfsim-build",
+                          args.python)
         result.gate("accepted").verdict = PASS if ok else FAIL
         result.gate("accepted").detail = why or "the model loads it"
         if not ok:
