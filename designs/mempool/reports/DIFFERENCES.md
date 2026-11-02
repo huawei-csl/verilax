@@ -18,7 +18,11 @@ placeholder was filled and no number moved. Later on 2026-10-28 (TODO #141j) the
 placeholders of Figs. 1, 2, 3, 8 and 9 were replaced by diagrams drawn for this
 implementation; no number moved. On 2026-10-30 (TODO #141k) Figs. 4 and 5 were
 run at 256 traffic generators, recorded in [`paper/data/net.json`](paper/data/net.json)
-and drawn; their rows below have verdicts. On 2026-10-29 the paper's base text moved from
+and drawn; their rows below have verdicts. On 2026-11-02 (TODO #141p) Table 1,
+Figs. 13–15 and §8.2.2 got the 256-core cluster's record,
+[`paper/data/runs256.json`](paper/data/runs256.json) (20 RTL runs on `g4t16c4`, commit
+`051cd9b`, 2026-10-30 17:58 UTC; it predates #141s's class counters), drawn as the
+`*_256` figures and tables; those rows now carry verdicts, the 16c values beside them. On 2026-10-29 the paper's base text moved from
 the IEEE PDF to the arXiv version (see **Source** below); no paper value and no
 number of ours moved.
 
@@ -41,6 +45,9 @@ number of ours moved.
     three 16-core reduced clusters `g4t2c2`, `g1t4c4` and `g2t2c4`, weak-scaled
     so that each core does one 256-core core's work ([D-0027](../ndf/decisions/D-0027.md)).
     A range spans the three clusters.
+  - **The full cluster.** Results marked *256c* come from RTL simulation of the
+    paper's 256-core cluster `g4t16c4` (TODO #141p), condensed into
+    `paper/data/derived256.json`. A 256c value gives the verdict.
   - **Comparison.** Per-core values are set against the paper's divided by 256.
     Speed-ups are compared as a fraction of ideal.
 - **Normalisation** follows [D-0020](../ndf/decisions/D-0020.md). Cycle-derived
@@ -51,7 +58,8 @@ number of ours moved.
   `not reproduced` and `not run`.
   - Every paper criterion is about the 256-core cluster. A 16-core result can
     therefore only *indicate* a verdict, and the verdict column says
-    **`not run`** until the 256-core run exists (TODO #141g).
+    **`not run`** until the 256-core run exists (TODO #141g; for Table 1 and
+    Figs. 13–15 it does, #141p).
   - The indication comes after the arrow, for example `not run → indicates deviates`.
 - **ASAP7 against 22FDX is a known limitation.** Absolute mm², W, MHz and
   GOPS/W are never judged ([D-0020](../ndf/decisions/D-0020.md), "What was spent").
@@ -65,7 +73,7 @@ number of ours moved.
 | L1 within at most 5 cycles at zero load | 1 / 3 / 5 cycles | **1 / 3 / 5** on all three 16c clusters (`g1t4c4` has no remote group) | exact | `reproduced` at 16c; the 256-core all-pairs sweep of VER-LAT-001 is still owed (#141g) | D-0003, D-0014 |
 | 600 MHz at TT = 60 gate delays | 60 | the stale tile: 339 MHz at TT = **≈150 FO4** (FO4 = 19.6 ps, read from the ASAP7 TT library). The cluster has not been routed | gate delays (FO4) per cycle, ±25 % | `not run` (the cluster is owed by #141f). The tile alone indicates `deviates`, about 2.5× | D-0006, D-0020 |
 | 229 GOPS, 180 GOPS/W (2dconv double-buffered) | 229 GOPS, 180 GOPS/W | not yet (needs post-layout power) | GOPS/W → OP per add-equivalent | `not run` (#141e, #141f, #141g) | D-0020 |
-| IPC 0.96 / "up to 96 %" utilisation (§1, §10; the double-buffered runs) | 0.96 | double-buffered whole-run IPC **0.37–0.79** (16c) | direct, ±5 % | `not run` → indicates `deviates` | D-0021 item 4, D-0028 |
+| IPC 0.96 / "up to 96 %" utilisation (§1, §10; the double-buffered runs) | 0.96 | double-buffered whole-run IPC **0.32–0.62** (256c; 16c 0.37–0.79) | direct, ±5 % | `deviates` (the steady rounds are 82–100 % compute, so the loss is the kernels' own issue rate, Fig. 14) | D-0021 item 4, D-0028 |
 | Memory stalls "< 2 %" (abstract) / "4 %" (§1, §10) | ≤ 4 % (D-0021 item 3) | all stalls together **12–46 %** of core-cycles (16c). Memory stalls cannot yet be split from RAW and instruction-path stalls | share of cycles | not a criterion. Our number is **not consistent** with the paper's, even as an upper bound | D-0021 item 3 |
 | 12.8 mm², 482 MHz worst case (§6.2) | 12.8 mm² | not yet (no cluster layout) | kGE; SS period as the 482/600 ratio | `not run` (#141f) | D-0020 |
 
@@ -156,17 +164,18 @@ uniformly over every other SPM word. λ = 0.01–1.00 in steps of 0.01.
 
 ### Table 1: kernels (VER-KERN-001)
 
-| Kernel | IPC: paper / ours (16c) | OP/cycle/core: paper ÷ 256 / ours (16c) | Power, GOPS/W | Verdict (IPC; OP/cycle) | Rests on |
+| Kernel | IPC: paper / ours 256c (16c) | OP/cycle/core: paper ÷ 256 / ours 256c (16c) | Power, GOPS/W | Verdict (IPC; OP/cycle) | Rests on |
 | --- | --- | --- | --- | --- | --- |
-| matmul | 0.88 / **0.80–0.86** | 1.113 / **0.92–0.98** | not yet | `not run` → indicates `deviates` (−3 to −9 %; −12 to −17 %) | D-0027, D-0018 |
-| 2dconv | 0.87 / **0.49–0.52** | 1.312 / **0.41–0.43** | not yet | `not run` → indicates `deviates` (≈ −42 %; ≈ −68 %) | D-0027 |
-| dct | 0.93 / **0.64–0.66** | 0.656 / **0.32–0.33** | not yet | `not run` → indicates `deviates` (−29 to −31 %; −49 to −51 %) | D-0027 |
-| axpy | 0.76 / **0.58–0.59** | 0.352 / **0.23–0.26** | not yet | `not run` → indicates `deviates` (−22 to −23 %; −27 to −33 %) | D-0027 |
-| dotp | 0.74 / **0.64–0.68** | 0.359 / **0.34–0.35** | not yet | `not run` → indicates `deviates` for IPC (−8 to −14 %); OP/cycle sits at the ±5 % edge (−1.7 to −5 %) | D-0027 |
+| matmul | 0.88 / **0.77** (0.80–0.86) | 1.113 / **0.910** (0.92–0.98) | not yet | `deviates` (−12 %; −18 %) | D-0027, D-0018 |
+| 2dconv | 0.87 / **0.58** (0.49–0.52) | 1.312 / **0.344** (0.41–0.43) | not yet | `deviates` (−34 %; −74 %) | D-0027 |
+| dct | 0.93 / **0.64** (0.64–0.66) | 0.656 / **0.322** (0.32–0.33) | not yet | `deviates` (−31 %; −51 %) | D-0027 |
+| axpy | 0.76 / **0.52** (0.58–0.59) | 0.352 / **0.213** (0.23–0.26) | not yet | `deviates` (−31 %; −40 %) | D-0027 |
+| dotp | 0.74 / **0.52** (0.64–0.68) | 0.359 / **0.269** (0.34–0.35) | not yet | `deviates` (−30 %; −25 %) | D-0027 |
 
 IPC here counts barrier sleep (D-0021 item 4). It is measured with `minstret`
 in an instrumented copy of the kernels (`paper/scripts/measure.py`). Power and
-GOPS/W need #141e/#141f, and the 256-core sizes need #141g.
+GOPS/W need #141q. At 256 cores IPC falls against 16c for matmul, axpy and dotp:
+the barrier's sleep, which counts as zero issue, grows with the core count (Fig. 14).
 
 ### Fig. 13: scaling (VER-SCALE-001)
 
@@ -179,29 +188,32 @@ a few percent (matmul on `g4t2c2` gained 3 % when the instrumentation
 changed, and lost 5 % when #141s's counter reads went in, D-0035), now the
 same way in both runs of a bar.
 
-| Kernel | Paper (256c, ≈) | Ours (16c) | Tolerance ±5 points of axis | Verdict |
+| Kernel | Paper (256c, ≈) | Ours 256c (16c) | Tolerance ±5 points of axis | Verdict |
 | --- | --- | --- | --- | --- |
-| matmul | 88 / 90 % | **83–91 / 85–95 %** | inside on `g4t2c2` and `g2t2c4`; `g1t4c4` lower | `not run` → indicates `deviates` (lower, on `g1t4c4`) |
-| 2dconv | 91 / 100 % | **73–86 / 79–89 %** | outside on all but `g4t2c2` with the barrier | `not run` → indicates `deviates` (lower) |
-| dct | 92 / 100 % | **99–100 / 99–100 %** | with the barrier, outside (higher) | `not run` → indicates `deviates` (better) |
-| axpy | 76 / 100 % | **97 / 99 %** | with the barrier, outside (higher) | `not run` → indicates `deviates` (better) |
-| dotp | 74 / 96 % | **95–97 / 98–100 %** | with the barrier, outside (higher) | `not run` → indicates `deviates` (better) |
-| Text claim: memory-bound kernels reach at least 75 % | ≥ 75 % | ≥ 95 % | direction | indicates `reproduced` |
-| Text claim: about 10 % is lost to synchronisation in compute-bound kernels | ≈ 10 % | ≤ 7.5 % of cycles asleep at the barrier | direction | indicates `reproduced` (a smaller loss, at 16 cores) |
+| matmul | 88 / 90 % | **85 / 88 %** (83–91 / 85–95 %) | inside | `reproduced` |
+| 2dconv | 91 / 100 % | **75 / 79 %** (73–86 / 79–89 %) | outside, lower | `deviates` (lower) |
+| dct | 92 / 100 % | **98 / 99 %** (99–100 / 99–100 %) | with the barrier, outside (higher) | `deviates` (better) |
+| axpy | 76 / 100 % | **86 / 100 %** (97 / 99 %) | with the barrier, outside (higher) | `deviates` (better) |
+| dotp | 74 / 96 % | **78 / 99 %** (95–97 / 98–100 %) | inside | `reproduced` |
+| Text claim: memory-bound kernels reach at least 75 % | ≥ 75 % | axpy **86 %**, dotp **78 %** | direction | `reproduced` |
+| Text claim: about 10 % is lost to synchronisation in compute-bound kernels | ≈ 10 % | **0.7–4.2 %** of cycles asleep at the barrier (≤ 7.5 % at 16c) | direction | `reproduced` (a smaller loss) |
 
 ### Fig. 14: cycle breakdown (VER-BRK-001)
 
-| Kernel | Paper: compute+control / sync / stalls (I$+LSU+RAW), % | Ours (16c): issue (IPC) / sync / stalls together, % | Verdict |
+| Kernel | Paper: compute+control / sync / stalls (I$+LSU+RAW), % | Ours: issue (IPC) / sync / stalls together, %, 256c (16c) | Verdict |
 | --- | --- | --- | --- |
-| matmul | 88 / 3 / 9 | **80–86 / 1–4 / 13–17** | `not run` → indicates `deviates` (stalls +4 to +8 points) |
-| 2dconv | 88 / 10 / 2 | **49–52 / 3–7 / 44–46** | `not run` → indicates `not reproduced` (the paper's text says stalls are negligible) |
-| dct | 93 / 3 / 4 | **64–66 / 0.1 / 34–36** | `not run` → indicates `not reproduced` |
-| axpy | 75 / 25 / 0 | **58–59 / 2 / 39–40** | `not run` → indicates `not reproduced` |
-| dotp | 74 / 22 / 4 | **64–68 / 3 / 29–34** | `not run` → indicates `not reproduced` |
+| matmul | 88 / 3 / 9 | **77 / 3 / 19** (80–86 / 1–4 / 13–17) | `deviates` (issue −11 points, stalls +10) |
+| 2dconv | 88 / 10 / 2 | **58 / 4 / 38** (49–52 / 3–7 / 44–46) | `not reproduced` (the paper's text says stalls are negligible) |
+| dct | 93 / 3 / 4 | **64 / 1 / 35** (64–66 / 0.1 / 34–36) | `not reproduced` |
+| axpy | 75 / 25 / 0 | **52 / 14 / 34** (58–59 / 2 / 39–40) | `not reproduced` |
+| dotp | 74 / 22 / 4 | **52 / 21 / 26** (64–68 / 3 / 29–34) | `not reproduced` (synchronisation reproduced) |
 
 "Stalls together" is 1 − IPC − sleep. The six classes of VER-CNT-001, counted
 in the core (D-0035, #141s), split it; `paper/figures/fig14_breakdown.pdf`
 draws them:
+
+The six classes below are still 16c only: the 256-core record predates the
+counters (a re-run of `make measure256` gives them, #141s).
 
 | Kernel | Paper: compute / control / sync / I$ / LSU / RAW, % | Ours (16c), % | Verdict | Rests on |
 | --- | --- | --- | --- | --- |
@@ -221,23 +233,29 @@ every core finishes within a few cycles of the others, where the paper's
 
 ### Fig. 15, §8.2.1: double-buffered kernels (VER-DBUF-001)
 
-| Kernel | Paper, steady rounds | Ours (16c) | Verdict | Rests on |
+| Kernel | Paper, steady rounds | Ours 256c (16c) | Verdict | Rests on |
 | --- | --- | --- | --- | --- |
-| matmul | IPC 0.94; 306 OP/cycle = 1.195 per core | whole-run IPC **0.69–0.79**; steady **0.81–0.95** OP/cycle/core; computing **99 %** of each steady round | `not run` → indicates `deviates` | D-0028 |
-| 2dconv | IPC 0.98; 381 OP/cycle = 1.488 per core | **0.46–0.50**; **0.41–0.43**; **99 %** | `not run` → indicates `deviates` | D-0028 |
-| dct | IPC 0.99; 178 OP/cycle = 0.695 per core | **0.63–0.65**; **0.32–0.33**; **100 %** | `not run` → indicates `deviates` | D-0028 |
-| axpy | compute phases 35 % of a steady round | computing **65–93 %** of a steady round | `not run` → indicates `deviates` (more of each round spent computing) | D-0028 |
-| dotp | compute phases 51 % of a steady round | **72–93 %** | `not run` → indicates `deviates` | D-0028 |
-| Text claim: double buffering beats single rounds | higher | **lower** (matmul IPC 0.69–0.79 against 0.80–0.87 single-round) | `not run` → indicates `not reproduced` | D-0028 |
+| matmul | IPC 0.94; 306 OP/cycle = 1.195 per core | whole-run IPC **0.60** (0.69–0.79); steady **0.703** OP/cycle/core (0.81–0.95); computing **99.7 %** of each steady round (99 %) | `deviates` | D-0028 |
+| 2dconv | IPC 0.98; 381 OP/cycle = 1.488 per core | **0.46** (0.46–0.50); **0.410** (0.41–0.43); **98 %** (99 %) | `deviates` | D-0028 |
+| dct | IPC 0.99; 178 OP/cycle = 0.695 per core | **0.62** (0.63–0.65); **0.318** (0.32–0.33); **99.6 %** (100 %) | `deviates` | D-0028 |
+| axpy | compute phases 35 % of a steady round | computing **82 %** of a steady round (65–93 %) | `deviates` (more of each round spent computing) | D-0028 |
+| dotp | compute phases 51 % of a steady round | **94 %** (72–93 %) | `deviates` | D-0028 |
+| Text claim: double buffering beats single rounds | higher | **lower** (matmul IPC 0.60 against 0.77 single-round; 16c 0.69–0.79 against 0.80–0.87) | `not reproduced` | D-0028 |
 | DMA setup ≈ 30 cycles; L2 at 12 cycles | 30 / 12 | L2 at 12 cycles, by construction (+1 cycle from D-0030's registered adapter); DMA setup not measured | `not run` | D-0013, D-0030 |
 
 ### §8.2.2: applications (VER-APP-001)
 
-| Application | Paper, % of ideal (256c) | Ours, speed-up of 16 (% of ideal) | Tolerance | Verdict | Rests on |
+| Application | Paper, % of ideal (256c) | Ours 256c: speed-up of 256 (% of ideal); 16c: of 16 | Tolerance | Verdict | Rests on |
 | --- | --- | --- | --- | --- | --- |
-| ray tracing | 91 % | **15.0–15.3× (94–96 %)** | ±5 % | `not run` → indicates `deviates` at the edge (+3 to +5 points, +3 to +5 %) | D-0029 (invented scene, 16 pixels per core) |
-| BFS | 51 % | **7.4–8.6× (46–53 %)** | ±5 % | `not run` → indicates `reproduced` on `g4t2c2`, `deviates` on `g1t4c4` | D-0029 (8 192 vertices at 256c) |
-| histogram equalization | 40 % | **4.5–4.7× (28–29 %)** | ±5 % | `not run` → indicates `deviates` (lower) | D-0029 (Halide through its C backend, eight partial histograms) |
+| ray tracing | 91 % | **114.4× (45 %)**; 16c 15.0–15.3× (94–96 %) | ±5 % | `deviates` (lower, −51 %) | D-0029 (invented scene, 16 pixels per core) |
+| BFS | 51 % | **28.1× (11 %)**; 16c 7.4–8.6× (46–53 %) | ±5 % | `deviates` (lower, −78 %) | D-0029 (8 192 vertices at 256c) |
+| histogram equalization | 40 % | **18.1× (7 %)**; 16c 4.5–4.7× (28–29 %) | ±5 % | `deviates` (lower, −82 %) | D-0029 (Halide through its C backend, eight partial histograms) |
+
+The applications are where 16 cores misled: all three lose most of their
+efficiency between 16 and 256 cores. Candidates, none confirmed: the runtime's
+one spin lock for every critical section and its fixed eight partial histograms
+(D-0029), and ray tracing's 16 pixels per core, whose imbalance a fixed scene
+does not average out.
 | The losses split (imbalance, scheduling, extra instructions) | 3 / 6 %, 32 / 17 % | not yet | — | `not run` (#141g) | — |
 
 ### Fig. 16: energy per instruction (VER-EPI-001)
@@ -287,14 +305,15 @@ account for them.
 | OpenMP | own runtime | own runtime on Clang's `__kmpc` ABI, one spin lock for every critical section | D-0029 |
 | Halide | the LLVM RISC-V backend | the **C backend** (Halide 18's RISC-V backend demands RVV) | D-0029 |
 | Application inputs | not given | invented or resized: 64×64 rays, 8 192 BFS vertices, a 256×256 image (at 256 cores) | D-0018, D-0029 |
-| Evaluation size | 256 cores in RTL simulation | 16-core reduced clusters; the 256-core cluster is elaborated only | D-0006 |
+| Evaluation size | 256 cores in RTL simulation | 256 cores in RTL simulation for Table 1, Figs. 13–15 and §8.2.2 (#141p) and Figs. 4, 5, 10 (#141k, #141n); the 16-core reduced clusters for the rest | D-0006, D-0027 |
 
 ## Where the story changed
 
 1. **Per-core efficiency is well below the paper's, while scaling is not.**
    The paper's story is near-ideal scaling *and* high IPC with very few stalls.
-   Ours at 16 cores scales near-ideally (73–100 % of ideal with the barrier),
-   but issues only 0.49–0.86 IPC, with 13–46 % of core-cycles stalled. The
+   Ours at 256 cores scales near-ideally on the kernels (75–98 % of ideal with
+   the barrier), but issues only 0.52–0.77 IPC, with 19–38 % of core-cycles
+   stalled (16c: 0.49–0.86 IPC, 13–46 %). The
    paper's "less than 2 %" or "4 %" of memory stalls is not consistent with
    that. VER-CNT-001's classification (D-0035, #141s) says which of three
    candidates dominates:
@@ -319,7 +338,8 @@ account for them.
 3. **The barrier is not what limits the memory-bound kernels.** In the paper,
    axpy and dotp lose about 25 % to the final barrier. At 16 cores they lose
    2–4 %, and their losses are stalls instead. This is likely a scale effect
-   (16 cores, short barrier). The 256-core run will tell.
+   (16 cores, short barrier). The 256-core run confirms it: there dotp sleeps
+   21 % at the barrier (the paper's 22 %) and axpy 14 % (25 %).
 4. **Code placement moves a run by a few percent.** axpy once ran above
    ideal (104 %) on `g1t4c4` and `g2t2c4`. It was not the lone core: the
    single-core baseline was then a separately compiled binary, whose loop
@@ -348,8 +368,8 @@ account for them.
 
 ## What this edition could not do
 
-- Nothing at 256 cores. The model is too large for this desktop, and #141g runs
-  it on the cluster.
+- The six cycle classes and the application loss split at 256 cores: the
+  256-core record predates the counters (#141s).
 - No power, energy or post-layout figure. The `power` stage is unbound (#141e),
   and no group or cluster layout exists (#141f).
 - None of the topology, hybrid-addressing-under-load, I$, AXI or DMA studies.

@@ -29,8 +29,9 @@ preamble: |
   produced by `paper/scripts/measure.py` and condensed by `paper/scripts/make_figures.py`.
   A row whose measurement exists in those records gets its value and verdict from them.
   Every other row says what owes it; a row stating ours at 256 cores restates the run's own
-  record and the item that made it. **Status: draft.** Of #141g's runs (#141k–#141s) only
-  #141k's network study has landed, so most verdicts are still `not run`. [`../DIFFERENCES.md`](../DIFFERENCES.md),
+  record and the item that made it. **Status: draft.** Of #141g's runs (#141k–#141s), #141k (network), #141m (AXI radix),
+  #141n (DMA), #141p (Table 1, Figs. 13–15 at 256 cores) and #141s's counters have landed;
+  the layout, power, energy and timing rows (#141f, #141l, #141o, #141q, #141r) are still `not run`. [`../DIFFERENCES.md`](../DIFFERENCES.md),
   #R9's companion to the paper, becomes this report's weekly refresh.
 
 reading: |
@@ -83,10 +84,9 @@ sections:
       - quantity: IPC up to 0.96 (the double-buffered runs)
         paper: 0.96
         kind: text
-        ours: double-buffered whole-run IPC **0.37–0.79** (16c)
-        verdict: not run
-        indicates: deviates
-        owner: "#141p"
+        ours: double-buffered whole-run IPC **0.32–0.62** (256c; 0.37–0.79 at 16c)
+        verdict: deviates
+        cause: "not the DMA: steady rounds are 82–100 % compute at 256c, so the gap is the kernels' own issue rate, the RAW stalls #141s counted (3–45 % of core-cycles) in code left untuned as D-0018 item 5 allows"
         rests_on: [D-0021, D-0028]
       - quantity: memory stalls < 2 % (abstract) / 4 % (§1, §10)
         paper_text: ≤ 4 % (D-0021 item 3)
@@ -344,7 +344,7 @@ sections:
 
   - title: "Table 1: kernels"
     clauses: [VER-KERN-001]
-    owner: "#141p (performance), #141q (power)"
+    owner: "#141q (power)"
     note: |
       IPC counts barrier sleep (D-0021 item 4), measured with `minstret` in an
       instrumented copy of the kernels.
@@ -388,21 +388,17 @@ sections:
       - quantity: memory-bound kernels reach at least 75 %
         paper_text: ≥ 75 %
         kind: claim
-        ours: ≥ 95 % (16c)
-        verdict: not run
-        indicates: reproduced
-        owner: "#141p"
+        ours: axpy **86 %**, dotp **78 %** of ideal with the barrier (256c)
+        verdict: reproduced
       - quantity: about 10 % lost to synchronisation in compute-bound kernels
         paper_text: ≈ 10 %
         kind: claim
-        ours: ≤ 7.5 % of cycles asleep at the barrier (16c)
-        verdict: not run
-        indicates: reproduced
-        owner: "#141p"
+        ours: matmul **3.3 %**, conv2d **4.2 %**, dct **0.7 %** of cycles asleep at the barrier (256c)
+        verdict: reproduced
 
   - title: "Fig. 14: cycle breakdown"
     clauses: [VER-BRK-001]
-    owner: "#141p (256c), #141s (the six classes)"
+    owner: "#141s (the six classes at 256 cores: a re-run of `make measure256`)"
     note: |
       Two readings. The first fifteen rows need no counters: issue (IPC) against the
       paper's compute + control, sleep at the barrier against its synchronisation, and
@@ -458,7 +454,7 @@ sections:
 
   - title: "Fig. 15, §8.2.1: double-buffered kernels"
     clauses: [VER-DBUF-001]
-    owner: "#141p"
+    owner: "#141n (the DMA setup)"
     note: |
       The paper's IPC is its steady rounds'; ours is the whole run's, so it understates.
       OP/cycle is the steady rounds' on both sides.
@@ -474,10 +470,8 @@ sections:
       - quantity: double buffering beats single rounds
         paper_text: higher
         kind: claim
-        ours: lower (matmul IPC 0.69–0.79 against 0.80–0.87 single-round, 16c)
-        verdict: not run
-        indicates: not reproduced
-        owner: "#141p"
+        ours: lower (matmul IPC 0.60 against 0.77 single-round, 256c; 0.69–0.79 against 0.80–0.87 at 16c)
+        verdict: not reproduced
         rests_on: [D-0028]
       - quantity: DMA setup; L2 latency
         paper_text: ≈30 / 12 cycles
@@ -489,7 +483,7 @@ sections:
 
   - title: "§8.2.2: applications"
     clauses: [VER-APP-001]
-    owner: "#141p"
+    owner: "#141g (the losses split)"
     rows:
       - {item: ray tracing, quantity: fraction of ideal, paper: 91, kind: text, measure: {table: apps, item: raytrace, metric: of_ideal, percent: true, digits: 0}, owner: "#141p", rests_on: [D-0029]}
       - {item: BFS, quantity: fraction of ideal, paper: 51, kind: text, measure: {table: apps, item: bfs, metric: of_ideal, percent: true, digits: 0}, owner: "#141p", rests_on: [D-0029]}
@@ -498,7 +492,7 @@ sections:
         paper_text: 3 / 6 %, 32 / 17 %
         kind: cycles-share
         verdict: not run
-        owner: "#141p"
+        owner: "#141g (no run splits the losses yet; #141p measured the totals only)"
 
   - title: "Fig. 16: energy per instruction"
     clauses: [VER-EPI-001]
