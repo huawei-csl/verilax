@@ -137,6 +137,7 @@ generators:
       Would write the performance model from the L2 mechanism clauses — the widths,
       depths and latencies a microarchitecture states — gated, like `ndf2harness`,
       on a model that imports nothing from the RTL. The one model a design here
-      brings is hand-written beside its tree, and nothing checks its parameters
-      against the clauses yet: that check comes first (TODO #147's follow-ups).
+      brings is hand-written beside its tree, and the `model` stage holds its
+      parameters against the clauses (TODO #150); the `unowned` parameters in that
+      map are the numbers the NDF would have to state for this to write them.
 ```

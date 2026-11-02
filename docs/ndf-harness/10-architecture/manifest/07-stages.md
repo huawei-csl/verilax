@@ -1031,7 +1031,10 @@ stages:
     needs:
       cmake: the suite builds the cycle-model binary it tests
     requires: <repo>/designs/<name>/model/tests
-    owner: -m pytest designs/<name>/model/tests -q -rN
+    owner: |
+      designs/<name>/model/scripts/cycle_model.py cycle-model config --out <build>/model/params.json --build-dir <build>/esl/gfsim-build
+      scripts/ndf_surface.py --coverage --map <repo>/designs/<name>/model/tests/data/ndf_model_surface.yaml --ndf <repo>/<ndf> --code-json <build>/model/params.json --tsv <build>/model/surface.tsv
+      -m pytest designs/<name>/model/tests -q -rN
     gap: pytest designs/<name>/model/tests
     missing: |
       run the cycle model's own tests
@@ -1043,6 +1046,22 @@ stages:
       confident cycle count that, until `perf` below, nothing else in this flow could
       contradict. Its own tests check the model against itself; `perf` checks it against
       the RTL, and only reports, since no band is agreed (TODO #131a).
+
+      THE MODEL'S PARAMETERS AGAINST THE CLAUSES COME FIRST (TODO #150), `params`'s
+      check pointed at the second description of the design. The model is asked for
+      the parameters it runs with — the built binary prints them, defaults and all,
+      since those are what `esl` replays the corpus under — and `ndf_surface.py`
+      holds each against the clause that states it, through a map the design keeps
+      at `model/tests/data/ndf_model_surface.yaml` in `params`'s own format. Its
+      `triage: symbols` makes the inventory run the other way from `params`': a
+      model touches a dozen clauses of a tree of hundreds, so what it owes a bucket
+      for is every parameter it has, and an untriaged one fails the stage. A
+      recorded `diverges` is a known gap, listed in `<build>/model/surface.tsv`,
+      and does not fail it, as an xfail does not fail `params`; a verdict that
+      moved does. A design that brings a model and no map fails here too: an
+      unchecked model is the gap this line exists to close. The binary is built
+      in `esl`'s build directory, so a run that has done `esl` does not build it
+      twice.
 
       The whole suite, with no `-m` selection — unlike `unit`, whose markers hold back the
       tests that need an artifact the flow has not built at that point. Nothing under

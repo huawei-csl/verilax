@@ -44,6 +44,17 @@ Verdicts, four of them, because three cannot tell "we looked and it agrees" from
 more — behavioural conformance is the design's own VER-* clauses' job, not this
 map's.
 
+A map can also measure a PERFORMANCE model rather than an implementation (TODO
+#150): its `code:` block says `json: <name>` instead of `root:`/`module:`, and the
+constants are read out of the JSON the model prints about itself, passed as
+`--code-json` — a model in C++ has no module to import, and the numbers that
+count are the ones the built binary runs with, not its source text. Nested keys
+flatten to the constant names a row uses, `{"rob": {"entries": 64}}` →
+`ROB_ENTRIES`. Such a map also says `triage: symbols`: a model touches a handful
+of a tree's clauses, so it does not owe a bucket for every clause in it, and owes
+one instead for every parameter the model has — an untriaged parameter fails the
+run, as an untriaged clause does under the default `triage: clauses`.
+
 Owned by TODO #29; `designs/<name>/tests/test_ndf_surface.py` (#30) asserts the
 same comparison, and `scripts/flow.sh`'s `params` stage runs that test.
 """
@@ -51,6 +62,7 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import json
 import re
 import sys
 from dataclasses import dataclass, field
@@ -229,11 +241,39 @@ def code_config(surface: dict[str, Any] | None) -> tuple[Path, str]:
     root = block.get("root")
     return (
         (REPO_ROOT / root) if root else CODE_ROOT,
-        block.get("module", DEFAULT_MODULE),
+        block.get("json") or block.get("module", DEFAULT_MODULE),
     )
 
 
+def json_module(surface: dict[str, Any] | None) -> str | None:
+    """The module name a `code: {json: ...}` map reads its constants under."""
+    return ((surface or {}).get("code") or {}).get("json")
+
+
 _MODULES: dict[tuple[str, str], Any] = {}
+
+
+_JSON: dict[str, dict[str, Any]] = {}
+
+
+def load_json_constants(name: str, path: Path) -> dict[str, Any]:
+    """Register the JSON at `path` as the constants of module `name`.
+
+    `{"rob": {"entries": 64}}` becomes `ROB_ENTRIES = 64`. Booleans are not
+    numbers a clause states, and are left out as `module_constants` leaves out
+    everything that is not an int or a float.
+    """
+    def flatten(prefix: str, value: Any) -> None:
+        if isinstance(value, dict):
+            for key, inner in value.items():
+                flatten(f"{prefix}_{key}" if prefix else str(key), inner)
+        elif isinstance(value, (int, float)) and not isinstance(value, bool):
+            constants[re.sub(r"[^A-Z0-9_]", "_", prefix.upper())] = value
+
+    constants: dict[str, Any] = {}
+    flatten("", json.loads(Path(path).read_text(encoding="utf-8")))
+    _JSON[name] = constants
+    return constants
 
 
 def load_module(name: str, root: Path | None = None) -> Any:
@@ -252,6 +292,8 @@ def load_module(name: str, root: Path | None = None) -> Any:
 
 
 def module_constants(name: str, root: Path | None = None) -> dict[str, Any]:
+    if name in _JSON:
+        return dict(_JSON[name])
     module = load_module(name, root)
     return {
         key: value
@@ -420,7 +462,10 @@ def load_map(path: Path = MAP_PATH) -> dict[str, Any]:
     """The map, with its own vocabulary checked — a typo'd bucket is a hole."""
     surface = yaml.safe_load(path.read_text(encoding="utf-8"))
     root, _ = code_config(surface)
-    if not root.is_dir():
+    if surface.get("triage", "clauses") not in ("clauses", "symbols"):
+        raise SurfaceError(f"{path}: unknown triage {surface['triage']!r}")
+    surface.setdefault("clauses", {})
+    if json_module(surface) is None and not root.is_dir():
         raise SurfaceError(
             f"{path}: its code root {root} does not exist — a map that cannot "
             f"import the code it measures compares against nothing"
@@ -523,17 +568,32 @@ def render(results: list[Result], fmt: str) -> str:
     return "\n".join(out)
 
 
+def untriaged_symbols(cov: dict[str, Any]) -> list[str]:
+    return sorted(
+        f"{module}.{symbol}"
+        for module, declared in cov["symbols_declared"].items()
+        for symbol in declared - cov["symbols_triaged"].get(module, set())
+    )
+
+
+def owed(surface: dict[str, Any], cov: dict[str, Any]) -> list[str]:
+    """What the map's own triage rule says is missing from it."""
+    if surface.get("triage", "clauses") == "symbols":
+        return untriaged_symbols(cov)
+    return sorted(cov["clauses_in_tree"] - cov["clauses_triaged"])
+
+
 def summarise(results: list[Result], cov: dict[str, Any],
-              map_path: Path | None = None) -> str:
+              map_path: Path | None = None, triage: str = "clauses") -> str:
     counts = {v: sum(1 for r in results if r.verdict == v) for v in VERDICTS}
     stale = [r for r in results if r.verdict != r.recorded]
     lines = [
         f"{len(results)} mapped facts: "
         + ", ".join(f"{counts[v]} {v}" for v in VERDICTS),
         f"{len(cov['clauses_in_tree'])} clauses in the tree, "
-        + ", ".join(
+        + (f"{len(cov['clauses_mapped'])} compared" if triage == "symbols" else ", ".join(
             f"{len(ids)} {bucket}" for bucket, ids in cov["clauses_bucketed"].items()
-        ),
+        )),
     ]
     for module, declared in sorted(cov["symbols_declared"].items()):
         triaged = cov["symbols_triaged"].get(module, set())
@@ -542,8 +602,16 @@ def summarise(results: list[Result], cov: dict[str, Any],
             f"{len(cov['symbols_mapped'].get(module, set()))} compared, "
             f"{len(declared - triaged)} untriaged"
         )
+    if triage == "symbols":
+        missing = untriaged_symbols(cov)
+        if missing:
+            lines.append(f"UNTRIAGED parameters: {', '.join(missing)}")
+            lines.append(
+                f"  each needs a bucket under code_symbols in {map_path or 'the surface map'}, "
+                f"one of {' | '.join(SYMBOL_BUCKETS)}"
+            )
     untriaged = cov["clauses_in_tree"] - cov["clauses_triaged"]
-    if untriaged:
+    if untriaged and triage == "clauses":
         lines.append(f"UNTRIAGED clauses: {', '.join(sorted(untriaged))}")
         # The bare ID is not something a reader can act on: it does not say
         # that the fix is a row in the map, nor that the row is a triage claim
@@ -580,6 +648,10 @@ def main(argv: list[str] | None = None) -> int:
     # It is what gives the flow's `params` stage an artifact: a box in the report
     # figure, a stamp `--reuse` can read, and a run-to-run record of how much was
     # compared, which a summary line on the console is not (TODO #112).
+    # The constants of a `code: {json: ...}` map — a performance model's own
+    # account of the parameters it runs with (TODO #150).
+    parser.add_argument("--code-json", type=Path, metavar="PATH",
+                        help="the JSON a `code: {json: ...}` map reads its constants from")
     parser.add_argument("--tsv", type=Path, metavar="PATH",
                         help="also write the full table, as tsv, to PATH")
     args = parser.parse_args(argv)
@@ -589,6 +661,16 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     surface = load_map(args.map)
     clauses = load_clauses(args.ndf)
+    if json_module(surface) is not None:
+        if args.code_json is None or not args.code_json.is_file():
+            print(f"ndf_surface: {args.map} reads its constants from JSON, and "
+                  f"--code-json names no file ({args.code_json})", file=sys.stderr)
+            return 2
+        load_json_constants(json_module(surface), args.code_json)
+    elif args.code_json is not None:
+        print(f"ndf_surface: --code-json given, but {args.map} imports a module",
+              file=sys.stderr)
+        return 2
     try:
         results = evaluate(surface, clauses)
     except SurfaceError as error:
@@ -604,10 +686,9 @@ def main(argv: list[str] | None = None) -> int:
         if not args.quiet:
             print()
     if not args.quiet:
-        print(summarise(results, cov, args.map))
+        print(summarise(results, cov, args.map, surface.get("triage", "clauses")))
     stale = [r for r in results if r.verdict != r.recorded]
-    untriaged = cov["clauses_in_tree"] - cov["clauses_triaged"]
-    return 1 if (stale or untriaged) else 0
+    return 1 if (stale or owed(surface, cov)) else 0
 
 
 if __name__ == "__main__":

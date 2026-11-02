@@ -11,6 +11,21 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-11-02 — The performance model's parameters, held to the clauses
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `10-architecture/manifest/05-roles.md`, `06-generators.md`,
+  `07-stages.md` (absorbed from `harness.yaml`), `decisions/D-0016.md` (new)
+  · prefixes `MAN` `D` · baseline `spec-v0.1`
+- **Kind:** decision, manifest
+- **Source:** the user, 2026-11-02, choosing how the model exposes its parameters
+- **Clauses added:** `D-0016`
+- **Clauses modified:** `MAN-STAGE-026` (`model` runs the parameter dump and
+  `ndf_surface.py` before its tests); `MAN-ROLE-020` and `MAN-GEN-005` say the
+  check exists. No `since=` bumped.
+- **Invalidates:** nothing published. `harness.py stages` lists `model` as
+  reading the clauses. Closes the gap [[D-0014]] names under "Nothing is checked yet".
+
 ### 2026-10-30 — Two L1 contracts get a criterion, and SDC a definition
 
 - **Author:** andri · **Commit:** this entry's

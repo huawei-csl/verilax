@@ -551,8 +551,8 @@ roles:
       widths, depths and latencies to the clauses that state them. The role is the
       first half of that tie. `perf-model=` is the NDF naming its own model, and the
       first ROLE-TAGGED metadata key — `model=` already names the golden model, and
-      a tree with both would bind this role to the wrong file. The second half, the
-      model's parameters read back out of the L2 clauses the way `params` reads the
-      RTL's, and the third, `ndf2model` writing the model from those clauses, are
-      owed and not written.
+      a tree with both would bind this role to the wrong file. The second half is
+      the `model` stage's first check (TODO #150): the model's parameters read back
+      out of the L2 clauses the way `params` reads the RTL's. The third,
+      `ndf2model` writing the model from those clauses, is owed and not written.
 ```

@@ -636,10 +636,10 @@ roles:
       widths, depths and latencies to the clauses that state them. The role is the
       first half of that tie. `perf-model=` is the NDF naming its own model, and the
       first ROLE-TAGGED metadata key — `model=` already names the golden model, and
-      a tree with both would bind this role to the wrong file. The second half, the
-      model's parameters read back out of the L2 clauses the way `params` reads the
-      RTL's, and the third, `ndf2model` writing the model from those clauses, are
-      owed and not written.
+      a tree with both would bind this role to the wrong file. The second half is
+      the `model` stage's first check (TODO #150): the model's parameters read back
+      out of the L2 clauses the way `params` reads the RTL's. The third,
+      `ndf2model` writing the model from those clauses, is owed and not written.
 
 # ------------------------------------------------------------- the generators
 
@@ -734,8 +734,9 @@ generators:
       Would write the performance model from the L2 mechanism clauses — the widths,
       depths and latencies a microarchitecture states — gated, like `ndf2harness`,
       on a model that imports nothing from the RTL. The one model a design here
-      brings is hand-written beside its tree, and nothing checks its parameters
-      against the clauses yet: that check comes first (TODO #147's follow-ups).
+      brings is hand-written beside its tree, and the `model` stage holds its
+      parameters against the clauses (TODO #150); the `unowned` parameters in that
+      map are the numbers the NDF would have to state for this to write them.
 
 # Everything below `rtl` in the stage list is already a function of its input by
 # construction — `pycc` lowers one `.mlir` to Verilog and C++, yosys maps it, ORFS
@@ -1598,7 +1599,10 @@ stages:
     needs:
       cmake: the suite builds the cycle-model binary it tests
     requires: <repo>/designs/<name>/model/tests
-    owner: -m pytest designs/<name>/model/tests -q -rN
+    owner: |
+      designs/<name>/model/scripts/cycle_model.py cycle-model config --out <build>/model/params.json --build-dir <build>/esl/gfsim-build
+      scripts/ndf_surface.py --coverage --map <repo>/designs/<name>/model/tests/data/ndf_model_surface.yaml --ndf <repo>/<ndf> --code-json <build>/model/params.json --tsv <build>/model/surface.tsv
+      -m pytest designs/<name>/model/tests -q -rN
     gap: pytest designs/<name>/model/tests
     missing: |
       run the cycle model's own tests
@@ -1610,6 +1614,22 @@ stages:
       confident cycle count that, until `perf` below, nothing else in this flow could
       contradict. Its own tests check the model against itself; `perf` checks it against
       the RTL, and only reports, since no band is agreed (TODO #131a).
+
+      THE MODEL'S PARAMETERS AGAINST THE CLAUSES COME FIRST (TODO #150), `params`'s
+      check pointed at the second description of the design. The model is asked for
+      the parameters it runs with — the built binary prints them, defaults and all,
+      since those are what `esl` replays the corpus under — and `ndf_surface.py`
+      holds each against the clause that states it, through a map the design keeps
+      at `model/tests/data/ndf_model_surface.yaml` in `params`'s own format. Its
+      `triage: symbols` makes the inventory run the other way from `params`': a
+      model touches a dozen clauses of a tree of hundreds, so what it owes a bucket
+      for is every parameter it has, and an untriaged one fails the stage. A
+      recorded `diverges` is a known gap, listed in `<build>/model/surface.tsv`,
+      and does not fail it, as an xfail does not fail `params`; a verdict that
+      moved does. A design that brings a model and no map fails here too: an
+      unchecked model is the gap this line exists to close. The binary is built
+      in `esl`'s build directory, so a run that has done `esl` does not build it
+      twice.
 
       The whole suite, with no `-m` selection — unlike `unit`, whose markers hold back the
       tests that need an artifact the flow has not built at that point. Nothing under
