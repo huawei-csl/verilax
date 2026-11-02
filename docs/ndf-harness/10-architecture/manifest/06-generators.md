@@ -127,6 +127,44 @@ generators:
 
 ```text ndf:normative
   ndf2model:
+    script: scripts/ndf2model.py
+    provenance: generated
+    reads: [designs/<name>/ndf/10-architecture, designs/<name>/ndf/20-behavior, designs/<name>/model/tests/data/ndf_model_surface.yaml, <build>/model/params.json]
+    writes: [perf-params]
+    gate: extract → consistent → known → accepted → agrees
+    evidence: designs/<name>/build/ndf2model/gates.tsv
+    reproduce: <python> scripts/ndf2model.py --design <name> --out <out> --write-only
+    note: |
+      Writes the performance model's parameters from the L2 clauses that state them
+      (TODO #151, D-0017): `<build>/ndf2model/perf-model.toml`, in the sections and
+      keys of the model's own parameter dump. Which clause states which parameter,
+      and how to read it out, is the design's model surface map — the one the
+      `model` stage checks the defaults with (TODO #150) — so the two read every
+      clause through the same extraction. Deterministic, hence `generated`; the
+      gates are not the generator's success but the configuration's:
+
+        extract     every mapped row reads a number out of its clause
+        consistent  no parameter is asked for two values by two rows
+        known       every parameter written is one the model has
+        accepted    the model loads the file (its own config command, exit 0)
+        agrees      what the model then reports it runs with agrees with every row
+
+      The first run (2026-11-02, the one model a design here brings): 9 parameters
+      written, 28 `unowned` left at the model's defaults, `consistent` red — the
+      model has one issue-queue depth where IQ-001 states 32 for INT and 64 for
+      VEC and CUBE. Without those rows `accepted` is red in the model's words, "rob.entries
+      must be a power of two", against ROB-001's 384; without that one too, the
+      other 9 rows agree. Both are model changes, not generator ones.
+
+      `reproduce:` stops before the model runs: the file it writes is a function of
+      the clauses, the map and the dump, and the last two gates measure the model.
+```
+
+## Generator `ndf2perfsim` {#MAN-GEN-006}
+<!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=HAR-GEN-001 derived-from=harness.yaml -->
+
+```text ndf:normative
+  ndf2perfsim:
     script: none
     provenance: hand
     reads: [designs/<name>/ndf/10-architecture, designs/<name>/ndf/20-behavior]
@@ -134,10 +172,10 @@ generators:
     gate: none
     evidence: none
     note: |
-      Would write the performance model from the L2 mechanism clauses — the widths,
-      depths and latencies a microarchitecture states — gated, like `ndf2harness`,
-      on a model that imports nothing from the RTL. The one model a design here
-      brings is hand-written beside its tree, and the `model` stage holds its
-      parameters against the clauses (TODO #150); the `unowned` parameters in that
-      map are the numbers the NDF would have to state for this to write them.
+      Would write the performance model's CODE from the L2 mechanism clauses —
+      the pipeline, the rename, the queues and the engines as the tree describes
+      them — gated, like `ndf2harness`, on a model that imports nothing from the
+      RTL, and on `ndf2model`'s parameters loading into it with every row agreeing.
+      The numbers half is `ndf2model`; the user chose to generate those first
+      (TODO #151, D-0017).
 ```

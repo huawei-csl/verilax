@@ -621,7 +621,7 @@ roles:
     optional: true
     bound-by: [ndf-meta:perf-model, manifest:harness.perf-model, derived:designs/<name>/model]
     stages: [esl, model]
-    generator: ndf2model
+    generator: ndf2perfsim
     provenance: hand
     why: |
       The ESL rung of the model ladder: a trace-driven model written from the
@@ -638,8 +638,36 @@ roles:
       first ROLE-TAGGED metadata key — `model=` already names the golden model, and
       a tree with both would bind this role to the wrong file. The second half is
       the `model` stage's first check (TODO #150): the model's parameters read back
-      out of the L2 clauses the way `params` reads the RTL's. The third,
-      `ndf2model` writing the model from those clauses, is owed and not written.
+      out of the L2 clauses the way `params` reads the RTL's. The third is the
+      model written from those clauses, and it came in two parts (TODO #151, D-0017):
+      the NUMBERS it runs with are `perf-params` below, which `ndf2model` writes;
+      the CODE that simulates is this role, still the design's, and its generator
+      `ndf2perfsim` is owed and not written.
+
+  perf-params:
+    title: the performance model's parameters — the widths, depths and latencies it runs with
+    classes: [dataflow, compute]
+    scope: design
+    optional: true
+    bound-by: [manifest:harness.perf-params]
+    stages: [esl, model]
+    generator: ndf2model
+    provenance: generated
+    why: |
+      The numbers half of the performance model, split from `perf-model` when the
+      user chose to generate them first and the simulator's code later (TODO #151,
+      D-0017 in `docs/ndf-harness/`). `ndf2model` reads each parameter out of the
+      clause that states it, through the extraction the design's model surface map
+      already names for the `model` stage's check, and writes it as the model's own
+      configuration file. A parameter no clause states is not written: the model's
+      default stands, and the record counts it.
+
+      Bound by the design's manifest only, `harness.perf-params`: a design adopts
+      the generated configuration by naming it, once `ndf2model`'s gates are green
+      for it. Until then nothing binds it and, being optional, it is `n/a` rather
+      than a gap — the one model here does not pass them yet (the record says why:
+      one issue-queue depth where the tree states three, and a ROB that must be a
+      power of two where the tree states 384).
 
 # ------------------------------------------------------------- the generators
 
@@ -724,6 +752,38 @@ generators:
       An SDC is a transcription of the constraint clauses and is currently typed
       out beside them. Small, and the first of these three that could be closed.
   ndf2model:
+    script: scripts/ndf2model.py
+    provenance: generated
+    reads: [designs/<name>/ndf/10-architecture, designs/<name>/ndf/20-behavior, designs/<name>/model/tests/data/ndf_model_surface.yaml, <build>/model/params.json]
+    writes: [perf-params]
+    gate: extract → consistent → known → accepted → agrees
+    evidence: designs/<name>/build/ndf2model/gates.tsv
+    reproduce: <python> scripts/ndf2model.py --design <name> --out <out> --write-only
+    note: |
+      Writes the performance model's parameters from the L2 clauses that state them
+      (TODO #151, D-0017): `<build>/ndf2model/perf-model.toml`, in the sections and
+      keys of the model's own parameter dump. Which clause states which parameter,
+      and how to read it out, is the design's model surface map — the one the
+      `model` stage checks the defaults with (TODO #150) — so the two read every
+      clause through the same extraction. Deterministic, hence `generated`; the
+      gates are not the generator's success but the configuration's:
+
+        extract     every mapped row reads a number out of its clause
+        consistent  no parameter is asked for two values by two rows
+        known       every parameter written is one the model has
+        accepted    the model loads the file (its own config command, exit 0)
+        agrees      what the model then reports it runs with agrees with every row
+
+      The first run (2026-11-02, the one model a design here brings): 9 parameters
+      written, 28 `unowned` left at the model's defaults, `consistent` red — the
+      model has one issue-queue depth where IQ-001 states 32 for INT and 64 for
+      VEC and CUBE. Without those rows `accepted` is red in the model's words, "rob.entries
+      must be a power of two", against ROB-001's 384; without that one too, the
+      other 9 rows agree. Both are model changes, not generator ones.
+
+      `reproduce:` stops before the model runs: the file it writes is a function of
+      the clauses, the map and the dump, and the last two gates measure the model.
+  ndf2perfsim:
     script: none
     provenance: hand
     reads: [designs/<name>/ndf/10-architecture, designs/<name>/ndf/20-behavior]
@@ -731,12 +791,12 @@ generators:
     gate: none
     evidence: none
     note: |
-      Would write the performance model from the L2 mechanism clauses — the widths,
-      depths and latencies a microarchitecture states — gated, like `ndf2harness`,
-      on a model that imports nothing from the RTL. The one model a design here
-      brings is hand-written beside its tree, and the `model` stage holds its
-      parameters against the clauses (TODO #150); the `unowned` parameters in that
-      map are the numbers the NDF would have to state for this to write them.
+      Would write the performance model's CODE from the L2 mechanism clauses —
+      the pipeline, the rename, the queues and the engines as the tree describes
+      them — gated, like `ndf2harness`, on a model that imports nothing from the
+      RTL, and on `ndf2model`'s parameters loading into it with every row agreeing.
+      The numbers half is `ndf2model`; the user chose to generate those first
+      (TODO #151, D-0017).
 
 # Everything below `rtl` in the stage list is already a function of its input by
 # construction — `pycc` lowers one `.mlir` to Verilog and C++, yosys maps it, ORFS

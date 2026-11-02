@@ -10,7 +10,8 @@ failed. This test makes the label cost something:
   `<out>` for the design `<name>`, or `exempt by D-NNNN`, which names the
   decision record in `docs/ndf-harness/decisions/` explaining why it cannot be
   run that way. An exemption that names no record is not one;
-* **the command is run twice per design whose class admits the role**, into
+* **the command is run twice per design whose class admits the role** and
+  which does not resolve it `n/a` (a design that does not owe it), into
   two scratch directories. The two trees MUST be equal byte for byte and MUST
   NOT be empty. A generator that writes a timestamp, a path or a dict order
   fails here, and that is the point;
@@ -18,8 +19,9 @@ failed. This test makes the label cost something:
   one deterministic and one not, so a green run over zero real cases still
   shows that the mechanism works.
 
-No role is `generated` on the day this was written (2026-10-26). The real
-parametrisation is then empty. `test_the_generated_roles_are_listed` prints
+No role was `generated` on the day this was written (2026-10-26). The first,
+`perf-params` (TODO #151), is optional and bound by no design yet, so the real
+parametrisation is still empty. `test_the_generated_roles_are_listed` prints
 which roles it holds, so an empty run reads as empty and not as a pass.
 
 This is VER-GEN-001 in the harness tree. TODO #132f wrote it.
@@ -56,8 +58,14 @@ def generated_cases(manifest: dict) -> list[tuple[str, str, str]]:
         if role.get("provenance") != "generated":
             continue
         for d in designs:
-            if d.harness_class in HM.role_classes(role):
-                out.append((role.get("generator", "none"), name, d.name))
+            if d.harness_class not in HM.role_classes(role):
+                continue
+            # A design that resolves the role `n/a` does not owe it -- its stages
+            # do not run, or the role is optional and nothing binds it -- and a
+            # generator has nothing of that design's to write (TODO #151).
+            if HM.resolve(d, name, role)["verdict"] == HM.NA:
+                continue
+            out.append((role.get("generator", "none"), name, d.name))
     return out
 
 
@@ -144,3 +152,14 @@ def test_an_unrecorded_exemption_is_caught(monkeypatch):
     monkeypatch.setattr(HM, "load", lambda: {**real, "generators": gens, "roles": roles})
     with pytest.raises(AssertionError, match="D-9999"):
         test_every_generator_of_a_generated_role_says_how_it_reproduces()
+
+
+def test_a_design_that_resolves_the_role_na_is_not_a_case():
+    """An optional generated role nothing binds is owed by no design (TODO #151)."""
+    manifest = HM.load()
+    role = dict(manifest["roles"]["perf-params"])
+    assert role["provenance"] == "generated" and HM.is_optional(role)
+    fake = {"roles": {"perf-params": role}}
+    for _, _, design in generated_cases(fake):
+        d = DM.load(design)
+        assert d.harness.get("perf-params"), f"{design} binds no perf-params and was run"

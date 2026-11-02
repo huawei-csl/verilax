@@ -102,15 +102,18 @@ tests pass against it. The exit order of [[CLI-FLOW-001]] and the run record of
 
 `scripts/tests/test_generated_reproduces.py` MUST pass on every commit that
 lands on `main`. For every role marked `generated`, and every design whose class
-admits it, it runs the generator's `reproduce:` command ([[HAR-GEN-001]]) twice
-into two scratch directories. The two trees MUST be equal byte for byte and MUST
-NOT be empty. A generator with no `reproduce:` fails the test. So does an
-exemption that names no decision record.
+admits it and which does not resolve it `n/a`, it runs the generator's
+`reproduce:` command ([[HAR-GEN-001]]) twice into two scratch directories. The
+two trees MUST be equal byte for byte and MUST NOT be empty. A generator with no
+`reproduce:` fails the test. So does an exemption that names no decision record.
+A design that resolves the role `n/a` (its consuming stages are all `n/a`, or
+the role is optional and nothing binds it) does not owe it, and is not run.
 
-No role is `generated` today, so the real cases are none and the test prints
-`none` rather than passing silently. Toy generators show that it can fail: one
-writes the time, one writes nothing. It does not check the first sentence of
-[[HAR-PROV-002]], that the script reads the design's NDF tree.
+The one `generated` role, `perf-params` ([[D-0017]]), is optional and no design
+binds it yet, so the real cases are none and the test prints `none` rather than
+passing silently. Toy generators show that it can fail: one writes the time,
+one writes nothing. It does not check the first sentence of [[HAR-PROV-002]],
+that the script reads the design's NDF tree.
 
 ## The Python tables are the scripts' module interface {#VER-API-001}
 <!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1

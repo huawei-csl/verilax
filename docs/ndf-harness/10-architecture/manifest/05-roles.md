@@ -536,7 +536,7 @@ roles:
     optional: true
     bound-by: [ndf-meta:perf-model, manifest:harness.perf-model, derived:designs/<name>/model]
     stages: [esl, model]
-    generator: ndf2model
+    generator: ndf2perfsim
     provenance: hand
     why: |
       The ESL rung of the model ladder: a trace-driven model written from the
@@ -553,6 +553,40 @@ roles:
       first ROLE-TAGGED metadata key — `model=` already names the golden model, and
       a tree with both would bind this role to the wrong file. The second half is
       the `model` stage's first check (TODO #150): the model's parameters read back
-      out of the L2 clauses the way `params` reads the RTL's. The third,
-      `ndf2model` writing the model from those clauses, is owed and not written.
+      out of the L2 clauses the way `params` reads the RTL's. The third is the
+      model written from those clauses, and it came in two parts (TODO #151, D-0017):
+      the NUMBERS it runs with are `perf-params` below, which `ndf2model` writes;
+      the CODE that simulates is this role, still the design's, and its generator
+      `ndf2perfsim` is owed and not written.
+```
+
+## Role `perf-params` {#MAN-ROLE-021}
+<!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=HAR-ROLE-001 derived-from=harness.yaml -->
+
+```text ndf:normative
+
+  perf-params:
+    title: the performance model's parameters — the widths, depths and latencies it runs with
+    classes: [dataflow, compute]
+    scope: design
+    optional: true
+    bound-by: [manifest:harness.perf-params]
+    stages: [esl, model]
+    generator: ndf2model
+    provenance: generated
+    why: |
+      The numbers half of the performance model, split from `perf-model` when the
+      user chose to generate them first and the simulator's code later (TODO #151,
+      D-0017 in `docs/ndf-harness/`). `ndf2model` reads each parameter out of the
+      clause that states it, through the extraction the design's model surface map
+      already names for the `model` stage's check, and writes it as the model's own
+      configuration file. A parameter no clause states is not written: the model's
+      default stands, and the record counts it.
+
+      Bound by the design's manifest only, `harness.perf-params`: a design adopts
+      the generated configuration by naming it, once `ndf2model`'s gates are green
+      for it. Until then nothing binds it and, being optional, it is `n/a` rather
+      than a gap — the one model here does not pass them yet (the record says why:
+      one issue-queue depth where the tree states three, and a ROB that must be a
+      power of two where the tree states 384).
 ```
