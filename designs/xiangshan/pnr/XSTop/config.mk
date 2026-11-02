@@ -73,3 +73,13 @@ export PDN_TCL = $(abspath $(TOP_DIR)/pdn.tcl)
 # submitted with these as ORFS_VARS on 2026-10-28 (#120o).
 export GPL_TIMING_DRIVEN = 0
 export DONT_BUFFER_PORTS = 1
+
+# Job 5896018 (2026-10-29..31) cleared global placement over the 4_cts OpenLLC
+# abstract, but its repair_design inserted 808 276 wire buffers in 124 360 of the
+# glue's inter-block nets (31 h 20), and detailed placement then failed (DPL-0036)
+# on 2203 of them, 965 in nocMisc/axi4deint: they pile up where the long nets
+# cross the 60 um channels, and ORFS's default search (+/- 500 sites, 100 rows,
+# ~27 um) does not reach free rows. The die is ~85 % blocks with the rest free, so
+# the search is widened to 300 um rather than re-running the 34 h placement
+# (P-0002). The buffer count itself is the top's real QoR question, not this one.
+export DETAIL_PLACEMENT_ARGS = -max_displacement 300
