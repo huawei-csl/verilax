@@ -11,6 +11,25 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-11-02 — A design binds `perf-params`
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `10-architecture/manifest/05-roles.md`, `06-generators.md` (absorbed
+  from `harness.yaml`), `50-verification/acceptance.md` · prefixes `MAN` `VER` ·
+  baseline `spec-v0.1`
+- **Kind:** manifest, editorial
+- **Source:** TODO #153. The one design with a performance model, in its own
+  clone, gave the model a depth per issue-queue class and a ROB of any depth;
+  `ndf2model` is then green on all five gates, and the design names
+  `harness.perf-params`
+- **Clauses added:** none
+- **Clauses modified:** `MAN-ROLE-021` (`why:` says one design binds it and that
+  `esl` still replays on the defaults); `MAN-GEN-005` (`note:` records the green
+  run); `VER-GEN-001` (one design binds the role, not carried here). No rule
+  changed, no `since=` bumped.
+- **Invalidates:** nothing published. `test_generated_reproduces.py` now runs
+  `perf-params` for that design in a checkout that has it.
+
 ### 2026-11-02 — `ndf2model` writes the performance model's parameters
 
 - **Author:** andri · **Commit:** this entry's

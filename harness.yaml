@@ -664,10 +664,13 @@ roles:
 
       Bound by the design's manifest only, `harness.perf-params`: a design adopts
       the generated configuration by naming it, once `ndf2model`'s gates are green
-      for it. Until then nothing binds it and, being optional, it is `n/a` rather
-      than a gap — the one model here does not pass them yet (the record says why:
-      one issue-queue depth where the tree states three, and a ROB that must be a
-      power of two where the tree states 384).
+      for it. A design that has not named it resolves it `n/a` rather than a gap,
+      being optional. The one design with a performance model, which this
+      repository does not carry, names it since TODO #153, when its model took a
+      depth per issue-queue class and a ROB of any depth and the gates went green.
+      Naming it does not change what `esl` replays: the corpus still runs on the
+      model's defaults, and moving it to this file is the user's call, because the
+      published cycle numbers move.
 
 # ------------------------------------------------------------- the generators
 
@@ -779,7 +782,9 @@ generators:
       model has one issue-queue depth where IQ-001 states 32 for INT and 64 for
       VEC and CUBE. Without those rows `accepted` is red in the model's words, "rob.entries
       must be a power of two", against ROB-001's 384; without that one too, the
-      other 9 rows agree. Both are model changes, not generator ones.
+      other 9 rows agree. Both are model changes, not generator ones. Once the
+      model took a depth per issue-queue class and a ROB of any depth (TODO #153):
+      12 parameters written, 29 `unowned`, every gate green, 13/13 rows agree.
 
       `reproduce:` stops before the model runs: the file it writes is a function of
       the clauses, the map and the dump, and the last two gates measure the model.

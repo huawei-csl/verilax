@@ -39,14 +39,15 @@ THE GATES, in order; each one needs the one before it (`gates.tsv`):
 
   extract     every fact row reads a number out of its clause — a `⟨TBD⟩` or a
               moved clause is the tree not deciding, and nothing is written for it
-  consistent  no parameter is asked for two different values by two rows. The
-              model has one issue-queue depth where the tree states three; that
-              is a model that cannot express the tree, and the parameter is
-              left out of the TOML rather than given one row's value
+  consistent  no parameter is asked for two different values by two rows. A
+              model with one issue-queue depth where the tree states three (as
+              the first one had, until TODO #153) cannot express the tree, and
+              the parameter is left out of the TOML rather than given one row's
+              value
   known       every parameter written is one the model has (in its dump)
   accepted    the model loads the TOML: its own config command, run with it,
               exits 0. A model that refuses a value — a ROB that must be a
-              power of two — fails here, in the model's words
+              power of two, until TODO #153 — fails here, in the model's words
   agrees      the surface check over what the model reports it runs with: every
               fact row `agrees`. Not the map's recorded verdicts: those describe
               the defaults, and this is the generated configuration

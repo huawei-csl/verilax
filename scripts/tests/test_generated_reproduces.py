@@ -20,8 +20,9 @@ failed. This test makes the label cost something:
   shows that the mechanism works.
 
 No role was `generated` on the day this was written (2026-10-26). The first,
-`perf-params` (TODO #151), is optional and bound by no design yet, so the real
-parametrisation is still empty. `test_the_generated_roles_are_listed` prints
+`perf-params` (TODO #151), is optional; since TODO #153 one design binds it,
+and that design is not carried here, so in a checkout without it the real
+parametrisation is empty. `test_the_generated_roles_are_listed` prints
 which roles it holds, so an empty run reads as empty and not as a pass.
 
 This is VER-GEN-001 in the harness tree. TODO #132f wrote it.

@@ -154,7 +154,9 @@ generators:
       model has one issue-queue depth where IQ-001 states 32 for INT and 64 for
       VEC and CUBE. Without those rows `accepted` is red in the model's words, "rob.entries
       must be a power of two", against ROB-001's 384; without that one too, the
-      other 9 rows agree. Both are model changes, not generator ones.
+      other 9 rows agree. Both are model changes, not generator ones. Once the
+      model took a depth per issue-queue class and a ROB of any depth (TODO #153):
+      12 parameters written, 29 `unowned`, every gate green, 13/13 rows agree.
 
       `reproduce:` stops before the model runs: the file it writes is a function of
       the clauses, the map and the dump, and the last two gates measure the model.

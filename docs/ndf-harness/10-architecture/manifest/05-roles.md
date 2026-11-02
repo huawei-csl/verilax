@@ -585,8 +585,11 @@ roles:
 
       Bound by the design's manifest only, `harness.perf-params`: a design adopts
       the generated configuration by naming it, once `ndf2model`'s gates are green
-      for it. Until then nothing binds it and, being optional, it is `n/a` rather
-      than a gap — the one model here does not pass them yet (the record says why:
-      one issue-queue depth where the tree states three, and a ROB that must be a
-      power of two where the tree states 384).
+      for it. A design that has not named it resolves it `n/a` rather than a gap,
+      being optional. The one design with a performance model, which this
+      repository does not carry, names it since TODO #153, when its model took a
+      depth per issue-queue class and a ROB of any depth and the gates went green.
+      Naming it does not change what `esl` replays: the corpus still runs on the
+      model's defaults, and moving it to this file is the user's call, because the
+      published cycle numbers move.
 ```
