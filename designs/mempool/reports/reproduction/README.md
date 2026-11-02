@@ -182,16 +182,16 @@ Criterion verdict: **`not run`** — owed by #141q (power)
 
 | Quantity | Paper | Ours | Normalisation | Verdict | Rests on |
 | --- | --- | --- | --- | --- | --- |
-| matmul: IPC | 0.88 | **0.77** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (cause still owed) | D-0027, D-0018 |
-| matmul: OP/cycle | 285 (= 1.113 per core) | **0.910** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (cause still owed) | D-0027 |
-| conv2d: IPC | 0.87 | **0.58** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (cause still owed) | D-0027 |
-| conv2d: OP/cycle | 336 (= 1.312 per core) | **0.344** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (cause still owed) | D-0027 |
-| dct: IPC | 0.93 | **0.64** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (cause still owed) | D-0027 |
-| dct: OP/cycle | 168 (= 0.656 per core) | **0.322** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (cause still owed) | D-0027 |
-| axpy: IPC | 0.76 | **0.52** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (cause still owed) | D-0027 |
-| axpy: OP/cycle | 90 (= 0.352 per core) | **0.213** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (cause still owed) | D-0027 |
-| dotp: IPC | 0.74 | **0.52** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (cause still owed) | D-0027 |
-| dotp: OP/cycle | 92 (= 0.359 per core) | **0.269** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (cause still owed) | D-0027 |
+| matmul: IPC | 0.88 | **0.77** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (bank conflicts and RAW stalls: LSU 4–14 % and RAW 3–9 % of core-cycles at 16c (#141s), 19 % stalled in all at 256c) | D-0027, D-0018 |
+| matmul: OP/cycle | 285 (= 1.113 per core) | **0.910** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (the IPC row's: OP per instruction is 1.18 against the paper's 1.27 (285 / 0.88 / 256)) | D-0027 |
+| conv2d: IPC | 0.87 | **0.58** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (RAW stalls, 43–45 % of core-cycles at 16c (#141s): a load's or MAC's consumer waits, the core has no forwarding and the -O3 schedule ignores the 1/3/5-cycle loads (D-0007, D-0010, D-0018 item 5)) | D-0027 |
+| conv2d: OP/cycle | 336 (= 1.312 per core) | **0.344** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (the IPC row's, and 0.60 OP per instruction against the paper's 1.51: each output pixel reloads its nine inputs (nine loads per nine MACs, no register reuse across the window), untuned as D-0018 item 5 allows) | D-0027 |
+| dct: IPC | 0.93 | **0.64** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (RAW stalls, 32–33 % of core-cycles at 16c (#141s): a load's or MAC's consumer waits, the core has no forwarding and the -O3 schedule ignores the 1/3/5-cycle loads (D-0007, D-0010, D-0018 item 5)) | D-0027 |
+| dct: OP/cycle | 168 (= 0.656 per core) | **0.322** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (the IPC row's, and 0.50 OP per instruction against the paper's 0.71: every MAC loads its coefficient from the stack beside its operand, untuned as D-0018 item 5 allows) | D-0027 |
+| axpy: IPC | 0.76 | **0.52** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (RAW stalls, 35–39 % of core-cycles at 16c (#141s): a load's or MAC's consumer waits, the core has no forwarding and the -O3 schedule ignores the 1/3/5-cycle loads (D-0007, D-0010, D-0018 item 5); at 256c the barrier's 14 % sleep adds) | D-0027 |
+| axpy: OP/cycle | 90 (= 0.352 per core) | **0.213** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (the IPC row's: OP per instruction is 0.41 against the paper's 0.46) | D-0027 |
+| dotp: IPC | 0.74 | **0.52** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (RAW stalls, 30–34 % of core-cycles at 16c (#141s): a load's or MAC's consumer waits, the core has no forwarding and the -O3 schedule ignores the 1/3/5-cycle loads (D-0007, D-0010, D-0018 item 5); at 256c the barrier's 21 % sleep adds) | D-0027 |
+| dotp: OP/cycle | 92 (= 0.359 per core) | **0.269** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (the IPC row's: OP per instruction is 0.51, the paper's 0.49) | D-0027 |
 | power and GOPS/W, every kernel | Table 1 | not yet (no power stage) | technology-normalised (D-0020), ±25 % | `not run` — #141q | D-0020 |
 
 ### Fig. 13: scaling
@@ -206,11 +206,11 @@ Criterion verdict: **`deviates`**
 | --- | --- | --- | --- | --- | --- |
 | matmul: with barrier | ≈225 (= 88 % of ideal) | **85 %** (256c) | plot read-off, ±5 % of the full axis | `reproduced` | — |
 | matmul: without barrier | ≈231 (= 90 % of ideal) | **88 %** (256c) | plot read-off, ±5 % of the full axis | `reproduced` | — |
-| conv2d: with barrier | ≈234 (= 91 % of ideal) | **75 %** (256c) | plot read-off, ±5 % of the full axis | `deviates` (cause still owed) | — |
-| conv2d: without barrier | ≈256 (= 100 % of ideal) | **79 %** (256c) | plot read-off, ±5 % of the full axis | `deviates` (cause still owed) | — |
-| dct: with barrier | ≈235 (= 92 % of ideal) | **98 %** (256c) | plot read-off, ±5 % of the full axis | `deviates` (cause still owed) | — |
+| conv2d: with barrier | ≈234 (= 91 % of ideal) | **75 %** (256c) | plot read-off, ±5 % of the full axis | `deviates` (the baseline, not the cluster: VER-IDEAL-001's lone core is core 0, whose WPC columns include the image's border column 0, which no core computes, so its share is (WPC − 1)/WPC of every other core's: 3/4 at 256c (solo / parallel = 0.755), 7/8 on g4t2c2 (86 %) and 3/4 on the four-core-tile 16c clusters (73–76 %); scaled to a full share the cluster is at ≈100 % of ideal) | — |
+| conv2d: without barrier | ≈256 (= 100 % of ideal) | **79 %** (256c) | plot read-off, ±5 % of the full axis | `deviates` (the baseline, not the cluster: VER-IDEAL-001's lone core is core 0, whose WPC columns include the image's border column 0, which no core computes, so its share is (WPC − 1)/WPC of every other core's: 3/4 at 256c (solo / parallel = 0.755), 7/8 on g4t2c2 (86 %) and 3/4 on the four-core-tile 16c clusters (73–76 %); scaled to a full share the cluster is at ≈100 % of ideal) | — |
+| dct: with barrier | ≈235 (= 92 % of ideal) | **98 %** (256c) | plot read-off, ±5 % of the full axis | `deviates` (better: every dct access stays in the core's own tile and the shares are equal (D-0018 item 2), so the parallel run costs what the lone core's does (98 %) and 0.7 % of cycles sleep at the barrier) | — |
 | dct: without barrier | ≈256 (= 100 % of ideal) | **99 %** (256c) | plot read-off, ±5 % of the full axis | `reproduced` | — |
-| axpy: with barrier | ≈195 (= 76 % of ideal) | **86 %** (256c) | plot read-off, ±5 % of the full axis | `deviates` (cause still owed) | — |
+| axpy: with barrier | ≈195 (= 76 % of ideal) | **86 %** (256c) | plot read-off, ±5 % of the full axis | `deviates` (better: the barrier's sleep is about the paper's in cycles (≈510 per core against ≈620 implied by its 25 % of an IPC-0.76 run of our instruction count), but our run is longer by its RAW stalls, so the barrier is a smaller share (14 %)) | — |
 | axpy: without barrier | ≈256 (= 100 % of ideal) | **100 %** (256c) | plot read-off, ±5 % of the full axis | `reproduced` | — |
 | dotp: with barrier | ≈190 (= 74 % of ideal) | **78 %** (256c) | plot read-off, ±5 % of the full axis | `reproduced` | — |
 | dotp: without barrier | ≈245 (= 96 % of ideal) | **99 %** (256c) | plot read-off, ±5 % of the full axis | `reproduced` | — |
@@ -229,21 +229,21 @@ Criterion verdict: **`not run`** — owed by #141s (the six classes at 256 cores
 
 | Quantity | Paper | Ours | Normalisation | Verdict | Rests on |
 | --- | --- | --- | --- | --- | --- |
-| matmul: compute + control | 88 % | **77 %** (256c) | share of cycles, ±5 points | `deviates` (cause still owed) | — |
+| matmul: compute + control | 88 % | **77 %** (256c) | share of cycles, ±5 points | `deviates` (issue is Table 1's IPC, so its cause: LSU 4–14 % and RAW 3–9 % of core-cycles stalled at 16c (#141s)) | — |
 | matmul: synchronisation | 3 % | **3 %** (256c) | share of cycles, ±5 points | `reproduced` | — |
-| matmul: stalls | 9 % | **19 %** (256c) | share of cycles, ±5 points | `deviates` (cause still owed) | — |
-| conv2d: compute + control | 88 % | **58 %** (256c) | share of cycles, ±5 points | `deviates` (cause still owed) | — |
-| conv2d: synchronisation | 10 % | **4 %** (256c) | share of cycles, ±5 points | `deviates` (cause still owed) | — |
-| conv2d: stalls | 2 % | **38 %** (256c) | share of cycles, ±5 points | `deviates` (cause still owed) | — |
-| dct: compute + control | 93 % | **64 %** (256c) | share of cycles, ±5 points | `deviates` (cause still owed) | — |
+| matmul: stalls | 9 % | **19 %** (256c) | share of cycles, ±5 points | `deviates` (LSU 4–14 % and RAW 3–9 % of core-cycles at 16c (#141s), against the paper's ≈1 % RAW; the six classes at 256c await #141s's re-run) | — |
+| conv2d: compute + control | 88 % | **58 %** (256c) | share of cycles, ±5 points | `deviates` (issue is Table 1's IPC, so its cause: RAW 43–45 % of core-cycles stalled at 16c (#141s)) | — |
+| conv2d: synchronisation | 10 % | **4 %** (256c) | share of cycles, ±5 points | `deviates` (the cores' shares are equal and their run is longer by its RAW stalls, so the barrier's sleep is a smaller share) | — |
+| conv2d: stalls | 2 % | **38 %** (256c) | share of cycles, ±5 points | `deviates` (RAW 43–45 % of core-cycles at 16c (#141s), against the paper's ≈1 % RAW; the six classes at 256c await #141s's re-run) | — |
+| dct: compute + control | 93 % | **64 %** (256c) | share of cycles, ±5 points | `deviates` (issue is Table 1's IPC, so its cause: RAW 32–33 % of core-cycles stalled at 16c (#141s)) | — |
 | dct: synchronisation | 3 % | **1 %** (256c) | share of cycles, ±5 points | `reproduced` | — |
-| dct: stalls | 4 % | **35 %** (256c) | share of cycles, ±5 points | `deviates` (cause still owed) | — |
-| axpy: compute + control | 75 % | **52 %** (256c) | share of cycles, ±5 points | `deviates` (cause still owed) | — |
-| axpy: synchronisation | 25 % | **14 %** (256c) | share of cycles, ±5 points | `deviates` (cause still owed) | — |
-| axpy: stalls | 0 % | **34 %** (256c) | share of cycles, ±5 points | `deviates` (cause still owed) | — |
-| dotp: compute + control | 74 % | **52 %** (256c) | share of cycles, ±5 points | `deviates` (cause still owed) | — |
+| dct: stalls | 4 % | **35 %** (256c) | share of cycles, ±5 points | `deviates` (RAW 32–33 % of core-cycles at 16c (#141s), against the paper's ≈1 % RAW; the six classes at 256c await #141s's re-run) | — |
+| axpy: compute + control | 75 % | **52 %** (256c) | share of cycles, ±5 points | `deviates` (issue is Table 1's IPC, so its cause: RAW 35–39 % of core-cycles stalled at 16c (#141s)) | — |
+| axpy: synchronisation | 25 % | **14 %** (256c) | share of cycles, ±5 points | `deviates` (as Fig. 13's axpy row: about the paper's barrier in cycles, diluted by a run made longer by RAW stalls) | — |
+| axpy: stalls | 0 % | **34 %** (256c) | share of cycles, ±5 points | `deviates` (RAW 35–39 % of core-cycles at 16c (#141s), against the paper's ≈1 % RAW; the six classes at 256c await #141s's re-run) | — |
+| dotp: compute + control | 74 % | **52 %** (256c) | share of cycles, ±5 points | `deviates` (issue is Table 1's IPC, so its cause: RAW 30–34 % of core-cycles stalled at 16c (#141s)) | — |
 | dotp: synchronisation | 22 % | **21 %** (256c) | share of cycles, ±5 points | `reproduced` | — |
-| dotp: stalls | 4 % | **26 %** (256c) | share of cycles, ±5 points | `deviates` (cause still owed) | — |
+| dotp: stalls | 4 % | **26 %** (256c) | share of cycles, ±5 points | `deviates` (RAW 30–34 % of core-cycles at 16c (#141s), against the paper's ≈1 % RAW; the six classes at 256c await #141s's re-run) | — |
 | matmul: compute | 56 % | **46–49 %** (16c) | share of cycles, ±5 points | `not run` → indicates `deviates` (lower) — #141s | D-0035 |
 | matmul: control | 32 % | **34–36 %** (16c) | share of cycles, ±5 points | `not run` → indicates `reproduced` — #141s | D-0035 |
 | matmul: synchronisation (counted) | 3 % | **1–4 %** (16c) | share of cycles, ±5 points | `not run` → indicates `reproduced` — #141s | D-0035 |
@@ -284,14 +284,14 @@ Criterion verdict: **`not run`** — owed by #141n (the DMA setup)
 
 | Quantity | Paper | Ours | Normalisation | Verdict | Rests on |
 | --- | --- | --- | --- | --- | --- |
-| matmul: IPC | 0.94 | **0.60** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (cause still owed) | D-0028 |
-| matmul: OP/cycle (steady) | 306 (= 1.195 per core) | **0.703** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (cause still owed) | D-0028 |
-| conv2d: IPC | 0.98 | **0.46** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (cause still owed) | D-0028 |
-| conv2d: OP/cycle (steady) | 381 (= 1.488 per core) | **0.410** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (cause still owed) | D-0028 |
-| dct: IPC | 0.99 | **0.62** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (cause still owed) | D-0028 |
-| dct: OP/cycle (steady) | 178 (= 0.695 per core) | **0.318** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (cause still owed) | D-0028 |
-| axpy: compute share of a steady round | 35 % | **82 %** (256c) | share of cycles, ±5 points | `deviates` (cause still owed) | D-0028 |
-| dotp: compute share of a steady round | 51 % | **94 %** (256c) | share of cycles, ±5 points | `deviates` (cause still owed) | D-0028 |
+| matmul: IPC | 0.94 | **0.60** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (the steady rounds are 98–100 % compute, so not the DMA: the compute phases issue at the single-round kernel's RAW-bound rate (Table 1), and lower still (0.60 against 0.77 single-round; candidates D-0028's smaller per-round blocks and the last core's handover, unconfirmed); ours is the whole run's IPC, the paper's the steady rounds') | D-0028 |
+| matmul: OP/cycle (steady) | 306 (= 1.195 per core) | **0.703** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (the IPC row's: steady rounds are 99.7 % compute at the compute phase's issue rate) | D-0028 |
+| conv2d: IPC | 0.98 | **0.46** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (the steady rounds are 98–100 % compute, so not the DMA: the compute phases issue at the single-round kernel's RAW-bound rate (Table 1), and lower still (0.46 against 0.58; candidates D-0028's smaller per-round blocks and the last core's handover, unconfirmed); ours is the whole run's IPC, the paper's the steady rounds') | D-0028 |
+| conv2d: OP/cycle (steady) | 381 (= 1.488 per core) | **0.410** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (the IPC row's, and Table 1's 0.60 OP per instruction (nine loads per output pixel)) | D-0028 |
+| dct: IPC | 0.99 | **0.62** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (the steady rounds are 98–100 % compute, so not the DMA: the compute phases issue at the single-round kernel's RAW-bound rate (Table 1), and lower still (0.62 against 0.64; candidates D-0028's smaller per-round blocks and the last core's handover, unconfirmed); ours is the whole run's IPC, the paper's the steady rounds') | D-0028 |
+| dct: OP/cycle (steady) | 178 (= 0.695 per core) | **0.318** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (the IPC row's, and Table 1's 0.50 OP per instruction (a coefficient load per MAC)) | D-0028 |
+| axpy: compute share of a steady round | 35 % | **82 %** (256c) | share of cycles, ±5 points | `deviates` (more of each round computing: our compute phases run at about half the paper's rate (steady 0.16 OP/cycle/core against its single-round 0.35), so the transfers, at near the AXI's full rate (Fig. 10), hide behind them where the paper's rounds wait on memory) | D-0028 |
+| dotp: compute share of a steady round | 51 % | **94 %** (256c) | share of cycles, ±5 points | `deviates` (more of each round computing: our compute phases run at about half the paper's rate (steady 0.22 OP/cycle/core against its single-round 0.36), so the transfers, at near the AXI's full rate (Fig. 10), hide behind them where the paper's rounds wait on memory) | D-0028 |
 | double buffering beats single rounds | higher | lower (matmul IPC 0.60 against 0.77 single-round, 256c; 0.69–0.79 against 0.80–0.87 at 16c) | the same direction or order | `not reproduced` | D-0028 |
 | DMA setup; L2 latency | ≈30 / 12 cycles | L2 at 12 cycles by construction (+1 from the registered adapter); setup not measured | cycle-derived, ±5 % of the paper's | `not run` — #141n | D-0013, D-0030 |
 
