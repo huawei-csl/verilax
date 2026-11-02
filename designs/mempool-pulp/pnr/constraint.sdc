@@ -25,6 +25,21 @@
 # -77 ps after placement and opened to -526 ps after clock-tree synthesis,
 # with nothing changed but the clock. 10 % is a budget for the neighbour's
 # share, not a measurement of it; only a hardened group measures it (D-0006).
+#
+# The same argument decides hold. Against an ideal external clock every input
+# path has to outlast the capturing register's whole insertion delay: the
+# first tile route (mempool, cluster job 5881386; this tree's, job 5925419)
+# stopped in CTS after repair_timing added ~4000 hold buffers and detailed
+# placement could not legalise ~300 of them (DPL-0036). On that placement all
+# 7368 hold violators started at an input port (worst -301 ps; sinks 485-728
+# ps). So the ports are timed against a register clock pin of this tile, the
+# stand-in for the neighbour on the same tree (OpenSTA -reference_pin, which
+# write_sdc carries between stages; ideal before CTS, so placement sees no
+# change). Measured on the same placement: 3 hold violators, -5 ps in all.
+#
+# DELTA from designs/mempool/pnr/constraint.sdc (copied at da4f239): this
+# block, written out for mempool's #141f in TODO.md and applied here first
+# (TODO #148e); the mempool copy takes it when #141f does.
 current_design mp_tile
 
 set clk_name        core_clock
@@ -36,6 +51,10 @@ set clk_port [get_ports $clk_port_name]
 create_clock -name $clk_name -period $clk_period $clk_port
 
 set non_clock_inputs [lsearch -inline -all -not -exact [all_inputs] $clk_port]
-set_input_delay  [expr $clk_period * $clk_io_pct] -clock $clk_name $non_clock_inputs
-set_output_delay [expr $clk_period * $clk_io_pct] -clock $clk_name [all_outputs]
+set neighbour [lindex [get_pins -of_objects [all_registers -edge_triggered] \
+                           -filter "is_clock==1"] 0]
+set_input_delay  [expr $clk_period * $clk_io_pct] -clock $clk_name \
+    -reference_pin $neighbour $non_clock_inputs
+set_output_delay [expr $clk_period * $clk_io_pct] -clock $clk_name \
+    -reference_pin $neighbour [all_outputs]
 set_false_path -from [get_ports rst_ni]
