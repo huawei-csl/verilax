@@ -26,14 +26,15 @@ DIAGRAMS := figures/fig01_hierarchy.pdf figures/fig02_topologies.pdf figures/fig
 FIGURES := $(DIAGRAMS) figures/fig04_network.pdf figures/fig05_hybrid.pdf figures/fig10_dma.pdf figures/fig13_scaling.pdf figures/fig14_breakdown.pdf figures/fig15_dbuf.pdf
 GEN     := generated/macros.tex generated/tab1_paper.tex generated/tab1_kernels.tex \
            generated/tab_scaling.tex generated/tab_dbuf.tex generated/tab_apps.tex \
-           generated/tab_latency.tex generated/tab_network.tex generated/diagram_params.tex
+           generated/tab_latency.tex generated/tab_network.tex generated/diagram_params.tex \
+           generated/macros_dma.tex
 # what draw_diagrams.py reads the counts and widths from
 DIAGRAM_SRC := $(addprefix ../../hw/rtl/,mempool_pkg.sv mempool_cluster.sv mp_group.sv mp_tile.sv mp_dma.sv) \
                ../../ndf/40-constraints/parameters.md ../../ndf/30-interfaces/system.md
 
 FULL    := figures/fig13_scaling_256.pdf figures/fig14_breakdown_256.pdf figures/fig15_dbuf_256.pdf \
            generated/tab1_256.tex generated/tab_scaling_256.tex generated/tab_dbuf_256.tex \
-           generated/tab_apps_256.tex data/derived256.json
+           generated/tab_apps_256.tex generated/macros_256.tex data/derived256.json
 
 # §V-E (TODO #141m): the AXI radix and the RO cache's line, from data/axi.json
 AXI     := figures/secVE_axi.pdf generated/tab_axi.tex generated/tab_axi_dma.tex \

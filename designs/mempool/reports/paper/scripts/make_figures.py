@@ -595,12 +595,74 @@ def write_full(runs, by):
                  for a in APPS]
         (GEN / "tab_apps_256.tex").write_text("\n".join(lines) + "\n")
 
+    write_macros_full(runs, km, dm, am)
+
     lat = by[(c, "latency")]["latency"]
     summ = {"record": {k: runs[k] for k in ("date", "commit", "simulator")}, "latency": lat,
             "kernels": {k: km[(c, k)] for k in KERNELS},
             "dbuf": {k: {x: y for x, y in dm[(c, k)].items() if x != "rounds"} for k in KERNELS},
             "apps": {a: am[(c, a)] for a in APPS} if am else "not run"}
     DERIVED.with_name("derived256.json").write_text(json.dumps(summ, indent=1, default=float) + "\n")
+
+
+def write_macros_full(runs, km, dm, am):
+    """generated/macros_256.tex: the 256-core numbers the paper's text quotes, each
+    prefixed `Full` (TODO #R9), beside macros.tex's reduced-cluster ones."""
+    c, mac = FULL, {}
+    for k in KERNELS:
+        x, n = km[(c, k)], tex_name(k)
+        mac[f"Full{n}IPC"] = f(x["ipc"])
+        mac[f"Full{n}OPC"] = f(x["opc"], 0)
+        mac[f"Full{n}Scale"] = f(x["speed_bar"] / x["cores"] * 100, 0)
+        mac[f"Full{n}ScaleNb"] = f(x["speed_nobar"] / x["cores"] * 100, 0)
+        mac[f"Full{n}Speed"] = f(x["speed_bar"], 0)
+        mac[f"Full{n}Sync"] = f(x["sync"] * 100, 1)
+        mac[f"Full{n}Stall"] = f(x["stall"] * 100, 0)
+        d = dm[(c, k)]
+        mac[f"FullDb{n}IPC"] = f(d["ipc"])
+        mac[f"FullDb{n}OPC"] = f(d["steady_opc"], 0)
+        mac[f"FullDb{n}Share"] = f(d["steady_compute_share"] * 100, 0)
+    ipc = [km[(c, k)]["ipc"] for k in KERNELS]
+    scale = [km[(c, k)]["speed_bar"] / km[(c, k)]["cores"] * 100 for k in KERNELS]
+    sync = [km[(c, k)]["sync"] * 100 for k in KERNELS]
+    stall = [km[(c, k)]["stall"] * 100 for k in KERNELS]
+    mac["FullIPCmin"], mac["FullIPCmax"] = f(min(ipc)), f(max(ipc))
+    mac["FullScaleMin"], mac["FullScaleMax"] = f(min(scale), 0), f(max(scale), 0)
+    mac["FullSyncMax"] = f(max(sync), 1)
+    mac["FullStallMin"], mac["FullStallMax"] = f(min(stall), 0), f(max(stall), 0)
+    mac["FullOPCmax"] = f(max(km[(c, k)]["opc"] for k in KERNELS), 0)
+    mac["FullCores"] = str(km[(c, KERNELS[0])]["cores"])
+    for a, x in am.items():
+        mac[f"FullApp{tex_name(a[1])}"] = f(x["of_ideal"] * 100, 0)
+        mac[f"FullApp{tex_name(a[1])}Speed"] = f(x["speedup"], 1)
+    mac["FullRunDate"], mac["FullRunCommit"] = runs["date"], runs["commit"]
+    (GEN / "macros_256.tex").write_text(
+        "% written by scripts/make_figures.py from data/runs256.json -- do not edit\n"
+        + "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(mac.items())))
+
+
+def write_macros_dma(dma):
+    """generated/macros_dma.tex: Fig. 10's numbers for the paper's text (TODO #R9):
+    per direction, the utilisation at the smallest and largest transfer, the spread
+    over backend counts 1-8, and the 16-backend curve on its own."""
+    mac = {}
+    word = {1: "One", 2: "Two", 4: "Four", 8: "Eight", 16: "Sixteen"}
+    for d, name in (("in", "In"), ("out", "Out")):
+        per = {p["backends"]: sorted((x for x in p["transfers"] if x["dir"] == d), key=lambda x: x["bytes"])
+               for p in dma["points"]}
+        for b, t in per.items():
+            mac[f"Dma{name}{word[b]}Small"] = f(100 * t[0]["util"], 0)
+            mac[f"Dma{name}{word[b]}Large"] = f(100 * t[-1]["util"], 0)
+        few = [per[b] for b in per if b <= 8]
+        mac[f"Dma{name}SmallLo"] = f(min(100 * t[0]["util"] for t in few), 0)
+        mac[f"Dma{name}SmallHi"] = f(max(100 * t[0]["util"] for t in few), 0)
+        mac[f"Dma{name}LargeLo"] = f(min(100 * t[-1]["util"] for t in few), 0)
+        mac[f"Dma{name}LargeHi"] = f(max(100 * t[-1]["util"] for t in few), 0)
+    sizes = sorted({x["bytes"] for p in dma["points"] for x in p["transfers"]})
+    mac["DmaSizeMin"], mac["DmaSizeMax"] = str(sizes[0] // 1024), str(sizes[-1] // 1024)
+    (GEN / "macros_dma.tex").write_text(
+        "% written by scripts/make_figures.py from data/dma.json -- do not edit\n"
+        + "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(mac.items())))
 
 
 P_AXI = {8: 1.59, 16: 1.54}    # tc23 §V-E: cold-cache matmul, speed-up over the flat cacheless tree
@@ -750,6 +812,7 @@ def main() -> int:
         if not all(p["ok"] for p in dma["points"]):
             raise SystemExit("make_figures: a DMA sweep in data/dma.json did not pass; refusing to draw it")
         fig_dma(dma)
+        write_macros_dma(dma)
     write_tables(runs, tile, by, km, dm, am, nm)
     draw_diagrams.draw(FIG, GEN)
     full = PAPER / "data" / "runs256.json"
