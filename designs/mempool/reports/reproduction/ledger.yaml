@@ -30,7 +30,7 @@ preamble: |
   A row whose measurement exists in those records gets its value and verdict from them.
   Every other row says what owes it; a row stating ours at 256 cores restates the run's own
   record and the item that made it. **Status: draft.** Of #141g's runs (#141k–#141s), #141k (network), #141m (AXI radix),
-  #141n (DMA), #141p (Table 1, Figs. 13–15 at 256 cores) and #141s's counters have landed;
+  #141n (DMA), #141p (Table 1, Figs. 13–15 at 256 cores) and #141s's counters (the six classes at 256 cores too) have landed;
   the layout, power, energy and timing rows (#141f, #141l, #141o, #141q, #141r) are still `not run`. [`../DIFFERENCES.md`](../DIFFERENCES.md),
   #R9's companion to the paper, becomes this report's weekly refresh.
 
@@ -84,17 +84,16 @@ sections:
       - quantity: IPC up to 0.96 (the double-buffered runs)
         paper: 0.96
         kind: text
-        ours: double-buffered whole-run IPC **0.32–0.62** (256c; 0.37–0.79 at 16c)
+        ours: double-buffered whole-run IPC **0.33–0.62** (256c; 0.37–0.79 at 16c)
         verdict: deviates
-        cause: "not the DMA: steady rounds are 82–100 % compute at 256c, so the gap is the kernels' own issue rate, the RAW stalls #141s counted (3–45 % of core-cycles) in code left untuned as D-0018 item 5 allows"
+        cause: "not the DMA: steady rounds are 76–100 % compute at 256c, so the gap is the kernels' own issue rate, the RAW stalls #141s counted (11–37 % of core-cycles at 256c) in code left untuned as D-0018 item 5 allows"
         rests_on: [D-0021, D-0028]
       - quantity: memory stalls < 2 % (abstract) / 4 % (§1, §10)
         paper_text: ≤ 4 % (D-0021 item 3)
         kind: claim
-        ours: "LSU (memory) stalls **0–1.3 %** of core-cycles outside matmul, **4–14 %** in it (16c); RAW 3–45 %, I$ 0.3–7 %"
-        verdict: not run
-        indicates: deviates
-        owner: "#141s, VER-CNT-001"
+        ours: "LSU (memory) stalls **0.6–1.4 %** of core-cycles in conv2d, dct and axpy, **5.0 %** in dotp, **8.9 %** in matmul (256c; mean 3.4 %); RAW 11–37 %, I$ 0.8–4.2 %"
+        verdict: deviates
+        cause: "matmul, the one kernel whose operands lie in every tile, meets bank conflicts (requests the interconnect refuses), as in the paper's own Fig. 14 (8 %, so the paper's claim does not hold per kernel either); dotp's 5 % is presumably its closing `amoadd` of 256 partial sums onto four words (unconfirmed)"
         rests_on: [D-0021, D-0035]
       - quantity: 12.8 mm², 482 MHz worst case (§6.2)
         paper_text: 12.8 mm²; SS/TT = 482/600
@@ -370,15 +369,15 @@ sections:
       IPC counts barrier sleep (D-0021 item 4), measured with `minstret` in an
       instrumented copy of the kernels.
     rows:
-      - {item: matmul, quantity: IPC, paper: 0.88, kind: text, measure: {table: kernels, metric: ipc}, owner: "#141p", rests_on: [D-0027, D-0018], cause: "bank conflicts and RAW stalls: LSU 4–14 % and RAW 3–9 % of core-cycles at 16c (#141s), 19 % stalled in all at 256c"}
+      - {item: matmul, quantity: IPC, paper: 0.88, kind: text, measure: {table: kernels, metric: ipc}, owner: "#141p", rests_on: [D-0027, D-0018], cause: "bank conflicts and RAW stalls: LSU 9 % and RAW 11 % of core-cycles at 256c (#141s; 4–14 % and 3–9 % at 16c)"}
       - {item: matmul, quantity: OP/cycle, paper: 285, kind: text, measure: {table: kernels, metric: opc, per_core: true, digits: 3}, owner: "#141p", rests_on: [D-0027], cause: "the IPC row's: OP per instruction is 1.18 against the paper's 1.27 (285 / 0.88 / 256)"}
-      - {item: conv2d, quantity: IPC, paper: 0.87, kind: text, measure: {table: kernels, metric: ipc}, owner: "#141p", rests_on: [D-0027], cause: "RAW stalls, 43–45 % of core-cycles at 16c (#141s): a load's or MAC's consumer waits, the core has no forwarding and the -O3 schedule ignores the 1/3/5-cycle loads (D-0007, D-0010, D-0018 item 5)"}
+      - {item: conv2d, quantity: IPC, paper: 0.87, kind: text, measure: {table: kernels, metric: ipc}, owner: "#141p", rests_on: [D-0027], cause: "RAW stalls, 35 % of core-cycles at 256c (43–45 % at 16c) (#141s): a load's or MAC's consumer waits, the core has no forwarding and the -O3 schedule ignores the 1/3/5-cycle loads (D-0007, D-0010, D-0018 item 5)"}
       - {item: conv2d, quantity: OP/cycle, paper: 336, kind: text, measure: {table: kernels, metric: opc, per_core: true, digits: 3}, owner: "#141p", rests_on: [D-0027], cause: "the IPC row's, and 0.60 OP per instruction against the paper's 1.51: each output pixel reloads its nine inputs (nine loads per nine MACs, no register reuse across the window), untuned as D-0018 item 5 allows"}
-      - {item: dct, quantity: IPC, paper: 0.93, kind: text, measure: {table: kernels, metric: ipc}, owner: "#141p", rests_on: [D-0027], cause: "RAW stalls, 32–33 % of core-cycles at 16c (#141s): a load's or MAC's consumer waits, the core has no forwarding and the -O3 schedule ignores the 1/3/5-cycle loads (D-0007, D-0010, D-0018 item 5)"}
+      - {item: dct, quantity: IPC, paper: 0.93, kind: text, measure: {table: kernels, metric: ipc}, owner: "#141p", rests_on: [D-0027], cause: "RAW stalls, 32 % of core-cycles at 256c (32–33 % at 16c) (#141s): a load's or MAC's consumer waits, the core has no forwarding and the -O3 schedule ignores the 1/3/5-cycle loads (D-0007, D-0010, D-0018 item 5)"}
       - {item: dct, quantity: OP/cycle, paper: 168, kind: text, measure: {table: kernels, metric: opc, per_core: true, digits: 3}, owner: "#141p", rests_on: [D-0027], cause: "the IPC row's, and 0.50 OP per instruction against the paper's 0.71: every MAC loads its coefficient from the stack beside its operand, untuned as D-0018 item 5 allows"}
-      - {item: axpy, quantity: IPC, paper: 0.76, kind: text, measure: {table: kernels, metric: ipc}, owner: "#141p", rests_on: [D-0027], cause: "RAW stalls, 35–39 % of core-cycles at 16c (#141s): a load's or MAC's consumer waits, the core has no forwarding and the -O3 schedule ignores the 1/3/5-cycle loads (D-0007, D-0010, D-0018 item 5); at 256c the barrier's 14 % sleep adds"}
+      - {item: axpy, quantity: IPC, paper: 0.76, kind: text, measure: {table: kernels, metric: ipc}, owner: "#141p", rests_on: [D-0027], cause: "RAW stalls, 37 % of core-cycles at 256c (35–39 % at 16c) (#141s): a load's or MAC's consumer waits, the core has no forwarding and the -O3 schedule ignores the 1/3/5-cycle loads (D-0007, D-0010, D-0018 item 5); at 256c the barrier's 15 % sleep adds"}
       - {item: axpy, quantity: OP/cycle, paper: 90, kind: text, measure: {table: kernels, metric: opc, per_core: true, digits: 3}, owner: "#141p", rests_on: [D-0027], cause: "the IPC row's: OP per instruction is 0.41 against the paper's 0.46"}
-      - {item: dotp, quantity: IPC, paper: 0.74, kind: text, measure: {table: kernels, metric: ipc}, owner: "#141p", rests_on: [D-0027], cause: "RAW stalls, 30–34 % of core-cycles at 16c (#141s): a load's or MAC's consumer waits, the core has no forwarding and the -O3 schedule ignores the 1/3/5-cycle loads (D-0007, D-0010, D-0018 item 5); at 256c the barrier's 21 % sleep adds"}
+      - {item: dotp, quantity: IPC, paper: 0.74, kind: text, measure: {table: kernels, metric: ipc}, owner: "#141p", rests_on: [D-0027], cause: "RAW stalls, 30 % of core-cycles at 256c (30–34 % at 16c) (#141s): a load's or MAC's consumer waits, the core has no forwarding and the -O3 schedule ignores the 1/3/5-cycle loads (D-0007, D-0010, D-0018 item 5); at 256c the barrier's 21 % sleep adds"}
       - {item: dotp, quantity: OP/cycle, paper: 92, kind: text, measure: {table: kernels, metric: opc, per_core: true, digits: 3}, owner: "#141p", rests_on: [D-0027], cause: "the IPC row's: OP per instruction is 0.51, the paper's 0.49"}
       - quantity: power and GOPS/W, every kernel
         paper_text: Table 1
@@ -402,76 +401,78 @@ sections:
       - {item: conv2d, quantity: without barrier, paper: 256, approx: true, kind: plot, measure: {table: kernels, metric: speed_nobar, per_core: true, percent: true, digits: 0}, owner: "#141p", cause: "the baseline, not the cluster: VER-IDEAL-001's lone core is core 0, whose WPC columns include the image's border column 0, which no core computes, so its share is (WPC − 1)/WPC of every other core's: 3/4 at 256c (solo / parallel = 0.755), 7/8 on g4t2c2 (86 %) and 3/4 on the four-core-tile 16c clusters (73–76 %); scaled to a full share the cluster is at ≈100 % of ideal"}
       - {item: dct, quantity: with barrier, paper: 235, approx: true, kind: plot, measure: {table: kernels, metric: speed_bar, per_core: true, percent: true, digits: 0}, owner: "#141p", cause: "better: every dct access stays in the core's own tile and the shares are equal (D-0018 item 2), so the parallel run costs what the lone core's does (98 %) and 0.7 % of cycles sleep at the barrier"}
       - {item: dct, quantity: without barrier, paper: 256, approx: true, kind: plot, measure: {table: kernels, metric: speed_nobar, per_core: true, percent: true, digits: 0}, owner: "#141p"}
-      - {item: axpy, quantity: with barrier, paper: 195, approx: true, kind: plot, measure: {table: kernels, metric: speed_bar, per_core: true, percent: true, digits: 0}, owner: "#141p", cause: "better: the barrier's sleep is about the paper's in cycles (≈510 per core against ≈620 implied by its 25 % of an IPC-0.76 run of our instruction count), but our run is longer by its RAW stalls, so the barrier is a smaller share (14 %)"}
+      - {item: axpy, quantity: with barrier, paper: 195, approx: true, kind: plot, measure: {table: kernels, metric: speed_bar, per_core: true, percent: true, digits: 0}, owner: "#141p", cause: "better: the barrier's sleep is about the paper's in cycles (≈510 per core against ≈620 implied by its 25 % of an IPC-0.76 run of our instruction count), but our run is longer by its RAW stalls, so the barrier is a smaller share (15 %)"}
       - {item: axpy, quantity: without barrier, paper: 256, approx: true, kind: plot, measure: {table: kernels, metric: speed_nobar, per_core: true, percent: true, digits: 0}, owner: "#141p"}
       - {item: dotp, quantity: with barrier, paper: 190, approx: true, kind: plot, measure: {table: kernels, metric: speed_bar, per_core: true, percent: true, digits: 0}, owner: "#141p"}
       - {item: dotp, quantity: without barrier, paper: 245, approx: true, kind: plot, measure: {table: kernels, metric: speed_nobar, per_core: true, percent: true, digits: 0}, owner: "#141p"}
       - quantity: memory-bound kernels reach at least 75 %
         paper_text: ≥ 75 %
         kind: claim
-        ours: axpy **86 %**, dotp **78 %** of ideal with the barrier (256c)
+        ours: axpy **85 %**, dotp **78 %** of ideal with the barrier (256c)
         verdict: reproduced
       - quantity: about 10 % lost to synchronisation in compute-bound kernels
         paper_text: ≈ 10 %
         kind: claim
-        ours: matmul **3.3 %**, conv2d **4.2 %**, dct **0.7 %** of cycles asleep at the barrier (256c)
+        ours: matmul **2.6 %**, conv2d **4.3 %**, dct **0.6 %** of cycles asleep at the barrier (256c)
         verdict: reproduced
 
   - title: "Fig. 14: cycle breakdown"
     clauses: [VER-BRK-001]
-    owner: "#141s (the six classes at 256 cores: a re-run of `make measure256`)"
+    owner: "#141s"
     note: |
       Two readings. The first fifteen rows need no counters: issue (IPC) against the
       paper's compute + control, sleep at the barrier against its synchronisation, and
       1 − IPC − sleep against its I$ + LSU + RAW stalls. The thirty after them are VER-CNT-001's
-      classes, counted in the core (D-0035; #141s); a record made before the counters (the
-      256-core run of #141p) has the first reading only.
+      classes, counted in the core (D-0035; #141s), from the 256-core re-run of 2026-11-03.
+      The two readings split the barrier differently: the first counts a core from its own
+      finish, the counters from its sleep, so the arrival `amoadd` on the shared counter is
+      synchronisation in the first and RAW in the second (D-0035 item 4).
     rows:
-      - {item: matmul, quantity: compute + control, paper: 88, kind: cycles-share, measure: {table: kernels, metric: ipc, percent: true, digits: 0}, owner: "#141p", cause: "issue is Table 1's IPC, so its cause: LSU 4–14 % and RAW 3–9 % of core-cycles stalled at 16c (#141s)"}
+      - {item: matmul, quantity: compute + control, paper: 88, kind: cycles-share, measure: {table: kernels, metric: ipc, percent: true, digits: 0}, owner: "#141p", cause: "issue is Table 1's IPC, so its cause: RAW 11 % and LSU 9 % of core-cycles stalled at 256c (#141s; LSU 4–14 % and RAW 3–9 % at 16c)"}
       - {item: matmul, quantity: synchronisation, paper: 3, kind: cycles-share, measure: {table: kernels, metric: sync, percent: true, digits: 0}, owner: "#141p"}
-      - {item: matmul, quantity: stalls, paper: 9, kind: cycles-share, measure: {table: kernels, metric: stall, percent: true, digits: 0}, owner: "#141p", cause: "LSU 4–14 % and RAW 3–9 % of core-cycles at 16c (#141s), against the paper's ≈1 % RAW; the six classes at 256c await #141s's re-run"}
-      - {item: conv2d, quantity: compute + control, paper: 88, kind: cycles-share, measure: {table: kernels, metric: ipc, percent: true, digits: 0}, owner: "#141p", cause: "issue is Table 1's IPC, so its cause: RAW 43–45 % of core-cycles stalled at 16c (#141s)"}
+      - {item: matmul, quantity: stalls, paper: 9, kind: cycles-share, measure: {table: kernels, metric: stall, percent: true, digits: 0}, owner: "#141p", cause: "counted at 256c (#141s): RAW 11 %, LSU 9 %, I$ 1 % of core-cycles, against the paper's ≈1 % RAW; RAW is a load's or MAC's consumer waiting, the core has no forwarding and the -O3 schedule ignores the 1/3/5-cycle loads (D-0007, D-0010, D-0018 item 5)"}
+      - {item: conv2d, quantity: compute + control, paper: 88, kind: cycles-share, measure: {table: kernels, metric: ipc, percent: true, digits: 0}, owner: "#141p", cause: "issue is Table 1's IPC, so its cause: RAW 35 % and LSU 1 % of core-cycles stalled at 256c (#141s; RAW 43–45 % at 16c)"}
       - {item: conv2d, quantity: synchronisation, paper: 10, kind: cycles-share, measure: {table: kernels, metric: sync, percent: true, digits: 0}, owner: "#141p", cause: "the cores' shares are equal and their run is longer by its RAW stalls, so the barrier's sleep is a smaller share"}
-      - {item: conv2d, quantity: stalls, paper: 2, kind: cycles-share, measure: {table: kernels, metric: stall, percent: true, digits: 0}, owner: "#141p", cause: "RAW 43–45 % of core-cycles at 16c (#141s), against the paper's ≈1 % RAW; the six classes at 256c await #141s's re-run"}
-      - {item: dct, quantity: compute + control, paper: 93, kind: cycles-share, measure: {table: kernels, metric: ipc, percent: true, digits: 0}, owner: "#141p", cause: "issue is Table 1's IPC, so its cause: RAW 32–33 % of core-cycles stalled at 16c (#141s)"}
+      - {item: conv2d, quantity: stalls, paper: 2, kind: cycles-share, measure: {table: kernels, metric: stall, percent: true, digits: 0}, owner: "#141p", cause: "counted at 256c (#141s): RAW 35 %, LSU 1 %, I$ 3 % of core-cycles, against the paper's ≈1 % RAW; RAW is a load's or MAC's consumer waiting, the core has no forwarding and the -O3 schedule ignores the 1/3/5-cycle loads (D-0007, D-0010, D-0018 item 5)"}
+      - {item: dct, quantity: compute + control, paper: 93, kind: cycles-share, measure: {table: kernels, metric: ipc, percent: true, digits: 0}, owner: "#141p", cause: "issue is Table 1's IPC, so its cause: RAW 32 % and LSU 1 % of core-cycles stalled at 256c (#141s; RAW 32–33 % at 16c)"}
       - {item: dct, quantity: synchronisation, paper: 3, kind: cycles-share, measure: {table: kernels, metric: sync, percent: true, digits: 0}, owner: "#141p"}
-      - {item: dct, quantity: stalls, paper: 4, kind: cycles-share, measure: {table: kernels, metric: stall, percent: true, digits: 0}, owner: "#141p", cause: "RAW 32–33 % of core-cycles at 16c (#141s), against the paper's ≈1 % RAW; the six classes at 256c await #141s's re-run"}
-      - {item: axpy, quantity: compute + control, paper: 75, kind: cycles-share, measure: {table: kernels, metric: ipc, percent: true, digits: 0}, owner: "#141p", cause: "issue is Table 1's IPC, so its cause: RAW 35–39 % of core-cycles stalled at 16c (#141s)"}
+      - {item: dct, quantity: stalls, paper: 4, kind: cycles-share, measure: {table: kernels, metric: stall, percent: true, digits: 0}, owner: "#141p", cause: "counted at 256c (#141s): RAW 32 %, LSU 1 %, I$ 3 % of core-cycles, against the paper's ≈1 % RAW; RAW is a load's or MAC's consumer waiting, the core has no forwarding and the -O3 schedule ignores the 1/3/5-cycle loads (D-0007, D-0010, D-0018 item 5)"}
+      - {item: axpy, quantity: compute + control, paper: 75, kind: cycles-share, measure: {table: kernels, metric: ipc, percent: true, digits: 0}, owner: "#141p", cause: "issue is Table 1's IPC, so its cause: RAW 37 % and LSU 1 % of core-cycles stalled at 256c (#141s; RAW 35–39 % at 16c)"}
       - {item: axpy, quantity: synchronisation, paper: 25, kind: cycles-share, measure: {table: kernels, metric: sync, percent: true, digits: 0}, owner: "#141p", cause: "as Fig. 13's axpy row: about the paper's barrier in cycles, diluted by a run made longer by RAW stalls"}
-      - {item: axpy, quantity: stalls, paper: 0, kind: cycles-share, measure: {table: kernels, metric: stall, percent: true, digits: 0}, owner: "#141p", cause: "RAW 35–39 % of core-cycles at 16c (#141s), against the paper's ≈1 % RAW; the six classes at 256c await #141s's re-run"}
-      - {item: dotp, quantity: compute + control, paper: 74, kind: cycles-share, measure: {table: kernels, metric: ipc, percent: true, digits: 0}, owner: "#141p", cause: "issue is Table 1's IPC, so its cause: RAW 30–34 % of core-cycles stalled at 16c (#141s)"}
+      - {item: axpy, quantity: stalls, paper: 0, kind: cycles-share, measure: {table: kernels, metric: stall, percent: true, digits: 0}, owner: "#141p", cause: "counted at 256c (#141s): RAW 37 %, LSU 1 %, I$ 3 % of core-cycles, against the paper's ≈1 % RAW; RAW is a load's or MAC's consumer waiting, the core has no forwarding and the -O3 schedule ignores the 1/3/5-cycle loads (D-0007, D-0010, D-0018 item 5)"}
+      - {item: dotp, quantity: compute + control, paper: 74, kind: cycles-share, measure: {table: kernels, metric: ipc, percent: true, digits: 0}, owner: "#141p", cause: "issue is Table 1's IPC, so its cause: RAW 30 % and LSU 5 % of core-cycles stalled at 256c (#141s; RAW 30–34 % at 16c)"}
       - {item: dotp, quantity: synchronisation, paper: 22, kind: cycles-share, measure: {table: kernels, metric: sync, percent: true, digits: 0}, owner: "#141p"}
-      - {item: dotp, quantity: stalls, paper: 4, kind: cycles-share, measure: {table: kernels, metric: stall, percent: true, digits: 0}, owner: "#141p", cause: "RAW 30–34 % of core-cycles at 16c (#141s), against the paper's ≈1 % RAW; the six classes at 256c await #141s's re-run"}
-      - {item: matmul, quantity: "compute", paper: 56, kind: cycles-share, measure: {table: kernels, metric: cls_compute, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: dotp, quantity: stalls, paper: 4, kind: cycles-share, measure: {table: kernels, metric: stall, percent: true, digits: 0}, owner: "#141p", cause: "counted at 256c (#141s): RAW 30 %, LSU 5 %, I$ 4 % of core-cycles, against the paper's ≈1 % RAW; RAW is a load's or MAC's consumer waiting, the core has no forwarding and the -O3 schedule ignores the 1/3/5-cycle loads (D-0007, D-0010, D-0018 item 5)"}
+      - {item: matmul, quantity: "compute", paper: 56, kind: cycles-share, measure: {table: kernels, metric: cls_compute, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035], cause: "issue is 77 % against 88 %: the RAW and LSU stalls take the rest; of what issues, the compute share is about the paper's (59 % against its 64 %)"}
       - {item: matmul, quantity: "control", paper: 32, kind: cycles-share, measure: {table: kernels, metric: cls_control, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
       - {item: matmul, quantity: "synchronisation (counted)", paper: 3, kind: cycles-share, measure: {table: kernels, metric: cls_sync, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
       - {item: matmul, quantity: "I$", paper: 0, kind: cycles-share, measure: {table: kernels, metric: cls_icache, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
       - {item: matmul, quantity: "LSU", paper: 8, kind: cycles-share, measure: {table: kernels, metric: cls_lsu, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
-      - {item: matmul, quantity: "RAW", paper: 1, kind: cycles-share, measure: {table: kernels, metric: cls_raw, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
-      - {item: conv2d, quantity: "compute", paper: 66, kind: cycles-share, measure: {table: kernels, metric: cls_compute, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
-      - {item: conv2d, quantity: "control", paper: 22, kind: cycles-share, measure: {table: kernels, metric: cls_control, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
-      - {item: conv2d, quantity: "synchronisation (counted)", paper: 10, kind: cycles-share, measure: {table: kernels, metric: cls_sync, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: matmul, quantity: "RAW", paper: 1, kind: cycles-share, measure: {table: kernels, metric: cls_raw, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035], cause: "a load's or MAC's consumer waits: the core has no forwarding and the -O3 schedule ignores the 1/3/5-cycle loads (D-0007, D-0010, D-0018 item 5); D-0035 item 4 counts a load-use wait RAW"}
+      - {item: conv2d, quantity: "compute", paper: 66, kind: cycles-share, measure: {table: kernels, metric: cls_compute, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035], cause: "each output pixel reloads its nine inputs, so as many loads (control) issue as MACs (compute), 0.60 OP per instruction against the paper's 1.51 (Table 1), and RAW stalls take 35 %; untuned as D-0018 item 5 allows"}
+      - {item: conv2d, quantity: "control", paper: 22, kind: cycles-share, measure: {table: kernels, metric: cls_control, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035], cause: "the conv2d compute row's: nine loads per nine MACs"}
+      - {item: conv2d, quantity: "synchronisation (counted)", paper: 10, kind: cycles-share, measure: {table: kernels, metric: cls_sync, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035], cause: "the run is longer by its RAW stalls, so the barrier's sleep is a smaller share (4 % by the sleep reading too)"}
       - {item: conv2d, quantity: "I$", paper: 2, kind: cycles-share, measure: {table: kernels, metric: cls_icache, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
       - {item: conv2d, quantity: "LSU", paper: 0, kind: cycles-share, measure: {table: kernels, metric: cls_lsu, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
-      - {item: conv2d, quantity: "RAW", paper: 0, kind: cycles-share, measure: {table: kernels, metric: cls_raw, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
-      - {item: dct, quantity: "compute", paper: 65, kind: cycles-share, measure: {table: kernels, metric: cls_compute, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
-      - {item: dct, quantity: "control", paper: 28, kind: cycles-share, measure: {table: kernels, metric: cls_control, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: conv2d, quantity: "RAW", paper: 0, kind: cycles-share, measure: {table: kernels, metric: cls_raw, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035], cause: "a load's or MAC's consumer waits: the core has no forwarding and the -O3 schedule ignores the 1/3/5-cycle loads (D-0007, D-0010, D-0018 item 5); D-0035 item 4 counts a load-use wait RAW"}
+      - {item: dct, quantity: "compute", paper: 65, kind: cycles-share, measure: {table: kernels, metric: cls_compute, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035], cause: "every MAC loads its coefficient beside its operand (control), and the fixed-point scaling `srai` counts control by D-0035 item 3; RAW stalls take 32 %"}
+      - {item: dct, quantity: "control", paper: 28, kind: cycles-share, measure: {table: kernels, metric: cls_control, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035], cause: "the dct compute row's: a coefficient load per MAC and the scaling shifts"}
       - {item: dct, quantity: "synchronisation (counted)", paper: 3, kind: cycles-share, measure: {table: kernels, metric: cls_sync, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
       - {item: dct, quantity: "I$", paper: 2, kind: cycles-share, measure: {table: kernels, metric: cls_icache, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
       - {item: dct, quantity: "LSU", paper: 1, kind: cycles-share, measure: {table: kernels, metric: cls_lsu, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
-      - {item: dct, quantity: "RAW", paper: 1, kind: cycles-share, measure: {table: kernels, metric: cls_raw, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: dct, quantity: "RAW", paper: 1, kind: cycles-share, measure: {table: kernels, metric: cls_raw, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035], cause: "a load's or MAC's consumer waits: the core has no forwarding and the -O3 schedule ignores the 1/3/5-cycle loads (D-0007, D-0010, D-0018 item 5); D-0035 item 4 counts a load-use wait RAW"}
       - {item: axpy, quantity: "compute", paper: 17, kind: cycles-share, measure: {table: kernels, metric: cls_compute, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
-      - {item: axpy, quantity: "control", paper: 58, kind: cycles-share, measure: {table: kernels, metric: cls_control, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
-      - {item: axpy, quantity: "synchronisation (counted)", paper: 25, kind: cycles-share, measure: {table: kernels, metric: cls_sync, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: axpy, quantity: "control", paper: 58, kind: cycles-share, measure: {table: kernels, metric: cls_control, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035], cause: "issue is 52 % against 75 %: the loads and stores wait out RAW stalls (37 %) instead of issuing; compute, which waits on them, is the paper's"}
+      - {item: axpy, quantity: "synchronisation (counted)", paper: 25, kind: cycles-share, measure: {table: kernels, metric: cls_sync, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035], cause: "the barrier's arrival: 256 `amoadd`s queue on one counter's bank and each core waits for its result, which D-0035 item 4 counts RAW, not synchronisation; the sleep reading above (finish to end) gives 15 %, and the gap, ≈285 cycles per core, is the order of that queue (inferred, not traced)"}
       - {item: axpy, quantity: "I$", paper: 0, kind: cycles-share, measure: {table: kernels, metric: cls_icache, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
       - {item: axpy, quantity: "LSU", paper: 0, kind: cycles-share, measure: {table: kernels, metric: cls_lsu, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
-      - {item: axpy, quantity: "RAW", paper: 0, kind: cycles-share, measure: {table: kernels, metric: cls_raw, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: axpy, quantity: "RAW", paper: 0, kind: cycles-share, measure: {table: kernels, metric: cls_raw, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035], cause: "a load's or MAC's consumer waits: the core has no forwarding and the -O3 schedule ignores the 1/3/5-cycle loads (D-0007, D-0010, D-0018 item 5); D-0035 item 4 counts a load-use wait RAW; the barrier's arrival adds ≈8 points (the synchronisation row's)"}
       - {item: dotp, quantity: "compute", paper: 18, kind: cycles-share, measure: {table: kernels, metric: cls_compute, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
-      - {item: dotp, quantity: "control", paper: 56, kind: cycles-share, measure: {table: kernels, metric: cls_control, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
-      - {item: dotp, quantity: "synchronisation (counted)", paper: 22, kind: cycles-share, measure: {table: kernels, metric: cls_sync, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: dotp, quantity: "control", paper: 56, kind: cycles-share, measure: {table: kernels, metric: cls_control, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035], cause: "issue is 53 % against 74 %: the loads wait out RAW stalls (30 %) instead of issuing; compute, which waits on them, is the paper's"}
+      - {item: dotp, quantity: "synchronisation (counted)", paper: 22, kind: cycles-share, measure: {table: kernels, metric: cls_sync, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035], cause: "the barrier's arrival: 256 `amoadd`s queue on one counter's bank and each core waits for its result, which D-0035 item 4 counts RAW, not synchronisation; the sleep reading above (finish to end) gives 21 %, and the gap, ≈335 cycles per core, is the order of that queue (inferred, not traced)"}
       - {item: dotp, quantity: "I$", paper: 1, kind: cycles-share, measure: {table: kernels, metric: cls_icache, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
       - {item: dotp, quantity: "LSU", paper: 3, kind: cycles-share, measure: {table: kernels, metric: cls_lsu, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
-      - {item: dotp, quantity: "RAW", paper: 0, kind: cycles-share, measure: {table: kernels, metric: cls_raw, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035]}
+      - {item: dotp, quantity: "RAW", paper: 0, kind: cycles-share, measure: {table: kernels, metric: cls_raw, percent: true, digits: 0}, owner: "#141s", rests_on: [D-0035], cause: "a load's or MAC's consumer waits: the core has no forwarding and the -O3 schedule ignores the 1/3/5-cycle loads (D-0007, D-0010, D-0018 item 5); D-0035 item 4 counts a load-use wait RAW; the barrier's arrival adds ≈12 points (the synchronisation row's)"}
 
   - title: "Fig. 15, §8.2.1: double-buffered kernels"
     clauses: [VER-DBUF-001]
