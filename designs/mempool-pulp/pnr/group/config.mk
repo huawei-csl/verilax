@@ -1,7 +1,7 @@
-# MemPool's group, assembled over sixteen hardened tiles (TODO #141f, D-0031).
-#
-# COPIED from designs/mempool/pnr/ at da4f239 (TODO #148e), paths renamed and
+# COPIED from designs/mempool/pnr/ at f5523be (TODO #148e), paths renamed and
 # nothing else changed; D-* and clause references are the mempool tree's.
+#
+# MemPool's group, assembled over sixteen hardened tiles (TODO #141f, D-0031).
 #
 # The paper implemented the group flat (CON-FLOW-001); D-0031 records why this
 # one is built from tile macros instead, and what that costs. ../config.mk

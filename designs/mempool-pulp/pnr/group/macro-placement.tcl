@@ -1,3 +1,6 @@
+# COPIED from designs/mempool/pnr/ at f5523be (TODO #148e), paths renamed and
+# nothing else changed; D-* and clause references are the mempool tree's.
+#
 # MemPool group's sixteen tiles (TODO #141f, D-0031, CON-FLOOR-001): a 4x4
 # grid right of the left strip, the lower two rows R0 and the upper two MX
 # (flipped about the x axis), so every tile's top edge faces the central

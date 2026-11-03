@@ -1,3 +1,6 @@
+# COPIED from designs/mempool/pnr/ at f5523be (TODO #148e), paths renamed and
+# nothing else changed; D-* and clause references are the mempool tree's.
+#
 # MemPool group's power grid over its sixteen hardened tiles (TODO #141f): the
 # platform's flat standard-cell grid (platforms/asap7/openRoad/pdn/
 # grid_strategy-M1-M2-M5-M6.tcl) WITHOUT its macro grids, as

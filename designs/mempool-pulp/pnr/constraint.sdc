@@ -37,9 +37,9 @@
 # write_sdc carries between stages; ideal before CTS, so placement sees no
 # change). Measured on the same placement: 3 hold violators, -5 ps in all.
 #
-# DELTA from designs/mempool/pnr/constraint.sdc (copied at da4f239): this
-# block, written out for mempool's #141f in TODO.md and applied here first
-# (TODO #148e); the mempool copy takes it when #141f does.
+# Applied here first (TODO #148e), from the fix written out for mempool's
+# #141f; designs/mempool/pnr/constraint.sdc took the same block at 63525fe,
+# so the two differ in this comment only.
 current_design mp_tile
 
 set clk_name        core_clock
