@@ -280,6 +280,9 @@ def test_a_todo_tree_whose_item_is_in_progress_is_claimed_not_landed(clone: Path
     assert item is IN_PROGRESS and named
     assert HM.worktree_verdict(f, item, named)[0] == "claimed"
     assert HM.worktree_verdict(f, DONE, True)[0] == "landed"
+    # An open item's kept tree has landed only part of it: no rm advice.
+    verdict, note = HM.worktree_verdict(f, {**IN_PROGRESS, "state": "open"}, True)
+    assert verdict == "partly landed" and "wt.sh rm" not in note
     # Unlanded commits under an item marked done is a finding of its own.
     commit_in(t, "c.txt")
     f = facts_of(clone)["todo-5"]

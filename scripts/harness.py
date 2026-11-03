@@ -2015,10 +2015,10 @@ def item_for(fact: dict, by_id: dict[str, dict]) -> tuple[dict | None, bool]:
 # LIFECYCLE is the order of a task's life, which is how the table is sorted and
 # the summary counted: a tree is made, its claim lands, work happens in it, the
 # work is committed, it lands, the item closes.
-VERDICTS = ("live run", "in progress", "in use", "unlanded", "claimed", "landed", "empty", "detached")
-LIFECYCLE = ("empty", "claimed", "live run", "in progress", "in use", "unlanded", "landed", "detached")
+VERDICTS = ("live run", "in progress", "in use", "unlanded", "claimed", "partly landed", "landed", "empty", "detached")
+LIFECYCLE = ("empty", "claimed", "live run", "in progress", "in use", "unlanded", "partly landed", "landed", "detached")
 VERDICT_PAINT = {"live run": "red", "in progress": "yellow", "in use": "yellow",
-                 "unlanded": "magenta", "claimed": "cyan", "landed": "green",
+                 "unlanded": "magenta", "claimed": "cyan", "partly landed": "cyan", "landed": "green",
                  "empty": "grey", "detached": "grey"}
 
 
@@ -2028,8 +2028,12 @@ def worktree_verdict(f: dict, item: dict | None, named: bool = False) -> tuple[s
     Decided in VERDICTS' order, the order of harm: a live run must not be rebased under, dirt
     must not be discarded, and only a tree whose every commit is on `main` is
     `wt.sh rm`'s to remove — which is what `landed` and `empty` both say,
-    `claimed` excepted because the item the tree is named for is still in
-    progress (`named`: the slug is `todo-<id>`, not merely a commit citing it).
+    `claimed` and `partly landed` excepted because the item the tree is named
+    for is not done yet (`named`: the slug is `todo-<id>`, not merely a commit
+    citing it). Such a tree was kept with `wt.sh land --keep`, often for the
+    ignored build it holds, which `wt.sh rm` would delete; a plain `land`
+    removes the tree itself, so `landed` is the leftover of a kept tree whose
+    item has since closed.
     """
     slug = f["slug"] or f["path"].name
     item_state = item["state"] if item else ""
@@ -2050,6 +2054,9 @@ def worktree_verdict(f: dict, item: dict | None, named: bool = False) -> tuple[s
         return "detached", f"no branch; nothing beyond main — not wt.sh's to remove"
     if named and item_state == "in progress":
         return "claimed", f"#{item['id']} is in progress; everything committed is on main — keep"
+    if named and item_state == "open" and f["committed"]:
+        return "partly landed", (f"#{item['id']} is still open; what it committed is on main — keep "
+                                 f"(its ignored build may be the only copy) until #{item['id']} is done")
     if f["committed"]:
         return "landed", f"everything it committed is on main — scripts/wt.sh rm {slug}"
     return "empty", f"never committed — scripts/wt.sh rm {slug}"
