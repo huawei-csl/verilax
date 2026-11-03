@@ -624,6 +624,10 @@ def write_macros_full(runs, km, dm, am):
         mac[f"Full{n}Speed"] = f(x["speed_bar"], 0)
         mac[f"Full{n}Sync"] = f(x["sync"] * 100, 1)
         mac[f"Full{n}Stall"] = f(x["stall"] * 100, 0)
+        # VER-CNT-001's six classes (D-0035), present once the record has the counters
+        for cls in ("compute", "control", "sync", "icache", "lsu", "raw"):
+            if f"cls_{cls}" in x:
+                mac[f"Full{n}Cls{cls.capitalize()}"] = f(x[f"cls_{cls}"] * 100, 0)
         d = dm[(c, k)]
         mac[f"FullDb{n}IPC"] = f(d["ipc"])
         mac[f"FullDb{n}OPC"] = f(d["steady_opc"], 0)
@@ -636,6 +640,11 @@ def write_macros_full(runs, km, dm, am):
     mac["FullScaleMin"], mac["FullScaleMax"] = f(min(scale), 0), f(max(scale), 0)
     mac["FullSyncMax"] = f(max(sync), 1)
     mac["FullStallMin"], mac["FullStallMax"] = f(min(stall), 0), f(max(stall), 0)
+    if all("cls_raw" in km[(c, k)] for k in KERNELS):
+        raw = [km[(c, k)]["cls_raw"] * 100 for k in KERNELS]
+        mac["FullRawMin"], mac["FullRawMax"] = f(min(raw), 0), f(max(raw), 0)
+        ctl = [km[(c, k)]["cls_control"] * 100 for k in KERNELS]
+        mac["FullControlMin"], mac["FullControlMax"] = f(min(ctl), 0), f(max(ctl), 0)
     mac["FullOPCmax"] = f(max(km[(c, k)]["opc"] for k in KERNELS), 0)
     mac["FullCores"] = str(km[(c, KERNELS[0])]["cores"])
     for a, x in am.items():
