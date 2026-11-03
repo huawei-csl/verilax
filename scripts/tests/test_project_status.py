@@ -256,6 +256,8 @@ def test_empty_unlanded_landed_and_dirty(clone: Path) -> None:
     assert "scripts/wt.sh rm empty" in HM.worktree_verdict(f["empty"], None)[1]
     assert "scripts/wt.sh rm landed" in HM.worktree_verdict(f["landed"], None)[1]
     assert "scripts/wt.sh land" in HM.worktree_verdict(f["unlanded"], None)[1]
+    assert HM.worktree_verdict({**f["unlanded"], "queued": True}, None)[0] == "queued"
+    assert "FAILED" in HM.worktree_verdict({**f["unlanded"], "queue_failed": True}, None)[1]
 
 
 def test_verified_is_the_stamp_of_this_very_tree(clone: Path) -> None:

@@ -1453,6 +1453,10 @@ cleanup() {
     [ -n "${STAGE_PGID:-}" ] && kill -TERM -- "-${STAGE_PGID}" 2>/dev/null
     [ -n "${WT_PATCH:-}" ] && rm -f "${WT_PATCH}"
     [ "${OWN_LOCK:-0}" = 1 ] && rm -f "${LOCK}"
+    # A land queued behind this run may move main now that it is over
+    # (scripts/wt.sh drain). `kick` detaches it and is a no-op on an empty queue.
+    [ "${OWN_LOCK:-0}" = 1 ] && [ -f "${REPO_DIR}/scripts/wt.sh" ] &&
+        ( cd "${REPO_DIR}" && bash scripts/wt.sh kick ) >/dev/null 2>&1 </dev/null
     flow_self_rm
     return 0
 }

@@ -357,13 +357,54 @@ def test_a_live_run_in_main_does_not_stop_a_land_elsewhere(live_main: Path) -> N
     assert "carry on" in r.stderr and (live_main / "TODO.md").exists()
 
 
-def test_a_land_moving_a_live_runs_inputs_is_refused(live_main: Path) -> None:
+def test_a_land_moving_a_live_runs_inputs_is_refused_with_no_queue(live_main: Path) -> None:
+    t = new(live_main, "job")
+    commit_in(t, "designs/d/ndf/spec.md", "spec, edited\n")
+    stamp(t)
+    r = wt(t, "land", "--no-queue", ok=False)
+    assert r.returncode == 4 and "designs/d/build/.flow.pid" in r.stderr
+    assert (live_main / "designs/d/ndf/spec.md").read_text() == "spec\n"
+
+
+def queue_dir(repo: Path) -> Path:
+    return repo / ".git" / "wt-land-queue"
+
+
+def end_run(repo: Path) -> None:
+    (repo / "designs/d/build/.flow.pid").unlink()
+
+
+def test_a_land_moving_a_live_runs_inputs_queues_and_drains(live_main: Path) -> None:
     t = new(live_main, "job")
     commit_in(t, "designs/d/ndf/spec.md", "spec, edited\n")
     stamp(t)
     r = wt(t, "land", ok=False)
-    assert r.returncode == 4 and "designs/d/build/.flow.pid" in r.stderr
+    assert r.returncode == 6 and "queued" in r.stderr
     assert (live_main / "designs/d/ndf/spec.md").read_text() == "spec\n"
+    assert (queue_dir(live_main) / "job").is_file()
+    wt(live_main, "drain")                         # run still live: queued again
+    assert (queue_dir(live_main) / "job").is_file() and t.exists()
+    end_run(live_main)
+    wt(live_main, "drain")
+    assert (live_main / "designs/d/ndf/spec.md").read_text() == "spec, edited\n"
+    assert not t.exists() and not (queue_dir(live_main) / "job").exists()
+
+
+def test_a_queued_land_that_conflicts_fails_cleanly(live_main: Path) -> None:
+    t = new(live_main, "job")
+    commit_in(t, "designs/d/ndf/spec.md", "mine\n")
+    stamp(t)
+    assert wt(t, "land", ok=False).returncode == 6
+    end_run(live_main)
+    peer = new(live_main, "peer")                  # a peer lands the same line first
+    commit_in(peer, "designs/d/ndf/spec.md", "theirs\n")
+    stamp(peer)
+    wt(peer, "land")
+    wt(live_main, "drain")
+    failed = queue_dir(live_main) / "job.failed"
+    assert failed.is_file() and "exit 3" in failed.read_text()
+    assert t.exists() and git(t, "status", "--porcelain") == ""        # rebase aborted
+    assert (live_main / "designs/d/ndf/spec.md").read_text() == "theirs\n"
 
 
 def test_a_design_with_a_live_run_in_main_is_not_folded(live_main: Path) -> None:

@@ -1963,6 +1963,7 @@ def worktree_facts(primary: Path) -> list[dict]:
         elif line == "detached":
             block["branch"] = ""
     wt_root = primary / WT_DIR
+    queue = Path(git(primary, "rev-parse", "--path-format=absolute", "--git-common-dir") or primary / ".git") / "wt-land-queue"
     facts = []
     for b in blocks:
         path = Path(b["path"])
@@ -1988,6 +1989,8 @@ def worktree_facts(primary: Path) -> list[dict]:
             "verified": bool(stamp) and stamp == git(path, "rev-parse", "HEAD^{tree}"),
             "live": live_runs(path),
             "procs": processes_in(path),
+            "queued": bool(slug) and (queue / slug).is_file(),
+            "queue_failed": bool(slug) and (queue / f"{slug}.failed").is_file(),
             "date": tip[0] if tip and tip[0] else "",
             "subject": tip[1] if len(tip) > 1 else "",
         })
@@ -2015,10 +2018,10 @@ def item_for(fact: dict, by_id: dict[str, dict]) -> tuple[dict | None, bool]:
 # LIFECYCLE is the order of a task's life, which is how the table is sorted and
 # the summary counted: a tree is made, its claim lands, work happens in it, the
 # work is committed, it lands, the item closes.
-VERDICTS = ("live run", "in progress", "in use", "unlanded", "claimed", "partly landed", "landed", "empty", "detached")
-LIFECYCLE = ("empty", "claimed", "live run", "in progress", "in use", "unlanded", "partly landed", "landed", "detached")
+VERDICTS = ("live run", "in progress", "in use", "queued", "unlanded", "claimed", "partly landed", "landed", "empty", "detached")
+LIFECYCLE = ("empty", "claimed", "live run", "in progress", "in use", "unlanded", "queued", "partly landed", "landed", "detached")
 VERDICT_PAINT = {"live run": "red", "in progress": "yellow", "in use": "yellow",
-                 "unlanded": "magenta", "claimed": "cyan", "partly landed": "cyan", "landed": "green",
+                 "unlanded": "magenta", "queued": "cyan", "claimed": "cyan", "partly landed": "cyan", "landed": "green",
                  "empty": "grey", "detached": "grey"}
 
 
@@ -2044,11 +2047,16 @@ def worktree_verdict(f: dict, item: dict | None, named: bool = False) -> tuple[s
                                + (f"; {f['ahead']} commit(s) not on main" if f["ahead"] else ""))
     if f["procs"]:
         return "in use", f"{f['procs']} process(es) have their working directory here"
+    if f["ahead"] and f.get("queued"):
+        return "queued", ("rebased and verified; main fast-forwards when the live run in the main "
+                          "checkout ends (scripts/wt.sh drain) — commit nothing more here")
     if f["ahead"]:
         how = "verified" if f["verified"] else "not verified"
         note = f"{f['ahead']} commit(s) not on main, {how}, {f['behind']} behind — scripts/wt.sh land"
         if item_state == "done":
             note += f"; #{item['id']} is marked done but this is not on main"
+        if f.get("queue_failed"):
+            note += f"; its queued land FAILED — see .git/wt-land-queue/{slug}.failed"
         return "unlanded", note
     if not f["branch"]:
         return "detached", f"no branch; nothing beyond main — not wt.sh's to remove"

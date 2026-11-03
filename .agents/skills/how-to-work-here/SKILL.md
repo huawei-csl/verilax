@@ -29,9 +29,11 @@ edit in the sense above. Run `scripts/flow.sh --design <d> --reuse …` from the
 main checkout whenever the stages you need are missing or stale there and the
 host has room. Its outputs and board are then main's directly, nothing has to
 be folded, and a run in a worktree that starts cold is not needed. Peers keep
-landing meanwhile: `land` refuses only a land that moves *that run's inputs*
+landing meanwhile: a land that moves *that run's inputs*
 (`scripts/run_inputs.sh`: its design, `scripts/`, `hdl/`, `toolchains/`,
-`harness.yaml`), and `flow.sh` renames a run `_moved_` only for those same paths.
+`harness.yaml`) is rebased and verified at once and then **queued** (exit 6);
+`main` fast-forwards when the run ends, because `flow.sh` starts `wt.sh drain`
+on exit. `flow.sh` renames a run `_moved_` only for those same paths.
 Run a stage in your worktree when what you are testing is a change you have not
 landed yet. Recurring item #R7 runs whatever is still outdated in main.
 
@@ -134,8 +136,9 @@ time. `land` exits with a code that says what stopped it:
 |---|---|---|
 | 2 | a gate failed | fix it, commit, `land` again |
 | 3 | the rebase stopped on a conflict | resolve (below), `git add`, `git rebase --continue`, `land` again |
-| 4 | a live flow run / experiment reads a path this lands on, and would be renamed `_moved_` | wait for it, or ask the user; never kill it |
+| 4 | (`--no-queue` only) a live flow run / experiment reads a path this lands on, and would be renamed `_moved_` | wait for it, or ask the user; never kill it |
 | 5 | an uncommitted edit in the main checkout conflicts with what you land | tell the user which paths; do not touch their files |
+| 6 | queued: rebased and verified, but a live run in the main checkout reads what this lands | you are done; commit nothing more in this worktree. It lands when the run ends (`wt.sh drain`). `harness.py worktrees` shows it `queued`, or the failure if the drain could not land it — then run `land` yourself |
 
 ## Resolving a conflict with a peer
 
