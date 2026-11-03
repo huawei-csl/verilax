@@ -25,6 +25,17 @@
 # -77 ps after placement and opened to -526 ps after clock-tree synthesis,
 # with nothing changed but the clock. 10 % is a budget for the neighbour's
 # share, not a measurement of it; only a hardened group measures it (D-0006).
+#
+# The same argument decides hold, and there it is not a budget question: the
+# ports are timed against a register clock pin of this tile (-reference_pin),
+# standing in for the neighbour on the same tree. Before CTS the clock is
+# ideal and nothing changes; after it, the port's delay starts at that pin's
+# insertion delay instead of at zero. Against the ideal clock, cluster job
+# 5881386 (4c9238f) failed CTS: all 7368 hold-violating endpoints started at
+# an input port (worst -301 ps; sinks 485-728 ps late, median 614), repair
+# inserted 4020 hold buffers and detailed placement could not legalise 297
+# (DPL-0036). With the reference pin, STA on that run's 3_place.odb after CTS
+# left 3 violators, -5 ps in all; the 243 ps sink spread is inside the 10 %.
 current_design mp_tile
 
 set clk_name        core_clock
@@ -36,6 +47,10 @@ set clk_port [get_ports $clk_port_name]
 create_clock -name $clk_name -period $clk_period $clk_port
 
 set non_clock_inputs [lsearch -inline -all -not -exact [all_inputs] $clk_port]
-set_input_delay  [expr $clk_period * $clk_io_pct] -clock $clk_name $non_clock_inputs
-set_output_delay [expr $clk_period * $clk_io_pct] -clock $clk_name [all_outputs]
+set neighbour [lindex [get_pins -of_objects [all_registers -edge_triggered] \
+                           -filter "is_clock==1"] 0]
+set_input_delay  [expr $clk_period * $clk_io_pct] -clock $clk_name \
+    -reference_pin $neighbour $non_clock_inputs
+set_output_delay [expr $clk_period * $clk_io_pct] -clock $clk_name \
+    -reference_pin $neighbour [all_outputs]
 set_false_path -from [get_ports rst_ni]
