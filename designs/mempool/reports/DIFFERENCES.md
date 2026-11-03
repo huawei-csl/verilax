@@ -252,10 +252,24 @@ every core finishes within a few cycles of the others, where the paper's
 | histogram equalization | 40 % | **18.1× (7 %)**; 16c 4.5–4.7× (28–29 %) | ±5 % | `deviates` (lower, −82 %) | D-0029 (Halide through its C backend, eight partial histograms) |
 
 The applications are where 16 cores misled: all three lose most of their
-efficiency between 16 and 256 cores. Candidates, none confirmed: the runtime's
-one spin lock for every critical section and its fixed eight partial histograms
-(D-0029), and ray tracing's 16 pixels per core, whose imbalance a fixed scene
-does not average out.
+efficiency between 16 and 256 cores. Per-pixel, per-level and per-stage
+`rdcycle` stamps at 256 cores (2026-11-03) name the causes; none is the
+runtime's lock.
+
+- **Ray tracing** reads its `const` sphere table from L2, where the link script
+  puts `.rodata`. At 256 cores that read is contended: each pixel takes 2.1× the
+  serial run's cycles (1.0× at 16). With the table copied into L1 the run takes
+  109 k cycles, 93 % of ideal.
+- **BFS** opens its timed region with core 0 resetting two flags for each of the
+  8 192 vertices: about 45 k of its 82 k cycles. The search itself is 25 % of
+  ideal, since four of its six frontiers (1, 16, 249 and 12 vertices) are
+  narrower than the core count.
+- **Histogram equalization** is bound by its schedule (D-0029). The histogram
+  stage is eight tasks, one per partial histogram: 49 % of the run with 248
+  cores idle. The serial parts (buffer checks, zeroing and merging the partials, the CDF scan)
+  are 21 %. The output's 64 four-row strips are the rest. One-row strips help
+  little, because the stage then runs at 4.7× the serial per-pixel cost
+  (unconfirmed: hot CDF bins of the skewed image).
 | The losses split (imbalance, scheduling, extra instructions) | 3 / 6 %, 32 / 17 % | not yet | — | `not run` (#141g) | — |
 
 ### Fig. 16: energy per instruction (VER-EPI-001)
@@ -349,8 +363,10 @@ account for them.
    absolute cycles; it is a property of a four-line L0 under -O3.
 5. **Histogram equalization parallelises worse** at 16 cores (28–29 %) than the
    paper's at 256 (40 %), although Amdahl's law favours the smaller count.
-   Candidates are the runtime's eight fixed partial histograms and its single
-   lock (D-0029).
+   The cause is Amdahl's law all the same. The pipeline's serial parts take
+   65 k of the 94 k cycles at 16 cores: 34 k of buffer checks and zeroing the
+   eight partial histograms, and 31 k to merge them and scan the CDF. Neither shrinks with the
+   core count (§8.2.2).
 6. **The clock is bound by the core, not the interconnect.** The paper's
    limiting path is the group-to-group interconnect, and its deepest logic path
    is in the IPU. The only layout here is a tile, whose limiting path is the
