@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """Snapshot the mempool variant's measurement records into this paper's data/.
 
-TODO #R9, variant `mempool-pulp`. This tree has no RTL of its own yet (it
-forks from designs/mempool/'s when #141c and #141d have built what it changes,
-ndf/README.md), so every measured number in this paper is a measurement of the
-mempool variant's RTL that this variant's deltas leave unchanged. Which ones
-those are is decided by scripts/isa_delta.py and by make_figures.py's
-TRANSFER table, not here: this script only copies the records, so that the
-paper builds from a fixed snapshot and says which one.
+TODO #R9, variant `mempool-pulp`. Since edition two (2026-11-03) this
+tree's own RTL is measured (scripts/measure.py, data/runs.json); the mempool
+variant's records are snapshot for two uses only: its kernel runs, set beside
+ours so the paper can say what this variant's deltas change, and its network
+study (Figs. 4 and 5, tests/mempool_net.py), which runs traffic generators in
+the cores' place on the interconnect this variant inherits. Which use is which
+is make_figures.py's TRANSFER table; this script only copies the records, so
+that the paper builds from a fixed snapshot and says which one.
 
-It refuses a record taken on RTL, software or tests that have changed since:
-the snapshot would then describe another design.
+It refuses a kernel record taken on RTL, programs or testbench that have
+changed since: the snapshot would then describe another design. The runner
+(tests/mempool_sim.py) and the gate-netlist tests are left out of that check:
+since 1aa214f they changed only which programs the gate-netlist legs run.
 
     python3 designs/mempool-pulp/reports/paper/scripts/import_records.py
 """
@@ -26,7 +29,7 @@ HERE = Path(__file__).resolve().parent
 PAPER = HERE.parent
 REPO = PAPER.parents[3]
 SRC = REPO / "designs" / "mempool" / "reports" / "paper" / "data"     # read only
-INPUTS = ("designs/mempool/hw", "designs/mempool/sw", "designs/mempool/tests")
+INPUTS = ("designs/mempool/hw", "designs/mempool/sw", "designs/mempool/tests/sw", "designs/mempool/tests/tb")
 
 
 def git(*a: str) -> str:
@@ -36,6 +39,7 @@ def git(*a: str) -> str:
 def main() -> int:
     runs = json.loads((SRC / "runs.json").read_text())
     tile = json.loads((SRC / "tile.json").read_text())
+    net = json.loads((SRC / "net.json").read_text())
     if runs.get("rtl_sw_dirty"):
         raise SystemExit("import_records: the mempool record was taken on uncommitted RTL or software")
     moved = git("diff", "--name-only", runs["commit"], "HEAD", "--", *INPUTS)
@@ -46,7 +50,8 @@ def main() -> int:
             "imported_on": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
             "imported_at_commit": git("rev-parse", "--short", "HEAD"),
             "inputs_unchanged_since_record": list(INPUTS)}
-    for name, rec, src in (("mempool_runs.json", runs, "runs.json"), ("mempool_tile.json", tile, "tile.json")):
+    for name, rec, src in (("mempool_runs.json", runs, "runs.json"), ("mempool_tile.json", tile, "tile.json"),
+                           ("mempool_net.json", net, "net.json")):
         rec = {"import": {**prov, "source": f"designs/mempool/reports/paper/data/{src}",
                           "source_last_commit": git("log", "-1", "--format=%h", "--", str(SRC / src))},
                **rec}

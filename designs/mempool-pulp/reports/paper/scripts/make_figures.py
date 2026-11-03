@@ -1,22 +1,25 @@
 #!/usr/bin/env python3
 """Draw every figure and write every table and number of the paper from the records.
 
-TODO #R9, variant `mempool-pulp`. Reads data/mempool_runs.json (the mempool
-variant's reduced-cluster record, snapshot by import_records.py) and
-data/isa_delta.json (isa_delta.py); writes figures/*.pdf and generated/*.tex,
-here or with --out into a build directory. The paper itself, the original's
+TODO #R9, variant `mempool-pulp`. Reads data/runs.json (measure.py, this
+tree's own RTL on the reduced clusters), data/mempool_runs.json and
+data/mempool_net.json (the mempool variant's records, snapshot by
+import_records.py) and data/isa_delta.json (isa_delta.py); writes
+figures/*.pdf and generated/*.tex, here or with --out into a build directory. The paper itself, the original's
 text with these put in, is in the private repo
 (docs/reports-internal/mempool-paper/mempool-pulp/), whose Makefile runs this
 script with --out: a number in its text is a macro from generated/macros.tex,
 never typed in.
 
-This variant has no RTL of its own. A mempool measurement is drawn here only
-where TRANSFER says this variant's deltas leave it unchanged, and that is
-checked against isa_delta.json, not assumed: a kernel's cycles transfer only
-if its binary divides nowhere in timed code (CORE-OPEN-001's early-exit
-divider is the one core delta that changes timing), and nothing timed by the
-DMA transfers (DMA-BE-001's backend differs). Everything else is a
-placeholder in the paper.
+Since edition two (2026-11-03) every run is this tree's own: its RTL (forked
+at 803e48b, #148a) carries the early-exit divider, Xpulpimg and the iDMA-style
+DMA (#148b-d). The mempool variant's numbers appear only where TRANSFER says
+so: its kernel runs beside ours, as the paper-only tree's, and its network
+study (Figs. 4 and 5), whose traffic generators replace the cores on the
+interconnect this variant inherits. The figure code that both papers share
+(the network, double-buffering and application metrics and plots) is the
+mempool paper's make_figures.py, imported read-only as `mp`; facts flow from
+the mempool tree to this one, never back.
 
 The paper's own values appear only where a table or figure sets ours beside
 them, always in a column labelled as the paper's (tc23), and scaled from 256
@@ -32,6 +35,8 @@ import re
 import sys
 from pathlib import Path
 
+import importlib.util
+
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
@@ -41,6 +46,12 @@ PAPER = HERE.parent
 FIG = PAPER / "figures"
 GEN = PAPER / "generated"
 
+# the mempool paper's figure code, read only (its FIG and GEN are pointed at ours in main())
+_MP = PAPER.parents[2] / "mempool" / "reports" / "paper" / "scripts" / "make_figures.py"
+_spec = importlib.util.spec_from_file_location("mempool_make_figures", _MP)
+mp = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(mp)
+
 KERNELS = ("matmul", "conv2d", "dct", "axpy", "dotp")
 LABEL = {"matmul": "matmul", "conv2d": "2dconv", "dct": "dct", "axpy": "axpy", "dotp": "dotp"}
 CONFIGS = ("g4t2c2", "g1t4c4", "g2t2c4")
@@ -49,24 +60,28 @@ CFG_WORDS = {c: f"{c}: " + " \u00d7 ".join(f"{n} {w}{'s' if n != '1' else ''}" f
                                           zip(re.fullmatch(r"g(\d+)t(\d+)c(\d+)", c).groups(), ("group", "tile", "core")))
              for c in CONFIGS}
 APPS = ("raytrace", "bfs", "histeq")
+APP_CONFIGS = ("g4t2c2", "g1t4c4")   # the reduced clusters measure.py runs the applications on
+mby_ = {}                            # the mempool variant's runs, by (config, program)
 
 # The paper's values (tc23), for the comparison columns only; the mempool
 # tree's acceptance.md restates each (VER-KERN-001, VER-SCALE-001).
 P_TAB1 = {"matmul": (0.88, 285), "conv2d": (0.87, 336), "dct": (0.93, 168), "axpy": (0.76, 90), "dotp": (0.74, 92)}
 P_FIG13 = {"matmul": (225, 231), "conv2d": (234, 256), "dct": (235, 256), "axpy": (195, 256), "dotp": (190, 245)}
 
-# What transfers from the mempool variant's record, and why (checked in check_transfer()).
+# What is drawn from the mempool variant's records, and why.
 TRANSFER = {
-    "latency": "the interconnect, address map and banks are inherited unchanged",
-    "kernels": "same core timing for these binaries: the MAC differs only in its encoding "
-               "(2 pipelined stages in both trees), and no timed code divides (isa_delta.json)",
+    "network": "Figs. 4 and 5: traffic generators replace the cores on the tile, group and "
+               "cluster interconnect, which this variant inherits unchanged at the design point "
+               "(its mp_tile and mp_group differ from mempool's only by the study's parameters, "
+               "added after the fork, at their defaults)",
+    "mempool_kernels": "beside ours only, as the paper-only tree's: what this variant's deltas change",
 }
-NOT_TRANSFERRED = {
-    "dbuf": "DMA-BE-001: two outstanding transactions and a realigning backend, against "
-            "the mempool variant's four bursts; every round's transfer time changes",
-    "apps": "CORE-OPEN-001: the timed code divides, and this variant's divider exits early",
+NOT_YET = {
     "tile": "CORE-OPEN-001 and ISA-XPULP-001: the IPU gains the 16x16 MAC, ALU and clip groups and "
-            "an early-exit divider, so the tile's area and paths change",
+            "an early-exit divider, so the tile's area and paths change (#148e)",
+    "fig10": "DMA-BE-001: this variant's backends differ; the AXI-utilisation sweep is #148f's",
+    "axi": "\u00a7V-E's radix and RO-cache study needs mempool's study parameters in this tree (#148f)",
+    "256": "the 256-core runs (as mempool's #141p) are not yet run on this tree",
 }
 
 # validated default categorical palette, slots in fixed order (dataviz skill)
@@ -85,24 +100,13 @@ COL = 3.45      # IEEEtran column width, inches
 
 
 def load():
-    runs = json.loads((PAPER / "data" / "mempool_runs.json").read_text())
+    runs = json.loads((PAPER / "data" / "runs.json").read_text())
+    mpr = json.loads((PAPER / "data" / "mempool_runs.json").read_text())
+    net = json.loads((PAPER / "data" / "mempool_net.json").read_text())
     isa = json.loads((PAPER / "data" / "isa_delta.json").read_text())
     by = {(r["config"], r["program"]): r for r in runs["runs"]}
-    return runs, isa, by
-
-
-def check_transfer(isa) -> dict:
-    """isa_delta.json's per-program record, after refusing to draw a kernel that
-    divides in timed code, or to keep a placeholder over an application that
-    no longer does."""
-    prog = {p["program"]: p for p in isa["programs"]}
-    bad = [k for k in KERNELS if prog[k]["divides_timed"]]
-    if bad:
-        raise SystemExit(f"make_figures: {bad} divide in timed code; their cycles do not transfer")
-    if any(prog[a]["divides_timed"] == 0 for a in APPS):
-        raise SystemExit("make_figures: an application no longer divides in timed code; it transfers now, "
-                         "so draw it (and update the paper in the private repo) rather than keep its placeholder")
-    return prog
+    mby = {(r["config"], r["program"]): r for r in mpr["runs"]}
+    return runs, mpr, net, isa, by, mby
 
 
 def kernel_metrics(by):
@@ -182,7 +186,9 @@ def tex_name(k: str) -> str:
 
 
 def f(x, d=2):
-    return f"{x:.{d}f}"
+    """x to d places; a value that rounds to zero is printed unsigned, never -0.0."""
+    t = f"{x:.{d}f}"
+    return t[1:] if t.startswith("-") and float(t) == 0 else t
 
 
 def problem_size(k: str, cfg: str) -> str:
@@ -204,7 +210,7 @@ def ours(x):
     return f"\\adapted{{{x}}}"
 
 
-def write_tables(runs, isa, prog, by, km, out):
+def write_tables(runs, mpr, isa, prog, by, km, mkm, dm, am, nm, out):
     GEN.mkdir(parents=True, exist_ok=True)
     mac = {}
 
@@ -249,15 +255,13 @@ def write_tables(runs, isa, prog, by, km, out):
         lines.append(f"{c} & {cells} \\\\")
     (GEN / "tab_latency.tex").write_text("\n".join(lines) + "\n")
 
-    # this variant's own analysis: what its ISA deltas do to each binary
+    # this variant's own analysis: what its ISA deltas do to each binary; the
+    # last column, which of its deltas can move the binary's timing
     lines = []
     rows = [(k, None) for k in KERNELS] + [(f"{k}_db", "DMA") for k in KERNELS] + [(a, None) for a in APPS]
     for name, dma in rows:
         p, c = prog[name], prog[name]["counts"]
-        if dma:
-            why = "no (DMA)"
-        else:
-            why = "yes" if p["divides_timed"] == 0 else "no (divides)"
+        why = ", ".join(x for x, on in (("divider", p["divides_timed"] > 0), ("DMA", bool(dma))) if on) or "--"
         tname = name.replace("_", "\\_")
         lines.append(f"{tname} & {p['instructions']:,} & {c.get('p.mac', 0)} & {p['divides']} & "
                      f"{p['divides_timed']} & {why} \\\\")
@@ -277,7 +281,8 @@ def write_tables(runs, isa, prog, by, km, out):
     mac.update({
         "RunDate": runs["date"], "RunCommit": runs["commit"], "RunCount": str(len(runs["runs"])),
         "RunsOk": str(sum(r["ok"] for r in runs["runs"])), "RunsUsed": str(len(used)),
-        "ImportDate": runs["import"]["imported_on"], "ImportCommit": runs["import"]["imported_at_commit"],
+        "ImportDate": mpr["import"]["imported_on"], "ImportCommit": mpr["import"]["imported_at_commit"],
+        "MpRunDate": mpr["date"], "MpRunCommit": mpr["commit"], "Simulator": runs["simulator"],
         "IsaDate": isa["date"], "IsaCommit": isa["commit"], "IsaCompiler": isa["compiler"],
         "MatmulIPC": f(g["ipc"]), "MatmulOPCcore": f(g["opc"] / 16, 2),
         "MatmulOPCHi": f(max(km[(c, "matmul")]["opc"] for c in CONFIGS), 1),
@@ -285,6 +290,27 @@ def write_tables(runs, isa, prog, by, km, out):
     })
     for a in APPS:
         mac[f"Div{a.capitalize()}"] = str(prog[a]["divides_timed"])
+        v = [am[(c, a)]["of_ideal"] * 100 for c in APP_CONFIGS]
+        mac[f"App{a.capitalize()}Lo"], mac[f"App{a.capitalize()}Hi"] = f(min(v), 0), f(max(v), 0)
+        # against the paper-only tree's: the same application, this tree's divider
+        v = [(by[(c, a)]["parallel"] / mby_[(c, a)]["parallel"] - 1) * 100 for c in APP_CONFIGS]
+        mac[f"AppPar{a.capitalize()}Lo"], mac[f"AppPar{a.capitalize()}Hi"] = f(min(v), 1), f(max(v), 1)
+        v = [(by[(c, a)]["serial"] / mby_[(c, a)]["serial"] - 1) * 100 for c in APP_CONFIGS]
+        mac[f"AppSer{a.capitalize()}Lo"], mac[f"AppSer{a.capitalize()}Hi"] = f(min(v), 1), f(max(v), 1)
+    for k in KERNELS:
+        n = tex_name(k)
+        v = [(km[(c, k)]["cycles"] / mkm[(c, k)]["cycles"] - 1) * 100 for c in CONFIGS]
+        mac[f"Vs{n}Lo"], mac[f"Vs{n}Hi"] = f(min(v), 1), f(max(v), 1)
+        v = [dm[(c, k)]["steady_compute_share"] * 100 for c in CONFIGS]
+        mac[f"Db{n}ShareLo"], mac[f"Db{n}ShareHi"] = f(min(v), 0), f(max(v), 0)
+        v = [dm[(c, k)]["ipc"] for c in CONFIGS]
+        mac[f"Db{n}IPCLo"], mac[f"Db{n}IPCHi"] = f(min(v)), f(max(v))
+        v = [dm[(c, k)]["steady_opc"] for c in CONFIGS]
+        mac[f"Db{n}OPCLo"], mac[f"Db{n}OPCHi"] = f(min(v), 1), f(max(v), 1)
+        v = [(dm[(c, k)]["cycles"] / mby_[(c, f"{k}_db")]["cycles"] - 1) * 100 for c in CONFIGS]
+        mac[f"DbVs{n}Lo"], mac[f"DbVs{n}Hi"] = f(min(v), 1), f(max(v), 1)
+    mp.GEN = GEN
+    mp.write_net(nm, mac)
     ipcs = [km[(c, k)]["ipc"] for c in CONFIGS for k in KERNELS]
     mac["IPCmin"], mac["IPCmax"] = f(min(ipcs)), f(max(ipcs))
     fr_bar = [km[(c, k)]["speed_bar"] / 16 for c in CONFIGS for k in KERNELS]
@@ -306,14 +332,18 @@ def write_tables(runs, isa, prog, by, km, out):
             v = [km[(c, k)][key] * scale for c in CONFIGS]
             mac[f"{name}{n}Lo"], mac[f"{name}{n}Hi"] = f(min(v), d), f(max(v), d)
     (GEN / "macros.tex").write_text(
-        "% written by scripts/make_figures.py from data/mempool_runs.json and data/isa_delta.json -- do not edit\n"
+        "% written by scripts/make_figures.py from data/runs.json, data/mempool_runs.json, data/mempool_net.json "
+        "and data/isa_delta.json -- do not edit\n"
         "% #R9's marking macros, for a document that does not colour them itself\n"
         + "".join(f"\\providecommand{{\\{m}}}[1]{{#1}}\n" for m in ("verbatimtext", "adapted", "different"))
         + "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(mac.items())))
 
     # a plain summary for DIFFERENCES.md's author and reviewer
-    summ = {"transferred": TRANSFER, "not_transferred": NOT_TRANSFERRED,
+    summ = {"transferred": TRANSFER, "not_yet": NOT_YET,
             "kernels": {f"{c}/{k}": v for (c, k), v in km.items()},
+            "kernels_mempool": {f"{c}/{k}": v for (c, k), v in mkm.items()},
+            "dbuf": {f"{c}/{k}": {x: y for x, y in v.items() if x != "rounds"} for (c, k), v in dm.items()},
+            "apps": {f"{c}/{a}": v for (c, a), v in am.items()}, "network": nm,
             "latency": {c: by[(c, "latency")]["latency"] for c in CONFIGS}, "macros": mac}
     (out / "derived.json" if out != PAPER else PAPER / "data" / "derived.json").write_text(json.dumps(summ, indent=1, default=float) + "\n")
 
@@ -326,16 +356,26 @@ def main() -> int:
                          "derived.json then in data/)")
     out = ap.parse_args().out.resolve()
     FIG, GEN = out / "figures", out / "generated"
-    runs, isa, by = load()
-    prog = check_transfer(isa)
+    global mby_
+    runs, mpr, net, isa, by, mby_ = load()
+    prog = {p["program"]: p for p in isa["programs"]}
     bad = [r for r in runs["runs"] if not r["ok"]]
     if bad:
         raise SystemExit(f"make_figures: {len(bad)} runs in the record did not pass; refusing to draw them")
     FIG.mkdir(parents=True, exist_ok=True)
+    GEN.mkdir(parents=True, exist_ok=True)
+    mp.FIG, mp.GEN = FIG, GEN
     km = kernel_metrics(by)
+    mkm = kernel_metrics(mby_)
+    dm = mp.dbuf_metrics(by, CONFIGS)
+    am = mp.app_metrics(by, APP_CONFIGS)
+    nm = mp.net_metrics(net)
     fig_scaling(km)
     fig_breakdown(km)
-    write_tables(runs, isa, prog, by, km, out)
+    mp.fig_dbuf(dm, "g4t2c2", "fig15_dbuf.pdf")
+    mp.fig_network(net)
+    mp.fig_hybrid(net)
+    write_tables(runs, mpr, isa, prog, by, km, mkm, dm, am, nm, out)
     return 0
 
 

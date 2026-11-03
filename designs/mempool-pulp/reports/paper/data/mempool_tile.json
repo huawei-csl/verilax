@@ -1,12 +1,13 @@
 {
  "import": {
   "imported_by": "designs/mempool-pulp/reports/paper/scripts/import_records.py",
-  "imported_on": "2026-10-28 10:56 UTC",
-  "imported_at_commit": "81167fe",
+  "imported_on": "2026-11-03 16:19 UTC",
+  "imported_at_commit": "afd1454",
   "inputs_unchanged_since_record": [
    "designs/mempool/hw",
    "designs/mempool/sw",
-   "designs/mempool/tests"
+   "designs/mempool/tests/sw",
+   "designs/mempool/tests/tb"
   ],
   "source": "designs/mempool/reports/paper/data/tile.json",
   "source_last_commit": "81167fe"

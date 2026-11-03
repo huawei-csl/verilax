@@ -1,13 +1,13 @@
-matmul & 486 & 16 & 4 & 0 & yes \\
-conv2d & 673 & 108 & 4 & 0 & yes \\
-dct & 814 & 16 & 4 & 0 & yes \\
-axpy & 405 & 8 & 4 & 0 & yes \\
-dotp & 379 & 8 & 4 & 0 & yes \\
-matmul\_db & 608 & 16 & 4 & 0 & no (DMA) \\
-conv2d\_db & 767 & 108 & 4 & 0 & no (DMA) \\
-dct\_db & 921 & 16 & 4 & 0 & no (DMA) \\
-axpy\_db & 592 & 8 & 4 & 0 & no (DMA) \\
-dotp\_db & 549 & 8 & 4 & 0 & no (DMA) \\
-raytrace & 1\,762 & 0 & 16 & 14 & no (divides) \\
-bfs & 1\,518 & 0 & 8 & 6 & no (divides) \\
-histeq & 2\,949 & 0 & 12 & 10 & no (divides) \\
+matmul & 486 & 16 & 4 & 0 & -- \\
+conv2d & 673 & 108 & 4 & 0 & -- \\
+dct & 814 & 16 & 4 & 0 & -- \\
+axpy & 405 & 8 & 4 & 0 & -- \\
+dotp & 379 & 8 & 4 & 0 & -- \\
+matmul\_db & 608 & 16 & 4 & 0 & DMA \\
+conv2d\_db & 767 & 108 & 4 & 0 & DMA \\
+dct\_db & 921 & 16 & 4 & 0 & DMA \\
+axpy\_db & 592 & 8 & 4 & 0 & DMA \\
+dotp\_db & 549 & 8 & 4 & 0 & DMA \\
+raytrace & 1\,762 & 0 & 16 & 14 & divider \\
+bfs & 1\,518 & 0 & 8 & 6 & divider \\
+histeq & 2\,949 & 0 & 12 & 10 & divider \\
