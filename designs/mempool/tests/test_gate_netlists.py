@@ -1,5 +1,8 @@
 """The hardened tile's gate netlists run the same programs as its RTL.
 
+All but `ms.RTL_ONLY`'s: `counters` reads the class counters synthesis does
+not build (D-0035), so on a netlist it can only fail.
+
 The flow's `conform-rtl`, `conform-synth` and `conform-pnr` legs run this file
 (TODO #141e): `hdl/scripts/conform.sh` points it at one artifact through
 `FIR6_VERILOG` — the design's filelist `hw/rtl/mempool.f` for the rtl leg, ORFS's
@@ -44,7 +47,8 @@ def gate_sim(request):
     return cfg, ms.build_sim(cfg, netlist=net, cells=ms.asap7_cells(), tag=request.param)
 
 
-@pytest.mark.parametrize("prog", [p for p in ms.PROGRAMS if p not in ms.GROUP_ONLY])
+@pytest.mark.parametrize("prog", [p for p in ms.PROGRAMS
+                                  if p not in ms.GROUP_ONLY and p not in ms.RTL_ONLY])
 def test_program_on_netlist(gate_sim, prog):
     cfg, exe = gate_sim
     rc, out = ms.run(exe, ms.build_program(prog, cfg), timeout=3600)

@@ -45,6 +45,10 @@ BUILD = DESIGN / "build" / "sim"
 CROSS = os.environ.get("RISCV_PREFIX", "riscv-none-elf-")
 PROGRAMS = ("hello", "spm", "isa", "latency", "matmul", "contend", "sys", "roc", "dma", "lock", "counters")
 GROUP_ONLY = ("roc", "dma")
+# Programs that read state synthesis does not build: `counters` checks the
+# class counters mhpmcounter3..8, which mp_core keeps under `ifndef SYNTHESIS`
+# (D-0035), so a gate netlist reads them as zero. RTL only.
+RTL_ONLY = ("counters",)
 # Runs that hang on the RTL as it stands, by (program, configuration); the
 # tests mark them xfail without running them. Empty since TODO #141i's fix:
 # every run that hung on the tile crossbar's starved external ports passes.
