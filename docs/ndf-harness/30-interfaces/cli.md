@@ -216,6 +216,7 @@ A run of `scripts/flow.sh --design <name>` MUST:
   a rival. A stale experiment lock is removed with a warning;
 - **run a copy of itself**, kept as `<build>/flow-logs/<run>/flow.sh`, so that an
   edit to the script during the run never splices into it;
+- **read a frozen copy of the tree** for every stage, as [[CLI-RUN-001]] states;
 - **write each stage's log** under `<build>/flow-logs/<run>/`, together with
   `meta.tsv`, `key<TAB>value` rows appended so that the last row for a key
   wins. The keys are those of the table below;
@@ -230,15 +231,15 @@ A run of `scripts/flow.sh --design <name>` MUST:
   or under `<build>/reports/status/` with `--build`, unless `--no-report` is
   given.
 
-Everything it writes MUST be under the build root or the status directory, and
-both are gitignored.
+Everything it writes MUST be under the build root, the status directory or
+`.flow-src/` (the frozen copies, [[CLI-RUN-001]]), and all three are gitignored.
 
 `meta.tsv` is truncated when the run starts, and its keys MUST be exactly these.
 `meta <key> <value>` appends one row:
 
 ```text ndf:normative
 key               value
-name              the run's name (CLI-RUN-001); rewritten when the tree moved
+name              the run's name (CLI-RUN-001)
 design            the design
 design_title      its title:
 design_ndf        its ndf:
@@ -250,6 +251,7 @@ clock_target_ps   the SDC's period, when one was read
 clock_ns          --clock-ns, or the period the relax search settled on
 clock_ps          the same, in ps
 repo              the checkout's absolute path
+src               the frozen copy's absolute path, which every stage reads (CLI-RUN-001)
 branch            git branch
 commit            short HEAD
 dirty             yes or no
@@ -282,15 +284,8 @@ mem_floor         the floor in GiB, or why it is off
 mem_floor_fired   what the floor saw when it stopped the run
 stopped           the signal or cause that stopped the run
 stopped_stage     the stage it stopped
-commit_end        HEAD after the last stage, when only non-inputs moved
-moved_elsewhere_n how many non-input paths moved
-moved_elsewhere   those paths, ", "-joined
-moved_paths_n     how many input paths moved
-moved_paths       those paths, ", "-joined
-tree_moved        yes when an input moved
-dirty_end         the end snapshot's dirty
-patchid_end       the end snapshot's patch id
-patch_end         where the end patch is kept
+src_written_n     how many paths of the frozen copy a stage wrote, when any did
+src_written       those paths, ", "-joined
 ```
 
 `scripts/tests/test_harness_ndf_cli.py` holds this table to the `meta` calls in
@@ -356,11 +351,33 @@ formats it parses to find it, the theme, and the HTML.
 <!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=CLI-FLOW-002
      derived-from=scripts/flow.sh -->
 
-**The snapshot.** A run MUST snapshot the working tree before its first stage
-and again after its last, with `snapshot_tree <patch-file>`. A snapshot is
-`git add -A` into a temporary index started from `HEAD`. It excludes
-`designs/*/reports/status/*`, and also the `--build` root when that lies inside
-the tree. It prints `<tree-sha> <patch-id>`:
+**The frozen copy.** Before its first stage, once it knows its build root and
+status directory, a run MUST take a copy of the checkout with
+`scripts/src_copy.sh <checkout>` and from then on read every source from it: it
+MUST `cd` into the copy, set `REPO_DIR` to it, and read the design's manifest
+and `harness.yaml` again from it ([[D-0020]]). The copy:
+
+- holds every file `git add -A` sees in the checkout — tracked, and untracked
+  but not ignored — as a real copy, never a hardlink, taken under the land lock
+  `<git-common-dir>/wt-land.lock`;
+- is a git repository of its own, borrowing the checkout's objects, with `HEAD`
+  at the checkout's commit and branch, so that `git` run inside it answers for
+  the copy and never for the checkout;
+- holds every ignored path of the checkout and every submodule as a link into
+  the checkout, and so do the run's build root, its status directory and the
+  top-level `build/`, created in the checkout first when they are missing;
+- lives at `.flow-src/<commit12>-<tree12>/` and is shared by every run of the
+  same commit and tree. `scripts/src_copy.sh --prune` removes one unused for
+  30 days and never one that a live run reads.
+
+A run that is already inside a copy (`FLOW_SRC_ROOT`, set for its children)
+MUST NOT take another.
+
+**The snapshot.** A run MUST snapshot its copy before its first stage and again
+after its last, with `snapshot_tree <patch-file>`. A snapshot is `git add -A`
+into a temporary index started from `HEAD`, with every gitlink marked
+skip-worktree. It excludes `designs/*/reports/status/*`, and also the `--build`
+root when that lies inside the tree. It prints `<tree-sha> <patch-id>`:
 
 - the tree is that index's `git write-tree`;
 - the patch is `git diff --cached --binary HEAD`;
@@ -369,35 +386,13 @@ the tree. It prints `<tree-sha> <patch-id>`:
 
 **The name.** A clean run is named `status_<design><tag>_<commit>`, and a dirty
 one `status_<design><tag>_<commit>_dirty<patch-id>`. `<tag>` is `_<variant>`
-for an exploration and `""` for `base`.
+for an exploration and `""` for `base`. The name MUST NOT change during the
+run: nothing done to the checkout reaches the copy. A record named
+`status_<…>_moved_<start>_<end>` was written before [[D-0020]] and MUST still
+render.
 
-**The run's inputs.** `scripts/run_inputs.sh` defines `run_inputs <design>`,
-which prints one git pathspec per line:
-
-```text ndf:normative
-designs/<design>
-harness.yaml
-hdl
-toolchains
-scripts
-:(exclude)scripts/tests
-:(exclude)scripts/wt.sh
-:(exclude)scripts/slurm
-```
-
-`flow.sh` and `wt.sh land` MUST both read this one list.
-
-**When the tree moved.** After the last stage, the run compares its two
-snapshots:
-
-- **An input moved:** `git diff-tree -r --name-only <start> <end> -- <inputs>`
-  is non-empty. The same applies when a tree sha is missing and the patch ids
-  differ. The run MUST be renamed
-  `status_<design><tag>_<commit>_moved_<start-id|clean>_<end-id|clean>`, both
-  patches are kept, and `meta.tsv` gets `moved_paths_n` and `moved_paths`, which
-  is every path that moved, `, `-joined.
-- **Only non-inputs moved:** the trees differ but no input did. The numbers
-  stand and the name is kept. `meta.tsv` gets `commit_end`,
-  `moved_elsewhere_n` and `moved_elsewhere`.
+**When the copy moved.** If the two snapshots' trees differ, a stage wrote into
+its own sources. The run MUST warn, naming the paths, and record them in
+`meta.tsv` as `src_written_n` and `src_written`; its name and its numbers stand.
 
 **Under `--dry-run`** no second snapshot is taken.

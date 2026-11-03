@@ -317,16 +317,13 @@ def test_a_board_that_cannot_be_rebuilt_keeps_the_worktree(flow_repo: Path) -> N
     assert not t.exists() and (flow_repo / RUNS / "run_b/.folded").exists()
 
 
-# Agents run the flow in the main checkout, and peers land meanwhile. A land
-# refuses only when it moves what the live run reads (scripts/run_inputs.sh);
-# folding skips only the design whose run is live; and --keep folds too, so a
-# worktree kept for weeks no longer holds the only record of its runs.
-RUN_INPUTS = WT_SH.parent / "run_inputs.sh"
-
-
+# Agents run the flow in the main checkout, and peers land meanwhile. A run
+# reads a frozen copy of the tree (scripts/src_copy.sh, TODO #156), so a land
+# never waits for one, whatever it touches; folding skips only the design whose
+# run is live; and --keep folds too, so a worktree kept for weeks no longer
+# holds the only record of its runs.
 @pytest.fixture
 def live_main(flow_repo: Path):
-    (flow_repo / "scripts" / "run_inputs.sh").write_text(RUN_INPUTS.read_text())
     (flow_repo / "designs/d/ndf").mkdir(parents=True)
     (flow_repo / "designs/d/ndf/spec.md").write_text("spec\n")
     git(flow_repo, "add", ".")
@@ -357,54 +354,17 @@ def test_a_live_run_in_main_does_not_stop_a_land_elsewhere(live_main: Path) -> N
     assert "carry on" in r.stderr and (live_main / "TODO.md").exists()
 
 
-def test_a_land_moving_a_live_runs_inputs_is_refused_with_no_queue(live_main: Path) -> None:
+def test_a_land_moving_a_live_runs_inputs_moves_main_at_once(live_main: Path) -> None:
+    """The run reads its own frozen copy, so even its own design's sources move
+    under it: no refusal (the old exit 4), no queue (the old exit 6)."""
     t = new(live_main, "job")
     commit_in(t, "designs/d/ndf/spec.md", "spec, edited\n")
     stamp(t)
-    r = wt(t, "land", "--no-queue", ok=False)
-    assert r.returncode == 4 and "designs/d/build/.flow.pid" in r.stderr
-    assert (live_main / "designs/d/ndf/spec.md").read_text() == "spec\n"
-
-
-def queue_dir(repo: Path) -> Path:
-    return repo / ".git" / "wt-land-queue"
-
-
-def end_run(repo: Path) -> None:
-    (repo / "designs/d/build/.flow.pid").unlink()
-
-
-def test_a_land_moving_a_live_runs_inputs_queues_and_drains(live_main: Path) -> None:
-    t = new(live_main, "job")
-    commit_in(t, "designs/d/ndf/spec.md", "spec, edited\n")
-    stamp(t)
-    r = wt(t, "land", ok=False)
-    assert r.returncode == 6 and "queued" in r.stderr
-    assert (live_main / "designs/d/ndf/spec.md").read_text() == "spec\n"
-    assert (queue_dir(live_main) / "job").is_file()
-    wt(live_main, "drain")                         # run still live: queued again
-    assert (queue_dir(live_main) / "job").is_file() and t.exists()
-    end_run(live_main)
-    wt(live_main, "drain")
+    r = wt(t, "land")
+    assert "landed" in r.stderr and "carry on" in r.stderr
     assert (live_main / "designs/d/ndf/spec.md").read_text() == "spec, edited\n"
-    assert not t.exists() and not (queue_dir(live_main) / "job").exists()
-
-
-def test_a_queued_land_that_conflicts_fails_cleanly(live_main: Path) -> None:
-    t = new(live_main, "job")
-    commit_in(t, "designs/d/ndf/spec.md", "mine\n")
-    stamp(t)
-    assert wt(t, "land", ok=False).returncode == 6
-    end_run(live_main)
-    peer = new(live_main, "peer")                  # a peer lands the same line first
-    commit_in(peer, "designs/d/ndf/spec.md", "theirs\n")
-    stamp(peer)
-    wt(peer, "land")
-    wt(live_main, "drain")
-    failed = queue_dir(live_main) / "job.failed"
-    assert failed.is_file() and "exit 3" in failed.read_text()
-    assert t.exists() and git(t, "status", "--porcelain") == ""        # rebase aborted
-    assert (live_main / "designs/d/ndf/spec.md").read_text() == "theirs\n"
+    assert not (live_main / ".git" / "wt-land-queue").exists()
+    assert wt(live_main, "drain", ok=False).returncode != 0      # the command is gone
 
 
 def test_a_design_with_a_live_run_in_main_is_not_folded(live_main: Path) -> None:

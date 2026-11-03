@@ -20,7 +20,7 @@ file holds one test each:
 * **it is refused where it would collide**, before either run starts: one root
   named against several designs, and a root that contains this repository.
 * **the run's own output is not the tree moving.** `flow.sh` snapshots the
-  working tree before and after and renames the run `_moved_` when the two
+  working tree before and after and (until TODO #156) renamed the run `_moved_` when the two
   disagree. A `--build` root the tree has no ignore rule about would be written
   by the run that is measuring it, so every such run would withdraw numbers
   that nothing was wrong with. The exclusion is lifted out of `flow.sh` here

@@ -4,7 +4,7 @@
 # Several agents work on this repository at once. When they share one working
 # tree they share one index too: a peer's `git commit` lands your half-finished
 # work, `git commit -- <paths>` takes a peer's edits to a file you both touched,
-# and every commit renames whatever flow run is live in that tree. So nobody
+# and every commit used to rename whatever flow run was live in that tree. So nobody
 # edits the main checkout. Each agent gets its own worktree on its own branch,
 # commits there, verifies there, and lands through `land`, which is the only
 # thing that moves `main`:
@@ -14,14 +14,12 @@
 #   scripts/wt.sh adopt <path>...                copy your in-flight edits out of the main checkout
 #   scripts/wt.sh sync                           rebase this branch onto main
 #   scripts/wt.sh verify                         run the gates; stamp the tree that passed
-#   scripts/wt.sh land [--keep] [--no-queue]     sync, re-verify if main moved, fast-forward main,
+#   scripts/wt.sh land [--keep]                  sync, re-verify if main moved, fast-forward main,
 #                                                then copy untracked files to the main checkout,
 #                                                fold flow runs into its status boards (--keep too),
 #                                                and remove this worktree (--keep: leave it).
-#                                                Under a live run that reads what it lands, it
-#                                                queues the fast-forward instead (exit 6)
-#   scripts/wt.sh drain                          land every queued worktree whose run has ended
-#   scripts/wt.sh kick                           start a detached drain if anything is queued
+#                                                A live run in the main checkout does not hold it
+#                                                up: runs read a frozen copy (scripts/src_copy.sh)
 #   scripts/wt.sh ls                            every worktree, and where it stands
 #   scripts/wt.sh rm <slug> [--force]            remove a landed worktree and its branch
 #
@@ -35,8 +33,10 @@
 # once take turns, and the second rebases onto the first. It never pushes.
 #
 # Exit codes: 0 ok, 1 usage or state, 2 gate failed, 3 rebase stopped on a
-# conflict, 4 a live flow run or experiment would be moved (--no-queue only),
-# 5 the main checkout refused the fast-forward, 6 queued behind a live run.
+# conflict, 5 the main checkout refused the fast-forward. (4 and 6 were a land
+# refused, or queued, behind a live run that read what it landed; retired with
+# TODO #156, since a run now reads a frozen copy and nothing a land does can
+# reach it.)
 {   # Bash parses this whole group before it runs a line of it, and `}; exit` at
     # the bottom is the last thing it reads from this file, so an edit saved while
     # this runs cannot splice into it (TODO #113a, scripts/tests/test_parse_whole.py).
@@ -51,7 +51,6 @@ PRIMARY=$(dirname "$COMMON")                 # the main checkout: .git's parent
 WT_ROOT="$PRIMARY/.agents/worktrees"
 MAIN=main
 WT_SELF=$(readlink -f "$0")
-QUEUE="$COMMON/wt-land-queue"               # one file per queued land; <slug>.failed when a drain could not
 
 # Host-local, gitignored things a fresh worktree lacks. Each is symlinked from
 # the main checkout when it exists there AND the main checkout ignores it, so
@@ -145,9 +144,10 @@ init_subs() {
   done
 }
 
-# Live flow runs and experiments in a tree. Both snapshot the tree against
-# HEAD at start and end, so moving that tree's HEAD mid-run renames the run
-# `_moved_` and withdraws its numbers.
+# Live flow runs and experiments in a tree. Moving its HEAD no longer touches
+# them -- each reads a frozen copy (scripts/src_copy.sh, TODO #156) -- but its
+# build roots are theirs: a design with a live run is not folded into, and a
+# worktree with one is not removed.
 live_runs() {
   local top=$1 f pid
   for f in "$top"/designs/*/build*/.flow.pid "$top"/designs/*/build*/.experiment.pid \
@@ -158,38 +158,6 @@ live_runs() {
       printf '%s (pid %s)\n' "${f#"$top/"}" "$pid"
   done
   return 0
-}
-
-# The live runs in a tree that moving it from <from> to <to> would withdraw:
-# those whose design's inputs the range touches (scripts/run_inputs.sh, the
-# list flow.sh's end snapshot applies). The rest finish with their numbers
-# standing, so agents can run the flow in the main checkout and peers still
-# land. A run outside designs/<d>/ has no design to ask about, so it counts.
-live_runs_hit() {
-  local top=$1 from=$2 to=$3 line d
-  local -a inputs
-  [ -f "$PRIMARY/scripts/run_inputs.sh" ] && . "$PRIMARY/scripts/run_inputs.sh"
-  while IFS= read -r line; do
-    [ -n "$line" ] || continue
-    case $line in
-      designs/*)
-        d=${line#designs/}; d=${d%%/*}
-        if declare -F run_inputs >/dev/null; then
-          mapfile -t inputs < <(run_inputs "$d")
-          [ -z "$(git diff --name-only "$from" "$to" -- "${inputs[@]}")" ] && continue
-        fi ;;
-    esac
-    printf '%s\n' "$line"
-  done < <(live_runs "$top")
-  return 0
-}
-
-refuse_if_live() {
-  local top=$1 what=$2 runs
-  runs=$(live_runs "$top")
-  [ -z "$runs" ] && return 0
-  printf 'wt: %s has a live run; %s would rename it _moved_:\n%s\n' "$top" "$what" "$runs" >&2
-  WT_RC=4 die "wait for it to finish (or ask the user), then run this again"
 }
 
 stamp_file() { printf '%s/wt-verified' "$(git rev-parse --path-format=absolute --git-dir)"; }
@@ -270,7 +238,6 @@ cmd_sync() {
     die "a rebase is in progress: resolve, 'git add', 'git rebase --continue', then sync again"
   [ -z "$(git status --porcelain --untracked-files=no)" ] || die "uncommitted changes; commit (or stash) first"
   if git merge-base --is-ancestor "$MAIN" HEAD; then note "already on top of $MAIN"; return 0; fi
-  refuse_if_live "$top" "rebasing this worktree"
   if ! git rebase --quiet "$MAIN"; then
     printf '%s\n' "wt: rebase onto $MAIN stopped on a conflict in:" >&2
     git diff --name-only --diff-filter=U | sed 's/^/  /' >&2
@@ -405,9 +372,9 @@ cmd_adopt() {
 }
 
 cmd_land() {
-  local keep=0 queue=1 a
+  local keep=0 a
   for a in "$@"; do
-    case $a in --keep) keep=1 ;; --no-queue) queue=0 ;; *) die "usage: wt.sh land [--keep] [--no-queue]" ;; esac
+    case $a in --keep) keep=1 ;; *) die "usage: wt.sh land [--keep]" ;; esac
   done
   need_worktree
   local top br head old tries=0 stamp
@@ -435,16 +402,8 @@ cmd_land() {
     fi
     head=$(git rev-parse HEAD)
     if [ "$(git -C "$PRIMARY" symbolic-ref --quiet --short HEAD || true)" = "$MAIN" ]; then
-      local hit; hit=$(live_runs_hit "$PRIMARY" "$old" "$head")
-      if [ -n "$hit" ]; then
-        printf 'wt: the main checkout has a live run whose inputs this lands on; moving %s would rename it _moved_:\n%s\n' "$MAIN" "$hit" >&2
-        [ $queue = 1 ] || WT_RC=4 die "wait for it to finish (or ask the user), then land again"
-        flock -u 9
-        queue_land "$top" "$br" "$keep" "$hit"
-        WT_RC=6 die "queued: rebased and verified; $MAIN moves when the run ends (scripts/wt.sh drain, run by flow.sh on exit). Commit nothing more here; that would land with it"
-      fi
       [ -z "$(live_runs "$PRIMARY")" ] ||
-        note "runs live in the main checkout read none of what this lands; they carry on"
+        note "runs live in the main checkout read frozen copies of it; they carry on"
       # A fast-forward keeps every unrelated local change in the main checkout,
       # staged or not, and refuses rather than overwrite one it would touch.
       if ! out=$(git -C "$PRIMARY" merge --ff-only --quiet "$head" 2>&1) && ! carry_forward "$old" "$head"; then
@@ -459,73 +418,7 @@ cmd_land() {
     break
   done
   note "landed: $MAIN is now $(git rev-parse --short "$MAIN") ($(git rev-list --count "$old..$head") commit(s) from $br). Not pushed."
-  rm -f "$QUEUE/${br#wt/}" "$QUEUE/${br#wt/}.failed"
   finish_worktree "$top" "$br" "$keep"
-  kick_drain
-}
-
-# ── the land queue ───────────────────────────────────────────────────────────
-#
-# A run in the main checkout snapshots the tree at its start and end, so `land`
-# must not move main under a run that reads what it lands (live_runs_hit). Most
-# lands touch scripts/, which every run reads, and runs last hours: refusing
-# meant nearly every land waited on someone's run. So the refusal became a
-# queue. The rebase and the gates are done at once; only the fast-forward
-# waits. `drain` runs `land` again for each entry — flow.sh starts it when a run
-# exits, and every green land starts one too, which covers a run killed -9.
-# A land that is still blocked queues itself again; one that fails (a rebase
-# conflict after main moved, a gate) leaves <slug>.failed with its output, the
-# rebase aborted, and `harness.py worktrees` shows it to the owner.
-queue_land() {
-  local top=$1 br=$2 keep=$3 hit=$4 slug=${2#wt/} tmp
-  mkdir -p "$QUEUE"
-  tmp=$(mktemp "$QUEUE/.tmp.XXXXXX")
-  printf '%s\t%s\t%s\t%s\n' "$top" "$keep" "$(date -Is)" "$(printf '%s' "$hit" | tr '\n' ';')" > "$tmp"
-  mv -f "$tmp" "$QUEUE/$slug"
-  rm -f "$QUEUE/$slug.failed"
-}
-
-# Detached, so it outlives the shell that starts it and holds no terminal.
-kick_drain() {
-  [ -n "${WT_DRAINING:-}" ] && return 0
-  compgen -G "$QUEUE/[!.]*" >/dev/null || return 0
-  ( cd "$PRIMARY" && setsid nohup bash "$WT_SELF" drain --if-free \
-      >>"$QUEUE/.drain.log" 2>&1 </dev/null & ) || true
-  return 0
-}
-
-cmd_drain() {
-  mkdir -p "$QUEUE"
-  exec 8>"$QUEUE/.lock"
-  # A kicked drain gives way to one already running; one asked for by hand waits for it.
-  if [ "${1:-}" = --if-free ]; then flock -n 8 || { note "a drain is already running"; return 0; }; else flock 8; fi
-  export WT_DRAINING=1
-  local f slug top keep out rc
-  for f in "$QUEUE"/*; do
-    [ -f "$f" ] || continue
-    slug=${f##*/}
-    case $slug in *.failed) continue ;; esac
-    IFS=$'\t' read -r top keep _ _ < "$f" || { rm -f "$f"; continue; }
-    note "$(date -Is) draining $slug"
-    if [ ! -d "$top" ] || ! git show-ref --verify --quiet "refs/heads/wt/$slug"; then
-      note "$slug: worktree or branch gone; dropped"; rm -f "$f"; continue
-    fi
-    rm -f "$f"                              # land queues it again if it is still blocked
-    rc=0
-    out=$(cd "$top" && bash "$WT_SELF" land $([ "$keep" = 1 ] && echo --keep) 2>&1) || rc=$?
-    printf '%s\n' "$out" | sed "s/^/  [$slug] /" >&2
-    case $rc in
-      0|6) ;;
-      *) if [ -d "$top" ] && { [ -d "$(git -C "$top" rev-parse --git-path rebase-merge)" ] ||
-                               [ -d "$(git -C "$top" rev-parse --git-path rebase-apply)" ]; }; then
-           git -C "$top" rebase --abort 2>/dev/null || true
-         fi
-         printf 'exit %s at %s; the rebase, if any, was aborted. Run scripts/wt.sh land in %s yourself.\n%s\n' \
-           "$rc" "$(date -Is)" "$top" "$out" > "$QUEUE/$slug.failed"
-         note "$slug: queued land failed (exit $rc); see $QUEUE/$slug.failed" ;;
-    esac
-  done
-  return 0
 }
 
 # Untracked files in a worktree (not ignored ones: builds, the host-local
@@ -756,8 +649,6 @@ case ${1:-} in
   sync) shift; cmd_sync ;;
   verify) shift; cmd_verify "$@" ;;
   land) shift; cmd_land "$@" ;;
-  drain) shift; cmd_drain "$@" ;;
-  kick) kick_drain ;;
   ls) cmd_ls ;;
   rm) shift; cmd_rm "$@" ;;
   hook-create) cmd_hook_create ;;

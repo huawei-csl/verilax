@@ -109,7 +109,9 @@ begins with `..`, append `:(exclude)${FLOW_BUILD_ROOT}/*`.
 **Does:** what [[CLI-RUN-001]] says a snapshot is. Write the patch to `$1` and
 print `<40-hex tree> <patch-id>`. The id is empty for a clean tree, and the
 function MUST still print the tree then. All of its variables MUST be `local`
-and initialised. The function MUST NOT touch the repository's own index.
+and initialised. The function MUST NOT touch the repository's own index. It
+MUST mark every gitlink of its temporary index skip-worktree, since the frozen
+copy holds each submodule as a link.
 
 ## The self-copy {#CLI-SPAN-005}
 <!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=CLI-FLOW-002

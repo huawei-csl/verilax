@@ -127,6 +127,15 @@ def _fake_repo(tmp_path: Path, *, body: str) -> tuple[Path, Path]:
         "flow:\n"
         "  deps: run\n")
     _experiment(design / "experiments", "echo", body=body)
+    # A checkout, because the runner reads a frozen copy of one
+    # (scripts/src_copy.sh, TODO #156) and that copy is taken from git.
+    shutil.copy2(REPO_ROOT / "scripts" / "src_copy.sh", repo / "scripts" / "src_copy.sh")
+    (repo / ".gitignore").write_text("build/\n.flow-src/\n")
+    git = lambda *a: subprocess.run(["git", "-C", str(repo), *a], check=True,
+                                    capture_output=True, text=True)
+    git("init", "-q")
+    git("add", "-A")
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "probe")
     return repo, design
 
 
@@ -167,10 +176,14 @@ def test_the_child_gets_the_design_the_paths_and_the_arguments(tmp_path):
 
     seen = dict(line.split("=", 1) for line in
                 (out / "seen.txt").read_text().splitlines())
-    assert seen["cwd"] == str(repo)                      # the repository root, not the cwd
+    # The child runs at the root of the frozen copy of the repository, never
+    # at the caller's cwd and never in the live checkout (TODO #156).
+    src = Path(seen["cwd"])
+    assert src.parent == repo / ".flow-src", seen["cwd"]
+    assert (src / ".flow-src-complete").is_file()
     assert seen["experiment"] == "echo"
     assert seen["design"] == "probe"
-    assert seen["dir"] == str(design / "experiments" / "echo")
+    assert seen["dir"] == str(src / "designs" / "probe" / "experiments" / "echo")
     assert seen["out"] == str(out)
     assert seen["build"] == "designs/probe/build"        # resolved, as a stage script sees it
     assert seen["experiments"] == "designs/probe/experiments"

@@ -11,6 +11,25 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-11-03 — A run reads a frozen copy of the tree; `_moved_` is retired
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `30-interfaces/cli.md`, `lifted-spans.md`, `source-anchors.md`,
+  `messages.md`, `decisions/D-0020.md` (new) · prefixes `CLI` `D` · baseline `spec-v0.1`
+- **Kind:** decision, refined
+- **Source:** TODO #156. [[D-0020]]
+- **Clauses added:** `D-0020`
+- **Clauses modified:** `CLI-RUN-001` (the frozen copy; the name never changes;
+  `run_inputs` and the `_moved_` rename removed; `src_written` when a stage
+  writes its own sources); `CLI-FLOW-002` (reads the copy; `.flow-src/` is a
+  place a run writes; `meta.tsv` gains `src`, `src_written_n`, `src_written` and
+  loses `commit_end`, `moved_*`, `tree_moved`, `dirty_end`, `patchid_end`,
+  `patch_end`); `CLI-SPAN-004` (gitlinks skip-worktree in the snapshot's
+  index); `CLI-SRC-001` (anchors follow); `CLI-MSG-003` (five `_moved_`
+  warnings out; the copy's five refusals and the `src_written` warning in). No
+  `since=` bumped.
+- **Invalidates:** nothing published. Existing `_moved_` records keep rendering.
+
 ### 2026-11-03 — `ndf2perfsim` writes the performance model's code
 
 - **Author:** andri · **Commit:** this entry's

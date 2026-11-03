@@ -38,6 +38,26 @@ scripts/flow.sh --design fir --reuse        # run only what is not already curre
 scripts/flow.sh --design fir --cores 8      # cap OpenROAD/yosys threads (memory; see below)
 ```
 
+**A run reads a frozen copy of the tree, not the checkout** (TODO #156). Before
+stage 1, `flow.sh` copies every file `git add -A` sees into
+`.flow-src/<commit12>-<tree12>/` (`scripts/src_copy.sh`), a small git repository
+of its own at the run's commit, and runs every stage there with `REPO_DIR` set
+to it. Every ignored path and submodule is a link back into the checkout, and
+so are the run's build root, its board and the top-level `build/`, so output
+lands where it always did and `${REPO_DIR}/${DESIGN_BUILD}` still names the
+real build root. Consequences worth knowing when you change a stage:
+
+- **Main moves under a live run, freely.** No land waits; no run is renamed
+  `_moved_`. `meta.tsv` records `repo` (the checkout) and `src` (the copy).
+- **A stage must write only under its build root.** A write into a source path
+  lands in the copy, is lost with it, and is reported as `src_written`.
+- **Do not `Path.resolve()` a build path and then take it `relative_to` the
+  repository root**: the build root is a link, and resolving it leaves the copy.
+- **Submodules, `.venv` and the nested design clone are read live**, as before;
+  the copy freezes only what the run's provenance names.
+- Copies are kept 30 days (an artifact may name a source by absolute path) and
+  pruned at the start of every run; one a live run reads is never pruned.
+
 `--exclude` subtracts from whatever else was selected — the whole flow, a
 `--from`/`--to` window or a named list — and it repeats and takes a
 comma-separated list. It is an invocation's own claim and nothing more: an

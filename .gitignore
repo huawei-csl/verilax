@@ -68,3 +68,6 @@ docs/reports-internal
 # Ignored, so a run's tree snapshot in the main checkout never hashes a peer's
 # checkout, and no `git add -A` there can pick one up as an embedded repository.
 .agents/worktrees/
+
+# The frozen copies flow runs read (scripts/src_copy.sh, TODO #156).
+.flow-src/

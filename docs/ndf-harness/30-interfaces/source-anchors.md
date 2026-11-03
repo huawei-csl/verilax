@@ -28,8 +28,7 @@ text with `re.S | re.M`:
 ```text ndf:normative
 how | anchor | read by
 literal | "# ---------------------------------------------------------------- report" | test_status_board.py
-literal | "-- \"${RUN_INPUTS[@]}\"" | test_moved_paths.py
-literal | ". scripts/run_inputs.sh" | test_moved_paths.py
+literal | "scripts/src_copy.sh \"${CHECKOUT}\"" | test_moved_paths.py
 literal | "DESIGN=\"${DESIGNS[0]}\"" | test_design_sequence.py
 literal | "[ \"${#DESIGNS[@]}\" -gt 1 ] && run_sequence" | test_design_sequence.py
 literal | "[ \"${STATUS[$need_stage]}\" != reused ]" | test_freshness.py
@@ -39,9 +38,8 @@ literal | "git diff-tree -r --name-only" | test_moved_paths.py
 literal | "if [ \"${REUSE}\" = 1 ] && [ \"$(fresh_of \"$s\")\" = current ]; then" | test_freshness.py
 literal | "live_report \"$s\"" | test_live_report.py
 literal | "live_report() {" | test_live_report.py
-literal | "meta moved_elsewhere " | test_moved_paths.py
-literal | "meta moved_paths " | test_moved_paths.py
-literal | "meta moved_paths_n" | test_moved_paths.py
+literal | "meta src_written " | test_moved_paths.py
+literal | "meta src_written_n" | test_moved_paths.py
 literal | "meta running \"\"" | test_live_report.py
 literal | "need_var=\"FLOW_AFTER_${s//-/_}\"" | test_freshness.py
 literal | "printf '%s\\t%s\\t%s\\n' \"$s\" \"${STATUS[$s]}\" \"${SECS[$s]}\" >> \"${RUN_DIR}/run.tsv\"\n" | test_status_board.py

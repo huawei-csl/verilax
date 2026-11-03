@@ -234,10 +234,31 @@ def _locks(build: str) -> list[str]:
     return out
 
 
-def _provenance() -> dict[str, str]:
+def _frozen_copy(build: str) -> Path:
+    """The copy of this checkout an experiment reads, with its output roots linked.
+
+    `scripts/src_copy.sh` takes it and links every ignored path; the build root
+    and the top-level build/ are linked explicitly, so a root no run has written
+    yet is a link into the checkout and not a directory that dies with the copy.
+    A failure is fatal: an experiment that silently read the live tree would be
+    the very thing the copy exists to stop.
+    """
+    tool = REPO_ROOT / "scripts" / "src_copy.sh"
+    try:
+        src = Path(subprocess.run(["bash", str(tool), str(REPO_ROOT)], check=True,
+                                  capture_output=True, text=True).stdout.strip())
+        links = ["build"] + ([build] if not (build.startswith("/") or build.startswith("..")) else [])
+        subprocess.run(["bash", str(tool), "--link", str(REPO_ROOT), str(src), *links],
+                       check=True, capture_output=True, text=True)
+    except subprocess.CalledProcessError as err:
+        raise SystemExit(f"experiment: could not take the frozen copy this run reads:\n{err.stderr}")
+    return src
+
+
+def _provenance(root: Path = REPO_ROOT) -> dict[str, str]:
     def git(*args: str) -> str:
         try:
-            return subprocess.run(["git", "-C", str(REPO_ROOT), *args],
+            return subprocess.run(["git", "-C", str(root), *args],
                                   capture_output=True, text=True, timeout=10
                                   ).stdout.strip()
         except (OSError, subprocess.SubprocessError):       # pragma: no cover
@@ -283,11 +304,18 @@ def cmd_run(args) -> int:
     if took_lock:
         lock.write_text(f"{os.getpid()}\n")
 
+    # The tree the child reads: a frozen copy, as a flow run's is (TODO #156,
+    # scripts/src_copy.sh). An experiment runs for hours in the main checkout
+    # while peers land there; reading the copy, it measures the tree it started
+    # from, and `wt.sh land` need not wait for it. Its output still reaches the
+    # build root, which the copy holds as a link to the checkout's.
+    src = _frozen_copy(build)
+
     # The child gets the design resolved, the way every stage script does, plus
     # where it is and where it writes. `run.sh` therefore derives no path of its
     # own -- the same reason the stage scripts eval `design.py env`.
     env = dict(os.environ)
-    for line in subprocess.run([sys.executable, str(REPO_ROOT / "scripts" / "design.py"),
+    for line in subprocess.run([sys.executable, str(src / "scripts" / "design.py"),
                                 "env", exp.design], capture_output=True, text=True,
                                check=True).stdout.splitlines():
         key, _, value = line.partition("=")
@@ -295,13 +323,17 @@ def cmd_run(args) -> int:
     env.update({
         "EXPERIMENT": exp.slug,
         "EXPERIMENT_DESIGN": exp.design,
-        "EXPERIMENT_DIR": str(REPO_ROOT / exp.dir),
+        "EXPERIMENT_DIR": str(src / exp.dir),
         "EXPERIMENT_OUT": str(out),
-        "REPO_DIR": str(REPO_ROOT),
+        "REPO_DIR": str(src),
+        # A run.sh that calls flow.sh: that run is already in a copy, and its
+        # record names the checkout, not the copy, as its repository.
+        "FLOW_SRC_ROOT": str(src),
+        "FLOW_CHECKOUT": str(REPO_ROOT),
     })
 
-    argv = [str(runner), *args.rest]
-    prov = _provenance()
+    argv = [str(src / exp.runner), *args.rest]
+    prov = _provenance(src)
     started = datetime.now(timezone.utc).astimezone()
     print(f"\033[36m[experiment]\033[0m {exp.ref} — {exp.title}")
     print(f"\033[36m[experiment]\033[0m run  {' '.join(shlex.quote(a) for a in argv)}")
@@ -316,7 +348,7 @@ def cmd_run(args) -> int:
         handle.write(f"# started {started.isoformat(timespec='seconds')} "
                      f"· {prov['repo']} · {prov['host']}\n")
         handle.flush()
-        proc = subprocess.Popen(argv, cwd=REPO_ROOT, env=env,
+        proc = subprocess.Popen(argv, cwd=src, env=env,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, bufsize=1)
         assert proc.stdout is not None
@@ -337,6 +369,7 @@ def cmd_run(args) -> int:
             ("started", started.isoformat(timespec="seconds")),
             ("seconds", str(seconds)), ("exit", str(rc)),
             ("repo", prov["repo"]), ("branch", prov["branch"]), ("host", prov["host"]),
+            ("src", str(src)),
         ):
             handle.write(f"{key}\t{value}\n")
 

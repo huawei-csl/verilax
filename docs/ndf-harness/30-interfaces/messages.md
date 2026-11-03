@@ -169,6 +169,11 @@ die | --build ${BUILD_ABS}: cannot be expressed relative to ${REPO_DIR}
 die | no design manifest for '${DESIGN}' — scripts/flow.sh --designs
 die | harness.yaml does not describe the flow — scripts/harness.py check
 die | harness.yaml gives ${s} a shell body and stage_${s//-/_}() is not in this file
+die | could not take the frozen copy of ${CHECKOUT} this run reads (scripts/src_copy.sh)
+die | could not link this run's output roots into ${SRC_DIR}
+die | the frozen copy has no manifest for '${DESIGN}': ${DESIGN_ENV}
+die | harness.yaml in the frozen copy does not describe the flow: ${STAGE_ENV}
+die | ${DESIGN}'s build root moved from ${_build_was} to ${DESIGN_BUILD} while this run started; run again
 die | --clock-ns wants a number of nanoseconds, got '${CLOCK_NS}'
 die | --clock-ns ${CLOCK_NS} rounds to ${CLOCK_PS} ps — pick a period ORFS can use
 die | --clock-ns has nothing to swap: ${DESIGN_SDC} does not exist.
@@ -207,11 +212,8 @@ warn |   shells with it (TODO #100).
 warn | stopped by ${STOP_WHY}
 warn |   the report covers what the run established BEFORE the stop — it is not a complete flow
 warn |   the partial record and its reason are ${RUN_DIR#
-warn | the tree moved during this run (${COMMIT} → ${END_COMMIT}), none of it an input of ${DESIGN}: the numbers stand
-warn | the working tree CHANGED DURING THIS RUN: ${PATCH_ID:-clean} → ${END_PATCH_ID:-clean}
-warn | no single tree state owns these numbers — the run is renamed ${NAME}
-warn | paths that changed (${MOVED_N}): $(printf '%s ' 
-warn | the two snapshots name no differing path — the ids differ, the trees do not
+warn | a stage wrote into this run's own sources (${#SRC_WRITTEN[@]} path(s)) -- a stage must write only under its build root:
+warn |   $(printf '%s ' 
 warn | status report could not be written
 ```
 

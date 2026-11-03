@@ -21,14 +21,21 @@
 # Not a symlink over the submodule path: git would show the gitlink as a type
 # change, and `wt.sh verify` refuses an uncommitted tree.
 
+#
+# A flow run's stages see REPO_DIR as the run's frozen copy (scripts/src_copy.sh,
+# TODO #156), a git repository of its own whose submodule paths are links into
+# the checkout. So the main checkout is found from FLOW_CHECKOUT, the tree the
+# copy was taken from, when flow.sh has set it; and a linked toolchain is named
+# by where it really is, which is what the run's provenance should record.
 _tc_main=""
-if _tc_common="$(git -C "${REPO_DIR}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; then
+if _tc_common="$(git -C "${FLOW_CHECKOUT:-${REPO_DIR}}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; then
     _tc_main="$(dirname "${_tc_common}")"
 fi
 
 # toolchain_dir <name> — the populated toolchains/<name>, own checkout first.
 toolchain_dir() {
     local own="${REPO_DIR}/toolchains/$1"
+    [ -L "${own}" ] && own="$(readlink -f "${own}")"
     if [ -n "$(ls -A "${own}" 2>/dev/null)" ]; then
         printf '%s\n' "${own}"
     elif [ -n "${_tc_main}" ] && [ "${_tc_main}" != "${REPO_DIR}" ] \

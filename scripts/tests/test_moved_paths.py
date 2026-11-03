@@ -1,4 +1,12 @@
-"""What a run that moved under itself says moved (TODO #98).
+"""What a run that moved under itself says moved (TODO #98), and why none does now (#156).
+
+Since TODO #156 a run reads a frozen copy of the tree (scripts/src_copy.sh), so
+nothing that happens to the checkout reaches it and no run renames itself
+`_moved_` any more. The snapshot below still runs twice -- over the copy -- and
+a difference now means a stage wrote into its own sources, which is recorded
+(`src_written`) without withdrawing the run. Records of the old `_moved_` kind
+still exist under every design's reports, and still render; the rendering tests
+below are for them. What follows is the account as it was written for #98:
 
 `flow.sh` snapshots the working tree before stage 1 and again after the last
 stage. When the two disagree the run renames itself
@@ -162,8 +170,8 @@ def test_flow_sh_records_what_the_diff_found():
     """
     text = FLOW_SH.read_text()
     assert 'git diff-tree -r --name-only' in text
-    assert 'meta moved_paths_n' in text
-    assert 'meta moved_paths ' in text
+    assert 'meta src_written_n' in text
+    assert 'meta src_written ' in text
 
 
 # ── the report's rendering ────────────────────────────────────────────────
@@ -254,10 +262,12 @@ def test_a_moved_run_recorded_before_this_existed_still_renders(tmp_path: Path):
     assert "Paths that changed during the run" not in md
 
 
-def test_only_a_runs_own_inputs_withdraw_it():
-    """A land into the main checkout moves the tree under a live run; only a
-    move among the paths scripts/run_inputs.sh names renames it `_moved_`."""
+def test_no_run_renames_itself_moved_any_more():
+    """A land into the main checkout moves the tree under a live run, and the
+    run reads a frozen copy taken before stage 1 (TODO #156): flow.sh takes the
+    copy, and nothing in it composes a `_moved_` name or narrows by run inputs."""
     text = FLOW_SH.read_text()
-    assert '. scripts/run_inputs.sh' in text
-    assert '-- "${RUN_INPUTS[@]}"' in text
-    assert 'meta moved_elsewhere ' in text
+    assert 'scripts/src_copy.sh "${CHECKOUT}"' in text
+    assert '_moved_${PATCH_ID' not in text
+    assert 'RUN_INPUTS' not in text and 'run_inputs.sh' not in text
+    assert not (REPO_ROOT / "scripts" / "run_inputs.sh").exists()

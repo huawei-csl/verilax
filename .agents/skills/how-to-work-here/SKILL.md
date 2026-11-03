@@ -10,7 +10,8 @@ working tree they shared one index, and every failure the memories describe
 followed from that: a peer's `git commit` landed half-finished work, `git
 commit -- <paths>` took a peer's edits to a shared file, a phantom revert sat
 staged after a temp-index commit, a sweep committed work the user had not seen,
-and any commit renamed a live flow run `_moved_`.
+and any commit renamed a live flow run `_moved_` (no longer: runs read a frozen
+copy, below).
 
 So the rule is structural, not a matter of care:
 
@@ -29,11 +30,11 @@ edit in the sense above. Run `scripts/flow.sh --design <d> --reuse …` from the
 main checkout whenever the stages you need are missing or stale there and the
 host has room. Its outputs and board are then main's directly, nothing has to
 be folded, and a run in a worktree that starts cold is not needed. Peers keep
-landing meanwhile: a land that moves *that run's inputs*
-(`scripts/run_inputs.sh`: its design, `scripts/`, `hdl/`, `toolchains/`,
-`harness.yaml`) is rebased and verified at once and then **queued** (exit 6);
-`main` fast-forwards when the run ends, because `flow.sh` starts `wt.sh drain`
-on exit. `flow.sh` renames a run `_moved_` only for those same paths.
+landing meanwhile, and `main` moves at once: a run reads a **frozen copy** of
+the tree taken when it started (`scripts/src_copy.sh`, under `.flow-src/`; TODO
+#156), with its build root, board and every ignored path linked back into the
+checkout, so nothing a land does reaches it and no run is renamed `_moved_`.
+`experiment.py` reads a copy the same way.
 Run a stage in your worktree when what you are testing is a change you have not
 landed yet. Recurring item #R7 runs whatever is still outdated in main.
 
@@ -136,9 +137,7 @@ time. `land` exits with a code that says what stopped it:
 |---|---|---|
 | 2 | a gate failed | fix it, commit, `land` again |
 | 3 | the rebase stopped on a conflict | resolve (below), `git add`, `git rebase --continue`, `land` again |
-| 4 | (`--no-queue` only) a live flow run / experiment reads a path this lands on, and would be renamed `_moved_` | wait for it, or ask the user; never kill it |
 | 5 | an uncommitted edit in the main checkout conflicts with what you land | tell the user which paths; do not touch their files |
-| 6 | queued: rebased and verified, but a live run in the main checkout reads what this lands | you are done; commit nothing more in this worktree. It lands when the run ends (`wt.sh drain`). `harness.py worktrees` shows it `queued`, or the failure if the drain could not land it — then run `land` yourself |
 
 ## Resolving a conflict with a peer
 
@@ -272,10 +271,11 @@ These stop being procedures and become facts of the worktree:
 - **A peer sweep landing your cold, green work:** cannot happen; it is on your
   branch, not in a shared tree. It lands when *you* land it — and only once the
   user has approved it, if the task is one they review.
-- **A commit renaming a live run:** a run in your own worktree is renamed only
-  if *you* rebase it mid-run (`sync`/`land` refuse while one is live). Runs in
-  the main checkout survive any land that leaves their inputs alone, and `land`
-  exits 4 rather than move those.
+- **A commit renaming a live run:** cannot happen. Every run reads a frozen
+  copy, so a land into the main checkout and a `sync` of your own worktree both
+  leave it alone. What a live run still holds is its build root: `land` does
+  not fold into a design with a live run, and does not remove a worktree with
+  one.
 - **Testing a prospective commit in a detached worktree:** that is just
   `verify`.
 

@@ -316,10 +316,11 @@ scripts/wt.sh land                  # rebase onto main, re-verify if it moved, f
 - **The main checkout is left alone.** `main` is moved there with a fast-forward.
   An uncommitted edit that the landing commits also touch is carried across by
   a 3-way merge, and stays uncommitted on top of the new `main`. Only a real
-  textual conflict stops the land. While a `flow.sh` run or an experiment that
-  reads what it lands is live in the main checkout (moving `HEAD` under it would
-  rename it `_moved_`), `land` rebases and verifies, then queues the
-  fast-forward (exit 6); `flow.sh` starts `wt.sh drain` when the run ends.
+  textual conflict stops the land. A live `flow.sh` run or experiment in the
+  main checkout does not hold it up: each reads a frozen copy of the tree taken
+  when it started (`scripts/src_copy.sh`, under `.flow-src/`), with its build
+  root and board linked back into the checkout, so `main` moves under it and
+  its numbers still belong to the tree it started from.
 - **A worktree starts light.** It links what the main checkout ignores (`.venv`,
   `hdl/scripts/local.env`, the forbidden-term list) and nothing more.
   Submodules come on request (`scripts/wt.sh sub toolchains/pycircuit`, offline,

@@ -197,15 +197,15 @@
 # `base` closing is the only green `pnr` there is. The attempt history is
 # <build>/pnr/relax.tsv and the report quotes it.
 #
-# Provenance is measured TWICE — the tree is snapshotted before stage 1 and
-# again after the last stage, because a run takes twenty minutes and the tree
-# is editable the whole time. If the snapshots differ the run is renamed
-# status_<design>_<sha>_moved_<start>_<end>, both patches are kept, and the
-# report says its numbers belong to no single tree state (TODO #58). Each
-# snapshot is a Git tree object as well as a patch, so the run also records
-# WHICH paths moved between the two (`moved_paths` in meta.tsv) — a report that
-# withdraws its own numbers has to name what did it, or its reader is left
-# diffing two patch files to find out (TODO #98).
+# A run reads a FROZEN COPY of the tree, taken before stage 1
+# (scripts/src_copy.sh, TODO #156): a run takes hours, the tree is editable and
+# landed into the whole time, and nothing done to the checkout reaches the copy.
+# So the commit and patch taken at the start own the run's numbers, and its
+# name never changes. Until #156 the live tree was snapshotted again after the
+# last stage and a run whose inputs had moved was renamed
+# status_<design>_<sha>_moved_<start>_<end> (TODO #58, #98); those records still
+# render. The second snapshot is still taken, over the copy: a difference there
+# means a stage wrote into its own sources, and is recorded as `src_written`.
 #
 # One live run per design: every artifact path under a design's build root is
 # fixed, so a second concurrent run would garble the first's evidence while
@@ -1236,6 +1236,81 @@ export DESIGN OUT_DIR GEN_DIR
 # whichever design was measured, which is exactly the mixing --design exists to stop.
 export NDF_LINT_REPORT="${OUT_DIR}/ndf-lint.txt"
 
+# ------------------------------------------------ the tree this run reads (#156)
+# Everything above was read from the checkout; everything below is read from a
+# frozen copy of it, taken now (scripts/src_copy.sh). A land into the checkout
+# while the run goes on rewrites files there and none here, so a run's numbers
+# belong to the tree it started from however long it takes, and `wt.sh land`
+# fast-forwards main under it without waiting. Before this, the run read the
+# live checkout, snapshotted it again at the end and renamed itself `_moved_`
+# when its inputs had changed, and lands queued behind every such run.
+#
+# Two roots from here on, and the split is by what a path IS, not by which
+# variable names it:
+#
+#   REPO_DIR     the copy — every source a stage reads; the cwd of every stage
+#   CHECKOUT     the real tree — where the copy came from, and what meta.tsv
+#                names as the run's repository
+#
+# Output reaches the real tree through links: the copy links every ignored path
+# of the checkout, and below, this run's own build root and board and the
+# top-level build/ (the DRC control cache), created in the checkout first so
+# that a root no run has written yet is a link and not a directory that dies
+# with the copy. So `${REPO_DIR}/${DESIGN_BUILD}`, which nine stage scripts
+# compose, still names the real build root, and the stamps harness.py writes
+# keep the repo-relative keys the next run's freshness check looks up.
+#
+# OUT_DIR, the lock and the run's record stay at their real paths: they are the
+# checkout's, and `wt.sh` and `harness.py worktrees` look for a live run there.
+#
+# A stage that invokes flow.sh again is already in a copy (FLOW_SRC_ROOT), and
+# does not copy the copy.
+CHECKOUT="${FLOW_CHECKOUT:-${REPO_DIR}}"
+export FLOW_CHECKOUT="${CHECKOUT}"
+if [ "${FLOW_SRC_ROOT:-}" != "${REPO_DIR}" ] && [ ! -f "${REPO_DIR}/.flow-src-complete" ]; then
+    bash scripts/src_copy.sh --prune "${CHECKOUT}" >/dev/null 2>&1 || true
+    SRC_DIR="$(bash scripts/src_copy.sh "${CHECKOUT}")" \
+        || die "could not take the frozen copy of ${CHECKOUT} this run reads (scripts/src_copy.sh)"
+    _links=(build)
+    case "${DESIGN_BUILD}" in /*|..*) ;; *) _links+=("${DESIGN_BUILD}") ;; esac
+    case "${REPORTS_DIR}" in  /*|..*) ;; *) _links+=("${REPORTS_DIR}") ;; esac
+    bash scripts/src_copy.sh --link "${CHECKOUT}" "${SRC_DIR}" "${_links[@]}" \
+        || die "could not link this run's output roots into ${SRC_DIR}"
+    unset _links
+    REPO_DIR="${SRC_DIR}"
+    FLOW_SRC_ROOT="${SRC_DIR}"
+    export FLOW_SRC_ROOT
+    echo "$$" >> "${SRC_DIR}/.flow-src-pids"
+    cd "${REPO_DIR}"
+    # A --build root outside the tree reaches the stage scripts as a ../-walk
+    # out of REPO_DIR, which is now the copy and one level deeper.
+    if [ -n "${BUILD_ROOT}" ]; then
+        case "${FLOW_BUILD_ROOT}" in
+            ..*) FLOW_BUILD_ROOT="$("${PYTHON}" -c \
+                     'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' \
+                     "${BUILD_ABS}" "${REPO_DIR}")"
+                 export FLOW_BUILD_ROOT ;;
+        esac
+    fi
+    # The manifests again, from the copy: the copy is what the stages will read,
+    # and the checkout may have moved in the second between the read above and
+    # the copy. A design.yaml that moved its build root in that second would
+    # leave the root linked above unused; say so rather than write into the copy.
+    _build_was="${DESIGN_BUILD}"
+    DESIGN_ENV="$("${PYTHON}" "${REPO_DIR}/scripts/design.py" env "${DESIGN}" 2>&1)" \
+        || die "the frozen copy has no manifest for '${DESIGN}': ${DESIGN_ENV}"
+    eval "${DESIGN_ENV}"
+    STAGE_ENV="$("${PYTHON}" "${REPO_DIR}/scripts/harness.py" stage-env "${DESIGN}" 2>&1)" \
+        || die "harness.yaml in the frozen copy does not describe the flow: ${STAGE_ENV}"
+    eval "${STAGE_ENV}"
+    STAGES=(${FLOW_STAGES})
+    SOFT_FAIL=(${FLOW_SOFT_FAIL})
+    PARTIAL_STAGES=(${FLOW_PARTIAL})
+    [ -z "${BUILD_ROOT}" ] && [ "${DESIGN_BUILD}" != "${_build_was}" ] \
+        && die "${DESIGN}'s build root moved from ${_build_was} to ${DESIGN_BUILD} while this run started; run again"
+    unset _build_was
+fi
+
 # ------------------------------------------------- the clock this run measures
 # The variant is DERIVED HERE and passed down, rather than each stage forming its
 # own opinion: `pnr` writes into it, `signoff` reads out of it, the report renders
@@ -1453,10 +1528,6 @@ cleanup() {
     [ -n "${STAGE_PGID:-}" ] && kill -TERM -- "-${STAGE_PGID}" 2>/dev/null
     [ -n "${WT_PATCH:-}" ] && rm -f "${WT_PATCH}"
     [ "${OWN_LOCK:-0}" = 1 ] && rm -f "${LOCK}"
-    # A land queued behind this run may move main now that it is over
-    # (scripts/wt.sh drain). `kick` detaches it and is a no-op on an empty queue.
-    [ "${OWN_LOCK:-0}" = 1 ] && [ -f "${REPO_DIR}/scripts/wt.sh" ] &&
-        ( cd "${REPO_DIR}" && bash scripts/wt.sh kick ) >/dev/null 2>&1 </dev/null
     flow_self_rm
     return 0
 }
@@ -1478,7 +1549,7 @@ if [ -f "${LOCK}" ]; then
        garble each other's evidence. Wait for it — or stop it with
        'kill ${OTHER}', which also stops the stage it is running."
     fi
-    [ -n "${OTHER}" ] && warn "stale lock ${LOCK#"${REPO_DIR}/"} (pid ${OTHER} is gone) — taking it over"
+    [ -n "${OTHER}" ] && warn "stale lock ${LOCK#"${CHECKOUT:-${REPO_DIR}}/"} (pid ${OTHER} is gone) — taking it over"
 fi
 # An experiment writes the same paths (`scripts/experiment.py`, TODO #116), and
 # it already refuses to start under a live flow run; this is the other
@@ -1498,7 +1569,7 @@ if [ -f "${EXP_LOCK}" ]; then
        'kill ${OTHER}' — or give this run a root of its own with --build."
     else
         # Not ours to keep, and experiment.py removes only a lock it still holds.
-        [ -n "${OTHER}" ] && warn "stale lock ${EXP_LOCK#"${REPO_DIR}/"} (pid ${OTHER} is gone) — removing it"
+        [ -n "${OTHER}" ] && warn "stale lock ${EXP_LOCK#"${CHECKOUT:-${REPO_DIR}}/"} (pid ${OTHER} is gone) — removing it"
         rm -f "${EXP_LOCK}"
     fi
 fi
@@ -1745,6 +1816,12 @@ snapshot_tree() {   # $1: file for the patch
     local out="$1" tmp_index tree id=""
     tmp_index="$(mktemp)"
     GIT_INDEX_FILE="${tmp_index}" git read-tree HEAD
+    # In the frozen copy a submodule's path is a link to the checkout's, not the
+    # gitlink's directory (scripts/src_copy.sh); marked as the copy's own index
+    # marks it, so the link is not read as a type change of every submodule.
+    GIT_INDEX_FILE="${tmp_index}" git ls-files -s -z \
+        | awk -v RS='\0' -v ORS='\0' '$1 == "160000" { sub(/^[^\t]*\t/, ""); print }' \
+        | GIT_INDEX_FILE="${tmp_index}" xargs -0 -r git update-index --skip-worktree --
     # The `/*` is load-bearing: a wildcard pathspec is wildmatch'd against the
     # whole path, so `:(exclude)designs/*/reports/status` matches the directory
     # and nothing inside it — the exclusion this comment claims was being done
@@ -1764,11 +1841,6 @@ snapshot_tree() {   # $1: file for the patch
 
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 COMMIT="$(git rev-parse --short HEAD)"
-# The paths this run reads, read now: what moves anywhere else before the end
-# snapshot -- a land into the main checkout touching TODO.md or another design
-# -- does not withdraw its numbers (scripts/run_inputs.sh).
-. scripts/run_inputs.sh
-mapfile -t RUN_INPUTS < <(run_inputs "${DESIGN}")
 PATCH_FILE=""
 WT_PATCH="$(mktemp)"
 read -r START_TREE PATCH_ID <<<"$(snapshot_tree "${WT_PATCH}")"
@@ -1842,7 +1914,8 @@ meta design_build   "${BUILD_SHOWN}"
 meta pnr_variant    "${PNR_VARIANT}"
 [ -n "${CLOCK_TARGET_PS}" ] && meta clock_target_ps "${CLOCK_TARGET_PS}"
 [ -n "${CLOCK_NS}" ] && { meta clock_ns "${CLOCK_NS}"; meta clock_ps "${CLOCK_PS}"; }
-meta repo           "${REPO_DIR}"
+meta repo           "${CHECKOUT}"
+meta src            "${REPO_DIR}"
 meta branch         "${BRANCH}"
 meta commit         "${COMMIT}"
 meta dirty          "${DIRTY}"
@@ -1870,7 +1943,7 @@ meta pycircuit_root "${PYCIRCUIT_ROOT}"
 meta pycircuit_rev  "$(git -C "${PYCIRCUIT_ROOT}" rev-parse --short HEAD 2>/dev/null || echo '?')"
 meta pycircuit_pin  "$(git rev-parse --short :toolchains/pycircuit 2>/dev/null || echo 'not pinned')"
 meta pycc           "${PYCC}"
-meta orfs           "$(git -C "${OPENROAD_ROOT}" rev-parse --short=8 HEAD 2>/dev/null || echo '?') ${OPENROAD_ROOT#"${REPO_DIR}/"}"
+meta orfs           "$(git -C "${OPENROAD_ROOT}" rev-parse --short=8 HEAD 2>/dev/null || echo '?') ${OPENROAD_ROOT#"${CHECKOUT:-${REPO_DIR}}/"}"
 meta orfs_pin       "$(git rev-parse --short=8 :toolchains/openroad 2>/dev/null || echo 'not pinned')"
 meta python         "$(${PYTHON} --version 2>&1)"
 meta yosys          "$(yosys -V 2>/dev/null | head -1 | sed 's/ (git sha1.*//' || echo 'not on PATH')"
@@ -1889,7 +1962,7 @@ printf '\033[1;36m[flow]\033[0m %s: NDF → GDS · %s @ %s%s\n' \
 step "design: ${DESIGN_TITLE}"
 step "stages: ${SELECTED[*]}"
 step "build:  ${BUILD_SHOWN}"
-step "logs:   ${RUN_DIR#"${REPO_DIR}/"}"
+step "logs:   ${RUN_DIR#"${CHECKOUT:-${REPO_DIR}}/"}"
 if [ -n "${CLOCK_NS}" ]; then
     warn "EXPLORATORY clock ${CLOCK_NS} ns (${CLOCK_PS} ps), not ${DESIGN_SDC}'s ${CLOCK_TARGET_PS} ps target"
     warn "  pnr and signoff measure variant ${PNR_VARIANT}; base is left untouched"
@@ -2180,7 +2253,7 @@ if [ -n "${STOPPED}" ]; then
             >> "${RUN_DIR}/run.tsv"
     done
     warn "  the report covers what the run established BEFORE the stop — it is not a complete flow"
-    warn "  the partial record and its reason are ${RUN_DIR#"${REPO_DIR}/"}"
+    warn "  the partial record and its reason are ${RUN_DIR#"${CHECKOUT:-${REPO_DIR}}/"}"
 fi
 
 # ---------------------------------------------------------------- collection
@@ -2291,92 +2364,27 @@ collect_run() {
 }
 
 # ------------------------------------------------- provenance, measured again
-# DIRTY and PATCH_ID were derived before stage 1, and the tree stayed editable
-# for the twenty minutes the stages took: a run that starts clean and is edited
-# while it measures would sign its report with a bare SHA (hit on 2026-08-27;
-# that run had to be discarded). So the tree is snapshotted again HERE, and if
-# it moved, the run is renamed so the name itself says what happened — both
-# patches are kept, and the report states that its numbers belong to no single
-# tree state (TODO #58).
+# The run read a frozen copy (above, TODO #156), so nothing a land or an edit
+# did to the checkout meanwhile can have reached it: the commit and the patch
+# taken before stage 1 own these numbers, and the run keeps its name. Until
+# then the checkout was snapshotted again here and a run whose inputs had moved
+# was renamed `_moved_` (TODO #58, #98); records of that kind still render.
 #
-# The rename says THAT it moved; `moved_paths` says WHAT moved. Two patch ids
-# are opaque, and the first question a reader of a withdrawn report asks is
-# whether the flow rewrote something under itself or a parallel session edited
-# a script beside it — one list of paths answers that without diffing the two
-# patch files (TODO #98).
+# What can still move is the copy itself, if a stage writes into its own
+# sources. That is a defect of the stage, not of the run's provenance -- the
+# bytes the stages read were the bytes the copy started with until the moment
+# that stage wrote them -- so it is reported by path and recorded, and the
+# name stands.
 if [ "${DRY_RUN}" = 0 ]; then
     END_PATCH="$(mktemp)"
     read -r END_TREE END_PATCH_ID <<<"$(snapshot_tree "${END_PATCH}")"
-    # A fast-forward of a clean checkout leaves both patch ids empty and moves
-    # the tree all the same, so the trees are compared too. Of what moved, only
-    # this run's inputs withdraw it; the rest is recorded and the name stands.
-    END_COMMIT="$(git rev-parse --short HEAD)"
-    MOVED_INPUTS=()
-    if [ -n "${START_TREE}" ] && [ -n "${END_TREE}" ]; then
-        mapfile -t MOVED_INPUTS < <(git diff-tree -r --name-only \
-            "${START_TREE}" "${END_TREE}" -- "${RUN_INPUTS[@]}" 2>/dev/null)
-        if [ "${#MOVED_INPUTS[@]}" -eq 0 ] && [ "${START_TREE}" != "${END_TREE}" ]; then
-            mapfile -t MOVED_ELSEWHERE < <(git diff-tree -r --name-only \
-                "${START_TREE}" "${END_TREE}" 2>/dev/null)
-            warn "the tree moved during this run (${COMMIT} → ${END_COMMIT}), none of it an input of ${DESIGN}: the numbers stand"
-            meta commit_end            "${END_COMMIT}"
-            meta moved_elsewhere_n     "${#MOVED_ELSEWHERE[@]}"
-            meta moved_elsewhere       "$(printf '%s, ' "${MOVED_ELSEWHERE[@]}" | sed 's/, $//')"
-        fi
-    fi
-    if [ "${#MOVED_INPUTS[@]}" -gt 0 ] || { [ "${END_PATCH_ID}" != "${PATCH_ID}" ] \
-         && { [ -z "${START_TREE}" ] || [ -z "${END_TREE}" ]; }; }; then
-        OLD_NAME="${NAME}"
-        NAME="status_${DESIGN}${VARIANT_TAG}_${COMMIT}_moved_${PATCH_ID:-clean}_${END_PATCH_ID:-clean}"
-        warn "the working tree CHANGED DURING THIS RUN: ${PATCH_ID:-clean} → ${END_PATCH_ID:-clean}"
-        warn "no single tree state owns these numbers — the run is renamed ${NAME}"
-        MOVED=()
-        if [ -n "${START_TREE}" ] && [ -n "${END_TREE}" ]; then
-            mapfile -t MOVED < <(git diff-tree -r --name-only \
-                "${START_TREE}" "${END_TREE}" 2>/dev/null)
-        fi
-        MOVED_N="${#MOVED[@]}"
-        # Recorded in full, one line, `, `-joined: meta.tsv is the run's own
-        # record and keeps every path, and flow_report.py decides how many of
-        # them fit in a table cell. The count is recorded separately so a cell
-        # that shows three of forty can still say it is showing three of forty.
-        meta moved_paths_n "${MOVED_N}"
-        if [ "${MOVED_N}" -gt 0 ]; then
-            meta moved_paths "$(printf '%s, ' "${MOVED[@]}" | sed 's/, $//')"
-            if [ "${MOVED_N}" -gt 6 ]; then
-                warn "paths that changed (${MOVED_N}): $(printf '%s ' "${MOVED[@]:0:6}")…"
-            else
-                warn "paths that changed (${MOVED_N}): $(printf '%s ' "${MOVED[@]}")"
-            fi
-        else
-            # Two patch ids that differ over trees that do not: nothing to name,
-            # and saying so beats an empty row a reader reads as "not recorded".
-            warn "the two snapshots name no differing path — the ids differ, the trees do not"
-        fi
-        meta name        "${NAME}"
-        meta tree_moved  yes
-        meta dirty_end   "$([ -n "${END_PATCH_ID}" ] && echo yes || echo no)"
-        if [ -n "${END_PATCH_ID}" ]; then
-            meta patchid_end "${END_PATCH_ID}"
-            if [ "${WRITE_REPORT}" = 1 ]; then
-                mkdir -p "${REPORTS_DIR}/logs/patches"
-                cp "${END_PATCH}" "${REPORTS_DIR}/logs/patches/${END_PATCH_ID}.patch"
-                chmod 644 "${REPORTS_DIR}/logs/patches/${END_PATCH_ID}.patch"
-                meta patch_end "${REPORTS_DIR}/logs/patches/${END_PATCH_ID}.patch"
-            fi
-        fi
-        if [ "${RUN_DIR}" = "${OUT_DIR}/flow-logs/${OLD_NAME}" ] \
-           && mv "${RUN_DIR}" "${OUT_DIR}/flow-logs/${NAME}" 2>/dev/null; then
-            RUN_DIR="${OUT_DIR}/flow-logs/${NAME}"
-        fi
-        # The status rows this run wrote as it went name the run it STARTED as,
-        # and that name has just been withdrawn: every row the run contributed
-        # now answers to the `_moved_` name, which is what the board must say.
-        if [ "${WRITE_REPORT}" = 1 ] && [ -n "${OLD_NAME}" ]; then
-            for _st in "${REPORTS_DIR}"/logs/stages*.tsv; do
-                [ -f "${_st}" ] && sed -i "s/\t${OLD_NAME}\t/\t${NAME}\t/" "${_st}"
-            done
-        fi
+    if [ -n "${START_TREE}" ] && [ -n "${END_TREE}" ] && [ "${START_TREE}" != "${END_TREE}" ]; then
+        mapfile -t SRC_WRITTEN < <(git diff-tree -r --name-only \
+            "${START_TREE}" "${END_TREE}" 2>/dev/null)
+        warn "a stage wrote into this run's own sources (${#SRC_WRITTEN[@]} path(s)) -- a stage must write only under its build root:"
+        warn "  $(printf '%s ' "${SRC_WRITTEN[@]:0:6}")$([ "${#SRC_WRITTEN[@]}" -gt 6 ] && echo …)"
+        meta src_written_n "${#SRC_WRITTEN[@]}"
+        meta src_written   "$(printf '%s, ' "${SRC_WRITTEN[@]}" | sed 's/, $//')"
     fi
     rm -f "${END_PATCH}"
 fi
