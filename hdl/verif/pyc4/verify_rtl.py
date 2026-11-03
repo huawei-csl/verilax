@@ -1,0 +1,437 @@
+#!/usr/bin/env python3
+"""Verify pyCircuit-generated RTL against the Python reference model.
+
+    hdl/verif/pyc4/verify_rtl.py                      # repro_multiwrite, exhaustive stimulus
+    hdl/verif/pyc4/verify_rtl.py --keep               # keep the build dir and print its path
+    hdl/verif/pyc4/verify_rtl.py --pycircuit <path>   # override the pyCircuit checkout
+
+What it does, per design:
+
+  1. build MLIR from the Python design      (hierarchical — pycc rejects flat, [PYC952])
+  2. pycc --emit=cpp      -> C++ model      -> compile with a generated driver
+  3. pycc --emit=verilog  -> Verilog        -> verilate with a matching driver
+  4. run the Python reference model from reference_model.py
+  5. drive all three with identical stimulus and diff the per-cycle outputs
+
+The Python model is the **oracle** — see reference_model.py for why neither generated
+backend can referee the other for the multiple-guarded-write pattern. Exit code is 0
+only when both backends match Python on every cycle; any mismatch prints the offending
+cycles and exits 1. That makes this usable as a regression gate on a fix to the emitter.
+
+The pyCircuit checkout defaults to the pinned submodule at
+`<repo>/toolchains/pycircuit`; `PYCIRCUIT_ROOT` or `--pycircuit` override it. It needs a
+built `pycc` under `<root>/.pycircuit_out/toolchain/install/bin/`, plus `g++` and
+`verilator`. `LD_LIBRARY_PATH` must contain the MLIR 19.1.7 libs pycc links against; if
+`pycc` dies with a libLLVM error, that is what is missing.
+"""
+
+from __future__ import annotations
+
+import argparse
+import itertools
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO_ROOT = HERE.parents[2]   # hdl/verif/pyc4/ -> the repository (TODO #152)
+sys.path.insert(0, str(HERE))
+
+import reference_model  # noqa: E402
+
+# --------------------------------------------------------------------------- #
+# environment
+# --------------------------------------------------------------------------- #
+
+
+def pycircuit_root(override: str | None) -> Path:
+    raw = override or os.environ.get("PYCIRCUIT_ROOT")
+    root = (
+        Path(raw).expanduser().resolve()
+        if raw
+        else (REPO_ROOT / "toolchains" / "pycircuit").resolve()
+    )
+    if not (root / "compiler" / "frontend").is_dir():
+        sys.exit(
+            f"{root} has no compiler/frontend — not a pyCircuit checkout.\n"
+            "Populate the submodule (git submodule update --init "
+            "toolchains/pycircuit) or pass --pycircuit."
+        )
+    return root
+
+
+def pycc_path(root: Path) -> Path:
+    p = root / ".pycircuit_out" / "toolchain" / "install" / "bin" / "pycc"
+    if not p.is_file():
+        sys.exit(f"pycc not built at {p}\nBuild it with: bash {root}/flows/scripts/pyc build")
+    return p
+
+
+def need(tool: str) -> str:
+    p = shutil.which(tool)
+    if not p:
+        sys.exit(f"required tool not on PATH: {tool}")
+    return p
+
+
+def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, capture_output=True, text=True, **kw)
+
+
+def must(cmd: list[str], what: str, **kw) -> subprocess.CompletedProcess:
+    r = run(cmd, **kw)
+    if r.returncode != 0:
+        sys.exit(f"{what} failed (exit {r.returncode})\n"
+                 f"$ {' '.join(cmd)}\n{r.stdout[-4000:]}\n{r.stderr[-4000:]}")
+    return r
+
+
+# --------------------------------------------------------------------------- #
+# MLIR port discovery
+# --------------------------------------------------------------------------- #
+
+_FUNC_RE = re.compile(r"func\.func @(?P<name>\w+)\((?P<args>.*?)\)\s*->", re.S)
+_ARG_RE = re.compile(r"%(?P<id>[\w.]+)\s*:\s*(?P<ty>!pyc\.\w+|i\d+)")
+
+
+class Ports:
+    """Input/output names and widths of the top module, read out of the MLIR."""
+
+    def __init__(self, mlir: str) -> None:
+        m = _FUNC_RE.search(mlir)
+        if not m:
+            sys.exit("could not find a func.func signature in the MLIR")
+        self.top = m.group("name")
+        self.inputs: list[tuple[str, int]] = []
+        for a in _ARG_RE.finditer(m.group("args")):
+            ty = a.group("ty")
+            if ty.startswith("!pyc."):      # clk / rst are handled by the drivers
+                continue
+            self.inputs.append((a.group("id"), int(ty[1:])))
+        names = re.search(r"result_names = \[(.*?)\]", mlir, re.S)
+        self.outputs: list[str] = (
+            re.findall(r'"([^"]+)"', names.group(1)) if names else []
+        )
+        # output widths come from the func return type list
+        rty = re.search(r"->\s*\(?([^)]*?)\)?\s*attributes", mlir, re.S)
+        widths = re.findall(r"i(\d+)", rty.group(1)) if rty else []
+        self.output_widths = [int(w) for w in widths]
+
+
+# --------------------------------------------------------------------------- #
+# generated drivers
+# --------------------------------------------------------------------------- #
+
+CPP_TB = """// generated by verify_rtl.py — drives the pycc C++ model
+#include <cstdio>
+#include <cstdint>
+#include <cstring>
+#include <string>
+#include <vector>
+#include "{gen_cpp}"
+
+using DUT = pyc::gen::{top};
+
+int main() {{
+  DUT dut;
+
+  // `pyc_reg` is a SYNCHRONOUS, active-high-reset register in both runtimes, and the
+  // C++ one detects a real 0->1 transition on the `clk` wire inside tick_compute().
+  // Two traps, both of which silently produce a frozen DUT rather than an error:
+  //   1. step() with a static clk never produces an edge at all.
+  //   2. tick_compute() is the ONLY thing that updates the primitive's internal
+  //      `clkPrev`. Calling tick() only while clk==1 leaves clkPrev stuck at true, so
+  //      the *first* edge fires and every later one is seen as a non-edge — the DUT
+  //      holds its reset value forever and looks like a backend bug.
+  // Hence tick()+commit() on BOTH phases: the clk==0 call is negedge bookkeeping
+  // (no posedge, so commit is a no-op), the clk==1 call is the real capture.
+  auto edge = [&]() {{
+    dut.clk = pyc::cpp::Wire<1>(0); dut.eval(); dut.tick(); dut.commit();
+    dut.clk = pyc::cpp::Wire<1>(1); dut.eval(); dut.tick(); dut.commit();
+    dut.eval();
+  }};
+
+  dut.rst = pyc::cpp::Wire<1>(1); edge();
+  dut.rst = pyc::cpp::Wire<1>(0); dut.eval();
+
+  char line[4096];
+  while (fgets(line, sizeof line, stdin)) {{
+    std::vector<uint64_t> v;
+    char *tok = strtok(line, " \\t\\n");
+    while (tok) {{ v.push_back(strtoull(tok, nullptr, 0)); tok = strtok(nullptr, " \\t\\n"); }}
+    if (v.size() < {n_in}) continue;
+    size_t k = 0;
+{set_inputs}
+    dut.eval();
+    printf("{fmt}\\n"{read_outputs});
+    edge();
+  }}
+  return 0;
+}}
+"""
+
+VERILATOR_TB = """// generated by verify_rtl.py — drives the verilated netlist
+#include <cstdio>
+#include <cstdint>
+#include <cstring>
+#include <vector>
+#include "V{top}.h"
+#include "verilated.h"
+
+int main(int argc, char **argv) {{
+  Verilated::commandArgs(argc, argv);
+  V{top} *dut = new V{top};
+
+  auto edge = [&]() {{
+    dut->clk = 0; dut->eval();
+    dut->clk = 1; dut->eval();
+    dut->clk = 0; dut->eval();
+  }};
+
+  dut->rst = 1; edge();
+  dut->rst = 0; dut->eval();
+
+  char line[4096];
+  while (fgets(line, sizeof line, stdin)) {{
+    std::vector<uint64_t> v;
+    char *tok = strtok(line, " \\t\\n");
+    while (tok) {{ v.push_back(strtoull(tok, nullptr, 0)); tok = strtok(nullptr, " \\t\\n"); }}
+    if (v.size() < {n_in}) continue;
+    size_t k = 0;
+{set_inputs}
+    dut->eval();
+    printf("{fmt}\\n"{read_outputs});
+    edge();
+  }}
+  delete dut;
+  return 0;
+}}
+"""
+
+
+def gen_cpp_tb(ports: Ports, gen_cpp: Path) -> str:
+    sets = "\n".join(
+        f"    dut.{n} = pyc::cpp::Wire<{w}>(v[k++]);" for n, w in ports.inputs
+    )
+    fmt = " ".join("%llu" for _ in ports.outputs)
+    reads = "".join(
+        f", (unsigned long long)dut.{o}.value()" for o in ports.outputs
+    )
+    return CPP_TB.format(gen_cpp=gen_cpp.name, top=ports.top, n_in=len(ports.inputs),
+                         set_inputs=sets, fmt=fmt, read_outputs=reads)
+
+
+def gen_verilator_tb(ports: Ports) -> str:
+    sets = "\n".join(f"    dut->{n} = v[k++];" for n, _ in ports.inputs)
+    fmt = " ".join("%llu" for _ in ports.outputs)
+    reads = "".join(f", (unsigned long long)dut->{o}" for o in ports.outputs)
+    return VERILATOR_TB.format(top=ports.top, n_in=len(ports.inputs),
+                               set_inputs=sets, fmt=fmt, read_outputs=reads)
+
+
+# --------------------------------------------------------------------------- #
+# stimulus
+# --------------------------------------------------------------------------- #
+
+
+def exhaustive_multiwrite(n_ports: int = 3, width: int = 8) -> list[dict[str, int]]:
+    """Every combination of the guards, with per-port distinguishable data.
+
+    Distinct data values matter: if two ports carried the same payload a wrong winner
+    would be invisible. `0x11, 0x22, 0x33` make the winner readable straight off the
+    output. A trailing all-quiet cycle checks the hold path.
+    """
+    data = {f"mw_data{i}": 0x11 * (i + 1) for i in range(n_ports)}
+    rows: list[dict[str, int]] = []
+    for bits in itertools.product([0, 1], repeat=n_ports):
+        row = dict(data)
+        row.update({f"mw_we{i}": bits[i] for i in range(n_ports)})
+        rows.append(row)
+        quiet = dict(data)
+        quiet.update({f"mw_we{i}": 0 for i in range(n_ports)})
+        rows.append(quiet)          # observe the write, then confirm it holds
+    return rows
+
+
+STIMULUS = {"repro_multiwrite": exhaustive_multiwrite}
+
+
+# --------------------------------------------------------------------------- #
+# main flow
+# --------------------------------------------------------------------------- #
+
+
+def write_tally(path: Path, **fields) -> None:
+    """The stimulus tally, in the shape `hdl/scripts/conform.sh` documents.
+
+    Two fields are the contract — `compared`, comparisons made against an
+    independent oracle, and `matched`, those of them that agreed. The rest is
+    this checker's own context. `scripts/flow.sh` reads it to state what the
+    stage drove beside whether it passed, because "PASS" over sixteen cycles and
+    "PASS" over six million are the same word for different claims.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(f"{k}\t{v}\n" for k, v in fields.items()))
+
+
+def build_and_run(design: str, root: Path, work: Path, verbose: bool,
+                  tally: Path | None = None) -> int:
+    pycc = pycc_path(root)
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join(
+        [str(root / "compiler" / "frontend"), str(HERE), env.get("PYTHONPATH", "")]
+    )
+
+    # 1. MLIR
+    print(f"[1/5] emit MLIR from {design}.py")
+    mlir_txt = must(
+        [sys.executable, "-c",
+         f"import {design} as d; print(d.build_mlir())"],
+        "MLIR emission", cwd=HERE, env=env,
+    ).stdout
+    mlir = work / f"{design}.mlir"
+    mlir.write_text(mlir_txt)
+    ports = Ports(mlir_txt)
+    print(f"      top={ports.top}  inputs={len(ports.inputs)}  outputs={ports.outputs}")
+
+    # 2. C++ backend
+    print("[2/5] pycc --emit=cpp  + compile driver")
+    gen_cpp = work / f"{design}_gen.cpp"
+    must([str(pycc), "--emit=cpp", f"--cpp={gen_cpp}", str(mlir)], "pycc --emit=cpp", env=env)
+    (work / "tb_cpp.cpp").write_text(gen_cpp_tb(ports, gen_cpp))
+    # `runtime/` must precede any other -I: the generated TU includes <cpp/pyc_sim.hpp>,
+    # and `include/cpp/` is a stale partial mirror missing pyc_change_detect.hpp. The
+    # repository's own sim/CMakeLists.txt uses runtime/cpp for the same reason.
+    must([need("g++"), "-std=c++20", "-O1",
+          "-I", str(root / "runtime"), "-I", str(root / "runtime" / "cpp"),
+          str(work / "tb_cpp.cpp"), str(root / "runtime" / "cpp" / "pyc_runtime.cpp"),
+          "-o", str(work / "sim_cpp")], "g++ (C++ model)", cwd=work, env=env)
+
+    # 3. Verilog backend
+    print("[3/5] pycc --emit=verilog + verilate")
+    gen_v = work / f"{design}.v"
+    must([str(pycc), "--emit=verilog", "--hierarchical", "--include-primitives",
+          "-o", str(gen_v), str(mlir)], "pycc --emit=verilog", env=env)
+    (work / "tb_verilog.cpp").write_text(gen_verilator_tb(ports))
+    vdir = work / "obj_dir"
+    # -j1 deliberately: this host is shared with multi-hour, tens-of-GiB OpenROAD runs
+    # and the kernel OOM killer picks the largest RSS. A 40-line module does not need
+    # parallelism, and one rule beats a per-run judgement call (#H80).
+    vres = run([need("verilator"), "--cc", "--exe", "--build", "-j", "1",
+                "-Wno-MULTIDRIVEN", "-Wno-WIDTH", "-Wno-UNOPTFLAT", "-Wno-fatal",
+                "--top-module", ports.top, "-Mdir", str(vdir),
+                "-I" + str(root / "runtime" / "verilog"),
+                "-o", "sim_verilog", str(gen_v), str(work / "tb_verilog.cpp")],
+               cwd=work, env=env)
+    if vres.returncode != 0:
+        print("      verilator FAILED:\n" + vres.stdout[-3000:] + vres.stderr[-3000:])
+        return 2
+    multidriven = [l for l in (vres.stdout + vres.stderr).splitlines()
+                   if "MULTIDRIVEN" in l]
+    if multidriven:
+        print(f"      ⚠ verilator reports {len(multidriven)} MULTIDRIVEN warning(s) — "
+              "the multi-driver defect, visible at elaboration:")
+        for l in multidriven[:4]:
+            print("        " + l.strip()[:150])
+
+    # 4. stimulus + reference
+    print("[4/5] run reference model")
+    stim = STIMULUS[design]()
+    ref_rows = reference_model.REFERENCES[design](stim)
+    lines = "".join(
+        " ".join(str(vec.get(n, 0)) for n, _ in ports.inputs) + "\n" for vec in stim
+    )
+
+    # 5. run both backends
+    print("[5/5] run both backends and diff")
+    out_cpp = must([str(work / "sim_cpp")], "C++ sim", input=lines, cwd=work).stdout
+    out_v = must([str(vdir / "sim_verilog")], "verilated sim", input=lines, cwd=work).stdout
+
+    def parse(out: str) -> list[dict[str, int]]:
+        rows = []
+        for line in out.strip().splitlines():
+            vals = [int(x) for x in line.split()]
+            rows.append(dict(zip(ports.outputs, vals)))
+        return rows
+
+    cpp_rows, v_rows = parse(out_cpp), parse(out_v)
+    n = min(len(ref_rows), len(cpp_rows), len(v_rows))
+    if n == 0:
+        print("no output rows — nothing compared")
+        if tally:
+            write_tally(tally, compared=0, matched=0, cycles=0, backends=2)
+        return 2
+
+    bad_cpp = [i for i in range(n) if cpp_rows[i] != ref_rows[i]]
+    bad_v = [i for i in range(n) if v_rows[i] != ref_rows[i]]
+    bad_xx = [i for i in range(n) if cpp_rows[i] != v_rows[i]]
+
+    hdr = f"{'cyc':>4} {'stimulus':<34} {'python':>8} {'c++':>8} {'verilog':>8}"
+    print("\n" + hdr)
+    print("-" * len(hdr))
+    for i in range(n):
+        if verbose or i in bad_cpp or i in bad_v:
+            st = " ".join(f"{k.replace('mw_','')}={v:#x}" for k, v in stim[i].items()
+                          if k.startswith("mw_we") or stim[i].get(k))
+            flag = "" if (i not in bad_cpp and i not in bad_v) else "  <-- MISMATCH"
+            print(f"{i:>4} {st[:34]:<34} "
+                  f"{list(ref_rows[i].values())[0]:>8} "
+                  f"{list(cpp_rows[i].values())[0]:>8} "
+                  f"{list(v_rows[i].values())[0]:>8}{flag}")
+
+    print(f"\ncycles compared        : {n}")
+    print(f"C++     vs python      : {len(bad_cpp)} mismatch(es)")
+    print(f"verilog vs python      : {len(bad_v)} mismatch(es)")
+    print(f"verilog vs C++         : {len(bad_xx)} mismatch(es)")
+
+    # Two comparisons per cycle, because two backends are each checked against
+    # the oracle. `bad_xx` is not a third: it is the two above restated, and
+    # counting it would inflate the denominator with a comparison that has no
+    # independent oracle behind it.
+    if tally:
+        # `subject` names what was compared, and it is not the design under the
+        # build root this file is written into: this check is a fixed pyCircuit
+        # regression, the same stimulus for every design in the repository.
+        write_tally(tally, subject=f"the pyCircuit code generator (`{design}`)",
+                    compared=2 * n, matched=2 * n - len(bad_cpp) - len(bad_v),
+                    cycles=n, backends=2)
+
+    if not bad_cpp and not bad_v:
+        print("\nPASS — both backends match the Python reference on every cycle.")
+        return 0
+    print("\nFAIL — a generated backend does not implement the DSL's semantics.")
+    if bad_cpp and bad_v:
+        print("Both backends disagree with Python, which is the defect's signature: "
+              "the multiple-guarded-write lowering drops all but the last guard.")
+    return 1
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--design", default="repro_multiwrite", choices=sorted(STIMULUS))
+    ap.add_argument("--tally", default=None, type=Path,
+                    help="write the stimulus tally here (default: none)")
+    ap.add_argument("--pycircuit", default=None, help="path to a pyCircuit checkout (default: toolchains/pycircuit)")
+    ap.add_argument("--keep", action="store_true", help="keep the build directory")
+    ap.add_argument("-v", "--verbose", action="store_true", help="print every cycle")
+    args = ap.parse_args()
+
+    root = pycircuit_root(args.pycircuit)
+    work = Path(tempfile.mkdtemp(prefix="verify_rtl_"))
+    try:
+        rc = build_and_run(args.design, root, work, args.verbose, args.tally)
+    finally:
+        if args.keep:
+            print(f"\nbuild dir kept: {work}")
+        else:
+            shutil.rmtree(work, ignore_errors=True)
+    return rc
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

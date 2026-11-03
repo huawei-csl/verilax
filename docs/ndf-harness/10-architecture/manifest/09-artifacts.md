@@ -191,16 +191,16 @@ artifacts:
       it would have held, so nothing visible moves.
 ```
 
-## Artifact `mlir` {#MAN-ART-006}
+## Artifact `ir` {#MAN-ART-041}
 <!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=STG-ART-001 derived-from=harness.yaml -->
 
 ```text ndf:normative
 
-  mlir:
-    title: <top>.mlir
-    path: <build>/<top>.mlir
+  ir:
+    title: <top>.ir
+    path: <build>/<top>.ir
     kind: file
-    note: one file, both backends
+    note: one IR, both backends
     from: src
     by: rtl
     collect: stamp
@@ -216,7 +216,7 @@ artifacts:
     title: <top>.v
     path: <build>/<top>.v
     kind: file
-    from: mlir
+    from: ir
     by: rtl
     collect: stamp
     at: 2 0
@@ -339,11 +339,11 @@ artifacts:
 ```text ndf:normative
 
   cpp:
-    title: <top>.cpp
-    path: <build>/backends/<top>.cpp
-    kind: file
+    title: cpp/
+    path: <build>/backends/cpp
+    kind: dir
     note: backends/
-    from: mlir
+    from: ir
     by: backends
     at: 2 2
 ```
@@ -858,4 +858,20 @@ artifacts:
     by: synth
     when: pycircuit
     collect: stamp
+```
+
+## Artifact `mlir` {#MAN-ART-006}
+<!-- ndf: kind=arch layer=L3 status=deprecated since=0.1 refines=STG-ART-001 derived-from=harness.yaml -->
+
+```text ndf:normative
+
+  mlir:
+    title: <top>.mlir
+    path: <build>/<top>.mlir
+    kind: file
+    note: one file, both backends
+    from: src
+    by: rtl
+    collect: stamp
+    at: 1 1
 ```

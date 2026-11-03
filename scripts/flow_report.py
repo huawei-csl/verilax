@@ -41,7 +41,7 @@ EVIDENCE = re.compile(
     r"multi-driven|multiply-driven|drivers |Number of (cells|processes)|"
     r"toggling|UNION|stats:|records=|wrote |built |elaboration|verilator|"
     r"relax\s|closed at|does NOT meet|"
-    r"pyCircuit|pycc|python |isa )",
+    r"pyCircuit|pycc|sv2v|python |isa )",
     re.I,
 )
 
@@ -170,8 +170,8 @@ BOX_CAPTION = {
               "stage measured one hop of the critical path carrying most of it, on a net "
               "nothing has buffered yet — the number describes a broadcast, not the logic, "
               "and P&amp;R's fmax is the one to read.",
-    "mlir": "Everything the equivalence checks compare descends from one "
-            "<code>{top}.mlir</code> and can only ever agree with it.",
+    "ir": "Everything the equivalence checks compare descends from one "
+             "<code>{top}.ir</code> (the MLIR or linked design) and can only ever agree with it.",
     "gds": {
         # Which of these is TRUE depends on which path the design's `synth` took,
         # and they are opposite claims about the same box. A caption that states
@@ -3611,7 +3611,7 @@ def main() -> int:
         # below would wrap "(+37 more)" in backticks and then truncate it away.
         ("moved_paths", "Paths that changed during the run"),
         ("pycircuit_root", "pyCircuit checkout"), ("pycircuit_rev", "pyCircuit revision"),
-        ("pycircuit_pin", "pyCircuit gitlink (pin)"), ("pycc", "pycc"),
+        ("pycircuit_pin", "pyCircuit gitlink (pin)"), ("pycircuit_version", "pyCircuit version"), ("pycc", "pyCircuit compiler"),
         ("orfs", "ORFS checkout"), ("orfs_pin", "ORFS gitlink (pin)"),
         ("isa", "isa submodule"), ("python", "Python"), ("yosys", "yosys"),
         ("verilator", "verilator"), ("gpp", "g++"), ("cmake", "cmake"),

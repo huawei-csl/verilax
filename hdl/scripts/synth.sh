@@ -236,9 +236,9 @@ fi
 mkdir -p "${SYNTH_DIR}"
 
 # ── the netlist, as gen-rtl.sh described it ───────────────────────────────
-# The filelist carries the +incdir+ for pyCircuit's runtime/verilog primitives,
-# which the emitted <top>.v `include`s by bare name. Read it rather than reconstructing
-# it, so this script cannot drift from what gen-rtl.sh actually wrote.
+# The filelist names the sources and any +incdir+ they need — none since
+# pyCircuit 6, whose primitives sv2v folds into <top>.v. Read it rather than
+# reconstructing it, so this script cannot drift from what gen-rtl.sh wrote.
 INCDIRS=$(grep -oE '^\+incdir\+.*' "${FILELIST}" | sed 's/^+incdir+//' || true)
 SOURCES=$(grep -vE '^(//|\+)' "${FILELIST}" | grep -E '\.s?v$' || true)
 [ -n "${SOURCES}" ] || die "${FILELIST} names no Verilog sources"

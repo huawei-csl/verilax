@@ -4,7 +4,8 @@
 #
 # Sets and exports, each only if the caller has not set it already:
 #
-#   PYCIRCUIT_ROOT   the pyCircuit checkout (frontend, runtime/verilog, pycc)
+#   PYCIRCUIT_ROOT   the pyCircuit 4 checkout (frontend, runtime/verilog, pycc)
+#   PYCIRCUIT6_ROOT  the pyCircuit 6 checkout (PTO-ISA: compile, link, emit)
 #   OPENROAD_ROOT    the ORFS checkout
 #   ORFS_DIR         ${OPENROAD_ROOT}/flow — what make -C and the platform paths read
 #
@@ -47,7 +48,19 @@ toolchain_dir() {
 }
 
 PYCIRCUIT_ROOT="${PYCIRCUIT_ROOT:-$(toolchain_dir pycircuit)}"
+PYCIRCUIT6_ROOT="${PYCIRCUIT6_ROOT:-$(toolchain_dir pycircuit6)}"
 OPENROAD_ROOT="${OPENROAD_ROOT:-$(toolchain_dir openroad)}"
 ORFS_DIR="${ORFS_DIR:-${OPENROAD_ROOT}/flow}"
-export PYCIRCUIT_ROOT OPENROAD_ROOT ORFS_DIR
+export PYCIRCUIT_ROOT PYCIRCUIT6_ROOT OPENROAD_ROOT ORFS_DIR
 unset _tc_common
+
+# pycircuit_version <design> — the pyCircuit a design is written in: its
+# design.yaml's `rtl.pycircuit:`, 4 when it says nothing (TODO #152). The two
+# sit side by side until no design is on 4: each pyc4-only script is kept as
+# `<name>-pyc4.*` beside the canonical one, which hands a pyc4 design to it.
+pycircuit_version() {
+    local v
+    v="$("${PYTHON:-python3}" "${REPO_DIR}/scripts/design.py" env "$1" 2>/dev/null \
+         | sed -n 's/^DESIGN_PYCIRCUIT=//p')"
+    printf '%s\n' "${v:-4}"
+}

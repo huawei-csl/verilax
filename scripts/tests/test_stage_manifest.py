@@ -370,7 +370,7 @@ def test_a_designs_figure_draws_only_the_stages_of_its_own_run():
     nodes, edges = FR.graph_for(meta, physical)
     assert not {"gds", "finalv", "mapped", "lecrep", "signoff",
                 "confsyn", "confpnr"} & set(nodes)
-    assert {"ndf", "src", "mlir", "verilog", "confrtl"} <= set(nodes)
+    assert {"ndf", "src", "ir", "verilog", "confrtl"} <= set(nodes)
     assert all(stage not in ("pnr", "synth", "lec", "signoff")
                for _, _, stage in edges)
 

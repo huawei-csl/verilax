@@ -34,7 +34,7 @@ generators:
     provenance: agentic
     reads: [designs/<name>/ndf, designs/<name>/design.yaml]
     writes: [impl]
-    gate: source → mlir → verilog → elab → golden
+    gate: source → ir → verilog → elab → golden
     evidence: designs/<name>/build/ndf2rtl/gates.tsv
     note: |
       A loop around a gate, not a code generator. "The agent said it was done" is

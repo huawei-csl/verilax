@@ -72,6 +72,8 @@ DESIGN_NDF            ndf:
 DESIGN_RTL_ROOT       rtl: root:
 DESIGN_TOP            rtl: top:
 DESIGN_ENTRY          rtl: entry:
+DESIGN_MODULE         rtl: module:
+DESIGN_PYCIRCUIT      rtl: pycircuit:, else 4
 DESIGN_BUILD          $FLOW_BUILD_ROOT when set (flow.sh --build), else build:
 DESIGN_CLASS          class:
 DESIGN_TESTS          tests:
@@ -262,10 +264,11 @@ invocation        scripts/flow.sh <the arguments as given>
 flow_copy         yes when the run reads its own copy of flow.sh
 stages_selected   the selected stages, space-separated
 reuse             yes or no
-pycircuit_root    PYCIRCUIT_ROOT
+pycircuit_version DESIGN_PYCIRCUIT: 4 or 6, the pyCircuit the next four describe
+pycircuit_root    PYCIRCUIT6_ROOT under 6, else PYCIRCUIT_ROOT
 pycircuit_rev     its short HEAD, or ?
-pycircuit_pin     the submodule pin's short sha, or not pinned
-pycc              PYCC
+pycircuit_pin     the pin of toolchains/pycircuit6 under 6, else toolchains/pycircuit: short sha, or not pinned
+pycc              the compiler: PYCIRCUIT6_BIN/pycircuit under 6, else PYCC
 orfs              OPENROAD_ROOT's 8-digit HEAD, then its repository-relative path
 orfs_pin          the toolchains/openroad pin, or not pinned
 python            python --version

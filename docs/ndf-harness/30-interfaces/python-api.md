@@ -182,7 +182,7 @@ exactly these shapes. Each `shape` row gives a name, then its keys or fields in
 order:
 
 ```text ndf:normative
-shape | Design | name title ndf rtl_root top entry build tests surface clock_ns vt lec_timeout_s signoff_drc harness_class harness flow legacy not_applicable unserved path
+shape | Design | name title ndf rtl_root top entry module pycircuit build tests surface clock_ns vt lec_timeout_s signoff_drc harness_class harness flow legacy not_applicable unserved path
 shape | Design properties | dir budget experiments surface_test
 shape | resolve() | role verdict path via detail conflicts
 shape | freshness() row | stage outputs inputs out_time in_time witness stamp verdict why

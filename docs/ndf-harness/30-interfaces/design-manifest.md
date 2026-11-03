@@ -22,7 +22,7 @@ flow         required   one row per declared stage (DES-FLOW-001)
 harness      optional   role -> path, for a role bound by manifest:harness.<role>
 tests        optional   its test root
 surface      optional   its NDF-to-code surface map
-rtl          optional   its RTL entry: source root and top module
+rtl          optional   its RTL entry: source root, top module, root @ac.module and pyCircuit version (DES-SYN-001)
 ```
 
 A design MUST write under its `build:` root and nowhere else.
@@ -47,8 +47,11 @@ these rules:
 - **A line at indent 0** is `key: value`. An empty value opens a section:
   `rtl`, `harness` or `flow`. A non-empty value sets a scalar, and a trailing
   ` # comment` is stripped from it. `signoff-drc:` is also whitespace-folded.
-- **Under `rtl:`**, the keys are `root`, `top` and `entry`. `entry` is the
-  pyCircuit source file whose existence sets `DESIGN_HAS_IMPL`.
+- **Under `rtl:`**, the keys are `root`, `top`, `entry`, `module` and
+  `pycircuit`. `entry` is the pyCircuit source file whose existence sets
+  `DESIGN_HAS_IMPL`. `pycircuit` is `4` or `6`, the pyCircuit `entry` is
+  written in, and `4` when absent; `module` is the root `@ac.module` in
+  `entry`, which a `6` design MUST name.
 - **Under `harness:`**, each `role: path` line is one entry.
 - **Under `flow:`**, the first entry's indent is the block's indent. A line at
   that indent is `<stage>: <verdict> <reason>`. The value is split at its

@@ -33,11 +33,12 @@ the upstream neighbour's coefficient register, `c[k+1]`. Both come from cell
 datapath already has, so a cell's only non-local connection is the broadcast
 sample net.
 
-**Why the multiplier is spelled out bit by bit.** `pyc.mul` is same-width and
-truncating, so pyCircuit has no spelling for "the partial products of an 8x8
-signed multiply, fed into a tree shared with two more operands". The rows below
-are the modified Baugh-Wooley array, and the tree is word-level 3:2 compressors
-in the order `designs/fir/experiments/arith-routes/gen.py cs` writes them —
+**Why the multiplier is spelled out row by row.** pyCircuit's `*` is
+same-width and wrapping, so it has no spelling for "the partial products of an
+8x8 signed multiply, fed into a tree shared with two more operands". The rows
+below are the modified Baugh-Wooley array, one `bw_row` per sample bit, and the
+tree is word-level 3:2 compressors in the order
+`designs/fir/experiments/arith-routes/gen.py cs` writes them —
 that probe is the oracle this file is held to (TODO #118) — cut where
 `designs/fir/experiments/pipeline-routes/gen.py s2o` cuts it (TODO #124). Modified
 Baugh-Wooley, `a` = coefficient (Wc bits), `b` = sample (Wx bits):
@@ -56,168 +57,134 @@ widths cannot taper: the halves of a pair are not individually bounded, so
 neither half can be sign-extended into a wider neighbour.
 
 Written by `scripts/ndf2rtl.py` from `designs/fir/ndf/` in one round against
-that script's five-gate acceptance test (TODO #63), and rewritten by hand for
+that script's five-gate acceptance test (TODO #63), rewritten by hand for
 the carry-save cell (TODO #118, D-0014) and its stage register (TODO #124c,
-D-0015). Committed source, not a build
+D-0015), and ported to pyCircuit 6's source language, where nothing in this
+file runs as Python: the compiler captures it, so the array and the tree are
+written out rather than built by a loop over a list of rows. Committed source, not a build
 artifact: nothing in the flow regenerates this file, `designs/fir/build/` is
 where generated files go, and `scripts/flow.sh --design fir impl-gate` is the
 stage that re-measures it.
 """
 
-from __future__ import annotations
+# ruff: noqa: F823 -- the Rules below update Module-owned state.
+import pycircuit as ac
 
-from pycircuit import (
-    CycleAwareCircuit,
-    CycleAwareDomain,
-    cas,
-    cat,
-    compile_cycle_aware,
-    wire_of,
-)
+# The values fir_params.py states with their clauses. Capture admits only
+# literal constants here, so they are repeated rather than imported, and
+# tests/test_params.py checks the netlist against fir_params.py — which is
+# what holds the two copies together.
+COEF_W = 8          # PRM-WIDTH-001: Wc
+SAMPLE_W = 8        # PRM-WIDTH-001: Wx
+ACC_W = 18          # PRM-ACCW-001: W, the minimum (ACC_W_MIN)
 
-from fir_params import ACC_W_MIN, COEF_W, SAMPLE_W
-
-
-def _in(io, key, m, domain, prefix, width):
-    if io is not None and key in io:
-        return io[key]
-    return cas(domain, m.input(f"{prefix}_{key}", width=width), cycle=0)
+# The Baugh-Wooley correction row, 2^(Wc-1) + 2^(Wx-1) - 2^(Wc+Wx-1) mod 2^W.
+BW_CORRECTION = 229632
 
 
-def _word(m, domain, width: int, bits: dict[int, object]):
-    """A `width`-bit word holding `bits[pos]` at each `pos` and zero elsewhere."""
-    zero = cas(domain, m.const(0, width=1), cycle=0)
-    return cat(*(bits.get(pos, zero) for pos in reversed(range(width))))
+def bw_row(a: ac.u8, bj: ac.u1) -> ac.bits[ACC_W]:
+    """Row j of the array before its shift by j: `a_i b_j` for i < Wc-1, and
+    `~(a_{Wc-1} b_j)` above them."""
+    row: ac.bits[ACC_W] = ac.concat(~(a[7:8] & bj), a[0:7] if bj else 0)
+    return row
 
 
-def baugh_wooley_rows(m, domain, a, b, width: int, *, a_w: int, b_w: int) -> list:
-    """The `b_w + 1` rows whose sum is `a * b` modulo `2^width`, both signed.
+def bw_sign_row(a: ac.u8, bj: ac.u1) -> ac.bits[ACC_W]:
+    """The sample's sign row, j = Wx-1: `~(a_i b_{Wx-1})` for i < Wc-1, and
+    the two sign bits' product above them."""
+    row: ac.bits[ACC_W] = ac.concat(a[7:8] & bj, ~(a[0:7] if bj else 0))
+    return row
 
-    One row per sample bit, the last one carrying the two sign bits' cross
-    terms, and a constant correction row. Row order is gen.py's, so the tree
-    built over them is the probe's tree.
+
+def csa_sum(x: ac.bits[ACC_W], y: ac.bits[ACC_W], z: ac.bits[ACC_W]) -> ac.bits[ACC_W]:
+    """A word-level 3:2 compressor's sum row."""
+    return x ^ y ^ z
+
+
+def csa_carry(x: ac.bits[ACC_W], y: ac.bits[ACC_W], z: ac.bits[ACC_W]) -> ac.bits[ACC_W]:
+    """Its carry row, shifted up one place; the carry out of bit W-1 is no part
+    of the value mod 2^W (FIR-EXACT-001 as D-0014 restated it)."""
+    return ((x & y) | (x & z) | (y & z)) << 1
+
+
+@ac.module
+def MacCell(x_data: ac.u8, acc_en: ac.u1, c_in: ac.u8, c_shift: ac.u1,
+            s_up: ac.bits[ACC_W],
+            k_up: ac.bits[ACC_W]) -> tuple[ac.bits[ACC_W], ac.bits[ACC_W], ac.u8]:
+    """One cell: `(s[k], k[k], c[k])`, with `s_up`/`k_up`/`c_in` from cell k+1.
+
+    Every cell takes the same `W`, so the netlist carries ONE `MacCell` module
+    instantiated six times — MAC-CELL-001's "identical", held structurally
+    rather than by inspection.
     """
-    ia, ib = a_w - 1, b_w - 1                       # the sign bits
-    rows = []
-    for j in range(ib):
-        bits = {i + j: a[i] & b[j] for i in range(ia)}
-        bits[ia + j] = ~(a[ia] & b[j])
-        rows.append(_word(m, domain, width, {p: v for p, v in bits.items() if p < width}))
-    bits = {i + ib: ~(a[i] & b[ib]) for i in range(ia)}
-    bits[ia + ib] = a[ia] & b[ib]
-    rows.append(_word(m, domain, width, {p: v for p, v in bits.items() if p < width}))
-    correction = ((1 << ia) + (1 << ib) - (1 << (a_w + b_w - 1))) % (1 << width)
-    rows.append(cas(domain, m.const(correction, width=width), cycle=0))
-    return rows
-
-
-def compress(m, domain, rows: list, width: int, layers: int | None = None) -> list:
-    """Reduce `rows` towards two whose sum is theirs, modulo `2^width`, by 3:2 layers.
-
-    At most `layers` layers when given, all the way to two rows otherwise.
-
-    Word-level carry-save adders: each takes three rows to a sum row and a
-    carry row shifted up one place, so the tree's depth is logarithmic in the
-    row count and no carry propagates further than one bit anywhere in it.
-    Leftover rows are carried to the next layer *after* the new ones, which is
-    what puts the upstream pair — appended last — high in the tree, on the
-    short side of the partial-sum path.
-    """
-    zero = cas(domain, m.const(0, width=1), cycle=0)
-    done = 0
-    while len(rows) > 2 and (layers is None or done < layers):
-        nxt = []
-        while len(rows) >= 3:
-            x, y, z = rows[:3]
-            rows = rows[3:]
-            nxt.append(x ^ y ^ z)
-            maj = (x & y) | (x & z) | (y & z)
-            nxt.append(cat(maj.slice(lsb=0, width=width - 1), zero))
-        rows = nxt + rows
-        done += 1
-    return rows
-
-
-def mac_cell(
-    m: CycleAwareCircuit,
-    domain: CycleAwareDomain,
-    *,
-    inputs: dict | None = None,
-    acc_w: int = ACC_W_MIN,
-    coef_w: int = COEF_W,
-    sample_w: int = SAMPLE_W,
-    prefix: str = "mac_cell",
-) -> dict:
-    """One cell. `acc_w` is `W`, the width of both halves of the pair — PRM-ACCW-001.
-
-    Every cell takes the same `W`, so `fir6_top` asks for one specialisation
-    and the netlist carries ONE `mac_cell` module instantiated six times —
-    MAC-CELL-001's "identical", held structurally rather than by inspection.
-    """
-    x_data  = _in(inputs, "x_data",  m, domain, prefix, sample_w)
-    acc_en  = _in(inputs, "acc_en",  m, domain, prefix, 1)
-    c_in    = _in(inputs, "c_in",    m, domain, prefix, coef_w)
-    c_shift = _in(inputs, "c_shift", m, domain, prefix, 1)
-    s_up    = _in(inputs, "s_up",    m, domain, prefix, acc_w)
-    k_up    = _in(inputs, "k_up",    m, domain, prefix, acc_w)
-
     # ── State ────────────────────────────────────────────────────────
-    # All three reset to zero at one clock edge (ARCH-RESET-001, D-0005): a
-    # cleared pair is r[k] = 0 + 0 = 0, the `n = -1` base case of MAC-EQV-001 —
-    # which is why FIR-RESET-001 can promise an exact `y[0]` with no fill
-    # transient.
-    coef  = domain.signal(width=coef_w, reset_value=0, name=f"{prefix}_c")
-    acc_s = domain.signal(width=acc_w,  reset_value=0, name=f"{prefix}_s")
-    acc_k = domain.signal(width=acc_w,  reset_value=0, name=f"{prefix}_k")
+    # All reset to zero at one clock edge (ARCH-RESET-001, D-0005): a cleared
+    # pair is r[k] = 0 + 0 = 0, the `n = -1` base case of MAC-EQV-001 — which
+    # is why FIR-RESET-001 can promise an exact `y[0]` with no fill transient.
+    # The four stage registers clear with the rest; ARCH-RESET-001 allows that
+    # and does not ask it.
+    coef: ac.u8 = 0
+    acc_s: ac.bits[ACC_W] = 0
+    acc_k: ac.bits[ACC_W] = 0
+    p0: ac.bits[ACC_W] = 0
+    p1: ac.bits[ACC_W] = 0
+    p2: ac.bits[ACC_W] = 0
+    p3: ac.bits[ACC_W] = 0
 
-    # ── Multiply-add, exactly, in carry-save form, in two stages ─────
-    # MAC-REC-001: r[k][n] = c[k]*x[n] + r[k+1][n-1], with r = s + k. The
-    # product's rows and the upstream pair go into one tree; nothing in it
-    # propagates a carry, which is the whole of what D-0014 bought.
-    #
-    # Product stage: the nine rows, two 3:2 layers, four rows registered in
-    # the cycle the sample is accepted — with the coefficient in place then,
-    # which is why a shift in the next cycle reaches no sample already taken
-    # (IO-COEF-002/003). The stage register loads every cycle; what it holds
-    # in a cycle that carried no sample is never read, because `acc_en` is low
-    # in the cycle after (D-0015). pyCircuit gives every register a reset, so
-    # these clear with the rest; ARCH-RESET-001 allows that and does not ask it.
-    rows = baugh_wooley_rows(m, domain, coef, x_data, acc_w, a_w=coef_w, b_w=sample_w)
-    rows = compress(m, domain, rows, acc_w, layers=2)
-    assert len(rows) == 4, "MAC-CELL-001: two layers leave four product rows"
-    staged = []
-    for i, row in enumerate(rows):
-        reg = domain.signal(width=acc_w, reset_value=0, name=f"{prefix}_p{i}")
-        reg <<= row
-        staged.append(reg)
-
-    # Accumulate stage: the four registered rows and the upstream pair, three
-    # layers to two. The pair is appended last, so it enters the tree late and
-    # the partial-sum path stays short.
-    s_next, k_next = compress(m, domain, staged + [s_up, k_up], acc_w)
-
-    outs = {"s": acc_s, "k": acc_k, "c": coef}
-
-    if inputs is None:
-        for key, v in outs.items():
-            m.output(f"{prefix}_{key}", wire_of(v))
-
-    # ── Register writes ──────────────────────────────────────────────
-    # One guarded write per register, so each is a single driver. `acc_en` —
-    # `x_valid` one cycle late — advances the datapath state exactly once per
-    # accepted sample and at no other time (FIR-ADV-001, DEF-SAMPLE-001),
     # `c_shift` moves the coefficient chain one place (IO-COEF-001).
-    coef.assign(c_in, when=c_shift)
-    acc_s.assign(s_next, when=acc_en)
-    acc_k.assign(k_next, when=acc_en)
+    @ac.rule
+    def shift_coefficient() -> None:
+        if c_shift:
+            coef = c_in
 
-    return outs
+    # ── Product stage ────────────────────────────────────────────────
+    # MAC-REC-001: r[k][n] = c[k]*x[n] + r[k+1][n-1], with r = s + k. The nine
+    # rows, two 3:2 layers, four rows registered in the cycle the sample is
+    # accepted — with the coefficient in place then, which is why a shift in the
+    # next cycle reaches no sample already taken (IO-COEF-002/003). The stage
+    # registers load every cycle; what they hold in a cycle that carried no
+    # sample is never read, because `acc_en` is low in the cycle after (D-0015).
+    @ac.rule
+    def product() -> None:
+        r0 = bw_row(coef, x_data[0:1])
+        r1 = bw_row(coef, x_data[1:2]) << 1
+        r2 = bw_row(coef, x_data[2:3]) << 2
+        r3 = bw_row(coef, x_data[3:4]) << 3
+        r4 = bw_row(coef, x_data[4:5]) << 4
+        r5 = bw_row(coef, x_data[5:6]) << 5
+        r6 = bw_row(coef, x_data[6:7]) << 6
+        r7 = bw_sign_row(coef, x_data[7:8]) << 7
+        r8: ac.bits[ACC_W] = BW_CORRECTION
+        # Layer 1: three compressors, nine rows to six.
+        l1_s0 = csa_sum(r0, r1, r2)
+        l1_c0 = csa_carry(r0, r1, r2)
+        l1_s1 = csa_sum(r3, r4, r5)
+        l1_c1 = csa_carry(r3, r4, r5)
+        l1_s2 = csa_sum(r6, r7, r8)
+        l1_c2 = csa_carry(r6, r7, r8)
+        # Layer 2: two compressors, six rows to the four MAC-CELL-001 registers.
+        p0 = csa_sum(l1_s0, l1_c0, l1_s1)
+        p1 = csa_carry(l1_s0, l1_c0, l1_s1)
+        p2 = csa_sum(l1_c1, l1_s2, l1_c2)
+        p3 = csa_carry(l1_c1, l1_s2, l1_c2)
 
+    # ── Accumulate stage ─────────────────────────────────────────────
+    # The four registered rows and the upstream pair, three layers to two. The
+    # pair is appended last, so it enters the tree late and the partial-sum path
+    # stays short; a row left over from a layer is carried AFTER that layer's new
+    # rows, the order the probe's tree uses. `acc_en` — `x_valid` one cycle late —
+    # advances the datapath state exactly once per accepted sample and at no
+    # other time (FIR-ADV-001, DEF-SAMPLE-001).
+    @ac.rule
+    def accumulate() -> None:
+        if acc_en:
+            l3_s0 = csa_sum(p0, p1, p2)
+            l3_c0 = csa_carry(p0, p1, p2)
+            l3_s1 = csa_sum(p3, s_up, k_up)
+            l3_c1 = csa_carry(p3, s_up, k_up)
+            l4_s0 = csa_sum(l3_s0, l3_c0, l3_s1)
+            l4_c0 = csa_carry(l3_s0, l3_c0, l3_s1)
+            acc_s = csa_sum(l4_s0, l4_c0, l3_c1)
+            acc_k = csa_carry(l4_s0, l4_c0, l3_c1)
 
-mac_cell.__pycircuit_name__ = "mac_cell"
-
-
-if __name__ == "__main__":
-    print(compile_cycle_aware(mac_cell, name="mac_cell", eager=True,
-                              acc_w=ACC_W_MIN, coef_w=COEF_W,
-                              sample_w=SAMPLE_W).emit_mlir())
+    return acc_s, acc_k, coef

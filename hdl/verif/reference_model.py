@@ -4,17 +4,22 @@ Why Python is the reference and not the C++ backend
 ---------------------------------------------------
 The defect was first written up treating the C++ backend as the golden model, on the
 grounds that it has defined semantics while multi-driver Verilog does not. Tracing the
-actual lowering (2026-08-14) showed that is only half true: for the multiple-guarded-write
-pattern **both** backends disagree with the DSL's own meaning. C++ is deterministically
-wrong (last write unconditionally wins, so every earlier guard is dead); Verilog is
-undefined. So neither can referee the other, and the reference has to be the semantics
-the Python DSL promises.
+actual lowering (2026-08-14, the old JIT frontend + pycc) showed that is only half true:
+for the multiple-guarded-write pattern **both** backends disagreed with the DSL's own
+meaning. C++ was deterministically wrong (last write unconditionally wins, so every
+earlier guard is dead); Verilog was undefined. So neither can referee the other, and the
+reference has to be the semantics the source language promises.
 
-The contract for `signal.assign(value, when=cond)`
---------------------------------------------------
-Applying N guarded writes to one signal in one cycle means: walk them in program order,
-each one overriding the running value when its guard is true; if no guard is true the
-signal holds. That is a priority chain in which **later writes win**:
+That holds more strongly under pyCircuit 6, where both backends are emitted from ONE
+linked final design: a mis-lowering upstream of that design is inherited by both
+targets alike, and they would agree with each other on the wrong answer.
+
+The contract for sequential guarded assignment in one Rule
+----------------------------------------------------------
+Within one Rule, assignment order is program order. N guarded assignments to one state
+variable in one cycle (`if we_i: slot = data_i`) mean: walk them in order, each one
+overriding the running value when its guard is true; if no guard is true the variable
+holds. That is a priority chain in which **later writes win**:
 
     next = c[N-1] ? v[N-1] : ( … ? … : ( c[0] ? v[0] : current ) )
 
@@ -38,7 +43,7 @@ class MultiwriteRef:
 
     One register, `n_ports` guarded writes per cycle, keep-current default.
     Drive it exactly like the DUTs: set inputs, read `slot` (the *current* value, which
-    is what the `mw_slot` output exposes), then `step()`.
+    is what the module's `result` output exposes), then `step()`.
     """
 
     n_ports: int = 3
@@ -66,7 +71,7 @@ class MultiwriteRef:
 
     # -- what an observer sees on the module's outputs, before the edge --
     def outputs(self) -> dict[str, int]:
-        return {"mw_slot": self.slot}
+        return {"result": self.slot}
 
 
 def multiwrite_expected(
@@ -79,15 +84,16 @@ def multiwrite_expected(
     """Run `stimulus` through the reference and return the per-cycle observed outputs.
 
     Sampling convention, matched exactly by both generated testbenches: for each cycle,
-    apply the inputs, sample the outputs combinationally, *then* take the clock edge. So
+    apply the inputs, sample the outputs with the clock low (old Q), *then* take the
+    rising clock edge. So
     row *k* shows the state produced by the first *k* edges, and a write issued in row
     *k* first becomes visible in row *k+1*.
     """
     ref = MultiwriteRef(n_ports=n_ports, width=width, reset_value=reset_value)
     rows: list[dict[str, int]] = []
     for vec in stimulus:
-        we = [vec.get(f"mw_we{i}", 0) for i in range(n_ports)]
-        data = [vec.get(f"mw_data{i}", 0) for i in range(n_ports)]
+        we = [vec.get(f"we{i}", 0) for i in range(n_ports)]
+        data = [vec.get(f"data{i}", 0) for i in range(n_ports)]
         rows.append(ref.outputs())
         ref.step(we, data)
     return rows

@@ -274,9 +274,13 @@
 # Environment (hdl/scripts/local.env is sourced first if present; real
 # environment variables win, and are exported to every sub-script):
 #   PYTHON          interpreter with click + pyyaml   (default: python3)
-#   PYCIRCUIT_ROOT  pyCircuit checkout               (default: toolchains/pycircuit)
+#   PYCIRCUIT_ROOT  pyCircuit 4 checkout             (default: toolchains/pycircuit)
 #   PYCC            pycc binary                      (default: under PYCIRCUIT_ROOT)
 #   MLIR_PREFIX     LLVM/MLIR 19.1.7 prefix          (pycc links libLLVM.so.19.1)
+#   PYCIRCUIT6_ROOT pyCircuit 6 checkout             (default: toolchains/pycircuit6)
+#   PYCIRCUIT6_BIN  its installed tools              (default: under PYCIRCUIT6_ROOT)
+#   SV2V            sv2v binary                      (default: sv2v on PATH)
+# A design's `rtl.pycircuit:` (4 unless set) says which of the two it uses.
 #   DESIGN          design under designs/            (default: fir)
 #   GEN_DIR         gen-backends.sh output           (default: <build>/backends)
 
@@ -350,8 +354,9 @@ cd "${REPO_DIR}"
 
 PYTHON="${PYTHON:-python3}"
 PYCC="${PYCC:-${PYCIRCUIT_ROOT}/.pycircuit_out/toolchain/install/bin/pycc}"
+PYCIRCUIT6_BIN="${PYCIRCUIT6_BIN:-${PYCIRCUIT6_ROOT}/.pycircuit_out/toolchain/install/bin}"
 DESIGN="${DESIGN:-fir}"
-export PYTHON PYCIRCUIT_ROOT PYCC
+export PYTHON PYCIRCUIT_ROOT PYCC PYCIRCUIT6_ROOT PYCIRCUIT6_BIN
 [ -n "${MLIR_PREFIX:-}" ] && export MLIR_PREFIX
 
 # STAGES, SOFT_FAIL and PARTIAL_STAGES all arrive from `harness.py stage-env`
@@ -552,6 +557,38 @@ unstamp_stage() {
 
 # ---------------------------------------------------------------- the stages
 stage_deps() {
+    if [ "${DESIGN_PYCIRCUIT:-4}" = 6 ]; then
+        deps_pyc6 || return 1
+    else
+        deps_pyc4 || return 1
+    fi
+    deps_common
+}
+
+# pyCircuit 6 (`rtl.pycircuit: 6`, TODO #152): the PTO-ISA checkout, its built
+# tools, and sv2v, which flattens its SystemVerilog for every downstream reader.
+deps_pyc6() {
+    [ -d "${PYCIRCUIT6_ROOT}/include/verilog" ] || die \
+        "no pyCircuit 6 checkout at ${PYCIRCUIT6_ROOT}. Populate the pin with
+       git submodule update --init toolchains/pycircuit6
+     or set PYCIRCUIT6_ROOT to another checkout."
+    step "pyCircuit 6  ${PYCIRCUIT6_ROOT} @ $(git -C "${PYCIRCUIT6_ROOT}" rev-parse --short HEAD 2>/dev/null || echo '?')"
+    if [ -x "${PYCIRCUIT6_BIN}/pycircuit" ]; then
+        step "pycircuit    ${PYCIRCUIT6_BIN}/pycircuit"
+    else
+        warn "pycircuit not built at ${PYCIRCUIT6_BIN} — build it from this checkout (toolchains/README.md):"
+        warn "  LLVM_CONFIG=\$MLIR_PREFIX/bin/llvm-config PYC_BUILD_TESTING=OFF bash ${PYCIRCUIT6_ROOT}/tools/pyc build"
+        return 1
+    fi
+    if command -v "${SV2V:-sv2v}" >/dev/null 2>&1; then
+        step "sv2v         $(command -v "${SV2V:-sv2v}")"
+    else
+        warn "sv2v not on PATH — rtl cannot flatten pyCircuit's SystemVerilog (toolchains/README.md)"
+        return 1
+    fi
+}
+
+deps_pyc4() {
     [ -d "${PYCIRCUIT_ROOT}/compiler/frontend" ] || die \
         "pyCircuit frontend not found at ${PYCIRCUIT_ROOT}. Populate the pin with
        git submodule update --init toolchains/pycircuit
@@ -564,6 +601,9 @@ stage_deps() {
         warn "  bash ${PYCIRCUIT_ROOT}/flows/scripts/pyc build"
         return 1
     fi
+}
+
+deps_common() {
     # ORFS carries the ASAP7 platform `pnr` and `signoff` run against, and it is
     # uninitialised in a fresh clone. A warning and not a die: every stage above
     # `synth` runs perfectly well without a PDK, and saying so here is cheaper
@@ -1956,10 +1996,19 @@ meta stages_selected "${SELECTED[*]}"
 # green" and "every stage is green and four of them are last week's" are
 # different claims about the same board (TODO #104).
 meta reuse          "$([ "${REUSE}" = 1 ] && echo yes || echo no)"
-meta pycircuit_root "${PYCIRCUIT_ROOT}"
-meta pycircuit_rev  "$(git -C "${PYCIRCUIT_ROOT}" rev-parse --short HEAD 2>/dev/null || echo '?')"
-meta pycircuit_pin  "$(git rev-parse --short :toolchains/pycircuit 2>/dev/null || echo 'not pinned')"
-meta pycc           "${PYCC}"
+# The pyCircuit THIS design is written in (`rtl.pycircuit:`, TODO #152): its
+# checkout, revision, gitlink and compiler. `pycc` keeps its key for the
+# compiler under either version, so older records still read.
+if [ "${DESIGN_PYCIRCUIT:-4}" = 6 ]; then
+    _pyc_root="${PYCIRCUIT6_ROOT}" _pyc_sub=toolchains/pycircuit6 _pyc_cc="${PYCIRCUIT6_BIN}/pycircuit"
+else
+    _pyc_root="${PYCIRCUIT_ROOT}" _pyc_sub=toolchains/pycircuit _pyc_cc="${PYCC}"
+fi
+meta pycircuit_version "${DESIGN_PYCIRCUIT:-4}"
+meta pycircuit_root "${_pyc_root}"
+meta pycircuit_rev  "$(git -C "${_pyc_root}" rev-parse --short HEAD 2>/dev/null || echo '?')"
+meta pycircuit_pin  "$(git rev-parse --short ":${_pyc_sub}" 2>/dev/null || echo 'not pinned')"
+meta pycc           "${_pyc_cc}"
 meta orfs           "$(git -C "${OPENROAD_ROOT}" rev-parse --short=8 HEAD 2>/dev/null || echo '?') ${OPENROAD_ROOT#"${CHECKOUT:-${REPO_DIR}}/"}"
 meta orfs_pin       "$(git rev-parse --short=8 :toolchains/openroad 2>/dev/null || echo 'not pinned')"
 meta python         "$(${PYTHON} --version 2>&1)"

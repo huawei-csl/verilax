@@ -1,28 +1,42 @@
 #!/usr/bin/env bash
 #
-# Python DSL -> MLIR -> synthesisable Verilog, for one design under designs/.
+# Python DSL -> verified pyCircuit design -> synthesisable Verilog, for one design under designs/.
 #
 #   hdl/scripts/gen-rtl.sh                 # emit <build>/<top>.v
 #   hdl/scripts/gen-rtl.sh --design fir    # ... for a sibling design instead
 #   hdl/scripts/gen-rtl.sh --check         # ... and elaborate it under yosys
-#   hdl/scripts/gen-rtl.sh --mlir-only     # stop after <top>.mlir
-#   hdl/scripts/gen-rtl.sh --split         # per-module .v files + manifest.json
+#   hdl/scripts/gen-rtl.sh --link-only     # stop after <build>/<top>.ac, the linked design
+#   hdl/scripts/gen-rtl.sh --reuse-final   # emit Verilog from an existing <top>.ac
 #
-# The design decides the top module, the Python source root and the output
-# directory; all three come from designs/<name>/design.yaml via
-# scripts/design.py, so no path in this file names a design (TODO #61). The
+# The design decides the top module, the Python source root, the pyCircuit root
+# module and the output directory; all four come from designs/<name>/design.yaml
+# via scripts/design.py, so no path in this file names a design (TODO #61). The
 # default is the same design scripts/flow.sh defaults to.
 #
 # This is the repository's only entrypoint that emits Verilog: everything
 # downstream — synthesis, LEC, P&R, the gate-level conformance legs — reads
 # what this writes.
 #
+# The route, since pyCircuit 6 (PTO-ISA/pyCircuit; the JIT frontend and pycc are
+# gone upstream):
+#
+#   pycircuit compile   one published source unit per file of the design's
+#                       import closure, in dependency order
+#   pycircuit link      the closure, rooted at rtl.module -> <top>.ac, one
+#                       verified final design (MLIR text)
+#   pycircuit emit      --target verilog --rtl-mode physical: plain clock-edge
+#                       RTL, no host lifecycle ports, in SystemVerilog
+#   pyc_export.py       a <top> wrapper with the NDF's port names (clk, rst,
+#                       each Struct field), wiring only
+#   sv2v -DSYNTHESIS    the lot, primitives included, as ONE Verilog-2005 file,
+#                       so every downstream tool reads what it always read
+#
 # Environment (all overridable; see hdl/README.md):
-#   PYCIRCUIT_ROOT   pyCircuit checkout      (default: <repo>/toolchains/pycircuit)
-#   PYCC             pycc binary             (default: $PYCIRCUIT_ROOT/.pycircuit_out/toolchain/install/bin/pycc)
-#   MLIR_PREFIX      LLVM/MLIR 19.1.7 prefix (prepended to LD_LIBRARY_PATH; pycc links libLLVM.so.19.1)
+#   PYCIRCUIT6_ROOT   pyCircuit checkout      (default: <repo>/toolchains/pycircuit6)
+#   PYCIRCUIT6_BIN    its installed tools     (default: $PYCIRCUIT6_ROOT/.pycircuit_out/toolchain/install/bin)
+#   SV2V             sv2v binary             (default: sv2v on PATH)
 #   PYTHON           interpreter with click+pyyaml (default: python3)
-#   PYCIRCUIT_REV    expected pyCircuit rev  (default: the toolchains/pycircuit gitlink)
+#   PYCIRCUIT6_REV    expected pyCircuit rev  (default: the toolchains/pycircuit6 gitlink)
 #   OUT_DIR          output directory        (default: the design's build root)
 #
 # Persist local paths in hdl/scripts/local.env (git-ignored); it is sourced
@@ -39,10 +53,8 @@ REPO_DIR="$(cd "${HDL_DIR}/.." && pwd)"
 
 DESIGN="${DESIGN:-fir}"
 TOP=""                    # from the design manifest unless --top overrides it
-LOGIC_DEPTH=256
-MLIR_ONLY=0
-REUSE_MLIR=0
-SPLIT=0
+LINK_ONLY=0
+REUSE_FINAL=0
 RUN_CHECK=0
 REV_CHECK=1
 ALLOW_MULTIDRIVEN=0
@@ -58,10 +70,8 @@ Options:
       --design <name>     design under designs/         (default: fir)
       --top <module>      override the manifest's top module
   -o, --out-dir <dir>     output directory              (default: the design's build root)
-      --logic-depth <n>   pycc combinational depth cap  (default: 256)
-      --mlir-only         stop after MLIR emission
-      --reuse-mlir        keep an existing .mlir instead of re-emitting
-      --split             per-module Verilog + manifest.json instead of one file
+      --link-only         stop after the linked design, <top>.ac
+      --reuse-final       keep an existing <top>.ac instead of recompiling
       --check             elaborate the result under yosys (hierarchy -check)
       --no-rev-check      do not verify the pyCircuit revision
       --allow-multidriven emit even if nets have >1 driver (unsound; see below)
@@ -72,22 +82,33 @@ EOF
 [ -f "${HERE}/local.env" ] && . "${HERE}/local.env"
 
 . "${REPO_DIR}/hdl/scripts/toolchains.sh"   # own submodules, else the main checkout's
-PYCIRCUIT_ROOT="${PYCIRCUIT_ROOT:-${REPO_DIR}/toolchains/pycircuit}"
+PYCIRCUIT6_ROOT="${PYCIRCUIT6_ROOT:-${REPO_DIR}/toolchains/pycircuit6}"
 # The revision this flow is verified against is the submodule pin itself, read
 # from the gitlink rather than hardcoded — so it cannot go stale when the pin
 # moves. The literal is the fallback for a checkout with no git (a tarball).
-PYCIRCUIT_REV="${PYCIRCUIT_REV:-$(git -C "${REPO_DIR}" rev-parse --short=7 HEAD:toolchains/pycircuit 2>/dev/null || echo 66df774)}"
+PYCIRCUIT6_REV="${PYCIRCUIT6_REV:-$(git -C "${REPO_DIR}" rev-parse --short=7 HEAD:toolchains/pycircuit6 2>/dev/null || echo 96428d1)}"
 PYTHON="${PYTHON:-python3}"
+SV2V="${SV2V:-sv2v}"
+
+# A design still written in pyCircuit 4 (`rtl.pycircuit:` unset or 4) takes the
+# old route, kept whole in gen-rtl-pyc4.sh with its own flags (TODO #152).
+_want="${DESIGN}"
+_args=("$@")
+for ((_i = 0; _i < ${#_args[@]}; _i++)); do
+    [ "${_args[_i]}" = --design ] && _want="${_args[_i+1]:-}"
+done
+if [ "$(pycircuit_version "${_want}")" != 6 ]; then
+    exec "${HERE}/gen-rtl-pyc4.sh" "$@"
+fi
+unset _want _args _i
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --design)         DESIGN=${2:?--design needs a name}; shift 2 ;;
         --top)            TOP=${2:?--top needs a module name}; shift 2 ;;
         -o|--out-dir)     OUT_DIR=${2:?--out-dir needs a path}; shift 2 ;;
-        --logic-depth)    LOGIC_DEPTH=${2:?--logic-depth needs a number}; shift 2 ;;
-        --mlir-only)      MLIR_ONLY=1; shift ;;
-        --reuse-mlir)     REUSE_MLIR=1; shift ;;
-        --split)          SPLIT=1; shift ;;
+        --link-only)      LINK_ONLY=1; shift ;;
+        --reuse-final)    REUSE_FINAL=1; shift ;;
         --check)          RUN_CHECK=1; shift ;;
         --no-rev-check)   REV_CHECK=0; shift ;;
         --allow-multidriven) ALLOW_MULTIDRIVEN=1; shift ;;
@@ -98,7 +119,8 @@ done
 
 # --- the design ------------------------------------------------------------
 # One call, one eval: designs/<name>/design.yaml names the top module, the
-# Python source root and the build root this design owns exclusively.
+# Python source root, the pyCircuit root module and the build root this design
+# owns exclusively.
 
 command -v "${PYTHON}" >/dev/null || die "PYTHON interpreter not found: ${PYTHON}"
 DESIGN_ENV="$("${PYTHON}" "${REPO_DIR}/scripts/design.py" env "${DESIGN}")" \
@@ -108,6 +130,8 @@ eval "${DESIGN_ENV}"
 [ -n "${DESIGN_RTL_ROOT}" ] || die "design '${DESIGN}' declares no rtl.root in \
 ${DESIGN_DIR}/design.yaml — it is a specification, not a generator. \
 scripts/design.py show ${DESIGN}"
+[ -n "${DESIGN_MODULE}" ] || die "design '${DESIGN}' declares no rtl.module — the \
+pyCircuit @module in ${DESIGN_ENTRY} that is the root of the design"
 
 TOP="${TOP:-${DESIGN_TOP}}"
 SRC_ROOT="${REPO_DIR}/${DESIGN_RTL_ROOT}"
@@ -115,154 +139,147 @@ OUT_DIR="${OUT_DIR:-${REPO_DIR}/${DESIGN_BUILD}}"
 
 # --- preflight -------------------------------------------------------------
 # Everything the flow needs is checked up front: a half-hour into a P&R run is
-# the wrong place to discover that pycc cannot find libLLVM.
+# the wrong place to discover that the compiler is not built.
 
 TOP_PY="${REPO_DIR}/${DESIGN_ENTRY}"
 [ -f "${TOP_PY}" ] || die "no implementation for '${DESIGN}': ${DESIGN_ENTRY} does not exist.
        The NDF is there and the generator is not. Write it, or have it written:
          scripts/ndf2rtl.py --design ${DESIGN}"
 
-[ -d "${PYCIRCUIT_ROOT}" ] || die "PYCIRCUIT_ROOT does not exist: ${PYCIRCUIT_ROOT}
-       populate the submodule:  git submodule update --init toolchains/pycircuit"
-PYCIRCUIT_ROOT="$(cd "${PYCIRCUIT_ROOT}" && pwd)"
+[ -d "${PYCIRCUIT6_ROOT}" ] || die "PYCIRCUIT6_ROOT does not exist: ${PYCIRCUIT6_ROOT}
+       populate the submodule:  git submodule update --init toolchains/pycircuit6"
+PYCIRCUIT6_ROOT="$(cd "${PYCIRCUIT6_ROOT}" && pwd)"
+PYCIRCUIT6_BIN="${PYCIRCUIT6_BIN:-${PYCIRCUIT6_ROOT}/.pycircuit_out/toolchain/install/bin}"
+PRIMITIVES="${PYCIRCUIT6_ROOT}/include/verilog"
+[ -d "${PRIMITIVES}" ] || die "no Verilog primitives at ${PRIMITIVES} — PYCIRCUIT6_ROOT is not
+       a pyCircuit 6 checkout (an empty toolchains/pycircuit6 is an uninitialized submodule)"
 
-FRONTEND="${PYCIRCUIT_ROOT}/compiler/frontend"
-[ -d "${FRONTEND}" ] || die "pyCircuit frontend not found: ${FRONTEND}
-       an empty toolchains/pycircuit is an uninitialized submodule:
-         git submodule update --init toolchains/pycircuit"
-
-PRIMITIVES="${PYCIRCUIT_ROOT}/runtime/verilog"
-PYCC="${PYCC:-${PYCIRCUIT_ROOT}/.pycircuit_out/toolchain/install/bin/pycc}"
-
-# The frontend and pycc must come from the SAME pyCircuit revision: pycc
-# consumes MLIR that the frontend stamps with pyc.* metadata, and a mismatched
-# pair is a configuration nobody tests and nothing detects.
-if [ "${REV_CHECK}" = 1 ] && [ -n "${PYCIRCUIT_REV}" ]; then
-    if have_rev=$(git -C "${PYCIRCUIT_ROOT}" rev-parse --short=7 HEAD 2>/dev/null); then
-        want_rev=${PYCIRCUIT_REV:0:7}
+# The sources and the compiler must come from the SAME pyCircuit revision: the
+# compiler installs its own Python capture package, and a checkout moved after
+# the build is a pair nobody tests and nothing detects.
+if [ "${REV_CHECK}" = 1 ] && [ -n "${PYCIRCUIT6_REV}" ]; then
+    if have_rev=$(git -C "${PYCIRCUIT6_ROOT}" rev-parse --short=7 HEAD 2>/dev/null); then
+        want_rev=${PYCIRCUIT6_REV:0:7}
         if [ "${have_rev}" != "${want_rev}" ]; then
             warn "pyCircuit is at ${have_rev}, this flow is verified against ${want_rev}"
-            warn "  git -C ${PYCIRCUIT_ROOT} checkout ${want_rev}   (or --no-rev-check)"
+            warn "  git -C ${PYCIRCUIT6_ROOT} checkout ${want_rev}   (or --no-rev-check)"
         fi
     else
-        warn "PYCIRCUIT_ROOT is not a git checkout — cannot verify revision ${PYCIRCUIT_REV}"
+        warn "PYCIRCUIT6_ROOT is not a git checkout — cannot verify revision ${PYCIRCUIT6_REV}"
     fi
 fi
 
-if [ "${MLIR_ONLY}" = 0 ]; then
-    [ -x "${PYCC}" ] || die "pycc not found or not executable: ${PYCC}
-       build it from the same checkout (see hdl/README.md § Prerequisites):
-         export LLVM_DIR=\$MLIR_PREFIX/lib/cmake/llvm MLIR_DIR=\$MLIR_PREFIX/lib/cmake/mlir
-         bash ${PYCIRCUIT_ROOT}/flows/scripts/pyc build"
-    [ -n "${MLIR_PREFIX:-}" ] && export LD_LIBRARY_PATH="${MLIR_PREFIX}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
-    if ! pycc_err=$("${PYCC}" --version 2>&1); then
-        die "pycc will not run — it links libLLVM.so.19.1 dynamically.
-       Set MLIR_PREFIX to an LLVM/MLIR 19.1.7 prefix and retry. It said:
-         $(printf '%s' "${pycc_err}" | head -1)"
-    fi
+PYC="${PYCIRCUIT6_BIN}/pycircuit"
+[ -x "${PYC}" ] || die "pycircuit not found or not executable: ${PYC}
+       build it from the same checkout (see toolchains/README.md):
+         LLVM_CONFIG=\$MLIR_PREFIX/bin/llvm-config PYC_BUILD_TESTING=OFF bash ${PYCIRCUIT6_ROOT}/tools/pyc build"
+if ! pyc_err=$("${PYC}" --help 2>&1); then
+    die "pycircuit will not run. It said:
+         $(printf '%s' "${pyc_err}" | tail -1)"
+fi
+if [ "${LINK_ONLY}" = 0 ]; then
+    command -v "${SV2V}" >/dev/null || die "sv2v not found (${SV2V}) — it lowers pyCircuit's
+       SystemVerilog to the Verilog-2005 every downstream tool reads; see toolchains/README.md"
 fi
 
 mkdir -p "${OUT_DIR}"
 OUT_DIR="$(cd "${OUT_DIR}" && pwd)"
-MLIR="${OUT_DIR}/${TOP}.mlir"
+FINAL="${OUT_DIR}/${TOP}.ac"
 VERILOG="${OUT_DIR}/${TOP}.v"
+PYC_OUT="${OUT_DIR}/${TOP}.pyc"         # units/ and the emitted SystemVerilog
 
 step "design      ${DESIGN} — ${DESIGN_TITLE}"
 step "repo        ${REPO_DIR} @ $(git -C "${REPO_DIR}" describe --always --dirty 2>/dev/null || echo '?')"
-step "pyCircuit   ${PYCIRCUIT_ROOT} @ $(git -C "${PYCIRCUIT_ROOT}" rev-parse --short=7 HEAD 2>/dev/null || echo '?')"
+step "pyCircuit   ${PYCIRCUIT6_ROOT} @ $(git -C "${PYCIRCUIT6_ROOT}" rev-parse --short=7 HEAD 2>/dev/null || echo '?')"
 step "out         ${OUT_DIR}"
 
-# --- 1. Python DSL -> MLIR -------------------------------------------------
-# The design's top-level module imports `pycircuit` and its own package roots
-# as top-level modules and resolves no path helper of its own, so both roots
-# have to be on PYTHONPATH explicitly. It also writes <top>.mlir into the
-# working directory, hence the subshell chdir.
-#
-# Hierarchical mode is not optional: flat MLIR omits the per-func pyc.* metadata
-# and pycc rejects it.
+# --- 1. Python -> source units -> one linked design -------------------------
+# Capture parses the sources; it never runs them. Each file of the entry's
+# import closure becomes one published unit, and a unit may import only units
+# published before it, so they compile in dependency order with every earlier
+# unit on the interface path. There is no package prefix: a prefix qualifies
+# every import, and the sources import each other by file name (`from mac_cell
+# import MacCell`), so the emitted modules are ac_<file>_<Module>.
 
-if [ "${REUSE_MLIR}" = 1 ] && [ -f "${MLIR}" ]; then
-    step "1/2 reusing existing MLIR ($(wc -c <"${MLIR}") bytes)"
+if [ "${REUSE_FINAL}" = 1 ] && [ -f "${FINAL}" ]; then
+    step "1/3 reusing existing linked design ($(wc -c <"${FINAL}") bytes)"
 else
-    step "1/2 emitting MLIR from ${DESIGN_ENTRY} (hierarchical)"
-    (
-        cd "${OUT_DIR}"
-        PYTHONPATH="${FRONTEND}:${SRC_ROOT}${PYTHONPATH:+:${PYTHONPATH}}" \
-            "${PYTHON}" "${TOP_PY}" --hierarchical
-    ) || die "MLIR emission failed"
-    [ -f "${MLIR}" ] || die "expected ${MLIR}, nothing was written"
+    rm -rf "${PYC_OUT}/units"
+    mkdir -p "${PYC_OUT}/units"
+    mapfile -t SOURCES < <("${PYTHON}" "${HERE}/pyc_export.py" closure "${SRC_ROOT}" "${TOP_PY}") \
+        || die "could not read the import closure of ${DESIGN_ENTRY}"
+    step "1/3 compiling ${#SOURCES[@]} source unit(s) from ${DESIGN_RTL_ROOT}"
+    UNITS=()
+    IFLAGS=()
+    for src in "${SOURCES[@]}"; do
+        rel="${src#"${SRC_ROOT}"/}"
+        unit="${PYC_OUT}/units/${rel%.py}"
+        mkdir -p "$(dirname "${unit}")"
+        "${PYC}" compile -c "${src}" --source-root "${SRC_ROOT}" \
+            "${IFLAGS[@]}" -o "${unit}" || die "pycircuit compile failed: ${rel}"
+        UNITS+=("${unit}")
+        IFLAGS+=(-I "${unit}")
+    done
+    ENTRY_REL="${TOP_PY#"${SRC_ROOT}"/}"
+    ROOT_SYM="$(printf '%s' "${ENTRY_REL%.py}" | tr '/' '.').${DESIGN_MODULE}"
+    rm -f "${FINAL}"
+    "${PYC}" link "${UNITS[@]}" --top "${ROOT_SYM}" -o "${FINAL}" \
+        || die "pycircuit link failed (root ${ROOT_SYM})"
+    [ -f "${FINAL}" ] || die "expected ${FINAL}, nothing was written"
+    step "linked      ${FINAL} (${ROOT_SYM})"
 fi
+# harness.yaml's `ir` artifact: the one IR both backends lower, whichever
+# pyCircuit wrote it (<top>.mlir under 4, <top>.ac under 6).
+ln -sfn "${TOP}.ac" "${OUT_DIR}/${TOP}.ir"
 
-# --- 1b. balance-register gate ----------------------------------------------
-# The pinned pyCircuit's V5 frontend treats domain.next() as a pipeline-stage
-# boundary: an expression built after next() that reads a cycle-0 value gets an
-# implicit `_v5_bal` register — a one-cycle-stale read, not a wire. On this
-# design that silently doubled the register count and killed every tile
-# completion (TODO #73); nothing downstream notices, because both backends
-# lower the same wrong MLIR and agree with each other. The repository idiom is
-# to compute next-state values BEFORE domain.next() and only commit them after
-# (a design's own test_no_balance_registers.py pins it per module); this gate
-# holds it on the full elaboration.
-BAL_COUNT=$(grep -c '_v5_bal' "${MLIR}" || true)
-if [ "${BAL_COUNT}" -gt 0 ]; then
-    # Attribute every _v5_bal line, not just the __next ones, so the table's
-    # total equals BAL_COUNT and no offending module can be missing from it.
-    awk 'match($0, /^func\.func @[A-Za-z0-9_]+/) {
-             mod = substr($0, RSTART + 11, RLENGTH - 11); next
-         }
-         /_v5_bal/ { c[mod]++ }
-         END { for (m in c) printf "  %s\t%d\n", (m == "" ? "<top-level>" : m), c[m] }' \
-        "${MLIR}" | sort -k2,2nr >&2
-    die "the emitted MLIR contains ${BAL_COUNT} _v5_bal balance-register line(s) — \
-some module builds an expression after domain.next() that reads a cycle-0 value, \
-so the netlist would run on one-cycle-stale state (TODO #73). Compute the value \
-before domain.next() and only commit it after."
-fi
-
-if [ "${MLIR_ONLY}" = 1 ]; then
-    step "done (--mlir-only): ${MLIR}"
+if [ "${LINK_ONLY}" = 1 ]; then
+    step "done (--link-only): ${FINAL}"
     exit 0
 fi
 
-# --- 2. MLIR -> Verilog ----------------------------------------------------
+# --- 2. the linked design -> physical-edge SystemVerilog --------------------
+# `--rtl-mode physical` is the clock-edge export: no host Work/commit ports,
+# registers that update on the rising edge from old Q. The default (managed)
+# RTL is a simulation lifecycle, not hardware.
 
-step "2/2 lowering MLIR -> Verilog via pycc (logic-depth=${LOGIC_DEPTH})"
-PYCC_ARGS=(--emit=verilog --hierarchical --logic-depth="${LOGIC_DEPTH}" --include-primitives)
-if [ "${SPLIT}" = 1 ]; then
-    rm -rf "${OUT_DIR}/${TOP}.split"
-    PYCC_ARGS+=(--out-dir="${OUT_DIR}/${TOP}.split")
-else
-    PYCC_ARGS+=(-o "${VERILOG}")
-fi
-"${PYCC}" "${PYCC_ARGS[@]}" "${MLIR}" || die "pycc failed"
+step "2/3 emitting physical-mode RTL"
+rm -rf "${PYC_OUT}/verilog"
+"${PYC}" emit "${FINAL}" --target verilog --rtl-mode physical -o "${PYC_OUT}/verilog" \
+    || die "pycircuit emit failed"
+PORTS="${PYC_OUT}/verilog/ports.json"
+[ -f "${PORTS}" ] || die "pycircuit emit wrote no ports.json"
 
-if [ "${SPLIT}" = 1 ]; then
-    # pycc writes one .v per module plus pyc_primitives.v, and drops its own
-    # manifest.json / compile_stats.json / yosys_synth.ys beside them.
-    SPLIT_DIR="${OUT_DIR}/${TOP}.split"
-    step "verilog     ${SPLIT_DIR}/ ($(find "${SPLIT_DIR}" -name '*.v' | wc -l) files)"
-    step "manifest    ${SPLIT_DIR}/manifest.json, yosys script: ${SPLIT_DIR}/yosys_synth.ys"
-    step "done."
-    exit 0
-fi
-[ -f "${VERILOG}" ] || die "pycc reported success but ${VERILOG} is missing"
+# --- 3. one Verilog file, with the design's port names ----------------------
+# The wrapper renames pyc_clk/pyc_rst to clk/rst and splits a Struct result into
+# its fields. sv2v then folds packages, packed structs and type parameters into
+# Verilog-2005 under SYNTHESIS — the simulation-only fault tracking in the
+# primitives drops out, exactly as it does for any synthesis tool — and keeps
+# only <top> and what it instantiates, primitives included. So the file is
+# self-contained: no include path, no second source list. Last, the primitives'
+# simulation-only parameter overrides go (pyc_export.py dead-params says why).
 
-# --- 3. downstream handoff -------------------------------------------------
-# --include-primitives emits `include directives for pyCircuit's Verilog
-# primitives, so every consumer needs the runtime dir on its include path.
-# Emit both handoff forms rather than making each downstream flow rediscover it.
+step "3/3 flattening to Verilog-2005 with sv2v"
+WRAPPER="${PYC_OUT}/${TOP}_ports.sv"
+"${PYTHON}" "${HERE}/pyc_export.py" wrapper "${PORTS}" "${TOP}" > "${WRAPPER}" \
+    || die "could not write the port wrapper"
+mapfile -t EMITTED < <(find "${PYC_OUT}/verilog" -name '*.v' -o -name '*.sv' | sort)
+"${SV2V}" -DSYNTHESIS --top "${TOP}" "${EMITTED[@]}" "${WRAPPER}" "${PRIMITIVES}"/*.v \
+    > "${VERILOG}.tmp" || { rm -f "${VERILOG}.tmp"; die "sv2v failed"; }
+"${PYTHON}" "${HERE}/pyc_export.py" dead-params "${VERILOG}.tmp" \
+    || { rm -f "${VERILOG}.tmp"; die "could not drop the simulation-only parameter overrides"; }
+mv "${VERILOG}.tmp" "${VERILOG}"
+[ -s "${VERILOG}" ] || die "sv2v reported success but ${VERILOG} is empty"
 
 FILELIST="${OUT_DIR}/${TOP}.f"
 {
     echo "// generated by hdl/scripts/gen-rtl.sh — do not edit"
-    echo "+incdir+${PRIMITIVES}"
     echo "${VERILOG}"
 } > "${FILELIST}"
 
 YS="${OUT_DIR}/${TOP}.elab.ys"
 cat > "${YS}" <<EOF
 # generated by hdl/scripts/gen-rtl.sh — elaboration check, no mapping
-read_verilog -I ${PRIMITIVES} ${VERILOG}
+read_verilog ${VERILOG}
 hierarchy -top ${TOP} -check
 stat -top ${TOP}
 EOF
@@ -328,21 +345,12 @@ if [ "${md_rc}" = 3 ]; then
     else
         die "refusing to hand off a multiply-driven netlist.
 
-  Root cause is upstream in pyCircuit, not in this repository: hw.py::Reg.set emits one
-  \`pyc.assign\` per guarded write (\`sig.assign(v, when=c)\`), each defaulting to the
-  register's CURRENT value instead of chaining onto the running next-state value. N guarded
-  writes to one signal therefore become N drivers, and under last-write-wins semantics every
-  guard but the last is dead — so the C++ backend is wrong here too, not just the Verilog.
-
-  It bites anywhere a register is written under more than one guard: a free list that
-  loses reclaims, a busy flag that can never be set. Any design that does it hits the
-  same emitter bug.
-
-  Fix: the pinned pyCircuit (toolchains/pycircuit) already carries it —
-  'fix(frontend): chain guarded register writes into one driver', 67 lines of pure Python, no
-  pycc rebuild needed. Seeing this gate fire means PYCIRCUIT_ROOT points somewhere else, or at
-  an older revision. hdl/verif/verify_rtl.py checks the emitted RTL against the Python
-  reference model and fails when they disagree.
+  A net with two continuous drivers is undefined Verilog; yosys and verilator each resolve it
+  silently and differently, so the netlist elaborates, synthesises and reports a plausible
+  area while not implementing the design. pyCircuit's emitter is meant to make this
+  impossible — every state owner has one storage child and one merged proposal — so seeing
+  this gate fire is a toolchain defect: reduce it to a repro and report it against
+  toolchains/pycircuit6. hdl/verif/verify_rtl.py is the standing check of that guarantee.
 
   Or pass --allow-multidriven to emit it anyway for inspection. Do not quote area, timing or
   power from a netlist produced that way."
@@ -372,14 +380,5 @@ if [ "${RUN_CHECK}" = 1 ]; then
     step "log         ${LOG}"
 fi
 
-# The multiply-driven-net caveat this script used to carry here is now the gate in
-# step 3b, and its root cause is known: pyCircuit's hw.py::Reg.set emits one driver
-# per guarded write, each defaulting to the register's current value instead of
-# chaining onto the running next-state value. Under last-write-wins every guard but
-# the last is then dead — so the C++ backend is wrong too, not merely "the Verilog
-# disagrees with the model". Measured on this design: 322 nets / 1 476 drivers with
-# stock pyCircuit, 0 with the review's rtl/f13-guarded-write-chaining.patch applied,
-# which also moves ASAP7 area from 9 430.72 to 12 184.97 um2 — the broken netlist was
-# letting synthesis prune five of every six mux cones and delete the flops behind them.
 step "done."
 }; exit

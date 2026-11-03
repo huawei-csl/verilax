@@ -114,6 +114,10 @@ class Design:
     rtl_root: str = ""
     top: str = ""
     entry: str = ""
+    module: str = ""
+    # Which pyCircuit rtl.entry is written in: "6" (toolchains/pycircuit6) or
+    # "4" (toolchains/pycircuit, the default when unset). TODO #152.
+    pycircuit: str = ""
     build: str = ""
     tests: str = ""
     surface: str = ""
@@ -291,6 +295,10 @@ def read_manifest(text: str, name: str) -> Design:
                 design.top = _strip_comment(value)
             elif key == "entry":
                 design.entry = _strip_comment(value)
+            elif key == "module":
+                design.module = _strip_comment(value)
+            elif key == "pycircuit":
+                design.pycircuit = _strip_comment(value)
         elif section == "harness" and value:
             design.harness[key] = _strip_comment(value)
         elif section == "flow":
@@ -456,6 +464,12 @@ def problems(design: Design, root: Path | None = None) -> list[str]:
             out.append("rtl.root is set but rtl.top is not — nothing names the top module")
         if not design.entry:
             out.append("rtl.root is set but rtl.entry is not — nothing names the file to run")
+        if design.pycircuit not in ("", "4", "6"):
+            out.append(f"rtl.pycircuit is {design.pycircuit!r} — the flow knows pyCircuit 4 "
+                       "(toolchains/pycircuit) and 6 (toolchains/pycircuit6)")
+        if design.pycircuit == "6" and not design.module:
+            out.append("rtl.pycircuit is 6 but rtl.module is not set — nothing names the "
+                       "pyCircuit root module in rtl.entry")
 
     # The invariant this file exists to hold.
     for other in known_designs(base):
@@ -559,6 +573,8 @@ def cmd_show(args) -> int:
     print(f"  ndf        {d.ndf}")
     print(f"  rtl root   {d.rtl_root or '— none declared'}")
     print(f"  top        {d.top or '—'}")
+    print(f"  module     {d.module or '—'}")
+    print(f"  pycircuit  {d.pycircuit or '4'}{'' if d.pycircuit else '  (default)'}")
     print(f"  entry      {d.entry or '—'}"
           f"{'' if not d.entry else ('  (present)' if has_impl(d) else '  (MISSING — this is the impl stage)')}")
     print(f"  build      {d.build}")
@@ -623,6 +639,8 @@ def cmd_env(args) -> int:
         ("DESIGN_RTL_ROOT", d.rtl_root),
         ("DESIGN_TOP", d.top),
         ("DESIGN_ENTRY", d.entry),
+        ("DESIGN_MODULE", d.module),
+        ("DESIGN_PYCIRCUIT", d.pycircuit or "4"),
         ("DESIGN_BUILD", build),
         ("DESIGN_CLASS", d.harness_class),
         ("DESIGN_TESTS", d.tests),

@@ -39,11 +39,6 @@ REPO = Path(__file__).resolve().parents[3]
 # designs/fir/design.yaml names. Derived rather than written out, so the test
 # harness and the manifest cannot name two different roots.
 BUILD = Path(__file__).resolve().parents[1] / "build"
-# PYCIRCUIT_ROOT first, as conftest.py and gen-rtl.sh resolve it: flow.sh exports
-# it, and in a worktree (whose submodules are empty) it names the main checkout's.
-PRIMITIVES = (Path(os.environ["PYCIRCUIT_ROOT"]).expanduser()
-              if os.environ.get("PYCIRCUIT_ROOT")
-              else REPO / "toolchains" / "pycircuit") / "runtime" / "verilog"
 SIM_SRC = Path(__file__).resolve().parent / "sim" / "fir6_sim.cpp"
 
 # What is simulated, and where the harness is built. The defaults are the
@@ -135,7 +130,7 @@ def model() -> rtlsim.Model:
         # The generated Verilog assigns a 16-bit product into a 32-bit sign
         # extension and similar; those are deliberate and checked by the tests,
         # so width warnings must not stop the build.
-        args=(f"+incdir+{PRIMITIVES}", "-Wno-WIDTH", "-Wno-UNOPTFLAT", "-Wno-fatal",
+        args=("-Wno-WIDTH", "-Wno-UNOPTFLAT", "-Wno-fatal",
               *EXTRA_ARGS),
         opt="-O2",
         hint="the tests drive the generated Verilog, so it has to be generated first:\n"

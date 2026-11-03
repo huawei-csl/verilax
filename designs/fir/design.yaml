@@ -20,6 +20,8 @@ rtl:
   root: designs/fir/hw
   top: fir6_top
   entry: designs/fir/hw/fir6_top.py
+  module: Fir6Top
+  pycircuit: 6          # toolchains/pycircuit6; unset means 4 (TODO #152)
 
 build: designs/fir/build
 tests: designs/fir/tests

@@ -8,7 +8,8 @@ area over time.
 
 | Path | Purpose |
 | --- | --- |
-| `pycircuit/` | Git submodule for PyCircuit: the hardware DSL frontend and the `pycc` backend — see below |
+| `pycircuit6/` | Git submodule for pyCircuit 6 (PTO-ISA): the hardware language and its compiler, which every ported design uses — see below |
+| `pycircuit/` | Git submodule for pyCircuit 4: the hardware DSL frontend and the `pycc` backend, kept for designs not yet ported — see below |
 | `openroad/` | Git submodule for OpenROAD-flow-scripts (RTL→GDS) and the ASAP7 PDK — see below |
 | `spire/` | Git submodule for Spire HDL: a Python RTL DSL with ABC/mockturtle logic optimisation built in, pinned for a comparison against pyCircuit (TODO #158) — see below |
 | *(none)* — Chisel | Not a submodule: JDK, Mill and firtool at pinned versions, installed host-locally by [`hdl/scripts/chisel-toolchain.sh`](../hdl/scripts/chisel-toolchain.sh) — see below |
@@ -16,14 +17,14 @@ area over time.
 The submodules are not populated by a plain `git clone`. Fetch them with:
 
 ```sh
-git submodule update --init toolchains/pycircuit toolchains/openroad
+git submodule update --init toolchains/pycircuit6 toolchains/pycircuit toolchains/openroad
 ```
 
 **In a git worktree** (`scripts/wt.sh new`) the submodules stay uninitialised,
 and that is fine: `hdl/scripts/toolchains.sh`, which `scripts/flow.sh` and every
-`hdl/scripts/*.sh` source, resolves `PYCIRCUIT_ROOT`, `OPENROAD_ROOT` and
+`hdl/scripts/*.sh` source, resolves `PYCIRCUIT6_ROOT`, `PYCIRCUIT_ROOT`, `OPENROAD_ROOT` and
 `ORFS_DIR` to the checkout's own `toolchains/<name>` when it is populated and to
-the main checkout's otherwise. The tools are only read, so one built `pycc` and
+the main checkout's otherwise. The tools are only read, so one built compiler per pyCircuit and
 one ORFS serve every worktree. A run's provenance records the path and revision
 it used next to the gitlink, so a main checkout whose submodule has moved off
 the pin shows up in the report. An explicit `PYCIRCUIT_ROOT` / `ORFS_DIR` still
@@ -36,9 +37,147 @@ them uninitialized (see [`openroad/`](#openroad--the-physical-flow) below).
 **Neither is needed to read, lint or test a specification.** The NDF trees, the
 linter and the golden models run on a Python venv alone; only generating RTL and
 taking it to a netlist needs anything under this directory. What that costs is
-[`mlir19/`](#mlir19--only-if-you-are-building-pycc), below.
+an LLVM/MLIR prefix — 22.1.8 for pyCircuit 6, 19.1.7 for 4 — below.
 
-## `pycircuit/` — the hardware frontend and `pycc`
+## Two pyCircuits, one per design
+
+pyCircuit 6 (PTO-ISA) rewrote the language and the compiler: the JIT frontend,
+`CycleAwareDomain` and `pycc` are gone, so a design moves by being ported, not
+by moving a pin. Until every design has moved (TODO #152), both are pinned and
+built side by side, and each design says which one it is written in:
+
+```yaml
+rtl:
+  module: Fir6Top        # the root @ac.module; required for 6
+  pycircuit: 6           # toolchains/pycircuit6; unset means 4
+```
+
+`hdl/scripts/gen-rtl.sh`, `gen-backends.sh` and `hdl/verif/verify_rtl.py`
+(check-pycc) are the pyCircuit 6 route. Each hands a pyCircuit 4 design to the
+old route, kept whole beside it: `gen-rtl-pyc4.sh`, `gen-backends-pyc4.sh`,
+`hdl/verif/pyc4/`. `deps` probes the toolchain of the design it runs, and a
+run's record names it (`pycircuit_version`, `pycircuit_root`, `pycircuit_pin`).
+Both routes leave `<top>.ir`, a link to the IR both backends lower —
+`<top>.ac` under 6, `<top>.mlir` under 4 — which is harness.yaml's `ir`.
+
+Once no design is on 4, the `*-pyc4` files, `hdl/verif/pyc4/` and
+`toolchains/pycircuit` go, and `PYCIRCUIT6_ROOT` can take the plain name.
+
+## `pycircuit6/` — pyCircuit 6, the hardware language and its compiler
+
+`pycircuit6/` pins [`PTO-ISA/pyCircuit`][pyc] — pyCircuit 6 — on the
+`huawei-csl` fork: upstream `main` at `24fa898` plus this repository's own
+commits on top (listed below). `pycircuit/` beside it is the older pyCircuit
+(a Python JIT frontend and the `pycc` backend). Upstream replaced both: a
+design is now *captured* — parsed, never run — compiled one source file per
+published unit, linked into one verified design, and emitted to C++ or Verilog
+from that one artifact. `fir` and `rv32i` are written in it (`designs/fir/hw/`
+is the worked example); the designs not yet ported stay on `pycircuit/` — see
+"Two pyCircuits, one per design" above.
+
+The pin is also the default the bootstrap resolves. `PYCIRCUIT6_ROOT` overrides
+it, on purpose: pointing the flows at another checkout is how a candidate
+pyCircuit gets measured without moving the pin.
+
+### This repository's commits on the pin
+
+| Commit | What | Why it is here |
+| --- | --- | --- |
+| `c27f4af` `fix(verilog): primitives elaborate under yosys with SYNTHESIS defined` | `include/verilog/*.v` | every primitive declared `input tri1`, which neither yosys frontend reads, so physical RTL could not be synthesised at all |
+| `2e6d093` `fix(verilog): dff/dffe synthesis branch without a function call` | `include/verilog/dff{,e}.v` | yosys left `next_q()`'s result undriven in a clocked process: 186 `check` problems on fir |
+| `02b9b93` `fix(verilog): no register initial value under SYNTHESIS` | `include/verilog/dff{,e}.v` | an `initial` became an init attribute the mapped flop lacks, a different start state to LEC |
+| `b1cefee` `feat(state): declarations without an initializer have no reset` | frontend, MLIR, both emitters, primitives | `name: T` with no `= value` is a register with no reset (was the old fork's `pyc.no_reset`); fir10ghz D-0028/D-0029, rv32i's register file |
+| `21cd3c3` `fix(verilog): refuse to emit a net with more than one driver` | Verilog emitter | the old fork's guarantee (F13), now a hard check in the emitter |
+| `54cfeb4` `test(source): int Table lanes and identity slices` | tests | the old fork's `vec()`/`trunc` fixes, shown to hold in the new language |
+| `f0f1bec` `feat(driver): per-pass IR dump on compile and link` | driver, docs | the old fork's per-pass IR dump: `--dump-pass-ir DIR` on `pycircuit compile`/`link` |
+
+### The route `hdl/scripts/gen-rtl.sh` takes
+
+```
+pycircuit compile   one unit per file of the entry's import closure, dependency order
+pycircuit link      the closure at rtl.module            -> <build>/<top>.ac
+pycircuit emit      --target verilog --rtl-mode physical -> <build>/<top>.pyc/verilog/
+pyc_export.py       a <top> wrapper: clk, rst, each result Struct field
+sv2v -DSYNTHESIS    all of it, primitives included      -> <build>/<top>.v (Verilog-2005)
+```
+
+`--rtl-mode physical` is the clock-edge export; the default (managed) RTL is
+a host simulation lifecycle with phase/commit ports, not hardware. sv2v is
+there because pyCircuit emits SystemVerilog (packages, packed-struct ports,
+type-parameterised primitives) and the downstream tools — yosys's own
+frontend, ORFS, eqy, the gate-level legs — read Verilog; flattening once keeps
+every one of them reading what it always read.
+
+### Building it
+
+Like `openroad/`, this submodule is source only — the compiler is build output
+and nothing tracks it. Build it in the checkout the flow will use (the install
+step needs `patchelf`; the conda prefix below can carry it):
+
+```sh
+export PATH=$MLIR_PREFIX/bin:$PATH LLVM_CONFIG=$MLIR_PREFIX/bin/llvm-config
+PYC_BUILD_TESTING=OFF CMAKE_BUILD_PARALLEL_LEVEL=16 \
+CC=$MLIR_PREFIX/bin/clang CXX=$MLIR_PREFIX/bin/clang++ \
+PYC_PYTHON_EXECUTABLE=$MLIR_PREFIX/bin/python3 \
+    bash toolchains/pycircuit6/tools/pyc build
+# -> toolchains/pycircuit6/.pycircuit_out/toolchain/install/bin/pycircuit
+```
+
+About a minute on this host. The installed tools find `libLLVM.so.22.1` beside
+themselves and the C++ runtime through their RPATH, so nothing has to be on
+`LD_LIBRARY_PATH` afterwards. `gen-rtl.sh` warns when the checkout's HEAD is
+not the gitlink, because the compiler installs its own capture package and a
+checkout moved after the build is a pair nothing tests.
+
+If CMake stops with `The link interface of target "LLVMSupport" contains:
+ZLIB::ZLIB`, the prefix ships only `libz.so.1` and FindZLIB misses it. Seed the
+cache before `pyc build`, which keeps it across its own configure:
+
+```sh
+mkdir -p toolchains/pycircuit6/.pycircuit_out/toolchain/build
+printf 'ZLIB_LIBRARY:FILEPATH=%s\nZLIB_INCLUDE_DIR:PATH=/usr/include\n' "$MLIR_PREFIX/lib/libz.so.1" \
+    > toolchains/pycircuit6/.pycircuit_out/toolchain/build/CMakeCache.txt
+```
+
+`sv2v` is a host prerequisite like verilator: a single static binary from
+[its releases][sv2v] on `PATH` (or `SV2V=` in `hdl/scripts/local.env`).
+
+### Verifying the pyCircuit pin
+
+```sh
+git submodule update --init toolchains/pycircuit6
+hdl/scripts/gen-rtl.sh --check      # compile -> link -> physical RTL -> sv2v -> yosys elaboration
+.venv/bin/python -m pytest -q designs/fir/tests
+```
+
+Elaboration is the cheap check: it proves the compiler and the sources agree
+and that the netlist is well formed. The design's own suite is the one that
+says the netlist computes what the NDF says.
+
+[pyc]: https://github.com/PTO-ISA/pyCircuit
+[sv2v]: https://github.com/zachjs/sv2v/releases
+
+### `MLIR_PREFIX` for pyCircuit 6 — LLVM/MLIR 22.1.8
+
+**Most work in this repository does not need this.** An LLVM/MLIR prefix is a
+**build-time** dependency of pyCircuit and nothing else — no flow stage reads
+one at run time. You need one when the compiler has never been built in this
+checkout, or when the pin moves.
+
+It must be **22.1.8** exactly (`toolchains/pycircuit6/toolchains/llvm.lock.json`;
+the build refuses anything else). conda-forge packages it, with a matching
+clang, cmake and ninja:
+
+```sh
+conda create -p <prefix> -c conda-forge 'mlir==22.1.8' 'llvmdev==22.1.8' clangxx 'cmake>=3.25' ninja patchelf 'python=3.12'
+<prefix>/bin/llvm-config --version     # 22.1.8
+```
+
+Put it anywhere outside the repository (it is ~2 GB of third-party binaries)
+and point `MLIR_PREFIX` at it. The command above is linux-64; check before
+assuming another platform has the same packages.
+
+## `pycircuit/` — pyCircuit 4, the frontend and `pycc` (designs not yet ported)
 
 `pycircuit/` pins [`huawei-csl/pyCircuit`][pyc] at commit **`6986756`** (branch
 `pnr`). It is where the whole hardware path starts: the Python DSL that a
@@ -155,7 +294,7 @@ of this pin.
 
 [pyc]: https://github.com/huawei-csl/pyCircuit
 [pyc-upstream]: https://github.com/hengliao1972/pyCircuit
-## `mlir19/` — only if you are building `pycc`
+### `mlir19/` — only if you are building `pycc`
 
 **Most work in this repository does not need this.** `pycc`, once built, carries
 the nine libraries it loads in its own `install/lib` (above) and starts with

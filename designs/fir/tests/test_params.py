@@ -14,17 +14,19 @@ the source would confirm the generator agrees with itself.
 
 from __future__ import annotations
 
-import os
 import re
-from pathlib import Path
 
 import pytest
 
 from fir6_netlist import (
+    CELL,
+    ROOT,
+    WRAPPER,
+    cell_connections,
     cell_instances,
-    cell_port,
     module_body,
     register_widths,
+    source,
     verilog_ports,
 )
 from fir_params import (
@@ -43,7 +45,7 @@ from fir_params import (
 
 # Everything below reads `designs/fir/build/fir6_top.v`, so this file needs the `rtl`
 # stage to have run — and it belongs to the RTL leg alone. A gate netlist of
-# ASAP7 cells has no `pyc_reg` to count and no eight-signal port list to check,
+# ASAP7 cells has no `dff` storage child to count and no eight-signal port list to check,
 # so running these against one would report a pass about a file that run never
 # opened (conftest.py, MARKERS).
 pytestmark = pytest.mark.needs_rtl
@@ -67,7 +69,7 @@ def test_port_list_is_exactly_io_sig_001():
         "c_shift": ("input", 1),
         "c_in":    ("input", COEF_W),
     }
-    assert verilog_ports("fir6_top") == want
+    assert verilog_ports(WRAPPER) == want
     # IO-SIG-001 says "Eight signals, 51 bits". Eight signals is the table; 51
     # bits is the six functional signals, without the clk/rst pair, which comes
     # to 53 with them. Which of the two the clause means is Q-007 — both are
@@ -81,15 +83,18 @@ def test_reset_is_synchronous():
     """IO-SIG-001: "`rst` in 1 synchronous reset, active high".
 
     D-0005 lists an asynchronous reset as out of scope rather than rejected, so
-    this pins which one was built. `pyc_reg` is the only sequential primitive in
-    the netlist and its sensitivity list is `posedge clk` alone.
+    this pins which one was built. Every register is a specialisation of
+    pyCircuit's `dff`/`dffe` storage primitive, folded into the netlist by
+    sv2v, and each is clocked by `posedge clk` alone with the reset inside the
+    edge: `q_current` loads `init` when `rst` is high.
     """
-    root = (Path(os.environ["PYCIRCUIT_ROOT"]) if os.environ.get("PYCIRCUIT_ROOT")
-            else Path(__file__).resolve().parents[3] / "toolchains" / "pycircuit")
-    primitive = (root / "runtime" / "verilog" / "pyc_reg.v").read_text()
-    assert "always @(posedge clk)" in primitive
-    assert "posedge rst" not in primitive
-    assert "if (rst)" in primitive
+    prims = re.findall(r"^module (dffe?_\w+) \(", source(), re.M)
+    assert prims, "no register primitive in the netlist"
+    for name in prims:
+        body = module_body(name)
+        assert "always @(posedge clk)" in body, name
+        assert "posedge rst" not in body and "negedge rst" not in body, name
+        assert re.search(r"if \(rst(?: && !pyc_no_reset)?\)\s+q_current <= init;", body), name
 
 
 def test_the_block_is_six_cells_a_valid_pipeline_and_an_output_register():
@@ -111,13 +116,12 @@ def test_the_block_is_six_cells_a_valid_pipeline_and_an_output_register():
     assert sorted(inst for _, inst in instances) == [
         f"cell{k}" for k in range(N_TAPS)], (
         "six cells, one instance each, numbered along the chain — ARCH-CHAIN-001")
-    assert sorted(register_widths("fir6_top")) == [1, 1, 1, ACC_W_MIN], (
+    assert sorted(register_widths(ROOT)) == [1, 1, 1, ACC_W_MIN], (
         "the top level holds the three valid bits and the W-bit output "
         "register, and nothing else — ARCH-BLOCK-001")
     # The fourth thing since 2026-10-05 (D-0014): one W-bit adder resolving
     # cell 0's carry-save pair, combinational, in the top level.
-    top = module_body("fir6_top")
-    assert len(re.findall(rf"wire \[{ACC_W_MIN - 1}:0\] pyc_add_\d+;", top)) == 1, (
+    assert len(re.findall(r" \+ ", module_body(ROOT))) == 1, (
         "the top level holds exactly one adder, the output adder — ARCH-BLOCK-001")
 
 
@@ -134,7 +138,7 @@ def test_the_cells_are_identical_in_composition():
     width = acc_widths()[0]
     assert acc_widths() == [width] * N_TAPS
     by_instance = {inst: mod for mod, inst in cell_instances()}
-    assert set(by_instance.values()) == {"mac_cell"}, (
+    assert set(by_instance.values()) == {CELL}, (
         "one cell module, instantiated six times — MAC-CELL-001, PRM-ACCW-001")
 
     for k in range(N_TAPS):
@@ -156,40 +160,26 @@ def test_the_sample_net_is_the_only_broadcast():
     none for the upstream pair `s_up`/`k_up`, whose only constant source is
     cell 5's zeros.
     """
-    top = module_body("fir6_top")
     assert len(cell_instances()) == N_TAPS
-    # DISTINCT modules, because a search for one module's port spelling already
-    # finds every instantiation of it — and two of the six cells share a shape
-    # under the tapered default, `(18,18)` at cells 0 and 1. Iterating the
-    # per-instance list would count those two twice.
-    modules = list(dict.fromkeys(mod for mod, _ in cell_instances()))
 
     for key, driver in (("x_data", "x_data"),
                         ("c_shift", "c_shift")):
-        # A cell's ports carry its own module's name, so under the tapered
-        # default there is no single port spelling to count across the six —
-        # the broadcast is gathered per module and totals the tap count.
-        hits = [h for mod in modules
-                for h in re.findall(rf"\.{cell_port(mod, key)}\((\w+)\)", top)]
+        hits = cell_connections(key)
         assert hits == [driver] * N_TAPS, f"{key} is not a broadcast of {driver}"
 
     # The accumulator enable is `v1`, x_valid one cycle late (MAC-CELL-001,
     # D-0015): one net to all six cells, and not the port itself.
-    enables = [h for mod in modules
-               for h in re.findall(rf"\.{cell_port(mod, 'acc_en')}\((\w+)\)", top)]
+    enables = cell_connections("acc_en")
     assert len(enables) == N_TAPS and len(set(enables)) == 1, (
         "acc_en is one broadcast net to all six cells")
     assert enables[0] != "x_valid", "acc_en is x_valid delayed, not x_valid"
 
-    c_in_sources = [h for mod in modules
-                    for h in re.findall(rf"\.{cell_port(mod, 'c_in')}\((\w+)\)", top)]
-    assert c_in_sources.count("c_in") == 1, (
+    assert cell_connections("c_in").count("c_in") == 1, (
         "only cell 5 takes c_in from the port; the other five take their "
         "neighbour's coefficient register (IO-COEF-001, D-0003)")
 
     for key in ("s_up", "k_up"):
-        sources = [h for mod in modules
-                   for h in re.findall(rf"\.{cell_port(mod, key)}\((\w+)\)", top)]
+        sources = cell_connections(key)
         assert len(sources) == N_TAPS and not set(sources) & {
             "x_data", "x_valid", "c_shift", "c_in"}, (
             f"{key} comes from the upstream neighbour or cell 5's zero, never a port")
@@ -216,7 +206,7 @@ def test_flip_flop_count_is_con_res_001s_default_column():
         "CON-RES-001: 6 x 2 x 18 = 216 accumulator and 6 x 4 x 18 = 432 stage bits")
     assert per_cell - COEF_W == 6 * width
 
-    total = N_TAPS * per_cell + sum(register_widths("fir6_top"))
+    total = N_TAPS * per_cell + sum(register_widths(ROOT))
     assert total == 717, (
         f"CON-RES-001 counts 717 register bits at W = 18, netlist has {total}")
     assert (N_TAPS * 6 * ACC_W_DEFAULT + N_TAPS * COEF_W
@@ -227,22 +217,21 @@ def test_flip_flop_count_is_con_res_001s_default_column():
 def test_arithmetic_is_six_trees_and_one_adder():
     """CON-RES-001: six multiply-add trees, one carry-propagate adder.
 
-    No cell holds a `pyc.mul` or a `pyc.add`: the partial products and the
-    upstream pair go into one tree of 3:2 compressors, which is XOR, AND and OR
-    and nothing else, and the pair it produces is registered unresolved
-    (MAC-CELL-001). The one adder is the top level's, checked in
-    `test_the_block_is_six_cells_and_one_flip_flop`. A `pyc.mul` reappearing in
-    a cell would be the multiplier's own final carry-propagate adder coming back,
-    which is the wall D-0014 removed.
+    No cell holds a `*` or a `+`: the partial products and the upstream pair go
+    into one tree of 3:2 compressors, which is XOR, AND and OR and nothing else,
+    and the pair it produces is registered unresolved (MAC-CELL-001). The one
+    adder is the top level's, checked in
+    `test_the_block_is_six_cells_a_valid_pipeline_and_an_output_register`. A
+    multiplier reappearing in a cell would be its own final carry-propagate
+    adder coming back, which is the wall D-0014 removed.
     """
     for mod in {mod for mod, _ in cell_instances()}:
         cell = module_body(mod)
-        assert not re.search(r"pyc_mul_\d+", cell), (
+        assert not re.search(r" \* ", cell), (
             f"{mod} holds a multiplier — MAC-CELL-001 spells it as a tree")
-        assert not re.search(r"pyc_add_\d+", cell), (
+        assert not re.search(r" \+ ", cell), (
             f"{mod} holds an adder — MAC-CELL-001's pair is never resolved in a cell")
-    top = module_body("fir6_top")
-    assert not re.search(r"pyc_mul_\d+", top)
+    assert not re.search(r" \* ", module_body(ROOT))
 
 
 def test_uniform_widths_are_prm_accw_001s_explore_point():
@@ -279,44 +268,19 @@ def test_tapered_widths_match_prm_accw_001():
             f"W({k}) = {width} is a bit wider than PRM-ACCW-001's minimum")
 
 
-def test_tapered_mode_is_refused():
-    """PRM-ACCW-001 no longer admits tapering, and the generator says so.
+def test_the_explore_point_is_not_buildable_from_this_source():
+    """PRM-ACCW-001's 32-bit explore point: a column CON-RES-001 states.
 
-    A carry-save pair cannot be sign-extended half by half (D-0014), so a
-    tapered chain would compute the wrong sums rather than fail to build. The
-    generator refuses it instead of quietly building something else.
+    Until pyCircuit 6 the generator took the width as an argument and both
+    points built from one source. pyCircuit 6 captures the source instead of
+    running it, and a Module that owns state accepts no static parameter ("typed
+    transaction modules do not accept static parameters"), so `W` is the literal
+    `ACC_W` in `mac_cell.py` and the explore point is a source edit, not a flag.
+    Skipped, not deleted, so the gap shows in every run's summary.
     """
-    from pycircuit import compile_cycle_aware
-    from fir6_top import fir6_top
-
-    with pytest.raises(ValueError, match="D-0014"):
-        compile_cycle_aware(fir6_top, eager=True, name="fir6_top",
-                            hierarchical=True, acc_mode=ACC_TAPERED)
-
-
-@pytest.mark.parametrize("mode", [ACC_MINIMUM, ACC_UNIFORM])
-def test_both_widths_elaborate_as_one_cell_module(mode):
-    """Both points of PRM-ACCW-001 build, each as one module called six times.
-
-    The 32-bit explore point is a column CON-RES-001 states, so it has to stay
-    buildable or that column is a number nobody can re-measure.
-    """
-    from pycircuit import compile_cycle_aware
-    from fir6_top import fir6_top
-
-    circuit = compile_cycle_aware(fir6_top, eager=True, name="fir6_top",
-                                  hierarchical=True, acc_mode=mode)
-    mlir = circuit.emit_mlir()
-    assert "func.func @fir6_top" in mlir
-    assert set(re.findall(r"func\.func @(mac_cell\w*)\(", mlir)) == {"mac_cell"}
-    assert len(re.findall(r"callee = @mac_cell\w*", mlir)) == N_TAPS
-
-    # D-0004: the result port stays 32 bits whichever width is chosen — the
-    # surplus is combinational sign extension, not storage.
-    width = acc_widths(mode)[0]
-    if width < RESULT_W:
-        assert re.search(rf"pyc\.sext %\w+ : i{width} -> i{RESULT_W}", mlir)
-    assert f"-> (i1, i{RESULT_W})" in mlir
+    pytest.skip("pyCircuit 6: a stateful Module takes no static parameter, so "
+                "W = 32 needs its own source; CON-RES-001's right-hand column "
+                "cannot be re-measured from the shipped one")
 
 
 @pytest.mark.parametrize("mode", [ACC_MINIMUM, ACC_UNIFORM, ACC_TAPERED])

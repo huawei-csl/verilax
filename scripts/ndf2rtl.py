@@ -25,8 +25,8 @@ work is finished.
 THE GATE, in order, each depending on the one before:
 
     source    the manifest's rtl.entry exists and the source root has Python in it
-    mlir      hdl/scripts/gen-rtl.sh --design <d> --mlir-only
-    verilog   hdl/scripts/gen-rtl.sh --design <d> --reuse-mlir
+    ir        hdl/scripts/gen-rtl.sh --design <d> --link-only   (pyCircuit 4: --mlir-only)
+    verilog   hdl/scripts/gen-rtl.sh --design <d> --reuse-final (pyCircuit 4: --reuse-mlir)
               — which includes the per-module single-driver gate, so a netlist
                 that does not implement the design fails here rather than
                 downstream where it would look plausible
@@ -127,6 +127,36 @@ class Gate:
                 "pending": f"{c.grey}{DOT}{c.reset}", "na": f"{c.grey}–{c.reset}"}[self.status]
 
 
+def _ir_gates(d: design_mod.Design) -> list[Gate]:
+    """`ir` and `verilog`, in the language the design is written in.
+
+    `rtl.pycircuit: 6` links the source closure into `<top>.ac`; a pyCircuit 4
+    design (the default) runs its entry to `<top>.mlir`. Same two claims, so the
+    gate keeps one name per claim whichever route answers it (TODO #152).
+    """
+    if d.pycircuit == "6":
+        return [
+            Gate("ir", f"gen-rtl.sh --design {d.name} --link-only",
+                 ["bash", "hdl/scripts/gen-rtl.sh", "--design", d.name, "--link-only"],
+                 "pyCircuit rejects the source — capture, a unit's compile, or linking the "
+                 "closure at rtl.module; its diagnostic names the file and line"),
+            Gate("verilog", f"gen-rtl.sh --design {d.name} --reuse-final",
+                 ["bash", "hdl/scripts/gen-rtl.sh", "--design", d.name, "--reuse-final"],
+                 "the linked design will not emit as physical RTL, or a net has more than one "
+                 "driver — a multiply-driven netlist elaborates and synthesises while not "
+                 "implementing the design"),
+        ]
+    return [
+        Gate("ir", f"gen-rtl.sh --design {d.name} --mlir-only",
+             ["bash", "hdl/scripts/gen-rtl.sh", "--design", d.name, "--mlir-only"],
+             "the Python DSL does not elaborate — a Python error, or pyCircuit rejecting the circuit"),
+        Gate("verilog", f"gen-rtl.sh --design {d.name} --reuse-mlir",
+             ["bash", "hdl/scripts/gen-rtl.sh", "--design", d.name, "--reuse-mlir"],
+             "pycc will not lower the MLIR, or a net has more than one driver — "
+             "a multiply-driven netlist elaborates and synthesises while not implementing the design"),
+    ]
+
+
 def gates_for(d: design_mod.Design, python: str) -> list[Gate]:
     build = REPO / d.build
     return [
@@ -134,13 +164,7 @@ def gates_for(d: design_mod.Design, python: str) -> list[Gate]:
              ["python-internal:source"],
              f"there is no pyCircuit source for this design at all, or a file under "
              f"{d.rtl_root} does not name {SELF} as what wrote it"),
-        Gate("mlir", f"gen-rtl.sh --design {d.name} --mlir-only",
-             ["bash", "hdl/scripts/gen-rtl.sh", "--design", d.name, "--mlir-only"],
-             "the Python DSL does not elaborate — a Python error, or pyCircuit rejecting the circuit"),
-        Gate("verilog", f"gen-rtl.sh --design {d.name} --reuse-mlir",
-             ["bash", "hdl/scripts/gen-rtl.sh", "--design", d.name, "--reuse-mlir"],
-             "pycc will not lower the MLIR, or a net has more than one driver — "
-             "a multiply-driven netlist elaborates and synthesises while not implementing the design"),
+        *_ir_gates(d),
         Gate("elab", f"yosys -s {d.build}/{d.top}.elab.ys",
              ["yosys", "-s", str(build / f"{d.top}.elab.ys")],
              "the emitted Verilog does not elaborate: a missing module, a width mismatch, "
@@ -230,22 +254,17 @@ def run_all_gates(d: design_mod.Design, python: str, on_change=None) -> list[Gat
 # regenerates the design these files belong to prints the section it has earned
 # and no more — which is the state of a from-scratch proof run.
 HOUSE_STYLE = [
-    ("designs/fir/hw/mac_cell.py", "the smallest complete module: the `_in` helper over "
-                                    "`cas(domain, m.input(...), cycle=0)`, "
-                                    "`domain.signal(..., reset_value=)`, "
-                                    "`sig.assign(v, when=c)`, and the `inputs is None` "
-                                    "standalone/composed split"),
-    ("designs/fir/hw/fir6_top.py", "composition and the entry point: `domain.call(...)` over a "
-                                    "chain of submodules, `cas(domain, m.const(...), cycle=0)` "
-                                    "for a tied-off input, `sig <<= value`, "
-                                    "`__pycircuit_name__`, and the `__main__` block a top "
-                                    "module must have — `--hierarchical`, and it writes "
-                                    "`<top>.mlir` into the CURRENT DIRECTORY"),
-    ("designs/fir/hw/widths.py", "why a widening helper exists at all — pyc.add/sub/mul return "
-                                  "one operand's width and never widen, so every extension is "
-                                  "written out"),
+    ("designs/fir/hw/mac_cell.py", "the smallest complete module: Module-scope annotated "
+                                    "state (`coef: ac.u8 = 0`), `@ac.rule`s that update it, "
+                                    "typed pure helper `def`s, and an arithmetic tree written "
+                                    "out statement by statement because capture runs no Python"),
+    ("designs/fir/hw/fir6_top.py", "composition and the root: named instance handles "
+                                    "(`cell5 = MacCell(...)`, unpacked after), a literal `0` "
+                                    "for a tied-off input, and a Struct result whose fields "
+                                    "become the top's output ports"),
     ("designs/fir/hw/fir_params.py", "every constant naming the clause that owns it, which is "
-                                      "the citation rule below in its finished form"),
+                                      "the citation rule below in its finished form — host "
+                                      "Python the tests import, never captured"),
 ]
 
 
@@ -263,22 +282,15 @@ def build_brief(d: design_mod.Design, gates: list[Gate], round_no: int, python: 
     # that regenerates that design from nothing has none of them to read. Saying
     # so beats a heading over an empty list, which reads like a lost file.
     if on_disk:
-        style_head = (f"pyCircuit's cycle-aware DSL is not obvious from its exports. "
+        style_head = (f"pyCircuit 6's source language is not obvious from its exports. "
                       f"{'This file shows' if len(on_disk) == 1 else 'These files show'} "
                       f"the constructs this repository uses:\n\n{style}")
     else:
-        style_head = ("pyCircuit's cycle-aware DSL is not obvious from its exports, and this "
+        style_head = ("pyCircuit 6's source language is not obvious from its exports, and this "
                       "repository has no other pyCircuit source for you to read from — the "
-                      "frontend's own export list is the reference.")
+                      "language reference below is the reference.")
     other = ", ".join(f"`designs/{n}/`" for n in design_mod.known_designs()
                       if n != d.name)
-    # The one file that carries the `__main__` block, named only while it is
-    # there to be read — and never as this design's own file, which is the file
-    # being written.
-    example = next((path for path, _ in on_disk
-                    if path.endswith("_top.py") and not path.startswith(f"{d.rtl_root}/")), "")
-    main_hint = (f" `{example}` carries the `__main__` block to copy."
-                 if example else "")
     gate_list = "\n".join(
         f"  {i + 1}. **{g.key}** — `{g.what}`\n     a failure means: {g.explain}"
         for i, g in enumerate(gates))
@@ -300,7 +312,7 @@ description already exists and is the authority for every fact you need:
 ## Where the work goes — and nowhere else
 
   source root   `{d.rtl_root}/`      (a Python package root, on PYTHONPATH)
-  top module    `{d.entry}`, function `{d.top}`
+  root module   `{d.entry}`, `@ac.module` `{d.module}` (emitted as `{d.top}`)
   tests         `{d.tests}/`
   build output  `{d.build}/`         (generated; never edit, never commit)
 
@@ -311,21 +323,31 @@ prevent.
 
 ## The one hard interface contract
 
-`{d.entry}` must be runnable as a script. Run with `--hierarchical` it MUST
-write `{d.top}.mlir` into the **current working directory** and exit 0.
-`hdl/scripts/gen-rtl.sh` chdirs into the build directory and runs it; flat MLIR
-is rejected by `pycc`, so hierarchical is not optional.{main_hint}
+The source is pyCircuit 6 (`toolchains/pycircuit6`), and the manifest says so:
+`rtl.pycircuit: 6` and `rtl.module: {d.module or '<the root module>'}` in
+`{d.dir}/design.yaml`. pyCircuit 4 (`toolchains/pycircuit`) is kept only for
+designs not yet ported; nothing new is written in it.
 
-The generated module's top-level name must be `{d.top}`, which pyCircuit takes
-from `{d.top}.__pycircuit_name__` and from `compile_cycle_aware(..., name=)`.
+`{d.entry}` defines the `@ac.module` named `{d.module}`, the root of the
+design. `hdl/scripts/gen-rtl.sh` compiles it and every file under
+`{d.rtl_root}/` it imports — capture parses them and runs none of them, so
+nothing executes at build time and there is no `__main__` — links the closure
+at `{d.module}`, and wraps the result in a Verilog module named `{d.top}`
+whose ports are the root's inputs, `clk`/`rst` (pyCircuit owns the clock and
+reset; never declare them) and, when the root returns a Struct, one port per
+field. The NDF's signal list is therefore the root's parameter list plus its
+result Struct's fields. A tuple result is refused at the root: its ports would
+be named `result_<n>`.
 
 ## The house style — read these before writing anything
 
 {style_head}
 
-The frontend lives at `toolchains/pycircuit/compiler/frontend/pycircuit/`; its
-`__init__.py` is the export list, and `hw.py` carries `sext`, `zext`, `trunc`
-and `cat`, which signed arithmetic needs.
+The language is defined by `toolchains/pycircuit6/docs/reference/language.md`
+and `toolchains/pycircuit6/docs/development/agent-frontend-guide.md`; read the
+"Rule authoring contract" there. Arithmetic on `ac.bits[W]` is unsigned and
+wraps at W, so signed values are widened explicitly (a sign-fill `ac.concat`),
+and a Module that owns state takes no static parameter.
 
 ## What "done" means — the acceptance gate
 
@@ -359,7 +381,7 @@ then reports green over a hole.
   `designs/{d.name}/ndf/open/` or a decision under `decisions/` — and say so in
   your final message. Guessing and moving on is the one failure this whole
   format exists to prevent.
-- Generated files (`*.mlir`, `*.v`, `__pycache__/`) are git-ignored and stay
+- Generated files (`*.ac`, `*.v`, `*.pyc/`, `__pycache__/`) are git-ignored and stay
   under `{d.build}/`. Do not commit anything; do not run git. Clearing that
   directory to prove a build works from scratch is fine **except for
   `{d.build}/ndf2rtl/`**, which is this wrapper's own transcript of the round you

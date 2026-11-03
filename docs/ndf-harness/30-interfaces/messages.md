@@ -42,6 +42,8 @@ problems | ndf: {design.ndf} does not exist
 problems | no flow: table — nothing says which stages this design runs
 problems | rtl.root is set but rtl.top is not — nothing names the top module
 problems | rtl.root is set but rtl.entry is not — nothing names the file to run
+problems | rtl.pycircuit is {design.pycircuit!r} — the flow knows pyCircuit 4 (toolchains/pycircuit) and 6 (toolchains/pycircuit6)
+problems | rtl.pycircuit is 6 but rtl.module is not set — nothing names the pyCircuit root module in rtl.entry
 problems | build: {design.build} is also {other}'s build root — two designs would overwrite each other's artifacts
 problems | flow: no row for {stage!r} — every stage needs an answer
 problems | flow: {stage!r} is not a stage (see scripts/flow.sh --list)
@@ -142,6 +144,10 @@ continue on further lines, which this table does not show:
 call | first line
 warn | $1 is not on PATH — $2
 warn | could not fingerprint ${1}'s inputs — the next --reuse runs it again
+die | no pyCircuit 6 checkout at ${PYCIRCUIT6_ROOT}. Populate the pin with
+warn | pycircuit not built at ${PYCIRCUIT6_BIN} — build it from this checkout (toolchains/README.md):
+warn |   LLVM_CONFIG=\$MLIR_PREFIX/bin/llvm-config PYC_BUILD_TESTING=OFF bash ${PYCIRCUIT6_ROOT}/tools/pyc build
+warn | sv2v not on PATH — rtl cannot flatten pyCircuit's SystemVerilog (toolchains/README.md)
 die | pyCircuit frontend not found at ${PYCIRCUIT_ROOT}. Populate the pin with
 warn | pycc not found at ${PYCC} — build it from this checkout:
 warn |   bash ${PYCIRCUIT_ROOT}/flows/scripts/pyc build

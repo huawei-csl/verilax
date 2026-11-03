@@ -80,18 +80,18 @@ VERILOG="${BUILD}/${TOP}.v"
 YOSYS="${YOSYS_EXE:-yosys}"
 command -v "${YOSYS}" >/dev/null 2>&1 || [ -x "${YOSYS}" ] || die "yosys not found (set YOSYS_EXE)"
 
-INC="${PYCIRCUIT_ROOT}/runtime/verilog"
 WORK="${BUILD}/depth"
 mkdir -p "${WORK}"
 OUT="${BUILD}/depth.txt"
 
-# pyc_* are the runtime primitives, not design modules; the register primitive
-# in particular has no combinational path at all and would report 0.
+# pyc_root and the <top> wrapper are wiring, and dff_*/dffe_* (sv2v's
+# specialisations of pyCircuit's register primitives) have no combinational
+# path at all and would report 0: none of them are design modules.
 if [ "${#MODULES[@]}" -eq 0 ]; then
     if [ "${TOP_ONLY}" = 1 ]; then
         MODULES=("${TOP}")
     else
-        mapfile -t MODULES < <(grep -oE '^module [A-Za-z0-9_]+' "${VERILOG}" | awk '{print $2}' | grep -v '^pyc_')
+        mapfile -t MODULES < <(grep -oE '^module [A-Za-z0-9_]+' "${VERILOG}" | awk '{print $2}' | grep -vE '^(pyc_|dffe?_)')
     fi
 fi
 

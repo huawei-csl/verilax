@@ -305,7 +305,7 @@ def check_design(name: str) -> list[Finding]:
                 "the file the flow runs belongs inside the tree the design owns")
         elif not named:
             add("rtl-entry", DIVERGES, f"entry: {d.entry} is not named for top {d.top}",
-                f"the flow writes <top>.mlir — name the entry {d.top}.py")
+                f"the flow writes <top>.ir and <top>.v — name the entry {d.top}.py")
         elif not _exists(d.entry):
             add("rtl-entry", PENDING, f"{d.entry} — the impl stage")
         else:

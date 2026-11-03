@@ -171,7 +171,8 @@ specification-only.
 `show` MUST print a title line, `<name> — <title>`, and then label lines
 padded to one column:
 
-- `manifest`, `ndf`, `rtl root`, `top`;
+- `manifest`, `ndf`, `rtl root`, `top`, `module`;
+- `pycircuit`, followed by `(default)` when the manifest does not set it;
 - `entry`, followed by `(present)` or `(MISSING — this is the impl stage)`;
 - `build`, `class`, `tests`, `surface`;
 - `surface ✓` when the surface test exists;

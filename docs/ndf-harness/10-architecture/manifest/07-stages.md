@@ -87,11 +87,12 @@ stages:
 ```text ndf:normative
 
   deps:
-    title: submodules + pycc present
+    title: submodules + the design's pyCircuit compiler present
     map: (this script)
     body: shell
     why: |
-      Probes the pyCircuit pin, `pycc`, the ORFS submodule and the interpreter,
+      Probes the pin of the pyCircuit the design is written in (`rtl.pycircuit:`;
+      4: `pycc`, 6: `pycircuit` and sv2v), the ORFS submodule and the interpreter,
       then runs `design.py check`. Four different failure modes with four
       different messages, one of them a `die` and one a warning that the physical
       tail cannot run — none of it a command with an exit code.
@@ -250,7 +251,7 @@ stages:
       whether that source still implements the clauses it was written from --
       which is the one question the generator itself answers, and then only on
       the day it ran. This stage is `scripts/ndf2rtl.py`'s own gate with no agent
-      spawned: source, mlir, verilog, elab, golden, each blocked rather than
+      spawned: source, ir, verilog, elab, golden, each blocked rather than
       failed when the one before it failed. `generators: ndf2rtl` names the same
       five, and the `agentic` provenance says why the VERDICT is the part that
       reproduces.
@@ -276,7 +277,7 @@ stages:
 ```text ndf:normative
 
   rtl:
-    title: Python DSL -> MLIR -> Verilog
+    title: Python -> IR -> Verilog
     map: hdl/scripts/gen-rtl.sh
     gate-title: single-driver check + yosys elaboration
     gate-map: hdl/scripts/gen-rtl.sh --check
@@ -295,14 +296,14 @@ stages:
 ```text ndf:normative
 
   backends:
-    title: one MLIR -> C++ and Verilog
+    title: one IR -> C++ and Verilog
     map: hdl/scripts/gen-backends.sh
     gap: hdl/scripts/gen-backends.sh --design <name>
     needs-impl: required
     owner: hdl/scripts/gen-backends.sh --design <name> --out <gen>
     why: |
-      One MLIR, both lowerings — the invariant every equivalence check below rests on.
-      A run that emitted the MLIR twice, once per backend, could not give it.
+      One linked design, both emitters — the invariant every equivalence check below
+      rests on. A run that compiled the source twice, once per backend, could not give it.
 ```
 
 ## Stage `check-pycc` {#MAN-STAGE-009}
@@ -311,7 +312,7 @@ stages:
 ```text ndf:normative
 
   check-pycc:
-    title: pycc against a Python reference, on a fixed repro circuit
+    title: pyCircuit against a Python reference, on a fixed repro circuit
     map: hdl/verif/verify_rtl.py
     tier: verification
     needs:
@@ -507,7 +508,7 @@ stages:
 ```text ndf:normative
 
   check-backends:
-    title: pycc's C++ vs the emitted Verilog, per cycle, on a program
+    title: pyCircuit's C++ vs the emitted Verilog, per cycle, on a program
     map: designs/<name>/sim/verif/verify_system.sh
     tier: verification
     needs:

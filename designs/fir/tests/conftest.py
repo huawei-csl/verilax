@@ -1,10 +1,11 @@
 """Test bootstrap for the 6-tap FIR.
 
-Three roots go on `sys.path`: this directory, so the tests can import the golden
-model and the harness; `designs/fir/hw/`, so `test_params.py` can import the
-generator's own parameter table and check it against the clause that owns it;
-and the pyCircuit frontend, so the tapered configuration can be elaborated.
-Nothing outside `designs/fir/` and the declared toolchain is imported — the
+Two roots go on `sys.path`: this directory, so the tests can import the golden
+model and the harness; and `designs/fir/hw/`, so `test_params.py` can import the
+generator's own parameter table and check it against the clause that owns it.
+The hardware sources themselves are never imported: pyCircuit 6 captures them
+rather than running them, and the tests read what `gen-rtl.sh` emitted.
+Nothing outside `designs/fir/` is imported — the
 manifest's whole purpose is that a design does not reach into another one's tree.
 """
 
@@ -19,24 +20,7 @@ REPO = HERE.parents[2]
 HW = HERE.parent / "hw"
 
 
-def _pycircuit_frontend() -> Path | None:
-    """First of: a local `compiler/frontend`, `$PYCIRCUIT_ROOT`, the submodule.
-
-    The order is the External Dependency Contract of `.agents/rules/repository.md`,
-    and it matters that `PYCIRCUIT_ROOT` outranks the pin: overriding the pin is
-    how a host points the flows at a different checkout, and
-    `hdl/scripts/gen-rtl.sh` resolves it the same way.
-    """
-    env = os.environ.get("PYCIRCUIT_ROOT")
-    for root in (REPO,
-                 Path(env).expanduser().resolve() if env else None,
-                 REPO / "toolchains" / "pycircuit"):
-        if root is not None and (root / "compiler" / "frontend").is_dir():
-            return root / "compiler" / "frontend"
-    return None
-
-
-for _root in (HERE, HW, _pycircuit_frontend()):
+for _root in (HERE, HW):
     if _root is not None and str(_root) not in sys.path:
         sys.path.insert(0, str(_root))
 

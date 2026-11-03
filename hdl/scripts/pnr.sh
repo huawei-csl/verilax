@@ -222,11 +222,10 @@ if [ "${#VARIANT_TAGS[@]}" -gt 0 ]; then
     step "variant  ${VARIANT} — artifacts beside base, which is left untouched"
 fi
 
-# The emitted netlist `include`s pyCircuit's runtime primitives by bare name, so
-# ORFS's yosys needs the include path or it stops at "Can't open include file
-# `pyc_reg.v'". Read it out of the filelist gen-rtl.sh writes rather than naming it
-# again here: one source of truth, and it cannot drift from what actually built.
-# A design whose config.mk carries its own VERILOG_FILES/INCLUDE_DIRS -- the
+# gen-rtl.sh's netlist is self-contained since pyCircuit 6 (sv2v folds the
+# primitives in), so its filelist normally carries no +incdir+; one that does is
+# read out of it rather than named again here, so this cannot drift from what
+# actually built. A design whose config.mk carries its own VERILOG_FILES/INCLUDE_DIRS -- the
 # SystemVerilog path, where ORFS reads the sources itself through slang -- has no
 # pyCircuit filelist and must not be handed an EMPTY one: these travel as make
 # COMMAND-LINE arguments, and a command-line assignment beats the makefile's, so
@@ -235,7 +234,6 @@ fi
 INCDIRS=""
 if [ -f "${BUILD}/${TOP}.f" ]; then
     INCDIRS=$(grep -oE '^\+incdir\+.*' "${BUILD}/${TOP}.f" 2>/dev/null | sed 's/^+incdir+//' | tr '\n' ' ' || true)
-    [ -n "${INCDIRS}" ] || warn "no +incdir+ in ${DESIGN_BUILD}/${TOP}.f — ORFS may fail on \`include"
 elif grep -q 'VERILOG_INCLUDE_DIRS' "${CONFIG}"; then
     step "sources  from ${DESIGN_DIR}/pnr/config.mk — the design reads its own SystemVerilog"
 else
