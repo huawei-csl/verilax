@@ -3,7 +3,8 @@
 # Harden one level of MemPool's physical hierarchy (TODO #141f, D-0031).
 #
 # COPIED from designs/mempool/pnr/ at f5523be (TODO #148e), paths renamed and
-# nothing else changed; D-* and clause references are the mempool tree's.
+# nothing else changed but the per-corner abstract libs (_tc/_bc, not _typ);
+# D-* and clause references are the mempool tree's.
 #
 #   designs/mempool-pulp/pnr/harden.sh tile                  # the routed tile's abstract (LEF + lib)
 #   designs/mempool-pulp/pnr/harden.sh group                 # the group over sixteen tiles, to its abstract
@@ -72,14 +73,14 @@ case "$LEVEL" in
         TO=${TO:-do-generate_abstract} ;;
     group)
         CONFIG="$HERE/group/config.mk"
-        for f in mp_tile.lef mp_tile_typ.lib 6_final.gds; do
+        for f in mp_tile.lef mp_tile_tc.lib mp_tile_bc.lib 6_final.gds; do
             [ -s "$TILE_RES/$f" ] || die "no $TILE_RES/$f -- run $0 tile first"
         done
         TO=${TO:-generate_abstract} ;;
     cluster)
         CONFIG="$HERE/cluster/config.mk"
         GROUP_RES="$WORK/results/asap7/mp_group/base"
-        for f in mp_group.lef mp_group_typ.lib 6_final.gds; do
+        for f in mp_group.lef mp_group_tc.lib mp_group_bc.lib 6_final.gds; do
             [ -s "$GROUP_RES/$f" ] || die "no $GROUP_RES/$f -- run $0 group first"
         done
         TO=${TO:-finish} ;;
