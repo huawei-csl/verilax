@@ -28,7 +28,9 @@ export PLATFORM        = asap7
 export DESIGN_NAME     = mp_group
 export DESIGN_NICKNAME = mp_group
 
-export VERILOG_FILES        = $(shell cat $(MP_SYN)/mp_tile.files.f 2>/dev/null)
+# mp_tile.files.f with mp_tile's RTL swapped for a port-only stub: harden.sh writes
+# it with macro-sources.py (a delta from mempool's copy, TODO #148e).
+export VERILOG_FILES        = $(shell cat $(DESIGN_DIR)/build/pnr/macro-src/mp_tile.files.f 2>/dev/null)
 export VERILOG_INCLUDE_DIRS = $(DESIGN_DIR)/hw/rtl
 export SDC_FILE      = $(abspath $(GROUP_DIR)/constraint.sdc)
 export SYNTH_HDL_FRONTEND = slang

@@ -73,16 +73,18 @@ case "$LEVEL" in
         TO=${TO:-do-generate_abstract} ;;
     group)
         CONFIG="$HERE/group/config.mk"
-        for f in mp_tile.lef mp_tile_tc.lib mp_tile_bc.lib 6_final.gds; do
+        for f in mp_tile.lef mp_tile_tc.lib mp_tile_bc.lib 6_final.gds 6_final.v; do
             [ -s "$TILE_RES/$f" ] || die "no $TILE_RES/$f -- run $0 tile first"
         done
+        MACRO=(mp_tile "$TILE_RES/6_final.v")
         TO=${TO:-generate_abstract} ;;
     cluster)
         CONFIG="$HERE/cluster/config.mk"
         GROUP_RES="$WORK/results/asap7/mp_group/base"
-        for f in mp_group.lef mp_group_tc.lib mp_group_bc.lib 6_final.gds; do
+        for f in mp_group.lef mp_group_tc.lib mp_group_bc.lib 6_final.gds 6_final.v; do
             [ -s "$GROUP_RES/$f" ] || die "no $GROUP_RES/$f -- run $0 group first"
         done
+        MACRO=(mp_group "$GROUP_RES/6_final.v")
         TO=${TO:-finish} ;;
     "") usage; exit 2 ;;
     *)  die "unknown level $LEVEL (tile, group or cluster)" ;;
@@ -97,6 +99,13 @@ ORFS="$ORFS_DIR"
     || "$DESIGN_DIR/hw/syn/gen-sources.sh" "$DESIGN_DIR/build/syn" >/dev/null
 
 mkdir -p "$WORK"
+# A level over a macro synthesises a port-only stub of it, not its RTL: see
+# macro-sources.py (yosys-slang's blackbox carries parameters its liberty lacks).
+if [ -n "${MACRO[*]:-}" ]; then
+    src=$(python3 "$HERE/macro-sources.py" "$DESIGN_DIR/build/syn/mp_tile.files.f" \
+        "${MACRO[0]}" "${MACRO[1]}" "$WORK/macro-src") || die "macro-sources.py failed"
+    step "sources  $src"
+fi
 TSV="$WORK/harden-$LEVEL.tsv"
 LOG="$WORK/harden-$LEVEL.log"
 
