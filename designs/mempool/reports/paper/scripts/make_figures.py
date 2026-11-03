@@ -301,20 +301,25 @@ def fig_scaling(km, configs=CONFIGS, name="fig13_scaling.pdf"):
         n = km[(c, KERNELS[0])]["cores"]
         ax.axhline(n, color=INK2, lw=0.8, ls="--")
         ax.text(-0.5, n + 0.3 * n / 16, f"ideal = {n}", ha="left", va="bottom", color=INK2, fontsize=6)
+        if n == 256:   # the full cluster: the paper's bars (tc23 Fig. 13) as markers on ours
+            for dx, j, lab in ((-w / 2 - 0.01, 0, "paper"), (w / 2 + 0.01, 1, None)):
+                ax.scatter([x + dx for x in xs], [P_FIG13[k][j] for k in KERNELS], marker="_", s=90,
+                           linewidths=1.6, color=INK, zorder=3, label=lab)
         ax.set_xticks(list(xs), [LABEL[k] for k in KERNELS], rotation=35, ha="right")
         ax.set_title(CFG_WORDS[c], color=INK)
         ax.set_ylim(0, 18.5 * n / 16)
         ax.grid(axis="x", visible=False)
     axes[0].set_ylabel(f"speed-up over one core ({n} cores)")
     h, l = axes[0].get_legend_handles_labels()
-    fig.legend(h, l, loc="upper center", bbox_to_anchor=(0.5, 1.12), ncol=2)
+    fig.legend(h, l, loc="upper center", bbox_to_anchor=(0.5, 1.12 if len(configs) > 1 else 1.2), ncol=len(l))
     fig.savefig(FIG / name, **SAVE)
     plt.close(fig)
 
 
 def fig_breakdown(km, configs=CONFIGS, name="fig14_breakdown.pdf"):
     rows = [(c, k) for k in KERNELS for c in configs]
-    fig, ax = plt.subplots(figsize=(COL, max(1.6, 2.6 * len(rows) / 15)))
+    height = max(1.6, 2.6 * len(rows) / 15)
+    fig, ax = plt.subplots(figsize=(COL, height))
     ys = []
     y = 0
     for i, (c, k) in enumerate(rows):
@@ -338,7 +343,8 @@ def fig_breakdown(km, configs=CONFIGS, name="fig14_breakdown.pdf"):
     ax.set_xlim(0, 100)
     ax.set_xlabel("share of the timed region's core-cycles (%)")
     ax.grid(axis="y", visible=False)
-    ax.legend(loc="upper center", bbox_to_anchor=(0.45, -0.18), ncol=3 if len(parts) == 6 else 2)
+    # below the x label, at a fixed distance whatever the figure's height
+    ax.legend(loc="upper center", bbox_to_anchor=(0.45, -0.42 / (0.77 * height)), ncol=3 if len(parts) == 6 else 2)
     fig.savefig(FIG / name, **SAVE)
     plt.close(fig)
 
