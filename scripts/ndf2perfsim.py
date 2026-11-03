@@ -243,6 +243,10 @@ def rtl_needles(d) -> list[tuple[re.Pattern, str]]:
     return needles
 
 
+def _show(path: Path) -> str:
+    return str(path.relative_to(REPO)) if path.is_relative_to(REPO) else str(path)
+
+
 def independence_problems(where: Path, d) -> list[str]:
     needles = rtl_needles(d)
     rtl_root = (REPO / d.rtl_root).resolve() if d.rtl_root else None
@@ -265,7 +269,7 @@ def independence_problems(where: Path, d) -> list[str]:
             continue
         if path.suffix not in SOURCE_SUFFIXES and path.name != "CMakeLists.txt":
             continue
-        rel = str(path.relative_to(REPO))
+        rel = _show(path)
         try:
             src = path.read_text()
         except (UnicodeDecodeError, OSError):

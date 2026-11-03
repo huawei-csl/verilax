@@ -556,8 +556,9 @@ roles:
       out of the L2 clauses the way `params` reads the RTL's. The third is the
       model written from those clauses, and it came in two parts (TODO #151, D-0017):
       the NUMBERS it runs with are `perf-params` below, which `ndf2model` writes;
-      the CODE that simulates is this role, still the design's, and its generator
-      `ndf2perfsim` is owed and not written.
+      the CODE that simulates is this role, still the design's, and its generator is
+      `ndf2perfsim` (TODO #154), an agentic loop whose proof run regenerated the one
+      model a design here brings; the design still runs its hand-written one.
 ```
 
 ## Role `perf-params` {#MAN-ROLE-021}

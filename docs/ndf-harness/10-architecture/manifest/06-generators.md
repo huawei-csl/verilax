@@ -167,17 +167,52 @@ generators:
 
 ```text ndf:normative
   ndf2perfsim:
-    script: none
-    provenance: hand
-    reads: [designs/<name>/ndf/10-architecture, designs/<name>/ndf/20-behavior]
+    script: scripts/ndf2perfsim.py
+    provenance: agentic
+    reads: [designs/<name>/ndf/10-architecture, designs/<name>/ndf/20-behavior, designs/<name>/model/tests/data/ndf_model_surface.yaml, designs/<name>/model/scripts/cycle_model.py]
     writes: [perf-model]
-    gate: none
-    evidence: none
+    gate: bound → independent → build → params → replay
+    evidence: designs/<name>/build/ndf2perfsim/gates.tsv
     note: |
-      Would write the performance model's CODE from the L2 mechanism clauses —
-      the pipeline, the rename, the queues and the engines as the tree describes
-      them — gated, like `ndf2harness`, on a model that imports nothing from the
-      RTL, and on `ndf2model`'s parameters loading into it with every row agreeing.
-      The numbers half is `ndf2model`; the user chose to generate those first
-      (TODO #151, D-0017).
+      Writes the performance model's CODE from the L2 mechanism clauses — the
+      pipeline, the rename, the queues and the engines as the tree describes them
+      (TODO #154). `ndf2harness`'s shape: a loop around a gate, each round one
+      `agent -p` turn, and this script's verdict, not the agent's, ends it. The
+      numbers half is `ndf2model` (TODO #151, D-0017), and the two meet at `params`:
+
+        bound        `perf-model` and the corpus it replays (`program-corpus`) resolve
+        independent  no source file at the model's address reaches the RTL root or
+                     the RTL's outputs in the build tree, outside a comment or
+                     docstring — measured by the wrapper, not by a test the agent wrote
+        build        the model's own CLI builds it (`cycle-model build-shim`), into
+                     the generator's tree rather than `esl`'s
+        params       the built model's parameter dump, then `ndf2model` over it: every
+                     parameter the surface map names is there, the generated TOML
+                     loads, and every clause row agrees with what the model runs with
+        replay       the model's corpus command over `program-corpus`, every trace
+
+      The contract the model keeps with the flow is not the agent's to choose: the
+      CLI the `esl` and `model` stages call, the parameter dump's sections and keys
+      (the design's model surface map), and the trace format of the corpus. The
+      round's file tools are denied the RTL root and, when it runs in a worktree, the
+      main checkout's copy of the design.
+
+      The proof run (2026-11-02, TODO #154), on the one model a design here brings,
+      in its own clone: in a throwaway worktree with every C++ file of the model
+      deleted (its build, headers, sources and design notes; the CLI, its Python
+      orchestration, the tests and the surface map kept), one round — 95 tool
+      calls, 15:44, $6.27 — took the gate from `build: fail` to 5/5 green. It wrote
+      ~2 000 lines of C++ citing 68 clause IDs and four open questions (tile tags
+      against the free list, VEC depths and the SFU, INT8 into CUBE, load/store and
+      fabric latency, modelled as 0). Every trace in the corpus replays; the cycle
+      counts are a different model's, a median 4.1× the hand-written one's (0.97 to
+      8.2×). It extended the surface map from 13 rows to 21 without changing an
+      existing one, so `params` held it to more clauses, not fewer. 8 denials, all
+      benign (one was `git` reaching for the deleted files); no file tool reached
+      the RTL. The model's own suite: 32 passed, 11 failed — six need the
+      toolchains only the main checkout has, five pin the hand model's defaults
+      against what the clauses state (ROB 64 vs ROB-001's 384, VEC IQ 8 vs IQ-001's
+      64, issue latency 1 vs PIPE-ISS-001's 2). The design keeps its hand-written
+      model: adopting the generated one moves every published cycle count, and is
+      the user's call.
 ```
