@@ -67,7 +67,7 @@ a block is not kept.
 #   owed          the harness roles such a stage would consume, cross-checked by
 #                 `check` against those roles' own verdicts
 #   needs-stage   a stage earlier in the order whose verdict IN THIS RUN must be
-#                 ok, reused or n/a; any other verdict makes this one `not-run`
+#                 ok, reused, n/a or unserved; any other verdict makes this one `not-run`
 #   on-fail       soft — record FAIL, do not stop the run
 #   on-exit-2     `partial` — for this stage exit 2 means "ran, answered part of
 #                 its question", and lands as PARTIAL rather than as FAIL

@@ -220,10 +220,12 @@ A run of `scripts/flow.sh --design <name>` MUST:
   `meta.tsv`, `key<TAB>value` rows appended so that the last row for a key
   wins. The keys are those of the table below;
 - **record every stage's verdict**: `ok`, `FAIL`, `KILLED`, `MISSING`,
-  `PARTIAL`, `n/a`, `reused` or `not-run`. A stage that the design's `flow:`
-  row skips MUST be recorded `n/a` with that row's reason, whether the row says
-  `n/a` or `unserved`. The run MUST print a summary naming each stage that is
-  not `ok`, with its reason;
+  `PARTIAL`, `n/a`, `unserved`, `reused` or `not-run`. A stage that the
+  design's `flow:` row skips MUST be recorded with that row's verdict, `n/a` or
+  `unserved`, and its reason. It MUST NOT record an `unserved` stage as `n/a`,
+  which would file a gap under "does not apply" ([[HAR-VRD-002]], [[D-0018]]).
+  The run MUST print a summary naming each stage that is not `ok`, with its
+  reason, and MUST count the `n/a` and the `unserved` stages apart;
 - **rebuild the design's status board** under `designs/<name>/reports/status/`,
   or under `<build>/reports/status/` with `--build`, unless `--no-report` is
   given.
@@ -323,13 +325,18 @@ The board is a state, not a page per run. Each row of this run's `run.tsv`
 MUST replace the stage's state row when both of these hold:
 
 - its verdict is one of `ok`, `FAIL`, `PARTIAL`, `MISSING`, `KILLED`, `n/a` or
-  `unserved`. `flow.sh` itself records an unserved stage as `n/a`
-  ([[CLI-FLOW-002]]). `unserved` is accepted too, so that a record that names
-  it is not dropped. `reused` and `not-run` replace nothing, because the files are
+  `unserved`. `reused` and `not-run` replace nothing, because the files are
   still the ones an earlier run wrote;
 - it is not older than the row already there, by `ran_at` in UTC. A record
   folded late, for example one pulled from the cluster, MUST NOT take a row
   back in time.
+
+A record written before `flow.sh` told the two skips apart holds `n/a` for an
+`unserved` stage. The board MUST render such a row as `unserved` when, and only
+when, the stage is `unserved` in the design's manifest and the row's reason,
+whitespace collapsed, is that manifest's reason. Any other `n/a` row stays
+`n/a`. An old board is therefore not left filing a gap under "does not apply"
+until a rerun ([[D-0018]]).
 
 A variant's board shows its own rows on top of the base board's, so an
 exploration never overwrites the target's `pnr` row.

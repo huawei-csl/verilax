@@ -11,6 +11,28 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-11-03 — Three landed changes the tree did not state
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `30-interfaces/cli.md`, `30-interfaces/ndf-format.md`,
+  `10-architecture/manifest/07-stages.md` (with `harness.yaml`),
+  `decisions/D-0018.md` (new) · prefixes `CLI` `FMT` `MAN` `D` · baseline `spec-v0.1`
+- **Kind:** decision, clarification
+- **Source:** the first weekly walk of `harness.yaml scripts/ hdl/ toolchains/
+  .agents/ Makefile` since 2026-10-26 (41 commits): 5913f4d (#144d), d3a0ce7,
+  3c94045 (#148a). [[D-0018]]
+- **Clauses added:** none
+- **Clauses modified:** `CLI-FLOW-002` (a skipped stage is recorded with its
+  `flow:` row's own verdict, never `unserved` as `n/a`; the summary counts the
+  two apart); `CLI-REP-001` (drops "flow.sh records an unserved stage as n/a";
+  an old `n/a` row carrying the manifest's exact `unserved` reason renders as
+  `unserved`); `MAN-SECT-007` (`needs-stage` accepts `unserved`, comment only,
+  `harness.yaml` rebuilt to match); `FMT-CLAUSE-001` (a line inside a fenced
+  block is never a heading); `FMT-LAYOUT-001` (a delta tree inherits the areas
+  it omits from the sibling tree its `sources:` names). No `since=` bumped.
+- **Invalidates:** nothing published. The code already behaved this way; the
+  tree now says so.
+
 ### 2026-11-02 — A design binds `perf-params`
 
 - **Author:** andri · **Commit:** this entry's

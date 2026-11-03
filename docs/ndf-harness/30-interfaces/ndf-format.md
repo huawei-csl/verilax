@@ -40,7 +40,9 @@ A clause MUST be a Markdown heading that carries an anchor `{#ID}`, followed by
 exactly one `<!-- ndf: … -->` comment, followed by its body. The body MUST run
 to the next heading that carries an anchor or that is no deeper than the
 clause's own. An unanchored deeper heading stays inside the clause above it,
-and so do the references under it.
+and so do the references under it. A line inside a fenced block is never a
+heading, whatever it begins with: a `#` comment in a shell or YAML example
+neither ends the clause nor opens one ([[D-0018]]).
 
 A fenced block tagged `text ndf:normative` MUST be read as part of the clause's
 substance. The numbers, tables and equations inside it are the clause, not an
@@ -274,6 +276,12 @@ open/             Q-* open questions
 ```
 
 A tree MAY name its areas differently and says so under Conventions.
+
+A **delta tree** carries only what it replaces of a sibling design's tree. It
+MUST name that tree among its `sources:` as `../../<design>/ndf`, and an area it
+omits is then that tree's area, inherited and not missing. A tree that names no
+such sibling inherits nothing, and an omitted area is simply absent
+([[D-0018]]).
 
 ## The manifest, `ndf.yaml` {#FMT-MAN-001}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=FMT-TREE-001
