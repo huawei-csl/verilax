@@ -4,6 +4,7 @@
 #
 #   designs/mempool/pnr/harden.sh tile                  # the routed tile's abstract (LEF + lib)
 #   designs/mempool/pnr/harden.sh group                 # the group over sixteen tiles, to its abstract
+#   designs/mempool/pnr/harden.sh cluster               # the cluster over four groups, to its final GDS
 #   designs/mempool/pnr/harden.sh group --to floorplan  # stop early (ORFS targets, comma separated)
 #   designs/mempool/pnr/harden.sh group --cores 32 --mem-cap 200G
 #   designs/mempool/pnr/harden.sh group --dry-run
@@ -12,8 +13,8 @@
 # The tile itself is placed and routed by the flow (scripts/flow.sh --design
 # mempool --to pnr, pnr/config.mk); `tile` here only writes the abstract the
 # group reads, from that run's routed result, without re-running it. `group`
-# needs that abstract and stops without it. The cluster is the next level and
-# not yet here.
+# needs that abstract and stops without it, and `cluster` needs the group's.
+# The cluster is the top: it runs to `finish`, not to an abstract.
 #
 # It runs the same way here and on the cluster:
 #
@@ -72,8 +73,15 @@ case "$LEVEL" in
             [ -s "$TILE_RES/$f" ] || die "no $TILE_RES/$f -- run $0 tile first"
         done
         TO=${TO:-generate_abstract} ;;
+    cluster)
+        CONFIG="$HERE/cluster/config.mk"
+        GROUP_RES="$WORK/results/asap7/mp_group/base"
+        for f in mp_group.lef mp_group_typ.lib 6_final.gds; do
+            [ -s "$GROUP_RES/$f" ] || die "no $GROUP_RES/$f -- run $0 group first"
+        done
+        TO=${TO:-finish} ;;
     "") usage; exit 2 ;;
-    *)  die "unknown level $LEVEL (tile or group)" ;;
+    *)  die "unknown level $LEVEL (tile, group or cluster)" ;;
 esac
 
 [ -f "$REPO_DIR/hdl/scripts/local.env" ] && . "$REPO_DIR/hdl/scripts/local.env"
