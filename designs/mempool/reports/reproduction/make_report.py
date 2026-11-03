@@ -122,7 +122,7 @@ def stated(row: dict) -> tuple[str, str, str]:
     text = f"`{v}`"
     if row.get("indicates"):
         text += f" → indicates `{row['indicates']}`"
-    if v == "deviates":
+    if v in ("deviates", "not reproduced") and row.get("cause"):
         text += f" ({row['cause']})"
     return row.get("ours", "not yet"), text, v
 

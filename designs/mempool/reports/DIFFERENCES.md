@@ -22,7 +22,7 @@ and drawn; their rows below have verdicts. On 2026-11-02 (TODO #141p) Table 1,
 Figs. 13–15 and §8.2.2 got the 256-core cluster's record,
 [`paper/data/runs256.json`](paper/data/runs256.json) (20 RTL runs on `g4t16c4`, commit
 `051cd9b`, 2026-10-30 17:58 UTC; it predates #141s's class counters), drawn as the
-`*_256` figures and tables; those rows now carry verdicts, the 16c values beside them. On 2026-10-29 the paper's base text moved from
+`*_256` figures and tables; those rows now carry verdicts, the 16c values beside them. On 2026-11-03 (TODO #141h) Fig. 15's DMA-setup row got its number from #141n's [`paper/data/dma.json`](paper/data/dma.json): 32 cycles in, `deviates` by two. On 2026-10-29 the paper's base text moved from
 the IEEE PDF to the arXiv version (see **Source** below); no paper value and no
 number of ours moved.
 
@@ -241,7 +241,7 @@ every core finishes within a few cycles of the others, where the paper's
 | axpy | compute phases 35 % of a steady round | computing **82 %** of a steady round (65–93 %) | `deviates` (more of each round spent computing) | D-0028 |
 | dotp | compute phases 51 % of a steady round | **94 %** (72–93 %) | `deviates` | D-0028 |
 | Text claim: double buffering beats single rounds | higher | **lower** (matmul IPC 0.60 against 0.77 single-round; 16c 0.69–0.79 against 0.80–0.87) | `not reproduced` | D-0028 |
-| DMA setup ≈ 30 cycles; L2 at 12 cycles | 30 / 12 | L2 at 12 cycles, by construction (+1 cycle from D-0030's registered adapter); DMA setup not measured | `not run` | D-0013, D-0030 |
+| DMA setup ≈ 30 cycles; L2 at 12 cycles | 30 / 12 | a transfer's fixed cost (`START`→`DONE` less its bytes at 256 B/cycle) **32** cycles in, at 8 and 16 KiB with four backends (`dma.json`, 256c; 31–33 at every count), of which 13 are the L2's (12, +1 from D-0030's registered adapter); outbound 39 at four backends (P-0008) | `deviates` — two cycles over ±5 % of a rounded value whose span the paper does not give | D-0013, D-0030, D-0033 |
 
 ### §8.2.2: applications (VER-APP-001)
 

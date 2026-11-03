@@ -47,12 +47,12 @@ the layout, power, energy and timing rows (#141f, #141l, #141o, #141q, #141r) ar
 | VER-NET-001 | Fig. 4: the topology study | `deviates` | — |
 | VER-HYB-001 | Fig. 5: hybrid addressing under load | `deviates` | — |
 | VER-IC-001 | §4, Figs. 6 and 7: the instruction-cache ablation | `not run` | #141l |
-| VER-AXI-001 | §5.5: the AXI radix and the RO cache | `not run` | #141m |
+| VER-AXI-001 | §5.5: the AXI radix and the RO cache | `not reproduced` | — |
 | VER-DMA-001 | Fig. 10: DMA backends per group | `deviates` | — |
 | VER-KERN-001 | Table 1: kernels | `not run` | #141q (power) |
 | VER-SCALE-001 | Fig. 13: scaling | `deviates` | — |
 | VER-BRK-001 | Fig. 14: cycle breakdown | `not run` | #141s (the six classes at 256 cores: a re-run of `make measure256`) |
-| VER-DBUF-001 | Fig. 15, §8.2.1: double-buffered kernels | `not run` | #141n (the DMA setup) |
+| VER-DBUF-001 | Fig. 15, §8.2.1: double-buffered kernels | `not reproduced` | — |
 | VER-APP-001 | §8.2.2: applications | `not run` | #141g (the losses split) |
 | VER-EPI-001 | Fig. 16: energy per instruction | `not run` | #141r |
 | VER-AREA-001 | Figs. 11 and 12: layouts and area | `not run` | #141o |
@@ -138,11 +138,22 @@ Criterion verdict: **`not run`** — owed by #141l
 
 ### §5.5: the AXI radix and the RO cache
 
-Criterion verdict: **`not run`** — owed by #141m
+*matmul* (256 × 256) with a cold cache on the 256-core model, radix 16 and radix 8 (one
+and three RO caches per group, `AxiRadix`, `RocEnable`) and radix 4, against the same
+tree with no cache; the RO cache's line swept 128–1024 bit (`RocLineBits`); DMA transfers
+of 16, 64 and 256 KiB each way on every variant
+([Q-015](../../ndf/open/Q-015.md), [D-0034](../../ndf/decisions/D-0034.md)), recorded in
+[`paper/data/axi.json`](../paper/data/axi.json) and condensed in
+[`paper/data/derived_axi.json`](../paper/data/derived_axi.json). The baseline keeps the
+tree's radix and drops the cache; a flat 64:1 single-port node (Q-015 reading 1b) is not built.
+
+Criterion verdict: **`not reproduced`**
 
 | Quantity | Paper | Ours | Normalisation | Verdict | Rests on |
 | --- | --- | --- | --- | --- | --- |
-| radix 8 / radix 16, over flat and cacheless | 1.59× / 1.54× | only radix 16 is built | cycle-derived, ±5 % of the paper's | `not run` — #141m | D-0005, D-0019, D-0023 |
+| radix 8 / radix 16, over flat and cacheless (cold matmul, timed region) | 1.59× / 1.54× | **1.01× / 1.01×** (whole program 1.01× / 1.01×); radix 4 1.02× (256c) | cycle-derived, ±5 % of the paper's | `not reproduced` (the cold start costs 716 cycles, 0.5 % of the 146 k-cycle region on the cacheless tree (cold pass minus warm), so no tree can gain more; every variant falls within 1.00–1.02×, inside the run-to-run spread) | D-0034, D-0005, D-0019, D-0023 |
+| RO cache best with a line at least the tile cache's (256 bit) | direction | 128 / 256 / 512 / 1024 bit at radix 16: **1.01 / 1.00 / 1.01 / 1.02×** — no line effect beyond the run-to-run spread (256c) | the same direction or order | `not reproduced` (the radix row's — the cold start is too small a share for any line to show) | D-0034 |
+| DMA performance independent of the radix | direction | 16 / 64 / 256 KiB in: **129–135 / 325–331 / 1108–1114** cycles over radix 4, 8, 16 and cacheless; out the same within 6 cycles (256c) | the same direction or order | `reproduced` | D-0034, D-0019 |
 
 ### Fig. 10: DMA backends per group
 
@@ -280,7 +291,7 @@ Criterion verdict: **`not run`** — owed by #141s (the six classes at 256 cores
 The paper's IPC is its steady rounds'; ours is the whole run's, so it understates.
 OP/cycle is the steady rounds' on both sides.
 
-Criterion verdict: **`not run`** — owed by #141n (the DMA setup)
+Criterion verdict: **`not reproduced`**
 
 | Quantity | Paper | Ours | Normalisation | Verdict | Rests on |
 | --- | --- | --- | --- | --- | --- |
@@ -293,7 +304,7 @@ Criterion verdict: **`not run`** — owed by #141n (the DMA setup)
 | axpy: compute share of a steady round | 35 % | **82 %** (256c) | share of cycles, ±5 points | `deviates` (more of each round computing: our compute phases run at about half the paper's rate (steady 0.16 OP/cycle/core against its single-round 0.35), so the transfers, at near the AXI's full rate (Fig. 10), hide behind them where the paper's rounds wait on memory) | D-0028 |
 | dotp: compute share of a steady round | 51 % | **94 %** (256c) | share of cycles, ±5 points | `deviates` (more of each round computing: our compute phases run at about half the paper's rate (steady 0.22 OP/cycle/core against its single-round 0.36), so the transfers, at near the AXI's full rate (Fig. 10), hide behind them where the paper's rounds wait on memory) | D-0028 |
 | double buffering beats single rounds | higher | lower (matmul IPC 0.60 against 0.77 single-round, 256c; 0.69–0.79 against 0.80–0.87 at 16c) | the same direction or order | `not reproduced` | D-0028 |
-| DMA setup; L2 latency | ≈30 / 12 cycles | L2 at 12 cycles by construction (+1 from the registered adapter); setup not measured | cycle-derived, ±5 % of the paper's | `not run` — #141n | D-0013, D-0030 |
+| DMA setup; L2 latency | ≈30 / 12 cycles | a transfer's fixed cost (`START`→`DONE` less its bytes at 256 B/cycle) **32** cycles in, at 8 and 16 KiB with four backends ([`dma.json`](../paper/data/dma.json), 256c; 31–33 at every count); L2 at 12 cycles by construction (+1 from the registered adapter) | cycle-derived, ±5 % of the paper's | `deviates` (by two cycles over ±5 %: our 32 include the L2's 13 (12 and D-0030's registered adapter) the other 19 are the request path and completion, not split further; the paper's ≈30 is rounded and does not say what it spans. Outbound costs more and grows with the backends (39 cycles at four, 8 KiB): P-0008's AW cycle per burst) | D-0013, D-0030, D-0033 |
 
 ### §8.2.2: applications
 
