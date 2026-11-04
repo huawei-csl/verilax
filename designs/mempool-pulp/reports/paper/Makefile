@@ -9,6 +9,9 @@
 #                   ~15 min on 8 jobs), re-snapshot the mempool variant's
 #                   records (they must still describe its current RTL), re-run
 #                   the ISA analysis, then redraw everything
+#   make measure256 the same runs on the full 256-core cluster into data/runs256.json
+#                   (TODO #148f, as the mempool tree's #141p; ~12 min to build the
+#                   model, then hours: raytrace's serial reference is ~33M cycles)
 #
 # Since edition two (2026-11-03) every run is this tree's own RTL's
 # (data/runs.json). The mempool variant's records (scripts/import_records.py)
@@ -36,4 +39,9 @@ measure:
 	PYTHONDONTWRITEBYTECODE=1 $(PY) scripts/isa_delta.py
 	$(MAKE) all
 
-.PHONY: all measure
+measure256:
+	$(PY) scripts/measure.py --configs g4t16c4 --out data/runs256.json --jobs 8 \
+	    --max-cycles 60000000 --timeout 50000
+	$(MAKE) all
+
+.PHONY: all measure measure256
