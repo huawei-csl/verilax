@@ -103,8 +103,10 @@ search goes on. Any other code is `error` and ends the search with that code.
 Every attempt MUST be a row of `<build>/pnr/relax.tsv`:
 `attempt period_ps variant rc setup_slack_ns verdict`. The search ends with
 one `winner` row, which names the variant that `conform-pnr` then measures.
-`signoff` measures it only if `pnr` is not PARTIAL, which a relaxed search is
-([[Q-004]]). The search returns 0 when the target itself closed (`at-target`), and
+A relaxed winner MUST NOT be signed off: `pnr` is PARTIAL after a relaxed
+search, so `signoff` and `power` are `not-run` under their `needs-stage: pnr`
+([[STG-STAGE-004]], [[D-0022]], closing [[Q-004]]). The search's message MUST
+say so. The search returns 0 when the target itself closed (`at-target`), and
 2 when a slower clock closed (`relaxed`) or none did (`none`). The design's SDC
 MUST NOT be changed: moving a target is a clause edit in the design's NDF.
 

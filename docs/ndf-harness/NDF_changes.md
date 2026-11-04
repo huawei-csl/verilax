@@ -11,6 +11,26 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-11-04 — Q-004 and Q-005 closed: a relaxed pnr is not signed off; no stamp, no `current`
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `20-behavior/freshness.md`, `flow-stages.md`,
+  `30-interfaces/messages.md`, `open/Q-004.md`, `open/Q-005.md`,
+  `decisions/D-0021.md`, `D-0022.md` (new), README · prefixes `STG` `CLI` `D` `Q` ·
+  baseline `spec-v0.1`
+- **Kind:** decision, refined
+- **Source:** the user's choice on 2026-11-04: Q-004 reading 1, Q-005 reading 2.
+  [[D-0021]], [[D-0022]]
+- **Clauses added:** `D-0021`, `D-0022`
+- **Clauses modified:** `STG-FRESH-002` (rule 11: no stamp is `stale`, and the
+  old rule 11 is rule 12); `STG-FRESH-004` (`flow.sh` removes the stamp before
+  the stage runs); `STG-FRESH-006` (rule 11's why, and `FRESHNESS["stale"]`);
+  `STG-BODY-005` (a relaxed winner MUST NOT be signed off, and the message says
+  so); `CLI-MSG-003` (the relax message's new lines, and `stamp_stage`'s warning);
+  `Q-004`, `Q-005` closed. No `since=` bumped.
+- **Invalidates:** the first `--reuse` on a build root no run has stamped
+  reruns every stage once. No published number.
+
 ### 2026-11-03 — A run reads a frozen copy of the tree; `_moved_` is retired
 
 - **Author:** andri · **Commit:** this entry's

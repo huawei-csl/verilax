@@ -141,7 +141,7 @@ continue on further lines, which this table does not show:
 ```text ndf:normative
 call | first line
 warn | $1 is not on PATH — $2
-warn | could not fingerprint ${1}'s inputs — the next --reuse falls back to mtimes
+warn | could not fingerprint ${1}'s inputs — the next --reuse runs it again
 die | pyCircuit frontend not found at ${PYCIRCUIT_ROOT}. Populate the pin with
 warn | pycc not found at ${PYCC} — build it from this checkout:
 warn |   bash ${PYCIRCUIT_ROOT}/flows/scripts/pyc build
@@ -151,7 +151,8 @@ warn | --relax-clock has no target to start from: no \`set clk_period\` in ${DES
 warn | attempt ${n} did not produce a judgeable run (pnr.sh exit ${rc}) — the search stops here
 warn | ${DESIGN_TOP} does NOT meet its ${CLOCK_TARGET_PS} ps target — it closes at ${winner_ps} ps
 warn |   the layout this run stands behind is variant ${winner};
-warn |   signoff and conform-pnr measure IT, and base keeps the target's own evidence.
+warn |   conform-pnr measures IT; signoff and power wait for a layout that closes at the target,
+warn |   so they are not-run, and base keeps the target's own evidence.
 warn |   ${DESIGN_SDC} is unchanged: moving the target means moving its NDF clause first.
 warn | ${DESIGN_TOP} closed at NONE of the ${RELAX_ATTEMPTS} clocks tried, ${RELAX_FLOOR_NS} ns included
 warn |   that is a finding about the design, not a failed search — relax.tsv lists every attempt

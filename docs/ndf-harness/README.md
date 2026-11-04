@@ -115,10 +115,6 @@ What is genuinely unsettled:
   parses), which [[CLI-REP-001]] calls presentation. The user decided on
   2026-10-29 that the board's words stay out ([[D-0012]]), so a rebuild is
   complete without them.
-- [[Q-005]]: `--reuse` can reuse a stage whose last verdict was FAIL, because
-  freshness never reads the verdict.
-- [[Q-004]]: a relaxed `pnr` is PARTIAL, so `signoff` never measures the
-  layout the relax search picked, although the search says it will.
 - The NDF format is now in clause form (`FMT-*`, [[D-0010]]), but
   `designs/NDF.md` still explains it in prose. The test holds the vocabulary and
   the manifest shape, and not the prose rules, so the two can still drift.

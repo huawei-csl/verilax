@@ -582,9 +582,14 @@ def graph(manifest: dict) -> tuple[dict[str, tuple[int, int]], list[tuple[str, s
 # against the fingerprint the stage left behind when it last ran, and identical
 # bytes leave the stage `current` with the row saying so. The fingerprint is the
 # only thing here that is written rather than derived — `<build>/.flow-stamps/`,
-# one file per stage — and its absence is not a failure: a tree that has never
-# run under `--reuse` simply falls back to the mtime, which is what `fw.sh
-# --check` has always done.
+# one file per stage.
+#
+# THE STAMP IS ALSO THE RECORD THAT THE LAST RUN WAS OK (Q-005, D-0021). It is
+# written only after `ok`, and `flow.sh` removes it before the stage runs again,
+# so a stage that FAILed or was PARTIAL and left its outputs on disk has none —
+# and a stage with no stamp is `stale`, never `current`, whatever its mtimes
+# say. Otherwise `--reuse` would report a failure as `reused`. The cost is that
+# a tree no run has stamped yet reuses nothing the first time.
 
 CURRENT, STALE, ABSENT, UNKNOWN, ALWAYS = (
     "current", "stale", "absent", "unknown", "always")
@@ -594,7 +599,7 @@ CURRENT, STALE, ABSENT, UNKNOWN, ALWAYS = (
 # reported here unchanged rather than translated into a third vocabulary.
 FRESHNESS = {
     CURRENT: "every output is present and no input is newer — `--reuse` skips it",
-    STALE:   "an input changed, or a stage above it will rewrite one",
+    STALE:   "an input changed, a stage above it will rewrite one, or its last run was not ok",
     ABSENT:  "an output the manifest declares was never written",
     UNKNOWN: "the manifest names nothing on disk that could answer — it runs",
     ALWAYS:  "the stage writes nothing of its own, so there is nothing to reuse",
@@ -726,11 +731,11 @@ def stamp_path(design, stage: str, build: str = "") -> Path:
 def read_stamp(path: Path) -> dict:
     """A stage's own record of what it read and wrote, as `{meta, in, out}`.
 
-    Missing or unreadable is `{}` and never an error: the fingerprint is an
-    optimisation over the mtime and a tree that has never run under `--reuse`
-    has none. Anything this cannot parse is treated as absent for the same
-    reason — a half-written stamp must not be able to make a stale stage look
-    current.
+    Missing or unreadable is `{}` and never an error, but it is never
+    `current` either: no stamp means the stage's last run did not return ok, or
+    no run has stamped it yet (Q-005, D-0021). Anything this cannot parse is
+    treated as absent for the same reason — a half-written stamp must not be
+    able to make a stale stage look current.
     """
     got: dict = {"meta": {}, "in": {}, "out": {}}
     try:
@@ -766,8 +771,8 @@ def write_stamp(design, stage: str, io: dict[str, list[str]], meta: dict,
     out = stamp_path(design, stage, build)
     out.parent.mkdir(parents=True, exist_ok=True)
     lines = [f"# scripts/flow.sh — what `{stage}` read and wrote when it last returned ok.",
-             "# Rewritten by the next ok of this stage; delete it and the check falls",
-             "# back to mtimes alone, which is not an error.",
+             "# Removed when the stage next starts and rewritten only by its next ok;",
+             "# without it the stage is never current, so --reuse runs it again.",
              *(f"# {k}\t{v}" for k, v in meta.items()),
              "# role\tpath\tmtime\tbytes\tsha256"]
     for role in ("in", "out"):
@@ -946,6 +951,17 @@ def freshness(manifest: dict, design, build: str = "",
             doomed.update({w: name for w in io["out"]})
             break
         else:
+            # No stamp, no `current` (Q-005, D-0021). The stamp is written only
+            # after `ok` and removed when the stage starts again, so its absence
+            # says the last run FAILed, was PARTIAL or was stopped — outputs it
+            # left on disk are not evidence, and reusing them would report a
+            # failure as `reused`. Outputs are doomed: the rerun rewrites them.
+            if not row["stamp"]:
+                row["verdict"] = STALE
+                row["why"] = (f"{name} has no stamp: its last run did not return ok, "
+                              f"or no run of this flow has stamped it")
+                doomed.update({w: name for w in io["out"]})
+                continue
             row["verdict"] = CURRENT
             row["why"] = (f"{len(io['out'])} output(s) newer than "
                           f"{len(present)} input(s)")

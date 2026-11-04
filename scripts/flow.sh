@@ -113,8 +113,10 @@
 # returns ok leaves <build>/.flow-stamps/<stage>.tsv -- what it read, with a
 # sha256 where one is affordable -- and an input that merely LOOKS newer is
 # compared against it. Identical bytes leave the stage current and the row says
-# which of the two tests answered. No stamp is not an error: the check falls back
-# to the mtime, which is what `fw.sh --check` has always done.
+# which of the two tests answered. The stamp is also the record that the stage's
+# last run was ok: it is removed when the stage starts, so one that FAILed, was
+# PARTIAL or was stopped has none, and a stage with no stamp is never current
+# (Q-005, D-0021) -- otherwise a failure would come back as `reused`.
 #
 # WHAT --reuse DOES NOT DO. It does not combine with --relax-clock, which
 # rewrites the pnr variant underneath the snapshot. It never reuses a stage the
@@ -192,7 +194,10 @@
 #   designs/<name>/pnr/constraint.sdc unchanged -- its own NDF clause owns it
 #   base/                             still the target's own evidence, untouched
 #   pnr closing at a relaxed clock    PARTIAL, never ok, and the GDS box is amber
-#   signoff, conform-pnr              measure the variant that HAS a GDS
+#   conform-pnr                       measures the variant that HAS a GDS
+#   signoff, power                    not-run: `needs-stage: pnr` admits only ok,
+#                                     so only a layout closing at the TARGET is
+#                                     signed off (Q-004, D-0022)
 #
 # `base` closing is the only green `pnr` there is. The attempt history is
 # <build>/pnr/relax.tsv and the report quotes it.
@@ -519,10 +524,9 @@ need() {
 # only after the stage returned ok: a stamp is the claim that these bytes
 # produced those bytes, and a stage that died halfway has not earned one.
 #
-# Never fails the run, for the reason a failed report render does not: the
-# fingerprint is an optimisation over re-running the stage, and a tree with no
-# stamps falls back to comparing mtimes, which is what `fw.sh --check` has always
-# done. `harness.py` does the hashing because `harness.py` is what will read it
+# Never fails the run, for the reason a failed report render does not: a stage
+# with no stamp is merely never `current`, so the cost of a lost stamp is one
+# re-run under the next --reuse (Q-005, D-0021). `harness.py` does the hashing because `harness.py` is what will read it
 # back -- two implementations of one fingerprint is how a check comes to
 # disagree with the thing it checks.
 stamp_stage() {
@@ -530,7 +534,19 @@ stamp_stage() {
     "${PYTHON}" "${REPO_DIR}/scripts/harness.py" stamp "${DESIGN}" "$1" \
         --build "${DESIGN_BUILD}" --variant "${PNR_VARIANT}" \
         --run "${NAME}" --commit "${COMMIT}" >/dev/null 2>&1 \
-        || warn "could not fingerprint ${1}'s inputs — the next --reuse falls back to mtimes"
+        || warn "could not fingerprint ${1}'s inputs — the next --reuse runs it again"
+    return 0
+}
+
+# The other half of the stamp's claim: removed before the stage runs, so a stage
+# that then FAILs, is PARTIAL or is stopped is left with none, and the next
+# --reuse runs it instead of reporting its leftovers `reused` (Q-005, D-0021).
+# The path is harness.py's stamp_path(): <build>/.flow-stamps/<stage>.tsv.
+unstamp_stage() {
+    [ "${DRY_RUN}" = 1 ] && return 0
+    local root="${DESIGN_BUILD}"
+    case "${root}" in /*) ;; *) root="${REPO_DIR}/${root}" ;; esac
+    rm -f "${root}/.flow-stamps/$1.tsv"
     return 0
 }
 
@@ -768,7 +784,8 @@ pnr_relax() {
     if [ -n "${winner}" ]; then
         warn "${DESIGN_TOP} does NOT meet its ${CLOCK_TARGET_PS} ps target — it closes at ${winner_ps} ps"
         warn "  the layout this run stands behind is variant ${winner};"
-        warn "  signoff and conform-pnr measure IT, and base keeps the target's own evidence."
+        warn "  conform-pnr measures IT; signoff and power wait for a layout that closes at the target,"
+        warn "  so they are not-run, and base keeps the target's own evidence."
         warn "  ${DESIGN_SDC} is unchanged: moving the target means moving its NDF clause first."
         printf 'winner\t%s\t%s\t0\t\trelaxed\n' "${winner_ps}" "${winner}" >> "${tsv}"
         return 2
@@ -2058,6 +2075,7 @@ for s in "${SELECTED[@]}"; do
     # stage's render, or at the final one.
     live_report "$s"
     head1 "$s"
+    unstamp_stage "$s"
     t0=${SECONDS}
     # Each stage runs in a subshell with -e (one failing step aborts its stage)
     # and everything it prints is teed into its own log, which is what the status

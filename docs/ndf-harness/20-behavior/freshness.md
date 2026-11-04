@@ -47,7 +47,8 @@ these rules that applies gives the verdict:
 8   no vouching input is on disk, none doomed unknown: comparing against nothing proves nothing
 9   an input is doomed                       stale, naming the stage that will rewrite it; outputs become doomed
 10  an input is newer than the oldest output stale, unless its digest equals the stamp's; outputs become doomed
-11  otherwise                                current
+11  the stage has no stamp                   stale; outputs become doomed
+12  otherwise                                current
 ```
 
 An input whose artifact says `vouches: never` MUST NOT count for rule 8, and
@@ -61,6 +62,13 @@ Rule 10 compares the newest input with the oldest output. An input that looks
 newer but whose content digest equals the one the stage's stamp recorded is
 **touched**, not changed. It does not make the stage stale, and a `current`
 row then says that it was touched.
+
+Rule 11 makes the stamp ([[STG-FRESH-004]]) the record that the stage's last
+run returned `ok` ([[D-0021]], closing [[Q-005]]). A stage that FAILed, was
+PARTIAL or was stopped has no stamp, so the outputs it left on disk MUST NOT
+make it `current`, and `--reuse` MUST NOT record it `reused`. A tree that no
+run has stamped yet is therefore reused by nothing until each stage has
+returned `ok` once.
 
 Every `why` MUST be folded to one line, because it ends up in `run.tsv`, in the
 shell block, and in a table column.
@@ -85,7 +93,8 @@ DIGEST_CAP   64 MiB    a path larger than this gets no digest; the check falls b
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=STG-FRESH-002
      derived-from=scripts/harness.py -->
 
-After a stage returns `ok`, and never otherwise, `flow.sh` MUST call
+Before a stage runs, `flow.sh` MUST remove `<build>/.flow-stamps/<stage>.tsv`.
+After it returns `ok`, and never otherwise, `flow.sh` MUST call
 `harness.py stamp <design> <stage> [--build B] [--variant V] [--run R] [--commit C]`.
 That writes `<build>/.flow-stamps/<stage>.tsv`:
 
@@ -100,7 +109,8 @@ out<TAB><path><TAB><mtime><TAB><bytes><TAB>-
 Inputs carry a digest where one is affordable. Outputs carry none, because the
 run's own `MANIFEST.tsv` already hashes them. A stamp that is missing, or that
 has any data line not of this shape, MUST be read as absent. A broken stamp
-must never be able to make a stale stage look current.
+must never be able to make a stale stage look current, and an absent one makes
+the stage stale under rule 11 of [[STG-FRESH-002]].
 
 ## `freshness --shell` {#STG-FRESH-005}
 <!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=STG-FRESH-002
@@ -145,12 +155,13 @@ rule | template
 8    | only {_short(present[0])} is on disk of what {name} is made from, and it is a constraint rather than a source: it can stale the stage but never say it still holds
 9    | after {doomed[upstream[0]]}, which will rewrite {_short(upstream[0])}
 10   | {_short(row['witness'])} changed since {_short(io['out'][0])}
-11   | {len(io['out'])} output(s) newer than {len(present)} input(s)
-11   | {_short(touched[0])} was touched and its bytes did not change (+{len(touched) - 1} more)
+11   | {name} has no stamp: its last run did not return ok, or no run of this flow has stamped it
+12   | {len(io['out'])} output(s) newer than {len(present)} input(s)
+12   | {_short(touched[0])} was touched and its bytes did not change (+{len(touched) - 1} more)
 ```
 
 Rule 6 drops `, and … more` when one output is gone, and the touched form of
-rule 11 drops ` (+… more)` when one input was touched. Rule 8's second form is
+rule 12 drops ` (+… more)` when one input was touched. Rule 8's second form is
 the one for a lone `vouches: never` input on disk. Rule 9 names the first
 doomed input in `io['in']` order, and rule 10 the first newer input whose
 digest does not match the stamp.
@@ -160,7 +171,7 @@ the fallback in rules 1 to 3:
 
 ```text ndf:normative
 current   every output is present and no input is newer — `--reuse` skips it
-stale     an input changed, or a stage above it will rewrite one
+stale     an input changed, a stage above it will rewrite one, or its last run was not ok
 absent    an output the manifest declares was never written
 unknown   the manifest names nothing on disk that could answer — it runs
 always    the stage writes nothing of its own, so there is nothing to reuse

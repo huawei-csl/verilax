@@ -67,7 +67,9 @@ not, and it never becomes an `n/a` in a report.
 Also `-k/--keep-going` (do not stop at the first failure), `--allow-missing`
 (exit 0 despite unimplemented stages), `--no-report`, and the two clock flags —
 `--clock-ns <ns>` measures an exploration beside the target, `--relax-clock`
-searches for a period the design closes at. The two are mutually exclusive.
+searches for a period the design closes at. The two are mutually exclusive. A
+relaxed winner is PARTIAL, so `conform-pnr` measures it and `signoff`/`power`
+are `not-run`: only a layout that closes at the target is signed off (D-0022).
 
 **One design per run, one build root per design.** Everything a run generates
 lands in `designs/<name>/build/`, and its record and the design's one status
@@ -184,7 +186,9 @@ fingerprint the stage left in `<build>/.flow-stamps/<stage>.tsv` when it last
 returned `ok` — identical bytes leave the stage `current` and the row says that
 is what happened. A `git checkout`, a `git stash` and `scripts/slurm/pull.sh` all
 move mtimes over unchanged bytes, and a relaxation attempt is three quarters of
-an hour. No stamp is not an error: the check falls back to the mtime.
+an hour. The stamp is also the record that the last run was `ok`: `flow.sh`
+removes it before the stage runs, and a stage with no stamp is `stale`, never
+`current` — so a FAIL that left its files on disk is not reused (D-0021).
 
 Directories over 64 MiB are not fingerprinted — `<build>/sim` is 974 MB and
 `<build>/pnr` is 22 GB — so they are mtime-only and the row says which test

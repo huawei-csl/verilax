@@ -75,6 +75,16 @@ def _at(where: str) -> Path:
     return REPO_ROOT / where
 
 
+def _stamp_every_stage(manifest: dict, design, build: str) -> None:
+    """What a run whose every stage returned `ok` leaves: a stamp per stage.
+    Without it no stage is `current` (Q-005, D-0021), so a test that means to
+    reach the mtime rules has to say that the last run was ok."""
+    for name in HM.stages(manifest):
+        io = HM.stage_io(manifest, design, name, build=build)
+        if io["out"]:
+            HM.write_stamp(design, name, io, {"run": "t"}, build=build)
+
+
 # ---------------------------------------------------------------- primitives
 
 def test_an_absent_path_has_no_age_and_an_empty_directory_is_absent(tmp_path: Path) -> None:
@@ -244,6 +254,41 @@ def test_a_touched_input_leaves_the_stage_current_and_says_which_test_answered(
         os.utime(newest, (was, was))
 
 
+def test_a_stage_whose_last_run_was_not_ok_is_never_current(tmp_path: Path) -> None:
+    """Q-005, D-0021. A stage that FAILed or was PARTIAL can leave its outputs
+    on disk, newer than its inputs — `spec` writes `ndf-lint.txt` over a lint
+    error. Its stamp is what says the last run was ok, and `flow.sh` removes it
+    before the stage runs, so with no stamp the stage is `stale` and the rerun
+    dooms what follows; `--reuse` must not call the failure `reused`."""
+    io = HM.stage_io(MANIFEST, FIR, "spec", build=str(tmp_path))
+    for where in io["out"]:
+        _touch(_at(where), NEW)
+    rows = HM.freshness(MANIFEST, FIR, build=str(tmp_path))
+    assert rows["spec"]["verdict"] == HM.STALE, rows["spec"]
+    assert "has no stamp" in rows["spec"]["why"], rows["spec"]["why"]
+    assert all(rows[n]["verdict"] != HM.CURRENT for n in rows), rows
+
+    # The same files with the stamp an ok leaves: current. So what the
+    # assertion above caught is the stamp, not the setup.
+    HM.write_stamp(FIR, "spec", io, {"run": "t"}, build=str(tmp_path))
+    assert HM.freshness(MANIFEST, FIR, build=str(tmp_path))["spec"]["verdict"] \
+        == HM.CURRENT
+
+
+def test_flow_removes_a_stages_stamp_before_running_it() -> None:
+    """The shell half of D-0021: the stamp is removed before the stage runs,
+    after the reuse skip and the needs-stage gate, so only a stage that runs
+    loses it, and only an `ok` gives it back."""
+    src = FLOW_SH.read_text()
+    assert "unstamp_stage() {" in src
+    assert '"${root}/.flow-stamps/$1.tsv"' in src
+    skip = src.index('if [ "${REUSE}" = 1 ] && [ "$(fresh_of "$s")" = current ]; then')
+    unstamp = src.index('unstamp_stage "$s"', skip)
+    run = src.index('run_stage "$s"', skip)
+    assert skip < unstamp < run
+    assert HM.STAMP_DIR == ".flow-stamps"
+
+
 def test_a_stage_the_manifest_cannot_answer_for_is_unknown_and_never_current(
         tmp_path: Path) -> None:
     """The third rule. `check-pycc` writes a tally with no `from:`, so nothing on
@@ -303,6 +348,7 @@ def test_an_output_with_no_input_on_disk_is_not_current(tmp_path: Path) -> None:
 
     # And the same stage, with the clauses where they really are, IS current —
     # so what the assertion above caught is the absent input and not the setup.
+    _stamp_every_stage(MANIFEST, FIR, str(tmp_path))
     assert HM.freshness(MANIFEST, FIR, build=str(tmp_path))["spec"]["verdict"] \
         == HM.CURRENT
 
@@ -316,6 +362,9 @@ def test_a_stale_input_outside_the_repository_is_still_named(tmp_path: Path) -> 
         _touch(_at(where), NEW)           # newer than designs/fir/hw: rtl current
     for where in conform["out"]:
         _touch(_at(where), OLD)           # older than the Verilog it read
+    # rtl's stamp only: conform-rtl's would record today's Verilog, and the
+    # digest would then call the newer file touched rather than changed.
+    HM.write_stamp(FIR, "rtl", rtl, {"run": "t"}, build=str(tmp_path))
     row = HM.freshness(MANIFEST, FIR, build=str(tmp_path))["conform-rtl"]
     assert row["verdict"] == HM.STALE, row
     assert str(tmp_path) in row["witness"], row
@@ -334,6 +383,7 @@ def test_an_optional_output_absent_is_not_an_absent_stage(tmp_path: Path) -> Non
     for where in io["out"]:
         if where not in optional:
             _touch(_at(where), NEW)
+    _stamp_every_stage(MANIFEST, FIR, str(tmp_path))
     assert HM.freshness(MANIFEST, FIR, build=str(tmp_path))["rtl"]["verdict"] \
         == HM.CURRENT
 
@@ -373,6 +423,7 @@ def test_a_changed_sdc_stales_synth_and_pnr_and_what_follows(tmp_path: Path) -> 
     manifest = _with_sdc_at(sdc)
     build = tmp_path / "build"
     _every_output_at(manifest, FIR, build, NEW)
+    _stamp_every_stage(manifest, FIR, str(build))
     rows = HM.freshness(manifest, FIR, build=str(build))
     assert rows["synth"]["verdict"] == HM.CURRENT, rows["synth"]
     assert rows["pnr"]["verdict"] == HM.CURRENT, rows["pnr"]
