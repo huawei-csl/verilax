@@ -50,8 +50,20 @@ def main() -> int:
             "imported_on": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
             "imported_at_commit": git("rev-parse", "--short", "HEAD"),
             "inputs_unchanged_since_record": list(INPUTS)}
-    for name, rec, src in (("mempool_runs.json", runs, "runs.json"), ("mempool_tile.json", tile, "tile.json"),
-                           ("mempool_net.json", net, "net.json")):
+    todo = [("mempool_runs.json", runs, "runs.json"), ("mempool_tile.json", tile, "tile.json"),
+            ("mempool_net.json", net, "net.json")]
+    # the 256-core runs (the mempool tree's #141p), set beside ours (#148f) under the same check
+    full = SRC / "runs256.json"
+    if full.exists():
+        runs256 = json.loads(full.read_text())
+        if runs256.get("rtl_sw_dirty"):
+            raise SystemExit("import_records: the mempool runs256 record was taken on uncommitted RTL or software")
+        moved = git("diff", "--name-only", runs256["commit"], "HEAD", "--", *INPUTS)
+        if moved:
+            raise SystemExit(f"import_records: {len(moved.splitlines())} RTL/software/test files changed since "
+                             f"runs256.json's commit {runs256['commit']}; re-run its measure256 first")
+        todo.append(("mempool_runs256.json", runs256, "runs256.json"))
+    for name, rec, src in todo:
         rec = {"import": {**prov, "source": f"designs/mempool/reports/paper/data/{src}",
                           "source_last_commit": git("log", "-1", "--format=%h", "--", str(SRC / src))},
                **rec}

@@ -26,11 +26,18 @@ GEN     := generated/macros.tex generated/tab1_paper.tex generated/tab1_kernels.
            generated/tab_scaling.tex generated/tab_latency.tex generated/tab_isa.tex \
            generated/tab_xcv.tex generated/tab_network.tex
 
-all: $(FIGURES) $(GEN)
+# the 256-core cluster, once data/runs256.json exists (TODO #148f): the mempool
+# paper's Table I and Figs. 13-15 at 256 cores, and this tree's numbers beside its
+FULL    := figures/fig13_scaling_256.pdf figures/fig14_breakdown_256.pdf figures/fig15_dbuf_256.pdf \
+           generated/tab1_256.tex generated/tab_scaling_256.tex generated/tab_dbuf_256.tex \
+           generated/tab_apps_256.tex generated/macros_256.tex generated/tab_vs_256.tex \
+           generated/macros_vs_256.tex data/derived256.json
+
+all: $(FIGURES) $(GEN) $(if $(wildcard data/runs256.json),$(FULL))
 
 MP_FIGS := ../../../mempool/reports/paper/scripts/make_figures.py
 
-$(FIGURES) $(GEN) &: scripts/make_figures.py $(MP_FIGS) $(wildcard data/*.json)
+$(FIGURES) $(GEN) $(FULL) &: scripts/make_figures.py $(MP_FIGS) $(wildcard data/*.json)
 	$(PY) scripts/make_figures.py
 
 measure:

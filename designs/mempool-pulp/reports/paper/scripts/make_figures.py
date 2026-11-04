@@ -81,8 +81,9 @@ NOT_YET = {
             "an early-exit divider, so the tile's area and paths change (#148e)",
     "fig10": "DMA-BE-001: this variant's backends differ; the AXI-utilisation sweep is #148f's",
     "axi": "\u00a7V-E's radix and RO-cache study needs mempool's study parameters in this tree (#148f)",
-    "256": "the 256-core runs (as mempool's #141p) are not yet run on this tree",
 }
+if not (PAPER / "data" / "runs256.json").exists():
+    NOT_YET["256"] = "the 256-core runs (as mempool's #141p) are not yet run on this tree (#148f)"
 
 # validated default categorical palette, slots in fixed order (dataviz skill)
 C1, C2, C3, C4 = "#2a78d6", "#eb6834", "#1baf7a", "#eda100"
@@ -348,6 +349,70 @@ def write_tables(runs, mpr, isa, prog, by, km, mkm, dm, am, nm, out):
     (out / "derived.json" if out != PAPER else PAPER / "data" / "derived.json").write_text(json.dumps(summ, indent=1, default=float) + "\n")
 
 
+# --- the full 256-core cluster (as the mempool tree's #141p; TODO #148f) -------------
+
+def deltas(name: str, prog) -> str:
+    """Which of this tree's deltas can move a program's timing: Xpulpimg (D-0003)
+    where the binary carries its instructions, the divider (D-0002) where the timed
+    region divides, the DMA (D-0004) for the double-buffered kernels."""
+    p = prog.get(name) or prog.get(name.removesuffix("_db"))
+    xp = any(k.startswith(("p.", "cv.")) and v for k, v in p["counts"].items())
+    on = (("Xpulpimg", xp), ("divider", p["divides_timed"] > 0), ("DMA", name.endswith("_db")))
+    return ", ".join(x for x, y in on if y) or "--"
+
+
+def write_full_vs(runs, mpr, prog, out):
+    """Table I and Figs. 13-15 at 256 cores from data/runs256.json, drawn by the
+    mempool paper's own write_full, and this tree's numbers beside the mempool
+    tree's (data/mempool_runs256.json): tab_vs_256.tex and macros_vs_256.tex."""
+    c = mp.FULL
+    by = {(r["config"], r["program"]): r for r in runs["runs"]}
+    mby = {(r["config"], r["program"]): r for r in mpr["runs"]}
+    mp.DERIVED = out / "derived.json" if out != PAPER else PAPER / "data" / "derived.json"
+    mp.write_full(runs, by)
+    km, mkm = mp.kernel_metrics(by, (c,)), mp.kernel_metrics(mby, (c,))
+    dm, mdm = mp.dbuf_metrics(by, (c,)), mp.dbuf_metrics(mby, (c,))
+    am, mam = mp.app_metrics(by, (c,)), mp.app_metrics(mby, (c,))
+
+    def pct(a, b):
+        return (a / b - 1) * 100
+
+    lines, mac, rows = [], {}, []
+    for k in KERNELS:
+        x, y, n = km[(c, k)], mkm[(c, k)], tex_name(k)
+        rows.append((k, y["cycles"], x["cycles"], y["ipc"], x["ipc"], y["speed_bar"], x["speed_bar"]))
+        mac[f"FullVs{n}"] = f(pct(x["cycles"], y["cycles"]), 1)
+        mac[f"FullVsSpeed{n}"] = f(pct(x["speed_bar"], y["speed_bar"]), 1)
+    for k in KERNELS:
+        x, y, n = dm[(c, k)], mdm[(c, k)], tex_name(k)
+        rows.append((f"{k}_db", y["cycles"], x["cycles"], y["ipc"], x["ipc"], None, None))
+        mac[f"FullDbVs{n}"] = f(pct(x["cycles"], y["cycles"]), 1)
+    for a in APPS:
+        x, y, n = am[(c, a)], mam[(c, a)], a.capitalize()
+        rows.append((a, y["parallel"], x["parallel"], None, None, y["speedup"], x["speedup"]))
+        mac[f"FullAppPar{n}"] = f(pct(x["parallel"], y["parallel"]), 1)
+        mac[f"FullAppSer{n}"] = f(pct(x["serial"], y["serial"]), 1)
+        mac[f"FullAppIdeal{n}"], mac[f"FullAppIdealMp{n}"] = f(x["of_ideal"] * 100, 0), f(y["of_ideal"] * 100, 0)
+    vs = {}
+    for name, mc, pc, mi, pi, ms, ps in rows:
+        vs[name] = {"cycles_mempool": mc, "cycles_pulp": pc, "cycles_delta_pct": pct(pc, mc),
+                    "ipc_mempool": mi, "ipc_pulp": pi, "speedup_mempool": ms, "speedup_pulp": ps,
+                    "deltas": deltas(name, prog)}
+        ipc = f"{f(mi)} & {f(pi)}" if mi is not None else "-- & --"
+        sp = f"{f(ms, 1 if ms < 100 else 0)} & {f(ps, 1 if ps < 100 else 0)}" if ms is not None else "-- & --"
+        lines.append(f"{name.replace('_', chr(92) + '_')} & {mp.thin(mc)} & {mp.thin(pc)} & "
+                     f"{f(pct(pc, mc), 1)} & {ipc} & {sp} & {deltas(name, prog)} \\\\")
+    (GEN / "tab_vs_256.tex").write_text("\n".join(lines) + "\n")
+    mac["FullRunDateMp"], mac["FullRunCommitMp"] = mpr["date"], mpr["commit"]
+    (GEN / "macros_vs_256.tex").write_text(
+        "% written by scripts/make_figures.py from data/runs256.json and data/mempool_runs256.json -- do not edit\n"
+        + "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(mac.items())))
+    d = mp.DERIVED.with_name("derived256.json")
+    summ = json.loads(d.read_text())
+    summ["vs_mempool"] = {"record": {k: mpr[k] for k in ("date", "commit")}, "programs": vs}
+    d.write_text(json.dumps(summ, indent=1, default=float) + "\n")
+
+
 def main() -> int:
     global FIG, GEN
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -376,6 +441,14 @@ def main() -> int:
     mp.fig_network(net)
     mp.fig_hybrid(net)
     write_tables(runs, mpr, isa, prog, by, km, mkm, dm, am, nm, out)
+    full = PAPER / "data" / "runs256.json"
+    if full.exists():
+        runs256 = json.loads(full.read_text())
+        bad = [r["program"] for r in runs256["runs"] if not r["ok"]]
+        if bad:
+            raise SystemExit(f"make_figures: runs256.json has runs that did not pass: {bad}")
+        mpr256 = json.loads((PAPER / "data" / "mempool_runs256.json").read_text())
+        write_full_vs(runs256, mpr256, prog, out)
     return 0
 
 
