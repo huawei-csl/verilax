@@ -39,17 +39,21 @@ export SYNTH_HIERARCHICAL = 0
 export CORNER       = TC
 export CORNERS      = tc bc
 export TC_LIB_FILES = $(TC_NLDM_LIB_FILES) $(ADDITIONAL_LIBS)
-export BC_LIB_FILES = $(BC_NLDM_LIB_FILES) $(MP_TILE_RES)/mp_tile_bc.lib
+export BC_LIB_FILES = $(BC_NLDM_LIB_FILES) $(MP_TILE_RES)/mp_tile_bc.lib $(MP_ROC_LIB)
 
 # The tile, from its own run (../config.mk, WORK_HOME build/pnr). The group's
 # WORK_HOME is the same build root, so its results sit beside the tile's
 # under results/asap7/mp_group/base.
 MP_TILE_RES := $(DESIGN_DIR)/build/pnr/results/asap7/mp_tile/base
-export ADDITIONAL_LEFS = $(MP_TILE_RES)/mp_tile.lef
+# The RO cache's data array, its own SRAM macro (D-0007): views generated from
+# srams.cfg here, apart from the tile's pnr/lib and pnr/lef. FakeRAM's lib is
+# one corner, read in both, as the tile does with its own.
+MP_ROC_LIB := $(abspath $(GROUP_DIR)/lib/fakeram7_128x512m.lib)
+export ADDITIONAL_LEFS = $(MP_TILE_RES)/mp_tile.lef $(abspath $(GROUP_DIR)/lef/fakeram7_128x512m.lef)
 # ORFS's generate_abstract writes one lib per corner, <macro>_<corner>.lib, when
 # CORNERS is set (never <macro>_typ.lib), so each corner reads its own model.
 # A delta from mempool's copy (TODO #148e).
-export ADDITIONAL_LIBS = $(MP_TILE_RES)/mp_tile_tc.lib
+export ADDITIONAL_LIBS = $(MP_TILE_RES)/mp_tile_tc.lib $(MP_ROC_LIB)
 export ADDITIONAL_GDS  = $(MP_TILE_RES)/6_final.gds
 
 # --- floorplan ---------------------------------------------------------------

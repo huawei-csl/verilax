@@ -29,3 +29,11 @@ add_pdn_stripe -grid {top} -layer {M6} -width {0.288} -spacing {0.096} -pitch {5
 add_pdn_connect -grid {top} -layers {M1 M2}
 add_pdn_connect -grid {top} -layers {M2 M5}
 add_pdn_connect -grid {top} -layers {M5 M6}
+
+# The RO cache's SRAM (D-0007), which the tile-only grid above leaves out: its
+# VDD/VSS are M4 straps an ordinary macro grid reaches, as the tile's SRAMs are
+# reached by the platform's CORE_macro_grid_1 (M4-M5). Named, so the tiles
+# stay out of it. A delta from mempool's copy (TODO #148e).
+define_pdn_grid -name {roc_sram} -voltage_domains {CORE} -macro \
+  -cells {fakeram7_128x512m} -halo {2.0 2.0 2.0 2.0}
+add_pdn_connect -grid {roc_sram} -layers {M4 M5}

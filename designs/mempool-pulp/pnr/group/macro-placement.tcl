@@ -44,3 +44,27 @@ foreach inst [[ord::get_db_block] getInsts] {
 if { $placed != 16 } {
   error "macro-placement: placed $placed of 16 tiles"
 }
+
+# The RO cache's SRAM (D-0007; a delta from mempool's copy, TODO #148e): in
+# the left strip with the AXI tree it serves, centred on the die's height (the
+# central channel the AXI tree runs along), pins (its left edge) turned to face
+# the tiles.
+set rams 0
+foreach inst [[ord::get_db_block] getInsts] {
+  set master [$inst getMaster]
+  if { [$master getName] ne "fakeram7_128x512m" } { continue }
+  set w   [expr { double([$master getWidth])  / $dbu }]
+  set h   [expr { double([$master getHeight]) / $dbu }]
+  if { $w > $left - 2 * $edge } {
+    error "macro-placement: the RO cache SRAM ($w um) does not fit MP_LEFT ($left um)"
+  }
+  set die [[ord::get_db_block] getDieArea]
+  set x   [expr { ($left - $w) / 2.0 }]
+  set y   [expr { (double([$die yMax]) / $dbu - $h) / 2.0 }]
+  place_macro -macro_name [$inst getName] -location [list $x $y] -orientation MY
+  puts "macro-placement: RO cache SRAM ([$inst getName]) at ($x, $y) MY"
+  incr rams
+}
+if { $rams != 1 } {
+  error "macro-placement: placed $rams of 1 RO cache SRAM"
+}

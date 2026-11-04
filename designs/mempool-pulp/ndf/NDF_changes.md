@@ -4,6 +4,17 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-11-04 — the group's RO cache in an SRAM macro (D-0007)
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/` · prefixes `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** the user's choice, 2026-11-04; cluster job 5970961's synthesis log.
+- **Clauses added:** [[D-0007]] (`fakeram7_128x512m` for the read-only cache's
+  128 × 512 data array, its views in `pnr/group/`, its placement and grid).
+- **Clauses modified:** none.
+- **Invalidates:** nothing published; simulation keeps the behavioural array.
+
 ### 2026-10-29 — Xpulpimg built to D-0003 (D-0006)
 
 - **Author:** agent · **Commit:** uncommitted
