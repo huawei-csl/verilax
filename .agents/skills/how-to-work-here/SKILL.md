@@ -198,10 +198,13 @@ worth anything if it is current. The rule:
   and say so in your report; do not delete the goal.
 - **Prose only, never checkboxes** — a `- [ ]` there would be read as an item
   by `harness.py todo` and by the dispatcher.
-- Before landing, check it: every id under `## Remaining` of
-  `scripts/harness.py todo` should appear in the Goals section
-  (`grep -c '#141f' TODO.md` style), and nothing you just closed should still
-  sit under *Still required*.
+- **It is checked.** `scripts/harness.py todo` prints a red `!` line, and
+  `wt.sh verify` fails (`test_the_real_list_keeps_its_own_rules`), when an
+  open or in-progress top-level item is cited by no goal, or when a done or
+  dropped id still sits under *Still required* (a bullet, or a table's last
+  column). Cite the parent id itself — `#120a–#120g` cites only `#120a` and
+  `#120g`, never `#120`. Sub-items left unassigned are not checked; keep them
+  honest by hand.
 
 On a rebase conflict in the Goals section, keep both agents' id moves: each
 id ends up on the side its item's current state says.

@@ -167,11 +167,14 @@ def test_the_fixture_has_no_problems_and_a_broken_list_names_its_own(data):
     assert any("#2 (line" in p and "no claim line" in p for p in problems)
 
 
-def test_the_real_list_keeps_its_own_two_rules():
-    """Ids are never reused, and the counter is above every id allocated."""
+def test_the_real_list_keeps_its_own_rules():
+    """Ids are never reused, the counter is above every id allocated, and the
+    Goals section is still the map of the items."""
     real = HM.load_todo()
+    assert real["goals"], "TODO.md has lost its Goals section"
     problems = [p for p in HM.todo_problems(real)
-                if "allocated twice" in p or "next free id" in p or "no #id" in p]
+                if "allocated twice" in p or "next free id" in p or "no #id" in p
+                or "Goals" in p]
     assert problems == []
     assert len([i for i in real["items"] if i["indent"] == 0]) > 50
 
@@ -348,3 +351,33 @@ def test_rows_are_sorted_in_the_order_of_a_tasks_life(clone: Path, capsys) -> No
     rows = [line.split()[0] for line in out.splitlines() if line.startswith(("empty", "todo-", "dirty", "unlanded"))]
     assert rows == ["empty", "todo-5", "dirty", "unlanded", "todo-9"]
     assert "1 empty · 1 claimed · 1 in progress · 1 unlanded · 1 landed" in out
+
+
+GOALS = """\
+## 🎯 Goals — what the items add up to
+
+### G1 — A goal
+
+- **Achieved:** the first thing (#1).
+- **Still required:** the claimed one (#2), and one since closed (#4).
+
+| design | achieved | still required |
+| --- | --- | --- |
+| `x` | #1 | #2b |
+
+"""
+
+
+def test_goals_cite_every_open_item_and_nothing_closed_as_required():
+    data = HM.todo_items(FIXTURE.replace("## 🛠 Tooling", GOALS + "## 🛠 Tooling", 1))
+    problems = HM.goals_problems(data)
+    # #3 and #R1 are open and uncited; #4 is dropped yet still required.
+    assert any(p.startswith("#3 ") and "no goal" in p for p in problems)
+    assert any(p.startswith("#R1 ") and "no goal" in p for p in problems)
+    assert any(p.startswith("#4 is dropped") for p in problems)
+    assert not any(p.startswith(("#1 ", "#2 ", "#2b ")) for p in problems)
+    assert len(problems) == 3
+
+
+def test_no_goals_section_no_goal_problems(data):
+    assert data["goals"] == [] and HM.goals_problems(data) == []

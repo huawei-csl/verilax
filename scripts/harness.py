@@ -1716,6 +1716,7 @@ CLAIM_RE = re.compile(rf"— ~ (?P<who>[^,(]+?)(?:, session (?P<session>\S+?)(?:
 RECLAIM_RE = re.compile(rf"re-claimed ({_DATE})")
 NEXT_RE = re.compile(r"^Next (?P<kind>free|recurring) id: \*\*#(?P<id>R?\d+)\*\*")
 SLUG_ITEM_RE = re.compile(rf"^todo-({_ID})$")
+GOALS_RE = re.compile(r"^\W*Goals\b")       # `## 🎯 Goals — …`
 
 
 def todo_items(text: str) -> dict:
@@ -1732,6 +1733,8 @@ def todo_items(text: str) -> dict:
     """
     items: list[dict] = []
     counters: dict[str, str] = {}
+    goals: list[tuple[int, str, str]] = []  # (line, which half, text) of the Goals section
+    half = ""                               # "achieved" / "required" while inside a goal
     section = ""
     current: dict | None = None            # the item still collecting lines
     parent: dict | None = None             # the last top-level item
@@ -1740,6 +1743,22 @@ def todo_items(text: str) -> dict:
             if line.startswith("## "):
                 section = line[3:].strip()
             current = parent = None
+            half = ""
+            continue
+        if GOALS_RE.search(section):
+            # The map, not items: prose bullets and a table, read for their refs.
+            if line.startswith("|"):
+                cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+                if len(cells) >= 3 and not set(cells[0]) <= set("-: "):
+                    goals.append((n, "achieved", " ".join(cells[:-1])))
+                    goals.append((n, "required", cells[-1]))
+                continue
+            if line.startswith("- "):
+                half = ("achieved" if line.startswith("- **Achieved")
+                        else "required" if line.startswith("- **Still required") else "")
+            elif not line.strip():
+                half = ""
+            goals.append((n, half, line))
             continue
         m = NEXT_RE.match(line)
         if m:
@@ -1772,7 +1791,7 @@ def todo_items(text: str) -> dict:
     by_id = {i["id"]: i for i in items if i["id"]}
     for item in items:
         _finish_item(item, by_id)
-    return {"items": items, "next": counters, "by_id": by_id}
+    return {"items": items, "next": counters, "by_id": by_id, "goals": goals}
 
 
 def _finish_item(item: dict, by_id: dict[str, dict]) -> None:
@@ -1828,10 +1847,41 @@ def todo_problems(data: dict) -> list[str]:
             seen.setdefault(item["id"], item["line"])
         if item["state"] == "in progress" and not item["who"]:
             out.append(f"#{item['id'] or '?'} (line {item['line']}) is in progress with no claim line")
+    out += goals_problems(data)
     numeric = [int(re.match(r"\d+", i).group()) for i in seen if not i.startswith("R")]
     free = data["next"].get("free", "")
     if free and numeric and int(free) <= max(numeric):
         out.append(f"next free id is #{free}, but #{max(numeric)} is already allocated")
+    return out
+
+
+def goals_problems(data: dict) -> list[str]:
+    """Is the Goals section still the map of the items? Silent when there is none.
+
+    Every open or in-progress top-level item is cited somewhere in it, and no
+    id it lists as *still required* has since been closed or dropped. The
+    commit that changes an item's state is the one that keeps these true.
+    """
+    goals = data.get("goals") or []
+    if not goals:
+        return []
+    out = []
+    cited = {ref for _, _, text in goals for ref in REF_RE.findall(text)}
+    for item in data["items"]:
+        if item["indent"] == 0 and item["id"] and item["state"] in REMAINING \
+                and item["id"] not in cited:
+            out.append(f"#{item['id']} (line {item['line']}) is {item['state']} but no goal "
+                       f"in TODO.md's Goals section cites it")
+    flagged = set()
+    for n, half, text in goals:
+        if half != "required":
+            continue
+        for ref in REF_RE.findall(text):
+            item = data["by_id"].get(ref)
+            if item and item["state"] in ("done", "dropped") and ref not in flagged:
+                flagged.add(ref)
+                out.append(f"#{ref} is {item['state']} but Goals (line {n}) still lists it "
+                           f"as still required — move it to Achieved")
     return out
 
 
