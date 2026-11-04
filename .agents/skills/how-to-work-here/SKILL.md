@@ -1,6 +1,6 @@
 ---
 name: how-to-work-here
-description: How every agent works in this repository — its own git worktree, commits there, verifies there, and lands onto main through `scripts/wt.sh land`, which rebases, re-verifies and fast-forwards. Use at the start of ANY task that will change a tracked file, before the first edit; when claiming a TODO item; when a rebase conflicts with a peer's work; when `land` refuses; and whenever you are tempted to edit, stage or commit in the main checkout.
+description: How every agent works in this repository — its own git worktree, commits there, verifies there, and lands onto main through `scripts/wt.sh land`, which rebases, re-verifies and fast-forwards. Use at the start of ANY task that will change a tracked file, before the first edit; when claiming, adding, closing or dropping a TODO item (TODO.md's Goals section moves with it); when a rebase conflicts with a peer's work; when `land` refuses; and whenever you are tempted to edit, stage or commit in the main checkout.
 ---
 
 # How to work here: one worktree per agent, one door onto main
@@ -177,6 +177,34 @@ Then do the work in that same worktree — `--keep` is what leaves it there. If 
 commit and step down. The other checks in the memories still apply before you
 start — a live `[~]` claim, a **DO NOT DISPATCH** banner, and ListAgents plus a
 message to the claimant for anything ambiguous.
+
+## Keeping TODO.md's Goals in step
+
+`TODO.md` opens with **🎯 Goals**: six-odd high-level goals, each with what is
+*Achieved* and what is *Still required*, citing item ids (`#150`, `#141f`).
+It is the map a reader uses instead of 7 000 lines of items, so it is only
+worth anything if it is current. The rule:
+
+- **The commit that changes an item's status changes its goal too.** Closing,
+  dropping, opening or re-scoping a top-level item — or a sub-item that a goal
+  names — moves its id between the goal's *Still required* and *Achieved* lines
+  (or adds it), in the **same commit**, and bumps the section's `Reviewed` date.
+  A claim (`[ ]` → `[~]`) alone needs no goal edit.
+- **Every open or in-progress top-level item is cited under exactly one goal.**
+  A new item that fits none goes under *Unassigned*; starting a new goal is the
+  user's call, so ask before adding one.
+- **One sentence and a list of ids per line.** Detail, dates, run logs and
+  claims stay in the item. When a goal's *Still required* empties, write `—`
+  and say so in your report; do not delete the goal.
+- **Prose only, never checkboxes** — a `- [ ]` there would be read as an item
+  by `harness.py todo` and by the dispatcher.
+- Before landing, check it: every id under `## Remaining` of
+  `scripts/harness.py todo` should appear in the Goals section
+  (`grep -c '#141f' TODO.md` style), and nothing you just closed should still
+  sit under *Still required*.
+
+On a rebase conflict in the Goals section, keep both agents' id moves: each
+id ends up on the side its item's current state says.
 
 `meridian report` still writes relative to the cwd: run it from the main
 checkout, `(cd "$(dirname "$(git rev-parse --path-format=absolute
