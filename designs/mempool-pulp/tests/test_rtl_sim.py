@@ -55,7 +55,9 @@ def test_latency_is_1_3_5(sim):
 def test_design_point_elaborates():
     """ARCH-HIER-001: the 256-core cluster, every default, elaborates cleanly."""
     srcs = [str(s) for s in ms.sources()[:-1]]
-    srcs += [str(p) for p in sorted((ms.DESIGN / "pnr" / "verilog").glob("fakeram7_*.v"))]
+    # the tile's SRAM models, and the group's RO cache SRAM (D-0007)
+    srcs += [str(p) for d in ("pnr", "pnr/group")
+             for p in sorted((ms.DESIGN / d / "verilog").glob("fakeram7_*.v"))]
     p = subprocess.run(["verilator", "--lint-only", "-Wno-fatal", "-Wno-lint", "-Wno-style",
                         "-Wno-UNOPTFLAT", "-Wno-SPECIFYIGN", "--top-module", "mempool_cluster",
                         *srcs], text=True, capture_output=True, timeout=900)
