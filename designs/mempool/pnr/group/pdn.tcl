@@ -26,3 +26,9 @@ add_pdn_stripe -grid {top} -layer {M6} -width {0.288} -spacing {0.096} -pitch {5
 add_pdn_connect -grid {top} -layers {M1 M2}
 add_pdn_connect -grid {top} -layers {M2 M5}
 add_pdn_connect -grid {top} -layers {M5 M6}
+# The group's own SRAM, the RO cache's data array (D-0036): its VDD/VSS are
+# M4 pins the core grid's M5 straps can reach, as the platform's macro grid
+# does for the tile's SRAMs. Only that cell, so the tiles stay outside it.
+define_pdn_grid -name {roc} -voltage_domains {CORE} -macro -cells {fakeram7_128x512m} \
+  -halo {2.0 2.0 2.0 2.0}
+add_pdn_connect -grid {roc} -layers {M4 M5}

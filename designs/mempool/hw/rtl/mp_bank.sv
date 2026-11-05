@@ -218,6 +218,12 @@ module mp_sram #(
       .clk (clk_i), .ce_in (ce_i), .we_in (we_i), .addr_in (addr_i),
       .wd_in (wdata_i), .w_mask_in (be_i), .rd_out (rdata_o)
     );
+  end else if (!Behav && Words == 128 && Width == 512) begin : g_roc
+    // The group RO cache's data array (mp_roc, D-0036), a macro of the group.
+    fakeram7_128x512m i_macro (
+      .clk (clk_i), .ce_in (ce_i), .we_in (we_i), .addr_in (addr_i),
+      .wd_in (wdata_i), .w_mask_in (be_i), .rd_out (rdata_o)
+    );
   end else begin : g_behav
     logic [Width-1:0] mem_q [Words];
     always_ff @(posedge clk_i) begin

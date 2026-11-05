@@ -4,6 +4,19 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-11-05 — the RO cache's data array as an SRAM macro
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/D-0036.md` · prefix `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** the group's synthesis (TODO #141f), which refused `mp_roc`'s
+  128 x 512 array as a behavioural memory; the user's choice of cut.
+- **Clauses added:** [[D-0036]] (`fakeram7_128x512m`, selected by `mp_sram`
+  and placed in the group's left strip).
+- **Invalidates:** nothing hardened: the tile never instantiates the cache.
+
+---
+
 ### 2026-10-30 — Fig. 14's six cycle classes, counted in the core
 
 - **Author:** agent · **Commit:** uncommitted

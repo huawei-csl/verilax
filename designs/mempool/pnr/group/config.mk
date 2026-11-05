@@ -24,7 +24,9 @@ export PLATFORM        = asap7
 export DESIGN_NAME     = mp_group
 export DESIGN_NICKNAME = mp_group
 
-export VERILOG_FILES        = $(shell cat $(MP_SYN)/mp_tile.files.f 2>/dev/null)
+# The RTL with the macro below as its abstract's fixed ports, written by
+# harden.sh (pnr/hard-macro-sources.py).
+export VERILOG_FILES        = $(shell cat $(DESIGN_DIR)/build/pnr/mp_group.files.f 2>/dev/null)
 export VERILOG_INCLUDE_DIRS = $(DESIGN_DIR)/hw/rtl
 export SDC_FILE      = $(abspath $(GROUP_DIR)/constraint.sdc)
 export SYNTH_HDL_FRONTEND = slang
@@ -33,14 +35,21 @@ export SYNTH_HIERARCHICAL = 0
 export CORNER       = TC
 export CORNERS      = tc bc
 export TC_LIB_FILES = $(TC_NLDM_LIB_FILES) $(ADDITIONAL_LIBS)
-export BC_LIB_FILES = $(BC_NLDM_LIB_FILES) $(ADDITIONAL_LIBS)
+export BC_LIB_FILES = $(BC_NLDM_LIB_FILES) $(MP_TILE_RES)/mp_tile_bc.lib $(MP_ROC_LIB)
 
 # The tile, from its own run (../config.mk, WORK_HOME build/pnr). The group's
 # WORK_HOME is the same build root, so its results sit beside the tile's
 # under results/asap7/mp_group/base.
 MP_TILE_RES := $(DESIGN_DIR)/build/pnr/results/asap7/mp_tile/base
-export ADDITIONAL_LEFS = $(MP_TILE_RES)/mp_tile.lef
-export ADDITIONAL_LIBS = $(MP_TILE_RES)/mp_tile_typ.lib
+# The RO cache's data array, the group's own SRAM macro (D-0036): one
+# FakeRAM view, the same at both corners, as the tile's SRAMs are.
+MP_ROC_LIB := $(DESIGN_DIR)/pnr/lib/fakeram7_128x512m.lib
+export ADDITIONAL_LEFS = $(MP_TILE_RES)/mp_tile.lef $(DESIGN_DIR)/pnr/lef/fakeram7_128x512m.lef
+# With CORNERS = tc bc, generate_abstract.tcl writes one liberty view per
+# corner, mp_tile_tc.lib and mp_tile_bc.lib (never a _typ). ADDITIONAL_LIBS is the
+# TC one: synth blackboxes from it, and TC_LIB_FILES appends it; the BC corner
+# takes the BC view.
+export ADDITIONAL_LIBS = $(MP_TILE_RES)/mp_tile_tc.lib $(MP_ROC_LIB)
 export ADDITIONAL_GDS  = $(MP_TILE_RES)/6_final.gds
 
 # --- floorplan ---------------------------------------------------------------

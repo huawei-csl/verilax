@@ -3,7 +3,7 @@
 # (flipped about the x axis), so every tile's top edge faces the central
 # channel between the halves. Sourced by ORFS's macro placement
 # (MACRO_PLACEMENT_TCL) before rtl_macro_placer, which then has nothing left
-# to place. The offsets are config.mk's, passed through the environment, and
+# to place (the RO cache's SRAM is placed below too). The offsets are config.mk's, passed through the environment, and
 # the tile's size is read from its master, so the two cannot disagree.
 #
 # Which tile goes where follows the tile index: tile t sits in row t / 4 and
@@ -40,4 +40,28 @@ foreach inst [[ord::get_db_block] getInsts] {
 }
 if { $placed != 16 } {
   error "macro-placement: placed $placed of 16 tiles"
+}
+
+# The RO cache's data array (fakeram7_128x512m, D-0036) in the left strip
+# with the AXI tree it serves, at the height of the central channel, where
+# the tree's root is. Its pins are on its left edge, which faces the group's
+# AXI port.
+set roc 0
+foreach inst [[ord::get_db_block] getInsts] {
+  set master [$inst getMaster]
+  if { [$master getName] ne "fakeram7_128x512m" } { continue }
+  set w  [expr { double([$master getWidth])  / $dbu }]
+  set h  [expr { double([$master getHeight]) / $dbu }]
+  set th [expr { double([[[ord::get_db] findMaster mp_tile] getHeight]) / $dbu }]
+  if { $w + 8 > $left } {
+    error "macro-placement: the RO cache's array ($w um) does not fit MP_LEFT ($left um)"
+  }
+  set x [expr { ($left - $w) / 2.0 }]
+  set y [expr { $edge + 2 * $th + $chan + ($center - $h) / 2.0 }]
+  place_macro -macro_name [$inst getName] -location [list $x $y] -orientation R0
+  puts "macro-placement: RO cache array ([$inst getName]) at ($x, $y) R0"
+  incr roc
+}
+if { $roc != 1 } {
+  error "macro-placement: placed $roc RO cache arrays, not 1"
 }

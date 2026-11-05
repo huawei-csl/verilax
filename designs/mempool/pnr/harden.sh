@@ -69,14 +69,14 @@ case "$LEVEL" in
         TO=${TO:-do-generate_abstract} ;;
     group)
         CONFIG="$HERE/group/config.mk"
-        for f in mp_tile.lef mp_tile_typ.lib 6_final.gds; do
+        for f in mp_tile.lef mp_tile_tc.lib mp_tile_bc.lib 6_final.gds; do
             [ -s "$TILE_RES/$f" ] || die "no $TILE_RES/$f -- run $0 tile first"
         done
         TO=${TO:-generate_abstract} ;;
     cluster)
         CONFIG="$HERE/cluster/config.mk"
         GROUP_RES="$WORK/results/asap7/mp_group/base"
-        for f in mp_group.lef mp_group_typ.lib 6_final.gds; do
+        for f in mp_group.lef mp_group_tc.lib mp_group_bc.lib 6_final.gds; do
             [ -s "$GROUP_RES/$f" ] || die "no $GROUP_RES/$f -- run $0 group first"
         done
         TO=${TO:-finish} ;;
@@ -93,6 +93,22 @@ ORFS="$ORFS_DIR"
     || "$DESIGN_DIR/hw/syn/gen-sources.sh" "$DESIGN_DIR/build/syn" >/dev/null
 
 mkdir -p "$WORK"
+
+# A level over a hardened macro reads a source set in which the macro is the
+# abstract's fixed port list, not its parameterised RTL (hard-macro-sources.py
+# says why). The stub is the liberty view's ports, as yosys reads them.
+macro_sources() {  # <macro> <its results dir> <level's top>
+    local stub="$WORK/$1.stub.v"
+    "$YOSYS_EXE" -q -p "read_liberty -lib $2/$1_tc.lib; write_verilog -noattr -blackboxes $stub" \
+        || die "could not write $1's stub from $2/$1_tc.lib"
+    python3 "$HERE/hard-macro-sources.py" --macro "$1" --stub "$stub" \
+        --files "$DESIGN_DIR/build/syn/mp_tile.files.f" --out "$WORK/$3.files.f" >/dev/null
+}
+case "$LEVEL" in
+    group)   macro_sources mp_tile  "$TILE_RES"  mp_group ;;
+    cluster) macro_sources mp_group "$GROUP_RES" mempool_cluster ;;
+esac
+
 TSV="$WORK/harden-$LEVEL.tsv"
 LOG="$WORK/harden-$LEVEL.log"
 

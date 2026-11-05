@@ -25,7 +25,9 @@ export PLATFORM        = asap7
 export DESIGN_NAME     = mempool_cluster
 export DESIGN_NICKNAME = mempool_cluster
 
-export VERILOG_FILES        = $(shell cat $(MP_SYN)/mp_tile.files.f 2>/dev/null)
+# The RTL with the macro below as its abstract's fixed ports, written by
+# harden.sh (pnr/hard-macro-sources.py).
+export VERILOG_FILES        = $(shell cat $(DESIGN_DIR)/build/pnr/mempool_cluster.files.f 2>/dev/null)
 export VERILOG_INCLUDE_DIRS = $(DESIGN_DIR)/hw/rtl
 export SDC_FILE      = $(abspath $(CLUSTER_DIR)/constraint.sdc)
 export SYNTH_HDL_FRONTEND = slang
@@ -34,13 +36,17 @@ export SYNTH_HIERARCHICAL = 0
 export CORNER       = TC
 export CORNERS      = tc bc
 export TC_LIB_FILES = $(TC_NLDM_LIB_FILES) $(ADDITIONAL_LIBS)
-export BC_LIB_FILES = $(BC_NLDM_LIB_FILES) $(ADDITIONAL_LIBS)
+export BC_LIB_FILES = $(BC_NLDM_LIB_FILES) $(MP_GROUP_RES)/mp_group_bc.lib
 
 # The group, from its own run (../group/config.mk, WORK_HOME build/pnr). Its
 # 6_final.gds already carries the sixteen tiles' GDS, merged at its finish.
 MP_GROUP_RES := $(DESIGN_DIR)/build/pnr/results/asap7/mp_group/base
 export ADDITIONAL_LEFS = $(MP_GROUP_RES)/mp_group.lef
-export ADDITIONAL_LIBS = $(MP_GROUP_RES)/mp_group_typ.lib
+# With CORNERS = tc bc, generate_abstract.tcl writes one liberty view per
+# corner, mp_group_tc.lib and mp_group_bc.lib (never a _typ). ADDITIONAL_LIBS is the
+# TC one: synth blackboxes from it, and TC_LIB_FILES appends it; the BC corner
+# takes the BC view.
+export ADDITIONAL_LIBS = $(MP_GROUP_RES)/mp_group_tc.lib
 export ADDITIONAL_GDS  = $(MP_GROUP_RES)/6_final.gds
 
 # --- floorplan ---------------------------------------------------------------
