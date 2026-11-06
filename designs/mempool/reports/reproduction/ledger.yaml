@@ -12,6 +12,7 @@
 #   ours, verdict      otherwise: ours in words and its verdict (one of VER-TOL-001's four),
 #                      indicates: what a 16-core result points to
 #   cause              required for `deviates`
+#   outside            a measured row's verdict outside its tolerance, when not `deviates`
 #   owner              the TODO item owing the measurement; required for `not run`
 #   rests_on           the D-*s the number depends on
 
@@ -30,7 +31,8 @@ preamble: |
   A row whose measurement exists in those records gets its value and verdict from them.
   Every other row says what owes it; a row stating ours at 256 cores restates the run's own
   record and the item that made it. **Status: draft.** Of #141g's runs (#141k–#141s), #141k (network), #141m (AXI radix),
-  #141n (DMA), #141p (Table 1, Figs. 13–15 at 256 cores) and #141s's counters (the six classes at 256 cores too) have landed;
+  #141n (DMA), #141p (Table 1, Figs. 13–15 at 256 cores), #141s's counters (the six classes at 256 cores too) and this item's own
+  `gaps256.json` (VER-LAT-001's all-pairs sweep, VER-APP-001's losses split) have landed;
   the layout, power, energy and timing rows (#141f, #141l, #141o, #141q, #141r) are still `not run`. [`../DIFFERENCES.md`](../DIFFERENCES.md),
   #R9's companion to the paper, becomes this report's weekly refresh.
 
@@ -54,18 +56,28 @@ reading: |
     only *indicates* a verdict, after the arrow. A criterion's verdict is its worst row's.
 
 sections:
-  - title: "Headline claims (abstract, §1, §10)"
+  - title: "Zero-load latency and reach (abstract, §1, §10)"
     clauses: [VER-LAT-001]
-    owner: "#141g"
+    owner: "#141h"
     rows:
       - quantity: L1 latency at zero load, local / group / remote
         paper_text: 1 / 3 / 5 cycles
         kind: exact
-        ours: "**1 / 3 / 5** on all three 16c clusters (`g1t4c4` has no remote group)"
-        verdict: not run
-        indicates: reproduced
-        owner: "#141g, VER-LAT-001's 256-core all-pairs sweep"
+        ours: "**1 / 3 / 5** (256c): every core to one bank of every tile, one request in the system, 16 384 loads with min = max in each class (256 / 3 840 / 12 288)"
+        verdict: reproduced
+        owner: "#141h"
         rests_on: [D-0003, D-0014]
+      - quantity: every core reaches every bank
+        paper_text: all pairs
+        kind: exact
+        ours: "**256 cores × 1 024 banks**, no wrong word (256c)"
+        verdict: reproduced
+        owner: "#141h"
+        rests_on: [D-0014]
+
+  - title: "Headline claims (abstract, §1, §10)"
+    owner: "#141g"
+    rows:
       - quantity: 600 MHz at TT = 60 gate delays
         paper: 60
         kind: tech-abs
@@ -504,16 +516,23 @@ sections:
 
   - title: "§8.2.2: applications"
     clauses: [VER-APP-001]
-    owner: "#141g (the losses split)"
+    note: |
+      The losses are shares of the parallel run's core-cycles, D-0037's reading: the paper
+      defines none, but its shares add up with the fraction of ideal. Ours add up the same way,
+      with two terms the paper does not have. Ray tracing, of ideal 43.5 %: imbalance 6.7,
+      scheduling 0.8, alone 0.1, slower work 49.0. BFS, of ideal 11.0 %: imbalance 18.6,
+      scheduling 6.6, alone 49.8, extra instructions −0.1, slower instructions 14.0. Counting
+      changes the runs little: ray tracing's parallel cycles are 2.7 % over the uncounted run's,
+      BFS's 0.3 % under, so ray tracing's 43.5 % sits against the 45 % its row below reports.
+    owner: "#141g"
     rows:
       - {item: ray tracing, quantity: fraction of ideal, paper: 91, kind: text, measure: {table: apps, item: raytrace, metric: of_ideal, percent: true, digits: 0}, owner: "#141p", cause: "the scene's sphere table is `const`, so the link script puts it in L2 (`.rodata`), and every ray reads it there: at 256c each pixel takes 2.1× the serial run's cycles (54.2 M busy core-cycles against 26.0 M serial), at 16c 1.0×. With the table copied into L1 the parallel run takes 109 k cycles, 93 % of ideal; what is left is imbalance (9–24 pixels per core, the slowest core 15 % over the mean). Measured 2026-11-03 with per-pixel `rdcycle` counts", rests_on: [D-0029]}
       - {item: BFS, quantity: fraction of ideal, paper: 51, kind: text, measure: {table: apps, item: bfs, metric: of_ideal, percent: true, digits: 0}, owner: "#141p", cause: "Amdahl: the timed region opens with core 0 resetting `level` and `claimed` for all 8 192 vertices, about 45 k of the 82 k cycles (a fifth at 16c's 512); the search itself, 36 k cycles over six levels with a barrier each, is 25 % of ideal, since four frontiers (1, 16, 249 and 12 vertices) are narrower than the 256 cores. Measured 2026-11-03 with per-level `rdcycle` stamps", rests_on: [D-0029]}
       - {item: histogram equalization, quantity: fraction of ideal, paper: 40, kind: text, measure: {table: apps, item: histeq, metric: of_ideal, percent: true, digits: 0}, owner: "#141p", cause: "the schedule (D-0029): the histogram stage is eight tasks, one per partial histogram, so 248 cores idle through its 154 k of the 314 k cycles (49 %); the pipeline's serial parts (its preamble of buffer checks and zeroing the partials, 34 k; merging them and the CDF scan, 31 k) are another 21 %; the output's four-row strips make 64 tasks of 1 024 pixels, 95 k. One-row strips (256 tasks) cut that stage only to 82 k, 4.7× the serial per-pixel rate (unconfirmed: the skewed image's few hot CDF bins sit in few banks). Measured 2026-11-03 with `rdcycle` stamps around each `halide_do_par_for`", rests_on: [D-0029]}
-      - quantity: the losses split (imbalance, scheduling, extra instructions)
-        paper_text: 3 / 6 %, 32 / 17 %
-        kind: cycles-share
-        verdict: not run
-        owner: "#141g (no run splits the losses yet; #141p measured the totals only)"
+      - {item: ray tracing, quantity: lost to imbalance, paper: 3, kind: cycles-share, measure: {table: losses, item: raytrace/imbalance, metric: share, percent: true, digits: 1}, owner: "#141h", rests_on: [D-0029, D-0037]}
+      - {item: ray tracing, quantity: lost to dynamic scheduling, paper: 6, kind: cycles-share, measure: {table: losses, item: raytrace/scheduling, metric: share, percent: true, digits: 1}, owner: "#141h", cause: "a dispatch is cheap against a pixel here: about 93 cycles (379 k core-cycles over 4 096 `schedule(dynamic, 1)` pixels) against 6 342 serial cycles per pixel, and the pixels' doubled cost from reading the sphere table in L2 halves the share further. Inferred from those counts; the paper gives neither its scene nor its chunk size, and our scene is invented (D-0029)", rests_on: [D-0029, D-0037]}
+      - {item: BFS, quantity: lost to imbalance, paper: 17, kind: cycles-share, measure: {table: losses, item: bfs/imbalance, metric: share, percent: true, digits: 1}, owner: "#141h", rests_on: [D-0029, D-0037]}
+      - {item: BFS, quantity: lost to extra instructions for shared structures, paper: 32, kind: cycles-share, outside: not reproduced, measure: {table: losses, item: bfs/extra_instructions, metric: share, percent: true, digits: 1}, owner: "#141h", cause: "the claimed loss is absent: the parallel run's work executes 1 032 470 instructions to the serial run's 1 038 906, because our shared structures are one `amoswap.w` per first claim and one `amoadd.w` per queued vertex. Our BFS loses its cycles elsewhere: 49.8 % to core 0's serial reset of the flags and 14.0 % to the same instructions running slower. The paper's code is not ours (D-0029)", rests_on: [D-0029, D-0037]}
 
   - title: "Fig. 16: energy per instruction"
     clauses: [VER-EPI-001]

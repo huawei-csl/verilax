@@ -12,7 +12,8 @@ produced by `paper/scripts/measure.py` and condensed by `paper/scripts/make_figu
 A row whose measurement exists in those records gets its value and verdict from them.
 Every other row says what owes it; a row stating ours at 256 cores restates the run's own
 record and the item that made it. **Status: draft.** Of #141g's runs (#141k–#141s), #141k (network), #141m (AXI radix),
-#141n (DMA), #141p (Table 1, Figs. 13–15 at 256 cores) and #141s's counters (the six classes at 256 cores too) have landed;
+#141n (DMA), #141p (Table 1, Figs. 13–15 at 256 cores), #141s's counters (the six classes at 256 cores too) and this item's own
+`gaps256.json` (VER-LAT-001's all-pairs sweep, VER-APP-001's losses split) have landed;
 the layout, power, energy and timing rows (#141f, #141l, #141o, #141q, #141r) are still `not run`. [`../DIFFERENCES.md`](../DIFFERENCES.md),
 #R9's companion to the paper, becomes this report's weekly refresh.
 
@@ -20,6 +21,7 @@ the layout, power, energy and timing rows (#141f, #141l, #141o, #141q, #141r) ar
 | --- | --- | --- |
 | [`paper/data/derived.json`](../paper/data/derived.json): 56 RTL runs on the 16-core reduced clusters | 2026-10-30 16:26 UTC | `1aa214f` |
 | [`paper/data/derived256.json`](../paper/data/derived256.json): the 256-core cluster | 2026-11-03 20:13 UTC | `7b1a861` |
+| [`paper/data/gaps256.json`](../paper/data/gaps256.json): the all-pairs sweep and the applications' losses, 256c | 2026-11-06 21:07 UTC | `911c62c` |
 
 ## How to read it
 
@@ -43,7 +45,7 @@ the layout, power, energy and timing rows (#141f, #141l, #141o, #141q, #141r) ar
 
 | Criterion | Figures and tables | Verdict | Owed by |
 | --- | --- | --- | --- |
-| VER-LAT-001 | Headline claims (abstract, §1, §10) | `not run` | #141g |
+| VER-LAT-001 | Zero-load latency and reach (abstract, §1, §10) | `reproduced` | — |
 | VER-NET-001 | Fig. 4: the topology study | `deviates` | — |
 | VER-HYB-001 | Fig. 5: hybrid addressing under load | `deviates` | — |
 | VER-IC-001 | §4, Figs. 6 and 7: the instruction-cache ablation | `not run` | #141l |
@@ -53,7 +55,7 @@ the layout, power, energy and timing rows (#141f, #141l, #141o, #141q, #141r) ar
 | VER-SCALE-001 | Fig. 13: scaling | `deviates` | — |
 | VER-BRK-001 | Fig. 14: cycle breakdown | `deviates` | — |
 | VER-DBUF-001 | Fig. 15, §8.2.1: double-buffered kernels | `not reproduced` | — |
-| VER-APP-001 | §8.2.2: applications | `not run` | #141g (the losses split) |
+| VER-APP-001 | §8.2.2: applications | `not reproduced` | — |
 | VER-EPI-001 | Fig. 16: energy per instruction | `not run` | #141r |
 | VER-AREA-001 | Figs. 11 and 12: layouts and area | `not run` | #141o |
 | VER-POW-001 | Fig. 17: power breakdown | `not run` | #141q |
@@ -61,13 +63,21 @@ the layout, power, energy and timing rows (#141f, #141l, #141o, #141q, #141r) ar
 
 ## Per figure, table and headline claim
 
-### Headline claims (abstract, §1, §10)
+### Zero-load latency and reach (abstract, §1, §10)
 
-Criterion verdict: **`not run`** — owed by #141g
+Criterion verdict: **`reproduced`**
 
 | Quantity | Paper | Ours | Normalisation | Verdict | Rests on |
 | --- | --- | --- | --- | --- | --- |
-| L1 latency at zero load, local / group / remote | 1 / 3 / 5 cycles | **1 / 3 / 5** on all three 16c clusters (`g1t4c4` has no remote group) | exact by construction | `not run` → indicates `reproduced` — #141g, VER-LAT-001's 256-core all-pairs sweep | D-0003, D-0014 |
+| L1 latency at zero load, local / group / remote | 1 / 3 / 5 cycles | **1 / 3 / 5** (256c): every core to one bank of every tile, one request in the system, 16 384 loads with min = max in each class (256 / 3 840 / 12 288) | exact by construction | `reproduced` | D-0003, D-0014 |
+| every core reaches every bank | all pairs | **256 cores × 1 024 banks**, no wrong word (256c) | exact by construction | `reproduced` | D-0014 |
+
+### Headline claims (abstract, §1, §10)
+
+Verdict: **`not run`** — owed by #141g
+
+| Quantity | Paper | Ours | Normalisation | Verdict | Rests on |
+| --- | --- | --- | --- | --- | --- |
 | 600 MHz at TT = 60 gate delays | 60 | the stale tile: 339 MHz at TT = **≈150 FO4** (FO4 = 19.6 ps); no cluster routed | technology-normalised (D-0020), ±25 % | `not run` → indicates `deviates` — #141s, #141f | D-0006, D-0020 |
 | 229 GOPS, 180 GOPS/W (2dconv, double-buffered) | 180 GOPS/W | not yet (needs post-layout power) | technology-normalised (D-0020), ±25 % | `not run` — #141q | D-0020 |
 | IPC up to 0.96 (the double-buffered runs) | 0.96 | double-buffered whole-run IPC **0.33–0.62** (256c; 0.37–0.79 at 16c) | cycle-derived, ±5 % of the paper's | `deviates` (not the DMA: steady rounds are 76–100 % compute at 256c, so the gap is the kernels' own issue rate, the RAW stalls #141s counted (11–37 % of core-cycles at 256c) in code left untuned as D-0018 item 5 allows) | D-0021, D-0028 |
@@ -310,14 +320,25 @@ Criterion verdict: **`not reproduced`**
 
 ### §8.2.2: applications
 
-Criterion verdict: **`not run`** — owed by #141g (the losses split)
+The losses are shares of the parallel run's core-cycles, D-0037's reading: the paper
+defines none, but its shares add up with the fraction of ideal. Ours add up the same way,
+with two terms the paper does not have. Ray tracing, of ideal 43.5 %: imbalance 6.7,
+scheduling 0.8, alone 0.1, slower work 49.0. BFS, of ideal 11.0 %: imbalance 18.6,
+scheduling 6.6, alone 49.8, extra instructions −0.1, slower instructions 14.0. Counting
+changes the runs little: ray tracing's parallel cycles are 2.7 % over the uncounted run's,
+BFS's 0.3 % under, so ray tracing's 43.5 % sits against the 45 % its row below reports.
+
+Criterion verdict: **`not reproduced`**
 
 | Quantity | Paper | Ours | Normalisation | Verdict | Rests on |
 | --- | --- | --- | --- | --- | --- |
 | ray tracing: fraction of ideal | 91 % | **45 %** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (the scene's sphere table is `const`, so the link script puts it in L2 (`.rodata`), and every ray reads it there: at 256c each pixel takes 2.1× the serial run's cycles (54.2 M busy core-cycles against 26.0 M serial), at 16c 1.0×. With the table copied into L1 the parallel run takes 109 k cycles, 93 % of ideal; what is left is imbalance (9–24 pixels per core, the slowest core 15 % over the mean). Measured 2026-11-03 with per-pixel `rdcycle` counts) | D-0029 |
 | BFS: fraction of ideal | 51 % | **11 %** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (Amdahl: the timed region opens with core 0 resetting `level` and `claimed` for all 8 192 vertices, about 45 k of the 82 k cycles (a fifth at 16c's 512); the search itself, 36 k cycles over six levels with a barrier each, is 25 % of ideal, since four frontiers (1, 16, 249 and 12 vertices) are narrower than the 256 cores. Measured 2026-11-03 with per-level `rdcycle` stamps) | D-0029 |
 | histogram equalization: fraction of ideal | 40 % | **7 %** (256c) | cycle-derived, ±5 % of the paper's | `deviates` (the schedule (D-0029): the histogram stage is eight tasks, one per partial histogram, so 248 cores idle through its 154 k of the 314 k cycles (49 %); the pipeline's serial parts (its preamble of buffer checks and zeroing the partials, 34 k; merging them and the CDF scan, 31 k) are another 21 %; the output's four-row strips make 64 tasks of 1 024 pixels, 95 k. One-row strips (256 tasks) cut that stage only to 82 k, 4.7× the serial per-pixel rate (unconfirmed: the skewed image's few hot CDF bins sit in few banks). Measured 2026-11-03 with `rdcycle` stamps around each `halide_do_par_for`) | D-0029 |
-| the losses split (imbalance, scheduling, extra instructions) | 3 / 6 %, 32 / 17 % | not yet | share of cycles, ±5 points | `not run` — #141g (no run splits the losses yet; #141p measured the totals only) | — |
+| ray tracing: lost to imbalance | 3 % | **6.7 %** (256c) | share of cycles, ±5 points | `reproduced` | D-0029, D-0037 |
+| ray tracing: lost to dynamic scheduling | 6 % | **0.8 %** (256c) | share of cycles, ±5 points | `deviates` (a dispatch is cheap against a pixel here: about 93 cycles (379 k core-cycles over 4 096 `schedule(dynamic, 1)` pixels) against 6 342 serial cycles per pixel, and the pixels' doubled cost from reading the sphere table in L2 halves the share further. Inferred from those counts; the paper gives neither its scene nor its chunk size, and our scene is invented (D-0029)) | D-0029, D-0037 |
+| BFS: lost to imbalance | 17 % | **18.6 %** (256c) | share of cycles, ±5 points | `reproduced` | D-0029, D-0037 |
+| BFS: lost to extra instructions for shared structures | 32 % | **-0.1 %** (256c) | share of cycles, ±5 points | `not reproduced` (the claimed loss is absent: the parallel run's work executes 1 032 470 instructions to the serial run's 1 038 906, because our shared structures are one `amoswap.w` per first claim and one `amoadd.w` per queued vertex. Our BFS loses its cycles elsewhere: 49.8 % to core 0's serial reset of the flags and 14.0 % to the same instructions running slower. The paper's code is not ours (D-0029)) | D-0029, D-0037 |
 
 ### Fig. 16: energy per instruction
 

@@ -48,3 +48,12 @@ def _rows(title, table, metric):
 def test_paper_values_match_make_figures(title, table, metric, const, idx, scale):
     want = {k: (v if idx is None else v[idx]) * scale for k, v in _paper_constants()[const].items()}
     assert _rows(title, table, metric) == pytest.approx(want)
+
+
+def test_the_latency_row_is_what_the_sweep_recorded():
+    """ledger.yaml states VER-LAT-001's verdict, so the record it restates must still say so."""
+    rec = make_report.load_records()[1]["gaps"]["latency_all"]
+    for cls, loads, cycles in (("local", 256, 1), ("group", 3840, 3), ("remote-group", 12288, 5)):
+        assert rec[cls] == {"loads": loads, "min": cycles, "max": cycles}
+    assert rec["wrong_data_cores"] == 0 and rec["slot_used"] < rec["slot"]
+    assert rec["reach"] == {"cores": 256, "banks": 1024, "wrong": 0}

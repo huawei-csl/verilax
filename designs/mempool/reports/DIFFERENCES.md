@@ -70,7 +70,7 @@ number of ours moved.
 
 | Claim | Paper | Ours | Normalisation | Verdict | Rests on |
 | --- | --- | --- | --- | --- | --- |
-| L1 within at most 5 cycles at zero load | 1 / 3 / 5 cycles | **1 / 3 / 5** on all three 16c clusters (`g1t4c4` has no remote group) | exact | `reproduced` at 16c; the 256-core all-pairs sweep of VER-LAT-001 is still owed (#141g) | D-0003, D-0014 |
+| L1 within at most 5 cycles at zero load | 1 / 3 / 5 cycles | **1 / 3 / 5** at 256c, every core to one bank of every tile with one request in the system: 16 384 loads, min = max in each class. Every core reads all 1 024 banks correctly | exact | `reproduced` | D-0003, D-0014 |
 | 600 MHz at TT = 60 gate delays | 60 | the stale tile: 339 MHz at TT = **≈150 FO4** (FO4 = 19.6 ps, read from the ASAP7 TT library). The cluster has not been routed | gate delays (FO4) per cycle, ±25 % | `not run` (the cluster is owed by #141f). The tile alone indicates `deviates`, about 2.5× | D-0006, D-0020 |
 | 229 GOPS, 180 GOPS/W (2dconv double-buffered) | 229 GOPS, 180 GOPS/W | not yet (needs post-layout power) | GOPS/W → OP per add-equivalent | `not run` (#141e, #141f, #141g) | D-0020 |
 | IPC 0.96 / "up to 96 %" utilisation (§1, §10; the double-buffered runs) | 0.96 | double-buffered whole-run IPC **0.32–0.62** (256c; 16c 0.37–0.79) | direct, ±5 % | `deviates` (the steady rounds are 82–100 % compute, so the loss is the kernels' own issue rate, Fig. 14) | D-0021 item 4, D-0028 |
@@ -274,7 +274,21 @@ runtime's lock.
   are 21 %. The output's 64 four-row strips are the rest. One-row strips help
   little, because the stage then runs at 4.7× the serial per-pixel cost
   (unconfirmed: hot CDF bins of the skewed image).
-| The losses split (imbalance, scheduling, extra instructions) | 3 / 6 %, 32 / 17 % | not yet | — | `not run` (#141g) | — |
+
+The paper's split of the losses, as shares of the parallel run's core-cycles
+(D-0037, our reading: the paper defines none of them):
+
+| Loss | Paper | Ours 256c | Tolerance | Verdict | Rests on |
+| --- | --- | --- | --- | --- | --- |
+| ray tracing, imbalance | 3 % | **6.7 %** | ±5 points | `reproduced` | D-0029, D-0037 |
+| ray tracing, dynamic scheduling | 6 % | **0.8 %** | ±5 points | `deviates` (a dispatch is ~93 cycles against 6 342 per serial pixel; inferred) | D-0029, D-0037 |
+| BFS, imbalance | 17 % | **18.6 %** | ±5 points | `reproduced` | D-0029, D-0037 |
+| BFS, extra instructions for shared structures | 32 % | **−0.1 %** | ±5 points | `not reproduced` (1 032 470 instructions parallel, 1 038 906 serial) | D-0029, D-0037 |
+
+The two `reproduced` rows are not the paper's story. Ray tracing's largest loss
+is 49 % slower work, the sphere table in L2; BFS's is 50 % of core-cycles with
+the workers idle during core 0's serial reset, and its imbalance also counts
+frontiers narrower than the team, as D-0037 notes.
 
 ### Fig. 16: energy per instruction (VER-EPI-001)
 

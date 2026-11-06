@@ -1,0 +1,89 @@
+{
+ "written_by": "designs/mempool/reports/paper/scripts/measure_gaps.py",
+ "date": "2026-11-06 21:07 UTC",
+ "commit": "911c62c",
+ "rtl_sw_dirty": false,
+ "config": "g4t16c4",
+ "latency_all": {
+  "local": {
+   "loads": 256,
+   "min": 1,
+   "max": 1
+  },
+  "group": {
+   "loads": 3840,
+   "min": 3,
+   "max": 3
+  },
+  "remote-group": {
+   "loads": 12288,
+   "min": 5,
+   "max": 5
+  },
+  "wrong_data_cores": 0,
+  "slot_used": 3895,
+  "slot": 5480,
+  "reach": {
+   "cores": 256,
+   "banks": 1024,
+   "wrong": 0
+  }
+ },
+ "app_counts": {
+  "raytrace": {
+   "barrier": 3975737,
+   "sched": 379419,
+   "wake": 77251,
+   "region": 59598791,
+   "ins_region": 17987367,
+   "ins_runtime": 181049,
+   "region0": 233070,
+   "ins_region0": 63622,
+   "smashed": 0,
+   "par": 233263,
+   "par_ins0": 63664,
+   "ser": 18,
+   "ser_ins": 2,
+   "cores": 256
+  },
+  "bfs": {
+   "barrier": 3913732,
+   "sched": 1316754,
+   "wake": 77185,
+   "region": 10433940,
+   "ins_region": 1259919,
+   "ins_runtime": 268471,
+   "region0": 40994,
+   "ins_region0": 7153,
+   "smashed": 0,
+   "par": 82179,
+   "par_ins0": 48175,
+   "ser": 2317046,
+   "ser_ins": 1038906,
+   "cores": 256
+  }
+ },
+ "losses": {
+  "raytrace": {
+   "of_ideal": 0.4349954671604584,
+   "imbalance": 0.06657816565957739,
+   "scheduling": 0.007647450249289429,
+   "alone": 0.0006546560373912708,
+   "work_excess": 0.49012426089328354,
+   "counted_over_clean": 1.0274454702420803
+  },
+  "bfs": {
+   "of_ideal": 0.11013715106657418,
+   "imbalance": 0.18603311825405516,
+   "scheduling": 0.06625870622360944,
+   "alone": 0.498412478400808,
+   "work_excess": 0.1391585460549532,
+   "instructions_par": 1032470,
+   "instructions_ser": 1038906,
+   "extra_instructions": -0.0006822972475512427,
+   "slower_instructions": 0.13984084330250446,
+   "counted_over_clean": 0.9969308035714286,
+   "serial_over_clean": 1.0
+  }
+ }
+}

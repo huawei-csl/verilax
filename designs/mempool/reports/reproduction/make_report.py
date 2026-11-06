@@ -105,7 +105,8 @@ def measured(row: dict, red: dict, full: dict | None) -> tuple[str, str, str | N
             if kind(v, p):
                 return f"**{fmt(v, row)}** (256c)", "`reproduced`", "reproduced"
             cause = row.get("cause") or "cause still owed"
-            return f"**{fmt(v, row)}** (256c)", f"`deviates` ({cause})", "deviates"
+            outside = row.get("outside", "deviates")     # `not reproduced`: the claimed loss is absent
+            return f"**{fmt(v, row)}** (256c)", f"`{outside}` ({cause})", outside
     vals = {c: value(red.get(m["table"], {}).get(f"{c}/{key}"), m) for c in CONFIGS}
     vals = {c: v for c, v in vals.items() if v is not None}
     if not vals:
