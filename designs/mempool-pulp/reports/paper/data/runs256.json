@@ -1,0 +1,518 @@
+{
+ "written_by": "designs/mempool-pulp/reports/paper/scripts/measure.py",
+ "date": "2026-11-04 15:46 UTC",
+ "commit": "34abfe6",
+ "rtl_sw_dirty": false,
+ "simulator": "Verilator 5.044 2026-01-01 rev conda-forge build 0",
+ "runs": [
+  {
+   "program": "latency",
+   "config": "g4t16c4",
+   "cores": 256,
+   "exit": 0,
+   "ok": true,
+   "output": [
+    "[tb] 256 cores: 4 groups x 16 tiles x 4 cores, 16 banks/tile",
+    "latency local 1 cycles",
+    "latency group 3 cycles",
+    "latency remote-group 5 cycles",
+    "[tb] EOC 0 after 1832 cycles"
+   ],
+   "latency": {
+    "local": 1,
+    "group": 3,
+    "remote-group": 5
+   }
+  },
+  {
+   "program": "matmul",
+   "config": "g4t16c4",
+   "cores": 256,
+   "exit": 0,
+   "ok": true,
+   "output": [
+    "[tb] 256 cores: 4 groups x 16 tiles x 4 cores, 16 banks/tile",
+    "R9 instret 26462479 fin_sum 34756794 fin_max 143145 fin0 135442",
+    "matmul cycles 143172 ops 33554432 op/cycle x100 23436 ok 0",
+    "[tb] EOC 0 after 262857 cycles"
+   ],
+   "cycles": 143172,
+   "ops": 33554432,
+   "self_check": true,
+   "instret": 26462479,
+   "fin_sum": 34756794,
+   "fin_max": 143145,
+   "fin0": 135442
+  },
+  {
+   "program": "matmul_solo",
+   "config": "g4t16c4",
+   "cores": 256,
+   "exit": 0,
+   "ok": true,
+   "output": [
+    "[tb] 256 cores: 4 groups x 16 tiles x 4 cores, 16 banks/tile",
+    "R9 instret 26464007 fin_sum 4292289284 fin_max 4294956316 fin0 121888",
+    "matmul cycles 121888 ops 33554432 op/cycle x100 27528 ok 0",
+    "[tb] EOC 0 after 384703 cycles"
+   ],
+   "cycles": 121888,
+   "ops": 33554432,
+   "self_check": true,
+   "instret": 26464007,
+   "fin_sum": 4292289284,
+   "fin_max": 4294956316,
+   "fin0": 121888
+  },
+  {
+   "program": "matmul_db",
+   "config": "g4t16c4",
+   "cores": 256,
+   "exit": 0,
+   "ok": true,
+   "output": [
+    "[tb] 256 cores: 4 groups x 16 tiles x 4 cores, 16 banks/tile",
+    "R9 instret 26485288 fin_sum 4277896704 fin_max 4294900614 fin0 4294900614",
+    "R9DB start 1545 | r0 arr_sum 10031851 last 41911 wake 42141 | r1 arr_sum 20375084 last 82325 wake 82551 | r2 arr_sum 30829276 last 123785 wake 123904 | r3 arr_sum 41353172 last 165569 wake 165988",
+    "matmul_db cycles 166071 ops 33554432 op/cycle x100 20204 ok 0",
+    "[tb] EOC 0 after 364284 cycles"
+   ],
+   "cycles": 166071,
+   "ops": 33554432,
+   "self_check": true,
+   "instret": 26485288,
+   "fin_sum": 4277896704,
+   "fin_max": 4294900614,
+   "fin0": 4294900614,
+   "db": {
+    "start": 1545,
+    "rounds": [
+     {
+      "arr_sum": 10031851,
+      "last": 41911,
+      "wake": 42141
+     },
+     {
+      "arr_sum": 20375084,
+      "last": 82325,
+      "wake": 82551
+     },
+     {
+      "arr_sum": 30829276,
+      "last": 123785,
+      "wake": 123904
+     },
+     {
+      "arr_sum": 41353172,
+      "last": 165569,
+      "wake": 165988
+     }
+    ]
+   }
+  },
+  {
+   "program": "conv2d",
+   "config": "g4t16c4",
+   "cores": 256,
+   "exit": 0,
+   "ok": true,
+   "output": [
+    "[tb] 256 cores: 4 groups x 16 tiles x 4 cores, 16 banks/tile",
+    "R9 instret 2891819 fin_sum 4812477 fin_max 19599 fin0 15184",
+    "2dconv cycles 19630 ops 1729224 op/cycle x100 8809 ok 0",
+    "[tb] EOC 0 after 47389 cycles"
+   ],
+   "cycles": 19630,
+   "ops": 1729224,
+   "self_check": true,
+   "instret": 2891819,
+   "fin_sum": 4812477,
+   "fin_max": 19599,
+   "fin0": 15184
+  },
+  {
+   "program": "conv2d_solo",
+   "config": "g4t16c4",
+   "cores": 256,
+   "exit": 0,
+   "ok": true,
+   "output": [
+    "[tb] 256 cores: 4 groups x 16 tiles x 4 cores, 16 banks/tile",
+    "R9 instret 2893349 fin_sum 4294151832 fin_max 4294964040 fin0 14816",
+    "2dconv cycles 14816 ops 1729224 op/cycle x100 11671 ok 0",
+    "[tb] EOC 0 after 62826 cycles"
+   ],
+   "cycles": 14816,
+   "ops": 1729224,
+   "self_check": true,
+   "instret": 2893349,
+   "fin_sum": 4294151832,
+   "fin_max": 4294964040,
+   "fin0": 14816
+  },
+  {
+   "program": "conv2d_db",
+   "config": "g4t16c4",
+   "cores": 256,
+   "exit": 0,
+   "ok": true,
+   "output": [
+    "[tb] 256 cores: 4 groups x 16 tiles x 4 cores, 16 banks/tile",
+    "R9 instret 4253861 fin_sum 4269771520 fin_max 4294868875 fin0 4294868875",
+    "R9DB start 1007 | r0 arr_sum 2323125 last 9562 wake 9738 | r1 arr_sum 4426478 last 17861 wake 18018 | r2 arr_sum 6546015 last 26109 wake 26201 | r3 arr_sum 8640239 last 34302 wake 35343",
+    "2dconv_db cycles 35438 ops 3458448 op/cycle x100 9759 ok 0",
+    "[tb] EOC 0 after 239358 cycles"
+   ],
+   "cycles": 35438,
+   "ops": 3458448,
+   "self_check": true,
+   "instret": 4253861,
+   "fin_sum": 4269771520,
+   "fin_max": 4294868875,
+   "fin0": 4294868875,
+   "db": {
+    "start": 1007,
+    "rounds": [
+     {
+      "arr_sum": 2323125,
+      "last": 9562,
+      "wake": 9738
+     },
+     {
+      "arr_sum": 4426478,
+      "last": 17861,
+      "wake": 18018
+     },
+     {
+      "arr_sum": 6546015,
+      "last": 26109,
+      "wake": 26201
+     },
+     {
+      "arr_sum": 8640239,
+      "last": 34302,
+      "wake": 35343
+     }
+    ]
+   }
+  },
+  {
+   "program": "dct",
+   "config": "g4t16c4",
+   "cores": 256,
+   "exit": 0,
+   "ok": true,
+   "output": [
+    "[tb] 256 cores: 4 groups x 16 tiles x 4 cores, 16 banks/tile",
+    "R9 instret 12550672 fin_sum 19381248 fin_max 75718 fin0 75696",
+    "dct cycles 76232 ops 6291456 op/cycle x100 8253 ok 0",
+    "[tb] EOC 0 after 132347 cycles"
+   ],
+   "cycles": 76232,
+   "ops": 6291456,
+   "self_check": true,
+   "instret": 12550672,
+   "fin_sum": 19381248,
+   "fin_max": 75718,
+   "fin0": 75696
+  },
+  {
+   "program": "dct_solo",
+   "config": "g4t16c4",
+   "cores": 256,
+   "exit": 0,
+   "ok": true,
+   "output": [
+    "[tb] 256 cores: 4 groups x 16 tiles x 4 cores, 16 banks/tile",
+    "R9 instret 12552712 fin_sum 4292763003 fin_max 4294958359 fin0 74642",
+    "dct cycles 74642 ops 6291456 op/cycle x100 8428 ok 0",
+    "[tb] EOC 0 after 207364 cycles"
+   ],
+   "cycles": 74642,
+   "ops": 6291456,
+   "self_check": true,
+   "instret": 12552712,
+   "fin_sum": 4292763003,
+   "fin_max": 4294958359,
+   "fin0": 74642
+  },
+  {
+   "program": "dct_db",
+   "config": "g4t16c4",
+   "cores": 256,
+   "exit": 0,
+   "ok": true,
+   "output": [
+    "[tb] 256 cores: 4 groups x 16 tiles x 4 cores, 16 banks/tile",
+    "R9 instret 25260594 fin_sum 4243296256 fin_max 4294765456 fin0 4294765456",
+    "R9DB start 1849 | r0 arr_sum 10299008 last 40745 wake 40990 | r1 arr_sum 20211286 last 79449 wake 79584 | r2 arr_sum 30098868 last 118079 wake 118219 | r3 arr_sum 39984256 last 156696 wake 158728",
+    "dct_db cycles 158832 ops 12582912 op/cycle x100 7922 ok 0",
+    "[tb] EOC 0 after 509247 cycles"
+   ],
+   "cycles": 158832,
+   "ops": 12582912,
+   "self_check": true,
+   "instret": 25260594,
+   "fin_sum": 4243296256,
+   "fin_max": 4294765456,
+   "fin0": 4294765456,
+   "db": {
+    "start": 1849,
+    "rounds": [
+     {
+      "arr_sum": 10299008,
+      "last": 40745,
+      "wake": 40990
+     },
+     {
+      "arr_sum": 20211286,
+      "last": 79449,
+      "wake": 79584
+     },
+     {
+      "arr_sum": 30098868,
+      "last": 118079,
+      "wake": 118219
+     },
+     {
+      "arr_sum": 39984256,
+      "last": 156696,
+      "wake": 158728
+     }
+    ]
+   }
+  },
+  {
+   "program": "axpy",
+   "config": "g4t16c4",
+   "cores": 256,
+   "exit": 0,
+   "ok": true,
+   "output": [
+    "[tb] 256 cores: 4 groups x 16 tiles x 4 cores, 16 banks/tile",
+    "R9 instret 428816 fin_sum 729984 fin_max 2860 fin0 2841",
+    "axpy cycles 3374 ops 196608 op/cycle x100 5827 ok 0",
+    "[tb] EOC 0 after 17957 cycles"
+   ],
+   "cycles": 3374,
+   "ops": 196608,
+   "self_check": true,
+   "instret": 428816,
+   "fin_sum": 729984,
+   "fin_max": 2860,
+   "fin0": 2841
+  },
+  {
+   "program": "axpy_solo",
+   "config": "g4t16c4",
+   "cores": 256,
+   "exit": 0,
+   "ok": true,
+   "output": [
+    "[tb] 256 cores: 4 groups x 16 tiles x 4 cores, 16 banks/tile",
+    "R9 instret 430856 fin_sum 4294116446 fin_max 4294963948 fin0 2890",
+    "axpy cycles 2890 ops 196608 op/cycle x100 6803 ok 0",
+    "[tb] EOC 0 after 21296 cycles"
+   ],
+   "cycles": 2890,
+   "ops": 196608,
+   "self_check": true,
+   "instret": 430856,
+   "fin_sum": 4294116446,
+   "fin_max": 4294963948,
+   "fin0": 2890
+  },
+  {
+   "program": "axpy_db",
+   "config": "g4t16c4",
+   "cores": 256,
+   "exit": 0,
+   "ok": true,
+   "output": [
+    "[tb] 256 cores: 4 groups x 16 tiles x 4 cores, 16 banks/tile",
+    "R9 instret 1016916 fin_sum 4244353792 fin_max 4294769587 fin0 4294769587",
+    "R9DB start 1887 | r0 arr_sum 913194 last 4080 wake 4296 | r1 arr_sum 1469383 last 6273 wake 6896 | r2 arr_sum 2147541 last 8903 wake 9582 | r3 arr_sum 2829677 last 11557 wake 12611",
+    "axpy_db cycles 12689 ops 393216 op/cycle x100 3098 ok 0",
+    "[tb] EOC 0 after 291970 cycles"
+   ],
+   "cycles": 12689,
+   "ops": 393216,
+   "self_check": true,
+   "instret": 1016916,
+   "fin_sum": 4244353792,
+   "fin_max": 4294769587,
+   "fin0": 4294769587,
+   "db": {
+    "start": 1887,
+    "rounds": [
+     {
+      "arr_sum": 913194,
+      "last": 4080,
+      "wake": 4296
+     },
+     {
+      "arr_sum": 1469383,
+      "last": 6273,
+      "wake": 6896
+     },
+     {
+      "arr_sum": 2147541,
+      "last": 8903,
+      "wake": 9582
+     },
+     {
+      "arr_sum": 2829677,
+      "last": 11557,
+      "wake": 12611
+     }
+    ]
+   }
+  },
+  {
+   "program": "dotp",
+   "config": "g4t16c4",
+   "cores": 256,
+   "exit": 0,
+   "ok": true,
+   "output": [
+    "[tb] 256 cores: 4 groups x 16 tiles x 4 cores, 16 banks/tile",
+    "R9 instret 331536 fin_sum 511585 fin_max 2046 fin0 2007",
+    "dotp cycles 2626 ops 196608 op/cycle x100 7486 ok 0",
+    "[tb] EOC 0 after 800880 cycles"
+   ],
+   "cycles": 2626,
+   "ops": 196608,
+   "self_check": true,
+   "instret": 331536,
+   "fin_sum": 511585,
+   "fin_max": 2046,
+   "fin0": 2007
+  },
+  {
+   "program": "dotp_solo",
+   "config": "g4t16c4",
+   "cores": 256,
+   "exit": 0,
+   "ok": true,
+   "output": [
+    "[tb] 256 cores: 4 groups x 16 tiles x 4 cores, 16 banks/tile",
+    "R9 instret 333576 fin_sum 4294351980 fin_max 4294964875 fin0 2039",
+    "dotp cycles 2039 ops 196608 op/cycle x100 9642 ok 0",
+    "[tb] EOC 0 after 803218 cycles"
+   ],
+   "cycles": 2039,
+   "ops": 196608,
+   "self_check": true,
+   "instret": 333576,
+   "fin_sum": 4294351980,
+   "fin_max": 4294964875,
+   "fin0": 2039
+  },
+  {
+   "program": "dotp_db",
+   "config": "g4t16c4",
+   "cores": 256,
+   "exit": 0,
+   "ok": true,
+   "output": [
+    "[tb] 256 cores: 4 groups x 16 tiles x 4 cores, 16 banks/tile",
+    "R9 instret 830351 fin_sum 4244335872 fin_max 4294769517 fin0 4294769517",
+    "R9DB start 1819 | r0 arr_sum 794688 last 3654 wake 3795 | r1 arr_sum 1245364 last 5416 wake 5526 | r2 arr_sum 1693364 last 7167 wake 7230 | r3 arr_sum 2131102 last 8941 wake 8969",
+    "dotp_db cycles 9046 ops 393216 op/cycle x100 4346 ok 0",
+    "[tb] EOC 0 after 1811386 cycles"
+   ],
+   "cycles": 9046,
+   "ops": 393216,
+   "self_check": true,
+   "instret": 830351,
+   "fin_sum": 4244335872,
+   "fin_max": 4294769517,
+   "fin0": 4294769517,
+   "db": {
+    "start": 1819,
+    "rounds": [
+     {
+      "arr_sum": 794688,
+      "last": 3654,
+      "wake": 3795
+     },
+     {
+      "arr_sum": 1245364,
+      "last": 5416,
+      "wake": 5526
+     },
+     {
+      "arr_sum": 1693364,
+      "last": 7167,
+      "wake": 7230
+     },
+     {
+      "arr_sum": 2131102,
+      "last": 8941,
+      "wake": 8969
+     }
+    ]
+   }
+  },
+  {
+   "program": "omptest",
+   "config": "g4t16c4",
+   "cores": 256,
+   "exit": 0,
+   "ok": true,
+   "output": [
+    "[tb] 256 cores: 4 groups x 16 tiles x 4 cores, 16 banks/tile",
+    "omptest parallel 141507 serial 1 speedup x100 0 of 256 ok",
+    "[tb] EOC 0 after 166894 cycles"
+   ],
+   "parallel": 141507,
+   "serial": 1,
+   "self_check": true
+  },
+  {
+   "program": "raytrace",
+   "config": "g4t16c4",
+   "cores": 256,
+   "exit": 0,
+   "ok": true,
+   "output": [
+    "[tb] 256 cores: 4 groups x 16 tiles x 4 cores, 16 banks/tile",
+    "raytrace parallel 226968 serial 25804778 speedup x100 11369 of 256 ok",
+    "[tb] EOC 0 after 26119035 cycles"
+   ],
+   "parallel": 226968,
+   "serial": 25804778,
+   "self_check": true
+  },
+  {
+   "program": "bfs",
+   "config": "g4t16c4",
+   "cores": 256,
+   "exit": 0,
+   "ok": true,
+   "output": [
+    "[tb] 256 cores: 4 groups x 16 tiles x 4 cores, 16 banks/tile",
+    "bfs parallel 82432 serial 2317046 speedup x100 2810 of 256 ok",
+    "[tb] EOC 0 after 3699132 cycles"
+   ],
+   "parallel": 82432,
+   "serial": 2317046,
+   "self_check": true
+  },
+  {
+   "program": "histeq",
+   "config": "g4t16c4",
+   "cores": 256,
+   "exit": 0,
+   "ok": true,
+   "output": [
+    "[tb] 256 cores: 4 groups x 16 tiles x 4 cores, 16 banks/tile",
+    "histeq parallel 315394 serial 5012880 speedup x100 1589 of 256 ok",
+    "[tb] EOC 0 after 11742638 cycles"
+   ],
+   "parallel": 315394,
+   "serial": 5012880,
+   "self_check": true
+  }
+ ]
+}

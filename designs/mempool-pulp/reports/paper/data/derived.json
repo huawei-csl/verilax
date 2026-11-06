@@ -6,8 +6,7 @@
  "not_yet": {
   "tile": "CORE-OPEN-001 and ISA-XPULP-001: the IPU gains the 16x16 MAC, ALU and clip groups and an early-exit divider, so the tile's area and paths change (#148e)",
   "fig10": "DMA-BE-001: this variant's backends differ; the AXI-utilisation sweep is #148f's",
-  "axi": "\u00a7V-E's radix and RO-cache study needs mempool's study parameters in this tree (#148f)",
-  "256": "the 256-core runs (as mempool's #141p) are not yet run on this tree"
+  "axi": "\u00a7V-E's radix and RO-cache study needs mempool's study parameters in this tree (#148f)"
  },
  "kernels": {
   "g4t2c2/matmul": {
@@ -628,8 +627,8 @@
   "RunCount": "56",
   "RunsOk": "56",
   "RunsUsed": "33",
-  "ImportDate": "2026-11-03 16:19 UTC",
-  "ImportCommit": "afd1454",
+  "ImportDate": "2026-11-06 10:44 UTC",
+  "ImportCommit": "203f9c6",
   "MpRunDate": "2026-10-30 16:26 UTC",
   "MpRunCommit": "1aa214f",
   "Simulator": "Verilator 5.044 2026-01-01 rev conda-forge build 0",

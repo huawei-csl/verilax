@@ -42,9 +42,10 @@ run is now this variant's own.
   ablation), §5.5 (the AXI study: the mempool RTL ran it, but this variant's
   kernels and RTL lack its study parameters), Fig. 10 (this variant's DMA
   backend count is not yet a parameter), Figs. 11, 12, 16, 17 and the power
-  columns (#148e, #148f, with #141e), and every 256-core number (#148f).
-- **Not this edition:** the 256-core runs on this variant's RTL. The mempool
-  variant's took seven hours (#141p); they are #148f's, or the next edition's.
+  columns (#148e, #148f, with #141e).
+- **Since this edition (2026-11-06, #148f):** the 256-core runs on this
+  variant's RTL, all 20 passing, in [§ 256 cores](#256-cores-this-variant-beside-the-mempool-variant).
+  The per-figure tables below still state the 16-core numbers.
 
 ## What is measured where
 
@@ -97,13 +98,102 @@ imported read-only; facts flow from the mempool tree to this one only.
   `not reproduced` and `not run`.
   - Every paper criterion is about the 256-core cluster. A 16-core result can
     therefore only *indicate* a verdict, and the verdict column says
-    **`not run`** until this variant's 256-core run exists (TODO #148f).
+    **`not run`** in the per-figure tables below, which are the 16-core edition's;
+    the 256-core verdicts are in [§ 256 cores](#256-cores-this-variant-beside-the-mempool-variant).
   - The indication comes after the arrow, for example `not run → indicates deviates`.
 - **ASAP7 against 22FDX is a known limitation.** Absolute mm², W, MHz and
   GOPS/W are never judged (mempool D-0020, "What was spent").
 - **D-\* references.** A bare D-/Q- number is this tree's
   ([`ndf/decisions/`](../ndf/decisions/)). "mempool D-" is the paper-only tree's.
   This tree's D-0001…D-0004 are not the mempool tree's D-0001…D-0004.
+
+## 256 cores: this variant beside the mempool variant
+
+TODO #148f's RTL slice: `make measure256` on `g4t16c4`, 4 groups × 16 tiles × 4 cores,
+at `34abfe6` (20 runs, 0 failed, 7 hours). Every number here is in
+[`paper/data/derived256.json`](paper/data/derived256.json) under `vs_mempool`, and the
+table is [`paper/generated/tab_vs_256.tex`](paper/generated/tab_vs_256.tex). Figs. 6, 7, 10
+and §V-E still need their study parameters in this tree; power, area and Figs. 11, 12, 16
+and 17 wait on #148e and #141e.
+
+**The baseline is the mempool variant's record from before its class counters**
+(`051cd9b`), not its latest (`7b1a861`). #141s's instrumentation adds instructions to
+the timed region, which moves code: that alone changed the mempool variant's own
+kernels by up to 2.8 % (axpy_db −2.8 %, dct +1.6 %). This variant has no counters, so its
+runs are instrumented as that older record's are. The counters do not change timing:
+the applications, which the instrumentation does not touch, take the same cycles in both
+records, and `import_records.py` refuses the baseline if that stops holding. Against the
+latest record dct would show −1.6 %, a gap with no delta behind it. **The 16-core "same
+code" spread below (dct −1.6 to +2.6 %) is this same effect:** those rows compare against
+the mempool variant's current record.
+
+| Program | mempool, cycles | this variant, cycles | Δ cycles | Δ instructions | Delta behind the gap |
+| --- | ---: | ---: | ---: | ---: | --- |
+| matmul | 144,103 | 143,172 | −0.6 % | −7.3 % | Xpulpimg; the cycles are far short of the instructions (below) |
+| conv2d | 19,630 | 19,630 | 0.0 % | 0.0 % | none: cycle for cycle |
+| dct | 76,232 | 76,232 | 0.0 % | 0.0 % | none: cycle for cycle |
+| axpy | 3,611 | 3,374 | **−6.6 %** | −11.0 % | Xpulpimg (D-0003) |
+| dotp | 2,860 | 2,626 | **−8.2 %** | −13.6 % | Xpulpimg (D-0003) |
+| matmul_db | 186,084 | 166,071 | **−10.8 %** | −7.4 % | Xpulpimg, and mostly L0 placement in the *mempool* binary (below) |
+| conv2d_db | 35,756 | 35,438 | −0.9 % | 0.0 % | none named: same instructions, under the instrumentation's reach |
+| dct_db | 158,860 | 158,832 | 0.0 % | 0.0 % | none |
+| axpy_db | 12,324 | 12,689 | **+3.0 %** | 0.0 % | the DMA (D-0004): setup +118, copy and sync +367, compute −106 cycles |
+| dotp_db | 9,029 | 9,046 | +0.2 % | 0.0 % | none |
+| raytrace, parallel / serial | 227,032 / 25,975,897 | 226,968 / 25,804,778 | 0.0 / −0.7 % | | the divider (D-0002) |
+| bfs, parallel / serial | 82,432 / 2,317,046 | 82,432 / 2,317,046 | 0.0 / 0.0 % | | none |
+| histeq, parallel / serial | 317,305 / 5,739,927 | 315,394 / 5,012,880 | −0.6 / **−12.7 %** | | the divider (D-0002) |
+
+**matmul_db is mostly L0 placement, which answers #148c's open question.** The L0 is four
+lines of 32 bytes. The mempool variant's inner loop is 27 instructions, 108 bytes, so it
+fits in four lines only if it starts at a line offset of at most 20 bytes; this variant's
+is 25 instructions, 100 bytes, which always fits. The mempool binaries that overflow are
+exactly the outliers:
+
+| Cluster | mempool matmul_db: loop offset, L0 lines | this variant: L0 lines | Δ cycles |
+| --- | ---: | ---: | ---: |
+| `g4t2c2` | 28, **5** | 4 | **−19 %** |
+| `g4t16c4` | 24, **5** | 4 | **−10.8 %** |
+| `g1t4c4` | 16, 4 | 4 | −6.1 % |
+| `g2t2c4` | 16, 4 | 4 | −5.0 % |
+
+The gap is all compute (163,449 against 183,668 cycles; its copy and sync are under 1 %
+of the run), so it is not the DMA. This is read from the disassembly of the four pairs
+of binaries and matches on all four clusters; no run has moved the loop to confirm it.
+Without the placement the gain would be about the −5 to −6 % of the other two clusters. The
+16-core binaries and deltas are `build/sim/<cluster>/kernels` and `reports/cycles/`'s. The
+256-core ones are the instrumented `r9-paper` builds, the mempool variant's with #141s's
+counters, under which its matmul_db takes the same 186,084 cycles. So the −10.8 % is not a
+design gain to credit to Xpulpimg, and the mempool variant's matmul_db at 256 cores
+(IPC 0.60, Fig. 15) is itself held back by it.
+
+**Still not traced:** plain matmul retires 7.3 % fewer instructions but saves only 0.6 %
+of its cycles at 256 cores, and 0.9 % on the solo baseline, where no other core
+contends. Its loop fits in four lines on both variants; this variant's ends exactly on
+a line boundary.
+
+**The DMA, #148d's and this file's open question, barely shows at 256 cores either.**
+Three of the five double-buffered runs stay within 1 %, and matmul_db is the placement. Only
+axpy_db moves, the one kernel whose steady rounds are not compute-bound (75 % compute):
+its two steady rounds wait about 200 cycles longer for the copy (623 and 679 cycles
+against 410 and 489). Read its +3.0 % with the instrumentation's reach in mind, since
+#141s's alone moved it by −2.8 %; the per-round copy times are the firmer evidence.
+
+**Verdicts at 256 cores** (the scale of mempool D-0021, the same tolerances as
+#141h's report). None differs from the mempool variant's; the deltas do not change a
+verdict.
+
+| Criterion | Paper | mempool (`051cd9b`) | this variant | Verdict |
+| --- | --- | --- | --- | --- |
+| IPC (VER-KERN-001): matmul / conv2d / dct / axpy / dotp | 0.88 / 0.87 / 0.93 / 0.76 / 0.74 | 0.77 / 0.58 / 0.64 / 0.52 / 0.52 | **0.72 / 0.58 / 0.64 / 0.50 / 0.49** | `deviates`, all five (±5 %) |
+| OP/cycle: the same | 285 / 336 / 168 / 90 / 92 | 233 / 88 / 83 / 54 / 69 | **234 / 88 / 83 / 58 / 75** | `deviates`, all five (±5 %) |
+| Speed-up with the barrier (VER-SCALE-001), % of ideal | ≈88 / 91 / 92 / 76 / 74 | 85 / 75 / 98 / 86 / 78 | **85 / 75 / 98 / 86 / 78** | `reproduced` for matmul and dotp, `deviates` for the others (±5 points) |
+| Applications (VER-APP-001), % of ideal: raytrace / BFS / histeq | 91 / 51 / 40 | 45 / 11 / 7 | **44 / 11 / 6** | `deviates`, all three (±5 %) |
+
+Xpulpimg lowers IPC where it removes instructions, as at 16 cores, while OP/cycle rises:
+axpy +7 %, dotp +9 %. **The applications collapse here too:** the 256-core collapse is
+not something these deltas touch. The early-exit divider lowers histogram equalization's
+speed-up further (18.1× → 15.9×), because it helps the serial baseline (−12.7 %) far more
+than the parallel run (−0.6 %).
 
 ## Per figure, table and headline claim
 
@@ -201,7 +291,7 @@ record, the same binaries' sources before this variant's Xpulpimg.
 IPC here counts barrier sleep (mempool D-0021 item 4). Xpulpimg lowers IPC
 where it removes instructions (dotp: 0.64–0.68 in the mempool tree) while the
 kernel gets faster, so OP/cycle is the fairer comparison between the trees.
-Power and GOPS/W need #148e, #141e and #148f; the 256-core sizes need #148f.
+Power and GOPS/W need #148e, #141e and #148f.
 Clang 18 still emits **0** CORE-V instructions for the five kernels by itself
 ([`paper/generated/tab_xcv.tex`](paper/generated/tab_xcv.tex)); the kernels
 reach Xpulpimg through `runtime.h`'s intrinsics (#148c).
@@ -260,8 +350,8 @@ compute), so this variant's different backend barely moves the whole runs:
 except matmul, within 1.1 % of the mempool tree's. matmul's gain is its
 shorter loop, not the DMA. Its −19.3 % on `g4t2c2`, against −4.5 to −5.9 % on the
 other two clusters and −8 to −10 % for the single-round matmul, is more than
-the loop explains and still not traced (#148c found the same; #148f's report
-should trace it).
+the loop explains: in the mempool binary on `g4t2c2` that loop overflows the L0
+(traced in [§ 256 cores](#256-cores-this-variant-beside-the-mempool-variant)).
 
 ### §8.2.2: applications (VER-APP-001)
 
@@ -275,9 +365,8 @@ should trace it).
 The early-exit divider speeds up the serial run more than the parallel one,
 so it **lowers** histogram equalization's speed-up: the parallel run spends
 a smaller share of its cycles dividing than the serial one, which the
-divider's 13.6–15.2 % against 4.0–4.2 % shows but whose cause is not traced. The mempool variant's
-256-core applications collapse (its edition two); whether this variant's do
-too waits on #148f.
+divider's 13.6–15.2 % against 4.0–4.2 % shows but whose cause is not traced. Both variants'
+256-core applications collapse ([§ 256 cores](#256-cores-this-variant-beside-the-mempool-variant)).
 
 ### Fig. 16: energy per instruction (VER-EPI-001)
 
@@ -328,7 +417,7 @@ They are restated here in full so that this file stands alone.
 | OpenMP | own runtime | own runtime on Clang's `__kmpc` ABI, one spin lock for every critical section | mempool D-0029 |
 | Halide | the LLVM RISC-V backend | the **C backend** (Halide 18's RISC-V backend demands RVV) | mempool D-0029 |
 | Application inputs | not given | invented or resized: 64×64 rays, 8 192 BFS vertices, a 256×256 image (at 256 cores) | mempool D-0018, D-0029 |
-| Evaluation size | 256 cores in RTL simulation | this variant's RTL on three 16-core reduced clusters; the 256-core runs are #148f's | D-0001, mempool D-0006 |
+| Evaluation size | 256 cores in RTL simulation | this variant's RTL on three 16-core reduced clusters and at 256 cores (#148f; Table 1's power and the post-layout figures still owed) | D-0001, mempool D-0006 |
 
 Edition one found that the mempool variant's MAC sat at another encoding than
 CORE-V's `cv.mac`; #148c re-encoded it (D-0003, D-0006).
@@ -369,20 +458,19 @@ Where this variant's own story differs from the mempool variant's:
    cores.** This variant's backend (two outstanding transactions,
    realignment) leaves the double-buffered runs within 1.1 % of the mempool
    tree's, matmul aside, because the transfers are hidden behind compute.
-   Whether that holds at 256 cores, where the mempool variant's L2 traffic
-   grows sixteenfold, is #148f's question, as is the matmul_db outlier on
-   `g4t2c2`.
+   It holds at 256 cores too, axpy_db aside, and the matmul_db outlier on
+   `g4t2c2` is L0 placement in the mempool binary
+   ([§ 256 cores](#256-cores-this-variant-beside-the-mempool-variant)).
 
 ## What this edition could not do
 
-- Nothing at 256 cores on this variant's RTL (#148f; the mempool variant's
-  took seven hours), and no power, energy or post-layout figure (#148e, #141e).
+- No power, energy or post-layout figure (#148e, #141e).
 - Fig. 14's six-way split: this variant's core has no class counters (they
   came to the mempool core after the fork, #141s). That split also bears on
   Q-001.
 - The I$ ablation, the AXI-radix study and the DMA backend sweep, whose
   parameters this variant's RTL lacks.
-- Tracing matmul_db's −19.3 % on `g4t2c2`.
+- Confirming matmul_db's L0 placement with a run that moves the loop.
 - No architecture diagrams. Fig. 1, 2, 3, 8 and 9 are placeholders; the mempool
   paper draws its own since #141j, from its RTL's parameters, and a later
   edition should draw this variant's (Fig. 9 shows a different DMA).

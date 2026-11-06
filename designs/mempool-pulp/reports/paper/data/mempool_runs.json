@@ -1,8 +1,8 @@
 {
  "import": {
   "imported_by": "designs/mempool-pulp/reports/paper/scripts/import_records.py",
-  "imported_on": "2026-11-03 16:19 UTC",
-  "imported_at_commit": "afd1454",
+  "imported_on": "2026-11-06 10:44 UTC",
+  "imported_at_commit": "203f9c6",
   "inputs_unchanged_since_record": [
    "designs/mempool/hw",
    "designs/mempool/sw",

@@ -351,23 +351,47 @@ def write_tables(runs, mpr, isa, prog, by, km, mkm, dm, am, nm, out):
 
 # --- the full 256-core cluster (as the mempool tree's #141p; TODO #148f) -------------
 
-def deltas(name: str, prog) -> str:
-    """Which of this tree's deltas can move a program's timing: Xpulpimg (D-0003)
-    where the binary carries its instructions, the divider (D-0002) where the timed
-    region divides, the DMA (D-0004) for the double-buffered kernels."""
-    p = prog.get(name) or prog.get(name.removesuffix("_db"))
-    xp = any(k.startswith(("p.", "cv.")) and v for k, v in p["counts"].items())
-    on = (("Xpulpimg", xp), ("divider", p["divides_timed"] > 0), ("DMA", name.endswith("_db")))
-    return ", ".join(x for x, y in on if y) or "--"
+def db_phases(r) -> tuple[int, int, int]:
+    """A double-buffered run's setup before its first round, its compute (each
+    round's start to its last core's arrival) and its copy and sync (that arrival
+    to the wake), in cycles."""
+    db, compute, copy = r["db"], 0, 0
+    s = db["start"]
+    for x in db["rounds"]:
+        compute += x["last"] - s
+        copy += x["wake"] - x["last"]
+        s = x["wake"]
+    return db["start"], compute, copy
 
 
-def write_full_vs(runs, mpr, prog, out):
+# What a record cannot show: traced in the binaries, ../DIFFERENCES.md "256 cores".
+TRACED = {"matmul_db": "L0 placement"}
+
+
+def gap_deltas(name: str, x, y) -> str:
+    """Which of this tree's deltas moved a program, read from the two runs (x ours, y
+    the mempool tree's), not from what the binary could do: Xpulpimg where fewer
+    instructions retire, the divider where an application's cycles differ, the DMA
+    where setup and copy together move by 1 % of the run."""
+    if name in APPS:
+        return "divider" if (x["parallel"], x["serial"]) != (y["parallel"], y["serial"]) else "--"
+    on = [("Xpulpimg", x["instret"] < 0.995 * y["instret"])]
+    if name.endswith("_db"):
+        (xs, _, xc), (ys, _, yc) = db_phases(x), db_phases(y)
+        on.append(("DMA", abs(xs + xc - ys - yc) >= 0.01 * y["cycles"]))
+    return ", ".join([n for n, o in on if o] + ([TRACED[name]] if name in TRACED else [])) or "--"
+
+
+def write_full_vs(runs, mpr, current, out):
     """Table I and Figs. 13-15 at 256 cores from data/runs256.json, drawn by the
     mempool paper's own write_full, and this tree's numbers beside the mempool
-    tree's (data/mempool_runs256.json): tab_vs_256.tex and macros_vs_256.tex."""
+    tree's: tab_vs_256.tex and macros_vs_256.tex. `mpr` is its record before #141s's
+    class counters (data/mempool_runs256_precounter.json), instrumented as ours is;
+    `current` is its latest, whose gap goes in derived256.json only."""
     c = mp.FULL
     by = {(r["config"], r["program"]): r for r in runs["runs"]}
     mby = {(r["config"], r["program"]): r for r in mpr["runs"]}
+    cur = {r["program"]: r for r in current["runs"]}
     mp.DERIVED = out / "derived.json" if out != PAPER else PAPER / "data" / "derived.json"
     mp.write_full(runs, by)
     km, mkm = mp.kernel_metrics(by, (c,)), mp.kernel_metrics(mby, (c,))
@@ -395,17 +419,24 @@ def write_full_vs(runs, mpr, prog, out):
         mac[f"FullAppIdeal{n}"], mac[f"FullAppIdealMp{n}"] = f(x["of_ideal"] * 100, 0), f(y["of_ideal"] * 100, 0)
     vs = {}
     for name, mc, pc, mi, pi, ms, ps in rows:
+        x, y = by[(c, name)], mby[(c, name)]
+        why = gap_deltas(name, x, y)
         vs[name] = {"cycles_mempool": mc, "cycles_pulp": pc, "cycles_delta_pct": pct(pc, mc),
                     "ipc_mempool": mi, "ipc_pulp": pi, "speedup_mempool": ms, "speedup_pulp": ps,
-                    "deltas": deltas(name, prog)}
+                    "deltas": why}
+        if name not in APPS:
+            vs[name]["cycles_delta_vs_current_pct"] = pct(x["cycles"], cur[name]["cycles"])
+            vs[name]["instret_delta_pct"] = pct(x["instret"], y["instret"])
+        if name.endswith("_db"):
+            vs[name]["phases_pulp"], vs[name]["phases_mempool"] = db_phases(x), db_phases(y)
         ipc = f"{f(mi)} & {f(pi)}" if mi is not None else "-- & --"
         sp = f"{f(ms, 1 if ms < 100 else 0)} & {f(ps, 1 if ps < 100 else 0)}" if ms is not None else "-- & --"
         lines.append(f"{name.replace('_', chr(92) + '_')} & {mp.thin(mc)} & {mp.thin(pc)} & "
-                     f"{f(pct(pc, mc), 1)} & {ipc} & {sp} & {deltas(name, prog)} \\\\")
+                     f"{f(pct(pc, mc), 1)} & {ipc} & {sp} & {why} \\\\")
     (GEN / "tab_vs_256.tex").write_text("\n".join(lines) + "\n")
     mac["FullRunDateMp"], mac["FullRunCommitMp"] = mpr["date"], mpr["commit"]
     (GEN / "macros_vs_256.tex").write_text(
-        "% written by scripts/make_figures.py from data/runs256.json and data/mempool_runs256.json -- do not edit\n"
+        "% written by scripts/make_figures.py from data/runs256.json and data/mempool_runs256_precounter.json -- do not edit\n"
         + "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(mac.items())))
     d = mp.DERIVED.with_name("derived256.json")
     summ = json.loads(d.read_text())
@@ -447,8 +478,9 @@ def main() -> int:
         bad = [r["program"] for r in runs256["runs"] if not r["ok"]]
         if bad:
             raise SystemExit(f"make_figures: runs256.json has runs that did not pass: {bad}")
-        mpr256 = json.loads((PAPER / "data" / "mempool_runs256.json").read_text())
-        write_full_vs(runs256, mpr256, prog, out)
+        pre = json.loads((PAPER / "data" / "mempool_runs256_precounter.json").read_text())
+        cur = json.loads((PAPER / "data" / "mempool_runs256.json").read_text())
+        write_full_vs(runs256, pre, cur, out)
     return 0
 
 

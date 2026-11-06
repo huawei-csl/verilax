@@ -37,7 +37,7 @@ all: $(FIGURES) $(GEN) $(if $(wildcard data/runs256.json),$(FULL))
 
 MP_FIGS := ../../../mempool/reports/paper/scripts/make_figures.py
 
-$(FIGURES) $(GEN) $(FULL) &: scripts/make_figures.py $(MP_FIGS) $(wildcard data/*.json)
+$(FIGURES) $(GEN) $(FULL) &: scripts/make_figures.py $(MP_FIGS) $(filter-out data/derived%,$(wildcard data/*.json))
 	$(PY) scripts/make_figures.py
 
 measure:
