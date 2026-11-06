@@ -28,9 +28,11 @@ DEFINE_BARRIER
 #ifdef OMP_STATS
 #undef APP_MAIN
 #ifdef APP_PAR_ONLY
-#define APP_SERIAL_AND_CHECK(serial_fn, check_fn) (void)serial_fn; (void)check_fn
+#define APP_SERIAL(serial_fn) (void)serial_fn
+#define APP_CHECK(check_fn) (void)check_fn
 #else
-#define APP_SERIAL_AND_CHECK(serial_fn, check_fn) serial_fn(); err = check_fn()
+#define APP_SERIAL(serial_fn) serial_fn()
+#define APP_CHECK(check_fn) err = check_fn()
 #endif
 #define APP_MAIN(name, setup_fn, parallel_fn, serial_fn, check_fn)             \
   int main(uint32_t id) {                                                     \
@@ -41,8 +43,9 @@ DEFINE_BARRIER
     int err = 0;                                                              \
     uint32_t i0 = rdinstret(), t0 = rdcycle(); parallel_fn();                 \
     uint32_t t1 = rdcycle(), i1 = rdinstret();                                \
-    APP_SERIAL_AND_CHECK(serial_fn, check_fn);                                \
+    APP_SERIAL(serial_fn);                                                    \
     uint32_t t2 = rdcycle(), i2 = rdinstret();                                \
+    APP_CHECK(check_fn);                                                      \
     err |= omp_stats_print();                                                 \
     puts_(name); puts_(" par "); putu(t1 - t0); puts_(" par_ins0 ");          \
     putu(i1 - i0); puts_(" ser "); putu(t2 - t1); puts_(" ser_ins ");         \

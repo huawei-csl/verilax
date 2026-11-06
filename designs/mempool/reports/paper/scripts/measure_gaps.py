@@ -8,6 +8,8 @@
                without its serial reference, about 7 h at this model's speed;
                derived256.json has its cycles. BFS's reference runs here, since
                the split needs its instructions too.
+               A run without a reference still prints the few cycles between its
+               stamps, so which runs have one is stated here, not read off them.
 
     python designs/mempool/reports/paper/scripts/measure_gaps.py [--cfg g4t16c4]
 
@@ -67,7 +69,7 @@ def split(s: dict, serial: int | None = None) -> dict:
          "scheduling": (s["sched"] + s["wake"]) / total,
          "alone": (total - s["region"] - s["wake"] - outside) / total,
          "work_excess": (work - t_ser) / total}
-    if s["ser_ins"] and serial is None:
+    if serial is None:
         i_par = s["ins_region"] - s["ins_runtime"] + s["par_ins0"] - s["ins_region0"]
         r["instructions_par"], r["instructions_ser"] = i_par, s["ser_ins"]
         r["extra_instructions"] = (i_par - s["ser_ins"]) * (t_ser / s["ser_ins"]) / total
@@ -86,10 +88,11 @@ def main(argv=None) -> int:
     exe = ms.build_sim(cfg)
     ms.BUILD = DESIGN / "build" / "gaps"
     clean = json.loads((DATA / "derived256.json").read_text())["apps"] if full else None
+    par_only = {"raytrace"} if full else set()
     jobs = {
         "latency_all": ms.build_program("latency_all", cfg),
         "raytrace": ms.build_program("raytrace", cfg, app=True,
-                                     extra_defines={"OMP_STATS": 1, **({"APP_PAR_ONLY": 1} if full else {})}),
+                                     extra_defines={"OMP_STATS": 1, **({"APP_PAR_ONLY": 1} if "raytrace" in par_only else {})}),
         "bfs": ms.build_program("bfs", cfg, app=True, extra_defines={"OMP_STATS": 1}),
     }
 
@@ -106,10 +109,11 @@ def main(argv=None) -> int:
         return 1
 
     apps = {n: parse_stats(done[n][1]) for n in ("raytrace", "bfs")}
-    shares = {n: split(s, clean[n]["serial"] if full and not s["ser"] else None) for n, s in apps.items()}
+    shares = {n: split(s, clean[n]["serial"] if n in par_only else None) for n, s in apps.items()}
     if full:
         for n in shares:       # what the counting cost, against the run without it
             shares[n]["counted_over_clean"] = apps[n]["par"] / clean[n]["parallel"]
+        shares["bfs"]["serial_over_clean"] = apps["bfs"]["ser"] / clean["bfs"]["serial"]
     rec = {"written_by": "designs/mempool/reports/paper/scripts/measure_gaps.py",
            "date": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
            "commit": subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=REPO, text=True,
