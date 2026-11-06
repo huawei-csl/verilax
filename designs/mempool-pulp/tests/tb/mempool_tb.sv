@@ -27,6 +27,10 @@
 // --binary --timing; plusargs +l2=<hex> (32-bit words from 0x8000_0000),
 // +max_cycles=<n>, +trace_rsp to log every core's memory responses, +vcd=<path>
 // for the common per-cycle dump hdl/scripts/port_coverage.py reads (TODO #131d).
+// Every DMA transfer is reported as it completes, `[tb] dma <id> start <cycle>
+// done <cycle> r <beats> w <beats>`: the cycles the frontend took its START and
+// recorded it DONE, and the R and W beats every group port carried meanwhile
+// (VER-DMA-001's utilization, TODO #148f).
 module mempool_tb;
   import mempool_pkg::*;
 
@@ -38,14 +42,20 @@ module mempool_tb;
   parameter int unsigned SeqBits          = 6;
   parameter int unsigned NumOutstanding   = 8;
   parameter bit          TileOnly         = 1'b0;
+  parameter int unsigned NumDmaBackends   = 0;           // per group; 0: the design's own
+  parameter int unsigned AxiRadix         = 16;          // VER-AXI-001's space (mempool:D-0034)
+  parameter bit          RocEnable        = 1'b1;
+  parameter int unsigned RocLineBits      = 512;
   localparam int unsigned AxiDW = 512;
   localparam int unsigned T     = NumTilesPerGroup;
   localparam int unsigned G     = TileOnly ? 1 : NumGroups;      // AXI ports
   localparam int unsigned CW    = cl2(NumCoresPerTile);
   localparam int unsigned TagW  = cl2(NumOutstanding);
-  localparam int unsigned NBE   = (T >= 4) ? 4 : T;      // DMA backends per group
+  localparam int unsigned NBE   = (NumDmaBackends != 0) ? NumDmaBackends
+                                : (T >= 4) ? 4 : T;      // DMA backends per group
   localparam int unsigned IdW   = 1 + CW + TagW + ((T > 1 && !TileOnly) ? $clog2(T) : 0)
-                                + (TileOnly ? 0 : 1 + $clog2(1 + NBE));   // RO cache, outer node
+                                + (TileOnly ? 0 : 1 + $clog2(1 + NBE))    // RO cache, outer node
+                                + ((!TileOnly && AxiRadix < T) ? 1 : 0);  // a lower level's cache
   localparam int unsigned NC    = TileOnly ? NumCoresPerTile : NumCoresPerTile * T * G;
   localparam int unsigned L2Words = 1 << 22;   // 16 MiB (D-0013)
   localparam int unsigned L2Lat   = 12;
@@ -76,7 +86,10 @@ module mempool_tb;
       .NumCoresPerTile (NumCoresPerTile), .NumBanksPerTile (NumBanksPerTile),
       .NumTilesPerGroup(NumTilesPerGroup), .NumGroups      (NumGroups),
       .BankWords       (BankWords),        .SeqBits        (SeqBits),
-      .NumOutstanding  (NumOutstanding),   .AxiDW          (AxiDW)
+      .NumOutstanding  (NumOutstanding),   .AxiDW          (AxiDW),
+      .NumDmaBackends  (NumDmaBackends),
+      .AxiRadix        (AxiRadix),         .RocEnable      (RocEnable),
+      .RocLineBits     (RocLineBits)
     ) dut (
       .clk_i (clk), .rst_ni (rst_n),
       .wake_i (wake), .sleeping_o (sleeping), .illegal_o (illegal),
@@ -327,6 +340,29 @@ module mempool_tb;
 `endif
 
 `ifndef MP_TB_NO_CLUSTER
+  // ------------------------------------------------- DMA transfers, timed
+  if (!TileOnly) begin : g_dma_mon
+    longint unsigned r_beats = 0, w_beats = 0;
+    longint unsigned t_start [int unsigned];
+    longint unsigned t_r0 [int unsigned], t_w0 [int unsigned];
+    logic [31:0] next_q = 32'd1, done_q = 32'd0;
+    always @(posedge clk) if (rst_n) begin
+      for (int g = 0; g < G; g++) begin
+        if (r_valid[g] && r_ready[g]) r_beats++;
+        if (w_valid[g] && w_ready[g]) w_beats++;
+      end
+      if (g_cluster.dut.i_dma_front.next_id_q != next_q) begin
+        t_start[next_q] = cycle; t_r0[next_q] = r_beats; t_w0[next_q] = w_beats;
+        next_q = g_cluster.dut.i_dma_front.next_id_q;
+      end
+      if (g_cluster.dut.i_dma_front.done_id_q != done_q) begin
+        done_q = g_cluster.dut.i_dma_front.done_id_q;
+        $display("[tb] dma %0d start %0d done %0d r %0d w %0d", done_q, t_start[done_q], cycle,
+                 r_beats - t_r0[done_q], w_beats - t_w0[done_q]);
+      end
+    end
+  end
+
   bit dump_now = 0;
   // +watch_lo=<hex> +watch_hi=<hex> +watch_core=<n>: report stores into
   // [lo, hi) by any core but that one

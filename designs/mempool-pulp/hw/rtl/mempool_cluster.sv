@@ -19,6 +19,10 @@ module mempool_cluster
   parameter int unsigned NumOutstanding   = 8,
   parameter int unsigned AxiDW            = 512,
   parameter logic [31:0] BootAddr         = 32'h4001_0000,
+  parameter int unsigned NumDmaBackends   = 0,      // per group; 0: mp_group's own count
+  parameter int unsigned AxiRadix         = 16,        // VER-AXI-001's space (mempool:D-0034)
+  parameter bit          RocEnable        = 1'b1,
+  parameter int unsigned RocLineBits      = AxiDW,
   localparam int unsigned T     = NumTilesPerGroup,
   localparam int unsigned G     = NumGroups,
   localparam int unsigned CW    = cl2(NumCoresPerTile),
@@ -30,9 +34,10 @@ module mempool_cluster
   localparam int unsigned MetaW = GW + TW + CW + TagW,
   localparam int unsigned ReqW  = TW + RowW + BW + 1 + 4 + 32 + 4 + MetaW,
   localparam int unsigned RspW  = 32 + MetaW,
-  localparam int unsigned NBE   = (T >= 4) ? 4 : T,
+  localparam int unsigned NBE   = (NumDmaBackends != 0) ? NumDmaBackends : (T >= 4) ? 4 : T,
   localparam int unsigned IdW   = 1 + CW + TagW + ((T > 1) ? $clog2(T) : 0) + 1   // + the RO cache's bit
-                                  + $clog2(1 + NBE),                           // + the outer node's
+                                  + $clog2(1 + NBE)                            // + the outer node's
+                                  + ((AxiRadix < T) ? 1 : 0),                  // + a lower level's cache
   localparam int unsigned NT    = T * NumGroups,
   localparam int unsigned RunW  = (NT > 1) ? $clog2(NT) : 1,
   localparam int unsigned DReqW = mp_dma_pkg::dma_req_w(RowW, RunW),
@@ -116,7 +121,9 @@ module mempool_cluster
       .NumTilesPerGroup(NumTilesPerGroup), .NumGroups      (NumGroups),
       .BankWords       (BankWords),        .SeqBits        (SeqBits),
       .NumOutstanding  (NumOutstanding),   .AxiDW          (AxiDW),
-      .BootAddr        (BootAddr)
+      .BootAddr        (BootAddr),         .NumDmaBackends (NumDmaBackends),
+      .AxiRadix        (AxiRadix),         .RocEnable      (RocEnable),
+      .RocLineBits     (RocLineBits)
     ) i_group (
       .clk_i, .rst_ni,
       .group_id_i      (GW'(g)),

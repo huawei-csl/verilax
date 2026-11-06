@@ -111,13 +111,15 @@ def sources() -> list[Path]:
 
 
 def model(cfg: Config | None = None, jobs: int = 8, netlist: Path | None = None,
-          cells: list[Path] = (), tag: str = "") -> rtlsim.Model:
+          cells: list[Path] = (), tag: str = "", params: tuple[str, ...] = ()) -> rtlsim.Model:
     """The Verilator model of one configuration, as `hdl/scripts/rtlsim.py`
     builds it (TODO #131c). With no configuration, `tile`: the one the flow
     hardens, and so the one `rtlsim` and `coverage` are about.
 
     With `netlist` (tile_only only), the tile's RTL is replaced by that gate
     netlist, read with the ASAP7 cell models `cells` and the SRAM macro models.
+    `params` are further testbench parameters, `Name=value` (a design-space
+    point, e.g. `NumDmaBackends=16`); give such a model its own `tag`.
     """
     cfg = cfg or Config.parse("tile")
     out = BUILD / (cfg.name + (f"-{tag}" if tag else ""))
@@ -137,7 +139,7 @@ def model(cfg: Config | None = None, jobs: int = 8, netlist: Path | None = None,
               "-Wno-UNOPTFLAT", *defs,
               f"-GNumGroups={cfg.groups}", f"-GNumTilesPerGroup={cfg.tiles}",
               f"-GNumCoresPerTile={cfg.cores}", f"-GSeqBits={SEQ_BITS}",
-              f"-GTileOnly={int(cfg.tile_only)}"),
+              f"-GTileOnly={int(cfg.tile_only)}", *(f"-G{x}" for x in params)),
         # The interface is the tile's: the module the flow hardens, inside the
         # behavioural world that answers its remote ports (mp_tile_world.sv).
         dut="mp_tile" if cfg.tile_only else "mempool_cluster",
@@ -154,10 +156,10 @@ def model(cfg: Config | None = None, jobs: int = 8, netlist: Path | None = None,
 
 
 def build_sim(cfg: Config, jobs: int = 8, netlist: Path | None = None,
-              cells: list[Path] = (), tag: str = "") -> Path:
+              cells: list[Path] = (), tag: str = "", params: tuple[str, ...] = ()) -> Path:
     """The Verilator binary for one configuration, rebuilt when what it is
     built from changes (`rtlsim.stamp`, by content — no longer by mtime)."""
-    return rtlsim.build(model(cfg, jobs, netlist, cells, tag))
+    return rtlsim.build(model(cfg, jobs, netlist, cells, tag, params))
 
 
 def asap7_cells() -> list[Path]:
