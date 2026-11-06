@@ -1,0 +1,328 @@
+{
+ "axi": {
+  "flat": {
+   "region_mempool": 146447,
+   "region_pulp": 135171,
+   "speed_mempool": 1.0,
+   "speed_pulp": 1.0,
+   "cold_cost_mempool": 716,
+   "cold_cost_pulp": 711,
+   "dma_mempool": {
+    "16": {
+     "in": 131,
+     "out": 144
+    },
+    "64": {
+     "in": 327,
+     "out": 384
+    },
+    "256": {
+     "in": 1110,
+     "out": 1344
+    }
+   },
+   "dma_pulp": {
+    "16": {
+     "in": 137,
+     "out": 152
+    },
+    "64": {
+     "in": 349,
+     "out": 392
+    },
+    "256": {
+     "in": 1194,
+     "out": 1352
+    }
+   }
+  },
+  "r16": {
+   "region_mempool": 144559,
+   "region_pulp": 133573,
+   "speed_mempool": 1.0130604113199455,
+   "speed_pulp": 1.011963495616629,
+   "cold_cost_mempool": 1571,
+   "cold_cost_pulp": -3192,
+   "dma_mempool": {
+    "16": {
+     "in": 135,
+     "out": 150
+    },
+    "64": {
+     "in": 331,
+     "out": 384
+    },
+    "256": {
+     "in": 1114,
+     "out": 1347
+    }
+   },
+   "dma_pulp": {
+    "16": {
+     "in": 141,
+     "out": 150
+    },
+    "64": {
+     "in": 350,
+     "out": 393
+    },
+    "256": {
+     "in": 1204,
+     "out": 1347
+    }
+   }
+  },
+  "r8": {
+   "region_mempool": 145029,
+   "region_pulp": 133788,
+   "speed_mempool": 1.009777354873853,
+   "speed_pulp": 1.0103372499775765,
+   "cold_cost_mempool": -2088,
+   "cold_cost_pulp": -2885,
+   "dma_mempool": {
+    "16": {
+     "in": 129,
+     "out": 144
+    },
+    "64": {
+     "in": 325,
+     "out": 384
+    },
+    "256": {
+     "in": 1108,
+     "out": 1344
+    }
+   },
+   "dma_pulp": {
+    "16": {
+     "in": 136,
+     "out": 154
+    },
+    "64": {
+     "in": 353,
+     "out": 394
+    },
+    "256": {
+     "in": 1192,
+     "out": 1354
+    }
+   }
+  },
+  "r4": {
+   "region_mempool": 144276,
+   "region_pulp": 135894,
+   "speed_mempool": 1.0150475477556904,
+   "speed_pulp": 0.994679676806923,
+   "cold_cost_mempool": 182,
+   "cold_cost_pulp": 703,
+   "dma_mempool": {
+    "16": {
+     "in": 129,
+     "out": 144
+    },
+    "64": {
+     "in": 325,
+     "out": 384
+    },
+    "256": {
+     "in": 1108,
+     "out": 1344
+    }
+   },
+   "dma_pulp": {
+    "16": {
+     "in": 136,
+     "out": 154
+    },
+    "64": {
+     "in": 353,
+     "out": 394
+    },
+    "256": {
+     "in": 1192,
+     "out": 1354
+    }
+   }
+  },
+  "r16-l128": {
+   "region_mempool": 145090,
+   "region_pulp": 134798,
+   "speed_mempool": 1.0093528154938314,
+   "speed_pulp": 1.0027671033694863,
+   "cold_cost_mempool": 346,
+   "cold_cost_pulp": 345,
+   "dma_mempool": {
+    "16": {
+     "in": 135,
+     "out": 150
+    },
+    "64": {
+     "in": 331,
+     "out": 384
+    },
+    "256": {
+     "in": 1114,
+     "out": 1347
+    }
+   },
+   "dma_pulp": {
+    "16": {
+     "in": 141,
+     "out": 150
+    },
+    "64": {
+     "in": 350,
+     "out": 393
+    },
+    "256": {
+     "in": 1204,
+     "out": 1347
+    }
+   }
+  },
+  "r16-l256": {
+   "region_mempool": 146306,
+   "region_pulp": 134848,
+   "speed_mempool": 1.0009637335447623,
+   "speed_pulp": 1.0023952895111532,
+   "cold_cost_mempool": 1081,
+   "cold_cost_pulp": -3833,
+   "dma_mempool": {
+    "16": {
+     "in": 135,
+     "out": 150
+    },
+    "64": {
+     "in": 331,
+     "out": 384
+    },
+    "256": {
+     "in": 1114,
+     "out": 1347
+    }
+   },
+   "dma_pulp": {
+    "16": {
+     "in": 141,
+     "out": 150
+    },
+    "64": {
+     "in": 350,
+     "out": 393
+    },
+    "256": {
+     "in": 1204,
+     "out": 1347
+    }
+   }
+  },
+  "r16-l1024": {
+   "region_mempool": 144081,
+   "region_pulp": 133675,
+   "speed_mempool": 1.0164213185638633,
+   "speed_pulp": 1.0111913222367683,
+   "cold_cost_mempool": 237,
+   "cold_cost_pulp": 2694,
+   "dma_mempool": {
+    "16": {
+     "in": 135,
+     "out": 150
+    },
+    "64": {
+     "in": 331,
+     "out": 384
+    },
+    "256": {
+     "in": 1114,
+     "out": 1347
+    }
+   },
+   "dma_pulp": {
+    "16": {
+     "in": 141,
+     "out": 150
+    },
+    "64": {
+     "in": 350,
+     "out": 393
+    },
+    "256": {
+     "in": 1204,
+     "out": 1347
+    }
+   }
+  },
+  "r8-l128": {
+   "region_mempool": 146511,
+   "region_pulp": 134425,
+   "speed_mempool": 0.9995631727310578,
+   "speed_pulp": 1.0055495629533198,
+   "cold_cost_mempool": -988,
+   "cold_cost_pulp": 2,
+   "dma_mempool": {
+    "16": {
+     "in": 129,
+     "out": 144
+    },
+    "64": {
+     "in": 325,
+     "out": 384
+    },
+    "256": {
+     "in": 1108,
+     "out": 1344
+    }
+   },
+   "dma_pulp": {
+    "16": {
+     "in": 136,
+     "out": 154
+    },
+    "64": {
+     "in": 353,
+     "out": 394
+    },
+    "256": {
+     "in": 1192,
+     "out": 1354
+    }
+   }
+  },
+  "r8-l256": {
+   "region_mempool": 144857,
+   "region_pulp": 133134,
+   "speed_mempool": 1.0109763421857418,
+   "speed_pulp": 1.0153003740592186,
+   "cold_cost_mempool": -1814,
+   "cold_cost_pulp": -560,
+   "dma_mempool": {
+    "16": {
+     "in": 129,
+     "out": 144
+    },
+    "64": {
+     "in": 325,
+     "out": 384
+    },
+    "256": {
+     "in": 1108,
+     "out": 1344
+    }
+   },
+   "dma_pulp": {
+    "16": {
+     "in": 136,
+     "out": 154
+    },
+    "64": {
+     "in": 353,
+     "out": 394
+    },
+    "256": {
+     "in": 1192,
+     "out": 1354
+    }
+   }
+  }
+ }
+}

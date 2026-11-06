@@ -43,6 +43,13 @@ SIM_INVISIBLE: set[tuple[str, str, str]] = {
 }
 # the last commit whose mempool runs256.json predates #141s's class counters
 PRE_COUNTER = "0851106"
+# The commits a study record (Fig. 10's dma.json, §V-E's axi.json) may sit behind,
+# each read for what it does to those studies: the network study's Topology, at
+# its default, and its generators under a define (2b2fbc3); the studies' own
+# parameters, at defaults for the other study (202c45e, 79c9820); #141s's counters, which no
+# study program reads and which change no timing (3e8f5e6, 3b2e907; checked for
+# the applications below); and synthesis's RO-cache macro, under !Behav (245ddd4).
+STUDY_PASSES = {"2b2fbc3", "202c45e", "79c9820", "3e8f5e6", "3b2e907", "245ddd4"}
 
 
 def git(*a: str) -> str:
@@ -57,6 +64,12 @@ def moved_since(commit: str) -> list[str]:
         if (path, old, new) not in SIM_INVISIBLE:
             moved.append(path)
     return moved
+
+
+def study_moved_since(commit: str) -> list[str]:
+    """The commits since `commit` touching INPUTS that STUDY_PASSES does not name."""
+    log = git("log", "--format=%h", f"{commit}..HEAD", "--", *INPUTS).split()
+    return [c for c in log if not any(c.startswith(p) or p.startswith(c) for p in STUDY_PASSES)]
 
 
 def main() -> int:
@@ -98,10 +111,22 @@ def main() -> int:
             raise SystemExit(f"import_records: {a} differs between the mempool 256-core records; "
                              "the class counters changed timing, so the older is no baseline")
     todo.append(("mempool_runs256_precounter.json", pre, "runs256.json"))
+    # Fig. 10 and §V-E on the mempool tree (#141n, #141m), beside ours (#148f)
+    for src in ("dma.json", "axi.json"):
+        rec = json.loads((SRC / src).read_text())
+        if rec.get("rtl_sw_dirty"):
+            raise SystemExit(f"import_records: the mempool {src} was taken on uncommitted RTL or software")
+        moved = study_moved_since(rec["commit"])
+        if moved:
+            raise SystemExit(f"import_records: {moved} touched the mempool RTL since {src}'s commit "
+                             f"{rec['commit']}; read them, then pass them or re-run the study")
+        todo.append((f"mempool_{src}", rec, src))
     for name, rec, src in todo:
         last = PRE_COUNTER if name == "mempool_runs256_precounter.json" else git("log", "-1", "--format=%h", "--", str(SRC / src))
         checked = {"inputs_unchanged_since_record": list(INPUTS)} if last != PRE_COUNTER else \
             {"applications_same_cycles_as_current_record": ["raytrace", "bfs", "histeq"]}
+        if src in ("dma.json", "axi.json"):
+            checked = {"inputs_changed_only_by": sorted(STUDY_PASSES)}
         rec = {"import": {**prov, **checked, "source": f"designs/mempool/reports/paper/data/{src}",
                           "source_last_commit": last},
                **rec}

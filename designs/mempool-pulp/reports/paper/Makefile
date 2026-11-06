@@ -12,6 +12,10 @@
 #   make measure256 the same runs on the full 256-core cluster into data/runs256.json
 #                   (TODO #148f, as the mempool tree's #141p; ~12 min to build the
 #                   model, then hours: raytrace's serial reference is ~33M cycles)
+#   make dma        Fig. 10 on this tree's DMA into data/dma.json (TODO #148f; five
+#                   256-core models, one at a time, ~15 min each, then the sweep)
+#   make axi        §V-E on this tree into data/axi.json (TODO #148f; nine 256-core
+#                   models, then 27 runs)
 #
 # Since edition two (2026-11-03) every run is this tree's own RTL's
 # (data/runs.json). The mempool variant's records (scripts/import_records.py)
@@ -33,11 +37,17 @@ FULL    := figures/fig13_scaling_256.pdf figures/fig14_breakdown_256.pdf figures
            generated/tab_apps_256.tex generated/macros_256.tex generated/tab_vs_256.tex \
            generated/macros_vs_256.tex data/derived256.json
 
-all: $(FIGURES) $(GEN) $(if $(wildcard data/runs256.json),$(FULL))
+# the two studies of #148f, once their records exist
+DMA     := figures/fig10_dma.pdf generated/macros_dma.tex generated/tab_vs_dma.tex
+AXI     := figures/secVE_axi.pdf generated/tab_axi.tex generated/tab_axi_dma.tex \
+           generated/macros_axi.tex generated/tab_vs_axi.tex data/derived_axi.json
+
+all: $(FIGURES) $(GEN) $(if $(wildcard data/runs256.json),$(FULL)) \
+     $(if $(wildcard data/dma.json),$(DMA)) $(if $(wildcard data/axi.json),$(AXI))
 
 MP_FIGS := ../../../mempool/reports/paper/scripts/make_figures.py
 
-$(FIGURES) $(GEN) $(FULL) &: scripts/make_figures.py $(MP_FIGS) $(filter-out data/derived%,$(wildcard data/*.json))
+$(FIGURES) $(GEN) $(FULL) $(if $(wildcard data/dma.json),$(DMA)) $(if $(wildcard data/axi.json),$(AXI)) &: scripts/make_figures.py $(MP_FIGS) $(filter-out data/derived%,$(wildcard data/*.json))
 	$(PY) scripts/make_figures.py
 
 measure:
@@ -51,4 +61,12 @@ measure256:
 	    --max-cycles 60000000 --timeout 50000
 	$(MAKE) all
 
-.PHONY: all measure measure256
+dma:
+	$(PY) scripts/measure_dma.py --jobs 8
+	$(MAKE) all
+
+axi:
+	$(PY) scripts/axi_study.py --cfg g4t16c4 --jobs 8
+	$(MAKE) all
+
+.PHONY: all measure measure256 dma axi

@@ -1,0 +1,470 @@
+{
+ "written_by": "designs/mempool-pulp/reports/paper/scripts/axi_study.py",
+ "date": "2026-11-06T16:06:35Z",
+ "commit": "d4f8af9",
+ "rtl_sw_dirty": false,
+ "simulator": "Verilator 5.044 2026-01-01 rev conda-forge build 0",
+ "config": "g4t16c4",
+ "baseline": "flat",
+ "runs": [
+  {
+   "variant": "flat",
+   "radix": 16,
+   "roc": false,
+   "line_bits": 512,
+   "program": "matmul",
+   "rc": 0,
+   "total_cycles": 246139,
+   "region_cycles": 135171,
+   "ops": 33554432,
+   "ok": true,
+   "wall_s": 854
+  },
+  {
+   "variant": "flat",
+   "radix": 16,
+   "roc": false,
+   "line_bits": 512,
+   "program": "matmul_x2",
+   "rc": 0,
+   "total_cycles": 381120,
+   "cold_cycles": 134992,
+   "warm_cycles": 134281,
+   "ok": true,
+   "wall_s": 1362
+  },
+  {
+   "variant": "flat",
+   "radix": 16,
+   "roc": false,
+   "line_bits": 512,
+   "program": "axi_dma",
+   "rc": 0,
+   "total_cycles": 5574,
+   "dma": {
+    "16": {
+     "in": 137,
+     "out": 152
+    },
+    "64": {
+     "in": 349,
+     "out": 392
+    },
+    "256": {
+     "in": 1194,
+     "out": 1352
+    }
+   },
+   "ok": true,
+   "wall_s": 16
+  },
+  {
+   "variant": "r16",
+   "radix": 16,
+   "roc": true,
+   "line_bits": 512,
+   "program": "matmul",
+   "rc": 0,
+   "total_cycles": 244537,
+   "region_cycles": 133573,
+   "ops": 33554432,
+   "ok": true,
+   "wall_s": 862
+  },
+  {
+   "variant": "r16",
+   "radix": 16,
+   "roc": true,
+   "line_bits": 512,
+   "program": "matmul_x2",
+   "rc": 0,
+   "total_cycles": 381124,
+   "cold_cycles": 133150,
+   "warm_cycles": 136342,
+   "ok": true,
+   "wall_s": 1378
+  },
+  {
+   "variant": "r16",
+   "radix": 16,
+   "roc": true,
+   "line_bits": 512,
+   "program": "axi_dma",
+   "rc": 0,
+   "total_cycles": 5612,
+   "dma": {
+    "16": {
+     "in": 141,
+     "out": 150
+    },
+    "64": {
+     "in": 350,
+     "out": 393
+    },
+    "256": {
+     "in": 1204,
+     "out": 1347
+    }
+   },
+   "ok": true,
+   "wall_s": 17
+  },
+  {
+   "variant": "r8",
+   "radix": 8,
+   "roc": true,
+   "line_bits": 512,
+   "program": "matmul",
+   "rc": 0,
+   "total_cycles": 244738,
+   "region_cycles": 133788,
+   "ops": 33554432,
+   "ok": true,
+   "wall_s": 863
+  },
+  {
+   "variant": "r8",
+   "radix": 8,
+   "roc": true,
+   "line_bits": 512,
+   "program": "matmul_x2",
+   "rc": 0,
+   "total_cycles": 380295,
+   "cold_cycles": 132895,
+   "warm_cycles": 135780,
+   "ok": true,
+   "wall_s": 1385
+  },
+  {
+   "variant": "r8",
+   "radix": 8,
+   "roc": true,
+   "line_bits": 512,
+   "program": "axi_dma",
+   "rc": 0,
+   "total_cycles": 5688,
+   "dma": {
+    "16": {
+     "in": 136,
+     "out": 154
+    },
+    "64": {
+     "in": 353,
+     "out": 394
+    },
+    "256": {
+     "in": 1192,
+     "out": 1354
+    }
+   },
+   "ok": true,
+   "wall_s": 18
+  },
+  {
+   "variant": "r4",
+   "radix": 4,
+   "roc": true,
+   "line_bits": 512,
+   "program": "matmul",
+   "rc": 0,
+   "total_cycles": 246835,
+   "region_cycles": 135894,
+   "ops": 33554432,
+   "ok": true,
+   "wall_s": 880
+  },
+  {
+   "variant": "r4",
+   "radix": 4,
+   "roc": true,
+   "line_bits": 512,
+   "program": "matmul_x2",
+   "rc": 0,
+   "total_cycles": 378550,
+   "cold_cycles": 133822,
+   "warm_cycles": 133119,
+   "ok": true,
+   "wall_s": 1392
+  },
+  {
+   "variant": "r4",
+   "radix": 4,
+   "roc": true,
+   "line_bits": 512,
+   "program": "axi_dma",
+   "rc": 0,
+   "total_cycles": 5689,
+   "dma": {
+    "16": {
+     "in": 136,
+     "out": 154
+    },
+    "64": {
+     "in": 353,
+     "out": 394
+    },
+    "256": {
+     "in": 1192,
+     "out": 1354
+    }
+   },
+   "ok": true,
+   "wall_s": 12
+  },
+  {
+   "variant": "r16-l128",
+   "radix": 16,
+   "roc": true,
+   "line_bits": 128,
+   "program": "matmul",
+   "rc": 0,
+   "total_cycles": 242238,
+   "region_cycles": 134798,
+   "ops": 33554432,
+   "ok": true,
+   "wall_s": 398
+  },
+  {
+   "variant": "r16-l128",
+   "radix": 16,
+   "roc": true,
+   "line_bits": 128,
+   "program": "matmul_x2",
+   "rc": 0,
+   "total_cycles": 377772,
+   "cold_cycles": 135004,
+   "warm_cycles": 134659,
+   "ok": true,
+   "wall_s": 911
+  },
+  {
+   "variant": "r16-l128",
+   "radix": 16,
+   "roc": true,
+   "line_bits": 128,
+   "program": "axi_dma",
+   "rc": 0,
+   "total_cycles": 5612,
+   "dma": {
+    "16": {
+     "in": 141,
+     "out": 150
+    },
+    "64": {
+     "in": 350,
+     "out": 393
+    },
+    "256": {
+     "in": 1204,
+     "out": 1347
+    }
+   },
+   "ok": true,
+   "wall_s": 7
+  },
+  {
+   "variant": "r16-l256",
+   "radix": 16,
+   "roc": true,
+   "line_bits": 256,
+   "program": "matmul",
+   "rc": 0,
+   "total_cycles": 245839,
+   "region_cycles": 134848,
+   "ops": 33554432,
+   "ok": true,
+   "wall_s": 471
+  },
+  {
+   "variant": "r16-l256",
+   "radix": 16,
+   "roc": true,
+   "line_bits": 256,
+   "program": "matmul_x2",
+   "rc": 0,
+   "total_cycles": 384116,
+   "cold_cycles": 134292,
+   "warm_cycles": 138125,
+   "ok": true,
+   "wall_s": 1003
+  },
+  {
+   "variant": "r16-l256",
+   "radix": 16,
+   "roc": true,
+   "line_bits": 256,
+   "program": "axi_dma",
+   "rc": 0,
+   "total_cycles": 5612,
+   "dma": {
+    "16": {
+     "in": 141,
+     "out": 150
+    },
+    "64": {
+     "in": 350,
+     "out": 393
+    },
+    "256": {
+     "in": 1204,
+     "out": 1347
+    }
+   },
+   "ok": true,
+   "wall_s": 6
+  },
+  {
+   "variant": "r16-l1024",
+   "radix": 16,
+   "roc": true,
+   "line_bits": 1024,
+   "program": "matmul",
+   "rc": 0,
+   "total_cycles": 244567,
+   "region_cycles": 133675,
+   "ops": 33554432,
+   "ok": true,
+   "wall_s": 727
+  },
+  {
+   "variant": "r16-l1024",
+   "radix": 16,
+   "roc": true,
+   "line_bits": 1024,
+   "program": "matmul_x2",
+   "rc": 0,
+   "total_cycles": 381265,
+   "cold_cycles": 136184,
+   "warm_cycles": 133490,
+   "ok": true,
+   "wall_s": 993
+  },
+  {
+   "variant": "r16-l1024",
+   "radix": 16,
+   "roc": true,
+   "line_bits": 1024,
+   "program": "axi_dma",
+   "rc": 0,
+   "total_cycles": 5612,
+   "dma": {
+    "16": {
+     "in": 141,
+     "out": 150
+    },
+    "64": {
+     "in": 350,
+     "out": 393
+    },
+    "256": {
+     "in": 1204,
+     "out": 1347
+    }
+   },
+   "ok": true,
+   "wall_s": 6
+  },
+  {
+   "variant": "r8-l128",
+   "radix": 8,
+   "roc": true,
+   "line_bits": 128,
+   "program": "matmul",
+   "rc": 0,
+   "total_cycles": 243342,
+   "region_cycles": 134425,
+   "ops": 33554432,
+   "ok": true,
+   "wall_s": 712
+  },
+  {
+   "variant": "r8-l128",
+   "radix": 8,
+   "roc": true,
+   "line_bits": 128,
+   "program": "matmul_x2",
+   "rc": 0,
+   "total_cycles": 378504,
+   "cold_cycles": 134442,
+   "warm_cycles": 134440,
+   "ok": true,
+   "wall_s": 840
+  },
+  {
+   "variant": "r8-l128",
+   "radix": 8,
+   "roc": true,
+   "line_bits": 128,
+   "program": "axi_dma",
+   "rc": 0,
+   "total_cycles": 5688,
+   "dma": {
+    "16": {
+     "in": 136,
+     "out": 154
+    },
+    "64": {
+     "in": 353,
+     "out": 394
+    },
+    "256": {
+     "in": 1192,
+     "out": 1354
+    }
+   },
+   "ok": true,
+   "wall_s": 8
+  },
+  {
+   "variant": "r8-l256",
+   "radix": 8,
+   "roc": true,
+   "line_bits": 256,
+   "program": "matmul",
+   "rc": 0,
+   "total_cycles": 244193,
+   "region_cycles": 133134,
+   "ops": 33554432,
+   "ok": true,
+   "wall_s": 683
+  },
+  {
+   "variant": "r8-l256",
+   "radix": 8,
+   "roc": true,
+   "line_bits": 256,
+   "program": "matmul_x2",
+   "rc": 0,
+   "total_cycles": 379222,
+   "cold_cycles": 133458,
+   "warm_cycles": 134018,
+   "ok": true,
+   "wall_s": 905
+  },
+  {
+   "variant": "r8-l256",
+   "radix": 8,
+   "roc": true,
+   "line_bits": 256,
+   "program": "axi_dma",
+   "rc": 0,
+   "total_cycles": 5688,
+   "dma": {
+    "16": {
+     "in": 136,
+     "out": 154
+    },
+    "64": {
+     "in": 353,
+     "out": 394
+    },
+    "256": {
+     "in": 1192,
+     "out": 1354
+    }
+   },
+   "ok": true,
+   "wall_s": 18
+  }
+ ]
+}

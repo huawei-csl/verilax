@@ -79,9 +79,11 @@ TRANSFER = {
 NOT_YET = {
     "tile": "CORE-OPEN-001 and ISA-XPULP-001: the IPU gains the 16x16 MAC, ALU and clip groups and "
             "an early-exit divider, so the tile's area and paths change (#148e)",
-    "fig10": "DMA-BE-001: this variant's backends differ; the AXI-utilisation sweep is #148f's",
-    "axi": "\u00a7V-E's radix and RO-cache study needs mempool's study parameters in this tree (#148f)",
 }
+if not (PAPER / "data" / "dma.json").exists():
+    NOT_YET["fig10"] = "DMA-BE-001: this variant's backends differ; the AXI-utilisation sweep is #148f's"
+if not (PAPER / "data" / "axi.json").exists():
+    NOT_YET["axi"] = "\u00a7V-E's radix and RO-cache study is #148f's"
 if not (PAPER / "data" / "runs256.json").exists():
     NOT_YET["256"] = "the 256-core runs (as mempool's #141p) are not yet run on this tree (#148f)"
 
@@ -444,6 +446,50 @@ def write_full_vs(runs, mpr, current, out):
     d.write_text(json.dumps(summ, indent=1, default=float) + "\n")
 
 
+def write_dma_vs(dma, mdma):
+    """Fig. 10 on this tree, drawn by the mempool paper's code (fig10_dma.pdf,
+    macros_dma.tex), and its utilisation beside the mempool tree's: tab_vs_dma.tex."""
+    if not all(p["ok"] for p in dma["points"]):
+        raise SystemExit("make_figures: a DMA sweep in data/dma.json did not pass; refusing to draw it")
+    mp.fig_dma(dma)
+    mp.write_macros_dma(dma)
+    other = {p["backends"]: {(x["dir"], x["bytes"]): x for x in p["transfers"]} for p in mdma["points"]}
+    rows, vs = [], {}
+    for p in dma["points"]:
+        b = p["backends"]
+        for d in ("in", "out"):
+            t = sorted((x for x in p["transfers"] if x["dir"] == d), key=lambda x: x["bytes"])
+            pulp = [100 * x["util"] for x in t]
+            mem = [100 * other[b][(d, x["bytes"])]["util"] for x in t]
+            vs[f"{b}/{d}"] = {"sizes": [x["bytes"] for x in t], "pulp": pulp, "mempool": mem}
+            cells = " & ".join(f"{f(m, 0)} / {f(q, 0)}" for m, q in zip(mem, pulp))
+            rows.append(f"{b} & {'L2$\\to$SPM' if d == 'in' else 'SPM$\\to$L2'} & {cells} \\\\")
+    (GEN / "tab_vs_dma.tex").write_text("\n".join(rows) + "\n")
+    return vs
+
+
+def write_axi_vs(axi, maxi):
+    """§V-E on this tree, drawn by the mempool paper's code (secVE_axi.pdf,
+    tab_axi*.tex, macros_axi.tex), and each tree's speed-up over its own
+    cacheless tree beside the mempool tree's: tab_vs_axi.tex."""
+    bad = [f"{r['variant']}/{r['program']}" for r in axi["runs"] if not r["ok"]]
+    if bad:
+        raise SystemExit(f"make_figures: axi.json has runs that did not pass: {bad}")
+    mp.write_axi(axi)
+    am, mam = mp.axi_metrics(axi), mp.axi_metrics(maxi)
+    rows, vs = [], {}
+    for v, m in am.items():
+        y = mam[v]
+        vs[v] = {"region_mempool": y["region"], "region_pulp": m["region"],
+                 "speed_mempool": y["speed_region"], "speed_pulp": m["speed_region"],
+                 "cold_cost_mempool": y["cold_cost"], "cold_cost_pulp": m["cold_cost"],
+                 "dma_mempool": y["dma"], "dma_pulp": m["dma"]}
+        rows.append(f"{v} & {mp.thin(y['region'])} & {mp.thin(m['region'])} & "
+                    f"{f(y['speed_region'])} & {f(m['speed_region'])} \\\\")
+    (GEN / "tab_vs_axi.tex").write_text("\n".join(rows) + "\n")
+    return vs
+
+
 def main() -> int:
     global FIG, GEN
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -481,6 +527,18 @@ def main() -> int:
         pre = json.loads((PAPER / "data" / "mempool_runs256_precounter.json").read_text())
         cur = json.loads((PAPER / "data" / "mempool_runs256.json").read_text())
         write_full_vs(runs256, pre, cur, out)
+    # the two studies of #148f: Fig. 10 and §V-E, each beside the mempool tree's
+    mp.DERIVED = out / "derived.json" if out != PAPER else PAPER / "data" / "derived.json"
+    data = PAPER / "data"
+    studies = {}
+    if (data / "dma.json").exists():
+        studies["dma"] = write_dma_vs(json.loads((data / "dma.json").read_text()),
+                                      json.loads((data / "mempool_dma.json").read_text()))
+    if (data / "axi.json").exists():
+        studies["axi"] = write_axi_vs(json.loads((data / "axi.json").read_text()),
+                                      json.loads((data / "mempool_axi.json").read_text()))
+    if studies:
+        mp.DERIVED.with_name("derived_studies.json").write_text(json.dumps(studies, indent=1, default=float) + "\n")
     return 0
 
 
