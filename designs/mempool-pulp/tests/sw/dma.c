@@ -20,8 +20,11 @@ static volatile uint32_t src[N / 4] __attribute__((aligned(64)));
 static volatile uint32_t dst[N / 4] __attribute__((aligned(64)));
 static volatile uint32_t big[8 * LINE / 4] __attribute__((aligned(64)));
 static volatile uint32_t out2[8 * LINE / 4] __attribute__((aligned(64)));
-static volatile uint8_t  bsrc[8192] __attribute__((aligned(4096)));
-static volatile uint8_t  bdst[8192] __attribute__((aligned(4096)));
+// room for the page-crossing case and for the three-line case below, whose length
+// grows with the line: at 64 tiles a line is 4 KiB, and 8 KiB buffers overrun
+#define BBUF    (8192 + 2 * LINE)
+static volatile uint8_t  bsrc[BBUF] __attribute__((aligned(4096)));
+static volatile uint8_t  bdst[BBUF] __attribute__((aligned(4096)));
 
 static uint32_t dma_start(uint32_t d, uint32_t s, uint32_t len) {
   DMA[0] = s; DMA[1] = d; DMA[2] = len;
