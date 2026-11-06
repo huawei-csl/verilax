@@ -16,9 +16,10 @@
 DEFINE_BARRIER
 
 #ifndef SLOT
-#define SLOT (800u + 40u * NUM_TILES)     // cycles per core; see the "used" line
+#define SLOT (1000u + 70u * NUM_TILES)    // cycles per core; see the "used" line
 #endif
-#define LEAD 4000u                        // from core 0's stamp to the first slot
+#define LEAD 20000u                       // from core 0's stamp to the first slot: the
+                                          // barrier takes thousands to release 256 cores
 #define NUM_BANKS (1u << BANK_BITS)
 #define ROW 255u                          // the top row: no program data lives there
 
@@ -26,7 +27,7 @@ enum { LOCAL, GROUP, REMOTE, CLASSES };
 static const char *const class_name[CLASSES] = {"local", "group", "remote-group"};
 static const uint32_t want[CLASSES] = {1, 3, 5};
 
-typedef struct { uint32_t n[CLASSES], min[CLASSES], max[CLASSES], wrong, used; } result_t;
+typedef struct { uint32_t n[CLASSES], min[CLASSES], max[CLASSES], at[CLASSES], wrong, used, late; } result_t;
 L1 result_t result[NUM_CORES];
 L1 volatile uint32_t reach_wrong[NUM_CORES];
 L1 volatile uint32_t t0;
@@ -62,13 +63,14 @@ static void my_turn(uint32_t id, uint32_t start) {
   const uint32_t tile = id / CORES_PER_TILE, group = tile / TILES_PER_GROUP;
   for (int c = 0; c < CLASSES; c++) r.min[c] = ~0u;
   wait_until(start);
+  r.late = rdcycle() - start;
   for (uint32_t t = 0; t < NUM_TILES; t++) {
     const uint32_t bank = (id + t) & (NUM_BANKS - 1);
     uint32_t v, l = timed_load(word_of(t, bank), &v);
     const int c = t == tile ? LOCAL : t / TILES_PER_GROUP == group ? GROUP : REMOTE;
     r.n[c]++;
     if (l < r.min[c]) r.min[c] = l;
-    if (l > r.max[c]) r.max[c] = l;
+    if (l > r.max[c]) { r.max[c] = l; r.at[c] = t; }
     if (v != signature(t, bank)) r.wrong++;
   }
   r.used = rdcycle() - start;
@@ -99,29 +101,33 @@ int main(uint32_t id) {
   barrier();
   if (id != 0) return 0;
 
-  uint32_t err = 0, reach_err = 0, cores_wrong = 0, used = 0, n[CLASSES] = {0}, lo[CLASSES], hi[CLASSES] = {0};
+  uint32_t err = 0, reach_err = 0, cores_wrong = 0, used = 0, late = 0, used_by = 0;
+  uint32_t n[CLASSES] = {0}, lo[CLASSES], hi[CLASSES] = {0}, hi_core[CLASSES] = {0}, hi_tile[CLASSES] = {0};
   for (int c = 0; c < CLASSES; c++) lo[c] = ~0u;
   for (uint32_t i = 0; i < NUM_CORES; i++) {
     reach_err += reach_wrong[i];
     const result_t *r = &result[i];
     if (r->wrong) cores_wrong++;
-    if (r->used > used) used = r->used;
+    if (r->used > used) { used = r->used; used_by = i; }
+    if (r->late > late) late = r->late;
     for (int c = 0; c < CLASSES; c++) {
       n[c] += r->n[c];
       if (r->min[c] < lo[c]) lo[c] = r->min[c];
-      if (r->max[c] > hi[c]) hi[c] = r->max[c];
+      if (r->max[c] > hi[c]) { hi[c] = r->max[c]; hi_core[c] = i; hi_tile[c] = r->at[c]; }
     }
   }
   const uint32_t expect[CLASSES] = {NUM_CORES, NUM_CORES * (TILES_PER_GROUP - 1),
                                     NUM_CORES * (NUM_TILES - TILES_PER_GROUP)};
   for (int c = 0; c < CLASSES; c++) {
     puts_("all-pairs "); puts_(class_name[c]); putc_(' '); putu(n[c]); puts_(" loads min ");
-    putu(n[c] ? lo[c] : 0); puts_(" max "); putu(hi[c]); putc_('\n');
+    putu(n[c] ? lo[c] : 0); puts_(" max "); putu(hi[c]);
+    puts_(" at core "); putu(hi_core[c]); puts_(" tile "); putu(hi_tile[c]); putc_('\n');
     if (n[c] != expect[c]) err++;
     if (n[c] && (lo[c] != want[c] || hi[c] != want[c])) err++;
   }
   puts_("all-pairs wrong-data cores "); putu(cores_wrong); putc_('\n');
-  puts_("all-pairs slot used "); putu(used); puts_(" of "); putu(SLOT); putc_('\n');
+  puts_("all-pairs slot used "); putu(used); puts_(" of "); putu(SLOT);
+  puts_(" by core "); putu(used_by); puts_(", latest start "); putu(late); putc_('\n');
   puts_("reach "); putu(NUM_CORES); puts_(" cores x "); putu(NUM_TILES * NUM_BANKS);
   puts_(" banks, wrong "); putu(reach_err); putc_('\n');
   if (cores_wrong || reach_err || used >= SLOT) err++;
