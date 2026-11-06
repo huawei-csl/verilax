@@ -4,6 +4,19 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-11-06 — what VER-APP-001's losses are shares of
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/D-0037.md` · prefix `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** the paper's §VIII-B-2, which gives the split's percentages and no
+  definition; the reproduction report's row that owed them.
+- **Clauses added:** [[D-0037]] (shares of `N x T` core-cycles, stamped around
+  the OpenMP runtime's entry points).
+- **Invalidates:** nothing: a measurement's definition, off by default.
+
+---
+
 ### 2026-11-05 — the RO cache's data array as an SRAM macro
 
 - **Author:** agent · **Commit:** uncommitted

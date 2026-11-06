@@ -58,7 +58,14 @@ KINDS = {
 def load_records() -> tuple[dict, dict | None]:
     red = json.loads((DATA / "derived.json").read_text())
     p256 = DATA / "derived256.json"
-    return red, (json.loads(p256.read_text()) if p256.exists() else None)
+    full = json.loads(p256.read_text()) if p256.exists() else None
+    gaps = DATA / "gaps256.json"             # the rows no other record makes (measure_gaps.py)
+    if full is not None and gaps.exists():
+        g = json.loads(gaps.read_text())
+        full["gaps"] = {"date": g["date"], "commit": g["commit"], "latency_all": g["latency_all"]}
+        full["losses"] = {f"{a}/{k}": {"share": v} for a, s in g["losses"].items() for k, v in s.items()
+                          if not k.startswith("instructions_")}
+    return red, full
 
 
 def value(entry: dict, m: dict) -> float | None:
@@ -99,7 +106,7 @@ def measured(row: dict, red: dict, full: dict | None) -> tuple[str, str, str | N
                 return f"**{fmt(v, row)}** (256c)", "`reproduced`", "reproduced"
             cause = row.get("cause") or "cause still owed"
             return f"**{fmt(v, row)}** (256c)", f"`deviates` ({cause})", "deviates"
-    vals = {c: value(red[m["table"]].get(f"{c}/{key}"), m) for c in CONFIGS}
+    vals = {c: value(red.get(m["table"], {}).get(f"{c}/{key}"), m) for c in CONFIGS}
     vals = {c: v for c, v in vals.items() if v is not None}
     if not vals:
         return "not yet", "`not run`", "not run"
@@ -185,6 +192,9 @@ def render(ledger: dict, red: dict, full: dict | None) -> str:
         r = full["record"]
         out.append(f"| [`paper/data/derived256.json`](../paper/data/derived256.json): the 256-core "
                    f"cluster | {r['date']} | `{r['commit']}` |")
+        if "gaps" in full:
+            out.append(f"| [`paper/data/gaps256.json`](../paper/data/gaps256.json): the all-pairs sweep and "
+                       f"the applications' losses, 256c | {full['gaps']['date']} | `{full['gaps']['commit']}` |")
     else:
         out.append("| `paper/data/derived256.json`: the 256-core cluster | not yet (TODO #141p) | |")
     out += ["", ledger["reading"].rstrip(), ""]

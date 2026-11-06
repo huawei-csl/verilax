@@ -12,6 +12,9 @@
 #                   (TODO #141p; ~12 min to build the model, then hours: raytrace's
 #                   serial reference is ~33M cycles at ~1k cycles/s); once that record
 #                   exists, `make` also draws Table I and Figs. 13-15 at 256 cores
+#   make gaps256    the 256-core rows no other run makes (TODO #141h): the all-pairs
+#                   zero-load sweep and the applications' losses, into data/gaps256.json;
+#                   ~12 min to build the model, then ~1 h at ~1k cycles/s
 #   make measure-net  re-run the network study of Figs. 4 and 5 (TODO #141k): three
 #                   256-generator models (~7 min each to build, ~3 GB), ~650 load
 #                   points of ~9 s (12 jobs), into data/net.json; then redraw
@@ -55,6 +58,10 @@ measure:
 	$(PY) scripts/measure.py --jobs 8
 	$(PY) scripts/collect_tile.py
 	$(MAKE) all
+
+# VER-LAT-001's all-pairs sweep and VER-APP-001's losses split (D-0037) on 256 cores
+gaps256:
+	$(PY) scripts/measure_gaps.py
 
 measure256:
 	$(PY) scripts/measure.py --configs g4t16c4 --out data/runs256.json --jobs 8 \

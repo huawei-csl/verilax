@@ -52,6 +52,18 @@ def test_latency_is_1_3_5(sim):
         assert lat["remote-group"] == 5
 
 
+def test_latency_all_pairs(sim):
+    """VER-LAT-001 as written: every core to every tile at zero load, and every core
+    to every bank (ICN-REACH-001). On the design point: reports/paper/scripts/measure_gaps.py."""
+    cfg, exe = sim
+    if cfg.tile_only:
+        pytest.skip("the tile alone is one tile: the others are modelled")
+    rc, out = ms.run(exe, ms.build_program("latency_all", cfg))
+    assert rc == 0 and "EOC 0" in out, out
+    assert f"local {cfg.num_cores} loads min 1 max 1" in out
+    assert f"reach {cfg.num_cores} cores x {cfg.num_tiles * ms.BANKS_PER_TILE} banks, wrong 0" in out
+
+
 def test_design_point_elaborates():
     """ARCH-HIER-001: the 256-core cluster, every default, elaborates cleanly."""
     srcs = [str(s) for s in ms.sources()[:-1]]

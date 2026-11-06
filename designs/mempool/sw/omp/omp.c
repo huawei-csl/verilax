@@ -28,10 +28,33 @@ L1 volatile uint32_t dyn_arrive, dyn_ready;      // arrivals at dynamic loops; t
 L1 volatile uint32_t single_arrive;
 L1 uint32_t          my_dyn[NUM_CORES];
 
+// With -DOMP_STATS, where each core's cycles and instructions go inside a
+// parallel region (D-0037, VER-APP-001's losses). Each core keeps its counts at
+// the low end of its own stack share, so counting sends nothing over the
+// interconnect; the guard is what a stack grown that far would overwrite first.
+#ifdef OMP_STATS
+L1 volatile uint32_t omp_fork_stamp;
+#define STAT_GUARD 0x57a7c0deu
+#define IN(c, i) const uint32_t c = rdcycle(), i = rdinstret()
+#define OUT(c, i, field) do { omp_stats_t *st_ = stats(); st_->field += rdcycle() - (c); \
+                              st_->ins_runtime += rdinstret() - (i); } while (0)
+typedef struct { uint32_t barrier, sched, wake, region, ins_region, ins_runtime, guard; } omp_stats_t;
+static inline omp_stats_t *stats_of(uint32_t id) {
+  const uint32_t share = SEQ_BYTES / CORES_PER_TILE;
+  // + 16: tile 0's last core would otherwise be at address 0, a null pointer to the compiler
+  return (omp_stats_t *)((id / CORES_PER_TILE + 1) * SEQ_BYTES - (id % CORES_PER_TILE + 1) * share + 16);
+}
+static inline omp_stats_t *stats(void) { return stats_of(hartid()); }
+#else
+#define IN(c, i)
+#define OUT(c, i, field)
+#endif
+
 int omp_get_thread_num(void) { return (int)hartid(); }
 int omp_get_num_threads(void) { return NUM_CORES; }
 
 static void team_barrier(void) {
+  IN(c_, i_);
   uint32_t g = ob_gen;
   if (__atomic_fetch_add(&ob_count, 1, __ATOMIC_ACQ_REL) == NUM_CORES - 1) {
     ob_count = 0;
@@ -41,6 +64,7 @@ static void team_barrier(void) {
   } else {
     while (ob_gen == g) asm volatile("wfi" ::: "memory");
   }
+  OUT(c_, i_, barrier);
 }
 
 static void run_job(uint32_t id) {
@@ -70,8 +94,16 @@ void omp_worker(uint32_t id) {
   for (;;) {
     while (omp_gen == g) asm volatile("wfi" ::: "memory");
     g = omp_gen;
+#ifdef OMP_STATS
+    const uint32_t c_ = rdcycle(), i_ = rdinstret();
+    stats()->wake += c_ - omp_fork_stamp;
+#endif
     run_job(id);
     team_barrier();
+#ifdef OMP_STATS
+    stats()->region += rdcycle() - c_;
+    stats()->ins_region += rdinstret() - i_;
+#endif
   }
 }
 
@@ -82,6 +114,10 @@ void __kmpc_fork_call(void *loc, int32_t argc, micro_t fn, ...) {
   for (int32_t i = 0; i < argc && i < MAX_ARGS; i++) omp_args[i] = va_arg(ap, void *);
   va_end(ap);
   if (argc > MAX_ARGS) { puts_("omp: too many shared variables\n"); *CTRL_EOC = (99u << 1) | 1u; }
+#ifdef OMP_STATS
+  const uint32_t c_ = rdcycle(), i_ = rdinstret();
+  omp_fork_stamp = c_;
+#endif
   omp_fn = fn;
   omp_argc = argc;
   fence();
@@ -90,7 +126,35 @@ void __kmpc_fork_call(void *loc, int32_t argc, micro_t fn, ...) {
   *CTRL_WAKE = 0xffffffffu;
   run_job(0);
   team_barrier();
+#ifdef OMP_STATS
+  stats()->region += rdcycle() - c_;
+  stats()->ins_region += rdinstret() - i_;
+#endif
 }
+
+#ifdef OMP_STATS
+void omp_stats_init(void) {
+  for (uint32_t id = 0; id < NUM_CORES; id++) {
+    omp_stats_t *st = stats_of(id);
+    st->barrier = st->sched = st->wake = st->region = st->ins_region = st->ins_runtime = 0;
+    st->guard = STAT_GUARD;
+  }
+  fence();
+}
+int omp_stats_print(void) {
+  uint32_t barrier = 0, sched = 0, wake = 0, region = 0, ins_region = 0, ins_runtime = 0, smashed = 0;
+  for (uint32_t id = 0; id < NUM_CORES; id++) {
+    const omp_stats_t *st = stats_of(id);
+    barrier += st->barrier; sched += st->sched; wake += st->wake; region += st->region;
+    ins_region += st->ins_region; ins_runtime += st->ins_runtime; smashed += st->guard != STAT_GUARD;
+  }
+  puts_("omp-stats barrier "); putu(barrier); puts_(" sched "); putu(sched); puts_(" wake "); putu(wake);
+  puts_(" region "); putu(region); puts_(" ins_region "); putu(ins_region);
+  puts_(" ins_runtime "); putu(ins_runtime); puts_(" region0 "); putu(stats_of(0)->region);
+  puts_(" ins_region0 "); putu(stats_of(0)->ins_region); puts_(" smashed "); putu(smashed); putc_('\n');
+  return smashed != 0;
+}
+#endif
 
 void __kmpc_barrier(void *loc, int32_t gtid) { (void)loc; (void)gtid; team_barrier(); }
 int32_t __kmpc_global_thread_num(void *loc) { (void)loc; return (int32_t)hartid(); }
@@ -131,6 +195,7 @@ void __kmpc_for_static_fini(void *loc, int32_t gtid) { (void)loc; (void)gtid; }
 void __kmpc_dispatch_init_4(void *loc, int32_t gtid, int32_t sched, int32_t lb, int32_t ub,
                             int32_t st, int32_t chunk) {
   (void)loc; (void)sched;
+  IN(c_, i_);
   const uint32_t mine = ++my_dyn[gtid];
   if (__atomic_fetch_add(&dyn_arrive, 1, __ATOMIC_ACQ_REL) % NUM_CORES == 0) {
     dyn_next = lb; dyn_ub = ub; dyn_st = st; dyn_chunk = chunk > 0 ? chunk : 1;
@@ -139,17 +204,20 @@ void __kmpc_dispatch_init_4(void *loc, int32_t gtid, int32_t sched, int32_t lb, 
   } else {
     while (dyn_ready != mine) ;
   }
+  OUT(c_, i_, sched);
 }
 int32_t __kmpc_dispatch_next_4(void *loc, int32_t gtid, int32_t *plast, int32_t *plower,
                                int32_t *pupper, int32_t *pstride) {
   (void)loc; (void)gtid;
+  IN(c_, i_);
   const int32_t st = dyn_st, ub = dyn_ub, step = dyn_chunk * st;
   const int32_t i = __atomic_fetch_add(&dyn_next, step, __ATOMIC_RELAXED);
-  if (st > 0 ? i > ub : i < ub) return 0;
+  if (st > 0 ? i > ub : i < ub) { OUT(c_, i_, sched); return 0; }
   int32_t hi = i + step - st;
   if (st > 0 ? hi > ub : hi < ub) hi = ub;
   *plower = i; *pupper = hi; *pstride = st;
   if (plast) *plast = hi == ub;
+  OUT(c_, i_, sched);
   return 1;
 }
 

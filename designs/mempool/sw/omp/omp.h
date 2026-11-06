@@ -10,4 +10,8 @@
 void omp_worker(uint32_t id) __attribute__((noreturn));
 int omp_get_thread_num(void);
 int omp_get_num_threads(void);
+#ifdef OMP_STATS
+void omp_stats_init(void);
+int omp_stats_print(void);   // nonzero: a stack reached the counts
+#endif
 #endif
