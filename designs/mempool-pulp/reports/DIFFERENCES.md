@@ -17,8 +17,29 @@ weekly refresh rather than a second copy.
 | 1 (first) | 2026-10-28 | 25f6d47b | [`paper/data/mempool_runs.json`](paper/data/mempool_runs.json): the mempool variant's 56 RTL runs (commit `035d026`, 2026-10-28 10:40 UTC), snapshot at `81167fe`. [`paper/data/isa_delta.json`](paper/data/isa_delta.json): this variant's own analysis of which of them transfer (2026-10-28 10:55 UTC) |
 
 | 2 | 2026-11-03 | 81e115c1 | [`paper/data/runs.json`](paper/data/runs.json): **this variant's own RTL**, 56 runs on the three 16-core reduced clusters (commit `afd1454`, 2026-11-03 16:19 UTC, [`paper/scripts/measure.py`](paper/scripts/measure.py)). Beside it, snapshot at `afd1454`: [`paper/data/mempool_runs.json`](paper/data/mempool_runs.json), the mempool variant's 56 runs (commit `1aa214f`, 2026-10-30 16:26 UTC), and [`paper/data/mempool_net.json`](paper/data/mempool_net.json), its network study |
+| 3 | 2026-11-06 | 2995a5dc | [`paper/data/runs256.json`](paper/data/runs256.json): **this variant's RTL at 256 cores**, 20 runs on `g4t16c4` (commit `34abfe6`, 2026-11-04 15:46 UTC, `make measure256`, #148f). Beside it, [`paper/data/mempool_runs256_precounter.json`](paper/data/mempool_runs256_precounter.json), the mempool variant's (`051cd9b`). The 16-core records stay those of edition 2 |
 
-**Changes since the last edition (1 → 2).** This variant has RTL now: #148a
+**Changes since the last edition (2 → 3).** The paper's Table 1, Figs. 13–15 and
+§8.2.2 now give this variant's 256-core runs instead of its 16-core ones (private
+repo `dfbf3c9`).
+
+- **Filled:** nothing that was a placeholder. Figs. 1–3, 6–12, 16, 17, §5.5 and
+  the power columns stay placeholders; Fig. 10 and §5.5 are #148f's live study slice.
+- **Moved, 16c → 256c:** IPC 0.49–0.87 → **0.49–0.72**; stalls 12–46 % → **23–38 %**;
+  speed-up with the barrier 73–100 % → **75–98 %** of ideal; matmul's steady OP/cycle
+  per core 0.87–1.00 → **0.80**.
+- **The barrier appears:** at most 7.4 % of the cycles at 16c, **23.9 %** at 256c
+  (dotp, the paper's 22 %; axpy 15.5 %, the paper's 25 %).
+- **The applications collapse:** ray tracing 94–96 % → **44 %**, BFS 46–53 % → **11 %**,
+  histogram equalization 25–26 % → **6 %** of ideal. The 16-core rows' `reproduced`
+  indications for ray tracing and BFS do not survive.
+- **Paper text:** "no clear distinction" between compute and memory-bound kernels
+  is now "only in part": their IPCs separate at 256c (0.58–0.72 against 0.49–0.50),
+  which they did not at 16c.
+- **Newly visible, not traced:** axpy and dotp reach 101 and 102 % of ideal without
+  the barrier. The mempool variant's reach 100 and 98 %.
+
+**Changes from edition 1 to 2.** This variant has RTL now: #148a
 forked it from the mempool variant's at `803e48b`, and #148b–d built its three
 deltas (the early-exit divider, Xpulpimg with the kernels rewritten to use
 it, the iDMA-style DMA). Edition one's premise, that every number is a
@@ -43,9 +64,6 @@ run is now this variant's own.
   kernels and RTL lack its study parameters), Fig. 10 (this variant's DMA
   backend count is not yet a parameter), Figs. 11, 12, 16, 17 and the power
   columns (#148e, #148f, with #141e).
-- **Since this edition (2026-11-06, #148f):** the 256-core runs on this
-  variant's RTL, all 20 passing, in [§ 256 cores](#256-cores-this-variant-beside-the-mempool-variant).
-  The per-figure tables below still state the 16-core numbers.
 
 ## What is measured where
 
@@ -57,7 +75,7 @@ inherited. Its RTL is the mempool variant's at `803e48b` with those four built
 
 | Measurement | Run on | Why |
 | --- | --- | --- |
-| Zero-load latency, Table 1, Figs. 13–15, applications | **this variant's RTL** ([`paper/scripts/measure.py`](paper/scripts/measure.py), the mempool paper's `measure.py` at `3b2e907` without the class counters) | Its own core, Xpulpimg, kernels and DMA. |
+| Zero-load latency, Table 1, Figs. 13–15, applications, at 16 and 256 cores | **this variant's RTL** ([`paper/scripts/measure.py`](paper/scripts/measure.py), the mempool paper's `measure.py` at `3b2e907` without the class counters) | Its own core, Xpulpimg, kernels and DMA. |
 | Figs. 4 and 5 (network study) | the mempool variant's RTL, with traffic generators in the cores' place | The tile, group and cluster interconnect is inherited unchanged: `mp_tile` and `mp_group` differ from the mempool tree's only by the study parameters added after the fork, at their defaults. |
 | Beside ours: the paper-only tree's kernel and application cycles | the mempool variant's record | To say what this variant's deltas change (the `Vs…`, `DbVs…`, `AppPar…` and `AppSer…` macros). |
 
@@ -98,8 +116,9 @@ imported read-only; facts flow from the mempool tree to this one only.
   `not reproduced` and `not run`.
   - Every paper criterion is about the 256-core cluster. A 16-core result can
     therefore only *indicate* a verdict, and the verdict column says
-    **`not run`** in the per-figure tables below, which are the 16-core edition's;
-    the 256-core verdicts are in [§ 256 cores](#256-cores-this-variant-beside-the-mempool-variant).
+    **`not run`** in the per-figure tables for Table 1 and Figs. 13–15 and §8.2.2 below, which
+    state the 16-core values; the verdicts on those are in
+    [§ 256 cores](#256-cores-this-variant-beside-the-mempool-variant).
   - The indication comes after the arrow, for example `not run → indicates deviates`.
 - **ASAP7 against 22FDX is a known limitation.** Absolute mm², W, MHz and
   GOPS/W are never judged (mempool D-0020, "What was spent").
@@ -189,6 +208,26 @@ verdict.
 | Speed-up with the barrier (VER-SCALE-001), % of ideal | ≈88 / 91 / 92 / 76 / 74 | 85 / 75 / 98 / 86 / 78 | **85 / 75 / 98 / 86 / 78** | `reproduced` for matmul and dotp, `deviates` for the others (±5 points) |
 | Applications (VER-APP-001), % of ideal: raytrace / BFS / histeq | 91 / 51 / 40 | 45 / 11 / 7 | **44 / 11 / 6** | `deviates`, all three (±5 %) |
 
+The rest of what the mempool variant judges at 256 cores, given this variant's numbers.
+Without the barrier, dotp's 102 % is outside the ±5 points on the paper's ≈96 %, where the
+mempool variant's 98 % is inside; that row's verdict is on the barrier as above.
+
+| Criterion | Paper | this variant, 256c | Verdict |
+| --- | --- | --- | --- |
+| Speed-up without the barrier, % of ideal | ≈90 / 100 / 100 / 100 / 96 | **90 / 79 / 99 / 101 / 102** | conv2d lower, dotp higher; the others inside |
+| Memory-bound kernels reach at least 75 % | ≥ 75 % | axpy **86 %**, dotp **78 %** | `reproduced` |
+| About 10 % lost to synchronisation, compute-bound | ≈ 10 % | **0.7–5.2 %** of cycles asleep | `reproduced` (a smaller loss) |
+| Fig. 14, matmul: issue / sync / stalls, % | 88 / 3 / 9 | **72 / 5 / 23** | `deviates` |
+| Fig. 14, conv2d | 88 / 10 / 2 | **58 / 4 / 38** | `not reproduced` |
+| Fig. 14, dct | 93 / 3 / 4 | **64 / 1 / 35** | `not reproduced` |
+| Fig. 14, axpy | 75 / 25 / 0 | **50 / 15 / 35** | `not reproduced` |
+| Fig. 14, dotp | 74 / 22 / 4 | **49 / 24 / 27** | `not reproduced` (synchronisation reproduced) |
+| Fig. 15, matmul: whole-run IPC; steady OP/cycle/core; compute share | IPC 0.94; 1.195 | **0.62; 0.80; 99.6 %** | `deviates` |
+| Fig. 15, conv2d | IPC 0.98; 1.488 | **0.47; 0.41; 98 %** | `deviates` |
+| Fig. 15, dct | IPC 0.99; 0.695 | **0.62; 0.32; 99.6 %** | `deviates` |
+| Fig. 15, axpy / dotp: compute share of a steady round | 35 / 51 % | **75 / 95 %** | `deviates` (more of each round spent computing) |
+| Double buffering beats single rounds | higher | **lower** (matmul IPC 0.62 against 0.72) | `not reproduced` |
+
 Xpulpimg lowers IPC where it removes instructions, as at 16 cores, while OP/cycle rises:
 axpy +7 %, dotp +9 %. **The applications collapse here too:** the 256-core collapse is
 not something these deltas touch. The early-exit divider lowers histogram equalization's
@@ -204,8 +243,8 @@ than the parallel run (−0.6 %).
 | L1 within at most 5 cycles at zero load | 1 / 3 / 5 cycles | **1 / 3 / 5** on all three 16c clusters of this variant's RTL (`g1t4c4` has no remote group) | exact | `reproduced` at 16c; the 256-core all-pairs sweep of VER-LAT-001 is still owed (#148f) | mempool D-0003, D-0014 (inherited) |
 | 600 MHz at TT = 60 gate delays | 60 | not yet: this variant's tile is routed (#148e, job 5951036) but its timing is not collected for the paper. The mempool variant's tile is not this variant's (larger IPU) | gate delays (FO4) per cycle, ±25 % | `not run` (#148e) | D-0002, D-0003, mempool D-0020 |
 | 229 GOPS, 180 GOPS/W (2dconv double-buffered) | 229 GOPS, 180 GOPS/W | not yet | GOPS/W → OP per add-equivalent | `not run` (#148e, #148f, #141e) | DMA-BE-001, mempool D-0020 |
-| IPC 0.96 / "up to 96 %" utilisation (the double-buffered runs) | 0.96 | **0.46–0.79** over the whole double-buffered runs (16c); 0.68–0.79 for matmul, 0.63–0.65 for dct | direct, ±5 % | `not run` → indicates `deviates` (lower) | D-0004 |
-| Memory stalls "< 2 %" (abstract) / "4 %" (§1, §10) | ≤ 4 % (mempool D-0021 item 3) | all stalls together **12–46 %** of core-cycles in the single-round kernels (16c). Memory stalls cannot yet be split from RAW and instruction-path stalls | share of cycles | not a criterion. Our number is **not consistent** with the paper's, even as an upper bound | mempool D-0021 item 3 |
+| IPC 0.96 / "up to 96 %" utilisation (the double-buffered runs) | 0.96 | **0.31–0.62** over the whole double-buffered runs (256c; 16c 0.37–0.79) | direct, ±5 % | `deviates` (lower; the compute-bound steady rounds are 98–100 % compute, so the loss is the kernels' own issue rate) | D-0004 |
+| Memory stalls "< 2 %" (abstract) / "4 %" (§1, §10) | ≤ 4 % (mempool D-0021 item 3) | all stalls together **23–38 %** of core-cycles in the single-round kernels (256c; 16c 12–46 %). Memory stalls cannot yet be split from RAW and instruction-path stalls | share of cycles | not a criterion. Our number is **not consistent** with the paper's, even as an upper bound | mempool D-0021 item 3 |
 | 12.8 mm², 482 MHz worst case (§6.2) | 12.8 mm² | not yet | kGE; SS period as the 482/600 ratio | `not run` (#148e) | mempool D-0020 |
 
 ### Fig. 1, 2, 3, 8, 9: architecture diagrams
@@ -435,9 +474,9 @@ own RTL:
    dominates (it has no class counters): RAW stalls from the latency-unaware
    compiler and the core without forwarding (D-0002 keeps it), bank
    conflicts, or the instruction path.
-2. **The barrier is not what limits the memory-bound kernels.** axpy and dotp
-   lose 2–4 % to it at 16 cores, where the paper reports about 25 %; their
-   losses are stalls instead.
+2. **The barrier's cost is a matter of scale.** axpy and dotp lose 2–4 % to it at
+   16 cores, but 15.5 % and 23.9 % at 256, where the paper reports 25 % and 22 %.
+   Edition 2's reading, that the barrier does not limit them, held only at 16.
 3. **Double buffering does not pay off**: every kernel's IPC is lower than in a
    single round, though the transfers hide behind the compute phases.
 4. **Synchronisation primitives changed**: LR/SC livelocks with one owned
@@ -461,6 +500,10 @@ Where this variant's own story differs from the mempool variant's:
    It holds at 256 cores too, axpy_db aside, and the matmul_db outlier on
    `g4t2c2` is L0 placement in the mempool binary
    ([§ 256 cores](#256-cores-this-variant-beside-the-mempool-variant)).
+8. **The applications are where 16 cores misled.** Ray tracing and BFS looked
+   reproduced at 16 cores (94–96 % and 46–53 %) and reach 44 % and 11 % at 256.
+   The paper's text keeps the mempool variant's causes, traced there: this variant's
+   parallel runs differ by at most 0.6 % in cycles, but it has not repeated the trace.
 
 ## What this edition could not do
 
@@ -471,6 +514,7 @@ Where this variant's own story differs from the mempool variant's:
 - The I$ ablation, the AXI-radix study and the DMA backend sweep, whose
   parameters this variant's RTL lacks.
 - Confirming matmul_db's L0 placement with a run that moves the loop.
+- Tracing why axpy and dotp exceed ideal without the barrier at 256 cores (101, 102 %).
 - No architecture diagrams. Fig. 1, 2, 3, 8 and 9 are placeholders; the mempool
   paper draws its own since #141j, from its RTL's parameters, and a later
   edition should draw this variant's (Fig. 9 shows a different DMA).
