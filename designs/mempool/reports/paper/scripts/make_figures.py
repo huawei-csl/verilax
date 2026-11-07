@@ -799,6 +799,36 @@ def write_axi(rec):
     DERIVED.with_name("derived_axi.json").write_text(json.dumps(summ, indent=1, default=float) + "\n")
 
 
+def write_macros_gaps(rec):
+    """generated/macros_gaps.tex: the 256-core all-pairs latency sweep and the applications'
+    losses (TODO #141h, D-0037), from data/gaps256.json; the text's sentences quote them."""
+    lat, loss = rec["latency_all"], rec["losses"]
+    rt, bfs = loss["raytrace"], loss["bfs"]
+    pct = lambda x, d=1: f(x * 100, d).replace("-", "$-$")
+    thin = lambda n: f"{n:,}".replace(",", "\\,")
+    mac = {
+        "SweepLatLocal": lat["local"]["max"], "SweepLatGroup": lat["group"]["max"],
+        "SweepLatRemote": lat["remote-group"]["max"],
+        "SweepLatLoads": thin(sum(lat[c]["loads"] for c in ("local", "group", "remote-group"))),
+        "LossRaytraceIdeal": pct(rt["of_ideal"], 0),
+        "LossRaytraceImbalance": pct(rt["imbalance"]),
+        "LossRaytraceSched": pct(rt["scheduling"]),
+        "LossRaytraceWork": pct(rt["work_excess"], 0),
+        "LossBfsIdeal": pct(bfs["of_ideal"], 0),
+        "LossBfsImbalance": pct(bfs["imbalance"]),
+        "LossBfsSched": pct(bfs["scheduling"]),
+        "LossBfsAlone": pct(bfs["alone"], 0),
+        "LossBfsExtra": pct(bfs["extra_instructions"]),
+        "LossBfsSlower": pct(bfs["slower_instructions"], 0),
+        "LossBfsInsPar": thin(bfs["instructions_par"]),
+        "LossBfsInsSer": thin(bfs["instructions_ser"]),
+        "GapsRunDate": rec["date"], "GapsRunCommit": rec["commit"],
+    }
+    (GEN / "macros_gaps.tex").write_text(
+        "% written by scripts/make_figures.py from data/gaps256.json -- do not edit\n"
+        + "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(mac.items())))
+
+
 def main() -> int:
     global FIG, GEN, DERIVED
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -844,6 +874,13 @@ def main() -> int:
         if bad:
             raise SystemExit(f"make_figures: axi.json has runs that did not pass: {bad}")
         write_axi(rec)
+    gaps = PAPER / "data" / "gaps256.json"
+    if gaps.exists():
+        rec = json.loads(gaps.read_text())
+        lat, counts = rec["latency_all"], rec["app_counts"].values()
+        if lat["wrong_data_cores"] or lat["reach"]["wrong"] or any(c["smashed"] for c in counts):
+            raise SystemExit("make_figures: gaps256.json holds a failed sweep; refusing to quote it")
+        write_macros_gaps(rec)
     return 0
 
 

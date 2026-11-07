@@ -12,6 +12,8 @@ becomes its weekly refresh rather than a second copy.
 | Edition | Date | Session | Records |
 | --- | --- | --- | --- |
 | 1 (first) | 2026-10-28 | 25092a20 | [`paper/data/runs.json`](paper/data/runs.json) (56 RTL runs, commit `035d026`, 2026-10-28 10:40 UTC), [`paper/data/tile.json`](paper/data/tile.json) (the tile routed 2026-10-24) |
+| 2 | 2026-11-03, refreshed 2026-11-04 | 522db49a (the refresh) | adds [`paper/data/net.json`](paper/data/net.json), [`paper/data/dma.json`](paper/data/dma.json), [`paper/data/axi.json`](paper/data/axi.json), [`paper/data/runs256.json`](paper/data/runs256.json) |
+| 3 | 2026-11-07 | 978eeb96 | adds [`paper/data/gaps256.json`](paper/data/gaps256.json) (commit `911c62c`, 2026-11-06 21:07 UTC) |
 
 **Changes since the last edition:** none. This is the first edition, so no
 placeholder was filled and no number moved. Later on 2026-10-28 (TODO #141j) the
@@ -25,6 +27,16 @@ Figs. 13–15 and §8.2.2 got the 256-core cluster's record,
 `*_256` figures and tables; those rows now carry verdicts, the 16c values beside them. On 2026-11-03 (TODO #141h) Fig. 15's DMA-setup row got its number from #141n's [`paper/data/dma.json`](paper/data/dma.json): 32 cycles in, `deviates` by two. On 2026-10-29 the paper's base text moved from
 the IEEE PDF to the arXiv version (see **Source** below); no paper value and no
 number of ours moved.
+
+**Edition 3 (2026-11-07), against edition 2's refresh:** no placeholder was filled
+and no figure moved; the paper's text took two records of #141h's. The original's
+split of the applications' losses is back in §8.2.2 with our numbers (ray tracing
+6.7 % imbalance and 0.8 % scheduling; BFS 18.6 % imbalance and −0.1 % extra
+instructions), and the sentences that replaced it say what is left: 49 % slower
+work for ray tracing, 50 % waiting on a serial reset for BFS. Edition 2 said ray
+tracing's loss was "neither the imbalance nor OpenMP's scheduling"; imbalance is
+6.7 %, so that overstated it. The paper's "at most five cycles" stays the original's
+sentence, now with VER-LAT-001's 16 384-load sweep behind it, quoted on the first page.
 
 ## How to read the verdicts
 

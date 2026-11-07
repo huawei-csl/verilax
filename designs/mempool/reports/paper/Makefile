@@ -43,7 +43,10 @@ FULL    := figures/fig13_scaling_256.pdf figures/fig14_breakdown_256.pdf figures
 AXI     := figures/secVE_axi.pdf generated/tab_axi.tex generated/tab_axi_dma.tex \
            generated/macros_axi.tex data/derived_axi.json
 
-all: $(FIGURES) $(GEN) $(if $(wildcard data/runs256.json),$(FULL)) $(if $(wildcard data/axi.json),$(AXI))
+# §8.2.2's losses and the all-pairs latency sweep (TODO #141h), from data/gaps256.json
+GAPS    := generated/macros_gaps.tex
+
+all: $(FIGURES) $(GEN) $(if $(wildcard data/runs256.json),$(FULL)) $(if $(wildcard data/axi.json),$(AXI)) $(if $(wildcard data/gaps256.json),$(GAPS))
 
 $(FIGURES) $(GEN) &: scripts/make_figures.py scripts/draw_diagrams.py data/runs.json data/tile.json data/net.json data/dma.json $(DIAGRAM_SRC)
 	$(PY) scripts/make_figures.py
@@ -52,6 +55,9 @@ $(FULL) &: scripts/make_figures.py data/runs256.json
 	$(PY) scripts/make_figures.py
 
 $(AXI) &: scripts/make_figures.py data/axi.json
+	$(PY) scripts/make_figures.py
+
+$(GAPS) &: scripts/make_figures.py data/gaps256.json
 	$(PY) scripts/make_figures.py
 
 measure:
