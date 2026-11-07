@@ -487,6 +487,16 @@ def write_axi_vs(axi, maxi):
         rows.append(f"{v} & {mp.thin(y['region'])} & {mp.thin(m['region'])} & "
                     f"{f(y['speed_region'])} & {f(m['speed_region'])} \\\\")
     (GEN / "tab_vs_axi.tex").write_text("\n".join(rows) + "\n")
+    # the paper's §V-E sentence on this tree, with the mempool tree's beside it
+    names = {4: "Four", 8: "Eight", 16: "Sixteen"}
+    mac = {"AxiVsFlatCut": f((1 - am["flat"]["region"] / mam["flat"]["region"]) * 100, 1),
+           "AxiVsColdCostFlatMempool": mp.thin(mam["flat"]["cold_cost"])}
+    for v, m in am.items():
+        if m["roc"] and m["line_bits"] == 512 and m["radix"] in names:
+            mac[f"AxiVsSpeed{names[m['radix']]}Mempool"] = f(mam[v]["speed_region"])
+    (GEN / "macros_vs_axi.tex").write_text(
+        "% written by scripts/make_figures.py from data/axi.json and data/mempool_axi.json -- do not edit\n"
+        + "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(mac.items())))
     return vs
 
 
