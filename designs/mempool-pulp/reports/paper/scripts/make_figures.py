@@ -465,6 +465,16 @@ def write_dma_vs(dma, mdma):
             cells = " & ".join(f"{f(m, 0)} / {f(q, 0)}" for m, q in zip(mem, pulp))
             rows.append(f"{b} & {'L2$\\to$SPM' if d == 'in' else 'SPM$\\to$L2'} & {cells} \\\\")
     (GEN / "tab_vs_dma.tex").write_text("\n".join(rows) + "\n")
+    # the paper's Fig. 10 sentence on the mempool tree: the largest gap, in points, and
+    # the size from which the two trees agree to within one point in every series
+    gaps = [abs(m - q) for v in vs.values() for m, q in zip(v["mempool"], v["pulp"])]
+    sizes = next(iter(vs.values()))["sizes"]
+    agree = next(s for i, s in enumerate(sizes)
+                 if all(abs(m - q) < 1 for v in vs.values() for m, q in zip(v["mempool"][i:], v["pulp"][i:])))
+    mac = {"DmaVsGapMax": f(max(gaps), 1), "DmaVsAgreeKiB": agree // 1024}
+    (GEN / "macros_vs_dma.tex").write_text(
+        "% written by scripts/make_figures.py from data/dma.json and data/mempool_dma.json -- do not edit\n"
+        + "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(mac.items())))
     return vs
 
 

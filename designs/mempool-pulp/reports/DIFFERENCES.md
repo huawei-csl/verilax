@@ -19,8 +19,30 @@ weekly refresh rather than a second copy.
 | 2 | 2026-11-03 | 81e115c1 | [`paper/data/runs.json`](paper/data/runs.json): **this variant's own RTL**, 56 runs on the three 16-core reduced clusters (commit `afd1454`, 2026-11-03 16:19 UTC, [`paper/scripts/measure.py`](paper/scripts/measure.py)). Beside it, snapshot at `afd1454`: [`paper/data/mempool_runs.json`](paper/data/mempool_runs.json), the mempool variant's 56 runs (commit `1aa214f`, 2026-10-30 16:26 UTC), and [`paper/data/mempool_net.json`](paper/data/mempool_net.json), its network study |
 | 3 | 2026-11-06 | 2995a5dc | [`paper/data/runs256.json`](paper/data/runs256.json): **this variant's RTL at 256 cores**, 20 runs on `g4t16c4` (commit `34abfe6`, 2026-11-04 15:46 UTC, `make measure256`, #148f). Beside it, [`paper/data/mempool_runs256_precounter.json`](paper/data/mempool_runs256_precounter.json), the mempool variant's (`051cd9b`). The 16-core records stay those of edition 2 |
 | 4 | 2026-11-08 | e1c6eefb | [`paper/data/axi.json`](paper/data/axi.json): **§5.5 on this variant's RTL**, 27 runs of 27 on `g4t16c4`, nine AXI variants (commit `d4f8af9`, 2026-11-06 16:06 UTC, `make axi`, #148f). Beside it, [`paper/data/mempool_axi.json`](paper/data/mempool_axi.json), the mempool variant's (`d58f580`). Every other record stays that of edition 3 |
+| 5 | 2026-11-09 | bcdd7448 | [`paper/data/dma.json`](paper/data/dma.json): **Fig. 10 on this variant's RTL**, five 256-core models, one per backend count, four line requests per backend (commit `f70f06e`, 2026-11-08, `make dma`, #148f, [D-0008](../ndf/decisions/D-0008.md)). Re-run on that DMA (#148f): [`paper/data/runs.json`](paper/data/runs.json) (`f70f06e`), [`paper/data/axi.json`](paper/data/axi.json) (`2639885`), [`paper/data/runs256.json`](paper/data/runs256.json) (`13d163f`). Beside it, [`paper/data/mempool_dma.json`](paper/data/mempool_dma.json) |
 
-**Changes since the last edition (3 → 4).** §5.5's AXI radix and RO-cache study is
+**Changes since the last edition (4 → 5).** Fig. 10 is this variant's own, and every
+record that runs the DMA is the four-slot re-run (private repo `366a2a0`; #148f's `f70f06e`,
+`2639885`, `13d163f`).
+
+- **Filled:** Fig. 10, drawn with the mempool edition's text and this variant's numbers:
+  L2 → SPM 96–97 % at 512 KiB for every backend count and 48 % at 8 KiB; SPM → L2 66–93 %
+  for one to eight backends and 33–50 % at 16 ([§ Fig. 10](#fig-10-dma-backend-count-ver-dma-001)).
+  Two sentences are new: why each backend keeps four line requests (with two, the base
+  configuration, the large inbound transfers stop short, D-0008), and that the mempool tree's
+  sweep is within 2.9 points everywhere and within one from 128 KiB
+  (`make_figures.py`'s new `generated/macros_vs_dma.tex`).
+- **Moved** (two → four slots): §5.3's backend now keeps four line requests outstanding, not
+  two. The double-buffered kernels: at 256 cores axpy_db 0.31 → **0.32** IPC, its steady
+  rounds 75 → **81 %** compute, its gap to the mempool tree +3.0 → **+0.5 %**, so §8.2.1 no
+  longer singles it out; conv2d_db −0.9 → 0.0 %, dotp_db +0.2 → +0.9 %, matmul_db
+  −10.8 → −10.9 %. At 16 cores matmul's double-buffered IPC 0.68–0.79 → **0.69–0.80**, the
+  other kernels' IPCs within 0.01. §5.5's DMA rows 0–7 % faster in (spread across radices 3.7 → 4.6 %); every
+  speed-up and verdict as before.
+- **Left:** Figs. 1–3, 8, 9 (diagrams), 6, 7 (the I$ ablation), 11, 12, 16, 17 and the power
+  columns (#148e, #141e).
+
+**Changes from edition 3 to 4.** §5.5's AXI radix and RO-cache study is
 now this variant's own (private repo `7766221`; #148f's `733d660`).
 
 - **Filled:** §5.5. On 256 cores, radix 8 with three RO caches gains **1.01×**, radix 16
@@ -36,14 +58,6 @@ now this variant's own (private repo `7766221`; #148f's `733d660`).
 - **Moved:** nothing. No other record changed since edition 3.
 - **New:** `make_figures.py` writes `generated/macros_vs_axi.tex`, the mempool tree's
   §5.5 numbers beside this one's, so the paper's sentence on it is drawn, not typed.
-- **Since this edition (2026-11-08, #148f):** Fig. 10 on this variant's RTL, in
-  [its section](#fig-10-dma-backend-count-ver-dma-001), after the backend went from two
-  line requests to four ([D-0008](../ndf/decisions/D-0008.md), `f70f06e`). Every record
-  that runs the DMA is re-run on it: the 16-core runs (only the double-buffered kernels
-  moved, by at most 1.2 %), §5.5 (`axi.json` at `2639885`: the DMA rows 0–7 % faster in,
-  matmul's regions unchanged, every speed-up as before) and the 256-core runs
-  (`runs256.json` at `13d163f`: axpy_db's +3.0 % against the mempool variant is now +0.5 %,
-  the others within 1 %).
 
 **Changes from edition 2 to 3.** The paper's Table 1, Figs. 13–15 and
 §8.2.2 now give this variant's 256-core runs instead of its 16-core ones (private
@@ -535,9 +549,9 @@ Where this variant's own story differs from the mempool variant's:
    in code, do not move. Upstream Clang 18 selects none of these instructions
    itself.
 7. **The DMA, expected to be where the two variants differ, is not, at 16
-   cores.** This variant's backend (two outstanding transactions,
-   realignment) leaves the double-buffered runs within 1.1 % of the mempool
-   tree's, matmul aside, because the transfers are hidden behind compute.
+   cores.** This variant's backend (four outstanding line requests since D-0008,
+   realignment) leaves the double-buffered runs within 0.15 % of the mempool
+   tree's (1.1 % with two), matmul aside, because the transfers are hidden behind compute.
    It holds at 256 cores too (axpy_db's +3.0 % with two slots is +0.5 % with four), and the matmul_db outlier on
    `g4t2c2` is L0 placement in the mempool binary
    ([§ 256 cores](#256-cores-this-variant-beside-the-mempool-variant)).
@@ -552,8 +566,7 @@ Where this variant's own story differs from the mempool variant's:
 - Fig. 14's six-way split: this variant's core has no class counters (they
   came to the mempool core after the fork, #141s). That split also bears on
   Q-001.
-- The I$ ablation, whose parameters this variant's RTL lacks. (The DMA backend sweep
-  landed after this edition, #148f.)
+- The I$ ablation, whose parameters this variant's RTL lacks.
 - Confirming matmul_db's L0 placement with a run that moves the loop.
 - Tracing why axpy and dotp exceed ideal without the barrier at 256 cores (101, 102 %).
 - No architecture diagrams. Fig. 1, 2, 3, 8 and 9 are placeholders; the mempool

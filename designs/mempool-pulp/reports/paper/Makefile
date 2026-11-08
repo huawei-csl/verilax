@@ -38,7 +38,7 @@ FULL    := figures/fig13_scaling_256.pdf figures/fig14_breakdown_256.pdf figures
            generated/macros_vs_256.tex data/derived256.json
 
 # the two studies of #148f, once their records exist
-DMA     := figures/fig10_dma.pdf generated/macros_dma.tex generated/tab_vs_dma.tex
+DMA     := figures/fig10_dma.pdf generated/macros_dma.tex generated/tab_vs_dma.tex generated/macros_vs_dma.tex
 AXI     := figures/secVE_axi.pdf generated/tab_axi.tex generated/tab_axi_dma.tex \
            generated/macros_axi.tex generated/tab_vs_axi.tex generated/macros_vs_axi.tex data/derived_axi.json
 
