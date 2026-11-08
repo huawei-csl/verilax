@@ -40,8 +40,9 @@ now this variant's own (private repo `7766221`; #148f's `733d660`).
   [its section](#fig-10-dma-backend-count-ver-dma-001), after the backend went from two
   line requests to four ([D-0008](../ndf/decisions/D-0008.md), `f70f06e`). The 16-core
   records are re-run on it (Fig. 15's rows; nothing but the double-buffered kernels
-  moved, by at most 1.2 %). §5.5's DMA row and the 256-core double-buffered kernels are
-  being re-run; until then they are two-slot numbers.
+  moved, by at most 1.2 %), and §5.5 (`axi.json` at `2639885`: the DMA rows 0–7 % faster
+  in, matmul's regions unchanged, every speed-up as before). The 256-core
+  double-buffered kernels are being re-run; until then they are two-slot numbers.
 
 **Changes from edition 2 to 3.** The paper's Table 1, Figs. 13–15 and
 §8.2.2 now give this variant's 256-core runs instead of its 16-core ones (private
@@ -320,7 +321,7 @@ Transferred, as Fig. 4.
 | --- | --- | --- | --- | --- |
 | Radix 8 / radix 16 over flat, cacheless (cold *matmul*, 256 × 256, 256 cores) | 1.59× / 1.54× | 1.01× / 1.01× (timed region; whole program 1.01× / 1.01×); radix 4 0.99×. The mempool variant's: 1.01× / 1.01×, radix 4 1.02× | `not reproduced`, as on the mempool variant. The size is out of ±5 % and the ranking is not radix 8 first. Cause: the cold start costs 711 cycles, 0.5 % of the 135 k-cycle region on the cacheless tree (cold pass minus warm), so no tree can gain more, and every variant falls within 0.99–1.02×, inside the run-to-run spread | mempool D-0034, D-0005, D-0019, D-0023 |
 | RO cache best with a line ≥ the tile cache's (256 bit) | direction | 128 / 256 / 512 / 1024 bit at radix 16: 1.00 / 1.00 / 1.01 / 1.01×. No line-width effect beyond the spread | `not reproduced`, same cause | mempool D-0034 |
-| DMA performance independent of the radix | direction | 16 / 64 / 256 KiB in: 136–141 / 349–353 / 1192–1204 cycles over radix 4, 8, 16 and cacheless; out 150–154 / 392–394 / 1347–1354 | `reproduced` (at most 3.7 % apart) | mempool D-0034, D-0019 item 2; DMA-BE-001 |
+| DMA performance independent of the radix | direction | 16 / 64 / 256 KiB in: 131–137 / 329–334 / 1110–1116 cycles over radix 4, 8, 16 and cacheless; out 150–154 / 392–394 / 1347–1354 (four slots, `axi.json` at `2639885`; with two, in took 136–141 / 349–353 / 1192–1204). The mempool variant's: in 129–135 / 325–331 / 1108–1114, out 144–150 / 384 / 1344–1347 | `reproduced` (at most 4.6 % apart) | mempool D-0034, D-0019 item 2; DMA-BE-001 |
 
 ### Fig. 10: DMA backend count (VER-DMA-001)
 
