@@ -1,7 +1,7 @@
 {
  "record": {
-  "date": "2026-11-04 15:46 UTC",
-  "commit": "34abfe6",
+  "date": "2026-11-08 22:46 UTC",
+  "commit": "13d163f",
   "simulator": "Verilator 5.044 2026-01-01 rev conda-forge build 0"
  },
  "latency": {
@@ -74,48 +74,48 @@
  "dbuf": {
   "matmul": {
    "cores": 256,
-   "cycles": 166071,
-   "opc": 202.04871410420844,
-   "ipc": 0.6229754517646067,
-   "steady_opc": 205.19325367219892,
-   "steady_compute_share": 0.9957804875065739,
-   "initial": 1545
+   "cycles": 165841,
+   "opc": 202.32892951682635,
+   "ipc": 0.6238394380762297,
+   "steady_opc": 204.5104100638744,
+   "steady_compute_share": 0.9968184699400263,
+   "initial": 1488
   },
   "conv2d": {
    "cores": 256,
-   "cycles": 35438,
-   "opc": 97.59151193633953,
-   "ipc": 0.4688934062658728,
-   "steady_opc": 105.03699204276256,
-   "steady_compute_share": 0.9848751746340279,
-   "initial": 1007
+   "cycles": 35773,
+   "opc": 96.67760601571017,
+   "ipc": 0.46450240492130934,
+   "steady_opc": 104.82686711930165,
+   "steady_compute_share": 0.9836930164888458,
+   "initial": 1012
   },
   "dct": {
    "cores": 256,
-   "cycles": 158832,
-   "opc": 79.22151707464491,
-   "ipc": 0.621248837214793,
-   "steady_opc": 81.46494192596046,
-   "steady_compute_share": 0.9964391614548939,
-   "initial": 1849
+   "cycles": 158923,
+   "opc": 79.1761544899102,
+   "ipc": 0.6208931074325302,
+   "steady_opc": 81.61500642131618,
+   "steady_compute_share": 0.996432602124872,
+   "initial": 1821
   },
   "axpy": {
    "cores": 256,
-   "cycles": 12689,
-   "opc": 30.988730396406336,
-   "ipc": 0.3130528902986839,
-   "steady_opc": 37.19409761634506,
-   "steady_compute_share": 0.753688989784336,
-   "initial": 1887
+   "cycles": 12383,
+   "opc": 31.754502140030688,
+   "ipc": 0.32077558447064525,
+   "steady_opc": 39.83144246353323,
+   "steady_compute_share": 0.8119935170178282,
+   "initial": 1771
   },
   "dotp": {
    "cores": 256,
-   "cycles": 9046,
-   "opc": 43.468494362149016,
-   "ipc": 0.3585627452741543,
-   "steady_opc": 57.236681222707425,
-   "steady_compute_share": 0.9496360989810771,
-   "initial": 1819
+   "cycles": 9114,
+   "opc": 43.14417379855168,
+   "ipc": 0.355886205288567,
+   "steady_opc": 57.58875219683655,
+   "steady_compute_share": 0.9446397188049209,
+   "initial": 1711
   }
  },
  "apps": {
@@ -209,19 +209,19 @@
    },
    "matmul_db": {
     "cycles_mempool": 186084,
-    "cycles_pulp": 166071,
-    "cycles_delta_pct": -10.754820403688658,
+    "cycles_pulp": 165841,
+    "cycles_delta_pct": -10.878420498269604,
     "ipc_mempool": 0.600202835984018,
-    "ipc_pulp": 0.6229754517646067,
+    "ipc_pulp": 0.6238394380762297,
     "speedup_mempool": null,
     "speedup_pulp": null,
     "deltas": "Xpulpimg, L0 placement",
-    "cycles_delta_vs_current_pct": -10.754820403688658,
+    "cycles_delta_vs_current_pct": -10.878420498269604,
     "instret_delta_pct": -7.3687214661778855,
     "phases_pulp": [
-     1545,
-     163449,
-     994
+     1488,
+     163378,
+     910
     ],
     "phases_mempool": [
      1470,
@@ -231,19 +231,19 @@
    },
    "conv2d_db": {
     "cycles_mempool": 35756,
-    "cycles_pulp": 35438,
-    "cycles_delta_pct": -0.8893612260879258,
+    "cycles_pulp": 35773,
+    "cycles_delta_pct": 0.047544468061300194,
     "ipc_mempool": 0.4647232501188612,
-    "ipc_pulp": 0.4688934062658728,
+    "ipc_pulp": 0.46450240492130934,
     "speedup_mempool": null,
     "speedup_pulp": null,
     "deltas": "--",
-    "cycles_delta_vs_current_pct": -0.8893612260879258,
+    "cycles_delta_vs_current_pct": 0.047544468061300194,
     "instret_delta_pct": 0.0,
     "phases_pulp": [
-     1007,
-     32870,
-     1466
+     1012,
+     33194,
+     1486
     ],
     "phases_mempool": [
      993,
@@ -253,18 +253,18 @@
    },
    "dct_db": {
     "cycles_mempool": 158860,
-    "cycles_pulp": 158832,
-    "cycles_delta_pct": -0.017625582273694818,
+    "cycles_pulp": 158923,
+    "cycles_delta_pct": 0.039657560115835544,
     "ipc_mempool": 0.6211395597932141,
-    "ipc_pulp": 0.621248837214793,
+    "ipc_pulp": 0.6208931074325302,
     "speedup_mempool": null,
     "speedup_pulp": null,
     "deltas": "--",
-    "cycles_delta_vs_current_pct": -0.017625582273694818,
+    "cycles_delta_vs_current_pct": 0.039657560115835544,
     "instret_delta_pct": -3.562860316774774e-05,
     "phases_pulp": [
-     1849,
-     154327,
+     1821,
+     154446,
      2552
     ],
     "phases_mempool": [
@@ -275,19 +275,19 @@
    },
    "axpy_db": {
     "cycles_mempool": 12324,
-    "cycles_pulp": 12689,
-    "cycles_delta_pct": 2.961700746510876,
+    "cycles_pulp": 12383,
+    "cycles_delta_pct": 0.47874066861408604,
     "ipc_mempool": 0.3223046114289192,
-    "ipc_pulp": 0.3130528902986839,
+    "ipc_pulp": 0.32077558447064525,
     "speedup_mempool": null,
     "speedup_pulp": null,
-    "deltas": "DMA",
-    "cycles_delta_vs_current_pct": 5.89167987982977,
-    "instret_delta_pct": 0.006195585792645453,
+    "deltas": "--",
+    "cycles_delta_vs_current_pct": 3.338062254861063,
+    "instret_delta_pct": 0.0020651952642225524,
     "phases_pulp": [
-     1887,
-     8152,
-     2572
+     1771,
+     8306,
+     2197
     ],
     "phases_mempool": [
      1769,
@@ -297,19 +297,19 @@
    },
    "dotp_db": {
     "cycles_mempool": 9029,
-    "cycles_pulp": 9046,
-    "cycles_delta_pct": 0.18828220179420985,
+    "cycles_pulp": 9114,
+    "cycles_delta_pct": 0.9414110089710936,
     "ipc_mempool": 0.3592365572045631,
-    "ipc_pulp": 0.3585627452741543,
+    "ipc_pulp": 0.355886205288567,
     "speedup_mempool": null,
     "speedup_pulp": null,
     "deltas": "--",
-    "cycles_delta_vs_current_pct": 0.18828220179420985,
-    "instret_delta_pct": 0.00036129430069919977,
+    "cycles_delta_vs_current_pct": 0.9414110089710936,
+    "instret_delta_pct": 0.0,
     "phases_pulp": [
-     1819,
-     6808,
-     342
+     1711,
+     6905,
+     419
     ],
     "phases_mempool": [
      1721,
