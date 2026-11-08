@@ -1,0 +1,762 @@
+{
+ "written_by": "designs/mempool-pulp/reports/paper/scripts/measure_dma.py",
+ "date": "2026-11-08 15:47 UTC",
+ "commit": "f70f06e",
+ "rtl_sw_dirty": false,
+ "simulator": "Verilator 5.044 2026-01-01 rev conda-forge build 0",
+ "config": "g4t16c4",
+ "groups": 4,
+ "port_bytes": 64,
+ "points": [
+  {
+   "backends": 1,
+   "tiles_per_backend": 16,
+   "check_ok": true,
+   "check": "dma in 112 out 17872 cycles, 8384 B; byte cases 645551 cycles ok 0",
+   "exit": 0,
+   "ok": true,
+   "transfers": [
+    {
+     "dir": "in",
+     "bytes": 8192,
+     "start": 230,
+     "done": 296,
+     "cycles": 66,
+     "r_beats": 133,
+     "w_beats": 0,
+     "util": 0.48484848484848486
+    },
+    {
+     "dir": "out",
+     "bytes": 8192,
+     "start": 541,
+     "done": 609,
+     "cycles": 68,
+     "r_beats": 9,
+     "w_beats": 128,
+     "util": 0.47058823529411764
+    },
+    {
+     "dir": "in",
+     "bytes": 16384,
+     "start": 929,
+     "done": 1027,
+     "cycles": 98,
+     "r_beats": 261,
+     "w_beats": 0,
+     "util": 0.6530612244897959
+    },
+    {
+     "dir": "out",
+     "bytes": 16384,
+     "start": 1264,
+     "done": 1366,
+     "cycles": 102,
+     "r_beats": 13,
+     "w_beats": 256,
+     "util": 0.6274509803921569
+    },
+    {
+     "dir": "in",
+     "bytes": 32768,
+     "start": 1683,
+     "done": 1847,
+     "cycles": 164,
+     "r_beats": 519,
+     "w_beats": 0,
+     "util": 0.7804878048780488
+    },
+    {
+     "dir": "out",
+     "bytes": 32768,
+     "start": 2084,
+     "done": 2254,
+     "cycles": 170,
+     "r_beats": 20,
+     "w_beats": 512,
+     "util": 0.7529411764705882
+    },
+    {
+     "dir": "in",
+     "bytes": 65536,
+     "start": 2566,
+     "done": 2860,
+     "cycles": 294,
+     "r_beats": 1033,
+     "w_beats": 0,
+     "util": 0.8707482993197279
+    },
+    {
+     "dir": "out",
+     "bytes": 65536,
+     "start": 3097,
+     "done": 3403,
+     "cycles": 306,
+     "r_beats": 35,
+     "w_beats": 1024,
+     "util": 0.8366013071895425
+    },
+    {
+     "dir": "in",
+     "bytes": 131072,
+     "start": 3714,
+     "done": 4270,
+     "cycles": 556,
+     "r_beats": 2063,
+     "w_beats": 0,
+     "util": 0.920863309352518
+    },
+    {
+     "dir": "out",
+     "bytes": 131072,
+     "start": 4524,
+     "done": 5102,
+     "cycles": 578,
+     "r_beats": 65,
+     "w_beats": 2048,
+     "util": 0.8858131487889274
+    },
+    {
+     "dir": "in",
+     "bytes": 262144,
+     "start": 5454,
+     "done": 6532,
+     "cycles": 1078,
+     "r_beats": 4121,
+     "w_beats": 0,
+     "util": 0.9499072356215214
+    },
+    {
+     "dir": "out",
+     "bytes": 262144,
+     "start": 6803,
+     "done": 7925,
+     "cycles": 1122,
+     "r_beats": 126,
+     "w_beats": 4096,
+     "util": 0.9126559714795008
+    },
+    {
+     "dir": "in",
+     "bytes": 524288,
+     "start": 8273,
+     "done": 10397,
+     "cycles": 2124,
+     "r_beats": 8239,
+     "w_beats": 0,
+     "util": 0.9642184557438794
+    },
+    {
+     "dir": "out",
+     "bytes": 524288,
+     "start": 10668,
+     "done": 12878,
+     "cycles": 2210,
+     "r_beats": 247,
+     "w_beats": 8192,
+     "util": 0.9266968325791856
+    }
+   ]
+  },
+  {
+   "backends": 2,
+   "tiles_per_backend": 8,
+   "check_ok": true,
+   "check": "dma in 112 out 17881 cycles, 8384 B; byte cases 645552 cycles ok 0",
+   "exit": 0,
+   "ok": true,
+   "transfers": [
+    {
+     "dir": "in",
+     "bytes": 8192,
+     "start": 230,
+     "done": 296,
+     "cycles": 66,
+     "r_beats": 133,
+     "w_beats": 0,
+     "util": 0.48484848484848486
+    },
+    {
+     "dir": "out",
+     "bytes": 8192,
+     "start": 541,
+     "done": 611,
+     "cycles": 70,
+     "r_beats": 9,
+     "w_beats": 128,
+     "util": 0.45714285714285713
+    },
+    {
+     "dir": "in",
+     "bytes": 16384,
+     "start": 929,
+     "done": 1027,
+     "cycles": 98,
+     "r_beats": 261,
+     "w_beats": 0,
+     "util": 0.6530612244897959
+    },
+    {
+     "dir": "out",
+     "bytes": 16384,
+     "start": 1264,
+     "done": 1370,
+     "cycles": 106,
+     "r_beats": 13,
+     "w_beats": 256,
+     "util": 0.6037735849056604
+    },
+    {
+     "dir": "in",
+     "bytes": 32768,
+     "start": 1683,
+     "done": 1847,
+     "cycles": 164,
+     "r_beats": 519,
+     "w_beats": 0,
+     "util": 0.7804878048780488
+    },
+    {
+     "dir": "out",
+     "bytes": 32768,
+     "start": 2084,
+     "done": 2262,
+     "cycles": 178,
+     "r_beats": 21,
+     "w_beats": 512,
+     "util": 0.7191011235955056
+    },
+    {
+     "dir": "in",
+     "bytes": 65536,
+     "start": 2575,
+     "done": 2869,
+     "cycles": 294,
+     "r_beats": 1033,
+     "w_beats": 0,
+     "util": 0.8707482993197279
+    },
+    {
+     "dir": "out",
+     "bytes": 65536,
+     "start": 3106,
+     "done": 3428,
+     "cycles": 322,
+     "r_beats": 37,
+     "w_beats": 1024,
+     "util": 0.7950310559006211
+    },
+    {
+     "dir": "in",
+     "bytes": 131072,
+     "start": 3741,
+     "done": 4297,
+     "cycles": 556,
+     "r_beats": 2063,
+     "w_beats": 0,
+     "util": 0.920863309352518
+    },
+    {
+     "dir": "out",
+     "bytes": 131072,
+     "start": 4551,
+     "done": 5161,
+     "cycles": 610,
+     "r_beats": 69,
+     "w_beats": 2048,
+     "util": 0.839344262295082
+    },
+    {
+     "dir": "in",
+     "bytes": 262144,
+     "start": 5508,
+     "done": 6586,
+     "cycles": 1078,
+     "r_beats": 4121,
+     "w_beats": 0,
+     "util": 0.9499072356215214
+    },
+    {
+     "dir": "out",
+     "bytes": 262144,
+     "start": 6857,
+     "done": 8043,
+     "cycles": 1186,
+     "r_beats": 133,
+     "w_beats": 4096,
+     "util": 0.863406408094435
+    },
+    {
+     "dir": "in",
+     "bytes": 524288,
+     "start": 8390,
+     "done": 10514,
+     "cycles": 2124,
+     "r_beats": 8239,
+     "w_beats": 0,
+     "util": 0.9642184557438794
+    },
+    {
+     "dir": "out",
+     "bytes": 524288,
+     "start": 10785,
+     "done": 13123,
+     "cycles": 2338,
+     "r_beats": 261,
+     "w_beats": 8192,
+     "util": 0.8759623609923011
+    }
+   ]
+  },
+  {
+   "backends": 4,
+   "tiles_per_backend": 4,
+   "check_ok": true,
+   "check": "dma in 121 out 17881 cycles, 8384 B; byte cases 645565 cycles ok 0",
+   "exit": 0,
+   "ok": true,
+   "transfers": [
+    {
+     "dir": "in",
+     "bytes": 8192,
+     "start": 230,
+     "done": 296,
+     "cycles": 66,
+     "r_beats": 133,
+     "w_beats": 0,
+     "util": 0.48484848484848486
+    },
+    {
+     "dir": "out",
+     "bytes": 8192,
+     "start": 541,
+     "done": 615,
+     "cycles": 74,
+     "r_beats": 9,
+     "w_beats": 128,
+     "util": 0.43243243243243246
+    },
+    {
+     "dir": "in",
+     "bytes": 16384,
+     "start": 938,
+     "done": 1037,
+     "cycles": 99,
+     "r_beats": 262,
+     "w_beats": 0,
+     "util": 0.6464646464646465
+    },
+    {
+     "dir": "out",
+     "bytes": 16384,
+     "start": 1274,
+     "done": 1388,
+     "cycles": 114,
+     "r_beats": 14,
+     "w_beats": 256,
+     "util": 0.5614035087719298
+    },
+    {
+     "dir": "in",
+     "bytes": 32768,
+     "start": 1702,
+     "done": 1866,
+     "cycles": 164,
+     "r_beats": 519,
+     "w_beats": 0,
+     "util": 0.7804878048780488
+    },
+    {
+     "dir": "out",
+     "bytes": 32768,
+     "start": 2103,
+     "done": 2297,
+     "cycles": 194,
+     "r_beats": 23,
+     "w_beats": 512,
+     "util": 0.6597938144329897
+    },
+    {
+     "dir": "in",
+     "bytes": 65536,
+     "start": 2612,
+     "done": 2907,
+     "cycles": 295,
+     "r_beats": 1034,
+     "w_beats": 0,
+     "util": 0.8677966101694915
+    },
+    {
+     "dir": "out",
+     "bytes": 65536,
+     "start": 3144,
+     "done": 3498,
+     "cycles": 354,
+     "r_beats": 41,
+     "w_beats": 1024,
+     "util": 0.7231638418079096
+    },
+    {
+     "dir": "in",
+     "bytes": 131072,
+     "start": 3815,
+     "done": 4371,
+     "cycles": 556,
+     "r_beats": 2062,
+     "w_beats": 0,
+     "util": 0.920863309352518
+    },
+    {
+     "dir": "out",
+     "bytes": 131072,
+     "start": 4620,
+     "done": 5294,
+     "cycles": 674,
+     "r_beats": 76,
+     "w_beats": 2048,
+     "util": 0.7596439169139466
+    },
+    {
+     "dir": "in",
+     "bytes": 262144,
+     "start": 5640,
+     "done": 6717,
+     "cycles": 1077,
+     "r_beats": 4120,
+     "w_beats": 0,
+     "util": 0.9507892293407614
+    },
+    {
+     "dir": "out",
+     "bytes": 262144,
+     "start": 6988,
+     "done": 8302,
+     "cycles": 1314,
+     "r_beats": 147,
+     "w_beats": 4096,
+     "util": 0.7792998477929984
+    },
+    {
+     "dir": "in",
+     "bytes": 524288,
+     "start": 8647,
+     "done": 10768,
+     "cycles": 2121,
+     "r_beats": 8236,
+     "w_beats": 0,
+     "util": 0.9655822725129656
+    },
+    {
+     "dir": "out",
+     "bytes": 524288,
+     "start": 11039,
+     "done": 13633,
+     "cycles": 2594,
+     "r_beats": 289,
+     "w_beats": 8192,
+     "util": 0.7895142636854279
+    }
+   ]
+  },
+  {
+   "backends": 8,
+   "tiles_per_backend": 2,
+   "check_ok": true,
+   "check": "dma in 113 out 17890 cycles, 8384 B; byte cases 645584 cycles ok 0",
+   "exit": 0,
+   "ok": true,
+   "transfers": [
+    {
+     "dir": "in",
+     "bytes": 8192,
+     "start": 230,
+     "done": 297,
+     "cycles": 67,
+     "r_beats": 134,
+     "w_beats": 0,
+     "util": 0.47761194029850745
+    },
+    {
+     "dir": "out",
+     "bytes": 8192,
+     "start": 542,
+     "done": 624,
+     "cycles": 82,
+     "r_beats": 10,
+     "w_beats": 128,
+     "util": 0.3902439024390244
+    },
+    {
+     "dir": "in",
+     "bytes": 16384,
+     "start": 939,
+     "done": 1038,
+     "cycles": 99,
+     "r_beats": 262,
+     "w_beats": 0,
+     "util": 0.6464646464646465
+    },
+    {
+     "dir": "out",
+     "bytes": 16384,
+     "start": 1275,
+     "done": 1405,
+     "cycles": 130,
+     "r_beats": 16,
+     "w_beats": 256,
+     "util": 0.49230769230769234
+    },
+    {
+     "dir": "in",
+     "bytes": 32768,
+     "start": 1721,
+     "done": 1886,
+     "cycles": 165,
+     "r_beats": 519,
+     "w_beats": 0,
+     "util": 0.7757575757575758
+    },
+    {
+     "dir": "out",
+     "bytes": 32768,
+     "start": 2118,
+     "done": 2344,
+     "cycles": 226,
+     "r_beats": 26,
+     "w_beats": 512,
+     "util": 0.5663716814159292
+    },
+    {
+     "dir": "in",
+     "bytes": 65536,
+     "start": 2654,
+     "done": 2949,
+     "cycles": 295,
+     "r_beats": 1034,
+     "w_beats": 0,
+     "util": 0.8677966101694915
+    },
+    {
+     "dir": "out",
+     "bytes": 65536,
+     "start": 3186,
+     "done": 3604,
+     "cycles": 418,
+     "r_beats": 48,
+     "w_beats": 1024,
+     "util": 0.6124401913875598
+    },
+    {
+     "dir": "in",
+     "bytes": 131072,
+     "start": 3920,
+     "done": 4476,
+     "cycles": 556,
+     "r_beats": 2063,
+     "w_beats": 0,
+     "util": 0.920863309352518
+    },
+    {
+     "dir": "out",
+     "bytes": 131072,
+     "start": 4730,
+     "done": 5532,
+     "cycles": 802,
+     "r_beats": 90,
+     "w_beats": 2048,
+     "util": 0.6384039900249376
+    },
+    {
+     "dir": "in",
+     "bytes": 262144,
+     "start": 5876,
+     "done": 6954,
+     "cycles": 1078,
+     "r_beats": 4121,
+     "w_beats": 0,
+     "util": 0.9499072356215214
+    },
+    {
+     "dir": "out",
+     "bytes": 262144,
+     "start": 7225,
+     "done": 8795,
+     "cycles": 1570,
+     "r_beats": 176,
+     "w_beats": 4096,
+     "util": 0.6522292993630573
+    },
+    {
+     "dir": "in",
+     "bytes": 524288,
+     "start": 9145,
+     "done": 11266,
+     "cycles": 2121,
+     "r_beats": 8236,
+     "w_beats": 0,
+     "util": 0.9655822725129656
+    },
+    {
+     "dir": "out",
+     "bytes": 524288,
+     "start": 11537,
+     "done": 14643,
+     "cycles": 3106,
+     "r_beats": 346,
+     "w_beats": 8192,
+     "util": 0.6593689632968448
+    }
+   ]
+  },
+  {
+   "backends": 16,
+   "tiles_per_backend": 1,
+   "check_ok": true,
+   "check": "dma in 114 out 17908 cycles, 8384 B; byte cases 645616 cycles ok 0",
+   "exit": 0,
+   "ok": true,
+   "transfers": [
+    {
+     "dir": "in",
+     "bytes": 8192,
+     "start": 230,
+     "done": 298,
+     "cycles": 68,
+     "r_beats": 134,
+     "w_beats": 0,
+     "util": 0.47058823529411764
+    },
+    {
+     "dir": "out",
+     "bytes": 8192,
+     "start": 543,
+     "done": 641,
+     "cycles": 98,
+     "r_beats": 12,
+     "w_beats": 128,
+     "util": 0.32653061224489793
+    },
+    {
+     "dir": "in",
+     "bytes": 16384,
+     "start": 958,
+     "done": 1059,
+     "cycles": 101,
+     "r_beats": 263,
+     "w_beats": 0,
+     "util": 0.6336633663366337
+    },
+    {
+     "dir": "out",
+     "bytes": 16384,
+     "start": 1296,
+     "done": 1458,
+     "cycles": 162,
+     "r_beats": 19,
+     "w_beats": 256,
+     "util": 0.3950617283950617
+    },
+    {
+     "dir": "in",
+     "bytes": 32768,
+     "start": 1769,
+     "done": 1936,
+     "cycles": 167,
+     "r_beats": 521,
+     "w_beats": 0,
+     "util": 0.7664670658682635
+    },
+    {
+     "dir": "out",
+     "bytes": 32768,
+     "start": 2173,
+     "done": 2463,
+     "cycles": 290,
+     "r_beats": 33,
+     "w_beats": 512,
+     "util": 0.4413793103448276
+    },
+    {
+     "dir": "in",
+     "bytes": 65536,
+     "start": 2781,
+     "done": 3080,
+     "cycles": 299,
+     "r_beats": 1037,
+     "w_beats": 0,
+     "util": 0.8561872909698997
+    },
+    {
+     "dir": "out",
+     "bytes": 65536,
+     "start": 3317,
+     "done": 3863,
+     "cycles": 546,
+     "r_beats": 62,
+     "w_beats": 1024,
+     "util": 0.46886446886446886
+    },
+    {
+     "dir": "in",
+     "bytes": 131072,
+     "start": 4177,
+     "done": 4740,
+     "cycles": 563,
+     "r_beats": 2069,
+     "w_beats": 0,
+     "util": 0.9094138543516874
+    },
+    {
+     "dir": "out",
+     "bytes": 131072,
+     "start": 4994,
+     "done": 6052,
+     "cycles": 1058,
+     "r_beats": 119,
+     "w_beats": 2048,
+     "util": 0.4839319470699433
+    },
+    {
+     "dir": "in",
+     "bytes": 262144,
+     "start": 6401,
+     "done": 7492,
+     "cycles": 1091,
+     "r_beats": 4133,
+     "w_beats": 0,
+     "util": 0.9385884509624198
+    },
+    {
+     "dir": "out",
+     "bytes": 262144,
+     "start": 7763,
+     "done": 9845,
+     "cycles": 2082,
+     "r_beats": 233,
+     "w_beats": 4096,
+     "util": 0.4918347742555235
+    },
+    {
+     "dir": "in",
+     "bytes": 524288,
+     "start": 10196,
+     "done": 12343,
+     "cycles": 2147,
+     "r_beats": 8261,
+     "w_beats": 0,
+     "util": 0.9538891476478808
+    },
+    {
+     "dir": "out",
+     "bytes": 524288,
+     "start": 12614,
+     "done": 16744,
+     "cycles": 4130,
+     "r_beats": 460,
+     "w_beats": 8192,
+     "util": 0.49588377723970944
+    }
+   ]
+  }
+ ]
+}

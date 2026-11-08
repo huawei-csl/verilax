@@ -36,6 +36,11 @@ now this variant's own (private repo `7766221`; #148f's `733d660`).
 - **Moved:** nothing. No other record changed since edition 3.
 - **New:** `make_figures.py` writes `generated/macros_vs_axi.tex`, the mempool tree's
   §5.5 numbers beside this one's, so the paper's sentence on it is drawn, not typed.
+- **Since this edition (2026-11-08, #148f):** Fig. 10 on this variant's RTL, in
+  [its section](#fig-10-dma-backend-count-ver-dma-001), after the backend went from two
+  line requests to four ([D-0008](../ndf/decisions/D-0008.md), `f70f06e`). §5.5's DMA row
+  and the double-buffered kernels are being re-run on the four-slot backend; until then
+  they are two-slot numbers.
 
 **Changes from edition 2 to 3.** The paper's Table 1, Figs. 13–15 and
 §8.2.2 now give this variant's 256-core runs instead of its 16-core ones (private
@@ -150,8 +155,8 @@ TODO #148f's RTL slice: `make measure256` on `g4t16c4`, 4 groups × 16 tiles × 
 at `34abfe6` (20 runs, 0 failed, 7 hours). Every number here is in
 [`paper/data/derived256.json`](paper/data/derived256.json) under `vs_mempool`, and the
 table is [`paper/generated/tab_vs_256.tex`](paper/generated/tab_vs_256.tex). Figs. 6 and 7
-still need their study parameters in this tree, Fig. 10 its re-run sweep (§V-E is done,
-edition 4); power, area and Figs. 11, 12, 16
+still need their study parameters in this tree (Fig. 10 and §V-E are done, below);
+power, area and Figs. 11, 12, 16
 and 17 wait on #148e and #141e.
 
 **The baseline is the mempool variant's record from before its class counters**
@@ -320,10 +325,18 @@ Transferred, as Fig. 4.
 
 | | Paper | Ours | Verdict | Rests on |
 | --- | --- | --- | --- | --- |
-| Utilisation 8 KiB → 512 KiB, 1–8 backends | ≈53 → ≈99 % | not yet. This variant's backend (2 outstanding, realigning) is built (#148d) and its count is a parameter of the group since `a0b3512`; the first sweep failed on `dma.c`'s own buffer overrun at 64 tiles (`2faea38`) and is being re-run. The mempool variant's sweep (#141n) does not transfer | `not run` (#148f) | D-0004, DMA-BE-001 |
-| Collapse at 16 backends | ≈35–50 % | not yet | `not run` | D-0004 |
+| Utilisation 8 KiB → 512 KiB, 1, 2, 4 backends | ≈53 → ≈99 % | **L2 → SPM: 48.5 → 96.4–96.6 %** at each count. SPM → L2: 47 → 93 % (1), 46 → 88 % (2), 43 → 79 % (4), the outer node's one `AW` cycle per write burst (mempool P-0008). The mempool variant's: 50 → 96.6 %; 49 → 93, 48 → 88, 45 → 79 % | in `reproduced`; out `deviates`, as on the mempool variant | D-0004, D-0005, D-0008, mempool D-0033 |
+| Utilisation, 8 backends | ≈50 → ≈98 % | L2 → SPM: 48 → 96.6 %; SPM → L2: 39 → 65.9 % (2-beat bursts). The mempool variant's: 50 → 96.6 %; 40.5 → 66.0 % | in `reproduced`; out `deviates` | mempool D-0033 |
+| Collapse at 16 backends | ≈35 → ≈50 % | **SPM → L2: 32.7 → 49.6 %** (single-beat bursts). L2 → SPM does not collapse: 47 → 95.4 %. The mempool variant's: 33.7 → 49.6 %; 50 → 95.6 % | out `reproduced`; in `deviates`, as on the mempool variant | mempool D-0033, Q-014 |
+| Against the mempool variant | — | within **3 points** at every count, size and direction; this variant is 1–3 points lower below 64 KiB, the three midend cycles and the realignment on every transfer ([D-0005](../ndf/decisions/D-0005.md) items 3, 5), and equal from 128 KiB | — | D-0005 |
+| How measured | not stated | the 256-core model per backend count (`NumDmaBackends`), each transfer alone, window from the frontend's `START` to its `DONE`, bytes over 64 B × 4 ports × window; `dma.c` checked on each model first (all pass). [`paper/data/dma.json`](paper/data/dma.json) (`measure_dma.py`, `f70f06e`), [`generated/tab_vs_dma.tex`](paper/generated/tab_vs_dma.tex) beside the mempool variant's `mempool_dma.json`; Fig. 10 drawn by `make_figures.py` | — | D-0008 |
 
-The same study also settles DMA-BE-001's interim outstanding count of two.
+**The study settled the backend's outstanding count** ([D-0008](../ndf/decisions/D-0008.md)).
+With the engine paper's base configuration, two line requests per backend, L2 → SPM stopped at
+67.6 % with one backend per group, 81.1 % with two and 89.1 % with four at 512 KiB: two slots
+cannot cover the L2's round trip. [`paper/data/dma_ns2.json`](paper/data/dma_ns2.json) (`733d660`)
+keeps that sweep. SPM → L2 did not move at four backends and above, where the `AW` cycle
+limits it. The user chose four (2026-11-08), the mempool variant's count; the rows above are four.
 
 ### Fig. 11, Fig. 12: floorplan and area (VER-AREA-001)
 
@@ -392,7 +405,8 @@ loops) would remove are a large share.
 ### Fig. 15, §8.2.1: double-buffered kernels (VER-DBUF-001)
 
 This variant's own DMA (#148d): the register frontend, two outstanding
-transactions per backend, realignment. The kernels launch by reading
+transactions per backend (four since [D-0008](../ndf/decisions/D-0008.md); these rows are
+still the two-slot runs until #148f's re-run lands), realignment. The kernels launch by reading
 `transfer_id` and poll `status`.
 
 | Kernel | Paper, steady rounds | Ours (16c): IPC over the run; steady OP/cycle per core; compute share of a steady round | Verdict | Whole run vs the mempool tree | Rests on |
@@ -468,7 +482,7 @@ They are restated here in full so that this file stands alone.
 | L2, control registers, boot ROM | the SoC around the cluster | a **simulation model** in the testbench. The boot ROM holds two instructions | mempool D-0013, D-0022 |
 | RO cache | outlined | 512-bit, 2-way, 64 sets, 4 misses (interim), flip-flop tags, a behavioural data array, a stricter ordering rule | mempool D-0017, D-0023 |
 | DMA frontend *(replaced)* | modular engine, its interface not described | the engine paper's **register frontend**: src, dst, length, `status` (last completed id), `configuration`, `transfer_id` (read to launch) at 0x4000_1000; 1-D | D-0004, DMA-SW-001 |
-| DMA backend *(replaced)* | the engine's backend, not described | the engine paper's backend: legalizer at 4 KiB and 256 beats, decoupled read/write, **realignment**, **two outstanding** transactions (interim); `mp_split` and `mp_dist` midends; 5 cycles launch-to-request | D-0004, DMA-BE-001 |
+| DMA backend *(replaced)* | the engine's backend, not described | the engine paper's backend: legalizer at 4 KiB and 256 beats, decoupled read/write, **realignment**, **four outstanding** line requests ([D-0008](../ndf/decisions/D-0008.md), settled by Fig. 10; built with two); `mp_split` and `mp_dist` midends; 5 cycles launch-to-request | D-0004, DMA-BE-001 |
 | Tile AXI adapter | not described | registered request (+1 cycle to L2) | mempool D-0019, D-0030 |
 | L1 I$ refill | not described | one refill in flight (interim) | mempool D-0017 |
 | Compiler | GCC and LLVM extended, latency-aware scheduling | **unmodified Clang -O3**, Xpulpimg through `runtime.h`'s intrinsics, the GNU linker. Clang 18 knows the CORE-V extensions but emits none of them by itself | D-0006, mempool D-0018, D-0027 |
@@ -532,8 +546,8 @@ Where this variant's own story differs from the mempool variant's:
 - Fig. 14's six-way split: this variant's core has no class counters (they
   came to the mempool core after the fork, #141s). That split also bears on
   Q-001.
-- The I$ ablation, whose parameters this variant's RTL lacks, and the DMA
-  backend sweep, whose parameters it has but whose re-run has not landed (#148f).
+- The I$ ablation, whose parameters this variant's RTL lacks. (The DMA backend sweep
+  landed after this edition, #148f.)
 - Confirming matmul_db's L0 placement with a run that moves the loop.
 - Tracing why axpy and dotp exceed ideal without the barrier at 256 cores (101, 102 %).
 - No architecture diagrams. Fig. 1, 2, 3, 8 and 9 are placeholders; the mempool

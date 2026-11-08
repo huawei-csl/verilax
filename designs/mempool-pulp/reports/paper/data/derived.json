@@ -4,8 +4,7 @@
   "mempool_kernels": "beside ours only, as the paper-only tree's: what this variant's deltas change"
  },
  "not_yet": {
-  "tile": "CORE-OPEN-001 and ISA-XPULP-001: the IPU gains the 16x16 MAC, ALU and clip groups and an early-exit divider, so the tile's area and paths change (#148e)",
-  "fig10": "DMA-BE-001: this variant's backends differ; the AXI-utilisation sweep is #148f's"
+  "tile": "CORE-OPEN-001 and ISA-XPULP-001: the IPU gains the 16x16 MAC, ALU and clip groups and an early-exit divider, so the tile's area and paths change (#148e)"
  },
  "kernels": {
   "g4t2c2/matmul": {
