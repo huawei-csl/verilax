@@ -267,7 +267,7 @@ endmodule
 // touches up to TPB + 1 beats.
 //   legalizer   the beats kf..kl as one AXI burst, or two where they cross a
 //               4 KiB page; never near 256 beats
-//   transport   NS = 2 line requests in flight (slots), retired in order; read
+//   transport   NS = 4 line requests in flight (slots), retired in order; read
 //               and write decoupled — AR/R, the tile ports and AW/W/B each
 //               walk the slots with their own pointer
 //   dataflow    a slot's buffer holds the L2 beats (L2 -> SPM) or the share's
@@ -325,8 +325,8 @@ module mp_dma_be #(
   input  logic                        r_valid_i,
   output logic                        r_ready_o
 );
-  localparam int unsigned NS  = 2;                       // D-0004: two outstanding, interim
-  localparam int unsigned SW  = 1;
+  localparam int unsigned NS  = 4;                       // D-0008: four outstanding (VER-DMA-001)
+  localparam int unsigned SW  = 2;
   localparam int unsigned NB  = TPB + 1;                 // L2 beats a share can touch
   localparam int unsigned KW  = $clog2(NB + 1);          // a beat index, or a count of beats
   localparam int unsigned SB  = TPB * 64;                // share bytes

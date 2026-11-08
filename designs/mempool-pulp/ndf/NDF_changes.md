@@ -4,6 +4,22 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-11-08 — four outstanding line requests per DMA backend (D-0008)
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `20-behavior/dma.md`, `decisions/` · prefixes `DMA` `D` · baseline `spec-v0.1`
+- **Kind:** decision, refined
+- **Source:** the Fig. 10 sweep on this tree (`reports/paper/data/dma_ns2.json`)
+  and a four-slot trial; the user's choice, 2026-11-08.
+- **Clauses added:** [[D-0008]] (four line requests per backend, closing
+  [[D-0004]]'s interim).
+- **Clauses modified:** [[DMA-BE-001]] (normative block: two → four
+  outstanding line requests, no longer interim; `since=` unchanged).
+  [[D-0004]] (its interim note points at [[D-0008]]), [[D-0005]] (item 4 and
+  "What was spent").
+- **Invalidates:** this tree's two-slot DMA records: Fig. 10, §V-E's DMA
+  rows and the double-buffered kernels are re-run.
+
 ### 2026-11-04 — the group's RO cache in an SRAM macro (D-0007)
 
 - **Author:** agent · **Commit:** uncommitted

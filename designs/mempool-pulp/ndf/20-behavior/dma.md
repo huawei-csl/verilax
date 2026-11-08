@@ -46,12 +46,12 @@ Each group MUST have four backends, each owning four tiles' SPM, as in
 ```text ndf:normative
 legalizer        splits at 4 KiB and at 256 beats; a 256-byte line share lies in
                  at most five 512-bit beats, one burst, or two across a 4 KiB page
-transport        read and write decoupled; two outstanding line requests per
-                 backend (interim until VER-DMA-001)
+transport        read and write decoupled; four outstanding line requests per
+                 backend
 dataflow         realigns the byte stream to bus boundaries at both ends: byte
                  enables on the tiles' words, strobes on the AXI beats
 latency          2 cycles from a 1-D transfer to its read request, +1 per midend
 ```
 
-How the share's bytes map to beats, and what the two outstanding
-transactions count, are [[D-0005]]'s.
+How the share's bytes map to beats, and what the outstanding transactions
+count, are [[D-0005]]'s; why four, [[D-0008]]'s.
