@@ -38,9 +38,10 @@ now this variant's own (private repo `7766221`; #148f's `733d660`).
   §5.5 numbers beside this one's, so the paper's sentence on it is drawn, not typed.
 - **Since this edition (2026-11-08, #148f):** Fig. 10 on this variant's RTL, in
   [its section](#fig-10-dma-backend-count-ver-dma-001), after the backend went from two
-  line requests to four ([D-0008](../ndf/decisions/D-0008.md), `f70f06e`). §5.5's DMA row
-  and the double-buffered kernels are being re-run on the four-slot backend; until then
-  they are two-slot numbers.
+  line requests to four ([D-0008](../ndf/decisions/D-0008.md), `f70f06e`). The 16-core
+  records are re-run on it (Fig. 15's rows; nothing but the double-buffered kernels
+  moved, by at most 1.2 %). §5.5's DMA row and the 256-core double-buffered kernels are
+  being re-run; until then they are two-slot numbers.
 
 **Changes from edition 2 to 3.** The paper's Table 1, Figs. 13–15 and
 §8.2.2 now give this variant's 256-core runs instead of its 16-core ones (private
@@ -405,24 +406,25 @@ loops) would remove are a large share.
 ### Fig. 15, §8.2.1: double-buffered kernels (VER-DBUF-001)
 
 This variant's own DMA (#148d): the register frontend, two outstanding
-transactions per backend (four since [D-0008](../ndf/decisions/D-0008.md); these rows are
-still the two-slot runs until #148f's re-run lands), realignment. The kernels launch by reading
+transactions per backend until [D-0008](../ndf/decisions/D-0008.md), four since, realignment.
+The 16-core rows are the four-slot runs (`runs.json` at `f70f06e`, 56 of 56); the two-slot
+ones (`afd1454`) differed by at most 1.2 %, in the double-buffered kernels only. The kernels launch by reading
 `transfer_id` and poll `status`.
 
 | Kernel | Paper, steady rounds | Ours (16c): IPC over the run; steady OP/cycle per core; compute share of a steady round | Verdict | Whole run vs the mempool tree | Rests on |
 | --- | --- | --- | --- | --- | --- |
-| matmul | IPC 0.94; 306 OP/cycle = 1.195 per core | **0.68–0.79; 0.87–1.00; 99 %** | `not run` → indicates `deviates` (IPC −16 to −28 %; OP/cycle −16 to −27 %) | **−4.5 to −19.3 %** | D-0003, D-0004 |
-| 2dconv | IPC 0.98; 381 OP/cycle = 1.488 per core | **0.46–0.50; 0.41–0.43; 99 %** | `not run` → indicates `not reproduced` (OP/cycle −71 %) | 0.0 % | D-0004 |
-| dct | IPC 0.99; 178 OP/cycle = 0.695 per core | **0.63–0.65; 0.32–0.33; 100 %** | `not run` → indicates `not reproduced` (OP/cycle −53 %) | 0.0 to +0.2 % | D-0004 |
-| axpy | compute phases 35 % of a steady round | **0.37–0.50; 0.17–0.27; 62–93 %** | `not run` → indicates `deviates` (the compute phases dominate) | −0.3 to +1.1 % | D-0004 |
-| dotp | compute phases 51 % of a steady round | **0.41–0.49; 0.25–0.34; 72–93 %** | `not run` → indicates `deviates` (the same) | 0.0 to +0.2 % | D-0004 |
-| Text claim: double buffering beats single rounds | higher | **lower** for every kernel: matmul's IPC 0.68–0.79 against 0.82–0.87 in one round | `not run` → indicates `not reproduced` | | D-0004 |
+| matmul | IPC 0.94; 306 OP/cycle = 1.195 per core | **0.69–0.80; 0.89–1.01; 99 %** | `not run` → indicates `deviates` (IPC −15 to −27 %; OP/cycle −15 to −26 %) | **−4.5 to −19.7 %** | D-0003, D-0004 |
+| 2dconv | IPC 0.98; 381 OP/cycle = 1.488 per core | **0.46–0.50; 0.41–0.43; 99 %** | `not run` → indicates `not reproduced` (OP/cycle −71 %) | −0.1 to 0.0 % | D-0004 |
+| dct | IPC 0.99; 178 OP/cycle = 0.695 per core | **0.63–0.65; 0.32–0.33; 100 %** | `not run` → indicates `not reproduced` (OP/cycle −53 %) | 0.0 % | D-0004 |
+| axpy | compute phases 35 % of a steady round | **0.37–0.49; 0.17–0.27; 65–93 %** | `not run` → indicates `deviates` (the compute phases dominate) | +0.1 % | D-0004 |
+| dotp | compute phases 51 % of a steady round | **0.41–0.49; 0.25–0.34; 72–93 %** | `not run` → indicates `deviates` (the same) | 0.0 % | D-0004 |
+| Text claim: double buffering beats single rounds | higher | **lower** for every kernel: matmul's IPC 0.69–0.80 against 0.82–0.87 in one round | `not run` → indicates `not reproduced` | | D-0004 |
 | DMA setup ≈ 30 cycles; L2 at 12 cycles | 30 / 12 | L2 at 12 cycles by construction (+1 from the tile's registered adapter); DMA setup not measured (launch to read request: 5 cycles, #148d) | `not run` | | DMA-SW-001, mempool D-0013 |
 
 The DMA is hidden in every compute-bound kernel (99–100 % of a steady round is
 compute), so this variant's different backend barely moves the whole runs:
-except matmul, within 1.1 % of the mempool tree's. matmul's gain is its
-shorter loop, not the DMA. Its −19.3 % on `g4t2c2`, against −4.5 to −5.9 % on the
+except matmul, within 0.15 % of the mempool tree's with four slots (1.1 % with two).
+matmul's gain is its shorter loop, not the DMA. Its −19.7 % on `g4t2c2`, against −4.5 to −5.9 % on the
 other two clusters and −8 to −10 % for the single-round matmul, is more than
 the loop explains: in the mempool binary on `g4t2c2` that loop overflows the L0
 (traced in [§ 256 cores](#256-cores-this-variant-beside-the-mempool-variant)).

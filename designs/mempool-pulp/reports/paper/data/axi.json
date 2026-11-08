@@ -1,7 +1,7 @@
 {
  "written_by": "designs/mempool-pulp/reports/paper/scripts/axi_study.py",
- "date": "2026-11-06T16:06:35Z",
- "commit": "d4f8af9",
+ "date": "2026-11-08T15:49:36Z",
+ "commit": "2639885",
  "rtl_sw_dirty": false,
  "simulator": "Verilator 5.044 2026-01-01 rev conda-forge build 0",
  "config": "g4t16c4",
@@ -18,7 +18,7 @@
    "region_cycles": 135171,
    "ops": 33554432,
    "ok": true,
-   "wall_s": 854
+   "wall_s": 613
   },
   {
    "variant": "flat",
@@ -31,7 +31,7 @@
    "cold_cycles": 134992,
    "warm_cycles": 134281,
    "ok": true,
-   "wall_s": 1362
+   "wall_s": 931
   },
   {
    "variant": "flat",
@@ -40,23 +40,23 @@
    "line_bits": 512,
    "program": "axi_dma",
    "rc": 0,
-   "total_cycles": 5574,
+   "total_cycles": 5470,
    "dma": {
     "16": {
-     "in": 137,
+     "in": 133,
      "out": 152
     },
     "64": {
-     "in": 349,
+     "in": 330,
      "out": 392
     },
     "256": {
-     "in": 1194,
+     "in": 1113,
      "out": 1352
     }
    },
    "ok": true,
-   "wall_s": 16
+   "wall_s": 12
   },
   {
    "variant": "r16",
@@ -69,7 +69,7 @@
    "region_cycles": 133573,
    "ops": 33554432,
    "ok": true,
-   "wall_s": 862
+   "wall_s": 585
   },
   {
    "variant": "r16",
@@ -82,7 +82,7 @@
    "cold_cycles": 133150,
    "warm_cycles": 136342,
    "ok": true,
-   "wall_s": 1378
+   "wall_s": 1058
   },
   {
    "variant": "r16",
@@ -91,23 +91,23 @@
    "line_bits": 512,
    "program": "axi_dma",
    "rc": 0,
-   "total_cycles": 5612,
+   "total_cycles": 5504,
    "dma": {
     "16": {
-     "in": 141,
+     "in": 137,
      "out": 150
     },
     "64": {
-     "in": 350,
+     "in": 334,
      "out": 393
     },
     "256": {
-     "in": 1204,
+     "in": 1116,
      "out": 1347
     }
    },
    "ok": true,
-   "wall_s": 17
+   "wall_s": 11
   },
   {
    "variant": "r8",
@@ -120,7 +120,7 @@
    "region_cycles": 133788,
    "ops": 33554432,
    "ok": true,
-   "wall_s": 863
+   "wall_s": 588
   },
   {
    "variant": "r8",
@@ -133,7 +133,7 @@
    "cold_cycles": 132895,
    "warm_cycles": 135780,
    "ok": true,
-   "wall_s": 1385
+   "wall_s": 1115
   },
   {
    "variant": "r8",
@@ -142,23 +142,23 @@
    "line_bits": 512,
    "program": "axi_dma",
    "rc": 0,
-   "total_cycles": 5688,
+   "total_cycles": 5577,
    "dma": {
     "16": {
-     "in": 136,
+     "in": 131,
      "out": 154
     },
     "64": {
-     "in": 353,
+     "in": 329,
      "out": 394
     },
     "256": {
-     "in": 1192,
+     "in": 1110,
      "out": 1354
     }
    },
    "ok": true,
-   "wall_s": 18
+   "wall_s": 8
   },
   {
    "variant": "r4",
@@ -171,7 +171,7 @@
    "region_cycles": 135894,
    "ops": 33554432,
    "ok": true,
-   "wall_s": 880
+   "wall_s": 648
   },
   {
    "variant": "r4",
@@ -184,7 +184,7 @@
    "cold_cycles": 133822,
    "warm_cycles": 133119,
    "ok": true,
-   "wall_s": 1392
+   "wall_s": 906
   },
   {
    "variant": "r4",
@@ -193,23 +193,23 @@
    "line_bits": 512,
    "program": "axi_dma",
    "rc": 0,
-   "total_cycles": 5689,
+   "total_cycles": 5578,
    "dma": {
     "16": {
-     "in": 136,
+     "in": 131,
      "out": 154
     },
     "64": {
-     "in": 353,
+     "in": 329,
      "out": 394
     },
     "256": {
-     "in": 1192,
+     "in": 1110,
      "out": 1354
     }
    },
    "ok": true,
-   "wall_s": 12
+   "wall_s": 8
   },
   {
    "variant": "r16-l128",
@@ -222,7 +222,7 @@
    "region_cycles": 134798,
    "ops": 33554432,
    "ok": true,
-   "wall_s": 398
+   "wall_s": 327
   },
   {
    "variant": "r16-l128",
@@ -235,7 +235,7 @@
    "cold_cycles": 135004,
    "warm_cycles": 134659,
    "ok": true,
-   "wall_s": 911
+   "wall_s": 751
   },
   {
    "variant": "r16-l128",
@@ -244,23 +244,23 @@
    "line_bits": 128,
    "program": "axi_dma",
    "rc": 0,
-   "total_cycles": 5612,
+   "total_cycles": 5504,
    "dma": {
     "16": {
-     "in": 141,
+     "in": 137,
      "out": 150
     },
     "64": {
-     "in": 350,
+     "in": 334,
      "out": 393
     },
     "256": {
-     "in": 1204,
+     "in": 1116,
      "out": 1347
     }
    },
    "ok": true,
-   "wall_s": 7
+   "wall_s": 5
   },
   {
    "variant": "r16-l256",
@@ -273,7 +273,7 @@
    "region_cycles": 134848,
    "ops": 33554432,
    "ok": true,
-   "wall_s": 471
+   "wall_s": 444
   },
   {
    "variant": "r16-l256",
@@ -286,7 +286,7 @@
    "cold_cycles": 134292,
    "warm_cycles": 138125,
    "ok": true,
-   "wall_s": 1003
+   "wall_s": 938
   },
   {
    "variant": "r16-l256",
@@ -295,18 +295,18 @@
    "line_bits": 256,
    "program": "axi_dma",
    "rc": 0,
-   "total_cycles": 5612,
+   "total_cycles": 5504,
    "dma": {
     "16": {
-     "in": 141,
+     "in": 137,
      "out": 150
     },
     "64": {
-     "in": 350,
+     "in": 334,
      "out": 393
     },
     "256": {
-     "in": 1204,
+     "in": 1116,
      "out": 1347
     }
    },
@@ -324,7 +324,7 @@
    "region_cycles": 133675,
    "ops": 33554432,
    "ok": true,
-   "wall_s": 727
+   "wall_s": 530
   },
   {
    "variant": "r16-l1024",
@@ -337,7 +337,7 @@
    "cold_cycles": 136184,
    "warm_cycles": 133490,
    "ok": true,
-   "wall_s": 993
+   "wall_s": 840
   },
   {
    "variant": "r16-l1024",
@@ -346,23 +346,23 @@
    "line_bits": 1024,
    "program": "axi_dma",
    "rc": 0,
-   "total_cycles": 5612,
+   "total_cycles": 5504,
    "dma": {
     "16": {
-     "in": 141,
+     "in": 137,
      "out": 150
     },
     "64": {
-     "in": 350,
+     "in": 334,
      "out": 393
     },
     "256": {
-     "in": 1204,
+     "in": 1116,
      "out": 1347
     }
    },
    "ok": true,
-   "wall_s": 6
+   "wall_s": 12
   },
   {
    "variant": "r8-l128",
@@ -375,7 +375,7 @@
    "region_cycles": 134425,
    "ops": 33554432,
    "ok": true,
-   "wall_s": 712
+   "wall_s": 414
   },
   {
    "variant": "r8-l128",
@@ -388,7 +388,7 @@
    "cold_cycles": 134442,
    "warm_cycles": 134440,
    "ok": true,
-   "wall_s": 840
+   "wall_s": 680
   },
   {
    "variant": "r8-l128",
@@ -397,23 +397,23 @@
    "line_bits": 128,
    "program": "axi_dma",
    "rc": 0,
-   "total_cycles": 5688,
+   "total_cycles": 5577,
    "dma": {
     "16": {
-     "in": 136,
+     "in": 131,
      "out": 154
     },
     "64": {
-     "in": 353,
+     "in": 329,
      "out": 394
     },
     "256": {
-     "in": 1192,
+     "in": 1110,
      "out": 1354
     }
    },
    "ok": true,
-   "wall_s": 8
+   "wall_s": 7
   },
   {
    "variant": "r8-l256",
@@ -426,7 +426,7 @@
    "region_cycles": 133134,
    "ops": 33554432,
    "ok": true,
-   "wall_s": 683
+   "wall_s": 487
   },
   {
    "variant": "r8-l256",
@@ -439,7 +439,7 @@
    "cold_cycles": 133458,
    "warm_cycles": 134018,
    "ok": true,
-   "wall_s": 905
+   "wall_s": 470
   },
   {
    "variant": "r8-l256",
@@ -448,23 +448,23 @@
    "line_bits": 256,
    "program": "axi_dma",
    "rc": 0,
-   "total_cycles": 5688,
+   "total_cycles": 5577,
    "dma": {
     "16": {
-     "in": 136,
+     "in": 131,
      "out": 154
     },
     "64": {
-     "in": 353,
+     "in": 329,
      "out": 394
     },
     "256": {
-     "in": 1192,
+     "in": 1110,
      "out": 1354
     }
    },
    "ok": true,
-   "wall_s": 18
+   "wall_s": 16
   }
  ]
 }
