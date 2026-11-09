@@ -1,5 +1,6 @@
 # COPIED from designs/mempool/pnr/ at f5523be (TODO #148e), paths renamed and
-# nothing else changed but the per-corner abstract libs (_tc/_bc, not _typ);
+# nothing else changed but the per-corner abstract libs (_tc/_bc, not _typ),
+# the RO cache's SRAM (D-0007) and the wider channels (D-0009);
 # D-* and clause references are the mempool tree's.
 #
 # MemPool's group, assembled over sixteen hardened tiles (TODO #141f, D-0031).
@@ -70,10 +71,14 @@ export ADDITIONAL_GDS  = $(MP_TILE_RES)/6_final.gds
 #
 # The glue is small next to the tiles (CON-AREA-002: 776 of 11 958 kGE, 6 %),
 # but every tile's 2200 pins end in it, so the channels are sized for wires,
-# not for cells. These are a first guess; the first floorplan measures them.
+# not for cells. The first guess, MP_CHAN 30 and MP_CENTER 100, did not route:
+# global route stalled at about 36 000 overflow from its 15th congestion
+# iteration on (job 5986674), worst in the central channel and the channels
+# between the rows. D-0009 doubles both (a delta from mempool's copy, TODO
+# #148e): the die grows from 1497.5 x 1457.5 to 1587.5 x 1617.5 um, +18 %.
 export MP_LEFT   ?= 120
-export MP_CHAN   ?= 30
-export MP_CENTER ?= 100
+export MP_CHAN   ?= 60
+export MP_CENTER ?= 200
 export MP_EDGE   ?= 10
 MP_TILE_W := $(shell awk '/^ *SIZE/ { print $$2; exit }' $(MP_TILE_RES)/mp_tile.lef 2>/dev/null)
 MP_TILE_H := $(shell awk '/^ *SIZE/ { print $$4; exit }' $(MP_TILE_RES)/mp_tile.lef 2>/dev/null)

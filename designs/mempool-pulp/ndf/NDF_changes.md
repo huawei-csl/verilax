@@ -4,6 +4,18 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-11-09 — the group's channels doubled (D-0009)
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/` · prefixes `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** cluster job 5986674's global-route log and congestion reports;
+  the user's choice, 2026-11-09.
+- **Clauses added:** [[D-0009]] (`MP_CHAN` 30 → 60 µm, `MP_CENTER` 100 → 200 µm;
+  the group's die +18 %).
+- **Clauses modified:** none.
+- **Invalidates:** nothing published. The group had no abstract yet.
+
 ### 2026-11-08 — four outstanding line requests per DMA backend (D-0008)
 
 - **Author:** agent · **Commit:** uncommitted
