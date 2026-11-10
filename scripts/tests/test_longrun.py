@@ -105,3 +105,17 @@ def test_a_different_command_line_is_a_different_entry(tmp_path):
     for script in ("exit 0", "true"):
         assert _run(["exec", str(state), "--", "/bin/sh", "-c", script], env, cwd=tmp_path).returncode == 0
     assert len([p for p in state.iterdir() if p.is_dir()]) == 2
+
+
+def test_lib_extra_in_the_install_is_on_dmtcps_library_path(tmp_path):
+    """#157e: the cluster's install keeps the chroot's missing libatomic in
+    <prefix>/lib/extra, and LONGRUN_LDPATH defaults to it."""
+    prefix = _dmtcp(tmp_path)
+    (prefix / "lib" / "extra").mkdir(parents=True)
+    cmd = ["exec", str(tmp_path / "state"), "--", "/bin/sh", "-c", 'echo "$LD_LIBRARY_PATH"']
+    r = _run(cmd, {"LONGRUN_DMTCP": str(prefix), "LD_LIBRARY_PATH": "/x"}, cwd=tmp_path)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == f"{prefix}/lib/extra:/x"
+    # An explicit LONGRUN_LDPATH wins.
+    r = _run(cmd, {"LONGRUN_DMTCP": str(prefix), "LONGRUN_LDPATH": "/y", "LD_LIBRARY_PATH": ""}, cwd=tmp_path)
+    assert r.stdout.strip() == "/y"

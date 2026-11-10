@@ -125,7 +125,8 @@ the image. `freeze`/`thaw <scope>` pause the CPU only and need no DMTCP. An imag
 is about the process's RSS, and it restores only on the same host with the same
 paths. A grt checkpointed mid-iteration and restored in a new chroot namespace
 gave an md5-identical `5_1_grt.odb`. The script's header has the knobs
-(`LONGRUN_INTERVAL` for periodic images, `LONGRUN_LDPATH`).
+(`LONGRUN_INTERVAL` for periodic images, `LONGRUN_LDPATH`). On the cluster: `submit.sh --chroot --longrun`, and resume with
+`--nodelist` set to the node it stopped on (the cluster skill, #157e).
 
 **KLayout is capped by itself, and the floor cannot see swap.** Every KLayout
 launch (`signoff`'s DRC, `pnr`'s GDS merge) goes through

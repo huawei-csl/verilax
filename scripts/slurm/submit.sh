@@ -22,6 +22,13 @@
 #   --chroot       run the command inside the minted Ubuntu 24.04 userland
 #                  (chroot.sh): what `pnr` needs, whose tools the nodes' glibc
 #                  cannot run
+#   --longrun      run OpenROAD under DMTCP, so a long step can be stopped with an
+#                  image and resumed by a later job (TODO #157e): sets
+#                  LONGRUN_DMTCP to cluster.env's SLURM_LONGRUN_DMTCP (and
+#                  LONGRUN_INTERVAL to SLURM_LONGRUN_INTERVAL, if set)
+#   --nodelist N   sbatch -w N: the node a stopped job's image was taken on, for
+#                  the job that resumes it (an image restores only on the same
+#                  CPU features)
 #   --dry-run      print the sbatch line, submit nothing
 #
 # WHY sbatch AND NOT salloc + ssh, WHICH IS THE OBVIOUS FIRST DESIGN
@@ -73,6 +80,8 @@ ALLOC=no
 SYNC=yes
 DRY=no
 CHROOT=no
+LONGRUN=no
+NODELIST=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --time)      SLURM_TIME=${2:?};      shift 2 ;;
@@ -85,6 +94,8 @@ while [ $# -gt 0 ]; do
         --no-sync)   SYNC=no;   shift ;;
         --dry-run)   DRY=yes;   shift ;;
         --chroot)    CHROOT=yes; shift ;;
+        --longrun)   LONGRUN=yes; shift ;;
+        --nodelist)  NODELIST=${2:?};        shift 2 ;;
         -h|--help)   usage; exit 0 ;;
         --)          shift; break ;;
         -*)          die "unknown option: $1 (see --help)" ;;
@@ -93,6 +104,15 @@ while [ $# -gt 0 ]; do
 done
 [ $# -gt 0 ] || { usage; exit 1; }
 [ "${ALLOC}" = yes ] && [ "${NOW}" = yes ] && die "--alloc and --now are two different places to run; pick one"
+
+# --longrun: what the job's environment carries into chroot.sh and pnr.sh. The
+# job inherits the environment sbatch is called with, so it is set on that call.
+JOBENV=()
+if [ "${LONGRUN}" = yes ]; then
+    [ -n "${SLURM_LONGRUN_DMTCP:-}" ] || die "--longrun: cluster.env sets no SLURM_LONGRUN_DMTCP (a DMTCP install on shared storage)"
+    JOBENV=(env "LONGRUN_DMTCP=${SLURM_LONGRUN_DMTCP}")
+    [ -n "${SLURM_LONGRUN_INTERVAL:-}" ] && JOBENV+=("LONGRUN_INTERVAL=${SLURM_LONGRUN_INTERVAL}")
+fi
 
 # Default job name: the command's basename, minus its extension, so a log is
 # findable by what it ran rather than by its job id alone.
@@ -115,7 +135,8 @@ fi
 
 # ------------------------------------------------------------------- submit
 LOG="${SLURM_LOGDIR}/${NAME}-%A.out"
-SBATCH=(sbatch
+SBATCH=("${JOBENV[@]}" sbatch
+    ${NODELIST:+-w "${NODELIST}"}
     -J "${NAME}"
     -o "${LOG}"
     -t "${SLURM_TIME}"
@@ -135,13 +156,13 @@ if [ "${ALLOC}" = yes ]; then
     exec ssh -tt "${SLURM_HOST}" \
         "cd ${SLURM_DIR} && salloc -J ${NAME} -t ${SLURM_TIME} -p ${SLURM_PARTITION} \
          -c ${SLURM_CPUS} --mem ${SLURM_MEM} \
-         srun --pty bash scripts/slurm/batch.sh $(printf '%q ' "$@")"
+         ${NODELIST:+-w ${NODELIST}} ${JOBENV[*]:+$(printf '%q ' "${JOBENV[@]}")}srun --pty bash scripts/slurm/batch.sh $(printf '%q ' "$@")"
 fi
 
 if [ "${NOW}" = yes ]; then
     step "running on the login node — no queue, dies if the session drops"
     exec ssh -tt -o BatchMode=yes "${SLURM_HOST}" \
-        "cd ${SLURM_DIR} && bash scripts/slurm/batch.sh $(printf '%q ' "$@")"
+        "cd ${SLURM_DIR} && ${JOBENV[*]:+$(printf '%q ' "${JOBENV[@]}")}bash scripts/slurm/batch.sh $(printf '%q ' "$@")"
 fi
 
 if [ "${DRY}" = yes ]; then

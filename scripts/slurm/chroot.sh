@@ -36,6 +36,13 @@
 # The node's /proc, /sys and /dev, and its /tmp (scratch only: what must
 # outlive the job is written under the checkout, on shared storage).
 #
+# CHECKPOINTS (TODO #157e). With LONGRUN_DMTCP in the job's environment
+# (`submit.sh --longrun`) it is passed in, and pnr.sh runs every OpenROAD step
+# under DMTCP. The install lives on shared storage (bound in with it) and was
+# built on the nodes' release, so `longrun.sh stop` also runs outside, from an
+# `srun --overlap --jobid` step on the node. Images go to <WORK>/longrun, under
+# the checkout: shared storage, so the next job finds them.
+#
 # NOT FOR THE VERILATOR STAGES. The userland carries no C/C++ compiler, so
 # rtlsim and the conform-* model builds fail in it (`g++: No such file`, job
 # 5807621). They need nothing the nodes lack: run them in an ordinary job,
@@ -109,6 +116,12 @@ envs=(VERILAX_CHROOT=1 "PATH=${PATH}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/u
 # cap is the job's --mem (SLURM sets memory.max to it, swap 0): ask for that.
 [ -n "${SLURM_MEM_PER_NODE:-}" ] && envs+=("KLAYOUT_MEM_MAX=${KLAYOUT_MEM_MAX:-${SLURM_MEM_PER_NODE}M}")
 for e in ${SLURM_CHROOT_ENV:-}; do envs+=("${e}"); done
+# DMTCP checkpoint/restart (hdl/scripts/longrun.sh, TODO #157e): submit.sh
+# --longrun exports LONGRUN_DMTCP (and LONGRUN_INTERVAL) into the job. Named
+# here, after SLURM_CHROOT_ENV, so a job's own choice wins over a default.
+for v in LONGRUN_DMTCP LONGRUN_LDPATH LONGRUN_INTERVAL LONGRUN_GZIP LONGRUN_KEEP; do
+    [ -n "${!v:-}" ] && envs+=("${v}=${!v}")
+done
 unset VERILAX_CHROOT_STAGE
 exec chroot "${R}" /usr/bin/env "${envs[@]}" bash -c 'mkdir -p -m 700 "$XDG_RUNTIME_DIR" && cd "$1" && shift && {
     printf "[chroot] in %s: openroad %s, yosys %s, git %s\n" "$(. /etc/os-release; echo "$PRETTY_NAME")" \

@@ -37,7 +37,8 @@
 #   LONGRUN_INTERVAL  seconds between automatic checkpoints; 0 or unset: none,
 #                     only on demand. Each image is about the process's RSS.
 #   LONGRUN_LDPATH    extra library dir for DMTCP itself (a chroot that lacks
-#                     the host's libatomic.so.1, for one)
+#                     the host's libatomic.so.1, for one); default
+#                     <LONGRUN_DMTCP>/lib/extra when that exists
 #   LONGRUN_GZIP      1 to compress images. Off by default: gzip took 15 s for a
 #                     335 MB image; at hundreds of GB it would take hours.
 #   LONGRUN_KEEP      1 to keep a finished entry's image (default: deleted)
@@ -48,6 +49,14 @@
 # LIMITS. Same host (or one with the same kernel/CPU features), same paths and
 # same binaries: an image restores into the layout it was taken in. A stage must
 # be re-entered the same way (same cwd, same argv) to find its image.
+#
+# ON THE CLUSTER (#157e). `scripts/slurm/submit.sh --chroot --longrun` runs a job
+# with LONGRUN_DMTCP set to cluster.env's SLURM_LONGRUN_DMTCP, a DMTCP built on
+# the nodes' own release and kept on shared storage, so the same install runs
+# inside the chroot (the job) and natively on the node (`stop` from an
+# `srun --overlap` step). The state dir must be on shared storage too, which
+# <WORK>/longrun under the cluster checkout is; never a node's /tmp. Resume with
+# the same command and `--nodelist <the node it stopped on>`.
 {   # Bash parses this whole group before it runs a line of it, and `}; exit` at
     # the bottom is the last thing it reads from this file, so an edit saved while
     # this runs cannot splice into it (TODO #113a, scripts/tests/test_parse_whole.py).
@@ -64,6 +73,10 @@ dmtcp_bin() {   # <tool> [entry-dir] -> path, preferring the prefix the entry re
     [ -n "${d}" ] && [ -x "${d}/bin/$1" ] || return 1
     printf '%s\n' "${d}/bin/$1"
 }
+# LONGRUN_LDPATH defaults to <prefix>/lib/extra when the install has one: that is
+# where the libatomic.so.1 a 24.04 chroot lacks is kept (#157a, #157e).
+[ -z "${LONGRUN_LDPATH:-}" ] && [ -n "${LONGRUN_DMTCP:-}" ] && [ -d "${LONGRUN_DMTCP}/lib/extra" ] && \
+    LONGRUN_LDPATH="${LONGRUN_DMTCP}/lib/extra"
 with_ld() { if [ -n "${LONGRUN_LDPATH:-}" ]; then LD_LIBRARY_PATH="${LONGRUN_LDPATH}${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" "$@"; else "$@"; fi; }
 state() { cat "$1/state" 2>/dev/null || echo none; }
 setstate() { printf '%s\n' "$2" >"$1/state.tmp" && mv -f "$1/state.tmp" "$1/state"; }
@@ -118,7 +131,16 @@ exec)
         say "under DMTCP: ${e} (interval ${LONGRUN_INTERVAL:-0} s; longrun.sh checkpoint|stop ${e})"
         run=("${launch}" "${opts[@]}" "$@")
     fi
-    with_ld "${run[@]}" & pid=$!
+    if [ "${resumed}" = 1 ]; then
+        # A restored process puts its stdout/stderr back at the file offsets it
+        # had when the image was taken. If they are now a regular file opened
+        # without O_APPEND (a new SLURM job's log), it writes over that file's
+        # start: cluster job 6140741 lost its own header lines that way (#157e).
+        # Pipes have no offset.
+        with_ld "${run[@]}" > >(cat) 2> >(cat >&2) & pid=$!
+    else
+        with_ld "${run[@]}" & pid=$!
+    fi
     for s in TERM INT HUP; do trap "kill -${s} ${pid} 2>/dev/null || true" "${s}"; done
     rc=0; while :; do wait "${pid}" && rc=0 || rc=$?; kill -0 "${pid}" 2>/dev/null || break; done
     if [ "$(state "${e}")" = stopping ]; then
