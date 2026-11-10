@@ -138,6 +138,13 @@ fi
 [ -x "${YOSYS_EXE}" ] || die "YOSYS_EXE=${YOSYS_EXE} is not executable"
 
 mkdir -p "${WORK}"
+# Disk guard (TODO #157d). A full filesystem does not stop OpenROAD up front: it
+# runs for days and then fails the .odb write at the end of the stage. That nearly
+# happened to #155's 8-day grt on 2026-11-08, when ENOSPC had already broken its
+# memory sampler. So refuse to start below PNR_MIN_FREE_GB (default 10; 0 turns it off).
+free_gb=$(df -Pk "${WORK}" | awk 'NR==2{printf "%d", $4/1048576}')
+[ "${PNR_MIN_FREE_GB:-10}" -gt 0 ] && [ "${free_gb}" -lt "${PNR_MIN_FREE_GB:-10}" ] && \
+    die "only ${free_gb} GiB free under ${WORK} (PNR_MIN_FREE_GB=${PNR_MIN_FREE_GB:-10}): a stage's .odb write would fail after the run; free space or set PNR_MIN_FREE_GB"
 # Freshness marker: everything this run produces is newer than this file.
 STAMP=$(mktemp "${WORK}/.pnr-start.XXXXXX")
 trap 'rm -f "${STAMP}"' EXIT INT TERM
@@ -250,6 +257,14 @@ fi
 # the sub-make. An exported tool path is silently discarded there and the stage
 # falls back to `command -v` on PATH — whatever this shell happens to have, which
 # for klayout is how /usr/bin's 0.30.7 shadows the qualified 0.28.12.
+# Long stages that can be checkpointed, stopped and resumed (hdl/scripts/longrun.sh,
+# TODO #157): with LONGRUN_DMTCP set, every OpenROAD step runs under DMTCP, through a
+# wrapper with the settings baked in (UNSET_AND_MAKE would drop them as environment).
+# `longrun.sh ls ${WORK}/longrun` lists the steps; re-running a stopped step resumes it.
+if [ -n "${LONGRUN_DMTCP:-}" ]; then
+    OPENROAD_EXE="$("${HERE}/longrun.sh" wrapper "${OPENROAD_EXE}" "${WORK}/longrun")"
+    printf '[pnr] OpenROAD under DMTCP: %s (checkpoint/stop with hdl/scripts/longrun.sh)\n' "${OPENROAD_EXE}" >&2
+fi
 make_args=(
     -C "${ORFS}"
     DESIGN_CONFIG="${CONFIG}"

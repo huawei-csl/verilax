@@ -113,6 +113,20 @@ comment in `designs/cva6-ara/pnr/config.mk`). If it still runs out at a low
 `--cores` is how you avoid needing it. On the cluster, `scripts/slurm/batch.sh`
 sets `PNR_CORES` to the job's `-c`.
 
+**A long OpenROAD step can be paused, checkpointed, stopped and resumed** (TODO #157).
+ORFS resumes only between stages, and one stage is one OpenROAD process, so a
+multi-day `5_1_grt` had no way to stop without losing everything (#155). With
+`LONGRUN_DMTCP` set to a DMTCP install prefix, `pnr.sh` runs every OpenROAD step
+under DMTCP through `hdl/scripts/longrun.sh` (it is off when the variable is unset).
+`longrun.sh ls <WORK>/longrun` lists the steps. `checkpoint <entry>` writes an
+image and keeps running. `stop <entry>` writes one and ends the process, which
+frees its memory, and the stage exits 75. Re-running the same command resumes from
+the image. `freeze`/`thaw <scope>` pause the CPU only and need no DMTCP. An image
+is about the process's RSS, and it restores only on the same host with the same
+paths. A grt checkpointed mid-iteration and restored in a new chroot namespace
+gave an md5-identical `5_1_grt.odb`. The script's header has the knobs
+(`LONGRUN_INTERVAL` for periodic images, `LONGRUN_LDPATH`).
+
 **KLayout is capped by itself, and the floor cannot see swap.** Every KLayout
 launch (`signoff`'s DRC, `pnr`'s GDS merge) goes through
 `hdl/scripts/klayout-capped.sh`: a systemd scope of its own, `KLAYOUT_MEM_MAX`
