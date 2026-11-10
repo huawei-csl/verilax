@@ -39,15 +39,18 @@ ALWAYS | str | 'always' | freshness verdict string 'always'
 CURRENT | str | 'current' | freshness verdict string 'current'
 DM | module | — | scripts/design.py, loaded by path (harness.py imports it; never the reverse)
 FRESHNESS | dict | — | freshness verdict -> the one-line claim it makes (STG-FRESH-002)
+LIFECYCLE | tuple | — | governance: the worktree verdicts in the order of a task's life, how the worktree table is sorted and its summary counted
 MANIFEST | Path | — | the path <repo>/harness.yaml
 MISSING | str | 'MISSING' | role and stage verdict string 'MISSING'
 NA | str | 'n/a' | verdict string 'n/a'
 NOT_OWED | str | 'optional: admissible for this class, not owed, and nothing binds it' | the detail sentence report prints for an optional role nothing binds
 PRESENT | str | 'present' | role verdict string 'present' (HAR-VRD-001)
 SHELL_VARS | dict | — | <key> -> shell variable, the table of STG-STAGE-003
+STAMP_DIR | str | '.flow-stamps' | the directory under the build root that holds each stage's stamp (STG-FRESH-004)
 STALE | str | 'stale' | freshness verdict string 'stale'
 UNBOUND | str | 'unbound' | role verdict string 'unbound'
 UNKNOWN | str | 'unknown' | freshness verdict string 'unknown'
+VERDICTS | tuple | — | governance: every worktree verdict, in precedence order: the first that holds of a tree is its verdict
 age | function | (path: Path) -> dict | None | When a path was last written, and by which file — or None if it is not there.
 artifacts | function | (manifest: dict) -> dict[str, dict] | the manifest's artifacts: block, name -> entry
 cmd_check | function | (args) -> int | Does the manifest describe this repository, or does it describe a wish?
@@ -61,6 +64,7 @@ derived | function | (design, template: str) -> str | A path that is a function 
 digest | function | (path: Path, cap: int = 67108864) -> str | A fingerprint of a path's CONTENT, or "" when it is too big to be worth one.
 fill | function | (design, text: str, build: str = '', variant: str = 'base') -> str | `<key>` templates resolved to a path that can be stat'd (STG-STAGE-003): unlike `shell()`, values are substituted, not left as `${…}`
 freshness | function | (manifest: dict, design, build: str = '', variant: str = 'base') -> dict[str, dict] | Every stage of one design: is what it last wrote still current?
+goals_problems | function | (data: dict) -> list[str] | governance: Is the Goals section still the map of the items? Silent when there is none.
 graph | function | (manifest: dict) -> tuple[dict[str, tuple[int, int]], list[tuple[str, str, str]]] | Every drawn artifact's place, and the edges between them.
 implemented | function | (stage: dict) -> bool | (i) in the stage map: something here runs it, rather than reporting a gap.
 is_optional | function | (role: dict) -> bool | `optional: true` — admissible for the role's classes, not owed by them.

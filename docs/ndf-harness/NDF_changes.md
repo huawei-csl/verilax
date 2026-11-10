@@ -11,6 +11,21 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-11-10 — Four names the suite reads join the Python-interface table
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `30-interfaces/python-api.md`, `decisions/D-0023.md` (new) ·
+  prefixes `CLI` `D` · baseline `spec-v0.1`
+- **Kind:** decision, clarification
+- **Source:** the weekly walk of `harness.yaml scripts/ hdl/ toolchains/
+  .agents/ Makefile` since 2026-11-03 (9 commits): 6f001f5 (#156), f204bc5
+  (#132i), fcdfc74. [[D-0023]]
+- **Clauses added:** `D-0023`
+- **Clauses modified:** `CLI-API-001` (rows `LIFECYCLE`, `STAMP_DIR`,
+  `VERDICTS`, `goals_problems`). No `since=` bumped.
+- **Invalidates:** nothing published. The code already defined these names;
+  the tree now lists them.
+
 ### 2026-11-04 — Q-004 and Q-005 closed: a relaxed pnr is not signed off; no stamp, no `current`
 
 - **Author:** andri · **Commit:** this entry's
