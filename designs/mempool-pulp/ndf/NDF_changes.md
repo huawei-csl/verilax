@@ -4,6 +4,17 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-11-10 — the group's global placement without routability mode (D-0010)
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/` · prefixes `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** cluster job 6088391's global-placement log (P-0010); the user's
+  choice, 2026-11-10.
+- **Clauses added:** [[D-0010]] (`GPL_ROUTABILITY_DRIVEN = 0` for the group).
+- **Clauses modified:** none.
+- **Invalidates:** nothing published. The group had no abstract yet.
+
 ### 2026-11-09 — the group's channels doubled (D-0009)
 
 - **Author:** agent · **Commit:** uncommitted

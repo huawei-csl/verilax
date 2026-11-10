@@ -1,6 +1,7 @@
 # COPIED from designs/mempool/pnr/ at f5523be (TODO #148e), paths renamed and
 # nothing else changed but the per-corner abstract libs (_tc/_bc, not _typ),
-# the RO cache's SRAM (D-0007) and the wider channels (D-0009);
+# the RO cache's SRAM (D-0007), the wider channels (D-0009) and placement
+# without routability mode (D-0010);
 # D-* and clause references are the mempool tree's.
 #
 # MemPool's group, assembled over sixteen hardened tiles (TODO #141f, D-0031).
@@ -104,6 +105,12 @@ export MAX_ROUTING_LAYER = M9
 export PDN_TCL = $(abspath $(GROUP_DIR)/pdn.tcl)
 
 export PLACE_DENSITY_LB_ADDON = 0.10
+# D-0010 (P-0010, a delta from mempool's copy, TODO #148e): global placement
+# without routability mode. On D-0009's floorplan it never reached its target
+# (congestion >= 1.18 over 33 rounds), gave up, and the restored snapshot then
+# diverged (HPWL x12, overflow flat at 0.33 for 23 h, job 6088391). Timing-driven
+# placement stays; congestion is left to global route to judge.
+export GPL_ROUTABILITY_DRIVEN = 0
 export TNS_END_PERCENT        = 100
 export SLEW_MARGIN = 20
 export CAP_MARGIN  = 20
