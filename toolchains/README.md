@@ -10,6 +10,7 @@ area over time.
 | --- | --- |
 | `pycircuit/` | Git submodule for PyCircuit: the hardware DSL frontend and the `pycc` backend — see below |
 | `openroad/` | Git submodule for OpenROAD-flow-scripts (RTL→GDS) and the ASAP7 PDK — see below |
+| `spire/` | Git submodule for Spire HDL: a Python RTL DSL with ABC/mockturtle logic optimisation built in, pinned for a comparison against pyCircuit (TODO #158) — see below |
 | *(none)* — Chisel | Not a submodule: JDK, Mill and firtool at pinned versions, installed host-locally by [`hdl/scripts/chisel-toolchain.sh`](../hdl/scripts/chisel-toolchain.sh) — see below |
 
 The submodules are not populated by a plain `git clone`. Fetch them with:
@@ -271,6 +272,33 @@ own 310 ps default clock — and that is the upstream reference's own
 characteristic, not a symptom of this vendoring.
 
 [orfs]: https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts
+
+## `spire/` — a second Python HDL, for comparison
+
+`spire/` pins [`huawei-csl/spire-hdl`][spire] at **`9e0cd85`** (`main`,
+2026-09-09, "Bump version to 0.4.0"; upstream has no tags). Spire is an
+embedded Python RTL DSL: a design subclasses `Component`, assigns with `<<=`,
+and lowers to a flat netlist and an AIG, which ABC and mockturtle optimise
+inside the generator before it emits Verilog. It has a cycle-accurate Python
+simulator and AIG equivalence checking, but no C++ model and no preserved
+hierarchy, so it is not a replacement for `pycircuit/`. It is here to test its
+claim of smaller and faster logic than a plain Yosys flow on one of our blocks:
+the FIR, TODO #158.
+
+No design uses it yet and the flow does not resolve it. It needs Python ≥ 3.12
+and pins `pyosys==0.58` and `aigverse==0.0.24`, so it gets a venv of its own
+outside the repository rather than the shared `.venv`:
+
+```sh
+git submodule update --init toolchains/spire
+python3.13 -m venv ~/.local/share/verilax/spire-venv
+~/.local/share/verilax/spire-venv/bin/pip install -e toolchains/spire
+```
+
+Checked 2026-11-12: that install (pre-built wheels, no compiler needed)
+elaborates the README's 8-bit counter to Verilog.
+
+[spire]: https://github.com/huawei-csl/spire-hdl
 
 ## Chisel — for a vendored Chisel design (XiangShan)
 

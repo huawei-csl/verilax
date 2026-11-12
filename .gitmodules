@@ -24,3 +24,6 @@
 	path = toolchains/pycircuit6
 	url = https://github.com/huawei-csl/pyCircuit.git
 	branch = pyc6
+[submodule "toolchains/spire"]
+	path = toolchains/spire
+	url = https://github.com/huawei-csl/spire-hdl.git
