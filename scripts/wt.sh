@@ -185,6 +185,9 @@ run_gates() {
   gate "$py" scripts/harness.py check
   gate "$py" scripts/design.py check
   gate "$py" scripts/design-consistency.py check
+  # Nothing reaches designs/mempool/ from designs/mempool-pulp/ (.agents/hooks/clean-room.py
+  # guards the route; this checks the result, whatever route a line took).
+  gate "$py" scripts/clean-room-audit.py --range "$base..HEAD"
   for d in $(git diff --name-only "$base" HEAD -- 'designs/*/ndf/*' | cut -d/ -f2 | sort -u); do
     [ -d "designs/$d/ndf" ] && gate "$py" scripts/ndf.py --design "$d" check
   done
