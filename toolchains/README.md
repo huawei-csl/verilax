@@ -424,7 +424,8 @@ hierarchy, so it is not a replacement for `pycircuit/`. It is here to test its
 claim of smaller and faster logic than a plain Yosys flow on one of our blocks:
 the FIR, TODO #158.
 
-No design uses it yet and the flow does not resolve it. It needs Python ≥ 3.12
+One experiment uses it, [`designs/fir/experiments/spire/`](../designs/fir/experiments/spire/README.md),
+and the flow does not resolve it. It needs Python ≥ 3.12
 and pins `pyosys==0.58` and `aigverse==0.0.24`, so it gets a venv of its own
 outside the repository rather than the shared `.venv`:
 
