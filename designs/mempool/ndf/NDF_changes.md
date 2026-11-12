@@ -4,6 +4,19 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-11-12 — the group's global placement, two settings tried at once
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/D-0038.md` · prefix `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** cluster job 6026068's `3_3_place_gp` log (diverged, timed out);
+  the user's decision of 2026-11-12.
+- **Clauses added:** [[D-0038]] (`rtoff` and `rtoff-tdoff` as ORFS flow
+  variants of the group; how the winner is picked).
+- **Invalidates:** nothing yet: no group result existed.
+
+---
+
 ### 2026-11-12 — the clean room widened to every other design; D-0036's provenance
 
 - **Author:** agent · **Commit:** uncommitted

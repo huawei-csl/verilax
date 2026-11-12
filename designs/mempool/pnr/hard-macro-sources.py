@@ -22,9 +22,13 @@ Topology. So the level is given what it really instantiates, a fixed macro:
     `write_verilog -blackboxes` from the liberty view; harden.sh writes it),
     stands in for the module.
 
-The copies go beside --out (<out>.d/), never over hw/rtl.
+The copies go beside --out (<out>.d/), never over hw/rtl. Every file is
+written only when its content changes, through a rename, so a second run of
+the level (another FLOW_VARIANT) starting while one runs neither truncates a
+file the first is reading nor makes its sources look newer to make.
 """
 import argparse
+import os
 import re
 import sys
 from pathlib import Path
@@ -32,6 +36,18 @@ from pathlib import Path
 
 def die(msg):
     sys.exit(f"hard-macro-sources: {msg}")
+
+
+def write_if_changed(path, text):
+    """Write text to path unless it already holds it, through a rename."""
+    try:
+        if path.read_text() == text:
+            return
+    except FileNotFoundError:
+        pass
+    tmp = path.with_name(f".{path.name}.{os.getpid()}")
+    tmp.write_text(text)
+    os.replace(tmp, path)
 
 
 def strip_comments(text):
@@ -140,7 +156,7 @@ def main():
             changed = True
         if changed:
             g = d / f.name
-            g.write_text(text)
+            write_if_changed(g, text)
             out_files.append(g.resolve())
         else:
             out_files.append(f)
@@ -151,7 +167,7 @@ def main():
     if not re.search(rf"^\s*module\s+{re.escape(a.macro)}\b", stub, re.M):
         die(f"{a.stub} does not declare {a.macro}")
     out_files.append(a.stub.resolve())
-    a.out.write_text("".join(f"{p}\n" for p in out_files))
+    write_if_changed(a.out, "".join(f"{p}\n" for p in out_files))
     print(f"{a.out}: {len(out_files)} files, {n_inst} instance(s) of {a.macro} made fixed")
 
 
