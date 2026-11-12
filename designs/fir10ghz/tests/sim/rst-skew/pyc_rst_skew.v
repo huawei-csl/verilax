@@ -1,8 +1,9 @@
-// pyCircuit's `pyc_reg`, with its synchronous reset arriving late — IO-RST-001,
-// D-0026. A test double, never synthesised: `test_reset.py` builds a second
-// harness over the same emitted `fir6_top.v` with this directory ahead of the
-// pyCircuit runtime on the include path, so every register in the block is this
-// module instead of the runtime's, and nothing else about the design changes.
+// A register's synchronous reset, arriving late — IO-RST-001, D-0026. A test
+// double, never synthesised: `test_reset.py` builds a second harness over the
+// same emitted `fir6_top.v` in which `fir6_sim.skewed_verilog` gives every
+// pyCircuit storage primitive (sv2v's `dff_*`/`dffe_*` specialisations) one
+// instance of this module and resets each bit from its output `r[b]` instead of
+// from `rst`, and nothing else about the design changes.
 //
 // D-0026 times the `rst` port as an N-cycle path (`set_multicycle_path -setup N
 // -from [get_ports rst]`, `-hold N-1`): the reset tree may take up to N clock
@@ -23,15 +24,12 @@
 `ifndef RST_SKEW_N
 `define RST_SKEW_N 2
 `endif
-module pyc_reg #(
+module pyc_rst_skew #(
   parameter WIDTH = 1
 ) (
-  input             clk,
-  input             rst,
-  input             en,
-  input  [WIDTH-1:0] d,
-  input  [WIDTH-1:0] init,
-  output reg [WIDTH-1:0] q
+  input              clk,
+  input              rst,
+  output [WIDTH-1:0] r
 );
   localparam integer N = `RST_SKEW_N;
   // hist[j] is `rst` as it was presented j+1 cycles ago.
@@ -74,13 +72,7 @@ module pyc_reg #(
     for (g = 0; g < WIDTH; g = g + 1) begin : bit_
       wire ra = delayed(da[g], rst, hist);
       wire rr = delayed(dr[g], rst, hist);
-      wire r  = (da[g] <= dr[g]) ? (ra | rr) : (ra & rr);
-      always @(posedge clk) begin
-        if (r)
-          q[g] <= init[g];
-        else if (en)
-          q[g] <= d[g];
-      end
+      assign r[g] = (da[g] <= dr[g]) ? (ra | rr) : (ra & rr);
     end
   endgenerate
 endmodule

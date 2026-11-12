@@ -279,7 +279,7 @@ facts:
     relation: eq
     verdict: agrees
     note: >
-      Each cell's own registers of the enable, in `acc_en_reg` instances whose
+      Each cell's own registers of the enable, in `AccEnReg` instances whose
       hierarchy pnr/config.mk keeps (D-0019): four a cell since D-0031, one per
       half of each half of the pair, one until then. `nth: 2` is the left
       column's total (6, 4, 24, ...).

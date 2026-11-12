@@ -27,6 +27,8 @@ rtl:
   root: designs/fir10ghz/hw
   top: fir6_top
   entry: designs/fir10ghz/hw/fir6_top.py
+  module: Fir6Top
+  pycircuit: 6          # toolchains/pycircuit6 (TODO #159b)
 
 build: designs/fir10ghz/build
 tests: designs/fir10ghz/tests

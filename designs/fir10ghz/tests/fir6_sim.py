@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import array
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -39,11 +40,6 @@ REPO = Path(__file__).resolve().parents[3]
 # designs/fir10ghz/design.yaml names. Derived rather than written out, so the test
 # harness and the manifest cannot name two different roots.
 BUILD = Path(__file__).resolve().parents[1] / "build"
-# PYCIRCUIT_ROOT first, as conftest.py and gen-rtl.sh resolve it: flow.sh exports
-# it, and in a worktree (whose submodules are empty) it names the main checkout's.
-PRIMITIVES = (Path(os.environ["PYCIRCUIT_ROOT"]).expanduser()
-              if os.environ.get("PYCIRCUIT_ROOT")
-              else REPO / "toolchains" / "pycircuit") / "runtime" / "verilog"
 SIM_SRC = Path(__file__).resolve().parent / "sim" / "fir6_sim.cpp"
 
 # What is simulated, and where the harness is built. The defaults are the
@@ -68,11 +64,14 @@ EXTRA_ARGS = os.environ.get("FIR6_VERILATOR_ARGS", "").split()
 SIM_EXE = SIM_DIR / "fir6_sim"
 
 # The second harness, for IO-RST-001 (D-0026): the same emitted Verilog with
-# `sim/rst-skew/pyc_reg.v` ahead of the pyCircuit runtime on the include path,
-# so every register bit sees `rst` up to N-1 cycles late, on assertion and on
-# release, independently of its neighbours. It exists only over the emitted
-# Verilog -- a gate netlist has no `pyc_reg` to replace -- so the tests that
-# use it are `needs_rtl`.
+# every register's reset taken through `sim/rst-skew/pyc_rst_skew.v`, so every
+# register bit sees `rst` up to N-1 cycles late, on assertion and on release,
+# independently of its neighbours. pyCircuit 6 folds its storage primitives
+# into the one emitted file (sv2v's `dff_*`/`dffe_*` specialisations), so there
+# is no include path to put a test double ahead of: `skewed_verilog` rewrites
+# each specialisation's one clocked assignment instead, and nothing else. It
+# exists only over the emitted Verilog -- a gate netlist has no `dff_*` to
+# rewrite -- so the tests that use it are `needs_rtl`.
 SKEW_SRC = Path(__file__).resolve().parent / "sim" / "rst-skew"
 SKEW_DIR = SIM_DIR / "rst-skew"
 
@@ -137,20 +136,29 @@ def model(*, skew_n: int | None = None) -> rtlsim.Model:
     would be the RTL's.
 
     `skew_n` is the reset-skew harness instead (IO-RST-001, D-0026): the same
-    sources, `sim/rst-skew/pyc_reg.v` in place of the runtime's register, with
-    `rst` reaching each bit up to `skew_n - 1` cycles late. Its include
-    directory is hashed with the rest.
+    sources with every register's reset rewritten by `skewed_verilog`, so
+    `rst` reaches each bit up to `skew_n - 1` cycles late; the rewritten file
+    and `sim/rst-skew/pyc_rst_skew.v` are sources, hashed with the rest.
     """
-    skew = () if skew_n is None else (f"+incdir+{SKEW_SRC}", f"+define+RST_SKEW_N={skew_n}")
+    verilog: tuple[Path, ...] = (VERILOG,)
+    skew: tuple[str, ...] = ()
+    if skew_n is not None and VERILOG.is_file():
+        SKEW_DIR.mkdir(parents=True, exist_ok=True)
+        patched = SKEW_DIR / VERILOG.name
+        text = skewed_verilog(VERILOG.read_text())
+        if not patched.is_file() or patched.read_text() != text:
+            patched.write_text(text)
+        verilog = (patched, SKEW_SRC / "pyc_rst_skew.v")
+        skew = (f"+define+RST_SKEW_N={skew_n}",)
     return rtlsim.Model(
         top="fir6_top",
-        sources=(VERILOG, *EXTRA_V, SIM_SRC),
+        sources=(*verilog, *EXTRA_V, SIM_SRC),
         out=SIM_DIR if skew_n is None else SKEW_DIR,
         exe=SIM_EXE.name,
         # The generated Verilog assigns a 16-bit product into a 32-bit sign
         # extension and similar; those are deliberate and checked by the tests,
         # so width warnings must not stop the build.
-        args=(*skew, f"+incdir+{PRIMITIVES}", "-Wno-WIDTH", "-Wno-UNOPTFLAT", "-Wno-fatal",
+        args=(*skew, "-Wno-WIDTH", "-Wno-UNOPTFLAT", "-Wno-fatal",
               *EXTRA_ARGS),
         opt="-O2",
         hint="the tests drive the generated Verilog, so it has to be generated first:\n"
@@ -168,6 +176,66 @@ def build_harness(*, skew_n: int | None = None) -> Path:
         return rtlsim.build(model(skew_n=skew_n))
     except rtlsim.RtlsimError as e:
         raise HarnessError(str(e)) from None
+
+
+def skewed_verilog(text: str) -> str:
+    """The emitted Verilog with every register's `rst` skewed per bit (IO-RST-001).
+
+    Each `dff_*`/`dffe_*` module — sv2v's specialisations of pyCircuit's
+    storage primitives — gets one `pyc_rst_skew` instance, which turns the
+    port's `rst` into a per-bit reset vector, each bit's rise `da` and fall `dr`
+    cycles late, drawn from the instance path and `+rst_seed`. The module's
+    clocked block, its last statement, is replaced by one that does what the
+    primitive's does — under the root's commit, `init` in reset, else `d` when
+    enabled (`en` in a `dffe_*`, always in a `dff_*`), else hold — bit by bit
+    under that vector. Nothing else in the netlist changes.
+
+    The replacement is checked rather than assumed: a register module whose
+    clocked block reads anything but `clk`, `rst`, `en`, `d`, `init` and
+    `pyc_root_commit_ok`, or writes anything but `q_current`, is refused, so a
+    change in what pyCircuit emits fails the build here instead of being
+    skewed into a different register.
+    """
+    out, pos, seen = [], 0, 0
+    for mod in re.finditer(r"^module\s+(dffe?_\w+)\s*\(", text, re.M):
+        name = mod.group(1)
+        end = text.index("endmodule", mod.end())
+        body = text[mod.start():end]
+        width = re.search(r"localparam \[31:0\] PAYLOAD_BITS = (\d+);", body)
+        clocked = body.find("always @(posedge clk)")
+        if width is None or clocked < 0 or body.count("always @(posedge clk)") != 1:
+            raise HarnessError(f"{name}: not the register shape skewed_verilog rewrites")
+        if re.search(r"parameter \[0:0\] pyc_no_reset = 1;", body):
+            # No reset at all (D-0028/D-0029): nothing to skew.
+            out.append(text[pos:end])
+            pos = end
+            continue
+        block = body[clocked:]
+        words = set(re.findall(r"[A-Za-z_]\w*", block)) - {
+            "always", "posedge", "if", "else", "begin", "end", "b1", "next_q"}
+        allowed = {"clk", "rst", "en", "d", "init", "q_current", "pyc_root_commit_ok",
+                   "pyc_no_reset"}
+        if not words <= allowed or "q_current <=" not in block:
+            raise HarnessError(f"{name}: its clocked block reads {sorted(words - allowed)}, "
+                               "not the register shape skewed_verilog rewrites")
+        n = int(width.group(1))
+        en = "en" if re.search(r"^\s*input wire en;", body, re.M) else "1'b1"
+        body = (body[:clocked]
+                + f"wire [{n - 1}:0] pyc_rst_bits;\n"
+                + f"\tpyc_rst_skew #(.WIDTH({n})) pyc_rst_skew_i(.clk(clk), .rst(rst), "
+                + ".r(pyc_rst_bits));\n"
+                + "\talways @(posedge clk)\n"
+                + "\t\tif (pyc_root_commit_ok)\n"
+                + "\t\t\tq_current <= (pyc_rst_bits & init) | "
+                + f"(~pyc_rst_bits & ({en} ? d : q_current));\n")
+        out.append(text[pos:mod.start()])
+        out.append(body)
+        pos = end
+        seen += 1
+    if not seen:
+        raise HarnessError("no dff_*/dffe_* register module in the netlist to skew")
+    out.append(text[pos:])
+    return "".join(out)
 
 
 @dataclass

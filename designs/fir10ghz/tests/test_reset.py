@@ -242,10 +242,12 @@ def test_reset_discards_the_samples_in_flight(sim):
 #
 # D-0026 times the `rst` port as an N-cycle path, so the reset tree may take up
 # to N periods: each flip-flop sees `rst` rise at one of N edges and fall at one
-# of N edges, and its neighbour at others. `sim/rst-skew/pyc_reg.v` is a
-# register that does exactly that, per bit, from `+rst_seed` — the emitted
+# of N edges, and its neighbour at others. `sim/rst-skew/pyc_rst_skew.v` is a
+# reset that does exactly that, per bit, from `+rst_seed`, and
+# `fir6_sim.skewed_verilog` puts it in front of every register — the emitted
 # Verilog unchanged around it. A test of the RTL leg only: a gate netlist has no
-# `pyc_reg` to stand in for, and its zero-delay simulation has no tree to skew.
+# `dff_*` register primitive to rewrite, and its zero-delay simulation has no
+# tree to skew.
 
 SKEW_SEEDS = range(24)
 
@@ -347,8 +349,8 @@ def test_the_window_is_what_makes_it_safe(skewed):
     hurried = (fresh_cycles(coefs) + [reset_cycle()] * RESET_CYCLES
                + sample_cycles(xs) + idle_cycles(LATENCY))
     # The plain harness, called directly: requesting the `sim` fixture would
-    # mark this `needs_sim` and run it in the gate legs, where no `pyc_reg` is
-    # left for the skewed register to replace.
+    # mark this `needs_sim` and run it in the gate legs, where no `dff_*` is
+    # left for the skewed reset to rewrite.
     import fir6_sim
     assert not disagreements(fir6_sim.sim().run(hurried), hurried)
     differs = [s for s in SKEW_SEEDS

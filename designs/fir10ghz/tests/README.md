@@ -54,8 +54,8 @@ same stimulus against each of the three descriptions the flow produces, and
 The markers are [`conftest.py`](conftest.py)'s: `needs_sim` is added to any test
 that requests the `sim` fixture, so a conformance test cannot forget it, and
 `needs_rtl` marks the structural tests that read the emitted Verilog — those
-belong to the RTL leg alone, because a netlist of ASAP7 cells has no `pyc_reg`
-to count. What carries neither marker needs no artifact at all and runs in
+belong to the RTL leg alone, because a netlist of ASAP7 cells has no `dff`
+storage child to count. What carries neither marker needs no artifact at all and runs in
 `unit`, before anything is built: the model's own self-check and the surface map.
 
 Verilator is required in every leg, and its absence is a failure rather than a

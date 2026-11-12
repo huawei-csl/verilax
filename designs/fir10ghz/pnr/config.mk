@@ -98,15 +98,16 @@ export CORE_MARGIN            = 2
 export PLACE_DENSITY          ?= 0.60
 
 # ── THE SIX ENABLE COPIES AND THE SIX SAMPLE REGISTERS, KEPT (D-0019, D-0021) ──
-# sample_reg is the same case: each cell's own register of x_data (D-0021).
-# Each mac_cell registers its own copy of the accumulator enable in an
-# `acc_en_reg` instance, so that one flop does not drive all 199 pair enable
+# SampleReg is the same case: each cell's own register of x_data (D-0021).
+# Each MacCell registers its own copy of the accumulator enable in an
+# `AccEnReg` instance, so that one flop does not drive all 199 pair enable
 # muxes. Six flip-flops with the same input are one flip-flop to yosys, whose
 # opt_merge folds them back together once the design is flattened; keeping the
 # module's hierarchy (ORFS's SYNTH_KEEP_MODULES -> keep_hierarchy) stops that,
-# and OpenROAD links the netlist flat afterwards. tests/test_params.py checks
-# that this line is here.
-export SYNTH_KEEP_MODULES     = acc_en_reg sample_reg bit_reg
+# and OpenROAD links the netlist flat afterwards. The names are the emitted
+# modules', which pyCircuit 6 spells `ac_<file>_<Module>`. tests/test_params.py
+# checks that this line is here.
+export SYNTH_KEEP_MODULES     = ac_mac_cell_AccEnReg ac_mac_cell_SampleReg ac_mac_cell_BitReg
 
 # ── REPAIR AIMS 10 PS PAST ZERO (D-0025) ─────────────────────────────────
 # ORFS's repair_timing (after CTS and after global route) stops at zero slack
