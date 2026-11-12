@@ -4,6 +4,19 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-11-12 — the clean room widened to every other design; D-0036's provenance
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/D-0001.md`, `decisions/D-0036.md` · prefix `D` · baseline `spec-v0.1`
+- **Kind:** decision (appended text, no clause changed)
+- **Source:** the user's instruction of 2026-11-12 and `docs/clean-room-audit.md`.
+- **Clauses modified:** [[D-0001]] gains the widened rule (no other design read,
+  by any tool; the audit gate); [[D-0036]] gains a provenance paragraph for
+  `245ddd4`'s three fixes.
+- **Invalidates:** nothing: no clause, parameter or number moves.
+
+---
+
 ### 2026-11-06 — what VER-APP-001's losses are shares of
 
 - **Author:** agent · **Commit:** uncommitted
