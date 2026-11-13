@@ -512,10 +512,12 @@ if [ "${coherent}" = 1 ]; then
         printf '# the routed netlist (TODO #28). These are ORFS'\''s own numbers, unchecked.\n'
         printf '# Slack is converted from the picoseconds the ASAP7 liberty reports, so this\n'
         printf '# file and synth/area.txt carry the same unit.\n'
-        printf '# provenance: this repository %s%s + pyCircuit %s at P&R time -- a GDS labelled\n' \
+        # The design's own pyCircuit: a 6 design was emitted by PYCIRCUIT6_ROOT (TODO #159a).
+        pyc_root="${PYCIRCUIT_ROOT}"; [ "${DESIGN_PYCIRCUIT:-4}" = 6 ] && pyc_root="${PYCIRCUIT6_ROOT}"
+        printf '# provenance: this repository %s%s + pyCircuit %s %s at P&R time -- a GDS labelled\n' \
             "$(git -C "${REPO_DIR}" rev-parse --short HEAD 2>/dev/null || echo '?')" \
             "$([ -n "$(git -C "${REPO_DIR}" status --porcelain 2>/dev/null | head -1)" ] && echo '-dirty')" \
-            "$(git -C "${PYCIRCUIT_ROOT}" rev-parse --short HEAD 2>/dev/null || echo '?')"
+            "${DESIGN_PYCIRCUIT:-4}" "$(git -C "${pyc_root}" rev-parse --short HEAD 2>/dev/null || echo '?')"
         printf '# with one commit of the two is unreproducible.\n'
         if [ "${VARIANT}" != base ]; then
             printf '# EXPLORATORY CLOCK, not this design'\''s target. The clock below is %s ps,\n' "${period}"
