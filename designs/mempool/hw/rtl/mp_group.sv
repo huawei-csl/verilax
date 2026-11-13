@@ -19,6 +19,12 @@
 // a top node merging them, with one more — three caches at radix 8. RocEnable
 // = 0 leaves every cache out; RocLineBits sets every cache's line, the
 // capacity staying 8 KiB (PRM-ROC-001).
+//
+// Between each tile's AXI port and the tree sits one skid register per channel
+// (mp_pipe_reg, AxiTileCut): no valid or ready crosses a tile's AXI boundary
+// combinationally, so the tree's arbitration, the RO cache's crossbar and the
+// group port's response routing are not on one path with the tile's own logic
+// (D-0039). It adds a cycle each way between a tile and the group port.
 module mp_group
   import mempool_pkg::*;
 #(
@@ -37,6 +43,9 @@ module mp_group
   parameter int unsigned AxiRadix         = 16,        // PRM-AXIR-001
   parameter bit          RocEnable        = 1'b1,
   parameter int unsigned RocLineBits      = AxiDW,
+  // A full-throughput register slice on each of every tile's five AXI
+  // channels, between the tile and the tree's node (D-0039). 0 takes them out.
+  parameter bit          AxiTileCut       = 1'b1,
   localparam int unsigned T     = NumTilesPerGroup,
   localparam int unsigned CW    = cl2(NumCoresPerTile),
   localparam int unsigned BW    = cl2(NumBanksPerTile),
@@ -132,6 +141,15 @@ module mp_group
   logic [T-1:0][AxiDW-1:0]   t_w_data, t_r_data;
   logic [T-1:0][AxiDW/8-1:0] t_w_strb;
 
+  // the same ports on the tiles' side of the slices (D-0039)
+  logic [T-1:0][TIdW-1:0]    a_aw_id, a_ar_id, a_b_id, a_r_id;
+  logic [T-1:0][31:0]        a_aw_addr, a_ar_addr;
+  logic [T-1:0][2:0]         a_aw_size, a_ar_size;
+  logic [T-1:0]              a_aw_valid, a_aw_ready, a_w_valid, a_w_ready, a_b_valid, a_b_ready;
+  logic [T-1:0]              a_ar_valid, a_ar_ready, a_r_valid, a_r_ready;
+  logic [T-1:0][AxiDW-1:0]   a_w_data, a_r_data;
+  logic [T-1:0][AxiDW/8-1:0] a_w_strb;
+
   // the tiles' DMA ports
   logic [T-1:0]            td_req_valid, td_req_ready, td_rsp_valid, td_rsp_ready;
   logic [T-1:0][ReqW-1:0]  td_req_data;
@@ -159,15 +177,50 @@ module mp_group
       .dma_req_data_i  (td_req_data[t]),
       .dma_rsp_valid_o (td_rsp_valid[t]), .dma_rsp_ready_i (td_rsp_ready[t]),
       .dma_rsp_data_o  (td_rsp_data[t]),
-      .axi_aw_id_o    (t_aw_id[t]),   .axi_aw_addr_o (t_aw_addr[t]), .axi_aw_size_o (t_aw_size[t]),
-      .axi_aw_valid_o (t_aw_valid[t]), .axi_aw_ready_i (t_aw_ready[t]),
-      .axi_w_data_o   (t_w_data[t]),  .axi_w_strb_o  (t_w_strb[t]),
-      .axi_w_valid_o  (t_w_valid[t]), .axi_w_ready_i (t_w_ready[t]),
-      .axi_b_id_i     (t_b_id[t]),    .axi_b_valid_i (t_b_valid[t]), .axi_b_ready_o (t_b_ready[t]),
-      .axi_ar_id_o    (t_ar_id[t]),   .axi_ar_addr_o (t_ar_addr[t]), .axi_ar_size_o (t_ar_size[t]),
-      .axi_ar_valid_o (t_ar_valid[t]), .axi_ar_ready_i (t_ar_ready[t]),
-      .axi_r_id_i     (t_r_id[t]),    .axi_r_data_i  (t_r_data[t]),
-      .axi_r_valid_i  (t_r_valid[t]), .axi_r_ready_o (t_r_ready[t])
+      .axi_aw_id_o    (a_aw_id[t]),   .axi_aw_addr_o (a_aw_addr[t]), .axi_aw_size_o (a_aw_size[t]),
+      .axi_aw_valid_o (a_aw_valid[t]), .axi_aw_ready_i (a_aw_ready[t]),
+      .axi_w_data_o   (a_w_data[t]),  .axi_w_strb_o  (a_w_strb[t]),
+      .axi_w_valid_o  (a_w_valid[t]), .axi_w_ready_i (a_w_ready[t]),
+      .axi_b_id_i     (a_b_id[t]),    .axi_b_valid_i (a_b_valid[t]), .axi_b_ready_o (a_b_ready[t]),
+      .axi_ar_id_o    (a_ar_id[t]),   .axi_ar_addr_o (a_ar_addr[t]), .axi_ar_size_o (a_ar_size[t]),
+      .axi_ar_valid_o (a_ar_valid[t]), .axi_ar_ready_i (a_ar_ready[t]),
+      .axi_r_id_i     (a_r_id[t]),    .axi_r_data_i  (a_r_data[t]),
+      .axi_r_valid_i  (a_r_valid[t]), .axi_r_ready_o (a_r_ready[t])
+    );
+
+    // the tile's AXI slices (D-0039): requests toward the tree, responses back
+    mp_pipe_reg #(.DW(TIdW + 32 + 3), .Bypass(!AxiTileCut)) i_aw_cut (
+      .clk_i, .rst_ni,
+      .in_valid_i  (a_aw_valid[t]), .in_ready_o (a_aw_ready[t]),
+      .in_data_i   ({a_aw_id[t], a_aw_addr[t], a_aw_size[t]}),
+      .out_valid_o (t_aw_valid[t]), .out_ready_i (t_aw_ready[t]),
+      .out_data_o  ({t_aw_id[t], t_aw_addr[t], t_aw_size[t]})
+    );
+    mp_pipe_reg #(.DW(AxiDW + AxiDW/8), .Bypass(!AxiTileCut)) i_w_cut (
+      .clk_i, .rst_ni,
+      .in_valid_i  (a_w_valid[t]), .in_ready_o (a_w_ready[t]),
+      .in_data_i   ({a_w_data[t], a_w_strb[t]}),
+      .out_valid_o (t_w_valid[t]), .out_ready_i (t_w_ready[t]),
+      .out_data_o  ({t_w_data[t], t_w_strb[t]})
+    );
+    mp_pipe_reg #(.DW(TIdW + 32 + 3), .Bypass(!AxiTileCut)) i_ar_cut (
+      .clk_i, .rst_ni,
+      .in_valid_i  (a_ar_valid[t]), .in_ready_o (a_ar_ready[t]),
+      .in_data_i   ({a_ar_id[t], a_ar_addr[t], a_ar_size[t]}),
+      .out_valid_o (t_ar_valid[t]), .out_ready_i (t_ar_ready[t]),
+      .out_data_o  ({t_ar_id[t], t_ar_addr[t], t_ar_size[t]})
+    );
+    mp_pipe_reg #(.DW(TIdW), .Bypass(!AxiTileCut)) i_b_cut (
+      .clk_i, .rst_ni,
+      .in_valid_i  (t_b_valid[t]), .in_ready_o (t_b_ready[t]), .in_data_i (t_b_id[t]),
+      .out_valid_o (a_b_valid[t]), .out_ready_i (a_b_ready[t]), .out_data_o (a_b_id[t])
+    );
+    mp_pipe_reg #(.DW(TIdW + AxiDW), .Bypass(!AxiTileCut)) i_r_cut (
+      .clk_i, .rst_ni,
+      .in_valid_i  (t_r_valid[t]), .in_ready_o (t_r_ready[t]),
+      .in_data_i   ({t_r_id[t], t_r_data[t]}),
+      .out_valid_o (a_r_valid[t]), .out_ready_i (a_r_ready[t]),
+      .out_data_o  ({a_r_id[t], a_r_data[t]})
     );
   end
 

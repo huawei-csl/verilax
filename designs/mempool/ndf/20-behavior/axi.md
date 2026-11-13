@@ -40,6 +40,12 @@ system bandwidth          4 × 64 B = 256 B/cycle
 The four group ports leave the cluster to the system's AXI crossbar
 ([[ARCH-SYS-001]]).
 
+Where the tree is registered, the paper does not state. In this tree each
+tile's five channels pass through one full-throughput register slice between
+the tile and the first node, so no valid or ready crosses a tile's AXI
+boundary combinationally. That adds a cycle each way between a tile and the
+group port ([[D-0039]]).
+
 Where each group's four DMA backends join the tree, and whether their traffic
 passes through the RO cache or its bypass, the paper draws but does not state.
 Fig. 8 draws DMAs as leaves beside tiles and the RO cache with a bypass; this

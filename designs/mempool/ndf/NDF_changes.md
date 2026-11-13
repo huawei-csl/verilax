@@ -4,6 +4,23 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-11-13 — a register slice on every tile's AXI channels
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/D-0039.md`, `20-behavior/axi.md`, `hw/rtl/mp_group.sv` · prefixes `D`, `AXI` · baseline `spec-v0.1`
+- **Kind:** decision, refined
+- **Source:** cluster job 6189755's CTS (setup WNS -7 067 ps on a tile's
+  `axi_ar_ready_i`); the user's decision of 2026-11-13.
+- **Clauses added:** [[D-0039]].
+- **Clauses modified:** [[AXI-TREE-001]] (a paragraph saying where the tree is
+  registered; no normative block changed; `since=` not bumped).
+- **Invalidates:** the group results of jobs 6189755 and 6189769 as the
+  hardened group (they still settle [[D-0038]]); cycle counts that include AXI
+  round trips (refills, L2 and RO-cache accesses) in `reports/paper/data/`
+  records made before this change, by two cycles per round trip.
+
+---
+
 ### 2026-11-12 — the group's global placement, two settings tried at once
 
 - **Author:** agent · **Commit:** uncommitted
