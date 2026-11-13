@@ -163,7 +163,34 @@ first — one cut in every cell's tree and an output register, latency three —
 the period with it, on the evidence of a probe of that structure (`s2o@250`,
 +27 ps at 430 µm²).
 
-**This clause is met by the current build, by 0.66 ps.** Place-and-route on
+**This clause is met by the current build, by 0.86 ps.** Place-and-route on
+2026-11-13 at [[CON-TECH-001]]'s technology with the implementation of
+[[D-0031]] written in pyCircuit 6 (TODO #159b) and the coefficient ports
+registered ([[D-0032]]), placement density 0.85, otherwise the settings below;
+the I/O delays at 20 % of 113 ps against [[D-0020]]'s reference, setup read at
+TT and hold at FF (`flow.sh --design fir10ghz` at `506a3ef`, run
+`status_fir10ghz_506a3ef`):
+
+```text ndf:normative
+setup   TT   +0.86 ps worst slack, TNS 0 ps, 0 violating endpoints      MET
+hold    FF   +13.09 ps worst slack, 0 violating endpoints               MET
+Fmax    TT   8917.12 MHz   = 112.14 ps minimum period, register to register
+area         861 um^2 at 51 % utilisation
+DRC          0 over the abstract LEF the router routes against
+```
+
+The worst path is register to register, into a Booth row register: cell 3's
+sample register through an inverter and a buffer, the digit select (`AO22`) and
+the sign's `XNOR2`, 39.08 ps of clock-to-Q, 61.5 ps of logic and wire and
+7.22 ps of setup, the clock 75.56 ps to the launch and 67.75 ps to the capture.
+Without [[D-0032]] the same RTL on pyCircuit 6 missed by 2.72 ps on the
+`c_shift` port into the coefficient enables, and 25 implementation settings at
+[[D-0025]]'s margin did not close it; with it, densities 0.60 to 0.80 missed by
+0.8–4.5 ps on paths inside the cells and 0.85 closed. The density is the one
+that closes, not a trend. As before the margin is below [[Q-010]]'s missing
+derate.
+
+**What [[D-0031]] measured at 113 ps on pyCircuit 4: met by 0.66 ps.** Place-and-route on
 2026-10-28 at [[CON-TECH-001]]'s technology with the implementation of
 [[D-0031]] — the chain retimed one cycle a cell, one 3:2 layer a stage, four
 pair enables a cell, the output adder over four stages (`L = 16`), the
@@ -650,7 +677,11 @@ needs more has departed from [[ARCH-CHAIN-001]]:
 The left column is the requirement, because [[PRM-ACCW-001]] defaults to 18. The
 right column is the explore point the same clause admits.
 
-Area, at [[CON-TECH-001]]'s technology and no other: **833 µm²** post-route at
+Area, at [[CON-TECH-001]]'s technology and no other: **861 µm²** post-route at
+51 % utilisation, measured 2026-11-13 against 113 ps on the pyCircuit 6
+implementation with [[D-0032]]'s fourteen coefficient-port registers, 1542
+flip-flops routed of 2355 — 28 µm² over the pyCircuit 4 build below, the new
+registers and the denser placement's sizing. Before it, **833 µm²** post-route at
 50 % utilisation, measured 2026-10-28 against the 113 ps period
 [[CON-TIME-001]] states, on the implementation of [[D-0031]], 1528 flip-flops
 routed of 2341 — the four enable copies a cell, the sample registers and the

@@ -33,7 +33,8 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
   coefficient port's registers, a normative row); `CON-RES-001` (a row of 14
   coefficient-port flip-flops; 2341 → 2355 at `W = 18`, 4011 → 4025 at `W = 32`);
   `VER-REF-001` (the reference shifts one edge earlier than the block, as it takes the
-  sample). No `since=` bumped.
+  sample); `CON-TIME-001` (met by +0.86 ps at 113 ps on pyCircuit 6, density 0.85; the
+  pyCircuit 4 figure kept as history); `CON-RES-001`'s area (861 µm²). No `since=` bumped.
 - **Invalidates:** every figure measured on the 2341-flip-flop netlist (area, power,
   routed flip-flops, the met-by figures of `CON-TIME-001`, which move with the run that
   measures this one); the surface map's `flip-flops-total` rows (a new
