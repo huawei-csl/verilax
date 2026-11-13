@@ -290,7 +290,10 @@ The reference updates `r` in the cycle a sample is accepted and delays what it
 emits by the whole latency; the block accumulates one cycle later and delays the
 rest ([[MAC-CELL-001]]). The two present the same interface, because nothing
 reads `r` except through the line, and the coefficient a product uses is the
-one in place at acceptance in both ([[IO-COEF-002]]). Emit precedes the update
+one in place at acceptance in both ([[IO-COEF-002]]). Since [[D-0032]] the block
+also takes a shift one edge later than the reference, as it takes the sample one
+edge later; [[IO-COEF-003]] keeps every shift clear of every product, so the
+coefficient a product reads is still the reference's. Emit precedes the update
 and the shift follows it because `y_data` in cycle `t+L` is the accumulator as
 sample `n` left it in cycle `t` ([[FIR-LAT-001]]); a reference that emitted after
 shifting would be one cycle early. At `L = 1` the line is one entry deep and the

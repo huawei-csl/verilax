@@ -102,9 +102,12 @@ def Fir6Top(x_valid: ac.u1, x_data: ac.u8, c_shift: ac.u1, c_in: ac.u8) -> FirRe
     # registers see it, so `x_data` has no insertion credit left to spend
     # behind the port. The sample is registered at the boundary, in cell 5's
     # own `SampleReg` (MAC-CELL-001), and its valid bit here, `x_valid_q`.
-    # `c_in` and `c_shift` stay direct: the coefficient register is read by the
-    # product in the cycle after a sample reaches the cell, and the one shift
-    # that cycle could see is the one IO-COEF-003 forbids.
+    # Since D-0032 `c_in` and `c_shift` are registered at the boundary too, one
+    # cycle like the sample: `c_in_q` below, and one copy of `c_shift` a cell
+    # (`BitReg`, so the copies stay six flip-flops). The coefficient side then
+    # lags the port by the same cycle as the sample side, so no shift IO-COEF-003
+    # allows reaches a sample differently. Direct, the port's input delay and
+    # the 90-enable tree behind it missed 113 ps on pyCircuit 6 by 2.7 ps (#160).
     #
     # D-0031: one valid bit per product stage behind `x_valid_q`; the last,
     # `v4`, is cell 5's `acc_v`, so cell 5's enable is high in the cycle its
@@ -122,6 +125,9 @@ def Fir6Top(x_valid: ac.u1, x_data: ac.u8, c_shift: ac.u1, c_in: ac.u8) -> FirRe
     v_o2: ac.u1 = 0
     v_o3: ac.u1 = 0
     y_valid_q: ac.u1 = 0
+    # The coefficient port, registered (D-0032). No reset: what it holds is
+    # loaded only under a `c_shift` copy, which samples the port as it does.
+    c_in_q: ac.u8  # no initializer: no reset (D-0032)
 
     # ── 4 + 5. The output adder's registers, and the output register ────
     # None of these registers has a reset since D-0028: each is read only under
@@ -158,18 +164,25 @@ def Fir6Top(x_valid: ac.u1, x_data: ac.u8, c_shift: ac.u1, c_in: ac.u8) -> FirRe
     # cell 5 and travel down the chain one cell a cycle, through each cell's
     # own registers of them. Every edge runs cell k+1 -> cell k; only `c_shift`
     # (and the clock and reset) reaches all six.
-    c_code = booth_encode(c_in)
-    cell5 = MacCell(x_data, v4, c_code, c_shift, 0, 0)
+    # D-0032: each cell's shift enable is its own registered copy of `c_shift`.
+    c_code = booth_encode(c_in_q)
+    sh5 = BitReg(c_shift)
+    sh4 = BitReg(c_shift)
+    sh3 = BitReg(c_shift)
+    sh2 = BitReg(c_shift)
+    sh1 = BitReg(c_shift)
+    sh0 = BitReg(c_shift)
+    cell5 = MacCell(x_data, v4, c_code, sh5, 0, 0)
     s5, k5, c5, x5, e5 = cell5
-    cell4 = MacCell(x5, e5, c5, c_shift, s5, k5)
+    cell4 = MacCell(x5, e5, c5, sh4, s5, k5)
     s4, k4, c4, x4, e4 = cell4
-    cell3 = MacCell(x4, e4, c4, c_shift, s4, k4)
+    cell3 = MacCell(x4, e4, c4, sh3, s4, k4)
     s3, k3, c3, x3, e3 = cell3
-    cell2 = MacCell(x3, e3, c3, c_shift, s3, k3)
+    cell2 = MacCell(x3, e3, c3, sh2, s3, k3)
     s2, k2, c2, x2, e2 = cell2
-    cell1 = MacCell(x2, e2, c2, c_shift, s2, k2)
+    cell1 = MacCell(x2, e2, c2, sh1, s2, k2)
     s1, k1, c1, x1, e1 = cell1
-    cell0 = MacCell(x1, e1, c1, c_shift, s1, k1)
+    cell0 = MacCell(x1, e1, c1, sh0, s1, k1)
     s0, k0, c0, x0, e0 = cell0
 
     # ── 3, the rest. y_valid: x_valid delayed by LATENCY cycles, nothing more ──
@@ -193,6 +206,7 @@ def Fir6Top(x_valid: ac.u1, x_data: ac.u8, c_shift: ac.u1, c_in: ac.u8) -> FirRe
         v2 = v1
         v1 = x_valid_q
         x_valid_q = x_valid
+        c_in_q = c_in
 
     # ── 4 + 5. The result ────────────────────────────────────────────
     # Cell 0's partial sum r[0] = s[0] + k[0], resolved by the one

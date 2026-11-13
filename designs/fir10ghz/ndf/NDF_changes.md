@@ -15,6 +15,30 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ---
 
+### 2026-11-13 — D-0032: `c_in` and `c_shift` registered at the boundary, `c_shift` once a cell
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `decisions/D-0032.md`, `10-architecture/chain.md`,
+  `30-interfaces/streaming.md`, `40-constraints/constraints.md`,
+  `50-verification/model.md` · prefixes `D` `ARCH` `MAC` `IO` `CON` `VER` · baseline `spec-v0.1`
+- **Kind:** decision, refined
+- **Source:** the user, 2026-11-13, choosing this change over a repair margin of 15, more
+  placement settings, or leaving #160 open; TODO #159b and #160's probes (the pyCircuit 6
+  netlist at 113 ps, −2.72 ps on `c_shift` → coefficient enable; 25 settings at margin 10).
+- **Clauses added:** `D-0032`.
+- **Clauses modified:** `IO-COEF-001` (the shift lands at the edge ending the cycle after
+  the `c_shift` cycle, with that cycle's `c_in`; why no result can tell); `MAC-CELL-001`
+  (the coefficient register's enable is the cell's own registered copy of `c_shift`, its
+  D the registered `c_in`; the six copies stay separate); `ARCH-BLOCK-001` (the
+  coefficient port's registers, a normative row); `CON-RES-001` (a row of 14
+  coefficient-port flip-flops; 2341 → 2355 at `W = 18`, 4011 → 4025 at `W = 32`);
+  `VER-REF-001` (the reference shifts one edge earlier than the block, as it takes the
+  sample). No `since=` bumped.
+- **Invalidates:** every figure measured on the 2341-flip-flop netlist (area, power,
+  routed flip-flops, the met-by figures of `CON-TIME-001`, which move with the run that
+  measures this one); the surface map's `flip-flops-total` rows (a new
+  `COEF_PORT_FLIP_FLOPS` term and row); `tests/test_params.py`'s count and structure tests.
+
 ### 2026-10-28 — D-0031: the chain retimed one cycle a cell, one level of arithmetic a stage; 113 ps (8.85 GHz) at L = 16
 
 - **Author:** andri · **Commit:** this entry's

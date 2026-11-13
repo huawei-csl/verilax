@@ -47,6 +47,10 @@ output register    W bits, loads stage 4's sum every cycle; its sign bit is held
                    in three more flip-flops, each driving at most five of
                    y_data's sign-extension bits (D-0031)
 y_data             the output register, sign-extended to 32 bits
+coefficient port   c_in registered at the boundary (8 bits, no reset) and
+                   c_shift in six registered copies, one a cell, each the
+                   enable of that cell's coefficient register (D-0032); part
+                   of the path that presents the coefficients to the chain
 ```
 
 **Since 2026-10-28** ([[D-0031]]) the sample is not broadcast, the valid
@@ -206,12 +210,14 @@ at most in the accumulator width `W` ([[ARCH-BLOCK-001]]):
 ```text ndf:normative
 sample register         8b signed      x[k]      loads every cycle;  D = x_data (cell 5)
                                                  or x[k+1] (cells 4..0)  (D-0021, D-0031)
-coefficient register    8b signed      c[k]      enable = c_shift; held as its four
+coefficient register    8b signed      c[k]      enable = the cell's own registered copy
+                                                 of c_shift (D-0032); held as its four
                                                  radix-4 Booth digits, (neg, one, two)
                                                  each, and the XOR of the negs of
                                                  digits {0,1}, {0,1,2}, {1,2}:
                                                  15 bits (D-0023, D-0027)
-                                                 D = enc(c_in) (cell 5) or c[k-1] (cells 4..0)
+                                                 D = enc(c_in, registered) (cell 5) or
+                                                 c[k-1] (cells 4..0)
 product rows            8x8 -> 16b signed c[k] * x[k] as five W-bit rows: per digit d_j, the
                                        9-bit multiple |d_j| x (x, or x shifted up
                                        one), inverted when d_j < 0, its sign bit
@@ -237,7 +243,8 @@ end of cycle t + 5 - k, its rows read c[k] in cycle t + 6 - k, and its pair
 loads at the end of cycle t + 11 - k -- cell 5 first, cell 0 five cycles later
 (D-0031).  e[k] is high in cycle t + 11 - k.  The four enable registers of every cell and its
 sample register MUST remain separate flip-flops in the implementation; merging
-any of them is a fan-out D-0019, D-0021 and D-0031 removed.
+any of them is a fan-out D-0019, D-0021 and D-0031 removed; so MUST the six
+copies of c_shift (D-0032).
 ```
 
 **The coefficient is held Booth-encoded since 2026-10-21** ([[D-0023]]). Each

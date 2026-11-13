@@ -201,3 +201,6 @@ ADDER_FLIP_FLOPS_MIN = adder_flip_flops(ACC_W_MIN)
 ADDER_FLIP_FLOPS_DEFAULT = adder_flip_flops(ACC_W_DEFAULT)
 SIGN_COPIES_MIN = sign_copies(ACC_W_MIN)
 SIGN_COPIES_DEFAULT = sign_copies(ACC_W_DEFAULT)
+# D-0032: `c_in` registered at the boundary, and one registered copy of
+# `c_shift` a cell.
+COEF_PORT_FLIP_FLOPS = COEF_W + N_TAPS

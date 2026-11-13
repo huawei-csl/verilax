@@ -179,7 +179,7 @@ facts:
     unit: bits
     clause: CON-RES-001
     ndf: {block: {row: 'total flip-flops', nth: 1}}
-    code: {expr: 'N_TAPS * (2 + STAGE_ROWS) * ACC_W_DEFAULT + N_TAPS * (3 * ((COEF_W + 1) // 2) + 3) + N_TAPS * ENABLES_PER_CELL + ACC_W_DEFAULT + SIGN_COPIES_DEFAULT + ADDER_FLIP_FLOPS_DEFAULT + N_TAPS * SAMPLE_W + VALID_FLIP_FLOPS'}
+    code: {expr: 'N_TAPS * (2 + STAGE_ROWS) * ACC_W_DEFAULT + N_TAPS * (3 * ((COEF_W + 1) // 2) + 3) + N_TAPS * ENABLES_PER_CELL + ACC_W_DEFAULT + SIGN_COPIES_DEFAULT + ADDER_FLIP_FLOPS_DEFAULT + N_TAPS * SAMPLE_W + VALID_FLIP_FLOPS + COEF_PORT_FLIP_FLOPS'}
     relation: eq
     verdict: agrees
     note: >
@@ -199,7 +199,7 @@ facts:
     unit: bits
     clause: CON-RES-001
     ndf: {block: {row: 'total flip-flops', nth: 0}}
-    code: {expr: 'N_TAPS * (2 + STAGE_ROWS) * ACC_W_MIN + N_TAPS * (3 * ((COEF_W + 1) // 2) + 3) + N_TAPS * ENABLES_PER_CELL + ACC_W_MIN + SIGN_COPIES_MIN + ADDER_FLIP_FLOPS_MIN + N_TAPS * SAMPLE_W + VALID_FLIP_FLOPS'}
+    code: {expr: 'N_TAPS * (2 + STAGE_ROWS) * ACC_W_MIN + N_TAPS * (3 * ((COEF_W + 1) // 2) + 3) + N_TAPS * ENABLES_PER_CELL + ACC_W_MIN + SIGN_COPIES_MIN + ADDER_FLIP_FLOPS_MIN + N_TAPS * SAMPLE_W + VALID_FLIP_FLOPS + COEF_PORT_FLIP_FLOPS'}
     relation: eq
     verdict: agrees
 
@@ -317,6 +317,18 @@ facts:
     code: {symbol: VALID_FLIP_FLOPS}
     relation: eq
     verdict: agrees
+
+  - id: coefficient-port-flip-flops
+    fact: Coefficient port flip-flops
+    unit: bits
+    clause: CON-RES-001
+    ndf: {block: {row: 'coefficient port flip-flops', nth: 0}}
+    code: {symbol: COEF_PORT_FLIP_FLOPS}
+    relation: eq
+    verdict: agrees
+    note: >
+      D-0032: `c_in` registered at the boundary (COEF_W bits) and `c_shift` in
+      one registered copy a cell (N_TAPS bits).
 
   - id: coefficient-flip-flops
     fact: Coefficient flip-flops
@@ -730,6 +742,7 @@ clauses:
   D-0028: meta                  # the accumulators and the data registers lose their reset; the first TAPS - 1 results after a reset undefined
   D-0029: meta                  # the coefficient registers lose their reset, every stimulus loads zeros after one; the target 140 ps
   D-0030: meta                  # the target 140 -> 137 ps, the fastest the D-0029 RTL closes at; no RTL change
+  D-0032: meta                  # c_in and c_shift registered at the boundary, c_shift once a cell; its facts are CON-RES-001's rows
   D-0031: meta                  # the chain retimed one cycle a cell, one 3:2 layer a stage, L = 16; its facts are the clauses' rows
   D-0026: meta                  # rst is a two-cycle path under IO-RST-001's protocol: the user's reading of the reset
   D-0020: meta                  # the I/O delays against a virtual clock carrying the insertion (50-77 ps), Q-012 option 2
@@ -777,3 +790,4 @@ code_symbols:
     ADDER_FLIP_FLOPS_DEFAULT: fact
     SIGN_COPIES_MIN: fact
     SIGN_COPIES_DEFAULT: fact
+    COEF_PORT_FLIP_FLOPS: fact

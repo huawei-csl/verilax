@@ -131,7 +131,9 @@ cell-to-cell adjacency the datapath already has ([[D-0003]]). One 8-bit path, on
 control bit, no address and no parallel write port:
 
 ```text ndf:normative
-A cycle with c_shift high performs, at the same clock edge:
+A cycle with c_shift high performs, at the clock edge that ends the
+next cycle (D-0032: c_shift and c_in are registered at the boundary,
+as the sample is), with the c_in presented in the c_shift cycle:
 
     c[5] <- c_in        c[4] <- c[5]        c[3] <- c[4]
     c[2] <- c[3]        c[1] <- c[2]        c[0] <- c[1]
@@ -148,6 +150,12 @@ The old c[0] is discarded.  Six such cycles replace the whole set:
 That is, tap 0 first and tap 5 last: the tap that multiplies the newest
 sample enters the chain first and travels furthest.
 ```
+
+Since [[D-0032]] the shift lands one edge later than the cycle that asks for
+it, which is the same edge later at which the sample reaches the chain
+([[D-0021]]); under [[IO-COEF-003]] no result can tell the two timings apart,
+so [[IO-COEF-002]]'s window and its `n0` are unchanged. Until then the shift
+took effect at the edge ending the `c_shift` cycle itself.
 
 Since [[D-0023]] each cell holds its coefficient as radix-4 Booth digits,
 encoded once on the way in from `c_in` ([[MAC-CELL-001]]); `c[k]` above is the

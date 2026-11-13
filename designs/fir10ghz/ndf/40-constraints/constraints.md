@@ -638,7 +638,8 @@ needs more has departed from [[ARCH-CHAIN-001]]:
   output adder flip-flops         42 + 32 + 22 = 96   67 + 53 + 39 = 159 bits   (stage 1, then each cut)
   output register flip-flops            18 + 3 = 21              32 bits     (and its sign's copies, D-0031)
   valid pipeline flip-flops                    10              10 bits     (five ahead of the chain, five behind)
-  total flip-flops                            2341            4011
+  coefficient port flip-flops                  14              14 bits     (c_in's 8, and c_shift once a cell, D-0032)
+  total flip-flops                            2355            4025
 
   Cell 5's upstream pair is the constant (0, 0) (MAC-REC-001 line 1); an
   implementation MAY fold those two rows out of cell 5's tree.  Bits of a stage

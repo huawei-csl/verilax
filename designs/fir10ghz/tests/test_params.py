@@ -150,12 +150,15 @@ def test_the_block_is_six_cells_a_valid_pipeline_and_an_output_register():
         ch, cands = ch[:1] + ch[1 + levels:], cands[levels:]
         stages.append(chosen + 1 + 2 * sum(cands))
     assert sorted(register_widths(ROOT)) == sorted(
-            [1] * VALID_FLIP_FLOPS + stages + [ACC_W_MIN]), (
-        "the top level holds the valid bits, the output adder's registers and the "
-        "W-bit output register, and nothing else — ARCH-BLOCK-001")
-    # The output register's sign copies are `BitReg` instances (D-0031).
-    assert len(instances(ROOT, BIT_REG)) == (RESULT_W - ACC_W_MIN + 4) // 5, (
-        "the sign extension is driven by its own copies, five ports each at most")
+            [1] * VALID_FLIP_FLOPS + stages + [ACC_W_MIN, COEF_W]), (
+        "the top level holds the valid bits, the output adder's registers, the "
+        "W-bit output register and the registered c_in (D-0032), and nothing "
+        "else — ARCH-BLOCK-001")
+    # The output register's sign copies are `BitReg` instances (D-0031), and so
+    # are the six registered copies of `c_shift` (D-0032).
+    assert len(instances(ROOT, BIT_REG)) == (RESULT_W - ACC_W_MIN + 4) // 5 + N_TAPS, (
+        "the sign extension is driven by its own copies, five ports each at most, "
+        "and every cell's shift enable by its own copy of c_shift")
     # The fourth thing since 2026-10-05 (D-0014): one W-bit adder resolving
     # cell 0's carry-save pair, in the top level — in two stages since
     # D-0017, and a conditional-sum adder cut between its levels since
@@ -204,15 +207,16 @@ def test_every_data_connection_is_cell_to_cell():
 
     Since D-0031 the sample is not broadcast: it enters cell 5 from the port and
     reaches every other cell from its upstream neighbour's sample register, and
-    the accumulator enable travels the same way. `c_shift` stays a broadcast --
-    every cell's coefficient shifts at the same edge (IO-COEF-001) -- as do
-    `clk` and `rst`. `r_up` and `c_in` come from the upstream neighbour, so the
+    the accumulator enable travels the same way. `c_shift` reaches every cell
+    at the same edge (IO-COEF-001) but, since D-0032, through six registered
+    copies, one a cell, and not as the port; `clk` and `rst` are broadcast. `r_up` and `c_in` come from the upstream neighbour, so the
     structure extends to more taps without a crossbar (PRM-TAPS-001). Checked by
     counting how many instantiations tie each port to a top-level input.
     """
     assert len(cell_instances()) == N_TAPS
     c_shift = cell_connections("c_shift")
-    assert c_shift == ["c_shift"] * N_TAPS, "c_shift is a broadcast of the port"
+    assert len(c_shift) == N_TAPS and len(set(c_shift)) == N_TAPS and "c_shift" not in c_shift, (
+        "each cell's shift enable is its own registered copy of c_shift (D-0032)")
     # A cell's results are `(s, k, c, x, en)`: ports result_0 .. result_4.
     for key, result, port in (("x_data", "result_3", "x_data"), ("acc_v", "result_4", "x_valid")):
         got = cell_connections(key)
@@ -353,7 +357,7 @@ def test_the_coefficient_registers_have_no_reset():
 
 
 def test_flip_flop_count_is_con_res_001s_default_column():
-    """CON-RES-001: 216 + 1836 + 90 + 24 + 48 + 96 + 21 + 10 = 2341 register bits at W = 18.
+    """CON-RES-001: 216 + 1836 + 90 + 24 + 48 + 96 + 21 + 10 + 14 = 2355 register bits at W = 18.
 
     Counted from the netlist rather than from the parameter table, because the
     clause is a statement about the block and not about the generator. Since
@@ -361,7 +365,8 @@ def test_flip_flop_count_is_con_res_001s_default_column():
     Booth rows, the product stages' four, three and two, stage A's three), the
     coefficient, four enable copies and its sample; the top level the output
     adder's registers, the output register, its sign's three copies and ten
-    valid bits. Synthesis prunes the stage rows' constant bits and cell 5's
+    valid bits; since D-0032 also the registered `c_in` and `c_shift`'s six
+    copies, one a cell. Synthesis prunes the stage rows' constant bits and cell 5's
     constant pair, which `test_ndf_surface.py` compares against the mapped
     netlist separately.
     """
@@ -380,8 +385,10 @@ def test_flip_flop_count_is_con_res_001s_default_column():
 
     copies = sum(register_widths(BIT_REG)) * len(instances(ROOT, BIT_REG))
     total = N_TAPS * per_cell + sum(register_widths(ROOT)) + copies
-    assert total == 2341, (
-        f"CON-RES-001 counts 2341 register bits at W = 18, netlist has {total}")
+    assert len(instances(ROOT, BIT_REG)) == 3 + N_TAPS, (
+        "D-0031's three sign copies and D-0032's six c_shift copies")
+    assert total == 2355, (
+        f"CON-RES-001 counts 2355 register bits at W = 18, netlist has {total}")
 
 def test_arithmetic_is_six_trees_and_one_adder():
     """CON-RES-001: six multiply-add trees, one carry-propagate adder.

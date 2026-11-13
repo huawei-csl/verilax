@@ -95,7 +95,13 @@ export BC_LIB_FILES           = $(BC_NLDM_LIB_FILES)
 export CORE_UTILIZATION       = 45
 export CORE_ASPECT_RATIO      = 1
 export CORE_MARGIN            = 2
-export PLACE_DENSITY          ?= 0.60
+#
+# Placement density 0.85 since 2026-11-13 (TODO #160, D-0032): on the netlist
+# with `c_shift` registered, 113 ps at D-0025's margin of 10 missed by 0.8-4.5 ps
+# at every density from 0.60 to 0.80 and closed at 0.85 (+0.86 ps, hold +13, no
+# DRC or DRV). The densities scatter by several picoseconds; it is the one that
+# closes, not a trend, and runs at one setting and one core count repeat exactly.
+export PLACE_DENSITY          ?= 0.85
 
 # ── THE SIX ENABLE COPIES AND THE SIX SAMPLE REGISTERS, KEPT (D-0019, D-0021) ──
 # SampleReg is the same case: each cell's own register of x_data (D-0021).
