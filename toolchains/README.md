@@ -98,6 +98,24 @@ pyCircuit gets measured without moving the pin.
 | `54cfeb4` `test(source): int Table lanes and identity slices` | tests | the old fork's `vec()`/`trunc` fixes, shown to hold in the new language |
 | `f0f1bec` `feat(driver): per-pass IR dump on compile and link` | driver, docs | the old fork's per-pass IR dump: `--dump-pass-ir DIR` on `pycircuit compile`/`link` |
 
+The pin is branch `pyc6` on `huawei-csl/pyCircuit` (pushed 2026-11-13, TODO #159d),
+so a fresh clone and the cluster can check it out.
+
+**Upstream PRs, prepared and not submitted** (TODO #159d). Two of the commits
+above are rebased, each alone, onto `PTO-ISA/pyCircuit` `main` at `ccbd637`
+(#409, 12 commits past the pin's base), as local branches in this submodule's
+module store:
+
+| Branch | From | Adapted for upstream | Checked |
+| --- | --- | --- | --- |
+| `pr/reset-less-state` (`6aef327`) | `b1cefee` | hardware-state materialization moved to `Conversion/GFIRToHWIR/LowerTransactions.cpp`; the new original-source proof in `ACIRToGFIR/RouteTransactions.cpp` compares the whole attribute dictionary, so `gfir.state` now carries `ac.no_reset` too; `dff.v`/`dffe.v` keep upstream's `next_q()` form, which already reads `pyc_no_reset` | built; `Source/state-no-reset.test` passes |
+| `pr/single-driver-check` (`b18300b`) | `21cd3c3` | none — applies as is | built; `Source/rule-sequential-writes.test` passes |
+
+Both were checked by running the test's own RUN line by hand: `PYC_BUILD_TESTING=ON`
+needs GTest, which this host does not have, so the full lit suite was not run.
+Neither branch is pushed. Before a PR is opened, push it to `huawei-csl` and run the
+suite where GTest exists.
+
 ### The route `hdl/scripts/gen-rtl.sh` takes
 
 ```
