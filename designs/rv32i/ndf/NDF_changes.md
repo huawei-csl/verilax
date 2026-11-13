@@ -12,6 +12,16 @@ bump as needing explicit human approval.
 
 ---
 
+## 2026-11-13 — the implementation on pyCircuit 6; Q-009 restated for it (TODO #159a)
+
+**What changed.** No clause. [`open/Q-009.md`](open/Q-009.md) is restated for
+the port of `designs/rv32i/hw/` to pyCircuit 6, which cannot read its reset in
+source: the outputs [[EXEC-RESET-001]] constrains while reset is asserted are
+now held by the flow's generated wrapper (`rtl.in-reset` in `design.yaml`; the
+core reads a NOP and `halt_o` / `fault_o` read `0` / `000`), and `x1`–`x31` are
+registers without a reset rather than registers that reset to themselves. The
+gap Q-009 records, its cost and its three ways out are unchanged.
+
 ## 2026-10-23 — the first implementation, and the one port gap it opens (TODO #135)
 
 **What changed.** No clause. One open question,

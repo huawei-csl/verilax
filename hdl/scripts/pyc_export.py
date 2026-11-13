@@ -14,11 +14,22 @@ r"""The two pieces of `gen-rtl.sh` that are not shell: the source closure and th
         and `pyc_rst` (and hex-mangles them on the wire), and emits a Struct
         result as one packed port; the NDF's signal lists name `clk`, `rst` and
         each field. The wrapper is wiring only — renames and slices — so it adds
-        no logic, and `gen-rtl.sh` flattens it away in the same sv2v pass.
+        no logic (unless the design asks for `--in-reset`, below), and
+        `gen-rtl.sh` flattens it away in the same sv2v pass.
 
         A result is flattened field by field when it is a Struct, and keeps its
         own name when it is a scalar; a tuple result's `result_<n>` names carry
         nothing an NDF could have meant, so it is refused — return a Struct.
+
+    pyc_export.py wrapper <ports.json> <top> --in-reset "<port>=<value> ..."
+        The same wrapper, plus the one thing it does that is not wiring: each
+        named port reads <value> while `rst` is high — an output as the core's
+        pins show it, an input as the core sees it. pyCircuit 6 source cannot
+        read its reset (`pyc_rst` is reserved and has no expression), so a
+        clause that constrains a port *during* reset, before the edge that
+        resets the state, cannot be met inside the design; the manifest's
+        `rtl.in-reset` names those ports and this applies it, one 2:1 mux each
+        (TODO #159a). Ports a design does not name stay pure wiring.
 
     pyc_export.py dead-params <netlist.v>
         Rewrite sv2v's output in place without the parameter overrides nothing
@@ -86,14 +97,50 @@ def _range(width: int) -> str:
     return "" if width == 1 else f"[{width - 1}:0] "
 
 
-def wrapper(ports: dict, top: str) -> str:
+def parse_in_reset(text: str) -> dict[str, int]:
+    """`halt_o=0 imem_rdata_i=0x00000013` -> {port: value}; base prefixes as Python."""
+    out: dict[str, int] = {}
+    for item in text.split():
+        name, eq, value = item.partition("=")
+        if not eq or not re.fullmatch(r"\w+", name):
+            raise SystemExit(f"pyc_export: in-reset entry {item!r} is not <port>=<value>")
+        try:
+            out[name] = int(value, 0)
+        except ValueError:
+            raise SystemExit(f"pyc_export: in-reset {name}: {value!r} is not an integer") from None
+        if out[name] < 0:
+            raise SystemExit(f"pyc_export: in-reset {name}: {value} is negative")
+    return out
+
+
+def wrapper(ports: dict, top: str, in_reset: dict[str, int] | None = None) -> str:
+    in_reset = dict(in_reset or {})
     decls: list[str] = []
     binds: list[str] = []
+    assigns: list[str] = []
+    rst = "rst" if any(p["name"] == "pyc_rst" for p in ports["inputs"]) else None
+    if in_reset and rst is None:
+        raise SystemExit("pyc_export: in-reset names ports, but the design has no reset")
+
+    def held(name: str, width: int, net: str) -> str:
+        """`net`, or `in_reset[name]` while rst is high — and consume the entry."""
+        if name not in in_reset:
+            return net
+        value = in_reset.pop(name)
+        if value >> width:
+            raise SystemExit(f"pyc_export: in-reset {name}={value:#x} does not fit {width} bit(s)")
+        return f"{rst} ? {width}'h{value:x} : {net}"
+
     for port in ports["inputs"]:
         name = CLOCK_RESET.get(port["name"], port["name"])
         decls.append(f"    input  wire {_range(port['width'])}{name}")
-        binds.append(f"        .{port['wire']}({name})")
-    assigns: list[str] = []
+        if name in in_reset and name not in CLOCK_RESET.values():
+            net = f"pyc_in_{name}"
+            assigns.append(f"    wire {_range(port['width'])}{net};")
+            assigns.append(f"    assign {net} = {held(name, port['width'], name)};")
+            binds.append(f"        .{port['wire']}({net})")
+        else:
+            binds.append(f"        .{port['wire']}({name})")
     for port in ports["outputs"]:
         net = f"pyc_out_{port['ordinal']}"
         assigns.append(f"    wire [{port['width'] - 1}:0] {net};")
@@ -105,13 +152,17 @@ def wrapper(ports: dict, top: str) -> str:
                     f"pyc_export: output {port['wire']} is a tuple position — its name "
                     "is not a signal name. Return a Struct whose fields are the ports.")
             decls.append(f"    output wire {_range(port['width'])}{port['name']}")
-            assigns.append(f"    assign {port['name']} = {net};")
+            assigns.append(f"    assign {port['name']} = "
+                           f"{held(port['name'], port['width'], net)};")
             continue
         for f in fields:
             name = "_".join(f["path"])
             lo, hi = f["low"], f["low"] + f["width"] - 1
             decls.append(f"    output wire {_range(f['width'])}{name}")
-            assigns.append(f"    assign {name} = {net}[{hi}:{lo}];")
+            assigns.append(f"    assign {name} = {held(name, f['width'], f'{net}[{hi}:{lo}]')};")
+    if in_reset:
+        raise SystemExit(f"pyc_export: in-reset names {', '.join(sorted(in_reset))}, "
+                         f"which {top} has no data port of (clk and rst cannot be held)")
     return "\n".join([
         "// generated by hdl/scripts/pyc_export.py from pyCircuit's ports.json — do not edit",
         f"module {top} (",
@@ -201,8 +252,14 @@ def main(argv: list[str]) -> int:
         path = Path(argv[2])
         path.write_text(dead_params(path.read_text()))
         return 0
-    if len(argv) == 4 and argv[1] == "wrapper":
-        sys.stdout.write(wrapper(json.loads(Path(argv[2]).read_text()), argv[3]))
+    if len(argv) in (4, 6) and argv[1] == "wrapper":
+        in_reset = {}
+        if len(argv) == 6:
+            if argv[4] != "--in-reset":
+                sys.stderr.write(__doc__)
+                return 2
+            in_reset = parse_in_reset(argv[5])
+        sys.stdout.write(wrapper(json.loads(Path(argv[2]).read_text()), argv[3], in_reset))
         return 0
     sys.stderr.write(__doc__)
     return 2

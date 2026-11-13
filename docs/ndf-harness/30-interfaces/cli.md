@@ -74,6 +74,7 @@ DESIGN_TOP            rtl: top:
 DESIGN_ENTRY          rtl: entry:
 DESIGN_MODULE         rtl: module:
 DESIGN_PYCIRCUIT      rtl: pycircuit:, else 4
+DESIGN_IN_RESET       rtl: in-reset:, whitespace-folded
 DESIGN_BUILD          $FLOW_BUILD_ROOT when set (flow.sh --build), else build:
 DESIGN_CLASS          class:
 DESIGN_TESTS          tests:

@@ -31,9 +31,6 @@ import rtlsim  # noqa: E402  the shared RTL-simulator builder (TODO #131c)
 
 REPO = Path(__file__).resolve().parents[3]
 BUILD = Path(__file__).resolve().parents[1] / "build"
-PRIMITIVES = (Path(os.environ["PYCIRCUIT_ROOT"]).expanduser()
-              if os.environ.get("PYCIRCUIT_ROOT")
-              else REPO / "toolchains" / "pycircuit") / "runtime" / "verilog"
 SIM_SRC = Path(__file__).resolve().parent / "sim" / "rv32i_sim.cpp"
 TOP = "rv32i_core"
 
@@ -65,7 +62,7 @@ def model() -> rtlsim.Model:
         sources=(VERILOG, *EXTRA_V, SIM_SRC),
         out=SIM_DIR,
         exe=SIM_EXE.name,
-        args=(f"+incdir+{PRIMITIVES}", "-Wno-WIDTH", "-Wno-UNOPTFLAT", "-Wno-fatal",
+        args=("-Wno-WIDTH", "-Wno-UNOPTFLAT", "-Wno-fatal",
               *EXTRA_ARGS),
         hint="the tests drive the generated Verilog:\n"
              "    bash hdl/scripts/gen-rtl.sh --design rv32i",

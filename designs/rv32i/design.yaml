@@ -15,6 +15,15 @@ rtl:
   root: designs/rv32i/hw
   top: rv32i_core
   entry: designs/rv32i/hw/rv32i_core.py
+  module: Rv32iCore
+  pycircuit: 6          # toolchains/pycircuit6 (TODO #159a)
+  # EXEC-RESET-001 constrains the ports while rst is high, before the edge that
+  # resets pc and the halt flag; pyCircuit 6 source cannot read its reset, so
+  # the generated wrapper holds them (pyc_export.py --in-reset). The core sees a
+  # NOP (`addi x0, x0, 0`): it writes no register, makes no data access and sets
+  # no halt, which is what pyCircuit 4's `~rst` in `commit` did. halt_o and
+  # fault_o show the state the reset interrupts, so they are held at 0 / 000.
+  in-reset: imem_rdata_i=0x00000013 halt_o=0 fault_o=0
 
 # harness.yaml's design class. `compute`: VER-CONF-001 asks for a differential
 # test against "an independent golden RV32I model" over 40 instructions and their

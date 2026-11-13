@@ -27,7 +27,8 @@
 #   pycircuit emit      --target verilog --rtl-mode physical: plain clock-edge
 #                       RTL, no host lifecycle ports, in SystemVerilog
 #   pyc_export.py       a <top> wrapper with the NDF's port names (clk, rst,
-#                       each Struct field), wiring only
+#                       each Struct field), wiring only, plus a value held
+#                       while rst is high on each port rtl.in-reset names
 #   sv2v -DSYNTHESIS    the lot, primitives included, as ONE Verilog-2005 file,
 #                       so every downstream tool reads what it always read
 #
@@ -260,7 +261,9 @@ PORTS="${PYC_OUT}/verilog/ports.json"
 
 step "3/3 flattening to Verilog-2005 with sv2v"
 WRAPPER="${PYC_OUT}/${TOP}_ports.sv"
-"${PYTHON}" "${HERE}/pyc_export.py" wrapper "${PORTS}" "${TOP}" > "${WRAPPER}" \
+IN_RESET=()
+[ -n "${DESIGN_IN_RESET:-}" ] && IN_RESET=(--in-reset "${DESIGN_IN_RESET}")
+"${PYTHON}" "${HERE}/pyc_export.py" wrapper "${PORTS}" "${TOP}" "${IN_RESET[@]}" > "${WRAPPER}" \
     || die "could not write the port wrapper"
 mapfile -t EMITTED < <(find "${PYC_OUT}/verilog" -name '*.v' -o -name '*.sv' | sort)
 "${SV2V}" -DSYNTHESIS --top "${TOP}" "${EMITTED[@]}" "${WRAPPER}" "${PRIMITIVES}"/*.v \

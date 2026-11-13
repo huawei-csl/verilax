@@ -1,9 +1,10 @@
 """Minimal RV32I core — single-cycle, Harvard, no CSRs (ARCH-TOP-001).
 
 Written by an agent against `scripts/ndf2rtl.py`'s five-gate acceptance test
-(TODO #135), from `designs/rv32i/ndf/` alone; not emitted by that script.
-Committed source, read and reviewed as if a person had typed it. Every
-structure below names the clause it implements.
+(TODO #135), from `designs/rv32i/ndf/` alone; not emitted by that script, and
+ported to pyCircuit 6's source language by hand. Committed source, read and
+reviewed as if a person had typed it. Every structure below names the clause it
+implements.
 
 One instruction per clock (EXEC-CPI-001), as one settling combinational chain
 (EXEC-CPI-002):
@@ -18,33 +19,41 @@ The sequential state is exactly ARCH-TOP-001's: `pc`, the 31 registers
 is the flag's payload, not a pipeline register). There is no pipeline register,
 queue, buffer or bypass anywhere.
 
-Two things the pinned pyCircuit decides rather than this file, recorded in
+What pyCircuit 6 decides rather than this file, recorded in
 `designs/rv32i/ndf/open/Q-009.md`:
 
-* the clock and reset ports are the domain's `clk` / `rst` — active-high and
-  synchronous — where ARCH-PORT-001 names `clk_i` / `rst_ni` (active-low,
-  asynchronous assertion). The outputs EXEC-RESET-001 constrains while reset
-  is asserted (`dmem_req_o`, `halt_o`, `fault_o`) are gated by `rst`
-  combinationally, so they hold in the reset cycle itself, before any edge.
-* every `pyc.reg` has a reset input. The register file must NOT be cleared by
-  reset (CORE-RF-003, D-0006), so each of its registers is built with its own
-  output as its reset value: under `rst` it keeps what it held, which is the
-  "undefined, not cleared, not written" CORE-RF-003 and EXEC-RESET-001 ask for.
+* the clock and reset are the compiler's, not the source's: every stateful
+  Module gets generated `pyc_clk` / `pyc_rst` ports (active-high,
+  synchronous), which `hdl/scripts/gen-rtl.sh`'s wrapper names `clk` / `rst`,
+  where ARCH-PORT-001 names `clk_i` / `rst_ni` (active-low, asynchronous
+  assertion). `pc`, the halt flag and its cause take their reset values at
+  the first rising edge with `rst` high.
+* the source cannot read the reset. `pyc_rst` is a reserved name ("reserved
+  physical domain port name 'pyc_rst'") and there is no expression for it, so
+  what EXEC-RESET-001 asks of the ports while reset is asserted, before its
+  first edge, is done outside this file: `rtl.in-reset` in design.yaml has the
+  generated wrapper feed the core a NOP on `imem_rdata_i` (no register write,
+  no data access, no halt) and hold `halt_o` / `fault_o` at 0 / 000 while
+  `rst` is high (hdl/scripts/pyc_export.py, TODO #159a).
+* every Module-scope state variable and every Table entry is a DFF/DFFE with
+  a reset to its initializer, and an initializer must be a compile-time value —
+  there is no state that reset leaves alone. The register file must NOT be
+  cleared by reset (CORE-RF-003, EXEC-RESET-001, D-0006). The one primitive
+  whose contents reset retains, `ac.byte_mem`, is refused by the physical RTL
+  export `gen-rtl.sh` uses ("physical RTL supports only DFF/DFFE storage
+  primitives"; its access Rules already fail with "physical RTL requires
+  managed execution for non-guard controls"), and it has one read port where
+  CORE-RF-001 asks for two. So the register file is a Table,
+  `regs: ac.table[31, ac.u32]` — 31 flip-flop words, `xN` at entry N-1, `x0`
+  no cell at all (CORE-RF-002), two combinational indexed reads and one
+  write at the edge: the organisation the earlier list of 31 registers had.
+  It is declared without an initializer, which is how pyCircuit 6 (this
+  repository's pin) spells a register with no reset: reset leaves every word
+  as it was (CORE-RF-003), in the RTL and the netlist alike.
 """
 
-from __future__ import annotations
-
-import sys
-
-from pycircuit import (
-    CycleAwareCircuit,
-    CycleAwareDomain,
-    cas,
-    cat,
-    compile_cycle_aware,
-    mux,
-    wire_of,
-)
+# ruff: noqa: F823 -- the Rules below update Module-owned state.
+import pycircuit as ac
 
 from rv32i_params import (
     FAULT_EBREAK,
@@ -52,73 +61,243 @@ from rv32i_params import (
     FAULT_FETCH_MISALIGNED,
     FAULT_ILLEGAL,
     FAULT_LOAD_MISALIGNED,
-    FAULT_NONE,
     FAULT_STORE_MISALIGNED,
-    NREGS,
-    OPC,
-    RESET_VECTOR,
-    XLEN,
+    OPC_AUIPC,
+    OPC_BRANCH,
+    OPC_JAL,
+    OPC_JALR,
+    OPC_LOAD,
+    OPC_LUI,
+    OPC_MISC_MEM,
+    OPC_OP,
+    OPC_OP_IMM,
+    OPC_STORE,
+    RESET_PC_WORD,
+    WORD_EBREAK,
+    WORD_ECALL,
 )
 
 
-def _const(m, domain, value: int, width: int):
-    return cas(domain, m.const(value, width=width), cycle=0)
+@ac.struct
+class CorePorts:
+    """ARCH-PORT-001's outputs, field for field; the wrapper names each port
+    after its field."""
+
+    imem_addr_o: ac.u32
+    dmem_addr_o: ac.u32
+    dmem_wdata_o: ac.u32
+    dmem_be_o: ac.u4
+    dmem_we_o: ac.u1
+    dmem_req_o: ac.u1
+    halt_o: ac.u1
+    fault_o: ac.u3
 
 
-def _read_port(entries, addr):
-    """A combinational 32:1 read multiplexer (CORE-RF-002), as a balanced tree
-    on the five address bits. `entries[0]` is the constant zero of `x0`: the
-    zero is forced in the read decode, not stored (CORE-RF-002)."""
-    level = list(entries)
-    for bit in range(5):
-        sel = addr[bit]
-        level = [mux(sel, level[2 * i + 1], level[2 * i]) for i in range(len(level) // 2)]
-    return level[0]
+# ── immediates, ENC-IMM-001 — wiring plus sign extension ────────────────────
+
+def sext12(v: ac.bits[12]) -> ac.u32:
+    high: ac.bits[20] = 1048575 if v[11:12] else 0
+    return ac.concat(high, v)
 
 
-def _shift_right(m, domain, x, shamt, fill):
+def sext13(v: ac.bits[13]) -> ac.u32:
+    high: ac.bits[19] = 524287 if v[12:13] else 0
+    return ac.concat(high, v)
+
+
+def sext21(v: ac.bits[21]) -> ac.u32:
+    high: ac.bits[11] = 2047 if v[20:21] else 0
+    return ac.concat(high, v)
+
+
+def sext8(v: ac.u8) -> ac.u32:
+    high: ac.bits[24] = 16777215 if v[7:8] else 0
+    return ac.concat(high, v)
+
+
+def sext16(v: ac.u16) -> ac.u32:
+    high: ac.u16 = 65535 if v[15:16] else 0
+    return ac.concat(high, v)
+
+
+def imm_b_of(ins: ac.u32) -> ac.u32:
+    zero: ac.bits[1] = 0
+    return sext13(ac.concat(ins[31:32], ins[7:8], ins[25:31], ins[8:12], zero))
+
+
+def imm_u_of(ins: ac.u32) -> ac.u32:
+    zero: ac.bits[12] = 0
+    return ac.concat(ins[12:32], zero)
+
+
+def imm_j_of(ins: ac.u32) -> ac.u32:
+    zero: ac.bits[1] = 0
+    return sext21(ac.concat(ins[31:32], ins[12:20], ins[20:21], ins[21:31], zero))
+
+
+def word_address(word: ac.bits[30]) -> ac.u32:
+    """A word index with its two zero low bits: `pc` (CORE-PC-001) and the
+    data port's word address (MEM-DPORT-001)."""
+    zero: ac.bits[2] = 0
+    return ac.concat(word, zero)
+
+
+def clear_bit0(v: ac.u32) -> ac.u32:
+    zero: ac.bits[1] = 0
+    return ac.concat(v[1:32], zero)
+
+
+# ── ALU, CORE-ALU-001 / CORE-SHIFT-001 ──────────────────────────────────────
+
+def lt_signed(a: ac.u32, b: ac.u32) -> ac.u1:
+    """Signed a < b: the sign bits decide when they differ, the unsigned
+    comparison of the words when they agree."""
+    lt: ac.u1 = 1 if a < b else 0
+    if a[31:32] != b[31:32]:
+        lt = a[31:32]
+    return lt
+
+
+def flag32(flag: ac.u1) -> ac.u32:
+    """A comparison's 0 or 1 in bit 0 (CORE-ALU-001's set-less-than)."""
+    word: ac.u32 = flag
+    return word
+
+
+def shift_right(x: ac.u32, shamt: ac.u5, fill: ac.u1) -> ac.u32:
     """CORE-SHIFT-001: a barrel shifter, five multiplexer stages, one per bit of
     the shift amount; `fill` is 0 for SRL and `x[31]` for SRA."""
-    # The fill is a mux of two constants rather than `fill.sext(k)`: the pinned
-    # pycc lowers a sign extension of a 1-bit value to a bit-select of a scalar
-    # (`w[0]` on a `wire w`), which Verilator rejects.
-    for bit in range(5):
-        k = 1 << bit
-        ones = cas(domain, m.const((1 << k) - 1, width=k), cycle=0)
-        zeros = cas(domain, m.const(0, width=k), cycle=0)
-        shifted = cat(mux(fill, ones, zeros), x[k:XLEN])
-        x = mux(shamt[bit], shifted, x)
-    return x
+    f1: ac.bits[1] = 1 if fill else 0
+    f2: ac.bits[2] = 3 if fill else 0
+    f4: ac.bits[4] = 15 if fill else 0
+    f8: ac.u8 = 255 if fill else 0
+    f16: ac.u16 = 65535 if fill else 0
+    s1 = ac.concat(f1, x[1:32]) if shamt[0:1] else x
+    s2 = ac.concat(f2, s1[2:32]) if shamt[1:2] else s1
+    s4 = ac.concat(f4, s2[4:32]) if shamt[2:3] else s2
+    s8 = ac.concat(f8, s4[8:32]) if shamt[3:4] else s4
+    s16 = ac.concat(f16, s8[16:32]) if shamt[4:5] else s8
+    return s16
 
 
-def _reverse(x):
+def reverse(x: ac.u32) -> ac.u32:
     """Bit reversal — wiring, no logic. SLL is SRL of the reversed operand,
     reversed back, so the one barrel shifter serves all three shifts."""
-    return cat(*[x[i] for i in range(XLEN)])
+    return ac.concat(
+        x[0:1], x[1:2], x[2:3], x[3:4], x[4:5], x[5:6], x[6:7], x[7:8],
+        x[8:9], x[9:10], x[10:11], x[11:12], x[12:13], x[13:14], x[14:15], x[15:16],
+        x[16:17], x[17:18], x[18:19], x[19:20], x[20:21], x[21:22], x[22:23], x[23:24],
+        x[24:25], x[25:26], x[26:27], x[27:28], x[28:29], x[29:30], x[30:31], x[31:32])
 
 
-def rv32i_core(
-    m: CycleAwareCircuit,
-    domain: CycleAwareDomain,
-    *,
-    inputs: dict | None = None,
-    reset_vector: int = RESET_VECTOR,      # PRM-RESET-001
-    prefix: str = "",
-) -> dict:
-    assert reset_vector % 4 == 0, "PRM-RESET-001: a multiple of 4"
-    zero32 = _const(m, domain, 0, XLEN)
-    rst = cas(domain, domain.create_reset(), cycle=0)
+def alu_select(f3: ac.u3, add_sub: ac.u32, shift_res: ac.u32, slt_res: ac.u32,
+               sltu_res: ac.u32, a: ac.u32, b: ac.u32) -> ac.u32:
+    """The result by funct3 (CORE-ALU-001)."""
+    res: ac.u32 = a & b                   # 111 AND/ANDI
+    match f3:
+        case 0:
+            res = add_sub                 # 000 ADD/SUB/ADDI
+        case 1:
+            res = shift_res               # 001 SLL/SLLI
+        case 2:
+            res = slt_res                 # 010 SLT/SLTI
+        case 3:
+            res = sltu_res                # 011 SLTU/SLTIU
+        case 4:
+            res = a ^ b                   # 100 XOR/XORI
+        case 5:
+            res = shift_res               # 101 SRL/SRA/SRLI/SRAI
+        case 6:
+            res = a | b                   # 110 OR/ORI
+        case _:
+            pass
+    return res
 
-    # ── ports, ARCH-PORT-001 ────────────────────────────────────────────
-    ins = cas(domain, m.input("imem_rdata_i", width=XLEN), cycle=0)
-    dmem_rdata = cas(domain, m.input("dmem_rdata_i", width=XLEN), cycle=0)
 
+# ── branches, EXEC-BR-001 ───────────────────────────────────────────────────
+
+def branch_cond(f3: ac.u3, a: ac.u32, b: ac.u32) -> ac.u1:
+    """BEQ/BLT/BLTU by f3[2:1]; f3[0] inverts: BNE BGE BGEU."""
+    eq: ac.u1 = 1 if a == b else 0
+    ltu: ac.u1 = 1 if a < b else 0
+    lt = lt_signed(a, b)
+    hit = (ltu if f3[1:2] else lt) if f3[2:3] else eq
+    return hit ^ f3[0:1]
+
+
+# ── loads and stores, MEM-LS-002 ────────────────────────────────────────────
+
+def store_be(size: ac.bits[2], lane: ac.bits[2]) -> ac.u4:
+    """The lanes a store of `size` at `lane` writes."""
+    be: ac.u4 = 15                                         # word
+    if size == 1:
+        be = 12 if lane[1:2] else 3                        # half
+    elif size == 0:
+        if lane[1:2]:
+            be = 8 if lane[0:1] else 4
+        else:
+            be = 2 if lane[0:1] else 1
+    return be
+
+
+def store_data(size: ac.bits[2], v: ac.u32) -> ac.u32:
+    """rs2's low bytes replicated into every lane; `be` picks the ones written."""
+    data = v
+    if size == 1:
+        data = ac.concat(v[0:16], v[0:16])
+    elif size == 0:
+        data = ac.concat(v[0:8], v[0:8], v[0:8], v[0:8])
+    return data
+
+
+def load_value(size: ac.bits[2], lane: ac.bits[2], unsigned_ld: ac.u1,
+               word: ac.u32) -> ac.u32:
+    """MEM-LS-002: the addressed lanes of the loaded word, extended."""
+    half = word[16:32] if lane[1:2] else word[0:16]
+    byte = (word[24:32] if lane[0:1] else word[16:24]) if lane[1:2] \
+        else (word[8:16] if lane[0:1] else word[0:8])
+    value = word
+    if size == 1:
+        zhalf: ac.u32 = half
+        value = zhalf if unsigned_ld else sext16(half)
+    elif size == 0:
+        zbyte: ac.u32 = byte
+        value = zbyte if unsigned_ld else sext8(byte)
+    return value
+
+
+# ── halt cause, EXEC-HALT-003 ───────────────────────────────────────────────
+
+def halt_cause(illegal: ac.u1, ecall: ac.u1, ebreak: ac.u1, load_mis: ac.u1,
+               store_mis: ac.u1) -> ac.u3:
+    """One cause, by priority: illegal, ECALL, EBREAK, load misaligned, store
+    misaligned, and fetch misaligned when none of the others holds."""
+    cause: ac.u3 = FAULT_FETCH_MISALIGNED
+    if illegal:
+        cause = FAULT_ILLEGAL
+    elif ecall:
+        cause = FAULT_ECALL
+    elif ebreak:
+        cause = FAULT_EBREAK
+    elif load_mis:
+        cause = FAULT_LOAD_MISALIGNED
+    elif store_mis:
+        cause = FAULT_STORE_MISALIGNED
+    return cause
+
+
+@ac.module
+def Rv32iCore(imem_rdata_i: ac.u32, dmem_rdata_i: ac.u32) -> CorePorts:
     # ── state, ARCH-TOP-001 ─────────────────────────────────────────────
     # pc's two low bits are always zero (CORE-PC-001), so only [31:2] is stored.
-    pc_hi = domain.signal(width=XLEN - 2, reset_value=reset_vector >> 2, name="pc_q")
-    halted = domain.signal(width=1, reset_value=0, name="halt_q")          # EXEC-HALT-002
-    fault = domain.signal(width=3, reset_value=FAULT_NONE, name="fault_q")  # EXEC-HALT-003
-    pc = cat(pc_hi, _const(m, domain, 0, 2))
+    pc_q: ac.bits[30] = RESET_PC_WORD                      # PRM-RESET-001
+    halt_q: ac.u1 = 0                                      # EXEC-HALT-002
+    fault_q: ac.u3 = 0                                     # EXEC-HALT-003, FAULT_NONE
+    # The register file, CORE-RF-001: x1..x31 as entry 0..30; x0 has no cell.
+    regs: ac.table[31, ac.u32]          # no initializer: no reset (CORE-RF-003)
+
+    pc = word_address(pc_q)
+    ins = imem_rdata_i
 
     # ── decode, EXEC-DEC-001 / ENC-FMT-001 ──────────────────────────────
     opcode = ins[0:7]
@@ -127,211 +306,137 @@ def rv32i_core(
     rs1 = ins[15:20]
     rs2 = ins[20:25]
     f7 = ins[25:32]
-    bit30 = ins[30]
+    bit30 = ins[30:31]
 
-    def is_(sig, value):
-        return sig == value
-
-    f3_in = lambda *vals: _any([is_(f3, v) for v in vals])  # noqa: E731
-
-    op_lui = is_(opcode, OPC["LUI"])
-    op_auipc = is_(opcode, OPC["AUIPC"])
-    op_jal = is_(opcode, OPC["JAL"])
-    op_jalr = is_(opcode, OPC["JALR"]) & is_(f3, 0)
-    op_branch = is_(opcode, OPC["BRANCH"]) & f3_in(0, 1, 4, 5, 6, 7)
-    op_load = is_(opcode, OPC["LOAD"]) & f3_in(0, 1, 2, 4, 5)
-    op_store = is_(opcode, OPC["STORE"]) & f3_in(0, 1, 2)
-    f7_zero = is_(f7, 0)
-    f7_alt = is_(f7, 0b0100000)
+    op_lui = opcode == OPC_LUI
+    op_auipc = opcode == OPC_AUIPC
+    op_jal = opcode == OPC_JAL
+    op_jalr = opcode == OPC_JALR and f3 == 0
+    op_branch = opcode == OPC_BRANCH and f3 != 2 and f3 != 3
+    op_load = opcode == OPC_LOAD and f3 != 3 and f3 != 6 and f3 != 7
+    op_store = opcode == OPC_STORE and (f3 == 0 or f3 == 1 or f3 == 2)
+    f7_zero = f7 == 0
+    f7_alt = f7 == 0b0100000
     # OP-IMM: the shift-immediates check imm[11:5] exactly (ENC-MAP-001).
-    op_imm = is_(opcode, OPC["OP-IMM"]) & (
-        f3_in(0, 2, 3, 4, 6, 7)
-        | (is_(f3, 1) & f7_zero)
-        | (is_(f3, 5) & (f7_zero | f7_alt)))
+    op_imm = opcode == OPC_OP_IMM and (
+        (f3 != 1 and f3 != 5)
+        or (f3 == 1 and f7_zero)
+        or (f3 == 5 and (f7_zero or f7_alt)))
     # OP: funct7 0000000 everywhere, 0100000 only for SUB and SRA; 0000001 (M)
     # and everything else is illegal (EXEC-ILL-001).
-    op_reg = is_(opcode, OPC["OP"]) & (f7_zero | (f7_alt & f3_in(0, 5)))
-    op_fence = is_(opcode, OPC["MISC-MEM"]) & is_(f3, 0)                  # ENC-FENCE-001
-    op_ecall = is_(ins, 0x00000073)                                        # whole word
-    op_ebreak = is_(ins, 0x00100073)
-    legal = _any([op_lui, op_auipc, op_jal, op_jalr, op_branch, op_load, op_store,
-                  op_imm, op_reg, op_fence, op_ecall, op_ebreak])
+    op_reg = opcode == OPC_OP and (f7_zero or (f7_alt and (f3 == 0 or f3 == 5)))
+    op_fence = opcode == OPC_MISC_MEM and f3 == 0                     # ENC-FENCE-001
+    op_ecall = ins == WORD_ECALL                                      # whole word
+    op_ebreak = ins == WORD_EBREAK
+    legal = (op_lui or op_auipc or op_jal or op_jalr or op_branch or op_load
+             or op_store or op_imm or op_reg or op_fence or op_ecall or op_ebreak)
 
-    # ── immediates, ENC-IMM-001 — wiring plus sign extension ────────────
-    zero1 = _const(m, domain, 0, 1)
-    imm_i = ins[20:32].sext(XLEN)
-    imm_s = cat(ins[25:32], ins[7:12]).sext(XLEN)
-    imm_b = cat(ins[31], ins[7], ins[25:31], ins[8:12], zero1).sext(XLEN)
-    imm_u = cat(ins[12:32], _const(m, domain, 0, 12))
-    imm_j = cat(ins[31], ins[12:20], ins[20], ins[21:31], zero1).sext(XLEN)
+    # ── immediates, ENC-IMM-001 ─────────────────────────────────────────
+    imm_i = sext12(ins[20:32])
+    imm_s = sext12(ac.concat(ins[25:32], ins[7:12]))
+    imm_b = imm_b_of(ins)
+    imm_u = imm_u_of(ins)
+    imm_j = imm_j_of(ins)
 
-    # ── register file, CORE-RF-001/002/003 ──────────────────────────────
-    # Declared before the write-back is known; the write side is wired below.
-    rf_wen_w = [m.new_wire(width=1) for _ in range(NREGS)]
-    rf_wd_w = m.new_wire(width=XLEN)
-    regs = [zero32]
-    for i in range(1, NREGS):
-        nxt = m.new_wire(width=XLEN)
-        ini = m.new_wire(width=XLEN)
-        r = m.reg(domain._cd.clk, domain._cd.rst, rf_wen_w[i], nxt, ini)
-        m.assign(ini, r.q)                     # reset holds: CORE-RF-003
-        m.assign(nxt, rf_wd_w)
-        regs.append(cas(domain, m.named(r.q, f"x{i}"), cycle=0))
-    rv1 = _read_port(regs, rs1)
-    rv2 = _read_port(regs, rs2)
+    # ── register read, CORE-RF-002 ──────────────────────────────────────
+    # Two combinational read ports on the committed entries. x0's zero is
+    # forced in the read decode, not stored; `xN` is entry N-1.
+    below1 = rs1 - 1
+    below2 = rs2 - 1
+    rv1 = 0 if rs1 == 0 else regs[below1 if below1 < 31 else 0]
+    rv2 = 0 if rs2 == 0 else regs[below2 if below2 < 31 else 0]
 
     # ── ALU, CORE-ALU-001 ───────────────────────────────────────────────
-    opb = mux(op_reg, rv2, imm_i)
-    is_sub = op_reg & is_(f3, 0) & bit30
-    add_res = rv1 + opb
-    sub_res = rv1 - opb
-    slt_res = rv1.slt(opb).zext(XLEN)
-    sltu_res = rv1.ult(opb).zext(XLEN)
+    opb = rv2 if op_reg else imm_i
+    is_sub = op_reg and f3 == 0 and bit30
+    add_sub = rv1 - opb if is_sub else rv1 + opb
+    slt_res = flag32(lt_signed(rv1, opb))
+    sltu_res = flag32(rv1 < opb)
     shamt = opb[0:5]
-    is_sra = is_(f3, 5) & bit30
-    is_sll = is_(f3, 1)
-    sh_in = mux(is_sll, _reverse(rv1), rv1)
-    sh_out = _shift_right(m, domain, sh_in, shamt, rv1[31] & is_sra)
-    shift_res = mux(is_sll, _reverse(sh_out), sh_out)
-    alu_by_f3 = [
-        mux(is_sub, sub_res, add_res),   # 000 ADD/SUB/ADDI
-        shift_res,                       # 001 SLL/SLLI
-        slt_res,                         # 010 SLT/SLTI
-        sltu_res,                        # 011 SLTU/SLTIU
-        rv1 ^ opb,                       # 100 XOR/XORI
-        shift_res,                       # 101 SRL/SRA/SRLI/SRAI
-        rv1 | opb,                       # 110 OR/ORI
-        rv1 & opb,                       # 111 AND/ANDI
-    ]
-    alu_res = alu_by_f3[0]
-    for v in range(1, 8):
-        alu_res = mux(is_(f3, v), alu_by_f3[v], alu_res)
+    is_sra = f3 == 5 and bit30
+    is_sll = f3 == 1
+    sh_in = reverse(rv1) if is_sll else rv1
+    sh_fill = rv1[31:32] if is_sra else 0
+    sh_out = shift_right(sh_in, shamt, sh_fill)
+    shift_res = reverse(sh_out) if is_sll else sh_out
+    alu_res = alu_select(f3, add_sub, shift_res, slt_res, sltu_res, rv1, opb)
 
     # ── branches and jumps, EXEC-BR-001 ─────────────────────────────────
     pc4 = pc + 4                                               # CORE-PC-002: own adder
-    pc_off = mux(op_jal, imm_j, mux(op_auipc, imm_u, imm_b))
+    pc_off = imm_j if op_jal else (imm_u if op_auipc else imm_b)
     pc_imm = pc + pc_off                                       # JAL, branches, AUIPC
-    agu = rv1 + mux(op_store, imm_s, imm_i)                    # loads, stores, JALR
-    br_eq = rv1 == rv2
-    br_lt = rv1.slt(rv2)
-    br_ltu = rv1.ult(rv2)
-    cond = mux(f3[2],
-               mux(f3[1], br_ltu, br_lt),
-               br_eq) ^ f3[0]                                  # f3[0] inverts: BNE BGE BGEU
-    taken = op_jal | op_jalr | (op_branch & cond)
-    jalr_t = cat(agu[1:XLEN], zero1)                           # (rs1 + imm) & ~1
-    target = mux(op_jalr, jalr_t, pc_imm)
-    fetch_mis = taken & target[1]                              # only bit 1 can be at fault
+    agu = rv1 + (imm_s if op_store else imm_i)                 # loads, stores, JALR
+    cond = branch_cond(f3, rv1, rv2)
+    taken = op_jal or op_jalr or (op_branch and cond)
+    jalr_t = clear_bit0(agu)                                   # (rs1 + imm) & ~1
+    target = jalr_t if op_jalr else pc_imm
+    fetch_mis = taken and target[1:2]                          # only bit 1 can be at fault
 
     # ── loads and stores, MEM-LS-001/002, MEM-ALIGN-001 ─────────────────
     size = f3[0:2]                                             # 00 byte, 01 half, 10 word
     lane = agu[0:2]
-    is_byte = is_(size, 0)
-    is_half = is_(size, 1)
-    is_word = is_(size, 2)
-    mis = (is_half & lane[0]) | (is_word & (lane != 0))
-    load_mis = op_load & mis
-    store_mis = op_store & mis
+    is_half = size == 1
+    is_word = size == 2
+    mis = (is_half and lane[0:1]) or (is_word and lane != 0)
+    load_mis = op_load and mis
+    store_mis = op_store and mis
 
     # ── halt, EXEC-HALT-001/002/003 ─────────────────────────────────────
-    halt_cond = ~legal | op_ecall | op_ebreak | load_mis | store_mis | fetch_mis
-    cause = _const(m, domain, FAULT_FETCH_MISALIGNED, 3)
-    for flag, code in ((store_mis, FAULT_STORE_MISALIGNED),
-                       (load_mis, FAULT_LOAD_MISALIGNED),
-                       (op_ebreak, FAULT_EBREAK),
-                       (op_ecall, FAULT_ECALL),
-                       (~legal, FAULT_ILLEGAL)):
-        cause = mux(flag, _const(m, domain, code, 3), cause)
-    running = ~halted & ~rst                                   # EXEC-RESET-001
-    commit = running & ~halt_cond                              # EXEC-HALT-002
+    illegal = not legal
+    halt_cond = illegal or op_ecall or op_ebreak or load_mis or store_mis or fetch_mis
+    cause = halt_cause(illegal, op_ecall, op_ebreak, load_mis, store_mis)
+    running = not halt_q
+    commit = running and not halt_cond                         # EXEC-HALT-002
 
     # Data port, MEM-DPORT-001: one access, only in a cycle that retires it.
-    access = commit & (op_load | op_store)
-    store = commit & op_store
-    be_raw = mux(is_word, _const(m, domain, 0b1111, 4),
-                 mux(is_half,
-                     mux(lane[1], _const(m, domain, 0b1100, 4), _const(m, domain, 0b0011, 4)),
-                     mux(lane[1],
-                         mux(lane[0], _const(m, domain, 0b1000, 4), _const(m, domain, 0b0100, 4)),
-                         mux(lane[0], _const(m, domain, 0b0010, 4), _const(m, domain, 0b0001, 4)))))
-    be = mux(store, be_raw, _const(m, domain, 0, 4))           # 0000 whenever we = 0
-    b0 = rv2[0:8]
-    h0 = rv2[0:16]
-    wdata = mux(is_word, rv2,
-                mux(is_half, cat(h0, h0), cat(b0, b0, b0, b0)))  # replicated into lanes
-    daddr = cat(agu[2:XLEN], _const(m, domain, 0, 2))           # word address
+    access = commit and (op_load or op_store)
+    store = commit and op_store
+    be = store_be(size, lane) if store else 0                  # 0000 whenever we = 0
+    wdata = store_data(size, rv2)
+    daddr = word_address(agu[2:32])                            # word address
 
     # Load extract and extend, MEM-LS-002.
-    half = mux(lane[1], dmem_rdata[16:32], dmem_rdata[0:16])
-    byte = mux(lane[1],
-               mux(lane[0], dmem_rdata[24:32], dmem_rdata[16:24]),
-               mux(lane[0], dmem_rdata[8:16], dmem_rdata[0:8]))
-    unsigned_ld = f3[2]                                        # LBU, LHU
-    load_val = mux(is_word, dmem_rdata,
-                   mux(is_half,
-                       mux(unsigned_ld, half.zext(XLEN), half.sext(XLEN)),
-                       mux(unsigned_ld, byte.zext(XLEN), byte.sext(XLEN))))
+    load_val = load_value(size, lane, f3[2:3], dmem_rdata_i)   # f3[2]: LBU, LHU
 
     # ── write-back ──────────────────────────────────────────────────────
-    link = op_jal | op_jalr
-    wb = mux(op_lui, imm_u,
-             mux(op_auipc, pc_imm,
-                 mux(link, pc4,
-                     mux(op_load, load_val, alu_res))))
-    writes_rd = op_lui | op_auipc | link | op_load | op_imm | op_reg
-    rf_we = commit & writes_rd                                 # rd = x0 discards below
-    m.assign(rf_wd_w, wire_of(wb))
-    for i in range(1, NREGS):
-        m.assign(rf_wen_w[i], wire_of(rf_we & is_(rd, i)))
+    link = op_jal or op_jalr
+    wb = imm_u if op_lui else (
+        pc_imm if op_auipc else (
+            pc4 if link else (
+                load_val if op_load else alu_res)))
+    writes_rd = op_lui or op_auipc or link or op_load or op_imm or op_reg
+    rf_we = commit and writes_rd and rd != 0                   # rd = x0 discards
+    below_rd = rd - 1
 
-    pc_next = mux(taken, target, pc4)
-    pc_hi_next = mux(commit, pc_next[2:XLEN], pc_hi)           # halted: pc holds
-    set_halt = running & halt_cond
-    halted_next = halted | set_halt
-    fault_next = mux(set_halt, cause, fault)
-
-    # Outputs EXEC-RESET-001 constrains while reset is asserted are gated by it
-    # in the same cycle: no access, halt_o low, fault_o 000.
-    outs = {
-        "imem_addr_o": pc,
-        "dmem_addr_o": daddr,
-        "dmem_wdata_o": wdata,
-        "dmem_be_o": be,
-        "dmem_we_o": store,
-        "dmem_req_o": access,
-        "halt_o": halted & ~rst,
-        "fault_o": mux(rst, _const(m, domain, FAULT_NONE, 3), fault),
-    }
+    pc_next = target if taken else pc4
+    set_halt = running and halt_cond
 
     # ── the edge that ends the cycle ────────────────────────────────────
-    # Every next-state value is computed above, before next(): an expression
-    # built after it would read a balance register (gen-rtl.sh, TODO #73).
-    domain.next()
-    pc_hi <<= pc_hi_next
-    halted <<= halted_next
-    fault <<= fault_next
+    # Every next-state value is computed above; the Rules read committed state
+    # and their updates take effect together at the edge. A register write is
+    # the edge's, so a read in the same cycle sees the old value (CORE-RF-001's
+    # read-before-write, with no bypass). `xN` is entry N-1; rd = 0 never
+    # writes, so the index's x0 arm is never used.
+    @ac.rule
+    def write_back() -> None:
+        if rf_we:
+            regs[below_rd if below_rd < 31 else 0] = wb
 
-    for key, value in outs.items():
-        m.output(key, wire_of(value))
-    return outs
+    @ac.rule
+    def advance() -> None:
+        if commit:
+            pc_q = pc_next[2:32]                               # halted: pc holds
+        if set_halt:
+            halt_q = 1
+            fault_q = cause
 
-
-def _any(flags):
-    acc = flags[0]
-    for f in flags[1:]:
-        acc = acc | f
-    return acc
-
-
-rv32i_core.__pycircuit_name__ = "rv32i_core"
-
-
-if __name__ == "__main__":
-    hier = "--hierarchical" in sys.argv or "-H" in sys.argv
-    circ = compile_cycle_aware(rv32i_core, eager=True, name="rv32i_core",
-                               hierarchical=hier)
-    mlir = circ.emit_mlir()
-    print(f"rv32i_core: {len(mlir):,} chars MLIR ({'hierarchical' if hier else 'flat'})")
-    with open("rv32i_core.mlir", "w") as f:
-        f.write(mlir)
-    print("Written to rv32i_core.mlir")
+    return CorePorts(
+        imem_addr_o=pc,
+        dmem_addr_o=daddr,
+        dmem_wdata_o=wdata,
+        dmem_be_o=be,
+        dmem_we_o=1 if store else 0,
+        dmem_req_o=1 if access else 0,
+        halt_o=halt_q,
+        fault_o=fault_q,
+    )

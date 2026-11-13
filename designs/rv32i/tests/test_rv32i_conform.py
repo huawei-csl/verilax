@@ -131,8 +131,9 @@ def test_halted_core_holds(sim):
 
 # ── ARCH-PORT-001, read off the emitted Verilog ──────────────────────────
 
-# The table, less clk_i/rst_ni: the pinned pyCircuit names its clock domain's
-# ports `clk` and `rst` (active-high, synchronous) — ndf/open/Q-009.md.
+# The table, less clk_i/rst_ni: pyCircuit 6 generates its clock and reset ports
+# (active-high, synchronous) and gen-rtl.sh's wrapper names them `clk` and `rst`
+# — ndf/open/Q-009.md.
 PORTS = {
     "imem_addr_o": ("output", 32), "imem_rdata_i": ("input", 32),
     "dmem_addr_o": ("output", 32), "dmem_wdata_o": ("output", 32),
@@ -146,9 +147,14 @@ DEVIATION = {"clk": ("input", 1), "rst": ("input", 1)}
 @pytest.mark.needs_rtl
 def test_ports_are_arch_port_001():
     text = (rv32i_sim.BUILD / f"{rv32i_sim.TOP}.v").read_text()
-    head = re.search(r"module\s+rv32i_core\s*\((.*?)\);", text, re.S)
+    # sv2v writes a non-ANSI header: the names in `module rv32i_core (...)`,
+    # each one's direction and width declared in the body.
+    head = re.search(r"^module\s+rv32i_core\s*\((.*?)\);(.*?)^endmodule", text, re.S | re.M)
     assert head, "no rv32i_core module in the emitted Verilog"
-    got = {}
-    for m in re.finditer(r"(input|output)\s*(?:\[(\d+):0\])?\s*(\w+)", head.group(1)):
-        got[m.group(3)] = (m.group(1), int(m.group(2)) + 1 if m.group(2) else 1)
+    names = re.findall(r"\w+", head.group(1))
+    decl = {m.group(3): (m.group(1), int(m.group(2)) + 1 if m.group(2) else 1)
+            for m in re.finditer(r"^\s*(input|output)\s+wire\s*(?:\[(\d+):0\])?\s*(\w+)\s*;",
+                                 head.group(2), re.M)}
+    assert set(names) == set(decl), f"header {names} vs declarations {sorted(decl)}"
+    got = {name: decl[name] for name in names}
     assert got == {**PORTS, **DEVIATION}

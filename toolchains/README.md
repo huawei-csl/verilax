@@ -60,6 +60,13 @@ run's record names it (`pycircuit_version`, `pycircuit_root`, `pycircuit_pin`).
 Both routes leave `<top>.ir`, a link to the IR both backends lower —
 `<top>.ac` under 6, `<top>.mlir` under 4 — which is harness.yaml's `ir`.
 
+pyCircuit 6 source cannot read its reset, so a clause about a port *while*
+reset is asserted — before the edge that resets the state — cannot be met in
+the design. `rtl.in-reset: <port>=<value> ...` names such ports and the
+generated wrapper (`hdl/scripts/pyc_export.py --in-reset`) holds each at its
+value while `rst` is high, one 2:1 mux a port; `rv32i` is the user (TODO #159a).
+Without it the wrapper is wiring only.
+
 Once no design is on 4, the `*-pyc4` files, `hdl/verif/pyc4/` and
 `toolchains/pycircuit` go, and `PYCIRCUIT6_ROOT` can take the plain name.
 

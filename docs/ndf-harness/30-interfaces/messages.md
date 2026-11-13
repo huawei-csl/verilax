@@ -43,6 +43,8 @@ problems | no flow: table — nothing says which stages this design runs
 problems | rtl.root is set but rtl.top is not — nothing names the top module
 problems | rtl.root is set but rtl.entry is not — nothing names the file to run
 problems | rtl.pycircuit is {design.pycircuit!r} — the flow knows pyCircuit 4 (toolchains/pycircuit) and 6 (toolchains/pycircuit6)
+problems | rtl.in-reset is set but rtl.pycircuit is not 6 — only the pyCircuit 6 wrapper applies it
+problems | rtl.in-reset entry {item!r} is not <port>=<non-negative integer>
 problems | rtl.pycircuit is 6 but rtl.module is not set — nothing names the pyCircuit root module in rtl.entry
 problems | build: {design.build} is also {other}'s build root — two designs would overwrite each other's artifacts
 problems | flow: no row for {stage!r} — every stage needs an answer

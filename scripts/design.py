@@ -52,6 +52,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shlex
 import sys
 from dataclasses import dataclass, field
@@ -118,6 +119,9 @@ class Design:
     # Which pyCircuit rtl.entry is written in: "6" (toolchains/pycircuit6) or
     # "4" (toolchains/pycircuit, the default when unset). TODO #152.
     pycircuit: str = ""
+    # rtl.in-reset: `<port>=<value> ...`, what each named port reads while rst is
+    # high — the pyCircuit 6 wrapper's one piece of logic (TODO #159a).
+    in_reset: str = ""
     build: str = ""
     tests: str = ""
     surface: str = ""
@@ -299,6 +303,8 @@ def read_manifest(text: str, name: str) -> Design:
                 design.module = _strip_comment(value)
             elif key == "pycircuit":
                 design.pycircuit = _strip_comment(value)
+            elif key == "in-reset":
+                design.in_reset = " ".join(_strip_comment(value).split())
         elif section == "harness" and value:
             design.harness[key] = _strip_comment(value)
         elif section == "flow":
@@ -467,6 +473,17 @@ def problems(design: Design, root: Path | None = None) -> list[str]:
         if design.pycircuit not in ("", "4", "6"):
             out.append(f"rtl.pycircuit is {design.pycircuit!r} — the flow knows pyCircuit 4 "
                        "(toolchains/pycircuit) and 6 (toolchains/pycircuit6)")
+        if design.in_reset and design.pycircuit != "6":
+            out.append("rtl.in-reset is set but rtl.pycircuit is not 6 — only the pyCircuit 6 "
+                       "wrapper applies it")
+        for item in design.in_reset.split():
+            port, eq, value = item.partition("=")
+            try:
+                ok = bool(eq) and bool(re.fullmatch(r"\w+", port)) and int(value, 0) >= 0
+            except ValueError:
+                ok = False
+            if not ok:
+                out.append(f"rtl.in-reset entry {item!r} is not <port>=<non-negative integer>")
         if design.pycircuit == "6" and not design.module:
             out.append("rtl.pycircuit is 6 but rtl.module is not set — nothing names the "
                        "pyCircuit root module in rtl.entry")
@@ -575,6 +592,8 @@ def cmd_show(args) -> int:
     print(f"  top        {d.top or '—'}")
     print(f"  module     {d.module or '—'}")
     print(f"  pycircuit  {d.pycircuit or '4'}{'' if d.pycircuit else '  (default)'}")
+    if d.in_reset:
+        print(f"  in reset   {d.in_reset}")
     print(f"  entry      {d.entry or '—'}"
           f"{'' if not d.entry else ('  (present)' if has_impl(d) else '  (MISSING — this is the impl stage)')}")
     print(f"  build      {d.build}")
@@ -641,6 +660,7 @@ def cmd_env(args) -> int:
         ("DESIGN_ENTRY", d.entry),
         ("DESIGN_MODULE", d.module),
         ("DESIGN_PYCIRCUIT", d.pycircuit or "4"),
+        ("DESIGN_IN_RESET", d.in_reset),
         ("DESIGN_BUILD", build),
         ("DESIGN_CLASS", d.harness_class),
         ("DESIGN_TESTS", d.tests),

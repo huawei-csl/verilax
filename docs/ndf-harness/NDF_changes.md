@@ -11,6 +11,23 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-11-13 — `rtl.in-reset`: ports the pyCircuit 6 wrapper holds while `rst` is high
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `30-interfaces/design-manifest.md`, `cli.md`, `outputs.md`,
+  `python-api.md`, `messages.md` · prefixes `DES` `CLI` · baseline `spec-v0.1`
+- **Kind:** added
+- **Source:** `scripts/design.py`, `hdl/scripts/pyc_export.py`,
+  `hdl/scripts/gen-rtl.sh`. pyCircuit 6 source cannot read its reset, so
+  `rv32i`'s EXEC-RESET-001 (no access, no halt shown while reset is asserted)
+  could not be met in the design; the user chose on 2026-11-13 to hold those
+  ports in the generated wrapper, declared per design.
+- **Clauses modified:** `DES-SYN-001` (`rtl:` also reads `in-reset`, a `6`
+  design's only); `DES-MAN-001` (the `rtl` row names it); `CLI-ENV-001`
+  (`DESIGN_IN_RESET`); `CLI-OUT-008` (`show` prints `in reset` when set);
+  `CLI-API-005` (`Design.in_reset`); `CLI-MSG-001` (two `rtl.in-reset`
+  problems). No `since=` or baseline change.
+
 ### 2026-11-10 — Four names the suite reads join the Python-interface table
 
 - **Author:** andri · **Commit:** this entry's
