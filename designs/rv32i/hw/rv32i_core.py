@@ -266,6 +266,18 @@ def load_value(size: ac.bits[2], lane: ac.bits[2], unsigned_ld: ac.u1,
     return value
 
 
+# ── register read, CORE-RF-002 ──────────────────────────────────────────
+
+def read_port(regs: ac.table[31, ac.u32], rs: ac.bits[5]) -> ac.u32:
+    """One read port: an AND-OR multiplexer on the one-hot decode of the field.
+    `xN` is entry N-1 and is selected by `rs == N`; rs = 0 selects nothing,
+    which is x0's zero."""
+    value: ac.u32 = 0
+    for k in range(31):
+        value = value | (regs[k] if rs == k + 1 else 0)
+    return value
+
+
 # ── halt cause, EXEC-HALT-003 ───────────────────────────────────────────────
 
 def halt_cause(illegal: ac.u1, ecall: ac.u1, ebreak: ac.u1, load_mis: ac.u1,
@@ -340,11 +352,13 @@ def Rv32iCore(imem_rdata_i: ac.u32, dmem_rdata_i: ac.u32) -> CorePorts:
 
     # ── register read, CORE-RF-002 ──────────────────────────────────────
     # Two combinational read ports on the committed entries. x0's zero is
-    # forced in the read decode, not stored; `xN` is entry N-1.
-    below1 = rs1 - 1
-    below2 = rs2 - 1
-    rv1 = 0 if rs1 == 0 else regs[below1 if below1 < 31 else 0]
-    rv2 = 0 if rs2 == 0 else regs[below2 if below2 < 31 else 0]
+    # forced in the read decode, not stored; `xN` is entry N-1. Each port is
+    # an AND-OR multiplexer on the one-hot decode of the field itself: entry k
+    # is selected by `rs == k + 1`, a constant compare, so no `rs - 1`
+    # decrement sits between imem_rdata_i and the read (TODO #161), and the
+    # field 0 selects nothing, which is x0's zero.
+    rv1 = read_port(regs, rs1)
+    rv2 = read_port(regs, rs2)
 
     # ── ALU, CORE-ALU-001 ───────────────────────────────────────────────
     opb = rv2 if op_reg else imm_i
@@ -370,7 +384,12 @@ def Rv32iCore(imem_rdata_i: ac.u32, dmem_rdata_i: ac.u32) -> CorePorts:
     taken = op_jal or op_jalr or (op_branch and cond)
     jalr_t = clear_bit0(agu)                                   # (rs1 + imm) & ~1
     target = jalr_t if op_jalr else pc_imm
-    fetch_mis = taken and target[1:2]                          # only bit 1 can be at fault
+    # Only bit 1 of the target can be at fault, and it needs no full adder:
+    # pc's two low bits are zero and every offset's bit 0 is, so pc_imm[1] is
+    # the offset's bit 1 and jalr_t[1] is agu[1], a two-bit sum (TODO #161).
+    target1 = agu[1:2] if op_jalr else pc_off[1:2]
+    link_mis = (op_jal or op_jalr) and target1                 # a jump's own misalignment
+    fetch_mis = taken and target1
 
     # ── loads and stores, MEM-LS-001/002, MEM-ALIGN-001 ─────────────────
     size = f3[0:2]                                             # 00 byte, 01 half, 10 word
@@ -389,8 +408,14 @@ def Rv32iCore(imem_rdata_i: ac.u32, dmem_rdata_i: ac.u32) -> CorePorts:
     commit = running and not halt_cond                         # EXEC-HALT-002
 
     # Data port, MEM-DPORT-001: one access, only in a cycle that retires it.
-    access = commit and (op_load or op_store)
-    store = commit and op_store
+    # A load or store can raise only its own misalignment of the six halt
+    # conditions (it is legal, not ECALL/EBREAK, and not a jump or branch), so
+    # `commit and op_load` is `running and op_load and not load_mis`. Written
+    # that way the branch comparator and the target adder stay off the
+    # port's path (TODO #161).
+    load_ok = running and op_load and not load_mis
+    store = running and op_store and not store_mis
+    access = load_ok or store
     be = store_be(size, lane) if store else 0                  # 0000 whenever we = 0
     wdata = store_data(size, rv2)
     daddr = word_address(agu[2:32])                            # word address
@@ -405,7 +430,10 @@ def Rv32iCore(imem_rdata_i: ac.u32, dmem_rdata_i: ac.u32) -> CorePorts:
             pc4 if link else (
                 load_val if op_load else alu_res)))
     writes_rd = op_lui or op_auipc or link or op_load or op_imm or op_reg
-    rf_we = commit and writes_rd and rd != 0                   # rd = x0 discards
+    # `commit and writes_rd`: of the halt conditions only load_mis and a
+    # jump's own misalignment can hold for an instruction that writes rd (see
+    # the data port above, TODO #161).
+    rf_we = running and writes_rd and not load_mis and not link_mis and rd != 0
     below_rd = rd - 1
 
     pc_next = target if taken else pc4
@@ -416,7 +444,10 @@ def Rv32iCore(imem_rdata_i: ac.u32, dmem_rdata_i: ac.u32) -> CorePorts:
     # and their updates take effect together at the edge. A register write is
     # the edge's, so a read in the same cycle sees the old value (CORE-RF-001's
     # read-before-write, with no bypass). `xN` is entry N-1; rd = 0 never
-    # writes, so the index's x0 arm is never used.
+    # writes, so the index's x0 arm is never used. The write keeps the
+    # decremented index: rd is a field of imem_rdata_i and settles long before
+    # wb, and a Rule loop over the 31 entries lowers to 31 chained whole-Table
+    # updates, which yosys cannot digest (TODO #161).
     @ac.rule
     def write_back() -> None:
         if rf_we:
