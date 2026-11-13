@@ -94,6 +94,11 @@ export MAX_ROUTING_LAYER = M9
 # the gap is #141f's to close before the group is signed off.
 export PDN_TCL = $(abspath $(GROUP_DIR)/pdn.tcl)
 
+# D-0038: global placement without routability-driven mode. With it the
+# group's placement diverged (job 6026068); with timing-driven mode off as
+# well, detailed placement failed (job 6189769).
+export GPL_ROUTABILITY_DRIVEN = 0
+
 export PLACE_DENSITY_LB_ADDON = 0.10
 export TNS_END_PERCENT        = 100
 export SLEW_MARGIN = 20

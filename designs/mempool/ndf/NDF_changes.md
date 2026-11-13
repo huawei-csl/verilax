@@ -4,6 +4,20 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-11-13 — the group's placement setting: `rtoff`
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/D-0038.md`, `pnr/group/config.mk` · prefix `D` · baseline `spec-v0.1`
+- **Kind:** decision, refined
+- **Source:** cluster jobs 6189755 (`rtoff`, through CTS, in global routing)
+  and 6189769 (`rtoff-tdoff`, DPL-0036 in detailed placement).
+- **Clauses modified:** [[D-0038]] (its outcome appended: `rtoff` is the
+  setting, `GPL_ROUTABILITY_DRIVEN = 0` in the group's config).
+- **Invalidates:** nothing: the group is re-run from synthesis with
+  [[D-0039]]'s slices.
+
+---
+
 ### 2026-11-13 — a register slice on every tile's AXI channels
 
 - **Author:** agent · **Commit:** uncommitted
