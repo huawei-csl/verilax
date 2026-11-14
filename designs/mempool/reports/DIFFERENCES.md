@@ -14,6 +14,7 @@ becomes its weekly refresh rather than a second copy.
 | 1 (first) | 2026-10-28 | 25092a20 | [`paper/data/runs.json`](paper/data/runs.json) (56 RTL runs, commit `035d026`, 2026-10-28 10:40 UTC), [`paper/data/tile.json`](paper/data/tile.json) (the tile routed 2026-10-24) |
 | 2 | 2026-11-03, refreshed 2026-11-04 | 522db49a (the refresh) | adds [`paper/data/net.json`](paper/data/net.json), [`paper/data/dma.json`](paper/data/dma.json), [`paper/data/axi.json`](paper/data/axi.json), [`paper/data/runs256.json`](paper/data/runs256.json) |
 | 3 | 2026-11-07 | 978eeb96 | adds [`paper/data/gaps256.json`](paper/data/gaps256.json) (commit `911c62c`, 2026-11-06 21:07 UTC) |
+| 3, refreshed | 2026-11-14 | f4b995a4 | no new record; D-0039's AXI slices noted as postdating every record |
 
 **Changes since the last edition:** none. This is the first edition, so no
 placeholder was filled and no number moved. Later on 2026-10-28 (TODO #141j) the
@@ -323,6 +324,20 @@ the design point, elaborated but not simulated (the measurements are at 16);
 independent PEs; a low-latency interconnect, measured 1/3/5 at 16c; open
 source.
 
+**Edition 3, refreshed 2026-11-14, against edition 3:** no paper record landed,
+so no placeholder was filled, no number moved and the paper's text is unchanged.
+One deviation is new: the group's first placement to pass CTS failed setup by
+7 ns on a combinational AXI ready chain from the group port into every tile, and
+on the user's choice the group now registers each tile's five AXI channels
+(D-0039, table below; TODO #141f). Every record in [`paper/data/`](paper/data/) was
+made on the RTL before it, so the results that include I$ refills or L2 accesses
+(the kernels' cold start, the applications' L2 reads, §5.5, Fig. 10's L2 side and
+the future I$ study) would shift by up to two cycles per round trip if re-run;
+SPM latency (1/3/5) and the bank-level results do not move. The records stay as
+they are until a run re-makes them; the edition that uses one says which. The
+group's placement setting is `rtoff` (D-0038), which is a flow choice and not a
+deviation from the paper.
+
 ## Architectural deviations from the paper
 
 Each of these is declared in its decision record. The verdicts above already
@@ -342,6 +357,7 @@ account for them.
 | RO cache | outlined | 512-bit, 2-way, 64 sets, 4 misses (interim), flip-flop tags, a behavioural data array, a stricter ordering rule | D-0017, D-0023 |
 | DMA | modular engine, its interface not described | own 1-D frontend (6 polled registers); 64-byte transfers; four slots shared by both directions; queue of 2, 4 bursts (interim) | D-0015, D-0025 |
 | Tile AXI adapter | not described | registered request (+1 cycle to L2) | D-0019, D-0030 |
+| AXI tree registers | the tree's radix and RO cache only; where it is registered is not said | a two-entry skid register on each of a tile's five AXI channels, between the tile and the tree (`AxiTileCut`, since 2026-11-13): +1 cycle each way on refills, L2, peripheral and RO-cache round trips; SPM, DMA and the L2's own 12 cycles unchanged; ≈38 k flip-flops per group. **Not in any record yet** (below) | D-0039 |
 | L1 I$ refill | not described | one refill in flight (interim) | D-0017 |
 | Compiler | GCC and LLVM extended, latency-aware scheduling | **unmodified Clang -O3**, Xpulpimg by inline assembly, the GNU linker | D-0018, D-0027 |
 | Kernels | the paper's own, tuned | written here from outlines, **untuned**, weak-scaled | D-0027, D-0028 |
