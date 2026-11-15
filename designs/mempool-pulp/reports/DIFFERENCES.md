@@ -20,6 +20,26 @@ weekly refresh rather than a second copy.
 | 3 | 2026-11-06 | 2995a5dc | [`paper/data/runs256.json`](paper/data/runs256.json): **this variant's RTL at 256 cores**, 20 runs on `g4t16c4` (commit `34abfe6`, 2026-11-04 15:46 UTC, `make measure256`, #148f). Beside it, [`paper/data/mempool_runs256_precounter.json`](paper/data/mempool_runs256_precounter.json), the mempool variant's (`051cd9b`). The 16-core records stay those of edition 2 |
 | 4 | 2026-11-08 | e1c6eefb | [`paper/data/axi.json`](paper/data/axi.json): **§5.5 on this variant's RTL**, 27 runs of 27 on `g4t16c4`, nine AXI variants (commit `d4f8af9`, 2026-11-06 16:06 UTC, `make axi`, #148f). Beside it, [`paper/data/mempool_axi.json`](paper/data/mempool_axi.json), the mempool variant's (`d58f580`). Every other record stays that of edition 3 |
 | 5 | 2026-11-09 | bcdd7448 | [`paper/data/dma.json`](paper/data/dma.json): **Fig. 10 on this variant's RTL**, five 256-core models, one per backend count, four line requests per backend (commit `f70f06e`, 2026-11-08, `make dma`, #148f, [D-0008](../ndf/decisions/D-0008.md)). Re-run on that DMA (#148f): [`paper/data/runs.json`](paper/data/runs.json) (`f70f06e`), [`paper/data/axi.json`](paper/data/axi.json) (`2639885`), [`paper/data/runs256.json`](paper/data/runs256.json) (`13d163f`). Beside it, [`paper/data/mempool_dma.json`](paper/data/mempool_dma.json) |
+| 5, refreshed | 2026-11-15 | 8a7ab0e6 | no new record; the group's floorplan (D-0009) and placement setting (D-0010) noted, and that the mempool variant's D-0039 is not in this variant's RTL |
+
+**Edition 5, refreshed 2026-11-15, against edition 5:** no paper record landed,
+so no placeholder was filled, no number moved and the paper's text is unchanged.
+Two decisions on the group's physical build are new (#148e), both on the user's
+choice. The group's first run ran out of its 3-day limit in global route with the
+overflow flat at about 36 000 gcells, so the channels between the tile macros are
+doubled, 30 → 60 µm, and the central one 100 → 200 µm: the group's die grows from
+2.18 to **2.57 mm² (+18 %)**, all of it glue channel (D-0009). The run on that floorplan
+diverged in global placement under routability mode, so placement now runs without it
+(D-0010; cluster job 6132887). Both bear on Figs. 11 and 12 once the group is hardened:
+the paper does not give the group's floorplan, so whether its channels are as wide is
+not known, and this variant's group and cluster area include the extra channel
+([§ Fig. 11, Fig. 12](#fig-11-fig-12-floorplan-and-area-ver-area-001), deviations table).
+The mempool tree's group keeps the narrower channels and has since come to the same
+placement setting by itself (its D-0038, `rtoff`).
+Conversely, the mempool variant's D-0039 (a two-entry skid register on each tile's five
+AXI channels, since 2026-11-13) came after this variant's fork at `803e48b` and is **not**
+in its RTL, so this variant's AXI round trips are a cycle shorter each way than the
+mempool tree's would be on a re-run; none of the records on either side includes D-0039.
 
 **Changes since the last edition (4 → 5).** Fig. 10 is this variant's own, and every
 record that runs the DMA is the four-slot re-run (private repo `366a2a0`; #148f's `f70f06e`,
@@ -361,9 +381,9 @@ limits it. The user chose four (2026-11-08), the mempool variant's count; the ro
 
 | | Paper | Ours | Normalisation | Verdict | Rests on |
 | --- | --- | --- | --- | --- | --- |
-| Group and cluster die shots | a group and the cluster | this variant's tile is routed (#148e); its group and cluster are not | — | `not run` (#148e) | — |
+| Group and cluster die shots | a group and the cluster | this variant's tile is routed (#148e); its group and cluster are not. The group's floorplan has 60 µm channels and a 200 µm centre, 2.57 mm² of die (D-0009) | — | `not run` (#148e) | D-0009 |
 | Tile area | 699 kGE, of which 265 kGE are SPM banks | not yet. For reference only, *not ours*: the mempool variant's stale tile has 267 kGE of standard cells and 329 kGE with its macros counted. This variant's IPU is larger ([D-0003](../ndf/decisions/D-0003.md), "What was spent"), so that is at best a lower bound | kGE (NAND2x1 = 0.08748 µm²), ±25 % | `not run` | D-0002, D-0003, mempool D-0006 |
-| Group 12 MGE; cluster 12.8 mm² | 12 MGE / 12.8 mm² | not yet | kGE | `not run` (#148e) | — |
+| Group 12 MGE; cluster 12.8 mm² | 12 MGE / 12.8 mm² | not yet. The group's die will include 18 % more glue channel than the copied floorplan, a share of area the paper does not report | kGE | `not run` (#148e) | D-0009 |
 | Shares (tiles, interconnect, DMA; cores, banks, I$ within a tile) | Fig. 12 | not yet. The IPU's share is where this variant should differ most from the mempool one | ±10 points | `not run` (#148e) | D-0003 |
 
 ### Table 1: kernels (VER-KERN-001)
@@ -491,7 +511,9 @@ They are restated here in full so that this file stands alone.
 
 | Deviation | What the paper has | What this variant specifies | Record |
 | --- | --- | --- | --- |
-| Implementation | Fusion Compiler, flat group hardened, then the cluster | the mempool variant's hand-written SystemVerilog forked at `803e48b` with this variant's four clauses built (#148a–d), through ORFS: the tile is routed, the group and cluster are in progress (#148e) | D-0001, mempool D-0006 |
+| Implementation | Fusion Compiler, flat group hardened, then the cluster | the mempool variant's hand-written SystemVerilog forked at `803e48b` with this variant's four clauses built (#148a–d), through ORFS: the tile is routed, the group and cluster are in progress (#148e); global placement without routability mode | D-0001, D-0010, mempool D-0006 |
+| Group floorplan | not given | a 4 × 4 grid of tile macros with **60 µm** channels between neighbours and a **200 µm** central channel (the mempool tree's 30 and 100 µm doubled so that the group routes): 1587.5 × 1617.5 µm, 2.57 mm², 18 % more than the copied floorplan | D-0009, mempool D-0031 |
+| AXI tree registers | not said | **none** between a tile and the tree beyond the adapter's registered request: the mempool variant's per-channel skid registers (its D-0039, 2026-11-13) came after the fork | mempool D-0039 (not taken) |
 | Technology | GF 22FDX, commercial SRAM | **ASAP7** RVT with **FakeRAM2.0** macros (fixed 218 ps access, plausible but uncharacterised area) | mempool D-0006, D-0020 |
 | Latch arrays | L0 lines and L1 tags in latch SCMs | **flip-flops** (+9.8 kGE per tile, subtracted for area; power not corrected) | mempool D-0026 |
 | Core *(replaced)* | Snitch, extended | Snitch's paper admitted: the mempool design confirmed (single stage, scoreboard, 8 outstanding, write-back priority), **no forwarding** still, and an **early-exit** bit-serial divider (≤ 32 cycles). Snitch's in-order loads, fire-and-forget stores, single write port and per-Hive multiplier are **not** taken: the MemPool paper overrides each | D-0002, CORE-OPEN-001 |
