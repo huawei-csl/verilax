@@ -110,6 +110,46 @@ say so. The search returns 0 when the target itself closed (`at-target`), and
 2 when a slower clock closed (`relaxed`) or none did (`none`). The design's SDC
 MUST NOT be changed: moving a target is a clause edit in the design's NDF.
 
+## `pnr.sh` refuses a full disk, may run OpenROAD resumably, and names its pyCircuit {#STG-BODY-006}
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=STG-BODY-003
+     derived-from=hdl/scripts/pnr.sh -->
+
+Three things `pnr.sh` does around the ORFS run that [[STG-BODY-003]] calls it for
+([[D-0024]]):
+
+- **Free disk.** Before it writes anything under its work directory, `pnr.sh`
+  MUST measure the free space there in whole GiB and, when `PNR_MIN_FREE_GB`
+  (default `10`; `0` turns the check off) is above that figure, exit 1 with a
+  message naming the free GiB, the directory and the variable. OpenROAD does not
+  check up front; it fails the `.odb` write at the end of a stage that may have
+  run for days.
+- **Resumable OpenROAD.** When `LONGRUN_DMTCP` is set and non-empty, `pnr.sh`
+  MUST hand ORFS, as `OPENROAD_EXE`, the wrapper that `hdl/scripts/longrun.sh
+  wrapper <openroad> <work>/longrun` writes, so every OpenROAD step runs under
+  DMTCP and can be checkpointed, stopped (the step exits 75, so the stage fails)
+  and resumed by re-running the same command. When it is unset, OpenROAD MUST
+  run as it would without this clause. Either way the layout and the verdict of
+  a run that completes MUST be the same.
+- **Provenance.** The `# provenance:` comment line of `<build>/pnr/pnr.txt`
+  MUST name this repository's short commit (with `-dirty` when its tree is
+  dirty), then `pyCircuit <v> <commit>`, where `<v>` is `DESIGN_PYCIRCUIT`
+  (`4` when unset) and `<commit>` is the short `HEAD` of `PYCIRCUIT6_ROOT` for a
+  `6` design and of `PYCIRCUIT_ROOT` otherwise: the toolchain that emitted the
+  design, not the default one.
+
+## The pyCircuit 6 wrapper declares a 1-bit port as a scalar {#STG-BODY-007}
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=STG-STAGE-002
+     derived-from=hdl/scripts/pyc_export.py -->
+
+The Verilog wrapper that `hdl/scripts/pyc_export.py wrapper` writes around a
+pyCircuit 6 design's top, which `rtl` emits as `<top>.v`, MUST declare every
+port, and every internal net it adds for a port, with no range when the width is
+1 and `[<width-1>:0]` otherwise ([[D-0024]]). A `[0:0]` clock port makes every
+derived clock net `clk[0]`-style, and OpenROAD's SPEF round trip then misses the
+clock tree's nets (STA-1650), so the final timing would run with no parasitics
+on the clock. The ports `pyc_clk` and `pyc_rst` are renamed `clk` and `rst`;
+`rtl.in-reset` ([[DES-SYN-001]]) adds its muxes behind these declarations.
+
 ## What a verification stage drove {#STG-TALLY-001}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=HAR-CLASS-002
      depends-on=CHR-GOAL-002 derived-from=scripts/flow.sh -->

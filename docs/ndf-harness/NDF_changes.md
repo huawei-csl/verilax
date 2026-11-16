@@ -11,6 +11,22 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-11-17 — `pnr.sh`'s disk guard, DMTCP route and provenance line; the wrapper's scalar ports
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `20-behavior/flow-stages.md`, `decisions/D-0024.md` (new) ·
+  prefixes `STG` `D` · baseline `spec-v0.1`
+- **Kind:** added, decision
+- **Source:** the weekly walk of `harness.yaml scripts/ hdl/ toolchains/
+  .agents/ Makefile` since 2026-11-10 (11 commits): d7cf455, 7e1fab5 (#157),
+  670b171, 3937896 (#159). [[D-0024]]
+- **Clauses added:** `STG-BODY-006` (`pnr.sh` refuses below
+  `PNR_MIN_FREE_GB`, may run OpenROAD under DMTCP with `LONGRUN_DMTCP`, and
+  names the design's own pyCircuit in `pnr.txt`'s provenance line);
+  `STG-BODY-007` (the pyCircuit 6 wrapper declares 1-bit ports as scalars);
+  `D-0024`. No `since=` or baseline change.
+- **Invalidates:** nothing; the clauses state what `main` already does.
+
 ### 2026-11-13 — `rtl.in-reset`: ports the pyCircuit 6 wrapper holds while `rst` is high
 
 - **Author:** andri · **Commit:** this entry's
