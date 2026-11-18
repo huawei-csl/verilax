@@ -66,10 +66,11 @@ export ADDITIONAL_GDS  = $(MP_TILE_RES)/6_final.gds
 #
 # The glue is small next to the tiles (CON-AREA-002: 776 of 11 958 kGE, 6 %),
 # but every tile's 2200 pins end in it, so the channels are sized for wires,
-# not for cells. These are a first guess; the first floorplan measures them.
+# not for cells. D-0040: the first guess (MP_CHAN 30, MP_CENTER 100) placed at
+# 82 % and did not route (job 6189755); the channels are widened to 60 and 150.
 export MP_LEFT   ?= 120
-export MP_CHAN   ?= 30
-export MP_CENTER ?= 100
+export MP_CHAN   ?= 60
+export MP_CENTER ?= 150
 export MP_EDGE   ?= 10
 MP_TILE_W := $(shell awk '/^ *SIZE/ { print $$2; exit }' $(MP_TILE_RES)/mp_tile.lef 2>/dev/null)
 MP_TILE_H := $(shell awk '/^ *SIZE/ { print $$4; exit }' $(MP_TILE_RES)/mp_tile.lef 2>/dev/null)

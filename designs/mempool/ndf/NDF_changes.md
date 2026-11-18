@@ -4,6 +4,20 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-11-15 — the group's channels widened
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/D-0040.md`, `pnr/group/config.mk` · prefix `D` · baseline `spec-v0.1`
+- **Kind:** decision, added
+- **Source:** cluster job 6189755's global route (overflow 60 158 → 41 083
+  over 15 of 30 iterations); the user's decision of 2026-11-15.
+- **Clauses added:** [[D-0040]].
+- **Invalidates:** the group results of jobs 6189755 and 6233535 (both
+  cancelled); the group's die size (1483 × 1443 µm → 1573 × 1553 µm), and so
+  the cluster's.
+
+---
+
 ### 2026-11-13 — the group's placement setting: `rtoff`
 
 - **Author:** agent · **Commit:** uncommitted
