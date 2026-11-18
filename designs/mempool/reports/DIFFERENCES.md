@@ -15,6 +15,7 @@ becomes its weekly refresh rather than a second copy.
 | 2 | 2026-11-03, refreshed 2026-11-04 | 522db49a (the refresh) | adds [`paper/data/net.json`](paper/data/net.json), [`paper/data/dma.json`](paper/data/dma.json), [`paper/data/axi.json`](paper/data/axi.json), [`paper/data/runs256.json`](paper/data/runs256.json) |
 | 3 | 2026-11-07 | 978eeb96 | adds [`paper/data/gaps256.json`](paper/data/gaps256.json) (commit `911c62c`, 2026-11-06 21:07 UTC) |
 | 3, refreshed | 2026-11-14 | f4b995a4 | no new record; D-0039's AXI slices noted as postdating every record |
+| 3, refreshed | 2026-11-19 | 105f8004 | no new record; D-0040's wider group channels added as a deviation |
 
 **Changes since the last edition:** none. This is the first edition, so no
 placeholder was filled and no number moved. Later on 2026-10-28 (TODO #141j) the
@@ -172,7 +173,7 @@ uniformly over every other SPM word. λ = 0.01–1.00 in steps of 0.01.
 | --- | --- | --- | --- | --- | --- |
 | Group and cluster die shots | a group and the cluster | only **one tile** is routed (ORFS image in the paper as its own figure), and it is stale | — | `not run` (#141f) | D-0006 |
 | Tile area | 699 kGE, of which 265 kGE are SPM banks | stale tile: **267 kGE** of standard cells, plus 17 FakeRAM macros of 5 425 µm². That is **329 kGE** with the macros counted as area. Correcting for flip-flops instead of latches subtracts 9.8 kGE | kGE (NAND2x1 = 0.08748 µm²), ±25 % | `not run`. The tile alone indicates `deviates`, at 0.47× | D-0006, D-0020, D-0026 |
-| Group 12 MGE; cluster 12.8 mm² | 12 MGE / 12.8 mm² | not yet | kGE | `not run` (#141f) | — |
+| Group 12 MGE; cluster 12.8 mm² | 12 MGE / 12.8 mm² | not yet; the group's die is 1573 × 1553 µm (2.44 mm²) by D-0040's channels, chosen for routability, so its area is not a minimum | kGE | `not run` (#141f) | D-0040 |
 | Shares (tiles, interconnect, DMA; cores, banks, I$ within a tile) | Fig. 12 | not yet: no hierarchical area report | ±10 points | `not run` (#141f) | — |
 
 ### Table 1: kernels (VER-KERN-001)
@@ -338,6 +339,19 @@ they are until a run re-makes them; the edition that uses one says which. The
 group's placement setting is `rtoff` (D-0038), which is a flow choice and not a
 deviation from the paper.
 
+**Edition 3, refreshed 2026-11-19, against the 2026-11-14 refresh:** no paper
+record landed, so no placeholder was filled, no number moved and the paper's text
+is unchanged. One deviation is new: the group's first global route (cluster job
+6189755) did not converge in 30 µm channels at 82 % utilisation, so on the user's
+choice the channels between tiles are now 60 µm and the central area 150 µm
+(D-0040, table below; TODO #141f). The group's die grows from 1483 × 1443 µm to
+1573 × 1553 µm (2.44 mm², +14 %); the room for the glue from about 0.55 to
+0.85 mm². This changes no record in [`paper/data/`](paper/data/) and no
+cycle count: it is a floorplan choice. It will show in Figs. 11 and 12 once the
+group is routed (#141f): the group's area against the paper's 12 MGE then
+includes channels sized for routability, not for density, and the comparison
+says so.
+
 ## Architectural deviations from the paper
 
 Each of these is declared in its decision record. The verdicts above already
@@ -358,6 +372,7 @@ account for them.
 | DMA | modular engine, its interface not described | own 1-D frontend (6 polled registers); 64-byte transfers; four slots shared by both directions; queue of 2, 4 bursts (interim) | D-0015, D-0025 |
 | Tile AXI adapter | not described | registered request (+1 cycle to L2) | D-0019, D-0030 |
 | AXI tree registers | the tree's radix and RO cache only; where it is registered is not said | a two-entry skid register on each of a tile's five AXI channels, between the tile and the tree (`AxiTileCut`, since 2026-11-13): +1 cycle each way on refills, L2, peripheral and RO-cache round trips; SPM, DMA and the L2's own 12 cycles unchanged; ≈38 k flip-flops per group. **Not in any record yet** (below) | D-0039 |
+| Group floorplan dimensions | the shape only (tiles 4×4, central interconnect, AXI tree and RO cache on one edge); no channel widths | 60 µm channels between tiles, a 150 µm central area, a 120 µm left strip: die 1573 × 1553 µm (2.44 mm²), about 0.85 mm² around the tiles for the glue; widened from 30/100 µm after the first global route stalled at 82 % utilisation | D-0040 |
 | L1 I$ refill | not described | one refill in flight (interim) | D-0017 |
 | Compiler | GCC and LLVM extended, latency-aware scheduling | **unmodified Clang -O3**, Xpulpimg by inline assembly, the GNU linker | D-0018, D-0027 |
 | Kernels | the paper's own, tuned | written here from outlines, **untuned**, weak-scaled | D-0027, D-0028 |
