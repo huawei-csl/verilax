@@ -22,6 +22,16 @@ weekly refresh rather than a second copy.
 | 5 | 2026-11-09 | bcdd7448 | [`paper/data/dma.json`](paper/data/dma.json): **Fig. 10 on this variant's RTL**, five 256-core models, one per backend count, four line requests per backend (commit `f70f06e`, 2026-11-08, `make dma`, #148f, [D-0008](../ndf/decisions/D-0008.md)). Re-run on that DMA (#148f): [`paper/data/runs.json`](paper/data/runs.json) (`f70f06e`), [`paper/data/axi.json`](paper/data/axi.json) (`2639885`), [`paper/data/runs256.json`](paper/data/runs256.json) (`13d163f`). Beside it, [`paper/data/mempool_dma.json`](paper/data/mempool_dma.json) |
 | 5, refreshed | 2026-11-15 | 8a7ab0e6 | no new record; the group's floorplan (D-0009) and placement setting (D-0010) noted, and that the mempool variant's D-0039 is not in this variant's RTL |
 | 5, refreshed | 2026-11-18 | 727f766a | no new record; the mempool variant's D-0040 (its group's channels widened to 60/150 µm) noted against D-0009 |
+| 5, refreshed | 2026-11-20 | fb8d5cd8 | no new record; D-0007's RO-cache SRAM macro added to the deviations table, which still called the array behavioural |
+
+**Edition 5, refreshed 2026-11-20, against the 2026-11-18 refresh:** no paper record
+landed, so no placeholder was filled, no number moved and the paper's text is unchanged.
+One decision of this tree was missing from this file: D-0007 (2026-11-04) stores the
+group's RO-cache lines in one FakeRAM macro, `fakeram7_128x512m` (128 × 512 bit, byte
+write mask, 66.5 × 53.2 µm) in the group's left strip, where the deviations table below
+still said "a behavioural data array". Simulation keeps the array behavioural
+(`MP_BEHAV_SRAM`), so no cycle count moves; the macro counts in the group's area and
+power once Figs. 11, 12 and 17 are run (#148e). The table's row is corrected.
 
 **Edition 5, refreshed 2026-11-18, against the 2026-11-15 refresh:** no paper record
 landed, so no placeholder was filled, no number moved and the paper's text is unchanged.
@@ -534,7 +544,7 @@ They are restated here in full so that this file stands alone.
 | Interconnect internals | open in the paper | skid-buffer registers at tile and group boundaries, 9×16 and 21×9 tile crossbars, **two-class** bank arbitration | mempool D-0014, D-0030 |
 | LR/SC | standard, with forward progress | **one owned reservation per bank**. It livelocks under contention (mempool Q-013, open), so the runtime uses AMOs only | mempool D-0016, D-0030 |
 | L2, control registers, boot ROM | the SoC around the cluster | a **simulation model** in the testbench. The boot ROM holds two instructions | mempool D-0013, D-0022 |
-| RO cache | outlined | 512-bit, 2-way, 64 sets, 4 misses (interim), flip-flop tags, a behavioural data array, a stricter ordering rule | mempool D-0017, D-0023 |
+| RO cache | outlined | 512-bit, 2-way, 64 sets, 4 misses (interim), flip-flop tags, a stricter ordering rule; the data array is **one FakeRAM macro** of its own geometry (`fakeram7_128x512m`, 128 × 512 bit, 66.5 × 53.2 µm, in the group's left strip), behavioural in simulation so no cycle count moves | mempool D-0017, D-0023, D-0007 |
 | DMA frontend *(replaced)* | modular engine, its interface not described | the engine paper's **register frontend**: src, dst, length, `status` (last completed id), `configuration`, `transfer_id` (read to launch) at 0x4000_1000; 1-D | D-0004, DMA-SW-001 |
 | DMA backend *(replaced)* | the engine's backend, not described | the engine paper's backend: legalizer at 4 KiB and 256 beats, decoupled read/write, **realignment**, **four outstanding** line requests ([D-0008](../ndf/decisions/D-0008.md), settled by Fig. 10; built with two); `mp_split` and `mp_dist` midends; 5 cycles launch-to-request | D-0004, DMA-BE-001 |
 | Tile AXI adapter | not described | registered request (+1 cycle to L2) | mempool D-0019, D-0030 |
