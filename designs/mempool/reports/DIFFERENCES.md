@@ -16,6 +16,7 @@ becomes its weekly refresh rather than a second copy.
 | 3 | 2026-11-07 | 978eeb96 | adds [`paper/data/gaps256.json`](paper/data/gaps256.json) (commit `911c62c`, 2026-11-06 21:07 UTC) |
 | 3, refreshed | 2026-11-14 | f4b995a4 | no new record; D-0039's AXI slices noted as postdating every record |
 | 3, refreshed | 2026-11-19 | 105f8004 | no new record; D-0040's wider group channels added as a deviation |
+| 3, refreshed | 2026-11-21 | 6695f256 | no new record; D-0031's tile-macro group and D-0036's RO-cache macro carried into the deviations table |
 
 **Changes since the last edition:** none. This is the first edition, so no
 placeholder was filled and no number moved. Later on 2026-10-28 (TODO #141j) the
@@ -173,7 +174,7 @@ uniformly over every other SPM word. λ = 0.01–1.00 in steps of 0.01.
 | --- | --- | --- | --- | --- | --- |
 | Group and cluster die shots | a group and the cluster | only **one tile** is routed (ORFS image in the paper as its own figure), and it is stale | — | `not run` (#141f) | D-0006 |
 | Tile area | 699 kGE, of which 265 kGE are SPM banks | stale tile: **267 kGE** of standard cells, plus 17 FakeRAM macros of 5 425 µm². That is **329 kGE** with the macros counted as area. Correcting for flip-flops instead of latches subtracts 9.8 kGE | kGE (NAND2x1 = 0.08748 µm²), ±25 % | `not run`. The tile alone indicates `deviates`, at 0.47× | D-0006, D-0020, D-0026 |
-| Group 12 MGE; cluster 12.8 mm² | 12 MGE / 12.8 mm² | not yet; the group's die is 1573 × 1553 µm (2.44 mm²) by D-0040's channels, chosen for routability, so its area is not a minimum | kGE | `not run` (#141f) | D-0040 |
+| Group 12 MGE; cluster 12.8 mm² | 12 MGE / 12.8 mm² | not yet; the group is sixteen hardened tile macros plus the glue, not flat (D-0031), so it pays a halo per tile and routes the remote interconnects around the tiles; its die is 1573 × 1553 µm (2.44 mm²) by D-0040's channels, chosen for routability, so its area is not a minimum | kGE | `not run` (#141f) | D-0031, D-0040 |
 | Shares (tiles, interconnect, DMA; cores, banks, I$ within a tile) | Fig. 12 | not yet: no hierarchical area report | ±10 points | `not run` (#141f) | — |
 
 ### Table 1: kernels (VER-KERN-001)
@@ -352,6 +353,19 @@ group is routed (#141f): the group's area against the paper's 12 MGE then
 includes channels sized for routability, not for density, and the comparison
 says so.
 
+**Edition 3, refreshed 2026-11-21, against the 2026-11-19 refresh:** no paper
+record landed, so no placeholder was filled, no number moved and the paper's text
+is unchanged. Two decisions that predate this file's last editions were never
+carried into it, and are now: D-0031 (2026-10-29), the group built from sixteen
+hardened tile macros plus the glue rather than flat, and D-0036 (2026-11-05), the
+RO cache's data array as one FakeRAM macro rather than a behavioural array. The
+deviations table and Figs. 11/12's group row said otherwise; both are corrected.
+Neither changes a record in [`paper/data/`](paper/data/) or a cycle count: both
+are physical choices, and the cache's line-at-a-time behaviour is unchanged. D-0031 will show in Fig. 11/12's group area (a halo per tile, the remote
+interconnects routed around the tiles, so the paper's claim for the flat group is
+not tested), and D-0036 in the glue's share once the group is routed (#141f).
+D-0002 and the superseded D-0009 need no row.
+
 ## Architectural deviations from the paper
 
 Each of these is declared in its decision record. The verdicts above already
@@ -359,7 +373,7 @@ account for them.
 
 | Deviation | What the paper has | What this implementation has | Record |
 | --- | --- | --- | --- |
-| Implementation language and flow | Fusion Compiler, flat group hardened, then the cluster | hand-written SystemVerilog through ORFS; only **one tile** hardened | D-0006 |
+| Implementation language and flow | Fusion Compiler, flat group hardened, then the cluster | hand-written SystemVerilog through ORFS; the **tile hardened on its own**, and the group assembled from sixteen tile macros plus the glue, **not flat** (being routed, #141f); a flat group is left as a later attempt | D-0006, D-0031 |
 | Technology | GF 22FDX, commercial SRAM | **ASAP7** RVT with **FakeRAM2.0** macros (fixed 218 ps access, plausible but uncharacterised area) | D-0006, D-0020 |
 | Latch arrays | L0 lines and L1 tags in latch SCMs | **flip-flops** (+9.8 kGE per tile, subtracted for area; power not corrected) | D-0026 |
 | Core | Snitch, extended | a core **designed here** from the paper's properties: single stage, scoreboard, 8 outstanding, **no forwarding**, iterative divide, illegal instruction halts | D-0010 |
@@ -368,7 +382,7 @@ account for them.
 | Interconnect internals | open in the paper | skid-buffer registers at tile and group boundaries, 9×16 and 21×9 tile crossbars, **two-class** bank arbitration | D-0014, D-0030 |
 | LR/SC | standard, with forward progress | **one owned reservation per bank**. It livelocks under contention (Q-013, open), so the runtime uses AMOs only | D-0016, D-0030 |
 | L2, control registers, boot ROM | the SoC around the cluster | a **simulation model** in the testbench. The boot ROM holds two instructions | D-0013, D-0022 |
-| RO cache | outlined | 512-bit, 2-way, 64 sets, 4 misses (interim), flip-flop tags, a behavioural data array, a stricter ordering rule | D-0017, D-0023 |
+| RO cache | outlined | 512-bit, 2-way, 64 sets, 4 misses (interim), flip-flop tags, the data array as **one FakeRAM macro** `fakeram7_128x512m` (128 × 512 bit, byte write mask, 66.5 × 53.2 µm, in the group's left strip), a stricter ordering rule | D-0017, D-0023, D-0036 |
 | DMA | modular engine, its interface not described | own 1-D frontend (6 polled registers); 64-byte transfers; four slots shared by both directions; queue of 2, 4 bursts (interim) | D-0015, D-0025 |
 | Tile AXI adapter | not described | registered request (+1 cycle to L2) | D-0019, D-0030 |
 | AXI tree registers | the tree's radix and RO cache only; where it is registered is not said | a two-entry skid register on each of a tile's five AXI channels, between the tile and the tree (`AxiTileCut`, since 2026-11-13): +1 cycle each way on refills, L2, peripheral and RO-cache round trips; SPM, DMA and the L2's own 12 cycles unchanged; ≈38 k flip-flops per group. **Not in any record yet** (below) | D-0039 |
