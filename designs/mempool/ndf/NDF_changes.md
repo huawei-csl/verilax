@@ -4,6 +4,19 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-11-22 — the tile's power by component
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/D-0042.md`; `reports/paper/scripts/power_breakdown.py`,
+  `reports/paper/data/power_tile_breakdown.json`, `tests/test_power_breakdown.py`,
+  `hdl/scripts/power.sh` (`instances.json` for a design's own driver) · prefix `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** the routed tile of cluster job 5961325 and [[D-0041]]'s five kernel runs; [[CON-POW-001]],
+  [[VER-POW-001]]
+- **Clauses added:** `D-0042`
+- **Clauses modified:** none (`since=` untouched)
+- **Invalidates:** nothing published. The ledger's VER-POW-001 row gains a breakdown to fold (#141h).
+
 ### 2026-11-22 — how the tile's power gets its activity
 
 - **Author:** agent · **Commit:** uncommitted

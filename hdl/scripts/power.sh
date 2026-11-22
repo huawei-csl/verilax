@@ -19,6 +19,7 @@
 #                  including the fraction of the netlist's pins the trace seeded
 #   activity.vcd   the trace the numbers were annotated from
 #   power.tcl      the exact OpenROAD script, so a figure is reproducible by hand
+#   instances.json every instance's power, for a design's own driver only
 #   openroad.log   its full output
 #   sim/           the traced gate-level harness
 # The decompressed liberty and the ASAP7 cell models stay shared at
@@ -359,6 +360,7 @@ SPEF="${RES}/6_final.spef"
 [ "${DRIVER}" = py ] && [ -f "${SPEF}" ] || SPEF=""
 TCL="${OUT}/power.tcl"
 LOG="${OUT}/openroad.log"
+INST_JSON="${OUT}/instances.json"
 
 if [ "${DRY}" = 1 ]; then
     step "--dry-run:"
@@ -432,6 +434,10 @@ fi
     # coverage by 2.7x for as long as anyone was grepping.
     printf 'report_activity_annotation\n'
     printf 'report_power\n'
+    # A driver's run also keeps every instance's power, for the breakdown by
+    # component its design computes from it (mempool: TODO #141q, D-0042):
+    # report_power's groups say what KIND of cell spends it, not WHERE.
+    [ "${DRIVER}" != py ] || printf 'report_power -instances [get_cells *] -format json > %s\n' "${INST_JSON}"
 } > "${TCL}"
 
 step "2/2 ${OPENROAD} -no_init -exit $(basename "${TCL}")"
