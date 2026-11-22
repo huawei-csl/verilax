@@ -124,6 +124,10 @@ module mempool_cluster
       .BootAddr        (BootAddr),         .NumDmaBackends (NumDmaBackends),
       .AxiRadix        (AxiRadix),         .RocEnable      (RocEnable),
       .RocLineBits     (RocLineBits)
+`ifdef MP_GATE_TILE
+      // the one routed tile of a power run (D-0041): global tile `MP_GATE_TILE
+      , .GateTile ((g == `MP_GATE_TILE / T) ? `MP_GATE_TILE % T : -1)
+`endif
     ) i_group (
       .clk_i, .rst_ni,
       .group_id_i      (GW'(g)),

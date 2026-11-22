@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -106,8 +107,45 @@ def sources() -> list[Path]:
     return rtl + [HERE / "tb" / "mp_tile_world.sv", HERE / "tb" / "mempool_tb.sv"]
 
 
+def gate_tile_netlist(netlist: Path, out: Path) -> Path:
+    """The routed tile's netlist with its module renamed `mp_tile_gate`, so it
+    sits beside the RTL `mp_tile` in one model (D-0041). Rewritten only when
+    the netlist changes, so the model's stamp follows the netlist's content."""
+    text = netlist.read_text()
+    renamed, n = re.subn(r"^module mp_tile\b", "module mp_tile_gate", text, count=1, flags=re.M)
+    if n != 1:
+        raise RuntimeError(f"{netlist}: no `module mp_tile` to rename")
+    if re.search(r"^module (?!mp_tile_gate\b)", renamed, flags=re.M):
+        raise RuntimeError(f"{netlist}: more than one module; the renaming covers only the top")
+    dst = out / "mp_tile_gate.v"
+    out.mkdir(parents=True, exist_ok=True)
+    if not dst.is_file() or dst.read_text() != renamed:
+        dst.write_text(renamed)
+    return dst
+
+
+# The instantiations on the path from the testbench to the gate tile. Verilator
+# traces nothing under an instance whose own statement has tracing off, so these
+# lines stay on; they declare no signals of their own (D-0041).
+_GATE_PATH = {"mempool_tb.sv": r"^\s*mempool_cluster #\(", "mempool_cluster.sv": r"^\s*mp_group #\(",
+              "mp_group.sv": r"^\s*mp_tile_gate i_tile \("}
+
+
+def _tracing_off(f: Path) -> str:
+    """`tracing_off` for every line of `f` but the gate path's instantiation in it."""
+    pat = _GATE_PATH.get(f.name)
+    if pat is None:
+        return f'tracing_off -file "{f}"\n'
+    lines = f.read_text().splitlines()
+    start = next(i for i, l in enumerate(lines, 1) if re.search(pat, l))
+    end = next(i for i, l in enumerate(lines, 1) if i > start and re.match(r"^\s*\);", l))
+    return (f'tracing_off -file "{f}" -lines 1-{start - 1}\n'
+            f'tracing_off -file "{f}" -lines {end + 1}-{len(lines) + 1}\n')
+
+
 def model(cfg: Config | None = None, jobs: int = 8, netlist: Path | None = None,
-          cells: list[Path] = (), tag: str = "", params: tuple[str, ...] = ()) -> rtlsim.Model:
+          cells: list[Path] = (), tag: str = "", params: tuple[str, ...] = (),
+          gate_tile: int | None = None, half_period: int = 1) -> rtlsim.Model:
     """The Verilator model of one configuration, as `hdl/scripts/rtlsim.py`
     builds it (TODO #131c). With no configuration, `tile`: the one the flow
     hardens, and so the one `rtlsim` and `coverage` are about.
@@ -116,10 +154,35 @@ def model(cfg: Config | None = None, jobs: int = 8, netlist: Path | None = None,
     netlist, read with the ASAP7 cell models `cells` and the SRAM macro models.
     `params` are further testbench parameters, `Name=value` (a design-space
     point, e.g. `NumDmaBackends=16`); give such a model its own `tag`.
+
+    With `gate_tile` (a cluster configuration, the design point's for the
+    netlist to fit), that global tile is `netlist` and every other tile RTL
+    (D-0041, TODO #141q). Only the netlist, its cells and its macros are traced
+    (a generated `tracing.vlt` turns tracing off in every other file), every
+    name included (`--trace-underscore`), at 1 ps per time unit, with the
+    clock's half period `half_period` units: the trace `hdl/scripts/power.sh`
+    annotates. The window is the testbench's +act (mempool_tb.sv).
     """
     cfg = cfg or Config.parse("tile")
     out = BUILD / (cfg.name + (f"-{tag}" if tag else ""))
-    if netlist is None:
+    trace_depth = 3 if cfg.tile_only else 2     # instances only: tb, world, tile
+    if gate_tile is not None:
+        assert not cfg.tile_only and netlist is not None, "a gate tile is one tile of a cluster"
+        assert 0 < gate_tile < cfg.num_tiles, "tile 0 marks the window (mempool_tb.sv)"
+        rtl = sources()
+        vlt = out / "tracing.vlt"
+        out.mkdir(parents=True, exist_ok=True)
+        vlt_text = "`verilator_config\n" + "".join(_tracing_off(f) for f in rtl)
+        if not vlt.is_file() or vlt.read_text() != vlt_text:
+            vlt.write_text(vlt_text)
+        macros = sorted((DESIGN / "pnr" / "verilog").glob("fakeram7_*.v"))
+        srcs = [*rtl, *cells, *macros, gate_tile_netlist(netlist, out), vlt]
+        defs = ["-DMP_BEHAV_SRAM", f"-DMP_GATE_TILE={gate_tile}", "--x-assign", "0", "--x-initial", "0",
+                "-Wno-MULTIDRIVEN", "-Wno-PINMISSING", "-Wno-SPECIFYIGN",
+                "--trace-underscore", "--timescale", "1ps/1ps"]
+        params = (*params, f"HalfPeriod={half_period}")
+        trace_depth = 0
+    elif netlist is None:
         srcs = sources()
         defs = ["-DMP_BEHAV_SRAM"]
     else:
@@ -129,9 +192,10 @@ def model(cfg: Config | None = None, jobs: int = 8, netlist: Path | None = None,
                 HERE / "tb" / "mp_tile_world.sv", HERE / "tb" / "mempool_tb.sv"]
         defs = ["-DMP_TB_NO_CLUSTER", "--x-assign", "0", "--x-initial", "0", "-Wno-MULTIDRIVEN", "-Wno-PINMISSING",
                 "-Wno-SPECIFYIGN"]
+    gate = netlist is not None
     return rtlsim.Model(
         top="mempool_tb", sources=tuple(srcs), out=out, exe="Vmempool_tb", binary=True,
-        args=("-O3" if netlist is None else "-O1", "-Wno-fatal", "-Wno-lint", "-Wno-style",
+        args=("-O1" if gate else "-O3", "-Wno-fatal", "-Wno-lint", "-Wno-style",
               "-Wno-UNOPTFLAT", *defs,
               f"-GNumGroups={cfg.groups}", f"-GNumTilesPerGroup={cfg.tiles}",
               f"-GNumCoresPerTile={cfg.cores}", f"-GSeqBits={SEQ_BITS}",
@@ -146,16 +210,17 @@ def model(cfg: Config | None = None, jobs: int = 8, netlist: Path | None = None,
         # $dumpvars, so the trace is cut at build time instead: the DUT's own
         # scope and nothing under it (a whole tile is 3700 signals, 4 MB per
         # 720 cycles).
-        trace_depth=3 if cfg.tile_only else 2,     # instances only: tb, world, tile
+        trace_depth=trace_depth,
         opt="", jobs=jobs,
     )
 
 
 def build_sim(cfg: Config, jobs: int = 8, netlist: Path | None = None,
-              cells: list[Path] = (), tag: str = "", params: tuple[str, ...] = ()) -> Path:
+              cells: list[Path] = (), tag: str = "", params: tuple[str, ...] = (),
+              gate_tile: int | None = None, half_period: int = 1) -> Path:
     """The Verilator binary for one configuration, rebuilt when what it is
     built from changes (`rtlsim.stamp`, by content — no longer by mtime)."""
-    return rtlsim.build(model(cfg, jobs, netlist, cells, tag, params))
+    return rtlsim.build(model(cfg, jobs, netlist, cells, tag, params, gate_tile, half_period))
 
 
 def asap7_cells() -> list[Path]:

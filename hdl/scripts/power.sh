@@ -11,6 +11,7 @@
 #   hdl/scripts/power.sh --default-activity   # skip the VCD; report the tool's guess
 #   hdl/scripts/power.sh --min-coverage 95    # warn below this % of pins annotated
 #   hdl/scripts/power.sh --dry-run            # print what it would run
+#   hdl/scripts/power.sh --design mempool --workload matmul   # a driver's workload
 #
 # Outputs, under <build>/power/ for the design's own layout and under
 # <build>/power/<variant>/ for an exploration's:
@@ -126,6 +127,16 @@
 # partly seeded number is a qualified measurement and not a wrong one -- unlike
 # a wrong time base, which is the trap above.
 #
+# ── A DESIGN'S OWN DRIVER ─────────────────────────────────────────────────
+# A design whose tests carry `power_driver.py` brings its own activity run
+# (mempool, TODO #141q and its D-0041): the script is told the netlist, the
+# VCD, the period in ticks and the tick, and its last line names the VCD scope
+# the netlist sits under and the window it traced (`scope=... cycles=...`).
+# `--workload` picks among its stimuli and puts the run under
+# <build>/power/<workload>/. Such a run also reads the routed SPEF when ORFS
+# wrote one: a tile's wires are a share of its switched capacitance that a
+# netlist alone does not carry. fir's harness path is left as it was.
+#
 # ── WHAT IT IS NOT ────────────────────────────────────────────────────────
 # Not signoff power. No IR drop, no electromigration, one corner (the liberty
 # the design built at), and the activity is of one stimulus rather than of a
@@ -153,6 +164,7 @@ DEFAULT_ACTIVITY=0
 DRY=0
 CORNER="${POWER_CORNER:-TT}"
 PERIOD_OVERRIDE=""
+WORKLOAD=""
 # The fraction of the netlist's pins the trace has to seed before the figure is
 # reported without a caveat. 95 and not 100 because a pin the tool declines to
 # count (a tie cell, an unconnected spare) is not a hole in the trace.
@@ -172,6 +184,7 @@ while [ $# -gt 0 ]; do
         --streams) STREAMS="$2"; shift 2 ;;
         --seed)    SEED="$2"; shift 2 ;;
         --corner)  CORNER="$2"; shift 2 ;;
+        --workload) WORKLOAD="$2"; shift 2 ;;
         --default-activity) DEFAULT_ACTIVITY=1; shift ;;
         --min-coverage) MIN_COVERAGE="$2"; shift 2 ;;
         --dry-run) DRY=1; shift ;;
@@ -191,6 +204,7 @@ TOP="${DESIGN_TOP}"
 SHARED="${BUILD}/power"
 OUT="${SHARED}"
 [ "${VARIANT}" = base ] || OUT="${SHARED}/${VARIANT}"
+[ -z "${WORKLOAD}" ] || OUT="${OUT}/${WORKLOAD}"
 RES="${BUILD}/pnr/results/asap7/${TOP}/${VARIANT}"
 GATE_V="${RES}/6_final.v"
 ODB="${RES}/6_final.odb"
@@ -211,8 +225,15 @@ command -v "${OPENROAD}" >/dev/null 2>&1 || [ -x "${OPENROAD}" ] \
 # that harness: `fir` and the designs forked from it (`fir10ghz`, TODO #130),
 # found by the file rather than by a list of names that a fork would have to
 # join.
-if [ ! -f "${REPO_DIR}/${DESIGN_TESTS:-designs/${DESIGN}/tests}/fir6_sim.py" ] \
-   || [ ! -f "${REPO_DIR}/${DESIGN_TESTS:-designs/${DESIGN}/tests}/sim/fir6_sim.cpp" ]; then
+# Or, before that, the design's own `power_driver.py` (A DESIGN'S OWN DRIVER).
+TESTS_DIR="${REPO_DIR}/${DESIGN_TESTS:-designs/${DESIGN}/tests}"
+DRIVER=fir6
+if [ -f "${TESTS_DIR}/power_driver.py" ]; then
+    DRIVER=py
+elif [ -n "${WORKLOAD}" ]; then
+    die "--workload is a power_driver.py's, and ${DESIGN} has none"
+elif [ ! -f "${TESTS_DIR}/fir6_sim.py" ] \
+   || [ ! -f "${TESTS_DIR}/sim/fir6_sim.cpp" ]; then
     bad "no activity driver for ${DESIGN} — power needs this design's own stimulus"
     bad "  fir drives VER-STIM-001's vocabulary through designs/fir/tests/sim/fir6_sim.cpp"
     bad "  write the equivalent for ${DESIGN}, or leave the row unserved in its design.yaml"
@@ -325,8 +346,17 @@ for n in "${lib_names[@]}"; do
     fi
     LIBS+=("${dest}")
 done
+# The design's own macros (SRAMs), the set its config.mk hands ORFS as
+# ADDITIONAL_LIBS. Without them a macro has no power model and its row of
+# report_power reads 0 -- mempool's 16 banks per tile did until TODO #141q.
+for l in "${REPO_DIR}/${DESIGN_DIR}"/pnr/lib/*.lib; do
+    [ -f "${l}" ] && LIBS+=("${l}")
+done
 
 VCD="${OUT}/activity.vcd"
+VCD_SCOPE="TOP/${TOP}"
+SPEF="${RES}/6_final.spef"
+[ "${DRIVER}" = py ] && [ -f "${SPEF}" ] || SPEF=""
 TCL="${OUT}/power.tcl"
 LOG="${OUT}/openroad.log"
 
@@ -344,6 +374,16 @@ if [ "${DEFAULT_ACTIVITY}" = 0 ]; then
     asap7_cell_models "${REPO_DIR}" "${SHARED}/cells-${VT}" "${VT}" \
         || die "could not assemble the ASAP7 cell models for vt: ${VT}"
 
+  if [ "${DRIVER}" = py ]; then
+    step "1/2 ${DESIGN_TESTS}/power_driver.py${WORKLOAD:+ --workload ${WORKLOAD}}: the traced run"
+    ACT_LINE=$("${PYTHON:-python3}" "${TESTS_DIR}/power_driver.py" --netlist "${GATE_V}" \
+                 --out "${OUT}/sim" --vcd "${VCD}" --period-ticks "${VCD_TICKS}" \
+                 --timescale "${VCD_TS}" ${WORKLOAD:+--workload "${WORKLOAD}"} | tail -1)
+    VCD_SCOPE=$(printf '%s\n' "${ACT_LINE}" | sed -nE 's/(^| )scope=([^ ]+).*/\2/p')
+    [ -n "${VCD_SCOPE}" ] || die "the driver named no scope: ${ACT_LINE}"
+    step "    ${ACT_LINE}"
+    [ -s "${VCD}" ] || die "no VCD was written"
+  else
     step "1/2 building the traced gate-level harness"
     # --timescale ${VCD_TS} so the driver's tick IS that unit (1 ps, or 100 fs or 10 fs
     # for a period that is not an even number of picoseconds) and the period it
@@ -365,6 +405,7 @@ if [ "${DEFAULT_ACTIVITY}" = 0 ]; then
         || die "the activity run failed: ${ACT_LINE}"
     step "    ${ACT_LINE}"
     [ -s "${VCD}" ] || die "no VCD was written"
+  fi
 else
     warn "--default-activity: reporting the tool's own toggle assumption, not a measurement"
 fi
@@ -376,11 +417,13 @@ fi
     for l in "${LIBS[@]}"; do printf 'read_liberty %s\n' "${l}"; done
     printf 'read_db %s\n' "${ODB}"
     printf 'read_sdc %s\n' "${SDC}"
+    [ -z "${SPEF}" ] || printf 'read_spef %s\n' "${SPEF}"
     if [ "${DEFAULT_ACTIVITY}" = 0 ]; then
         # -scope names the VCD hierarchy the netlist's instances live under.
         # Verilator writes TOP/<top>, and an unmatched scope annotates nothing
         # while still exiting 0 — the count printed below is what catches that.
-        printf 'read_vcd -scope TOP/%s %s\n' "${TOP}" "${VCD}"
+        # Braced: a driver's scope carries generate indices, [ ] to Tcl.
+        printf 'read_vcd -scope {%s} %s\n' "${VCD_SCOPE}" "${VCD}"
     fi
     # The denominator, from the tool rather than from a grep over the netlist:
     # `vcd`/`saif`/`input`/`unannotated` counts over every leaf pin OpenSTA will
@@ -409,7 +452,7 @@ ANNOTATED=$(sed -nE 's/^Annotated ([0-9]+) pin activities.*/\1/p' "${LOG}" | tai
 if [ "${DEFAULT_ACTIVITY}" = 0 ]; then
     [ -n "${ANNOTATED}" ] && [ "${ANNOTATED}" -gt 0 ] 2>/dev/null || {
         bad "no pin activity was annotated — the VCD scope did not match the netlist"
-        bad "  read_vcd -scope TOP/${TOP} found nothing; the report would be the default guess"
+        bad "  read_vcd -scope ${VCD_SCOPE} found nothing; the report would be the default guess"
         exit 1
     }
 fi
@@ -472,6 +515,9 @@ group_row() { awk -v g="$1" '$1==g {print $2"\t"$3"\t"$4"\t"$5}' "${LOG}" | tail
     printf 'vt\t%s\n' "${VT}"
     printf 'clock_period_ps\t%s\n' "${PERIOD_PS}"
     printf 'clock_period_from\t%s\n' "${PERIOD_FROM}"
+    # none: pin capacitance only, no wires (fir's path; see A DESIGN'S OWN DRIVER)
+    if [ -n "${SPEF}" ]; then printf 'parasitics\t%s\n' "${SPEF#"${REPO_DIR}/"}"
+    else printf 'parasitics\tnone\n'; fi
     if [ "${DEFAULT_ACTIVITY}" = 0 ]; then
         printf 'activity\tsimulated\n'
         printf 'activity_vcd\t%s\n' "${VCD#"${REPO_DIR}/"}"
@@ -480,12 +526,15 @@ group_row() { awk -v g="$1" '$1==g {print $2"\t"$3"\t"$4"\t"$5}' "${LOG}" | tail
         [ -n "${COVERAGE}" ] && printf 'activity_coverage_pct\t%s\n' "${COVERAGE}"
         printf 'activity_coverage_floor_pct\t%s\n' "${MIN_COVERAGE}"
         [ -n "${COVERAGE_NOTE}" ] && printf '# QUALIFIED: %s.\n' "${COVERAGE_NOTE}"
-        printf 'activity_seed\t%s\n' "${SEED}"
+        [ "${DRIVER}" = py ] || printf 'activity_seed\t%s\n' "${SEED}"
         for kv in ${ACT_LINE}; do
             case "${kv}" in
                 streams=*) printf 'activity_streams\t%s\n' "${kv#*=}" ;;
                 cycles=*)  printf 'activity_cycles\t%s\n'  "${kv#*=}" ;;
                 samples=*) printf 'activity_samples\t%s\n' "${kv#*=}" ;;
+                window=*)  printf 'activity_window\t%s\n'  "${kv#*=}" ;;
+                workload=*) printf 'activity_workload\t%s\n' "${kv#*=}" ;;
+                scope=*)   printf 'activity_scope\t%s\n'   "${kv#*=}" ;;
             esac
         done
     else

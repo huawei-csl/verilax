@@ -46,6 +46,10 @@ module mp_group
   // A full-throughput register slice on each of every tile's five AXI
   // channels, between the tile and the tree's node (D-0039). 0 takes them out.
   parameter bit          AxiTileCut       = 1'b1,
+  // Simulation only (TODO #141q, D-0041): the tile whose RTL a power run
+  // replaces with the routed netlist, renamed `mp_tile_gate`; -1 is none. Read
+  // only under `MP_GATE_TILE`, so synthesis never names the netlist's module.
+  parameter int          GateTile         = -1,
   localparam int unsigned T     = NumTilesPerGroup,
   localparam int unsigned CW    = cl2(NumCoresPerTile),
   localparam int unsigned BW    = cl2(NumBanksPerTile),
@@ -156,6 +160,37 @@ module mp_group
   logic [T-1:0][RspW-1:0]  td_rsp_data;
 
   for (genvar t = 0; t < T; t++) begin : g_tile
+`ifdef MP_GATE_TILE
+    // The routed tile in place of this one's RTL (D-0041): same ports, no
+    // parameters, its position still from group_id_i and tile_id_i.
+    if (t == GateTile) begin : g_gate
+    mp_tile_gate i_tile (
+      .clk_i, .rst_ni,
+      .group_id_i      (group_id_i),
+      .tile_id_i       (TW'(t)),
+      .wake_i          (wake_i    [t*NumCoresPerTile +: NumCoresPerTile]),
+      .sleeping_o      (sleeping_o[t*NumCoresPerTile +: NumCoresPerTile]),
+      .illegal_o       (illegal_o [t*NumCoresPerTile +: NumCoresPerTile]),
+      .req_out_valid_o (t_rqo_valid[t]), .req_out_ready_i (t_rqo_ready[t]), .req_out_data_o (t_rqo_data[t]),
+      .req_in_valid_i  (t_rqi_valid[t]), .req_in_ready_o  (t_rqi_ready[t]), .req_in_data_i  (t_rqi_data[t]),
+      .rsp_out_valid_o (t_rso_valid[t]), .rsp_out_ready_i (t_rso_ready[t]), .rsp_out_data_o (t_rso_data[t]),
+      .rsp_in_valid_i  (t_rsi_valid[t]), .rsp_in_ready_o  (t_rsi_ready[t]), .rsp_in_data_i  (t_rsi_data[t]),
+      .dma_req_valid_i (td_req_valid[t]), .dma_req_ready_o (td_req_ready[t]),
+      .dma_req_data_i  (td_req_data[t]),
+      .dma_rsp_valid_o (td_rsp_valid[t]), .dma_rsp_ready_i (td_rsp_ready[t]),
+      .dma_rsp_data_o  (td_rsp_data[t]),
+      .axi_aw_id_o    (a_aw_id[t]),   .axi_aw_addr_o (a_aw_addr[t]), .axi_aw_size_o (a_aw_size[t]),
+      .axi_aw_valid_o (a_aw_valid[t]), .axi_aw_ready_i (a_aw_ready[t]),
+      .axi_w_data_o   (a_w_data[t]),  .axi_w_strb_o  (a_w_strb[t]),
+      .axi_w_valid_o  (a_w_valid[t]), .axi_w_ready_i (a_w_ready[t]),
+      .axi_b_id_i     (a_b_id[t]),    .axi_b_valid_i (a_b_valid[t]), .axi_b_ready_o (a_b_ready[t]),
+      .axi_ar_id_o    (a_ar_id[t]),   .axi_ar_addr_o (a_ar_addr[t]), .axi_ar_size_o (a_ar_size[t]),
+      .axi_ar_valid_o (a_ar_valid[t]), .axi_ar_ready_i (a_ar_ready[t]),
+      .axi_r_id_i     (a_r_id[t]),    .axi_r_data_i  (a_r_data[t]),
+      .axi_r_valid_i  (a_r_valid[t]), .axi_r_ready_o (a_r_ready[t])
+    );
+    end else begin : g_rtl
+`endif
     mp_tile #(
       .NumCoresPerTile (NumCoresPerTile), .NumBanksPerTile (NumBanksPerTile),
       .NumTilesPerGroup(NumTilesPerGroup), .NumGroups      (NumGroups),
@@ -187,6 +222,9 @@ module mp_group
       .axi_r_id_i     (a_r_id[t]),    .axi_r_data_i  (a_r_data[t]),
       .axi_r_valid_i  (a_r_valid[t]), .axi_r_ready_o (a_r_ready[t])
     );
+`ifdef MP_GATE_TILE
+    end
+`endif
 
     // the tile's AXI slices (D-0039): requests toward the tree, responses back
     mp_pipe_reg #(.DW(TIdW + 32 + 3), .Bypass(!AxiTileCut)) i_aw_cut (

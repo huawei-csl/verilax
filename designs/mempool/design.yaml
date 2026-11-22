@@ -114,10 +114,7 @@ flow:
   pnr:           run
   conform-pnr:   run
   signoff:       run
-  power:         unserved  owed post-layout power from simulated activity (VER-POW-001), but
-    hdl/scripts/power.sh drives only the fir6_sim harness and exits 42 for this design: the
-    tile's program-driven bench (tests/tb/mp_tile_world.sv) records no VCD yet. TODO #141q
-    builds that stage, tile first
+  power:         run
   esl:           n/a       the paper measures from RTL simulation, not from a model —
     VER-CNT-001 requires the cycle classification to come from the RTL — and no
     performance model in this repository models this design

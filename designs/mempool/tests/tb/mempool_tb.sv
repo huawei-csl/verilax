@@ -31,6 +31,17 @@
 // done <cycle> r <beats> w <beats>`: the cycles the frontend took its START and
 // recorded it DONE, and the R and W beats every group port carried meanwhile
 // (VER-DMA-001's utilization, TODO #141n).
+//
+// Built with MP_GATE_TILE=<n> (mempool_sim.model(gate_tile=...), TODO #141q),
+// global tile n of the cluster is the routed netlist `mp_tile_gate` and the
+// rest stay RTL (D-0041); the probes into every tile's internals below are left
+// out, since that one has none. Then +act=<vcd> +act_on=<hex> +act_off=<hex>
+// open the power run's trace when core 0 stores to act_on (kernel.h's
+// kernel_t0, the region's start) and end the run when it stores to act_off
+// (kernel_t1), so the trace is the measured region and nothing else, with
+// `[tb] activity window <first> <last> <cycles>`. HalfPeriod sets the clock's
+// half period in time units, so that with --timescale 1ps/1ps the trace's
+// clock is the SDC's (hdl/scripts/power.sh, THE TIME BASE).
 module mempool_tb;
   import mempool_pkg::*;
 
@@ -46,6 +57,7 @@ module mempool_tb;
   parameter int unsigned AxiRadix         = 16;          // VER-AXI-001's space (D-0034)
   parameter bit          RocEnable        = 1'b1;
   parameter int unsigned RocLineBits      = 512;
+  parameter int unsigned HalfPeriod       = 1;           // in time units; see above
   localparam int unsigned AxiDW = 512;
   localparam int unsigned T     = NumTilesPerGroup;
   localparam int unsigned G     = TileOnly ? 1 : NumGroups;      // AXI ports
@@ -61,7 +73,7 @@ module mempool_tb;
   localparam int unsigned L2Lat   = 12;
 
   logic clk = 1'b0, rst_n = 1'b0;
-  always #1 clk = ~clk;
+  always #(HalfPeriod) clk = ~clk;
 
   logic [NC-1:0]                wake, sleeping, illegal;
   logic [3:0][31:0]             roc_start, roc_end;   // [START, END); END <= START is off
@@ -316,7 +328,14 @@ module mempool_tb;
   // ------------------------------------------------------- trace, core 0
   bit trace_rsp;
 `ifndef MP_TB_NO_CLUSTER
+`ifdef MP_GATE_TILE         // each tile sits one generate block deeper (mp_group.sv)
+`define C0 g_cluster.dut.g_group[0].i_group.g_tile[0].g_rtl.i_tile.g_core[0].i_core
+  if (`MP_GATE_TILE == 0) begin : g_gate_not_0
+    $error("MP_GATE_TILE must not be 0: core 0's tile marks the power window");
+  end
+`else
 `define C0 g_cluster.dut.g_group[0].i_group.g_tile[0].i_tile.g_core[0].i_core
+`endif
   if (!TileOnly) begin : g_trace
   always @(posedge clk) begin
     if (trace_rsp && rst_n) begin
@@ -373,6 +392,7 @@ module mempool_tb;
     void'($value$plusargs("watch_hi=%h", watch_hi));
     void'($value$plusargs("watch_core=%d", watch_core));
   end
+`ifndef MP_GATE_TILE
   if (!TileOnly) begin : g_dump
     for (genvar gg = 0; gg < G; gg++) begin : g_g
       always @(posedge clk) if (dump_now)
@@ -420,6 +440,37 @@ module mempool_tb;
             g_cluster.dut.g_group[gg].i_group.g_tile[tt].i_tile.rsp_out_valid_o,
             g_cluster.dut.g_group[gg].i_group.g_tile[tt].i_tile.rsp_out_ready_i);
       end
+    end
+  end
+`endif
+`endif
+
+`ifdef MP_GATE_TILE
+  // ------------------------------------------------- the power window
+  // Core 0 is RTL (the routed tile is never tile 0), so its store port says
+  // when the region opens and closes. See the header.
+  string act;
+  logic [31:0] act_on = 0, act_off = 0;
+  bit act_open = 0;
+  longint unsigned act_first = 0;
+  initial begin
+    void'($value$plusargs("act=%s", act));
+    void'($value$plusargs("act_on=%h", act_on));
+    void'($value$plusargs("act_off=%h", act_off));
+    if (act != "" && act_on == act_off) $fatal(1, "[tb] +act needs +act_on and +act_off");
+  end
+  always @(posedge clk) if (rst_n && act != "" && `C0.data_req_valid_o && `C0.data_req_ready_i
+                            && `C0.data_req_write_o && `C0.data_req_wdata_o != '0) begin
+    // nonzero: a cycle count, not crt0 clearing the variable at boot
+    if (!act_open && `C0.data_req_addr_o == act_on) begin
+      $dumpfile(act);
+      $dumpvars(0, mempool_tb);
+      act_open = 1;
+      act_first = cycle;
+    end else if (act_open && `C0.data_req_addr_o == act_off) begin
+      $display("[tb] activity window %0d %0d %0d", act_first, cycle, cycle - act_first);
+      $dumpflush;
+      $finish;
     end
   end
 `endif

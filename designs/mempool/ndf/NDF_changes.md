@@ -4,6 +4,20 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-11-22 — how the tile's power gets its activity
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/D-0041.md`; `hw/rtl/mp_group.sv`, `hw/rtl/mempool_cluster.sv` (simulation-only
+  `GateTile` / `MP_GATE_TILE`), `tests/tb/mempool_tb.sv` (`HalfPeriod`, the `+act` window),
+  `tests/mempool_sim.py`, `tests/power_driver.py`, `hdl/scripts/power.sh` · prefix `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** the user's choice in session cd07bec2, 2026-11-22, among four methods; [[CON-POW-001]],
+  [[CON-METH-001]], [[VER-POW-001]]
+- **Clauses added:** `D-0041`
+- **Clauses modified:** none (`since=` untouched)
+- **Invalidates:** nothing published: no power figure existed for this design. The `power` row in
+  `design.yaml` moves from `unserved` to `run`.
+
 ### 2026-11-15 — the group's channels widened
 
 - **Author:** agent · **Commit:** uncommitted
