@@ -7,7 +7,8 @@ figures/*.pdf, generated/*.tex and derived.json. With data/axi.json (axi_study.p
 TODO #141m) also §V-E's figure and tables. With data/runs256.json (measure.py
 --configs g4t16c4, TODO #141p) it also writes Table I and Figs. 13-15 on the full
 256-core cluster: *_256.pdf, *_256.tex and derived256.json. With data/dma.json (measure_dma.py, the 256-core model per DMA backend count, TODO #141n)
-it draws Fig. 10. The architecture diagrams (Figs. 1,
+it draws Fig. 10. With data/power_tile.json and power_tile_breakdown.json (TODO #141q,
+D-0041, D-0042) it writes Table I's power columns and Fig. 17 for one routed tile. The architecture diagrams (Figs. 1,
 2, 3, 8, 9) are draw_diagrams.py's, from the RTL's parameters and the NDF. The paper itself (TODO #R9: the
 original's text with these results put in) lives in the private repo, at
 docs/reports-internal/mempool-paper/mempool/, whose Makefile runs this script
@@ -656,6 +657,109 @@ def write_macros_full(runs, km, dm, am):
         + "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(mac.items())))
 
 
+# The paper's power (tc23 Table I, Fig. 17; restated in CON-POW-001): the cluster's
+# W and GOPS/W per kernel, and matmul's tile and core rows as shares of their parent
+P_POW = {"matmul": (1.67, 103), "conv2d": (1.27, 159), "dct": (1.09, 92), "axpy": (1.51, 36), "dotp": (1.50, 37)}
+P_TILE_SHARE = {"cores": 61, "spm_ic": 26, "spm": 8, "icache": 4, "axi": 1}
+P_TILE_MW = 23.7
+P_CORE_SHARE = {"snitch": 75, "ipu": 25}   # the paper's Snitch 61 % + rest 14 %; ours has no rest row
+POW_ROWS = (("cores", "cores ($\\times$4)"), ("spm_ic", "SPM interconnect"), ("spm", "SPM banks"),
+            ("icache", "instruction cache"), ("axi", "AXI"))
+
+
+def power_shares(run):
+    """matmul's tile and core shares from power_tile_breakdown.json (D-0042), with the
+    clock tree shared out by each component's clock sinks: the paper has no clock row."""
+    w = dict(run["by_component_clock_shared_w"])
+    w["cores"] = w["snitch"] + w["ipu"]
+    tot = run["total_w"]
+    tile = {c: w[c] / tot * 100 for c, _ in POW_ROWS}
+    core = {c: w[c] / w["cores"] * 100 for c in ("snitch", "ipu")}
+    return w, tile, core
+
+
+def fig_power(run, total_w, name="fig17_power_tile.pdf"):
+    """Fig. 17 for one tile (TODO #141q): matmul's tile power by component, and the
+    cores' by part, as shares beside the paper's tile and core rows."""
+    w, tile, core = power_shares(run)
+    fig, (a, b) = plt.subplots(1, 2, figsize=(COL, 1.75), gridspec_kw={"width_ratios": [5, 2.2]})
+    h = 0.38
+    for ax, rows, ours_, paper, title in (
+            (a, [(c, l.replace("$\\times$", "×")) for c, l in POW_ROWS], tile, P_TILE_SHARE,
+             f"tile: {total_w * 1e3:.1f} mW (paper {P_TILE_MW} mW)"),
+            (b, [("snitch", "Snitch\n+ rest"), ("ipu", "IPU")], core, P_CORE_SHARE, "one core")):
+        ys = range(len(rows))
+        ax.barh([y - h / 2 - 0.01 for y in ys], [ours_[c] for c, _ in rows], h, color=C1, label="ours (ASAP7)")
+        ax.barh([y + h / 2 + 0.01 for y in ys], [paper[c] for c, _ in rows], h, color=GRID, edgecolor=INK2,
+                linewidth=0.4, label="paper (22FDX)")
+        for y, (c, _) in zip(ys, rows):
+            ax.text(ours_[c] + 1.5, y - h / 2 - 0.01, f"{ours_[c]:.0f} %", va="center", fontsize=5.5, color=INK)
+        ax.set_yticks(list(ys), [l for _, l in rows])
+        ax.invert_yaxis()
+        ax.set_xlim(0, 100)
+        ax.set_xlabel("share of parent (%)")
+        ax.set_title(title, color=INK)
+        ax.grid(axis="y", visible=False)
+    hd, lb = a.get_legend_handles_labels()
+    fig.legend(hd, lb, loc="upper center", bbox_to_anchor=(0.5, 1.1), ncol=2)
+    fig.tight_layout(w_pad=0.6)
+    fig.savefig(FIG / name, **SAVE)
+    plt.close(fig)
+
+
+def write_power(pt, br, km):
+    """Table I's power columns and Fig. 17, for one routed tile (TODO #141q, D-0041,
+    D-0042): generated/tab_power_256.tex, generated/macros_power.tex and
+    figures/fig17_power_tile.pdf. The tile's GOPS/W counts its 1/64 of the cluster's
+    operations (the kernels split work evenly over the tiles) against the tile's
+    power alone: no group, cluster or L2 power, so it bounds the cluster's from above."""
+    c, period = FULL, pt["clock_period_ps"] * 1e-12
+    runs = {r["workload"]: r for r in pt["runs"]}
+    bd = {r["workload"]: r for r in br["runs"]}
+    tiles = km[(c, KERNELS[0])]["cores"] // 4
+    mac, lines = {}, []
+    eff = {}
+    for k in KERNELS:
+        r, x, n = runs[k], km[(c, k)], tex_name(k)
+        if r["coverage_pct"] < 99.0:
+            raise SystemExit(f"make_figures: power_tile.json's {k} run covers {r['coverage_pct']} % of the cells")
+        gops = x["ops"] / tiles / (x["cycles"] * period) / 1e9
+        eff[k] = gops / r["total_w"]
+        mac[f"Pow{n}"] = f(r["total_w"] * 1e3, 1)
+        mac[f"Pow{n}Gopsw"] = f(eff[k], 0)
+        pw, pe = P_POW[k]
+        lines.append(f"{LABEL[k]} & {ours(f(r['total_w'] * 1e3, 1))} & {tc23(f(pw))} & "
+                     f"{ours(f(eff[k], 0))} & {tc23(str(pe))} \\\\")
+    (GEN / "tab_power_256.tex").write_text("\n".join(lines) + "\n")
+    tot = [runs[k]["total_w"] * 1e3 for k in KERNELS]
+    mac["PowMin"], mac["PowMax"] = f(min(tot), 1), f(max(tot), 1)
+    mac["PowGopswMin"], mac["PowGopswMax"] = f(min(eff.values()), 0), f(max(eff.values()), 0)
+    mac["PowTiles"] = str(tiles)
+    mac["PowSixtyFour"] = f(runs["matmul"]["total_w"] * tiles, 2)
+    mac["PowFreq"] = f(1e-6 / period, 0)
+    g = runs["matmul"]["groups_w"]
+    mac["PowMacro"] = f(g["macro"]["total"] * 1e3, 1)
+    mac["PowMacroShare"] = f(g["macro"]["total"] / runs["matmul"]["total_w"] * 100, 0)
+    mac["PowClock"] = f(g["clock"]["total"] * 1e3, 1)
+    mac["PowClockShare"] = f(g["clock"]["total"] / runs["matmul"]["total_w"] * 100, 0)
+    m = bd["matmul"]
+    w, tile, core = power_shares(m)
+    for comp, key in (("cores", "Cores"), ("spm_ic", "SpmIc"), ("spm", "Spm"), ("icache", "Icache"), ("axi", "Axi")):
+        mac[f"PowSh{key}"] = f(tile[comp], 0)
+        mac[f"PowMw{key}"] = f(w[comp] * 1e3, 1)
+    mac["PowShSnitch"], mac["PowShIpu"] = f(core["snitch"], 0), f(core["ipu"], 0)
+    mac["PowCoreMw"] = f(w["cores"] / 4 * 1e3, 1)
+    unc = sum(m["by_rule_w"].get(r, 0.0) for r in ("3", "4", "5"))
+    mac["PowUncertain"] = f(unc / m["total_w"] * 100, 1)
+    unc_all = [sum(x["by_rule_w"].get(r, 0.0) for r in ("3", "4", "5")) / x["total_w"] * 100 for x in br["runs"]]
+    mac["PowUncertainMin"], mac["PowUncertainMax"] = f(min(unc_all), 0), f(max(unc_all), 0)
+    mac["PowRunDate"], mac["PowRunCommit"] = pt["date"].split()[0], pt["commit"]
+    fig_power(m, runs["matmul"]["total_w"])
+    (GEN / "macros_power.tex").write_text(
+        "% written by scripts/make_figures.py from data/power_tile.json and data/power_tile_breakdown.json"
+        " -- do not edit\n" + "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(mac.items())))
+
+
 def write_macros_dma(dma):
     """generated/macros_dma.tex: Fig. 10's numbers for the paper's text (TODO #R9):
     per direction, the utilisation at the smallest and largest transfer, the spread
@@ -866,7 +970,11 @@ def main() -> int:
         bad = [r["program"] for r in runs256["runs"] if not r["ok"]]
         if bad:
             raise SystemExit(f"make_figures: runs256.json has runs that did not pass: {bad}")
-        write_full(runs256, {(r["config"], r["program"]): r for r in runs256["runs"]})
+        by256 = {(r["config"], r["program"]): r for r in runs256["runs"]}
+        write_full(runs256, by256)
+        pw, pb = PAPER / "data" / "power_tile.json", PAPER / "data" / "power_tile_breakdown.json"
+        if pw.exists() and pb.exists():   # Table I's power and Fig. 17, one tile (TODO #141q)
+            write_power(json.loads(pw.read_text()), json.loads(pb.read_text()), kernel_metrics(by256, (FULL,)))
     axi = PAPER / "data" / "axi.json"
     if axi.exists():
         rec = json.loads(axi.read_text())

@@ -18,6 +18,7 @@ becomes its weekly refresh rather than a second copy.
 | 3, refreshed | 2026-11-19 | 105f8004 | no new record; D-0040's wider group channels added as a deviation |
 | 3, refreshed | 2026-11-21 | 6695f256 | no new record; D-0031's tile-macro group and D-0036's RO-cache macro carried into the deviations table |
 | 3, refreshed | 2026-11-22 | verilax-R9 | no new record; D-0041's power method (the routed tile inside the RTL cluster) added as a deviation |
+| 4 | 2026-11-23 | verilax-R9 | adds [`paper/data/power_tile.json`](paper/data/power_tile.json) (#141q, commit `f84f1a8`, 2026-11-22 11:19 UTC) and [`paper/data/power_tile_breakdown.json`](paper/data/power_tile_breakdown.json) (D-0042, 2026-11-22 12:52 UTC): Table 1's power columns and Fig. 17 for one tile |
 
 **Changes since the last edition:** none. This is the first edition, so no
 placeholder was filled and no number moved. Later on 2026-10-28 (TODO #141j) the
@@ -182,16 +183,24 @@ uniformly over every other SPM word. λ = 0.01–1.00 in steps of 0.01.
 
 | Kernel | IPC: paper / ours 256c (16c) | OP/cycle/core: paper ÷ 256 / ours 256c (16c) | Power, GOPS/W | Verdict (IPC; OP/cycle) | Rests on |
 | --- | --- | --- | --- | --- | --- |
-| matmul | 0.88 / **0.77** (0.80–0.86) | 1.113 / **0.910** (0.92–0.98) | not yet | `deviates` (−12 %; −18 %) | D-0027, D-0018 |
-| 2dconv | 0.87 / **0.58** (0.49–0.52) | 1.312 / **0.344** (0.41–0.43) | not yet | `deviates` (−34 %; −74 %) | D-0027 |
-| dct | 0.93 / **0.64** (0.64–0.66) | 0.656 / **0.322** (0.32–0.33) | not yet | `deviates` (−31 %; −51 %) | D-0027 |
-| axpy | 0.76 / **0.52** (0.58–0.59) | 0.352 / **0.213** (0.23–0.26) | not yet | `deviates` (−31 %; −40 %) | D-0027 |
-| dotp | 0.74 / **0.52** (0.64–0.68) | 0.359 / **0.269** (0.34–0.35) | not yet | `deviates` (−30 %; −25 %) | D-0027 |
+| matmul | 0.88 / **0.77** (0.80–0.86) | 1.113 / **0.910** (0.92–0.98) | tile **38.9 mW**, **31** GOPS/W (paper: cluster 1.67 W, 103); not judged | `deviates` (−12 %; −18 %) | D-0027, D-0018 |
+| 2dconv | 0.87 / **0.58** (0.49–0.52) | 1.312 / **0.344** (0.41–0.43) | tile **38.4 mW**, **12** GOPS/W (paper: cluster 1.27 W, 159); not judged | `deviates` (−34 %; −74 %) | D-0027 |
+| dct | 0.93 / **0.64** (0.64–0.66) | 0.656 / **0.322** (0.32–0.33) | tile **39.0 mW**, **11** GOPS/W (paper: cluster 1.09 W, 92); not judged | `deviates` (−31 %; −51 %) | D-0027 |
+| axpy | 0.76 / **0.52** (0.58–0.59) | 0.352 / **0.213** (0.23–0.26) | tile **37.1 mW**, **8** GOPS/W (paper: cluster 1.51 W, 36); not judged | `deviates` (−31 %; −40 %) | D-0027 |
+| dotp | 0.74 / **0.52** (0.64–0.68) | 0.359 / **0.269** (0.34–0.35) | tile **36.4 mW**, **10** GOPS/W (paper: cluster 1.50 W, 37); not judged | `deviates` (−30 %; −25 %) | D-0027 |
 
 IPC here counts barrier sleep (D-0021 item 4). It is measured with `minstret`
 in an instrumented copy of the kernels (`paper/scripts/measure.py`). Power and
-GOPS/W need #141q: its stage runs for one routed tile since 2026-11-22 (D-0041),
-and the five kernels' tile power is not yet in a record here. At 256 cores IPC falls against 16c for matmul, axpy and dotp:
+GOPS/W are one routed tile's, from [`paper/data/power_tile.json`](paper/data/power_tile.json)
+(#141q, D-0041): the tile at 333 MHz, ASAP7 TT, its activity from the 256-core RTL
+run, and its GOPS/W its 1/64 of the kernel's operations over its own power. They
+omit the group, cluster and L2 power, so they bound the cluster's from above, and
+D-0020 never judges absolute power or GOPS/W; the normalised form (OP per
+add-equivalent) needs Fig. 16's `add` energy (#141r). The tile draws 36.4–39.0 mW
+whatever the kernel: its SRAM macros' 17.4 mW (45 % on matmul) and its clock
+tree's 8.1 mW (21 %) do not move with the workload (FakeRAM's flat per-edge energy,
+an ungated clock). 64 such tiles alone would draw 2.49 W on matmul, against the
+paper's 1.67 W for the whole cluster. At 256 cores IPC falls against 16c for matmul, axpy and dotp:
 the barrier's sleep, which counts as zero issue, grows with the core count (Fig. 14).
 
 ### Fig. 13: scaling (VER-SCALE-001)
@@ -318,7 +327,23 @@ frontiers narrower than the team, as D-0037 notes.
 
 | | Paper | Ours | Verdict |
 | --- | --- | --- | --- |
-| Cores 56 %, SPM interconnect 30 %, banks 7 % (matmul) | as stated | not yet in a record. Since 2026-11-22 the tile's power is measured by D-0041's method (global tile 1 routed, inside the 256-core RTL cluster, traced over the kernel's region; first run: dotp **36.4 mW** at 333 MHz, ASAP7 TT, with the SRAM macros 48 % of it, against the paper's 8 % SPM share, an artefact of FakeRAM's flat per-edge energy). The breakdown by CON-POW-001's levels waits on #141q's fold and on the group and cluster (#141f). The ORFS default-activity estimate (0.123 W) is not used | `not run` (#141q, #141f) |
+| Cluster: cores 56 %, SPM interconnect 30 %, banks 7 % (matmul) | as stated | not yet: no group or cluster layout | `not run` (#141f) |
+| Tile, matmul: cores ×4 / SPM interconnect / SPM banks / I$ / AXI | 23.7 mW: 61 / 26 / 8 / 4 / 1 % | **38.9 mW**: **23 / 6 / 50 / 19 / 1 %** (9.1 / 2.5 / 19.6 / 7.4 / 0.3 mW), the clock tree shared out by each component's clock sinks | `deviates` on four of five shares (±10 points); AXI `reproduced` |
+| Core, matmul: Snitch (with the rest) / IPU | 3.6 mW: 75 / 25 % | **2.3 mW**: **78 / 22 %** | `reproduced` (±10 points) |
+| Ranking: computation first, the interconnect second | as stated | banks first, cores second, the I$ third, the interconnect fourth | `deviates` |
+
+Fig. 17 is drawn for one tile, `paper/figures/fig17_power_tile.pdf`, from
+[`paper/data/power_tile_breakdown.json`](paper/data/power_tile_breakdown.json)
+(D-0042). The routed tile is flat, so 165 k of its 199 k cells keep no name; they
+are given a component by the cones they sit between, and the uncertain rules
+decide 9.5 % of matmul's power (7–11 % over the five kernels). Three causes, two
+of them ours, explain the deviation: FakeRAM's macros charge a flat energy per
+clock edge, accessed or not (D-0041), which inflates the banks; the L0 lines are
+flip-flops on an ungated clock instead of latches (D-0026), which inflates the
+I$; and the interconnect's share is a lower bound, since a crossbar cell next to
+a core's registers can be counted as the core's (D-0042). The core-level split,
+where none of the three applies, agrees. Absolute mW are ASAP7's and not judged
+(D-0020).
 
 ### Table 2: related work
 
@@ -383,6 +408,19 @@ puts the macros at 48 % of the tile against the paper's 8 % SPM share. Fig. 17's
 banks share and Table 1's GOPS/W will carry that caveat. The five kernels' tile
 power is not yet a record in [`paper/data/`](paper/data/); #141q folds it in.
 
+**Edition 4, 2026-11-23, against the 2026-11-22 refresh:** #141q's two power
+records landed (`be4d818`, `009e000`), so Table 1's power and GOPS/W columns and
+Fig. 17 are filled, for one tile: `make_figures.py` writes
+`generated/tab_power_256.tex`, `generated/macros_power.tex` and
+`figures/fig17_power_tile.pdf`. In the paper, Table 1 gains the original's two
+columns as a second tabular (ours per tile in mW and GOPS/W, the paper's per
+cluster), §8.1's text says what one tile draws and why it does not vary, the
+methodology says how the tile's power is obtained, Fig. 17's placeholder is the
+tile and core breakdown beside the paper's rows, and §8.2.4's text is rewritten:
+our tile's power goes to the banks first (50 %), not to the cores (23 %, paper
+61 %). Placeholders left: Figs. 6, 7 (#141l), 12 (#141o), 16 (#141r), and
+Fig. 17's group and cluster levels (#141f). No cycle count moved.
+
 ## Architectural deviations from the paper
 
 Each of these is declared in its decision record. The verdicts above already
@@ -404,7 +442,7 @@ account for them.
 | Tile AXI adapter | not described | registered request (+1 cycle to L2) | D-0019, D-0030 |
 | AXI tree registers | the tree's radix and RO cache only; where it is registered is not said | a two-entry skid register on each of a tile's five AXI channels, between the tile and the tree (`AxiTileCut`, since 2026-11-13): +1 cycle each way on refills, L2, peripheral and RO-cache round trips; SPM, DMA and the L2's own 12 cycles unchanged; ≈38 k flip-flops per group. **Not in any record yet** (below) | D-0039 |
 | Group floorplan dimensions | the shape only (tiles 4×4, central interconnect, AXI tree and RO cache on one edge); no channel widths | 60 µm channels between tiles, a 150 µm central area, a 120 µm left strip: die 1573 × 1553 µm (2.44 mm²), about 0.85 mm² around the tiles for the glue; widened from 30/100 µm after the first global route stalled at 82 % utilisation | D-0040 |
-| Power measurement | post-layout power with simulated activity (CON-METH-001); how a tile's activity was obtained is not said | the **routed tile** swapped in for global tile 1 of the **256-core RTL cluster** (simulation only, `MP_GATE_TILE`), traced over the kernel's region; TT, RVT, 3000 ps, routed SPEF; one worker tile stands for 64; the SRAM banks' energy is FakeRAM's flat per-edge model, so the banks' share is inflated (48 % of dotp's 36.4 mW against the paper's 8 %); not signoff (one corner, no IR drop) | D-0041 |
+| Power measurement | post-layout power with simulated activity (CON-METH-001); how a tile's activity was obtained is not said | the **routed tile** swapped in for global tile 1 of the **256-core RTL cluster** (simulation only, `MP_GATE_TILE`), traced over the kernel's region; TT, RVT, 3000 ps, routed SPEF; one worker tile stands for 64; the SRAM banks' energy is FakeRAM's flat per-edge model, so the banks' share is inflated (macros 45 % of matmul's 38.9 mW; banks with their logic 50 %, against the paper's 8 %); not signoff (one corner, no IR drop); the flat netlist's unnamed cells given a component by their fan-in and fan-out cones | D-0041, D-0042 |
 | L1 I$ refill | not described | one refill in flight (interim) | D-0017 |
 | Compiler | GCC and LLVM extended, latency-aware scheduling | **unmodified Clang -O3**, Xpulpimg by inline assembly, the GNU linker | D-0018, D-0027 |
 | Kernels | the paper's own, tuned | written here from outlines, **untuned**, weak-scaled | D-0027, D-0028 |
@@ -480,9 +518,10 @@ account for them.
 
 - The six cycle classes and the application loss split at 256 cores: the
   256-core record predates the counters (#141s).
-- No power, energy or post-layout figure. The `power` stage runs for the routed
-  tile since 2026-11-22 (D-0041, #141q), but no power record has landed in
-  [`paper/data/`](paper/data/), and no group or cluster layout exists (#141f).
+- Power for the group and the cluster, and so Fig. 17's upper levels and a
+  cluster-level Table 1 (#141f). Energy per instruction (Fig. 16, #141r), and so
+  any normalised power. The tile's power is in (Table 1, Fig. 17); a better SRAM
+  energy model than FakeRAM's flat one is #141q's.
 - None of the topology, hybrid-addressing-under-load, I$, AXI or DMA studies.
   They need traffic generators, alternative configurations and bus monitors
   (#141g).
