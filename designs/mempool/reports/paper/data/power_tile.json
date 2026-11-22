@@ -1,0 +1,194 @@
+{
+ "written_by": "hdl/scripts/power.sh --design mempool --workload <k> (TODO #141q, D-0041)",
+ "date": "2026-11-22 11:19 UTC",
+ "commit": "f84f1a8",
+ "layout": "mp_tile 6_final, cluster job 5961325 at 348b13c",
+ "method": "global tile 1 of the 256-core RTL cluster is the routed netlist; trace over kernel_t0..kernel_t1, that tile only",
+ "corner": "TT",
+ "vt": "RVT",
+ "clock_period_ps": 3000,
+ "parasitics": "6_final.spef",
+ "caveat": "group macro is the fakeram liberty's flat per-edge energy (D-0041): constant over workloads",
+ "runs": [
+  {
+   "workload": "matmul",
+   "cycles": 143847,
+   "window": "11108..154955",
+   "coverage_pct": 100.0,
+   "total_w": 0.0389,
+   "internal_w": 0.029,
+   "switching_w": 0.00766,
+   "leakage_w": 0.00222,
+   "groups_w": {
+    "sequential": {
+     "internal": 0.00675,
+     "switching": 9.21e-05,
+     "leakage": 3.91e-06,
+     "total": 0.00684
+    },
+    "combinational": {
+     "internal": 0.00204,
+     "switching": 0.00441,
+     "leakage": 1.88e-05,
+     "total": 0.00646
+    },
+    "clock": {
+     "internal": 0.00498,
+     "switching": 0.00316,
+     "leakage": 1.08e-06,
+     "total": 0.00815
+    },
+    "macro": {
+     "internal": 0.0153,
+     "switching": 0.0,
+     "leakage": 0.00219,
+     "total": 0.0174
+    }
+   }
+  },
+  {
+   "workload": "conv2d",
+   "cycles": 19590,
+   "window": "3282..22872",
+   "coverage_pct": 100.0,
+   "total_w": 0.0384,
+   "internal_w": 0.0289,
+   "switching_w": 0.00731,
+   "leakage_w": 0.00222,
+   "groups_w": {
+    "sequential": {
+     "internal": 0.00679,
+     "switching": 5.29e-05,
+     "leakage": 3.89e-06,
+     "total": 0.00684
+    },
+    "combinational": {
+     "internal": 0.00189,
+     "switching": 0.0041,
+     "leakage": 2.03e-05,
+     "total": 0.00601
+    },
+    "clock": {
+     "internal": 0.00498,
+     "switching": 0.00316,
+     "leakage": 1.08e-06,
+     "total": 0.00815
+    },
+    "macro": {
+     "internal": 0.0153,
+     "switching": 0.0,
+     "leakage": 0.00219,
+     "total": 0.0174
+    }
+   }
+  },
+  {
+   "workload": "dct",
+   "cycles": 76499,
+   "window": "8915..85414",
+   "coverage_pct": 100.0,
+   "total_w": 0.039,
+   "internal_w": 0.0291,
+   "switching_w": 0.00764,
+   "leakage_w": 0.00222,
+   "groups_w": {
+    "sequential": {
+     "internal": 0.0068,
+     "switching": 6.77e-05,
+     "leakage": 3.88e-06,
+     "total": 0.00688
+    },
+    "combinational": {
+     "internal": 0.00212,
+     "switching": 0.00441,
+     "leakage": 1.93e-05,
+     "total": 0.00655
+    },
+    "clock": {
+     "internal": 0.00498,
+     "switching": 0.00316,
+     "leakage": 1.08e-06,
+     "total": 0.00815
+    },
+    "macro": {
+     "internal": 0.0152,
+     "switching": 0.0,
+     "leakage": 0.00219,
+     "total": 0.0174
+    }
+   }
+  },
+  {
+   "workload": "axpy",
+   "cycles": 3588,
+   "window": "3334..6922",
+   "coverage_pct": 100.0,
+   "total_w": 0.0371,
+   "internal_w": 0.0287,
+   "switching_w": 0.00627,
+   "leakage_w": 0.00222,
+   "groups_w": {
+    "sequential": {
+     "internal": 0.00694,
+     "switching": 3.39e-05,
+     "leakage": 3.81e-06,
+     "total": 0.00698
+    },
+    "combinational": {
+     "internal": 0.00149,
+     "switching": 0.00307,
+     "leakage": 2.15e-05,
+     "total": 0.00459
+    },
+    "clock": {
+     "internal": 0.00498,
+     "switching": 0.00316,
+     "leakage": 1.08e-06,
+     "total": 0.00815
+    },
+    "macro": {
+     "internal": 0.0153,
+     "switching": 0.0,
+     "leakage": 0.00219,
+     "total": 0.0174
+    }
+   }
+  },
+  {
+   "workload": "dotp",
+   "cycles": 2878,
+   "window": "2387..5265",
+   "coverage_pct": 100.0,
+   "total_w": 0.0364,
+   "internal_w": 0.0284,
+   "switching_w": 0.00576,
+   "leakage_w": 0.00222,
+   "groups_w": {
+    "sequential": {
+     "internal": 0.00692,
+     "switching": 2.8e-05,
+     "leakage": 3.81e-06,
+     "total": 0.00695
+    },
+    "combinational": {
+     "internal": 0.00126,
+     "switching": 0.00257,
+     "leakage": 2.19e-05,
+     "total": 0.00385
+    },
+    "clock": {
+     "internal": 0.00498,
+     "switching": 0.00316,
+     "leakage": 1.08e-06,
+     "total": 0.00815
+    },
+    "macro": {
+     "internal": 0.0152,
+     "switching": 0.0,
+     "leakage": 0.00219,
+     "total": 0.0174
+    }
+   }
+  }
+ ]
+}
