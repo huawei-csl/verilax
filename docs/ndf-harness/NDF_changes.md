@@ -11,6 +11,22 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-11-24 — `power.sh`'s design-owned activity driver
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `20-behavior/flow-stages.md`, `decisions/D-0025.md` (new) ·
+  prefixes `STG` `D` · baseline `spec-v0.1`
+- **Kind:** added, decision
+- **Source:** the weekly walk of `harness.yaml scripts/ hdl/ toolchains/
+  .agents/ Makefile` since 2026-11-17 (2 commits): 0af4047, 009e000 (#141q).
+  [[D-0025]]
+- **Clauses added:** `STG-BODY-008` (`power.sh` runs a design's
+  `power_driver.py`, with `--workload`, the driver's VCD scope, the routed SPEF
+  and the design's macro liberty, and adds `parasitics`, `activity_window`,
+  `activity_workload`, `activity_scope` and `instances.json`); `D-0025`. No
+  `since=` or baseline change.
+- **Invalidates:** nothing; the clause states what `main` already does.
+
 ### 2026-11-17 — `pnr.sh`'s disk guard, DMTCP route and provenance line; the wrapper's scalar ports
 
 - **Author:** andri · **Commit:** this entry's

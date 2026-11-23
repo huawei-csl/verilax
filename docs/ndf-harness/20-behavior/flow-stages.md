@@ -150,6 +150,35 @@ clock tree's nets (STA-1650), so the final timing would run with no parasitics
 on the clock. The ports `pyc_clk` and `pyc_rst` are renamed `clk` and `rst`;
 `rtl.in-reset` ([[DES-SYN-001]]) adds its muxes behind these declarations.
 
+## `power` runs a design's own activity driver when it brings one {#STG-BODY-008}
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=STG-STAGE-002
+     derived-from=hdl/scripts/power.sh -->
+
+A design whose tests directory (`DESIGN_TESTS`, default `designs/<name>/tests`)
+holds `power_driver.py` brings its own activity run, and `hdl/scripts/power.sh`
+MUST use it in place of the `fir6_sim` harness ([[MAN-STAGE-024]], [[D-0025]]).
+A design with neither keeps its MISSING. For a driver's run:
+
+- **The call.** `power.sh` MUST run `power_driver.py --netlist <6_final.v>
+  --out <out>/sim --vcd <out>/activity.vcd --period-ticks <n> --timescale <ts>`,
+  plus `--workload <w>` when `power.sh` was given `--workload <w>`. The driver's
+  last line of output is space-separated `key=value` pairs and MUST name
+  `scope=`, the VCD scope the netlist's instances sit under; `power.sh` MUST exit
+  1 when it names none, and MUST pass the scope to `read_vcd -scope` in braces
+  (a scope with generate indices carries `[ ]`). `--workload` on a design with no
+  driver MUST exit 1. A workload's outputs go under `<out>/<workload>/`.
+- **What it reads.** Every `designs/<name>/pnr/lib/*.lib` (the design's macro
+  liberty) is read beside the cell liberty, for every design, so a macro is not
+  reported at 0. A driver's run also reads `<variant results>/6_final.spef`
+  when ORFS wrote one; the `fir6` path reads no SPEF.
+- **What it writes.** `power.txt` MUST carry `parasitics`, the SPEF's
+  repository-relative path or `none`, and, for each of the driver's `window=`,
+  `workload=` and `scope=`, the row `activity_window`, `activity_workload` and
+  `activity_scope`; `activity_seed` is written only on the `fir6` path. A
+  driver's run MUST also write `instances.json`, OpenROAD's
+  `report_power -instances [get_cells *] -format json`, which a design's own
+  breakdown reads.
+
 ## What a verification stage drove {#STG-TALLY-001}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=HAR-CLASS-002
      depends-on=CHR-GOAL-002 derived-from=scripts/flow.sh -->
