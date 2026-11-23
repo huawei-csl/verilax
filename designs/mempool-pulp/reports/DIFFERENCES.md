@@ -23,6 +23,26 @@ weekly refresh rather than a second copy.
 | 5, refreshed | 2026-11-15 | 8a7ab0e6 | no new record; the group's floorplan (D-0009) and placement setting (D-0010) noted, and that the mempool variant's D-0039 is not in this variant's RTL |
 | 5, refreshed | 2026-11-18 | 727f766a | no new record; the mempool variant's D-0040 (its group's channels widened to 60/150 µm) noted against D-0009 |
 | 5, refreshed | 2026-11-20 | fb8d5cd8 | no new record; D-0007's RO-cache SRAM macro added to the deviations table, which still called the array behavioural |
+| 5, refreshed | 2026-11-24 | verilax-R9 | no new record; the mempool variant's tile power (its #141q, D-0041, D-0042) noted beside Table 1 and Fig. 17, not transferred |
+
+**Edition 5, refreshed 2026-11-24, against the 2026-11-20 refresh:** no paper record
+of this variant landed, so no placeholder was filled, no number moved and the paper's
+text is unchanged. The mempool variant now has power for one routed tile (its #141q,
+D-0041 and D-0042, landed 2026-11-22; ASAP7 TT, 333 MHz): 36.4–39.0 mW over the five
+kernels, about the same whatever the kernel, and for matmul banks 50 %, cores 23 %, I$
+19 %, SPM interconnect 6 %, AXI 1 %, where the paper has 8 / 61 / 4 / 26 / 1 %. None of
+it is transferred here. Unlike the cycle counts, power has no `isa_delta.py`-style
+argument that this variant's four replaced clauses leave it unchanged: its IPU is
+larger (Xpulpimg, D-0003), its DMA has four line requests per backend (D-0008) and
+its tile is a different netlist. Its own power needs the same stage on its own tile:
+`power.sh` serves the mempool variant through a program-driven bench of that tree, and
+this variant's `design.yaml` still marks `power` `unserved` (#148e). The mempool
+variant's figures are quoted beside [Table 1](#table-1-kernels-ver-kern-001)
+and [Fig. 17](#fig-17-power-breakdown-ver-pow-001) as its own, not ours, and so are
+not judged here. The group (#148e, job 6132887) placed and passed CTS but its global
+route had not converged after 11 days on 2026-11-22; the user waits on the mempool
+variant's group job before deciding, so Figs. 11, 12 and 17's group level stay
+`not run`.
 
 **Edition 5, refreshed 2026-11-20, against the 2026-11-18 refresh:** no paper record
 landed, so no placeholder was filled, no number moved and the paper's text is unchanged.
@@ -425,7 +445,9 @@ record, the same binaries' sources before this variant's Xpulpimg.
 IPC here counts barrier sleep (mempool D-0021 item 4). Xpulpimg lowers IPC
 where it removes instructions (dotp: 0.64–0.68 in the mempool tree) while the
 kernel gets faster, so OP/cycle is the fairer comparison between the trees.
-Power and GOPS/W need #148e, #141e and #148f.
+Power and GOPS/W need #148e, #141e and #148f. The mempool variant's tile, for
+comparison only: 36.4–39.0 mW and 8–31 GOPS/W per tile (its D-0041), not transferred
+(refresh of 2026-11-24).
 Clang 18 still emits **0** CORE-V instructions for the five kernels by itself
 ([`paper/generated/tab_xcv.tex`](paper/generated/tab_xcv.tex)); the kernels
 reach Xpulpimg through `runtime.h`'s intrinsics (#148c).
@@ -516,6 +538,7 @@ divider's 13.6–15.2 % against 4.0–4.2 % shows but whose cause is not traced.
 | | Paper | Ours | Verdict |
 | --- | --- | --- | --- |
 | Cores 56 %, SPM interconnect 30 %, banks 7 % (matmul) | as stated | not yet | `not run` (#148e, #148f, #141e) |
+| Tile, matmul: cores / SPM interconnect / banks / I$ / AXI | 23.7 mW: 61 / 26 / 8 / 4 / 1 % | not yet. The mempool variant's tile, not this one's: 38.9 mW, 23 / 6 / 50 / 19 / 1 % (its D-0042) | `not run` (#148e) |
 
 ### Table 2: related work
 
