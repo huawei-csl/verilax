@@ -11,6 +11,18 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-11-24 — a power-only macro liberty view
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `20-behavior/flow-stages.md`, `decisions/D-0026.md` (new) ·
+  prefixes `STG` `D` · baseline `spec-v0.1`
+- **Kind:** modified, decision
+- **Source:** `mempool`'s D-0043 (CACTI energies for its SRAM macros); [[D-0026]]
+- **Clauses added:** `D-0026`
+- **Clauses modified:** `STG-BODY-008` (`pnr/lib-power/<name>.lib` read in place
+  of `pnr/lib/<name>.lib`; the `macro_liberty` rows). No `since=` change.
+- **Invalidates:** nothing. A design without `pnr/lib-power/` reads what it did.
+
 ### 2026-11-24 — `power.sh`'s design-owned activity driver
 
 - **Author:** andri · **Commit:** this entry's

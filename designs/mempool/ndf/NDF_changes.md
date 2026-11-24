@@ -4,6 +4,22 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-11-24 — the SRAM macros' energy from CACTI
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/D-0043.md`; `pnr/sram_energy.py`, `pnr/sram-energy.json`, `pnr/lib-power/*.lib`,
+  `reports/paper/scripts/sram_access_check.py`, `reports/paper/scripts/collect_power.py`,
+  `reports/paper/data/power_tile.json`, `power_tile_breakdown.json`, `sram_access.json`,
+  `tests/test_sram_energy.py`; `hdl/scripts/power.sh` (`pnr/lib-power/`, the harness's D-0026) ·
+  prefix `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** the user's choice in session 19af41f7, 2026-11-24, among three; CACTI 7 at `1ffd8dfb`;
+  [[D-0041]], [[D-0042]], [[CON-POW-001]]
+- **Clauses added:** `D-0043`
+- **Clauses modified:** none (`since=` untouched)
+- **Invalidates:** the tile's power records of 2026-11-22 (`be4d818`, `009e000`) and what #R9's
+  edition four drew from them: the macros' 17.4 mW and the banks' 50 % were FakeRAM's placeholder.
+
 ### 2026-11-22 — the tile's power by component
 
 - **Author:** agent · **Commit:** uncommitted

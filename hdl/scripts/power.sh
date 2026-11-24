@@ -350,8 +350,16 @@ done
 # The design's own macros (SRAMs), the set its config.mk hands ORFS as
 # ADDITIONAL_LIBS. Without them a macro has no power model and its row of
 # report_power reads 0 -- mempool's 16 banks per tile did until TODO #141q.
+# A design may give a power-only view of a macro, pnr/lib-power/<same name>.lib
+# (D-0026): this reads it in place of pnr/lib/'s, and synthesis and P&R never
+# see it, so a better energy model does not make a layout stale. mempool's
+# replace FakeRAM's flat per-edge energy with CACTI's per access (its D-0043).
+MACRO_LIBS=()
 for l in "${REPO_DIR}/${DESIGN_DIR}"/pnr/lib/*.lib; do
-    [ -f "${l}" ] && LIBS+=("${l}")
+    [ -f "${l}" ] || continue
+    p="${REPO_DIR}/${DESIGN_DIR}/pnr/lib-power/$(basename "${l}")"
+    [ -f "${p}" ] && l="${p}"
+    LIBS+=("${l}"); MACRO_LIBS+=("${l#"${REPO_DIR}/"}")
 done
 
 VCD="${OUT}/activity.vcd"
@@ -524,6 +532,8 @@ group_row() { awk -v g="$1" '$1==g {print $2"\t"$3"\t"$4"\t"$5}' "${LOG}" | tail
     # none: pin capacitance only, no wires (fir's path; see A DESIGN'S OWN DRIVER)
     if [ -n "${SPEF}" ]; then printf 'parasitics\t%s\n' "${SPEF#"${REPO_DIR}/"}"
     else printf 'parasitics\tnone\n'; fi
+    # each macro liberty read, so a figure says which energy model it rests on
+    for l in "${MACRO_LIBS[@]}"; do printf 'macro_liberty\t%s\n' "${l}"; done
     if [ "${DEFAULT_ACTIVITY}" = 0 ]; then
         printf 'activity\tsimulated\n'
         printf 'activity_vcd\t%s\n' "${VCD#"${REPO_DIR}/"}"

@@ -1,0 +1,758 @@
+{
+ "written_by": "reports/paper/scripts/sram_access_check.py on each power.sh run's activity.vcd (TODO #141q, D-0043)",
+ "date": "2026-11-24 08:06 UTC",
+ "layout": "mp_tile 6_final, cluster job 5961325 (as power_tile.json)",
+ "checks": "no cycle with we_in and not ce_in; OpenSTA's duty-weighted energy equals the edge-by-edge count",
+ "runs": [
+  {
+   "workload": "matmul",
+   "edges": 143848,
+   "ok": true,
+   "we_without_ce": 0,
+   "max_rel_diff": 7e-06,
+   "bank_reads": 131524,
+   "bank_writes": 1176,
+   "bank_access_per_cycle": 0.0577,
+   "icache_reads": 82328,
+   "icache_writes": 15,
+   "macros": [
+    {
+     "inst": "g_bank[0].i_bank.i_sram.g_bank.i_macro",
+     "reads": 8192,
+     "writes": 64,
+     "we_without_ce": 0,
+     "energy_exact_pj": 381.729,
+     "energy_duty_pj": 381.731
+    },
+    {
+     "inst": "g_bank[10].i_bank.i_sram.g_bank.i_macro",
+     "reads": 8256,
+     "writes": 68,
+     "we_without_ce": 0,
+     "energy_exact_pj": 385.261,
+     "energy_duty_pj": 385.264
+    },
+    {
+     "inst": "g_bank[11].i_bank.i_sram.g_bank.i_macro",
+     "reads": 8256,
+     "writes": 68,
+     "we_without_ce": 0,
+     "energy_exact_pj": 385.261,
+     "energy_duty_pj": 385.264
+    },
+    {
+     "inst": "g_bank[12].i_bank.i_sram.g_bank.i_macro",
+     "reads": 8256,
+     "writes": 68,
+     "we_without_ce": 0,
+     "energy_exact_pj": 385.261,
+     "energy_duty_pj": 385.264
+    },
+    {
+     "inst": "g_bank[13].i_bank.i_sram.g_bank.i_macro",
+     "reads": 8256,
+     "writes": 68,
+     "we_without_ce": 0,
+     "energy_exact_pj": 385.261,
+     "energy_duty_pj": 385.264
+    },
+    {
+     "inst": "g_bank[14].i_bank.i_sram.g_bank.i_macro",
+     "reads": 8256,
+     "writes": 128,
+     "we_without_ce": 0,
+     "energy_exact_pj": 394.69,
+     "energy_duty_pj": 394.693
+    },
+    {
+     "inst": "g_bank[15].i_bank.i_sram.g_bank.i_macro",
+     "reads": 8256,
+     "writes": 128,
+     "we_without_ce": 0,
+     "energy_exact_pj": 394.69,
+     "energy_duty_pj": 394.693
+    },
+    {
+     "inst": "g_bank[1].i_bank.i_sram.g_bank.i_macro",
+     "reads": 8192,
+     "writes": 64,
+     "we_without_ce": 0,
+     "energy_exact_pj": 381.729,
+     "energy_duty_pj": 381.731
+    },
+    {
+     "inst": "g_bank[2].i_bank.i_sram.g_bank.i_macro",
+     "reads": 8192,
+     "writes": 64,
+     "we_without_ce": 0,
+     "energy_exact_pj": 381.729,
+     "energy_duty_pj": 381.731
+    },
+    {
+     "inst": "g_bank[3].i_bank.i_sram.g_bank.i_macro",
+     "reads": 8192,
+     "writes": 64,
+     "we_without_ce": 0,
+     "energy_exact_pj": 381.729,
+     "energy_duty_pj": 381.731
+    },
+    {
+     "inst": "g_bank[4].i_bank.i_sram.g_bank.i_macro",
+     "reads": 8192,
+     "writes": 64,
+     "we_without_ce": 0,
+     "energy_exact_pj": 381.729,
+     "energy_duty_pj": 381.731
+    },
+    {
+     "inst": "g_bank[5].i_bank.i_sram.g_bank.i_macro",
+     "reads": 8192,
+     "writes": 64,
+     "we_without_ce": 0,
+     "energy_exact_pj": 381.729,
+     "energy_duty_pj": 381.731
+    },
+    {
+     "inst": "g_bank[6].i_bank.i_sram.g_bank.i_macro",
+     "reads": 8192,
+     "writes": 64,
+     "we_without_ce": 0,
+     "energy_exact_pj": 381.729,
+     "energy_duty_pj": 381.731
+    },
+    {
+     "inst": "g_bank[7].i_bank.i_sram.g_bank.i_macro",
+     "reads": 8192,
+     "writes": 64,
+     "we_without_ce": 0,
+     "energy_exact_pj": 381.729,
+     "energy_duty_pj": 381.731
+    },
+    {
+     "inst": "g_bank[8].i_bank.i_sram.g_bank.i_macro",
+     "reads": 8196,
+     "writes": 68,
+     "we_without_ce": 0,
+     "energy_exact_pj": 382.539,
+     "energy_duty_pj": 382.541
+    },
+    {
+     "inst": "g_bank[9].i_bank.i_sram.g_bank.i_macro",
+     "reads": 8256,
+     "writes": 68,
+     "we_without_ce": 0,
+     "energy_exact_pj": 385.261,
+     "energy_duty_pj": 385.264
+    },
+    {
+     "inst": "i_l1i.i_data.g_icache.i_macro",
+     "reads": 82328,
+     "writes": 15,
+     "we_without_ce": 0,
+     "energy_exact_pj": 38880.231,
+     "energy_duty_pj": 38880.502
+    }
+   ]
+  },
+  {
+   "workload": "conv2d",
+   "edges": 19591,
+   "ok": true,
+   "we_without_ce": 0,
+   "max_rel_diff": 5.1e-05,
+   "bank_reads": 17928,
+   "bank_writes": 3176,
+   "bank_access_per_cycle": 0.0673,
+   "icache_reads": 6101,
+   "icache_writes": 52,
+   "macros": [
+    {
+     "inst": "g_bank[0].i_bank.i_sram.g_bank.i_macro",
+     "reads": 846,
+     "writes": 94,
+     "we_without_ce": 0,
+     "energy_exact_pj": 53.155,
+     "energy_duty_pj": 53.158
+    },
+    {
+     "inst": "g_bank[10].i_bank.i_sram.g_bank.i_macro",
+     "reads": 1222,
+     "writes": 226,
+     "we_without_ce": 0,
+     "energy_exact_pj": 90.958,
+     "energy_duty_pj": 90.963
+    },
+    {
+     "inst": "g_bank[11].i_bank.i_sram.g_bank.i_macro",
+     "reads": 1098,
+     "writes": 226,
+     "we_without_ce": 0,
+     "energy_exact_pj": 85.332,
+     "energy_duty_pj": 85.337
+    },
+    {
+     "inst": "g_bank[12].i_bank.i_sram.g_bank.i_macro",
+     "reads": 1098,
+     "writes": 226,
+     "we_without_ce": 0,
+     "energy_exact_pj": 85.332,
+     "energy_duty_pj": 85.337
+    },
+    {
+     "inst": "g_bank[13].i_bank.i_sram.g_bank.i_macro",
+     "reads": 1098,
+     "writes": 226,
+     "we_without_ce": 0,
+     "energy_exact_pj": 85.332,
+     "energy_duty_pj": 85.337
+    },
+    {
+     "inst": "g_bank[14].i_bank.i_sram.g_bank.i_macro",
+     "reads": 1470,
+     "writes": 222,
+     "we_without_ce": 0,
+     "energy_exact_pj": 101.581,
+     "energy_duty_pj": 101.586
+    },
+    {
+     "inst": "g_bank[15].i_bank.i_sram.g_bank.i_macro",
+     "reads": 1602,
+     "writes": 94,
+     "we_without_ce": 0,
+     "energy_exact_pj": 87.455,
+     "energy_duty_pj": 87.459
+    },
+    {
+     "inst": "g_bank[1].i_bank.i_sram.g_bank.i_macro",
+     "reads": 850,
+     "writes": 94,
+     "we_without_ce": 0,
+     "energy_exact_pj": 53.337,
+     "energy_duty_pj": 53.339
+    },
+    {
+     "inst": "g_bank[2].i_bank.i_sram.g_bank.i_macro",
+     "reads": 970,
+     "writes": 218,
+     "we_without_ce": 0,
+     "energy_exact_pj": 78.268,
+     "energy_duty_pj": 78.272
+    },
+    {
+     "inst": "g_bank[3].i_bank.i_sram.g_bank.i_macro",
+     "reads": 1218,
+     "writes": 218,
+     "we_without_ce": 0,
+     "energy_exact_pj": 89.519,
+     "energy_duty_pj": 89.524
+    },
+    {
+     "inst": "g_bank[4].i_bank.i_sram.g_bank.i_macro",
+     "reads": 1094,
+     "writes": 218,
+     "we_without_ce": 0,
+     "energy_exact_pj": 83.893,
+     "energy_duty_pj": 83.898
+    },
+    {
+     "inst": "g_bank[5].i_bank.i_sram.g_bank.i_macro",
+     "reads": 1094,
+     "writes": 218,
+     "we_without_ce": 0,
+     "energy_exact_pj": 83.893,
+     "energy_duty_pj": 83.898
+    },
+    {
+     "inst": "g_bank[6].i_bank.i_sram.g_bank.i_macro",
+     "reads": 974,
+     "writes": 222,
+     "we_without_ce": 0,
+     "energy_exact_pj": 79.078,
+     "energy_duty_pj": 79.082
+    },
+    {
+     "inst": "g_bank[7].i_bank.i_sram.g_bank.i_macro",
+     "reads": 974,
+     "writes": 222,
+     "we_without_ce": 0,
+     "energy_exact_pj": 79.078,
+     "energy_duty_pj": 79.082
+    },
+    {
+     "inst": "g_bank[8].i_bank.i_sram.g_bank.i_macro",
+     "reads": 1098,
+     "writes": 226,
+     "we_without_ce": 0,
+     "energy_exact_pj": 85.332,
+     "energy_duty_pj": 85.337
+    },
+    {
+     "inst": "g_bank[9].i_bank.i_sram.g_bank.i_macro",
+     "reads": 1222,
+     "writes": 226,
+     "we_without_ce": 0,
+     "energy_exact_pj": 90.958,
+     "energy_duty_pj": 90.963
+    },
+    {
+     "inst": "i_l1i.i_data.g_icache.i_macro",
+     "reads": 6101,
+     "writes": 52,
+     "we_without_ce": 0,
+     "energy_exact_pj": 2914.81,
+     "energy_duty_pj": 2914.959
+    }
+   ]
+  },
+  {
+   "workload": "dct",
+   "edges": 76500,
+   "ok": true,
+   "we_without_ce": 0,
+   "max_rel_diff": 1.3e-05,
+   "bank_reads": 95867,
+   "bank_writes": 6320,
+   "bank_access_per_cycle": 0.0835,
+   "icache_reads": 32905,
+   "icache_writes": 22,
+   "macros": [
+    {
+     "inst": "g_bank[0].i_bank.i_sram.g_bank.i_macro",
+     "reads": 6192,
+     "writes": 432,
+     "we_without_ce": 0,
+     "energy_exact_pj": 348.82,
+     "energy_duty_pj": 348.824
+    },
+    {
+     "inst": "g_bank[10].i_bank.i_sram.g_bank.i_macro",
+     "reads": 5808,
+     "writes": 388,
+     "we_without_ce": 0,
+     "energy_exact_pj": 324.483,
+     "energy_duty_pj": 324.487
+    },
+    {
+     "inst": "g_bank[11].i_bank.i_sram.g_bank.i_macro",
+     "reads": 6148,
+     "writes": 388,
+     "we_without_ce": 0,
+     "energy_exact_pj": 339.909,
+     "energy_duty_pj": 339.913
+    },
+    {
+     "inst": "g_bank[12].i_bank.i_sram.g_bank.i_macro",
+     "reads": 6144,
+     "writes": 388,
+     "we_without_ce": 0,
+     "energy_exact_pj": 339.727,
+     "energy_duty_pj": 339.732
+    },
+    {
+     "inst": "g_bank[13].i_bank.i_sram.g_bank.i_macro",
+     "reads": 6147,
+     "writes": 388,
+     "we_without_ce": 0,
+     "energy_exact_pj": 339.864,
+     "energy_duty_pj": 339.868
+    },
+    {
+     "inst": "g_bank[14].i_bank.i_sram.g_bank.i_macro",
+     "reads": 6192,
+     "writes": 388,
+     "we_without_ce": 0,
+     "energy_exact_pj": 341.905,
+     "energy_duty_pj": 341.91
+    },
+    {
+     "inst": "g_bank[15].i_bank.i_sram.g_bank.i_macro",
+     "reads": 6192,
+     "writes": 388,
+     "we_without_ce": 0,
+     "energy_exact_pj": 341.905,
+     "energy_duty_pj": 341.91
+    },
+    {
+     "inst": "g_bank[1].i_bank.i_sram.g_bank.i_macro",
+     "reads": 6192,
+     "writes": 432,
+     "we_without_ce": 0,
+     "energy_exact_pj": 348.82,
+     "energy_duty_pj": 348.824
+    },
+    {
+     "inst": "g_bank[2].i_bank.i_sram.g_bank.i_macro",
+     "reads": 6192,
+     "writes": 432,
+     "we_without_ce": 0,
+     "energy_exact_pj": 348.82,
+     "energy_duty_pj": 348.824
+    },
+    {
+     "inst": "g_bank[3].i_bank.i_sram.g_bank.i_macro",
+     "reads": 5808,
+     "writes": 384,
+     "we_without_ce": 0,
+     "energy_exact_pj": 323.855,
+     "energy_duty_pj": 323.859
+    },
+    {
+     "inst": "g_bank[4].i_bank.i_sram.g_bank.i_macro",
+     "reads": 5808,
+     "writes": 384,
+     "we_without_ce": 0,
+     "energy_exact_pj": 323.855,
+     "energy_duty_pj": 323.859
+    },
+    {
+     "inst": "g_bank[5].i_bank.i_sram.g_bank.i_macro",
+     "reads": 5808,
+     "writes": 384,
+     "we_without_ce": 0,
+     "energy_exact_pj": 323.855,
+     "energy_duty_pj": 323.859
+    },
+    {
+     "inst": "g_bank[6].i_bank.i_sram.g_bank.i_macro",
+     "reads": 5808,
+     "writes": 384,
+     "we_without_ce": 0,
+     "energy_exact_pj": 323.855,
+     "energy_duty_pj": 323.859
+    },
+    {
+     "inst": "g_bank[7].i_bank.i_sram.g_bank.i_macro",
+     "reads": 5808,
+     "writes": 384,
+     "we_without_ce": 0,
+     "energy_exact_pj": 323.855,
+     "energy_duty_pj": 323.859
+    },
+    {
+     "inst": "g_bank[8].i_bank.i_sram.g_bank.i_macro",
+     "reads": 5812,
+     "writes": 388,
+     "we_without_ce": 0,
+     "energy_exact_pj": 324.665,
+     "energy_duty_pj": 324.669
+    },
+    {
+     "inst": "g_bank[9].i_bank.i_sram.g_bank.i_macro",
+     "reads": 5808,
+     "writes": 388,
+     "we_without_ce": 0,
+     "energy_exact_pj": 324.483,
+     "energy_duty_pj": 324.487
+    },
+    {
+     "inst": "i_l1i.i_data.g_icache.i_macro",
+     "reads": 32905,
+     "writes": 22,
+     "we_without_ce": 0,
+     "energy_exact_pj": 15550.271,
+     "energy_duty_pj": 15550.475
+    }
+   ]
+  },
+  {
+   "workload": "axpy",
+   "edges": 3589,
+   "ok": true,
+   "we_without_ce": 0,
+   "max_rel_diff": 0.000279,
+   "bank_reads": 3072,
+   "bank_writes": 1536,
+   "bank_access_per_cycle": 0.0802,
+   "icache_reads": 2,
+   "icache_writes": 7,
+   "macros": [
+    {
+     "inst": "g_bank[0].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 96,
+     "we_without_ce": 0,
+     "energy_exact_pj": 23.797,
+     "energy_duty_pj": 23.804
+    },
+    {
+     "inst": "g_bank[10].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 96,
+     "we_without_ce": 0,
+     "energy_exact_pj": 23.797,
+     "energy_duty_pj": 23.804
+    },
+    {
+     "inst": "g_bank[11].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 96,
+     "we_without_ce": 0,
+     "energy_exact_pj": 23.797,
+     "energy_duty_pj": 23.804
+    },
+    {
+     "inst": "g_bank[12].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 96,
+     "we_without_ce": 0,
+     "energy_exact_pj": 23.797,
+     "energy_duty_pj": 23.804
+    },
+    {
+     "inst": "g_bank[13].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 96,
+     "we_without_ce": 0,
+     "energy_exact_pj": 23.797,
+     "energy_duty_pj": 23.804
+    },
+    {
+     "inst": "g_bank[14].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 96,
+     "we_without_ce": 0,
+     "energy_exact_pj": 23.797,
+     "energy_duty_pj": 23.804
+    },
+    {
+     "inst": "g_bank[15].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 96,
+     "we_without_ce": 0,
+     "energy_exact_pj": 23.797,
+     "energy_duty_pj": 23.804
+    },
+    {
+     "inst": "g_bank[1].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 96,
+     "we_without_ce": 0,
+     "energy_exact_pj": 23.797,
+     "energy_duty_pj": 23.804
+    },
+    {
+     "inst": "g_bank[2].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 96,
+     "we_without_ce": 0,
+     "energy_exact_pj": 23.797,
+     "energy_duty_pj": 23.804
+    },
+    {
+     "inst": "g_bank[3].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 96,
+     "we_without_ce": 0,
+     "energy_exact_pj": 23.797,
+     "energy_duty_pj": 23.804
+    },
+    {
+     "inst": "g_bank[4].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 96,
+     "we_without_ce": 0,
+     "energy_exact_pj": 23.797,
+     "energy_duty_pj": 23.804
+    },
+    {
+     "inst": "g_bank[5].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 96,
+     "we_without_ce": 0,
+     "energy_exact_pj": 23.797,
+     "energy_duty_pj": 23.804
+    },
+    {
+     "inst": "g_bank[6].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 96,
+     "we_without_ce": 0,
+     "energy_exact_pj": 23.797,
+     "energy_duty_pj": 23.804
+    },
+    {
+     "inst": "g_bank[7].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 96,
+     "we_without_ce": 0,
+     "energy_exact_pj": 23.797,
+     "energy_duty_pj": 23.804
+    },
+    {
+     "inst": "g_bank[8].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 96,
+     "we_without_ce": 0,
+     "energy_exact_pj": 23.797,
+     "energy_duty_pj": 23.804
+    },
+    {
+     "inst": "g_bank[9].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 96,
+     "we_without_ce": 0,
+     "energy_exact_pj": 23.797,
+     "energy_duty_pj": 23.804
+    },
+    {
+     "inst": "i_l1i.i_data.g_icache.i_macro",
+     "reads": 2,
+     "writes": 7,
+     "we_without_ce": 0,
+     "energy_exact_pj": 5.559,
+     "energy_duty_pj": 5.561
+    }
+   ]
+  },
+  {
+   "workload": "dotp",
+   "edges": 2879,
+   "ok": true,
+   "we_without_ce": 0,
+   "max_rel_diff": 0.000347,
+   "bank_reads": 3076,
+   "bank_writes": 0,
+   "bank_access_per_cycle": 0.0668,
+   "icache_reads": 7,
+   "icache_writes": 8,
+   "macros": [
+    {
+     "inst": "g_bank[0].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 0,
+     "we_without_ce": 0,
+     "energy_exact_pj": 8.711,
+     "energy_duty_pj": 8.714
+    },
+    {
+     "inst": "g_bank[10].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 0,
+     "we_without_ce": 0,
+     "energy_exact_pj": 8.711,
+     "energy_duty_pj": 8.714
+    },
+    {
+     "inst": "g_bank[11].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 0,
+     "we_without_ce": 0,
+     "energy_exact_pj": 8.711,
+     "energy_duty_pj": 8.714
+    },
+    {
+     "inst": "g_bank[12].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 0,
+     "we_without_ce": 0,
+     "energy_exact_pj": 8.711,
+     "energy_duty_pj": 8.714
+    },
+    {
+     "inst": "g_bank[13].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 0,
+     "we_without_ce": 0,
+     "energy_exact_pj": 8.711,
+     "energy_duty_pj": 8.714
+    },
+    {
+     "inst": "g_bank[14].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 0,
+     "we_without_ce": 0,
+     "energy_exact_pj": 8.711,
+     "energy_duty_pj": 8.714
+    },
+    {
+     "inst": "g_bank[15].i_bank.i_sram.g_bank.i_macro",
+     "reads": 196,
+     "writes": 0,
+     "we_without_ce": 0,
+     "energy_exact_pj": 8.893,
+     "energy_duty_pj": 8.896
+    },
+    {
+     "inst": "g_bank[1].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 0,
+     "we_without_ce": 0,
+     "energy_exact_pj": 8.711,
+     "energy_duty_pj": 8.714
+    },
+    {
+     "inst": "g_bank[2].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 0,
+     "we_without_ce": 0,
+     "energy_exact_pj": 8.711,
+     "energy_duty_pj": 8.714
+    },
+    {
+     "inst": "g_bank[3].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 0,
+     "we_without_ce": 0,
+     "energy_exact_pj": 8.711,
+     "energy_duty_pj": 8.714
+    },
+    {
+     "inst": "g_bank[4].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 0,
+     "we_without_ce": 0,
+     "energy_exact_pj": 8.711,
+     "energy_duty_pj": 8.714
+    },
+    {
+     "inst": "g_bank[5].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 0,
+     "we_without_ce": 0,
+     "energy_exact_pj": 8.711,
+     "energy_duty_pj": 8.714
+    },
+    {
+     "inst": "g_bank[6].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 0,
+     "we_without_ce": 0,
+     "energy_exact_pj": 8.711,
+     "energy_duty_pj": 8.714
+    },
+    {
+     "inst": "g_bank[7].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 0,
+     "we_without_ce": 0,
+     "energy_exact_pj": 8.711,
+     "energy_duty_pj": 8.714
+    },
+    {
+     "inst": "g_bank[8].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 0,
+     "we_without_ce": 0,
+     "energy_exact_pj": 8.711,
+     "energy_duty_pj": 8.714
+    },
+    {
+     "inst": "g_bank[9].i_bank.i_sram.g_bank.i_macro",
+     "reads": 192,
+     "writes": 0,
+     "we_without_ce": 0,
+     "energy_exact_pj": 8.711,
+     "energy_duty_pj": 8.714
+    },
+    {
+     "inst": "i_l1i.i_data.g_icache.i_macro",
+     "reads": 7,
+     "writes": 8,
+     "we_without_ce": 0,
+     "energy_exact_pj": 8.579,
+     "energy_duty_pj": 8.582
+    }
+   ]
+  }
+ ]
+}

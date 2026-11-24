@@ -1,0 +1,72 @@
+{
+  "generator": "designs/mempool/pnr/sram_energy.py (D-0043)",
+  "cacti": {
+    "repo": "https://github.com/HewlettPackard/cacti.git",
+    "commit": "1ffd8dfb10303d306ecd8d215320aea07651e878",
+    "node_nm": 22.0,
+    "vdd": 0.8,
+    "cells": "itrs-hp",
+    "periphery": "itrs-hp",
+    "temperature_k": 300
+  },
+  "scaling": {
+    "target_nm": 7.0,
+    "vdd": 0.7,
+    "dynamic": 0.24361,
+    "leakage": 0.27841,
+    "rule": "E ~ C V^2, C ~ feature size; P_leak ~ W V"
+  },
+  "macros": {
+    "fakeram7_256x32m": {
+      "words": 256,
+      "bits": 32,
+      "cacti_22nm": {
+        "read_nj": 0.000186244,
+        "write_nj": 0.000645081,
+        "leak_mw": 0.118941,
+        "gate_leak_mw": 0.00138266,
+        "access_ns": 0.190547,
+        "area_mm2": 0.00123238
+      },
+      "scaled": {
+        "read_pj": 0.04537,
+        "write_pj": 0.15715,
+        "leakage_uw": 33.499
+      }
+    },
+    "fakeram7_64x256m": {
+      "words": 64,
+      "bits": 256,
+      "cacti_22nm": {
+        "read_nj": 0.00193812,
+        "write_nj": 0.00270638,
+        "leak_mw": 0.20516,
+        "gate_leak_mw": 0.00184833,
+        "access_ns": 0.0909335,
+        "area_mm2": 0.00323817
+      },
+      "scaled": {
+        "read_pj": 0.47214,
+        "write_pj": 0.6593,
+        "leakage_uw": 57.633
+      }
+    },
+    "fakeram7_128x512m": {
+      "words": 128,
+      "bits": 512,
+      "cacti_22nm": {
+        "read_nj": 0.00669901,
+        "write_nj": 0.00992369,
+        "leak_mw": 0.728883,
+        "gate_leak_mw": 0.00599264,
+        "access_ns": 0.128932,
+        "area_mm2": 0.0118487
+      },
+      "scaled": {
+        "read_pj": 1.63193,
+        "write_pj": 2.41749,
+        "leakage_uw": 204.596
+      }
+    }
+  }
+}

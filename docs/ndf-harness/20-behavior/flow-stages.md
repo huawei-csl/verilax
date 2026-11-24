@@ -169,10 +169,14 @@ A design with neither keeps its MISSING. For a driver's run:
   driver MUST exit 1. A workload's outputs go under `<out>/<workload>/`.
 - **What it reads.** Every `designs/<name>/pnr/lib/*.lib` (the design's macro
   liberty) is read beside the cell liberty, for every design, so a macro is not
-  reported at 0. A driver's run also reads `<variant results>/6_final.spef`
-  when ORFS wrote one; the `fir6` path reads no SPEF.
+  reported at 0. Where `designs/<name>/pnr/lib-power/` holds a file of the same
+  name, `power.sh` MUST read that one in its place ([[D-0026]]): a power-only
+  view of the macro, which synthesis and P&R never read. A driver's run also
+  reads `<variant results>/6_final.spef` when ORFS wrote one; the `fir6` path
+  reads no SPEF.
 - **What it writes.** `power.txt` MUST carry `parasitics`, the SPEF's
-  repository-relative path or `none`, and, for each of the driver's `window=`,
+  repository-relative path or `none`, one `macro_liberty` row per macro
+  liberty read (its repository-relative path), and, for each of the driver's `window=`,
   `workload=` and `scope=`, the row `activity_window`, `activity_workload` and
   `activity_scope`; `activity_seed` is written only on the `fir6` path. A
   driver's run MUST also write `instances.json`, OpenROAD's
