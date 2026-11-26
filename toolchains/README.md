@@ -98,9 +98,10 @@ pyCircuit gets measured without moving the pin.
 | `54cfeb4` `test(source): int Table lanes and identity slices` | tests | the old fork's `vec()`/`trunc` fixes, shown to hold in the new language |
 | `f0f1bec` `feat(driver): per-pass IR dump on compile and link` | driver, docs | the old fork's per-pass IR dump: `--dump-pass-ir DIR` on `pycircuit compile`/`link` |
 | `0d3acba` `fix(budgets): raise the fixed analysis budgets about x1024` | 16 files under `compiler/` | pyCircuit 6 bounds its source analyses with compile-time constants; the transaction state analysis's 1 Mi units cover the whole linked package, which one 64-entry reservation station of the design in its own clone exceeds at `link` (TODO #159c). Fork-local: upstream rules out raising limits as their fix, so it is not a PR candidate. fir, fir10ghz and rv32i emit byte-identical Verilog across it |
+| `3cb1e43` `fix(budgets): HardwareSourceCheckLimits.maxWorkUnits 1 Gi -> 16 Gi` | `HardwareAnalysis.h` | the same package-wide budget, once more: with the clone's tile free list as 1 792 registers (a Table write lowers to a whole-table update, TODO #159c), its top passes 1 Gi in the sampled wiring writers phase at `link`. Fork-local, as above; fir, fir10ghz and rv32i emit byte-identical Verilog across it |
 
 The pin is branch `pyc6` on `huawei-csl/pyCircuit` (pushed 2026-11-13, TODO #159d;
-`0d3acba` pushed 2026-11-15, TODO #159c),
+`0d3acba` pushed 2026-11-15, `3cb1e43` 2026-11-26, both TODO #159c),
 so a fresh clone and the cluster can check it out.
 
 **Upstream PRs, prepared and not submitted** (TODO #159d). Two of the commits
