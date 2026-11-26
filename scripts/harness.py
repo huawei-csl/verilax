@@ -655,11 +655,26 @@ def fill(design, text: str, build: str = "", variant: str = "base") -> str:
     return text
 
 
+BYTECODE_DIRS = {"__pycache__"}
+BYTECODE_SUFFIXES = {".pyc", ".pyo"}
+
+
+def _bytecode(rel: Path) -> bool:
+    """Whether a path is Python's byte-code cache, which no stage writes on purpose.
+
+    Importing a design's `hw/*.py` inside a run's frozen copy writes a fresh
+    `__pycache__/*.pyc` there, and counting it made the next run in that copy
+    find every pyCircuit stage stale (P-0012, #162).
+    """
+    return rel.suffix in BYTECODE_SUFFIXES or any(part in BYTECODE_DIRS for part in rel.parts)
+
+
 def _files(path: Path) -> list[tuple[Path, object]]:
     """Every regular file at or under a path, each with its one `stat`.
 
     One stat per file and not three: `<build>/sim` is a verilated model tree and
     the difference is measurable on a check that is supposed to be free.
+    Python's byte-code cache is not a file of the path ([[STG-FRESH-003]]).
     """
     try:
         if path.is_file():
@@ -667,6 +682,8 @@ def _files(path: Path) -> list[tuple[Path, object]]:
         if path.is_dir():
             out = []
             for p in sorted(path.rglob("*")):
+                if _bytecode(p.relative_to(path)):
+                    continue
                 try:
                     if p.is_file():
                         out.append((p, p.stat()))

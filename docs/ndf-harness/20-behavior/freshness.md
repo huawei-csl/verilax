@@ -80,6 +80,12 @@ shell block, and in a table column.
 The **age** of a path MUST be the mtime of its newest regular file, the path
 itself when it is a file. A directory with no files is absent.
 
+Under a directory, Python's byte-code cache MUST NOT count as a file, for the
+age or for the digest: a file whose suffix is `.pyc` or `.pyo`, or any file
+below a `__pycache__` directory. Python writes it on import, so a stage that
+imports a design's sources inside a run's frozen copy would otherwise make
+that copy's next run find the stage's inputs changed (P-0012).
+
 The **digest** of a file MUST be its sha256. The digest of a directory MUST be
 the sha256 of one line per file, in sorted order:
 `<relpath>\0<size>\0<sha256>\n`. A file that is added, removed, renamed or

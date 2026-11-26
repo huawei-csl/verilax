@@ -129,6 +129,25 @@ def test_a_directory_digest_sees_a_file_added_removed_or_renamed(tmp_path: Path)
     assert HM.digest(root) == base
 
 
+def test_pythons_byte_code_cache_is_neither_age_nor_digest(tmp_path: Path) -> None:
+    """P-0012 (#162): a stage that imports a design's `hw/*.py` inside a run's
+    frozen copy writes a fresh `__pycache__/*.pyc` there. Counted, it became the
+    newest input on the next run in that copy and staled every pyCircuit stage."""
+    hw = tmp_path / "hw"
+    src = _touch(hw / "fir_params.py", OLD, b"TAPS = 8\n")
+    base = HM.digest(hw)
+    _touch(hw / "__pycache__" / "fir_params.cpython-313.pyc", NEW, b"\x00bytecode")
+    _touch(hw / "stray.pyc", NEW, b"\x00bytecode")
+    got = HM.age(hw)
+    assert got is not None
+    assert got["witness"] == src, "the byte-code cache was taken as the newest input"
+    assert got["files"] == 1
+    assert HM.digest(hw) == base, "the byte-code cache moved the digest"
+    only_cache = tmp_path / "only-cache"
+    _touch(only_cache / "__pycache__" / "x.cpython-313.pyc", NEW)
+    assert HM.age(only_cache) is None, "a directory of byte-code alone is absent"
+
+
 def test_a_path_over_the_cap_is_not_digested_at_all(tmp_path: Path) -> None:
     """`<build>/sim` is 974 MB and `<build>/pnr` is 22 GB. "" is the honest
     answer that mtime is all this check can afford there, and the row says so

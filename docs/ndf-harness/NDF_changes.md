@@ -11,6 +11,18 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-11-26 — Python's byte-code cache is not a file of a path
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `20-behavior/freshness.md` · prefix `STG` · baseline `spec-v0.1`
+- **Kind:** modified
+- **Source:** `PROBLEMS.md` P-0012; `scripts/harness.py` `_files()`
+- **Clauses modified:** `STG-FRESH-003` (under a directory, `__pycache__/` and
+  `*.pyc`/`*.pyo` count for neither the age nor the digest). No `since=` change.
+- **Invalidates:** nothing published. A stamp whose digest included byte-code is
+  only consulted when an input looks newer than the outputs, so at most one
+  extra rerun of a stage whose real sources changed anyway.
+
 ### 2026-11-24 — a power-only macro liberty view
 
 - **Author:** agent · **Commit:** this entry's
