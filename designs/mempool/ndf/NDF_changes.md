@@ -4,6 +4,18 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-11-26 — the group's channels widened again
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/D-0044.md`, `pnr/group/config.mk` (`MP_CHAN`, `MP_CENTER`, new `MP_IO`) ·
+  prefix `D` · baseline `spec-v0.1`
+- **Kind:** decision, added
+- **Source:** cluster job 6294333's global route (overflow ~35k over four repair rounds, a third of
+  it at the right edge); the user's decision of 2026-11-26.
+- **Clauses added:** [[D-0044]] (supersedes [[D-0040]]'s dimensions).
+- **Invalidates:** the group results of job 6294333 (cancelled); the group's die size
+  (1573 × 1553 µm → 1733 × 1733 µm), and so the cluster's.
+
 ### 2026-11-24 — the SRAM macros' energy from CACTI
 
 - **Author:** agent · **Commit:** uncommitted

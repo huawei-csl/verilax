@@ -62,20 +62,27 @@ export ADDITIONAL_GDS  = $(MP_TILE_RES)/6_final.gds
 #   MP_LEFT     the strip on the left edge for the AXI tree, RO cache and DMA
 #   MP_CHAN     the channel between neighbouring tiles, for the remote ports
 #   MP_CENTER   the central channel between the lower and the upper half
-#   MP_EDGE     the margin on the other three sides
+#   MP_EDGE     the margin on the bottom edge, where no port leaves
+#   MP_IO       the margin on the right and top edges, where the remote ports
+#               leave towards the other groups (io.tcl)
 #
 # The glue is small next to the tiles (CON-AREA-002: 776 of 11 958 kGE, 6 %),
 # but every tile's 2200 pins end in it, so the channels are sized for wires,
 # not for cells. D-0040: the first guess (MP_CHAN 30, MP_CENTER 100) placed at
 # 82 % and did not route (job 6189755); the channels are widened to 60 and 150.
+# D-0044: those did not route either (job 6294333, ~35k overflow over three
+# repair rounds, a third of it in the 10 um strip on the right edge where the
+# remote ports leave); the channels go to 90 and 200, and the right and top
+# edges get their own 80 um margin.
 export MP_LEFT   ?= 120
-export MP_CHAN   ?= 60
-export MP_CENTER ?= 150
+export MP_CHAN   ?= 90
+export MP_CENTER ?= 200
 export MP_EDGE   ?= 10
+export MP_IO     ?= 80
 MP_TILE_W := $(shell awk '/^ *SIZE/ { print $$2; exit }' $(MP_TILE_RES)/mp_tile.lef 2>/dev/null)
 MP_TILE_H := $(shell awk '/^ *SIZE/ { print $$4; exit }' $(MP_TILE_RES)/mp_tile.lef 2>/dev/null)
-MP_DIE_W  := $(shell awk 'BEGIN { if ("$(MP_TILE_W)" != "") print $(MP_LEFT) + 4 * $(MP_TILE_W) + 3 * $(MP_CHAN) + $(MP_EDGE) }')
-MP_DIE_H  := $(shell awk 'BEGIN { if ("$(MP_TILE_H)" != "") print 2 * $(MP_EDGE) + 4 * $(MP_TILE_H) + 2 * $(MP_CHAN) + $(MP_CENTER) }')
+MP_DIE_W  := $(shell awk 'BEGIN { if ("$(MP_TILE_W)" != "") print $(MP_LEFT) + 4 * $(MP_TILE_W) + 3 * $(MP_CHAN) + $(MP_IO) }')
+MP_DIE_H  := $(shell awk 'BEGIN { if ("$(MP_TILE_H)" != "") print $(MP_EDGE) + 4 * $(MP_TILE_H) + 2 * $(MP_CHAN) + $(MP_CENTER) + $(MP_IO) }')
 export MP_TILE_W MP_TILE_H
 export DIE_AREA  = 0 0 $(MP_DIE_W) $(MP_DIE_H)
 export CORE_AREA = 2 2 $(shell awk 'BEGIN { print $(or $(MP_DIE_W),4) - 2, $(or $(MP_DIE_H),4) - 2 }')
