@@ -58,3 +58,11 @@ export MACRO_PLACE_CHANNEL    = 12 12
 
 export CTS_BUF_CELL    = BUFx8_ASAP7_75t_R
 export TNS_END_PERCENT = 100
+
+# --- cts ---------------------------------------------------------------------------
+# CTS's repair_timing made no progress here in 40 min (2026-12-01, #120r): 420
+# iterations at WNS -2740 ps and a flat TNS over 90 k endpoints, the worst
+# auto_axi4xbar_in_1_ar_ready, a port-to-port path through the crossbar that the
+# placeholder 20 % + 20 % boundary budget cannot fit in 500 ps. The block is timed
+# again as a macro in the top, so CTS does not chase it (as #155's top did).
+export SKIP_CTS_REPAIR_TIMING = 1
