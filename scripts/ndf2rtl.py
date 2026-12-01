@@ -581,7 +581,7 @@ def run_round(brief: str, board: Board, r: Round, log: Path, *,
     allowlist — `scripts/ndf2perfsim.py` uses them to keep the round's file tools
     out of the RTL it must be independent of (TODO #154).
     """
-    cmd = ["agent", "-p", brief,
+    cmd = [os.environ.get("AGENT_CMD", "agent"), "-p", brief,
            "--output-format", "stream-json", "--verbose",
            "--permission-mode", permission_mode,
            "--allowedTools", *allow]

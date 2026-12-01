@@ -81,6 +81,14 @@ local_agent() {
   done
 }
 
+# Plus any path named in this clone's untracked $COMMON/info/wt-links, one per
+# line (# comments allowed): links a host's agent CLI needs in every worktree,
+# such as an alias for its config dir pointing at .agents.
+extra_links() {
+  [ -f "$COMMON/info/wt-links" ] || return 0
+  sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e '/^$/d' "$COMMON/info/wt-links"
+}
+
 ignored_in_primary() { git -C "$PRIMARY" check-ignore -q --no-index -- "$1"; }
 
 here_top() { git rev-parse --show-toplevel; }
@@ -103,7 +111,7 @@ ensure_excluded() {
 
 link_host_local() {
   local top=$1 p links
-  mapfile -t links < <(printf '%s\n' "${LINKS[@]}"; local_agent)
+  mapfile -t links < <(printf '%s\n' "${LINKS[@]}"; local_agent; extra_links)
   for p in "${!links[@]}"; do ignored_in_primary "${links[$p]}" || unset "links[$p]"; done
   links=("${links[@]}")
   ensure_excluded "${links[@]}"

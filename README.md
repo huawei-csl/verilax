@@ -339,6 +339,14 @@ conflicts with what lands. For the agent sessions, `wt.sh` can also be the
 version of this section is
 [`.agents/skills/how-to-work-here`](.agents/skills/how-to-work-here/SKILL.md).
 
+The agent configuration lives in `.agents/`. A host whose agent CLI expects its
+config under another directory name links that name to `.agents` in the main
+checkout, excludes it in `.git/info/exclude`, and lists it in
+`.git/info/wt-links` so `wt.sh new` links it into every worktree as well.
+`AGENT_CMD` names the CLI the `ndf2*` loops run (default `agent`), and
+`AGENT_HOME` the directory under which it keeps session logs (default
+`~/.agents`).
+
 ## Publishing
 
 This repository is meant to be public, and two of its mechanisms exist only

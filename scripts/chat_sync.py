@@ -70,7 +70,8 @@ def _now() -> str:
 
 def default_projects_dir(repo: Path = REPO) -> Path:
     """Where the agent keeps this checkout's session logs: the path, non-alphanumerics as '-'."""
-    return Path.home() / ".agents" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(repo))
+    home = Path(os.environ.get("AGENT_HOME") or Path.home() / ".agents").expanduser()
+    return home / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(repo))
 
 
 def _tilde(p: Path) -> str:
