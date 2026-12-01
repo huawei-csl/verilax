@@ -1,7 +1,7 @@
-# XiangShan XSTop assembled over its five hardened blocks (TODO #120o, D-0011).
+# XiangShan XSTop assembled over its eight hardened blocks (TODO #120o, #120r, D-0011).
 #
 # ../config.mk is the flat XSTop, which flow.sh's `synth` stage still reads;
-# this file is that one plus the five block abstracts, so the flat synth is left
+# this file is that one plus the block abstracts, so the flat synth is left
 # as it was.
 #
 # The assembly is its own FLOW_VARIANT (#144e). It shares the flat run's
@@ -17,10 +17,12 @@
 # So the abstracts are listed here by hand, where the block chains wrote them,
 # under the same build root: build/pnr/results/asap7/xiangshan_<Block>/base/
 # <Block>.lef, <Block>_typ.lib and 6_final.gds (the last for the merge). A missing
-# one stops make with no rule to build it. Synth blackboxes the five modules from
+# one stops make with no rule to build it. Synth blackboxes the block modules from
 # those libs (ORFS's slang path passes --blackboxed-module for every liberty
-# cell), so the top's netlist is the glue: nocMisc, the TileLink/AXI/CHI bridges,
-# the peripherals, ~1.25 M of XSTop's 9.38 M cells.
+# cell), so the top's netlist is what is left. Over the first five that was ~1.25 M
+# of XSTop's 9.38 M cells of glue (nocMisc, the two CHI bridges, the peripherals),
+# and its route never cleared (#155); with the glue's three blocks (#120r) the top
+# keeps ~114 k cells of its own.
 #
 # Run on the cluster: designs/xiangshan/hw/pnr/offload-route.sh XSTop ...
 TOP_DIR := $(dir $(lastword $(MAKEFILE_LIST)))
@@ -28,7 +30,9 @@ include $(TOP_DIR)/../config.mk
 
 export FLOW_VARIANT = assembly
 
-XS_BLOCKS = Frontend MemBlock Backend L2Top OpenLLC
+# The five D-0011 blocks (#120n) and the glue's three (#120r: MemMisc is nocMisc,
+# OpenNCB the LLC bridge, OpenNCB_1 the MMIO bridge).
+XS_BLOCKS = Frontend MemBlock Backend L2Top OpenLLC MemMisc OpenNCB OpenNCB_1
 XS_BLOCK_RES = $(WORK_HOME)/results/$(PLATFORM)/$(DESIGN_NICKNAME)_$(1)/base
 export ADDITIONAL_LEFS += $(foreach b,$(XS_BLOCKS),$(call XS_BLOCK_RES,$(b))/$(b).lef)
 export ADDITIONAL_LIBS += $(foreach b,$(XS_BLOCKS),$(call XS_BLOCK_RES,$(b))/$(b)_typ.lib)
@@ -36,16 +40,18 @@ export ADDITIONAL_GDS  += $(foreach b,$(XS_BLOCKS),$(call XS_BLOCK_RES,$(b))/6_f
 
 # --- floorplan ---------------------------------------------------------------------
 # The five blocks are 5.72 mm2 of the die (OpenLLC alone 1880 um square, its four
-# LLC banks), the glue ~0.15 mm2 of cells. So the die is sized by the blocks,
-# not by a utilisation: OpenLLC on the left, Backend and MemBlock stacked beside
-# it (they share ~10 k pins), Frontend and L2Top to their right. 60 um channels.
-# macro-placement.tcl has the coordinates.
+# LLC banks). So the die is sized by the blocks, not by a utilisation: OpenLLC on
+# the left, Backend and MemBlock stacked beside it (they share ~10 k pins),
+# Frontend and L2Top to their right. #120r's three glue blocks (~0.38 mm2) add a
+# row above MemBlock and L2Top, which grows the die from 1960 to 2260 um tall:
+# OpenNCB beside OpenLLC, OpenNCB_1 next to it, MemMisc over L2Top. 60 um
+# channels. macro-placement.tcl has the coordinates.
 # The flat config's CORE_UTILIZATION is emptied: ORFS refuses two floorplan
 # methods at once (job 5705829's first floorplan, 2026-10-23).
 export CORE_UTILIZATION  =
 export CORE_ASPECT_RATIO =
-export DIE_AREA  = 0 0 3640 1960
-export CORE_AREA = 4 4 3636 1956
+export DIE_AREA  = 0 0 3640 2260
+export CORE_AREA = 4 4 3636 2256
 export MACRO_PLACEMENT_TCL = $(abspath $(TOP_DIR)/macro-placement.tcl)
 export MACRO_PLACE_HALO    = 10 10
 

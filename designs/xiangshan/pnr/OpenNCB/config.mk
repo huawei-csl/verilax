@@ -44,9 +44,11 @@ export SYNTH_ARGS              = -noshare
 export SYNTH_MEMORY_MAX_BITS   = 262144
 
 # --- floorplan + macro placement ------------------------------------------------
-# The top's figures. No macros: the block is glue and its queues. Pins on all
-# four sides for the first run; which edge faces which neighbour follows once
-# the block's size is known and the top's macro-placement.tcl places it.
+# The top's figures. No macros: the block is glue and its queues. In the top
+# (../XSTop/macro-placement.tcl) it sits right of OpenLLC and above MemBlock:
+# its CHI side faces OpenLLC on the left, its AXI side faces MemMisc (NocMisc)
+# on the right, so its pins go on those two edges only.
+export PLACE_PINS_ARGS = -exclude top:* -exclude bottom:*
 export CORE_UTILIZATION       = 40
 export CORE_ASPECT_RATIO      = 1
 export CORE_MARGIN            = 4

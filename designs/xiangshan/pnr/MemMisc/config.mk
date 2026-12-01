@@ -45,9 +45,10 @@ export SYNTH_ARGS              = -noshare
 export SYNTH_MEMORY_MAX_BITS   = 262144
 
 # --- floorplan + macro placement ------------------------------------------------
-# The top's figures. No macros: the block is glue and its queues. Pins on all
-# four sides for the first run; which edge faces which neighbour follows once
-# the block's size is known and the top's macro-placement.tcl places it.
+# The top's figures. No macros: the block is glue and its queues. In the top
+# (../XSTop/macro-placement.tcl) it sits above L2Top, right of the two bridges,
+# and also drives the chip's memory, peripheral and debug ports, so its pins
+# stay on all four edges.
 export CORE_UTILIZATION       = 40
 export CORE_ASPECT_RATIO      = 1
 export CORE_MARGIN            = 4
