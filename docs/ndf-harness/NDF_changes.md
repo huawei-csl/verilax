@@ -11,6 +11,21 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-01 — the agent an `agentic` generator runs
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `30-interfaces/cli.md`, `decisions/D-0027.md` (new) ·
+  prefixes `CLI` `D` · baseline `spec-v0.1`
+- **Kind:** added, decision
+- **Source:** the weekly walk of `harness.yaml scripts/ hdl/ toolchains/
+  .agents/ Makefile` since 2026-11-24 (3 commits): 4719145 (`AGENT_CMD`);
+  c7e6d52 already carried its own `STG-FRESH-003` edit; 700320a moves a pin
+  the tree does not name. [[D-0027]]
+- **Clauses added:** `CLI-GEN-001` (a round runs `AGENT_CMD`, default `agent`,
+  with `-p`, `stream-json`, the permission mode and the tool lists, in order);
+  `D-0027`. No `since=` or baseline change.
+- **Invalidates:** nothing; the clause states what `main` already does.
+
 ### 2026-11-26 — Python's byte-code cache is not a file of a path
 
 - **Author:** andri · **Commit:** this entry's

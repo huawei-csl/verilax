@@ -400,3 +400,32 @@ its own sources. The run MUST warn, naming the paths, and record them in
 `meta.tsv` as `src_written_n` and `src_written`; its name and its numbers stand.
 
 **Under `--dry-run`** no second snapshot is taken.
+
+## The agent an `agentic` generator runs {#CLI-GEN-001}
+<!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=HAR-PROV-003
+     derived-from=scripts/ndf2rtl.py -->
+
+A generator marked `agentic` ([[MAN-GEN-001]], [[MAN-GEN-002]]) runs each round
+as one headless turn of an agent command-line tool, through
+`ndf2rtl.run_round`, which `ndf2harness` and `ndf2perfsim` call too
+([[D-0027]]). The tool is named by the environment, never by the script:
+
+```text ndf:normative
+variable     default    used for
+AGENT_CMD    agent      the executable each round runs
+```
+
+A round MUST run it from the main checkout's root with these arguments, in
+this order, and read its standard output as a stream of JSON lines:
+
+```text ndf:normative
+-p <brief>
+--output-format stream-json --verbose
+--permission-mode <mode>
+--allowedTools <entry>...
+--disallowedTools <entry>...   only when the round has deny rules
+--model <model>                only when one was given
+```
+
+Which tool answers to `AGENT_CMD` does not change a gate's verdict: the gate
+decides an `agentic` role ([[HAR-PROV-003]]), not the agent's report.
