@@ -4,6 +4,20 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-12-01 — the group's floorplan follows the mempool tree's D-0044 (D-0011)
+
+- **Author:** agent · **Commit:** uncommitted
+- **Scope:** `decisions/`, `pnr/group/config.mk` (`MP_CHAN`, new `MP_IO`),
+  `pnr/group/macro-placement.tcl` (the RO cache SRAM's height) · prefixes `D` ·
+  baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** cluster job 6132887's global route (nine passes, flat overflow);
+  the mempool tree's `D-0044`; the user's choice, 2026-12-01.
+- **Clauses added:** [[D-0011]] (supersedes [[D-0009]]'s dimensions).
+- **Clauses modified:** none.
+- **Invalidates:** job 6132887's group results (cancelled); the group's die
+  (1587.5 × 1617.5 µm → 1747.5 × 1747.5 µm), and so the cluster's.
+
 ### 2026-11-10 — the group's global placement without routability mode (D-0010)
 
 - **Author:** agent · **Commit:** uncommitted

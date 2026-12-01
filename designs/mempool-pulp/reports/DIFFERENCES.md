@@ -72,7 +72,11 @@ overflow flat at about 36 000 gcells, so the channels between the tile macros ar
 doubled, 30 → 60 µm, and the central one 100 → 200 µm: the group's die grows from
 2.18 to **2.57 mm² (+18 %)**, all of it glue channel (D-0009). The run on that floorplan
 diverged in global placement under routability mode, so placement now runs without it
-(D-0010; cluster job 6132887). Both bear on Figs. 11 and 12 once the group is hardened:
+(D-0010). That run (cluster job 6132887) then spent 20 days in global route on the same
+plateau, as the mempool variant's group did, so the group takes the mempool variant's
+D-0044 floorplan: channels 90 µm, the central one 200 µm, an 80 µm margin on the right and
+top edges where the remote ports leave; the die grows to **3.05 mm² (+19 %)** (D-0011).
+These bear on Figs. 11 and 12 once the group is hardened:
 the paper does not give the group's floorplan, so whether its channels are as wide is
 not known, and this variant's group and cluster area include the extra channel
 ([§ Fig. 11, Fig. 12](#fig-11-fig-12-floorplan-and-area-ver-area-001), deviations table).

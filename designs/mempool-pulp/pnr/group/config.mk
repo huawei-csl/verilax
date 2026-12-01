@@ -1,7 +1,7 @@
 # COPIED from designs/mempool/pnr/ at f5523be (TODO #148e), paths renamed and
 # nothing else changed but the per-corner abstract libs (_tc/_bc, not _typ),
-# the RO cache's SRAM (D-0007), the wider channels (D-0009) and placement
-# without routability mode (D-0010);
+# the RO cache's SRAM (D-0007), the wider channels (D-0009, then D-0011) and
+# placement without routability mode (D-0010);
 # D-* and clause references are the mempool tree's.
 #
 # MemPool's group, assembled over sixteen hardened tiles (TODO #141f, D-0031).
@@ -68,7 +68,9 @@ export ADDITIONAL_GDS  = $(MP_TILE_RES)/6_final.gds
 #   MP_LEFT     the strip on the left edge for the AXI tree, RO cache and DMA
 #   MP_CHAN     the channel between neighbouring tiles, for the remote ports
 #   MP_CENTER   the central channel between the lower and the upper half
-#   MP_EDGE     the margin on the other three sides
+#   MP_EDGE     the margin on the bottom edge, where no port leaves
+#   MP_IO       the margin on the right and top edges, where the remote ports
+#               leave towards the other groups (io.tcl)
 #
 # The glue is small next to the tiles (CON-AREA-002: 776 of 11 958 kGE, 6 %),
 # but every tile's 2200 pins end in it, so the channels are sized for wires,
@@ -77,14 +79,19 @@ export ADDITIONAL_GDS  = $(MP_TILE_RES)/6_final.gds
 # iteration on (job 5986674), worst in the central channel and the channels
 # between the rows. D-0009 doubles both (a delta from mempool's copy, TODO
 # #148e): the die grows from 1497.5 x 1457.5 to 1587.5 x 1617.5 um, +18 %.
+# D-0011 takes the mempool tree's D-0044 (job 6132887 did not route either: nine
+# GRT passes in 20 days, as mempool's job 6294333 plateaued at ~35k): MP_CHAN 90,
+# MP_CENTER 200, and the right and top edges get their own 80 um margin, MP_IO.
+# The floorplan is the mempool tree's again.
 export MP_LEFT   ?= 120
-export MP_CHAN   ?= 60
+export MP_CHAN   ?= 90
 export MP_CENTER ?= 200
 export MP_EDGE   ?= 10
+export MP_IO     ?= 80
 MP_TILE_W := $(shell awk '/^ *SIZE/ { print $$2; exit }' $(MP_TILE_RES)/mp_tile.lef 2>/dev/null)
 MP_TILE_H := $(shell awk '/^ *SIZE/ { print $$4; exit }' $(MP_TILE_RES)/mp_tile.lef 2>/dev/null)
-MP_DIE_W  := $(shell awk 'BEGIN { if ("$(MP_TILE_W)" != "") print $(MP_LEFT) + 4 * $(MP_TILE_W) + 3 * $(MP_CHAN) + $(MP_EDGE) }')
-MP_DIE_H  := $(shell awk 'BEGIN { if ("$(MP_TILE_H)" != "") print 2 * $(MP_EDGE) + 4 * $(MP_TILE_H) + 2 * $(MP_CHAN) + $(MP_CENTER) }')
+MP_DIE_W  := $(shell awk 'BEGIN { if ("$(MP_TILE_W)" != "") print $(MP_LEFT) + 4 * $(MP_TILE_W) + 3 * $(MP_CHAN) + $(MP_IO) }')
+MP_DIE_H  := $(shell awk 'BEGIN { if ("$(MP_TILE_H)" != "") print $(MP_EDGE) + 4 * $(MP_TILE_H) + 2 * $(MP_CHAN) + $(MP_CENTER) + $(MP_IO) }')
 export MP_TILE_W MP_TILE_H
 export DIE_AREA  = 0 0 $(MP_DIE_W) $(MP_DIE_H)
 export CORE_AREA = 2 2 $(shell awk 'BEGIN { print $(or $(MP_DIE_W),4) - 2, $(or $(MP_DIE_H),4) - 2 }')

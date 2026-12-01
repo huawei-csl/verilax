@@ -46,9 +46,10 @@ if { $placed != 16 } {
 }
 
 # The RO cache's SRAM (D-0007; a delta from mempool's copy, TODO #148e): in
-# the left strip with the AXI tree it serves, centred on the die's height (the
-# central channel the AXI tree runs along), pins (its left edge) turned to face
-# the tiles.
+# the left strip with the AXI tree it serves, centred on the central channel
+# the AXI tree runs along, pins (its left edge) turned to face the tiles. Since
+# D-0011 the die's top margin (MP_IO) is wider than its bottom one (MP_EDGE),
+# so the channel's height is computed, not the die's middle.
 set rams 0
 foreach inst [[ord::get_db_block] getInsts] {
   set master [$inst getMaster]
@@ -58,9 +59,9 @@ foreach inst [[ord::get_db_block] getInsts] {
   if { $w > $left - 2 * $edge } {
     error "macro-placement: the RO cache SRAM ($w um) does not fit MP_LEFT ($left um)"
   }
-  set die [[ord::get_db_block] getDieArea]
+  set th  [expr { double([[[ord::get_db] findMaster mp_tile] getHeight]) / $dbu }]
   set x   [expr { ($left - $w) / 2.0 }]
-  set y   [expr { (double([$die yMax]) / $dbu - $h) / 2.0 }]
+  set y   [expr { $edge + 2 * $th + $chan + ($center - $h) / 2.0 }]
   place_macro -macro_name [$inst getName] -location [list $x $y] -orientation MY
   puts "macro-placement: RO cache SRAM ([$inst getName]) at ($x, $y) MY"
   incr rams
