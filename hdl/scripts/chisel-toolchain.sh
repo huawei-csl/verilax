@@ -56,7 +56,9 @@ JDK_SHA256=ce79869e1307ed8ee1e2baa86a412b1eb5b75d10a01006d788a6f968bcfaee94
 
 MILL_VERSION=0.12.17
 MILL_URL=https://repo1.maven.org/maven2/com/lihaoyi/mill-dist/0.12.17/mill-dist-0.12.17.exe
-MILL_SHA1=81ebe9417fc53b3bffca559226b2f0d4642444a4      # Maven Central's own .sha1
+# The SHA-256 of the assembly whose SHA-1 is Maven Central's own .sha1
+# (81ebe9417fc53b3bffca559226b2f0d4642444a4), so the pin still traces to it.
+MILL_SHA256=dc6178be2ab620fa20ce25b056538f3963494b52accdd8c516d7c321ee6036ab
 
 FIRTOOL_VERSION=1.149.0
 FIRTOOL_URL=https://github.com/llvm/circt/releases/download/firtool-1.149.0/firrtl-bin-linux-x64.tar.gz
@@ -71,32 +73,38 @@ FIRTOOL_HOME="${PREFIX}/firtool-${FIRTOOL_VERSION}"
 FIRTOOL_BIN="${FIRTOOL_HOME}/bin/firtool"
 COURSIER_DIR="${PREFIX}/coursier"
 
-fetch() {   # fetch <url> <dest> <algo> <sum>
-    local url=$1 dest=$2 algo=$3 sum=$4 got
+# Every download is HTTPS only, redirects included, bounded in time, and checked
+# against a pinned SHA-256 before anything uses it: a mismatch deletes the file
+# and stops the install (fail closed), whether it was just fetched or left over.
+fetch() {   # fetch <url> <dest> <sha256>
+    local url=$1 dest=$2 sum=$3 got
     if [ ! -f "${dest}" ]; then
         step "download ${url##*/}"
-        curl -fsSL --retry 3 -o "${dest}.part" "${url}" || die "download failed: ${url}"
+        rm -f "${dest}.part"
+        curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 \
+             --connect-timeout 30 --max-time 1800 --retry 3 \
+             -o "${dest}.part" "${url}" || { rm -f "${dest}.part"; die "download failed: ${url}"; }
         mv "${dest}.part" "${dest}"
     fi
-    got=$("${algo}sum" "${dest}" | cut -d' ' -f1)
-    [ "${got}" = "${sum}" ] || { rm -f "${dest}"; die "${dest##*/}: ${algo} ${got} is not the pinned ${sum}"; }
+    got=$(sha256sum "${dest}" | cut -d' ' -f1)
+    [ "${got}" = "${sum}" ] || { rm -f "${dest}"; die "${dest##*/}: sha256 ${got} is not the pinned ${sum}"; }
 }
 
 cmd_install() {
     mkdir -p "${PREFIX}/dl" "${COURSIER_DIR}"
     if [ ! -x "${JDK_HOME}/bin/java" ]; then
-        fetch "${JDK_URL}" "${PREFIX}/dl/jdk.tar.gz" sha256 "${JDK_SHA256}"
+        fetch "${JDK_URL}" "${PREFIX}/dl/jdk.tar.gz" "${JDK_SHA256}"
         rm -rf "${JDK_HOME}.tmp" && mkdir -p "${JDK_HOME}.tmp"
         tar -xzf "${PREFIX}/dl/jdk.tar.gz" -C "${JDK_HOME}.tmp" --strip-components=1
         mv "${JDK_HOME}.tmp" "${JDK_HOME}"
     fi
     if [ ! -x "${MILL_BIN}" ]; then
         mkdir -p "${MILL_BIN%/*}"
-        fetch "${MILL_URL}" "${MILL_BIN}.tmp" sha1 "${MILL_SHA1}"
+        fetch "${MILL_URL}" "${MILL_BIN}.tmp" "${MILL_SHA256}"
         chmod +x "${MILL_BIN}.tmp" && mv "${MILL_BIN}.tmp" "${MILL_BIN}"
     fi
     if [ ! -x "${FIRTOOL_BIN}" ]; then
-        fetch "${FIRTOOL_URL}" "${PREFIX}/dl/firtool.tar.gz" sha256 "${FIRTOOL_SHA256}"
+        fetch "${FIRTOOL_URL}" "${PREFIX}/dl/firtool.tar.gz" "${FIRTOOL_SHA256}"
         rm -rf "${FIRTOOL_HOME}.tmp" && mkdir -p "${FIRTOOL_HOME}.tmp"
         tar -xzf "${PREFIX}/dl/firtool.tar.gz" -C "${FIRTOOL_HOME}.tmp" --strip-components=1
         mv "${FIRTOOL_HOME}.tmp" "${FIRTOOL_HOME}"
@@ -129,7 +137,7 @@ cmd_check_tools() {
     [ "${fv}" = "${FIRTOOL_VERSION}" ] || die "firtool at ${FIRTOOL_BIN} is '${fv:-unknown}', not ${FIRTOOL_VERSION}"
     jv=$("${JDK_HOME}/bin/java" -version 2>&1 | sed -n 's/.*Runtime Environment.*(build \([^)]*\)).*/\1/p' | head -1)
     case "${jv}" in "${JDK_VERSION}"*) ;; *) die "JDK is '${jv:-unknown}', not ${JDK_VERSION}" ;; esac
-    [ "$(sha1sum "${MILL_BIN}" | cut -d' ' -f1)" = "${MILL_SHA1}" ] || die "Mill at ${MILL_BIN} is not the pinned ${MILL_VERSION}"
+    [ "$(sha256sum "${MILL_BIN}" | cut -d' ' -f1)" = "${MILL_SHA256}" ] || die "Mill at ${MILL_BIN} is not the pinned ${MILL_VERSION}"
     printf 'jdk      %s  %s\nmill     %s  %s\nfirtool  %s  %s\n' \
         "${jv}" "${JDK_HOME}" "${MILL_VERSION}" "${MILL_BIN}" "${fv}" "${FIRTOOL_BIN}"
 }
