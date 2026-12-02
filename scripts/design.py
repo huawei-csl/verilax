@@ -96,6 +96,46 @@ def _stages() -> list[str]:
 # The stage list, in the order the flow runs it.
 STAGES = _stages()
 
+
+def _roles() -> frozenset[str]:
+    """The role names `harness.yaml`'s `roles:` block declares, read like `_stages`.
+
+    A `harness:` key becomes a shell variable name in `env`'s output, which
+    `flow.sh` evaluates, so a key is checked against this set before it is
+    ever printed. `harness.py check` reads the block fully and still owns the
+    role/class rules; this only needs the names.
+    """
+    out, inside = set(), False
+    for line in HARNESS.read_text().splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if not line[:1].isspace():
+            if inside:
+                break
+            inside = line.rstrip() == "roles:"
+        elif inside and line.startswith("  ") and not line.startswith("   "):
+            out.add(line.strip().split(":", 1)[0])
+    return frozenset(out)
+
+
+ROLES = _roles()
+
+# What a `harness:` key may look like: a lower-case role name, as harness.yaml
+# spells them. Anything else would not be a safe shell variable suffix.
+ROLE_KEY = re.compile(r"[a-z][a-z0-9-]*")
+
+
+def harness_key_problems(design: "Design") -> list[str]:
+    """Every `harness:` key that is malformed or names no role in harness.yaml."""
+    out: list[str] = []
+    for role in design.harness:
+        if not ROLE_KEY.fullmatch(role):
+            out.append(f"harness: key {role!r} is malformed — a role is lower-case "
+                       f"letters, digits and '-'")
+        elif role not in ROLES:
+            out.append(f"harness: {role!r} is not a role in harness.yaml")
+    return out
+
 RUN = "run"
 NA = "n/a"
 UNSERVED = "unserved"
@@ -463,6 +503,7 @@ def problems(design: Design, root: Path | None = None) -> list[str]:
                 out.append(f"flow: {stage} says n/a and {field_name} names "
                            f"{value} — one of the two is wrong")
 
+    out.extend(harness_key_problems(design))
     out.extend(_check_signoff_drc(design))
 
     if design.rtl_root:
@@ -639,6 +680,12 @@ def cmd_stages(args) -> int:
 def cmd_env(args) -> int:
     """One `eval`-able block, so a shell stage makes one call and not twelve."""
     d = load(args.design)
+    # Every key below becomes a shell variable the caller evaluates; refuse a
+    # manifest whose `harness:` block could inject anything, before printing.
+    bad_keys = harness_key_problems(d)
+    if bad_keys:
+        raise SystemExit(f"design: {d.name}: refusing to emit env — "
+                         + "; ".join(bad_keys))
     na = " ".join(s for s in STAGES if d.stage_verdict(s)[0] == NA)
     # Where this run builds: the manifest's `build:`, unless the flow was told
     # to use another root (`scripts/flow.sh --build`). The override belongs in

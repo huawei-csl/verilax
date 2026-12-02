@@ -372,3 +372,25 @@ def test_front_in_two_is_accepted_and_only_near_tiles():
 def test_a_split_that_is_not_the_whole_deck_or_not_runnable_is_refused(value, says):
     problems = _signoff_drc_problems(value)
     assert any(says in p for p in problems), problems
+
+
+@pytest.mark.parametrize("key,says", [
+    ("sim-harness", None),
+    ("sim-harnes", "is not a role in harness.yaml"),
+    ("X;touch_pwned", "is malformed"),
+    ("Sim-Harness", "is malformed"),
+])
+def test_a_harness_key_must_be_a_role_harness_yaml_declares(tmp_path, monkeypatch, key, says):
+    """A `harness:` key becomes a shell variable `flow.sh` evaluates, so an
+    unknown or malformed one is a defect in `check` and `env` refuses it."""
+    _write(tmp_path, "widget", MINIMAL + f"harness:\n  {key}: designs/widget/h.py\n")
+    design = DM.load("widget", tmp_path)
+    errs = DM.problems(design, tmp_path)
+    monkeypatch.setattr(DM, "load", lambda name, root=None: design)
+    if says is None:
+        assert not any("harness:" in e for e in errs), errs
+        assert DM.main(["env", "widget"]) == 0
+    else:
+        assert any(says in e for e in errs), errs
+        with pytest.raises(SystemExit, match="refusing to emit env"):
+            DM.main(["env", "widget"])
