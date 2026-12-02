@@ -373,6 +373,15 @@ cmd_adopt() {
   local top p; top=$(here_top)
   for p in "$@"; do
     p=${p%/}
+    # A repo-relative path and nothing else: it is joined onto both checkouts
+    # and the worktree's copy is rm -rf'd, so an absolute path or a `..`
+    # component would reach outside them.
+    case $p in
+      ''|.|/*) die "adopt: '$p' is not a repo-relative path" ;;
+    esac
+    case /$p/ in
+      */../*|*/./*) die "adopt: '$p' has a '.' or '..' component; name the path inside the repository" ;;
+    esac
     if [ -e "$PRIMARY/$p" ] || [ -L "$PRIMARY/$p" ]; then
       mkdir -p "$(dirname "$top/$p")"; rm -rf "${top:?}/$p"; cp -a "$PRIMARY/$p" "$top/$p"
     elif git ls-files --error-unmatch -- "$p" >/dev/null 2>&1; then

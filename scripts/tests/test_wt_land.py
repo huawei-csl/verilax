@@ -134,6 +134,25 @@ def test_a_branch_already_on_main_is_removed_too(repo: Path) -> None:
     assert not t.exists()
 
 
+@pytest.mark.parametrize("path", ["/etc/passwd", "../outside", "sub/../../x", "./a.txt", ".", ""])
+def test_adopt_refuses_a_path_outside_the_repository(repo: Path, path: str) -> None:
+    """`adopt` joins its argument onto both checkouts and rm -rf's the
+    worktree's copy, so an absolute path or a `.`/`..` component is refused."""
+    t = new(repo, "job")
+    (t.parent / "outside").write_text("keep me\n")
+    r = wt(t, "adopt", path, ok=False)
+    assert r.returncode != 0
+    assert "adopt:" in r.stderr, r.stderr
+    assert (t.parent / "outside").read_text() == "keep me\n"
+
+
+def test_adopt_still_takes_a_repo_relative_path(repo: Path) -> None:
+    t = new(repo, "job")
+    (repo / "b.txt").write_text("b\n")
+    wt(t, "adopt", "b.txt")
+    assert (t / "b.txt").read_text() == "b\n"
+
+
 def test_rm_refuses_untracked_files(repo: Path) -> None:
     t = new(repo, "job")
     (t / "x.md").write_text("x\n")
