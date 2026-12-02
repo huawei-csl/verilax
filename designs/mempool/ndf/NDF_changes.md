@@ -18,7 +18,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-11-26 — the group's channels widened again
 
-- **Author:** andri · **Commit:** 25f90025
+- **Author:** andri · **Commit:** 53a72af3
 - **Scope:** `decisions/D-0044.md`, `pnr/group/config.mk` (`MP_CHAN`, `MP_CENTER`, new `MP_IO`) ·
   prefix `D` · baseline `spec-v0.1`
 - **Kind:** decision, added
@@ -30,23 +30,23 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-11-24 — the SRAM macros' energy from CACTI
 
-- **Author:** andri · **Commit:** edad6f10
+- **Author:** andri · **Commit:** c2dcd39a
 - **Scope:** `decisions/D-0043.md`; `pnr/sram_energy.py`, `pnr/sram-energy.json`, `pnr/lib-power/*.lib`,
   `reports/paper/scripts/sram_access_check.py`, `reports/paper/scripts/collect_power.py`,
   `reports/paper/data/power_tile.json`, `power_tile_breakdown.json`, `sram_access.json`,
   `tests/test_sram_energy.py`; `hdl/scripts/power.sh` (`pnr/lib-power/`, the harness's D-0026) ·
   prefix `D` · baseline `spec-v0.1`
 - **Kind:** decision
-- **Source:** the user's choice of 2026-11-24 (`edad6f10`), among three; CACTI 7 at `1ffd8dfb`;
+- **Source:** the user's choice of 2026-11-24 (`c2dcd39a`), among three; CACTI 7 at `1ffd8dfb`;
   [[D-0041]], [[D-0042]], [[CON-POW-001]]
 - **Clauses added:** `D-0043`
 - **Clauses modified:** none (`since=` untouched)
-- **Invalidates:** the tile's power records of 2026-11-22 (`52a4278`, `c158302`) and what #R9's
+- **Invalidates:** the tile's power records of 2026-11-22 (`258720d`, `ce3ebb0`) and what #R9's
   edition four drew from them: the macros' 17.4 mW and the banks' 50 % were FakeRAM's placeholder.
 
 ### 2026-11-22 — the tile's power by component
 
-- **Author:** andri · **Commit:** c158302d
+- **Author:** andri · **Commit:** ce3ebb00
 - **Scope:** `decisions/D-0042.md`; `reports/paper/scripts/power_breakdown.py`,
   `reports/paper/data/power_tile_breakdown.json`, `tests/test_power_breakdown.py`,
   `hdl/scripts/power.sh` (`instances.json` for a design's own driver) · prefix `D` · baseline `spec-v0.1`
@@ -59,12 +59,12 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-11-22 — how the tile's power gets its activity
 
-- **Author:** andri · **Commit:** c770353f
+- **Author:** andri · **Commit:** 5e18bfeb
 - **Scope:** `decisions/D-0041.md`; `hw/rtl/mp_group.sv`, `hw/rtl/mempool_cluster.sv` (simulation-only
   `GateTile` / `MP_GATE_TILE`), `tests/tb/mempool_tb.sv` (`HalfPeriod`, the `+act` window),
   `tests/mempool_sim.py`, `tests/power_driver.py`, `hdl/scripts/power.sh` · prefix `D` · baseline `spec-v0.1`
 - **Kind:** decision
-- **Source:** the user's choice of 2026-11-22 (`c770353f`), among four methods; [[CON-POW-001]],
+- **Source:** the user's choice of 2026-11-22 (`5e18bfeb`), among four methods; [[CON-POW-001]],
   [[CON-METH-001]], [[VER-POW-001]]
 - **Clauses added:** `D-0041`
 - **Clauses modified:** none (`since=` untouched)
@@ -73,7 +73,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-11-15 — the group's channels widened
 
-- **Author:** andri · **Commit:** 4bb5bb2d
+- **Author:** andri · **Commit:** 38652f9f
 - **Scope:** `decisions/D-0040.md`, `pnr/group/config.mk` · prefix `D` · baseline `spec-v0.1`
 - **Kind:** decision, added
 - **Source:** cluster job 6189755's global route (overflow 60 158 → 41 083
@@ -87,7 +87,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-11-13 — the group's placement setting: `rtoff`
 
-- **Author:** andri · **Commit:** 860bf8f1
+- **Author:** andri · **Commit:** c44a3a47
 - **Scope:** `decisions/D-0038.md`, `pnr/group/config.mk` · prefix `D` · baseline `spec-v0.1`
 - **Kind:** decision, refined
 - **Source:** cluster jobs 6189755 (`rtoff`, through CTS, in global routing)
@@ -101,7 +101,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-11-13 — a register slice on every tile's AXI channels
 
-- **Author:** andri · **Commit:** 70810747
+- **Author:** andri · **Commit:** f5a25dc7
 - **Scope:** `decisions/D-0039.md`, `20-behavior/axi.md`, `hw/rtl/mp_group.sv` · prefixes `D`, `AXI` · baseline `spec-v0.1`
 - **Kind:** decision, refined
 - **Source:** cluster job 6189755's CTS (setup WNS -7 067 ps on a tile's
@@ -118,7 +118,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-11-12 — the group's global placement, two settings tried at once
 
-- **Author:** andri · **Commit:** 9476f866
+- **Author:** andri · **Commit:** 53522fb1
 - **Scope:** `decisions/D-0038.md` · prefix `D` · baseline `spec-v0.1`
 - **Kind:** decision
 - **Source:** cluster job 6026068's `3_3_place_gp` log (diverged, timed out);
@@ -131,20 +131,20 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-11-12 — the clean room widened to every other design; D-0036's provenance
 
-- **Author:** andri · **Commit:** a1397352
+- **Author:** andri · **Commit:** fe2c7347
 - **Scope:** `decisions/D-0001.md`, `decisions/D-0036.md` · prefix `D` · baseline `spec-v0.1`
 - **Kind:** decision (appended text, no clause changed)
 - **Source:** the user's instruction of 2026-11-12 and `docs/clean-room-audit.md`.
 - **Clauses modified:** [[D-0001]] gains the widened rule (no other design read,
   by any tool; the audit gate); [[D-0036]] gains a provenance paragraph for
-  `333fe28`'s three fixes.
+  `cbeeefd`'s three fixes.
 - **Invalidates:** nothing: no clause, parameter or number moves.
 
 ---
 
 ### 2026-11-06 — what VER-APP-001's losses are shares of
 
-- **Author:** andri · **Commit:** d2ed6d13
+- **Author:** andri · **Commit:** 98b57d72
 - **Scope:** `decisions/D-0037.md` · prefix `D` · baseline `spec-v0.1`
 - **Kind:** decision
 - **Source:** the paper's §VIII-B-2, which gives the split's percentages and no
@@ -157,7 +157,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-11-05 — the RO cache's data array as an SRAM macro
 
-- **Author:** andri · **Commit:** 333fe282
+- **Author:** andri · **Commit:** cbeeefdb
 - **Scope:** `decisions/D-0036.md` · prefix `D` · baseline `spec-v0.1`
 - **Kind:** decision
 - **Source:** the group's synthesis (TODO #141f), which refused `mp_roc`'s
@@ -170,7 +170,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-10-30 — Fig. 14's six cycle classes, counted in the core
 
-- **Author:** andri · **Commit:** c5586827
+- **Author:** andri · **Commit:** 61a1a490
 - **Scope:** `decisions/D-0035.md`, `20-behavior/core.md`, `30-interfaces/isa.md` ·
   prefixes `D` `CORE` `ISA` · baseline `spec-v0.1`
 - **Kind:** decision, modified
@@ -189,7 +189,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-10-30 — §V-E's AXI radix and RO-cache line as parameters, and how they are timed
 
-- **Author:** andri · **Commit:** db0a9ae5
+- **Author:** andri · **Commit:** a505b68f
 - **Scope:** `open/Q-015.md`, `decisions/D-0034.md` · prefixes `Q`, `D` · baseline `spec-v0.1`
 - **Kind:** decision
 - **Source:** `tc23` §V-A, §V-B, §V-E; the runs of
@@ -206,7 +206,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-10-30 — Fig. 10 measured: the DMA's counts final, the collapse on the write path
 
-- **Author:** andri · **Commit:** bc0e0276
+- **Author:** andri · **Commit:** 9c1645af
 - **Scope:** `open/Q-014.md`, `decisions/D-0033.md`, `20-behavior/dma.md`,
   `README.md` § Status; notes on `D-0015`, `D-0025`, `Q-006` · prefixes `Q` `D` `DMA` · baseline `spec-v0.1`
 - **Kind:** question, decision
@@ -225,7 +225,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-10-30 — the network study run: Figs. 4 and 5 at 256 generators
 
-- **Author:** andri · **Commit:** 28930ddc
+- **Author:** andri · **Commit:** a0e1395e
 - **Scope:** `decisions/D-0032.md`, `50-verification/model.md`,
   `20-behavior/l1-interconnect.md` · prefixes `D`, `VER`, `ICN` · baseline `spec-v0.1`
 - **Kind:** decision
@@ -244,7 +244,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-10-29 — the idealized core runs the parallel run's binary
 
-- **Author:** andri · **Commit:** dd311e03
+- **Author:** andri · **Commit:** 904cf025
 - **Scope:** `decisions/D-0021.md` · prefixes `D` · baseline `spec-v0.1`
 - **Kind:** decision
 - **Source:** a `+trace_rsp` trace of axpy's core 0 on `g1t4c4`: the solo
@@ -260,7 +260,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-10-29 — the group from hardened tiles, the flat group deferred
 
-- **Author:** andri · **Commit:** 33b5a1e9
+- **Author:** andri · **Commit:** 61ef91d3
 - **Scope:** `decisions/D-0031.md` · prefixes `D` · baseline `spec-v0.1`
 - **Kind:** decision
 - **Source:** the user's choice of 2026-10-29; the tile's route measurement
@@ -277,7 +277,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-10-28 — histogram equalization in Halide; the software of TODO #141d complete
 
-- **Author:** andri · **Commit:** a7e9f1cc
+- **Author:** andri · **Commit:** aa64decb
 - **Scope:** `decisions/D-0029.md` · prefixes `D` · baseline `spec-v0.1`
 - **Kind:** decision
 - **Source:** `sw/halide/` (the generator, its committed C, the runtime),
@@ -292,7 +292,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-10-28 — three hangs under contention fixed; LR/SC's forward progress asked
 
-- **Author:** andri · **Commit:** a327a957
+- **Author:** andri · **Commit:** 50179de2
 - **Scope:** `decisions/`, `open/` · prefixes `D` `Q` · baseline `spec-v0.1`
 - **Kind:** decision, question
 - **Source:** `hw/rtl/mp_tile_xbar.sv`, `hw/rtl/mp_tile.sv` (`mp_tile_axi`),
@@ -310,7 +310,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-10-27 — the OpenMP runtime, two applications, the Halide route; an interconnect hang found
 
-- **Author:** andri · **Commit:** fe5aa12f
+- **Author:** andri · **Commit:** 5f397534
 - **Scope:** `decisions/` · prefixes `D` · baseline `spec-v0.1`
 - **Kind:** decision
 - **Source:** [[RT-OMP-001]], [[RT-HAL-001]], [[RT-APP-001]], [[D-0018]];
@@ -329,7 +329,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-10-27 — the double-buffered kernels; the DMA backend's pointers carry the ring's lap
 
-- **Author:** andri · **Commit:** fe5aa12f
+- **Author:** andri · **Commit:** 5f397534
 - **Scope:** `decisions/` · prefixes `D` · baseline `spec-v0.1`
 - **Kind:** decision
 - **Source:** [[RT-DBUF-001]], [[D-0018]]; `sw/kernels/*_db.c`, `dbuf.h`;
@@ -347,7 +347,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-10-27 — the five kernels, written
 
-- **Author:** andri · **Commit:** ebc95ea5
+- **Author:** andri · **Commit:** 679223e7
 - **Scope:** `decisions/` · prefixes `D` · baseline `spec-v0.1`
 - **Kind:** decision
 - **Source:** [[D-0018]]; `sw/kernels/`; `tests/test_kernels.py`.
@@ -362,7 +362,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-10-27 — flip-flops stand in for the latch arrays; D-0009 fully superseded
 
-- **Author:** andri · **Commit:** 5686c4e4
+- **Author:** andri · **Commit:** 0a21ce04
 - **Scope:** `decisions/` · prefixes `D` · baseline `spec-v0.1`
 - **Kind:** decision, superseded
 - **Source:** ORFS's ASAP7 RVT TT libraries (cell areas); `hw/rtl/mp_icache.sv`.
@@ -380,7 +380,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-10-27 — the DMA, built
 
-- **Author:** andri · **Commit:** 2db7c41f
+- **Author:** andri · **Commit:** 64108bd3
 - **Scope:** `decisions/` · prefixes `D` · baseline `spec-v0.1`
 - **Kind:** decision
 - **Source:** [[D-0015]], [[D-0019]], [[D-0013]]; `hw/rtl/mp_dma.sv`,
@@ -400,7 +400,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-10-27 — the L0's branch-scanning prefetch, built
 
-- **Author:** andri · **Commit:** 15e3506d
+- **Author:** andri · **Commit:** 26bb0f55
 - **Scope:** `decisions/` · prefixes `D` · baseline `spec-v0.1`
 - **Kind:** decision
 - **Source:** [[D-0017]] item 1; `hw/rtl/mp_icache.sv`; `tests/tb/mp_l0_tb.sv`.
@@ -415,7 +415,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-10-27 — the read-only cache, built
 
-- **Author:** andri · **Commit:** 1f70172a
+- **Author:** andri · **Commit:** 5d4a5bec
 - **Scope:** `decisions/` · prefixes `D` · baseline `spec-v0.1`
 - **Kind:** decision
 - **Source:** [[D-0017]] item 3, [[D-0019]]; `hw/rtl/mp_roc.sv` and the
@@ -432,7 +432,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-10-27 — the evaluation system: boot ROM, RO-cache registers, 16 MiB L2
 
-- **Author:** andri · **Commit:** 4943f28b
+- **Author:** andri · **Commit:** d0107943
 - **Scope:** `decisions/`, `30-interfaces/system.md` · prefixes `D` `SYS` ·
   baseline `spec-v0.1`
 - **Kind:** decision, refined
@@ -452,7 +452,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-10-27 — the RTL builds `s = 6`
 
-- **Author:** andri · **Commit:** 44eface6
+- **Author:** andri · **Commit:** 7b9cf973
 - **Scope:** `README.md` (Status); no clause · prefixes — · baseline `spec-v0.1`
 - **Kind:** refined
 - **Source:** [[D-0012]]
@@ -469,7 +469,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-10-27 — Q-007 and Q-008 closed: ASAP7 at TT, the normalizations, the tolerances
 
-- **Author:** andri · **Commit:** dc5d6778
+- **Author:** andri · **Commit:** a70fb937
 - **Scope:** `decisions/`, `open/`, `40-constraints/constraints.md`,
   `50-verification/acceptance.md`, `50-verification/model.md`,
   `00-charter/charter.md`, `00-charter/glossary.md`, `README.md` · prefixes
@@ -502,7 +502,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-10-27 — Q-001 to Q-006 and Q-009 to Q-012 closed, from the paper alone
 
-- **Author:** andri · **Commit:** e5887882
+- **Author:** andri · **Commit:** 6b6efbe2
 - **Scope:** `decisions/`, `open/`, and every file a closed question blocked ·
   prefixes `D` `Q` `CORE` `ISA` `SYNC` `BANK` `SYS` `ICN` `IC` `AXI` `ROC` `DMA`
   `RT` `PRM` `ADDR` `DEF` `VER` · baseline `spec-v0.1`
@@ -553,7 +553,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-10-24 — D-0006 records what the hardened tile measured
 
-- **Author:** andri · **Commit:** 177bc5aa
+- **Author:** andri · **Commit:** cc7b14ec
 - **Scope:** `decisions/D-0006.md` · prefix `D` · baseline `spec-v0.1`
 - **Kind:** decision
 - **Source:** the flow's records for `mp_tile` at f85337c — pnr.txt,
@@ -567,7 +567,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-10-23 — a first implementation: decisions D-0006 – D-0009
 
-- **Author:** andri · **Commit:** ccca3d58
+- **Author:** andri · **Commit:** cb3ecacf
 - **Scope:** `decisions/` · prefix `D` · baseline `spec-v0.1`
 - **Kind:** decision
 - **Source:** TODO #136 (the user, 2026-10-23: a parameterised first
@@ -597,7 +597,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-09-28 — tree created at `spec-v0.1`, from the paper alone
 
-- **Author:** andri · **Commit:** 2f637dc9
+- **Author:** andri · **Commit:** 90c0c72f
 - **Scope:** the whole tree · every prefix in `ndf.yaml` · baseline `spec-v0.1`
 - **Kind:** added
 - **Source:** `tc23` — Riedel, Cavalcante, Andri, Benini, IEEE TC 72(12), 2023

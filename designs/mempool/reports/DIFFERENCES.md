@@ -10,14 +10,14 @@ becomes its weekly refresh rather than a second copy.
 
 | Edition | Date | Commit | Records |
 | --- | --- | --- | --- |
-| 1 (first) | 2026-10-28 | 01777590 | [`paper/data/runs.json`](paper/data/runs.json) (56 RTL runs, commit `1bc878a`, 2026-10-28 10:40 UTC), [`paper/data/tile.json`](paper/data/tile.json) (the tile routed 2026-10-24) |
-| 2 | 2026-11-03, refreshed 2026-11-04 | 4bb57069 (the refresh) | adds [`paper/data/net.json`](paper/data/net.json), [`paper/data/dma.json`](paper/data/dma.json), [`paper/data/axi.json`](paper/data/axi.json), [`paper/data/runs256.json`](paper/data/runs256.json) |
-| 3 | 2026-11-07 | 5a96ea1c | adds [`paper/data/gaps256.json`](paper/data/gaps256.json) (commit `5433ec8`, 2026-11-06 21:07 UTC) |
-| 3, refreshed | 2026-11-14 | d91abace | no new record; D-0039's AXI slices noted as postdating every record |
-| 3, refreshed | 2026-11-19 | c7034035 | no new record; D-0040's wider group channels added as a deviation |
-| 3, refreshed | 2026-11-21 | cdd1612b | no new record; D-0031's tile-macro group and D-0036's RO-cache macro carried into the deviations table |
-| 3, refreshed | 2026-11-22 | c5687114 | no new record; D-0041's power method (the routed tile inside the RTL cluster) added as a deviation |
-| 4 | 2026-11-23 | 0e9dc617 | adds [`paper/data/power_tile.json`](paper/data/power_tile.json) (#141q, commit `50eb603`, 2026-11-22 11:19 UTC) and [`paper/data/power_tile_breakdown.json`](paper/data/power_tile_breakdown.json) (D-0042, 2026-11-22 12:52 UTC): Table 1's power columns and Fig. 17 for one tile |
+| 1 (first) | 2026-10-28 | b8f52db9 | [`paper/data/runs.json`](paper/data/runs.json) (56 RTL runs, commit `b0d8a3e`, 2026-10-28 10:40 UTC), [`paper/data/tile.json`](paper/data/tile.json) (the tile routed 2026-10-24) |
+| 2 | 2026-11-03, refreshed 2026-11-04 | b0bf85a9 (the refresh) | adds [`paper/data/net.json`](paper/data/net.json), [`paper/data/dma.json`](paper/data/dma.json), [`paper/data/axi.json`](paper/data/axi.json), [`paper/data/runs256.json`](paper/data/runs256.json) |
+| 3 | 2026-11-07 | 1b2a4d05 | adds [`paper/data/gaps256.json`](paper/data/gaps256.json) (commit `977ca1c`, 2026-11-06 21:07 UTC) |
+| 3, refreshed | 2026-11-14 | c248eae9 | no new record; D-0039's AXI slices noted as postdating every record |
+| 3, refreshed | 2026-11-19 | 45f17a0b | no new record; D-0040's wider group channels added as a deviation |
+| 3, refreshed | 2026-11-21 | 6ce35787 | no new record; D-0031's tile-macro group and D-0036's RO-cache macro carried into the deviations table |
+| 3, refreshed | 2026-11-22 | dd6ad14d | no new record; D-0041's power method (the routed tile inside the RTL cluster) added as a deviation |
+| 4 | 2026-11-23 | 3b216f03 | adds [`paper/data/power_tile.json`](paper/data/power_tile.json) (#141q, commit `6518a09`, 2026-11-22 11:19 UTC) and [`paper/data/power_tile_breakdown.json`](paper/data/power_tile_breakdown.json) (D-0042, 2026-11-22 12:52 UTC): Table 1's power columns and Fig. 17 for one tile |
 
 **Changes since the last edition:** none. This is the first edition, so no
 placeholder was filled and no number moved. On 2026-10-30 (TODO #141k) Figs. 4 and 5 were
@@ -25,7 +25,7 @@ run at 256 traffic generators, recorded in [`paper/data/net.json`](paper/data/ne
 and drawn; their rows below have verdicts. On 2026-11-02 (TODO #141p) Table 1,
 Figs. 13–15 and §8.2.2 got the 256-core cluster's record,
 [`paper/data/runs256.json`](paper/data/runs256.json) (20 RTL runs on `g4t16c4`, commit
-`6fca8bb`, 2026-10-30 17:58 UTC; it predates #141s's class counters), drawn as the
+`3647355`, 2026-10-30 17:58 UTC; it predates #141s's class counters), drawn as the
 `*_256` figures and tables; those rows now carry verdicts, the 16c values beside them. On 2026-11-03 (TODO #141h) Fig. 15's DMA-setup row got its number from #141n's [`paper/data/dma.json`](paper/data/dma.json): 32 cycles in, `deviates` by two. On 2026-10-29 the paper's base text moved from
 the IEEE PDF to the arXiv version (see **Source** below); no paper value and no
 number of ours moved.
@@ -390,7 +390,7 @@ D-0002 and the superseded D-0009 need no row.
 
 **Edition 3, refreshed 2026-11-22, against the 2026-11-21 refresh:** no paper
 record landed, so no placeholder was filled, no number moved and the paper's text
-is unchanged. The `power` stage now runs (TODO #141q, `c770353`), and its method
+is unchanged. The `power` stage now runs (TODO #141q, `5e18bfe`), and its method
 is a decision of its own, D-0041 (the user's choice, 2026-11-22): the routed tile
 (`6_final.v`, the 2026-11-03 layout) stands in for global tile 1 of the 256-core
 RTL cluster, in simulation only, so its banks carry all 256 cores' traffic, and
@@ -404,7 +404,7 @@ banks share and Table 1's GOPS/W will carry that caveat. The five kernels' tile
 power is not yet a record in [`paper/data/`](paper/data/); #141q folds it in.
 
 **Edition 4, 2026-11-23, against the 2026-11-22 refresh:** #141q's two power
-records landed (`52a4278`, `c158302`), so Table 1's power and GOPS/W columns and
+records landed (`258720d`, `ce3ebb0`), so Table 1's power and GOPS/W columns and
 Fig. 17 are filled, for one tile: `make_figures.py` writes
 `generated/tab_power_256.tex`, `generated/macros_power.tex` and
 `figures/fig17_power_tile.pdf`. In the paper, Table 1 gains the original's two

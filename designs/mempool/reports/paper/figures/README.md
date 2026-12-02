@@ -41,7 +41,7 @@ Without `--out`, `make_figures.py` writes over the committed files in place; `--
 
 ## Do they rebuild?
 
-Yes, all twelve, byte for byte. On 2026-12-02, at commit `47c98902`,
+Yes, all twelve, byte for byte. On 2026-12-02, at commit `35d428f9`,
 `make_figures.py --out` into a scratch directory
 rebuilt every PDF here byte-identical to the committed one (the script pins the PDF
 dates: Matplotlib's `CreationDate` is dropped), and `collect_tile.py` rewrote `tile_routing.jpg` and
