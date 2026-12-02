@@ -86,8 +86,11 @@ EOF
 PYCIRCUIT6_ROOT="${PYCIRCUIT6_ROOT:-${REPO_DIR}/toolchains/pycircuit6}"
 # The revision this flow is verified against is the submodule pin itself, read
 # from the gitlink rather than hardcoded — so it cannot go stale when the pin
-# moves. The literal is the fallback for a checkout with no git (a tarball).
-PYCIRCUIT6_REV="${PYCIRCUIT6_REV:-$(git -C "${REPO_DIR}" rev-parse --short=7 HEAD:toolchains/pycircuit6 2>/dev/null || echo 96428d1)}"
+# moves. `ls-tree` reads the gitlink without needing the submodule's objects.
+# There is no literal fallback: a hardcoded revision went stale the first time the
+# pin moved, and then told a tarball user to check out the wrong commit. With no
+# git to read the pin from, the check below says it cannot verify, and why.
+PYCIRCUIT6_REV="${PYCIRCUIT6_REV:-$(git -C "${REPO_DIR}" ls-tree HEAD toolchains/pycircuit6 2>/dev/null | awk '$2 == "commit" { print substr($3, 1, 7) }')}"
 PYTHON="${PYTHON:-python3}"
 SV2V="${SV2V:-sv2v}"
 
@@ -158,7 +161,10 @@ PRIMITIVES="${PYCIRCUIT6_ROOT}/include/verilog"
 # The sources and the compiler must come from the SAME pyCircuit revision: the
 # compiler installs its own Python capture package, and a checkout moved after
 # the build is a pair nobody tests and nothing detects.
-if [ "${REV_CHECK}" = 1 ] && [ -n "${PYCIRCUIT6_REV}" ]; then
+if [ "${REV_CHECK}" = 1 ] && [ -z "${PYCIRCUIT6_REV}" ]; then
+    warn "no toolchains/pycircuit6 pin to read (no git here) — the pyCircuit revision is not verified;"
+    warn "  set PYCIRCUIT6_REV to the commit this tree pins, or pass --no-rev-check"
+elif [ "${REV_CHECK}" = 1 ]; then
     if have_rev=$(git -C "${PYCIRCUIT6_ROOT}" rev-parse --short=7 HEAD 2>/dev/null); then
         want_rev=${PYCIRCUIT6_REV:0:7}
         if [ "${have_rev}" != "${want_rev}" ]; then
