@@ -14,7 +14,7 @@
 #   --time T       wall clock, sbatch syntax           (default 1-00:00:00)
 #   --cpus N       cores                               (default 8)
 #   --mem M        memory                              (default 16G)
-#   --partition P  comma-separated                     (default cpu,bigmem)
+#   --partition P  comma-separated                     (default: cluster.env's SLURM_PARTITION)
 #   --name N       job name, also the log name         (default: the command)
 #   --alloc        salloc + srun --pty: interactive, on a compute node
 #   --now          run on the login node, interactively, instead of queueing
@@ -57,8 +57,8 @@
 # call sbatch until that check has passed. --no-sync skips the push, not the
 # check.
 #
-# WALL CLOCK: anything over 2-00:00:00 is ineligible for x86 and ARM, which cap
-# there. bigmem and Cascade have no limit. Ask for more than two days and keep
+# WALL CLOCK: on the cluster this was written for, some partitions cap at two
+# days and anything over 2-00:00:00 is ineligible there; others have no limit. Ask for more than two days and keep
 # at least one of those in --partition, or the job pends forever.
 
 set -uo pipefail
@@ -184,7 +184,7 @@ ok "job ${JOB} — log ${SLURM_LOGDIR}/${NAME}-${JOB}.out"
 cat <<EOF
 
   watch     ssh ${SLURM_HOST} 'tail -f ${SLURM_DIR}/${SLURM_LOGDIR}/${NAME}-${JOB}.out'
-  queue     ssh ${SLURM_HOST} 'squeue -u $USER'
+  queue     ssh ${SLURM_HOST} 'squeue -u \$USER'
   why       ssh ${SLURM_HOST} 'scontrol show job ${JOB}'
   after     ssh ${SLURM_HOST} 'sacct -j ${JOB} --format=JobID,Partition,Elapsed,Timelimit,State,MaxRSS -P'
   cancel    ssh ${SLURM_HOST} 'scancel ${JOB}'

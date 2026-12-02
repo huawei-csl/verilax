@@ -308,7 +308,7 @@ write_job_files() {
     # record, that is rmdir'd. Only docker's cache under its root dir is
     # touched, nothing of ours. Two lessons from those smokes: the daemon is a
     # lingering user service that may not be up in the first seconds of a step,
-    # and "cannot run" then is NOT "hollow" (the first smoke on a ~1 TB node
+    # and "cannot run" then is NOT "hollow" (the first smoke on a large-memory node
     # purged a sound store on that misreading); and a layer a RUNNING container
     # pins survives every purge, which is why the base is a tag of our own.
     cat >"$d/heal-store.sh" <<HEAL

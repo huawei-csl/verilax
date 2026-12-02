@@ -191,10 +191,10 @@ the cluster, and the two must not be read as the same kind of absence.
 
 ## Wall clock
 
-`bigmem` and `cpu` have no time limit; `x86` and `ARM` cap at **2 days**.
-Asking for more than `2-00:00:00` silently makes `x86` ineligible, so a long job
-must keep an infinite-limit partition in `--partition`. Default is
-`-t 1-00:00:00 -p cpu,bigmem`.
+On the cluster this was written for, some partitions have no time limit and
+others cap at **2 days**. Asking for more than `2-00:00:00` silently makes the
+capped ones ineligible, so a long job must keep an infinite-limit partition in
+`--partition`. Default is `-t 1-00:00:00 -p $SLURM_PARTITION` from `cluster.env`.
 
 Diagnose a suspected timeout with the limit that actually applied:
 

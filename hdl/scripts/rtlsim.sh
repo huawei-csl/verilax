@@ -173,8 +173,8 @@ need() { command -v "$1" >/dev/null 2>&1 || die "$1 is not on PATH — $2"; }
 # names would throw away a good fifteen-minute build every time SLURM scheduled
 # the next job on a different node. It is recorded as a comment instead, because
 # "which host" is the question whoever opens this file is actually asking, and
-# `uname -m` carries the part of it that decides: cluster.env keeps ARM and
-# ARM partitions in reach, and objects from those are not this host's.
+# `uname -m` carries the part of it that decides: cluster.env may keep ARM
+# partitions in reach, and objects from those are not this host's.
 #
 # A FIELD THIS HOST CANNOT READ IS OMITTED, not recorded empty. `root` and
 # `arch` need nothing installed, but the other two are answers from tools that

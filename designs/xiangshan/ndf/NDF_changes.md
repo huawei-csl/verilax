@@ -16,6 +16,18 @@ because a clause that did not move may have stopped being true.
 
 ---
 
+## 2026-12-02 — D-0011 names no cluster host or partition
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `decisions/D-0011.md`, this log's 2026-10-13 entry · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** the open-source release review (F9, F10)
+- **Clauses modified:** none. [[D-0011]] now calls the cluster's nodes by
+  their size (a ~1 TB node, a 1.5 TB node) instead of by host or partition
+  name; the 2026-10-13 entry below is redacted the same way and drops a
+  private list id. Every number, date and job id is unchanged.
+- **Invalidates:** nothing.
+
 ## 2026-12-02 — the CoreMark figures are a measurement, not a CoreMark score
 
 - **Author:** agent · **Commit:** this entry's
@@ -82,7 +94,7 @@ No clause changes.
 
 The first block route under the 2026-10-12 decision finished: 0 violations in
 2 h 38 min at 32 threads, peak 95.5 GB under a 256 GB cap, from the global
-route the host had made (TODO #120n, SLURM job 5409698). [[D-0011]] records
+route the host had made (SLURM job 5409698). [[D-0011]] records
 the number that sizes the remaining blocks, about 100 GB per million cells:
 MemBlock and L2+LLC fit the ~1 TB node's cap, Backend (~3.3 M cells, ~330 GB)
 does not and goes to the 1.5 TB node or to its own int / fp / vec split. No
