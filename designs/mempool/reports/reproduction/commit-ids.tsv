@@ -1,0 +1,14 @@
+# The commit ids the run records cite, translated to today's history; read by make_report.py.
+#
+# The history was rewritten for the public release (2026-12-02). The run records
+# (../paper/data/*.json) keep the commit id each run was taken at, as measured; the
+# report cites today's id, so that what it cites resolves on main.
+#
+# One row per id: the id in the record, a tab, today's id. A `-` in place of today's
+# id means the record's id is in none of the rewrite's maps and no successor has been
+# named; the report prints the record's id marked as not in this history.
+#
+# record	today
+7b1a861	9973d0e
+911c62c	5433ec8
+1aa214f	-

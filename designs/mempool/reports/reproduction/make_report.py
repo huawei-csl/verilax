@@ -14,6 +14,9 @@ the reduced clusters it is `not run`, followed by what they indicate. A
 criterion's verdict is its worst row's. `deviates` must name its cause; until a
 row's `cause:` does, the report says the cause is still owed.
 
+The records keep the commit id each run was taken at; the report cites it as
+today's id through commit-ids.tsv, since the history was rewritten.
+
     python3 designs/mempool/reports/reproduction/make_report.py           # writes README.md
     python3 designs/mempool/reports/reproduction/make_report.py --check   # ledger lint only
 """
@@ -31,6 +34,7 @@ HERE = Path(__file__).resolve().parent
 DESIGN = HERE.parents[1]
 LEDGER = HERE / "ledger.yaml"
 REPORT = HERE / "README.md"
+COMMIT_IDS = HERE / "commit-ids.tsv"     # a record's commit id -> today's (the history was rewritten)
 DATA = DESIGN / "reports" / "paper" / "data"
 ACCEPTANCE = DESIGN / "ndf" / "50-verification" / "acceptance.md"
 DECISIONS = DESIGN / "ndf" / "decisions"
@@ -66,6 +70,29 @@ def load_records() -> tuple[dict, dict | None]:
         full["losses"] = {f"{a}/{k}": {"share": v} for a, s in g["losses"].items() for k, v in s.items()
                           if not k.startswith("instructions_")}
     return red, full
+
+
+def commit_ids() -> dict[str, str | None]:
+    """commit-ids.tsv: a record's commit id -> today's (None: in no rewrite map, no successor named)."""
+    ids = {}
+    for n, line in enumerate(COMMIT_IDS.read_text().splitlines(), 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        f = line.split()
+        if len(f) != 2 or not all(re.fullmatch(r"[0-9a-f]{7,40}|-", x) for x in f) or f[0] == "-":
+            raise ValueError(f"{COMMIT_IDS.name}:{n}: not 'record-id<TAB>today-id' or '-': {line!r}")
+        ids[f[0]] = None if f[1] == "-" else f[1]
+    return ids
+
+
+def cite(commit: str) -> str:
+    """A record's commit id as the report cites it: today's id where the history was rewritten."""
+    ids = commit_ids()
+    if commit not in ids:
+        return f"`{commit}`"
+    if ids[commit] is None:
+        return f"`{commit}` (the run's own commit, not in this history)"
+    return f"`{ids[commit]}`"
 
 
 def value(entry: dict, m: dict) -> float | None:
@@ -188,14 +215,14 @@ def render(ledger: dict, red: dict, full: dict | None) -> str:
     out = [ledger["preamble"].rstrip(), "",
            "| Records | Date | Commit |", "| --- | --- | --- |",
            f"| [`paper/data/derived.json`](../paper/data/derived.json): {rec['RunCount']} RTL runs "
-           f"on the 16-core reduced clusters | {rec['RunDate']} | `{rec['RunCommit']}` |"]
+           f"on the 16-core reduced clusters | {rec['RunDate']} | {cite(rec['RunCommit'])} |"]
     if full is not None:
         r = full["record"]
         out.append(f"| [`paper/data/derived256.json`](../paper/data/derived256.json): the 256-core "
-                   f"cluster | {r['date']} | `{r['commit']}` |")
+                   f"cluster | {r['date']} | {cite(r['commit'])} |")
         if "gaps" in full:
             out.append(f"| [`paper/data/gaps256.json`](../paper/data/gaps256.json): the all-pairs sweep and "
-                       f"the applications' losses, 256c | {full['gaps']['date']} | `{full['gaps']['commit']}` |")
+                       f"the applications' losses, 256c | {full['gaps']['date']} | {cite(full['gaps']['commit'])} |")
     else:
         out.append("| `paper/data/derived256.json`: the 256-core cluster | not yet (TODO #141p) | |")
     out += ["", ledger["reading"].rstrip(), ""]
