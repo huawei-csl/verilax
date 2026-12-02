@@ -31,7 +31,7 @@
 # standing in for the neighbour on the same tree. Before CTS the clock is
 # ideal and nothing changes; after it, the port's delay starts at that pin's
 # insertion delay instead of at zero. Against the ideal clock, cluster job
-# 5881386 (4c9238f) failed CTS: all 7368 hold-violating endpoints started at
+# 5881386 (57c4f61) failed CTS: all 7368 hold-violating endpoints started at
 # an input port (worst -301 ps; sinks 485-728 ps late, median 614), repair
 # inserted 4020 hold buffers and detailed placement could not legalise 297
 # (DPL-0036). With the reference pin, STA on that run's 3_place.odb after CTS

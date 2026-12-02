@@ -20,8 +20,8 @@ the layout, power, energy and timing rows (#141f, #141l, #141o, #141q, #141r) ar
 | Records | Date | Commit |
 | --- | --- | --- |
 | [`paper/data/derived.json`](../paper/data/derived.json): 56 RTL runs on the 16-core reduced clusters | 2026-10-30 16:26 UTC | `1aa214f` |
-| [`paper/data/derived256.json`](../paper/data/derived256.json): the 256-core cluster | 2026-11-03 20:13 UTC | `7b1a861` |
-| [`paper/data/gaps256.json`](../paper/data/gaps256.json): the all-pairs sweep and the applications' losses, 256c | 2026-11-06 21:07 UTC | `911c62c` |
+| [`paper/data/derived256.json`](../paper/data/derived256.json): the 256-core cluster | 2026-11-03 20:13 UTC | `9973d0e` |
+| [`paper/data/gaps256.json`](../paper/data/gaps256.json): the all-pairs sweep and the applications' losses, 256c | 2026-11-06 21:07 UTC | `5433ec8` |
 
 ## How to read it
 
