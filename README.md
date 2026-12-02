@@ -73,6 +73,8 @@ It also runs code, and not only its own. Before you run it, know that:
 
 Run it on a machine, VM or container you are content to let it change.
 
+To report a problem or send a change, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Quick start
 
 Everything that reads a specification is stdlib-only Python — deliberately, so
