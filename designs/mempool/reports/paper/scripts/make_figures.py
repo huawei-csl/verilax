@@ -8,8 +8,8 @@ TODO #141m) also §V-E's figure and tables. With data/runs256.json (measure.py
 --configs g4t16c4, TODO #141p) it also writes Table I and Figs. 13-15 on the full
 256-core cluster: *_256.pdf, *_256.tex and derived256.json. With data/dma.json (measure_dma.py, the 256-core model per DMA backend count, TODO #141n)
 it draws Fig. 10. With data/power_tile.json and power_tile_breakdown.json (TODO #141q,
-D-0041, D-0042) it writes Table I's power columns and Fig. 17 for one routed tile. The architecture diagrams (Figs. 1,
-2, 3, 8, 9) are draw_diagrams.py's, from the RTL's parameters and the NDF. The paper itself (TODO #R9: the
+D-0041, D-0042) it writes Table I's power columns and Fig. 17 for one routed tile. The paper's architecture diagrams (Figs. 1,
+2, 3, 8, 9) are not reproduced here; see the published paper. The paper itself (TODO #R9: the
 original's text, the TC 2023 article doi:10.1109/TC.2023.3307796 from its arXiv
 source, with these results put in) is not published here; its private build runs
 this script with --out into its own build directory. A number in the paper's text is a macro
@@ -34,8 +34,6 @@ from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import draw_diagrams  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -963,7 +961,6 @@ def main() -> int:
         fig_dma(dma)
         write_macros_dma(dma)
     write_tables(runs, tile, by, km, dm, am, nm)
-    draw_diagrams.draw(FIG, GEN)
     full = PAPER / "data" / "runs256.json"
     if full.exists():
         runs256 = json.loads(full.read_text())

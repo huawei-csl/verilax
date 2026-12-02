@@ -21,20 +21,16 @@
 #                   points of ~9 s (12 jobs), into data/net.json; then redraw
 #
 # Every figure and every number comes from data/runs.json (scripts/measure.py),
-# data/tile.json (scripts/collect_tile.py) and data/net.json (tests/mempool_net.py) through scripts/make_figures.py;
-# the architecture diagrams from the RTL's parameters and the NDF (scripts/draw_diagrams.py).
+# data/tile.json (scripts/collect_tile.py) and data/net.json (tests/mempool_net.py) through scripts/make_figures.py.
+# The paper's architecture diagrams (Figs. 1, 2, 3, 8, 9) are not reproduced here; see the
+# published paper (doi:10.1109/TC.2023.3307796).
 
 PY      ?= $(shell git rev-parse --show-toplevel)/.venv/bin/python3
-DIAGRAMS := figures/fig01_hierarchy.pdf figures/fig02_topologies.pdf figures/fig03_scrambling.pdf \
-            figures/fig08_axi.pdf figures/fig09_dma.pdf
-FIGURES := $(DIAGRAMS) figures/fig04_network.pdf figures/fig05_hybrid.pdf figures/fig10_dma.pdf figures/fig13_scaling.pdf figures/fig14_breakdown.pdf figures/fig15_dbuf.pdf
+FIGURES := figures/fig04_network.pdf figures/fig05_hybrid.pdf figures/fig10_dma.pdf figures/fig13_scaling.pdf figures/fig14_breakdown.pdf figures/fig15_dbuf.pdf
 GEN     := generated/macros.tex generated/tab1_paper.tex generated/tab1_kernels.tex \
            generated/tab_scaling.tex generated/tab_dbuf.tex generated/tab_apps.tex \
-           generated/tab_latency.tex generated/tab_network.tex generated/diagram_params.tex \
+           generated/tab_latency.tex generated/tab_network.tex \
            generated/macros_dma.tex
-# what draw_diagrams.py reads the counts and widths from
-DIAGRAM_SRC := $(addprefix ../../hw/rtl/,mempool_pkg.sv mempool_cluster.sv mp_group.sv mp_tile.sv mp_dma.sv) \
-               ../../ndf/40-constraints/parameters.md ../../ndf/30-interfaces/system.md
 
 FULL    := figures/fig13_scaling_256.pdf figures/fig14_breakdown_256.pdf figures/fig15_dbuf_256.pdf \
            generated/tab1_256.tex generated/tab_scaling_256.tex generated/tab_dbuf_256.tex \
@@ -49,7 +45,7 @@ GAPS    := generated/macros_gaps.tex
 
 all: $(FIGURES) $(GEN) $(if $(wildcard data/runs256.json),$(FULL)) $(if $(wildcard data/axi.json),$(AXI)) $(if $(wildcard data/gaps256.json),$(GAPS))
 
-$(FIGURES) $(GEN) &: scripts/make_figures.py scripts/draw_diagrams.py data/runs.json data/tile.json data/net.json data/dma.json $(DIAGRAM_SRC)
+$(FIGURES) $(GEN) &: scripts/make_figures.py data/runs.json data/tile.json data/net.json data/dma.json
 	$(PY) scripts/make_figures.py
 
 $(FULL) &: scripts/make_figures.py data/runs256.json

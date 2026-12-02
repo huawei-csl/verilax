@@ -117,9 +117,9 @@ sections:
 
   - title: "Figs. 1, 2, 3, 8, 9: architecture diagrams"
     note: |
-      Drawings, not results: each is drawn for this implementation by
-      `paper/scripts/draw_diagrams.py` from the RTL's parameters (TODO #141j). The verdict
-      judges the structure drawn against the paper's.
+      Drawings, not results. The paper's diagrams are not reproduced here; the reader is
+      referred to the published paper (doi:10.1109/TC.2023.3307796). The verdict judges the
+      structure built against the paper's figure.
     rows:
       - quantity: "Fig. 1, the hierarchy: tile, group, cluster"
         paper_text: as drawn
@@ -136,13 +136,13 @@ sections:
       - quantity: "Fig. 2, Top1 and Top4"
         paper_text: as drawn
         kind: claim
-        ours: drawn; built in simulation only, as configurations of the same tile joined by butterflies (#141k)
+        ours: built in simulation only, as configurations of the same tile joined by butterflies (#141k)
         verdict: reproduced
         rests_on: [D-0003, D-0032]
       - quantity: "Fig. 3, address scrambling at s = 6"
         paper_text: as drawn
         kind: claim
-        ours: the same bit fields, drawn for all 64 tiles
+        ours: the same bit fields, for all 64 tiles
         verdict: reproduced
         rests_on: [D-0012]
       - quantity: "Fig. 8, the AXI tree"

@@ -5,11 +5,6 @@ its NDF and its committed records; none is a copy of a file from the paper or it
 
 | File | Script (function or target) | Inputs | Regenerate | Relation to the paper |
 |---|---|---|---|---|
-| `fig01_hierarchy.pdf` | [`draw_diagrams.py`](../scripts/draw_diagrams.py), `FIG1` via `draw()` | the RTL's defaults and the NDF's parameter and system clauses (below) | `draw_diagrams.py` | our TikZ redrawing after Fig. 1 of [the paper] |
-| `fig02_topologies.pdf` | `draw_diagrams.py`, `fig2()` | as Fig. 1 | `draw_diagrams.py` | our TikZ redrawing after Fig. 2 of [the paper] |
-| `fig03_scrambling.pdf` | `draw_diagrams.py`, `fig3()` | as Fig. 1 | `draw_diagrams.py` | our TikZ redrawing after Fig. 3 of [the paper] |
-| `fig08_axi.pdf` | `draw_diagrams.py`, `FIG8` | as Fig. 1 | `draw_diagrams.py` | our TikZ redrawing after Fig. 8 of [the paper] |
-| `fig09_dma.pdf` | `draw_diagrams.py`, `FIG9` | as Fig. 1 | `draw_diagrams.py` | our TikZ redrawing after Fig. 9 of [the paper] |
 | `fig04_network.pdf` | [`make_figures.py`](../scripts/make_figures.py), `fig_network()` | [`data/net.json`](../data/net.json) | `make_figures.py` | our measurement for the paper's Fig. 4 |
 | `fig05_hybrid.pdf` | `make_figures.py`, `fig_hybrid()` | `data/net.json` | `make_figures.py` | our measurement for the paper's Fig. 5 |
 | `fig10_dma.pdf` | `make_figures.py`, `fig_dma()` | [`data/dma.json`](../data/dma.json) | `make_figures.py` | our measurement for the paper's Fig. 10 |
@@ -23,16 +18,13 @@ its NDF and its committed records; none is a copy of a file from the paper or it
 | `secVE_axi.pdf` | `make_figures.py`, `write_axi()` | [`data/axi.json`](../data/axi.json) | `make_figures.py` | our measurement for §V-E, which the paper gives as text, not a figure |
 | `tile_routing.jpg` | [`collect_tile.py`](../scripts/collect_tile.py), `main()` | the routed tile's `final_routing.webp` in the main checkout's `designs/mempool/build/pnr` | `collect_tile.py` | a picture of this tree's own routed tile |
 
-[the paper]: https://doi.org/10.1109/TC.2023.3307796
-
 **The paper** is S. Riedel et al., "MemPool: A Scalable Manycore Architecture with a
 Low-Latency Shared L1 Memory", IEEE Transactions on Computers 72(12), 2023,
 doi:[10.1109/TC.2023.3307796](https://doi.org/10.1109/TC.2023.3307796), arXiv
-[2303.17742](https://arxiv.org/abs/2303.17742). The five diagrams are drawn after its
-figures `mempool_overview` (Fig. 1), `mempool_topologies` (Fig. 2),
-`hybrid_addressing_scheme` (Fig. 3), `axi_architecture` (Fig. 8) and `dma_arch`
-(Fig. 9), with every count and width taken from this tree as built; where they differ
-from the paper, [`../../DIFFERENCES.md`](../../DIFFERENCES.md) says how.
+[2303.17742](https://arxiv.org/abs/2303.17742). Its architecture diagrams (Figs. 1, 2,
+3, 8 and 9) are not reproduced here; the reader is referred to the published paper.
+Where the design as built differs from them, [`../../DIFFERENCES.md`](../../DIFFERENCES.md)
+says how.
 
 ## The commands
 
@@ -40,20 +32,17 @@ Run from `designs/mempool/reports/paper/`, with `PY` the repository's `.venv/bin
 
 | Command | Writes | Needs |
 |---|---|---|
-| `$PY scripts/draw_diagrams.py [--out DIR]` | the five diagrams and `generated/diagram_params.tex` | a LaTeX install with `pdflatex`, the `standalone` class, TikZ, `helvet` and `amsmath`. It reads `hw/rtl/{mempool_pkg,mempool_cluster,mp_group,mp_tile,mp_dma}.sv`, `ndf/40-constraints/parameters.md` and `ndf/30-interfaces/system.md`, and stops if the RTL and the NDF disagree |
-| `$PY scripts/make_figures.py [--out DIR]` | every PDF here, `generated/*.tex` and `data/derived*.json` | Matplotlib, and the LaTeX install above, since it also calls `draw_diagrams.draw()`. Each optional figure is drawn only when its record exists: `fig10` needs `dma.json`, the `*_256` figures `runs256.json`, `fig17` that and both `power_tile*.json`, `secVE_axi` `axi.json`. It refuses a record holding a failed run |
+| `$PY scripts/make_figures.py [--out DIR]` | every PDF here, `generated/*.tex` and `data/derived*.json` | Matplotlib. Each optional figure is drawn only when its record exists: `fig10` needs `dma.json`, the `*_256` figures `runs256.json`, `fig17` that and both `power_tile*.json`, `secVE_axi` `axi.json`. It refuses a record holding a failed run |
 | `make` | the same, through [`../Makefile`](../Makefile), when an input is newer | as `make_figures.py`. No target names `fig17_power_tile.pdf`; it is redrawn whenever `make_figures.py` runs with its records present |
 | `$PY scripts/collect_tile.py` | `tile_routing.jpg` and `data/tile.json` | a routed tile: a `pnr` run of `mp_tile` in the main checkout's build root, ORFS's ASAP7 platform under `toolchains/openroad`, and Pillow. `make measure` runs it after re-running the simulations |
 
-Without `--out`, both scripts write over the committed files in place; `--out DIR` writes
+Without `--out`, `make_figures.py` writes over the committed files in place; `--out DIR` writes
 `DIR/figures/` and `DIR/generated/` instead.
 
 ## Do they rebuild?
 
-Yes, all seventeen, byte for byte. On 2026-12-02, at commit `47c98902`,
-`make_figures.py --out` and `draw_diagrams.py --out` into a scratch directory
-rebuilt every PDF here byte-identical to the committed one (the scripts pin the PDF
-dates: Matplotlib's `CreationDate` is dropped, and pdfTeX runs under
-`SOURCE_DATE_EPOCH=0`), and `collect_tile.py` rewrote `tile_routing.jpg` and
-`data/tile.json` unchanged. That used Matplotlib 3.11.2, Pillow 12.3.0 and the host's
-TeX Live; another version of any of them may change bytes without changing the picture.
+Yes, all twelve, byte for byte. On 2026-12-02, at commit `47c98902`,
+`make_figures.py --out` into a scratch directory
+rebuilt every PDF here byte-identical to the committed one (the script pins the PDF
+dates: Matplotlib's `CreationDate` is dropped), and `collect_tile.py` rewrote `tile_routing.jpg` and
+`data/tile.json` unchanged. That used Matplotlib 3.11.2 and Pillow 12.3.0; another version of any of them may change bytes without changing the picture.

@@ -86,9 +86,9 @@ Verdict: **`not run`** — owed by #141g
 
 ### Figs. 1, 2, 3, 8, 9: architecture diagrams
 
-Drawings, not results: each is drawn for this implementation by
-`paper/scripts/draw_diagrams.py` from the RTL's parameters (TODO #141j). The verdict
-judges the structure drawn against the paper's.
+Drawings, not results. The paper's diagrams are not reproduced here; the reader is
+referred to the published paper (doi:10.1109/TC.2023.3307796). The verdict judges the
+structure built against the paper's figure.
 
 Verdict: **`deviates`**
 
@@ -96,8 +96,8 @@ Verdict: **`deviates`**
 | --- | --- | --- | --- | --- | --- |
 | Fig. 1, the hierarchy: tile, group, cluster | as drawn | the same hierarchy; the system around it is a simulation model | the same direction or order | `reproduced` | D-0003, D-0005, D-0008, D-0022 |
 | Fig. 2, TopH | as drawn | TopH, its tile crossbar 9×16 with the DMA port | the same direction or order | `reproduced` | D-0003 |
-| Fig. 2, Top1 and Top4 | as drawn | drawn; built in simulation only, as configurations of the same tile joined by butterflies (#141k) | the same direction or order | `reproduced` | D-0003, D-0032 |
-| Fig. 3, address scrambling at s = 6 | as drawn | the same bit fields, drawn for all 64 tiles | the same direction or order | `reproduced` | D-0012 |
+| Fig. 2, Top1 and Top4 | as drawn | built in simulation only, as configurations of the same tile joined by butterflies (#141k) | the same direction or order | `reproduced` | D-0003, D-0032 |
+| Fig. 3, address scrambling at s = 6 | as drawn | the same bit fields, for all 64 tiles | the same direction or order | `reproduced` | D-0012 |
 | Fig. 8, the AXI tree | DMA backends as leaves beside the tiles | radix 16 with one RO cache; the DMA backends join on the cache's bypass side, no cluster-level node | the same direction or order | `deviates` (D-0023's placement of the backends) | D-0005, D-0019, D-0023 |
 | Fig. 9, the DMA chain | frontend, splitter, two distributors, backends | the same chain; the frontend's registers and the backend's slots are this tree's own | the same direction or order | `reproduced` | D-0015, D-0025 |
 

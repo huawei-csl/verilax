@@ -20,9 +20,7 @@ becomes its weekly refresh rather than a second copy.
 | 4 | 2026-11-23 | 0e9dc617 | adds [`paper/data/power_tile.json`](paper/data/power_tile.json) (#141q, commit `50eb603`, 2026-11-22 11:19 UTC) and [`paper/data/power_tile_breakdown.json`](paper/data/power_tile_breakdown.json) (D-0042, 2026-11-22 12:52 UTC): Table 1's power columns and Fig. 17 for one tile |
 
 **Changes since the last edition:** none. This is the first edition, so no
-placeholder was filled and no number moved. Later on 2026-10-28 (TODO #141j) the
-placeholders of Figs. 1, 2, 3, 8 and 9 were replaced by diagrams drawn for this
-implementation; no number moved. On 2026-10-30 (TODO #141k) Figs. 4 and 5 were
+placeholder was filled and no number moved. On 2026-10-30 (TODO #141k) Figs. 4 and 5 were
 run at 256 traffic generators, recorded in [`paper/data/net.json`](paper/data/net.json)
 and drawn; their rows below have verdicts. On 2026-11-02 (TODO #141p) Table 1,
 Figs. 13–15 and §8.2.2 got the 256-core cluster's record,
@@ -94,18 +92,17 @@ sentence, now with VER-LAT-001's 16 384-load sweep behind it, quoted on the firs
 
 ### Fig. 1, 2, 3, 8, 9: architecture diagrams
 
-These are drawings, not results. Since 2026-10-28 (TODO #141j) each is drawn for
-this implementation by `paper/scripts/draw_diagrams.py` (TikZ), which reads the
-counts and widths from the RTL's defaults (`mempool_cluster.sv`, `mp_group.sv`,
-`mp_dma.sv`, `mempool_pkg.sv`'s directions) and stops if they disagree with the
-NDF's `PRM-*` defaults; a changed parameter redraws them. Where ours differs, the
-caption says so. The verdict judges the structure drawn against the paper's.
+These are drawings, not results. The paper's diagrams are not reproduced here; the
+reader is referred to the published paper
+([doi:10.1109/TC.2023.3307796](https://doi.org/10.1109/TC.2023.3307796)). The verdict
+judges the structure built, as the RTL's defaults and the NDF's `PRM-*` defaults give
+it, against the paper's figure.
 
-| Figure | What is drawn | Differs from the paper's figure | Verdict | Rests on |
+| Figure | What is built | Differs from the paper's figure | Verdict | Rests on |
 | --- | --- | --- | --- | --- |
-| Fig. 1, hierarchy | tile (4 cores, L0 4×256 b, L1 I$ 2 KiB 2-way, 16 banks, 9×16 tile crossbar, 4 remote ports), group (16 tiles, local/E/N/NE 16×16 crossbars, AXI node with RO cache, 4 DMA backends), cluster (4 groups, g⊕1/2/3 links), system | the system (L2, control registers, boot ROM) is a simulation model; the DMA frontend, splitter and top distributor are drawn in the cluster | `reproduced` | D-0003, D-0005, D-0008, D-0022 |
-| Fig. 2, topologies | Top1, Top4, TopH, sized from the parameters | only TopH is built; its tile crossbar is 9×16, with the DMA port. Top1 and Top4 exist in simulation, as configurations of the same tile joined by butterflies | `reproduced` | D-0003, D-0032 |
-| Fig. 3, scrambling | the bit fields at `s` = 6, `t` = 6, `b` = 4; the map in 64 B cells for all 64 tiles | the paper draws four tiles at word granularity; ours all 64 at one tile row per cell | `reproduced` | D-0012 |
+| Fig. 1, hierarchy | tile (4 cores, L0 4×256 b, L1 I$ 2 KiB 2-way, 16 banks, 9×16 tile crossbar, 4 remote ports), group (16 tiles, local/E/N/NE 16×16 crossbars, AXI node with RO cache, 4 DMA backends), cluster (4 groups, g⊕1/2/3 links), system | the system (L2, control registers, boot ROM) is a simulation model; the DMA frontend, splitter and top distributor sit in the cluster | `reproduced` | D-0003, D-0005, D-0008, D-0022 |
+| Fig. 2, topologies | TopH; Top1 and Top4 in simulation | only TopH is built; its tile crossbar is 9×16, with the DMA port. Top1 and Top4 exist in simulation, as configurations of the same tile joined by butterflies | `reproduced` | D-0003, D-0032 |
+| Fig. 3, scrambling | the bit fields at `s` = 6, `t` = 6, `b` = 4, for all 64 tiles | none in the bit fields | `reproduced` | D-0012 |
 | Fig. 8, AXI tree | radix 16, one 8 KiB RO cache (crossbar, cache, bypass, mux), outer node | the DMA backends join after the cache, on its bypass side, not as leaves beside the tiles; no cluster-level node, the four group ports go to the system crossbar | `deviates` | D-0005, D-0019 item 2, D-0023 |
 | Fig. 9, DMA | frontend (queue of 2), splitter (4 KiB lines), cluster distributor 1:4, group distributor 1:4, 4 backends of 4 tiles each | the frontend's registers and the backend's four slots are this tree's own design, in 64 B units | chain `reproduced`; internals `deviates` | D-0015, D-0025 |
 
