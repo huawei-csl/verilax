@@ -23,7 +23,5 @@ def sim(request):
 @pytest.mark.parametrize("app", ms.APPS)
 def test_app(sim, app):
     cfg, exe = sim
-    if ms.known_hang(app, cfg):
-        pytest.xfail(ms.known_hang(app, cfg))
     rc, out = ms.run(exe, ms.build_program(app, cfg, app=True), max_cycles=6_000_000)
     assert rc == 0 and "EOC 0" in out and " ok" in out, f"{app} on {cfg.name}:\n{out}"
