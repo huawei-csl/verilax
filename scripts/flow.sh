@@ -1355,10 +1355,10 @@ if [ "${FLOW_SRC_ROOT:-}" != "${REPO_DIR}" ] && [ ! -f "${REPO_DIR}/.flow-src-co
     # leave the root linked above unused; say so rather than write into the copy.
     _build_was="${DESIGN_BUILD}"
     DESIGN_ENV="$("${PYTHON}" "${REPO_DIR}/scripts/design.py" env "${DESIGN}")" \
-        || die "the frozen copy has no manifest for '${DESIGN}' (its error is above)"
+        || die "the frozen copy has no manifest for '${DESIGN}': ${DESIGN_ENV}"
     eval "${DESIGN_ENV}"
     STAGE_ENV="$("${PYTHON}" "${REPO_DIR}/scripts/harness.py" stage-env "${DESIGN}")" \
-        || die "harness.yaml in the frozen copy does not describe the flow (its error is above)"
+        || die "harness.yaml in the frozen copy does not describe the flow: ${STAGE_ENV}"
     eval "${STAGE_ENV}"
     STAGES=(${FLOW_STAGES})
     SOFT_FAIL=(${FLOW_SOFT_FAIL})
