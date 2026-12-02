@@ -34,6 +34,7 @@ gap          optional   what to call the stage when it reports a gap
 owed         optional   the roles a stage with no owner would consume
 on-fail      optional   soft
 on-exit-2    optional   partial
+on-exit-42   optional   missing: the owner's exit 42 means MISSING
 reuse        optional   never
 reuse-why    optional   why reuse is never, required beside it
 gate-title   optional   a sub-step with its own row in the stage table
@@ -133,7 +134,8 @@ decides its exit:
 3  needs-impl:            required: DESIGN_HAS_IMPL must be 1; rtl: DESIGN_HAS_RTL must be 1; else exit 42
 4  needs:                 each tool must be on PATH; else a warning naming the tool and why, exit 1
 5  requires:              the path must exist; else print missing:; exit 42
-6  owner: lines           run each in turn; the first non-zero status is the stage's
+6  owner: lines           run each in turn; the first non-zero status is the stage's,
+                          except that 42 becomes 1 unless the stage has on-exit-42: missing
 ```
 
 A stage with no `needs-impl:` skips step 3. A value other than `rtl` MUST be
@@ -159,7 +161,8 @@ follows:
 ```text ndf:normative
 exit      verdict   and then
 0         ok        its inputs and outputs are fingerprinted
-42        MISSING   the run continues; a MISSING body exits 42 by construction
+42        MISSING   the run continues; steps 2, 3 and 5 of STG-STAGE-005 exit 42 by construction,
+                    and an owner only when the stage has on-exit-42: missing
 2         PARTIAL   only for a stage with on-exit-2: partial; the run continues
 other     FAIL      the run stops, unless on-fail: soft or --keep-going
 signal    KILLED    the run stops

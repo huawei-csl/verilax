@@ -74,7 +74,8 @@ or for a stage this repository does not implement ([[STG-STAGE-004]]).
 What a run records for one stage. There are eight values.
 
 - **ok**: the stage ran and stood behind its result.
-- **FAIL**: it ran, and its exit was neither 0, 2 on a partial stage, nor 42.
+- **FAIL**: it ran, and its exit was neither 0, 2 on a partial stage, nor a
+  42 that [[STG-STAGE-004]] reads as MISSING.
 - **MISSING**: the repository owes the stage and cannot run it ([[DEF-MISSING-001]]).
 - **PARTIAL**: it ran and answered part of its question.
 - **KILLED**: it was stopped by a signal.

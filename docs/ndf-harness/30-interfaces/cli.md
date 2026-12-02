@@ -148,7 +148,7 @@ option             effect
 --reuse            skip the stages freshness calls current; record them reused
 --dry-run          print each stage's command, run nothing
 -k, --keep-going   do not stop at a FAIL
---allow-missing    exit 0 although stages are MISSING
+--allow-missing    exit 0 although stages are MISSING or unserved
 --clock-ns <ns>    route at this period instead of the SDC's, as the variant clk<ps>ps; excludes --relax-clock
 --relax-clock      retry pnr slower until it closes; excludes --clock-ns
 --no-report        do not rebuild the status board
@@ -194,7 +194,7 @@ A run MUST exit with the first code that applies, in this order:
 ```text ndf:normative
 130 129 143   the run was stopped by SIGINT, SIGHUP or another signal
 1             a stage FAILed
-2             a stage is MISSING and --allow-missing was not given
+2             a stage is MISSING or unserved and --allow-missing was not given
 3             a stage is PARTIAL
 0             otherwise
 ```

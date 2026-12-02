@@ -11,6 +11,23 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-02 — a skip, an unread axis and a stray 42 are gaps, not passes
+
+- **Author:** andri · **Commit:** uncommitted
+- **Scope:** `30-interfaces/stages.md`, `30-interfaces/cli.md`,
+  `00-charter/glossary.md`, `10-architecture/manifest/07-stages.md` (absorbed),
+  `decisions/D-0028.md` (new) · prefixes `STG` `CLI` `DEF` `D` · baseline `spec-v0.1`
+- **Kind:** modified, decision
+- **Source:** the pre-release correctness review; [[D-0028]]
+- **Clauses added:** `D-0028`
+- **Clauses modified:** `STG-STAGE-001` (the `on-exit-42` row); `STG-STAGE-005`
+  (an owner's 42 is 1 unless `on-exit-42: missing`); `STG-STAGE-004` (which 42
+  is MISSING); `CLI-FLOW-001` (`unserved` exits 2, `--allow-missing` waives it);
+  `DEF-VERDICT-001` (FAIL). The `unit` and `on-exit-42` stage entries were
+  absorbed from `harness.yaml`. No `since=` or baseline change.
+- **Invalidates:** a caller that read exit 0 from a run with `unserved` stages
+  now reads 2.
+
 ### 2026-12-01 — the agent an `agentic` generator runs
 
 - **Author:** andri · **Commit:** a18700cd
