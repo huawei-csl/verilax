@@ -492,8 +492,10 @@ subtree() {
     done
     printf 'PROVEN\t%s' "${m}"
 }
+top_proven=0
 if [ -n "${VERDICT[$TOP]:-}" ]; then
     tv=$(subtree "${TOP}"); tw="${tv#*$'\t'}"; tv="${tv%%$'\t'*}"
+    [ "${tv}" = PROVEN ] && top_proven=1
     if [ "${tv}" = PROVEN ]; then
         printf '\033[32m[lec] %s: mapped ≡ RTL — proven transitively across %s module(s)\033[0m\n' \
             "${TOP}" "$(printf '%s\n' ${targets} | wc -l)"
@@ -510,4 +512,9 @@ fi
 # apart too: exit 1 is FAIL, exit 2 is PARTIAL.
 [ "${n_unproven}" = 0 ] && [ "${n_error}" = 0 ] || exit 1
 [ "${n_timeout}" = 0 ] || { warn "${n_timeout} module(s) did not converge in ${TIMEOUT}s — the table names them"; exit 2; }
+# Every row that ran is PROVEN, yet the claim the stage exists for -- mapped(TOP)
+# implements RTL(TOP) -- is still open: the top was not checked (a module list,
+# --skip) or a module in its subtree never ran. That is a gap, not a pass, so it
+# exits PARTIAL like a timeout does; a green per-module table must not stand for it.
+[ "${top_proven}" = 1 ] || { warn "${TOP} is not proven transitively — the run is partial"; exit 2; }
 }; exit
