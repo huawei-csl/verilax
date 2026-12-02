@@ -1,4 +1,4 @@
-# macro_place.tcl — automatic SRAM-macro placement for cva6ara_soc (#17).
+# macro_place.tcl — automatic SRAM-macro placement for cva6ara_soc (#H17).
 #
 # Pointed to by config.mk's MACRO_PLACEMENT_TCL, so ORFS' macro_place_util.tcl
 # sources THIS instead of taking its rtl_macro_placer / macro_placement branch.

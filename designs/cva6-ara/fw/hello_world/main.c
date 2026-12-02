@@ -4,10 +4,10 @@
 //   - the scalar core: boot, talk to I/O, run the control flow and check;
 //   - the vector unit:  a strip-mined int32 vector-vector add over RVV 1.0,
 //     *when the target has one* (CVA6+Ara). On the BOOM variant (rv64gc, no V
-//     — see TODO #28/#31) the same kernel runs scalar instead.
+//     — see #H28/#H31) the same kernel runs scalar instead.
 //
 // It greets, adds two vectors, runs an FP divide/square-root kernel (which
-// exercises the FPU's div/sqrt unit — see TODO #17), verifies both on the scalar
+// exercises the FPU's div/sqrt unit — see #H17), verifies both on the scalar
 // core, and reports PASS/FAIL. main() returns the total error count, which the
 // board turns into the program's exit status.
 //
@@ -50,7 +50,7 @@ static void vadd_i32(const int32_t *a, const int32_t *b, int32_t *c, size_t n) {
 // (`quot = num/den`, `root = sqrt(num)`). This is the part the int32 add above
 // never touches — and the reason it matters here: the div/sqrt unit was swapped
 // from fpnew's loopy PULP/Lei unit to the loop-free T-Head C910 ("THMULTI", see
-// TODO #17), in both Ara's vector FPU and CVA6's scalar FPU. With a vector unit
+// #H17), in both Ara's vector FPU and CVA6's scalar FPU. With a vector unit
 // the kernel emits `vfdiv`/`vfsqrt` (→ Ara's div/sqrt); without one (BOOM) it is
 // scalar `fdiv.s`/`fsqrt.s`. The scalar reference check below always runs on the
 // host core, so on CVA6+Ara it drives *both* div/sqrt units.
@@ -78,7 +78,7 @@ static void vfdivsqrt_f32(const float *num, const float *den,
 #endif
 
 // ---------------------------------------------------------------------------
-// Performance counters (TODO #63): cycles + retired instructions over main(),
+// Performance counters (#H63): cycles + retired instructions over main(),
 // read from the rdcycle/rdinstret CSRs on both cores (same idiom as
 // fw/coremark's port). Their ratio is the firmware-measured IPC — the
 // per-clock metric the BOOM-vs-CVA6 comparison uses instead of raw cycle

@@ -1,4 +1,4 @@
-# CVA6-Ara — CoreMark startup (crt0) for XiangShan's DiffTest `emu` (#95.4/#95.5).
+# CVA6-Ara — CoreMark startup (crt0) for XiangShan's DiffTest `emu` (#H95.4/#H95.5).
 #
 # Mirrors fw/hello_world/boards/boom/start.S — the program is RAM-resident, so
 # there is no ROM->RAM copy — with exactly one target-specific difference: how
@@ -58,7 +58,7 @@ _start:
 
   # Enable FP (mstatus.FS[14:13] = Dirty). CoreMark's report formats doubles
   # (cvt.c / modf), so FP must be on. Vector (VS) stays OFF: this binary is
-  # rv64gc, the same scalar stream BOOM ran (#30) — XiangShan implements V, but
+  # rv64gc, the same scalar stream BOOM ran (#H30) — XiangShan implements V, but
   # enabling it here would be an invitation for the compiler's or the library's
   # codegen to diverge from the baselines' instruction stream, which is the one
   # thing this measurement may not do.

@@ -1,9 +1,9 @@
-/* CVA6-Ara — CoreMark linker script for XiangShan's DiffTest `emu` (TODO #95.4/#95.5).
+/* CVA6-Ara — CoreMark linker script for XiangShan's DiffTest `emu` (#H95.4/#H95.5).
  *
  * This board is NOT one of our SoCs. It targets the simulator XiangShan ships
  * (`hw/vendor/xiangshan/build/emu`, built from difftest + a verilated SimTop),
- * so that the *same* CoreMark sources, compiler and flags used for CVA6 (#47)
- * and BOOM (#30) can be measured on a third microarchitecture.
+ * so that the *same* CoreMark sources, compiler and flags used for CVA6 (#H47)
+ * and BOOM (#H30) can be measured on a third microarchitecture.
  *
  * The emu's memory is a single flat region: difftest's `ram.cpp` mmaps
  * DEFAULT_EMU_RAM_SIZE (256 MiB) at PMEM_BASE = 0x8000_0000 and loads the raw
@@ -17,7 +17,7 @@
  *   - the region is cacheable and executable by XiangShan's PMA
  *     (`system/SoC.scala` PMAConfigs: the TOR entry topped at 0x8000_0000_0000
  *     covers [0x8000_0000, …) with c/x/w/r), so the hot loop runs cached — the
- *     same condition #47 went to some trouble to arrange on our own SoCs.
+ *     same condition #H47 went to some trouble to arrange on our own SoCs.
  *
  * LENGTH is 8 MiB, not the emu's full 256 MiB: it only has to bound
  * __stack_top, and keeping it small keeps the stack near the image (CoreMark

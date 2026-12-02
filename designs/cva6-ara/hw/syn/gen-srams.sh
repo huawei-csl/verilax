@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # gen-srams.sh — generate the ASAP7 SRAM macro views (LEF + LIB + behavioural
-# Verilog) for every distinct tc_sram geometry in cva6ara_soc (TODO #14).
+# Verilog) for every distinct tc_sram geometry in cva6ara_soc (#H14).
 #
 # These are the *physical* macro views that OpenROAD needs to place & route the
 # SoC's memories as hard macros instead of synthesising 256 KiB of RAM to flops.

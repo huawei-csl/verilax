@@ -2,7 +2,7 @@
 //
 // The real tc_sram is a behavioural SRAM model (with a $urandom/$clog2-unrolled
 // `initial` block for sim memory init) that we do NOT want to synthesise: every
-// tc_sram instance maps to a real ASAP7 SRAM macro at synth time (#14, see
+// tc_sram instance maps to a real ASAP7 SRAM macro at synth time (#H14, see
 // MEMORY-INVENTORY.md). gen-slang.sh substitutes this empty blackbox for the
 // real source so yosys-slang elaborates the SoC with tc_sram as a leaf.
 //

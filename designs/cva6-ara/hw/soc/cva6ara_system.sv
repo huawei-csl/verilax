@@ -13,7 +13,7 @@
 //   2. scan-chain ports dropped (tied off internally);
 //   3. hart_id_i is width-parameterized (HartIdWidth) instead of ara_system's
 //      hardwired 3 bits, so a multi-tile top can give every core a distinct
-//      mhartid (#61.12 — see the port comment).
+//      mhartid (#H61.12 — see the port comment).
 //
 // See docs/architecture/cva6ara-soc-top.md §5.
 
@@ -30,7 +30,7 @@ module cva6ara_system import axi_pkg::*; import ara_pkg::*; #(
     parameter fixpt_support_e                   FixPtSupport       = FixedPointEnable,
     // Support for segment memory operations
     parameter seg_support_e                     SegSupport         = SegSupportEnable,
-    // Width of hart_id_i — i.e. of the mhartid this complex reports (#61.12).
+    // Width of hart_id_i — i.e. of the mhartid this complex reports (#H61.12).
     // ara_system hardwires 3 b ("max 8 cores"); a top that instantiates more
     // than 8 complexes must widen it, or its upper cores alias down onto the
     // lower ones. Multi-tile tops size it from the tile count (systolic_tile:

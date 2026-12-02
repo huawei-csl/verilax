@@ -308,7 +308,7 @@ def test_two_designs_skip_the_same_stages_under_different_claims():
     TODO #87. rv32i is OWED a runner, a corpus and a comparator, so its rows are
     `unserved` and `n/a` would say the design has no need of them. cva6-ara
     skips two of the same stages as `n/a`, because D-0004 places verification of
-    what the SoC workspace vendors with soc-workspace: not work owed here, and the reason says
+    what the SoC workspace vendors with the SoC workspace: not work owed here, and the reason says
     so by name.
 
     Both halves reach `stage_verdict` as `n/a`, because the flow must skip

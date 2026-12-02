@@ -1,8 +1,8 @@
 # NDF — CVA6 + Ara Vector CPU Complex
 
 This folder is the **normative microarchitecture projection** of the CVA6 + Ara
-vector CPU complex as it is integrated in
-[`../../../../soc-workspace`](../../../../soc-workspace/README.md) — the `cva6ara_soc` top,
+vector CPU complex as it is integrated in the project's SoC workspace — the
+`cva6ara_soc` top,
 variant `baseline_cva6`. It describes how that complex implements RV64GCV; it is
 not a parallel ISA specification, and it is not a specification of upstream Ara
 or upstream CVA6 in general.
@@ -57,11 +57,13 @@ Anyone reading only the prose would specify the wrong interface.
 
 ## Citing the source: `origin=`, not `derived-from=`
 
-The SoC workspace is a **different repository**. `derived-from=` takes a path resolved
-against this repository, so pointing it at `../../../../soc-workspace/...` would make
-every provenance edge depend on two checkouts sitting side by side on one
-machine. Clauses here therefore cite the SoC workspace with the repository-qualified
-`origin=` key and an `origin-status=`:
+The SoC workspace is a **different repository**: the private tree in which this
+project integrates the complex and runs its physical implementation (the root
+README's *The private half*). `derived-from=` takes a path resolved against this
+repository, so pointing it at `../../../../soc-workspace/...` would make every
+provenance edge depend on two checkouts sitting side by side on one machine,
+and an outside reader has only one of them. Clauses here therefore cite the SoC
+workspace with the repository-qualified `origin=` key and an `origin-status=`:
 
 ```text
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-000
@@ -73,6 +75,16 @@ machine. Clauses here therefore cite the SoC workspace with the repository-quali
 states exactly this), `paraphrase` (restated, same content), `interpretation`
 (the clause asserts a contract the RTL implies but never states — the common case
 when projecting RTL, which implements behavior without ever declaring it).
+
+A `soc-workspace:` path is relative to that tree's root, as it stood when the
+clause was written. What it names can be opened here where the file was carried:
+`hw/rtl/soc/` is [`../hw/soc/`](../hw/soc/), `hw/vendor/ara/` is the submodule
+[`../hw/ara/`](../hw/README.md) at the same pin, `hw/vendor/ara-patches/` is
+[`../hw/ara-patches/`](../hw/ara-patches/README.md), and `hw/spec/`, `hw/tb/` and
+`fw/hello_world/` are under [`../hw/`](../hw/README.md) and [`../fw/`](../fw/README.md)
+by the same names. The rest — `docs/`, the result documents under `hw/syn/`,
+`TODO.md` — is not published, and a clause citing it cites something an outside
+reader cannot open ([[Q-001]]).
 
 Whether `derived-from=` should grow a repository-qualified form instead is
 [[Q-001]]; until it is answered, `origin=` is the convention here and the linter's

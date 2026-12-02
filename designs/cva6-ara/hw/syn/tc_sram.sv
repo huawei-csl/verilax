@@ -1,5 +1,5 @@
 // tc_sram.sv — synthesis wrapper mapping tech_cells_generic `tc_sram` onto the
-// ASAP7 fakeram SRAM macros (TODO #14, "wrapper tc_sram -> macro mapping").
+// ASAP7 fakeram SRAM macros (#H14, "wrapper tc_sram -> macro mapping").
 //
 // WHY a wrapper and not a blackbox: every SoC memory instantiates the *one*
 // parameterised module `tc_sram`. If we blackbox tc_sram, all 34 instances keep
@@ -86,7 +86,7 @@ module tc_sram #(
       .addr_in(addr_i[0]), .wd_in(wdata_i[0]), .rd_out(rdata_o[0]),
       .w_mask_in(be_i[0]));
   end else if (NumWords == 32'd512 && DataWidth == 32'd32) begin : g_spad
-    // systolic tile scratchpad bank (#61.6): 64x of this 512x32 macro make the
+    // systolic tile scratchpad bank (#H61.6): 64x of this 512x32 macro make the
     // 128 KiB tile-local TCDM. Distinct from the SoC set (cva6ara_soc has no
     // 512x32); its fakeram view lives in hw/syn/designs/systolic_tile/{lef,lib}.
     fakeram7_512x32 i_macro (

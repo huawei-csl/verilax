@@ -69,7 +69,7 @@ module cva6ara_tb_verilator #(
   // to read that as the program finishing with exit code 0x7fff_ffff on the
   // very first edge -- `Executed cycles: 0`, before the async reset that is
   // about to clear it. Both power-up states are honest; sampling end-of-test
-  // during reset is what was not well posed (the same finding as TODO #28).
+  // during reset is what was not well posed (the same finding as #H28).
   always @(posedge clk_i) begin
     if (rst_ni && exit_o[0]) begin
       if (exit_o >> 1) begin

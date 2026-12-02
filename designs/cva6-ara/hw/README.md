@@ -6,7 +6,7 @@ writes. This directory holds what a person — or an upstream project — wrote.
 
 | Path | What it is | Whose |
 | --- | --- | --- |
-| `ara/` | Git submodule for [`pulp-platform/ara`][ara] at **`ab4158ae`** (`v3.0-372-gab4158ae`) — the same commit [`../../../../soc-workspace`](../../../../soc-workspace/README.md) pins | upstream |
+| `ara/` | Git submodule for [`pulp-platform/ara`][ara] at **`ab4158ae`** (`v3.0-372-gab4158ae`) — the same commit the SoC workspace pins | upstream |
 | [`ara-patches/`](ara-patches/README.md) | The fixups that turn that checkout into the RTL the clauses describe: two patches, three apply scripts, and [`apply.sh`](ara-patches/apply.sh) to put them on | the SoC workspace + ours |
 | `opentitan/` | Git submodule for [`lowRISC/opentitan`][ot] at **`cfe85e7a`**, the SoC workspace's pin — **declared, not fetched**. Only `util/regtool.py` and the `prim`/`tlul` RTL are used; see below | upstream |
 | `soc/` | The SoC itself: `cva6ara_soc.sv` (top, CVA6 config overrides, memory map), `cva6ara_system.sv` (the CPU complex — CVA6 + Ara + AXI glue), `cva6ara_csr.sv`, `cva6ara_uart.sv`, `cva6ara_axi_sram.sv`, `cva6ara_axi_to_tlul.sv`, and the two file lists that order them | the SoC workspace |
@@ -82,7 +82,8 @@ With `apply.sh` run, this tree **is** the SoC workspace's simulation RTL. Verifi
 2026-09-11 against their checkout at the same pin: `masku.sv` and
 `masku_operands.sv` byte-identical, and all five patch markers present on both
 sides (`op == VID`, `vfirst_found_q`, `fpnew_pkg::THMULTI`, `np2-loopbreak
-applied`, `np2-loopbreak top-level default`).
+applied`, `np2-loopbreak top-level default`). Since 2026-12-02 the comments
+`0002` adds to `masku.sv` write the item as `#H87`; the code is the same.
 
 The residual difference is **the SoC workspace's synthesis-compatibility rewriting**, not
 a missing fixup: `.next()` / `.prev()` on enums rewritten to explicit casts

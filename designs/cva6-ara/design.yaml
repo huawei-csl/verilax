@@ -1,4 +1,5 @@
-# Implementation manifest for CVA6 + Ara as integrated in ../soc-workspace.
+# Implementation manifest for CVA6 + Ara as integrated in the project's SoC workspace
+# (a private tree; the root README's "The private half" says what that is).
 # Schema: scripts/design.py. Every path is repo-relative.
 #
 # This tree is a *projection of an implementation that already exists* —

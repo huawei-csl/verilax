@@ -14,7 +14,7 @@ index 47d28fbcd..94100b051 100644
 +    // dead in the cva6ara_soc config (CVA6ConfigCvxifEn=0, EnableAccelerator=1 —
 +    // the two are mutually exclusive), so collapsing the per-field selects to
 +    // whole-struct '0 assignments is behaviourally identical for our build and
-+    // sidesteps the sv2v field lookup. See hw/syn + TODO #16/#20.
++    // sidesteps the sv2v field lookup. See hw/syn + #H16/#H20.
      always_comb begin : gen_cvxif_input_assignement
 -      x_compressed_ready = cvxif_resp_i.compressed_ready;
 -      x_compressed_resp  = cvxif_resp_i.compressed_resp;
@@ -55,7 +55,7 @@ index 47d28fbcd..94100b051 100644
 +// even parse `string`. It is guarded only by VERILATOR upstream, so under the
 +// physical flow (which defines VERILATOR for assert exclusion) it would leak
 +// into the netlist. Gate it behind SYNTHESIS too: gen.sh defines SYNTHESIS, the
-+// sim does not, so the trace dump is unchanged for simulation. See TODO #16.
++// sim does not, so the trace dump is unchanged for simulation. See #H16.
 +`ifndef SYNTHESIS
  
    int f;

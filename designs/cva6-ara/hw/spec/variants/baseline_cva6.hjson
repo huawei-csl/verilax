@@ -1,5 +1,5 @@
 // CVA6-Ara SoC — `baseline_cva6` variant: the in-order CVA6 + Ara complex
-// (the reference design). One of the per-core SoC variants (ADR-0004, #32);
+// (the reference design). One of the per-core SoC variants (ADR-0004, #H32);
 // its sibling is `baseline_boom.hjson` (BOOM out-of-order core, no Ara).
 //
 // Edited by hand. Consumed by tools/topgen-lite.py (with `make spec`) to emit,

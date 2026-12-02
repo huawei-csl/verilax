@@ -444,6 +444,16 @@ check the real list skip; and `scripts/problem-issue.sh`, which files an issue
 from a `PROBLEMS.md` entry, has nothing to read. The `#N` and `P-NNNN` ids the
 tree cites stay as references to entries you cannot open.
 
+The private half also holds **the SoC workspace**: the tree in which the
+CVA6 + Ara SoC was first integrated, and where its physical implementation and
+its measurements on other cores are still run. What `designs/cva6-ara/` needs
+from it is carried here — the SoC's RTL, register specs, Ara patches, testbench
+and firmware, with their history — and the CoreMark port under
+`designs/xiangshan/fw/` came from it too. The rest is not released: a citation
+of the form `soc-workspace:<path>` names a file in that tree, readable here only
+where [`designs/cva6-ara/ndf/README.md`](designs/cva6-ara/ndf/README.md) says the
+file was carried, and an item id written `#H<n>` is an entry of its task list.
+
 ## Publishing
 
 This repository is meant to be public, and two of its mechanisms exist only

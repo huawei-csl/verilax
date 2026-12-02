@@ -38,7 +38,7 @@ this repository generates rather than a person; read it with
 
 | Design | What it is | Authority lives in |
 | --- | --- | --- |
-| [`cva6-ara/`](cva6-ara/ndf/README.md) | CVA6 + Ara vector CPU complex as integrated in [`../../soc-workspace`](../../soc-workspace/README.md) — `cv64a6_imafdcv_sv39` hosting Ara at 2 lanes / VLEN 2048 | External RISC-V specifications for architecture; **the SoC workspace's RTL and configuration packages** for microarchitecture |
+| [`cva6-ara/`](cva6-ara/ndf/README.md) | CVA6 + Ara vector CPU complex as integrated in the project's private SoC workspace — `cv64a6_imafdcv_sv39` hosting Ara at 2 lanes / VLEN 2048 | External RISC-V specifications for architecture; **the SoC workspace's RTL and configuration packages** for microarchitecture |
 | [`rv32i/`](rv32i/ndf/README.md) | A minimal RV32I core — single-cycle, Harvard, no CSRs, no traps, no privilege modes | The RISC-V unprivileged ISA for architecture; **this tree itself** for everything else |
 | [`fir/`](fir/ndf/README.md) | A 6-tap fixed-point systolic FIR — one `int8` sample per clock, `int32` exact result, no processor | **This tree itself.** There is no ISA and no external authority |
 | [`fir10ghz/`](fir10ghz/ndf/README.md) | `fir`, forked on 2026-10-20 to be driven from 250 ps to 100 ps with latency up to 25 cycles, one measured architectural step at a time ([`ITERATIONS.md`](fir10ghz/ITERATIONS.md), [`D-0016`](fir10ghz/ndf/decisions/D-0016.md)) | **This tree itself**, as for `fir`; `fir`'s D-0001..D-0015 are its history |

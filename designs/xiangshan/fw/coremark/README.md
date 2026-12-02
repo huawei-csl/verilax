@@ -19,8 +19,8 @@ Everything lands in `designs/xiangshan/build/fw/coremark/`.
 | Path | What it is | Whose |
 | --- | --- | --- |
 | `coremark/` | Unmodified EEMBC CoreMark — the five timed translation units, plus its own README, licence and checksum | upstream |
-| `port/` | The bare-metal port: `core_portme.{c,h}` (a `rdcycle` timer and a UART byte sink), EEMBC's own `ee_printf.c` and `cvt.c` | the SoC workspace |
-| `boards/xiangshan/` | `start.S` and `link.ld` — flat RAM at `0x8000_0000` and XiangShan's own trap instruction in place of an exit CSR | the SoC workspace |
+| `port/` | The bare-metal port: `core_portme.{c,h}` (a `rdcycle` timer and a UART byte sink), EEMBC's own `ee_printf.c` and `cvt.c` | ours, first written for the `cva6-ara` SoC |
+| `boards/xiangshan/` | `start.S` and `link.ld` — flat RAM at `0x8000_0000` and XiangShan's own trap instruction in place of an exit CSR | ours |
 | `Makefile` | ours, narrowed — see below | |
 
 `coremark/` is upstream [`eembc/coremark`](https://github.com/eembc/coremark) at
@@ -45,10 +45,11 @@ rather than saying so. So the Makefile is **narrowed to the one board** and
 builds out-of-tree into the design's build root, which is what
 `scripts/fw.sh` expects.
 
-Nothing under `coremark/`, `port/` or `boards/` was touched. In particular
-`-DCVA6ARA_BOARD_XIANGSHAN=1` keeps its original spelling: it is the upstream
-port's own guard, and renaming it would fork `port/` from the tree it came from
-for no gain.
+Nothing under `coremark/` was touched, and under `port/` and `boards/` only
+names: on 2026-12-02 the port's macros took the `CVA6ARA_` prefix and its print
+tag became `CVA6-Ara`, a string of the same length. `-DCVA6ARA_BOARD_XIANGSHAN=1`
+carries the name of the SoC the port was first written for; it is the port's
+own guard, and no instruction in the five timed translation units depends on it.
 
 ## Three flags are load-bearing, not defaults
 

@@ -170,7 +170,7 @@ not a vector workload. That the total barely moves (33.29 against 32.20 mW at
 FF) is a consequence of ~85 % of the power being clock, macro and leakage, not
 evidence that the number measures compute. It MUST NOT be cited as such.
 
-The SoC workspace tracks the residue as its own open item #103 (`TODO.md:2798`): no
+The SoC workspace tracks the residue as its own open item #H103 (`TODO.md:2798`): no
 VCD-to-SAIF pass from a vector workload has ever been run on the routed netlist,
 while the traces to do it with exist. Until one is, the reportable figure is a
 **range, 26-33 mW across corners**, and not a single number. [[Q-005]].

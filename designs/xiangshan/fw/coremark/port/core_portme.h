@@ -24,7 +24,7 @@ from coremark/barebones/core_portme.h. Deltas from the stock barebones config:
     this makes CoreMark's own "Iterations/Sec" print equal to **CoreMark/MHz**
     (iterations * 1e6 / cycles) with zero frequency assumptions — the exact,
     frequency-independent, like-for-like number the CVA6-vs-BOOM comparison
-    (TODO #30) needs. "Total ticks" is then the raw cycle count.
+    (#H30) needs. "Total ticks" is then the raw cycle count.
   - MEM_METHOD = MEM_STACK: no malloc on this target.
 */
 #ifndef CORE_PORTME_H

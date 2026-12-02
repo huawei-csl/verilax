@@ -42,7 +42,7 @@ fw/ara_vle8ff_test/README.md.
 Verified on ara_tb_verilator (NR_LANES=2, VLEN=2048) — every phase of
 fw/ara_vle8ff_test goes from FAIL/HANG to PASS, including the 10-point index
 sweep (0,1,15,16,17,31,32,33,100,255 all exact), and `make -C hw/sim test-masku`
-(the #12 regression, 11 variants) stays green.
+(the #H12 regression, 11 variants) stays green.
 
 --- a/hardware/src/masku/masku.sv
 +++ b/hardware/src/masku/masku.sv

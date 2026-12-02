@@ -58,3 +58,6 @@ prerequisite like verilator and `pycc`; it is not in this repository.
 `hello_world.elf` is **byte-identical** to the ELF the SoC workspace commits. Same
 program, same memory map, same toolchain — which is the cheapest evidence that
 the spec flow and the firmware came over intact rather than approximately.
+Since 2026-12-02 the greeting it prints says `CVA6-Ara`, a tag of the same
+length as the one it replaced, so the two ELFs now differ in that string and
+in nothing else.

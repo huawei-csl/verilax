@@ -107,7 +107,7 @@ default all landed. Upstream-report the SLDU NP2 path too.
 > (`SYNTH_HDL_FRONTEND=slang`, the same front-end ORFS runs): with step A only the
 > `ara_dispatcher` module has **640** false loop warnings (the `slide_stride`
 > state-hold); **with step B they are 0** (nothing on `slide_stride`,
-> `is_stride_np2`, or `sldu_popc`). `the SoC workspace's `make sim-cva6ara`` still **PASSES**
+> `is_stride_np2`, or `sldu_popc`). The SoC workspace's `make sim-cva6ara` still **PASSES**
 > (`*** SUCCESS ***`, vector add + fp div/sqrt PASS) with the completed fixup.
 > Residual loops in *other* modules (`vmfpu`, `cva6_fifo_v3`, `masku`,
 > `lane_sequencer`, …) are pre-existing, unrelated benign classes — out of #33

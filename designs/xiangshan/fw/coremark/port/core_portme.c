@@ -16,7 +16,7 @@ limitations under the License.
 Original Author: Shay Gal-on
 
 CVA6-Ara port (fw/coremark): bare-metal CoreMark for cva6ara_soc (CVA6+Ara),
-cva6ara_soc_boom (BOOM) and XiangShan's DiffTest emu (#95.5 — not one of our
+cva6ara_soc_boom (BOOM) and XiangShan's DiffTest emu (#H95.5 — not one of our
 SoCs; see boards/xiangshan/). Adapted from coremark/barebones/core_portme.c. The
 two things a barebones port must supply are the timer and the console byte sink:
 
@@ -24,7 +24,7 @@ two things a barebones port must supply are the timer and the console byte sink:
     With CLOCKS_PER_SEC == 1e6 (see core_portme.h) CoreMark's own Iterations/Sec
     print therefore reads out directly as **CoreMark/MHz** = iterations*1e6/cycles,
     and "Total ticks" is the raw cycle count — the frequency-independent,
-    like-for-like metric the CVA6-vs-BOOM comparison (TODO #30) asks for.
+    like-for-like metric the CVA6-vs-BOOM comparison (#H30) asks for.
   - Console: the SoC UART, addressed through the generated HW/SW contract
     (sw/include/uart.h + the per-variant memory map), exactly as
     fw/hello_world/boards/<board>/io.c does.
@@ -63,7 +63,7 @@ volatile ee_s32 seed5_volatile = 0;
  * Console: byte sink for ee_printf.c (uart_send_char -> bench_putc).
  * ------------------------------------------------------------------------- */
 #if CVA6ARA_BOARD_XIANGSHAN
-/* XiangShan's DiffTest emu (#95.5). Not our SoC and not our generated map: the
+/* XiangShan's DiffTest emu (#H95.5). Not our SoC and not our generated map: the
  * console is the AXI4UART "UARTLite" inside XiangShan's simulation-only device
  * block — base 0x4060_0000 (`SoCParameters.UARTLiteRange`,
  * hw/vendor/xiangshan/src/main/scala/system/SoC.scala:146), instantiated by
@@ -110,11 +110,11 @@ read_cycles(void)
     return c;
 }
 
-/* Optional retired-instruction count over the same timed region (TODO #75).
- * Off by default so the headline cycle counts stay bit-identical to the #47
+/* Optional retired-instruction count over the same timed region (#H75).
+ * Off by default so the headline cycle counts stay bit-identical to the #H47
  * study; build with -DCVA6ARA_COUNT_INSTRET=1 to get an extra
  *   "CVA6-Ara: instret ... / cycles ... / IPC" line after CoreMark's report.
- * Splitting cycles into instructions x IPC is what lets the #75 gap analysis
+ * Splitting cycles into instructions x IPC is what lets the #H75 gap analysis
  * separate a *compiler/ISA* difference (fewer or more dynamic instructions
  * than a published run) from a *microarchitecture/memory* one (same work,
  * different IPC) — see docs/benchmarks/coremark-gap-2026-08-03.md.
@@ -130,7 +130,7 @@ read_instret(void)
 static ee_u64 start_instret_val, stop_instret_val;
 #endif
 
-/* Optional hardware-performance-counter breakdown of the timed region (#75).
+/* Optional hardware-performance-counter breakdown of the timed region (#H75).
  * CVA6-ONLY: the event selectors below are CVA6's, from the event mux in
  * hw/vendor/ara/hardware/deps/cva6/core/perf_counters.sv (BOOM's HPM event
  * encoding is different and it has only nPerfCounters=2, so do not build this

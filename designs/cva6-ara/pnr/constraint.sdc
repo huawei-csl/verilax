@@ -1,7 +1,7 @@
 # cva6ara_soc timing constraints (ASAP7).
 #
 # Clock target = 10 ns (100 MHz) — closing value after the THMULTI div/sqrt
-# experiment (TODO #17). Background: the FP div/sqrt was swapped from fpnew's
+# experiment (#H17). Background: the FP div/sqrt was swapped from fpnew's
 # loopy PULP/Lei "MVP" unit to the loop-free T-Head C910 "THMULTI" unit
 # (build-time fixup, hw/vendor/ara-patches/apply-divsqrt-thmulti.sh), removing
 # the iterative divsqrt false-loop path that dominated the old critical path.
@@ -16,13 +16,13 @@
 # and a clean 100 MHz headline that reflects the THMULTI gain over the old 83 MHz
 # (12 ns) baseline. See TIMING-RESULTS.md for the full 5 ns experiment record.
 #
-# History: TODO #14 set an aspirational 1 GHz (1000 ps) first clock, with a note
+# History: #H14 set an aspirational 1 GHz (1000 ps) first clock, with a note
 # to relax it after the first P&R timing report. That report (#H17,
 # 2026-06-18) measured a post-place worst slack of -10.1 ns and ~47k setup-
 # violating endpoints at 1 ns — i.e. the CVA6+Ara critical path (with the loopy
 # PULP divsqrt) was ~11 ns, so 1 GHz was ~11x infeasible and made the post-CTS
 # resizer spin for 18 h trying to repair the unrepairable. 12 ns then sat above
-# that ~11 ns path and closed (WNS~0). Mirrors the cva6ara_csr smoke SDC (#15),
+# that ~11 ns path and closed (WNS~0). Mirrors the cva6ara_csr smoke SDC (#H15),
 # extended with the SoC's quasi-static IO.
 current_design cva6ara_soc
 

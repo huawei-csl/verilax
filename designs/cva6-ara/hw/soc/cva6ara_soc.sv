@@ -341,7 +341,7 @@ module cva6ara_soc import axi_pkg::*; import ara_pkg::*; #(
     // Cached regions: boot ROM and RAM. ROM is added so ROM-resident code
     // (hello_world, future firmware) is fetched through the I$ instead of
     // uncached — otherwise every ROM instruction fetch bypasses the cache
-    // (a 5.6x CoreMark slowdown, see #47/#57 and docs/benchmarks).
+    // (a 5.6x CoreMark slowdown, see #H47/#H57 and docs/benchmarks).
     cfg.NrCachedRegionRules      = 2;
     cfg.CachedRegionAddrBase     = '0;
     cfg.CachedRegionAddrBase[0]  = 64'(cva6ara_soc_pkg::ROM_BASE);

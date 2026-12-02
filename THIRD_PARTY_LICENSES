@@ -18,9 +18,9 @@ that license, whatever this list says about its directory.
      Paths:   designs/cva6-ara/hw/soc/, hw/spec/, hw/tb/, hw/syn/, hw/tools/,
               hw/ara-patches/, hw/README.md, and designs/cva6-ara/fw/
               (the submodules hw/ara/ and hw/opentitan/ are listed in section 2)
-     Origin:  written in the CVA6-Ara project on top of Ara
-              (https://github.com/pulp-platform/ara) and vendored here.
-              CVA6-Ara inherits Ara's licenses, and so do these files:
+     Origin:  written for this project's CVA6 + Ara SoC on top of Ara
+              (https://github.com/pulp-platform/ara).
+              The SoC follows Ara's licenses, and so do these files:
                 - hardware sources (SystemVerilog, testbench, register and
                   memory-map specs, file lists, synthesis wrappers):
                   Solderpad Hardware License v0.51 (SHL-0.51)
