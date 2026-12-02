@@ -8,16 +8,16 @@ non-exclusive licence, not a CC one). Its figures, tables and numbers
 are drawn here, in [`paper/`](paper/), by `paper/scripts/make_figures.py`. Once TODO #141h's reproduction report exists, this file
 becomes its weekly refresh rather than a second copy.
 
-| Edition | Date | Session | Records |
+| Edition | Date | Commit | Records |
 | --- | --- | --- | --- |
-| 1 (first) | 2026-10-28 | 25092a20 | [`paper/data/runs.json`](paper/data/runs.json) (56 RTL runs, commit `035d026`, 2026-10-28 10:40 UTC), [`paper/data/tile.json`](paper/data/tile.json) (the tile routed 2026-10-24) |
-| 2 | 2026-11-03, refreshed 2026-11-04 | 522db49a (the refresh) | adds [`paper/data/net.json`](paper/data/net.json), [`paper/data/dma.json`](paper/data/dma.json), [`paper/data/axi.json`](paper/data/axi.json), [`paper/data/runs256.json`](paper/data/runs256.json) |
-| 3 | 2026-11-07 | 978eeb96 | adds [`paper/data/gaps256.json`](paper/data/gaps256.json) (commit `911c62c`, 2026-11-06 21:07 UTC) |
-| 3, refreshed | 2026-11-14 | f4b995a4 | no new record; D-0039's AXI slices noted as postdating every record |
-| 3, refreshed | 2026-11-19 | 105f8004 | no new record; D-0040's wider group channels added as a deviation |
-| 3, refreshed | 2026-11-21 | 6695f256 | no new record; D-0031's tile-macro group and D-0036's RO-cache macro carried into the deviations table |
-| 3, refreshed | 2026-11-22 | verilax-R9 | no new record; D-0041's power method (the routed tile inside the RTL cluster) added as a deviation |
-| 4 | 2026-11-23 | verilax-R9 | adds [`paper/data/power_tile.json`](paper/data/power_tile.json) (#141q, commit `f84f1a8`, 2026-11-22 11:19 UTC) and [`paper/data/power_tile_breakdown.json`](paper/data/power_tile_breakdown.json) (D-0042, 2026-11-22 12:52 UTC): Table 1's power columns and Fig. 17 for one tile |
+| 1 (first) | 2026-10-28 | 730747d3 | [`paper/data/runs.json`](paper/data/runs.json) (56 RTL runs, commit `035d026`, 2026-10-28 10:40 UTC), [`paper/data/tile.json`](paper/data/tile.json) (the tile routed 2026-10-24) |
+| 2 | 2026-11-03, refreshed 2026-11-04 | d80ed677 (the refresh) | adds [`paper/data/net.json`](paper/data/net.json), [`paper/data/dma.json`](paper/data/dma.json), [`paper/data/axi.json`](paper/data/axi.json), [`paper/data/runs256.json`](paper/data/runs256.json) |
+| 3 | 2026-11-07 | 8769e603 | adds [`paper/data/gaps256.json`](paper/data/gaps256.json) (commit `911c62c`, 2026-11-06 21:07 UTC) |
+| 3, refreshed | 2026-11-14 | d5c07be7 | no new record; D-0039's AXI slices noted as postdating every record |
+| 3, refreshed | 2026-11-19 | 402c0c1d | no new record; D-0040's wider group channels added as a deviation |
+| 3, refreshed | 2026-11-21 | 01db61f9 | no new record; D-0031's tile-macro group and D-0036's RO-cache macro carried into the deviations table |
+| 3, refreshed | 2026-11-22 | 57ea142f | no new record; D-0041's power method (the routed tile inside the RTL cluster) added as a deviation |
+| 4 | 2026-11-23 | 1f1632fa | adds [`paper/data/power_tile.json`](paper/data/power_tile.json) (#141q, commit `f84f1a8`, 2026-11-22 11:19 UTC) and [`paper/data/power_tile_breakdown.json`](paper/data/power_tile_breakdown.json) (D-0042, 2026-11-22 12:52 UTC): Table 1's power columns and Fig. 17 for one tile |
 
 **Changes since the last edition:** none. This is the first edition, so no
 placeholder was filled and no number moved. Later on 2026-10-28 (TODO #141j) the
