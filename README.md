@@ -402,5 +402,10 @@ a vendored submodule whose working tree is patched on purpose.
 ## License
 
 [The Clear BSD License](LICENSE). Copyright (c) 2024-2026 Huawei Technologies
-Switzerland AG. The submodules under `toolchains/` and under a design's `hw/` are
-separate projects under their own licenses.
+Switzerland AG. Some material here comes from other projects and keeps its own
+license: the CVA6 + Ara SoC under `designs/cva6-ara/` (SHL-0.51 and Apache-2.0,
+as Ara), EEMBC CoreMark, the RISC-V manual copy (CC BY 4.0), and generated SRAM
+views and code. [`THIRD_PARTY_LICENSES`](THIRD_PARTY_LICENSES) lists each one with
+its holders, and [`LICENSES/`](LICENSES/) has the texts. The submodules under
+`toolchains/` and under a design's `hw/` are separate projects under their own
+licenses.

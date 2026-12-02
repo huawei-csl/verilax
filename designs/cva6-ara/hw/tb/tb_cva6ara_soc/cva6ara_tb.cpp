@@ -1,11 +1,11 @@
+// Copyright 2021 ETH Zurich and University of Bologna.
 // Copyright 2026 Huawei Technologies Switzerland AG.
-// Solderpad Hardware License, Version 0.51, see LICENSE for details.
+// Solderpad Hardware License, Version 0.51, see LICENSES/SHL-0.51.txt for details.
 // SPDX-License-Identifier: SHL-0.51
 //
 // Top-level Verilator simulation main for the native cva6ara_soc.
 // Adapted from hw/vendor/ara/hardware/tb/verilator/ara_tb.cpp
-// (Copyright 2021 ETH Zurich and University of Bologna, SHL-0.51,
-// author Matheus Cavalcante) — the vendored file is not modified.
+// (SHL-0.51, author Matheus Cavalcante) — the vendored file is not modified.
 //
 // Differences from the Ara original:
 //  - two backdoor-loadable memories (ROM + RAM) instead of one DRAM. Load

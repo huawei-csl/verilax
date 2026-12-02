@@ -1,5 +1,5 @@
 // Copyright 2026 Huawei Technologies Switzerland AG.
-// Solderpad Hardware License, Version 0.51, see LICENSE for details.
+// Solderpad Hardware License, Version 0.51, see LICENSES/SHL-0.51.txt for details.
 // SPDX-License-Identifier: SHL-0.51
 //
 // Minimal byte-stream UART: generated uart_reg_top (TL-UL device) + TX/RX

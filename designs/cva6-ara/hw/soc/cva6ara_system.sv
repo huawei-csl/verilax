@@ -1,6 +1,6 @@
 // Copyright 2021 ETH Zurich and University of Bologna.
 // Copyright 2026 Huawei Technologies Switzerland AG.
-// Solderpad Hardware License, Version 0.51, see LICENSE for details.
+// Solderpad Hardware License, Version 0.51, see LICENSES/SHL-0.51.txt for details.
 // SPDX-License-Identifier: SHL-0.51
 //
 // CVA6-Ara CPU complex: CVA6 + Ara behind a 2-port AXI mux.

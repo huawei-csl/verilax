@@ -1,10 +1,11 @@
+// Copyright 2021 ETH Zurich and University of Bologna.
 // Copyright 2026 Huawei Technologies Switzerland AG.
-// Solderpad Hardware License, Version 0.51, see LICENSE for details.
+// Solderpad Hardware License, Version 0.51, see LICENSES/SHL-0.51.txt for details.
 // SPDX-License-Identifier: SHL-0.51
 //
 // Top-level Verilator testbench for the native cva6ara_soc.
 // Adapted from hw/vendor/ara/hardware/tb/ara_tb_verilator.sv
-// (Copyright 2021 ETH Zurich and University of Bologna, SHL-0.51).
+// (SHL-0.51).
 //
 // Clock/reset are driven by the C++ sim controller (lowrisc simutil, see
 // cva6ara_tb.cpp); this module instantiates the DUT, sinks the UART TX byte

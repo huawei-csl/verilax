@@ -1,5 +1,5 @@
 // Copyright 2026 Huawei Technologies Switzerland AG.
-// Solderpad Hardware License, Version 0.51, see LICENSE for details.
+// Solderpad Hardware License, Version 0.51, see LICENSES/SHL-0.51.txt for details.
 // SPDX-License-Identifier: SHL-0.51
 //
 // AXI (wide) -> TL-UL (32-bit) bridge for the OpenTitan-style register blocks.
