@@ -504,7 +504,12 @@ if [ "${coherent}" = 1 ]; then
     area_util=$(sed -nE 's/^Design area ([0-9.]+) um\^2 ([0-9.]+)% utilization\.?$/\1 \2/p' \
         "${LOG_DIR}/6_report.log" 2>/dev/null | tail -1 || true)
     period=$(sed -nE 's/^set[[:space:]]+clk_period[[:space:]]+([0-9.]+).*/\1/p' "${SDC_EFF}" | head -1)
-    drc=$(grep -c 'violation type:' "${RPT_DIR}/5_route_drc.rpt" 2>/dev/null || true)
+    # An absent 5_route_drc.rpt is no DRC answer at all, not zero violations: the
+    # row is left out, and the gate below names the axis as unreported. (A clean
+    # route writes the file empty, so existence is the test.)
+    drc=""
+    [ -f "${RPT_DIR}/5_route_drc.rpt" ] \
+        && drc=$(grep -c 'violation type:' "${RPT_DIR}/5_route_drc.rpt" || true)
     {
         printf '# %s placed and routed on ASAP7 by hdl/scripts/pnr.sh, through ORFS.\n' "${TOP}"
         printf '# POST-ROUTE, and therefore real in a way the synthesis numbers are not --\n'
@@ -586,7 +591,7 @@ if [ "${coherent}" = 1 ]; then
         # with the I/O budget fixed in absolute picoseconds. Comparing fmax_mhz across
         # targets measures the SDC, not the silicon.
         [ -n "${fmax}" ]   && printf 'fmax_mhz\t%s\n' "${fmax}"
-        printf 'drc_violations\t%s\n' "${drc:-0}"
+        [ -n "${drc}" ] && printf 'drc_violations\t%s\n' "${drc}"
         for k in setup hold; do
             v=$(sed -nE "s/^${k} violation count +([0-9]+).*/\1/p" "${finish_rpt}" | head -1)
             [ -n "${v}" ] && printf '%s_violations\t%s\n' "${k}" "${v}"
@@ -658,6 +663,15 @@ if [ "${coherent}" = 1 ]; then
         -*) printf '%s\n' "${unmet[@]:-}" | grep -q '^setup:' \
                 || unmet+=("setup: worst slack ${gate_wns} ns") ;;
     esac
+    # An axis with no row was not measured, and "met" is not a claim an absent
+    # line supports: a missing 5_route_drc.rpt, or a 6_finish.rpt without the
+    # hold/slew/fanout/cap count, is an unanswered question about that axis. Setup
+    # is answered by either its count or its worst slack.
+    for a in setup hold drc max_slew max_fanout max_cap; do
+        grep -q "^${a}_violations"$'\t' "${PNR_TXT}" && continue
+        [ "${a}" = setup ] && [ -n "${gate_wns}" ] && continue
+        unmet+=("${a#max_}: not reported — no count in ORFS's reports, so not known to be met")
+    done
 
     if [ "${#unmet[@]}" -gt 0 ]; then
         gate_period=$(sed -nE 's/^clock_period_ps\t([0-9.]+).*/\1/p' "${PNR_TXT}" | head -1)

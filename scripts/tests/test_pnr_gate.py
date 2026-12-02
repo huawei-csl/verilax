@@ -722,3 +722,36 @@ def test_no_label_is_drawn_over_an_arrow_or_a_box(tmp_path: Path) -> None:
                 if a[1] < b[3] and a[3] > b[1] and a[2] < b[4] and a[4] > b[2]:
                     struck.append(f"{name}: {a[0]!r} and {b[0]!r} overlap")
     assert not struck, "\n".join(sorted(set(struck))[:12])
+
+
+# ------------------------------------------- an axis with no row is not "met"
+
+@pytest.mark.parametrize("axis", [a for a in AXES if a != "setup"])
+def test_an_axis_ORFS_did_not_report_is_not_met(tmp_path: Path, axis: str) -> None:
+    """A missing 5_route_drc.rpt, or a 6_finish.rpt without the hold, slew,
+    fanout or cap count, used to leave the gate printing "every constraint ORFS
+    measured is met" over an axis nobody measured."""
+    facts = {k: v for k, v in FIR.items() if k != f"{axis}_violations"}
+    code, out = run_gate(write_pnr_txt(tmp_path, facts))
+    assert code == 2, out
+    assert f"{axis.removeprefix('max_')}: not reported" in out
+    assert "is met" not in out
+
+
+def test_setup_is_answered_by_its_worst_slack_alone(tmp_path: Path) -> None:
+    facts = {k: v for k, v in FIR.items() if k != "setup_violations"}
+    code, out = run_gate(write_pnr_txt(tmp_path, facts))
+    assert code == 0, out
+
+
+def test_setup_with_neither_count_nor_slack_is_not_met(tmp_path: Path) -> None:
+    facts = {k: v for k, v in FIR.items() if k not in ("setup_violations", "setup_slack_ns")}
+    code, out = run_gate(write_pnr_txt(tmp_path, facts))
+    assert code == 2, out
+    assert "setup: not reported" in out
+
+
+def test_a_missing_drc_report_is_not_written_as_zero() -> None:
+    src = PNR_SH.read_text(encoding="utf-8")
+    assert "${drc:-0}" not in src
+    assert '[ -f "${RPT_DIR}/5_route_drc.rpt" ]' in src
