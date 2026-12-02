@@ -25,7 +25,5 @@ def sim(request):
 @pytest.mark.parametrize("kernel", ms.KERNELS)
 def test_kernel(sim, kernel):
     cfg, exe = sim
-    if ms.known_hang(kernel, cfg):
-        pytest.xfail(ms.known_hang(kernel, cfg))
     rc, out = ms.run(exe, ms.build_program(kernel, cfg, kernel=True))
     assert rc == 0 and "EOC 0" in out and " ok " in out, f"{kernel} on {cfg.name}:\n{out}"

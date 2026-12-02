@@ -50,16 +50,6 @@ GROUP_ONLY = ("roc", "dma")
 # class counters mhpmcounter3..8, which mp_core keeps under `ifndef SYNTHESIS`
 # (D-0035), so a gate netlist reads them as zero. RTL only.
 RTL_ONLY = ("counters",)
-# Runs that hang on the RTL as it stands, by (program, configuration); the
-# tests mark them xfail without running them. Empty since TODO #141i's fix:
-# every run that hung on the tile crossbar's starved external ports passes.
-KNOWN_HANGS: set[tuple[str, str]] = set()
-
-
-def known_hang(prog: str, cfg: "Config") -> str | None:
-    if (prog, cfg.name) in KNOWN_HANGS:
-        return f"{prog} hangs on {cfg.name}: TODO #141i"
-    return None        # need mp_group: the tile alone has no RO cache or DMA
 
 BANKS_PER_TILE = 16          # PRM-BANKS-001, unchanged in every test configuration
 BANK_WORDS = 256             # PRM-BANKSZ-001

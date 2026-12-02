@@ -18,9 +18,12 @@ dev = [
   "pytest>=8.0",
 ]
 # Only the experiment and report plots (a design's `experiments/*/plot.py`,
-# `report/build.py`) import it, and each says so when it is missing.
+# `report/build.py`) import matplotlib, and each says so when it is missing.
+# Pillow: designs/mempool/reports/paper/scripts/collect_tile.py thumbnails the
+# routed tile's image with it, and falls back to a placeholder without it.
 plots = [
   "matplotlib>=3.7",
+  "pillow>=10.0",
 ]
 
 [tool.setuptools]
