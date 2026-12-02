@@ -178,7 +178,8 @@ def test_the_policy_lists_are_the_ones_the_driver_used_to_hold():
     partial = [n for n, s in STAGES.items() if s.get("on-exit-2") == "partial"]
     assert set(soft) == {"spec", "lec", "isa", "impl-gate", "coverage",
                          "esl", "perf"}
-    assert set(partial) == {"spec", "lec", "isa", "pnr", "signoff", "sweep"}
+    # `unit`: a suite in which every test skipped is a gap, not a pass.
+    assert set(partial) == {"spec", "lec", "isa", "pnr", "signoff", "sweep", "unit"}
     # Soft-fail is about a FAIL not stopping the run and partial is about exit 2
     # not being a FAIL at all. The two sets used to nest, and `impl-gate` is
     # what separated them: it is soft because its five gates re-run what `rtl`

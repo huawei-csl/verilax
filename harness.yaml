@@ -986,8 +986,15 @@ stages:
       pytest <tests>
       <name>'s manifest declares this test root and it does not exist
       scripts/ndf2rtl.py writes the golden-model tests beside the RTL it generates
-    owner: -m pytest <tests> -q -rN -m "not needs_sim and not needs_rtl"
+    owner: scripts/pytest_or_gap.py <tests> -q -rN -m "not needs_sim and not needs_rtl"
+    on-exit-2: partial
     why: |
+      `scripts/pytest_or_gap.py` is pytest with one difference: a run in which every
+      collected test skipped (or xfailed) exits 2, PARTIAL, instead of 0. A suite whose
+      tests skip because verilator, a C compiler or the cross toolchain is absent on
+      this host has checked nothing, and must not read as a green row. The tools a
+      design's suite reaches for differ per design, so they are not a `needs:` here.
+
       The design's own test root, and only that one: a sibling design's tests have
       nothing to say about this design's, and running both under one stage would report
       one number for two designs.
