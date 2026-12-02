@@ -1,9 +1,10 @@
 # Implementation manifest for MemPool — 256 cores sharing a 1 MiB L1.
 # Schema: scripts/design.py. Every path is repo-relative.
 #
-# The tree is re-derived from the TC 2023 paper alone (D-0001). Its first
-# implementation is hand-written, parameterised SystemVerilog under
-# designs/mempool/hw/rtl/ (D-0006): one source elaborates every configuration,
+# The tree is re-derived from the TC 2023 paper (article and arXiv source,
+# D-0001) and nothing else. Its first implementation is hand-written,
+# parameterised SystemVerilog under designs/mempool/hw/rtl/ (D-0006): one
+# source elaborates every configuration,
 # from the paper's 256-core cluster (mempool_cluster with its defaults) down to
 # a single tile.
 #

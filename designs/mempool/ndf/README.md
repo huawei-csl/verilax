@@ -35,6 +35,7 @@ question here; it is never closed from that code. The papers the paper cites
 (the core, the ISA extension, the DMA engine) are *not* banned by name, but this
 tree does not consult them either: on the user's instruction of 2026-10-27 the
 reproduction is split in two, and **this tree stays the paper alone**
+(the article and its arXiv source, [[D-0001]])
 ([[D-0010]], [[D-0011]], [[D-0015]]). The second tree,
 `designs/mempool-pulp/`, admits the Snitch paper, the DMA engine paper and the
 PULP ISA manuals, so the two can be compared. Nothing derived there may be

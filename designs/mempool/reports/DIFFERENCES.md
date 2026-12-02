@@ -1,6 +1,6 @@
 # MemPool (`mempool`): how this repository's results differ from the paper's
 
-TODO #R9, task 2, variant `mempool` (the paper alone, [D-0001](../ndf/decisions/D-0001.md)).
+TODO #R9, task 2, variant `mempool` (the paper alone: the article and its arXiv source, [D-0001](../ndf/decisions/D-0001.md)).
 This file is the companion of the paper with our results put in: the original's
 text, figures and tables with this repository's numbers, kept in the private repo at
 `docs/reports-internal/mempool-paper/mempool/` (`paper.pdf`, and `paper-marked.pdf`

@@ -4,6 +4,18 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-12-02 — what "the paper" covers: the article and its arXiv source
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `decisions/D-0001.md`, `../design.yaml`, `ndf.yaml`, `README.md`,
+  `../reports/DIFFERENCES.md` · prefix `D` · baseline `spec-v0.1`
+- **Kind:** decision (appended text, no clause changed)
+- **Source:** the owner's decision for the open-source release, 2026-12-02; [[D-0032]] item 4 and
+  its Source line, which read the plot data of Figs. 4 and 5 from the paper's arXiv source.
+- **Clauses added:** none
+- **Clauses modified:** [[D-0001]] gains the "Scoped on 2026-12-02" paragraph (`since=` untouched)
+- **Invalidates:** nothing.
+
 ### 2026-11-26 — the group's channels widened again
 
 - **Author:** agent · **Commit:** uncommitted

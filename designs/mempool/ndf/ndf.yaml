@@ -1,6 +1,7 @@
 # NDF manifest for MemPool — a 256-core RISC-V cluster sharing a 1 MiB L1.
 # See README.md for this tree's authority order and its one hard rule: the
-# design is re-derived from its published paper ALONE (clean room, D-0001).
+# design is re-derived from its paper ALONE: the TC 2023 article and its arXiv
+# source (clean room, D-0001).
 project: mempool
 title: MemPool — a 256-core shared-L1 RISC-V manycore cluster, from its paper
 baseline: spec-v0.1
