@@ -340,6 +340,8 @@ scripts/design-consistency.py check         # the designs against each other, 13
 python -m pytest scripts/tests              # the repository's own tooling
 python -m pytest                            # that, plus every design's own suite
 .githooks/scan-forbidden.sh --all           # every tracked file, before going public
+.githooks/scan-forbidden.sh --range main    # every commit of the history that gets published
+.githooks/public_checks.py range main       # the same history: leaks, notices, secrets
 ```
 
 `scripts/design-consistency.py` is the one worth explaining: it holds every
@@ -464,12 +466,25 @@ because of that.
 `.githooks/` scans staged content, staged **paths** and commit messages against
 a term list that is deliberately not tracked — publishing the list of words you
 are hiding defeats the purpose. It fails closed: with no list present, commits
-are refused. Set it up once per clone:
+are refused. Beside it, `.githooks/public_checks.py` checks what is not a secret
+word and so can be tracked: host paths (`/home/<user>/`), private addresses,
+e-mail addresses, agent session ids, private-half and host-config paths, links
+out of the tree, submodule URLs outsiders cannot clone, and a new file under
+someone else's copyright that [`THIRD_PARTY_LICENSES`](THIRD_PARTY_LICENSES)
+does not list. It also runs [gitleaks](https://github.com/gitleaks/gitleaks) on
+every commit, and `pre-push` runs gitleaks and
+[trufflehog](https://github.com/trufflesecurity/trufflehog) over the whole
+history being pushed, the term scan and the checks over every commit the remote
+lacks, and lets only `main` reach this repository. Each check is named in a hit,
+and `PUBLIC_CHECKS_SKIP=<name>` passes that one once a person has decided the
+hit may be published. Set it up once per clone, with `gitleaks` and `trufflehog`
+on `PATH` (release binaries are enough; the hooks fail closed without them):
 
 ```sh
 git config core.hooksPath .githooks
 cp .githooks/forbidden-terms.example.txt .githooks/forbidden-terms.local.txt
 $EDITOR .githooks/forbidden-terms.local.txt
+git config --add verilax.privateRemote <name>   # only for a remote that is not public
 ```
 
 It stays closed on purpose: a maintainer's clone that has lost its list must not

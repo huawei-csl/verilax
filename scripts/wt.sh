@@ -193,6 +193,10 @@ run_gates() {
   gate .githooks/scan-forbidden.sh --all
   msg=$(mktemp); git log --format='%B' "$base..HEAD" > "$msg"
   gate .githooks/scan-forbidden.sh --file "$msg"; rm -f "$msg"
+  # The branch's own commits as a push would read them: forbidden terms in what
+  # each added (a --no-verify commit included), leaks, notices, secrets.
+  gate .githooks/scan-forbidden.sh --range "$base..HEAD"
+  gate "$py" .githooks/public_checks.py range HEAD "^$base"
   gate "$py" scripts/harness.py check
   gate "$py" scripts/design.py check
   gate "$py" scripts/design-consistency.py check

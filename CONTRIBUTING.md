@@ -26,6 +26,10 @@ private vulnerability reporting for this repository instead.
    cp .githooks/forbidden-terms.example.txt .githooks/forbidden-terms.local.txt
    ```
 
+   The hooks also need [gitleaks](https://github.com/gitleaks/gitleaks) (every
+   commit) and [trufflehog](https://github.com/trufflesecurity/trufflehog)
+   (every push) on `PATH`; their release binaries are enough.
+
 3. Make your change. Keep each pull request to one topic.
 4. Run the gates (see [Gates](README.md#gates)); at least:
 

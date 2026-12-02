@@ -2,7 +2,42 @@
 
 `pre-commit` and `commit-msg` scan for terms that must not appear in this
 public repository. `pre-commit` checks the staged file contents and paths;
-`commit-msg` checks the commit message.
+`commit-msg` checks the commit message. Both then run `public_checks.py`, and
+`pre-push` runs it over what a push would publish:
+
+| check | what it refuses | why it is here |
+|---|---|---|
+| `private-path` | `TODO.md`, `PROBLEMS.md`, the private half, `designs/*/chat/`, the term list, `local.env`, `cluster.env` | all gitignored; this guards `git add -f` and a loosened `.gitignore` |
+| `symlink` | a link to an absolute path or out of the tree | dead for every other clone, and names the host's layout |
+| `submodule-url` | a `.gitmodules` URL that is not `https://github.com/…` | an Overleaf URL once published a private project id and broke `--recurse-submodules` |
+| `home-path` | `/home/<user>/`, `/storage/users/<user>`, `~<user>/` | user names and cluster storage reached scripts and test fixtures |
+| `private-ip` | 10/8, 172.16/12, 192.168/16 addresses | hosts on the internal network |
+| `email` | an e-mail address (`…-by:` trailers in a message excepted) | personal data |
+| `session-id` | `session` + 8 hex digits; a UUID in a message | agent session ids are private process; provenance names a commit instead |
+| `third-party` | a new file with a non-Huawei copyright or SPDX header whose path `THIRD_PARTY_LICENSES` does not list (unless the same commit edits it) | third-party code once arrived with no notice |
+| `secrets` | gitleaks (staged change; pushed history) and trufflehog (pushed history, `--no-verification`, so nothing is sent anywhere) | |
+| `push-ref` | anything but `main` pushed to `huawei-csl/verilax` | the public repository carries `main` only |
+
+Only added lines are checked on commit, so an old line never blocks an unrelated
+change. A push checks every commit the remote lacks — after a history rewrite,
+all of them. A remote named in `git config --add verilax.privateRemote <name>`
+(an internal mirror) is not checked. A hit that a person has decided may be
+published passes with `PUBLIC_CHECKS_SKIP=<check>[,<check>]`; `--no-verify` is
+never the way, since it skips the secret scan and the term list as well.
+
+### The scanners
+
+gitleaks and trufflehog must be on `PATH`; without them the hooks fail closed.
+Download the release binaries, check them against the release's checksum
+file, and put them in `~/.local/bin`:
+
+```sh
+v=8.30.1; curl -fsSLO https://github.com/gitleaks/gitleaks/releases/download/v$v/gitleaks_${v}_linux_x64.tar.gz
+curl -fsSLO https://github.com/gitleaks/gitleaks/releases/download/v$v/gitleaks_${v}_checksums.txt
+grep " gitleaks_${v}_linux_x64.tar.gz$" gitleaks_${v}_checksums.txt | sha256sum -c -
+tar -xzf gitleaks_${v}_linux_x64.tar.gz gitleaks && install -m 755 gitleaks ~/.local/bin/
+# trufflehog: the same, from trufflesecurity/trufflehog (trufflehog_<v>_linux_amd64.tar.gz)
+```
 
 ## Setup (once per clone)
 
@@ -35,12 +70,13 @@ procedure for moving a pin.
 ## Auditing the whole repo
 
 ```sh
-.githooks/scan-forbidden.sh --all      # every tracked file
-git log -p | grep -inE -f <(sed -e 's/#.*//' -e '/^$/d' .githooks/forbidden-terms.local.txt)
+.githooks/scan-forbidden.sh --all             # every tracked file
+.githooks/scan-forbidden.sh --range main      # every commit: paths, added lines, messages
+.githooks/public_checks.py range main         # the checks above, gitleaks and trufflehog
 ```
 
-The hook only guards new commits. A term already in history stays in history
-until the history is rewritten.
+A commit hook only guards new commits; `pre-push` is what reads the history.
+A term already in history stays in history until the history is rewritten.
 
 ## Notes
 
@@ -48,4 +84,6 @@ until the history is rewritten.
   with no terms of their own copies the template unchanged; its placeholders
   match nothing, so every scan passes.
 - Submodules are not scanned; they are separate repositories.
-- `git commit --no-verify` bypasses both hooks.
+- `git commit --no-verify` bypasses every hook, the secret scan included.
+  `pre-push` still reads what such a commit added, unless the push is
+  `--no-verify` too.

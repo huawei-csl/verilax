@@ -1,3 +1,7 @@
 #!/usr/bin/env bash
+# The staged change: forbidden terms (untracked list), then the public checks
+# and gitleaks (.githooks/public_checks.py).
 set -uo pipefail
-exec "$(dirname "$0")/scan-forbidden.sh" --staged
+dir=$(dirname "$0")
+"$dir/scan-forbidden.sh" --staged || exit 1
+exec python3 "$dir/public_checks.py" staged

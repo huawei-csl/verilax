@@ -84,14 +84,16 @@ env). It does **not** have:
 
 **Commit** in the worktree freely. The commit is yours alone: the index is the
 worktree's own, so `git add -A` and `git commit -a` are safe here and nothing
-of a peer's can ride along. The forbidden-term hooks still run on every
-commit; never `--no-verify`. Write messages the way `git log` here reads — a
+of a peer's can ride along. The hooks still run on every commit — the
+forbidden terms, the public checks and gitleaks (*This repository is public*,
+below); never `--no-verify`. Write messages the way `git log` here reads — a
 subject that states the finding, a body that says why. End them with the
 attribution line the session gives you.
 
 **Verify** runs, against the committed tree, everything in README.md's
 "Gates" except the design suites: the forbidden-term scan over every tracked
-file and over the messages of your commits, `harness.py check`, `design.py
+file and over your commits (paths, added lines, messages), the public checks
+and secret scanners over your commits, `harness.py check`, `design.py
 check`, `design-consistency.py check`, `ndf.py --design <d> check` for every
 NDF tree your diff touches, and `pytest scripts/tests` — under a minute in
 total. It refuses an uncommitted tree, because it stamps a *commit*. A design's
@@ -140,6 +142,52 @@ time. `land` exits with a code that says what stopped it:
 | 2 | a gate failed | fix it, commit, `land` again |
 | 3 | the rebase stopped on a conflict | resolve (below), `git add`, `git rebase --continue`, `land` again |
 | 5 | an uncommitted edit in the main checkout conflicts with what you land | tell the user which paths; do not touch their files |
+
+## This repository is public
+
+Its whole history is published, so a line that should not be public costs a
+history rewrite, not a commit. Getting it ready took four rewrites, a release
+review (2026-12-01) and about forty fixes. Every class of leak the review found has a check
+now, in `pre-commit`, `commit-msg`, `pre-push` and `wt.sh verify`
+([`.githooks/README.md`](../../../.githooks/README.md) lists them):
+the untracked forbidden-term list, host paths, private addresses, e-mail
+addresses, session ids, private-half paths, links out of the tree, submodule
+URLs, unlisted third-party files, and gitleaks and trufflehog. On a hit, fix the
+content. `PUBLIC_CHECKS_SKIP=<check>` is for a hit the **user** has decided may be
+published, named in the commit message; `--no-verify` never.
+
+What no hook can see is yours to keep out:
+
+- **Nothing about the host, the cluster or the people.** No node, partition,
+  host or user names, no job ids in a commit subject, no `squeue -u <name>`. A
+  script takes `$USER` or a setting; an example file writes `<you>` and
+  placeholder partitions; a test fixture is invented, never copied from a run.
+- **Nothing about the process.** Provenance names a commit, not a session,
+  meridian agent, chat log or "the user's call in session …"; TODO ids stay out
+  of provenance lines (the ndf skill). No chat-log tallies anywhere.
+- **The private half stays private.** Nothing tracked depends on
+  `verilax-private/` or `docs/reports-internal/` beyond what README.md's
+  paragraph on it says, and nothing private becomes a submodule: its URL would
+  be published.
+- **Someone else's material carries its notice, in the same commit.** Copied,
+  adapted or generated code (a tool that embeds its runtime counts) keeps its
+  header, gets its license text under `LICENSES/` and an entry in
+  `THIRD_PARTY_LICENSES` with the upstream version or commit. A modified copy is
+  never called "unmodified". The hook catches a foreign header; it cannot catch
+  a file that lost one.
+- **A new import is a declared dependency**, in `pyproject.toml` (runtime or an
+  extra), in the same commit.
+- **A cited commit id resolves on `main`.** After a rewrite every id in the tree
+  is mapped (`rewrite-history.sh old2new`); never cite a branch commit that the
+  rebase in `land` replaces.
+- **The README stays true.** A change to what it counts or claims (designs,
+  stages, what a tree elaborates) changes the README in the same commit.
+- **Code that runs on other people's machines is careful** and **no evidence is
+  never a pass**: the flow skill has both lists, from the review's appendices.
+
+Pushing stays the user's call. `pre-push` lets only `main` reach the public
+repository and re-reads everything the remote lacks; a mirror that is not
+public is named in `git config verilax.privateRemote`.
 
 ## Resolving a conflict with a peer
 

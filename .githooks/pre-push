@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Everything this push would publish: the commits the remote does not have
+# (forbidden terms, public checks), the whole pushed history (gitleaks,
+# trufflehog), and, for the public repository, main only.
+# A remote named in `git config --add verilax.privateRemote <name>` is skipped.
+set -uo pipefail
+exec python3 "$(dirname "$0")/public_checks.py" push "$1" "$2"

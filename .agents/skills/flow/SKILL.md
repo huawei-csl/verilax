@@ -461,6 +461,34 @@ different messages), `impl` (counts source, runs no tool), `pnr` (the relax-cloc
 search), `signoff` (its predicate is an artifact). `flow.sh` refuses to start if a
 `body: shell` stage has no function.
 
+### A stage's script: no evidence is never a pass
+
+The release review (2026-12-01) found five scripts that turned a hole into a
+green verdict. Each is fixed; the pattern is what to keep out of new code:
+
+- **A report that is not there is a gap, not a zero.** `pnr.sh` wrote
+  `drc_violations 0` when `5_route_drc.rpt` was missing, and counted hold,
+  slew, fanout and cap as met when their line was absent. Parse for the line;
+  no line means MISSING (exit 42 under `on-exit-42: missing`) or FAIL.
+- **A check that did not reach its subject has not passed.** `lec.sh` printed
+  "top not checked" / "NOT proven transitively" and exited 0. Exit 2 (PARTIAL)
+  or 1, never 0 with a warning.
+- **A child's exit code is read, every time.** `signoff.sh` dropped a dead DRC
+  child's status and counted the previous run's record as "reused". Clear or
+  date-check a record before the child that writes it starts.
+- **All-skipped is not passed.** A test suite whose every test skipped for a
+  missing tool reported `ok`; `scripts/pytest_or_gap.py` makes it PARTIAL. A
+  stage that needs a tool declares it under `needs:`.
+- **An exit code means what the stage says it means.** 42 is MISSING only from
+  a stage that declares `on-exit-42: missing`; `unserved` costs the run its
+  exit 0, as MISSING does.
+
+Code that runs on another person's machine also holds to the review's
+security findings (Appendix A): no `eval` of a design's data (`ndf_surface.py`
+evaluates through an AST whitelist), capture only stdout of anything you then
+`eval`, refuse absolute and `..` paths before `rm -rf`, and pin every download
+by SHA-256 with `curl --proto =https --max-time`.
+
 ## Adding a design
 
 `scripts/design-consistency.py scaffold <name>` prints the whole file set in

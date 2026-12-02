@@ -5,6 +5,9 @@
 #   --staged        scan the staged tree (file contents + paths)
 #   --file <path>   scan one file's contents (used by commit-msg)
 #   --all           scan every tracked file (audit before going public)
+#   --range <rev>…  scan every commit `git rev-list <rev>…` lists: the paths
+#                   it touches, the lines it adds and its message (pre-push;
+#                   `--range main` is the whole history being published)
 #
 # The term list is deliberately NOT tracked by git: publishing the list of
 # words you are hiding defeats the purpose. See forbidden-terms.example.txt.
@@ -80,8 +83,26 @@ case "${1:---staged}" in
       [ -n "$line" ] && report "$line"
     done < <(git grep -I -n -i -E -e "$pattern" -- . 2>/dev/null)
     ;;
+  --range)
+    shift
+    [ $# -gt 0 ] || { echo "--range needs revisions" >&2; exit 2; }
+    while IFS= read -r sha; do
+      [ -z "$sha" ] && continue
+      short=${sha:0:10}
+      while IFS= read -r path; do
+        [ -n "$path" ] && printf '%s' "$path" | grep -qiE -- "$pattern" && report "$short path: $path"
+      done < <(git show --root --format= --name-only "$sha")
+      while IFS= read -r line; do
+        [ -n "$line" ] && report "$short +$line"
+      done < <(git show --root --format= -U0 --no-color --no-ext-diff "$sha" |
+               grep -a '^+' | grep -av '^+++ ' | cut -c2- | grep -a -i -E -e "$pattern")
+      while IFS= read -r line; do
+        [ -n "$line" ] && report "$short message: $line"
+      done < <(git show -s --format='%an <%ae>%n%cn <%ce>%n%B' "$sha" | grep -a -i -E -e "$pattern")
+    done < <(git rev-list "$@")
+    ;;
   *)
-    echo "usage: scan-forbidden.sh [--staged|--all|--file <path>]" >&2
+    echo "usage: scan-forbidden.sh [--staged|--all|--file <path>|--range <rev>...]" >&2
     exit 2
     ;;
 esac
@@ -91,8 +112,8 @@ if [ "$hits" -gt 0 ]; then
 
 $hits match(es). Remove or reword the content, then commit again.
 Submodule contents are not scanned: they live in their own repos.
-If a match is a genuine false positive, override with:
-  git commit --no-verify
+A match already in history (--range) needs a history rewrite, not a commit.
+Never --no-verify: it also skips the secret scan (.githooks/public_checks.py).
 MSG
   exit 1
 fi
