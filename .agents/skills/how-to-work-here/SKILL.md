@@ -296,7 +296,10 @@ reader with no transcript, and carries the time and the commit it was seen at
 session or needs the user's decision — also gets a GitHub issue through
 `scripts/problem-issue.sh P-NNNN`, run from the main checkout once the entry is
 committed; never `gh issue create` directly, since issue text bypasses the
-forbidden-term hooks. Your final report lists every `P-*` you opened or resolved.
+commit hooks. The script runs their checks on the text and refuses an entry that
+names a session, a home path or an address: write the issue's public text to a
+file and pass `--body-file <file>`. An issue's edit history keeps what an edit
+removes, so the text has to be right when it is filed. Your final report lists every `P-*` you opened or resolved.
 
 ## Work that is already in the main checkout
 

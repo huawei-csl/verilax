@@ -1,10 +1,18 @@
 #!/usr/bin/env bash
 # problem-issue.sh — open a GitHub issue for a major blocker recorded in PROBLEMS.md.
 #
-#   scripts/problem-issue.sh P-NNNN [--dry-run]
+#   scripts/problem-issue.sh P-NNNN [--dry-run] [--body-file <file>]
 #
-# Issue text never passes through the commit hooks, so this scans the title and
-# body with the forbidden-term list before anything leaves the machine. Run it
+# Issue text never passes through the commit hooks, so this runs the same two
+# checks on the title and body before anything leaves the machine: the
+# forbidden-term list, and .githooks/public_checks.py (session ids, home paths,
+# addresses). An entry is written for the private log and usually names the
+# session that found the problem, so the `Opened:` line loses its "who, which
+# session" tail here, and an entry that still fails is refused: write the
+# issue's public text to a file and pass it with --body-file. The first three
+# issues were filed before the second check and had to be filed again
+# (2026-12-02). An issue's edit history keeps what an edit removes, so the text
+# has to be right when it is filed. Run it
 # after the entry has landed, from the main checkout (reading is fine there): a
 # worktree commit changes its id when `wt.sh land` rebases it, so only a commit
 # on main is worth citing.
@@ -15,8 +23,19 @@
 
 set -euo pipefail
 
-id=${1:?usage: problem-issue.sh P-NNNN [--dry-run]}
-dry=${2:-}
+usage='usage: problem-issue.sh P-NNNN [--dry-run] [--body-file <file>]'
+id=${1:?$usage}
+shift
+dry='' body_file=''
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run)   dry=--dry-run; shift ;;
+    --body-file) body_file=${2:?$usage}; shift 2 ;;
+    *) echo "$usage" >&2; exit 2 ;;
+  esac
+done
+[ -z "$body_file" ] || [ -f "$body_file" ] || { echo "problem-issue: no file $body_file" >&2; exit 1; }
+[ -z "$body_file" ] || body_file=$(readlink -f "$body_file")
 root=$(git rev-parse --show-toplevel)
 cd "$root"
 
@@ -42,14 +61,25 @@ fi
 
 title=$(head -n1 <<<"$entry" | sed 's/^### //')
 commit=$(git rev-parse --short HEAD)
+if [ -n "$body_file" ]; then
+  text=$(cat "$body_file")
+else
+  # `- **Opened:** <when> at `<sha>` — <who>, session <id>`: the tail is the private log's.
+  text=$(tail -n +2 <<<"$entry" | sed -E '/^- \*\*Opened:\*\*/ s/ — [^—]*session[^—]*$//')
+fi
 body=$(printf '%s\n\n---\nRecorded as %s in the project problem log, seen on `main` at `%s`. Keep the two in step: resolve the entry there and close this issue citing the fixing commit.\n' \
-  "$(tail -n +2 <<<"$entry")" "$id" "$commit")
+  "$text" "$id" "$commit")
 
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
 printf '%s\n%s\n' "$title" "$body" >"$tmp"
 "$root/.githooks/scan-forbidden.sh" --file "$tmp" || {
   echo "problem-issue: forbidden term in $id; reword the entry, commit, retry" >&2
+  exit 1
+}
+python3 "$root/.githooks/public_checks.py" message "$tmp" || {
+  echo "problem-issue: $id's text names something a public issue must not (above)." >&2
+  echo "  Write the issue's text without it to a file and pass --body-file <file>." >&2
   exit 1
 }
 
