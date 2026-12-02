@@ -84,7 +84,7 @@ the retired-instruction count it was computed from.
 
 ```text ndf:normative
 status      MET, elsewhere
-figure      1.389 instructions per cycle, 4.18 CoreMark per MHz
+figure      1.389 instructions per cycle, 4.18 iterations per million cycles
 from        239295 cycles and 333603 instructions
 window      the program's own, around the timed region
 ```

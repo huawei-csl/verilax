@@ -16,6 +16,22 @@ because a clause that did not move may have stopped being true.
 
 ---
 
+## 2026-12-02 — the CoreMark figures are a measurement, not a CoreMark score
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `00-charter/charter.md`, `40-constraints/constraints.md`,
+  `50-verification/acceptance.md`, `README.md` · prefixes `CHR` `CON` `VER` · baseline `spec-v0.1`
+- **Kind:** refined
+- **Source:** EEMBC CoreMark's run rules (`../fw/coremark/coremark/README.md`,
+  *Run Rules*: a score needs at least 10 seconds and their report format);
+  the open-source release review (D5)
+- **Clauses modified:** [[CON-IPC-001]] gains a paragraph under its rows: they
+  are one iteration of the CoreMark workload in simulation, not a CoreMark score,
+  and SHOULD NOT be quoted as one. The rows stay verbatim. [[CHR-EVID-001]]'s
+  `measured` row and [[VER-CM-001]]'s `figure` row name the workload instead of
+  "CoreMark 1.0" and "CoreMark per MHz". No number changes; `since=` unchanged.
+- **Invalidates:** nothing measured. Any figure quoted elsewhere as a CoreMark score.
+
 ## 2026-10-21 — `cppsim` is `rtlsim` in D-0007 and Q-003
 
 The flow renamed its `cppsim` stage `rtlsim` on 2026-10-19 (TODO #129), and two

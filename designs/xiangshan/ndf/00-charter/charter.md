@@ -186,11 +186,11 @@ in `40-constraints/` descends from it and nothing in this repository can
 reproduce it today.
 
 ```text ndf:normative
-elaborated          SimTop.sv + 1929 split Verilog files   29.633 GiB peak, 5.5 min
-simulator built     Verilator + difftest emu               44.916 GiB peak, four attempts
-workload booted     coremark-2-iteration.bin               HIT GOOD TRAP, DiffTest clean
-measured            CoreMark 1.0, 1 iteration, rv64gc -O2  239295 cycles, 333603 instructions
-throughput          per clock                              1.389 instructions per cycle
+elaborated          SimTop.sv + 1929 split Verilog files        29.633 GiB peak, 5.5 min
+simulator built     Verilator + difftest emu                    44.916 GiB peak, four attempts
+workload booted     coremark-2-iteration.bin                    HIT GOOD TRAP, DiffTest clean
+measured            CoreMark workload, 1 iteration, rv64gc -O2  239295 cycles, 333603 instructions
+throughput          per clock                                   1.389 instructions per cycle
 ```
 
 All five rows are the SoC workspace's, at XiangShan pin `a355c552`. **Since 2026-10-05

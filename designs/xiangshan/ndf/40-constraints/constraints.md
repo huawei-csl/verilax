@@ -26,6 +26,13 @@ instructions per cycle  1.389
 CoreMark per MHz        4.18
 ```
 
+These rows are one iteration of the CoreMark workload in simulation, a
+per-clock measurement and **not a CoreMark score**: EEMBC's run rules
+(`../../fw/coremark/coremark/README.md`, *Run Rules*) give that name only to a
+run of at least 10 seconds reported in their format. *CoreMark per MHz* above is
+iterations per million cycles of that one iteration, and SHOULD NOT be quoted as
+a score.
+
 A figure quoted for this design SHOULD be one of these five rows, and SHOULD
 carry the configuration string with it ([[CFG-SEL-001]]). A regression below the
 measured throughput at the same configuration and the same workload SHOULD be

@@ -252,9 +252,13 @@ ara_soc      decoder layer, 4 tokens/step      48,271/tok  1.28      32 %
 ara_soc        of which the FFN stage alone                2.10      53 %
 
 scalar reference, no vector code:
-cva6ara_soc   CoreMark x1, cached RAM          458,583/iter   2.18 CoreMark/MHz
+cva6ara_soc   CoreMark x1, cached RAM          458,583/iter   2.18 iter/Mcycle
                                               cold cache, single iteration
 ```
+
+The scalar row is one iteration of the CoreMark workload, not a CoreMark score:
+EEMBC's run rules give that name only to a run of at least 10 seconds reported
+in their format.
 
 The best point measured anywhere on this configuration is 2.10 MAC/cycle, 53 %
 of peak, and it is a batched FFN on the *other* top ([[SOC-VARIANT-001]]). On

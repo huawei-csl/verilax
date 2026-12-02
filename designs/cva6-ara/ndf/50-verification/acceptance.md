@@ -57,8 +57,9 @@ enable, and the atomics of RVA.
 
 **No such test exists, and the untested part is larger than it looks.** The
 scalar evidence is `fw/hello_world` (bit-identical at 7,625 cycles / 3,751
-instret) and one CoreMark iteration (458,583 cycles/iter, 2.18 CoreMark/MHz on
-`cva6ara_soc`, cached RAM, cold cache). Neither is a conformance test.
+instret) and one iteration of the CoreMark workload (458,583 cycles, 2.18
+iterations per million cycles on `cva6ara_soc`, cached RAM, cold cache; not a
+CoreMark score). Neither is a conformance test.
 
 More pointedly, no firmware on the `cva6ara` board ever writes `satp` or leaves
 machine mode: `start.S` sets up registers, enables FP and vector state, copies

@@ -12,6 +12,20 @@ bump as needing explicit human approval.
 
 ---
 
+## 2026-12-02 — the scalar CoreMark row is a measurement, not a CoreMark score
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `40-constraints/constraints.md`, `50-verification/acceptance.md` ·
+  prefixes `CON` `VER` · baseline `spec-v0.1`
+- **Kind:** refined
+- **Source:** EEMBC CoreMark's run rules (a score needs at least 10 seconds and
+  their report format); the open-source release review (D5)
+- **Clauses modified:** [[CON-VPERF-001]]'s scalar reference reads `2.18
+  iter/Mcycle` where it said `2.18 CoreMark/MHz`, with a sentence under the table
+  that one iteration is not a CoreMark score; [[VER-SCALAR-001]]'s prose says the
+  same. No number changes; `since=` unchanged.
+- **Invalidates:** nothing measured.
+
 ## 2026-10-05 — hold is read at FF, and the macros' FF view is derived
 
 - **Author:** agent · **Commit:** e496f37b

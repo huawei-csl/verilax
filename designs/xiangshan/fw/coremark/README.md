@@ -23,6 +23,19 @@ Everything lands in `designs/xiangshan/build/fw/coremark/`.
 | `boards/xiangshan/` | `start.S` and `link.ld` — flat RAM at `0x8000_0000` and XiangShan's own trap instruction in place of an exit CSR | the SoC workspace |
 | `Makefile` | ours, narrowed — see below | |
 
+`coremark/` is upstream [`eembc/coremark`](https://github.com/eembc/coremark) at
+`4ee6ecaa9a` (2023-10-06), which is still its `main` as of 2026-12-02, byte for byte.
+`md5sum -c coremark.md5` reports `coremark.h: FAILED` there too: that commit
+fixed a typo in one comment (`ultithread` → `multithread`, line 155) and upstream
+did not refresh the checksum, last updated 2022-06-15. The file before the fix
+matches it. The other five files pass.
+
+What this program measures is a per-clock figure over one iteration in a
+simulator, **not a CoreMark score**: EEMBC's run rules (`coremark/README.md`,
+*Run Rules*) reserve that name for a run of at least 10 seconds reported in
+their format. The port prints CoreMark's own *Iterations/Sec* line, which here
+reads as iterations per million cycles.
+
 ## What was changed carrying it here, and why
 
 The tree this came from builds three boards from one Makefile, and only one of

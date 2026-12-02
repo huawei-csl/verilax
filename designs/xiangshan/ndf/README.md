@@ -18,7 +18,7 @@ core        8-wide decode / rename / commit over a 48-entry reorder buffer
 registers   integer 64, floating-point 64, vector 160, v0 22, vl 32
 queues      load 24, store 32, store buffer 4, issue queue 10 per queue
 caches      L1I 16 KB, L1D 32 KB, L2 128 KB inclusive, OpenLLC 4 MB
-measured    1.389 instructions per cycle, CoreMark 1.0, 1 iteration, rv64gc -O2
+measured    1.389 instructions per cycle, CoreMark workload, 1 iteration, rv64gc -O2
 ```
 
 `DefaultConfig` — the full Kunminghu core — differs at nearly every row and has
