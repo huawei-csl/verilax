@@ -13,7 +13,7 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-12-02 — a skip, an unread axis and a stray 42 are gaps, not passes
 
-- **Author:** andri · **Commit:** uncommitted
+- **Author:** andri · **Commit:** 23f0a2e5
 - **Scope:** `30-interfaces/stages.md`, `30-interfaces/cli.md`,
   `00-charter/glossary.md`, `10-architecture/manifest/07-stages.md` (absorbed),
   `decisions/D-0028.md` (new) · prefixes `STG` `CLI` `DEF` `D` · baseline `spec-v0.1`
