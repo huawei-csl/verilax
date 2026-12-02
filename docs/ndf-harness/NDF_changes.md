@@ -11,6 +11,19 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-02 — a dry run lists every stage where `deps` would stop a real run
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `30-interfaces/messages.md` · prefixes `CLI` · baseline `spec-v0.1`
+- **Kind:** modified
+- **Source:** the release's fresh-clone test: `scripts/flow.sh --design fir --dry-run`,
+  which `CLI-FLOW-001` says prints each stage's command and runs nothing, ended
+  at `deps` in a clone without the design's pyCircuit checkout
+- **Clauses modified:** `CLI-MSG-003` (one `warn` line added, the first of the
+  `deps` messages: under `--dry-run` the probe reports what is absent and the
+  listing goes on). No `since=` or baseline change.
+- **Invalidates:** nothing. A real run stops at `deps` as before.
+
 ### 2026-12-02 — a skip, an unread axis and a stray 42 are gaps, not passes
 
 - **Author:** andri · **Commit:** 802c96d7

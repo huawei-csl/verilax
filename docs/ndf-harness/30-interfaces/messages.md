@@ -146,6 +146,7 @@ continue on further lines, which this table does not show:
 call | first line
 warn | $1 is not on PATH — $2
 warn | could not fingerprint ${1}'s inputs — the next --reuse runs it again
+warn | deps: a real run stops here until the above is in place; the dry run goes on
 die | no pyCircuit 6 checkout at ${PYCIRCUIT6_ROOT}. Populate the pin with
 warn | pycircuit not built at ${PYCIRCUIT6_BIN} — build it from this checkout (toolchains/README.md):
 warn |   LLVM_CONFIG=\$MLIR_PREFIX/bin/llvm-config PYC_BUILD_TESTING=OFF bash ${PYCIRCUIT6_ROOT}/tools/pyc build
