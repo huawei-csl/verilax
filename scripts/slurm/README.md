@@ -115,7 +115,7 @@ the run ends with:
 ```sh
 scripts/slurm/pull.sh                  # job logs + run records + the files they created; boards rebuilt here
 scripts/slurm/pull.sh --build --design fir   # + designs/fir/build/ (MLIR, Verilog, netlist)
-scripts/slurm/pull.sh --job 4633522    # one job's log
+scripts/slurm/pull.sh --job <jobid>    # one job's log
 scripts/slurm/pull.sh --list           # what is over there
 scripts/slurm/pull.sh -n               # dry run, itemised
 ```

@@ -46,8 +46,8 @@ counters    663689 instructions, 506741 cycles
 This is the criterion that establishes the design described by
 [[ARCH-CORE-001]], [[FE-DEC-001]] and [[BE-ROB-001]] is a machine that runs, as
 opposed to a parameter set that elaborates. Nothing in **this** repository can
-re-run it ([[Q-003]]): there is no Chisel toolchain here for this project's
-Chisel version, no vendored tree, and no simulator.
+re-run it: the Chisel is vendored and elaborated here ([[D-0006]], [[D-0007]]),
+but nothing here builds the simulator ([[Q-006]]).
 
 ## Every committed instruction agrees with a golden model {#VER-DIFF-001}
 <!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=ISA-CONF-001
@@ -171,7 +171,8 @@ tree still say what its source says".
 It is a check on **configuration**, not on elaboration, and the difference is
 [[Q-001]]'s and [[Q-003]]'s. A row agreeing establishes that a clause states what
 the pinned Chisel configures; it establishes nothing about what an elaboration
-of that Chisel built, because nothing here elaborates it.
+of that Chisel built, which this check does not read ([[D-0007]] read three
+clauses off the elaboration by other means).
 
 Both columns of [[CFG-DIVERGE-001]] are covered — the configuration of record and
 the defaults it overrides — so the spread that clause tabulates is measured
@@ -190,9 +191,10 @@ criterion above:
    evidence, and by [[CON-NOSIGNOFF-001]] none may be stated ([[Q-004]]).
 2. **The vector, hypervisor and Sv48 paths.** Implemented per
    [[ISA-BASE-001]], exercised by nothing ([[ISA-CONF-002]]).
-3. **The elaborated structure of the design.** [[MEM-DC-002]], [[BE-EXU-001]] and
-   [[BE-SNAP-001]] are `level=tbd` because nothing here elaborates this design and
-   reads what it built ([[Q-001]], [[Q-003]]).
+3. **The elaborated structure, beyond three clauses.** The design is elaborated
+   here, and [[MEM-DC-002]], [[BE-EXU-001]] and [[BE-SNAP-001]] were read off
+   that elaboration ([[D-0007]]); no criterion compares the rest of this tree
+   against the elaborated hardware.
 4. **Which structure bounds the measured throughput.** The 24-entry load queue,
    the 48-entry reorder buffer and the 4-entry store buffer are all plausible
    binding constraints and none has been isolated ([[MEM-LQ-001]], [[Q-005]]).

@@ -8,7 +8,7 @@
 #   scripts/slurm/pull.sh --build         # + the design's build tree
 #   scripts/slurm/pull.sh --build --design fir
 #   scripts/slurm/pull.sh --all           # everything a run writes
-#   scripts/slurm/pull.sh --job 4633414   # one job's log, and nothing else
+#   scripts/slurm/pull.sh --job <jobid>   # one job's log, and nothing else
 #   scripts/slurm/pull.sh --list          # what is over there, pull nothing
 #   scripts/slurm/pull.sh -n              # dry run, itemised
 #

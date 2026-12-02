@@ -16,6 +16,24 @@ because a clause that did not move may have stopped being true.
 
 ---
 
+## 2026-12-02 — the prose catches up with D-0007: elaborated here, not simulated here
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `00-charter/charter.md`, `50-verification/acceptance.md`, `README.md` ·
+  prefixes `CHR` `VER` · baseline `spec-v0.1`
+- **Kind:** refined
+- **Source:** [[D-0007]]; the open-source release review (F22, F29), which found the
+  README contradicting the repository README's design table
+- **Clauses modified:** [[CHR-GOAL-001]] goal 3 now says no *simulator* here (so no
+  run to re-check, [[Q-006]]) instead of no elaboration. [[CHR-SCOPE-002]] grounds
+  its ban on invented mechanisms in the missing simulator. [[VER-GAP-001]] item 3
+  becomes "the elaborated structure, beyond three clauses". The charter's
+  introduction, [[VER-BOOT-001]]'s and [[VER-PARAM-001]]'s prose and the README's
+  sources and Status sections said nothing here elaborates the design; since
+  [[D-0007]] (2026-10-05) it is elaborated here and [[Q-003]] is closed. No
+  level, number or `since=` changes.
+- **Invalidates:** nothing.
+
 ## 2026-12-02 — D-0011 names no cluster host or partition
 
 - **Author:** agent · **Commit:** this entry's

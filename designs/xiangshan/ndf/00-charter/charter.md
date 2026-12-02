@@ -28,10 +28,11 @@ Two things separate this tree from every other one in this repository, and both
 are stated normatively below rather than left to a reader. **The design exists at
 more than one size**, and the one projected here is the small one, because it is
 the only one anything measured ([[CHR-SCOPE-003]], [[D-0001]]). And **the
-design is vendored here but cannot be built here** — the Chisel sits under
-[`../hw/xiangshan`](../hw/README.md) at its pin, and the toolchain that would
-elaborate it is not in this repository ([[CHR-EVID-001]], [[D-0006]],
-[[Q-003]]).
+design is vendored and elaborated here, but not simulated here** — the Chisel
+sits under [`../hw/xiangshan`](../hw/README.md) at its pin, the toolchain that
+elaborates it is installed by `hdl/scripts/chisel-toolchain.sh`, and the
+simulator top is not built ([[CHR-EVID-001]], [[D-0006]], [[D-0007]],
+[[Q-006]]).
 
 ## Goals {#CHR-GOAL-001}
 <!-- ndf: kind=arch level=should layer=L0 status=draft since=0.1
@@ -48,8 +49,8 @@ This projection SHOULD achieve:
    names nothing ([[CFG-SEL-001]], [[CON-IPC-001]]).
 3. **An explicit account of what this repository cannot establish** — no
    operating point, so no seconds, no energy, no area and no power
-   ([[CON-NOSIGNOFF-001]]); no elaboration here, so no netlist to check
-   ([[CHR-EVID-001]], [[Q-003]]).
+   ([[CON-NOSIGNOFF-001]]); no simulator here, so no run of the design to
+   re-check ([[CHR-EVID-001]], [[Q-006]]).
 4. **A checkable comparison between this tree and the source it projects**, so
    that every parameter a clause states is re-read out of the pinned Chisel on
    every run rather than trusted ([[VER-PARAM-001]], [[CFG-PIN-001]]).
@@ -102,7 +103,7 @@ that moves when the pin moves.
 Where a contract this tree **does** own needs an upstream mechanism that is not
 projected, the gap MUST be recorded as an `open/Q-*` item and the clause MUST
 cite it. An invented mechanism is forbidden: nothing here can check one, because
-nothing here elaborates this design ([[CHR-EVID-001]]).
+nothing here simulates this design ([[CHR-EVID-001]], [[Q-006]]).
 
 Two consequences follow, and both are load-bearing:
 

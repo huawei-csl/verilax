@@ -43,10 +43,11 @@ what **this configuration** fixes ([[CHR-SCOPE-002]], [[CHR-SCOPE-003]]).
    a reader can open. [[D-0006]] is that decision and [[D-0003]] is what it
    superseded.
 
-   Vendoring did **not** make the design buildable, and the tree is careful about
-   the difference. Elaborating this Chisel needs a Mill/Scala/firtool toolchain
-   this repository does not carry ([[Q-003]]), so every clause states what the
-   pinned source *configures* and none states what an elaboration *built*.
+   Vendoring alone did **not** make the design buildable. Since [[D-0007]] the
+   Mill/Scala/firtool toolchain is installed by `hdl/scripts/chisel-toolchain.sh`
+   and the design is elaborated here, as the source step of `synth`. The clauses
+   still state what the pinned source *configures*; three of them were settled
+   by reading what the elaboration *built* ([[D-0007]]).
 3. **Reference only — the measurement.** The campaign that produced every number
    in `40-constraints/` is reference and never authority: **a run cannot overrule
    the configuration that produced it** ([[D-0005]]).
@@ -158,13 +159,12 @@ the gap is an `open/Q-*` rather than an invented mechanism ([[CHR-SCOPE-002]],
 Two things are genuinely unsettled, and neither is the usual kind — each is a
 gap in *evidence* rather than in intent:
 
-- **Nothing here elaborates this design** ([[Q-003]]), although since [[D-0006]]
-  everything needed to elaborate it is in the tree except the thing that
-  elaborates. Three clauses are `level=tbd` because of it: the D-cache's
-  contested geometry ([[MEM-DC-002]], sharpened by [[Q-001]]), the
-  execution-unit mix ([[BE-EXU-001]]) and the redirect recovery path
-  ([[BE-SNAP-001]]). All three are produced by elaborating, not by reading, which
-  is why vendoring the sources did not close any of them.
+- **Nothing here simulates this design** ([[Q-006]]). Since [[D-0007]] it is
+  elaborated here, and that elaboration settled the three clauses that were
+  `level=tbd` for want of one: the D-cache's geometry ([[MEM-DC-002]], closing
+  [[Q-001]]), the execution-unit mix ([[BE-EXU-001]]) and the redirect recovery
+  path ([[BE-SNAP-001]]). The simulator top (`SimTop`, Verilator, DiffTest) is
+  not built, so every run-based criterion is still met only elsewhere.
 - **This design has no operating point** ([[Q-004]]), so seconds, energy, area
   and power are undefined for it rather than unmeasured, and
   [[CON-NOSIGNOFF-001]] forbids stating one.
