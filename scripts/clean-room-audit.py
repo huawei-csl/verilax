@@ -5,8 +5,9 @@
     scripts/clean-room-audit.py --range A..B     # the commits of a range
     scripts/clean-room-audit.py --history        # every commit on HEAD, allow-listed ones marked
 
-designs/mempool/ is derived from the paper alone; designs/mempool-pulp/ admits
-more sources. Facts may flow from the clean tree to the pulp tree, never back
+designs/mempool/ is derived from the paper (the TC 2023 article and its arXiv
+source, plot data included), never the reference implementation;
+designs/mempool-pulp/ admits more sources. Facts may flow from the clean tree to the pulp tree, never back
 (the user, 2026-10-27). The PreToolUse hook (.agents/hooks/clean-room.py)
 stops a session that has read the pulp tree from writing the clean one, but
 text can still travel through a third file a clean session reads (TODO.md

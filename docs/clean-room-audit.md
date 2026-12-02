@@ -1,7 +1,11 @@
 # The clean-room audit of `designs/mempool/`, 2026-11-12
 
-`designs/mempool/` reproduces MemPool from its TC 2023 paper alone, and no
-repository named after the design may be read (the tree's D-0001).
+`designs/mempool/` reproduces MemPool from its TC 2023 paper, and no
+repository named after the design may be read (the tree's D-0001). "The paper"
+is the published article and its arXiv version, including the arXiv source:
+the plot data of Figs. 4 and 5 was read from it to compare against (D-0032).
+The reference implementation was never read. The one breach found, a relay of
+flow fixes through TODO text, is in the findings below; D-0036 records it.
 `designs/mempool-pulp/` admits more sources. Facts may flow from the clean tree
 to the pulp tree, never back (the user, 2026-10-27). The PreToolUse hook
 `.agents/hooks/clean-room.py` enforced the second rule only for Edit and Write.
