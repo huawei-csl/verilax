@@ -1229,8 +1229,9 @@ fi
 # One call, one eval: designs/<name>/design.yaml owns the top module, the Python
 # source root, the build root, the test root and the per-stage applicability, so
 # nothing below writes any one design's path out by hand.
-DESIGN_ENV="$("${PYTHON}" "${REPO_DIR}/scripts/design.py" env "${DESIGN}" 2>&1)" || {
-    printf '%s\n' "${DESIGN_ENV}" >&2
+# stdout only: stderr goes straight to the terminal, so a diagnostic can never
+# be evaluated as shell. The same holds for the stage-env and freshness calls.
+DESIGN_ENV="$("${PYTHON}" "${REPO_DIR}/scripts/design.py" env "${DESIGN}")" || {
     die "no design manifest for '${DESIGN}' — scripts/flow.sh --designs"
 }
 eval "${DESIGN_ENV}"
@@ -1242,8 +1243,7 @@ eval "${DESIGN_ENV}"
 # expanded where they are USED: ${PNR_VARIANT} is rewritten mid-run by the
 # relax-clock search, and a value expanded here would be the one that was true
 # when the run started (TODO #91).
-STAGE_ENV="$("${PYTHON}" "${REPO_DIR}/scripts/harness.py" stage-env "${DESIGN}" 2>&1)" || {
-    printf '%s\n' "${STAGE_ENV}" >&2
+STAGE_ENV="$("${PYTHON}" "${REPO_DIR}/scripts/harness.py" stage-env "${DESIGN}")" || {
     die "harness.yaml does not describe the flow — scripts/harness.py check"
 }
 eval "${STAGE_ENV}"
@@ -1354,11 +1354,11 @@ if [ "${FLOW_SRC_ROOT:-}" != "${REPO_DIR}" ] && [ ! -f "${REPO_DIR}/.flow-src-co
     # the copy. A design.yaml that moved its build root in that second would
     # leave the root linked above unused; say so rather than write into the copy.
     _build_was="${DESIGN_BUILD}"
-    DESIGN_ENV="$("${PYTHON}" "${REPO_DIR}/scripts/design.py" env "${DESIGN}" 2>&1)" \
-        || die "the frozen copy has no manifest for '${DESIGN}': ${DESIGN_ENV}"
+    DESIGN_ENV="$("${PYTHON}" "${REPO_DIR}/scripts/design.py" env "${DESIGN}")" \
+        || die "the frozen copy has no manifest for '${DESIGN}' (its error is above)"
     eval "${DESIGN_ENV}"
-    STAGE_ENV="$("${PYTHON}" "${REPO_DIR}/scripts/harness.py" stage-env "${DESIGN}" 2>&1)" \
-        || die "harness.yaml in the frozen copy does not describe the flow: ${STAGE_ENV}"
+    STAGE_ENV="$("${PYTHON}" "${REPO_DIR}/scripts/harness.py" stage-env "${DESIGN}")" \
+        || die "harness.yaml in the frozen copy does not describe the flow (its error is above)"
     eval "${STAGE_ENV}"
     STAGES=(${FLOW_STAGES})
     SOFT_FAIL=(${FLOW_SOFT_FAIL})
@@ -1467,8 +1467,7 @@ if [ "${SHOW_FRESHNESS}" = 1 ] || [ "${REUSE}" = 1 ] || [ -n "${FROM}" ] \
     # an optimisation over running the stage, and the fallback -- run it -- is
     # the behaviour every invocation had before this existed.
     if ! FRESH_ENV="$("${PYTHON}" "${REPO_DIR}/scripts/harness.py" freshness \
-                      "${DESIGN}" "${FRESH_ARGS[@]}" --shell 2>&1)"; then
-        printf '%s\n' "${FRESH_ENV}" >&2
+                      "${DESIGN}" "${FRESH_ARGS[@]}" --shell)"; then
         warn "freshness could not be measured — nothing is reused and nothing is vouched for"
         FRESH_ENV=""
         REUSE=0
