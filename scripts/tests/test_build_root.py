@@ -152,3 +152,35 @@ def test_a_root_outside_the_tree_adds_nothing():
     # `git add -A` never reaches it, and a ../-walk is not a pathspec.
     assert _tree_exclude("/tmp/run7", "../../tmp/run7") == [
         ":(exclude)designs/*/reports/status/*"]
+
+
+# ── a dry run is offered to a reader who has installed nothing ───────────────
+
+def test_a_dry_run_lists_every_stage_where_deps_would_stop_a_real_run(tmp_path):
+    """README's quick start gives `--dry-run` among the commands that need no
+    install, and in a fresh clone the design's pyCircuit checkout is not there.
+    `deps` is a probe rather than a command, so it runs under `--dry-run` too,
+    and its `die` used to end the listing at the first stage (found by the
+    release's fresh-clone test, 2026-12-02). The probe still reports what is
+    absent; the listing goes on. A real run still stops at `deps`."""
+    env = dict(os.environ,
+               PYCIRCUIT6_ROOT=str(tmp_path / "no-pyc6"),
+               PYCIRCUIT_ROOT=str(tmp_path / "no-pyc4"))
+    dry = subprocess.run(
+        ["bash", str(FLOW_SH), "--design", "fir", "--build", str(tmp_path / "dry"),
+         "--to", "rtl", "--dry-run", "--no-report"],
+        cwd=REPO_ROOT, env=env, capture_output=True, text=True, timeout=300)
+    # stdout and stderr together: the run writes both through its own log
+    out = dry.stdout + dry.stderr
+    assert "Populate the pin" in out, out
+    assert "the dry run goes on" in out, out
+    assert "── spec ──" in out and "── rtl ──" in out, out
+
+    real = subprocess.run(
+        ["bash", str(FLOW_SH), "--design", "fir", "--build", str(tmp_path / "real"),
+         "--to", "spec", "--no-report"],
+        cwd=REPO_ROOT, env=env, capture_output=True, text=True, timeout=300)
+    out = real.stdout + real.stderr
+    assert real.returncode != 0, out
+    assert "Populate the pin" in out, out
+    assert "── spec ──" not in out, out

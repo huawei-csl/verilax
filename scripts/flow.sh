@@ -558,6 +558,18 @@ unstamp_stage() {
 
 # ---------------------------------------------------------------- the stages
 stage_deps() {
+    # A dry run prints every stage's command and runs none, and the README offers it to a
+    # reader who has installed nothing. `deps` is a probe, not a command, so it still looks --
+    # what is absent is worth knowing before a real run -- but in a subshell, so that a `die`
+    # in it ends the probe and not the listing.
+    if [ "${DRY_RUN}" = 1 ]; then
+        ( deps_probe ) || warn "deps: a real run stops here until the above is in place; the dry run goes on"
+        return 0
+    fi
+    deps_probe
+}
+
+deps_probe() {
     if [ "${DESIGN_PYCIRCUIT:-4}" = 6 ]; then
         deps_pyc6 || return 1
     else
