@@ -120,3 +120,17 @@ def test_the_model_stage_compares_the_file_it_wrote() -> None:
     assert owner[1].startswith("scripts/ndf_surface.py")
     assert f"--code-json {written}" in owner[1]
     assert owner[-1].startswith("-m pytest")
+
+
+def test_an_expr_is_arithmetic_and_nothing_else() -> None:
+    names = {"N_TAPS": 8, "COEF_W": 9, "ACC_W": 20}
+    assert SURFACE.eval_arith("N_TAPS * (3 * ((COEF_W + 1) // 2) + 3)", names) == 8 * (3 * 5 + 3)
+    assert SURFACE.eval_arith("2 ** (ACC_W - 1) - 1", names) == 2 ** 19 - 1
+    assert SURFACE.eval_arith("-N_TAPS % 3 + +1 / 2", names) == (-8 % 3) + 0.5
+    import pytest
+    with pytest.raises(NameError):
+        SURFACE.eval_arith("UNKNOWN + 1", names)
+    for hostile in ("__import__('os').system('true')", "N_TAPS.real", "[1][0]",
+                    "(lambda: 1)()", "'a' * 3", "N_TAPS if 1 else 0", "N_TAPS << 1"):
+        with pytest.raises(ValueError):
+            SURFACE.eval_arith(hostile, names)

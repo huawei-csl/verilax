@@ -61,7 +61,9 @@ same comparison, and `scripts/flow.sh`'s `params` stage runs that test.
 from __future__ import annotations
 
 import argparse
+import ast
 import importlib
+import operator
 import json
 import re
 import sys
@@ -304,6 +306,39 @@ def module_constants(name: str, root: Path | None = None) -> dict[str, Any]:
 
 MISSING = object()
 
+_BINARY_OPS = {
+    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+    ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv,
+    ast.Mod: operator.mod, ast.Pow: operator.pow,
+}
+_UNARY_OPS = {ast.UAdd: operator.pos, ast.USub: operator.neg}
+
+
+def eval_arith(expr: str, names: dict[str, Any]) -> Any:
+    """Evaluate a map row's `expr:` -- arithmetic over the module's constants.
+
+    Only numbers, the constants in `names`, `+ - * / // % **`, unary `+`/`-`
+    and parentheses are accepted; anything else (calls, attributes,
+    subscripts, comprehensions) is a ValueError, so a map can never run code.
+    A name the module lacks raises NameError, as `eval` did.
+    """
+    def walk(node: ast.AST) -> Any:
+        if isinstance(node, ast.Expression):
+            return walk(node.body)
+        if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+            return node.value
+        if isinstance(node, ast.Name):
+            if node.id not in names:
+                raise NameError(node.id)
+            return names[node.id]
+        if isinstance(node, ast.BinOp) and type(node.op) in _BINARY_OPS:
+            return _BINARY_OPS[type(node.op)](walk(node.left), walk(node.right))
+        if isinstance(node, ast.UnaryOp) and type(node.op) in _UNARY_OPS:
+            return _UNARY_OPS[type(node.op)](walk(node.operand))
+        raise ValueError(f"expr {expr!r}: {type(node).__name__} is not allowed "
+                         "(numbers, constants, + - * / // % ** and parentheses only)")
+    return walk(ast.parse(str(expr), mode="eval"))
+
 
 def resolve_code(spec: dict[str, Any], code_root: Path | None = None,
                  default_module: str = DEFAULT_MODULE) -> tuple[str, Any]:
@@ -314,12 +349,13 @@ def resolve_code(spec: dict[str, Any], code_root: Path | None = None,
         return (probe.get("label", "probe"), probe_code(probe, code_root))
     module = spec.get("module", default_module)
     if "expr" in spec:
-        # Evaluated against that module's constants and nothing else, so a row
-        # can compare a fact the code spells as arithmetic — the BG capacity is
-        # banks x depth x width, not a constant anyone wrote down.
+        # Evaluated (arithmetic only, see eval_arith) against that module's
+        # constants and nothing else, so a row can compare a fact the code
+        # spells as arithmetic — the BG capacity is banks x depth x width,
+        # not a constant anyone wrote down.
         namespace = module_constants(module, code_root)
         try:
-            return (f"{module}: {spec['expr']}", eval(spec["expr"], {}, namespace))  # noqa: S307
+            return (f"{module}: {spec['expr']}", eval_arith(spec["expr"], namespace))
         except NameError:
             return (f"{module}: {spec['expr']}", MISSING)
     symbol = spec["symbol"]
