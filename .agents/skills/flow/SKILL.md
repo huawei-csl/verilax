@@ -65,7 +65,7 @@ excluded stage is simply not in the run, the way the stages after `--to` are
 not, and it never becomes an `n/a` in a report.
 
 Also `-k/--keep-going` (do not stop at the first failure), `--allow-missing`
-(exit 0 despite unimplemented stages), `--no-report`, and the two clock flags —
+(exit 0 despite unimplemented or `unserved` stages), `--no-report`, and the two clock flags —
 `--clock-ns <ns>` measures an exploration beside the target, `--relax-clock`
 searches for a period the design closes at. The two are mutually exclusive. A
 relaxed winner is PARTIAL, so `conform-pnr` measures it and `signoff`/`power`
@@ -282,8 +282,8 @@ A design's first board is seeded from its old per-run records (`<name>/run.tsv`,
 | `reused` | `--reuse` did NOT run it: what it writes was already on disk and current against everything the manifest says it was made from, and the row carries the dates that rests on. The report quotes those artifacts; nothing in this run re-measured them |
 | `not-run` | it was selected and never ran — either the run was stopped before it, or the stage its `needs-stage:` names did not return `ok`. The row says which. It is not a gap and not an `n/a`: the report claims nothing about it either way |
 
-Run exit: `1` any FAIL, `2` any MISSING (unless `--allow-missing`), `3` any
-PARTIAL, `0` otherwise — and a stopped run exits on its signal (`130`/`129`/`143`)
+Run exit: `1` any FAIL, `2` any MISSING or `unserved` (unless `--allow-missing`;
+`n/a` never counts), `3` any PARTIAL, `0` otherwise — and a stopped run exits on its signal (`130`/`129`/`143`)
 ahead of all of them. `not-run` never contributes: what caused it already has.
 
 **A stopped run still writes its report**, and the report leads with the stop,

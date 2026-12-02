@@ -101,3 +101,30 @@ def test_flow_sh_records_unserved_apart_from_n_a():
     assert 'unserved_stage() { case " ${DESIGN_UNSERVED:-} "' in src
     assert 'skip="unserved"' in src
     assert '"$s" "${skip}" "0" "$(na_reason "$s")" >> "${RUN_DIR}/run.tsv"' in src
+
+
+# --- the run's exit code keeps the two apart too ------------------------------
+#
+# The board did, the exit code did not: a run whose only skips were `unserved`
+# exited 0, exactly like one whose skips were all `n/a`. `unserved` is owed and
+# not served -- a gap -- so it costs the run its 0 the way MISSING does, and
+# `--allow-missing` waives both. The tail of flow.sh is lifted and run.
+
+FLOW_SH = (REPO_ROOT / "scripts" / "flow.sh").read_text()
+
+
+def _exit_of(**counts: int) -> int:
+    i = FLOW_SH.index('if [ -n "${STOPPED}" ]; then\n    case "${STOPPED}"')
+    j = FLOW_SH.index("\nexit 0\n", i)
+    env = {"STOPPED": "", "FAILED": 0, "MISSING_N": 0, "UNSERVED_N": 0,
+           "NA_N": 0, "PARTIAL_N": 0, "ALLOW_MISSING": 0, **counts}
+    script = "".join(f"{k}={v!r}\n" for k, v in env.items()) + FLOW_SH[i:j + 8]
+    return subprocess.run(["bash", "-c", script]).returncode
+
+
+def test_unserved_exits_like_missing_and_n_a_does_not() -> None:
+    assert _exit_of(NA_N=3) == 0
+    assert _exit_of(UNSERVED_N=1) == 2
+    assert _exit_of(UNSERVED_N=1, ALLOW_MISSING=1) == 0
+    assert _exit_of(UNSERVED_N=1, PARTIAL_N=1) == 2
+    assert _exit_of(UNSERVED_N=1, FAILED=1) == 1

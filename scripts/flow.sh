@@ -260,7 +260,8 @@
 # has not implemented are present as a commented-out call plus the reason they
 # are missing, so this file doubles as the work list for reaching GDS. They are
 # reported as MISSING and, unless --allow-missing, make the run exit non-zero:
-# a flow that cannot reach its target must not exit 0. Each one names the item in
+# a flow that cannot reach its target must not exit 0. So does an `unserved`
+# stage, owed to the design and not runnable here; an `n/a` one does not. Each one names the item in
 # TODO.md that owns it, so the gap list and the plan cannot drift apart.
 #
 # Stage map: `scripts/flow.sh --list`, which is `scripts/harness.py stages`.
@@ -482,7 +483,7 @@ Options:
                         record them `reused` with the dates they rest on
       --dry-run         print each command instead of running it
   -k, --keep-going      do not stop at the first failing stage
-      --allow-missing   exit 0 even though stages are unimplemented
+      --allow-missing   exit 0 even though stages are unimplemented or unserved
       --clock-ns <ns>   measure at this EXPLORATORY clock, beside the target
       --relax-clock     if it does not close, retry slower until it does
       --no-report       do not update designs/<name>/reports/status/status.html
@@ -996,7 +997,7 @@ rc_word() {
     case "$1" in
         0)           printf 'ok'      ;;
         1)           printf 'FAIL'    ;;
-        2)           printf 'MISSING' ;;
+        2)           printf 'MISSING' ;;   # or unserved: both are gaps the design is owed
         3)           printf 'PARTIAL' ;;
         129|130|143) printf 'KILLED'  ;;
         *)           printf 'exit %s' "$1" ;;
@@ -2505,5 +2506,10 @@ if [ -n "${STOPPED}" ]; then
 fi
 [ "${FAILED}" -gt 0 ] && exit 1
 [ "${MISSING_N}" -gt 0 ] && [ "${ALLOW_MISSING}" = 0 ] && exit 2
+# `unserved` is the same kind of claim as MISSING -- the design is owed the stage
+# and this repository cannot give it -- so it costs the run its exit 0 the same
+# way. `n/a` does not: the design has no need of the stage. Exiting 0 on both
+# would collapse exactly the distinction the two verdicts exist to keep.
+[ "${UNSERVED_N}" -gt 0 ] && [ "${ALLOW_MISSING}" = 0 ] && exit 2
 [ "${PARTIAL_N}" -gt 0 ] && exit 3
 exit 0
