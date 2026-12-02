@@ -1,4 +1,4 @@
-# COPIED from designs/mempool/pnr/ at 9b2cc41 (TODO #148e), paths renamed and
+# COPIED from designs/mempool/pnr/ at 3adf0e1 (TODO #148e), paths renamed and
 # nothing else changed but the per-corner abstract libs (_tc/_bc, not _typ),
 # the RO cache's SRAM (D-0007), the wider channels (D-0009, then D-0011) and
 # placement without routability mode (D-0010);

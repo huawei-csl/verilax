@@ -1,7 +1,7 @@
 # NDF — fir10ghz: the 6-Tap Fixed-Point Systolic FIR, driven to 10 GHz
 
 **This tree is a fork.** It was copied from [`../../fir/ndf/`](../../fir/ndf/README.md)
-at commit `1b4973a` on 2026-10-20 to carry the user's goal of a 100 ps period
+at commit `605c58a` on 2026-10-20 to carry the user's goal of a 100 ps period
 with latency up to 25 cycles ([[D-0016]], TODO #130); on 2026-10-20 the user
 moved the target to **181.8 ps (5.5 GHz)**, the name kept as history ([[D-0018]]), and on
 2026-10-21 to **166.7 ps (6 GHz)** ([[D-0020]], [[D-0025]]), and on 2026-10-23 to

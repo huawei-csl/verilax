@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Run every analysis the reduced clusters can answer today, and record it.
 
-TODO #R9, variant `mempool-pulp`: this tree's own RTL (forked at 482f34d,
+TODO #R9, variant `mempool-pulp`: this tree's own RTL (forked at fd9265f,
 #148a; the core, Xpulpimg and the DMA built to D-0002..D-0004, #148b-d)
 measured as the mempool variant's paper measures its own. Copied from
-designs/mempool/reports/paper/scripts/measure.py at b4a5b85, with one delta:
+designs/mempool/reports/paper/scripts/measure.py at bbbb66c, with one delta:
 this tree's core has no class counters (VER-CNT-001's six classes came to the
 mempool tree after the fork, #141s), so the instrumentation reads instret and
 cycles only, and Fig. 14 stays in its three parts. Facts flow from the mempool

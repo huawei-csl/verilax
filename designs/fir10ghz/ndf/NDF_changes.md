@@ -17,13 +17,13 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ### 2026-11-13 — D-0032: `c_in` and `c_shift` registered at the boundary, `c_shift` once a cell
 
-- **Author:** andri · **Commit:** 3ea7256a
+- **Author:** andri · **Commit:** 0c8a99ac
 - **Scope:** `decisions/D-0032.md`, `10-architecture/chain.md`,
   `30-interfaces/streaming.md`, `40-constraints/constraints.md`,
   `50-verification/model.md` · prefixes `D` `ARCH` `MAC` `IO` `CON` `VER` · baseline `spec-v0.1`
 - **Kind:** decision, refined
 - **Source:** the user, 2026-11-13, choosing this change over a repair margin of 15, more
-  placement settings, or leaving #160 open; commit 3ea7256a's probes (the pyCircuit 6
+  placement settings, or leaving #160 open; commit 0c8a99ac's probes (the pyCircuit 6
   netlist at 113 ps, −2.72 ps on `c_shift` → coefficient enable; 25 settings at margin 10).
 - **Clauses added:** `D-0032`.
 - **Clauses modified:** `IO-COEF-001` (the shift lands at the edge ending the cycle after
@@ -42,7 +42,7 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ### 2026-10-28 — D-0031: the chain retimed one cycle a cell, one level of arithmetic a stage; 113 ps (8.85 GHz) at L = 16
 
-- **Author:** andri · **Commit:** 5e3481d6
+- **Author:** andri · **Commit:** b4524256
 - **Scope:** `decisions/D-0031.md`, `README.md`, `00-charter/charter.md`,
   `00-charter/glossary.md`, `10-architecture/chain.md`, `20-behavior/filter.md`,
   `30-interfaces/streaming.md`, `40-constraints/constraints.md`,
@@ -76,7 +76,7 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ### 2026-10-27 — D-0030: 137 ps (7.30 GHz), the fastest period the current RTL closes at
 
-- **Author:** andri · **Commit:** 31f0f58f
+- **Author:** andri · **Commit:** 824375c5
 - **Scope:** `decisions/D-0030.md`, `README.md`, `00-charter/charter.md`,
   `40-constraints/constraints.md` · prefixes `D` `CON` · baseline `spec-v0.1`
 - **Kind:** decision, refined
@@ -93,7 +93,7 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ### 2026-10-26 — D-0029: 140 ps (7.14 GHz) closes; the coefficient registers lose their reset, every stimulus loads a set after one
 
-- **Author:** andri · **Commit:** 062e96ab
+- **Author:** andri · **Commit:** e2ee59a7
 - **Scope:** `decisions/D-0029.md`, `decisions/D-0005.md`, `README.md`,
   `00-charter/charter.md`, `00-charter/glossary.md`, `10-architecture/chain.md`,
   `20-behavior/filter.md`, `30-interfaces/streaming.md`, `40-constraints/constraints.md`,
@@ -121,7 +121,7 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ### 2026-10-26 — D-0028: the accumulators and the data registers lose their reset; the first `TAPS - 1` results after a reset are undefined
 
-- **Author:** andri · **Commit:** 144788c3
+- **Author:** andri · **Commit:** 1492d380
 - **Scope:** `decisions/D-0028.md`, `00-charter/charter.md`, `00-charter/glossary.md`,
   `10-architecture/chain.md`, `20-behavior/filter.md`, `30-interfaces/streaming.md`,
   `40-constraints/constraints.md`, `50-verification/acceptance.md`,
@@ -148,7 +148,7 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ### 2026-10-23 — D-0027: 153.8 ps (6.5 GHz) closes; CON-TIME-001 moves to it
 
-- **Author:** andri · **Commit:** e2eb4a65
+- **Author:** andri · **Commit:** 6cea22ea
 - **Scope:** `decisions/D-0027.md`, `10-architecture/chain.md`,
   `40-constraints/constraints.md`, `00-charter/charter.md`, `README.md` ·
   prefixes `D` `MAC` `CON` · baseline `spec-v0.1`
@@ -168,13 +168,13 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ### 2026-10-23 — D-0026: the `rst` port is a two-cycle path under a reset protocol (IO-RST-001)
 
-- **Author:** andri · **Commit:** 64f79bb8
+- **Author:** andri · **Commit:** b3a6738c
 - **Scope:** `decisions/D-0026.md`, `30-interfaces/streaming.md`,
   `10-architecture/chain.md`, `20-behavior/filter.md`, `40-constraints/constraints.md`,
   `50-verification/model.md`, `50-verification/acceptance.md` · prefixes `D` `IO`
   `ARCH` `FIR` `CON` `VER` · baseline `spec-v0.1`
 - **Kind:** decision, added, refined
-- **Source:** the user, 2026-10-23 (commit 64f79bb8): *"wait, the rst should not be used
+- **Source:** the user, 2026-10-23 (commit b3a6738c): *"wait, the rst should not be used
   for timing optimization? rst times can be longer."*; I8's routed layout read per
   reset endpoint; `../ITERATIONS.md` I9a.
 - **Clauses added:** `IO-RST-001` (the protocol: `rst` held N = 2 cycles, `x_valid`
@@ -196,7 +196,7 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ### 2026-10-21 — D-0025: 166.7 ps closes at latency six; CON-TIME-001 moves to it
 
-- **Author:** andri · **Commit:** f4211568
+- **Author:** andri · **Commit:** 6a306425
 - **Scope:** `decisions/D-0025.md`, `40-constraints/constraints.md`,
   `00-charter/charter.md`, `README.md` · prefixes `D` `CON` · baseline `spec-v0.1`
 - **Kind:** decision, refined
@@ -219,7 +219,7 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ### 2026-10-21 — D-0024: a design-wide fan-out limit for the reset tree
 
-- **Author:** andri · **Commit:** 4e45baeb
+- **Author:** andri · **Commit:** 0799a162
 - **Scope:** `decisions/D-0024.md` · prefix `D` · baseline `spec-v0.1`
 - **Kind:** decision
 - **Source:** `../ITERATIONS.md` I7, I7a, I7b.
@@ -232,7 +232,7 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ### 2026-10-21 — D-0023: radix-4 Booth over a coefficient held encoded
 
-- **Author:** andri · **Commit:** 7ae5468a
+- **Author:** andri · **Commit:** cef58fc9
 - **Scope:** `decisions/D-0023.md`, `10-architecture/chain.md`,
   `30-interfaces/streaming.md`, `40-constraints/constraints.md` · prefixes `D`
   `MAC` `ARCH` `IO` `CON` · baseline `spec-v0.1`
@@ -253,7 +253,7 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ### 2026-10-21 — D-0022: the output adder in four chunks
 
-- **Author:** andri · **Commit:** d099d592
+- **Author:** andri · **Commit:** 380da377
 - **Scope:** `decisions/D-0022.md`, `10-architecture/chain.md`,
   `40-constraints/constraints.md` · prefixes `D` `ARCH` `CON` · baseline `spec-v0.1`
 - **Kind:** decision, refined
@@ -271,7 +271,7 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ### 2026-10-21 — D-0021: latency six, every cell registers the sample
 
-- **Author:** andri · **Commit:** 2d7420df
+- **Author:** andri · **Commit:** a7d61bf7
 - **Scope:** `decisions/D-0021.md`, `10-architecture/chain.md`,
   `20-behavior/filter.md`, `30-interfaces/streaming.md`,
   `40-constraints/constraints.md`, `50-verification/acceptance.md` · prefixes
@@ -298,12 +298,12 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ### 2026-10-21 — D-0020: the I/O delays against a clock carrying the block's insertion (Q-012's option 2)
 
-- **Author:** andri · **Commit:** 7fe33f17
+- **Author:** andri · **Commit:** 842ade61
 - **Scope:** `decisions/D-0020.md`, `open/Q-012.md`,
   `40-constraints/constraints.md` · prefixes `D` `Q` `CON` · baseline
   `spec-v0.1`
 - **Kind:** decision, refined
-- **Source:** the user, 2026-10-21 (commit 7fe33f17, 6 GHz on option 2 as the
+- **Source:** the user, 2026-10-21 (commit 842ade61, 6 GHz on option 2 as the
   recommendation); runs `status_fir10ghz_0a1a882`, `…_3ded30d`, `…_49a1fab`
   (`../ITERATIONS.md` I4a); a per-pin read of I3's `6_final.odb`.
 - **Clauses added:** `D-0020` — a virtual reference clock with source latency
@@ -321,15 +321,15 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ### 2026-10-20 — D-0019: 181.8 ps closes at latency five; CON-TIME-001 moves to it
 
-- **Author:** andri · **Commit:** f332d829
+- **Author:** andri · **Commit:** 239fd857
 - **Scope:** `decisions/D-0019.md`, `10-architecture/chain.md`,
   `40-constraints/constraints.md` · prefixes `D` `ARCH` `MAC` `CON` · baseline
   `spec-v0.1`
 - **Kind:** decision, refined
 - **Source:** `../experiments/deep-routes/README.md` (I3 probes, 2026-10-20 at
-  `7f67372` / `b1332fa`); `scripts/flow.sh --design fir10ghz` explorations at
-  `73c0ec4`, `2d22358`, `4afeb62`, `7645ed3` and the base run at `e89c7e3`
-  (`../ITERATIONS.md` I3); `../experiments/clock-sweep` at `b1904c2`.
+  `c85e1bd` / `9365cac`); `scripts/flow.sh --design fir10ghz` explorations at
+  `99abef0`, `f694e24`, `067c51b`, `1d36d03` and the base run at `040e4a9`
+  (`../ITERATIONS.md` I3); `../experiments/clock-sweep` at `1a129a4`.
 - **Clauses added:** `D-0019` — each cell registers its own accumulator enable
   (`acc_en_reg`, hierarchy kept through synthesis), the output adder's carry as
   carry-in, and the adder a conditional-sum adder in three chunks cut between
@@ -353,7 +353,7 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ### 2026-10-20 — D-0018: the target moves from 100 ps to 181.8 ps (5.5 GHz), closing Q-012
 
-- **Author:** andri · **Commit:** e8f35292
+- **Author:** andri · **Commit:** 7a0545c6
 - **Scope:** `decisions/D-0018.md`, `open/Q-012.md`, `40-constraints/constraints.md`,
   `00-charter/charter.md`, `README.md`, `ndf.yaml` (comment) · prefixes `D` `Q`
   `CON` · baseline `spec-v0.1`
@@ -376,7 +376,7 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ### 2026-10-20 — D-0017: a second cut in every cell's tree and the output adder in two stages, latency five
 
-- **Author:** andri · **Commit:** 538f4921
+- **Author:** andri · **Commit:** bfed692c
 - **Scope:** `decisions/D-0017.md`, `10-architecture/chain.md`,
   `20-behavior/filter.md`, `30-interfaces/streaming.md`,
   `40-constraints/constraints.md`, `50-verification/acceptance.md`,
@@ -384,8 +384,8 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
   `CON` `VER` · baseline `spec-v0.1`
 - **Kind:** decision, refined
 - **Source:** `../experiments/deep-routes/README.md` (ten probes at 100 ps,
-  2026-10-20 at `3e2744e`), and `scripts/flow.sh --design fir10ghz` at
-  `0bb31ed` with `--clock-ns` 0.1 / 0.15 / 0.175 / 0.19 explorations
+  2026-10-20 at `677e427`), and `scripts/flow.sh --design fir10ghz` at
+  `98298e3` with `--clock-ns` 0.1 / 0.15 / 0.175 / 0.19 explorations
   (`../ITERATIONS.md` `I2`).
 - **Clauses added:** `D-0017` — route `s3o_a2`, `L = 5`; the probes, why the
   adder alone and the deeper routes were rejected, what was spent, the period
@@ -413,10 +413,10 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ### 2026-10-20 — Q-012: at 100 ps no output path closes against an ideal-referenced I/O delay
 
-- **Author:** andri · **Commit:** 220971a0
+- **Author:** andri · **Commit:** 51a58bfa
 - **Scope:** `open/Q-012.md` · prefixes `Q` · baseline `spec-v0.1`
 - **Kind:** question
-- **Source:** `scripts/flow.sh --design fir10ghz --clock-ns 0.1` at `ac9a998`,
+- **Source:** `scripts/flow.sh --design fir10ghz --clock-ns 0.1` at `31905e9`,
   2026-10-20 (run `status_fir10ghz_clk100ps_ea276b3`, `../ITERATIONS.md` `I1`),
   and a per-endpoint timing read of its `6_final.odb`.
 - **Clauses added:** `Q-012` (blocks `CON-TIME-001`): with propagated clocks
@@ -434,14 +434,14 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ### 2026-10-20 — forked from `designs/fir/ndf/` as the fir10ghz tree
 
-- **Author:** andri · **Commit:** 434196f6
-- **Scope:** the whole tree, copied from `designs/fir/ndf/` at `1b4973a`;
+- **Author:** andri · **Commit:** 4c7666b1
+- **Scope:** the whole tree, copied from `designs/fir/ndf/` at `605c58a`;
   `ndf.yaml`, `README.md`, `00-charter/charter.md` (prose only),
   `50-verification/model.md` (paths), `decisions/D-0016.md`, and outside the
   tree `../tests/data/ndf_rtl_surface.yaml` (`D-0016: meta`) · prefixes `D` ·
   baseline `spec-v0.1`
 - **Kind:** decision
-- **Source:** the user, 2026-10-20 (commit 434196f6): a new design `fir10ghz`, based
+- **Source:** the user, 2026-10-20 (commit 4c7666b1): a new design `fir10ghz`, based
   on `fir`, targeting 10 GHz with output latency up to 25 cycles.
 - **Clauses added:** `D-0016`.
 - **Clauses modified:** `VER-MODEL-001` (`model=` repointed from
@@ -461,13 +461,13 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ### 2026-10-14 — 250 ps measured: met by 10 ps, and what the pipeline costs
 
-- **Author:** andri · **Commit:** 11f6ad60
+- **Author:** andri · **Commit:** 9faf54d6
 - **Scope:** `40-constraints/constraints.md`, `decisions/D-0015.md`,
   `open/Q-010.md` · prefixes `CON` `D` `Q` · baseline `spec-v0.1`
 - **Kind:** refined
-- **Source:** `scripts/flow.sh --design fir` at `4d62071` on 2026-10-14 (every
+- **Source:** `scripts/flow.sh --design fir` at `c97df7d` on 2026-10-14 (every
   stage ok but `signoff`, PARTIAL as on every ASAP7 run — no LVS deck), and the
-  clock sweep at `341e8e3`, thirteen targets 1000–200 ps.
+  clock sweep at `91c7d82`, thirteen targets 1000–200 ps.
 - **Clauses modified:**
   `CON-TIME-001` (measured block at 250 ps: **+10 ps** at TT, hold met at FF,
   Fmax 4160.69 MHz, 454 µm² at 48 %, 0 router DRC; the worst path and why it is
@@ -486,7 +486,7 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ### 2026-10-14 — the target period moves to 250 ps
 
-- **Author:** andri · **Commit:** 4d620717
+- **Author:** andri · **Commit:** c97df7dd
 - **Scope:** `40-constraints/constraints.md`, and outside this tree
   `designs/fir/pnr/constraint.sdc` and `designs/fir/design.yaml` · prefixes
   `CON` · baseline `spec-v0.1`
@@ -504,7 +504,7 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ### 2026-10-14 — latency three: one cut in every cell's tree and an output register, for 250 ps
 
-- **Author:** andri · **Commit:** 71fdd8a5
+- **Author:** andri · **Commit:** 1d7e6dae
 - **Scope:** `20-behavior/filter.md`, `10-architecture/chain.md`,
   `30-interfaces/streaming.md`, `00-charter/glossary.md`,
   `00-charter/charter.md`, `40-constraints/constraints.md`,
@@ -574,7 +574,7 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ### 2026-10-05 — carry-save accumulators, and the target period moves to 400 ps
 
-- **Author:** andri · **Commit:** 59f21047
+- **Author:** andri · **Commit:** 2b5ff533
 - **Scope:** `10-architecture/chain.md`, `20-behavior/filter.md`,
   `00-charter/glossary.md`, `40-constraints/constraints.md`,
   `decisions/D-0014.md`, `open/Q-010.md`, and outside this tree
@@ -583,7 +583,7 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
   baseline `spec-v0.1`
 - **Kind:** decision + refined
 - **Source:** the user's choice of 2026-10-05, asked to make the filter faster —
-  *carry-save, at a 400 ps target* (commit 59f21047; not the fused multiply-accumulate) — on the evidence of the
+  *carry-save, at a 400 ps target* (commit 2b5ff533; not the fused multiply-accumulate) — on the evidence of the
   arithmetic-routes experiment of 2026-09-28 (TODO #117), whose `cs@400` probe
   routed with +18 ps at 323 µm².
 - **Clauses added:** `D-0014`
@@ -630,7 +630,7 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ### 2026-09-28 — the target period moves to 600 ps, and the block meets it
 
-- **Author:** andri · **Commit:** f9f3fccc
+- **Author:** andri · **Commit:** b7d7fccb
 - **Scope:** `40-constraints/constraints.md`, `decisions/D-0013.md`,
   `open/Q-010.md`, and outside this tree `designs/fir/pnr/constraint.sdc` and
   `designs/fir/design.yaml` · prefixes `CON` `D` `Q` · baseline `spec-v0.1`
@@ -691,7 +691,7 @@ decision for a human, and this change does not take it.
 **What changed.** Nothing in the design or the requirement. The figures the
 2026-09-23 entry below put into [[CON-TIME-001]] and [[CON-RES-001]] came from a run
 on a working tree that was never committed, so no one could reproduce them. A full
-`scripts/flow.sh --design fir` from committed `14607f0`, in a detached worktree
+`scripts/flow.sh --design fir` from committed `f21a93b`, in a detached worktree
 nothing moved during the run, produced report `status_fir_45812fb` (clean, not
 `_moved_`). Its `pnr.txt` carries `corner TT` and `hold_corner FF`, and the finish
 report reads max paths at `tc` and min paths at `bc`. Every figure matches: setup
@@ -839,7 +839,7 @@ reads the block.
 obligation it has carried since it entered — the recorded measurement under it
 is provenance, and [[D-0011]] is where the restatement is accounted for.
 
-**Author:** agent · **Commit:** 30f624b1 · **Source:** this tree, TODO #108, and the runs of
+**Author:** agent · **Commit:** 4c4e8189 · **Source:** this tree, TODO #108, and the runs of
 2026-09-21 at OpenROAD `26Q1-2938-g0e2d771c5e`.
 
 ## 2026-09-18 — latency, measured rather than predicted

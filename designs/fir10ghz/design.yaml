@@ -1,5 +1,5 @@
 # Implementation manifest for fir10ghz: the 6-tap fixed-point systolic FIR,
-# forked from designs/fir/ at 1b4973a on 2026-10-20 to be driven to a 100 ps
+# forked from designs/fir/ at 605c58a on 2026-10-20 to be driven to a 100 ps
 # period with latency up to 25 cycles (TODO #130, NDF D-0016). Schema:
 # scripts/design.py. Every path is repo-relative.
 #

@@ -92,7 +92,7 @@ layout).
 
 ## RESULT
 
-**2026-11-12, at `2532d2c`** (`scripts/experiment.py run fir/spire -- --jobs 5
+**2026-11-12, at `06685a8`** (`scripts/experiment.py run fir/spire -- --jobs 5
 --cores 4`, 78 min; Spire 0.4.0 at `9e0cd85`, pyCircuit `ref` from the same
 commit's `gen-rtl.sh`).
 

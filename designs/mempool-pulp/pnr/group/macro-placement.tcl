@@ -1,4 +1,4 @@
-# COPIED from designs/mempool/pnr/ at 9b2cc41 (TODO #148e), paths renamed and
+# COPIED from designs/mempool/pnr/ at 3adf0e1 (TODO #148e), paths renamed and
 # nothing else changed; D-* and clause references are the mempool tree's.
 #
 # MemPool group's sixteen tiles (TODO #141f, D-0031, CON-FLOOR-001): a 4x4

@@ -1,10 +1,10 @@
 # Implementation manifest for MemPool-PULP — mempool with the PULP sources admitted.
 # Schema: scripts/design.py. Every path is repo-relative.
 #
-# FORKED from designs/mempool/ at 482f34d (TODO #148a): this manifest, hw/,
+# FORKED from designs/mempool/ at fd9265f (TODO #148a): this manifest, hw/,
 # sw/, tests/ and pnr/ were copied with their paths renamed and nothing else
 # changed, and the copied tests passed unchanged (93 passed, 18 needs_sim
-# skipped). pnr/harden.sh, pnr/group/ and pnr/cluster/ followed at 9b2cc41
+# skipped). pnr/harden.sh, pnr/group/ and pnr/cluster/ followed at 3adf0e1
 # (#148e), the same way, and pnr/offload-route.sh was retired with mempool's. Every later difference is a clause of designs/mempool-pulp/ndf/
 # that tracks= its mempool twin. Below, an unprefixed D-*/clause reference
 # that this tree does not define is the mempool tree's (mempool:D-0006, ...).

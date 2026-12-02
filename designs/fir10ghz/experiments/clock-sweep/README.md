@@ -132,7 +132,7 @@ at 153.8 ps five classes lie within 2 ps (the first product stage +9.52, then
 
 ## RESULT — fir10ghz at 166.7 ps, latency six, 2026-10-21
 
-**Measured 2026-10-21** at `f421156` (TODO #133c), ASAP7 TT with hold at FF, on
+**Measured 2026-10-21** at `6a30642` (TODO #133c), ASAP7 TT with hold at FF, on
 [D-0025](../../ndf/decisions/D-0025.md)'s build — the sample registered in every
 cell (`L = 6`), a four-chunk output adder, radix-4 Booth rows, and the repair
 margin, fan-out limit and ABC-mapped 3:2 layers of D-0025 — whose target is
@@ -166,7 +166,7 @@ does not class each point's binding path; at 166.7 ps it is the `rst` port
 
 ## RESULT — fir10ghz at 181.8 ps, latency five, 2026-10-20
 
-**Measured 2026-10-20** at `b1904c2` (TODO #130f), ASAP7 TT with hold at FF,
+**Measured 2026-10-20** at `1a129a4` (TODO #130f), ASAP7 TT with hold at FF,
 on [D-0019](../../ndf/decisions/D-0019.md)'s structure — each cell's own enable
 register and a conditional-sum output adder, `L = 5` — whose target is 181.8 ps
 ([D-0018](../../ndf/decisions/D-0018.md)). The default ladder is now 220 → 150 ps
@@ -197,7 +197,7 @@ the repair works harder.
 
 ## RESULT — the pipeline, latency three, 2026-10-14
 
-**Measured 2026-10-14** at `341e8e3` (TODO #124e), ASAP7 TT with hold at FF,
+**Measured 2026-10-14** at `91c7d82` (TODO #124e), ASAP7 TT with hold at FF,
 thirteen targets — the nine of the earlier sweeps and 275, 250, 225, 200 ps —
 over the `build/fir6_top.v` the `rtl` stage emitted from the pipeline of
 [`D-0015`](../../ndf/decisions/D-0015.md). Every point routed with **0 DRC
@@ -246,7 +246,7 @@ Figures in `designs/fir10ghz/build/experiments/clock-sweep/figures/`.
 
 ## RESULT — carry-save accumulators, 2026-10-05
 
-**Measured 2026-10-05** at `d4f2ef8` (TODO #118e), ASAP7 TT with hold at FF,
+**Measured 2026-10-05** at `fd51c3b` (TODO #118e), ASAP7 TT with hold at FF,
 the same nine targets over the `build/fir6_top.v` the `rtl` stage emitted from
 the carry-save cell of [`D-0014`](../../ndf/decisions/D-0014.md). Every point
 routed with **0 DRC violations**; 100 % of pins seeded at every point. The
@@ -292,7 +292,7 @@ Figures in `designs/fir10ghz/build/experiments/clock-sweep/figures/`.
 Everything from here to "What the numbers are worth" is about the structure
 D-0014 replaced, and stays true of it.
 
-**Measured 2026-09-28** at `14607f0-dirty` (the dirt is this experiment's own runner), ASAP7 **TT with hold at FF** (`CORNER = TC`,
+**Measured 2026-09-28** at `f21a93b-dirty` (the dirt is this experiment's own runner), ASAP7 **TT with hold at FF** (`CORNER = TC`,
 `CORNERS = tc bc`), nine targets from 1000 ps to 300 ps over `build/fir6_top.v`
 of 2026-09-18. Every point routed with **0 DRC violations** and every record
 carries a `corner` row reading TT. 100 % of pins seeded from the trace at every

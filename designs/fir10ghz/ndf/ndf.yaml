@@ -1,5 +1,5 @@
 # NDF manifest for fir10ghz: the 6-tap fixed-point systolic FIR, forked from
-# designs/fir/ at 1b4973a to be driven to a 100 ps period (D-0016, TODO #130);
+# designs/fir/ at 605c58a to be driven to a 100 ps period (D-0016, TODO #130);
 # retargeted to 181.8 ps = 5.5 GHz by the user on 2026-10-20 (D-0018).
 # See README.md for the conventions this tree uses (NDF v0.1). This is the
 # smallest tree in designs/ and is meant to be read first.

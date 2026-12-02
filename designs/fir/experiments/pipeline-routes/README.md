@@ -95,7 +95,7 @@ implementation's run (#124e).
 
 ## RESULT
 
-**Measured 2026-10-13** at `ce95493` (TODO #124a, worktree `todo-124`), ASAP7 TT
+**Measured 2026-10-13** at `e5ac37e` (TODO #124a, worktree `todo-124`), ASAP7 TT
 with hold at FF, twelve routes at five targets over the `build/fir6_top.v` a
 cold `flow.sh --to rtl` emitted from the carry-save cell of D-0014. Every probe
 matched the emitted RTL on every result the bench produced — 37 318 results

@@ -64,7 +64,7 @@ Created 2026-10-27 (TODO #141b) with the three decisions the admitted sources
 change: the core ([[D-0002]]), the Xpulpimg subset and its encodings
 ([[D-0003]]), and the DMA ([[D-0004]]). Open: which subset of the PULP
 extensions Xpulpimg is ([[Q-001]]) — the thesis that defines it is not
-admitted. The implementation was forked from the mempool tree's at `482f34d`
+admitted. The implementation was forked from the mempool tree's at `fd9265f`
 (TODO #148a): `../design.yaml`, `../hw/`, `../sw/`, `../tests/`, `../pnr/`, the
 same tests passing unchanged. Each delta lands with the clause it implements
 (#148b–d).

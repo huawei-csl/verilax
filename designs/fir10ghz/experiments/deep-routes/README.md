@@ -51,7 +51,7 @@ full in the point's `ends.log`.
 
 ## RESULT
 
-**Measured 2026-10-20** at `3e2744e` (worktree `todo-130d1`, TODO #130d1),
+**Measured 2026-10-20** at `677e427` (worktree `todo-130d1`, TODO #130d1),
 ASAP7 TT with hold at FF, against the `build/fir6_top.v` a cold `flow.sh --to
 rtl` emitted at that commit (`L = 3`). Every probe matched it on every result
 the bench produced (37 314 results at `L = 3` down to 37 294 at `L = 12`).
@@ -126,8 +126,8 @@ next three routes buy 2–8 ps more for one to six more cycles each. Kept as
 
 ## RESULT — the enable net at 181.8 ps (TODO #130d2), 2026-10-20
 
-**Measured 2026-10-20** at `7f67372` and `b1332fa` (worktree `todo-130d2`),
-against the `build/fir6_top.v` a cold `flow.sh --to rtl` emitted at `e8f3529`
+**Measured 2026-10-20** at `c85e1bd` and `9365cac` (worktree `todo-130d2`),
+against the `build/fir6_top.v` a cold `flow.sh --to rtl` emitted at `7a0545c`
 (`L = 5`, I2) — `gen.py`'s reference latency is now 5. The target had moved to
 181.8 ps ([D-0018](../../ndf/decisions/D-0018.md)); `run.sh` takes whole
 picoseconds, so the points bracket it. New routes: `s3o_a2e6` / `s3o_a2e12`
