@@ -2,7 +2,9 @@
 
 The flow and the tools that read the specification trees under
 [`../designs/`](../designs/README.md). Everything here is stdlib-only Python or
-plain bash: the shell stages call these before anything has been installed.
+plain bash: the shell stages call these before anything has been installed. The
+one exception is [`ndf_surface.py`](ndf_surface.py), the `params` stage, which
+reads a design's surface map with `pyyaml`.
 
 | Script | What it does |
 |--------|--------------|

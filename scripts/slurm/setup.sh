@@ -392,8 +392,8 @@ export YOSYS_EXE="\${YOSYS_EXE:-${SLURM_CONDA}/bin/yosys}"
 EOF
 
 # The repository's own packages, so `import` of this repository's own modules works the same way it
-# does in the local .venv. --no-deps: pyproject declares no runtime deps and the
-# env already carries click and pyyaml.
+# does in the local .venv. --no-deps: pyproject's one runtime dep is pyyaml, which the
+# env already carries, with click.
 step "install  verilax (editable) into ${SLURM_CONDA}"
 RD "${SLURM_CONDA}/bin/python -m pip install -q -e . --no-deps" \
     || warn "editable install failed — each design's tests/conftest.py bootstraps its own paths anyway"

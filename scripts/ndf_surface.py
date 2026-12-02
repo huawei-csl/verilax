@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Compare every mapped NDF fact against the code that is supposed to implement it.
 
-    scripts/ndf_surface.py                  # the whole surface as a markdown table
+    scripts/ndf_surface.py                  # the whole surface as a markdown table (fir's)
+    scripts/ndf_surface.py --design fir10ghz    # another design's map against its own tree
     scripts/ndf_surface.py --format tsv     # the same rows, tab-separated
     scripts/ndf_surface.py --coverage       # clause and code-symbol inventory only
     scripts/ndf_surface.py --verdict diverges   # one verdict class
@@ -74,9 +75,12 @@ from typing import Any
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-NDF_ROOT = REPO_ROOT / "designs" / "fir" / "ndf"
-CODE_ROOT = REPO_ROOT / "designs" / "fir" / "hw"
-MAP_PATH = REPO_ROOT / "designs" / "fir" / "tests" / "data" / "ndf_rtl_surface.yaml"
+# The design a bare invocation measures; `--design` names another. The module
+# constants below are its paths, and the library functions' defaults.
+DEFAULT_DESIGN = "fir"
+NDF_ROOT = REPO_ROOT / "designs" / DEFAULT_DESIGN / "ndf"
+CODE_ROOT = REPO_ROOT / "designs" / DEFAULT_DESIGN / "hw"
+MAP_PATH = REPO_ROOT / "designs" / DEFAULT_DESIGN / "tests" / "data" / "ndf_rtl_surface.yaml"
 
 DEFAULT_MODULE = "fir_params"
 
@@ -670,16 +674,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--verdict", choices=VERDICTS, help="only this verdict class")
     parser.add_argument("--coverage", action="store_true", help="inventory only")
     parser.add_argument("--quiet", action="store_true", help="table only, no summary")
-    # The map and the tree it measures both move with the design. The defaults
-    # name the only design here that has a map; the flags exist so the flow's
-    # `params` stage can name a design's own map instead of measuring one
-    # design's clauses against another's code (#60). The remaining half of that —
-    # which code root the map imports — is the map's own `code:` block, so
-    # naming the map is enough to name the design (#66).
-    parser.add_argument("--map", type=Path, default=MAP_PATH,
-                        help="the clause-to-code map (default: fir's)")
-    parser.add_argument("--ndf", type=Path, default=NDF_ROOT,
-                        help="the NDF tree the map refers to (default: fir's)")
+    # The map and the tree it measures both move with the design. `--design`
+    # names both by the canonical shape every design's paths follow (fir when
+    # absent); `--map`/`--ndf` override either, so the flow's `params` stage can
+    # name a design's own map instead of measuring one design's clauses against
+    # another's code (#60). The remaining half of that — which code root the map
+    # imports — is the map's own `code:` block, so naming the map is enough to
+    # name the design (#66).
+    parser.add_argument("--design", default=DEFAULT_DESIGN, metavar="NAME",
+                        help=f"the design whose map and tree to compare (default: {DEFAULT_DESIGN})")
+    parser.add_argument("--map", type=Path,
+                        help="the clause-to-code map "
+                             "(default: designs/<design>/tests/data/ndf_rtl_surface.yaml)")
+    parser.add_argument("--ndf", type=Path,
+                        help="the NDF tree the map refers to (default: designs/<design>/ndf)")
     # The whole table, every verdict, to a file — whatever this invocation prints.
     # It is what gives the flow's `params` stage an artifact: a box in the report
     # figure, a stamp `--reuse` can read, and a run-to-run record of how much was
@@ -691,6 +699,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--tsv", type=Path, metavar="PATH",
                         help="also write the full table, as tsv, to PATH")
     args = parser.parse_args(argv)
+    design_root = REPO_ROOT / "designs" / args.design
+    if args.map is None:
+        args.map = design_root / "tests" / "data" / "ndf_rtl_surface.yaml"
+    if args.ndf is None:
+        args.ndf = design_root / "ndf"
 
     if not args.map.is_file():
         print(f"ndf_surface: no surface map at {args.map}", file=sys.stderr)
