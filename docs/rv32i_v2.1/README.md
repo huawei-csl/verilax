@@ -1,7 +1,8 @@
 # RV32I Base Integer Instruction Set, Version 2.1 — archived copy
 
-A verbatim copy of the chapter that is the external normative authority for the
-[`rv32i`](../../designs/rv32i/ndf/README.md) design. The NDF tree for that
+A copy of the chapter that is the external normative authority for the
+[`rv32i`](../../designs/rv32i/ndf/README.md) design: its text verbatim, converted to Markdown (see
+[Licence and attribution](#licence-and-attribution) for what changed). The NDF tree for that
 design MUST NOT redefine anything in here; where the core makes a choice the
 ISA leaves open, its clause cites the licence for the choice, and where it
 departs from the ISA, the clause declares a deviation. This copy exists so
@@ -17,8 +18,9 @@ those citations resolve to something in the repository.
 | Retrieved | 2026-09-02 |
 | Source | <https://docs.riscv.org/reference/isa/v20260120/unpriv/rv32.html> |
 | Also copied | ch. 1, *Introduction* — the chapter that defines EEI, hart, IALIGN, memory and UNSPECIFIED; and ch. 35.1, *RV32/64G Instruction Set Listings*, the `RV32I Base Instruction Set` encoding table only |
-| Licence | Creative Commons Attribution 4.0 International (`CC-BY-4.0`), © RISC-V International |
-| Upstream | <https://github.com/riscv/riscv-isa-manual> |
+| Licence | Creative Commons Attribution 4.0 International (`CC-BY-4.0`), <https://creativecommons.org/licenses/by/4.0/>, as the manual's [Preamble](https://docs.riscv.org/reference/isa/v20260120/unpriv/unpriv-contributors.html) states |
+| Copyright | Published by RISC-V International. Per its Preamble, a derivative of *The RISC-V Instruction Set Manual, Volume I: User-Level ISA, Version 2.1*, © 2010–2017 Andrew Waterman, Yunsup Lee, David Patterson, Krste Asanović; contributors to all versions are listed in the Preamble |
+| Upstream | <https://github.com/riscv/riscv-isa-manual> (source; its `LICENSE` is CC BY 4.0) |
 
 The RV32I chapter does not define the terms it is built on — `XLEN`, hart,
 *execution environment interface*, `IALIGN`, `UNSPECIFIED`, the base
@@ -34,6 +36,39 @@ rv32i-opcodes.md    the RV32I rows of the ch. 35.1 encoding listing
 source/             the pages exactly as served, plus their 24 figure SVGs
 tools/              the fetch-and-convert scripts that produced the three .md files
 ```
+
+## Licence and attribution
+
+The files in this directory that come from the manual are used under the
+[Creative Commons Attribution 4.0 International License](https://creativecommons.org/licenses/by/4.0/)
+(CC BY 4.0), the licence the manual states for itself in its
+[Preamble](https://docs.riscv.org/reference/isa/v20260120/unpriv/unpriv-contributors.html).
+
+- **Attribution.** *The RISC-V Instruction Set Manual, Volume I: Unprivileged
+  Architecture*, version `v20260120`, RISC-V International,
+  <https://docs.riscv.org/reference/isa/v20260120/unpriv/>. A derivative of
+  *The RISC-V Instruction Set Manual, Volume I: User-Level ISA, Version 2.1*,
+  © 2010–2017 Andrew Waterman, Yunsup Lee, David Patterson, Krste Asanović,
+  released under CC BY 4.0. The full list of contributors is in the Preamble.
+- **Changes made here.** `source/` holds the pages and figures exactly as
+  served, unmodified. `rv32i.md`, `intro.md` and `rv32i-opcodes.md` keep every
+  sentence of the manual but are converted to Markdown: the figures become
+  tables, normative anchors become inline tags, notes become blockquotes, and
+  only the listed chapters (and one table of ch. 35.1) are included. The
+  conversion is described under *What the conversion does to the text* above.
+- **No warranty.** As CC BY 4.0 §5 states, the material is provided as is,
+  without warranties of any kind.
+- **The pages' footer.** The copies in `source/` carry the website's footer,
+  "Copyright © RISC-V International®. All rights reserved." It is the site's
+  notice and is kept because the pages are kept unmodified; the manual's
+  content is licensed under CC BY 4.0, as above. The pages also reference the
+  site's analytics script (Google Tag Manager); nothing here loads them in a
+  browser.
+- **Trademarks.** RISC-V, RISC-V International and the RISC-V logos are
+  trademarks of RISC-V International. They are used here only to name the
+  specification; no endorsement is implied.
+- **The rest of this directory** (`tools/`, and this README) is this
+  repository's own work, under its licence.
 
 ## How the NDF cites this copy
 
