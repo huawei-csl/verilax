@@ -59,3 +59,15 @@ search that stayed inside the clean tree or outside the repo. Tests:
 mark its parent. And text a marked session writes anywhere other than #141's
 block (a memory file, another item) can still be read by a clean session. The
 audit gate is the backstop for both.
+
+## Exceptions
+
+- **2026-12-02, history only: the paper drafts.** `reports/paper/paper.tex` and `paper.pdf`
+  (in this tree and in the pulp tree) were drafts built on the published paper's
+  IEEE-copyright text; they had already left the tree on 2026-10-28. For the open-source
+  release they were removed from every commit and replaced, where they stood, by
+  `paper.txt`, a citation of the published paper (doi:10.1109/TC.2023.3307796). The commits
+  that touched them carry a history note. A session marked for having named other designs
+  made the change, with the owner's explicit approval. It removes material and adds a
+  citation; no fact from another tree entered the clean tree, and nothing in the current
+  tree changed.
