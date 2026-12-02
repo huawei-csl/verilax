@@ -97,8 +97,8 @@ report() {
     local subs
     # A submodule on SLURM_SKIP_SUBMODULES is absent BY DECISION, not by failure,
     # and the two must not print the same way: one is an item of work and the
-    # other is the tooling doing what it was told. docs/verilax-proposal is an
-    # Overleaf remote needing a credential the cluster must never be given, and a
+    # other is the tooling doing what it was told: a submodule whose remote needs a
+    # credential the cluster must never be given is skipped on purpose, and a
     # report that called that a gap would ask a reader to go and fix it.
     subs="$(RD "git submodule status 2>/dev/null" 2>/dev/null)"
     while IFS= read -r line; do

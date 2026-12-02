@@ -69,6 +69,9 @@ docs/reports-internal
 # a clone without the private half simply has neither.
 /TODO.md
 /PROBLEMS.md
+# The proposal (an Overleaf project) is a clone inside the private half, linked
+# here by verilax-private/link-private.sh; it was a submodule, which published its URL.
+docs/verilax-proposal
 
 # One worktree per agent (scripts/wt.sh, .agents/skills/how-to-work-here/).
 # Ignored, so a run's tree snapshot in the main checkout never hashes a peer's
