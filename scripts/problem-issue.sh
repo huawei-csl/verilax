@@ -27,8 +27,11 @@ entry=$(awk -v id="$id" '
   on' PROBLEMS.md)
 [ -n "$entry" ] || { echo "problem-issue: no entry $id in PROBLEMS.md" >&2; exit 1; }
 
-if [ "$(git branch --show-current)" != main ] || ! git diff --quiet HEAD -- PROBLEMS.md; then
-  echo "problem-issue: land $id first and run this from the main checkout, so the issue cites a commit on main" >&2
+# PROBLEMS.md is a link into the private half (verilax-private/); the entry
+# must be committed there, so the issue cites a record that exists.
+priv=$(dirname "$(readlink -f PROBLEMS.md)")
+if [ "$(git branch --show-current)" != main ] || ! git -C "$priv" diff --quiet HEAD -- PROBLEMS.md; then
+  echo "problem-issue: commit $id in the private half first (verilax-private/link-private.sh commit) and run this from the main checkout" >&2
   exit 1
 fi
 if gh issue list --state all --search "\"$id\" in:title" --json number --jq '.[].number' | grep -q .; then
@@ -38,10 +41,9 @@ if gh issue list --state all --search "\"$id\" in:title" --json number --jq '.[]
 fi
 
 title=$(head -n1 <<<"$entry" | sed 's/^### //')
-commit=$(git log -1 --format=%h -- PROBLEMS.md)
-repo=$(gh repo view --json url --jq .url)
-body=$(printf '%s\n\n---\nRecorded in [`PROBLEMS.md`](%s/blob/main/PROBLEMS.md), landed at `%s`. Keep the two in step: resolve the entry there and close this issue citing the fixing commit.\n' \
-  "$(tail -n +2 <<<"$entry")" "$repo" "$commit")
+commit=$(git rev-parse --short HEAD)
+body=$(printf '%s\n\n---\nRecorded as %s in the project problem log, seen on `main` at `%s`. Keep the two in step: resolve the entry there and close this issue citing the fixing commit.\n' \
+  "$(tail -n +2 <<<"$entry")" "$id" "$commit")
 
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT

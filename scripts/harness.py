@@ -1485,13 +1485,18 @@ def cmd_report(args) -> int:
     print(f"  {c.grey}`harness.py show <design>` prints the reason behind every n/a, in the\n"
           f"  words of the manifest that declared it. The burn-down is TODO #86.{c.reset}")
 
-    todo = load_todo()
+    # TODO.md lives in the private half (a link into verilax-private/); a clone
+    # without it reports the designs and the worktrees, not the list.
+    todo = load_todo() if TODO.is_file() else None
     print()
-    print_todo(todo)
+    if todo is not None:
+        print_todo(todo)
+    else:
+        print(f"{c.grey}No TODO.md here: the list is kept in the private half.{c.reset}")
     primary = main_checkout()
     if primary is not None:
         print()
-        print_worktrees(primary, todo["by_id"])
+        print_worktrees(primary, todo["by_id"] if todo else {})
     return 0
 
 
@@ -1843,7 +1848,8 @@ def _finish_item(item: dict, by_id: dict[str, dict]) -> None:
 
 def load_todo(path: Path = TODO) -> dict:
     if not path.is_file():
-        raise SystemExit(f"harness: no TODO list at {_rel(path)}")
+        raise SystemExit(f"harness: no TODO list at {_rel(path)} -- it is kept in the private half "
+                         "(a link into verilax-private/), which this clone does not have")
     return todo_items(path.read_text())
 
 

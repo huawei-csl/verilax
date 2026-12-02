@@ -65,6 +65,8 @@ LINKS=(
   verilax-private
   docs/reports-internal
   scripts/slurm/cluster.env
+  TODO.md            # links into verilax-private/: one live copy for every session
+  PROBLEMS.md
 )
 
 # Plus whatever the main checkout ignores under .agents/ — host-local skills

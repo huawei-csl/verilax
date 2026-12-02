@@ -80,7 +80,7 @@ scripts/flow.sh --design fir --reuse      # run only what is not already current
 | [`docs/`](docs/) | the published documents |
 | [`.githooks/`](.githooks/README.md) | the scan that keeps unpublishable content out of a public repository |
 | [`.agents/skills/`](.agents/skills/) | the operating manuals: [`flow`](.agents/skills/flow/SKILL.md) for running and changing the flow, `ndf` for authoring a tree |
-| [`TODO.md`](TODO.md) | the running list, carrying the stable `#N` ids the rest of the tree cites |
+| `TODO.md`, `PROBLEMS.md` | the running list (the stable `#N` ids the tree cites) and the problem log (`P-NNNN`); both are kept in the private half and are not in this repository |
 
 Directory READMEs are this repository's navigation layer, and
 `scripts/design-consistency.py` requires one at the head of every tree a design

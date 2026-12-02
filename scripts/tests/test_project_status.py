@@ -167,6 +167,13 @@ def test_the_fixture_has_no_problems_and_a_broken_list_names_its_own(data):
     assert any("#2 (line" in p and "no claim line" in p for p in problems)
 
 
+# The real list lives in the private half (TODO.md is a link into
+# verilax-private/); a clone without it has no list to check.
+needs_real_list = pytest.mark.skipif(not HM.TODO.is_file(),
+                                     reason="TODO.md is kept in the private half, absent here")
+
+
+@needs_real_list
 def test_the_real_list_keeps_its_own_rules():
     """Ids are never reused, the counter is above every id allocated, and the
     Goals section is still the map of the items."""
@@ -179,6 +186,7 @@ def test_the_real_list_keeps_its_own_rules():
     assert len([i for i in real["items"] if i["indent"] == 0]) > 50
 
 
+@needs_real_list
 def test_print_todo_runs_over_the_real_list(capsys):
     HM.print_todo(HM.load_todo())
     out = capsys.readouterr().out

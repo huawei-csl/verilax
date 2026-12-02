@@ -191,7 +191,7 @@ become 270 or 271.
    which is 0.61× the throughput. pyCircuit could write the same cell.
 5. **Two things Spire cannot express** cost the design an edit after
    emission: it has no synchronous reset, and the name `rst` is reserved
-   ([P-0011](../../../../PROBLEMS.md)).
+   (problem P-0011).
 
 Evidence (gitignored, wiped by the next run):
 `designs/fir/build/experiments/spire/{gen.tsv,points.tsv,run.log}`. The

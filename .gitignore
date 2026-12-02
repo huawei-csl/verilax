@@ -63,6 +63,12 @@ trace_hart_0.dasm
 # already inside the ignored clone.
 verilax-private/
 docs/reports-internal
+# The working list and the problem log are kept in the private half too: they
+# name hosts, sessions and jobs a public reader has no use for. Each is a link
+# `TODO.md -> verilax-private/TODO.md`, made by verilax-private/link-private.sh;
+# a clone without the private half simply has neither.
+/TODO.md
+/PROBLEMS.md
 
 # One worktree per agent (scripts/wt.sh, .agents/skills/how-to-work-here/).
 # Ignored, so a run's tree snapshot in the main checkout never hashes a peer's

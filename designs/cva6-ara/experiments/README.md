@@ -23,7 +23,7 @@ says something is slow, wrong or surprising, the clause it contradicts is
 usually `origin-status=interpretation` and the fix is upstream or in the SoC workspace,
 not here. The place for that is
 [`ndf/open/`](../ndf/open/) — a `Q-*` with the measurement attached — and
-[`TODO.md`](../../../TODO.md) under upstream contributions.
+the project's TODO list under upstream contributions.
 
 Experiments this tree would want, when it wants one:
 

@@ -21,8 +21,10 @@ So the rule is structural, not a matter of care:
 > the user's. Every agent works in its own worktree under `.agents/worktrees/<slug>`
 > on branch `wt/<slug>`, and `main` moves only through `scripts/wt.sh land`.
 
-Reading files in the main checkout is fine. Writing them is not — not even
-`TODO.md`, not even one line.
+Reading files in the main checkout is fine. Writing them is not, not even one
+line. The one exception is the private list: `TODO.md` and `PROBLEMS.md` are
+links into `verilax-private/`, not tracked files, and are edited in place (see
+*Claiming a TODO item*).
 
 **Running the flow there is fine, and preferred.** A flow run edits no tracked
 file: it writes only the ignored build root and status board, so it is not an
@@ -107,8 +109,8 @@ a stage is proven by running the stage, not by these gates.
    has not moved — if it has, goes round again from 1;
 4. fast-forwards `main`. The main checkout is updated with `git merge
    --ff-only`, which keeps every unrelated uncommitted change there. An
-   uncommitted edit to a path you also land on (a peer's claim line in
-   `TODO.md`, the user's paragraph in `README.md`) is carried across with a
+   uncommitted edit to a path you also land on (the user's paragraph in
+   `README.md`) is carried across with a
    3-way merge and stays uncommitted on top of the new `main`, just as `git
    stash; git merge; git stash pop` would leave it. Working copies are backed
    up under `.git/wt-carry/` first;
@@ -150,10 +152,6 @@ whole file is almost always wrong here).
   <file>` — understand their intent before editing.
 - Keep **both** intents. Their lines stay unless yours genuinely supersede them,
   and then the commit message says so.
-- **`TODO.md`** conflicts most. Each hunk is usually two agents' items side by
-  side: keep both. Status lines of items you do not own are never yours to
-  change. If you both allocated the same `#N`, the one landing second — you —
-  renumbers to the next free id and bumps the counter.
 - NDF clause IDs, `D-`/`Q-` numbers and change-log entries collide the same
   way; the second lander renumbers and updates every reference.
 - After resolving: `git rebase --continue`, then `land` again; it re-verifies
@@ -162,21 +160,33 @@ whole file is almost always wrong here).
 
 ## Claiming a TODO item
 
-Claims have to be visible to peers, and a claim sitting in your worktree is
-visible to nobody. So a claim is a tiny commit landed immediately:
+`TODO.md` and `PROBLEMS.md` are not tracked in this repository. Each is a link
+into the private half, `TODO.md -> verilax-private/TODO.md`, and `wt.sh new`
+puts the same link in every worktree. So there is one copy, shared by every
+session the moment it is saved, and nothing about it lands: a claim is an edit
+to that file, then a commit in the private repository.
 
 ```sh
-scripts/wt.sh new todo-118
-# in the worktree: flip #118 to [~] with "— ~ <user>, session <id8>, <date>"
-# (and allocate new ids / bump "Next free id" in the same commit if you add items)
-git commit -am "TODO: claim #118" && scripts/wt.sh verify && scripts/wt.sh land --keep
+# flip #118 to [~] with "— ~ <user>, session <id8>, <date>"
+# (and allocate new ids / bump "Next free id" in the same edit if you add items)
+verilax-private/link-private.sh commit -m "TODO: claim #118"
+scripts/wt.sh new todo-118          # then do the work there
 ```
 
-Then do the work in that same worktree — `--keep` is what leaves it there. If `land` of the claim loses a race
-(the rebase shows someone else claimed it), the item is taken: drop your
-commit and step down. The other checks in the memories still apply before you
-start — a live `[~]` claim, a **DO NOT DISPATCH** banner, and ListAgents plus a
-message to the claimant for anything ambiguous.
+The file is live, so read the item again right before you edit it: a peer's
+claim that appeared since you last read it means the item is taken; step
+down. Never write back a copy read minutes ago; the Edit tool refuses a file
+that changed since it was read, and that refusal is a lost race, not something
+to force. Status lines of items you do not own are never yours to change. If
+you and a peer allocated the same `#N`, whoever saved second renumbers to the
+next free id and bumps the counter.
+
+Commit with `link-private.sh commit -m …` after every status change (claim,
+close, new items): it commits only the private list files, under a lock, so
+concurrent sessions take turns. It never pushes. The other checks in the
+memories still apply before you start: a live `[~]` claim, a **DO NOT
+DISPATCH** banner, and ListAgents plus a message to the claimant for anything
+ambiguous.
 
 ## Keeping TODO.md's Goals in step
 
@@ -185,10 +195,10 @@ message to the claimant for anything ambiguous.
 It is the map a reader uses instead of 7 000 lines of items, so it is only
 worth anything if it is current. The rule:
 
-- **The commit that changes an item's status changes its goal too.** Closing,
+- **The edit that changes an item's status changes its goal too.** Closing,
   dropping, opening or re-scoping a top-level item — or a sub-item that a goal
   names — moves its id between the goal's *Still required* and *Achieved* lines
-  (or adds it), in the **same commit**, and bumps the section's `Reviewed` date.
+  (or adds it), in the **same edit**, and bumps the section's `Reviewed` date.
   A claim (`[ ]` → `[~]`) alone needs no goal edit.
 - **Every open or in-progress top-level item is cited under exactly one goal.**
   A new item that fits none goes under *Unassigned*; starting a new goal is the
@@ -206,8 +216,8 @@ worth anything if it is current. The rule:
   `#120g`, never `#120`. Sub-items left unassigned are not checked; keep them
   honest by hand.
 
-On a rebase conflict in the Goals section, keep both agents' id moves: each
-id ends up on the side its item's current state says.
+When a peer has moved ids in the Goals section since you read it, keep both
+moves: each id ends up on the side its item's current state says.
 
 `meridian report` still writes relative to the cwd: run it from the main
 checkout, `(cd "$(dirname "$(git rev-parse --path-format=absolute
@@ -219,15 +229,15 @@ main checkout.
 
 A substantial problem you will not fix inside your current item — a wrong
 result, a flow or tool defect, a broken assumption, a gate that passed when it
-should not have, a blocker — goes into [`PROBLEMS.md`](../../../PROBLEMS.md)
-as a `P-NNNN` entry, committed in your worktree and landed like any other
-change. Not as a sentence in your final report, and not as a note inside a
+should not have, a blocker — goes into `PROBLEMS.md` (a link into the private half, like `TODO.md`)
+as a `P-NNNN` entry, edited in place and committed there with
+`verilax-private/link-private.sh commit`. Not as a sentence in your final report, and not as a note inside a
 TODO item: both are where problems have been lost. The entry is written for a
 reader with no transcript, and carries the time and the commit it was seen at
 (the file's template has the fields). A major blocker — one that outlives the
 session or needs the user's decision — also gets a GitHub issue through
-`scripts/problem-issue.sh P-NNNN`, run from the main checkout once the entry has
-landed; never `gh issue create` directly, since issue text bypasses the
+`scripts/problem-issue.sh P-NNNN`, run from the main checkout once the entry is
+committed; never `gh issue create` directly, since issue text bypasses the
 forbidden-term hooks. Your final report lists every `P-*` you opened or resolved.
 
 ## Work that is already in the main checkout
