@@ -12,6 +12,8 @@
 #   proj[ _-]?name           tolerate space/underscore/hyphen spellings
 #   \bacme\b                 whole word only, to cut false positives
 #
-# Examples (replace with your own):
-internal-codename-a
-internal-codename-b
+# Examples (replace with your own). Each is written with a bracket so that it
+# does not match this file itself: a contributor with nothing to withhold can
+# copy the template unchanged and `scan-forbidden.sh --all` passes.
+internal-codename-[a]
+internal-codename-[b]

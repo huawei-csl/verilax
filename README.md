@@ -28,11 +28,38 @@ comes from runs through everything below: **a gap is reported, never skipped.**
 owed this and nothing here can provide it") are different claims, and no verdict
 in this repository collapses them.
 
+## Research code, and what running it does
+
+This is a research prototype, provided as is, without warranty of any kind (see
+[License](#license)). Its numbers — timing, area, power, coverage, a stage's
+`ok` — are measurements of an experimental flow on the open ASAP7 predictive
+PDK, not signoff-quality results, and nothing here guarantees that a design it
+produces is correct or manufacturable.
+
+It also runs code, and not only its own. Before you run it, know that:
+
+- **`scripts/flow.sh` `eval`s the stage commands** that `harness.yaml` and a
+  design's `design.yaml` declare, and the stages run each design's own
+  generators, tests and build scripts. A design tree is code you execute.
+- **The `ndf2*.py` generators start a coding agent** (`AGENT_CMD`) with edit
+  rights in the working tree and a curated shell allowlist, and loop it until a
+  gate passes.
+- **Some stages download tools** — `hdl/scripts/chisel-toolchain.sh`, for one,
+  fetches a JDK, Mill and firtool (each checked against a pinned digest).
+- **`scripts/slurm/sync.sh` force-pushes** to the cluster checkout it is
+  configured for and resets that checkout's working tree to match.
+- **An agent CLI that reads `.agents/settings.json` runs its hooks** (listed
+  under [What an agent session here runs](#what-an-agent-session-here-runs)).
+
+Run it on a machine, VM or container you are content to let it change.
+
 ## Quick start
 
 Everything that reads a specification is stdlib-only Python — deliberately, so
 the shell stages can call it before anything has been installed. Linting and
-querying a design needs no install at all:
+querying a design needs no install at all. The one exception is the `params`
+stage: `scripts/ndf_surface.py` reads a design's surface map with `pyyaml`, the
+project's single runtime dependency.
 
 ```sh
 scripts/ndf.py designs                  # the trees that carry a manifest
@@ -45,13 +72,19 @@ scripts/flow.sh --designs               # what --design accepts, and what each r
 scripts/flow.sh --design fir --dry-run  # every stage's command, running none of them
 ```
 
-The gates want `pytest` and `pyyaml`:
+The gates want `pytest` as well. The experiment and report plots (a design's
+`experiments/*/plot.py`, `report/build.py`) want `matplotlib`, the `plots`
+extra; nothing else imports it:
 
 ```sh
-python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # pyyaml + pytest; ".[dev,plots]" adds matplotlib
 .venv/bin/python -m pytest scripts/tests    # this repository's own tooling
 .venv/bin/python -m pytest                  # that, plus every design's suite
 ```
+
+A design's suite needs that design's generated `build/`; without one its
+artifact-driven tests fail or error rather than skip, by design (a skipped
+conformance test would read as a pass).
 
 Running the flow for real wants external tools — pyCircuit's `pycc`, yosys,
 OpenROAD, KLayout, Verilator — none of which this repository vendors as
@@ -74,7 +107,7 @@ scripts/flow.sh --design fir --reuse      # run only what is not already current
 | [`designs/`](designs/README.md) | one directory per design — its NDF tree, its manifest, its hardware source, its tests, its build root |
 | [`designs/NDF.md`](designs/NDF.md) | the authority on the format itself: clause anatomy, metadata, the refinement ladder, authority, provenance, the change-log protocol |
 | [`harness.yaml`](harness.yaml) | the flow's shape and the harness skeleton, in one file — stages, artifacts, roles, design classes |
-| [`scripts/`](scripts/README.md) | the flow driver and every tool that reads the trees. Stdlib-only Python and plain bash |
+| [`scripts/`](scripts/README.md) | the flow driver and every tool that reads the trees. Stdlib-only Python and plain bash, but for `pyyaml` in the `params` stage |
 | [`hdl/`](hdl/README.md) | the RTL-generation and physical flows the stages call, and the checks that ask whether the result still means what the Python did |
 | [`toolchains/`](toolchains/README.md) | the external tools, pinned as submodules: pyCircuit and `pycc`, OpenROAD-flow-scripts and the ASAP7 PDK |
 | [`docs/`](docs/) | the published documents |
@@ -88,16 +121,19 @@ owns.
 
 ## The designs
 
-Four, and the spread between them is the most useful thing about having more
-than one: `fir` and `rv32i` are trees whose clauses *are* the design, while
-`cva6-ara` and `xiangshan` project designs other repositories own. A format that
-only ever ran in one mode would not have been tested — and the two projections
-are not the same exercise either. Both vendor what they project; the difference
-is what that buys. `cva6-ara` vendors SystemVerilog it could in principle
-simulate. `xiangshan` vendors Chisel it cannot build, so it projects a
-*configuration* and gates every clause against the source it was read from — 41
-parameters re-parsed on every run — while stating plainly that nothing here has
-elaborated the design.
+Seven, in three modes, and the spread between them is the most useful thing
+about having more than one: `fir`, its fork `fir10ghz` and `rv32i` are trees
+whose clauses *are* the design; `cva6-ara` and `xiangshan` project designs other
+repositories own; and `mempool`, with its delta tree `mempool-pulp`, re-derives a
+published design from its paper alone. A format that only ever ran in one mode
+would not have been tested — and the two projections are not the same exercise
+either. Both vendor what they project; the difference is what that buys.
+`cva6-ara` vendors SystemVerilog, which it simulates and hardens. `xiangshan`
+vendors Chisel, so it projects a *configuration* and gates every clause against
+the source it was read from — 41 parameters re-parsed on every run — and
+elaborates that Chisel here with a pinned toolchain (its D-0007), which is what
+its physical stages run on. Its simulator stages still wait for the
+co-simulation top, so nothing here has yet *run* that elaboration.
 
 <!-- designs: checked against scripts/design.py by scripts/tests/test_readme_flow.py -->
 
@@ -376,6 +412,18 @@ a conversation log holds whatever was said in it. To opt out, remove the two
 them nothing is listed or copied. `scripts/chat_sync.py list` shows what is kept
 and in what state.
 
+**The private half.** The project was run with a private companion repository —
+the task list (`TODO.md`), the problem log (`PROBLEMS.md`) and internal reports
+(`docs/reports-internal`) — and a private task orchestrator that dispatched
+agent sessions against that list. Neither is released, and every tool here
+works without them; what a clone without them loses is the list itself.
+`wt.sh new` links only what exists, so a worktree simply has no `TODO.md`.
+`harness.py report` prints the designs and the worktrees and says the list is
+absent; `harness.py todo` stops with that message (exit 1); the two tests that
+check the real list skip; and `scripts/problem-issue.sh`, which files an issue
+from a `PROBLEMS.md` entry, has nothing to read. The `#N` and `P-NNNN` ids the
+tree cites stay as references to entries you cannot open.
+
 ## Publishing
 
 This repository is meant to be public, and two of its mechanisms exist only
@@ -391,6 +439,13 @@ git config core.hooksPath .githooks
 cp .githooks/forbidden-terms.example.txt .githooks/forbidden-terms.local.txt
 $EDITOR .githooks/forbidden-terms.local.txt
 ```
+
+It stays closed on purpose: a maintainer's clone that has lost its list must not
+start committing unscanned. A contributor with nothing of their own to withhold
+copies the template and stops there — its placeholder terms match nothing in the
+tree, so the hooks, `.githooks/scan-forbidden.sh --all` and `scripts/wt.sh
+verify` (which runs that scan as a gate) all pass. Without a list, `wt.sh
+verify` fails on its first gate.
 
 And `.gitignore` carries the private half — a separate clone that sits inside
 this working tree and is deliberately *not* a submodule, since a submodule would

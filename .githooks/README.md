@@ -44,6 +44,8 @@ until the history is rewritten.
 
 ## Notes
 
-- Fails closed: with no term list present, commits are refused.
+- Fails closed: with no term list present, commits are refused. A contributor
+  with no terms of their own copies the template unchanged; its placeholders
+  match nothing, so every scan passes.
 - Submodules are not scanned; they are separate repositories.
 - `git commit --no-verify` bypasses both hooks.
