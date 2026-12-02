@@ -7,12 +7,20 @@ name = "verilax"
 version = "0.1.0"
 description = "NDF-driven hardware design: specification trees, and the flow that takes one to GDS"
 requires-python = ">=3.10"
+# The specification readers are stdlib-only; the one exception is the `params`
+# stage, whose `scripts/ndf_surface.py` reads a design's surface map with yaml.
+dependencies = [
+  "pyyaml>=6.0",
+]
 
 [project.optional-dependencies]
 dev = [
-  "pre-commit>=3.7",
   "pytest>=8.0",
-  "pyyaml>=6.0",
+]
+# Only the experiment and report plots (a design's `experiments/*/plot.py`,
+# `report/build.py`) import it, and each says so when it is missing.
+plots = [
+  "matplotlib>=3.7",
 ]
 
 [tool.setuptools]
@@ -76,4 +84,9 @@ norecursedirs = [
 # -ra keeps the xfail reasons visible: a design's test_ndf_surface.py carries one
 # strict xfail per open NDF<->RTL gap, and its reasons are the gap list.
 # Call sites that want a short log pass -rN.
-addopts = "-ra"
+# --import-mode=importlib because a bare `pytest` collects every design in one
+# process, and designs share test basenames (`test_rtl_sim.py`, a fork's whole
+# suite); the default mode puts each test directory on sys.path and refuses the
+# second module of a name. Helper modules a fork shares by name are a design's
+# own conftest's business (designs/fir/tests/conftest.py, `_claim_helpers`).
+addopts = "-ra --import-mode=importlib"

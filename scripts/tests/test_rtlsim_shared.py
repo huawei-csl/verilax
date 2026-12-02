@@ -84,8 +84,30 @@ def test_the_report_names_what_never_moved(tmp_path, capsys):
     assert "output\tstuck\t0" in tsv.read_text()
 
 
-needs_verilator = pytest.mark.skipif(shutil.which("verilator") is None,
-                                     reason="verilator is a host prerequisite of the flow")
+def _verilator_lacks_json_only() -> str:
+    """Why this host's verilator cannot serve `rtlsim.ports`, or "" if it can.
+
+    `ports` reads the module header from `--json-only`, which older releases do
+    not have; that is a host to upgrade, not a failure of the code under test.
+    Probed on a one-line module rather than read off `--version`, so the answer
+    is the binary's and not a release table's.
+    """
+    exe = shutil.which("verilator")
+    if exe is None:
+        return "verilator is a host prerequisite of the flow"
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / "m.sv").write_text("module m(input logic a); endmodule\n")
+        proc = subprocess.run([exe, "--json-only", "-Mdir", d, str(Path(d) / "m.sv")],
+                              capture_output=True, text=True)
+    if proc.returncode != 0 and "json-only" in proc.stderr:
+        version = subprocess.run([exe, "--version"], capture_output=True, text=True).stdout.strip()
+        return f"{version or 'this verilator'} has no --json-only, which rtlsim.ports needs"
+    return ""
+
+
+_NO_JSON = _verilator_lacks_json_only()
+needs_verilator = pytest.mark.skipif(bool(_NO_JSON), reason=_NO_JSON)
 
 COUNTER = """module ctr (input logic clk, input logic rst, output logic [3:0] q, output logic hi);
   always_ff @(posedge clk) q <= rst ? 4'd0 : q + 4'd1;

@@ -19,13 +19,52 @@ REPO = HERE.parents[2]
 HW = HERE.parent / "hw"
 
 
-for _root in (HERE, HW):
-    if _root is not None and str(_root) not in sys.path:
-        sys.path.insert(0, str(_root))
+# A bare `pytest` from the repository root collects every design in one
+# process, and a fork carries its helpers under the names of the design it was
+# forked from (`fir6_model`, `fir6_sim`, ...). Python keeps one module per name,
+# so the design collected second would import the first one's. So this design's
+# names are claimed here, before its own imports; again as each of its test
+# modules is collected, which is when its modules are recorded as its own; and
+# before each of its tests runs (`_own_helpers`), for the imports a test makes
+# late. Run alone, as every flow stage runs it, none of this changes anything.
+_OWN_DIRS = (HERE, HW)
+_OWN_NAMES = sorted({p.stem for d in _OWN_DIRS if d.is_dir() for p in d.glob("*.py")
+                     if p.stem != "conftest" and not p.stem.startswith("test_")})
+_MINE: dict = {}
+
+
+def _claim_helpers() -> None:
+    for root in reversed(_OWN_DIRS):
+        if str(root) in sys.path:
+            sys.path.remove(str(root))
+        sys.path.insert(0, str(root))
+    for name in _OWN_NAMES:
+        mod = sys.modules.get(name)
+        where = getattr(mod, "__file__", None)
+        if where and Path(where).resolve().parent in _OWN_DIRS:
+            _MINE[name] = mod
+        elif name in _MINE:
+            sys.modules[name] = _MINE[name]
+        elif mod is not None:
+            del sys.modules[name]
+
+
+_claim_helpers()
 
 import pytest  # noqa: E402
 
+import fir6_sim as _fir6_sim  # noqa: E402
 from fir6_sim import sim as _sim  # noqa: E402
+
+
+def pytest_collectreport(report):
+    if Path(str(report.fspath)).resolve().parent == HERE:
+        _claim_helpers()
+
+
+@pytest.fixture(autouse=True)
+def _own_helpers():
+    _claim_helpers()
 
 
 @pytest.fixture(scope="session")
@@ -99,5 +138,4 @@ def pytest_runtest_logreport(report):
 
 
 def pytest_sessionfinish(session, exitstatus):
-    import fir6_sim
-    fir6_sim.write_tally(_TESTS["passed"], _TESTS["failed"])
+    _fir6_sim.write_tally(_TESTS["passed"], _TESTS["failed"])
