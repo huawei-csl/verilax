@@ -173,6 +173,16 @@ verilax-private/link-private.sh commit -m "TODO: claim #118"
 scripts/wt.sh new todo-118          # then do the work there
 ```
 
+**Close after you land, with the commit.** An item is closed as `— done
+YYYY-MM-DD, <sha>: <one line>`, where `<sha>` is the commit the `landed:` line
+of `wt.sh land` printed — main's, after the rebase, never your branch's, which
+the rebase replaces. Several commits: name the last, or list them. An item
+that changed no tracked file says `no commit` in the sha's place. `harness.py
+todo` and `wt.sh verify` fail on a close that names no commit, or a commit
+main does not have. The sha is what reaches the public repository; session
+ids, meridian's names and TODO ids never go into tracked files (`designs/NDF.md`,
+the change log's provenance rule).
+
 The file is live, so read the item again right before you edit it: a peer's
 claim that appeared since you last read it means the item is taken; step
 down. Never write back a copy read minutes ago; the Edit tool refuses a file

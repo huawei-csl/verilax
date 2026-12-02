@@ -167,6 +167,27 @@ def test_the_fixture_has_no_problems_and_a_broken_list_names_its_own(data):
     assert any("#2 (line" in p and "no claim line" in p for p in problems)
 
 
+def test_a_close_names_its_commit():
+    """From CLOSE_COMMIT_SINCE on, `— done <date>` carries the sha main has (or `no commit`)."""
+    text = ("## Items\n\n"
+            "- [x] #1 **Old.** — done 2026-11-30: closed before the rule\n"
+            "- [x] #2 **Landed.** — done 2026-12-03, 4c97b616: the work\n"
+            "- [x] #3 **Nothing tracked.** — done 2026-12-04, no commit: a decision only\n"
+            "- [x] #4 **Silent.** — done 2026-12-04: no sha\n"
+            "- [x] #5 **Branch sha.** — done 2026-12-05, commits deadbeef0 and 4c97b616\n"
+            "- [-] #6 **Dropped.** — dropped 2026-12-05\n")
+    data = HM.todo_items(text)
+    by = data["by_id"]
+    assert [by[i]["commit"] for i in "123456"] == \
+        ["", "4c97b616", "no commit", "", "deadbeef0", ""]
+    problems = HM.close_commit_problems(data, on_main=lambda sha: sha == "4c97b616")
+    assert len(problems) == 2
+    assert "#4 (line" in problems[0] and "names no commit" in problems[0]
+    assert "#5 (line" in problems[1] and "deadbeef0, which main does not have" in problems[1]
+    # A clone without `main` cannot say; it does not guess.
+    assert len(HM.close_commit_problems(data, on_main=lambda sha: None)) == 1
+
+
 # The real list lives in the private half (TODO.md is a link into
 # verilax-private/); a clone without it has no list to check.
 needs_real_list = pytest.mark.skipif(not HM.TODO.is_file(),
@@ -181,7 +202,7 @@ def test_the_real_list_keeps_its_own_rules():
     assert real["goals"], "TODO.md has lost its Goals section"
     problems = [p for p in HM.todo_problems(real)
                 if "allocated twice" in p or "next free id" in p or "no #id" in p
-                or "Goals" in p]
+                or "Goals" in p or "commit" in p]
     assert problems == []
     assert len([i for i in real["items"] if i["indent"] == 0]) > 50
 

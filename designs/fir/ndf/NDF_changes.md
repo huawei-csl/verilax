@@ -14,7 +14,7 @@ bump as needing explicit human approval.
 
 ### 2026-10-14 — 250 ps measured: met by 10 ps, and what the pipeline costs
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** a3fc15db
 - **Scope:** `40-constraints/constraints.md`, `decisions/D-0015.md`,
   `open/Q-010.md` · prefixes `CON` `D` `Q` · baseline `spec-v0.1`
 - **Kind:** refined
@@ -39,7 +39,7 @@ bump as needing explicit human approval.
 
 ### 2026-10-14 — the target period moves to 250 ps
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** 884c58f5
 - **Scope:** `40-constraints/constraints.md`, and outside this tree
   `designs/fir/pnr/constraint.sdc` and `designs/fir/design.yaml` · prefixes
   `CON` · baseline `spec-v0.1`
@@ -57,7 +57,7 @@ bump as needing explicit human approval.
 
 ### 2026-10-14 — latency three: one cut in every cell's tree and an output register, for 250 ps
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** b1bf34f0
 - **Scope:** `20-behavior/filter.md`, `10-architecture/chain.md`,
   `30-interfaces/streaming.md`, `00-charter/glossary.md`,
   `00-charter/charter.md`, `40-constraints/constraints.md`,
@@ -70,7 +70,7 @@ bump as needing explicit human approval.
 - **Source:** the user's instruction of 2026-10-13 — *"as a next goal, we want
   to make it run at 4 GHz … in-out latency is allowed to be up to 20 cycles"* —
   and their choice of route `s2o` on 2026-10-14 from the five that close 250 ps
-  in the pipeline-routes experiment (TODO #124a).
+  in the pipeline-routes experiment of 2026-10-13.
 - **Clauses added:** `D-0015`
 - **Clauses modified:**
   `FIR-LAT-001` (one cycle → **`L = 3`**, a normative row; counted in clock
@@ -127,7 +127,7 @@ bump as needing explicit human approval.
 
 ### 2026-10-05 — carry-save accumulators, and the target period moves to 400 ps
 
-- **Author:** andri · **Commit:** uncommitted
+- **Author:** andri · **Commit:** 033fd994
 - **Scope:** `10-architecture/chain.md`, `20-behavior/filter.md`,
   `00-charter/glossary.md`, `40-constraints/constraints.md`,
   `decisions/D-0014.md`, `open/Q-010.md`, and outside this tree
@@ -136,7 +136,7 @@ bump as needing explicit human approval.
   baseline `spec-v0.1`
 - **Kind:** decision + refined
 - **Source:** the user's choice of 2026-10-05, asked to make the filter faster —
-  *carry-save, at a 400 ps target* (TODO #118, not #119) — on the evidence of the
+  *carry-save, at a 400 ps target* (commit 033fd994; not the fused multiply-accumulate) — on the evidence of the
   arithmetic-routes experiment of 2026-09-28 (TODO #117), whose `cs@400` probe
   routed with +18 ps at 323 µm².
 - **Clauses added:** `D-0014`
@@ -183,7 +183,7 @@ bump as needing explicit human approval.
 
 ### 2026-09-28 — the target period moves to 600 ps, and the block meets it
 
-- **Author:** andri · **Commit:** uncommitted
+- **Author:** andri · **Commit:** b30c7b4a
 - **Scope:** `40-constraints/constraints.md`, `decisions/D-0013.md`,
   `open/Q-010.md`, and outside this tree `designs/fir/pnr/constraint.sdc` and
   `designs/fir/design.yaml` · prefixes `CON` `D` `Q` · baseline `spec-v0.1`
@@ -392,7 +392,7 @@ reads the block.
 obligation it has carried since it entered — the recorded measurement under it
 is provenance, and [[D-0011]] is where the restatement is accounted for.
 
-**Author:** verilax-108 · **Source:** this tree, TODO #108, and the runs of
+**Author:** agent · **Commit:** 7c9fab9d · **Source:** this tree, TODO #108, and the runs of
 2026-09-21 at OpenROAD `26Q1-2938-g0e2d771c5e`.
 
 ## 2026-09-18 — latency, measured rather than predicted

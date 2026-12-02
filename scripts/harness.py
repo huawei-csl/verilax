@@ -1731,6 +1731,13 @@ REF_RE = re.compile(rf"#({_ID})\b")
 NEEDS_RE = re.compile(r"\(needs ([^)]*)\)")
 _DATE = r"\d{4}-\d{2}-\d{2}"
 CLOSED_RE = re.compile(rf"— (?:done|decided|not taken|dropped) ({_DATE})")
+# A done item names the commit that did its work: `— done YYYY-MM-DD, <sha>`,
+# the sha `wt.sh land` printed (main's, after the rebase), or `no commit` when
+# the item changed no tracked file. Checked for items closed on or after
+# CLOSE_COMMIT_SINCE; earlier closes stay as they were written.
+CLOSE_COMMIT_SINCE = "2026-12-03"
+CLOSE_COMMIT_RE = re.compile(rf"— (?:done|decided) {_DATE}[^:\n]*?"
+                             r"(?:\b(?P<sha>[0-9a-f]{7,40})\b|(?P<none>no commit))")
 # `— ~ <who>, session <id>[ (…)], <date>`, TODO.md's form, or meridian's
 # `— ~ <who> (session <id>), <date>`.
 CLAIM_RE = re.compile(rf"— ~ (?P<who>[^,(]+?)(?:, session (?P<session>\S+?)(?: \([^)]*\))?"
@@ -1830,10 +1837,13 @@ def _finish_item(item: dict, by_id: dict[str, dict]) -> None:
     # to ("a gap means dropped"); it blocks nothing here.
     item["blocked_by"] = [ref for ref in item["needs"]
                           if by_id.get(ref, {}).get("state") in REMAINING]
-    item["date"] = item["who"] = item["session"] = ""
+    item["date"] = item["who"] = item["session"] = item["commit"] = ""
     if item["state"] in ("done", "dropped"):
         closed = CLOSED_RE.search(body)
         item["date"] = closed.group(1) if closed else ""
+        named = CLOSE_COMMIT_RE.search(body)
+        if named:
+            item["commit"] = named["sha"] or "no commit"
     elif item["state"] == "in progress":
         claims = list(CLAIM_RE.finditer(body))
         if claims:
@@ -1870,11 +1880,41 @@ def todo_problems(data: dict) -> list[str]:
             seen.setdefault(item["id"], item["line"])
         if item["state"] == "in progress" and not item["who"]:
             out.append(f"#{item['id'] or '?'} (line {item['line']}) is in progress with no claim line")
+    out += close_commit_problems(data)
     out += goals_problems(data)
     numeric = [int(re.match(r"\d+", i).group()) for i in seen if not i.startswith("R")]
     free = data["next"].get("free", "")
     if free and numeric and int(free) <= max(numeric):
         out.append(f"next free id is #{free}, but #{max(numeric)} is already allocated")
+    return out
+
+
+def _on_main(sha: str) -> bool | None:
+    """Is `sha` a commit main contains? None when this clone has no `main` to ask."""
+    git = ["git", "-C", str(REPO_ROOT)]
+    if subprocess.run(git + ["rev-parse", "-q", "--verify", "refs/heads/main"],
+                      capture_output=True).returncode != 0:
+        return None
+    return subprocess.run(git + ["merge-base", "--is-ancestor", sha, "refs/heads/main"],
+                          capture_output=True).returncode == 0
+
+
+def close_commit_problems(data: dict, on_main=_on_main) -> list[str]:
+    """Every item done on or after CLOSE_COMMIT_SINCE names a commit main has.
+
+    Close an item after its work lands, with the sha `land` printed: a sha from
+    the worktree's branch is gone once the rebase rewrites it.
+    """
+    out = []
+    for item in data["items"]:
+        if item["state"] != "done" or not item["date"] or item["date"] < CLOSE_COMMIT_SINCE:
+            continue
+        where = f"#{item['id'] or '?'} (line {item['line']})"
+        if not item["commit"]:
+            out.append(f"{where} is done but names no commit — close it as "
+                       f"`— done {item['date']}, <sha>` (or `no commit`)")
+        elif item["commit"] != "no commit" and on_main(item["commit"]) is False:
+            out.append(f"{where} names commit {item['commit']}, which main does not have")
     return out
 
 

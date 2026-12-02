@@ -308,7 +308,10 @@ repeating them.
    landed together. Write the entry in the same change as the clause edits, not
    afterwards.
 2. **Never edit an earlier entry**, except to append a `Correction (YYYY-MM-DD):`
-   line. The log is history; a rewritten history is worth nothing.
+   line. The log is history; a rewritten history is worth nothing. The one
+   exception was made once, for the public release (2026-12): every entry's
+   session, dispatcher and TODO ids were replaced by the commit that landed
+   it, and nothing else in an entry changed.
 3. **No silent divergence.** If the change was forced by a fact the tree did not
    state, or by a contradiction with a source, the entry MUST name the
    `open/Q-*` or `decisions/D-*` that records it.
@@ -342,6 +345,13 @@ repeating them.
 - **Clauses modified:** `<ID>` (what changed; `since=` bumped? approved by whom?)
 - **Invalidates:** <numbers, surface-map rows, generated artifacts>
 ```
+
+The author is a person's name, or `agent` for work an agent did. Provenance —
+the author line, a `Source`, a decision's or question's record of who chose
+what — names **commits**, never a session, a dispatcher's name or a TODO id:
+those live in the maintainers' private list and mean nothing to a reader of
+this repository. An entry cannot know its own sha, so it is written as
+`this entry's` and is the commit that adds the entry.
 
 ## Inheriting from this file
 

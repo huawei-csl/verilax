@@ -296,6 +296,11 @@ earlier entry except to append a `Correction (YYYY-MM-DD):` line.
 - **Invalidates:** <numbers, surface-map rows, generated artifacts>
 ```
 
+Provenance names commits only: `Author` is a name or `agent`, and no entry,
+`Source` or decision names a session, a dispatcher or a TODO id (the TODO
+list is private; `designs/NDF.md` says why). A new entry writes
+`**Commit:** this entry's`.
+
 It indexes into the four things the tree already records — `since=`,
 `decisions/`, `open/`, the README's Status — rather than repeating them, and it
 answers the one question none of them does: *what changed in this commit, and

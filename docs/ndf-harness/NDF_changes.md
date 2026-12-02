@@ -13,7 +13,7 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-12-01 — the agent an `agentic` generator runs
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** a18700cd
 - **Scope:** `30-interfaces/cli.md`, `decisions/D-0027.md` (new) ·
   prefixes `CLI` `D` · baseline `spec-v0.1`
 - **Kind:** added, decision
@@ -28,7 +28,7 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-11-26 — Python's byte-code cache is not a file of a path
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** 2e6c5d2f
 - **Scope:** `20-behavior/freshness.md` · prefix `STG` · baseline `spec-v0.1`
 - **Kind:** modified
 - **Source:** `PROBLEMS.md` P-0012; `scripts/harness.py` `_files()`
@@ -40,7 +40,7 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-11-24 — a power-only macro liberty view
 
-- **Author:** agent · **Commit:** this entry's
+- **Author:** agent · **Commit:** 73bae4d5
 - **Scope:** `20-behavior/flow-stages.md`, `decisions/D-0026.md` (new) ·
   prefixes `STG` `D` · baseline `spec-v0.1`
 - **Kind:** modified, decision
@@ -52,7 +52,7 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-11-24 — `power.sh`'s design-owned activity driver
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** 41a26854
 - **Scope:** `20-behavior/flow-stages.md`, `decisions/D-0025.md` (new) ·
   prefixes `STG` `D` · baseline `spec-v0.1`
 - **Kind:** added, decision
@@ -68,7 +68,7 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-11-17 — `pnr.sh`'s disk guard, DMTCP route and provenance line; the wrapper's scalar ports
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** 551b9154
 - **Scope:** `20-behavior/flow-stages.md`, `decisions/D-0024.md` (new) ·
   prefixes `STG` `D` · baseline `spec-v0.1`
 - **Kind:** added, decision
@@ -84,7 +84,7 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-11-13 — `rtl.in-reset`: ports the pyCircuit 6 wrapper holds while `rst` is high
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** aad394f5
 - **Scope:** `30-interfaces/design-manifest.md`, `cli.md`, `outputs.md`,
   `python-api.md`, `messages.md` · prefixes `DES` `CLI` · baseline `spec-v0.1`
 - **Kind:** added
@@ -101,7 +101,7 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-11-10 — Four names the suite reads join the Python-interface table
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** 8a9eb390
 - **Scope:** `30-interfaces/python-api.md`, `decisions/D-0023.md` (new) ·
   prefixes `CLI` `D` · baseline `spec-v0.1`
 - **Kind:** decision, clarification
@@ -116,7 +116,7 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-11-04 — Q-004 and Q-005 closed: a relaxed pnr is not signed off; no stamp, no `current`
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** 78606317
 - **Scope:** `20-behavior/freshness.md`, `flow-stages.md`,
   `30-interfaces/messages.md`, `open/Q-004.md`, `open/Q-005.md`,
   `decisions/D-0021.md`, `D-0022.md` (new), README · prefixes `STG` `CLI` `D` `Q` ·
@@ -136,11 +136,11 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-11-03 — A run reads a frozen copy of the tree; `_moved_` is retired
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** 8c2e4da5
 - **Scope:** `30-interfaces/cli.md`, `lifted-spans.md`, `source-anchors.md`,
   `messages.md`, `decisions/D-0020.md` (new) · prefixes `CLI` `D` · baseline `spec-v0.1`
 - **Kind:** decision, refined
-- **Source:** TODO #156. [[D-0020]]
+- **Source:** commit 8c2e4da5. [[D-0020]]
 - **Clauses added:** `D-0020`
 - **Clauses modified:** `CLI-RUN-001` (the frozen copy; the name never changes;
   `run_inputs` and the `_moved_` rename removed; `src_written` when a stage
@@ -155,12 +155,12 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-11-03 — `ndf2perfsim` writes the performance model's code
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** 9ca6cad3
 - **Scope:** `10-architecture/manifest/05-roles.md`, `06-generators.md` (absorbed
   from `harness.yaml`), `decisions/D-0019.md` (new) · prefixes `MAN` `D` ·
   baseline `spec-v0.1`
 - **Kind:** decision, manifest
-- **Source:** TODO #154; the user, 2026-11-02, chose the proof run's scope (all
+- **Source:** commit 9ca6cad3; the user, 2026-11-02, chose the proof run's scope (all
   of the model's C++ deleted) and its cap (3 rounds × 3 h). [[D-0019]]
 - **Clauses added:** `D-0019`
 - **Clauses modified:** `MAN-GEN-006` (`ndf2perfsim` is `scripts/ndf2perfsim.py`,
@@ -172,7 +172,7 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-11-03 — Two pyCircuits, one per design
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** 979a2ade
 - **Scope:** `30-interfaces/design-manifest.md`, `cli.md`, `outputs.md`,
   `messages.md`, `python-api.md`; `10-architecture/manifest/06-generators.md`,
   `07-stages.md`, `09-artifacts.md` (absorbed from `harness.yaml`) · prefixes
@@ -202,7 +202,7 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-11-03 — Three landed changes the tree did not state
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** 016dc6d0
 - **Scope:** `30-interfaces/cli.md`, `30-interfaces/ndf-format.md`,
   `10-architecture/manifest/07-stages.md` (with `harness.yaml`),
   `decisions/D-0018.md` (new) · prefixes `CLI` `FMT` `MAN` `D` · baseline `spec-v0.1`
@@ -224,12 +224,12 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-11-02 — A design binds `perf-params`
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** 650eedc7
 - **Scope:** `10-architecture/manifest/05-roles.md`, `06-generators.md` (absorbed
   from `harness.yaml`), `50-verification/acceptance.md` · prefixes `MAN` `VER` ·
   baseline `spec-v0.1`
 - **Kind:** manifest, editorial
-- **Source:** TODO #153. The one design with a performance model, in its own
+- **Source:** commit 650eedc7. The one design with a performance model, in its own
   clone, gave the model a depth per issue-queue class and a ROB of any depth;
   `ndf2model` is then green on all five gates, and the design names
   `harness.perf-params`
@@ -243,7 +243,7 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-11-02 — `ndf2model` writes the performance model's parameters
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** 1918e687
 - **Scope:** `10-architecture/manifest/05-roles.md`, `06-generators.md` (absorbed
   from `harness.yaml`), `50-verification/acceptance.md`, `decisions/D-0017.md` (new)
   · prefixes `MAN` `VER` `D` ·
@@ -262,7 +262,7 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-11-02 — The performance model's parameters, held to the clauses
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** f470d291
 - **Scope:** `10-architecture/manifest/05-roles.md`, `06-generators.md`,
   `07-stages.md` (absorbed from `harness.yaml`), `decisions/D-0016.md` (new)
   · prefixes `MAN` `D` · baseline `spec-v0.1`
@@ -277,7 +277,7 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-10-30 — Two L1 contracts get a criterion, and SDC a definition
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** 5942ae0b
 - **Scope:** `50-verification/acceptance.md`, `00-charter/glossary.md`, `README.md`
   · prefixes `VER` `DEF` · baseline `spec-v0.1`
 - **Kind:** added
@@ -295,13 +295,13 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-10-30 — `perf`: the ESL model against the RTL, report-only
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** 5fa5a912
 - **Scope:** `20-behavior/flow-stages.md`, `10-architecture/manifest/07-stages.md`,
   `10-architecture/manifest/09-artifacts.md` (absorbed from `harness.yaml`),
   `decisions/D-0015.md` (new) · prefixes `STG` `MAN` `D` · baseline `spec-v0.1`
 - **Kind:** decision, manifest, refined
-- **Source:** the user, 2026-10-29, answering TODO #131a (report-only first) and
-  #131b (a stage of its own)
+- **Source:** the user, 2026-10-29: report-only first, and then a stage of its own
+  (commit 5fa5a912)
 - **Clauses added:** `D-0015`; `MAN-STAGE-027` (`perf`), `MAN-ART-039`
   (`perf-stimulus`), `MAN-ART-040` (`perf-table`) by `ndf2manifest.py --absorb`
 - **Clauses modified:** `STG-TALLY-001` adds a third oracle kind, `unbanded`. Its
@@ -313,13 +313,13 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-10-30 — The performance model is a role
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** 78f4690e
 - **Scope:** `10-architecture/manifest/03-bindings.md`, `05-roles.md`,
   `06-generators.md`, `07-stages.md` (absorbed from `harness.yaml`),
   `30-interfaces/ndf-format.md`, `decisions/D-0014.md` (new) · prefixes `MAN`
   `FMT` `D` · baseline `spec-v0.1`
 - **Kind:** decision, added
-- **Source:** the user, 2026-10-30, choosing among the links TODO #147 listed
+- **Source:** the user, 2026-10-30, choosing among three links (commit 78f4690e)
 - **Clauses added:** `MAN-ROLE-020` (`perf-model`), `MAN-GEN-005` (`ndf2model`),
   `D-0014`
 - **Clauses modified:** `MAN-BIND-001` (the `ndf-meta` binding names `perf-model=`
@@ -332,7 +332,7 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-10-29 — The front-end DRC deck splits again, near and far
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** 74a98879
 - **Scope:** `30-interfaces/messages.md`, `decisions/D-0013.md` (new) · prefixes
   `CLI` `D` · baseline `spec-v0.1`
 - **Kind:** decision, modified
@@ -346,7 +346,7 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-10-29 — The board's words stay presentation
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** 139c56e7
 - **Scope:** `30-interfaces/cli.md`, `decisions/D-0012.md` (new), `README.md`
   · prefixes `CLI` `D` · baseline `spec-v0.1`
 - **Kind:** decision, refined
@@ -360,7 +360,7 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-10-28 — What the eleventh clean-room rebuild still had to guess
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** dc7d16b3
 - **Scope:** `20-behavior/freshness.md`, `30-interfaces/messages.md`,
   `30-interfaces/python-api.md`, `30-interfaces/cli.md`,
   `30-interfaces/outputs.md`, `30-interfaces/design-manifest.md` · prefixes
@@ -403,7 +403,7 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-10-28 — The stage map says what the NDF feeds
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** 4db7678d
 - **Scope:** `30-interfaces/outputs.md`, `30-interfaces/python-api.md`,
   `decisions/D-0011.md` (new) · prefixes `CLI` `D` · baseline `spec-v0.1`
 - **Kind:** refined, decision
@@ -418,7 +418,7 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-10-27 — The NDF format as clauses
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** 79ddd3e1
 - **Scope:** `30-interfaces/ndf-format.md` (new), `50-verification/acceptance.md`,
   `00-charter/charter.md`, `00-charter/glossary.md`, `decisions/D-0010.md` (new),
   `ndf.yaml`, `README.md`; outside the tree, `designs/NDF.md`'s opening and the
@@ -446,16 +446,16 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-10-27 — The SDC is an input of `synth` and `pnr`, and cannot vouch alone
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** 03de53bf
 - **Scope:** `20-behavior/freshness.md`, `30-interfaces/stages.md`,
   `30-interfaces/messages.md`, the catalogue (through `harness.yaml`'s
   `artifacts:` block and its header) · prefixes `STG` `CLI` `MAN` · baseline
   `spec-v0.1`
 - **Kind:** added, modified
-- **Source:** TODO #144a, reproduced on `main`: fir's `synth` and `pnr` named only
+- **Source:** commit 03de53bf, reproduced on `main`: fir's `synth` and `pnr` named only
   `fir6_top.v` as input, so a changed clock left both `current`; mempool's
   `pnr` read `current` under an SDC newer than its layout. The user chose
-  `vouches: never` over a plain `from:` (session c037d03f, 2026-10-27), because
+  `vouches: never` over a plain `from:` (2026-10-27), because
   a plain one would have turned xiangshan's `synth` (no other named input) from
   `unknown` into `current` on the SDC alone.
 - **Clauses added:** `MAN-ART-038` (artifact `sdc`)
@@ -472,13 +472,13 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-10-26 — Q-001 closed: a generated role is run twice
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** a3f2d0d0
 - **Scope:** `20-behavior/provenance.md`, `30-interfaces/roles.md`,
   `50-verification/acceptance.md`, `open/Q-001.md`, `decisions/D-0009.md` (new),
   `README.md`, the catalogue (through `harness.yaml`'s generators header) ·
   prefixes `HAR` `VER` `D` `Q` · baseline `spec-v0.1`
 - **Kind:** decision, question, added
-- **Source:** the user's answer to Q-001 (reading 2), session 2b36ba01, 2026-10-26
+- **Source:** the user's answer to Q-001 (reading 2), 2026-10-26
 - **Clauses added:** `VER-GEN-001`, `D-0009`
 - **Clauses modified:**
   - `HAR-GEN-001`: a `reproduce:` row, required on a generator of a `generated` role;
@@ -490,7 +490,7 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-10-26 — Q-002 and Q-003 closed: `optional` is read, vendored is not a gap
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** 65f6937a
 - **Scope:** `20-behavior/verdicts.md`, `30-interfaces/roles.md`,
   `30-interfaces/design-manifest.md`, `30-interfaces/outputs.md`,
   `50-verification/acceptance.md`, `open/Q-002.md`, `open/Q-003.md`,
@@ -499,7 +499,7 @@ and any baseline bump as needing explicit human approval.
   baseline `spec-v0.1`
 - **Kind:** decision, question, refined
 - **Source:** the user's answers to Q-002 (reading 2) and Q-003 (reading 1),
-  session 2b36ba01, 2026-10-26; `scripts/harness.py` (`resolve`, `cmd_report`) and
+2026-10-26; `scripts/harness.py` (`resolve`, `cmd_report`) and
   `scripts/ndf2harness.py` (`_gate_bound`, `build_brief`)
 - **Clauses added:** `D-0007`, `D-0008`
 - **Clauses modified:**
@@ -516,7 +516,7 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-10-26 — The check order, `--clock-ns`, the environment, `design.yaml` syntax
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** aced9ffa
 - **Scope:** `30-interfaces/stages.md`, `30-interfaces/cli.md`,
   `30-interfaces/design-manifest.md`, `20-behavior/flow-stages.md` · prefixes `STG` `CLI`
   `DES` · baseline `spec-v0.1`
@@ -539,7 +539,7 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-10-26 — Freshness, the stamp, and Q-004 (fourth clean-room rebuild)
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** bd23cd5b
 - **Scope:** `20-behavior/freshness.md` (new), `open/Q-004.md`,
   `20-behavior/flow-stages.md`, `30-interfaces/stages.md`, `30-interfaces/outputs.md`,
   `10-architecture/stage-map.md`, `README.md` · prefixes `STG` `Q` · baseline `spec-v0.1`
@@ -565,7 +565,7 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-10-26 — What the reporting commands print
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** 3cfe1644
 - **Scope:** `30-interfaces/outputs.md` (new), `30-interfaces/cli.md`,
   `50-verification/acceptance.md`, `README.md` · prefix `CLI` · baseline `spec-v0.1`
 - **Kind:** added, refined
@@ -581,7 +581,7 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-10-26 — The four shell-body stages, the tally, two lookups
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** f17952e9
 - **Scope:** `20-behavior/flow-stages.md` (new), `00-charter/glossary.md`, `README.md` ·
   prefixes `STG` `HAR` `CLI` `DEF` · baseline `spec-v0.1`
 - **Kind:** added
@@ -600,7 +600,7 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-10-26 — What the third clean-room rebuild still had to guess
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** 7090cfa9
 - **Scope:** `30-interfaces/stages.md`, `10-architecture/stage-map.md`, `README.md`,
   the catalogue (through `harness.yaml`) · prefixes `STG` `MAN` · baseline `spec-v0.1`
 - **Kind:** refined, added
@@ -629,7 +629,7 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-10-26 — The command-line contracts
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** 5e35bd11
 - **Scope:** `30-interfaces/cli.md` (new), `50-verification/acceptance.md`, `README.md`,
   `ndf.yaml` · prefixes `CLI` `VER` · baseline `spec-v0.1`
 - **Kind:** added, manifest
@@ -645,7 +645,7 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-10-26 — The catalogue moves into the tree; harness.yaml is rebuilt from it
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** dc9d721e
 - **Scope:** `10-architecture/manifest/` (new, written by `scripts/ndf2manifest.py
   --absorb`), `decisions/D-0006.md`, `decisions/D-0004.md`, `00-charter/charter.md`,
   `10-architecture/stage-map.md`, `README.md`, `ndf.yaml` · prefixes `MAN` `D` ·
@@ -672,7 +672,7 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-10-21 — The L2 shape of every manifest entry, after a clean-room rebuild
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** d1007882
 - **Scope:** `30-interfaces/` (new), `00-charter/charter.md`, `20-behavior/provenance.md`,
   `50-verification/acceptance.md`, `decisions/D-0005.md`, `open/Q-002.md`, `ndf.yaml` ·
   prefixes `HAR` `STG` `DES` `VER` `D` `Q` · baseline `spec-v0.1`
@@ -708,12 +708,12 @@ and any baseline bump as needing explicit human approval.
 
 ### 2026-10-21 — The tree starts: charter, L1 contracts, three checks
 
-- **Author:** andri · **Commit:** this entry's
+- **Author:** andri · **Commit:** fa3af350
 - **Scope:** the whole tree · prefixes `CHR` `DEF` `HAR` `STG` `VER` `D` `Q` ·
   baseline `spec-v0.1`
 - **Kind:** added
 - **Source:** `harness.yaml` (the header, `provenance:`, `verdicts:`,
-  `classes:`), the README's opening, and TODO #86, #87 and #91
+  `classes:`), the README's opening, and commits 555af76d and 46bcfad1
 - **Clauses added:** `CHR-GOAL-001` `CHR-GOAL-002` `CHR-SCOPE-001`
   `CHR-SCOPE-002`; `DEF-ROLE-001` `DEF-STAGE-001` `DEF-CLASS-001` `DEF-GEN-001`;
   `HAR-PROV-001`…`005`; `HAR-VRD-001`…`003`; `HAR-CLASS-001`…`003`;

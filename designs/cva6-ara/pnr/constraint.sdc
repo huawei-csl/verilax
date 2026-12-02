@@ -5,7 +5,7 @@
 # loopy PULP/Lei "MVP" unit to the loop-free T-Head C910 "THMULTI" unit
 # (build-time fixup, hw/vendor/ara-patches/apply-divsqrt-thmulti.sh), removing
 # the iterative divsqrt false-loop path that dominated the old critical path.
-# The 5 ns (200 MHz) experiment run (session 57a2e0d5) was carried to global
+# The 5 ns (200 MHz) experiment run was carried to global
 # route on 2026-06-30: it does NOT close — post-GRT WNS -2.29 ns (worst path
 # ~7.3 ns), 300 unrepairable setup endpoints, and the aggressive 5 ns synth/CTS
 # made detailed route abort on a connectivity break. Crucially the new worst

@@ -42,7 +42,7 @@ records both, with the five job ids. No clause changes; [[Q-004]] stays open.
 
 ## 2026-10-16 — D-0012: the clock target is 500 ps (2 GHz), superseding D-0009
 
-The user chose 2 GHz "for now" (TODO #120f). [[D-0012]] records the choice and
+The user chose 2 GHz "for now" (commit e66601bf). [[D-0012]] records the choice and
 what it costs. [[D-0009]]'s unconfirmed 1000 ps is `superseded-by=D-0012`, and
 the top's and the four blocks' `constraint.sdc` move to 500 ps together.
 [[Q-004]] stays open: this is a target, not an operating point. No clause
@@ -91,10 +91,10 @@ block has a routed period.
 
 ## 2026-10-08 — D-0011 confirmed: XSTop is hardened by unit through ORFS BLOCKS
 
-- **Author:** andri · **Commit:** uncommitted
+- **Author:** andri · **Commit:** 34e00420
 - **Scope:** `decisions/D-0011.md` · prefix `D` · baseline `spec-v0.1`
 - **Kind:** decision
-- **Source:** the user's answers on TODO #120n, 2026-10-08: alternative (a), ORFS's
+- **Source:** the user's answers of 2026-10-08 (commit 34e00420): alternative (a), ORFS's
   native `BLOCKS` flow, Frontend first under a 40 GiB cap.
 - **Clauses added:** none.
 - **Clauses modified:** [[D-0011]], from proposed to decided; it now records the mechanism.
@@ -103,7 +103,7 @@ block has a routed period.
 
 ## 2026-10-06 — a flat layout of XSTop does not fit; D-0011 proposes hardening by unit
 
-- **Author:** andri (agent session ce671bee) · **Commit:** uncommitted
+- **Author:** andri · **Commit:** 437846e5
 - **Scope:** `decisions/D-0011.md` · prefixes `D` · baseline `spec-v0.1`
 - **Kind:** decision
 - **Source:** synthesis run `status_xiangshan_31cda5e` (9.38 M cells, 2.43 mm², 6.4 h,
@@ -115,10 +115,10 @@ block has a routed period.
 
 ## 2026-10-06 — D-0010 confirmed: the stub stands, upstream's switches do not elaborate
 
-- **Author:** andri · **Commit:** uncommitted
+- **Author:** andri · **Commit:** 9631faae
 - **Scope:** `decisions/{D-0010,D-0008}.md` · prefix `D` · baseline `spec-v0.1`
 - **Kind:** decision
-- **Source:** the user's answers on TODO #120k; two elaborations of `XSTop`
+- **Source:** the user's answers (commit 9631faae); two elaborations of `XSTop`
   at pin `a355c552` on 2026-10-06, one with `--imsic-bus-type NONE`
   `--disable-always-basic-diff` and one with the second switch alone. Both
   failed, and the logs were not kept.
@@ -137,13 +137,13 @@ so the user confirmed the stub.
 
 ## 2026-10-06 — the design elaborates here: Q-003 and Q-001 close, three holes fill
 
-- **Author:** andri (agent session ce671bee) · **Commit:** uncommitted
+- **Author:** andri · **Commit:** c0e60a45
 - **Scope:** `decisions/{D-0007,D-0008,D-0009,D-0010}.md`, `open/{Q-001,Q-003}.md`,
   `00-charter/charter.md`, `20-behavior/{memory,backend}.md`,
   `40-constraints/constraints.md` · prefixes `D` `Q` `CHR` `MEM` `BE` `PRM` ·
   baseline `spec-v0.1`
 - **Kind:** decision · question · refined
-- **Source:** the user's decision on TODO #120 (Q-003 reading 2, local host);
+- **Source:** the user's decision (commit c0e60a45; Q-003 reading 2, local host);
   the first elaboration of `XSTop` at `MinimalConfig`, pin `a355c552`, run here
   on 2026-10-05 — `designs/xiangshan/build/rtl/elaborate.tsv` and its log.
 - **Clauses added:** [[D-0007]] (the toolchain and the elaboration),
@@ -174,7 +174,7 @@ this tree had refused to treat as evidence, turned out to be right.
 
 ## 2026-09-23 — the design is vendored, and the tree is gated against it
 
-- **Author:** ndf-projection · **Commit:** uncommitted
+- **Author:** ndf-projection · **Commit:** c6654dc2
 - **Scope:** `ndf.yaml`, `00-charter/`, `10-architecture/configuration.md`,
   `20-behavior/{frontend,backend,memory}.md`, `50-verification/`,
   `decisions/{D-0002,D-0003,D-0004,D-0006}.md`, `open/{Q-002,Q-003}.md` ·
@@ -266,7 +266,7 @@ at this check would have failed.
 
 ## 2026-09-22 — the tree, from the campaign in the neighbouring repository
 
-- **Author:** ndf-projection · **Commit:** uncommitted
+- **Author:** ndf-projection · **Commit:** c6654dc2
 - **Scope:** the whole tree · prefixes `CHR` `DEF` `ARCH` `CFG` `FE` `BE` `MEM`
   `ISA` `SOC` `CON` `PRM` `VER` `D` `Q` · baseline `spec-v0.1`
 - **Kind:** added · decision · question · manifest
