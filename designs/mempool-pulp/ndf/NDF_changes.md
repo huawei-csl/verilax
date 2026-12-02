@@ -6,7 +6,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-12-01 — the group's floorplan follows the mempool tree's D-0044 (D-0011)
 
-- **Author:** agent · **Commit:** uncommitted
+- **Author:** agent · **Commit:** ee967123
 - **Scope:** `decisions/`, `pnr/group/config.mk` (`MP_CHAN`, new `MP_IO`),
   `pnr/group/macro-placement.tcl` (the RO cache SRAM's height) · prefixes `D` ·
   baseline `spec-v0.1`
@@ -20,7 +20,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-11-10 — the group's global placement without routability mode (D-0010)
 
-- **Author:** agent · **Commit:** uncommitted
+- **Author:** agent · **Commit:** 72d8ade9
 - **Scope:** `decisions/` · prefixes `D` · baseline `spec-v0.1`
 - **Kind:** decision
 - **Source:** cluster job 6088391's global-placement log (P-0010); the user's
@@ -31,7 +31,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-11-09 — the group's channels doubled (D-0009)
 
-- **Author:** agent · **Commit:** uncommitted
+- **Author:** agent · **Commit:** 08fa801e
 - **Scope:** `decisions/` · prefixes `D` · baseline `spec-v0.1`
 - **Kind:** decision
 - **Source:** cluster job 5986674's global-route log and congestion reports;
@@ -43,7 +43,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-11-08 — four outstanding line requests per DMA backend (D-0008)
 
-- **Author:** agent · **Commit:** uncommitted
+- **Author:** agent · **Commit:** 7b54818d
 - **Scope:** `20-behavior/dma.md`, `decisions/` · prefixes `DMA` `D` · baseline `spec-v0.1`
 - **Kind:** decision, refined
 - **Source:** the Fig. 10 sweep on this tree (`reports/paper/data/dma_ns2.json`)
@@ -59,7 +59,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-11-04 — the group's RO cache in an SRAM macro (D-0007)
 
-- **Author:** agent · **Commit:** uncommitted
+- **Author:** agent · **Commit:** bbb787af
 - **Scope:** `decisions/` · prefixes `D` · baseline `spec-v0.1`
 - **Kind:** decision
 - **Source:** the user's choice, 2026-11-04; cluster job 5970961's synthesis log.
@@ -70,7 +70,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-10-29 — Xpulpimg built to D-0003 (D-0006)
 
-- **Author:** agent · **Commit:** uncommitted
+- **Author:** agent · **Commit:** b0a2fa61
 - **Scope:** `30-interfaces/isa.md`, `decisions/`, `open/` · prefixes `ISA` `D` `Q` · baseline `spec-v0.1`
 - **Kind:** decision, refined
 - **Source:** `cv32e40p`, the custom-extension chapter's Tables 18–25, 34–36,
@@ -86,7 +86,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-10-29 — the DMA built to D-0004, byte-granular (D-0005)
 
-- **Author:** agent · **Commit:** uncommitted
+- **Author:** agent · **Commit:** 26f616c7
 - **Scope:** `20-behavior/dma.md`, `decisions/` · prefixes `DMA` `D` · baseline `spec-v0.1`
 - **Kind:** decision, refined
 - **Source:** `idma` §II-C, §IV-C; `mempool:D-0025`; the user's choice of full
@@ -103,7 +103,7 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-10-27 — tree created: the cited sources admitted, deltas over mempool
 
-- **Author:** agent · **Commit:** uncommitted
+- **Author:** agent · **Commit:** b9401743
 - **Scope:** the whole tree · prefixes `CORE` `ISA` `DMA` `D` `Q` · baseline `spec-v0.1`
 - **Kind:** added
 - **Source:** the user's instruction of 2026-10-27 (two MemPool trees, for
