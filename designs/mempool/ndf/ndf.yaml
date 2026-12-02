@@ -17,8 +17,8 @@ sources:
     # The single source document. Riedel, Cavalcante, Andri, Benini, "MemPool: A
     # Scalable Manycore Architecture With a Low-Latency Shared L1 Memory", IEEE
     # Trans. Computers 72(12):3561-3575, Dec. 2023, doi:10.1109/TC.2023.3307796.
-    # Local copy (private half, not in the public tree):
-    # docs/reports-internal/papers/MemPool_A_Scalable_Manycore_Architecture_With_a_Low-Latency_Shared_L1_Memory.pdf
+    # Also read: its arXiv version and the arXiv source (D-0001). Neither is copied
+    # into this tree.
     # Clauses cite it as `origin=tc23#<target>`; the target shapes are in README.md.
     - tc23
     - this tree                          # every fact the paper does not state; see README.md, Authority

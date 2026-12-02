@@ -18,10 +18,10 @@ description of it. That shapes every clause.
 2. **The paper** (`tc23`) — Riedel, Cavalcante, Andri, Benini, *"MemPool: A
    Scalable Manycore Architecture With a Low-Latency Shared L1 Memory,"* IEEE
    Trans. Computers 72(12), Dec. 2023, doi:10.1109/TC.2023.3307796. It owns
-   every architectural fact and every number this tree restates. A local copy
-   lives in the private half (`docs/reports-internal/papers/`), which is why no
-   clause carries a `derived-from=` path into it: a public clone could not
-   resolve one.
+   every architectural fact and every number this tree restates, together with
+   its arXiv version and the arXiv source ([[D-0001]]). Neither is copied into
+   this tree, which is why no clause carries a `derived-from=` path into it: a
+   clause cites the paper by `origin=tc23#<target>`.
 3. **This tree**, for everything the paper leaves unstated. Each such fact is
    either a clause marked `origin-status=interpretation`, a `level=tbd` hole, or
    an `open/Q-*` — never a recollection of the reference implementation.

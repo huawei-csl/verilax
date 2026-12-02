@@ -10,9 +10,9 @@ TODO #141m) also §V-E's figure and tables. With data/runs256.json (measure.py
 it draws Fig. 10. With data/power_tile.json and power_tile_breakdown.json (TODO #141q,
 D-0041, D-0042) it writes Table I's power columns and Fig. 17 for one routed tile. The architecture diagrams (Figs. 1,
 2, 3, 8, 9) are draw_diagrams.py's, from the RTL's parameters and the NDF. The paper itself (TODO #R9: the
-original's text with these results put in) lives in the private repo, at
-docs/reports-internal/mempool-paper/mempool/, whose Makefile runs this script
-with --out into its own build directory. A number in the paper's text is a macro
+original's text, the TC 2023 article doi:10.1109/TC.2023.3307796 from its arXiv
+source, with these results put in) is not published here; its private build runs
+this script with --out into its own build directory. A number in the paper's text is a macro
 from generated/macros.tex, never typed in. The fragments need nothing from the
 paper's source: macros.tex provides the marking macros (\verbatimtext,
 \adapted, \different) as plain text unless the document defines them first.

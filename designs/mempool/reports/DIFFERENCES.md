@@ -2,9 +2,8 @@
 
 TODO #R9, task 2, variant `mempool` (the paper alone: the article and its arXiv source, [D-0001](../ndf/decisions/D-0001.md)).
 This file is the companion of the paper with our results put in: the original's
-text, figures and tables with this repository's numbers, kept in the private repo at
-`docs/reports-internal/mempool-paper/mempool/` (`paper.pdf`, and `paper-marked.pdf`
-with its changes marked) because the text is the paper's own (arXiv 2303.17742v2, under arXiv's
+text, figures and tables with this repository's numbers, kept privately and not
+published here (with a marked copy showing its changes) because the text is the paper's own (arXiv 2303.17742v2, under arXiv's
 non-exclusive licence, not a CC one). Its figures, tables and numbers
 are drawn here, in [`paper/`](paper/), by `paper/scripts/make_figures.py`. Once TODO #141h's reproduction report exists, this file
 becomes its weekly refresh rather than a second copy.
@@ -46,8 +45,7 @@ sentence, now with VER-LAT-001's 16 384-load sweep behind it, quoted on the firs
 ## How to read the verdicts
 
 - **Source.** Since 2026-10-29 the paper's text is the arXiv version, 2303.17742v2
-  (28 Nov 2023), from its LaTeX source at
-  `docs/reports-internal/papers/arxiv-2303.17742v2/src/main.tex`, published as IEEE TC
+  (28 Nov 2023), from its arXiv source (the LaTeX of arXiv 2303.17742v2), published as IEEE TC
   72(12), 2023, `tc23`, DOI 10.1109/TC.2023.3307796. Section and table numbers are
   arXiv's (§8.2.1, Table 1), not the IEEE PDF's roman ones (§VIII-B-1, Table I); every
   paper value quoted here is the same in both, the plotted ones checked against the

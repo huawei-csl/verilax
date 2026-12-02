@@ -1,7 +1,8 @@
 # TODO #R9: the figures, tables and numbers of the MemPool paper, from this
-# repository's own records. The paper itself -- the original's text with these
-# put in -- lives in the private repo (docs/reports-internal/mempool-paper/mempool/),
-# whose Makefile runs scripts/make_figures.py with --out into its own build tree.
+# repository's own records. The paper itself -- the original's text (the TC 2023
+# article, doi:10.1109/TC.2023.3307796, from its arXiv source) with these put in --
+# is not published here; its private build runs scripts/make_figures.py with --out
+# into its own build tree.
 #
 #   make            figures/*.pdf, generated/*.tex and data/derived.json from data/*.json
 #   make measure    re-run the reduced-cluster simulations (~2 min, 8 jobs) and
