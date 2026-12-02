@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 import subprocess
 from pathlib import Path
 
@@ -124,3 +125,73 @@ def test_the_script_drops_before_each_make() -> None:
     lvs = lvs[:lvs.index('make "${make_args[@]}" lvs')]
     assert 'drop_stale "${RES}/6_final.cdl" "${GATE_V}"' in lvs
     assert 'drop_stale "${db}" "${GDS}" "${GATE_V}"' in lvs
+
+
+# --- a split-deck child that dies must not hand over the previous record -----
+#
+# `leg_drc_split` runs one `signoff.sh --only drc` child per deck and reads back
+# the child's `signoff-<deck>.txt`. A child killed mid-run (OOM, a signal) leaves
+# the PREVIOUS run's record in place; read as-is, it reported an older layout's
+# DRC as this one's. Lifted verbatim and driven with a fake child.
+
+def _lift_split() -> str:
+    i = SRC.index("leg_drc_split() {")
+    j = SRC.index("\n}\n", i)
+    return SRC[i:j + 3]
+
+
+OLD_RECORD = (
+    "drc\tclean-subset\t9\told answer\n"
+    "drc_deck\tmetal — 10 of 10 rules\n"
+    "drc_violations_total\t0\n"
+)
+
+
+def _split(tmp_path: Path, child_body: str, *, old: bool) -> str:
+    here = tmp_path / "here"
+    here.mkdir()
+    (here / "signoff.sh").write_text(child_body)
+    out = tmp_path / "out"
+    out.mkdir()
+    rec = out / "signoff-metal.txt"
+    if old:
+        rec.write_text(OLD_RECORD)
+        os.utime(rec, (100, 100))
+    script = "\n".join([
+        'step() { :; }; bad() { :; }; warn() { :; }; good() { :; }',
+        'declare -A VERDICT SECS NOTE',
+        'record() { VERDICT["$1"]="$2"; NOTE["$1"]="${4:-}"; }',
+        'EXTRA_ROWS=()',
+        f'HERE={shlex.quote(str(here))}; OUT={shlex.quote(str(out))}',
+        'REPO_DIR=/nonexistent; DESIGN=d; VARIANT=v; DRY=0; DESIGN_DIR=d',
+        'DESIGN_SIGNOFF_DRC=metal/flat',
+        _lift_split(),
+        'leg_drc_split',
+        'printf "%s\\t%s\\n" "${VERDICT[drc]}" "${NOTE[drc]}"',
+    ])
+    r = subprocess.run(["bash", "-euc", script], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    return r.stdout
+
+
+def test_a_killed_deck_child_is_an_error_not_the_old_answer(tmp_path: Path) -> None:
+    out = _split(tmp_path, "kill -9 $$\n", old=True)
+    assert out.startswith("error\t"), out
+    assert "exited 137" in out
+
+
+def test_a_child_exiting_partial_over_an_old_record_is_an_error(tmp_path: Path) -> None:
+    out = _split(tmp_path, "exit 2\n", old=True)
+    assert out.startswith("error\t"), out
+
+
+def test_a_reused_record_still_counts(tmp_path: Path) -> None:
+    # SIGNOFF_DRC_REUSE: the child keeps the old record and exits 0.
+    out = _split(tmp_path, "exit 0\n", old=True)
+    assert out.startswith("pass\t"), out
+
+
+def test_a_fresh_record_from_a_partial_child_counts(tmp_path: Path) -> None:
+    body = f"cat > \"$(dirname \"$0\")/../out/signoff-metal.txt\" <<'R'\n{OLD_RECORD}R\nexit 2\n"
+    out = _split(tmp_path, body, old=False)
+    assert out.startswith("pass\t"), out

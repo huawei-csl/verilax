@@ -1018,13 +1018,28 @@ leg_drc_split() {
         fi
         step "drc      deck ${n}/${#decks[@]}: ${deck} (${engine}) — ${rec#"${REPO_DIR}/"}"
         local started; started=$(date +%s)
-        "${child[@]}" > "${OUT}/split-${tag}.log" 2>&1 || true
+        local crc=0
+        "${child[@]}" > "${OUT}/split-${tag}.log" 2>&1 || crc=$?
         if [ ! -f "${rec}" ]; then
             errs+="${deck}: no record written (see ${OUT#"${REPO_DIR}/"}/split-${tag}.log); "
             continue
         fi
-        [ "$(date -r "${rec}" +%s)" -lt "${started}" ] \
-            && reused+="${deck} ($(date -r "${rec}" '+%F %H:%M')) "
+        # A deck run exits 0 or 2 (a --only drc run is PARTIAL by construction).
+        # Anything else -- killed by the OOM killer or a signal, or died in setup --
+        # means the child never wrote its answer, and the record on disk is the
+        # PREVIOUS run's: reading it would report an old layout's DRC as this one's.
+        case "${crc}" in
+            0|2) ;;
+            *)   errs+="${deck}: the deck run exited ${crc} without an answer (see ${OUT#"${REPO_DIR}/"}/split-${tag}.log); "
+                 continue ;;
+        esac
+        if [ "$(date -r "${rec}" +%s)" -lt "${started}" ]; then
+            # Only the SIGNOFF_DRC_REUSE path keeps an older record, and it exits 0.
+            [ "${crc}" = 0 ] || {
+                errs+="${deck}: the deck run exited ${crc} and left the previous run's record; "
+                continue; }
+            reused+="${deck} ($(date -r "${rec}" '+%F %H:%M')) "
+        fi
         IFS=$'\t' read -r _ verdict secs note < <(awk -F'\t' '$1 == "drc"' "${rec}")
         kept=$(sed -nE 's/^drc_deck\t.* — ([0-9]+) of ([0-9]+) rules.*/\1 \2/p' "${rec}")
         rules=$((rules + ${kept%% *})); all=${kept##* }
