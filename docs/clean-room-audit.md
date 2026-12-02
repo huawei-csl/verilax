@@ -34,9 +34,9 @@ file reads:
 
 | commit | what | route | verdict |
 |---|---|---|---|
-| `245ddd4` (#141f, 2026-11-05) | per-corner liberty names, the macro-cut source script, the RO cache as `fakeram7_128x512m` (`g_roc` in `mp_bank.sv`, `srams.cfg`, macro placement), `harden.sh` checks | The pulp tree's #148e fixed these on 11-04. #141f's TODO entry then described them ("Fix, as `mempool-pulp`'s copy now does…"), and a session rewrote them from that text without opening a pulp file. | A relay. The content is ORFS/yosys mechanics plus a macro cut the user chose again for this tree, from the paper's cache geometry. The clean tree owes a provenance line in D-0036 (TODO #141t). |
-| `63525fe` (2026-11-03) | the tile SDC's `-reference_pin` port timing | A session measured it on this tree's own `3_place.odb` and wrote the Tcl into TODO #141f on 10-30. The pulp tree copied it on 11-02, and the clean tree applied it on 11-03. | Began in the clean tree. Not a leak. |
-| `2b2fbc3f5`, `3e8f5e65d`, `d6c0444b1` | a generate loop and two matplotlib calls | Idioms, or a figure script the pulp tree had copied from the clean one. | Not a leak. |
+| `333fe28` (#141f, 2026-11-05) | per-corner liberty names, the macro-cut source script, the RO cache as `fakeram7_128x512m` (`g_roc` in `mp_bank.sv`, `srams.cfg`, macro placement), `harden.sh` checks | The pulp tree's #148e fixed these on 11-04. #141f's TODO entry then described them ("Fix, as `mempool-pulp`'s copy now does…"), and a session rewrote them from that text without opening a pulp file. | A relay. The content is ORFS/yosys mechanics plus a macro cut the user chose again for this tree, from the paper's cache geometry. The clean tree owes a provenance line in D-0036 (TODO #141t). |
+| `9973d0e` (2026-11-03) | the tile SDC's `-reference_pin` port timing | A session measured it on this tree's own `3_place.odb` and wrote the Tcl into TODO #141f on 10-30. The pulp tree copied it on 11-02, and the clean tree applied it on 11-03. | Began in the clean tree. Not a leak. |
+| `28930ddcf`, `a28b13b66`, `c5586827a` | a generate loop and two matplotlib calls | Idioms, or a figure script the pulp tree had copied from the clean one. | Not a leak. |
 
 The transcript pass also marked sessions that only *named* the pulp tree in
 TODO text, or a peer's worktree. None of them wrote the clean tree from such a

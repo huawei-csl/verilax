@@ -2,7 +2,7 @@
 #
 # Harden one level of MemPool's physical hierarchy (TODO #141f, D-0031).
 #
-# COPIED from designs/mempool/pnr/ at f5523be (TODO #148e), paths renamed and
+# COPIED from designs/mempool/pnr/ at 9b2cc41 (TODO #148e), paths renamed and
 # nothing else changed but the per-corner abstract libs (_tc/_bc, not _typ);
 # D-* and clause references are the mempool tree's.
 #

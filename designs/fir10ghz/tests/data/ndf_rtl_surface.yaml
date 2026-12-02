@@ -729,7 +729,7 @@ clauses:
   D-0013: meta                  # the target moved 500 -> 600 ps, the fastest period it closes at
   D-0014: meta                  # carry-save accumulators, and the target moved 600 -> 400 ps
   D-0015: meta                  # one tree cut and an output register: latency 3, for 250 ps
-  D-0016: meta                  # the fork from fir at 1ecc3c5: 250 ps / L = 3 kept, 100 ps / L <= 25 the goal
+  D-0016: meta                  # the fork from fir at 1b4973a: 250 ps / L = 3 kept, 100 ps / L <= 25 the goal
   D-0017: meta                  # a second tree cut and the output adder in two stages: latency 5, toward 100 ps
   D-0018: meta                  # the user retargets 100 -> 181.8 ps (5.5 GHz), closing Q-012; 20 % I/O and L <= 25 kept
   D-0019: meta                  # 181.8 ps at L = 5: per-cell enable registers, a conditional-sum output adder

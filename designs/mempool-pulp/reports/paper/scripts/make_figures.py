@@ -12,7 +12,7 @@ script with --out: a number in its text is a macro from generated/macros.tex,
 never typed in.
 
 Since edition two (2026-11-03) every run is this tree's own: its RTL (forked
-at 803e48b, #148a) carries the early-exit divider, Xpulpimg and the iDMA-style
+at 482f34d, #148a) carries the early-exit divider, Xpulpimg and the iDMA-style
 DMA (#148b-d). The mempool variant's numbers appear only where TRANSFER says
 so: its kernel runs beside ours, as the paper-only tree's, and its network
 study (Figs. 4 and 5), whose traffic generators replace the cores on the

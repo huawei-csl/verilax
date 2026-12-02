@@ -97,7 +97,7 @@ designs/fir/experiments/clock-sweep/plot.py \
 
 ## RESULT — the pipeline, latency three, 2026-10-14
 
-**Measured 2026-10-14** at `8556237` (TODO #124e), ASAP7 TT with hold at FF,
+**Measured 2026-10-14** at `341e8e3` (TODO #124e), ASAP7 TT with hold at FF,
 thirteen targets — the nine of the earlier sweeps and 275, 250, 225, 200 ps —
 over the `build/fir6_top.v` the `rtl` stage emitted from the pipeline of
 [`D-0015`](../../ndf/decisions/D-0015.md). Every point routed with **0 DRC
@@ -146,7 +146,7 @@ Figures in `designs/fir/build/experiments/clock-sweep/figures/`.
 
 ## RESULT — carry-save accumulators, 2026-10-05
 
-**Measured 2026-10-05** at `9ef4e17` (TODO #118e), ASAP7 TT with hold at FF,
+**Measured 2026-10-05** at `d4f2ef8` (TODO #118e), ASAP7 TT with hold at FF,
 the same nine targets over the `build/fir6_top.v` the `rtl` stage emitted from
 the carry-save cell of [`D-0014`](../../ndf/decisions/D-0014.md). Every point
 routed with **0 DRC violations**; 100 % of pins seeded at every point. The
@@ -192,7 +192,7 @@ Figures in `designs/fir/build/experiments/clock-sweep/figures/`.
 Everything from here to "What the numbers are worth" is about the structure
 D-0014 replaced, and stays true of it.
 
-**Measured 2026-09-28** at `45812fb-dirty` (the dirt is this experiment's own runner), ASAP7 **TT with hold at FF** (`CORNER = TC`,
+**Measured 2026-09-28** at `14607f0-dirty` (the dirt is this experiment's own runner), ASAP7 **TT with hold at FF** (`CORNER = TC`,
 `CORNERS = tc bc`), nine targets from 1000 ps to 300 ps over `build/fir6_top.v`
 of 2026-09-18. Every point routed with **0 DRC violations** and every record
 carries a `corner` row reading TT. 100 % of pins seeded from the trace at every

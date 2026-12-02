@@ -75,7 +75,7 @@ starts running by itself when one appears.
 under the same deck (`drc-control.sh`). The ones gcd also violates are listed as
 `drc_families_platform`, and every other family as `drc_families_unmatched`.
 An unmatched family needs its own look, because gcd is small enough to miss a
-rule by luck. These have had one (TODO #142, rv32i at `8485082`). **Each one is
+rule by luck. These have had one (TODO #142, rv32i at `a849680`). **Each one is
 a rule the deck checks and the vendored tech LEF
 (`asap7_tech_1x_201209.lef`) does not state, so TritonRoute cannot avoid it.
 None comes from a design's config.** rv32i's `pnr/config.mk` is fir's,

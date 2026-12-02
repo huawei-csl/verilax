@@ -14,15 +14,15 @@ weekly refresh rather than a second copy.
 
 | Edition | Date | Commit | Records |
 | --- | --- | --- | --- |
-| 1 (first) | 2026-10-28 | 0259ba72 | [`paper/data/mempool_runs.json`](paper/data/mempool_runs.json): the mempool variant's 56 RTL runs (commit `035d026`, 2026-10-28 10:40 UTC), snapshot at `81167fe`. [`paper/data/isa_delta.json`](paper/data/isa_delta.json): this variant's own analysis of which of them transfer (2026-10-28 10:55 UTC) |
-| 2 | 2026-11-03 | 39434ca7 | [`paper/data/runs.json`](paper/data/runs.json): **this variant's own RTL**, 56 runs on the three 16-core reduced clusters (commit `afd1454`, 2026-11-03 16:19 UTC, [`paper/scripts/measure.py`](paper/scripts/measure.py)). Beside it, snapshot at `afd1454`: [`paper/data/mempool_runs.json`](paper/data/mempool_runs.json), the mempool variant's 56 runs (commit `1aa214f`, 2026-10-30 16:26 UTC), and [`paper/data/mempool_net.json`](paper/data/mempool_net.json), its network study |
-| 3 | 2026-11-06 | e3c163a3 | [`paper/data/runs256.json`](paper/data/runs256.json): **this variant's RTL at 256 cores**, 20 runs on `g4t16c4` (commit `34abfe6`, 2026-11-04 15:46 UTC, `make measure256`, #148f). Beside it, [`paper/data/mempool_runs256_precounter.json`](paper/data/mempool_runs256_precounter.json), the mempool variant's (`051cd9b`). The 16-core records stay those of edition 2 |
-| 4 | 2026-11-08 | 7fbb913b | [`paper/data/axi.json`](paper/data/axi.json): **§5.5 on this variant's RTL**, 27 runs of 27 on `g4t16c4`, nine AXI variants (commit `d4f8af9`, 2026-11-06 16:06 UTC, `make axi`, #148f). Beside it, [`paper/data/mempool_axi.json`](paper/data/mempool_axi.json), the mempool variant's (`d58f580`). Every other record stays that of edition 3 |
-| 5 | 2026-11-09 | f06d2044 | [`paper/data/dma.json`](paper/data/dma.json): **Fig. 10 on this variant's RTL**, five 256-core models, one per backend count, four line requests per backend (commit `f70f06e`, 2026-11-08, `make dma`, #148f, [D-0008](../ndf/decisions/D-0008.md)). Re-run on that DMA (#148f): [`paper/data/runs.json`](paper/data/runs.json) (`f70f06e`), [`paper/data/axi.json`](paper/data/axi.json) (`2639885`), [`paper/data/runs256.json`](paper/data/runs256.json) (`13d163f`). Beside it, [`paper/data/mempool_dma.json`](paper/data/mempool_dma.json) |
-| 5, refreshed | 2026-11-15 | 082d40f5 | no new record; the group's floorplan (D-0009) and placement setting (D-0010) noted, and that the mempool variant's D-0039 is not in this variant's RTL |
-| 5, refreshed | 2026-11-18 | 88179711 | no new record; the mempool variant's D-0040 (its group's channels widened to 60/150 µm) noted against D-0009 |
-| 5, refreshed | 2026-11-20 | b25561a5 | no new record; D-0007's RO-cache SRAM macro added to the deviations table, which still called the array behavioural |
-| 5, refreshed | 2026-11-24 | 36478d7a | no new record; the mempool variant's tile power (its #141q, D-0041, D-0042) noted beside Table 1 and Fig. 17, not transferred |
+| 1 (first) | 2026-10-28 | e1d3af89 | [`paper/data/mempool_runs.json`](paper/data/mempool_runs.json): the mempool variant's 56 RTL runs (commit `1bc878a`, 2026-10-28 10:40 UTC), snapshot at `0177759`. [`paper/data/isa_delta.json`](paper/data/isa_delta.json): this variant's own analysis of which of them transfer (2026-10-28 10:55 UTC) |
+| 2 | 2026-11-03 | facd3879 | [`paper/data/runs.json`](paper/data/runs.json): **this variant's own RTL**, 56 runs on the three 16-core reduced clusters (commit `afd1454`, 2026-11-03 16:19 UTC, [`paper/scripts/measure.py`](paper/scripts/measure.py)). Beside it, snapshot at `afd1454`: [`paper/data/mempool_runs.json`](paper/data/mempool_runs.json), the mempool variant's 56 runs (commit `1aa214f`, 2026-10-30 16:26 UTC), and [`paper/data/mempool_net.json`](paper/data/mempool_net.json), its network study |
+| 3 | 2026-11-06 | a3934fb3 | [`paper/data/runs256.json`](paper/data/runs256.json): **this variant's RTL at 256 cores**, 20 runs on `g4t16c4` (commit `a4228d7`, 2026-11-04 15:46 UTC, `make measure256`, #148f). Beside it, [`paper/data/mempool_runs256_precounter.json`](paper/data/mempool_runs256_precounter.json), the mempool variant's (`6fca8bb`). The 16-core records stay those of edition 2 |
+| 4 | 2026-11-08 | f94e683f | [`paper/data/axi.json`](paper/data/axi.json): **§5.5 on this variant's RTL**, 27 runs of 27 on `g4t16c4`, nine AXI variants (commit `d4f8af9`, 2026-11-06 16:06 UTC, `make axi`, #148f). Beside it, [`paper/data/mempool_axi.json`](paper/data/mempool_axi.json), the mempool variant's (`d58f580`). Every other record stays that of edition 3 |
+| 5 | 2026-11-09 | bf6769bf | [`paper/data/dma.json`](paper/data/dma.json): **Fig. 10 on this variant's RTL**, five 256-core models, one per backend count, four line requests per backend (commit `8fbf37a`, 2026-11-08, `make dma`, #148f, [D-0008](../ndf/decisions/D-0008.md)). Re-run on that DMA (#148f): [`paper/data/runs.json`](paper/data/runs.json) (`8fbf37a`), [`paper/data/axi.json`](paper/data/axi.json) (`62c9a2c`), [`paper/data/runs256.json`](paper/data/runs256.json) (`2e113f9`). Beside it, [`paper/data/mempool_dma.json`](paper/data/mempool_dma.json) |
+| 5, refreshed | 2026-11-15 | 663dda8f | no new record; the group's floorplan (D-0009) and placement setting (D-0010) noted, and that the mempool variant's D-0039 is not in this variant's RTL |
+| 5, refreshed | 2026-11-18 | d539f828 | no new record; the mempool variant's D-0040 (its group's channels widened to 60/150 µm) noted against D-0009 |
+| 5, refreshed | 2026-11-20 | 5cb6df74 | no new record; D-0007's RO-cache SRAM macro added to the deviations table, which still called the array behavioural |
+| 5, refreshed | 2026-11-24 | d28f1d69 | no new record; the mempool variant's tile power (its #141q, D-0041, D-0042) noted beside Table 1 and Fig. 17, not transferred |
 
 **Edition 5, refreshed 2026-11-24, against the 2026-11-20 refresh:** no paper record
 of this variant landed, so no placeholder was filled, no number moved and the paper's
@@ -82,13 +82,13 @@ not known, and this variant's group and cluster area include the extra channel
 The mempool tree's group keeps the narrower channels and has since come to the same
 placement setting by itself (its D-0038, `rtoff`).
 Conversely, the mempool variant's D-0039 (a two-entry skid register on each tile's five
-AXI channels, since 2026-11-13) came after this variant's fork at `803e48b` and is **not**
+AXI channels, since 2026-11-13) came after this variant's fork at `482f34d` and is **not**
 in its RTL, so this variant's AXI round trips are a cycle shorter each way than the
 mempool tree's would be on a re-run; none of the records on either side includes D-0039.
 
 **Changes since the last edition (4 → 5).** Fig. 10 is this variant's own, and every
-record that runs the DMA is the four-slot re-run (private repo `366a2a0`; #148f's `f70f06e`,
-`2639885`, `13d163f`).
+record that runs the DMA is the four-slot re-run (private repo `366a2a0`; #148f's `8fbf37a`,
+`62c9a2c`, `2e113f9`).
 
 - **Filled:** Fig. 10, drawn with the mempool edition's text and this variant's numbers:
   L2 → SPM 96–97 % at 512 KiB for every backend count and 48 % at 8 KiB; SPM → L2 66–93 %
@@ -108,7 +108,7 @@ record that runs the DMA is the four-slot re-run (private repo `366a2a0`; #148f'
   columns (#148e, #141e).
 
 **Changes from edition 3 to 4.** §5.5's AXI radix and RO-cache study is
-now this variant's own (private repo `7766221`; #148f's `733d660`).
+now this variant's own (private repo `7766221`; #148f's `d8f6e6c`).
 
 - **Filled:** §5.5. On 256 cores, radix 8 with three RO caches gains **1.01×**, radix 16
   with one **1.01×**, radix 4 **0.99×** over the flat, cacheless tree (the paper's 1.59× and
@@ -117,8 +117,8 @@ now this variant's own (private repo `7766221`; #148f's `733d660`).
   variant's study gives the same (1.01 / 1.01 / 1.02×, 716 cycles), although this
   variant's matmul needs 7.7 % fewer cycles. The paper's text takes the mempool
   edition's sentence with this variant's numbers, plus one on the mempool tree.
-- **Still a placeholder:** Fig. 10. Its backend count is a parameter now (`a0b3512`),
-  but the first sweep failed on `dma.c`'s own overrun at 64 tiles (`2faea38`) and is
+- **Still a placeholder:** Fig. 10. Its backend count is a parameter now (`7c4bfbb`),
+  but the first sweep failed on `dma.c`'s own overrun at 64 tiles (`6dbbc3c`) and is
   being re-run under #148f. The placeholder's text says so.
 - **Moved:** nothing. No other record changed since edition 3.
 - **New:** `make_figures.py` writes `generated/macros_vs_axi.tex`, the mempool tree's
@@ -145,7 +145,7 @@ repo `dfbf3c9`).
   the barrier. The mempool variant's reach 100 and 98 %.
 
 **Changes from edition 1 to 2.** This variant has RTL now: #148a
-forked it from the mempool variant's at `803e48b`, and #148b–d built its three
+forked it from the mempool variant's at `482f34d`, and #148b–d built its three
 deltas (the early-exit divider, Xpulpimg with the kernels rewritten to use
 it, the iDMA-style DMA). Edition one's premise, that every number is a
 mempool run this variant's deltas cannot move, no longer holds: the kernels
@@ -174,13 +174,13 @@ run is now this variant's own.
 
 `designs/mempool-pulp/` replaces **four clauses** of the paper-only tree:
 CORE-OPEN-001, ISA-XPULP-001, DMA-SW-001 and DMA-BE-001. Every other clause is
-inherited. Its RTL is the mempool variant's at `803e48b` with those four built
+inherited. Its RTL is the mempool variant's at `482f34d` with those four built
 (#148a–d); the mempool tree's later additions (the study parameters of #141m,
 #141n and VER-NET-001, and #141s's class counters) are not in it.
 
 | Measurement | Run on | Why |
 | --- | --- | --- |
-| Zero-load latency, Table 1, Figs. 13–15, applications, at 16 and 256 cores | **this variant's RTL** ([`paper/scripts/measure.py`](paper/scripts/measure.py), the mempool paper's `measure.py` at `3b2e907` without the class counters) | Its own core, Xpulpimg, kernels and DMA. |
+| Zero-load latency, Table 1, Figs. 13–15, applications, at 16 and 256 cores | **this variant's RTL** ([`paper/scripts/measure.py`](paper/scripts/measure.py), the mempool paper's `measure.py` at `b4a5b85` without the class counters) | Its own core, Xpulpimg, kernels and DMA. |
 | Figs. 4 and 5 (network study) | the mempool variant's RTL, with traffic generators in the cores' place | The tile, group and cluster interconnect is inherited unchanged: `mp_tile` and `mp_group` differ from the mempool tree's only by the study parameters added after the fork, at their defaults. |
 | Beside ours: the paper-only tree's kernel and application cycles | the mempool variant's record | To say what this variant's deltas change (the `Vs…`, `DbVs…`, `AppPar…` and `AppSer…` macros). |
 
@@ -234,7 +234,7 @@ imported read-only; facts flow from the mempool tree to this one only.
 ## 256 cores: this variant beside the mempool variant
 
 TODO #148f's RTL slice: `make measure256` on `g4t16c4`, 4 groups × 16 tiles × 4 cores,
-at `34abfe6` (20 runs, 0 failed, 7 hours), re-run at `13d163f` on the four-slot DMA (D-0008; 20 of 20, only the double-buffered kernels moved, below). Every number here is in
+at `a4228d7` (20 runs, 0 failed, 7 hours), re-run at `2e113f9` on the four-slot DMA (D-0008; 20 of 20, only the double-buffered kernels moved, below). Every number here is in
 [`paper/data/derived256.json`](paper/data/derived256.json) under `vs_mempool`, and the
 table is [`paper/generated/tab_vs_256.tex`](paper/generated/tab_vs_256.tex). Figs. 6 and 7
 still need their study parameters in this tree (Fig. 10 and §V-E are done, below);
@@ -242,7 +242,7 @@ power, area and Figs. 11, 12, 16
 and 17 wait on #148e and #141e.
 
 **The baseline is the mempool variant's record from before its class counters**
-(`051cd9b`), not its latest (`7b1a861`). #141s's instrumentation adds instructions to
+(`6fca8bb`), not its latest (`9973d0e`). #141s's instrumentation adds instructions to
 the timed region, which moves code: that alone changed the mempool variant's own
 kernels by up to 2.8 % (axpy_db −2.8 %, dct +1.6 %). This variant has no counters, so its
 runs are instrumented as that older record's are. The counters do not change timing:
@@ -297,9 +297,9 @@ contends. Its loop fits in four lines on both variants; this variant's ends exac
 a line boundary.
 
 **The DMA, #148d's and this file's open question, does not show at 256 cores with four
-slots.** The double-buffered rows are the four-slot runs (`runs256.json` at `13d163f`,
+slots.** The double-buffered rows are the four-slot runs (`runs256.json` at `2e113f9`,
 20 of 20, [D-0008](../ndf/decisions/D-0008.md)); four of the five stay within 1 %, and
-matmul_db is the placement. With two slots (`34abfe6`) axpy_db, the one kernel whose steady
+matmul_db is the placement. With two slots (`a4228d7`) axpy_db, the one kernel whose steady
 rounds are not compute-bound, took 3.0 % longer: its two steady rounds waited about 200
 cycles longer for the copy (623 and 679 cycles against 410 and 489). Four slots remove
 that: its copy and sync now take 8 cycles fewer than the mempool variant's, and its steady
@@ -309,7 +309,7 @@ rounds are 81 % compute (75 % with two).
 #141h's report). None differs from the mempool variant's; the deltas do not change a
 verdict.
 
-| Criterion | Paper | mempool (`051cd9b`) | this variant | Verdict |
+| Criterion | Paper | mempool (`6fca8bb`) | this variant | Verdict |
 | --- | --- | --- | --- | --- |
 | IPC (VER-KERN-001): matmul / conv2d / dct / axpy / dotp | 0.88 / 0.87 / 0.93 / 0.76 / 0.74 | 0.77 / 0.58 / 0.64 / 0.52 / 0.52 | **0.72 / 0.58 / 0.64 / 0.50 / 0.49** | `deviates`, all five (±5 %) |
 | OP/cycle: the same | 285 / 336 / 168 / 90 / 92 | 233 / 88 / 83 / 54 / 69 | **234 / 88 / 83 / 58 / 75** | `deviates`, all five (±5 %) |
@@ -403,7 +403,7 @@ Transferred, as Fig. 4.
 | --- | --- | --- | --- | --- |
 | Radix 8 / radix 16 over flat, cacheless (cold *matmul*, 256 × 256, 256 cores) | 1.59× / 1.54× | 1.01× / 1.01× (timed region; whole program 1.01× / 1.01×); radix 4 0.99×. The mempool variant's: 1.01× / 1.01×, radix 4 1.02× | `not reproduced`, as on the mempool variant. The size is out of ±5 % and the ranking is not radix 8 first. Cause: the cold start costs 711 cycles, 0.5 % of the 135 k-cycle region on the cacheless tree (cold pass minus warm), so no tree can gain more, and every variant falls within 0.99–1.02×, inside the run-to-run spread | mempool D-0034, D-0005, D-0019, D-0023 |
 | RO cache best with a line ≥ the tile cache's (256 bit) | direction | 128 / 256 / 512 / 1024 bit at radix 16: 1.00 / 1.00 / 1.01 / 1.01×. No line-width effect beyond the spread | `not reproduced`, same cause | mempool D-0034 |
-| DMA performance independent of the radix | direction | 16 / 64 / 256 KiB in: 131–137 / 329–334 / 1110–1116 cycles over radix 4, 8, 16 and cacheless; out 150–154 / 392–394 / 1347–1354 (four slots, `axi.json` at `2639885`; with two, in took 136–141 / 349–353 / 1192–1204). The mempool variant's: in 129–135 / 325–331 / 1108–1114, out 144–150 / 384 / 1344–1347 | `reproduced` (at most 4.6 % apart) | mempool D-0034, D-0019 item 2; DMA-BE-001 |
+| DMA performance independent of the radix | direction | 16 / 64 / 256 KiB in: 131–137 / 329–334 / 1110–1116 cycles over radix 4, 8, 16 and cacheless; out 150–154 / 392–394 / 1347–1354 (four slots, `axi.json` at `62c9a2c`; with two, in took 136–141 / 349–353 / 1192–1204). The mempool variant's: in 129–135 / 325–331 / 1108–1114, out 144–150 / 384 / 1344–1347 | `reproduced` (at most 4.6 % apart) | mempool D-0034, D-0019 item 2; DMA-BE-001 |
 
 ### Fig. 10: DMA backend count (VER-DMA-001)
 
@@ -413,12 +413,12 @@ Transferred, as Fig. 4.
 | Utilisation, 8 backends | ≈50 → ≈98 % | L2 → SPM: 48 → 96.6 %; SPM → L2: 39 → 65.9 % (2-beat bursts). The mempool variant's: 50 → 96.6 %; 40.5 → 66.0 % | in `reproduced`; out `deviates` | mempool D-0033 |
 | Collapse at 16 backends | ≈35 → ≈50 % | **SPM → L2: 32.7 → 49.6 %** (single-beat bursts). L2 → SPM does not collapse: 47 → 95.4 %. The mempool variant's: 33.7 → 49.6 %; 50 → 95.6 % | out `reproduced`; in `deviates`, as on the mempool variant | mempool D-0033, Q-014 |
 | Against the mempool variant | — | within **3 points** at every count, size and direction; this variant is 1–3 points lower below 64 KiB, the three midend cycles and the realignment on every transfer ([D-0005](../ndf/decisions/D-0005.md) items 3, 5), and equal from 128 KiB | — | D-0005 |
-| How measured | not stated | the 256-core model per backend count (`NumDmaBackends`), each transfer alone, window from the frontend's `START` to its `DONE`, bytes over 64 B × 4 ports × window; `dma.c` checked on each model first (all pass). [`paper/data/dma.json`](paper/data/dma.json) (`measure_dma.py`, `f70f06e`), [`generated/tab_vs_dma.tex`](paper/generated/tab_vs_dma.tex) beside the mempool variant's `mempool_dma.json`; Fig. 10 drawn by `make_figures.py` | — | D-0008 |
+| How measured | not stated | the 256-core model per backend count (`NumDmaBackends`), each transfer alone, window from the frontend's `START` to its `DONE`, bytes over 64 B × 4 ports × window; `dma.c` checked on each model first (all pass). [`paper/data/dma.json`](paper/data/dma.json) (`measure_dma.py`, `8fbf37a`), [`generated/tab_vs_dma.tex`](paper/generated/tab_vs_dma.tex) beside the mempool variant's `mempool_dma.json`; Fig. 10 drawn by `make_figures.py` | — | D-0008 |
 
 **The study settled the backend's outstanding count** ([D-0008](../ndf/decisions/D-0008.md)).
 With the engine paper's base configuration, two line requests per backend, L2 → SPM stopped at
 67.6 % with one backend per group, 81.1 % with two and 89.1 % with four at 512 KiB: two slots
-cannot cover the L2's round trip. [`paper/data/dma_ns2.json`](paper/data/dma_ns2.json) (`733d660`)
+cannot cover the L2's round trip. [`paper/data/dma_ns2.json`](paper/data/dma_ns2.json) (`d8f6e6c`)
 keeps that sweep. SPM → L2 did not move at four backends and above, where the `AW` cycle
 limits it. The user chose four (2026-11-08), the mempool variant's count; the rows above are four.
 
@@ -492,7 +492,7 @@ loops) would remove are a large share.
 
 This variant's own DMA (#148d): the register frontend, two outstanding
 transactions per backend until [D-0008](../ndf/decisions/D-0008.md), four since, realignment.
-The 16-core rows are the four-slot runs (`runs.json` at `f70f06e`, 56 of 56); the two-slot
+The 16-core rows are the four-slot runs (`runs.json` at `8fbf37a`, 56 of 56); the two-slot
 ones (`afd1454`) differed by at most 1.2 %, in the double-buffered kernels only. The kernels launch by reading
 `transfer_id` and poll `status`.
 
@@ -559,7 +559,7 @@ They are restated here in full so that this file stands alone.
 
 | Deviation | What the paper has | What this variant specifies | Record |
 | --- | --- | --- | --- |
-| Implementation | Fusion Compiler, flat group hardened, then the cluster | the mempool variant's hand-written SystemVerilog forked at `803e48b` with this variant's four clauses built (#148a–d), through ORFS: the tile is routed, the group and cluster are in progress (#148e); global placement without routability mode | D-0001, D-0010, mempool D-0006 |
+| Implementation | Fusion Compiler, flat group hardened, then the cluster | the mempool variant's hand-written SystemVerilog forked at `482f34d` with this variant's four clauses built (#148a–d), through ORFS: the tile is routed, the group and cluster are in progress (#148e); global placement without routability mode | D-0001, D-0010, mempool D-0006 |
 | Group floorplan | not given | a 4 × 4 grid of tile macros with **60 µm** channels between neighbours and a **200 µm** central channel (the mempool tree's first 30 and 100 µm doubled so that the group routes): 1587.5 × 1617.5 µm, 2.57 mm², 18 % more than the copied floorplan. The mempool tree has since widened its own to 60 and 150 µm, 2.44 mm² (its D-0040), so the two now differ only in the centre | D-0009, mempool D-0031, D-0040 |
 | AXI tree registers | not said | **none** between a tile and the tree beyond the adapter's registered request: the mempool variant's per-channel skid registers (its D-0039, 2026-11-13) came after the fork | mempool D-0039 (not taken) |
 | Technology | GF 22FDX, commercial SRAM | **ASAP7** RVT with **FakeRAM2.0** macros (fixed 218 ps access, plausible but uncharacterised area) | mempool D-0006, D-0020 |

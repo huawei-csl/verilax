@@ -14,13 +14,13 @@ bump as needing explicit human approval.
 
 ### 2026-10-14 — 250 ps measured: met by 10 ps, and what the pipeline costs
 
-- **Author:** andri · **Commit:** a3fc15db
+- **Author:** andri · **Commit:** 11f6ad60
 - **Scope:** `40-constraints/constraints.md`, `decisions/D-0015.md`,
   `open/Q-010.md` · prefixes `CON` `D` `Q` · baseline `spec-v0.1`
 - **Kind:** refined
-- **Source:** `scripts/flow.sh --design fir` at `a5c0e26` on 2026-10-14 (every
+- **Source:** `scripts/flow.sh --design fir` at `4d62071` on 2026-10-14 (every
   stage ok but `signoff`, PARTIAL as on every ASAP7 run — no LVS deck), and the
-  clock sweep at `8556237`, thirteen targets 1000–200 ps.
+  clock sweep at `341e8e3`, thirteen targets 1000–200 ps.
 - **Clauses modified:**
   `CON-TIME-001` (measured block at 250 ps: **+10 ps** at TT, hold met at FF,
   Fmax 4160.69 MHz, 454 µm² at 48 %, 0 router DRC; the worst path and why it is
@@ -39,7 +39,7 @@ bump as needing explicit human approval.
 
 ### 2026-10-14 — the target period moves to 250 ps
 
-- **Author:** andri · **Commit:** 884c58f5
+- **Author:** andri · **Commit:** 4d620717
 - **Scope:** `40-constraints/constraints.md`, and outside this tree
   `designs/fir/pnr/constraint.sdc` and `designs/fir/design.yaml` · prefixes
   `CON` · baseline `spec-v0.1`
@@ -57,7 +57,7 @@ bump as needing explicit human approval.
 
 ### 2026-10-14 — latency three: one cut in every cell's tree and an output register, for 250 ps
 
-- **Author:** andri · **Commit:** b1bf34f0
+- **Author:** andri · **Commit:** 71fdd8a5
 - **Scope:** `20-behavior/filter.md`, `10-architecture/chain.md`,
   `30-interfaces/streaming.md`, `00-charter/glossary.md`,
   `00-charter/charter.md`, `40-constraints/constraints.md`,
@@ -127,7 +127,7 @@ bump as needing explicit human approval.
 
 ### 2026-10-05 — carry-save accumulators, and the target period moves to 400 ps
 
-- **Author:** andri · **Commit:** 033fd994
+- **Author:** andri · **Commit:** 59f21047
 - **Scope:** `10-architecture/chain.md`, `20-behavior/filter.md`,
   `00-charter/glossary.md`, `40-constraints/constraints.md`,
   `decisions/D-0014.md`, `open/Q-010.md`, and outside this tree
@@ -136,7 +136,7 @@ bump as needing explicit human approval.
   baseline `spec-v0.1`
 - **Kind:** decision + refined
 - **Source:** the user's choice of 2026-10-05, asked to make the filter faster —
-  *carry-save, at a 400 ps target* (commit 033fd994; not the fused multiply-accumulate) — on the evidence of the
+  *carry-save, at a 400 ps target* (commit 59f21047; not the fused multiply-accumulate) — on the evidence of the
   arithmetic-routes experiment of 2026-09-28 (TODO #117), whose `cs@400` probe
   routed with +18 ps at 323 µm².
 - **Clauses added:** `D-0014`
@@ -183,7 +183,7 @@ bump as needing explicit human approval.
 
 ### 2026-09-28 — the target period moves to 600 ps, and the block meets it
 
-- **Author:** andri · **Commit:** b30c7b4a
+- **Author:** andri · **Commit:** f9f3fccc
 - **Scope:** `40-constraints/constraints.md`, `decisions/D-0013.md`,
   `open/Q-010.md`, and outside this tree `designs/fir/pnr/constraint.sdc` and
   `designs/fir/design.yaml` · prefixes `CON` `D` `Q` · baseline `spec-v0.1`
@@ -244,7 +244,7 @@ decision for a human, and this change does not take it.
 **What changed.** Nothing in the design or the requirement. The figures the
 2026-09-23 entry below put into [[CON-TIME-001]] and [[CON-RES-001]] came from a run
 on a working tree that was never committed, so no one could reproduce them. A full
-`scripts/flow.sh --design fir` from committed `45812fb`, in a detached worktree
+`scripts/flow.sh --design fir` from committed `14607f0`, in a detached worktree
 nothing moved during the run, produced report `status_fir_45812fb` (clean, not
 `_moved_`). Its `pnr.txt` carries `corner TT` and `hold_corner FF`, and the finish
 report reads max paths at `tc` and min paths at `bc`. Every figure matches: setup
@@ -392,7 +392,7 @@ reads the block.
 obligation it has carried since it entered — the recorded measurement under it
 is provenance, and [[D-0011]] is where the restatement is accounted for.
 
-**Author:** agent · **Commit:** 7c9fab9d · **Source:** this tree, TODO #108, and the runs of
+**Author:** agent · **Commit:** 30f624b1 · **Source:** this tree, TODO #108, and the runs of
 2026-09-21 at OpenROAD `26Q1-2938-g0e2d771c5e`.
 
 ## 2026-09-18 — latency, measured rather than predicted

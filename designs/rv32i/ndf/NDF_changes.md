@@ -38,7 +38,7 @@ costs and the three ways to close it.
   simulation harness (`rv32i_sim.py`, `sim/rv32i_sim.cpp`), the boot image
   builder (`rv32i_boot.py`) and `test_rv32i_conform.py`, which compares every
   output port in every cycle against the cycle reference over the whole corpus.
-- **Author:** andri · **Commit:** 8a4317a9. `since=0.1` on the new question matches
+- **Author:** andri · **Commit:** da59e1b6. `since=0.1` on the new question matches
   the tree's baseline.
 
 ## 2026-09-07 — the verification model is specified, not just named (TODO #87)
@@ -64,7 +64,7 @@ can silently do without.
 - **Artifacts beside the tree.** `designs/rv32i/tests/` now holds
   `rv32i_model.py`, `rv32i_corpus.py` and `test_rv32i_model.py`, written against
   these clauses in the same change set.
-- **Author:** andri · **Commit:** f1daae8e. New clauses carry a tentative
+- **Author:** andri · **Commit:** 2810a62a. New clauses carry a tentative
   `since=0.1` matching the tree's baseline — pending explicit human approval,
   per rule 5 of the protocol this log follows.
 

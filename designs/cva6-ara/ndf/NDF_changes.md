@@ -28,10 +28,10 @@ bump as needing explicit human approval.
 
 ## 2026-10-05 — hold is read at FF, and the macros' FF view is derived
 
-- **Author:** agent · **Commit:** e496f37b
+- **Author:** agent · **Commit:** 33bf9c6b
 - **Scope:** `decisions/D-0010.md`, `40-constraints/constraints.md` · prefixes `D`, `CON` · baseline `spec-v0.1`
 - **Kind:** decision · refined
-- **Source:** the user's answers of 2026-10-05 (commit e496f37b); ASAP7's TT and FF
+- **Source:** the user's answers of 2026-10-05 (commit 33bf9c6b); ASAP7's TT and FF
   standard-cell liberty; `hw/syn/derate-fakeram-ff.py`
 - **Clauses added:** [[D-0010]]
 - **Clauses modified:** [[CON-PDK-001]] (the memories line: one TT `.lib` per
@@ -41,7 +41,7 @@ bump as needing explicit human approval.
 
 ## 2026-09-18 — the synthesised memories model the byte enable, and the netlist runs firmware
 
-- **Author:** ndf-projection · **Commit:** 0210fc53
+- **Author:** ndf-projection · **Commit:** 457e6120
 - **Scope:** `30-interfaces/soc.md`, `decisions/D-0009.md` · prefixes `SOC`, `D` · baseline `spec-v0.1`
 - **Kind:** refined · decision
 - **Source:** the `conform-synth` run of 2026-09-18 against
@@ -126,7 +126,7 @@ be, so the criteria could one day be "satisfied" by anything —
   [[Q-006]] — `blocks=` gains `VER-REF-001`, and the body now says closing the
   question means binding a model that meets these clauses. `README.md` — the
   file map names both files under `50-verification/`.
-- **Author:** andri · **Commit:** f1daae8e. New clauses carry a tentative
+- **Author:** andri · **Commit:** 2810a62a. New clauses carry a tentative
   `since=0.1` matching the tree's baseline — pending explicit human approval.
 
 ## 2026-08-25 — tree created at `spec-v0.1`
