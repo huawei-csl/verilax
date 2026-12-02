@@ -334,7 +334,7 @@ scripts/wt.sh land                  # rebase onto main, re-verify if it moved, f
 rebase conflicted, 4 a live run would be moved, 5 the main checkout's edit
 conflicts with what lands. For the agent sessions, `wt.sh` can also be the
 `WorktreeCreate`/`WorktreeRemove` hook (`scripts/wt.sh hook-create` and
-`hook-remove`, set in the untracked `.agents/settings.json`), so `EnterWorktree`, `agent --worktree` and a subagent's
+`hook-remove`, set in `.agents/settings.json`), so `EnterWorktree`, `agent --worktree` and a subagent's
 `isolation: "worktree"` all produce the same kind of worktree. The agents'
 version of this section is
 [`.agents/skills/how-to-work-here`](.agents/skills/how-to-work-here/SKILL.md).
@@ -346,6 +346,35 @@ checkout, excludes it in `.git/info/exclude`, and lists it in
 `AGENT_CMD` names the CLI the `ndf2*` loops run (default `agent`), and
 `AGENT_HOME` the directory under which it keeps session logs (default
 `~/.agents`).
+
+### What an agent session here runs
+
+`.agents/settings.json` is tracked, so an agent CLI that reads it runs these
+hooks in any clone. All of them are local: none sends anything off the machine,
+and none writes a tracked file.
+
+| When | Runs | What it does |
+| --- | --- | --- |
+| session start, subagent start | `.agents/hooks/load-skills.sh` | puts the `how-to-work-here` (and, for a session, `flow`) skill into the agent's context |
+| session start, end of every turn | `scripts/chat_sync.py hook` | lists the session in `designs/<name>/chat/chats.json` for each design it touched, so its log can be kept (below) |
+| before a tool call | `.agents/hooks/clean-room.py` | refuses a tool call that would read a repository a clean-room design bans, or carry another design's facts into it ([`docs/clean-room-audit.md`](docs/clean-room-audit.md)) |
+| worktree create / remove | `scripts/wt.sh hook-create` / `hook-remove` | makes the agent's own worktrees the same way `wt.sh new` does, and never removes one that holds unlanded work |
+
+The settings also leave commit and pull-request attribution empty, so an agent's
+commits carry only the author git has configured.
+
+**Session logs.** An agent CLI deletes its session logs after some weeks, and
+for a design worked out mostly in conversation they are the only record of why
+it is the way it is. So `chat_sync.py` keeps them: the hook only *lists* a
+session in the design's `chat/chats.json` (by what the session read, wrote or
+ran there), and `scripts/chat_sync.py sync` copies the listed logs from
+`$AGENT_HOME/projects/` into `designs/<name>/chat/`, append-only, keeping
+any earlier copy a log no longer extends. `chat/` is never committed: it ignores
+itself, and the root `.gitignore` ignores every `designs/*/chat/` as well, because
+a conversation log holds whatever was said in it. To opt out, remove the two
+`chat_sync.py` entries from `.agents/settings.json` in your clone; without
+them nothing is listed or copied. `scripts/chat_sync.py list` shows what is kept
+and in what state.
 
 ## Publishing
 

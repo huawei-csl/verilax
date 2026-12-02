@@ -80,3 +80,8 @@ docs/verilax-proposal
 
 # The frozen copies flow runs read (scripts/src_copy.sh, TODO #156).
 .flow-src/
+
+# Agent session logs backed up per design by scripts/chat_sync.py. Each `chat/`
+# ignores itself with a `.gitignore` the script writes; this line is the second
+# guard, for a `chat/` made by hand or before the script first ran.
+designs/*/chat/
