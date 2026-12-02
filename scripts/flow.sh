@@ -734,9 +734,20 @@ run_stage() {
 
     # The commands, in order, each one only if the one before it succeeded —
     # which is what a second `owner:` line means.
+    #
+    # Exit 42 from the command is MISSING only for a stage whose manifest says
+    # its command speaks that protocol (`on-exit-42: missing`). Anywhere else it
+    # is a tool's own exit status that happens to be 42, and a FAIL.
     while IFS= read -r line; do
         [ -z "${line}" ] && continue
-        eval "run ${line}" || return $?
+        eval "run ${line}" || {
+            rc=$?
+            if [ "${rc}" = 42 ] && ! printf '%s\n' ${FLOW_MISSING_42:-} | grep -qxF "${s}"; then
+                printf '\033[31m[flow] %s: its command exited 42, which this stage does not use for MISSING — a failure\033[0m\n' "${s}"
+                return 1
+            fi
+            return "${rc}"
+        }
     done <<< "${cmd}"
     return 0
 }

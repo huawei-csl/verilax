@@ -527,3 +527,45 @@ def test_the_stage_table_has_a_row_for_every_stage(capsys):
 class _args:                                   # argparse.Namespace, without the import
     def __init__(self, **kw):
         self.__dict__.update(kw)
+
+
+# --- exit 42 is MISSING only where the stage's command speaks that protocol ---
+#
+# Every stage's exit 42 used to land as MISSING, so a tool that happened to exit
+# 42 under a `set -e` script turned a failure into a gap. `on-exit-42: missing`
+# now names the stages whose command uses 42 for MISSING; `run_stage` (lifted
+# verbatim) turns any other 42 into a failure.
+
+def _run_stage(stage: str, missing_42: str) -> int:
+    src = FLOW.read_text()
+    i = src.index("run_stage() {")
+    j = src.index("\n}\n", i)
+    var = stage.replace("-", "_")
+    script = "\n".join([
+        "run() { \"$@\"; }",
+        "die() { exit 99; }",
+        "FLOW_BODY_SHELL=''",
+        f"FLOW_MISSING_42='{missing_42}'",
+        f"FLOW_CMD_{var}='\"bash\" \"-c\" \"exit 42\"'",
+        src[i:j + 3],
+        f"run_stage {stage}",
+    ])
+    return subprocess.run(["bash", "-c", script], capture_output=True, text=True).returncode
+
+
+def test_a_stray_exit_42_is_a_failure_not_missing():
+    assert _run_stage("synth", "conform-rtl power") == 1
+
+
+def test_a_declared_exit_42_stays_missing():
+    assert _run_stage("power", "conform-rtl power") == 42
+
+
+def test_the_stages_that_speak_the_missing_protocol():
+    declared = {n for n, s in STAGES.items() if s.get("on-exit-42") == "missing"}
+    # Their commands exit 42 for MISSING (conform.sh, rtlsim.sh, power.sh,
+    # port_coverage.py, perf_compare.py) or are a design's own script, whose
+    # protocol is the design's to keep.
+    assert {"conform-rtl", "conform-synth", "conform-pnr", "rtlsim", "power",
+            "coverage", "perf"} <= declared
+    assert not declared & {"spec", "unit", "synth", "lec", "pnr", "signoff"}

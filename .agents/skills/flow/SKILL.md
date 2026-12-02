@@ -274,7 +274,7 @@ A design's first board is seeded from its old per-run records (`<name>/run.tsv`,
 | `ok` | the stage ran and stood behind its result |
 | `FAIL` | it ran and refused this tree. Stops the run unless the stage is `on-fail: soft` |
 | `PARTIAL` | exit 2 from a stage whose manifest says `on-exit-2: partial` — it answered part of its question and said which part. Never stops the run |
-| `MISSING` | the repository owes this design the stage and has not written it. Exit 42 |
+| `MISSING` | the repository owes this design the stage and has not written it. Exit 42 — from the flow itself, or from a command whose stage declares `on-exit-42: missing`; any other stage's 42 is a FAIL |
 | `n/a` | this design has no need of what the stage does, with its own manifest's reason |
 | `unserved` | it IS owed what the stage does and this repository cannot provide it. Skipped like `n/a`, but recorded as `unserved` in `run.tsv` and on the board, where the bottom line names it as a gap; it never excuses a harness role. A board row an older flow wrote as `n/a` with the manifest's `unserved` reason is relabelled when the board renders |
 | `KILLED` | the run was signalled |
@@ -360,6 +360,7 @@ disagree with it. A stage that checks the one above it carries
     gap: hdl/scripts/<owner>.sh --design <name>   # what to CALL it when it reports a gap
     on-fail: soft                        # a FAIL here does not stop the run
     on-exit-2: partial                   # exit 2 means "answered part of its question"
+    on-exit-42: missing                  # the command exits 42 for MISSING; elsewhere 42 is FAIL
     reuse: never                         # it writes nothing of its own; --reuse never skips it
     reuse-why: |                         # required with `reuse:` — --freshness prints it
       why there is nothing here to reuse

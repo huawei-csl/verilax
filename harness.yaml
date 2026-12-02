@@ -896,6 +896,12 @@ generators:
 #   on-fail       soft — record FAIL, do not stop the run
 #   on-exit-2     `partial` — for this stage exit 2 means "ran, answered part of
 #                 its question", and lands as PARTIAL rather than as FAIL
+#   on-exit-42    `missing` — the stage's command speaks the MISSING protocol, so
+#                 its exit 42 means "this design is owed the stage and nothing
+#                 here writes it". Without it, a 42 from the command is FAIL: any
+#                 tool can exit 42, and a stray one must not read as a gap. The
+#                 flow's own MISSING answers (no command, no source, a `requires`
+#                 path absent) do not depend on this
 #   body          shell — the logic is real and lives in `flow.sh` as
 #                 `stage_<name>()`. Four stages, and each says why
 #   gate-title    a sub-step worth its own row in the table, folded into this
@@ -1117,6 +1123,7 @@ stages:
   soc:
     title: the SoC's register blocks and memory map, generated
     map: designs/<name>/hw/tools/gen-soc.sh
+    on-exit-42: missing
     run: bash
     owner: designs/<name>/hw/tools/gen-soc.sh
     gap: designs/<name>/hw/tools/gen-soc.sh
@@ -1171,6 +1178,7 @@ stages:
   rtlsim:
     title: an RTL simulator of the design (Verilator)
     map: hdl/scripts/rtlsim.sh
+    on-exit-42: missing
     run: bash
     owner: hdl/scripts/rtlsim.sh --design <name> --build
     gap: hdl/scripts/rtlsim.sh --design <name> --build
@@ -1218,6 +1226,7 @@ stages:
   conform-rtl:
     title: the design's oracle vs the emitted Verilog
     map: hdl/scripts/conform.sh
+    on-exit-42: missing
     gap: hdl/scripts/conform.sh --design <name> --against rtl
     tier: verification
     needs-impl: rtl        # vendored or emitted, the leg reads the design's own RTL
@@ -1258,6 +1267,7 @@ stages:
   check-backends:
     title: pyCircuit's C++ vs the emitted Verilog, per cycle, on a program
     map: designs/<name>/sim/verif/verify_system.sh
+    on-exit-42: missing
     tier: verification
     needs:
       verilator: the Verilog side of the comparison is verilated
@@ -1302,6 +1312,7 @@ stages:
   sweep:
     title: the same across a program corpus
     map: designs/<name>/sim/verif/sweep_traces.sh
+    on-exit-42: missing
     tier: verification
     run: bash
     needs-impl: required
@@ -1334,6 +1345,7 @@ stages:
   coverage:
     title: how much of the interface that exercised
     map: hdl/scripts/port_coverage.py
+    on-exit-42: missing
     tier: verification
     run: python
     needs-impl: rtl        # vendored or emitted, the dump is of the design's own RTL
@@ -1364,6 +1376,7 @@ stages:
   isa:
     title: retire stream vs an architecture model
     map: designs/<name>/sim/verif/verify_isa.sh
+    on-exit-42: missing
     tier: verification
     run: bash
     needs-impl: required
@@ -1478,6 +1491,7 @@ stages:
   conform-synth:
     title: the same oracle vs the MAPPED netlist
     map: hdl/scripts/conform.sh
+    on-exit-42: missing
     gap: hdl/scripts/conform.sh --design <name> --against synth
     tier: verification
     needs-impl: rtl        # the leg reads a NETLIST, whoever wrote the RTL
@@ -1518,6 +1532,7 @@ stages:
   conform-pnr:
     title: the same oracle vs the ROUTED netlist
     map: hdl/scripts/conform.sh
+    on-exit-42: missing
     gap: hdl/scripts/conform.sh --design <name> --against pnr
     tier: verification
     needs-impl: rtl        # the leg reads a NETLIST, whoever wrote the RTL
@@ -1572,6 +1587,7 @@ stages:
   power:
     title: post-layout power from simulated activity
     map: hdl/scripts/power.sh
+    on-exit-42: missing
     tier: verification
     needs-stage: pnr
     run: bash
@@ -1646,6 +1662,7 @@ stages:
   esl:
     title: an ESL performance model (side path)
     map: designs/<name>/model/scripts/cycle_model.py
+    on-exit-42: missing
     run: python
     needs:
       cmake: the stage builds the design's cycle-model binary before replaying anything at it
@@ -1703,6 +1720,7 @@ stages:
   model:
     title: the performance model's own tests
     map: pytest designs/<name>/model/tests
+    on-exit-42: missing
     tier: verification
     run: python
     needs:
@@ -1750,6 +1768,7 @@ stages:
   perf:
     title: the ESL model's cycle counts vs the RTL's
     map: hdl/scripts/perf_compare.py
+    on-exit-42: missing
     tier: verification
     run: python
     requires: <repo>/designs/<name>/model/scripts/cycle_model.py

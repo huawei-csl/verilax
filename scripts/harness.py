@@ -1169,6 +1169,8 @@ def cmd_stage_env(args) -> int:
                                    if s.get("on-fail") == "soft"))
     emit("FLOW_PARTIAL", " ".join(n for n, s in every.items()
                                   if s.get("on-exit-2") == "partial"))
+    emit("FLOW_MISSING_42", " ".join(n for n, s in every.items()
+                                     if s.get("on-exit-42") == "missing"))
     emit("FLOW_BODY_SHELL", " ".join(n for n, s in every.items()
                                      if s.get("body") == "shell"))
     arts = artifacts(manifest)
@@ -1563,6 +1565,7 @@ def cmd_check(args) -> int:
             bad += 1
         for field, allowed in (("run", tuple(RUNNERS)), ("body", ("shell",)),
                                ("on-fail", ("soft",)), ("on-exit-2", ("partial",)),
+                               ("on-exit-42", ("missing",)),
                                ("tier", ("verification",)),
                                ("reuse", ("never",)),
                                ("needs-impl", ("required", "rtl"))):
