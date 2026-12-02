@@ -28,6 +28,26 @@ comes from runs through everything below: **a gap is reported, never skipped.**
 owed this and nothing here can provide it") are different claims, and no verdict
 in this repository collapses them.
 
+### What one run produces
+
+[`designs/fir`](designs/fir), a 6-tap fixed-point systolic FIR written in
+pyCircuit, carried from its NDF tree to a routed ASAP7 layout by one
+`scripts/flow.sh --design fir` run of 2026-11-26 (the layout itself routed on
+2026-11-19). Typical-typical corner, SLVT cells:
+
+| Measure | Result | Measured by |
+| --- | --- | --- |
+| Clock | 250 ps (4 GHz), setup slack +12 ps, no hold violations | OpenROAD, post-route |
+| Area | 453 µm², 48 % utilization | OpenROAD, post-route |
+| Power | 7.1 mW, from simulated switching activity | OpenROAD `report_power` on a VCD |
+| Routed netlist | 99 tests pass against the NDF's golden model (VER-GOLD-001) | gate-level simulation |
+| DRC | 0 in the router; 21 in KLayout on the GDS (10 in the design, 11 inside library cells) | TritonRoute, KLayout |
+| LVS | not run: ASAP7 in ORFS ships no LVS deck | — |
+| Verdict | `signoff PARTIAL`: the DRC and LVS gaps are reported, not hidden | `scripts/flow.sh` |
+
+These are measurements on a predictive PDK, not signoff results (see the next
+section).
+
 ## Research code, and what running it does
 
 This is a research prototype, provided as is, without warranty of any kind (see
