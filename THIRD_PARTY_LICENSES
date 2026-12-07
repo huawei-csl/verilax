@@ -97,6 +97,18 @@ that license, whatever this list says about its directory.
      License: MIT, Copyright (c) 2012-2020 MIT CSAIL, Google, Facebook, Adobe,
      NVIDIA CORPORATION, and other contributors. Text: LICENSES/MIT.txt.
 
+1.8  The MIT CSAIL H.264 decoder (designs/h264/hw/upstream/)
+
+     release/*.bsv and readme.txt are the `release` directory and the readme of
+     the H.264 baseline decoder published by the Computation Structures Group,
+     MIT CSAIL, at https://csg.csail.mit.edu/oshd/ as h264.tgz (fetched
+     2026-12-07, SHA-256 3ee753648026ef96302de113833d4c13b82da8f5f455f4785f89d6320e4c6d63),
+     unmodified. One editor backup file in that directory is not copied. The
+     archive's test directory — sample video streams and a software reference
+     decoder under other terms — is not redistributed here.
+     License: MIT, Copyright (c) 2006-2007 Massachusetts Institute of Technology;
+     each .bsv file carries the notice. Text: LICENSES/MIT.txt.
+
 
 2. Submodules (fetched from their own repositories, not redistributed here)
 ---------------------------------------------------------------------------

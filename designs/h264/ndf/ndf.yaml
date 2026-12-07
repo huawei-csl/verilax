@@ -1,0 +1,48 @@
+# NDF manifest. See README.md for the conventions this tree uses (NDF v0.1).
+project: h264-bsv
+title: H.264 Baseline Decoder (MIT CSAIL, Bluespec) — Normative Description
+baseline: spec-v0.1
+
+sources:
+  architecture-authoritative:
+    # ITU-T Recommendation H.264, baseline profile, for the bitstream and the
+    # decoding process. Not copied here.
+    - none
+  authoritative:
+    # The vendored Bluespec sources at the pin hw/README.md names. Clauses cite
+    # them as `origin=mit-h264#<file>`.
+    - ../hw/upstream/readme.txt
+  reference:
+    - ../../NDF.md                       # the NDF conventions this tree follows
+
+# Per-area clause ID prefixes (PREFIX-AREA-NUMBER).
+id-prefixes:
+  - CHR      # charter / intent / scope
+  - ARCH     # structure
+  - DEC      # the decoding process
+  - IO       # interfaces
+  - CON      # constraints
+  - VER      # verification / acceptance criteria
+  - D        # decision records
+  - Q        # open questions
+
+layers:
+  L0: intent
+  L1: contract
+  L2: mechanism
+  L3: executable
+
+edges:
+  - refines
+  - depends-on
+  - conflicts-with
+  - verifies
+  - derived-from
+  - affects
+  - blocks
+
+groups: {}
+
+lint:
+  ban-words: [appropriately, as needed, etc., handle, support]
+  require-keyword-in-req: true

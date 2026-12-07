@@ -143,10 +143,10 @@ owns.
 
 ## The designs
 
-Eight, in three modes, and the spread between them is the most useful thing
-about having more than one: `fir`, its fork `fir10ghz`, `rv32i` and `aes` are trees
-whose clauses *are* the design; `cva6-ara` and `xiangshan` project designs other
-repositories own; and `mempool`, with its delta tree `mempool-pulp`, re-derives a
+Ten, in three modes, and the spread between them is the most useful thing
+about having more than one: `fir`, its fork `fir10ghz`, `rv32i`, `aes` and `jpegdec` are trees
+whose clauses *are* the design; `cva6-ara`, `xiangshan` and `h264` project designs other
+people own; and `mempool`, with its delta tree `mempool-pulp`, re-derives a
 published design from its paper alone. A format that only ever ran in one mode
 would not have been tested — and the two projections are not the same exercise
 either. Both vendor what they project; the difference is what that buys.
@@ -165,31 +165,14 @@ co-simulation top, so nothing here has yet *run* that elaboration.
 | [`fir10ghz`](designs/fir10ghz/ndf/README.md) | `fir`, forked to be driven from 250 ps to a 100 ps period with latency up to 25 cycles, one measured architectural step at a time — each logged in [`ITERATIONS.md`](designs/fir10ghz/ITERATIONS.md), `fir`'s own history included | `dataflow` | 19 / 27 |
 | [`rv32i`](designs/rv32i/ndf/README.md) | a minimal RV32I core — single-cycle, Harvard, no CSRs, no traps, no privilege modes. A specification with a golden model and a program corpus, and no implementation yet | `compute` | 17 / 27 |
 | [`aes`](designs/aes/ndf/README.md) | an AES-128 encryption accelerator — FIPS-197's cipher for a 128-bit key, one round per clock, the ciphertext eleven cycles after the request. A specification with a golden model that reproduces the standard's worked examples, and no implementation yet; to be measured beside the AES core the place-and-route toolchain carries as a benchmark | `dataflow` | 18 / 27 |
+| [`jpegdec`](designs/jpegdec/ndf/README.md) | a baseline JPEG decoder (ITU-T T.81, sequential DCT, Huffman) — Motion-JPEG as the intra-only video case. The standard fixes no bit-exact inverse DCT, so the tree fixes one in integers, and its golden model is exact against it and within one level of a common software decoder. The decoding is specified; the hardware — ports, structure, timing — is not yet, and nothing implements it | `dataflow` | 18 / 27 |
+| [`h264`](designs/h264/ndf/README.md) | the MIT CSAIL Bluespec H.264 baseline-profile decoder — the inter-frame video case. Its 53 source files are vendored at a pinned digest (MIT licence) and the tree projects them. No Bluespec compiler is carried here yet, so nothing has been compiled or decoded: three stages run and nine are `unserved` | `dataflow` | 3 / 27 |
 | [`cva6-ara`](designs/cva6-ara/ndf/README.md) | a CVA6 + Ara vector CPU complex, `cv64a6_imafdcv_sv39` hosting Ara at 2 lanes / VLEN 2048. Clauses read out of somebody else's configuration packages, honestly labelled as interpretation | `compute` | 11 / 27 |
 | [`xiangshan`](designs/xiangshan/ndf/README.md) | XiangShan Kunminghu at `MinimalConfig` — an 8-wide out-of-order RV64GCVH core with a 48-entry reorder buffer, measured once at 1.389 instructions per cycle. The Chisel is vendored and elaborated here (D-0007); every parameter clause is gated against it, and the physical stages run on its elaboration | `compute` | 7 / 27 |
 | [`mempool`](designs/mempool/ndf/README.md) | MemPool — 256 RISC-V cores sharing a 1 MiB L1 that each reaches in at most five cycles, re-derived from its TC 2023 paper — the article and its arXiv source, plot data included — without reading the reference implementation (a clean room, D-0001; how it was kept, and the one relay it found: [`docs/clean-room-audit.md`](docs/clean-room-audit.md)). A first implementation in parameterised SystemVerilog, simulated on reduced clusters; the flow hardens one tile (D-0006) | `compute` | 12 / 27 |
 | [`mempool-pulp`](designs/mempool-pulp/ndf/README.md) | `mempool` again, with the sources its paper cites for the core, the DMA engine and the ISA extension admitted (D-0001), so the two can be compared figure by figure. A delta tree; its RTL, programs and tests are forked from `mempool`'s and change only where a clause here replaces one there | `compute` | 11 / 27 |
 
 <!-- /designs -->
-
-Two more are planned and have no tree yet, so they are not in the table and
-nothing above counts them. Both are video decoders, chosen with `aes` as designs
-of the kind used as benchmarks:
-
-| Planned | What it will be | Mode |
-| --- | --- | --- |
-| `jpegdec` | a baseline JPEG decoder (ITU-T T.81, sequential DCT, Huffman) — Motion-JPEG as the intra-only video case. The standard fixes no bit-exact inverse DCT, so the tree will fix one and its golden model will be exact against it. To be measured beside [`ultraembedded/core_jpeg`](https://github.com/ultraembedded/core_jpeg) (Apache-2.0) | the clauses are the design, as for `aes` |
-| `h264` | the MIT CSAIL Bluespec H.264 baseline-profile decoder (1080p at 60 frames per second, MIT licence) — the inter-frame case. Vendored at a pin and compiled to Verilog with the open-source Bluespec compiler, which is a toolchain this repository does not carry yet | a projection of vendored source, as for `xiangshan` |
-
-One more tree exists but has no row in the first table, because that table lists
-designs with a manifest (`design.yaml`) and this one has none yet. A network is
-neither class below: its latency varies with load, so it has no fixed latency to
-measure against a golden model, and it runs no program. Choosing how its flow is
-judged comes with its manifest.
-
-| Specified | What it is | Source |
-| --- | --- | --- |
-| [`ringnoc`](designs/ringnoc/ndf/README.md) | a bufferless multi-ring network-on-chip — rings of cross stations with no buffer on the ring path, ring bridges inside a die and between dies, I- and E-tags against starvation and livelock, SWAP against deadlock between rings. The repository's first network, and a specification only: 84 clauses, nine open questions, the largest being deadlock between rings inside one die ([`Q-004`](designs/ringnoc/ndf/open/Q-004.md)) | Wang et al., "Application Defined On-chip Networks for Heterogeneous Chiplets: An Implementation Perspective", HPCA 2022, [doi:10.1109/HPCA53966.2022.00091](https://doi.org/10.1109/HPCA53966.2022.00091) — cited, not copied ([`D-0001`](designs/ringnoc/ndf/decisions/D-0001.md)) |
 
 A design's **class** decides what its verification harness must contain, and the
 two are genuinely different questions. A `dataflow` block's conformance is an

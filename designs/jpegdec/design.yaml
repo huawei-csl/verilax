@@ -1,0 +1,58 @@
+# Implementation manifest for the baseline JPEG decoder.
+# Schema: scripts/design.py. Every path is repo-relative.
+#
+# The tree specifies the decoding process and has a golden model; it specifies
+# no hardware yet (ndf/open/Q-001.md) and nothing implements it. The manifest exists so the flow answers for this design
+# stage by stage — `spec` runs, and everything owed an implementation reports
+# the gap by name instead of the design being absent from every table.
+design: jpegdec
+title: Baseline JPEG decoder — ITU-T T.81 sequential DCT, Motion-JPEG as video
+
+ndf: designs/jpegdec/ndf
+
+# `dataflow`: CHR-SCOPE-002 defines conformance as equality with a golden model.
+# VER-MODEL-001 carries the `model=` binding, so the oracle needs no entry here.
+class: dataflow
+
+rtl:
+  root: designs/jpegdec/hw
+  top: jpegdec_top
+  entry: designs/jpegdec/hw/jpegdec_top.py
+  module: JpegdecTop
+  pycircuit: 6
+
+build: designs/jpegdec/build
+tests: designs/jpegdec/tests
+surface:
+
+flow:
+  deps:          run
+  spec:          run
+  params:        n/a       no clause-to-code surface map is declared for this design
+  unit:          run
+  impl:          run
+  impl-gate:     run
+  rtl:           run
+  backends:      run
+  check-pycc:    run
+  soc:           n/a       no SoC and no register map — CHR-SCOPE-001: a byte stream in and
+    samples out, no bus
+  fw:            n/a       this block executes no programs, so there are none to build
+  rtlsim:        run
+  conform-rtl:   run
+  check-backends: n/a       system verification replays program traces against an interface
+    this block does not have
+  sweep:         n/a       same — there is no program corpus to sweep
+  coverage:      run
+  isa:           n/a       this block has no programmer-visible architecture, so there is
+    nothing to conform to
+  synth:         run
+  lec:           run
+  conform-synth: run
+  pnr:           run
+  conform-pnr:   run
+  signoff:       run
+  power:         run
+  esl:           n/a       no performance model in this repository models this design
+  model:         n/a       model/tests exercises that performance model
+  perf:          n/a       there is no performance model here to compare against the RTL

@@ -1,0 +1,18 @@
+# Per-rule finding budget for scripts/ndf-check.sh.
+# rule<TAB>max_errors<TAB>max_owed<TAB>max_warnings<TAB>note
+# See another design's ndf-lint-budget.tsv for the rationale, and for what the
+# error/owed split means: an error is something written that is wrong, an owed
+# finding is a clause nobody has written yet.
+# Created by --update for design: jpegdec
+duplicate-id	0	0	0	
+dangling-ref	0	0	0	
+comment-tombstone	0	0	0	
+edge-target	0	0	0	
+metadata-schema	0	0	0	
+id-prefix	0	0	0	
+keyword-discipline	0	0	0	
+ban-words	0	0	0	
+layer-refines	0	0	0	
+author-required	0	0	0	
+derived-from	0	0	0	
+glossary-drift	0	0	0	

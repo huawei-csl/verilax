@@ -1,0 +1,62 @@
+# Implementation manifest for the MIT CSAIL Bluespec H.264 baseline decoder.
+# Schema: scripts/design.py. Every path is repo-relative.
+#
+# A projection, as xiangshan is: the implementation is upstream's Bluespec,
+# vendored under hw/upstream at a pinned digest (hw/README.md). No Bluespec
+# compiler is carried here yet (ndf/open/Q-001.md), so there is no Verilog: the
+# stages that generate pyCircuit are n/a for good — the design is Bluespec — and
+# every stage that consumes Verilog is `unserved`: owed, and not yet providable.
+design: h264
+title: H.264 baseline decoder — MIT CSAIL's Bluespec design, vendored and projected
+
+ndf: designs/h264/ndf
+
+# `dataflow`: a decoder's frames are a function of its bitstream, and H.264
+# defines them exactly. VER-MODEL-001 carries the `model=` binding.
+class: dataflow
+
+# mkH264 is upstream's top module (ARCH-TOP-001). The name its Verilog takes is
+# the Bluespec compiler's default for a synthesized module, the same name.
+rtl:
+  top: mkH264
+
+build: designs/h264/build
+tests: designs/h264/tests
+
+flow:
+  deps:          run
+  spec:          run
+  params:        n/a       no clause-to-code surface map is declared for this design
+  unit:          run
+  impl:          n/a       the implementation is MIT CSAIL's Bluespec, vendored under
+    designs/h264/hw/upstream; this tree projects it (CHR-SCOPE-002) and does not generate it
+  impl-gate:     n/a       this gate is pyCircuit's own, and there is no pyCircuit source for
+    this design to gate — same reason as impl
+  rtl:           n/a       this stage lowers pyCircuit, and this design has none to lower: its
+    RTL will be the Bluespec compiler's output
+  backends:      n/a       same as rtl — there is no pyCircuit source to lower
+  check-pycc:    n/a       same as rtl — there is no pyCircuit source to lower
+  soc:           n/a       no SoC and no register map are generated for this design
+  fw:            n/a       this block executes no programs, so there are none to build
+  rtlsim:        unserved  needs the Verilog the vendored Bluespec compiles to, and no Bluespec compiler is carried
+    here (ndf/open/Q-001.md)
+  conform-rtl:   unserved  owed a run of the compiled design against an oracle; there is no
+    compiled design and the oracle has never run here (ndf/open/Q-001.md)
+  check-backends: n/a       this stage diffs the two pycc backends of one design, and this design
+    has no pyCircuit source and so no pair to compare
+  sweep:         n/a       check-backends across a corpus — same reason
+  coverage:      n/a       interface coverage of the check-backends pair — same reason
+  isa:           n/a       this block has no programmer-visible architecture, so there is
+    nothing to conform to
+  synth:         unserved  needs the Verilog the vendored Bluespec compiles to, and no Bluespec compiler is carried
+    here (ndf/open/Q-001.md)
+  lec:           unserved  needs the RTL in a form lec.sh reads, and it reads pyCircuit's
+    <top>.v; this design will have a Bluespec compiler's Verilog, and nothing exists yet
+  conform-synth: unserved  same oracle problem as conform-rtl, one artifact later
+  pnr:           unserved  needs a netlist, and synth is unserved
+  conform-pnr:   unserved  same as conform-synth, one artifact later
+  signoff:       unserved  needs a layout, and pnr is unserved
+  power:         unserved  needs a routed netlist and simulated activity; neither exists
+  esl:           n/a       no performance model in this repository models this design
+  model:         n/a       model/tests exercises that performance model
+  perf:          n/a       there is no performance model here to compare against the RTL
