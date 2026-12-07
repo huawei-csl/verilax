@@ -181,10 +181,15 @@ of the kind used as benchmarks:
 | `jpegdec` | a baseline JPEG decoder (ITU-T T.81, sequential DCT, Huffman) — Motion-JPEG as the intra-only video case. The standard fixes no bit-exact inverse DCT, so the tree will fix one and its golden model will be exact against it. To be measured beside [`ultraembedded/core_jpeg`](https://github.com/ultraembedded/core_jpeg) (Apache-2.0) | the clauses are the design, as for `aes` |
 | `h264` | the MIT CSAIL Bluespec H.264 baseline-profile decoder (1080p at 60 frames per second, MIT licence) — the inter-frame case. Vendored at a pin and compiled to Verilog with the open-source Bluespec compiler, which is a toolchain this repository does not carry yet | a projection of vendored source, as for `xiangshan` |
 
-One more tree has no row because it has no manifest yet:
-[`ringnoc`](designs/ringnoc/ndf/README.md), a bufferless multi-ring
-network-on-chip taken from an HPCA 2022 paper — the repository's first network,
-and a specification only.
+One more tree exists but has no row in the first table, because that table lists
+designs with a manifest (`design.yaml`) and this one has none yet. A network is
+neither class below: its latency varies with load, so it has no fixed latency to
+measure against a golden model, and it runs no program. Choosing how its flow is
+judged comes with its manifest.
+
+| Specified | What it is | Source |
+| --- | --- | --- |
+| [`ringnoc`](designs/ringnoc/ndf/README.md) | a bufferless multi-ring network-on-chip — rings of cross stations with no buffer on the ring path, ring bridges inside a die and between dies, I- and E-tags against starvation and livelock, SWAP against deadlock between rings. The repository's first network, and a specification only: 84 clauses, nine open questions, the largest being deadlock between rings inside one die ([`Q-004`](designs/ringnoc/ndf/open/Q-004.md)) | Wang et al., "Application Defined On-chip Networks for Heterogeneous Chiplets: An Implementation Perspective", HPCA 2022, [doi:10.1109/HPCA53966.2022.00091](https://doi.org/10.1109/HPCA53966.2022.00091) — cited, not copied ([`D-0001`](designs/ringnoc/ndf/decisions/D-0001.md)) |
 
 A design's **class** decides what its verification harness must contain, and the
 two are genuinely different questions. A `dataflow` block's conformance is an
