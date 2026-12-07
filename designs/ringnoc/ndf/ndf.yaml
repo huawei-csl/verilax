@@ -1,0 +1,64 @@
+# NDF manifest for ringnoc — a bufferless multi-ring network-on-chip.
+# See README.md for this tree's authority order. The design is derived from one
+# published paper, cited below and never copied into this repository (D-0001).
+project: ringnoc
+title: ringnoc — a bufferless multi-ring network-on-chip, from its paper
+baseline: spec-v0.1
+
+sources:
+  architecture-authoritative:
+    # A network has no programmer-visible architecture of its own. The protocol
+    # it carries (the paper's is AMBA 5 CHI) is outside the boundary: the fabric
+    # moves opaque payloads (IO-PROT-001).
+    - none
+  authoritative:
+    # The single source document. T. Wang, F. Feng, S. Xiang, Q. Li, J. Xia,
+    # "Application Defined On-chip Networks for Heterogeneous Chiplets: An
+    # Implementation Perspective", 2022 IEEE International Symposium on
+    # High-Performance Computer Architecture (HPCA), pp. 1198-1210,
+    # doi:10.1109/HPCA53966.2022.00091. Not copied into this tree.
+    # Clauses cite it as `origin=hpca22#<target>`; the target shapes are in README.md.
+    - hpca22
+    - this tree                          # every fact the paper does not state; see README.md, Authority
+  reference:
+    - ../../NDF.md                       # the NDF conventions this tree follows
+
+# Per-area clause ID prefixes (PREFIX-AREA-NUMBER, e.g. XS-PRI-001).
+id-prefixes:
+  - CHR      # charter / intent / scope / the source rule
+  - DEF      # glossary definitions
+  - ARCH     # topology: rings, stops, the multi-ring mesh, dies, the reference instance
+  - XS       # the cross station: injection, priority, ejection
+  - TAG      # starvation and livelock freedom: the I-tag and the E-tag
+  - RTE      # routing: delivery, ring direction, ring changes
+  - FLT      # the transaction as a flit: one flit, no order, no state
+  - RBR      # ring bridges: RBRG-L1 inside a die, RBRG-L2 between dies
+  - DLK      # deadlock freedom: detection and the SWAP resolution
+  - IO       # the node interface, the flit's fields, the carried protocol, the die link
+  - CON      # constraints (physical metric, technology, timing) and the paper's measurements
+  - PRM      # kind=option design-space parameters
+  - VER      # verification / acceptance criteria and the oracle
+  - D        # decision records
+  - Q        # open questions
+
+layers:
+  L0: intent
+  L1: contract
+  L2: mechanism
+  L3: executable
+
+edges:
+  - refines
+  - depends-on
+  - conflicts-with
+  - verifies
+  - derived-from
+  - affects
+  - blocks
+  - couples-with
+
+groups: {}
+
+lint:
+  ban-words: [appropriately, as needed, etc., handle, support]
+  require-keyword-in-req: true

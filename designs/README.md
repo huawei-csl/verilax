@@ -46,6 +46,7 @@ this repository generates rather than a person; read it with
 | [`xiangshan/`](xiangshan/ndf/README.md) | XiangShan Kunminghu at `MinimalConfig` — an 8-wide out-of-order RV64GCVH core, 48-entry reorder buffer, L1I 16 KB / L1D 32 KB / L2 128 KB behind a 4 MB LLC | External RISC-V specifications for architecture; **the OpenXiangShan Chisel configuration at pin `a355c552`** for microarchitecture. Not vendored here — [`D-0003`](xiangshan/ndf/decisions/D-0003.md) |
 | [`mempool/`](mempool/ndf/README.md) | MemPool — 256 RV32IMA + Xpulpimg cores sharing one 1 MiB software-managed L1 of 1024 banks, every bank within five cycles of every core | The RISC-V unprivileged ISA for architecture; **the TC 2023 paper alone** for everything else — a clean room ([`D-0001`](mempool/ndf/decisions/D-0001.md)), so what the paper leaves out is a `Q-*`, not a recollection |
 | [`mempool-pulp/`](mempool-pulp/ndf/README.md) | `mempool`, re-read with the sources its paper cites admitted — the Snitch paper, the DMA engine paper, the CV32E40P extension manual — so the price of the clean room can be measured. Deltas only; its implementation is `mempool`'s, forked and changed where a clause here replaces one there (TODO #148) | The RISC-V ISA; the TC 2023 paper first, then the three admitted sources (papers and documentation, no repository — [`D-0001`](mempool-pulp/ndf/decisions/D-0001.md)); `mempool`'s tree for every clause not replaced. Nothing flows back into `mempool` |
+| [`ringnoc/`](ringnoc/ndf/README.md) | A bufferless multi-ring network-on-chip — rings of cross stations with no buffer on the ring path, ring bridges inside a die and between dies, I-/E-tags against starvation and livelock, SWAP against cross-ring deadlock. A specification only: no `design.yaml` and no implementation yet | **The HPCA 2022 paper** (Wang et al., doi:10.1109/HPCA53966.2022.00091), cited and not copied ([`D-0001`](ringnoc/ndf/decisions/D-0001.md)); **this tree** for every width, depth, threshold and tie rule the paper does not give, each marked where it stands |
 
 ### Scale
 
@@ -58,6 +59,7 @@ Measured by `scripts/ndf.py --design <name> check` and `coverage`, 2026-09-22:
 | `rv32i` | 90 | 529 | 7 | 8 | 28 / 41 (68 %) | clean |
 | `fir` | 79 | 690 | 11 | 11 | 23 / 29 (79 %) | clean |
 | `fir10ghz` | 84 | 928 | 16 | 11 | 23 / 29 (79 %) | clean — measured at the fork, 2026-10-20, when `fir` read 83 / 909 / 15 |
+| `ringnoc` | 84 | 254 | 3 | 9 | 9 / 24 (38 %) | clean — measured when the tree was written, 2026-12-07 |
 
 Two columns are worth reading against each other. **Refs per clause** rises as
 the trees get smaller — 3.9 on `cva6-ara`, 4.5 on `xiangshan`, 5.9 and 8.7 on the
@@ -154,6 +156,10 @@ discovering it as a file-not-found.
 | `mempool-pulp` | [`design.yaml`](mempool-pulp/design.yaml) | — | 11 / 27 | `mempool`'s SystemVerilog, programs and tests, copied at `fd9265f` (TODO #148a) and kept in step; each difference is traceable to a clause of [`mempool-pulp/ndf/`](mempool-pulp/ndf/README.md) that `tracks=` its `mempool` twin. The same stages, the same one-tile hardening |
 
 <!-- /designs -->
+
+`ringnoc` has no row above because it has no manifest: it is a specification
+only, and `scripts/design-consistency.py` reports it under `manifest-coverage`
+until an implementation is opened.
 
 Three things follow from the last column that are worth stating plainly. `fir` is
 the only design here whose RTL was written from a normative description rather

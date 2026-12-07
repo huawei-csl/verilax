@@ -172,6 +172,11 @@ co-simulation top, so nothing here has yet *run* that elaboration.
 
 <!-- /designs -->
 
+One more tree has no row because it has no manifest yet:
+[`ringnoc`](designs/ringnoc/ndf/README.md), a bufferless multi-ring
+network-on-chip taken from an HPCA 2022 paper — the repository's first network,
+and a specification only.
+
 A design's **class** decides what its verification harness must contain, and the
 two are genuinely different questions. A `dataflow` block's conformance is an
 equality against a golden model; a `compute` design's is a differential test
