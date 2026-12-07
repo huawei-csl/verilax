@@ -172,6 +172,15 @@ co-simulation top, so nothing here has yet *run* that elaboration.
 
 <!-- /designs -->
 
+Two more are planned and have no tree yet, so they are not in the table and
+nothing above counts them. Both are video decoders, chosen with `aes` as designs
+of the kind used as benchmarks:
+
+| Planned | What it will be | Mode |
+| --- | --- | --- |
+| `jpegdec` | a baseline JPEG decoder (ITU-T T.81, sequential DCT, Huffman) — Motion-JPEG as the intra-only video case. The standard fixes no bit-exact inverse DCT, so the tree will fix one and its golden model will be exact against it. To be measured beside [`ultraembedded/core_jpeg`](https://github.com/ultraembedded/core_jpeg) (Apache-2.0) | the clauses are the design, as for `aes` |
+| `h264` | the MIT CSAIL Bluespec H.264 baseline-profile decoder (1080p at 60 frames per second, MIT licence) — the inter-frame case. Vendored at a pin and compiled to Verilog with the open-source Bluespec compiler, which is a toolchain this repository does not carry yet | a projection of vendored source, as for `xiangshan` |
+
 One more tree has no row because it has no manifest yet:
 [`ringnoc`](designs/ringnoc/ndf/README.md), a bufferless multi-ring
 network-on-chip taken from an HPCA 2022 paper — the repository's first network,

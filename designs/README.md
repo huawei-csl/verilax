@@ -157,6 +157,12 @@ discovering it as a file-not-found.
 
 <!-- /designs -->
 
+Two more designs are planned and have no directory yet: `jpegdec`, a baseline
+JPEG decoder written from its own tree as `aes` is, and `h264`, the MIT CSAIL
+Bluespec H.264 baseline decoder, vendored and projected as `xiangshan` is. The
+root [`README.md`](../README.md) says what each will be; neither is counted in
+any table here until its `design.yaml` exists.
+
 `ringnoc` has no row above because it has no manifest: it is a specification
 only, and `scripts/design-consistency.py` reports it under `manifest-coverage`
 until an implementation is opened.
