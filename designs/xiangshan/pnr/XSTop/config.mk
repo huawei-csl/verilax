@@ -33,7 +33,12 @@ export FLOW_VARIANT = assembly
 # The five D-0011 blocks (#120n) and the glue's three (#120r: MemMisc is nocMisc,
 # OpenNCB the LLC bridge, OpenNCB_1 the MMIO bridge).
 XS_BLOCKS = Frontend MemBlock Backend L2Top OpenLLC MemMisc OpenNCB OpenNCB_1
-XS_BLOCK_RES = $(WORK_HOME)/results/$(PLATFORM)/$(DESIGN_NICKNAME)_$(1)/base
+# The four core blocks are re-hardened with pins assigned from this floorplan
+# (variant `facing`, 2026-12-07, hw/pnr/assign-pins.py); OpenLLC and the glue's
+# three keep their first hardening (`base`).
+XS_CORE_BLOCKS = Frontend MemBlock Backend L2Top
+XS_BLOCK_VARIANT = $(if $(filter $(1),$(XS_CORE_BLOCKS)),facing,base)
+XS_BLOCK_RES = $(WORK_HOME)/results/$(PLATFORM)/$(DESIGN_NICKNAME)_$(1)/$(call XS_BLOCK_VARIANT,$(1))
 export ADDITIONAL_LEFS += $(foreach b,$(XS_BLOCKS),$(call XS_BLOCK_RES,$(b))/$(b).lef)
 export ADDITIONAL_LIBS += $(foreach b,$(XS_BLOCKS),$(call XS_BLOCK_RES,$(b))/$(b)_typ.lib)
 export ADDITIONAL_GDS  += $(foreach b,$(XS_BLOCKS),$(call XS_BLOCK_RES,$(b))/6_final.gds)
@@ -45,13 +50,15 @@ export ADDITIONAL_GDS  += $(foreach b,$(XS_BLOCKS),$(call XS_BLOCK_RES,$(b))/6_f
 # Frontend and L2Top to their right. #120r's three glue blocks (~0.38 mm2) add a
 # row above MemBlock and L2Top, which grows the die from 1960 to 2260 um tall:
 # OpenNCB beside OpenLLC, OpenNCB_1 next to it, MemMisc over L2Top. 60 um
-# channels. macro-placement.tcl has the coordinates.
+# channels. Its global route overflowed ~3 M at the core blocks' pin edges, which
+# wider channels did not fix (#120o, 2026-12-07). The die and the block positions are
+# now generated with the core blocks' pins by hw/pnr/assign-pins.py: die.mk here,
+# block-positions.tcl beside macro-placement.tcl, ~104 um channels.
 # The flat config's CORE_UTILIZATION is emptied: ORFS refuses two floorplan
 # methods at once (job 5705829's first floorplan, 2026-10-23).
 export CORE_UTILIZATION  =
 export CORE_ASPECT_RATIO =
-export DIE_AREA  = 0 0 3640 2260
-export CORE_AREA = 4 4 3636 2256
+include $(TOP_DIR)/die.mk
 export MACRO_PLACEMENT_TCL = $(abspath $(TOP_DIR)/macro-placement.tcl)
 export MACRO_PLACE_HALO    = 10 10
 

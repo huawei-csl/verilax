@@ -54,3 +54,15 @@ export MACRO_PLACE_CHANNEL    = 12 12
 
 export CTS_BUF_CELL    = BUFx8_ASAP7_75t_R
 export TNS_END_PERCENT = 100
+
+# --- pins (TODO #120o, 2026-12-07) ---------------------------------------------------
+# The top floorplan decides this block's pins. hw/pnr/assign-pins.py gives every net
+# to a facing core block one coordinate, the same on both blocks, and spreads the
+# rest over the edge toward the glue; io-pins.tcl places each one, so place_pins has
+# nothing left to do. The first hardening (`base`) put its pins on all four sides
+# wherever place_pins chose: the top's global route then overflowed ~3 M on these
+# edges, however wide the channels. This hardening is the variant `facing`; `base`
+# stays on disk beside it. Its 1_synth is base's (hardlink it into facing/): the
+# netlist is the same, only the floorplan changes.
+export FLOW_VARIANT   = facing
+export IO_CONSTRAINTS = $(abspath $(BLOCK_DIR)/io-pins.tcl)

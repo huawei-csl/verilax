@@ -1,26 +1,22 @@
-# XSTop's eight hardened blocks (TODO #120o, #120r): fixed positions, in um, lower-left
+# XSTop's eight hardened blocks (TODO #120o, #120r): fixed positions, lower-left
 # corners, R0. Sourced by ORFS's macro placement (MACRO_PLACEMENT_TCL) before
 # rtl_macro_placer, which then has nothing left to place.
 #
-#   OpenLLC  1879.914 sq   (40, 40)     the four LLC banks
-#   Backend   975.444 sq   (1980, 40)
-#   MemBlock  735.593 sq   (1980, 1076)  above Backend, the pair with ~10 k shared pins
-#   Frontend  567.744 sq   (3016, 40)    right of Backend
-#   L2Top     550.139 sq   (2776, 1076)  right of MemBlock, above Frontend
-#   OpenNCB   ~348 sq      (1980, 1872)  above MemBlock, right of OpenLLC: the LLC bridge
-#   OpenNCB_1 ~241 sq      (2388, 1872)  right of OpenNCB: the MMIO bridge
-#   MemMisc   ~441 sq      (2776, 1686)  above L2Top, right of the bridges: nocMisc
-# (the glue blocks' sides are their 40 %-utilisation floorplans, #120r)
-set positions {
-  OpenLLC  {40 40}
-  Backend  {1980 40}
-  MemBlock {1980 1076}
-  Frontend {3016 40}
-  L2Top    {2776 1076}
-  OpenNCB   {1980 1872}
-  OpenNCB_1 {2388 1872}
-  MemMisc   {2776 1686}
-}
+# The positions are block-positions.tcl, GENERATED with the core blocks' pins by
+# hw/pnr/assign-pins.py (2026-12-07): the four core blocks' pins face each other
+# at the same coordinates on both sides of each channel, so the core positions
+# and those blocks' io-pins.tcl change together or not at all.
+#
+#   MemMisc  OpenNCB_1  OpenNCB
+#   Frontend | MemBlock | L2Top |  OpenLLC
+#   Frontend | Backend  |       |
+#
+# The first arrangement (OpenLLC left, the core blocks right, 60 um channels,
+# die 3640 x 2260) was routed over the `base` blocks, whose pins sat on all four
+# sides: its grt overflowed 3.05 M; the same arrangement spread to 200/400 um
+# channels still 2.54/2.66 M (probes 1-2 on the big-memory host); this one with the
+# pins moved top-down 129 k (probe 3).
+source [file join [file dirname [info script]] block-positions.tcl]
 set placed 0
 foreach inst [[ord::get_db_block] getInsts] {
   set master [[$inst getMaster] getName]
