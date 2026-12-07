@@ -143,8 +143,8 @@ owns.
 
 ## The designs
 
-Seven, in three modes, and the spread between them is the most useful thing
-about having more than one: `fir`, its fork `fir10ghz` and `rv32i` are trees
+Eight, in three modes, and the spread between them is the most useful thing
+about having more than one: `fir`, its fork `fir10ghz`, `rv32i` and `aes` are trees
 whose clauses *are* the design; `cva6-ara` and `xiangshan` project designs other
 repositories own; and `mempool`, with its delta tree `mempool-pulp`, re-derives a
 published design from its paper alone. A format that only ever ran in one mode
@@ -164,6 +164,7 @@ co-simulation top, so nothing here has yet *run* that elaboration.
 | [`fir`](designs/fir/ndf/README.md) | a 6-tap fixed-point systolic FIR — one `int8` sample per clock, `int32` exact result, no processor. The smallest tree, and the only design here whose RTL was written *from* its normative description | `dataflow` | 19 / 27 |
 | [`fir10ghz`](designs/fir10ghz/ndf/README.md) | `fir`, forked to be driven from 250 ps to a 100 ps period with latency up to 25 cycles, one measured architectural step at a time — each logged in [`ITERATIONS.md`](designs/fir10ghz/ITERATIONS.md), `fir`'s own history included | `dataflow` | 19 / 27 |
 | [`rv32i`](designs/rv32i/ndf/README.md) | a minimal RV32I core — single-cycle, Harvard, no CSRs, no traps, no privilege modes. A specification with a golden model and a program corpus, and no implementation yet | `compute` | 17 / 27 |
+| [`aes`](designs/aes/ndf/README.md) | an AES-128 encryption accelerator — FIPS-197's cipher for a 128-bit key, one round per clock, the ciphertext eleven cycles after the request. A specification with a golden model that reproduces the standard's worked examples, and no implementation yet; to be measured beside the AES core the place-and-route toolchain carries as a benchmark | `dataflow` | 18 / 27 |
 | [`cva6-ara`](designs/cva6-ara/ndf/README.md) | a CVA6 + Ara vector CPU complex, `cv64a6_imafdcv_sv39` hosting Ara at 2 lanes / VLEN 2048. Clauses read out of somebody else's configuration packages, honestly labelled as interpretation | `compute` | 11 / 27 |
 | [`xiangshan`](designs/xiangshan/ndf/README.md) | XiangShan Kunminghu at `MinimalConfig` — an 8-wide out-of-order RV64GCVH core with a 48-entry reorder buffer, measured once at 1.389 instructions per cycle. The Chisel is vendored and elaborated here (D-0007); every parameter clause is gated against it, and the physical stages run on its elaboration | `compute` | 7 / 27 |
 | [`mempool`](designs/mempool/ndf/README.md) | MemPool — 256 RISC-V cores sharing a 1 MiB L1 that each reaches in at most five cycles, re-derived from its TC 2023 paper — the article and its arXiv source, plot data included — without reading the reference implementation (a clean room, D-0001; how it was kept, and the one relay it found: [`docs/clean-room-audit.md`](docs/clean-room-audit.md)). A first implementation in parameterised SystemVerilog, simulated on reduced clusters; the flow hardens one tile (D-0006) | `compute` | 12 / 27 |

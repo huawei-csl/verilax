@@ -1,0 +1,89 @@
+# NDF — AES-128 Encryption Accelerator
+
+This folder is the **complete normative description** of a block-cipher
+accelerator: one 128-bit plaintext block and one 128-bit key in, the AES
+ciphertext block out eleven cycles later, one round per clock.
+
+```text
+ct = Cipher(pt, KeyExpansion(key))        FIPS-197, Nk = 4, Nb = 4, Nr = 10
+```
+
+There is no processor here, no bus, no mode of operation and no decryption. It
+is the encryption half of AES at one key size, which is also the function the
+most widely used open benchmark of this kind computes ([[D-0001]]).
+
+## Authority — this tree *is* the design
+
+As with [`../../rv32i/`](../../rv32i/ndf/README.md), there is no source design
+document and no RTL behind this tree, and there is an external authority in
+front of it:
+
+1. **FIPS 197** — external and normative. It owns the cipher: the field, the
+   S-box, the four transformations, the key expansion and the order they are
+   applied in. A clause here MUST NOT redefine any of it. The tree restates what
+   it uses in full, so an implementation can be built with the standard closed,
+   and each restating clause carries `origin=fips-197#<section>`; a clause that
+   drifts from the standard is a defect in the clause. The standard is cited,
+   not copied into this repository ([[Q-003]]).
+2. **This tree**, for everything the standard leaves to an implementation — the
+   ports, the handshake, the latency, how many rounds a clock cycle holds, the
+   clock.
+
+Conformance is an equality, as it is for [`../../fir/`](../../fir/ndf/README.md):
+for every key and every plaintext the observed ciphertext equals the one the
+standard defines ([[CHR-SCOPE-002]]). The standard publishes worked examples,
+which makes the oracle itself checkable against something this repository did
+not write ([[VER-KAT-001]]).
+
+## Layout
+
+```text
+ndf/
+  ndf.yaml              manifest: ID prefixes, layers, sources, lint config
+  NDF_changes.md        change log: one entry per landed change to this tree
+  00-charter/           scope, goals, non-goals (CHR-*), glossary (DEF-*)
+  10-architecture/
+    datapath.md         ARCH-*   the round datapath, the key datapath, control
+  20-behavior/
+    cipher.md           AES-*, KEY-*   the cipher, restated from FIPS-197
+  30-interfaces/
+    block.md            IO-*     the block interface and its handshake
+  40-constraints/       CON-*
+  50-verification/
+    acceptance.md       VER-*    what MUST be checked, one criterion per contract
+    model.md            VER-*    the golden model that does the checking
+  decisions/            D-* decision records (the "why")
+  open/                 Q-* open questions and tracked holes
+```
+
+## Conventions
+
+Identical to [`../../NDF.md`](../../NDF.md). `origin=fips-197#<section>` names a
+section of the standard by its 2001 numbering; `derived-from=` is unused, because
+the standard is not a file in this repository. **No groups.**
+
+Lint this tree with:
+
+```sh
+scripts/ndf.py --design aes check
+```
+
+## Status
+
+Baseline `spec-v0.1`, `status=draft` throughout. Nothing implements the tree
+yet; the golden model exists and reproduces the standard's worked examples.
+
+Three things are not settled, and each is an open question rather than a number
+written with more confidence than it has:
+
+- **the clock period** is `level=tbd` ([[CON-TIME-001]], [[Q-001]]): nothing has
+  been synthesised, and the only period on record is the one the reference
+  benchmark is constrained at, which is a property of another design;
+- **what the ciphertext port shows between results** ([[IO-OUT-001]],
+  [[Q-002]]): the clause permits any value, and with the mechanism chosen that
+  value is the round state;
+- **the standard is cited rather than copied** ([[Q-003]]), so an `origin=` here
+  resolves to a section number and not to a file a gate can open.
+
+The tree makes **no security claim** beyond computing the cipher: no resistance
+to timing, power or fault attacks is specified ([[CHR-SCOPE-003]]).

@@ -1,0 +1,65 @@
+# Implementation manifest for the AES-128 encryption accelerator.
+# Schema: scripts/design.py. Every path is repo-relative.
+#
+# The specification and its golden model exist; nothing implements the design
+# yet. The `rtl:` block names where the implementation will live, so `impl`
+# reports the gap by name instead of the flow discovering it as a missing file.
+design: aes
+title: AES-128 encryption accelerator — one round per clock
+
+ndf: designs/aes/ndf
+
+# harness.yaml's design class. `dataflow` is what CHR-SCOPE-002 says in other
+# words: no programmer-visible architecture, so conformance is an equality
+# against a golden model. VER-MODEL-001 carries the `model=` binding, so the
+# oracle needs no entry here.
+class: dataflow
+
+rtl:
+  root: designs/aes/hw
+  top: aes128_top
+  entry: designs/aes/hw/aes128_top.py
+  module: Aes128Top
+  pycircuit: 6
+
+build: designs/aes/build
+tests: designs/aes/tests
+surface:
+
+# A measurement probe, not a requirement: CON-TIME-001 is level=tbd and Q-001
+# holds it open. 380 ps is the period the reference benchmark is constrained at
+# in ASAP7 (CON-REF-001), which is the period the comparison will first be run at.
+clock-ns: 0.38
+
+flow:
+  deps:          run
+  spec:          run
+  params:        n/a       no clause-to-code surface map is declared for this design
+  unit:          run
+  impl:          run
+  impl-gate:     run
+  rtl:           run
+  backends:      run
+  check-pycc:    run
+  soc:           n/a       no SoC and no register map — CHR-SCOPE-001: the block has no bus
+    interface and no configuration register
+  fw:            n/a       CHR-SCOPE-002 — this block executes no programs, so there are none
+    to build
+  rtlsim:        run
+  conform-rtl:   run
+  check-backends: n/a       same — system verification replays program traces against an interface
+    this block does not have
+  sweep:         n/a       same — there is no program corpus to sweep
+  coverage:      run
+  isa:           n/a       CHR-SCOPE-002 — this block has no programmer-visible architecture, so
+    there is nothing to conform to
+  synth:         run
+  lec:           run
+  conform-synth: run
+  pnr:           run
+  conform-pnr:   run
+  signoff:       run
+  power:         run
+  esl:           n/a       no performance model in this repository models this design
+  model:         n/a       model/tests exercises that performance model
+  perf:          n/a       there is no performance model here to compare against the RTL
