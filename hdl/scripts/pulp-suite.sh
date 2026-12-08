@@ -34,6 +34,9 @@
 # ${XDG_DATA_HOME:-~/.local/share}/verilax/pulp-suite, so every worktree shares
 # one copy; PULP_SUITE_ROOT overrides it. Nothing is ever written under the
 # repository by this script.
+{   # Bash parses this whole group before it runs a line of it, and `}; exit` at
+    # the bottom is the last thing it reads from this file, so an edit saved while
+    # this runs cannot splice into it (scripts/tests/test_parse_whole.py).
 set -euo pipefail
 
 VERSION="0.2.2"
@@ -175,3 +178,4 @@ case "${1:-}" in
   -h|--help|'') sed -n '2,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
   *) die "unknown command '$1' (fetch, check, where, env, designs)" ;;
 esac
+}; exit
