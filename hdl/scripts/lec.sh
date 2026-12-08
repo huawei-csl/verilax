@@ -8,7 +8,7 @@
 #   hdl/scripts/lec.sh --timeout 900      # per-module cap (default: the design's)
 #   hdl/scripts/lec.sh --skip mac_cell    # exclude a module
 #   hdl/scripts/lec.sh --flat             # the pre-#65 recipe, for comparison
-#   hdl/scripts/lec.sh --no-sec           # no ABC fallback after a SAT timeout
+#   hdl/scripts/lec.sh --no-sec           # no ABC fallback after a SAT timeout or UNPROVEN
 #
 # Outputs, under <out-dir>/lec/, where <out-dir> is the design's own build root
 # from designs/<name>/design.yaml — no two designs share one:
@@ -59,7 +59,7 @@
 #   mac_cell (8x8 signed mult)   equiv_simple  1155 s   dprove  37 s   PROVEN
 #   muldiv   (64-bit datapath)   equiv_simple  TIMEOUT at 600 s   dprove  24 s
 #
-# So when the SAT engine times out on a module, this script builds a sequential
+# So when the SAT engine times out on a module (or leaves cones unproven), this script builds a sequential
 # miter (yosys `miter -equiv`), wraps it so that rst is forced high in cycle 0
 # and the mismatch check starts in cycle 1, exports AIGER and calls ABC. A row
 # proven that way says `-sec` in the method column, because it is a DIFFERENT
@@ -193,7 +193,7 @@ if [ -z "${ABC}" ]; then
     esac
 fi
 if [ "${SEC}" = 1 ] && ! command -v "${ABC}" >/dev/null 2>&1; then
-    warn "no ${ABC} — SAT timeouts will stay TIMEOUT (set ABC_EXE, or --no-sec to silence)"
+    warn "no ${ABC} — SAT timeouts and UNPROVEN rows stay as they are (set ABC_EXE, or --no-sec to silence)"
     SEC=0
 fi
 
@@ -366,12 +366,17 @@ EOF
     fi
 
     # #69: a SAT timeout is an unanswered question, so ask ABC the after-reset
-    # version of it before recording one. Same gold/gate preparation, then a
+    # version of it before recording one. So is an UNPROVEN row: equiv_simple
+    # and equiv_induct failing is not a counterexample, only a cone the any-state
+    # induction could not close -- e.g. a register whose output synthesis wired
+    # straight to a port, so the pairing by name misses it. ABC either proves it
+    # after reset (`-sec`) or returns the counterexample that makes it a real
+    # UNPROVEN. Same gold/gate preparation, then a
     # sequential miter instead of $equiv cells, the sec_top wrapper, AIGER out,
     # `dprove`. The header says why the two engines differ and what `-sec`
     # claims; `zero` pins the exporter's don't-care initial values to a defined
     # state, which the wrapper then makes irrelevant from cycle 1 on.
-    if [ "${verdict}" = TIMEOUT ] && [ "${SEC}" = 1 ]; then
+    if { [ "${verdict}" = TIMEOUT ] || [ "${verdict}" = UNPROVEN ]; } && [ "${SEC}" = 1 ]; then
         sec_ys="${LEC_DIR}/${m}.sec.ys"
         sec_log="${LEC_DIR}/${m}.sec.log"
         sec_aig="${LEC_DIR}/${m}.sec.aig"
@@ -429,9 +434,9 @@ EOF
                 verdict=PROVEN; method="${method}-sec"
             elif grep -q 'Networks are not equivalent' "${sec_abc}"; then
                 verdict=UNPROVEN; method="${method}-sec"
-            fi   # UNDECIDED or a timed-out ABC leaves TIMEOUT standing
+            fi   # UNDECIDED or a timed-out ABC leaves the SAT verdict standing
         else
-            warn "${m}: SEC miter export failed or timed out (${sec_log#"${REPO_DIR}/"}) — TIMEOUT stands"
+            warn "${m}: SEC miter export failed or timed out (${sec_log#"${REPO_DIR}/"}) — ${verdict} stands"
         fi
         set -e
         secs=$((SECONDS - t0))
