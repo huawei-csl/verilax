@@ -67,7 +67,7 @@ def test_an_in_progress_report_says_so_before_anything_else(tmp_path):
     assert "NOT FINAL" in bluf and "`rtl` is running now" in bluf
     # Ahead of the counts it qualifies: a reader meeting "none failed" first has
     # already been told the wrong thing.
-    assert bluf.index("NOT FINAL") < bluf.index("stage(s) ran green")
+    assert bluf.index("NOT FINAL") < bluf.index("ok of")
 
 
 def test_stages_not_yet_reached_are_pending_and_not_absent(tmp_path):

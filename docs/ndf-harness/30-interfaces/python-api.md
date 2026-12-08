@@ -151,7 +151,8 @@ signature given:
 
 ```text ndf:normative
 name | kind | signature or value | meaning
-BOX_CAPTION | dict | — | artifact kind -> the caption printed under its box
+GDS_PATH | dict | — | synthesis path ('pycircuit', 'vendored') -> the caption's one sentence on where the GDS box came from
+GUIDE_DOC | Path | — | docs/reading-status-reports.md, the reading guide every board links once
 COLOUR | dict | — | verdict -> its colour on the board and in the figure
 CPITCH | int | 244 | figure column pitch, px
 DETAIL_MAX | int | 3 | most detail lines under a box

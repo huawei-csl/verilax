@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -76,8 +77,9 @@ def test_a_stage_this_run_skipped_keeps_the_row_of_the_run_that_ran_it(tmp_path)
     _render(tmp_path, _run(tmp_path, "run1", [("rtl", "ok"), ("synth", "ok")], "2026-10-01 10:00 UTC"))
     md = _render(tmp_path, _run(tmp_path, "run2", [("pnr", "PARTIAL")], "2026-10-02 10:00 UTC"))
     synth, pnr = _row(md, "synth"), _row(md, "pnr")
-    assert "✅ ok" in synth and "(this run)" not in synth
-    assert "(this run)" in pnr
+    # synth's row is run1's, with run1's date: not marked as this run's.
+    assert "✅ ok" in synth and "this run" not in synth
+    assert "this run" in pnr
     assert md.index("| `synth` |") < md.index("| `pnr` |")
     state = (tmp_path / "status" / "logs" / "stages.tsv").read_text()
     assert re.search(r"^synth\tok\t.*\trun1\t", state, re.M)
@@ -121,7 +123,7 @@ def test_a_stage_whose_input_moved_after_it_ran_is_out_of_sync(tmp_path):
     assert "out of sync" in _row(md, "synth")
     assert "out of sync" not in _row(md, "rtl")
     bluf = md.split("::: bluf")[1].split(":::")[0]
-    assert "stage(s) are out of sync" in bluf and "`synth`" in bluf
+    assert "**Out of sync (1):** `synth`" in bluf
     svg = (tmp_path / "status" / "logs" / "flow-graph.svg").read_text()
     assert f'stroke="{STALE_RED}"' in svg and "out of sync" in svg
 
@@ -166,7 +168,7 @@ def test_a_pulled_record_is_folded_into_the_local_board(tmp_path):
                        capture_output=True, text=True, cwd=REPO_ROOT)
     assert r.returncode == 0, r.stderr
     md = (out / "status.md").read_text()
-    assert "◐ PARTIAL" in _row(md, "pnr") and "(this run)" in _row(md, "pnr")
+    assert "◐ PARTIAL" in _row(md, "pnr") and "this run" in _row(md, "pnr")
     assert "✅ ok" in _row(md, "synth")
     assert "routed on the cluster" in (out / "logs" / "pnr.log").read_text()
     assert "/storage/nowhere" not in _row(md, "synth")
@@ -196,3 +198,24 @@ def test_a_renamed_stage_keeps_its_row_and_a_removed_one_leaves_the_board(tmp_pa
     assert "✅ ok" in _row(md, "check-pycc")
     # The log moved with the row.
     assert "in run1" in (tmp_path / "status" / "logs" / "check-pycc.log").read_text()
+
+
+def test_recent_runs_are_a_grid_with_every_stage_and_no_truncation(tmp_path):
+    """"Recent runs" used to list a run's stages as text and cut it at ten ("… 9
+    more"). The grid has a row per stage and a column per run, one glyph each."""
+    _build(tmp_path, synth_age=50, rtl_age=100)
+    run1 = _run(tmp_path, "run1", [("rtl", "ok"), ("synth", "FAIL")], "2026-10-01 10:00 UTC")
+    _render(tmp_path, run1)
+    # Collected, as flow.sh leaves a finished run's record beside the board.
+    shutil.copytree(run1, tmp_path / "status" / "logs" / "runs" / "run1")
+    md = _render(tmp_path, _run(tmp_path, "run2", [("synth", "ok"), ("pnr", "PARTIAL")], "2026-10-02 10:00 UTC"))
+    hist = md.split("# Recent runs", 1)[1].split("# Reproducing", 1)[0]
+    assert "more" not in hist
+    # Newest first: run2 is column 1 and this run, run1 column 2.
+    assert re.search(r"^\| 1 \| 2026-10-02 [0-9:]+ · this run \|", hist, re.M)
+    assert re.search(r"^\| 2 \| 2026-10-01 [0-9:]+ · \[record\]", hist, re.M)
+    rows = {m.group(1): [c.strip() for c in m.group(2).split("|")]
+            for m in re.finditer(r"^\| `([^`]+)` \| (.*) \|$", hist, re.M)}
+    assert rows["rtl"] == ["", "✅"]          # run2 did not select it
+    assert rows["synth"] == ["✅", "❌"]
+    assert rows["pnr"] == ["◐", ""]

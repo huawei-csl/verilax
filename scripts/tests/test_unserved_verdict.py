@@ -54,23 +54,32 @@ def _row(md: str, stage: str) -> str:
 
 
 def _bottom_line(md: str) -> str:
-    return next(line for line in md.splitlines() if line.startswith("**Bottom line.**"))
+    return md.split("::: bluf", 1)[1].split("\n:::", 1)[0]
+
+
+def _not_applicable(md: str) -> str:
+    """The one line under the stage table that names every n/a stage."""
+    return next(line for line in md.splitlines() if line.startswith("**Not applicable to"))
 
 
 def _check_apart(md: str, state: str) -> None:
     assert "⊘ unserved" in _row(md, "power")
     assert "n/a" not in _row(md, "power")
-    assert "— n/a" in _row(md, "esl")
+    # An n/a stage is not a row of the stage table and has no stage detail; it
+    # is named, with its reason, in the line and the fold under the table.
+    assert not re.search(r"^\| `esl` \|", md, re.M)
+    assert "## `esl`" not in md
     assert re.search(r"^power\tunserved\t", state, re.M)
     assert re.search(r"^esl\tn/a\t", state, re.M)
+    # `esl` is excused and `power` is not, and the line that lists what does not
+    # apply must name only the first.
+    na_line = _not_applicable(md)
+    assert "`esl`" in na_line and "`power`" not in na_line
+    assert f"- `esl` — {_reason('esl')}" in md
     bottom = _bottom_line(md)
-    # `esl` is excused and `power` is not, and the sentence that says "not gaps"
-    # must name only the first.
-    na_sentence = re.search(r"do not apply to this design at all — ([^.]*)\.", bottom)
-    assert na_sentence and "`esl`" in na_sentence.group(1)
-    assert "`power`" not in na_sentence.group(1)
-    assert re.search(r"\*\*unserved\*\* — `power`\. Those ARE gaps", bottom)
-    assert "1 are owed and unserved" in bottom
+    # ...and the bottom line names `power` as unserved, a gap, and counts it.
+    assert re.search(r"\*\*1 unserved\*\* — owed and not served, a gap: `power`", bottom)
+    assert "1 n/a" in bottom
     assert "## `power` — unserved" in md
     assert "Owed by `rv32i` and not served by this repository" in md
 
@@ -91,7 +100,8 @@ def test_an_older_n_a_row_for_an_unserved_stage_is_relabelled(tmp_path):
 def test_an_n_a_row_with_another_reason_stays_n_a(tmp_path):
     """A real `n/a` under an earlier manifest is not rewritten into a claim it never made."""
     md, state = _render(tmp_path, [("power", "n/a", "no power stage for this design")])
-    assert "— n/a" in _row(md, "power")
+    assert "`power`" in _not_applicable(md)
+    assert "- `power` — no power stage for this design" in md
     assert re.search(r"^power\tn/a\t", state, re.M)
 
 

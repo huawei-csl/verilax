@@ -229,7 +229,12 @@ so, by name, before it starts. It warns; it never refuses.
 
 ## The status file
 
-A design has **one** status board, not one report per run:
+A design has **one** status board, not one report per run. A report carries
+only what is true of its design; what every report shares (what each verdict,
+column and figure box means) is [`docs/reading-status-reports.md`](../../../docs/reading-status-reports.md),
+linked once from the top of each. A generic explanation belongs there, not in
+`flow_report.py`'s prose.
+
 
 | Path under `designs/<name>/reports/status/` | What it is |
 | --- | --- |

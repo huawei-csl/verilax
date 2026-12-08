@@ -701,8 +701,9 @@ artifacts:
       slot of its own or it lands behind its own input. Row 1 rather than a new
       column 8: row 1 is already what row 0's spine was measured into — `mapped`
       beside the GDS, `lecrep` beside the routed netlist — and this is the watts
-      beside them. `signoff` stays the last box on the top row, which its caption
-      in `flow_report.py` says outright, and the figure does not grow.
+      beside them. `signoff` stays the last box on the top row, which the reading
+      guide (`docs/reading-status-reports.md`) says outright, and the figure
+      does not grow.
 ```
 
 ## Artifact `check-pycc-stimulus` {#MAN-ART-027}

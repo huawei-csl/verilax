@@ -11,6 +11,23 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-08 — the status board's shared explanations move to one reading guide
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `30-interfaces/python-api.md`, `10-architecture/manifest/09-artifacts.md`
+  (and its source in `harness.yaml`) · prefixes `CLI` `MAN` · baseline `spec-v0.1`
+- **Kind:** modified
+- **Source:** `docs/reading-status-reports.md` (new, outside this tree): what every
+  board shares — the verdicts, the columns, each figure box — written once and
+  linked from the top of each board, which now carries only its design's facts
+- **Clauses modified:** `CLI-API-004` (`BOX_CAPTION` is gone; `GDS_PATH`, the
+  caption's one design-dependent sentence, and `GUIDE_DOC` take its row);
+  `MAN-ART-026` (an explanatory comment: the reading guide, not the figure's
+  caption, says `signoff` is the last box on the top row). No `since=` or
+  baseline change.
+- **Invalidates:** nothing measured. The board's presentation is outside this
+  tree ([[D-0012]]); `CLI-REP-001`'s state rules are unchanged.
+
 ### 2026-12-08 — the report figure draws a Spire run as Spire
 
 - **Author:** andri · **Commit:** this entry's

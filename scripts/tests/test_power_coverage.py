@@ -350,8 +350,13 @@ def test_the_note_fits_the_box_it_is_drawn_in(tmp_path: Path, facts):
 
 
 def test_the_caption_explains_the_fraction_on_the_box(tmp_path: Path):
-    """A number on a box and no word for what it means is decoration."""
-    assert "propagates activity" in REPORT.BOX_CAPTION["power"]
+    """A number on a box and no word for what it means is decoration.
+
+    What each box means is the same in every report, so it is written once, in
+    the reading guide every report links (`flow_report.GUIDE_DOC`)."""
+    guide = (Path(REPORT.__file__).resolve().parents[1] / REPORT.GUIDE_DOC).read_text()
+    power = guide.split("**The `power` box**", 1)[1].split("\n- ", 1)[0]
+    assert "propagates" in power and "activity" in power and "seeded" in power
 
 
 # ── and the prose, which is the only place the cause is written down ──────

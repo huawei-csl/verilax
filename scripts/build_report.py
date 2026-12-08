@@ -47,6 +47,12 @@ div.bluf {
   margin: 14px 0 18px 0;
 }
 div.bluf > p:last-child { margin-bottom: 0; }
+/* the status board's bottom line is a short list of facts under one line */
+div.bluf > ul { margin: 6px 0 0 0; padding-left: 20px; }
+div.bluf > ul > li { margin: 2px 0; }
+/* a fold, e.g. the reasons a design's n/a stages do not apply */
+details > summary { cursor: pointer; color: #595757; }
+details[open] > summary { margin-bottom: 4px; }
 
 /* implicit_figures: pandoc wraps a lone image in <figure> and its alt in
    <figcaption>; keep wide SVGs from overflowing the column */
