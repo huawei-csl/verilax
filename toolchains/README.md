@@ -380,16 +380,21 @@ How it was checked:
   testbench, both FIFOs, and the FIR experiment's `cs`, `plain` and `arith`
   variants.
 
-The commit is not pushed. The branch exists in this host's module store only,
-so a fresh clone cannot check the pin out until `verilax/reset-style` is
-pushed to `huawei-csl/spire-hdl` (or to a fork the URL then names). Pushing
-it, and offering it upstream as a pull request, are not decided yet.
+The branch `verilax/reset-style` is pushed to the fork `renzoandri/spire-hdl`
+and offered upstream as [huawei-csl/spire-hdl#14][spire-pr14] (opened
+2026-12-08; upstream's CI passed). Upstream serves the commit through the pull
+request's ref, so `.gitmodules` keeps the upstream URL and a fresh clone
+fetches `a55e665` from there. If the request is merged, the pin can move to
+the merge commit on upstream `main`. If it is closed unmerged, upstream still
+keeps the request's ref, but the fork is then the branch's real home and
+`.gitmodules` should name it.
 
 The FIR experiment (#158) still uses its workaround: the reset muxed into each
 next state and the port renamed after emission. That keeps its recorded result
 reproducible, and its variants emit byte-identical Verilog at both pins.
 
 [spire]: https://github.com/huawei-csl/spire-hdl
+[spire-pr14]: https://github.com/huawei-csl/spire-hdl/pull/14
 
 ## Chisel — for a vendored Chisel design (XiangShan)
 
