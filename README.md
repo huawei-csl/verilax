@@ -389,7 +389,7 @@ scripts/wt.sh land                  # rebase onto main, re-verify if it moved, f
   its numbers still belong to the tree it started from.
 - **A worktree starts light.** It links what the main checkout ignores (`.venv`,
   `hdl/scripts/local.env`, the forbidden-term list) and nothing more.
-  Submodules come on request (`scripts/wt.sh sub toolchains/pycircuit`, offline,
+  Submodules come on request (`scripts/wt.sh sub toolchains/pycircuit6`, offline,
   from the main checkout's own copy), and `designs/*/build` starts empty, so a
   flow run in a worktree starts cold.
 - **Work already sitting in the main checkout** moves with `scripts/wt.sh adopt

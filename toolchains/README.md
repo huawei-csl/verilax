@@ -8,8 +8,7 @@ area over time.
 
 | Path | Purpose |
 | --- | --- |
-| `pycircuit6/` | Git submodule for pyCircuit 6 (PTO-ISA): the hardware language and its compiler, which every ported design uses — see below |
-| `pycircuit/` | Git submodule for pyCircuit 4: the hardware DSL frontend and the `pycc` backend, kept for designs not yet ported — see below |
+| `pycircuit6/` | Git submodule for pyCircuit 6 (PTO-ISA): the hardware language and its compiler, which every pyCircuit design uses — see below (pyCircuit 4 is retired) |
 | `openroad/` | Git submodule for OpenROAD-flow-scripts (RTL→GDS) and the ASAP7 PDK — see below |
 | `spire/` | Git submodule for Spire HDL: a Python RTL DSL with ABC/mockturtle logic optimisation built in, the second front end beside pyCircuit (TODO #168; the toolchain so far, no design yet) — see below |
 | *(none)* — Chisel | Not a submodule: JDK, Mill and firtool at pinned versions, installed host-locally by [`hdl/scripts/chisel-toolchain.sh`](../hdl/scripts/chisel-toolchain.sh) — see below |
@@ -17,15 +16,16 @@ area over time.
 The submodules are not populated by a plain `git clone`. Fetch them with:
 
 ```sh
-git submodule update --init toolchains/pycircuit6 toolchains/pycircuit toolchains/openroad
+git submodule update --init toolchains/pycircuit6 toolchains/openroad
 ```
 
 **In a git worktree** (`scripts/wt.sh new`) the submodules stay uninitialised,
 and that is fine: `hdl/scripts/toolchains.sh`, which `scripts/flow.sh` and every
-`hdl/scripts/*.sh` source, resolves `PYCIRCUIT6_ROOT`, `PYCIRCUIT_ROOT`, `OPENROAD_ROOT`,
-`ORFS_DIR` and `SPIRE_ROOT` to the checkout's own `toolchains/<name>` when it is populated and to
-the main checkout's otherwise. The tools are only read, so one built compiler per pyCircuit and
-one ORFS serve every worktree. A run's provenance records the path and revision
+`hdl/scripts/*.sh` source, resolves `PYCIRCUIT_ROOT` (`toolchains/pycircuit6`),
+`OPENROAD_ROOT`, `ORFS_DIR` and `SPIRE_ROOT` to the checkout's own
+`toolchains/<name>` when it is populated and to the main checkout's otherwise.
+The tools are only read, so one built compiler and one ORFS serve every
+worktree. A run's provenance records the path and revision
 it used next to the gitlink, so a main checkout whose submodule has moved off
 the pin shows up in the report. An explicit `PYCIRCUIT_ROOT` / `ORFS_DIR` still
 wins.
@@ -37,52 +37,55 @@ them uninitialized (see [`openroad/`](#openroad--the-physical-flow) below).
 **Neither is needed to read, lint or test a specification.** The NDF trees, the
 linter and the golden models run on a Python venv alone; only generating RTL and
 taking it to a netlist needs anything under this directory. What that costs is
-an LLVM/MLIR prefix — 22.1.8 for pyCircuit 6, 19.1.7 for 4 — below.
+an LLVM/MLIR prefix — 22.1.8 for pyCircuit 6 — below.
 
-## Two pyCircuits, one per design
+## One pyCircuit, and the retired one
 
-pyCircuit 6 (PTO-ISA) rewrote the language and the compiler: the JIT frontend,
-`CycleAwareDomain` and `pycc` are gone, so a design moves by being ported, not
-by moving a pin. Until every design has moved (TODO #152), both are pinned and
-built side by side, and each design says which one it is written in:
+Every pyCircuit design here is written in pyCircuit 6 and names its root
+Module in its manifest:
 
 ```yaml
 rtl:
-  module: Fir6Top        # the root @ac.module; required for 6
-  pycircuit: 6           # toolchains/pycircuit6; unset means 4
+  module: Fir6Top        # the root @ac.module in rtl.entry
 ```
 
-`hdl/scripts/gen-rtl.sh`, `gen-backends.sh` and `hdl/verif/verify_rtl.py`
-(check-pycc) are the pyCircuit 6 route. Each hands a pyCircuit 4 design to the
-old route, kept whole beside it: `gen-rtl-pyc4.sh`, `gen-backends-pyc4.sh`,
-`hdl/verif/pyc4/`. `deps` probes the toolchain of the design it runs, and a
-run's record names it (`pycircuit_version`, `pycircuit_root`, `pycircuit_pin`).
-Both routes leave `<top>.ir`, a link to the IR both backends lower —
-`<top>.ac` under 6, `<top>.mlir` under 4 — which is harness.yaml's `ir`.
+(`rtl.pycircuit: 6`, which said so while pyCircuit 4 sat beside it, is still
+accepted and means nothing more; `4` is refused.) `hdl/scripts/gen-rtl.sh`,
+`gen-backends.sh` and `hdl/verif/verify_rtl.py` (check-pycc) are the one route;
+`deps` probes the toolchain of a design that names an `rtl.module`, and a run's
+record names it (`pycircuit_root`, `pycircuit_pin`). `<top>.ir` links to
+`<top>.ac`, the linked design both backends lower, which is harness.yaml's `ir`.
+`PYCIRCUIT6_ROOT`, the variable's name while two pyCircuits were pinned, is
+still read when `PYCIRCUIT_ROOT` is unset.
 
 pyCircuit 6 source cannot read its reset, so a clause about a port *while*
 reset is asserted — before the edge that resets the state — cannot be met in
 the design. `rtl.in-reset: <port>=<value> ...` names such ports and the
 generated wrapper (`hdl/scripts/pyc_export.py --in-reset`) holds each at its
-value while `rst` is high, one 2:1 mux a port; `rv32i` is the user (TODO #159a).
+value while `rst` is high, one 2:1 mux a port; `rv32i` is the user.
 Without it the wrapper is wiring only.
 
-Once no design is on 4, the `*-pyc4` files, `hdl/verif/pyc4/` and
-`toolchains/pycircuit` go, and `PYCIRCUIT6_ROOT` can take the plain name.
+**pyCircuit 4 is retired.** Its JIT frontend (`CycleAwareDomain`) and `pycc`
+backend were what this repository's designs were first written in; every one
+has been ported. Its last pin, `1afc298a` on the fork's `pnr` branch, is kept as
+the tag [`legacy/pyc4-pnr`][pyc4tag] on `huawei-csl/pyCircuit`. A design that
+still needs the pyCircuit 4 frontend for its own purposes — the design kept in
+its own clone records its unit tests with pyc4's `CycleAwareTb` and proves its
+port against its pyc4 source — pins it itself, in its own repository.
+
+[pyc4tag]: https://github.com/huawei-csl/pyCircuit/tree/legacy/pyc4-pnr
 
 ## `pycircuit6/` — pyCircuit 6, the hardware language and its compiler
 
 `pycircuit6/` pins [`PTO-ISA/pyCircuit`][pyc] — pyCircuit 6 — on the
 `huawei-csl` fork: upstream `main` at `24fa898` plus this repository's own
-commits on top (listed below). `pycircuit/` beside it is the older pyCircuit
-(a Python JIT frontend and the `pycc` backend). Upstream replaced both: a
-design is now *captured* — parsed, never run — compiled one source file per
+commits on top (listed below). It replaced pyCircuit 4 (a Python JIT frontend
+and the `pycc` backend; retired, see above): a design is now *captured* — parsed, never run — compiled one source file per
 published unit, linked into one verified design, and emitted to C++ or Verilog
-from that one artifact. `fir` and `rv32i` are written in it (`designs/fir/hw/`
-is the worked example); the designs not yet ported stay on `pycircuit/` — see
-"Two pyCircuits, one per design" above.
+from that one artifact. Every pyCircuit design here is written in it
+(`designs/fir/hw/` is the worked example).
 
-The pin is also the default the bootstrap resolves. `PYCIRCUIT6_ROOT` overrides
+The pin is also the default the bootstrap resolves. `PYCIRCUIT_ROOT` overrides
 it, on purpose: pointing the flows at another checkout is how a candidate
 pyCircuit gets measured without moving the pin.
 
@@ -204,174 +207,6 @@ conda create -p <prefix> -c conda-forge 'mlir==22.1.8' 'llvmdev==22.1.8' clangxx
 Put it anywhere outside the repository (it is ~2 GB of third-party binaries)
 and point `MLIR_PREFIX` at it. The command above is linux-64; check before
 assuming another platform has the same packages.
-
-## `pycircuit/` — pyCircuit 4, the frontend and `pycc` (designs not yet ported)
-
-`pycircuit/` pins [`huawei-csl/pyCircuit`][pyc] at commit **`6986756`** (branch
-`pnr`). It is where the whole hardware path starts: the Python DSL that a
-design's `rtl/` is written in — [`../designs/fir/hw/`](../designs/fir/hw/README.md)
-is the worked example here — and `pycc`, which lowers the MLIR that DSL emits to
-either C++ or Verilog.
-
-It is also the default the bootstrap resolves. `PYCIRCUIT_ROOT` overrides it, on
-purpose: pointing the flows at another checkout is how a candidate pyCircuit
-change gets tested against a design.
-
-### What the pin is
-
-`6986756` is the fork's `main` (`51e404b`, today identical to the original
-[`hengliao1972/pyCircuit`][pyc-upstream] `main`) plus the two commits that make a
-register written through several guarded writes come out with **one** driver
-instead of N:
-
-| Commit | Layer | Rebuild? |
-| --- | --- | --- |
-| `6d93c97` `fix(frontend): chain guarded register writes into one driver` | `compiler/frontend/pycircuit/hw.py`, 70 lines of Python | no |
-| `6986756` `fix(verilog): refuse to emit multi-driver nets instead of name-sorting them` | `compiler/mlir/{lib/Emit,include,tools}` | **yes** |
-
-Without the first one, a register written under several mutually exclusive
-guards emits one driver per guard rather than one driver in total. Every guard
-but the last is then dead, in the **C++ backend as well as in Verilog**, so the
-netlist and the simulator both stop implementing the design — and they stop
-agreeing with each other in the same way, which is what makes the failure hard
-to see from either side alone. The pattern shows up wherever a free list or a
-multi-cycle unit updates a register from several arms; on a large design that is
-hundreds of multiply-driven nets carrying thousands of redundant drivers.
-
-An earlier pin carried the same two fixes on the older `84b4028` base, but lived
-on a branch that existed in only one clone and nobody else could fetch. `pnr` is
-pushed, so the External Dependency Contract is satisfiable now.
-
-The base change was not free. `51e404b` added a guard in `pycircuit/dsl.py`
-refusing a `trunc` whose width is not narrower than its input, which makes a
-no-op truncation an error rather than a silent identity. Since `pyc.add`,
-`pyc.sub` and `pyc.mul` all return an operand's width and never widen, code that
-defensively truncated to the operand width has to stop doing so, or route the
-call through a helper that truncates only when there is something to remove.
-[`../designs/fir/hw/widths.py`](../designs/fir/hw/widths.py) is where that rule
-is written down on this side, along with the matching case for `sext`.
-
-The halves still cannot be mixed. `51e404b` widened `pyc.mux`'s assembly format,
-so a `pycc` built from this base rejects MLIR from a pre-`51e404b` frontend with
-`error: expected ','`, and the reverse pairing fails the same way. Build `pycc`
-from the pinned checkout, as below.
-
-### It carries no binaries
-
-Like `openroad/`, this submodule is source only — `pycc` is not committed
-anywhere and is not built by `git submodule update`. Build it from **this**
-checkout, because the frontend stamps the MLIR with `pyc.*` metadata that only a
-matching `pycc` consumes, and a mismatched pair is a configuration nothing
-detects:
-
-```sh
-export LLVM_DIR=$MLIR_PREFIX/lib/cmake/llvm MLIR_DIR=$MLIR_PREFIX/lib/cmake/mlir
-bash toolchains/pycircuit/flows/scripts/pyc build
-# -> toolchains/pycircuit/.pycircuit_out/toolchain/install/bin/pycc
-```
-
-`MLIR_PREFIX` is an LLVM/MLIR **19.1.7** prefix —
-[`mlir19/`](#mlir19--only-if-you-are-building-pycc) below is how to get one, and
-why you probably do not need to. `hdl/scripts/gen-rtl.sh` checks all of this up
-front and points at `PYCC` / `MLIR_PREFIX` / the git-ignored
-`hdl/scripts/local.env` for hosts that reuse an existing binary.
-
-The build ends with a warning it does not treat as an error, and a `pycc` that
-cannot start:
-
-```text
-pyc unresolved runtime dependencies: libLLVM.so.19.1
-```
-
-`file(GET_RUNTIME_DEPENDENCIES)` searches only the binary's own RUNPATH
-(`$ORIGIN/../lib`), so it warns instead of staging the nine libraries the
-loader wants. Finish the install by hardlinking them in, resolving each soname
-to its real file:
-
-```sh
-LIB=toolchains/pycircuit/.pycircuit_out/toolchain/install/lib
-for so in libLLVM.so.19.1 libstdc++.so.6 libgcc_s.so.1 libxml2.so.16 \
-          libz.so.1 libzstd.so.1 libicuuc.so.78 libicudata.so.78 libiconv.so.2; do
-    ln -f "$(readlink -f "$MLIR_PREFIX/lib/$so")" "$LIB/$so"
-done
-env -u LD_LIBRARY_PATH ldd "$LIB/../bin/pycc" | grep 'not found'   # expect nothing
-```
-
-Hardlinks, so this costs no disk, and `pycc` then needs neither `MLIR_PREFIX`
-nor `LD_LIBRARY_PATH` at run time — which is what makes the built toolchain
-self-contained enough for `flow.sh` to shell out to without a wrapper.
-
-One useful consequence of how the two fixes split: `6d93c97 → 6986756` touches
-only `compiler/mlir/`, so a `pycc` built at `6d93c97` pairs correctly with the
-pin's frontend. It simply lacks the emitter's own refusal to write a
-multi-driver netlist — which `hdl/scripts/gen-rtl.sh` gates on independently.
-
-### Verifying the pyCircuit pin
-
-```sh
-git submodule update --init toolchains/pycircuit
-hdl/scripts/gen-rtl.sh --check      # Python -> MLIR -> Verilog -> yosys elaboration
-```
-
-Elaboration is the cheap check: it proves the frontend and `pycc` are a matched
-pair and that the emitted Verilog is well-formed, including the per-module
-driver check that must report **0** multiply-driven nets. It does not prove the
-hardware is right — comparing both backends against a Python reference model is
-what does that, and it is a design's own conformance run rather than a property
-of this pin.
-
-[pyc]: https://github.com/huawei-csl/pyCircuit
-[pyc-upstream]: https://github.com/hengliao1972/pyCircuit
-### `mlir19/` — only if you are building `pycc`
-
-**Most work in this repository does not need this.** `pycc`, once built, carries
-the nine libraries it loads in its own `install/lib` (above) and starts with
-`MLIR_PREFIX` unset. An LLVM/MLIR prefix is a **build-time** dependency of
-`pycc` and nothing else — no flow stage reads one at run time.
-
-You need one when:
-
-- `pycc` has never been built in this checkout (it is build output: neither this
-  repository nor the pyCircuit submodule tracks it, so a fresh clone has none), or
-- the pyCircuit pin moves and `pycc` has to be rebuilt against the new frontend.
-
-You do not need one to lint or query an NDF tree, to run a design's golden model
-or its `rv32i`/`cva6-ara` tests, or to read anything here.
-
-### Installing one
-
-It must be **19.1.7** — `pycc` links `libLLVM.so.19.1`, and the frontend and
-`pycc` are a matched pair in both directions. conda-forge packages exactly that,
-which is where the prefix this was developed against came from:
-
-```sh
-conda create -p toolchains/mlir19 -c conda-forge mlir=19.1.7 cmake ninja zlib zstd
-```
-
-`toolchains/mlir19/` is the location `hdl/scripts/local.env` looks in, and it is
-gitignored — 1.7 GB of third-party binaries is not this repository's to track.
-Any other location works too; export `MLIR_PREFIX` at it yourself. What a `pycc`
-build consumes is `lib/cmake/{llvm,mlir}` and the static MLIR libraries, so the
-check that the prefix is usable is:
-
-```sh
-toolchains/mlir19/bin/llvm-config --version     # 19.1.7
-ls toolchains/mlir19/lib/cmake/mlir             # MLIRConfig.cmake, …
-```
-
-Two caveats. The command above is **linux-64**; whether conda-forge ships
-`mlir=19.1.7` for another platform is worth checking rather than assuming. And
-it makes conda a prerequisite of building `pycc` — `micromamba` is a single
-static binary if a full install is unwelcome, in CI especially.
-
-For a byte-exact prefix rather than a re-solve, `conda list -p <prefix>
---explicit` writes a ~3 KB lock of 36 pinned URLs that `conda create --file`
-consumes. Worth tracking if more than one machine ever builds `pycc`; not worth
-it while that stays a single-host concern.
-
-Delete the prefix once `pycc` is built and its libraries are hardlinked in. It
-is inert from that point, and leaving 1.7 GB parked in the tree invites the
-belief that the flow depends on it.
 
 ## `openroad/` — the physical flow
 

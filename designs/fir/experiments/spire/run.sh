@@ -99,7 +99,7 @@ WORK="${BUILD}/pnr"
 ORFS="${ORFS_DIR}"
 CONFIG="${REPO_DIR}/designs/fir/pnr/config.mk"
 SDC="${REPO_DIR}/designs/fir/pnr/constraint.sdc"
-INC="${PYCIRCUIT_ROOT}/runtime/verilog"
+INC="${PYCIRCUIT_ROOT}/include/verilog"   # pyCircuit 6 primitives (pyc4's runtime/verilog is retired)
 mkdir -p "${OUT}"
 [ -d "${ORFS}" ] || die "no ORFS at ${ORFS}"
 hdl/scripts/spire-toolchain.sh check > "${OUT}/spire-toolchain.txt" 2>&1 \

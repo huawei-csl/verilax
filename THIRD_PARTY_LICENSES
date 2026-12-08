@@ -120,8 +120,8 @@ that license, whatever this list says about its directory.
      toolchains/openroad          OpenROAD-flow-scripts    BSD-3-Clause (scripts);
                                                            tools and platforms
                                                            carry their own
-     toolchains/pycircuit,        huawei-csl/pyCircuit     BSD-3-Clause (LICENSE;
-     toolchains/pycircuit6                                 its CONTRIBUTING.md
+     toolchains/pycircuit6        huawei-csl/pyCircuit     BSD-3-Clause (LICENSE;
+                                                           its CONTRIBUTING.md
                                                            says MIT)
      toolchains/spire             huawei-csl/spire-hdl     BSD-3-Clause-Clear
      toolchains/normative_language PTO-ISA/normative_language

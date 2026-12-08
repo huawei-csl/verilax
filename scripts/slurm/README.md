@@ -9,7 +9,7 @@ whether it is running the code you think it is.
 | [`sync.sh`](sync.sh) | Make the cluster checkout identical to this working tree, and prove it with a tree hash. Pushes only. |
 | [`pull.sh`](pull.sh) | Bring results back: job logs, run records and the files their MANIFEST created, optionally the whole build tree; then rebuild each design's status board locally from those records. Pulls only. |
 | [`pushback.sh`](pushback.sh) | Runs **on the cluster**, at the end of a job: delivers what the run wrote back to the developer host, so nobody has to remember to fetch it. |
-| [`setup.sh`](setup.sh) | Build the cluster side from nothing: repo, submodules, conda env, `pycc`, `local.env`. Idempotent, so it is also the repair tool. |
+| [`setup.sh`](setup.sh) | Build the cluster side from nothing: repo, submodules, conda env, pyCircuit, `local.env`. Idempotent, so it is also the repair tool. |
 | [`batch.sh`](batch.sh) | The job script itself. Runs on the compute node; activates the environment and records provenance in the log. |
 | [`chroot.sh`](chroot.sh) | What `submit.sh --chroot` puts in front of a command: runs it inside the minted Ubuntu 24.04 userland, so `pnr`, whose OpenROAD/yosys need a newer glibc than the nodes have, is an ordinary `flow.sh` stage there (#140). With `--longrun` too, every OpenROAD step runs under DMTCP and can be stopped with an image and resumed by a later job (`--nodelist` the same node; #157e). |
 | [`cluster.env`](cluster.env) | Host, paths, partitions, defaults. Tracked, unlike `hdl/scripts/local.env`, because it describes the cluster rather than a developer's box. |
@@ -62,7 +62,7 @@ That is strictly stronger than comparing `HEAD`, which is exactly the check that
 lets a dirty tree run stale code.
 
 Ignored files are outside the identity on purpose — build outputs, `.venv`,
-`hdl/scripts/local.env` and `toolchains/pycircuit/.pycircuit_out` are per-host by
+`hdl/scripts/local.env` and `toolchains/pycircuit6/.pycircuit_out` are per-host by
 definition and the cluster's copies must be allowed to differ.
 
 `submit.sh` runs the sync and refuses to call `sbatch` until the two identities
@@ -87,9 +87,9 @@ tested here is not committed yet — so the transfer is in two parts:
 2. the working tree goes as one `git diff --binary` patch, applied on the far
    side and kept at `.git/slurm-sync/worktree.patch` as provenance.
 
-rsync is used for exactly one thing: the built `pycc` (`--toolchain`), which is
-gitignored, 240 MB, and not something the cluster can rebuild without an MLIR
-19.1.7 prefix it does not have.
+rsync is used for exactly one thing: the built pyCircuit (`--toolchain`), which is
+gitignored, ~350 MB, and not something the cluster can rebuild without an MLIR
+prefix it does not have.
 
 ### What sync deletes there
 

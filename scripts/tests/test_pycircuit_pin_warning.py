@@ -43,12 +43,11 @@ def test_a_different_commit_is_still_named(tmp_path):
 
 # --- gen-rtl's expected revision is the pin, with no stale literal behind it --
 #
-# Both gen-rtl scripts read the expected pyCircuit revision from the gitlink and
-# fell back to a hardcoded hash, which was already two pins old. The fallback is
+# gen-rtl reads the expected pyCircuit revision from the gitlink; it once fell
+# back to a hardcoded hash, which was already two pins old. The fallback is
 # gone; the derivation line is lifted and run against this repository.
 
-GEN_RTL = {"gen-rtl.sh": ("PYCIRCUIT6_REV", "toolchains/pycircuit6"),
-           "gen-rtl-pyc4.sh": ("PYCIRCUIT_REV", "toolchains/pycircuit")}
+GEN_RTL = {"gen-rtl.sh": ("PYCIRCUIT_REV", "toolchains/pycircuit6")}
 
 
 @pytest.mark.parametrize("script", sorted(GEN_RTL))

@@ -13,16 +13,19 @@ lookups that the scripts make without saying so.
 
 `stage_deps` MUST check these, in order:
 
-1. The pyCircuit frontend, `${PYCIRCUIT_ROOT}/compiler/frontend`. Its absence
-   MUST fail the stage at once, with the `git submodule update --init
-   toolchains/pycircuit` command that fixes it. That is exit 1 from the
-   stage's subshell, and because `deps` is not soft, the run stops.
-2. An executable `${PYCC}`. Its absence MUST fail the stage, with the command
-   that builds it.
-3. ORFS's ASAP7 platform, `${ORFS_DIR}/platforms/asap7`. Its absence MUST be a
+1. For a design that names an `rtl.module` (one generated from pyCircuit), the
+   pyCircuit checkout, `${PYCIRCUIT_ROOT}/include/verilog`. Its absence MUST
+   fail the stage at once, with the `git submodule update --init
+   toolchains/pycircuit6` command that fixes it. That is exit 1 from the
+   stage's subshell, and because `deps` is not soft, the run stops. Then an
+   executable `${PYCIRCUIT_BIN}/pycircuit` and `sv2v` on PATH; the absence of
+   either MUST fail the stage, with the command or the README that fixes it.
+   A design that names no `rtl.module` (vendored RTL: cva6-ara, xiangshan) needs no
+   pyCircuit, and the stage MUST say so and go on.
+2. ORFS's ASAP7 platform, `${ORFS_DIR}/platforms/asap7`. Its absence MUST be a
    warning and not a failure, because every stage before `synth` runs without
    a PDK.
-4. `scripts/design.py check <design>`. A failure here MUST fail the stage.
+3. `scripts/design.py check <design>`. A failure here MUST fail the stage.
 
 Along the way, the stage MUST print each tool's path and revision, the
 Python version, and the design's name, title, NDF tree, RTL root and top, and
@@ -132,10 +135,10 @@ Three things `pnr.sh` does around the ORFS run that [[STG-BODY-003]] calls it fo
   a run that completes MUST be the same.
 - **Provenance.** The `# provenance:` comment line of `<build>/pnr/pnr.txt`
   MUST name this repository's short commit (with `-dirty` when its tree is
-  dirty), then `pyCircuit <v> <commit>`, where `<v>` is `DESIGN_PYCIRCUIT`
-  (`4` when unset) and `<commit>` is the short `HEAD` of `PYCIRCUIT6_ROOT` for a
-  `6` design and of `PYCIRCUIT_ROOT` otherwise: the toolchain that emitted the
-  design, not the default one.
+  dirty), then `pyCircuit 6 <commit>`, where `<commit>` is the short `HEAD` of
+  `PYCIRCUIT_ROOT`: the toolchain that emitted the design. (The `6` stays in the
+  line, where `DESIGN_PYCIRCUIT` once put `4` or `6`, so the line reads as it
+  always did.)
 
 ## The pyCircuit 6 wrapper declares a 1-bit port as a scalar {#STG-BODY-007}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=STG-STAGE-002

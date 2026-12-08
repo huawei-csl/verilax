@@ -6,7 +6,7 @@
 #   scripts/slurm/sync.sh --check         # verify only, change nothing; exit 1 on drift
 #   scripts/slurm/sync.sh --id            # print this tree's identity and exit
 #   scripts/slurm/sync.sh --submodules    # also move the remote submodules onto the pins
-#   scripts/slurm/sync.sh --toolchain     # also mirror the built pycc (~240 MB, rsync)
+#   scripts/slurm/sync.sh --toolchain     # also mirror the built pyCircuit (~350 MB, rsync)
 #   scripts/slurm/sync.sh --force         # sync even while a cluster job is live
 #   scripts/slurm/sync.sh -n              # say what would happen, do nothing
 #
@@ -28,7 +28,7 @@
 # normalises whitespace away.
 #
 # Ignored files are outside the identity on purpose: build outputs, .venv,
-# hdl/scripts/local.env and toolchains/pycircuit/.pycircuit_out are per-host by
+# hdl/scripts/local.env and toolchains/pycircuit6/.pycircuit_out are per-host by
 # definition, and the cluster's copies must be allowed to differ.
 #
 # ---------------------------------------------------------------------------
@@ -70,7 +70,7 @@
 # the trees can actually match. It is run WITHOUT -x and WITHOUT -X, so it
 # touches only untracked files that Git does not ignore. Every design's build
 # root (designs/*/build/), the SLURM logs under build/slurm/, local.env and
-# the pycc install are all ignored and all survive. So is designs/*/reports/status/, the
+# the pyCircuit install are all ignored and all survive. So is designs/*/reports/status/, the
 # flow's own output, now that it is gitignored -- the explicit -e below is what
 # would keep it alive under a `git clean -x` too; see RESULT_GLOBS below,
 # and pull them with scripts/slurm/pull.sh. The removed paths are printed, every
@@ -353,16 +353,16 @@ else
 fi
 
 # ------------------------------------------------------------------ toolchain
-# pycc and its bundled LLVM: gitignored, 240 MB, and not something the cluster
-# can build for itself without an MLIR 19.1.7 prefix. -H because the install
+# pyCircuit's tools and their bundled LLVM: gitignored, ~350 MB, and not something
+# the cluster can build for itself without an MLIR prefix. -H because the install
 # tree is hardlinked (see hdl/scripts/local.env) and without it the copy is
 # several times the size.
 if [ "${TOOLCHAIN}" = yes ]; then
-    SRC="${REPO_DIR}/toolchains/pycircuit/.pycircuit_out/"
-    [ -d "${SRC}" ] || die "no pycc build at ${SRC} — nothing to mirror"
-    step "toolchain -> ${REMOTE}:${RDIR}/toolchains/pycircuit/.pycircuit_out/"
+    SRC="${REPO_DIR}/toolchains/pycircuit6/.pycircuit_out/"
+    [ -d "${SRC}" ] || die "no pyCircuit build at ${SRC} — nothing to mirror"
+    step "toolchain -> ${REMOTE}:${RDIR}/toolchains/pycircuit6/.pycircuit_out/"
     rsync -aHz --delete --info=stats1 "${SRC}" \
-        "${REMOTE}:${RDIR}/toolchains/pycircuit/.pycircuit_out/" | sed 's/^/  /'
+        "${REMOTE}:${RDIR}/toolchains/pycircuit6/.pycircuit_out/" | sed 's/^/  /'
 fi
 
 # --------------------------------------------------------------------- verify

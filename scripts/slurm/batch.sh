@@ -78,7 +78,7 @@ fi
 # hdl/ scripts source it themselves; sim/ and the Python stages do not, so do it
 # here for them, exactly as scripts/flow.sh does on a developer box.
 [ -f hdl/scripts/local.env ] && . hdl/scripts/local.env
-export PYTHON PYCIRCUIT_ROOT PYCC MLIR_PREFIX
+export PYTHON PYCIRCUIT_ROOT MLIR_PREFIX
 
 # Parallelism: honour what SLURM actually granted rather than the node's core
 # count, or a -c 8 job will fork 96 compilers on a big node.

@@ -37,7 +37,7 @@
 # The copy is a git repository of its own, borrowing the checkout's objects
 # (objects/info/alternates), with HEAD at the run's commit and the same branch
 # name. So `git rev-parse HEAD`, `git describe --dirty`, `git ls-files` (the
-# NDF linter's tracked-files rule) and `HEAD:toolchains/pycircuit` answer for
+# NDF linter's tracked-files rule) and `HEAD:toolchains/pycircuit6` answer for
 # the copy exactly as they did for the checkout — and a git command run there
 # can never walk up into the live checkout, which is the one way a stage could
 # otherwise read the wrong tree without failing.

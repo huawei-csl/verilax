@@ -49,12 +49,12 @@ these rules:
   ` # comment` is stripped from it. `signoff-drc:` is also whitespace-folded.
 - **Under `rtl:`**, the keys are `root`, `top`, `entry`, `module`,
   `pycircuit` and `in-reset`. `entry` is the pyCircuit source file whose existence sets
-  `DESIGN_HAS_IMPL`. `pycircuit` is `4` or `6`, the pyCircuit `entry` is
-  written in, and `4` when absent; `module` is the root `@ac.module` in
-  `entry`, which a `6` design MUST name. `in-reset` is a whitespace-folded
-  list of `<port>=<value>` (a non-negative integer, Python base prefixes) that
-  only a `6` design may set: each named port of the top reads its value while
-  `rst` is high, held by the generated wrapper.
+  `DESIGN_HAS_IMPL`. `module` is the root `@ac.module` in `entry`, which a
+  pyCircuit design MUST name. `pycircuit`, if present, MUST be `6`: pyCircuit 4
+  is retired, and the key says nothing an absent one does not. `in-reset` is a
+  whitespace-folded list of `<port>=<value>` (a non-negative integer, Python
+  base prefixes) that only a design naming a `module` may set: each named port
+  of the top reads its value while `rst` is high, held by the generated wrapper.
 - **Under `harness:`**, each `role: path` line is one entry.
 - **Under `flow:`**, the first entry's indent is the block's indent. A line at
   that indent is `<stage>: <verdict> <reason>`. The value is split at its

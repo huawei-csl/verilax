@@ -11,6 +11,30 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-08 — pyCircuit 4 is retired, and the version switch with it
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `20-behavior/flow-stages.md`, `30-interfaces/cli.md`, `messages.md`,
+  `outputs.md`, `design-manifest.md`, `10-architecture/manifest/07-stages.md`
+  (and its source in `harness.yaml`), `decisions/D-0029.md` (new) · prefixes
+  `STG` `CLI` `DES` `MAN` `D` · baseline `spec-v0.1`
+- **Kind:** modified, decision
+- **Source:** [[D-0029]]
+- **Clauses added:** `D-0029`
+- **Clauses modified:** `STG-BODY-001` (`deps` probes pyCircuit 6 for a design
+  naming an `rtl.module`, and nothing for one that does not; the `pycc` item is
+  gone); `STG-BODY-006` (the provenance line is `pyCircuit 6 <commit>` of
+  `PYCIRCUIT_ROOT`); `CLI-ENV-001` (no `DESIGN_PYCIRCUIT`); `CLI-FLOW-001`
+  (`PYCIRCUIT_ROOT`/`PYCIRCUIT_BIN` are pyCircuit 6's, `PYCC` gone);
+  `CLI-FLOW-002` (no `pycircuit_version`; `pycircuit_*` and `pycc` describe the
+  one pyCircuit); `CLI-MSG-001` (`rtl.pycircuit` may only be 6; `in-reset`
+  needs `module`); `CLI-MSG-003` (the `deps` lines under the plain names, the
+  pyCircuit 4 lines gone); `CLI-OUT-008` (`show` no longer prints `pycircuit`);
+  `DES-SYN-001` (`pycircuit` optional and only `6`); `MAN-STAGE-001` (the `deps`
+  entry's `why`). No `since=` or baseline change.
+- **Invalidates:** nothing published. A run record from before this change
+  carries `pycircuit_version`; the report shows it when present.
+
 ### 2026-12-02 — a dry run lists every stage where `deps` would stop a real run
 
 - **Author:** andri · **Commit:** this entry's

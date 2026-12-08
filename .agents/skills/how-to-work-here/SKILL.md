@@ -67,12 +67,12 @@ env). It does **not** have:
 
 - **Submodules.** The flow does not need them: `hdl/scripts/toolchains.sh`
   points `PYCIRCUIT_ROOT` and `ORFS_DIR` at the main checkout's
-  `toolchains/pycircuit` and `toolchains/openroad` (built `pycc` included)
+  `toolchains/pycircuit6` and `toolchains/openroad` (built `pycircuit` included)
   whenever the worktree's own are empty, and the run records which it used.
   Add one only when your task changes it or needs it at the pin rather than
-  wherever the main checkout has it: `scripts/wt.sh sub toolchains/pycircuit`
+  wherever the main checkout has it: `scripts/wt.sh sub toolchains/pycircuit6`
   (offline, from the main checkout's module store, ~1 s; vendored ones get the
-  push/commit locks; a fresh one has no `pycc` built). `new <slug> --sub <path>`
+  push/commit locks; a fresh one has no `pycircuit` built). `new <slug> --sub <path>`
   does it at creation.
 - **Build roots** (`designs/*/build`). A flow run in a worktree starts cold. To
   measure what `main` already holds, run it in the main checkout (above); for a

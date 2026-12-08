@@ -42,8 +42,8 @@ problems | ndf: {design.ndf} does not exist
 problems | no flow: table — nothing says which stages this design runs
 problems | rtl.root is set but rtl.top is not — nothing names the top module
 problems | rtl.root is set but rtl.entry is not — nothing names the file to run
-problems | rtl.pycircuit is {design.pycircuit!r} — the flow knows pyCircuit 4 (toolchains/pycircuit) and 6 (toolchains/pycircuit6)
-problems | rtl.in-reset is set but rtl.pycircuit is not 6 — only the pyCircuit 6 wrapper applies it
+problems | rtl.pycircuit is {design.pycircuit!r} — the flow knows pyCircuit 6 (toolchains/pycircuit6) only; pyCircuit 4 is retired (its last pin is the tag legacy/pyc4-pnr on huawei-csl/pyCircuit)
+problems | rtl.in-reset is set but rtl.module is not — only the pyCircuit wrapper applies it
 problems | rtl.in-reset entry {item!r} is not <port>=<non-negative integer>
 problems | rtl.pycircuit is 6 but rtl.module is not set — nothing names the pyCircuit root module in rtl.entry
 problems | build: {design.build} is also {other}'s build root — two designs would overwrite each other's artifacts
@@ -147,13 +147,10 @@ call | first line
 warn | $1 is not on PATH — $2
 warn | could not fingerprint ${1}'s inputs — the next --reuse runs it again
 warn | deps: a real run stops here until the above is in place; the dry run goes on
-die | no pyCircuit 6 checkout at ${PYCIRCUIT6_ROOT}. Populate the pin with
-warn | pycircuit not built at ${PYCIRCUIT6_BIN} — build it from this checkout (toolchains/README.md):
-warn |   LLVM_CONFIG=\$MLIR_PREFIX/bin/llvm-config PYC_BUILD_TESTING=OFF bash ${PYCIRCUIT6_ROOT}/tools/pyc build
+die | no pyCircuit checkout at ${PYCIRCUIT_ROOT}. Populate the pin with
+warn | pycircuit not built at ${PYCIRCUIT_BIN} — build it from this checkout (toolchains/README.md):
+warn |   LLVM_CONFIG=\$MLIR_PREFIX/bin/llvm-config PYC_BUILD_TESTING=OFF bash ${PYCIRCUIT_ROOT}/tools/pyc build
 warn | sv2v not on PATH — rtl cannot flatten pyCircuit's SystemVerilog (toolchains/README.md)
-die | pyCircuit frontend not found at ${PYCIRCUIT_ROOT}. Populate the pin with
-warn | pycc not found at ${PYCC} — build it from this checkout:
-warn |   bash ${PYCIRCUIT_ROOT}/flows/scripts/pyc build
 warn | toolchains/openroad is not initialised here or in the main checkout (pnr and signoff cannot run)
 die | stage ${s}: harness.yaml gives it no command and no missing body
 warn | --relax-clock has no target to start from: no \`set clk_period\` in ${DESIGN_SDC}

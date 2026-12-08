@@ -12,11 +12,9 @@ against each other.
 | [`reference_model.py`](reference_model.py) | The oracle: the language's own semantics, written as plain Python |
 | [`repro_multiwrite.py`](repro_multiwrite.py) | pyCircuit 6 source: one register, three guarded writes in one Rule |
 | [`verify_rtl.py`](verify_rtl.py) | Compiles+links once, emits C++ and Verilog from that `.ac`, drives all three, diffs every cycle |
-| [`pyc4/`](pyc4/) | The same three for pyCircuit 4 and `pycc`, kept whole while designs still use it (TODO #152) |
 
-`verify_rtl.py` checks the compiler the run's design trusts: under
-`scripts/flow.sh`, which exports `DESIGN`, a design whose `rtl.pycircuit:` is
-not 6 is handed to `pyc4/verify_rtl.py`. Run by hand it checks pyCircuit 6.
+`verify_rtl.py` checks the compiler every pyCircuit design trusts, pyCircuit 6
+(pyCircuit 4 and its `pycc` repro were retired with it).
 
 This is a check of the TOOLCHAIN, not of any design in `designs/`. It is
 exhaustive over a tiny design whose only job is to exercise the emitter, which
@@ -100,7 +98,7 @@ when it sees exactly that signature (both wrong, no C++/Verilog disagreement).
 ## Running it
 
 ```sh
-git submodule update --init toolchains/pycircuit    # and build it — see toolchains/README.md
+git submodule update --init toolchains/pycircuit6   # and build it — see toolchains/README.md
 hdl/verif/verify_rtl.py                             # exit 0 iff both backends match Python
 hdl/verif/verify_rtl.py -v                          # ... and print every cycle
 hdl/verif/verify_rtl.py --keep                      # keep the build dir and print its path

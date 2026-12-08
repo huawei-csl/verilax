@@ -33,11 +33,11 @@
 #                       so every downstream tool reads what it always read
 #
 # Environment (all overridable; see hdl/README.md):
-#   PYCIRCUIT6_ROOT   pyCircuit checkout      (default: <repo>/toolchains/pycircuit6)
-#   PYCIRCUIT6_BIN    its installed tools     (default: $PYCIRCUIT6_ROOT/.pycircuit_out/toolchain/install/bin)
+#   PYCIRCUIT_ROOT   pyCircuit checkout      (default: <repo>/toolchains/pycircuit6)
+#   PYCIRCUIT_BIN    its installed tools     (default: $PYCIRCUIT_ROOT/.pycircuit_out/toolchain/install/bin)
 #   SV2V             sv2v binary             (default: sv2v on PATH)
 #   PYTHON           interpreter with click+pyyaml (default: python3)
-#   PYCIRCUIT6_REV    expected pyCircuit rev  (default: the toolchains/pycircuit6 gitlink)
+#   PYCIRCUIT_REV    expected pyCircuit rev  (default: the toolchains/pycircuit6 gitlink)
 #   OUT_DIR          output directory        (default: the design's build root)
 #
 # Persist local paths in hdl/scripts/local.env (git-ignored); it is sourced
@@ -83,28 +83,17 @@ EOF
 [ -f "${HERE}/local.env" ] && . "${HERE}/local.env"
 
 . "${REPO_DIR}/hdl/scripts/toolchains.sh"   # own submodules, else the main checkout's
-PYCIRCUIT6_ROOT="${PYCIRCUIT6_ROOT:-${REPO_DIR}/toolchains/pycircuit6}"
+PYCIRCUIT_ROOT="${PYCIRCUIT_ROOT:-${REPO_DIR}/toolchains/pycircuit6}"
 # The revision this flow is verified against is the submodule pin itself, read
 # from the gitlink rather than hardcoded — so it cannot go stale when the pin
 # moves. `ls-tree` reads the gitlink without needing the submodule's objects.
 # There is no literal fallback: a hardcoded revision went stale the first time the
 # pin moved, and then told a tarball user to check out the wrong commit. With no
 # git to read the pin from, the check below says it cannot verify, and why.
-PYCIRCUIT6_REV="${PYCIRCUIT6_REV:-$(git -C "${REPO_DIR}" ls-tree HEAD toolchains/pycircuit6 2>/dev/null | awk '$2 == "commit" { print substr($3, 1, 7) }')}"
+PYCIRCUIT_REV="${PYCIRCUIT_REV:-$(git -C "${REPO_DIR}" ls-tree HEAD toolchains/pycircuit6 2>/dev/null | awk '$2 == "commit" { print substr($3, 1, 7) }')}"
 PYTHON="${PYTHON:-python3}"
 SV2V="${SV2V:-sv2v}"
 
-# A design still written in pyCircuit 4 (`rtl.pycircuit:` unset or 4) takes the
-# old route, kept whole in gen-rtl-pyc4.sh with its own flags (TODO #152).
-_want="${DESIGN}"
-_args=("$@")
-for ((_i = 0; _i < ${#_args[@]}; _i++)); do
-    [ "${_args[_i]}" = --design ] && _want="${_args[_i+1]:-}"
-done
-if [ "$(pycircuit_version "${_want}")" != 6 ]; then
-    exec "${HERE}/gen-rtl-pyc4.sh" "$@"
-fi
-unset _want _args _i
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -150,36 +139,36 @@ TOP_PY="${REPO_DIR}/${DESIGN_ENTRY}"
        The NDF is there and the generator is not. Write it, or have it written:
          scripts/ndf2rtl.py --design ${DESIGN}"
 
-[ -d "${PYCIRCUIT6_ROOT}" ] || die "PYCIRCUIT6_ROOT does not exist: ${PYCIRCUIT6_ROOT}
+[ -d "${PYCIRCUIT_ROOT}" ] || die "PYCIRCUIT_ROOT does not exist: ${PYCIRCUIT_ROOT}
        populate the submodule:  git submodule update --init toolchains/pycircuit6"
-PYCIRCUIT6_ROOT="$(cd "${PYCIRCUIT6_ROOT}" && pwd)"
-PYCIRCUIT6_BIN="${PYCIRCUIT6_BIN:-${PYCIRCUIT6_ROOT}/.pycircuit_out/toolchain/install/bin}"
-PRIMITIVES="${PYCIRCUIT6_ROOT}/include/verilog"
-[ -d "${PRIMITIVES}" ] || die "no Verilog primitives at ${PRIMITIVES} — PYCIRCUIT6_ROOT is not
+PYCIRCUIT_ROOT="$(cd "${PYCIRCUIT_ROOT}" && pwd)"
+PYCIRCUIT_BIN="${PYCIRCUIT_BIN:-${PYCIRCUIT_ROOT}/.pycircuit_out/toolchain/install/bin}"
+PRIMITIVES="${PYCIRCUIT_ROOT}/include/verilog"
+[ -d "${PRIMITIVES}" ] || die "no Verilog primitives at ${PRIMITIVES} — PYCIRCUIT_ROOT is not
        a pyCircuit 6 checkout (an empty toolchains/pycircuit6 is an uninitialized submodule)"
 
 # The sources and the compiler must come from the SAME pyCircuit revision: the
 # compiler installs its own Python capture package, and a checkout moved after
 # the build is a pair nobody tests and nothing detects.
-if [ "${REV_CHECK}" = 1 ] && [ -z "${PYCIRCUIT6_REV}" ]; then
+if [ "${REV_CHECK}" = 1 ] && [ -z "${PYCIRCUIT_REV}" ]; then
     warn "no toolchains/pycircuit6 pin to read (no git here) — the pyCircuit revision is not verified;"
-    warn "  set PYCIRCUIT6_REV to the commit this tree pins, or pass --no-rev-check"
+    warn "  set PYCIRCUIT_REV to the commit this tree pins, or pass --no-rev-check"
 elif [ "${REV_CHECK}" = 1 ]; then
-    if have_rev=$(git -C "${PYCIRCUIT6_ROOT}" rev-parse --short=7 HEAD 2>/dev/null); then
-        want_rev=${PYCIRCUIT6_REV:0:7}
+    if have_rev=$(git -C "${PYCIRCUIT_ROOT}" rev-parse --short=7 HEAD 2>/dev/null); then
+        want_rev=${PYCIRCUIT_REV:0:7}
         if [ "${have_rev}" != "${want_rev}" ]; then
             warn "pyCircuit is at ${have_rev}, this flow is verified against ${want_rev}"
-            warn "  git -C ${PYCIRCUIT6_ROOT} checkout ${want_rev}   (or --no-rev-check)"
+            warn "  git -C ${PYCIRCUIT_ROOT} checkout ${want_rev}   (or --no-rev-check)"
         fi
     else
-        warn "PYCIRCUIT6_ROOT is not a git checkout — cannot verify revision ${PYCIRCUIT6_REV}"
+        warn "PYCIRCUIT_ROOT is not a git checkout — cannot verify revision ${PYCIRCUIT_REV}"
     fi
 fi
 
-PYC="${PYCIRCUIT6_BIN}/pycircuit"
+PYC="${PYCIRCUIT_BIN}/pycircuit"
 [ -x "${PYC}" ] || die "pycircuit not found or not executable: ${PYC}
        build it from the same checkout (see toolchains/README.md):
-         LLVM_CONFIG=\$MLIR_PREFIX/bin/llvm-config PYC_BUILD_TESTING=OFF bash ${PYCIRCUIT6_ROOT}/tools/pyc build"
+         LLVM_CONFIG=\$MLIR_PREFIX/bin/llvm-config PYC_BUILD_TESTING=OFF bash ${PYCIRCUIT_ROOT}/tools/pyc build"
 if ! pyc_err=$("${PYC}" --help 2>&1); then
     die "pycircuit will not run. It said:
          $(printf '%s' "${pyc_err}" | tail -1)"
@@ -197,7 +186,7 @@ PYC_OUT="${OUT_DIR}/${TOP}.pyc"         # units/ and the emitted SystemVerilog
 
 step "design      ${DESIGN} — ${DESIGN_TITLE}"
 step "repo        ${REPO_DIR} @ $(git -C "${REPO_DIR}" describe --always --dirty 2>/dev/null || echo '?')"
-step "pyCircuit   ${PYCIRCUIT6_ROOT} @ $(git -C "${PYCIRCUIT6_ROOT}" rev-parse --short=7 HEAD 2>/dev/null || echo '?')"
+step "pyCircuit   ${PYCIRCUIT_ROOT} @ $(git -C "${PYCIRCUIT_ROOT}" rev-parse --short=7 HEAD 2>/dev/null || echo '?')"
 step "out         ${OUT_DIR}"
 
 # --- 1. Python -> source units -> one linked design -------------------------

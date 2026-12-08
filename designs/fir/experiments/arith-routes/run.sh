@@ -91,7 +91,7 @@ RTL="${BUILD}/${DESIGN_TOP}.v"
 ORFS="${ORFS_DIR}"
 CONFIG="${REPO_DIR}/designs/fir/pnr/config.mk"
 SDC="${REPO_DIR}/designs/fir/pnr/constraint.sdc"
-INC="${PYCIRCUIT_ROOT}/runtime/verilog"
+INC="${PYCIRCUIT_ROOT}/include/verilog"   # pyCircuit 6 primitives (pyc4's runtime/verilog is retired)
 PY="${PYTHON:-python3}"
 TSV="${OUT}/routes.tsv"
 mkdir -p "${OUT}"

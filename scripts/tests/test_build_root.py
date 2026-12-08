@@ -163,9 +163,8 @@ def test_a_dry_run_lists_every_stage_where_deps_would_stop_a_real_run(tmp_path):
     and its `die` used to end the listing at the first stage (found by the
     release's fresh-clone test, 2026-12-02). The probe still reports what is
     absent; the listing goes on. A real run still stops at `deps`."""
-    env = dict(os.environ,
-               PYCIRCUIT6_ROOT=str(tmp_path / "no-pyc6"),
-               PYCIRCUIT_ROOT=str(tmp_path / "no-pyc4"))
+    env = dict(os.environ, PYCIRCUIT_ROOT=str(tmp_path / "no-pyc"))
+    env.pop("PYCIRCUIT6_ROOT", None)
     dry = subprocess.run(
         ["bash", str(FLOW_SH), "--design", "fir", "--build", str(tmp_path / "dry"),
          "--to", "rtl", "--dry-run", "--no-report"],

@@ -201,7 +201,7 @@ LIB_DIR="${OUT_DIR}/asap7-lib"
 libs=$(ls "${LIB_DIR}"/*.lib 2>/dev/null || true)
 [ -n "${libs}" ] || die "no decompressed liberty in ${LIB_DIR#"${REPO_DIR}/"} — run hdl/scripts/synth.sh first"
 
-INCDIR="${PYCIRCUIT_ROOT}/runtime/verilog"
+INCDIR="${PYCIRCUIT_ROOT}/include/verilog"   # pyCircuit's primitives (the RTL is sv2v-flattened)
 LEC_DIR="${OUT_DIR}/lec"
 mkdir -p "${LEC_DIR}"
 

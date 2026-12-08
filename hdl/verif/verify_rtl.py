@@ -30,7 +30,8 @@ DUT and runner"). Both start with a host/power-on state, then one cycle with `rs
 
 The pyCircuit checkout defaults to `<repo>/toolchains/pycircuit6`, or the main
 checkout's when this worktree's submodule is empty (as hdl/scripts/toolchains.sh
-does); `PYCIRCUIT6_ROOT` or `--pycircuit` override it, and `PYCIRCUIT6_BIN` overrides
+does); `PYCIRCUIT_ROOT` (or `PYCIRCUIT6_ROOT`, its older name) or `--pycircuit` override
+it, and `PYCIRCUIT_BIN` overrides
 its installed tools (default `<root>/.pycircuit_out/toolchain/install/bin`). It needs
 `g++`, `verilator` and `sv2v` on PATH (`SV2V` overrides the last).
 """
@@ -72,7 +73,7 @@ def _main_checkout() -> Path | None:
 
 
 def pycircuit_root(override: str | None) -> Path:
-    raw = override or os.environ.get("PYCIRCUIT6_ROOT")
+    raw = override or os.environ.get("PYCIRCUIT_ROOT") or os.environ.get("PYCIRCUIT6_ROOT")
     if raw:
         root = Path(raw).expanduser().resolve()
     else:
@@ -94,7 +95,7 @@ def pycircuit_root(override: str | None) -> Path:
 
 
 def pycircuit_bin(root: Path) -> Path:
-    raw = os.environ.get("PYCIRCUIT6_BIN")
+    raw = os.environ.get("PYCIRCUIT_BIN")
     d = Path(raw).expanduser().resolve() if raw else (
         root / ".pycircuit_out" / "toolchain" / "install" / "bin")
     if not (d / "pycircuit").is_file():
@@ -489,29 +490,7 @@ def _rev(root: Path) -> str:
     return r.stdout.strip() if r.returncode == 0 else "?"
 
 
-def flow_design_pycircuit() -> str:
-    """The pyCircuit the flow's design is written in, "6" when there is none.
-
-    check-pycc vouches for the compiler THIS run's design is about to trust, so
-    under `scripts/flow.sh` (which exports DESIGN) a pyCircuit 4 design gets the
-    pyCircuit 4 repro, kept whole under hdl/verif/pyc4/ (TODO #152). Run by
-    hand, with no DESIGN, it checks pyCircuit 6.
-    """
-    name = os.environ.get("DESIGN")
-    if not name:
-        return "6"
-    r = subprocess.run([sys.executable, str(REPO_ROOT / "scripts" / "design.py"), "env", name],
-                       capture_output=True, text=True)
-    for line in r.stdout.splitlines():
-        if line.startswith("DESIGN_PYCIRCUIT="):
-            return line.split("=", 1)[1].strip("'\"")
-    return "4"
-
-
 def main() -> int:
-    if flow_design_pycircuit() != "6":
-        pyc4 = HERE / "pyc4" / "verify_rtl.py"
-        os.execv(sys.executable, [sys.executable, str(pyc4), *sys.argv[1:]])
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--design", default="repro_multiwrite", choices=sorted(STIMULUS))

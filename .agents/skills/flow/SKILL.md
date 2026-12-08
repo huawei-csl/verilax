@@ -310,10 +310,10 @@ the stage is the invocation's own claim to make.
 
 **Host prerequisites**, none of them in the repository: `hdl/scripts/local.env`
 (sourced first if present; real environment variables win) sets `PYTHON` — an
-interpreter with `click`, `pyyaml` and `pytest` — plus `PYCIRCUIT_ROOT`, `PYCC`,
+interpreter with `click`, `pyyaml` and `pytest` — plus `PYCIRCUIT_ROOT`,
 `MLIR_PREFIX` and the OpenROAD/yosys/verilator binaries. Without it the `deps`
 stage says which one is missing. See [`toolchains/README.md`](../../../toolchains/README.md)
-for building `pycc`. If a stage dies for a missing module, a missing tool or a
+for building pyCircuit. If a stage dies for a missing module, a missing tool or a
 `pycc` that will not start, check `local.env` exists before debugging the stage.
 
 ## Three manifests, and what each one owns

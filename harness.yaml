@@ -916,8 +916,8 @@ stages:
     map: (this script)
     body: shell
     why: |
-      Probes the pin of the pyCircuit the design is written in (`rtl.pycircuit:`;
-      4: `pycc`, 6: `pycircuit` and sv2v), the ORFS submodule and the interpreter,
+      Probes the pin of pyCircuit (`pycircuit` and sv2v) for a design that names an
+      `rtl.module`, the ORFS submodule and the interpreter,
       then runs `design.py check`. Four different failure modes with four
       different messages, one of them a `die` and one a warning that the physical
       tail cannot run — none of it a command with an exit code.

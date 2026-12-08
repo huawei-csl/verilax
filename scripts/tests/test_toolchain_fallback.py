@@ -32,8 +32,8 @@ def _resolve(repo: Path, env_extra: str = "") -> dict[str, str]:
 
 def _main(tmp_path: Path) -> Path:
     main = tmp_path / "main"
-    (main / "toolchains" / "pycircuit").mkdir(parents=True)
-    (main / "toolchains" / "pycircuit" / "marker").write_text("main\n")
+    (main / "toolchains" / "pycircuit6").mkdir(parents=True)
+    (main / "toolchains" / "pycircuit6" / "marker").write_text("main\n")
     (main / "toolchains" / "openroad" / "flow").mkdir(parents=True)
     (main / "toolchains" / "spire" / "src").mkdir(parents=True)
     _git(main, "init", "-q")
@@ -47,9 +47,9 @@ def test_a_worktree_with_empty_submodules_uses_the_main_checkouts(tmp_path):
     main = _main(tmp_path)
     wt = tmp_path / "wt"
     _git(main, "worktree", "add", "-q", str(wt))
-    (wt / "toolchains" / "pycircuit").mkdir(parents=True)     # empty, as wt.sh leaves it
+    (wt / "toolchains" / "pycircuit6").mkdir(parents=True)     # empty, as wt.sh leaves it
     got = _resolve(wt)
-    assert got["pycircuit"] == str(main / "toolchains" / "pycircuit")
+    assert got["pycircuit"] == str(main / "toolchains" / "pycircuit6")
     assert got["orfs"] == str(main / "toolchains" / "openroad" / "flow")
 
 
@@ -57,15 +57,15 @@ def test_a_populated_own_copy_wins(tmp_path):
     main = _main(tmp_path)
     wt = tmp_path / "wt"
     _git(main, "worktree", "add", "-q", str(wt))
-    (wt / "toolchains" / "pycircuit").mkdir(parents=True)
-    (wt / "toolchains" / "pycircuit" / "marker").write_text("own\n")
-    assert _resolve(wt)["pycircuit"] == str(wt / "toolchains" / "pycircuit")
+    (wt / "toolchains" / "pycircuit6").mkdir(parents=True)
+    (wt / "toolchains" / "pycircuit6" / "marker").write_text("own\n")
+    assert _resolve(wt)["pycircuit"] == str(wt / "toolchains" / "pycircuit6")
 
 
 def test_an_explicit_variable_is_never_overruled(tmp_path):
     main = _main(tmp_path)
     assert _resolve(main, "PYCIRCUIT_ROOT=/elsewhere;")["pycircuit"] == "/elsewhere"
-    assert _resolve(main)["pycircuit"] == str(main / "toolchains" / "pycircuit")
+    assert _resolve(main)["pycircuit"] == str(main / "toolchains" / "pycircuit6")
 
 
 def test_spire_falls_back_like_the_others_and_its_venv_is_outside_the_repo(tmp_path):

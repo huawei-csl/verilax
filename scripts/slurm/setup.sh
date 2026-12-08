@@ -19,8 +19,8 @@
 #   3. A conda env on /storage (the compute nodes mount it; the cluster's /home
 #      they do not) carrying python 3.13 + click, pyyaml, pytest, pre-commit and
 #      the tools the flow shells out to: yosys, verilator, cmake, ninja, pandoc.
-#   4. The prebuilt pycc, rsynced. It links libLLVM.so.19.1 and there is no MLIR
-#      19.1.7 prefix on the cluster to rebuild it from; the binary needs at most
+#   4. The prebuilt pyCircuit, rsynced. It links libLLVM.so.22.1 and there is no
+#      MLIR prefix on the cluster to rebuild it from; the binary needs at most
 #      GLIBC_2.34 and bundles its own libstdc++, so the local build runs on the
 #      cluster's older Ubuntu unchanged.
 #   5. hdl/scripts/local.env, WRITTEN not copied. It is per-host by definition:
@@ -129,9 +129,9 @@ report() {
     done <<< "${tools}"
 
     # `-x` and "runs" are different claims, and the gap between them is the whole
-    # risk with a mirrored binary: pycc loads libLLVM.so.19.1 from its own install
+    # risk with a mirrored binary: pyCircuit loads libLLVM from its own install
     # tree, so a copy that lost the hardlink step is executable and still dies on
-    # the first invocation. Ask it for a version rather than asking the filesystem.
+    # the first invocation. Ask it to run rather than asking the filesystem.
     local absent
     absent="$(py_absent)"
     if [ -z "${absent}" ]; then
@@ -141,13 +141,13 @@ report() {
         rc=1
     fi
 
-    PYCC_R="${SLURM_DIR}/toolchains/pycircuit/.pycircuit_out/toolchain/install/bin/pycc"
-    if R "test -x ${PYCC_R}" 2>/dev/null; then
-        R "${PYCC_R} --version >/dev/null 2>&1" \
-            && ok "pycc        runs ($(R "${PYCC_R} --version 2>/dev/null | sed -n 2p" | tr -s ' '))" \
-            || { bad "pycc        present but will not start — re-mirror, and see toolchains/README.md"; rc=1; }
+    PYC_R="${SLURM_DIR}/toolchains/pycircuit6/.pycircuit_out/toolchain/install/bin/pycircuit"
+    if R "test -x ${PYC_R}" 2>/dev/null; then
+        R "${PYC_R} --help >/dev/null 2>&1" \
+            && ok "pycircuit   runs" \
+            || { bad "pycircuit   present but will not start — re-mirror, and see toolchains/README.md"; rc=1; }
     else
-        bad "pycc        not mirrored — scripts/slurm/sync.sh --toolchain"; rc=1
+        bad "pycircuit   not mirrored — scripts/slurm/sync.sh --toolchain"; rc=1
     fi
 
     R "test -f ${SLURM_DIR}/hdl/scripts/local.env" 2>/dev/null \
@@ -299,7 +299,7 @@ R "mkdir -p ${SLURM_DIR} && cd ${SLURM_DIR} && { test -d .git || git init -q -b 
 
 # --------------------------------------------------------------- 2. submodules
 # Git refuses to clone a submodule into a directory that is not empty, and the
-# pycc mirror below writes .pycircuit_out INTO toolchains/pycircuit. So the
+# pyCircuit mirror below writes .pycircuit_out INTO toolchains/pycircuit6. So the
 # clone has to come first, and if it does not happen the mirror must not run --
 # otherwise it creates the very directory that blocks the clone, and the next
 # run of this script fails in a way that reads like a git bug.
@@ -341,19 +341,20 @@ for hw_ in $(RD "ls designs/*/hw/ara-patches/apply.sh 2>/dev/null" 2>/dev/null);
     RD "${hw_} 2>&1 | tail -3" | sed 's/^/  /' || warn "ara-patches did not apply cleanly"
 done
 
-# --------------------------------------------------------------- 4. the pycc
-if R "test -e ${SLURM_DIR}/toolchains/pycircuit/.git" 2>/dev/null; then
+# ---------------------------------------------------------- 4. the pyCircuit
+if R "test -e ${SLURM_DIR}/toolchains/pycircuit6/.git" 2>/dev/null; then
     # Judge the mirror by the ARTIFACT, never by sync.sh's exit status. --toolchain
     # ends with the identity check like every other sync mode, and that check
     # reports drift -- which is the normal state here, since the submodule init
     # two steps above has just moved gitlinks the local tree has not seen. Reading
     # that as a mirror failure is how one setup run said "the pycc mirror did not
-    # complete" and "pycc present" about the same rsync, in that order.
+    # complete" and "pycc present" about the same rsync, in that order (pycc was
+    # pyCircuit 4's compiler; pyCircuit 6's tools are `pycircuit`).
     "${HERE}/sync.sh" --toolchain >/dev/null 2>&1 || true
-    R "test -x ${SLURM_DIR}/toolchains/pycircuit/.pycircuit_out/toolchain/install/bin/pycc" \
-        2>/dev/null || warn "the pycc mirror did not complete — no binary at .pycircuit_out/"
+    R "test -x ${SLURM_DIR}/toolchains/pycircuit6/.pycircuit_out/toolchain/install/bin/pycircuit" \
+        2>/dev/null || warn "the pyCircuit mirror did not complete — no pycircuit at .pycircuit_out/"
 else
-    warn "toolchains/pycircuit is not checked out — skipping the pycc mirror"
+    warn "toolchains/pycircuit6 is not checked out — skipping the pyCircuit mirror"
     warn "  (mirroring into an empty submodule directory is what blocks its clone)"
 fi
 
@@ -384,10 +385,10 @@ export YOSYS_EXE="\${YOSYS_EXE:-${SLURM_CONDA}/bin/yosys}"
 #   implemented and both run on a developer host. Closing it is an OpenROAD build
 #   on shared storage, which this script does not attempt.
 #
-#   PYCIRCUIT_ROOT / PYCC -- the defaults already point at the pinned submodule
-#   and the pycc mirrored into it by scripts/slurm/sync.sh --toolchain.
+#   PYCIRCUIT_ROOT -- the default already points at the pinned submodule
+#   and the tools mirrored into it by scripts/slurm/sync.sh --toolchain.
 #
-#   MLIR_PREFIX -- left unset so a self-contained pycc cannot silently pick its
+#   MLIR_PREFIX -- left unset so a self-contained pyCircuit cannot silently pick its
 #   LLVM up from somewhere else. The mirrored install bundles its own.
 EOF
 

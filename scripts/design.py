@@ -156,8 +156,9 @@ class Design:
     top: str = ""
     entry: str = ""
     module: str = ""
-    # Which pyCircuit rtl.entry is written in: "6" (toolchains/pycircuit6) or
-    # "4" (toolchains/pycircuit, the default when unset). TODO #152.
+    # rtl.pycircuit: the pyCircuit rtl.entry is written in. Only "6"
+    # (toolchains/pycircuit6) is known since pyCircuit 4 was retired, so the key
+    # is optional and says nothing unset does; "4" is refused.
     pycircuit: str = ""
     # rtl.in-reset: `<port>=<value> ...`, what each named port reads while rst is
     # high — the pyCircuit 6 wrapper's one piece of logic (TODO #159a).
@@ -511,11 +512,12 @@ def problems(design: Design, root: Path | None = None) -> list[str]:
             out.append("rtl.root is set but rtl.top is not — nothing names the top module")
         if not design.entry:
             out.append("rtl.root is set but rtl.entry is not — nothing names the file to run")
-        if design.pycircuit not in ("", "4", "6"):
-            out.append(f"rtl.pycircuit is {design.pycircuit!r} — the flow knows pyCircuit 4 "
-                       "(toolchains/pycircuit) and 6 (toolchains/pycircuit6)")
-        if design.in_reset and design.pycircuit != "6":
-            out.append("rtl.in-reset is set but rtl.pycircuit is not 6 — only the pyCircuit 6 "
+        if design.pycircuit not in ("", "6"):
+            out.append(f"rtl.pycircuit is {design.pycircuit!r} — the flow knows pyCircuit 6 "
+                       "(toolchains/pycircuit6) only; pyCircuit 4 is retired (its last pin is "
+                       "the tag legacy/pyc4-pnr on huawei-csl/pyCircuit)")
+        if design.in_reset and not design.module:
+            out.append("rtl.in-reset is set but rtl.module is not — only the pyCircuit "
                        "wrapper applies it")
         for item in design.in_reset.split():
             port, eq, value = item.partition("=")
@@ -632,7 +634,6 @@ def cmd_show(args) -> int:
     print(f"  rtl root   {d.rtl_root or '— none declared'}")
     print(f"  top        {d.top or '—'}")
     print(f"  module     {d.module or '—'}")
-    print(f"  pycircuit  {d.pycircuit or '4'}{'' if d.pycircuit else '  (default)'}")
     if d.in_reset:
         print(f"  in reset   {d.in_reset}")
     print(f"  entry      {d.entry or '—'}"
@@ -706,7 +707,6 @@ def cmd_env(args) -> int:
         ("DESIGN_TOP", d.top),
         ("DESIGN_ENTRY", d.entry),
         ("DESIGN_MODULE", d.module),
-        ("DESIGN_PYCIRCUIT", d.pycircuit or "4"),
         ("DESIGN_IN_RESET", d.in_reset),
         ("DESIGN_BUILD", build),
         ("DESIGN_CLASS", d.harness_class),

@@ -4,8 +4,9 @@
 #
 # Sets and exports, each only if the caller has not set it already:
 #
-#   PYCIRCUIT_ROOT   the pyCircuit 4 checkout (frontend, runtime/verilog, pycc)
-#   PYCIRCUIT6_ROOT  the pyCircuit 6 checkout (PTO-ISA: compile, link, emit)
+#   PYCIRCUIT_ROOT   the pyCircuit checkout, toolchains/pycircuit6 (compile, link, emit).
+#                    PYCIRCUIT6_ROOT, its name while pyCircuit 4 sat beside it, is
+#                    still honoured when PYCIRCUIT_ROOT is unset.
 #   OPENROAD_ROOT    the ORFS checkout
 #   ORFS_DIR         ${OPENROAD_ROOT}/flow — what make -C and the platform paths read
 #   SPIRE_ROOT       the Spire HDL checkout (src/spire, requirements.txt)
@@ -16,7 +17,7 @@
 #
 # A checkout's own `toolchains/<name>` wins when it is populated. A git worktree
 # of this repository (scripts/wt.sh new) has its submodules UNinitialised — an
-# empty directory each — and cloning ORFS (1.1 GB of ASAP7) and rebuilding pycc
+# empty directory each — and cloning ORFS (1.1 GB of ASAP7) and rebuilding pyCircuit
 # into every agent's worktree is neither cheap nor useful: the tools are read,
 # never written (ORFS works under the design's build root; pnr.sh checks the
 # submodule stays clean). So an empty one falls back to the MAIN checkout's —
@@ -52,23 +53,11 @@ toolchain_dir() {
     fi
 }
 
-PYCIRCUIT_ROOT="${PYCIRCUIT_ROOT:-$(toolchain_dir pycircuit)}"
-PYCIRCUIT6_ROOT="${PYCIRCUIT6_ROOT:-$(toolchain_dir pycircuit6)}"
+PYCIRCUIT_ROOT="${PYCIRCUIT_ROOT:-${PYCIRCUIT6_ROOT:-$(toolchain_dir pycircuit6)}}"
 OPENROAD_ROOT="${OPENROAD_ROOT:-$(toolchain_dir openroad)}"
 ORFS_DIR="${ORFS_DIR:-${OPENROAD_ROOT}/flow}"
 SPIRE_ROOT="${SPIRE_ROOT:-$(toolchain_dir spire)}"
 SPIRE_VENV="${SPIRE_VENV:-${XDG_DATA_HOME:-${HOME:-}/.local/share}/verilax/spire-venv}"
 SPIRE_PYTHON="${SPIRE_PYTHON:-${SPIRE_VENV}/bin/python}"
-export PYCIRCUIT_ROOT PYCIRCUIT6_ROOT OPENROAD_ROOT ORFS_DIR SPIRE_ROOT SPIRE_VENV SPIRE_PYTHON
+export PYCIRCUIT_ROOT OPENROAD_ROOT ORFS_DIR SPIRE_ROOT SPIRE_VENV SPIRE_PYTHON
 unset _tc_common
-
-# pycircuit_version <design> — the pyCircuit a design is written in: its
-# design.yaml's `rtl.pycircuit:`, 4 when it says nothing (TODO #152). The two
-# sit side by side until no design is on 4: each pyc4-only script is kept as
-# `<name>-pyc4.*` beside the canonical one, which hands a pyc4 design to it.
-pycircuit_version() {
-    local v
-    v="$("${PYTHON:-python3}" "${REPO_DIR}/scripts/design.py" env "$1" 2>/dev/null \
-         | sed -n 's/^DESIGN_PYCIRCUIT=//p')"
-    printf '%s\n' "${v:-4}"
-}

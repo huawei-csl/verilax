@@ -56,7 +56,7 @@ testpaths = ["designs", "scripts"]
 # Foreign trees, excluded from recursion so that an explicit `pytest .` behaves
 # like a bare `pytest` (testpaths applies only when no path is given). Both hold
 # submodules with a top-level `tests` package of their own, which collides with a
-# design's `tests` and breaks collection outright: `toolchains/pycircuit/tests`,
+# design's `tests` and breaks collection outright: `toolchains/pycircuit6/tests`,
 # and — measured, one test — the fixture repository under
 # `docs/normative_language/tests/fixtures/`, which is another suite's test *data*
 # and not a suite this repository may run.

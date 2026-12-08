@@ -73,7 +73,6 @@ DESIGN_RTL_ROOT       rtl: root:
 DESIGN_TOP            rtl: top:
 DESIGN_ENTRY          rtl: entry:
 DESIGN_MODULE         rtl: module:
-DESIGN_PYCIRCUIT      rtl: pycircuit:, else 4
 DESIGN_IN_RESET       rtl: in-reset:, whitespace-folded
 DESIGN_BUILD          $FLOW_BUILD_ROOT when set (flow.sh --build), else build:
 DESIGN_CLASS          class:
@@ -180,12 +179,12 @@ A variable already set wins, and every one is exported to the stage scripts:
 ```text ndf:normative
 variable        default
 PYTHON          python3
-PYCIRCUIT_ROOT  toolchains/pycircuit, or the main checkout's when this worktree's is empty
-PYCC            ${PYCIRCUIT_ROOT}/.pycircuit_out/toolchain/install/bin/pycc
+PYCIRCUIT_ROOT  PYCIRCUIT6_ROOT, else toolchains/pycircuit6, or the main checkout's when this worktree's is empty
+PYCIRCUIT_BIN   PYCIRCUIT6_BIN, else ${PYCIRCUIT_ROOT}/.pycircuit_out/toolchain/install/bin
 OPENROAD_ROOT   toolchains/openroad, with the same main-checkout fallback
 ORFS_DIR        ${OPENROAD_ROOT}/flow
 GEN_DIR         <build>/backends
-MLIR_PREFIX     none; pycc links LLVM/MLIR 19.1.7 from it
+MLIR_PREFIX     none; building pyCircuit reads LLVM/MLIR from it
 PNR_CORES       --cores, else every core
 ```
 
@@ -265,11 +264,10 @@ invocation        scripts/flow.sh <the arguments as given>
 flow_copy         yes when the run reads its own copy of flow.sh
 stages_selected   the selected stages, space-separated
 reuse             yes or no
-pycircuit_version DESIGN_PYCIRCUIT: 4 or 6, the pyCircuit the next four describe
-pycircuit_root    PYCIRCUIT6_ROOT under 6, else PYCIRCUIT_ROOT
+pycircuit_root    PYCIRCUIT_ROOT
 pycircuit_rev     its short HEAD, or ?
-pycircuit_pin     the pin of toolchains/pycircuit6 under 6, else toolchains/pycircuit: short sha, or not pinned
-pycc              the compiler: PYCIRCUIT6_BIN/pycircuit under 6, else PYCC
+pycircuit_pin     the pin of toolchains/pycircuit6: short sha, or not pinned
+pycc              the compiler: PYCIRCUIT_BIN/pycircuit
 orfs              OPENROAD_ROOT's 8-digit HEAD, then its repository-relative path
 orfs_pin          the toolchains/openroad pin, or not pinned
 python            python --version

@@ -128,32 +128,18 @@ class Gate:
 
 
 def _ir_gates(d: design_mod.Design) -> list[Gate]:
-    """`ir` and `verilog`, in the language the design is written in.
-
-    `rtl.pycircuit: 6` links the source closure into `<top>.ac`; a pyCircuit 4
-    design (the default) runs its entry to `<top>.mlir`. Same two claims, so the
-    gate keeps one name per claim whichever route answers it (TODO #152).
-    """
-    if d.pycircuit == "6":
-        return [
-            Gate("ir", f"gen-rtl.sh --design {d.name} --link-only",
-                 ["bash", "hdl/scripts/gen-rtl.sh", "--design", d.name, "--link-only"],
-                 "pyCircuit rejects the source — capture, a unit's compile, or linking the "
-                 "closure at rtl.module; its diagnostic names the file and line"),
-            Gate("verilog", f"gen-rtl.sh --design {d.name} --reuse-final",
-                 ["bash", "hdl/scripts/gen-rtl.sh", "--design", d.name, "--reuse-final"],
-                 "the linked design will not emit as physical RTL, or a net has more than one "
-                 "driver — a multiply-driven netlist elaborates and synthesises while not "
-                 "implementing the design"),
-        ]
+    """`ir` and `verilog`: pyCircuit links the source closure into `<top>.ac`,
+    then emits it as physical RTL."""
     return [
-        Gate("ir", f"gen-rtl.sh --design {d.name} --mlir-only",
-             ["bash", "hdl/scripts/gen-rtl.sh", "--design", d.name, "--mlir-only"],
-             "the Python DSL does not elaborate — a Python error, or pyCircuit rejecting the circuit"),
-        Gate("verilog", f"gen-rtl.sh --design {d.name} --reuse-mlir",
-             ["bash", "hdl/scripts/gen-rtl.sh", "--design", d.name, "--reuse-mlir"],
-             "pycc will not lower the MLIR, or a net has more than one driver — "
-             "a multiply-driven netlist elaborates and synthesises while not implementing the design"),
+        Gate("ir", f"gen-rtl.sh --design {d.name} --link-only",
+             ["bash", "hdl/scripts/gen-rtl.sh", "--design", d.name, "--link-only"],
+             "pyCircuit rejects the source — capture, a unit's compile, or linking the "
+             "closure at rtl.module; its diagnostic names the file and line"),
+        Gate("verilog", f"gen-rtl.sh --design {d.name} --reuse-final",
+             ["bash", "hdl/scripts/gen-rtl.sh", "--design", d.name, "--reuse-final"],
+             "the linked design will not emit as physical RTL, or a net has more than one "
+             "driver — a multiply-driven netlist elaborates and synthesises while not "
+             "implementing the design"),
     ]
 
 
@@ -323,10 +309,8 @@ prevent.
 
 ## The one hard interface contract
 
-The source is pyCircuit 6 (`toolchains/pycircuit6`), and the manifest says so:
-`rtl.pycircuit: 6` and `rtl.module: {d.module or '<the root module>'}` in
-`{d.dir}/design.yaml`. pyCircuit 4 (`toolchains/pycircuit`) is kept only for
-designs not yet ported; nothing new is written in it.
+The source is pyCircuit 6 (`toolchains/pycircuit6`), and the manifest names its
+root: `rtl.module: {d.module or '<the root module>'}` in `{d.dir}/design.yaml`.
 
 `{d.entry}` defines the `@ac.module` named `{d.module}`, the root of the
 design. `hdl/scripts/gen-rtl.sh` compiles it and every file under

@@ -172,7 +172,6 @@ specification-only.
 padded to one column:
 
 - `manifest`, `ndf`, `rtl root`, `top`, `module`;
-- `pycircuit`, followed by `(default)` when the manifest does not set it;
 - `in reset`, only when the manifest sets `rtl.in-reset`;
 - `entry`, followed by `(present)` or `(MISSING — this is the impl stage)`;
 - `build`, `class`, `tests`, `surface`;
