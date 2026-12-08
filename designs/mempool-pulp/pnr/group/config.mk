@@ -1,7 +1,7 @@
 # COPIED from designs/mempool/pnr/ at 3adf0e1 (TODO #148e), paths renamed and
 # nothing else changed but the per-corner abstract libs (_tc/_bc, not _typ),
-# the RO cache's SRAM (D-0007), the wider channels (D-0009, then D-0011) and
-# placement without routability mode (D-0010);
+# the RO cache's SRAM (D-0007), the wider channels (D-0009, then D-0011),
+# placement without routability mode (D-0010) and at a fixed density (D-0012);
 # D-* and clause references are the mempool tree's.
 #
 # MemPool's group, assembled over sixteen hardened tiles (TODO #141f, D-0031).
@@ -111,7 +111,12 @@ export MAX_ROUTING_LAYER = M9
 # the gap is #141f's to close before the group is signed off.
 export PDN_TCL = $(abspath $(GROUP_DIR)/pdn.tcl)
 
-export PLACE_DENSITY_LB_ADDON = 0.10
+# D-0012 (a delta from mempool's copy, TODO #148e): a fixed density, not the
+# lower bound plus an addon. The addon gave 0.19 over a die that is 92 % free,
+# so the glue spread over every channel and its wires crossed the tiles (job
+# 6544366: 2.6 M overflow at congestion iteration 0). Probed at 0.19/0.35/0.50/
+# 0.65 (2.63/0.56/0.80/0.94 M): tighter fills the central channel instead.
+export PLACE_DENSITY = 0.35
 # D-0010 (P-0010, a delta from mempool's copy, TODO #148e): global placement
 # without routability mode. On D-0009's floorplan it never reached its target
 # (congestion >= 1.18 over 33 rounds), gave up, and the restored snapshot then

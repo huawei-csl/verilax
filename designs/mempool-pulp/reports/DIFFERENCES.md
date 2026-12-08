@@ -75,6 +75,11 @@ diverged in global placement under routability mode, so placement now runs witho
 plateau, as the mempool variant's group did, so the group takes the mempool variant's
 D-0044 floorplan: channels 90 µm, the central one 200 µm, an 80 µm margin on the right and
 top edges where the remote ports leave; the die grows to **3.05 mm² (+19 %)** (D-0011).
+That did not route either (job 6544366), and the reason was placement, not the channels.
+At ORFS's density addon the glue was placed at 0.19 and spread over every channel, so its
+wires crossed the tiles; the channels themselves held ~4 % of the overflow. The group now
+places at a fixed density of 0.35, which cuts the overflow before repair from 2.6 M to
+0.56 M on the same floorplan (D-0012). The mempool variant's group keeps the addon.
 These bear on Figs. 11 and 12 once the group is hardened:
 the paper does not give the group's floorplan, so whether its channels are as wide is
 not known, and this variant's group and cluster area include the extra channel
