@@ -112,11 +112,14 @@ cmd_python() {
     PYTHONPATH="${SPIRE_SRC}${PYTHONPATH:+:${PYTHONPATH}}" exec "${SPIRE_PYTHON}" "$@"
 }
 
-# The smoke design: an 8-bit counter with an enable, asynchronous reset (the
-# only reset Spire emits, P-0011). Elaborated, simulated cycle by cycle, emitted.
+# The smoke design: an 8-bit counter with an enable, reset the way pyCircuit resets
+# (synchronous, active high, `rst`: spire.Reset.sync(), our commit on the pin). Its
+# simulator must hold the count through a bare assertion and clear it at the next
+# edge, and its Verilog must keep the reset out of the sensitivity list, so a pin
+# without a configurable reset fails here rather than in a design.
 SMOKE_PY='
 import sys
-from spire import Component, IORecord, Input, Output, Bool, UInt, Simulator
+from spire import Component, IORecord, Input, Output, Bool, UInt, Simulator, Reset
 from spire.expr import Register
 
 class Counter(Component):
@@ -128,15 +131,19 @@ class Counter(Component):
         cnt <<= cnt + self.io.en
         self.io.q <<= cnt
 
-sim = Simulator(Counter())
+sim = Simulator(Counter(), with_reset=Reset.sync())
 sim.reset(); sim.step(); sim.deassert_reset()
 sim.set("en", 1); sim.step(5)
-got_on = sim.get("q")
 sim.set("en", 0); sim.step(3)
-got_off = sim.get("q")
-if (got_on, got_off) != (5, 5):
-    sys.exit(f"simulator: q={got_on} after 5 enabled cycles and {got_off} after 3 disabled, expected 5 and 5")
-Counter().to_verilog_file(sys.argv[1], name="spire_smoke_counter", with_clock=True, with_reset=True)
+held = sim.get("q")
+sim.reset(); bare = sim.get("q"); sim.step(); cleared = sim.get("q")
+if (held, bare, cleared) != (5, 5, 0):
+    sys.exit(f"simulator: q={held} after 5 enabled and 3 held cycles, {bare} on a bare synchronous "
+             f"assertion, {cleared} after the edge; expected 5, 5, 0")
+text = Counter().to_verilog(name="spire_smoke_counter", with_clock=True, with_reset=Reset.sync())
+if "always @(posedge clk) begin" not in text or "if (rst) begin" not in text:
+    sys.exit("emitter: the counter does not reset synchronously on rst")
+open(sys.argv[1], "w").write(text)
 '
 
 cmd_check() {
@@ -224,7 +231,7 @@ $(tail -20 "${tmp}/yosys.log")"
 
     printf 'spire    %s  %s%s\n' "${rev:0:7}" "${SPIRE_ROOT}" "$([ "${rev}" = "${pin}" ] && echo '  (the pin)' || echo "  (pin ${pin:0:7})")"
     printf '%s\n' "${report}"
-    printf 'smoke    counter: simulated 5+0 counts, emitted, read by %s\n' "${yosys}"
+    printf 'smoke    counter, synchronous reset: simulated (held 5, cleared at the edge), emitted, read by %s\n' "${yosys}"
 }
 
 case "${1:-}" in

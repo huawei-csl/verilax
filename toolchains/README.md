@@ -442,9 +442,10 @@ characteristic, not a symptom of this vendoring.
 
 ## `spire/` — Spire HDL, a second front end
 
-`spire/` pins [`huawei-csl/spire-hdl`][spire] at **`9e0cd85`** (`main`,
-2026-09-09, "Bump version to 0.4.0"; upstream has no tags, and `main` had not
-moved by 2026-12-08). Spire is an embedded Python RTL DSL: a design subclasses
+`spire/` pins [`huawei-csl/spire-hdl`][spire] at **`a55e665`**: upstream
+`main` at `9e0cd85` (2026-09-09, "Bump version to 0.4.0"; upstream has no tags,
+and `main` had not moved by 2026-12-08) plus this repository's one commit on
+top, on branch `verilax/reset-style` (below). Spire is an embedded Python RTL DSL: a design subclasses
 `Component`, assigns with `<<=`, and lowers to a flat netlist and an AIG, which
 ABC and mockturtle can optimise inside the generator before it emits Verilog.
 It has a cycle-accurate Python simulator and AIG equivalence checking, but no
@@ -498,20 +499,60 @@ import the main checkout's.
   import.
 - a `spire` imported from anywhere but `$SPIRE_ROOT/src`.
 
-It then elaborates an 8-bit counter, simulates it (five enabled cycles count to
-5, three disabled ones hold it), emits Verilog, and has the flow's yosys
-(`YOSYS_EXE`, from `hdl/scripts/local.env`) read it through `hierarchy -check;
-proc; check -assert`. Each refusal was shown to fire on 2026-12-08: the shared
+It then elaborates an 8-bit counter with pyCircuit's reset (`Reset.sync()`:
+synchronous, active high, `rst`) and simulates it. Five enabled cycles count to 5 and three disabled ones hold
+it. A bare assertion leaves it at 5, and the next edge clears it. It then emits
+Verilog, checks that the reset is outside the sensitivity list, and has the
+flow's yosys (`YOSYS_EXE`, from `hdl/scripts/local.env`) read it through
+`hierarchy -check; proc; check -assert`. A pin without the configurable reset
+fails here: `9e0cd85` cannot import `Reset`. Each refusal was shown to fire on 2026-12-08: the shared
 `.venv` as the interpreter, `aigverse` 0.0.23, the checkout one commit off the
 pin.
 A fresh `install` takes about 4 s on this host.
 
-**What it cannot say yet** (problem P-0011): Spire emits every register with
-an *asynchronous* reset, has no synchronous one, and reserves the port names
-`clk` and `rst`. Every design here resets synchronously. The FIR experiment
-works around both by muxing the reset into each next state and renaming the
-port after emission. Whether a Spire design does the same, or Spire gets a
-synchronous reset upstream, is #168b's to decide.
+### This repository's commit on the pin
+
+| Commit | What | Why it is here |
+| --- | --- | --- |
+| `a55e665` `feat(reset): configurable reset style — sync or async, either polarity, any port name` | `src/spire/reset.py` (new), the emitter, component IO, simulator, AIGER export, both FIFO primitives, both testbench generators, design_db; `testing/test_reset_style.py`; docs | Spire 0.4.0 emitted only an asynchronous, active-high `rst` and reserved the name `rst` for it (problem P-0011). The NDF trees here specify their resets: fir and fir10ghz synchronous and active high, rv32i asynchronous assertion and active-low `rst_ni` (its Q-009). pyCircuit can only produce the first. A configurable reset lets one Spire design be emitted with pyCircuit's reset, for a like-for-like comparison, and with what rv32i's spec asks for (TODO #168d). |
+
+`with_reset=` takes a `spire.Reset` wherever it took `True`:
+
+```python
+Reset()                                     # always @(posedge clk or posedge rst)    if (rst)     — True, 0.4.0's
+Reset.sync()                                # always @(posedge clk)                   if (rst)     — pyCircuit's
+Reset.asynchronous(active_low=True)         # always @(posedge clk or negedge rst_n)  if (!rst_n)
+Reset.sync(active_low=True, name="rst_ni")
+```
+
+The simulator follows the kind: an asynchronous assertion loads the init values
+at once, and a synchronous one at the next edge. Only `clk` and the style's port name
+are reserved, so a design whose reset is `rst_ni` may have a data port called
+`rst`. The AIGER export keys its latch reset mux on the asserted level. It has
+no asynchronous latch, so it exports an asynchronous reset in its synchronous
+form, as 0.4.0 did.
+
+How it was checked:
+
+- Spire's own suite: 948 passed, 31 of them new. Three tests in
+  `design_db/test_s3_sim_harness.py` fail at `9e0cd85` without the change, and
+  fail the same way with it.
+- Each style's emitted RTL is replayed under Verilator 5.044 against the Python
+  simulator's trace, with a reset asserted mid-run to tell the kinds apart. A
+  mutant, a synchronous design emitted with an asynchronous sensitivity list, is
+  caught.
+- Default output is byte-identical to `9e0cd85`: Verilog, AIGER, the replay
+  testbench, both FIFOs, and the FIR experiment's `cs`, `plain` and `arith`
+  variants.
+
+The commit is not pushed. The branch exists in this host's module store only,
+so a fresh clone cannot check the pin out until `verilax/reset-style` is
+pushed to `huawei-csl/spire-hdl` (or to a fork the URL then names). Pushing
+it, and offering it upstream as a pull request, are not decided yet.
+
+The FIR experiment (#158) still uses its workaround: the reset muxed into each
+next state and the port renamed after emission. That keeps its recorded result
+reproducible, and its variants emit byte-identical Verilog at both pins.
 
 [spire]: https://github.com/huawei-csl/spire-hdl
 
