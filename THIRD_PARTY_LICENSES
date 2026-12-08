@@ -140,6 +140,22 @@ that license, whatever this list says about its directory.
                                                            repository has no
                                                            LICENSE file
 
+     Fetched by hdl/scripts/pulp-suite.sh into a host-local directory outside
+     the repository (not a submodule, not redistributed here):
+
+     The PULP benchmark suite, v0.2.2 (https://github.com/pulp-platform/eda-benchmarks,
+     release asset pulp-benchmarks-v0.2.2-simulation.tar.gz, SHA-256
+     2928502ffe7d748b2ccb304cd734486741fcfb98f78040e794cc954894eaac50).
+     Only the serial_link, cvfpu, ibex and cv32e40p designs and the package's
+     shared files are extracted. The suite's own scripts are Apache-2.0 and its
+     support files SHL-0.51 (its LICENSE). Each design keeps its own licence,
+     preserved beside its sources: Serial Link and its dependencies SHL-0.51;
+     CVFPU SHL-0.51 and Apache-2.0 (its vendored openc910 and opene906 units
+     Apache-2.0); Ibex Apache-2.0; CV32E40P SHL-0.51. The testbench data holds
+     firmware linked against GCC's runtime (GPL-3.0 with the GCC Runtime
+     Library Exception) and newlib (BSD), and RISC-V compliance tests under
+     their own BSD and CC terms, as each data directory's LICENSE files state.
+
 
 3. Tools the flow installs or runs (not redistributed here)
 -----------------------------------------------------------

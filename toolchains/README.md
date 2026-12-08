@@ -439,6 +439,30 @@ that resolves any Scala or Chisel other than the pinned ones, or a Chisel whose
 own `BuildInfo` names another firtool. `env` prints the `JAVA_HOME` / `PATH` /
 `COURSIER_CACHE` an elaboration runs under, with this prefix first.
 
+## The PULP benchmark suite — design sources, fetched by allow-list
+
+Not a toolchain but the same pattern: `hdl/scripts/pulp-suite.sh` fetches the
+prepared designs of the PULP benchmark suite (pulp-platform/eda-benchmarks,
+release v0.2.2) that this repository projects as NDF trees — `serial-link`,
+`cvfpu-fma`, `ibex`, `cv32e40p` — into
+`${XDG_DATA_HOME:-~/.local/share}/verilax/pulp-suite` (`PULP_SUITE_ROOT`
+overrides), outside the repository, shared by every worktree.
+
+```sh
+hdl/scripts/pulp-suite.sh fetch          # download, check the archive's sha256, extract the allowed members
+hdl/scripts/pulp-suite.sh check ibex     # the extracted tree against its pinned content digest
+hdl/scripts/pulp-suite.sh where ibex     # .../pulp-benchmarks-v0.2.2/ibex
+```
+
+The release archive bundles every design of the suite, and one of them may not
+be read here (`.agents/clean-room-sources.txt`). So the script hands `tar` the
+allowed members by name, never unpacks the archive whole, and deletes it once
+they are out; `scripts/tests/test_pulp_suite.py` fails if an allowed name, or
+the script itself, matches a clean-room ban. Each extracted directory is pinned
+by a digest of its content, so `check` refuses a tree edited by hand. Nothing
+is vendored: the testbench data carries GPL-with-exception firmware and CC test
+material, and the RTL is about 1 500 files (`THIRD_PARTY_LICENSES` §2).
+
 ## Future Scope
 
 Expected future additions include:

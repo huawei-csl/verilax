@@ -1,0 +1,177 @@
+#!/usr/bin/env bash
+#
+# The PULP benchmark suite's prepared designs — fetched, checked and named, at
+# the pin, outside the repository.
+#
+#   hdl/scripts/pulp-suite.sh fetch            # download, verify, extract the allowed designs (idempotent)
+#   hdl/scripts/pulp-suite.sh check [design]   # refuse unless the extracted tree is the pinned one
+#   hdl/scripts/pulp-suite.sh where [design]   # the package root, or one design's directory in it
+#   hdl/scripts/pulp-suite.sh env              # shell assignments: eval "$(... env)"
+#   hdl/scripts/pulp-suite.sh designs          # verilax design, package directory, variant
+#
+# WHAT IS PINNED. The simulation archive of pulp-platform/eda-benchmarks
+# release v0.2.2 (a GitHub release asset, so immutable), by SHA-256. It holds
+# each design's patched RTL (main/, dependencies/, support/), its variants'
+# wrappers, ASAP7 SDC and Yosys flows, and its Verilator testbenches with
+# firmware and test data. After extraction every directory taken is checked
+# again against a digest of its content, so a tree edited by hand is refused.
+#
+# ONLY AN ALLOW-LIST IS EXTRACTED. The archive bundles every design of the
+# suite. Some of them are outside what this repository may read: one design in
+# this repository is a clean-room reproduction from its paper alone (see
+# .agents/clean-room-sources.txt). So this script never unpacks the archive
+# whole: tar is handed the allowed members by name, and the archive is deleted
+# as soon as they are out. Adding a design means adding a row
+# to DESIGNS and a digest to TREE_SHA256 below, nothing else.
+#
+# WHY IT IS NOT VENDORED. About 1 500 files per fetch, and the testbench data
+# carries firmware linked against GCC's runtime (GPL-3.0 with the runtime
+# exception) and compliance tests under CC terms. The RTL itself is SHL-0.51,
+# Apache-2.0 or BSD; nothing of it is copied into git. THIRD_PARTY_LICENSES
+# lists the suite under the material fetched, not redistributed.
+#
+# THE PACKAGE IS HOST-LOCAL AND NOT IN GIT. It defaults to
+# ${XDG_DATA_HOME:-~/.local/share}/verilax/pulp-suite, so every worktree shares
+# one copy; PULP_SUITE_ROOT overrides it. Nothing is ever written under the
+# repository by this script.
+set -euo pipefail
+
+VERSION="0.2.2"
+URL="https://github.com/pulp-platform/eda-benchmarks/releases/download/v${VERSION}/pulp-benchmarks-v${VERSION}-simulation.tar.gz"
+ARCHIVE_SHA256="2928502ffe7d748b2ccb304cd734486741fcfb98f78040e794cc954894eaac50"
+TOP="pulp-benchmarks-v${VERSION}"
+
+# verilax design -> package directory, variant
+declare -A PKG_DIR=(
+  [serial-link]=serial_link
+  [cvfpu-fma]=cvfpu
+  [ibex]=ibex
+  [cv32e40p]=cv32e40p
+)
+declare -A VARIANT=(
+  [serial-link]=default
+  [cvfpu-fma]=fp32_fma
+  [ibex]=minimal
+  [cv32e40p]=default
+)
+DESIGNS=(serial-link cvfpu-fma ibex cv32e40p)
+
+# Directories taken from the archive, and the digest of each one's content:
+# sha256 over `sha256sum` of every file, paths sorted bytewise (see tree_sha256).
+declare -A TREE_SHA256=(
+  [serial_link]=cf1bac3441e4c18f85a14a9a54446572a04a1d83026bf5d81f89c098cd945639
+  [cvfpu]=cf20d8b912b76c42175e1165ca60a14876ab7af4f8f681480f62b7f9951e9722
+  [ibex]=068c1ce4e0569573cb9784f01e70d006e3202af43ab4a424aacb11b8f869fb39
+  [cv32e40p]=4d103a85983f5b439393ca7502ad81f5029e705a630c1774950b896e8a811526
+  [common]=2623a28149efad0c922e25bb33395551d5b090969136b064fb1fe91642c38bf0
+  [tools]=1389e8de663734b5bb9e6cd765e65b2926da51f8eb5b8f3fb6ed6ff96161730c
+  [technologies]=519038a3960505f5fba006ae83b385345f60fb03d9cdbd357eb96633b4ddde7a
+)
+SHARED_DIRS=(common tools technologies)
+# The package's top-level files: its licence notice, the flow entry point, the
+# target lists, its README and its provenance stamps.
+TOP_FILES=(LICENSE LICENSE.Apache-2.0 LICENSE.SHL-0.51 Makefile targets.mk testbenches.mk
+           README.md VERSION SOURCE_URL PACKAGE_KIND)
+TOP_FILES_SHA256="2516671dd3c2c3bffd523576da222eeb783c52666cf571334a7020e965322b36"
+
+die() { printf 'pulp-suite: %s\n' "$*" >&2; exit 1; }
+
+root() { printf '%s\n' "${PULP_SUITE_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/verilax/pulp-suite}"; }
+pkg() { printf '%s/%s\n' "$(root)" "${TOP}"; }
+
+known() {
+  local d=$1
+  [ -n "${PKG_DIR[$d]:-}" ] || die "unknown design '$d' (known: ${DESIGNS[*]})"
+}
+
+tree_sha256() {  # <dir>
+  (cd "$1" && LC_ALL=C find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-64)
+}
+
+top_files_sha256() {
+  (cd "$(pkg)" && LC_ALL=C sha256sum "${TOP_FILES[@]}" | sha256sum | cut -c1-64)
+}
+
+taken_dirs() {
+  local d
+  for d in "${DESIGNS[@]}"; do printf '%s\n' "${PKG_DIR[$d]}"; done
+  printf '%s\n' "${SHARED_DIRS[@]}"
+}
+
+check_dir() {  # <package directory>
+  local dir=$1 p got
+  p="$(pkg)/${dir}"
+  [ -d "$p" ] || die "${p} is missing; run: hdl/scripts/pulp-suite.sh fetch"
+  [ -z "$(find "$p" -type l -print -quit)" ] || die "${p} holds a symbolic link; the archive has none"
+  got=$(tree_sha256 "$p")
+  [ "$got" = "${TREE_SHA256[$dir]}" ] ||
+    die "${p} is not the pinned tree (content ${got}, pinned ${TREE_SHA256[$dir]}); run fetch again"
+}
+
+check_top() {
+  local got
+  got=$(top_files_sha256) || die "$(pkg): top-level files missing; run fetch"
+  [ "$got" = "$TOP_FILES_SHA256" ] || die "$(pkg): top-level files are not the pinned ones"
+}
+
+cmd_check() {
+  local d
+  check_top
+  for d in "${SHARED_DIRS[@]}"; do check_dir "$d"; done
+  if [ $# -gt 0 ]; then
+    for d in "$@"; do known "$d"; check_dir "${PKG_DIR[$d]}"; done
+  else
+    for d in "${DESIGNS[@]}"; do check_dir "${PKG_DIR[$d]}"; done
+  fi
+  printf 'pulp-suite: %s is the pinned v%s\n' "$(pkg)" "$VERSION"
+}
+
+cmd_fetch() {
+  # A subshell: check's refusals exit, and here a refusal means "fetch".
+  if (cmd_check) >/dev/null 2>&1; then cmd_check; return; fi
+  local r tgz members=() m
+  r=$(root); mkdir -p "$r"
+  FETCH_TMP=$(mktemp -d "${r}/.fetch.XXXXXX")
+  trap 'rm -rf "${FETCH_TMP:-}"' EXIT
+  local tmp=$FETCH_TMP
+  tgz="${tmp}/suite.tar.gz"
+  curl --proto '=https' --tlsv1.2 --fail --location --silent --show-error --max-time 900 \
+       -o "$tgz" "$URL"
+  echo "${ARCHIVE_SHA256}  ${tgz}" | sha256sum -c --status ||
+    die "digest mismatch: the release asset is not the pinned one"
+  while read -r m; do members+=("${TOP}/${m}"); done < <(taken_dirs)
+  for m in "${TOP_FILES[@]}"; do members+=("${TOP}/${m}"); done
+  mkdir -p "${tmp}/x"
+  # Named members only; tar refuses absolute and .. paths by default.
+  tar -xzf "$tgz" -C "${tmp}/x" --no-same-owner --no-same-permissions "${members[@]}"
+  rm -f "$tgz"
+  rm -rf "$(pkg)"
+  mv "${tmp}/x/${TOP}" "$(pkg)"
+  cmd_check
+}
+
+cmd_where() {
+  if [ $# -eq 0 ]; then pkg; return; fi
+  known "$1"
+  printf '%s/%s\n' "$(pkg)" "${PKG_DIR[$1]}"
+}
+
+cmd_env() {
+  printf 'PULP_SUITE_ROOT=%q\n' "$(root)"
+  printf 'PULP_SUITE_PKG=%q\n' "$(pkg)"
+}
+
+cmd_designs() {
+  local d
+  for d in "${DESIGNS[@]}"; do printf '%s\t%s\t%s\n' "$d" "${PKG_DIR[$d]}" "${VARIANT[$d]}"; done
+}
+
+case "${1:-}" in
+  fetch) shift; cmd_fetch "$@" ;;
+  check) shift; cmd_check "$@" ;;
+  where) shift; cmd_where "$@" ;;
+  env) cmd_env ;;
+  designs) cmd_designs ;;
+  -h|--help|'') sed -n '2,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
+  *) die "unknown command '$1' (fetch, check, where, env, designs)" ;;
+esac
