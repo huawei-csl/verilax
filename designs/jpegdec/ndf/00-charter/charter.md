@@ -35,5 +35,7 @@ defines the inverse DCT as a real-valued formula and its compliance tests accept
 any decoder within a tolerance, so two conforming decoders differ in the last
 bit. This tree MUST therefore fix one integer inverse DCT and one rounding rule,
 and conformance is bit-exact equality with a model that implements exactly
-those ([[DEC-IDCT-001]], [[VER-MODEL-001]]); agreement with another decoder is
-then a bounded difference and not an equality.
+those ([[DEC-IDCT-001]], [[VER-MODEL-001]]). The transform fixed is one a widely
+used software decoder already computes, so agreement with that decoder is an
+equality too, and a check on the model ([[D-0004]], [[VER-XDEC-001]]); with any
+other decoder it is a bounded difference.

@@ -49,7 +49,11 @@ clause of the Recommendation. **No groups.**
 ## Status
 
 Baseline `spec-v0.1`, `status=draft`. The golden model exists and passes its own
-criteria; decoded by hand against a common software decoder it agrees within one
-level per sample, which is what two different inverse DCTs should do
-([[D-0002]]). No interface, structure or timing clause exists, and no
-implementation.
+criteria, and it agrees sample for sample with a common software decoder, whose
+integer inverse DCT the tree adopts ([[D-0004]], [[VER-XDEC-001]]). No
+interface, structure or timing clause exists, and no implementation.
+
+The user reviewed the decisions on 2026-12-08: [[D-0001]] and [[D-0003]] were
+confirmed, [[D-0002]] was replaced by [[D-0004]], and the hardware is to be
+written from these clauses ([[D-0005]]). What that hardware is remains open
+([[Q-001]]).

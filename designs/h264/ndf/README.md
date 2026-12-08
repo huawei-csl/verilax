@@ -50,3 +50,7 @@ Identical to [`../../NDF.md`](../../NDF.md). **No groups.**
 Baseline `spec-v0.1`, `status=draft`. The resolution and frame-rate figures in
 the first paragraph, and everything [[DEC-PROC-001]] says, are the authors'
 published description and not anything measured here.
+
+The user reviewed the tree on 2026-12-08 and confirmed [[D-0001]] and the
+oracle of [[VER-MODEL-001]]. Neither is exercised yet: the oracle's driver has
+not decoded a stream, and nothing compiles the sources ([[Q-001]]).

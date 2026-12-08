@@ -34,13 +34,15 @@ def real_idct(f):
     return out
 
 
-def test_the_matrix_is_the_clauses():
-    # DEC-IDCT-001 states these eight magnitudes; the first row and column fix the rest.
-    assert [m.IDCT_M[0][u] for u in range(8)] == [2896, 4017, 3784, 3406, 2896, 2276, 1567, 799]
-    assert all(m.IDCT_M[x][0] == 2896 for x in range(8))
-    assert all(abs(m.IDCT_M[x][u]) in (2896, 4017, 3784, 3406, 2276, 1567, 799)
-               for x in range(8) for u in range(8))
-    assert (m.IDCT_SCALE_BITS, m.PASS1_SHIFT, m.PASS2_SHIFT) == (13, 11, 15)
+def test_the_constants_are_the_clauses():
+    # DEC-IDCT-001 states these twelve; each is round(c * 2^13) for the c in its name.
+    want = {"0_298631336": 2446, "0_390180644": 3196, "0_541196100": 4433,
+            "0_765366865": 6270, "0_899976223": 7373, "1_175875602": 9633,
+            "1_501321110": 12299, "1_847759065": 15137, "1_961570560": 16069,
+            "2_053119869": 16819, "2_562915447": 20995, "3_072711026": 25172}
+    for name, value in want.items():
+        assert getattr(m, "K_" + name) == value == round(float(name.replace("_", ".")) * 8192)
+    assert (m.CONST_BITS, m.PASS1_BITS) == (13, 2)
 
 
 def test_idct_against_the_real_transform():
@@ -57,7 +59,7 @@ def test_idct_against_the_real_transform():
                 e = abs(got[y][x] - r)
                 worst, total, n = max(worst, e), total + e, n + 1
     assert worst < 1.0, worst              # never a whole level away from the real value
-    assert total / n < 0.3, total / n
+    assert total / n < 0.27, total / n
 
 
 def test_idct_fixed_points():
@@ -153,4 +155,51 @@ def test_the_oracle_imports_no_implementation_and_no_image_library():
             imported |= {a.name.split(".")[0] for a in node.names}
         elif isinstance(node, ast.ImportFrom):
             imported.add((node.module or "").split(".")[0])
-    assert imported == {"__future__", "math", "dataclasses"}, imported
+    assert imported == {"__future__", "dataclasses"}, imported
+
+
+# ---------------------------------------------------------------- VER-XDEC-001
+
+def _pictures():
+    """Three small RGB pictures, as bytes: a ramp, noise, and hard edges."""
+    rng = random.Random(SEED + 1)
+    w, h = 41, 27                           # not a multiple of any MCU size
+    ramp = bytes(c for y in range(h) for x in range(w)
+                 for c in (x * 255 // w, y * 255 // h, (x + y) * 5 % 256))
+    noise = bytes(rng.randrange(256) for _ in range(w * h * 3))
+    edges = bytes(255 * ((x // 5 + y // 3) % 2) for y in range(h) for x in range(w)
+                  for _ in range(3))
+    return (w, h), {"ramp": ramp, "noise": noise, "edges": edges}
+
+
+@pytest.mark.parametrize("quality", [10, 75, 100])
+@pytest.mark.parametrize("form", ["grey", "444", "422", "420"])
+def test_every_sample_equals_an_independent_decoder(form, quality):
+    """VER-XDEC-001: an encoder's own streams, decoded by a libjpeg-based decoder.
+
+    The library is a second decoder and not the oracle: the model imports none
+    of it. Luma is compared in every format; chroma where the library returns
+    it as decoded, which is 4:4:4 only — elsewhere it upsamples first.
+    """
+    image = pytest.importorskip("PIL.Image")
+    import io
+    (w, h), pictures = _pictures()
+    for name, rgb in pictures.items():
+        im = image.frombytes("RGB", (w, h), rgb)
+        buf = io.BytesIO()
+        if form == "grey":
+            im.convert("L").save(buf, "JPEG", quality=quality)
+        else:
+            im.save(buf, "JPEG", quality=quality, subsampling={"444": 0, "422": 1, "420": 2}[form])
+        data = buf.getvalue()
+        ref = image.open(io.BytesIO(data))
+        if form != "grey":
+            ref.draft("YCbCr", ref.size)    # the component values, no colour conversion
+            assert ref.mode == "YCbCr"
+        frame = m.decode(data)
+        assert (frame.width, frame.height) == (w, h)
+        bands = ref.split()
+        for ci in range(3 if form == "444" else 1):
+            want = list(bands[ci].tobytes())
+            got = [s for row in frame.planes[ci].rows for s in row]
+            assert got == want, (name, form, quality, ci)

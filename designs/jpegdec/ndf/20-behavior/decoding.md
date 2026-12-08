@@ -101,30 +101,51 @@ k        0      1      2      3      4      5      6    ...   63
 ```
 
 ## The inverse DCT, in integers {#DEC-IDCT-001}
-<!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-SCOPE-002 -->
+<!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-SCOPE-002 origin=ijg-jpeg#jidctint origin-status=paraphrase -->
 
 The samples of a block MUST be computed from its dequantised coefficients
-`F[v][u]` by exactly this arithmetic, in integers wide enough not to overflow:
+`F[v][u]` by exactly this arithmetic, in integers wide enough not to overflow.
+One pass takes eight values `d0..d7` to eight, with a rounding shift `s`:
 
 ```text ndf:normative
-M[x][u] = round( 2^13 x C(u)/2 x cos((2x+1) u pi / 16) )       C(0) = 1/sqrt(2), else 1
+even part    z  = (d2 + d6) x 4433
+             e2 = z - d6 x 15137             e3 = z + d2 x 6270
+             e0 = (d0 + d4) x 8192           e1 = (d0 - d4) x 8192
+             a0 = e0 + e3     a1 = e1 + e2     a2 = e1 - e2     a3 = e0 - e3
 
-          |M| takes eight values:   u = 0     1     2     3     4     5     6     7
-          M[0][u]                =  2896  4017  3784  3406  2896  2276  1567   799
+odd part     z5 = (d7 + d3 + d5 + d1) x 9633
+             z1 = -(d7 + d1) x 7373          z2 = -(d5 + d3) x 20995
+             z3 = z5 - (d7 + d3) x 16069     z4 = z5 - (d5 + d1) x 3196
+             b0 = d7 x  2446 + z1 + z3       b1 = d5 x 16819 + z2 + z4
+             b2 = d3 x 25172 + z2 + z3       b3 = d1 x 12299 + z1 + z4
 
-pass 1, each column u:   g[y][u] = ( SUM over v of M[y][v] x F[v][u]  +  2^10 ) >> 11
-pass 2, each row y:      p[y][x] = ( SUM over u of M[x][u] x g[y][u]  +  2^14 ) >> 15
+out0 .. out7 = ( a0+b3, a1+b2, a2+b1, a3+b0, a3-b0, a2-b1, a1-b2, a0-b3 ),
+               each as  ( value + 2^(s-1) ) >> s
+
+pass 1, each column u:   g[0..7][u] = pass( F[0..7][u] )    with s = 11
+pass 2, each row y:      p[y][0..7] = pass( g[y][0..7] )    with s = 18
 sample[y][x]             = min( 255, max( 0, p[y][x] + 128 ) )
 ```
 
-`>>` is an arithmetic shift, rounding toward minus infinity. The two shifts sum
-to 26, twice the scale of `M`.
+`>>` is an arithmetic shift, rounding toward minus infinity. The twelve
+multipliers are irrational constants of the transform scaled by 2^13 and
+rounded; `8192` is 2^13 itself. Pass 1 keeps two fraction bits (13 - 2 = 11),
+and pass 2 removes them with the transform's factor of eight (13 + 2 + 3 = 18).
 
-This is this tree's own choice and not T.81's, which defines the transform over
-the reals ([[D-0002]]). An implementation MAY compute it by any structure — a
-factored transform, shared multipliers, distributed arithmetic — provided every
-sample equals the one above for every input; "close to" is not conformance
-([[CHR-SCOPE-002]]).
+This is not T.81's transform, which is defined over the reals, and it is not
+this tree's invention either: it is the factorisation of Loeffler, Ligtenberg
+and Moschytz with the scaling and rounding of the Independent JPEG Group's
+"slow integer" inverse DCT ([[D-0004]]). A decoder built on that software
+therefore produces these samples, and is the independent check of
+[[VER-XDEC-001]]. An implementation MAY compute the samples by any structure —
+shared multipliers, distributed arithmetic, a different factorisation —
+provided every sample equals the one above for every input; "close to" is not
+conformance ([[CHR-SCOPE-002]]).
+
+The clause is defined for every integer input. The equality with that software
+is not: its vectorised builds use 16-bit intermediate values, and were observed
+to depart from this arithmetic once coefficient magnitudes pass those a forward
+DCT of 8-bit samples can produce ([[Q-001]], item 7).
 
 ## The decoded frame {#DEC-OUT-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-INTENT-001 depends-on=DEC-SCOPE-001 -->

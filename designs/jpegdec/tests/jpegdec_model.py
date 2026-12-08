@@ -7,47 +7,79 @@ so two runs and two machines agree to the bit.
 
 What makes that possible is DEC-IDCT-001. ITU-T T.81 defines the inverse DCT
 over the reals and accepts any decoder within a tolerance; this tree fixes one
-integer transform, and this file is that transform and nothing cleverer.
+integer transform, and this file is that transform and nothing cleverer. The
+transform is the one the Independent JPEG Group's software calls "islow", so a
+decoder built on that software is an independent check of every sample
+(VER-XDEC-001) — a check on this file, which imports none of it.
 
 Stdlib only.
 """
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 
 # ---------------------------------------------------------------- DEC-IDCT-001
 
-IDCT_SCALE_BITS = 13
-PASS1_SHIFT = 11
-PASS2_SHIFT = 15
+CONST_BITS = 13         # the scale of the twelve constants
+PASS1_BITS = 2          # extra precision kept between the two passes
 
-# M[x][u] = round(2^13 * C(u)/2 * cos((2x+1) u pi / 16)),  C(0) = 1/sqrt(2).
-# Seven magnitudes occur beside 2896; test_jpegdec_model.py pins all eight to
-# the values the clause states, so a platform's cosine cannot move one.
-IDCT_M = [
-    [int(round((1 << IDCT_SCALE_BITS)
-               * (math.sqrt(0.5) if u == 0 else 1.0) / 2
-               * math.cos((2 * x + 1) * u * math.pi / 16)))
-     for u in range(8)]
-    for x in range(8)
-]
+# round(c * 2^13) for the twelve irrational constants of the factorisation.
+# test_jpegdec_model.py pins them to the values the clause states.
+K_0_298631336 = 2446
+K_0_390180644 = 3196
+K_0_541196100 = 4433
+K_0_765366865 = 6270
+K_0_899976223 = 7373
+K_1_175875602 = 9633
+K_1_501321110 = 12299
+K_1_847759065 = 15137
+K_1_961570560 = 16069
+K_2_053119869 = 16819
+K_2_562915447 = 20995
+K_3_072711026 = 25172
+
+
+def _idct_1d(d: list[int], shift: int) -> list[int]:
+    """DEC-IDCT-001's one-dimensional pass: eight values in, eight out."""
+    # even part: d0, d2, d4, d6
+    z1 = (d[2] + d[6]) * K_0_541196100
+    e2 = z1 - d[6] * K_1_847759065
+    e3 = z1 + d[2] * K_0_765366865
+    e0 = (d[0] + d[4]) << CONST_BITS
+    e1 = (d[0] - d[4]) << CONST_BITS
+    a0, a3 = e0 + e3, e0 - e3
+    a1, a2 = e1 + e2, e1 - e2
+    # odd part: d1, d3, d5, d7
+    z1 = d[7] + d[1]
+    z2 = d[5] + d[3]
+    z3 = d[7] + d[3]
+    z4 = d[5] + d[1]
+    z5 = (z3 + z4) * K_1_175875602
+    z1 = -z1 * K_0_899976223
+    z2 = -z2 * K_2_562915447
+    z3 = z5 - z3 * K_1_961570560
+    z4 = z5 - z4 * K_0_390180644
+    b0 = d[7] * K_0_298631336 + z1 + z3
+    b1 = d[5] * K_2_053119869 + z2 + z4
+    b2 = d[3] * K_3_072711026 + z2 + z3
+    b3 = d[1] * K_1_501321110 + z1 + z4
+    half = 1 << (shift - 1)
+    return [(v + half) >> shift for v in
+            (a0 + b3, a1 + b2, a2 + b1, a3 + b0, a3 - b0, a2 - b1, a1 - b2, a0 - b3)]
 
 
 def idct_block(f: list[list[int]]) -> list[list[int]]:
     """DEC-IDCT-001: 8x8 dequantised coefficients f[v][u] -> 8x8 samples [y][x]."""
     g = [[0] * 8 for _ in range(8)]
     for u in range(8):                      # pass 1: vertical, one column at a time
+        col = _idct_1d([f[v][u] for v in range(8)], CONST_BITS - PASS1_BITS)
         for y in range(8):
-            acc = sum(IDCT_M[y][v] * f[v][u] for v in range(8))
-            g[y][u] = (acc + (1 << (PASS1_SHIFT - 1))) >> PASS1_SHIFT
-    out = [[0] * 8 for _ in range(8)]
+            g[y][u] = col[y]
+    out = []
     for y in range(8):                      # pass 2: horizontal, one row at a time
-        for x in range(8):
-            acc = sum(IDCT_M[x][u] * g[y][u] for u in range(8))
-            p = (acc + (1 << (PASS2_SHIFT - 1))) >> PASS2_SHIFT
-            out[y][x] = min(255, max(0, p + 128))       # level shift, then clamp
+        row = _idct_1d(g[y], CONST_BITS + PASS1_BITS + 3)
+        out.append([min(255, max(0, p + 128)) for p in row])   # level shift, then clamp
     return out
 
 

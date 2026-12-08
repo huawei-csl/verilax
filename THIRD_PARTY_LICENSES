@@ -109,6 +109,16 @@ that license, whatever this list says about its directory.
      License: MIT, Copyright (c) 2006-2007 Massachusetts Institute of Technology;
      each .bsv file carries the notice. Text: LICENSES/MIT.txt.
 
+1.9  The JPEG decoder's inverse DCT (designs/jpegdec/)
+
+     No third-party file is copied. The arithmetic stated in
+     designs/jpegdec/ndf/20-behavior/decoding.md (DEC-IDCT-001) and computed by
+     designs/jpegdec/tests/jpegdec_model.py is the slow integer inverse DCT of
+     the Independent JPEG Group's software (jidctint.c: the algorithm of
+     Loeffler, Ligtenberg and Moschytz, ICASSP 1989), restated and
+     reimplemented here. As that software's terms ask: this software is based
+     in part on the work of the Independent JPEG Group.
+
 
 2. Submodules (fetched from their own repositories, not redistributed here)
 ---------------------------------------------------------------------------

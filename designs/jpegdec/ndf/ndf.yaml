@@ -7,6 +7,8 @@ sources:
   architecture-authoritative:
     # ITU-T Recommendation T.81 (09/92) | ISO/IEC 10918-1, baseline sequential
     # DCT-based process. Cited as `origin=t81#<clause>`; not copied here.
+    # `origin=ijg-jpeg#jidctint` names the slow integer inverse DCT of the
+    # Independent JPEG Group's software, restated in DEC-IDCT-001 (D-0004).
     - none
   authoritative:
     - this tree

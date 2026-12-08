@@ -5,6 +5,20 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-08 — the user's review: the projection and the oracle confirmed
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `decisions/D-0001.md`, `README.md` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** the user's review of 2026-12-08.
+- **Clauses added:** none.
+- **Clauses modified:** `D-0001` — a confirmation note; no substance changed.
+  `VER-MODEL-001` is confirmed as written: any conforming decoder, bound to the
+  `ffmpeg` driver. The reference decoder the authors tested against stays
+  outside the repository.
+- **Invalidates:** nothing. [`Q-001`](open/Q-001.md) is untouched and open: no
+  Bluespec compiler, no oracle run, no redistributable stream, no memory plan.
+
 ### 2026-12-07 — tree opened at `spec-v0.1`, projecting the sources vendored with it
 
 - **Author:** agent · **Commit:** this entry's

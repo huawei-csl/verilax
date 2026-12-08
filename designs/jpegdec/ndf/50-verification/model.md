@@ -14,7 +14,7 @@ golden(stream) -> frame      stream  the bytes from SOI to EOI
 1. **Integers only.** Every sample MUST come from [[DEC-IDCT-001]]'s arithmetic;
    no floating-point value may reach a sample.
 2. **Independence.** It MUST NOT import an implementation of this design, nor an
-   image library. Another decoder is a second opinion on it — within one level
-   per sample, since the transforms differ — and for that reason not the oracle.
+   image library. Another decoder is a second opinion on it — an exact one where
+   it computes the same transform ([[VER-XDEC-001]]) — and not the oracle.
 3. **Refusal.** For a stream outside [[DEC-SCOPE-001]] it MUST raise an error
    and MUST NOT return a frame.
