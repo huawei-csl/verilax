@@ -225,12 +225,23 @@ def message_table(clause_id: str) -> list[str]:
     at = text.find(f"{{#{clause_id}}}")
     block = re.search(r"```text ndf:normative\n(.*?)```", text[at:], re.S).group(1)
     return [line.split(" | ", 1)[1] for line in block.splitlines()[1:]
-            if line.strip() and not line.startswith("derived ")]
+            if line.strip() and not line.startswith(("derived ", "derived-hdl "))]
 
 
 def test_design_py_messages_are_cli_msg_001():
-    want = emitted("design.py", {"problems", "gaps", "_check_signoff_drc"}, "append")
+    want = emitted("design.py", {"problems", "gaps", "_check_signoff_drc", "_check_alt_rtl"},
+                   "append")
     assert sorted(message_table("CLI-MSG-001")) == sorted(want)
+
+
+def test_the_pycircuit_only_reasons_are_cli_msg_001s_derived_hdl_rows():
+    """A view in another front end skips these stages, with these reasons (DES-SYN-001)."""
+    text = MESSAGES.read_text()
+    at = text.find("{#CLI-MSG-001}")
+    block = re.search(r"```text ndf:normative\n(.*?)```", text[at:], re.S).group(1)
+    rows = dict(line.split(" | ", 1)[1].split(": ", 1) for line in block.splitlines()
+                if line.startswith("derived-hdl "))
+    assert rows == load("design.py").PYCIRCUIT_ONLY
 
 
 def test_harness_check_messages_are_cli_msg_002():

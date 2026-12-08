@@ -131,10 +131,10 @@ def _tree_exclude(build_root: str, flow_build_root: str) -> list[str]:
     """flow.sh's own exclusion list, lifted and asked what it holds."""
     found = _EXCLUDE.search(FLOW_SH.read_text())
     assert found, "no TREE_EXCLUDE block in flow.sh — it was renamed or removed"
-    script = ('set -u\nBUILD_ROOT="$1"\nFLOW_BUILD_ROOT="$2"\n'
+    script = ('set -u\nBUILD_ROOT="$1"\nFLOW_BUILD_ROOT="$2"\nCHECKOUT="$3"\n'
               + found.group(0) + '\nprintf "%s\\n" "${TREE_EXCLUDE[@]}"\n')
-    r = subprocess.run(["bash", "-c", script, "_", build_root, flow_build_root],
-                       capture_output=True, text=True)
+    r = subprocess.run(["bash", "-c", script, "_", build_root, flow_build_root,
+                        str(REPO_ROOT)], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     return r.stdout.splitlines()
 
@@ -146,6 +146,30 @@ def test_a_default_run_excludes_only_the_status_directory():
 def test_an_in_tree_build_root_is_excluded_from_the_tree_identity():
     got = _tree_exclude("/anywhere", "scratch-run")
     assert ":(exclude)scratch-run/*" in got
+
+
+def test_an_ignored_in_tree_root_is_not_excluded_by_pathspec():
+    """`git add -A` skips it already, and in the run's frozen copy a design's
+    `build/` is a symlink: an exclude beyond it makes git refuse the whole add,
+    and a dirty tree was recorded as clean (every `--hdl` run's root)."""
+    assert _tree_exclude("/anywhere", "designs/fir/build/spire") == [
+        ":(exclude)designs/*/reports/status/*"]
+
+
+def test_an_ignored_in_tree_root_keeps_the_run_s_identity():
+    """The name a run gets under `--build designs/fir/build/<x>` is the one it
+    gets without it: the same tree, dirty or clean, is the same patch id."""
+    def name(*extra: str) -> str:
+        r = _run("bash", str(FLOW_SH), "--design", "fir", "--dry-run", "--no-report",
+                 *extra, "deps")
+        line = next(ln for ln in r.stdout.splitlines() if "logs:" in ln)
+        return line.rsplit("/", 1)[1]
+    root = REPO_ROOT / "designs" / "fir" / "build" / "identity-check"
+    try:
+        assert name("--build", str(root)) == name()
+    finally:
+        import shutil
+        shutil.rmtree(root, ignore_errors=True)
 
 
 def test_a_root_outside_the_tree_adds_nothing():

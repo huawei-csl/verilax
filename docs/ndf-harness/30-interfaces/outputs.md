@@ -172,6 +172,10 @@ specification-only.
 padded to one column:
 
 - `manifest`, `ndf`, `rtl root`, `top`, `module`;
+- `hdl`, only for a design with `rtl.root`: the view's front end (`pyCircuit`,
+  or `HDLS`'s name for a selected one), then `(also: --hdl <hdl>)` for each
+  other declared front end;
+- `reset`, only for a view whose block sets one ([[DES-SYN-001]]);
 - `in reset`, only when the manifest sets `rtl.in-reset`;
 - `entry`, followed by `(present)` or `(MISSING — this is the impl stage)`;
 - `build`, `class`, `tests`, `surface`;

@@ -140,6 +140,31 @@ RUN = "run"
 NA = "n/a"
 UNSERVED = "unserved"
 
+# The front ends a design may be written in besides pyCircuit, each declared as
+# a `rtl-<hdl>:` block beside `rtl:` and selected for one run by FLOW_HDL
+# (`scripts/flow.sh --hdl <hdl>`, TODO #168b). hdl -> how a reason names it.
+HDLS = {"spire": "Spire HDL"}
+
+# The keys a `rtl-<hdl>:` block may set. `top` is not among them: the block is
+# the same design in another language, so it has the same top module, the same
+# ports, the same tests and the same flow: table, and differs only in where its
+# source is and how it is emitted.
+ALT_RTL_KEYS = ("root", "entry", "module", "reset")
+
+# The stages that exist only for a pyCircuit source, with the reason a design
+# written in another HDL does not run them. Derived, like `params` and `unit`:
+# a design's `flow:` table answers for its pyCircuit view, and these are what
+# that answer becomes when the source is not pyCircuit's — a second table for
+# the other view would be a second copy to drift.
+PYCIRCUIT_ONLY = {
+    "impl-gate": "the acceptance gate drives pyCircuit's compile/link/emit "
+                 "(scripts/ndf2rtl.py); a {hdl} source is held to the NDF by the same "
+                 "oracle in conform-rtl instead",
+    "backends":  "{hdl} emits Verilog and no C++ model; Verilator over that Verilog is "
+                 "the simulator (rtlsim), and no stage this design runs reads a C++ model",
+    "check-pycc": "a check of the pyCircuit toolchain, which a {hdl} build does not use",
+}
+
 # What a `flow:` row may say. `run` needs no reason; the other two are claims
 # about why the flow skips the stage and are useless without one.
 VERDICTS = (RUN, NA, UNSERVED)
@@ -163,6 +188,15 @@ class Design:
     # rtl.in-reset: `<port>=<value> ...`, what each named port reads while rst is
     # high — the pyCircuit 6 wrapper's one piece of logic (TODO #159a).
     in_reset: str = ""
+    # The front end this view of the design is written in: "" is the `rtl:`
+    # block's own, pyCircuit; anything else is a `rtl-<hdl>:` block selected
+    # by `select_hdl` (TODO #168b). `reset` is that block's reset style, which
+    # only a Spire source takes: pyCircuit owns its own (synchronous `rst`).
+    hdl: str = ""
+    reset: str = ""
+    # Every `rtl-<hdl>:` block the manifest declares, hdl -> {key: value},
+    # read but not applied: `load` applies one when FLOW_HDL names it.
+    alt_rtl: dict[str, dict[str, str]] = field(default_factory=dict)
     build: str = ""
     tests: str = ""
     surface: str = ""
@@ -270,6 +304,8 @@ class Design:
             return NA, "no clause-to-code surface map is declared for this design"
         if stage == "unit" and not self.tests:
             return NA, "no test root is declared for this design"
+        if self.hdl and stage in PYCIRCUIT_ONLY and self.flow.get(stage) == RUN:
+            return NA, PYCIRCUIT_ONLY[stage].format(hdl=HDLS.get(self.hdl, self.hdl))
         return RUN, ""
 
     def applicable(self) -> list[str]:
@@ -282,8 +318,8 @@ def read_manifest(text: str, name: str) -> Design:
     """Read `design.yaml`.
 
     A reader for this file's shape, not a YAML implementation: two-space
-    nesting, `key: value` scalars, one nested `rtl:` block and the
-    the `flow:` table and the `harness:` block. Values are taken
+    nesting, `key: value` scalars, one nested `rtl:` block, any `rtl-<hdl>:`
+    blocks beside it, the `flow:` table and the `harness:` block. Values are taken
     verbatim after the FIRST colon — a skip reason is an English sentence and
     may contain colons of its own. In the two skip blocks a line indented
     DEEPER than the block's entries continues the previous reason, folded with
@@ -346,6 +382,9 @@ def read_manifest(text: str, name: str) -> Design:
                 design.pycircuit = _strip_comment(value)
             elif key == "in-reset":
                 design.in_reset = " ".join(_strip_comment(value).split())
+        elif section and section.startswith("rtl-") and value:
+            design.alt_rtl.setdefault(section[len("rtl-"):], {})[key] = (
+                " ".join(_strip_comment(value).split()))
         elif section == "harness" and value:
             design.harness[key] = _strip_comment(value)
         elif section == "flow":
@@ -390,7 +429,42 @@ def known_designs(root: Path | None = None) -> list[str]:
     return sorted(one.parent.name for one in (base / DESIGNS_REL).glob(f"*/{MANIFEST}"))
 
 
-def load(name: str, root: Path | None = None) -> Design:
+def select_hdl(design: Design, hdl: str) -> Design:
+    """`design` as written in `hdl`: its `rtl-<hdl>:` block applied (TODO #168b).
+
+    "" and "pycircuit" are the `rtl:` block itself. Otherwise the block's
+    source root, entry, module and reset replace the pyCircuit ones, the
+    pyCircuit-only keys go, and the build root moves to `<build>/<hdl>`: the
+    variant is the same design, so it lives inside the design's own root, and
+    a separate root of its own is what keeps a variant run from overwriting the
+    evidence of the design's pyCircuit runs — the invariant `build:` exists for.
+    """
+    if hdl in ("", "pycircuit"):
+        return design
+    block = design.alt_rtl.get(hdl)
+    if block is None:
+        have = ", ".join(sorted(design.alt_rtl)) or "none"
+        raise SystemExit(f"design: {design.name} declares no rtl-{hdl}: block "
+                         f"(its other front ends: {have})")
+    from dataclasses import replace
+    return replace(
+        design, hdl=hdl,
+        rtl_root=block.get("root", ""), entry=block.get("entry", ""),
+        module=block.get("module", ""), reset=block.get("reset", ""),
+        pycircuit="", in_reset="",
+        build=f"{design.build}/{hdl}" if design.build else "",
+    )
+
+
+def load(name: str, root: Path | None = None, *, hdl: str | None = None) -> Design:
+    """One design's manifest, in the front end FLOW_HDL names.
+
+    `hdl=None` reads FLOW_HDL, which `scripts/flow.sh --hdl` exports for its
+    run, so every stage script and every reader that calls this sees the same
+    view. FLOW_HDL applies only to a design that declares that front end: a
+    `check` loop over all designs inside such a run must still read the others.
+    `hdl=""` reads the manifest as declared.
+    """
     base = (root or REPO_ROOT).resolve()
     path = base / DESIGNS_REL / name / MANIFEST
     if not path.is_file():
@@ -403,6 +477,9 @@ def load(name: str, root: Path | None = None) -> Design:
         )
     design = read_manifest(path.read_text(), name)
     design.path = path
+    want = os.environ.get("FLOW_HDL", "") if hdl is None else hdl
+    if want and (hdl is not None or want in design.alt_rtl):
+        design = select_hdl(design, want)
     return design
 
 
@@ -531,14 +608,66 @@ def problems(design: Design, root: Path | None = None) -> list[str]:
             out.append("rtl.pycircuit is 6 but rtl.module is not set — nothing names the "
                        "pyCircuit root module in rtl.entry")
 
+    for hdl, block in design.alt_rtl.items():
+        out.extend(_check_alt_rtl(design, hdl, block, base))
+
     # The invariant this file exists to hold.
     for other in known_designs(base):
         if other == design.name:
             continue
-        theirs = load(other, base)
+        theirs = load(other, base, hdl="")
         if theirs.build and theirs.build == design.build:
             out.append(f"build: {design.build} is also {other}'s build root — "
                        "two designs would overwrite each other's artifacts")
+    return out
+
+
+def parse_reset(text: str) -> tuple[str, bool, str] | None:
+    """`sync|async [active-low] [port=<name>]` -> (kind, active_low, port), or None.
+
+    The same grammar `hdl/scripts/spire_export.py` turns into a `spire.Reset`,
+    checked here first so a manifest cannot ask for a run that dies at `rtl`.
+    """
+    words = text.split()
+    if not words or words[0] not in ("sync", "async"):
+        return None
+    low, port = False, ""
+    for w in words[1:]:
+        if w == "active-low":
+            low = True
+        elif w.startswith("port=") and re.fullmatch(r"[A-Za-z_]\w*", w[5:]) and w[5:] != "clk":
+            port = w[5:]
+        else:
+            return None
+    return words[0], low, port or ("rst_n" if low else "rst")
+
+
+def _check_alt_rtl(design: Design, hdl: str, block: dict[str, str], base: Path) -> list[str]:
+    """A `rtl-<hdl>:` block: a known front end, complete, and pointing at itself."""
+    out: list[str] = []
+    where = f"rtl-{hdl}:"
+    if hdl not in HDLS:
+        out.append(f"{where} {hdl!r} is not a front end the flow knows ({', '.join(HDLS)})")
+        return out
+    if not design.rtl_root or not design.top:
+        out.append(f"{where} declares a second front end for a design with no rtl: root "
+                   "and top — it would have nothing to be a variant of")
+    for key in block:
+        if key not in ALT_RTL_KEYS:
+            out.append(f"{where} {key!r} is not a key it takes ({', '.join(ALT_RTL_KEYS)}); "
+                       "the top module, tests and flow: table are the design's own")
+    for key in ALT_RTL_KEYS:
+        if not block.get(key):
+            out.append(f"{where} {key} is not set")
+    root_, entry = block.get("root", ""), block.get("entry", "")
+    if root_ and root_ == design.rtl_root:
+        out.append(f"{where} root is rtl.root — the two sources would be one directory, and "
+                   "the impl stage would count both")
+    if root_ and entry and not entry.startswith(root_.rstrip("/") + "/"):
+        out.append(f"{where} entry {entry} is not under its root {root_}")
+    if block.get("reset") and parse_reset(block["reset"]) is None:
+        out.append(f"{where} reset {block['reset']!r} is not "
+                   "`sync|async [active-low] [port=<name>]`")
     return out
 
 
@@ -555,6 +684,10 @@ def gaps(design: Design, root: Path | None = None) -> list[str]:
     out: list[str] = []
     if design.entry and not (base / design.entry).is_file():
         out.append(f"rtl.entry {design.entry} — the impl stage")
+    for hdl, block in sorted(design.alt_rtl.items()):
+        entry = block.get("entry", "")
+        if entry and not (base / entry).is_file():
+            out.append(f"rtl-{hdl}.entry {entry} — the impl stage under --hdl {hdl}")
     if design.tests and not (base / design.tests).is_dir():
         out.append(f"tests {design.tests} — the unit stage")
     if design.surface and not (base / design.surface).is_file():
@@ -634,6 +767,11 @@ def cmd_show(args) -> int:
     print(f"  rtl root   {d.rtl_root or '— none declared'}")
     print(f"  top        {d.top or '—'}")
     print(f"  module     {d.module or '—'}")
+    if d.rtl_root:
+        print(f"  hdl        {HDLS.get(d.hdl, 'pyCircuit') if d.hdl else 'pyCircuit'}"
+              f"{''.join(f'   (also: --hdl {h})' for h in sorted(d.alt_rtl) if h != d.hdl)}")
+    if d.reset:
+        print(f"  reset      {d.reset}")
     if d.in_reset:
         print(f"  in reset   {d.in_reset}")
     print(f"  entry      {d.entry or '—'}"
@@ -680,7 +818,10 @@ def cmd_stages(args) -> int:
 
 def cmd_env(args) -> int:
     """One `eval`-able block, so a shell stage makes one call and not twelve."""
-    d = load(args.design)
+    want = os.environ.get("FLOW_HDL", "")
+    # Explicit here, where `load` is lenient: a stage asked for a front end this
+    # design does not declare must not quietly build the pyCircuit one.
+    d = load(args.design, hdl=want) if want else load(args.design)
     # Every key below becomes a shell variable the caller evaluates; refuse a
     # manifest whose `harness:` block could inject anything, before printing.
     bad_keys = harness_key_problems(d)
@@ -708,6 +849,8 @@ def cmd_env(args) -> int:
         ("DESIGN_ENTRY", d.entry),
         ("DESIGN_MODULE", d.module),
         ("DESIGN_IN_RESET", d.in_reset),
+        ("DESIGN_HDL", d.hdl or ("pycircuit" if d.rtl_root else "")),
+        ("DESIGN_RESET", d.reset),
         ("DESIGN_BUILD", build),
         ("DESIGN_CLASS", d.harness_class),
         ("DESIGN_TESTS", d.tests),
@@ -748,7 +891,7 @@ def cmd_check(args) -> int:
     names = [args.design] if args.design else known_designs()
     bad = 0
     for name in names:
-        d = load(name)
+        d = load(name, hdl="")         # what the manifest declares, every front end
         errs = problems(d)
         todo = gaps(d)
         if errs:

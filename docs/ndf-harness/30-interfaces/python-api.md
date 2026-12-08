@@ -102,19 +102,25 @@ signature given:
 
 ```text ndf:normative
 name | kind | signature or value | meaning
+ALT_RTL_KEYS | tuple | ('root', 'entry', 'module', 'reset') | the keys a rtl-<hdl>: block may set (DES-SYN-001)
 Design | class | — | One `design.yaml`, resolved. Every path field is repo-relative.
+HDLS | dict | — | front end -> its name in a reason: the rtl-<hdl>: blocks a design may declare ({'spire': 'Spire HDL'})
 MANIFEST | str | 'design.yaml' | the file name 'design.yaml'
 NA | str | 'n/a' | verdict string 'n/a'
+PYCIRCUIT_ONLY | dict | — | stage -> the reason a view in another front end skips it (CLI-MSG-001's derived-hdl rows)
 RUN | str | 'run' | verdict string 'run'
 STAGES | list | — | the stage names in manifest order, read from harness.yaml's stages: block
 UNSERVED | str | 'unserved' | verdict string 'unserved'
 VERDICTS | tuple | (run, n/a, unserved) | ('run', 'n/a', 'unserved') in that order
+_check_alt_rtl | function | (design: Design, hdl: str, block: dict[str, str], base: Path) -> list[str] | problems with one rtl-<hdl>: block
 _check_signoff_drc | function | (design: Design) -> list[str] | problems with a signoff-drc: split (a deck/engine list that is the whole deck)
 gaps | function | (design: Design, root: Path | None = None) -> list[str] | Declared but not yet on disk — a work item, not a defect in the manifest.
 known_designs | function | (root: Path | None = None) -> list[str] | Every `designs/*/design.yaml` — what `--design` accepts.
-load | function | (name: str, root: Path | None = None) -> Design | read designs/<name>/design.yaml (under root), exiting with the list of designs when absent
+load | function | (name: str, root: Path | None = None, *, hdl: str | None = None) -> Design | read designs/<name>/design.yaml (under root), exiting with the list of designs when absent; viewed in the front end hdl names, or FLOW_HDL's when hdl is None and the design declares it; hdl='' is the manifest as declared
+parse_reset | function | (text: str) -> tuple[str, bool, str] | None | a reset: value as (kind, active_low, port), or None when it is not sync|async [active-low] [port=<name>]
 problems | function | (design: Design, root: Path | None = None) -> list[str] | What the manifest claims that the tree does not bear out.
 read_manifest | function | (text: str, name: str) -> Design | Read `design.yaml`.
+select_hdl | function | (design: Design, hdl: str) -> Design | the design as its rtl-<hdl>: block writes it; '' and 'pycircuit' return it unchanged; exits when no such block is declared
 ```
 
 ## `scripts/ndf2manifest.py` {#CLI-API-003}
@@ -182,7 +188,7 @@ exactly these shapes. Each `shape` row gives a name, then its keys or fields in
 order:
 
 ```text ndf:normative
-shape | Design | name title ndf rtl_root top entry module pycircuit in_reset build tests surface clock_ns vt lec_timeout_s signoff_drc harness_class harness flow legacy not_applicable unserved path
+shape | Design | name title ndf rtl_root top entry module pycircuit in_reset hdl reset alt_rtl build tests surface clock_ns vt lec_timeout_s signoff_drc harness_class harness flow legacy not_applicable unserved path
 shape | Design properties | dir budget experiments surface_test
 shape | resolve() | role verdict path via detail conflicts
 shape | freshness() row | stage outputs inputs out_time in_time witness stamp verdict why
@@ -198,7 +204,10 @@ The value types follow from the code's own reading of each file:
 
 - **`Design`** is a dataclass. Its string fields default to `""`. `harness`,
   `flow`, `not_applicable` and `unserved` are `dict[str, str]`: role to
-  path, stage to verdict, and stage to reason for the last two. `legacy` is
+  path, stage to verdict, and stage to reason for the last two. `hdl` is `""`
+  for the `rtl:` block's view and the front end's name for a selected one;
+  `reset` is that block's `reset:`; `alt_rtl` is `dict[str, dict[str, str]]`,
+  every declared `rtl-<hdl>:` block, front end to its keys. `legacy` is
   `list[str]` and `path` is a `Path` or `None`. `stage_verdict(stage)` returns
   `(run|n/a, reason)`, and an `unserved` row returns `n/a` there
   ([[CLI-ENV-001]]). `applicable()` returns the stages, in `STAGES` order,

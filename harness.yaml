@@ -1894,6 +1894,14 @@ stage-notes:
 #            `1_2_yosys.v` is the reason it cannot be a path template: that path
 #            exists for `fir` too, where it is an ORFS intermediate belonging to
 #            `pnr`, and attributing it to `synth` there would be a lie.
+#   hdl      pycircuit | spire — which FRONT END writes this file, among designs
+#            whose `rtl` runs. Absent means every one does. `ir` carries it:
+#            `<top>.ir` is pyCircuit's linked design, and a design built from
+#            its `rtl-spire:` block (`scripts/flow.sh --hdl spire`) elaborates
+#            in Python and puts no IR on disk. The same narrow case as `when`
+#            -- `rtl` runs and writes less -- and not an override: a stage only
+#            one front end has is answered in `scripts/design.py`
+#            (PYCIRCUIT_ONLY), and its artifacts drop out with it.
 artifacts:
 
   ndf:
@@ -1981,6 +1989,7 @@ artifacts:
     note: one IR, both backends
     from: src
     by: rtl
+    hdl: pycircuit
     collect: stamp
     at: 1 1
 

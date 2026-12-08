@@ -71,6 +71,8 @@ simulator's X policy, which was measured and is not what makes the difference
 | [`fir6_model.py`](fir6_model.py) | the verification model of [`model.md`](../ndf/50-verification/model.md), transcribed: the oracle (`VER-MODEL-001`), the mixed oracle (`VER-MODEL-002`), the stimulus vocabulary (`VER-STIM-001`), the cycle reference (`VER-REF-001`) and the generator (`VER-PRNG-001`) |
 | [`fir6_sim.py`](fir6_sim.py) | builds the harness once into `hdl/build/fir/sim/`, drives cycle vectors, and holds the `IO-COEF-003` interface assertion |
 | [`fir6_drive.py`](fir6_drive.py) | reset / load / stream / drain patterns the clause tests share |
+| [`fir6_build.py`](fir6_build.py) | where this run's artifacts are: `designs/fir/build/`, or the root the flow moved it to (`--build`, or `--hdl spire`'s `designs/fir/build/spire/`) |
+| [`fir6_netlist.py`](fir6_netlist.py) | the structural reader the `needs_rtl` tests use, for either front end's Verilog: pyCircuit's cell instances, or Spire's flat module read by register name (`../hw-spire/`) |
 | [`sim/fir6_sim.cpp`](sim/fir6_sim.cpp) | the Verilator harness, and the bulk engine `VER-GOLD-001`'s 10⁶ streams run inside |
 
 ## What a leg drove, recorded rather than inferred

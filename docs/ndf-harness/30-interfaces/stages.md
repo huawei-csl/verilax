@@ -193,12 +193,15 @@ records      optional   stimulus: the file is a stimulus tally the summary total
 presence     optional   optional: its absence is not evidence, and why says what writes it
 vouches      optional   never: as an input it can make a stage stale, never by itself current
 when         optional   pycircuit | vendored: the kind of design that writes this file
+hdl          optional   pycircuit | spire: the front end that writes this file, among designs whose rtl runs
 why          optional   why the row is shaped as it is
 ```
 
 `by` MUST name a stage, and every `from` entry MUST name an artifact. An artifact
 with `collect` MUST have `by`. An artifact with `presence: optional` MUST have
-`why`, and so MUST one with `vouches: never`. `when` MUST NOT be used as a general per-design override. A stage that a
+`why`, and so MUST one with `vouches: never`. An artifact with `hdl` applies only
+to a design whose view ([[DES-SYN-001]]) is in that front end, where the `rtl:`
+block's view is `pycircuit`. `when` MUST NOT be used as a general per-design override, and neither MUST `hdl`. A stage that a
 design does not run is answered by that design's `flow:` row
 ([[DES-FLOW-001]]).
 

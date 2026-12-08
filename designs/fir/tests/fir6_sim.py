@@ -36,9 +36,9 @@ import rtlsim  # noqa: E402  the shared RTL-simulator builder (TODO #131c)
 
 REPO = Path(__file__).resolve().parents[3]
 # designs/fir/tests/ -> designs/fir/build/, which is what `build:` in
-# designs/fir/design.yaml names. Derived rather than written out, so the test
-# harness and the manifest cannot name two different roots.
-BUILD = Path(__file__).resolve().parents[1] / "build"
+# designs/fir/design.yaml names, or the root the flow moved it to — one
+# derivation, in fir6_build.py, so no two readers can name two roots.
+from fir6_build import BUILD  # noqa: E402
 SIM_SRC = Path(__file__).resolve().parent / "sim" / "fir6_sim.cpp"
 
 # What is simulated, and where the harness is built. The defaults are the

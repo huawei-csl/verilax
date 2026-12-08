@@ -279,7 +279,7 @@ esac
 if [ "${ORACLE}" != firmware ] && [ "${HANDWRITTEN}" = 0 ] && [ "${DESIGN_HAS_IMPL:-0}" != 1 ]; then
     printf '\033[33m  # %s\033[0m\n' "${WRITER}"
     printf '    \033[33m↳\033[0m %s\n' \
-        "${DESIGN} has no pyCircuit implementation, so there is no ${AGAINST} artifact to check" \
+        "${DESIGN} has no ${DESIGN_HDL:-pyCircuit} implementation, so there is no ${AGAINST} artifact to check" \
         "scripts/ndf2rtl.py --design ${DESIGN}"
     exit 42
 fi

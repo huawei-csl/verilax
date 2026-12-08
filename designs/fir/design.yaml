@@ -23,6 +23,20 @@ rtl:
   module: Fir6Top
   pycircuit: 6          # toolchains/pycircuit6; unset means 4 (TODO #152)
 
+# The same block in a second HDL: `scripts/flow.sh --design fir --hdl spire`
+# builds it in Spire (toolchains/spire) instead of pyCircuit, into
+# designs/fir/build/spire/, and runs every stage on it that does not exist only
+# for a pyCircuit source (scripts/design.py, PYCIRCUIT_ONLY). It has this
+# design's top, ports, tests and flow: table; only the source and how it is
+# emitted differ. `reset` is the style Spire attaches: synchronous `rst`, the
+# one ARCH-RESET-001 asks for and pyCircuit emits, so the two are compared like
+# for like (TODO #168).
+rtl-spire:
+  root: designs/fir/hw-spire
+  entry: designs/fir/hw-spire/fir6_top.py
+  module: Fir6Top
+  reset: sync
+
 build: designs/fir/build
 tests: designs/fir/tests
 

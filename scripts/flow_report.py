@@ -47,7 +47,7 @@ EVIDENCE = re.compile(
 
 # The one line that answers "what did this stage establish?".
 HEADLINE = {
-    "deps": r"pyCircuit\s",
+    "deps": r"(?:pyCircuit|spire)\s",
     # The lint counts, not the PASS/FAIL line: the status column already carries
     # the verdict, so the useful thing here is the numbers behind it — and there
     # are three of them, because an error and an owed clause are different
@@ -316,7 +316,7 @@ def graph_for(meta: dict, statuses: dict) -> tuple[dict, list]:
     # marker for a fact nothing states yet, and it does not need XML escaping.
     fill = {
         "ndf": meta.get("design_ndf") or "⟨no NDF tree⟩",
-        "src": meta.get("design_rtl") or "⟨no pyCircuit source⟩",
+        "src": meta.get("design_rtl") or "⟨no HDL source⟩",
         "build": meta.get("design_build") or "⟨no build root⟩",
         "top": meta.get("design_top") or "⟨top⟩",
         # `base` for a run at the design's stated clock, clk<ps>ps for an
@@ -3596,7 +3596,10 @@ def main() -> int:
     A("| --- | --- |")
     order = [
         ("design", "Design"), ("design_title", "Design title"),
-        ("design_ndf", "NDF tree"), ("design_rtl", "pyCircuit source"),
+        ("design_ndf", "NDF tree"), ("design_rtl", "HDL source"),
+        # Which front end built it: empty in records from before TODO #168b,
+        # which were all pyCircuit; `spire` for a `--hdl spire` run.
+        ("design_hdl", "Front end"), ("design_reset", "Reset style (Spire)"),
         ("design_top", "Top module"), ("design_build", "Build root"),
         # Between the build root and the commit, because that is what it is: the
         # directory under it these numbers came out of, and the clock they are
@@ -3612,6 +3615,8 @@ def main() -> int:
         ("moved_paths", "Paths that changed during the run"),
         ("pycircuit_root", "pyCircuit checkout"), ("pycircuit_rev", "pyCircuit revision"),
         ("pycircuit_pin", "pyCircuit gitlink (pin)"), ("pycircuit_version", "pyCircuit version"), ("pycc", "pyCircuit compiler"),
+        ("spire_root", "Spire checkout"), ("spire_rev", "Spire revision"),
+        ("spire_pin", "Spire gitlink (pin)"), ("spire_python", "Spire interpreter"),
         ("orfs", "ORFS checkout"), ("orfs_pin", "ORFS gitlink (pin)"),
         ("isa", "isa submodule"), ("python", "Python"), ("yosys", "yosys"),
         ("verilator", "verilator"), ("gpp", "g++"), ("cmake", "cmake"),
@@ -3635,15 +3640,17 @@ def main() -> int:
     A("")
     # Both are abbreviated hashes, and not always to the same length: `1afc298a`
     # against the pin `1afc298` is one commit, and the warning fired on it.
-    rev, pin = meta.get("pycircuit_rev", ""), meta.get("pycircuit_pin", "")
-    if rev and pin and not (rev.startswith(pin) or pin.startswith(rev)):
-        A(
-            f"> The flow ran against pyCircuit `{meta['pycircuit_rev']}`, **not** the pinned "
-            f"`{meta['pycircuit_pin']}`: `PYCIRCUIT_ROOT` (or `hdl/scripts/local.env`) points "
-            "elsewhere. That is the supported override, but every number here belongs to the "
-            "checkout named above."
-        )
-        A("")
+    for name, key, var in (("pyCircuit", "pycircuit", "PYCIRCUIT_ROOT"),
+                           ("Spire", "spire", "SPIRE_ROOT")):
+        rev, pin = meta.get(f"{key}_rev", ""), meta.get(f"{key}_pin", "")
+        if rev and pin and not (rev.startswith(pin) or pin.startswith(rev)):
+            A(
+                f"> The flow ran against {name} `{rev}`, **not** the pinned "
+                f"`{pin}`: `{var}` (or `hdl/scripts/local.env`) points "
+                "elsewhere. That is the supported override, but every number here belongs to the "
+                "checkout named above."
+            )
+            A("")
 
     # ---------------------------------------------------------------- caveats
     A("# Reading these results")

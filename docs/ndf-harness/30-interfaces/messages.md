@@ -24,10 +24,12 @@ folded to one space. A template is listed once, however many calls emit it.
 <!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=DES-MAN-001
      derived-from=scripts/design.py -->
 
-`problems()` and `_check_signoff_drc()` MUST return these messages. `gaps()`
-MUST return the `gap` rows, for paths that are declared but not yet on disk.
-`stage_verdict()` MUST give the two `derived` reasons for a `params` or `unit`
-row that its field decides:
+`problems()`, `_check_signoff_drc()` and `_check_alt_rtl()` MUST return these
+messages. `gaps()` MUST return the `gap` rows, for paths that are declared but
+not yet on disk. `stage_verdict()` MUST give the two `derived` reasons for a
+`params` or `unit` row that its field decides, and the `derived-hdl` reasons
+for a pyCircuit-only stage of a view in another front end ([[DES-SYN-001]]),
+with `{hdl}` that front end's name (`Spire HDL`):
 
 ```text ndf:normative
 from | template
@@ -53,13 +55,27 @@ problems | flow: {stage} says {verdict!r}, which is not one of {', '.join(VERDIC
 problems | flow: {stage} says run and {field_name} is empty — the stage has nothing to act on
 problems | flow: {stage} is {verdict} with no reason — an unexplained skip is a suppression
 problems | flow: {stage} says n/a and {field_name} names {value} — one of the two is wrong
+_check_alt_rtl | {where} {hdl!r} is not a front end the flow knows ({', '.join(HDLS)})
+_check_alt_rtl | {where} declares a second front end for a design with no rtl: root and top — it would have nothing to be a variant of
+_check_alt_rtl | {where} {key!r} is not a key it takes ({', '.join(ALT_RTL_KEYS)}); the top module, tests and flow: table are the design's own
+_check_alt_rtl | {where} {key} is not set
+_check_alt_rtl | {where} root is rtl.root — the two sources would be one directory, and the impl stage would count both
+_check_alt_rtl | {where} entry {entry} is not under its root {root_}
+_check_alt_rtl | {where} reset {block['reset']!r} is not `sync|async [active-low] [port=<name>]`
 gap | rtl.entry {design.entry} — the impl stage
 gap | tests {design.tests} — the unit stage
 gap | surface {design.surface} — the params stage
 gap | surface test {design.surface_test} — the params stage
+gap | rtl-{hdl}.entry {entry} — the impl stage under --hdl {hdl}
 derived | no clause-to-code surface map is declared for this design
 derived | no test root is declared for this design
+derived-hdl | impl-gate: the acceptance gate drives pyCircuit's compile/link/emit (scripts/ndf2rtl.py); a {hdl} source is held to the NDF by the same oracle in conform-rtl instead
+derived-hdl | backends: {hdl} emits Verilog and no C++ model; Verilator over that Verilog is the simulator (rtlsim), and no stage this design runs reads a C++ model
+derived-hdl | check-pycc: a check of the pyCircuit toolchain, which a {hdl} build does not use
 ```
+
+In the `_check_alt_rtl` rows, `where` is the block's key as the manifest spells
+it, `rtl-<hdl>:`.
 
 In the two `flow:` rows that name a field, `field_name` is the key as the
 manifest spells it, colon included: `surface:` for `params`, `tests:` for
@@ -151,6 +167,7 @@ die | no pyCircuit checkout at ${PYCIRCUIT_ROOT}. Populate the pin with
 warn | pycircuit not built at ${PYCIRCUIT_BIN} — build it from this checkout (toolchains/README.md):
 warn |   LLVM_CONFIG=\$MLIR_PREFIX/bin/llvm-config PYC_BUILD_TESTING=OFF bash ${PYCIRCUIT_ROOT}/tools/pyc build
 warn | sv2v not on PATH — rtl cannot flatten pyCircuit's SystemVerilog (toolchains/README.md)
+warn | the Spire toolchain is not usable — hdl/scripts/spire-toolchain.sh install (toolchains/README.md § Spire)
 warn | toolchains/openroad is not initialised here or in the main checkout (pnr and signoff cannot run)
 die | stage ${s}: harness.yaml gives it no command and no missing body
 warn | --relax-clock has no target to start from: no \`set clk_period\` in ${DESIGN_SDC}
@@ -170,6 +187,9 @@ warn | stopped by SIG${SEQ_STOPPED} after ${d} — the sequence ends here; ${d}'
 die | unknown option: $1
 die | --cores / PNR_CORES was given '${PNR_CORES}', which is not a positive thread count
 die | --build names ONE root and --design names ${#DESIGNS[@]} runs.
+die | --hdl selects one design's rtl-${HDL}: block and --design names ${#DESIGNS[@]} runs.
+die | --hdl ${HDL}: name a front end a design declares as rtl-<name>: (e.g. spire); pyCircuit is what no --hdl means
+die | --hdl ${HDL}: ${DESIGN} cannot be read in that front end (above)
 die | --build ${BUILD_ROOT}: that directory cannot be created
 die | --build ${BUILD_ABS} contains this repository.
 die | --build ${BUILD_ABS}: cannot be expressed relative to ${REPO_DIR}

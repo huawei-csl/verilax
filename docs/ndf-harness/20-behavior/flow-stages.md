@@ -21,7 +21,12 @@ lookups that the scripts make without saying so.
    executable `${PYCIRCUIT_BIN}/pycircuit` and `sv2v` on PATH; the absence of
    either MUST fail the stage, with the command or the README that fixes it.
    A design that names no `rtl.module` (vendored RTL: cva6-ara, xiangshan) needs no
-   pyCircuit, and the stage MUST say so and go on.
+   pyCircuit, and the stage MUST say so and go on. A design viewed through its
+   `rtl-spire:` block (`DESIGN_HDL` is `spire`, [[DES-SYN-001]]) needs Spire
+   instead of pyCircuit: `hdl/scripts/spire-toolchain.sh check` MUST pass —
+   the checkout on its gitlink, the venv's pinned wheels, the import origin and
+   a smoke test — and its failure MUST fail the stage, with the `install`
+   command that fixes it.
 2. ORFS's ASAP7 platform, `${ORFS_DIR}/platforms/asap7`. Its absence MUST be a
    warning and not a failure, because every stage before `synth` runs without
    a PDK.
@@ -136,7 +141,9 @@ Three things `pnr.sh` does around the ORFS run that [[STG-BODY-003]] calls it fo
 - **Provenance.** The `# provenance:` comment line of `<build>/pnr/pnr.txt`
   MUST name this repository's short commit (with `-dirty` when its tree is
   dirty), then `pyCircuit 6 <commit>`, where `<commit>` is the short `HEAD` of
-  `PYCIRCUIT_ROOT`: the toolchain that emitted the design. (The `6` stays in the
+  `PYCIRCUIT_ROOT`: the toolchain that emitted the design. For a design built
+  from its `rtl-spire:` block it MUST name `Spire <commit>` instead, the short
+  `HEAD` of `SPIRE_ROOT`. (The `6` stays in the
   line, where `DESIGN_PYCIRCUIT` once put `4` or `6`, so the line reads as it
   always did.)
 

@@ -11,6 +11,43 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-08 — a design may declare a second front end; `flow.sh --hdl` selects it
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `30-interfaces/design-manifest.md`, `stages.md`, `cli.md`,
+  `messages.md`, `outputs.md`, `python-api.md`, `20-behavior/flow-stages.md`,
+  `10-architecture/manifest/09-artifacts.md` (and its source in
+  `harness.yaml`), `decisions/D-0030.md` (new) · prefixes `DES` `STG` `CLI`
+  `MAN` `D` · baseline `spec-v0.1`
+- **Kind:** modified, decision
+- **Source:** [[D-0030]]
+- **Clauses added:** `D-0030`
+- **Clauses modified:** `DES-MAN-001` (the `rtl-<hdl>` row; a view builds under
+  `<build>/<hdl>`); `DES-SYN-001` (the `rtl-<hdl>:` section, `load`/`select_hdl`
+  and the derived `n/a` stages); `STG-ART-001` (the `hdl` key); `STG-BODY-001`
+  (`deps` probes Spire for a Spire view); `STG-BODY-006` (the provenance line
+  names Spire for one); `CLI-ENV-001` (`DESIGN_HDL`, `DESIGN_RESET`, and
+  `FLOW_HDL`'s view); `CLI-STG-001` (collect lists drop an `hdl:`-excluded
+  artifact); `CLI-FLOW-001` (`--hdl`); `CLI-FLOW-002` (`design_hdl`,
+  `design_reset`, `spire_*`); `CLI-RUN-001` (`_<hdl>` in the run's name; and
+  a fix found on the first `--hdl` run: an in-tree `--build` root the checkout
+  ignores is no longer excluded from the snapshot by pathspec, because in the
+  frozen copy a design's `build/` is a symlink, git refused the exclude, staged
+  nothing, and every such run — every `--build designs/<name>/build/<x>` run
+  before this change — was recorded clean over a dirty tree);
+  `CLI-MSG-001` (`_check_alt_rtl`, the `rtl-<hdl>.entry` gap, the
+  `derived-hdl` reasons); `CLI-MSG-003` (the `--hdl` refusals, the Spire
+  `deps` warning); `CLI-OUT-008` (`show`'s `hdl` and `reset` lines);
+  `CLI-API-002` (`load`'s `hdl`, and `ALT_RTL_KEYS`, `HDLS`, `PYCIRCUIT_ONLY`,
+  `_check_alt_rtl`, `parse_reset`, `select_hdl`); `CLI-API-005` (`Design`'s
+  `hdl`, `reset`, `alt_rtl`); `MAN-ART-041` (`ir` carries `hdl: pycircuit`);
+  `MAN-SECT-009` (the artifacts header documents `hdl`). No `since=` or baseline change.
+- **Invalidates:** the `dirty` field (and the missing `_dirty<id>` in the name)
+  of any earlier record a `--build` run under a design's `build/` wrote: it may
+  say clean over a dirty tree. Nothing published. Without `--hdl` every design's view, env
+  block (apart from the two new variables), record and artifacts are what they
+  were.
+
 ### 2026-12-08 — pyCircuit 4 is retired, and the version switch with it
 
 - **Author:** andri · **Commit:** this entry's

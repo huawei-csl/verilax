@@ -20,13 +20,16 @@ import pytest
 
 from fir6_netlist import (
     CELL,
-    ROOT,
     WRAPPER,
     cell_connections,
     cell_instances,
+    cell_modules,
+    cell_registers,
+    emitter,
     module_body,
-    register_widths,
     source,
+    top_body,
+    top_register_widths,
     verilog_ports,
 )
 from fir_params import (
@@ -87,7 +90,18 @@ def test_reset_is_synchronous():
     pyCircuit's `dff`/`dffe` storage primitive, folded into the netlist by
     sv2v, and each is clocked by `posedge clk` alone with the reset inside the
     edge: `q_current` loads `init` when `rst` is high.
+
+    Spire writes every register into one process, so there the same facts are
+    one `always @(posedge clk)` whose first branch is `if (rst)` — the style
+    `rtl-spire.reset: sync` asks for — and no edge on the reset anywhere.
     """
+    if emitter() == "spire":
+        body = module_body(WRAPPER)
+        procs = re.findall(r"always @\(([^)]*)\)", body)
+        assert procs == ["posedge clk"], f"one process on the clock alone, got {procs}"
+        assert "posedge rst" not in body and "negedge rst" not in body
+        assert re.search(r"always @\(posedge clk\) begin\s+if \(rst\) begin", body)
+        return
     prims = re.findall(r"^module (dffe?_\w+) \(", source(), re.M)
     assert prims, "no register primitive in the netlist"
     for name in prims:
@@ -112,16 +126,17 @@ def test_the_block_is_six_cells_a_valid_pipeline_and_an_output_register():
     is asserted here is what survived the narrowing — six cells, numbered along
     the chain, each a cell module and nothing else.
     """
-    instances = cell_instances()
-    assert sorted(inst for _, inst in instances) == [
+    assert sorted(cell_registers()) == [
         f"cell{k}" for k in range(N_TAPS)], (
         "six cells, one instance each, numbered along the chain — ARCH-CHAIN-001")
-    assert sorted(register_widths(ROOT)) == [1, 1, 1, ACC_W_MIN], (
+    assert sorted(top_register_widths()) == [1, 1, 1, ACC_W_MIN], (
         "the top level holds the three valid bits and the W-bit output "
         "register, and nothing else — ARCH-BLOCK-001")
     # The fourth thing since 2026-10-05 (D-0014): one W-bit adder resolving
-    # cell 0's carry-save pair, combinational, in the top level.
-    assert len(re.findall(r" \+ ", module_body(ROOT))) == 1, (
+    # cell 0's carry-save pair, combinational, in the top level. Spire's
+    # netlist is flat, so there it is one adder in the whole block — the same
+    # claim and no weaker: no cell may hold one either.
+    assert len(re.findall(r" \+ ", top_body())) == 1, (
         "the top level holds exactly one adder, the output adder — ARCH-BLOCK-001")
 
 
@@ -133,16 +148,18 @@ def test_the_cells_are_identical_in_composition():
     pair, `W` bits each — and nothing else. Since D-0014 the
     width is one `W` for every cell, so the six are one `mac_cell` module
     instantiated six times: identical in structure, which is stronger than the
-    "identical in composition" the clause asks for.
+    "identical in composition" the clause asks for. Spire's netlist is flat
+    (fir6_netlist.py), so there the composition is what is checked.
     """
     width = acc_widths()[0]
     assert acc_widths() == [width] * N_TAPS
-    by_instance = {inst: mod for mod, inst in cell_instances()}
-    assert set(by_instance.values()) == {CELL}, (
-        "one cell module, instantiated six times — MAC-CELL-001, PRM-ACCW-001")
+    if emitter() == "pycircuit":
+        assert cell_modules() == {CELL}, (
+            "one cell module, instantiated six times — MAC-CELL-001, PRM-ACCW-001")
 
+    cells = cell_registers()
     for k in range(N_TAPS):
-        regs = sorted(register_widths(by_instance[f"cell{k}"]))
+        regs = sorted(cells[f"cell{k}"])
         assert regs == sorted([COEF_W] + [width] * 4 + [width, width]), (
             f"cell{k} is one {COEF_W}-bit coefficient register, four {width}-bit "
             f"stage rows and a {width}-bit (sum, carry) pair, and nothing else "
@@ -159,7 +176,17 @@ def test_the_sample_net_is_the_only_broadcast():
     top-level input: six for the broadcast signals, one for `c_in` (cell 5) and
     none for the upstream pair `s_up`/`k_up`, whose only constant source is
     cell 5's zeros.
+
+    pyCircuit only. Spire 0.4.0 inlines every cell into one module, so there is
+    no instance whose port connections could be counted — the wiring is still
+    there, as nets, but reading it back means tracing the netlist, which this
+    reader does not do. Skipped, not passed, so the gap is in every Spire run's
+    summary; `hw-spire/fir6_top.py` passes `io.x_data` and `c_shift` to every
+    `mac_cell()` call and the upstream pair only from the previous one.
     """
+    if emitter() == "spire":
+        pytest.skip("Spire emits one flat module: no cell instances to count "
+                    "connections on (fir6_netlist.py)")
     assert len(cell_instances()) == N_TAPS
 
     for key, driver in (("x_data", "x_data"),
@@ -197,8 +224,8 @@ def test_flip_flop_count_is_con_res_001s_default_column():
     the mapped netlist separately.
     """
     width = acc_widths()[0]
-    by_instance = {inst: mod for mod, inst in cell_instances()}
-    cells = [register_widths(by_instance[f"cell{k}"]) for k in range(N_TAPS)]
+    by_name = cell_registers()
+    cells = [by_name[f"cell{k}"] for k in range(N_TAPS)]
     per_cell = sum(cells[0])
     assert all(sum(c) == per_cell for c in cells)
 
@@ -206,7 +233,7 @@ def test_flip_flop_count_is_con_res_001s_default_column():
         "CON-RES-001: 6 x 2 x 18 = 216 accumulator and 6 x 4 x 18 = 432 stage bits")
     assert per_cell - COEF_W == 6 * width
 
-    total = N_TAPS * per_cell + sum(register_widths(ROOT))
+    total = N_TAPS * per_cell + sum(top_register_widths())
     assert total == 717, (
         f"CON-RES-001 counts 717 register bits at W = 18, netlist has {total}")
     assert (N_TAPS * 6 * ACC_W_DEFAULT + N_TAPS * COEF_W
@@ -223,15 +250,17 @@ def test_arithmetic_is_six_trees_and_one_adder():
     adder is the top level's, checked in
     `test_the_block_is_six_cells_a_valid_pipeline_and_an_output_register`. A
     multiplier reappearing in a cell would be its own final carry-propagate
-    adder coming back, which is the wall D-0014 removed.
+    adder coming back, which is the wall D-0014 removed. In Spire's flat
+    netlist the cells and the top level are one module: no `*` anywhere, and
+    the one `+` is the output adder the test above counts.
     """
-    for mod in {mod for mod, _ in cell_instances()}:
+    for mod in cell_modules() or ():
         cell = module_body(mod)
         assert not re.search(r" \* ", cell), (
             f"{mod} holds a multiplier — MAC-CELL-001 spells it as a tree")
         assert not re.search(r" \+ ", cell), (
             f"{mod} holds an adder — MAC-CELL-001's pair is never resolved in a cell")
-    assert not re.search(r" \* ", module_body(ROOT))
+    assert not re.search(r" \* ", top_body())
 
 
 def test_uniform_widths_are_prm_accw_001s_explore_point():
@@ -278,6 +307,11 @@ def test_the_explore_point_is_not_buildable_from_this_source():
     `ACC_W` in `mac_cell.py` and the explore point is a source edit, not a flag.
     Skipped, not deleted, so the gap shows in every run's summary.
     """
+    if emitter() == "spire":
+        pytest.skip("the Spire source fixes W = 18 as the pyCircuit one does "
+                    "(hw-spire/mac_cell.py's ACC_W); Spire elaborates Python and "
+                    "could take W as an argument, but nothing builds the 32-bit "
+                    "point from it yet")
     pytest.skip("pyCircuit 6: a stateful Module takes no static parameter, so "
                 "W = 32 needs its own source; CON-RES-001's right-hand column "
                 "cannot be re-measured from the shipped one")

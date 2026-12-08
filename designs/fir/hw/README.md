@@ -20,6 +20,9 @@ is an `open/Q-*` — [`Q-006`](../ndf/open/Q-006.md) and
 | [`fir_params.py`](fir_params.py) | every parameter, quoted from the clause that owns it | `PRM-TAPS-001`, `PRM-WIDTH-001`, `PRM-ACCW-001`, `FIR-RANGE-001` |
 | [`widths.py`](widths.py) | `sext_to`, the one widening helper — `pyc.add`/`mul` never widen | `FIR-EXACT-001` |
 
+The same block in a second HDL is [`../hw-spire/`](../hw-spire/README.md), fir's
+Spire variant: `scripts/flow.sh --design fir --hdl spire`.
+
 ## Configuration
 
 `fir6_top` takes the three `kind=option` parameters of

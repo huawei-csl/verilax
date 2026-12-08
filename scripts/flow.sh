@@ -445,6 +445,7 @@ RELAX_MARGIN=1.05
 # BUILD_SHOWN is the same directory written the way a reader would type it --
 # see the resolution below for why the two are not always the same string.
 BUILD_ROOT=""
+HDL=""
 BUILD_SHOWN=""
 WANT=()
 # Reuse what an earlier run already wrote, where the artifact graph says it is
@@ -488,6 +489,9 @@ Options:
                         record and report -- instead of the design's own build
                         root, which is then not touched at all. One root is one
                         run, so it does not combine with a multi-design --design
+      --hdl <name>      build the design from its rtl-<name>: block (e.g. spire)
+                        instead of its pyCircuit source, into <build>/<name>/
+                        unless --build says where; record and report go there
       --mem-floor <GiB> stop the run when the host's available memory falls
                         below this (default 4; 0 disarms). Off under SLURM
       --no-mem-floor    do not watch host memory at all
@@ -568,8 +572,11 @@ stage_deps() {
 
 deps_probe() {
     # A design generated from pyCircuit names its root Module (rtl.module); a
-    # SystemVerilog design (cva6-ara, xiangshan) needs no pyCircuit at all.
-    if [ -n "${DESIGN_MODULE:-}" ]; then
+    # SystemVerilog design (cva6-ara, xiangshan) needs no pyCircuit at all, and
+    # a design built from its rtl-spire: block (--hdl spire) needs Spire instead.
+    if [ "${DESIGN_HDL:-}" = spire ]; then
+        deps_spire || return 1
+    elif [ -n "${DESIGN_MODULE:-}" ]; then
         deps_pycircuit || return 1
     else
         step "pyCircuit    not needed: ${DESIGN} names no rtl.module"
@@ -602,6 +609,25 @@ deps_pycircuit() {
     fi
 }
 
+# Spire (toolchains/spire): the checkout on its gitlink, the venv's pinned
+# wheels, the import origin and a counter smoke test -- spire-toolchain.sh
+# check is all of that, and gen-rtl.sh runs it again before it emits.
+deps_spire() {
+    local log
+    log="$(mktemp)"
+    if "${REPO_DIR}/hdl/scripts/spire-toolchain.sh" check >"${log}" 2>&1; then
+        step "spire        ${SPIRE_ROOT} @ $(git -C "${SPIRE_ROOT}" rev-parse --short HEAD 2>/dev/null || echo '?')"
+        step "spire venv   $(sed -n 's/^python *//p' "${log}" | head -1)"
+        step "reset        ${DESIGN_RESET}"
+        rm -f "${log}"
+    else
+        sed 's/^/  /' "${log}" >&2
+        rm -f "${log}"
+        warn "the Spire toolchain is not usable — hdl/scripts/spire-toolchain.sh install (toolchains/README.md § Spire)"
+        return 1
+    fi
+}
+
 deps_common() {
     # ORFS carries the ASAP7 platform `pnr` and `signoff` run against, and it is
     # uninitialised in a fresh clone. A warning and not a die: every stage above
@@ -615,7 +641,7 @@ deps_common() {
     step "python       $(${PYTHON} --version 2>&1)"
     step "design       ${DESIGN} — ${DESIGN_TITLE}"
     step "  ndf        ${DESIGN_NDF}"
-    step "  rtl        ${DESIGN_RTL_ROOT:-— none declared}${DESIGN_TOP:+ → }${DESIGN_TOP}"
+    step "  rtl        ${DESIGN_RTL_ROOT:-— none declared}${DESIGN_TOP:+ → }${DESIGN_TOP}${DESIGN_HDL:+ (${DESIGN_HDL})}"
     step "  build      ${BUILD_SHOWN}"
     "${PYTHON}" scripts/design.py check "${DESIGN}" || return 1
 }
@@ -628,7 +654,7 @@ deps_common() {
 stage_impl() {
     if [ "${DESIGN_HAS_IMPL}" != 1 ]; then
         missing "${DESIGN_ENTRY:-designs/${DESIGN}/rtl/<top>.py}" \
-            "the NDF specifies ${DESIGN} completely; no pyCircuit source implements it" \
+            "the NDF specifies ${DESIGN} completely; no ${DESIGN_HDL:-pyCircuit} source implements it" \
             "write it, or have it written:  scripts/ndf2rtl.py --design ${DESIGN}" \
             "planned as TODO.md #62/#63"
         return 42
@@ -647,7 +673,7 @@ stage_impl() {
 needs_impl() {
     [ "${DESIGN_HAS_IMPL}" = 1 ] && return 0
     missing "$1" \
-        "${DESIGN} has no pyCircuit implementation — see the impl stage above" \
+        "${DESIGN} has no ${DESIGN_HDL:-pyCircuit} implementation — see the impl stage above" \
         "scripts/ndf2rtl.py --design ${DESIGN}"
     return 42
 }
@@ -1152,6 +1178,7 @@ while [ $# -gt 0 ]; do
         --allow-missing) ALLOW_MISSING=1; shift ;;
         --no-report)     WRITE_REPORT=0; shift ;;
         --build)         BUILD_ROOT=${2:?--build needs a directory}; shift 2 ;;
+        --hdl)           HDL=${2:?--hdl needs a front end, e.g. spire}; shift 2 ;;
         --mem-floor)     MEM_FLOOR_GIB=${2:?--mem-floor needs a size in GiB}; shift 2 ;;
         --no-mem-floor)  MEM_FLOOR_GIB=0; shift ;;
         --cores)         PNR_CORES=${2:?--cores needs a thread count}; shift 2 ;;
@@ -1184,6 +1211,13 @@ fi
        second would report the first's artifacts as its own. Give each run
        its own:  scripts/flow.sh --design <name> --build <dir>"
 
+# --hdl is one design's variant (TODO #168b): `rtl-<hdl>:` in ITS manifest. A
+# sequence would need every design to declare the same front end, and a design
+# that does not would quietly build its pyCircuit source under the other's name.
+[ -n "${HDL}" ] && [ "${#DESIGNS[@]}" -gt 1 ] && die \
+    "--hdl selects one design's rtl-${HDL}: block and --design names ${#DESIGNS[@]} runs.
+       Run each design that declares it on its own:  scripts/flow.sh --design <name> --hdl ${HDL}"
+
 # More than one design named, so this process sequences runs instead of being
 # one. Below this line the file is about a single design again, and only ever
 # reached with exactly one name in DESIGNS.
@@ -1205,6 +1239,22 @@ fi
 # it. That string is correct and unreadable, which is what BUILD_SHOWN is for:
 # the same directory as a reader would type it, and what the terminal and the
 # report say. Nothing composes BUILD_SHOWN with anything.
+# --hdl moves the root as well, to the variant's own `<build>/<hdl>`, which
+# design.py derives (select_hdl). It goes through --build's machinery on
+# purpose: the variant's stages, lock, record and report then live under that
+# root, and the design's own status board -- its pyCircuit runs -- is not
+# touched. FLOW_HDL is what every stage script's `design.py env` reads.
+if [ -n "${HDL}" ]; then
+    case "${HDL}" in
+        *[!a-z0-9]*|pycircuit) die "--hdl ${HDL}: name a front end a design declares as rtl-<name>: (e.g. spire); pyCircuit is what no --hdl means" ;;
+    esac
+    export FLOW_HDL="${HDL}"
+    if [ -z "${BUILD_ROOT}" ]; then
+        _hdl_env="$("${PYTHON}" "${REPO_DIR}/scripts/design.py" env "${DESIGN}")" \
+            || die "--hdl ${HDL}: ${DESIGN} cannot be read in that front end (above)"
+        BUILD_ROOT="$(eval "${_hdl_env}" && printf '%s' "${REPO_DIR}/${DESIGN_BUILD}")"
+    fi
+fi
 if [ -n "${BUILD_ROOT}" ]; then
     case "${BUILD_ROOT}" in
         /*) ;;
@@ -1868,10 +1918,20 @@ fi
 # tree it is measuring, the two snapshots disagree for that reason alone, and
 # every such run renames its own report `_moved_` and withdraws numbers that
 # nothing was wrong with.
+#
+# Only a root git does NOT already ignore. An ignored one needs no exclusion --
+# `git add -A` skips it -- and it must not get one: the snapshot is taken in the
+# run's frozen copy, where a design's `build/` is a symlink to the checkout's,
+# and git refuses an exclude pathspec that lies beyond a symbolic link
+# ("fatal: ... is beyond a symbolic link"). The add then stages nothing, the
+# patch comes out empty, and a dirty tree was recorded as clean -- every
+# `--build designs/<name>/build/<x>` run, and every `--hdl` run (its root is
+# `<build>/<hdl>`), until this check.
 TREE_EXCLUDE=(':(exclude)designs/*/reports/status/*')
 [ -n "${BUILD_ROOT}" ] && case "${FLOW_BUILD_ROOT:-}" in
     ..*|'') ;;                       # outside the tree: git never looks there
-    *)      TREE_EXCLUDE+=(":(exclude)${FLOW_BUILD_ROOT}/*") ;;
+    *)      git -C "${CHECKOUT}" check-ignore -q -- "${FLOW_BUILD_ROOT}" 2>/dev/null \
+                || TREE_EXCLUDE+=(":(exclude)${FLOW_BUILD_ROOT}/*") ;;
 esac
 
 snapshot_tree() {   # $1: file for the patch
@@ -1912,11 +1972,11 @@ WT_PATCH="$(mktemp)"
 read -r START_TREE PATCH_ID <<<"$(snapshot_tree "${WT_PATCH}")"
 if [ -n "${PATCH_ID}" ]; then
     DIRTY=yes
-    NAME="status_${DESIGN}${VARIANT_TAG}_${COMMIT}_dirty${PATCH_ID}"
+    NAME="status_${DESIGN}${HDL:+_${HDL}}${VARIANT_TAG}_${COMMIT}_dirty${PATCH_ID}"
     PATCH_FILE="${REPORTS_DIR}/logs/patches/${PATCH_ID}.patch"
 else
     DIRTY=no
-    NAME="status_${DESIGN}${VARIANT_TAG}_${COMMIT}"
+    NAME="status_${DESIGN}${HDL:+_${HDL}}${VARIANT_TAG}_${COMMIT}"
 fi
 
 # The design is in the name as well as in the directory: a report copied out of
@@ -1972,6 +2032,7 @@ meta design         "${DESIGN}"
 meta design_title   "${DESIGN_TITLE}"
 meta design_ndf     "${DESIGN_NDF}"
 meta design_rtl     "${DESIGN_RTL_ROOT}"
+meta design_hdl     "${DESIGN_HDL:-}"
 meta design_top     "${DESIGN_TOP}"
 meta design_build   "${BUILD_SHOWN}"
 # Which P&R directory this run's numbers came out of. flow_report.py reads
@@ -2005,13 +2066,22 @@ meta stages_selected "${SELECTED[*]}"
 # green" and "every stage is green and four of them are last week's" are
 # different claims about the same board (TODO #104).
 meta reuse          "$([ "${REUSE}" = 1 ] && echo yes || echo no)"
-# The pyCircuit the flow builds with: its checkout, revision, gitlink and
-# compiler. `pycc` keeps its key for the compiler, so older records still read.
-_pyc_root="${PYCIRCUIT_ROOT}" _pyc_sub=toolchains/pycircuit6 _pyc_cc="${PYCIRCUIT_BIN}/pycircuit"
-meta pycircuit_root "${_pyc_root}"
-meta pycircuit_rev  "$(git -C "${_pyc_root}" rev-parse --short HEAD 2>/dev/null || echo '?')"
-meta pycircuit_pin  "$(git rev-parse --short ":${_pyc_sub}" 2>/dev/null || echo 'not pinned')"
-meta pycc           "${_pyc_cc}"
+# The front end the flow builds with: its checkout, revision and gitlink. For
+# pyCircuit also its compiler (`pycc` keeps its key, so older records still
+# read); for Spire the interpreter of its venv and the reset style it attached.
+if [ "${DESIGN_HDL:-}" = spire ]; then
+    meta spire_root     "${SPIRE_ROOT}"
+    meta spire_rev      "$(git -C "${SPIRE_ROOT}" rev-parse --short HEAD 2>/dev/null || echo '?')"
+    meta spire_pin      "$(git rev-parse --short ":toolchains/spire" 2>/dev/null || echo 'not pinned')"
+    meta spire_python   "${SPIRE_PYTHON}"
+    meta design_reset   "${DESIGN_RESET}"
+else
+    _pyc_root="${PYCIRCUIT_ROOT}" _pyc_sub=toolchains/pycircuit6 _pyc_cc="${PYCIRCUIT_BIN}/pycircuit"
+    meta pycircuit_root "${_pyc_root}"
+    meta pycircuit_rev  "$(git -C "${_pyc_root}" rev-parse --short HEAD 2>/dev/null || echo '?')"
+    meta pycircuit_pin  "$(git rev-parse --short ":${_pyc_sub}" 2>/dev/null || echo 'not pinned')"
+    meta pycc           "${_pyc_cc}"
+fi
 meta orfs           "$(git -C "${OPENROAD_ROOT}" rev-parse --short=8 HEAD 2>/dev/null || echo '?') ${OPENROAD_ROOT#"${CHECKOUT:-${REPO_DIR}}/"}"
 meta orfs_pin       "$(git rev-parse --short=8 :toolchains/openroad 2>/dev/null || echo 'not pinned')"
 meta python         "$(${PYTHON} --version 2>&1)"

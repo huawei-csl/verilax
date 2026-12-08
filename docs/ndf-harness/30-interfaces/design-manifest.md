@@ -23,9 +23,11 @@ harness      optional   role -> path, for a role bound by manifest:harness.<role
 tests        optional   its test root
 surface      optional   its NDF-to-code surface map
 rtl          optional   its RTL entry: source root, top module, root @ac.module, pyCircuit version and ports held in reset (DES-SYN-001)
+rtl-<hdl>    optional   the same design in another front end (spire): source root, entry, root class and reset style (DES-SYN-001)
 ```
 
-A design MUST write under its `build:` root and nowhere else.
+A design MUST write under its `build:` root and nowhere else. A run of a
+`rtl-<hdl>:` view writes under `<build>/<hdl>`, which lies inside it.
 
 Two stages are decided by a field this manifest already has, so their rows are
 checked against it rather than trusted. `params` MUST NOT say `run` while
@@ -45,7 +47,7 @@ these rules:
 
 - **Blank and comment lines** are skipped.
 - **A line at indent 0** is `key: value`. An empty value opens a section:
-  `rtl`, `harness` or `flow`. A non-empty value sets a scalar, and a trailing
+  `rtl`, `rtl-<hdl>`, `harness` or `flow`. A non-empty value sets a scalar, and a trailing
   ` # comment` is stripped from it. `signoff-drc:` is also whitespace-folded.
 - **Under `rtl:`**, the keys are `root`, `top`, `entry`, `module`,
   `pycircuit` and `in-reset`. `entry` is the pyCircuit source file whose existence sets
@@ -55,6 +57,27 @@ these rules:
   whitespace-folded list of `<port>=<value>` (a non-negative integer, Python
   base prefixes) that only a design naming a `module` may set: each named port
   of the top reads its value while `rst` is high, held by the generated wrapper.
+- **Under `rtl-<hdl>:`**, for each front end `<hdl>` that `HDLS` names
+  (`spire`), the keys are `root`, `entry`, `module` and `reset`, each
+  whitespace-folded, and `check` MUST refuse a block that lacks one, sets any
+  other key, names a front end outside `HDLS`, shares `rtl.root`, puts its
+  `entry` outside its `root`, or gives a `reset` that is not `sync|async
+  [active-low] [port=<name>]` ([[CLI-MSG-001]]). Only a design with `rtl.root`
+  and `rtl.top` may declare one. The block is the same design written in
+  another HDL: it shares `rtl.top`, the ports, `tests:` and the `flow:` table,
+  and `top` is not a key it takes.
+- **Selecting a view.** `load` reads the manifest, then, when `FLOW_HDL` names
+  a front end the design declares (or its `hdl` argument names one),
+  `select_hdl` MUST return the design as that block writes it: `rtl_root`,
+  `entry`, `module` and `reset` from the block, `pycircuit` and `in_reset`
+  empty, `hdl` the front end, and `build` `<build>/<hdl>`. In that view
+  `stage_verdict` MUST answer `n/a`, with the `derived-hdl` reason of
+  [[CLI-MSG-001]], for each stage of `PYCIRCUIT_ONLY` — `impl-gate`,
+  `backends` and `check-pycc` — whose `flow:` row says `run`: they exist only
+  for a pyCircuit source. `FLOW_HDL` naming a front end a design does not
+  declare leaves that design's view alone, so a loop over every design inside
+  such a run still reads the others, and `check` reads every manifest as
+  declared. `env` is the exception, and refuses ([[CLI-ENV-001]]).
 - **Under `harness:`**, each `role: path` line is one entry.
 - **Under `flow:`**, the first entry's indent is the block's indent. A line at
   that indent is `<stage>: <verdict> <reason>`. The value is split at its

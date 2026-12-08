@@ -106,7 +106,7 @@ eval "$("${PYTHON:-python3}" "${REPO_DIR}/scripts/design.py" env "${DESIGN}")" \
 # The guard is about having RTL at all, not about who wrote it.
 if [ "${DESIGN_HAS_IMPL:-0}" != 1 ] \
    && ! grep -q '^export VERILOG_FILES' "${REPO_DIR}/${DESIGN_DIR}/pnr/config.mk" 2>/dev/null; then
-    die "${DESIGN} has no RTL to place and route — no pyCircuit implementation, and no
+    die "${DESIGN} has no RTL to place and route — no ${DESIGN_HDL:-pyCircuit} implementation, and no
      pnr/config.mk naming its own sources"
 fi
 
@@ -517,11 +517,17 @@ if [ "${coherent}" = 1 ]; then
         printf '# the routed netlist (TODO #28). These are ORFS'\''s own numbers, unchecked.\n'
         printf '# Slack is converted from the picoseconds the ASAP7 liberty reports, so this\n'
         printf '# file and synth/area.txt carry the same unit.\n'
-        # The pyCircuit that emitted the design (6: the version stays in the line).
-        printf '# provenance: this repository %s%s + pyCircuit %s %s at P&R time -- a GDS labelled\n' \
+        # The front end that emitted the design: pyCircuit (6: the version stays
+        # in the line), or Spire for a run of the design's rtl-spire: block.
+        if [ "${DESIGN_HDL:-}" = spire ]; then
+            _fe="Spire" _fe_root="${SPIRE_ROOT}"
+        else
+            _fe="pyCircuit 6" _fe_root="${PYCIRCUIT_ROOT}"
+        fi
+        printf '# provenance: this repository %s%s + %s %s at P&R time -- a GDS labelled\n' \
             "$(git -C "${REPO_DIR}" rev-parse --short HEAD 2>/dev/null || echo '?')" \
             "$([ -n "$(git -C "${REPO_DIR}" status --porcelain 2>/dev/null | head -1)" ] && echo '-dirty')" \
-            6 "$(git -C "${PYCIRCUIT_ROOT}" rev-parse --short HEAD 2>/dev/null || echo '?')"
+            "${_fe}" "$(git -C "${_fe_root}" rev-parse --short HEAD 2>/dev/null || echo '?')"
         printf '# with one commit of the two is unreproducible.\n'
         if [ "${VARIANT}" != base ]; then
             printf '# EXPLORATORY CLOCK, not this design'\''s target. The clock below is %s ps,\n' "${period}"

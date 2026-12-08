@@ -61,7 +61,10 @@ check       [<design>]   each problem on its own line; exit 1 on any (DES-MAN-00
      derived-from=scripts/design.py -->
 
 `design.py env <design>` MUST print exactly these variables, in this order,
-followed by the two families:
+followed by the two families. When `FLOW_HDL` is set, they describe the design
+as its `rtl-<FLOW_HDL>:` block writes it ([[DES-SYN-001]]), and `env` MUST
+refuse a design that declares no such block rather than print its pyCircuit
+view:
 
 ```text ndf:normative
 variable              value
@@ -74,7 +77,9 @@ DESIGN_TOP            rtl: top:
 DESIGN_ENTRY          rtl: entry:
 DESIGN_MODULE         rtl: module:
 DESIGN_IN_RESET       rtl: in-reset:, whitespace-folded
-DESIGN_BUILD          $FLOW_BUILD_ROOT when set (flow.sh --build), else build:
+DESIGN_HDL            the view's front end: the rtl-<hdl>: block FLOW_HDL selected, else pycircuit when rtl: root: is set, else empty
+DESIGN_RESET          the selected rtl-<hdl>: block's reset:, else empty
+DESIGN_BUILD          $FLOW_BUILD_ROOT when set (flow.sh --build), else build:, or <build>/<hdl> under FLOW_HDL
 DESIGN_CLASS          class:
 DESIGN_TESTS          tests:
 DESIGN_SURFACE        surface:
@@ -86,7 +91,8 @@ DESIGN_VT             vt:
 DESIGN_LEC_TIMEOUT_S  lec-timeout-s:
 DESIGN_SIGNOFF_DRC    signoff-drc:
 DESIGN_NA             every stage the flow skips, space-separated, in stage order: rows saying n/a or
-                      unserved, and params or unit when surface: or tests: is empty
+                      unserved, params or unit when surface: or tests: is empty, and under FLOW_HDL
+                      the pyCircuit-only stages (DES-SYN-001)
 DESIGN_UNSERVED       the stages whose flow: row is unserved, likewise
 DESIGN_HAS_IMPL       1 when rtl: entry: exists on disk, else 0
 DESIGN_HAS_RTL        1 when DESIGN_HAS_IMPL is 1, or designs/<name>/pnr/config.mk has a line starting export VERILOG_FILES
@@ -125,7 +131,8 @@ FLOW_SDC            with a <design>: the path the constraints role resolves to
 Every value MUST be single-quoted, so that a `${...}` inside it expands where
 the stage uses it, not where `flow.sh` assigns it (STG-STAGE-003). With a
 `<design>` argument, the collect lists MUST leave out an artifact whose `when:`
-excludes that design.
+excludes that design, or whose `hdl:` names another front end than the design's
+view ([[STG-ART-001]]).
 
 ## `scripts/flow.sh` {#CLI-FLOW-001}
 <!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=STG-STAGE-004
@@ -152,6 +159,7 @@ option             effect
 --relax-clock      retry pnr slower until it closes; excludes --clock-ns
 --no-report        do not rebuild the status board
 --build <dir>      the run's whole root: stages, lock, record, report; one design only, never containing the repository
+--hdl <name>       build the design from its rtl-<name>: block, exported as FLOW_HDL; one design only; the root is <build>/<name> unless --build names one
 --mem-floor <GiB>  stop the run when available memory falls below this (default 4; 0 disarms; off under SLURM)
 --no-mem-floor     do not watch memory
 --cores <n>        cap OpenROAD and yosys threads, exported as PNR_CORES
@@ -164,6 +172,15 @@ in the table starts a line indented by two to six spaces, written `-k,
 argument, if any, and a description. A description that wraps continues on
 lines indented further. No other line after `Options:` may start with a
 `--flag` at that indent, so the options it lists are exactly the table's.
+
+`--hdl` selects a front end; it does not make a second design. The run MUST
+refuse a name that is not lower-case letters and digits, `pycircuit` (what no
+`--hdl` means), a comma-listed `--design`, and a design that declares no
+`rtl-<name>:` block ([[DES-SYN-001]]). Without `--build`, the run's root is the
+view's `DESIGN_BUILD`, `<build>/<name>`, and it is handled as `--build` handles
+its root: the stages, lock, record and report live there, and the design's own
+status board is not touched. The run's name carries `_<name>` after the design
+([[CLI-RUN-001]]).
 
 `--clock-ns` measures a clock; it does not retarget the design. The value MUST
 be a plain decimal number of nanoseconds, and it MUST round to at least 1 ps.
@@ -246,6 +263,8 @@ design            the design
 design_title      its title:
 design_ndf        its ndf:
 design_rtl        its rtl.root
+design_hdl        its front end: DESIGN_HDL
+design_reset      under --hdl spire: the rtl-spire: block's reset:
 design_top        its rtl.top
 design_build      --build's root, absolute when it lies outside the repository and repository-relative inside it; else the manifest's build:
 pnr_variant       base, or the variant pnr measures; --relax-clock rewrites it to the winner
@@ -264,10 +283,14 @@ invocation        scripts/flow.sh <the arguments as given>
 flow_copy         yes when the run reads its own copy of flow.sh
 stages_selected   the selected stages, space-separated
 reuse             yes or no
-pycircuit_root    PYCIRCUIT_ROOT
+pycircuit_root    unless --hdl spire: PYCIRCUIT_ROOT
 pycircuit_rev     its short HEAD, or ?
 pycircuit_pin     the pin of toolchains/pycircuit6: short sha, or not pinned
 pycc              the compiler: PYCIRCUIT_BIN/pycircuit
+spire_root        under --hdl spire, in their place: SPIRE_ROOT
+spire_rev         its short HEAD, or ?
+spire_pin         the pin of toolchains/spire: short sha, or not pinned
+spire_python      SPIRE_PYTHON, the interpreter of Spire's venv
 orfs              OPENROAD_ROOT's 8-digit HEAD, then its repository-relative path
 orfs_pin          the toolchains/openroad pin, or not pinned
 python            python --version
@@ -379,7 +402,10 @@ MUST NOT take another.
 after its last, with `snapshot_tree <patch-file>`. A snapshot is `git add -A`
 into a temporary index started from `HEAD`, with every gitlink marked
 skip-worktree. It excludes `designs/*/reports/status/*`, and also the `--build`
-root when that lies inside the tree. It prints `<tree-sha> <patch-id>`:
+root when that lies inside the tree and the checkout does not ignore it. An
+ignored root MUST NOT be excluded by pathspec: `git add -A` skips it already,
+and in the copy a design's `build/` is a symlink, beyond which git refuses an
+exclude and stages nothing — a dirty tree recorded as clean. It prints `<tree-sha> <patch-id>`:
 
 - the tree is that index's `git write-tree`;
 - the patch is `git diff --cached --binary HEAD`;
@@ -387,8 +413,8 @@ root when that lies inside the tree. It prints `<tree-sha> <patch-id>`:
   patch's sha1 if that is empty, and it is `""` for a clean tree.
 
 **The name.** A clean run is named `status_<design><tag>_<commit>`, and a dirty
-one `status_<design><tag>_<commit>_dirty<patch-id>`. `<tag>` is `_<variant>`
-for an exploration and `""` for `base`. The name MUST NOT change during the
+one `status_<design><tag>_<commit>_dirty<patch-id>`. `<tag>` is `_<hdl>` for a
+run under `--hdl`, then `_<variant>` for an exploration and `""` for `base`. The name MUST NOT change during the
 run: nothing done to the checkout reaches the copy. A record named
 `status_<…>_moved_<start>_<end>` was written before [[D-0020]] and MUST still
 render.

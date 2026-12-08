@@ -286,15 +286,32 @@ ABC and mockturtle can optimise inside the generator before it emits Verilog.
 It has a cycle-accurate Python simulator and AIG equivalence checking, but no
 C++ model and no preserved hierarchy.
 
-It is on its way to being a front end a design can be written in instead of
-pyCircuit (TODO #168). **This step is the toolchain only:** `toolchains.sh`
-resolves it, and one script installs and checks it. No design is written in it
-yet, and no flow stage reads it. The route a Spire design would take through
-the flow (`rtl.hdl: spire`, the `rtl` stage's generator, what each stage
-answers for a design with no C++ model) is #168b. Its one user today is the FIR
-comparison, [`designs/fir/experiments/spire/`](../designs/fir/experiments/spire/README.md)
-(TODO #158). That comparison found Spire no better than pyCircuit on the same
-circuit.
+It is a second front end a design can be written in beside pyCircuit (TODO
+#168). `toolchains.sh` resolves it and one script installs and checks it. A
+design declares a Spire source as a `rtl-spire:` block in its `design.yaml`,
+beside the pyCircuit `rtl:` block, and `scripts/flow.sh --design <name> --hdl
+spire` builds that variant through the whole flow into `<build>/spire/`, its
+record and report kept there ([`docs/ndf-harness`](../docs/ndf-harness/README.md)
+D-0030):
+
+- `deps` runs `spire-toolchain.sh check` in place of the pyCircuit probe;
+- `rtl` runs `hdl/scripts/spire_export.py` under Spire's venv: it imports the
+  block's `entry`, instantiates its `module` and emits it as the design's top
+  with the clock and the reset style `reset:` names (`sync|async [active-low]
+  [port=<name>]`, a `spire.Reset`) — one flat Verilog module, no IR on disk, no
+  wrapper, no sv2v — then the same multi-driver gate and yosys elaboration as a
+  pyCircuit design;
+- `impl-gate`, `backends` and `check-pycc` are `n/a`, derived: they exist only
+  for a pyCircuit source (there is no C++ model, and nothing a dataflow design
+  runs needs one);
+- every other stage — Verilator simulation, conformance, coverage, synth, LEC,
+  pnr, signoff, power — runs on Spire's Verilog unchanged;
+- the run record names Spire's checkout, revision and pin in pyCircuit's place.
+
+fir is the first design with one: [`designs/fir/hw-spire/`](../designs/fir/hw-spire/README.md).
+Before it, the FIR comparison [`designs/fir/experiments/spire/`](../designs/fir/experiments/spire/README.md)
+(TODO #158) measured Spire from a script the flow did not run, and found it no
+better than pyCircuit on the same circuit.
 
 ```sh
 git submodule update --init toolchains/spire
@@ -391,7 +408,9 @@ keeps the request's ref, but the fork is then the branch's real home and
 
 The FIR experiment (#158) still uses its workaround: the reset muxed into each
 next state and the port renamed after emission. That keeps its recorded result
-reproducible, and its variants emit byte-identical Verilog at both pins.
+reproducible, and its variants emit byte-identical Verilog at both pins. fir's
+flow variant, `designs/fir/hw-spire/`, is the first user of the new style: its
+manifest says `reset: sync`, and its registers are plain `Register(init=0)`.
 
 [spire]: https://github.com/huawei-csl/spire-hdl
 [spire-pr14]: https://github.com/huawei-csl/spire-hdl/pull/14

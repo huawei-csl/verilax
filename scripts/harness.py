@@ -400,7 +400,7 @@ KINDS = ("clauses", "pyloc", "file", "report", "measured", "dir", "none")
 WHENS = ("pycircuit", "vendored")
 
 
-def applies(art: dict, gen_rtl: bool) -> bool:
+def applies(art: dict, gen_rtl: bool, hdl: str = "") -> bool:
     """Whether this artifact is one THIS design writes.
 
     No `when:` means every design writes it, which is every artifact but the four
@@ -414,6 +414,12 @@ def applies(art: dict, gen_rtl: bool) -> bool:
     is whether anything in this repository emits that Verilog at all, and the
     design's own `flow:` table is where that is stated.
     """
+    # `hdl:` narrows further, to the front end that writes it: `<top>.ir` is
+    # pyCircuit's linked design, and a design built from its `rtl-spire:` block
+    # (`--hdl spire`, TODO #168b) has none on disk. `hdl` is the design view's
+    # own (`design.py select_hdl`); "" is the `rtl:` block, pyCircuit.
+    if art.get("hdl") and art["hdl"] != (hdl or "pycircuit"):
+        return False
     when = art.get("when", "")
     if not when:
         return True
@@ -823,7 +829,7 @@ def stage_io(manifest: dict, design, stage: str, build: str = "",
     outs, ins, optional = [], [], []
     for name in writes_of(manifest, stage):
         art = arts[name]
-        if not applies(art, gen_rtl):
+        if not applies(art, gen_rtl, design.hdl):
             continue
         where = fill(design, art["path"], build, variant)
         outs.append(where)
@@ -831,7 +837,7 @@ def stage_io(manifest: dict, design, stage: str, build: str = "",
             optional.append(where)
         for src in listed(art, "from"):
             source = arts.get(src, {})
-            if not applies(source, gen_rtl):
+            if not applies(source, gen_rtl, design.hdl):
                 continue
             by = source.get("by")
             if by and design.stage_verdict(by)[0] != DM.RUN:
@@ -1221,12 +1227,13 @@ def cmd_stage_env(args) -> int:
     # write reports it `absent` forever: cva6-ara's `synth` delegates to ORFS and
     # never creates `<build>/synth/`, so three rows there were addressing a
     # directory no run of that design has ever made.
-    gen_rtl = (DM.load(args.design).flow.get("rtl") == DM.RUN) if args.design else True
+    viewed = DM.load(args.design) if args.design else None
+    gen_rtl = (viewed.flow.get("rtl") == DM.RUN) if viewed else True
     for group in ("keep", "stamp"):
         rows = [f"{art['by']}\t{shell(art['path'])}"
                 for art in arts.values()
                 if art.get("collect") == group and art.get("by")
-                and applies(art, gen_rtl)]
+                and applies(art, gen_rtl, viewed.hdl if viewed else "")]
         emit(f"FLOW_COLLECT_{group.upper()}", "\n".join(rows))
     return 0
 
@@ -1629,6 +1636,7 @@ def cmd_check(args) -> int:
             bad += 1
         for field, allowed in (("kind", KINDS), ("collect", ("keep", "stamp")),
                                ("records", ("stimulus",)), ("when", WHENS),
+                               ("hdl", ("pycircuit", *DM.HDLS)),
                                ("presence", ("optional",))):
             value = art.get(field)
             if value and value not in allowed:

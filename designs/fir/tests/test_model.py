@@ -474,9 +474,16 @@ def test_what_is_simulated_is_one_of_the_three_artifacts():
     # `designs/fir/build`, and no other design's. The check is on the design
     # directory rather than on the build directory's own name, because every
     # design's is now called `build` — what distinguishes them is which design
-    # they sit inside, which is exactly the thing this asserts.
-    assert (fir6_sim.BUILD.name, fir6_sim.BUILD.parent.name) == ("build", "fir"), (
-        f"designs/fir writes under its own build root, not {fir6_sim.BUILD}")
+    # they sit inside, which is exactly the thing this asserts. A run the flow
+    # moved (`--build`, or `--hdl spire` into designs/fir/build/spire/) names
+    # its root in FLOW_BUILD_ROOT, and then that root is the one.
+    moved = os.environ.get("FLOW_BUILD_ROOT")
+    if moved:
+        assert fir6_sim.BUILD == (fir6_sim.REPO / moved).resolve(), (
+            f"the flow named {moved} as this run's root, and {fir6_sim.BUILD} is simulated")
+    else:
+        assert (fir6_sim.BUILD.name, fir6_sim.BUILD.parent.name) == ("build", "fir"), (
+            f"designs/fir writes under its own build root, not {fir6_sim.BUILD}")
     if not os.environ.get("FIR6_VERILOG"):
         assert fir6_sim.VERILOG == (build / "fir6_top.v").resolve(), (
             "with no override the subject is the emitted Verilog")
