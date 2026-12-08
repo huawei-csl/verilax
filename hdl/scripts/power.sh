@@ -156,6 +156,7 @@ cd "${REPO_DIR}"
 
 [ -f hdl/scripts/local.env ] && . hdl/scripts/local.env
 . "${REPO_DIR}/hdl/scripts/toolchains.sh"   # own submodules, else the main checkout's
+. "${HERE}/tech-keys.sh"                    # the technology rows power.txt records
 
 DESIGN="${DESIGN:-fir}"
 VARIANT="base"
@@ -525,8 +526,9 @@ group_row() { awk -v g="$1" '$1==g {print $2"\t"$3"\t"$4"\t"$5}' "${LOG}" | tail
     printf 'design\t%s\n' "${DESIGN}"
     printf 'top\t%s\n' "${TOP}"
     printf 'variant\t%s\n' "${VARIANT}"
-    printf 'corner\t%s\n' "${CORNER}"
-    printf 'vt\t%s\n' "${VT}"
+    # corner, vt and the library's conditions, in the rows synth/area.txt and
+    # pnr.txt use too (hdl/scripts/tech-keys.sh).
+    tech_keys "${VT}" "${CORNER}" "$(orfs_corner_of "${CORNER}")" "${LIBS[@]:0:${#lib_names[@]}}"
     printf 'clock_period_ps\t%s\n' "${PERIOD_PS}"
     printf 'clock_period_from\t%s\n' "${PERIOD_FROM}"
     # none: pin capacitance only, no wires (fir's path; see A DESIGN'S OWN DRIVER)

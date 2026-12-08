@@ -215,7 +215,7 @@ the stage above them just produced, and `flow.sh --list` indents them under it.
 
 | Stage | What it does | Verification that follows it |
 | --- | --- | --- |
-| `deps` | submodules and `pycc` present, before anything is attempted | `spec`, `params`, `unit` |
+| `deps` | submodules and `pycc` present, before anything is attempted; prints the run's tool table — the version, path and pin of every tool a stage runs | `spec`, `params`, `unit` |
 | `impl` | a pyCircuit implementation of the NDF | `impl-gate` |
 | `rtl` | Python DSL → MLIR → Verilog | — |
 | `backends` | one MLIR, lowered to Verilog and to a generated cycle-accurate C++ model | `check-pycc` |

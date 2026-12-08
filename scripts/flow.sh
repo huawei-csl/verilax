@@ -643,7 +643,24 @@ deps_common() {
     step "  ndf        ${DESIGN_NDF}"
     step "  rtl        ${DESIGN_RTL_ROOT:-— none declared}${DESIGN_TOP:+ → }${DESIGN_TOP}${DESIGN_HDL:+ (${DESIGN_HDL})}"
     step "  build      ${BUILD_SHOWN}"
+    deps_tools
     "${PYTHON}" scripts/design.py check "${DESIGN}" || return 1
+}
+
+# The run's tool table (tools.tsv, written with the run's provenance), one line a
+# tool: what each stage script will run, its version and where it is. A tool
+# this host lacks is listed `not found` and is not an error here -- the stage
+# that needs it says so when it runs, and `deps` already stopped above for the
+# ones every design needs.
+deps_tools() {
+    local f="${RUN_DIR}/tools.tsv" tool ver path rev pin stages
+    [ -s "${f}" ] || { warn "no tool table for this run (${f})"; return 0; }
+    step "tools        (version · path · used by)"
+    while IFS=$'\t' read -r tool ver path rev pin stages; do
+        [ "${rev}" != - ] && [ "${pin}" != - ] && [ "${rev}" != "${pin}" ] \
+            && ver="${ver} — NOT the pinned ${pin}"
+        step "$(printf '  %-20s %s · %s · %s' "${tool}" "${ver}" "${path}" "${stages}")"
+    done < "${f}"
 }
 
 # Does this design have a pyCircuit implementation of its NDF at all? Two of the
@@ -2085,11 +2102,22 @@ fi
 meta orfs           "$(git -C "${OPENROAD_ROOT}" rev-parse --short=8 HEAD 2>/dev/null || echo '?') ${OPENROAD_ROOT#"${CHECKOUT:-${REPO_DIR}}/"}"
 meta orfs_pin       "$(git rev-parse --short=8 :toolchains/openroad 2>/dev/null || echo 'not pinned')"
 meta python         "$(${PYTHON} --version 2>&1)"
-meta yosys          "$(yosys -V 2>/dev/null | head -1 | sed 's/ (git sha1.*//' || echo 'not on PATH')"
+# The Yosys synth.sh, lec.sh and ORFS run, which is YOSYS_EXE when it is set --
+# not the one PATH finds, which only gen-rtl.sh's --check uses. tools.tsv below
+# has both, with the stages each one serves.
+meta yosys          "$("${YOSYS_EXE:-yosys}" -V 2>/dev/null | head -1 | sed 's/ (git sha1.*//' || echo 'not found')"
+meta yosys_path     "$(command -v "${YOSYS_EXE:-yosys}" 2>/dev/null || echo "${YOSYS_EXE:-yosys}")"
 meta verilator      "$(verilator --version 2>/dev/null || echo 'not on PATH')"
 meta gpp            "$(g++ --version 2>/dev/null | head -1 || echo 'not on PATH')"
 meta cmake          "$(command -v cmake >/dev/null 2>&1 && cmake --version | head -1 || echo 'not on PATH')"
 meta pandoc         "$(pandoc --version 2>/dev/null | head -1 || echo 'not on PATH')"
+# Every tool the stages run, as the stage scripts resolve it -- version, path,
+# revision and pin, and which stages run it. One row per binary, so two Yosys
+# builds are two rows. flow_report.py renders it as the run's tool table; `deps`
+# prints it. Written for every run, not only one that runs `deps`: a `--from pnr`
+# run is as much a claim about OpenROAD as a full one.
+"${REPO_DIR}/hdl/scripts/tool-versions.sh" --hdl "${DESIGN_HDL:-}" > "${RUN_DIR}/tools.tsv" 2>/dev/null \
+    || warn "could not record the tool versions (hdl/scripts/tool-versions.sh)"
 meta host           "$(uname -n)"
 meta kernel         "$(uname -sr)"
 meta cores          "${PNR_CORES:-$(nproc 2>/dev/null || echo '?') (every core; no --cores)}"
@@ -2417,7 +2445,7 @@ collect_run() {
     # flow.sh is the copy this run executed, not the tree's current file: a
     # report is read long after the script has moved on, and "which flow.sh
     # produced this" is a question only the run itself can answer (TODO #101).
-    for f in run.tsv meta.tsv flow.sh; do
+    for f in run.tsv meta.tsv tools.tsv flow.sh; do
         [ -f "${RUN_DIR}/${f}" ] && cp -f "${RUN_DIR}/${f}" "${dest}/${f}"
     done
 

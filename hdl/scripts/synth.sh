@@ -100,6 +100,7 @@ usage() { awk 'NR>2 && /^#/ { sub(/^# ?/, ""); print; next } NR>2 { exit }' "$0"
 
 [ -f "${HERE}/local.env" ] && . "${HERE}/local.env"
 . "${REPO_DIR}/hdl/scripts/toolchains.sh"   # own submodules, else the main checkout's
+. "${HERE}/tech-keys.sh"                    # the technology rows area.txt records
 
 # The design decides the top module and the build root it reads from; both come
 # from designs/<name>/design.yaml (TODO #61). TOP and OUT_DIR still win when set
@@ -657,6 +658,11 @@ PER_MODULE=$(awk '/^=== design hierarchy ===/ {seen++} seen==1' "${LOG}" \
     printf 'area_um2\t%s\n' "${area}"
     printf 'sequential_area_um2\t%s\n' "${seqarea}"
     printf 'sequential_share\t%s\n' "${seqpct}"
+    # The library these cells and this slack belong to, in the rows pnr.txt and
+    # power.txt use too (hdl/scripts/tech-keys.sh), so a report can say whether
+    # synthesis and P&R mapped against the same one.
+    tech_keys "${VT}" "${CORNER}" "$(orfs_corner_of "${CORNER}")" \
+        $(for n in "${lib_names[@]}"; do printf '%s ' "${LIB_DIR}/${n}.lib"; done)
     printf '#\n# timing — OpenSTA on the mapped netlist, PRE-LAYOUT and therefore optimistic:\n'
     printf '# zero wire load, zero clock uncertainty, I/O delay budgeted at 0. A bound and a\n'
     printf '# regression detector, not a signoff number. No P&R has been run.\n'

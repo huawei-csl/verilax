@@ -69,6 +69,7 @@ usage() { awk 'NR>2 && /^#/ { sub(/^# ?/, ""); print; next } NR>2 { exit }' "$0"
 
 [ -f "${HERE}/local.env" ] && . "${HERE}/local.env"
 . "${REPO_DIR}/hdl/scripts/toolchains.sh"   # own submodules, else the main checkout's
+. "${HERE}/tech-keys.sh"                    # the technology rows pnr.txt records
 
 DESIGN="${DESIGN:-fir}"
 ORFS="${ORFS_DIR}"
@@ -319,12 +320,29 @@ corner_lib() {  # ORFS corner tag -> the name the liberty spells it with
         *)  printf '%s' "$1" ;;
     esac
 }
+#
+# The same query answers the rest of what pnr.txt states about the technology:
+# the threshold flavour ORFS resolved (ASAP7_USE_VT, which the platform defaults
+# to RVT when a design names none), the temperature ORFS assigns its CORNER, and
+# the liberty files each corner reads -- so the record says what ORFS used, not
+# what this script would have guessed from config.mk.
 CORNER_Q=$(make -C "${ORFS}" DESIGN_CONFIG="${CONFIG}" WORK_HOME="${WORK}" \
-                --eval='print-corner: ; @echo "$(CORNER)|$(VOLTAGE)|$(CORNERS)"' \
+                --eval='print-corner: ; @echo "$(CORNER)|$(VOLTAGE)|$(CORNERS)|$(strip $(VT_LIST))|$(strip $(ASAP7_USE_VT))|$(TEMPERATURE)|$(TC_$(LIB_MODEL)_LIB_FILES)|$(BC_$(LIB_MODEL)_LIB_FILES)|$(WC_$(LIB_MODEL)_LIB_FILES)"' \
                 print-corner -s 2>/dev/null | tail -1 || true)
 CORNER_EFF=${CORNER_Q%%|*}
 CORNER_V=$(printf '%s' "${CORNER_Q}" | cut -d'|' -f2)
 CORNERS_EFF=$(printf '%s' "${CORNER_Q}" | cut -d'|' -f3)
+VT_EFF=$(printf '%s' "${CORNER_Q}" | cut -d'|' -f4)
+VT_ASKED=$(printf '%s' "${CORNER_Q}" | cut -d'|' -f5)
+CORNER_T=$(printf '%s' "${CORNER_Q}" | cut -d'|' -f6)
+# corner_libfiles <TT|FF|SS> — the liberty files ORFS reads for that corner.
+corner_libfiles() {
+    case "$1" in
+        TT) printf '%s' "${CORNER_Q}" | cut -d'|' -f7 ;;
+        FF) printf '%s' "${CORNER_Q}" | cut -d'|' -f8 ;;
+        SS) printf '%s' "${CORNER_Q}" | cut -d'|' -f9 ;;
+    esac
+}
 
 # Which corner BOUNDS each check, which is the only thing worth reporting. With
 # several corners defined OpenSTA's max analysis reports the worst setup across
@@ -550,8 +568,35 @@ if [ "${coherent}" = 1 ]; then
         # claiming a single one would be false on a multi-corner run: `corner` is
         # the corner every SETUP figure below (slack, TNS, Fmax) belongs to, and
         # `hold_corner` the one hold_violations was counted at.
-        [ -n "${SETUP_CORNER}" ] && printf 'corner\t%s\n' "${SETUP_CORNER}"
+        #
+        # `corner` and the rows tech_keys writes with it (hdl/scripts/tech-keys.sh)
+        # are the SETUP corner's: its liberty, its voltage and temperature as that
+        # liberty states them, and the Vt ORFS resolved. synth/area.txt and
+        # power.txt carry the same rows, which is how the report sees two legs
+        # that mapped against different libraries.
+        if [ -n "${SETUP_CORNER}" ]; then
+            # shellcheck disable=SC2046  # the liberty list is space-separated paths
+            tech_keys "${VT_EFF%% *}" "${SETUP_CORNER}" "$(orfs_corner_of "${SETUP_CORNER}")" \
+                $(corner_libfiles "${SETUP_CORNER}")
+            printf 'vt_from\t%s\n' "$([ -n "${VT_ASKED}" ] \
+                && echo "ASAP7_USE_VT in ${CONFIG#"${REPO_DIR}/"}" || echo 'platform default (ASAP7_USE_VT unset)')"
+            [ "${VT_EFF}" = "${VT_EFF%% *}" ] || printf 'vt_list\t%s\n' "${VT_EFF}"
+        fi
         [ -n "${HOLD_CORNER}" ]  && printf 'hold_corner\t%s\n' "${HOLD_CORNER}"
+        if [ -n "${HOLD_CORNER}" ] && [ "${HOLD_CORNER}" != "${SETUP_CORNER}" ]; then
+            # shellcheck disable=SC2046
+            hold_pvt=$(liberty_pvt $(corner_libfiles "${HOLD_CORNER}" | cut -d' ' -f1))
+            printf 'hold_voltage_v\t%s\n' "${hold_pvt%% *}"
+            hold_pvt=${hold_pvt#* }
+            printf 'hold_temperature_c\t%s\n' "${hold_pvt%% *}"
+        fi
+        # ORFS's own spelling of the corner set and of CORNER's conditions. Kept
+        # apart from voltage_v/temperature_c: ORFS's asap7 config gives TC 0C
+        # where the TT liberty says 25 C, and the liberty is what the cells mean.
+        [ -n "${CORNER_EFF}" ]  && printf 'orfs_map_corner\t%s\n' "${CORNER_EFF}"
+        [ -n "${CORNERS_EFF}" ] && printf 'orfs_corners\t%s\n' "${CORNERS_EFF}"
+        [ -n "${CORNER_V}" ]    && printf 'orfs_voltage_v\t%s\n' "${CORNER_V}"
+        [ -n "${CORNER_T}" ]    && printf 'orfs_temperature\t%s\n' "${CORNER_T}"
         # ORFS's summed stage time when it is readable; this invocation's clock only
         # as a fallback, and never as the headline for work it did not do.
         if [ -n "${orfs_total}" ]; then

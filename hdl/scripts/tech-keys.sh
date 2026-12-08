@@ -1,0 +1,64 @@
+# The technology a stage mapped, timed or measured against, as key<TAB>value rows
+# for its own record (synth/area.txt, pnr/pnr.txt, power/power.txt). Sourced,
+# never run.
+#
+#   . "${HERE}/tech-keys.sh"
+#   tech_keys <vt> <corner> <orfs-corner> <liberty>...     # rows on stdout
+#   liberty_pvt <liberty>                                   # "0.7 25 PVT_0P7V_25C"
+#
+# ONE WRITER, because three stages state the same facts and a report compares
+# them: if synth called the corner TT and pnr called it TC, the report could not
+# tell a mismatch from a spelling. `corner` is the liberty's name for it (TT, FF,
+# SS) in every record, `orfs_corner` ORFS's (TC, BC, WC).
+#
+# The voltage and temperature are read out of the LIBERTY, not out of ORFS's
+# platform config: the cells were characterised at the library's own nominal
+# conditions, and that is what every number timed or powered against it means.
+# The two do not agree on ASAP7 as ORFS vendors it -- its config.mk has
+# TC_TEMPERATURE = 0C and BC_TEMPERATURE = 25C, while the TT liberty says 25 C
+# and the FF one 0 C -- so pnr.sh records ORFS's figure beside this one rather
+# than in its place.
+
+# liberty_pvt <liberty> — "<volts> <celsius> <operating-conditions>", from the
+# library's nom_voltage, nom_temperature and default_operating_conditions. A
+# missing file or field prints `?` in its place; .lib.gz is read as well.
+liberty_pvt() {
+    local f="$1"
+    [ -f "${f}" ] || [ -f "${f}.gz" ] || { printf '? ? ?\n'; return 0; }
+    [ -f "${f}" ] || f="${f}.gz"
+    { gzip -cdf "${f}" 2>/dev/null || true; } | awk '
+        /nom_voltage[ \t]*:/          { v = $0; sub(/.*:[ \t]*/, "", v); sub(/[ \t;]*$/, "", v) }
+        /nom_temperature[ \t]*:/      { t = $0; sub(/.*:[ \t]*/, "", t); sub(/[ \t;]*$/, "", t) }
+        /default_operating_conditions[ \t]*:/ {
+            o = $0; sub(/.*:[ \t]*/, "", o); sub(/[ \t;]*$/, "", o) }
+        v != "" && t != "" && o != "" { exit }
+        END { printf "%s %s %s\n", (v == "" ? "?" : v), (t == "" ? "?" : t), (o == "" ? "?" : o) }'
+}
+
+# tech_keys <vt> <corner> <orfs-corner> <liberty>...
+#   platform, cell library and track height, the Vt flavour, the corner in both
+#   spellings, the library's voltage and temperature, and the liberty files by
+#   name (space-separated; paths say where this host keeps them, names say
+#   which characterisation was read).
+tech_keys() {
+    local vt="$1" corner="$2" orfs="$3"
+    shift 3
+    local pvt names="" l
+    pvt=$(liberty_pvt "$1")
+    for l in "$@"; do names="${names:+${names} }$(basename "${l}")"; done
+    printf 'platform\tasap7\n'
+    printf 'cell_library\tasap7sc7p5t\n'
+    printf 'cell_tracks\t7.5\n'
+    printf 'vt\t%s\n' "${vt}"
+    printf 'corner\t%s\n' "${corner}"
+    printf 'orfs_corner\t%s\n' "${orfs}"
+    printf 'voltage_v\t%s\n' "$(printf '%s' "${pvt}" | cut -d' ' -f1)"
+    printf 'temperature_c\t%s\n' "$(printf '%s' "${pvt}" | cut -d' ' -f2)"
+    printf 'operating_conditions\t%s\n' "$(printf '%s' "${pvt}" | cut -d' ' -f3)"
+    printf 'liberty\t%s\n' "${names}"
+}
+
+# orfs_corner_of <TT|FF|SS> — the liberty's corner name in ORFS's spelling.
+orfs_corner_of() {
+    case "$1" in TT) printf 'TC' ;; FF) printf 'BC' ;; SS) printf 'WC' ;; *) printf '%s' "$1" ;; esac
+}

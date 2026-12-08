@@ -1425,6 +1425,8 @@ def synth_block(area: Path) -> tuple[str, list[str]]:
          f"({num('sequential_cells')} sequential, {facts.get('sequential_share', '—')}) |",
          f"| **Area** | {num('area_um2', ' µm²', ',.2f')} "
          f"— {num('sequential_area_um2', ' µm²', ',.2f')} of it sequential |"]
+    if library_row(tech_of(facts, notes)):
+        L.append(library_row(tech_of(facts, notes)))
 
     period = facts.get("clock_period_ps")
     if period:
@@ -1709,6 +1711,8 @@ def pnr_block(pnr: Path) -> tuple[str, list[str]]:
     if facts.get("design_area_um2"):
         L.append(f"| **Area** | {facts['design_area_um2']} µm²"
                  f"{' at ' + facts['utilization_pct'] + '% utilisation' if facts.get('utilization_pct') else ''} |")
+    if library_row(tech_of(facts, notes)):
+        L.append(library_row(tech_of(facts, notes)))
     period = facts.get("clock_period_ps")
     if period:
         try:
@@ -1898,8 +1902,11 @@ def power_block(power: Path) -> tuple[str, list[str]]:
                 pass
             L.append(f"| **{label}** | {_watts(facts[key])}{share} |")
     if facts.get("clock_period_ps"):
+        _t = tech_of(facts, notes)
         L.append(f"| **At** | {facts['clock_period_ps']} ps, "
-                 f"{facts.get('corner', '?')}/{facts.get('vt', '?')} |")
+                 + (", ".join(x for x in (_t.get("vt", "?"), corner_said(
+                     _t.get("corner", "?"), _t.get("voltage_v", ""), _t.get("temperature_c", "")))
+                     if x)) + " |")
     if measured:
         drove = []
         for key, unit in (("activity_streams", "streams"), ("activity_cycles", "cycles"),
@@ -1949,6 +1956,342 @@ def power_block(power: Path) -> tuple[str, list[str]]:
     else:
         head += " — from the tool's DEFAULT activity, not a measurement"
     return head, L
+
+
+# ------------------------------------------------------------------ technology
+# What a stage mapped, timed or powered against. synth.sh, pnr.sh and power.sh
+# write the same rows (hdl/scripts/tech-keys.sh): platform, cell_library,
+# cell_tracks, vt, corner (the liberty's TT/FF/SS), orfs_corner (TC/BC/WC),
+# voltage_v and temperature_c as the liberty states them. One reader for all
+# three, so the report's corner names are one scheme: "TT (ORFS TC) 0.70 V 25 °C".
+ORFS_CORNER = {"TT": "TC", "FF": "BC", "SS": "WC"}
+LIB_CORNER = {v: k for k, v in ORFS_CORNER.items()}
+# synth/area.txt's first line, which said the corner and Vt before the rows did.
+_MAPPED_TO = re.compile(r"mapped to ASAP7 (?P<corner>[A-Za-z]{2})/(?P<vt>[A-Z]+VT)\b")
+
+
+def tech_of(facts: dict, notes: list[str] | None = None) -> dict:
+    """The technology a stage record states, normalised; nothing it does not state.
+
+    A record from before the rows existed still says something: synth's header
+    line names corner and Vt, pnr.txt has had `corner` and `hold_corner`, and
+    power.txt `corner` and `vt`. What it does not say stays empty -- a Vt the
+    reader has to be told was not recorded, rather than one guessed from today's
+    config.mk.
+    """
+    t = {k: (facts.get(k) or "").strip() for k in (
+        "platform", "cell_library", "cell_tracks", "vt", "vt_from", "voltage_v",
+        "temperature_c", "hold_voltage_v", "hold_temperature_c", "orfs_corners",
+        "orfs_temperature", "operating_conditions")}
+    for k in ("voltage_v", "temperature_c", "hold_voltage_v", "hold_temperature_c"):
+        if t[k] == "?":
+            t[k] = ""
+    corner = (facts.get("corner") or "").strip().upper()
+    if not t["vt"] or not corner:
+        for n in notes or []:
+            m = _MAPPED_TO.search(n)
+            if m:
+                corner = corner or m["corner"].upper()
+                t["vt"] = t["vt"] or m["vt"]
+                t["platform"] = t["platform"] or "asap7"
+                break
+    t["corner"] = LIB_CORNER.get(corner, corner)
+    t["orfs_corner"] = (facts.get("orfs_corner") or ORFS_CORNER.get(t["corner"], "")).strip()
+    hold = (facts.get("hold_corner") or "").strip().upper()
+    t["hold_corner"] = LIB_CORNER.get(hold, hold)
+    # Every record any of the three scripts ever wrote was ASAP7 -- pnr.txt's
+    # header says so -- and ASAP7 as ORFS vendors it has one library.
+    if not t["platform"] and t["corner"]:
+        t["platform"] = "asap7"
+    if t["platform"] == "asap7":
+        t["cell_library"] = t["cell_library"] or "asap7sc7p5t"
+        t["cell_tracks"] = t["cell_tracks"] or "7.5"
+    return {k: v for k, v in t.items() if v}
+
+
+def _volts(v: str) -> str:
+    try:
+        return f"{float(v):.2f} V"
+    except (TypeError, ValueError):
+        return ""
+
+
+def _celsius(t: str) -> str:
+    try:
+        return f"{float(t):g} °C"
+    except (TypeError, ValueError):
+        return ""
+
+
+def corner_said(corner: str, voltage: str = "", temperature: str = "",
+                orfs: bool = True) -> str:
+    """"TT (ORFS TC) 0.70 V 25 °C" -- the liberty's name, ORFS's, and the conditions."""
+    if not corner:
+        return ""
+    said = corner
+    if orfs and ORFS_CORNER.get(corner):
+        said += f" (ORFS {ORFS_CORNER[corner]})"
+    return " ".join(x for x in (said, _volts(voltage), _celsius(temperature)) if x)
+
+
+def tech_short(t: dict) -> str:
+    """"ASAP7 · asap7sc7p5t 7.5T · SLVT · TT 0.70 V 25 °C", or "" with nothing known."""
+    if not t:
+        return ""
+    lib = t.get("cell_library", "")
+    if lib and t.get("cell_tracks"):
+        lib += f" {t['cell_tracks']}T"
+    parts = [t.get("platform", "").upper(), lib, t.get("vt", ""),
+             corner_said(t.get("corner", ""), t.get("voltage_v", ""),
+                         t.get("temperature_c", ""), orfs=False)]
+    return " · ".join(p_ for p_ in parts if p_)
+
+
+def tech_tag(t: dict) -> str:
+    """"TT/SLVT" -- the short form a row of numbers carries; "?" for what is unrecorded."""
+    if not t:
+        return ""
+    return f"{t.get('corner') or '?'}/{t.get('vt') or 'Vt not recorded'}"
+
+
+def library_row(t: dict) -> str:
+    """A stage table's **Library** cell: cells, Vt, corner -- or "" for a record with none."""
+    if not t.get("corner") and not t.get("vt"):
+        return ""
+    lib = t.get("cell_library", "")
+    if lib and t.get("cell_tracks"):
+        lib += f", {t['cell_tracks']}-track"
+    vt = t.get("vt") or "Vt not recorded"
+    if t.get("vt_from"):
+        vt += f" ({t['vt_from']})"
+    corner = corner_said(t.get("corner", ""), t.get("voltage_v", ""), t.get("temperature_c", ""))
+    said = ", ".join(x for x in (lib, vt, corner) if x)
+    if t.get("hold_corner") and t["hold_corner"] != t.get("corner"):
+        said += (" for setup; hold at "
+                 + corner_said(t["hold_corner"], t.get("hold_voltage_v", ""),
+                               t.get("hold_temperature_c", "")))
+    return f"| **Library** | {said} |"
+
+
+def technology_line(tech: dict, design_tech: dict, p: dict, s: dict, w: dict,
+                    meta: dict, tools: list[dict], record_meta) -> str:
+    """Section 2's opening line: PDK and its commit, cells, Vt, corners, clock.
+
+    The platform commit is the one the run that produced the P&R numbers
+    recorded (its tools.tsv, else its meta.tsv's ORFS revision), since those are
+    the numbers the line introduces.
+    """
+    t = design_tech
+    if not t:
+        return ""
+    rec_meta, rec_tools = record_meta("pnr" if p else "synth")
+    parts = []
+    plat = t.get("platform", "")
+    pdk = f"{plat.upper()} PDK" if plat else "PDK not recorded"
+    asap = next((r for r in rec_tools if r["tool"].endswith("PDK")), None)
+    orfs_rev = (asap or {}).get("rev") or (rec_meta.get("orfs", "").split() or [""])[0]
+    if plat and orfs_rev and orfs_rev != "?":
+        pdk += f" — the ORFS `{plat}` platform at ORFS `{orfs_rev}`"
+        m_ = re.search(r"last changed (\S+) (\S+)", (asap or {}).get("version", ""))
+        if m_:
+            pdk += f" (platform last changed `{m_[1]}`, {m_[2]})"
+    parts.append(pdk)
+    if t.get("cell_library"):
+        parts.append(f"cell library {t['cell_library']}"
+                     + (f", {t['cell_tracks']}-track" if t.get("cell_tracks") else ""))
+    parts.append(f"Vt {t['vt']}" + (f" ({t['vt_from']})" if t.get("vt_from") else "")
+                 if t.get("vt") else "Vt not recorded")
+    if t.get("corner"):
+        parts.append("setup corner " + corner_said(t["corner"], t.get("voltage_v", ""),
+                                                  t.get("temperature_c", "")))
+    tp = tech.get("pnr", {})
+    if tp.get("hold_corner") and tp["hold_corner"] != tp.get("corner"):
+        parts.append("hold also analysed at " + corner_said(
+            tp["hold_corner"], tp.get("hold_voltage_v", ""), tp.get("hold_temperature_c", "")))
+    elif tp.get("hold_corner"):
+        parts.append("hold read at the same corner — no fast corner bounds it")
+    per = p.get("clock_period_ps") or s.get("clock_period_ps") or w.get("clock_period_ps")
+    if per:
+        try:
+            _mhz = 1e6 / float(per)
+            parts.append(f"clock target {float(per):g} ps ("
+                         + (f"{_mhz / 1000:.2f} GHz" if _mhz >= 1000 else f"{_mhz:,.0f} MHz") + ")")
+        except (ValueError, ZeroDivisionError):
+            parts.append(f"clock target {per} ps")
+    said = "**Technology.** " + " · ".join(parts) + "."
+    # ORFS's asap7 config.mk gives TC 0C and BC 25C; the liberties say the reverse.
+    o_t, l_t = tp.get("orfs_temperature", ""), tp.get("temperature_c", "")
+    if o_t and l_t and _celsius(o_t.rstrip("Cc")) != _celsius(l_t):
+        said += (f" The temperature is the liberty's own (`{tp.get('operating_conditions', '?')}`); "
+                 f"ORFS's platform config assigns this corner {o_t}, which no cell was "
+                 "characterised at.")
+    return said
+
+
+def tech_mismatch(tech: dict) -> str:
+    """A loud line when synth, P&R and power did not use one library; "" when they did.
+
+    Only what the records state is compared: a record that does not say its Vt
+    (written before the row existed) is not a mismatch, and its row in the
+    table says the Vt was not recorded.
+    """
+    legs = [k for k in ("synth", "pnr", "power") if k in tech]
+    bad = []
+    for what in ("corner", "vt"):
+        vals = {k: tech[k].get(what) for k in legs if tech[k].get(what)}
+        if len(set(vals.values())) > 1:
+            bad.append(what)
+    if not bad:
+        return ""
+    return ("**⚠ These legs did not use the same library** — "
+            + " · ".join(f"`{k}` {tech_tag(tech[k])}" for k in legs)
+            + f": the {' and the '.join('corner' if b == 'corner' else 'Vt' for b in bad)} "
+            "differ, so rows from different stages below are numbers about different cells. "
+            "synth and power take the Vt from `vt:` in the design's `design.yaml`, pnr from "
+            "`ASAP7_USE_VT` in its `pnr/config.mk`; re-run the leg that is not the design's.")
+
+
+def source_cell(src: str, state: dict, out_of_sync: dict, tech: dict, run_name: str) -> str:
+    """Section 2's *From* cell: the stage, when it last ran, its corner/Vt, out of sync."""
+    if not src:
+        return ""
+    row = state.get(src) or {}
+    parts = [f"`{src}`"]
+    if row.get("ran_at"):
+        parts.append(row["ran_at"] + (" (this run)" if row.get("run") == run_name else ""))
+    if tech.get(src):
+        parts.append(tech_tag(tech[src]))
+    if src in out_of_sync:
+        parts.append("**⚠ out of sync**")
+    return " · ".join(parts)
+
+
+def fmax_note(s: dict, p: dict) -> str:
+    """A note under section 2 when the mapped and routed fmax differ by 1.5x or more."""
+    try:
+        fs, fp = float(s["fmax_mhz"]), float(p["fmax_mhz"])
+    except (KeyError, TypeError, ValueError):
+        return ""
+    if fs <= 0 or fp <= 0 or max(fs, fp) / min(fs, fp) < 1.5:
+        return ""
+    said = (f"**The two fmax figures differ {max(fs, fp) / min(fs, fp):.1f}×** — "
+            f"{fs:,.0f} MHz mapped, {fp:,.0f} MHz routed. ")
+    if fs < fp:
+        said += ("Synthesis inserts no buffers and sets no `max_fanout`, so a net that drives "
+                 "hundreds of loads is one cell, and its whole delay lands on one hop")
+        if s.get("timing_limited_by") == "fanout":
+            said += (f" — here {s.get('critical_hop_share', '?')} of the critical path, "
+                     f"driving {s.get('critical_hop_fanout', '?')} loads")
+        said += ("; P&R buffers it. The post-route figure is the one to quote; the `synth` "
+                 "stage detail says why the mapped one is not a bound on it.")
+    else:
+        said += ("The mapped netlist is the faster: wires, the clock tree and the uncertainty "
+                 "synthesis budgets at zero are what P&R adds. The `pnr` stage detail has the "
+                 "path.")
+    return said
+
+
+# ------------------------------------------------------------------ tools
+TOOL_COLS = ("tool", "version", "path", "rev", "pin", "stages")
+
+
+def read_tools(path: Path) -> list[dict]:
+    """A run's `tools.tsv` (hdl/scripts/tool-versions.sh) as row dicts; [] when it has none."""
+    rows = []
+    for r in read_tsv(path):
+        if len(r) < 2 or r[0].startswith("#"):
+            continue
+        d = dict(zip(TOOL_COLS, [c.strip() for c in r] + [""] * (len(TOOL_COLS) - len(r))))
+        for k in ("path", "rev", "pin"):
+            if d[k] == "-":
+                d[k] = ""
+        d["stages"] = d["stages"].split()
+        rows.append(d)
+    return rows
+
+
+def tools_table(tools: list[dict], state: dict, run_name: str, meta: dict, record_meta) -> str:
+    """The latest run's tools as one Markdown table, with what each is for here.
+
+    *Used by* lists the stages on this design's board that run the tool; a stage
+    that does not apply to the design is left out, and so is a tool no applicable
+    stage runs. A stage whose board row comes from an earlier run is marked: with
+    the version that run recorded when it differs, with † when it recorded none.
+    """
+    applies = {s_ for s_, r_ in state.items() if r_.get("verdict") not in ("n/a", "unserved")}
+    roots = [x for x in (meta.get("repo", ""), meta.get("src", "")) if x]
+
+    def short(path: str) -> str:
+        for r_ in roots:
+            if path.startswith(r_.rstrip("/") + "/"):
+                return path[len(r_.rstrip("/")) + 1:]
+        return path
+
+    out = ["| Tool | Version | Path | Pin | Used by |", "| --- | --- | --- | --- | --- |"]
+    dagger = hidden = 0
+    for t in tools:
+        used = []
+        for st in t["stages"]:
+            if st == "*":
+                used.append("every stage")
+                continue
+            if st == "report":
+                used.append("this report")
+                continue
+            if st not in applies:
+                continue
+            cell = f"`{st}`"
+            rid = (state.get(st) or {}).get("run", "")
+            if rid and rid != run_name:
+                then = record_meta(st)[1]
+                was = next((r_ for r_ in then if r_["tool"] == t["tool"]), None)
+                if not then:
+                    cell += "†"
+                    dagger += 1
+                elif was and was["version"] != t["version"]:
+                    cell += f" (ran {was['version']})"
+            used.append(cell)
+        if not used:
+            hidden += 1
+            continue
+        ver = "**not found**" if t["version"] == "not found" else t["version"]
+        if t["pin"]:
+            pin = (f"`{t['pin']}` ✓" if same_commit(t["rev"], t["pin"])
+                   else f"**`{t['pin']}` — this run used `{t['rev'] or '?'}`**")
+        else:
+            pin = "—"
+        path = f"`{short(t['path'])}`" if t["path"] else "—"
+        out.append(f"| {t['tool']} | {ver} | {path} | {pin} | {', '.join(used)} |"
+                   .replace("\n", " "))
+    notes = []
+    if dagger:
+        notes.append("† the board's row for that stage is from an earlier run, which recorded "
+                     "no tool table; what it ran is not known from here.")
+    if hidden:
+        notes.append(f"{hidden} tool(s) only stages that do not apply to this design run are "
+                     "left out.")
+    notes.append("Each binary is the one the stage scripts resolve (`YOSYS_EXE`, "
+                 "`OPENROAD_EXE`, `klayout-capped.sh --resolve`), not the first on PATH; "
+                 "`hdl/scripts/tool-versions.sh` wrote the table.")
+    return "\n".join(out) + "\n\n" + " ".join(notes)
+
+
+def same_commit(a: str, b: str) -> bool:
+    """Two abbreviated hashes of possibly different lengths naming one commit."""
+    return bool(a) and bool(b) and (a.startswith(b) or b.startswith(a))
+
+
+def tools_head(rows: list[dict]) -> str:
+    """The `deps` row's cell: how many tools, which are absent, which are off their pin."""
+    if not rows:
+        return ""
+    absent = [r["tool"] for r in rows if r["version"] == "not found"]
+    off = [r["tool"] for r in rows if r["rev"] and r["pin"] and not same_commit(r["rev"], r["pin"])]
+    said = f"{len(rows)} tools recorded"
+    said += (f", {len(absent)} not found ({', '.join(absent)})" if absent else ", all found")
+    if off:
+        said += f" · not at their pin: {', '.join(off)}"
+    return said
 
 
 def read_lec(path: Path) -> list[dict]:
@@ -2800,6 +3143,30 @@ def main() -> int:
     signoff_head, signoff_rows = signoff_block(signoff_txt)
     power_txt = build / "power" / "power.txt"
     power_head, power_rows = power_block(power_txt)
+    # The technology each leg's record states (hdl/scripts/tech-keys.sh), and the
+    # design's: P&R's when its record names a Vt, else synthesis's, else power's.
+    tech = {}
+    for _k, _f in (("synth", build / "synth" / "area.txt"), ("pnr", pnr_txt), ("power", power_txt)):
+        _facts, _, _notes = read_area(_f)
+        if tech_of(_facts, _notes):
+            tech[_k] = tech_of(_facts, _notes)
+    design_tech = (next((tech[k] for k in ("pnr", "synth", "power")
+                         if k in tech and tech[k].get("vt") and tech[k].get("corner")), None)
+                   or next(iter(tech.values()), {}))
+    # The run's tool table (hdl/scripts/tool-versions.sh); [] for a run older than it.
+    tools = read_tools(run_dir / "tools.tsv")
+    _records: dict[str, tuple[dict, list[dict]]] = {}
+
+    def record_meta(stage: str) -> tuple[dict, list[dict]]:
+        """(meta, tools) of the run the board's row for `stage` came from; this run's otherwise."""
+        rid = (state.get(stage) or {}).get("run", "")
+        if not rid or rid == name:
+            return meta, tools
+        if rid not in _records:
+            d_ = out_dir / "logs" / "runs" / rid
+            _records[rid] = ({r[0]: (r[1] if len(r) > 1 else "") for r in read_tsv(d_ / "meta.tsv")},
+                             read_tools(d_ / "tools.tsv"))
+        return _records[rid]
     gate_head = read_gates(build / "ndf2rtl" / "gates.tsv")
     # The three conformance legs, from the row `conform.sh` wrote rather than
     # from its console output: the stage that made the measurement is the one
@@ -2846,6 +3213,10 @@ def main() -> int:
     _on_host = f" on {_host}" if _host else ""
     A(f'  - "Generated by scripts/flow.sh{_on_host}"')
     A(f'  - "Design: {design} — {meta.get("design_title", "")}"')
+    # The technology, in the header: every number below is a number about these
+    # cells at this corner, and a reader comparing two reports meets it first.
+    if tech_short(design_tech):
+        A(f'  - "Technology: {tech_short(design_tech)}"')
     # An author line rather than a note in the body: it is the first thing a
     # reader sees, and it is what scripts/status_archive.py keys on to keep an
     # exploration and the target run BOTH at the top of reports/status/.
@@ -2867,11 +3238,12 @@ def main() -> int:
         return ", ".join(f"`{n_}`" for n_ in names)
 
     A("::: bluf")
-    # The first line names the design and nothing else, and stands alone: a
-    # statement about the technology the numbers below were measured in belongs
-    # on it.
+    # The first line names the design, and stands alone: a statement about the
+    # technology the numbers below were measured in belongs on it, so it is
+    # there too -- library, Vt and corner, before any count.
     A(f"**Bottom line — `{design}`** (`{meta.get('design_ndf', '?')}` → "
-      f"`{meta.get('design_build', '?')}`).")
+      f"`{meta.get('design_build', '?')}`)"
+      + (f" · **Technology:** {tech_short(design_tech)}." if tech_short(design_tech) else "."))
     A("")
     B: list[str] = []
     # BEFORE the counts, because these counts are counts of what has happened SO
@@ -3089,6 +3461,8 @@ def main() -> int:
             hl = "running now — this report was written as it started"
         elif st == "pending":
             hl = "not reached yet; this run is still going"
+        elif s == "deps" and tools_head(record_meta("deps")[1]):
+            hl = tools_head(record_meta("deps")[1])
         elif s == "spec" and spec_head:
             hl = spec_head
         elif s == "synth" and synth_head:
@@ -3151,27 +3525,53 @@ def main() -> int:
     if _p_facts or _s_facts or _w_facts:
         A("# Area, timing, latency and power")
         A("")
-        A("| | | |")
-        A("| --- | --- | --- |")
+        # What the numbers below are numbers OF: the library, the threshold
+        # flavour, the corner and its conditions, the clock. Stated before the
+        # table because every figure in it changes with each of them -- SLVT
+        # against RVT alone moves fmax by tens of percent -- and a reader comparing
+        # two designs' tables needs to know the comparison is like for like.
+        _tl = technology_line(tech, design_tech, _p_facts, _s_facts, _w_facts,
+                              meta, tools, record_meta)
+        if _tl:
+            A(_tl)
+            A("")
+        _mm = tech_mismatch(tech)
+        if _mm:
+            A(_mm)
+            A("")
+        # Each row carries where it came from: the stage, when it last ran, the
+        # corner and Vt of its record, and whether it is out of sync -- the board's
+        # rows are each stage's latest, so a post-route area can be from a run a
+        # week older than the synthesis beside it, made from a netlist that has
+        # changed since. Stated on the first row of each group, not repeated.
+        rows: list[tuple[str, str, str, str]] = []   # (label, value, note, source)
         if _p_facts.get("design_area_um2"):
             _u = _p_facts.get("utilization_pct")
-            A(f"| **Area** | {_p_facts['design_area_um2']} µm²"
-              f"{' at ' + _u + ' % utilisation' if _u else ''} | post-route |")
+            rows.append(("**Area**", f"{_p_facts['design_area_um2']} µm²"
+                         f"{' at ' + _u + ' % utilisation' if _u else ''}", "post-route", "pnr"))
         if _s_facts.get("area_um2"):
-            A(f"| | {float(_s_facts['area_um2']):.1f} µm² of cells"
-              f"{', ' + _s_facts['cells'] + ' of them' if _s_facts.get('cells') else ''} | "
-              f"mapped, pre-layout |")
+            rows.append(("**Area**" if not rows else "",
+                         f"{float(_s_facts['area_um2']):.1f} µm² of cells"
+                         f"{', ' + _s_facts['cells'] + ' of them' if _s_facts.get('cells') else ''}",
+                         "mapped, pre-layout", "synth"))
         if _s_facts.get("sequential_cells"):
-            A(f"| | {_s_facts['sequential_cells']} sequential | flip-flops |")
+            rows.append(("", f"{_s_facts['sequential_cells']} sequential", "flip-flops", "synth"))
         _per = _p_facts.get("clock_period_ps") or _w_facts.get("clock_period_ps")
+        _per_src = "pnr" if _p_facts.get("clock_period_ps") else "power"
+        _tim = []
         if _per:
-            A(f"| **Timing** | {_per} ps target | {_period_ns(_per)} |")
+            _tim.append((f"{_per} ps target", _period_ns(_per), _per_src))
         if _p_facts.get("setup_slack_ns"):
             _wns = _p_facts["setup_slack_ns"]
-            A(f"| | {_wns} ns setup slack | "
-              f"{'MET' if not _wns.startswith('-') else '**VIOLATED**'}, post-route |")
+            _tim.append((f"{_wns} ns setup slack",
+                         f"{'MET' if not _wns.startswith('-') else '**VIOLATED**'}, post-route", "pnr"))
         if _p_facts.get("fmax_mhz"):
-            A(f"| | {_p_facts['fmax_mhz']} MHz | fmax |")
+            _tim.append((f"{_p_facts['fmax_mhz']} MHz", "fmax, post-route", "pnr"))
+        if _s_facts.get("fmax_mhz") and _s_facts.get("wns_ns") not in (None, "", "—"):
+            _tim.append((f"{_s_facts['fmax_mhz']} MHz",
+                         "fmax, mapped, pre-layout — nothing buffered", "synth"))
+        for i_, (v_, n_, src_) in enumerate(_tim):
+            rows.append(("**Timing**" if i_ == 0 else "", v_, n_, src_))
         # Latency, from whichever artifact measured it last — the routed netlist
         # is the one to quote when it exists, because a latency is a property of
         # the hardware and the later artifact is the more real one. It is the
@@ -3184,12 +3584,12 @@ def main() -> int:
                 _lat, _lat_from = _tal["latency_cycles"], _st
                 break
         if _lat is not None:
-            A(f"| **Latency** | {_lat} cycle{'' if _lat == 1 else 's'} | "
-              f"input to output, measured on `{_lat_from}` |")
+            rows.append(("**Latency**", f"{_lat} cycle{'' if _lat == 1 else 's'}",
+                         f"input to output, measured on `{_lat_from}`", _lat_from))
             if _per:
                 try:
-                    A(f"| | {float(_per) * _lat / 1000:.2f} ns | "
-                      f"{_lat} x {_per} ps, at the target period |")
+                    rows.append(("", f"{float(_per) * _lat / 1000:.2f} ns",
+                                 f"{_lat} x {_per} ps, at the target period", _lat_from))
                 except (TypeError, ValueError):
                     pass
         if _w_facts.get("total_w"):
@@ -3200,15 +3600,27 @@ def main() -> int:
             if _cov is not None:
                 _said += (f" seeding {_cov[0]:.0f} % of the netlist's "
                           f"{thin(_cov[2])} pins")
-            A(f"| **Power** | {_watts(_w_facts['total_w'])} total | {_said} |")
+            rows.append(("**Power**", f"{_watts(_w_facts['total_w'])} total", _said, "power"))
             for _k, _lab in (("internal_w", "internal"), ("switching_w", "switching"),
                              ("leakage_w", "leakage")):
                 if _w_facts.get(_k):
-                    A(f"| | {_watts(_w_facts[_k])} {_lab} | |")
+                    rows.append(("", f"{_watts(_w_facts[_k])} {_lab}", "", "power"))
         elif "power" in {s_ for s_, _, _ in stages}:
-            A("| **Power** | not measured | "
-              "the `power` stage did not produce a figure in this run |")
+            rows.append(("**Power**", "not measured",
+                         "the `power` stage did not produce a figure in this run", ""))
+        A("| | | | From |")
+        A("| --- | --- | --- | --- |")
+        _prev = None
+        for lab_, v_, n_, src_ in rows:
+            _cells = [lab_, v_, n_, source_cell(src_, state, out_of_sync, tech, name)
+                      if src_ != _prev else ""]
+            A("|" + "|".join(f" {c_} " if c_ else " " for c_ in _cells) + "|")
+            _prev = src_
         A("")
+        _fn = fmax_note(_s_facts, _p_facts)
+        if _fn:
+            A(_fn)
+            A("")
         A("Area and timing are post-route where a post-route number exists; the mapped "
           "figures beside them are a pre-layout bound, not a second opinion. Latency is "
           "measured out of the block — one sample into an idle chain, counting cycles to "
@@ -3426,6 +3838,26 @@ def main() -> int:
             for row in power_rows:
                 A(row)
             continue
+        # `deps` resolved the tools, and the table of them is the run's: under
+        # *Provenance of the latest run* when this row is the latest run's, in its
+        # own record when it is an earlier one's. Its log lines would be the same
+        # table again, less legible; only what it warned about is kept here.
+        if s == "deps" and record_meta("deps")[1]:
+            _rid = _row.get("run", "")
+            A("The tools this run resolved — version, path, pin, and the stages that run "
+              "each — are the table under **Tools** in *Provenance of the latest run*, below."
+              if not _rid or _rid == name else
+              f"The tools that run resolved are in its record, `logs/runs/{_rid}/tools.tsv`; "
+              "the table under **Tools** in *Provenance of the latest run* is the latest run's.")
+            A("")
+            _warn = [l_ for l_ in lines if "warn" in l_.lower() or "not found" in l_.lower()]
+            if _warn:
+                A("```text")
+                for l_ in _warn[:14]:
+                    A(l_)
+                A("```")
+                A("")
+            continue
         ev = evidence(lines)
         if ev:
             A("```text")
@@ -3521,7 +3953,21 @@ def main() -> int:
         ("trace", "check-backends trace"), ("cycles", "check-backends cycles"),
         ("sweep_cycles", "sweep cycle cap"), ("sweep_traces", "sweep traces"),
     ]
+    # A run with a tool table states its tools once, there, below: the rows here
+    # were the same facts from PATH, which is not what the stages ran -- Yosys
+    # 0.51 where synth ran 0.63. A run from before the table keeps its rows, and
+    # its `yosys` row says which Yosys it was.
+    TOOL_KEYS = {"pycircuit_root", "pycircuit_rev", "pycircuit_pin", "pycircuit_version",
+                 "pycc", "spire_root", "spire_rev", "spire_pin", "spire_python", "orfs",
+                 "orfs_pin", "python", "yosys", "verilator", "gpp", "cmake", "pandoc"}
+    if not tools and meta.get("yosys"):
+        order = [(k, ("yosys (the one synth, lec and pnr run)" if meta.get("yosys_path")
+                      else "yosys on PATH — synth, lec and pnr run YOSYS_EXE, which this "
+                           "run did not record") if k == "yosys" else lab)
+                 for k, lab in order]
     for key, label in order:
+        if tools and key in TOOL_KEYS:
+            continue
         val = meta.get(key, "")
         if key == "moved_paths":
             if moved_cell:
@@ -3549,6 +3995,12 @@ def main() -> int:
                 "checkout named above."
             )
             A("")
+
+    if tools:
+        A("## Tools")
+        A("")
+        A(tools_table(tools, state, name, meta, record_meta))
+        A("")
 
     # ---------------------------------------------------------------- caveats
     # What a green `check-backends`, `sweep` or `lec` row does and does not
