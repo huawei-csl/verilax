@@ -6,15 +6,17 @@ beside.
 ## Sustained rate {#CON-RATE-001}
 <!-- ndf: kind=constraint level=must layer=L1 status=draft since=0.1 refines=CHR-GOAL-001 -->
 
-With `in_valid` held high the block MUST accept one request every 11 cycles,
+With `in_valid` and `out_ready` held high the block MUST accept one request
+every 11 cycles,
 indefinitely, with no cycle lost between blocks:
 
 ```text ndf:normative
 throughput = 128 bits / (11 x clock period)
 ```
 
-The cycle that presents a result is the cycle that accepts the next request
-([[ARCH-CTRL-001]]).
+The cycle in which a result is taken is the cycle that accepts the next request
+([[ARCH-CTRL-001]]). A consumer that holds `out_ready` low for `k` cycles moves
+the next acceptance by `k` cycles and loses nothing ([[IO-BP-001]]).
 
 ## Clock period {#CON-TIME-001}
 <!-- ndf: kind=constraint level=tbd layer=L2 status=draft since=0.1 refines=CON-RATE-001 depends-on=CON-TECH-001 -->

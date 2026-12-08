@@ -44,25 +44,33 @@ The one-hot sets exercise every input bit alone; the random set is what finds an
 error in a single S-box output bit, which changes about half of all ciphertexts.
 
 ## Latency, order and rate {#VER-STREAM-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=AES-LAT-001,IO-OUT-001,IO-IN-001,IO-NOBP-001,CON-RATE-001 depends-on=ARCH-CTRL-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=AES-LAT-001,IO-OUT-001,IO-IN-001,IO-BP-001,CON-RATE-001 depends-on=ARCH-CTRL-001 -->
 
 Over a run of at least 1 000 requests the check MUST observe every port every
 cycle and establish that:
 
-1. `out_valid` is high in exactly the cycles 11 after an acceptance, and in no
-   other;
-2. `in_ready` is low in exactly the ten cycles after an acceptance;
-3. with `in_valid` held high, acceptances are exactly 11 cycles apart;
+1. with `out_ready` held high, `out_valid` is high in exactly the cycles 11
+   after an acceptance, and in no other;
+2. `in_ready` is low in the ten cycles after an acceptance, and equals
+   `NOT out_valid OR out_ready` in every other cycle;
+3. with `in_valid` and `out_ready` held high, acceptances are exactly 11 cycles
+   apart;
 4. with `in_valid` raised in a pseudo-random pattern, including during busy
    cycles with `key` and `pt` changing, every result is the golden result of the
-   request that was accepted, and requests offered while busy leave no trace.
+   request that was accepted, and requests offered while busy leave no trace;
+5. with `out_ready` driven in a pseudo-random pattern, independently of
+   `out_valid`, and separately held low for at least 100 cycles over a result:
+   `out_valid` rises 11 cycles after the acceptance and stays high, with `ct`
+   unchanged, up to and including the first cycle with `out_ready` high; no
+   request is accepted while a result waits; and the results taken are the
+   golden results of the accepted requests, each exactly once, in order.
 
 ## Reset {#VER-RESET-001}
 <!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=ARCH-RESET-001,IO-SIG-001 -->
 
 Reset MUST be applied in each of the eleven cycles of a block in progress, in
-separate runs. In every run: `out_valid` stays low until a request accepted
-after the reset completes, `in_ready` is high in the cycle after the reset edge,
+separate runs. In every run: `out_valid` is low in the cycle after the reset edge, whatever `out_ready` was,
+and stays low until a request accepted after the reset completes, `in_ready` is high in the cycle after the reset edge,
 and the first result after reset is the golden result of the first request
 accepted after it. The port list MUST be compared with [[IO-SIG-001]] name for
 name and width for width.

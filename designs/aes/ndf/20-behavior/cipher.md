@@ -157,8 +157,8 @@ x^(j-1)   01  02  04  08  10  20  40  80  1b  36
 ## Latency {#AES-LAT-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-GOAL-001 -->
 
-The result of a request accepted in cycle `t` MUST be presented in cycle
-`t + L` and in no other cycle:
+The result of a request accepted in cycle `t` MUST be presented first in cycle
+`t + L`, and from then until it is taken ([[IO-OUT-001]]):
 
 ```text ndf:normative
 L = 11 cycles        for every key and every plaintext

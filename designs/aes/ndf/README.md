@@ -73,17 +73,18 @@ scripts/ndf.py --design aes check
 Baseline `spec-v0.1`, `status=draft` throughout. Nothing implements the tree
 yet; the golden model exists and reproduces the standard's worked examples.
 
-Three things are not settled, and each is an open question rather than a number
-written with more confidence than it has:
+The user reviewed the tree's decisions on 2026-12-08: [[D-0001]] and [[D-0002]]
+were confirmed, and [[D-0003]] was replaced by [[D-0004]], which adds a
+handshake on the result. One thing is not settled, and it is an open question
+rather than a number written with more confidence than it has:
 
 - **the clock period** is `level=tbd` ([[CON-TIME-001]], [[Q-001]]): nothing has
   been synthesised, and the only period on record is the one the reference
-  benchmark is constrained at, which is a property of another design;
-- **what the ciphertext port shows between results** ([[IO-OUT-001]],
-  [[Q-002]]): the clause permits any value, and with the mechanism chosen that
-  value is the round state;
-- **the standard is cited rather than copied** ([[Q-003]]), so an `origin=` here
-  resolves to a section number and not to a file a gate can open.
+  benchmark is constrained at, which is a property of another design.
+
+Two questions were closed in the same review. The ciphertext port is not gated
+between results and shows the round states ([[IO-OUT-001]], [[Q-002]]); the
+standard is cited, not copied ([[Q-003]]).
 
 The tree makes **no security claim** beyond computing the cipher: no resistance
 to timing, power or fault attacks is specified ([[CHR-SCOPE-003]]).

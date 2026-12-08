@@ -11,6 +11,34 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-08 — the user's review: a handshake on the result, two questions closed
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `30-interfaces/`, `10-architecture/`, `20-behavior/`, `40-constraints/`, `50-verification/`, `decisions/`, `open/` · prefixes `IO` `ARCH` `AES` `CON` `VER` · baseline `spec-v0.1`
+- **Kind:** decision, superseded, refined, question
+- **Source:** the user's review of the tree's three decisions and three
+  questions on 2026-12-08. [`D-0001`](decisions/D-0001.md) and
+  [`D-0002`](decisions/D-0002.md) confirmed as written;
+  [`D-0003`](decisions/D-0003.md) not confirmed and superseded by
+  [`D-0004`](decisions/D-0004.md).
+- **Clauses added:** `IO-BP-001`, `D-0004`.
+- **Clauses superseded:** `IO-NOBP-001` by `IO-BP-001`; `D-0003` by `D-0004`.
+  Both by the user's choice; the superseded texts are kept as they stood.
+- **Clauses modified:** `IO-SIG-001` (ninth signal `out_ready`, 389 bits);
+  `IO-IN-001` (`in_ready` also depends on `out_valid` and `out_ready`);
+  `IO-OUT-001` (`out_valid` and `ct` held until taken); `ARCH-BLOCK-001`,
+  `ARCH-CTRL-001` (when `out_valid` is set and cleared); `AES-LAT-001` (first
+  presented at `t + L`); `CON-RATE-001` (states `out_ready` high);
+  `VER-STREAM-001` (fifth check, stalls; `verifies=` moves to `IO-BP-001`);
+  `VER-RESET-001`. No `since=` was changed and the baseline was not bumped.
+- **Questions closed:** [`Q-002`](open/Q-002.md) — `ct` is not gated between
+  results; [`Q-003`](open/Q-003.md) — FIPS 197 stays cited. Both on the reading
+  already written, so neither moves a clause beyond a sentence in `IO-OUT-001`.
+  [`Q-001`](open/Q-001.md), the clock, stays open: it needs a synthesis run.
+- **Invalidates:** nothing measured — no implementation exists. `CON-RES-001`
+  is unchanged at 261 register bits. The golden model is unaffected: it
+  computes the function, not the handshake.
+
 ### 2026-12-07 — tree created at `spec-v0.1`
 
 - **Author:** agent · **Commit:** this entry's

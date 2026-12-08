@@ -13,7 +13,7 @@ The block MUST consist of exactly these parts:
 state     register  128   the cipher state, one value per round  (ARCH-ROUND-001)
 rkey      register  128   the round key last used                (ARCH-KEY-001)
 round     register    4   the round the next clock edge computes (ARCH-CTRL-001)
-out_valid register    1   a result is on `ct` in this cycle       (ARCH-CTRL-001)
+out_valid register    1   a result is on `ct` and not yet taken   (ARCH-CTRL-001)
 round function        1   SubBytes, ShiftRows, MixColumns, AddRoundKey, combinational
 key step              1   one step of the key schedule, combinational
 ```
@@ -72,19 +72,27 @@ is busy has no effect on the block in progress ([[IO-IN-001]]).
 One 4-bit register, `round`, MUST be the whole of the control state:
 
 ```text ndf:normative
-round = 0           idle; in_ready high
+round = 0           idle; in_ready = NOT out_valid OR out_ready
 round = 1 .. 10     busy; the next edge computes round `round`; in_ready low
 
 edge that accepts a request      round <= 1
 edge with round = 1 .. 9         round <= round + 1
 edge with round = 10             round <= 0
+
+edge with round = 10                       out_valid <= 1
+edge with out_valid and out_ready high     out_valid <= 0
+any other edge                             out_valid unchanged
 ```
 
-`out_valid` is a register that is high in exactly the cycle after an edge with
-`round = 10` ([[IO-OUT-001]]). In that cycle `round = 0`, so the block is idle
-and accepts the next request while it presents the previous result: eleven
-cycles from one acceptance to the next ([[CON-RATE-001]]). `round` is this
-clause's own name and is not a port.
+`out_valid` is a register, set by the edge that computes the last round and
+cleared by the edge at which the result is taken ([[IO-OUT-001]]). The two
+never coincide: `out_valid` is high only with `round = 0`. While it is high and
+`out_ready` is low nothing is accepted, so `state` is not loaded and `ct` holds
+the result ([[IO-BP-001]]). In the cycle the result is taken `round = 0` and
+`in_ready` is high, so the block accepts the next request while it hands over
+the previous result: eleven cycles from one acceptance to the next when the
+consumer does not stall ([[CON-RATE-001]]). `round` is this clause's own name
+and is not a port.
 
 ## Reset {#ARCH-RESET-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-SCOPE-001 -->
