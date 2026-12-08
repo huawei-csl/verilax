@@ -65,7 +65,10 @@ It also runs code, and not only its own. Before you run it, know that:
   rights in the working tree and a curated shell allowlist, and loop it until a
   gate passes.
 - **Some stages download tools** — `hdl/scripts/chisel-toolchain.sh`, for one,
-  fetches a JDK, Mill and firtool (each checked against a pinned digest).
+  fetches a JDK, Mill and firtool (each checked against a pinned digest), and
+  `hdl/scripts/spire-toolchain.sh install` fetches Spire's dependencies from
+  PyPI pinned by version, not by digest (binary wheels only, into a venv
+  outside the tree).
 - **`scripts/slurm/sync.sh` force-pushes** to the cluster checkout it is
   configured for and resets that checkout's working tree to match.
 - **An agent CLI that reads `.agents/settings.json` runs its hooks** (listed
@@ -131,7 +134,7 @@ scripts/flow.sh --design fir --reuse      # run only what is not already current
 | [`harness.yaml`](harness.yaml) | the flow's shape and the harness skeleton, in one file — stages, artifacts, roles, design classes |
 | [`scripts/`](scripts/README.md) | the flow driver and every tool that reads the trees. Stdlib-only Python and plain bash, but for `pyyaml` in the `params` stage |
 | [`hdl/`](hdl/README.md) | the RTL-generation and physical flows the stages call, and the checks that ask whether the result still means what the Python did |
-| [`toolchains/`](toolchains/README.md) | the external tools, pinned as submodules: pyCircuit and `pycc`, OpenROAD-flow-scripts and the ASAP7 PDK |
+| [`toolchains/`](toolchains/README.md) | the external tools, pinned as submodules: pyCircuit and `pycc`, OpenROAD-flow-scripts and the ASAP7 PDK, Spire HDL |
 | [`docs/`](docs/) | the published documents |
 | [`.githooks/`](.githooks/README.md) | the scan that keeps unpublishable content out of a public repository |
 | [`.agents/skills/`](.agents/skills/) | the operating manuals: [`flow`](.agents/skills/flow/SKILL.md) for running and changing the flow, `ndf` for authoring a tree |

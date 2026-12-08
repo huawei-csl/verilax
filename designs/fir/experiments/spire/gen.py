@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """`fir6_top` in Spire HDL — the same block as `designs/fir/hw/`, a second front end (TODO #158).
 
-    <spire-venv>/bin/python gen.py <variant> -o fir6_top.v [--cache-dir DIR]
-    <spire-venv>/bin/python gen.py --variants
+    hdl/scripts/spire-toolchain.sh python designs/fir/experiments/spire/gen.py <variant> -o fir6_top.v [--cache-dir DIR]
+    hdl/scripts/spire-toolchain.sh python designs/fir/experiments/spire/gen.py --variants
 
 Runs under Spire's own venv (toolchains/README.md § spire), never the shared
 `.venv`: Spire needs Python >= 3.12 and pins pyosys and aigverse.

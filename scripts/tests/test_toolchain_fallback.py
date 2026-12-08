@@ -22,9 +22,12 @@ def _git(cwd: Path, *args: str) -> None:
 def _resolve(repo: Path, env_extra: str = "") -> dict[str, str]:
     out = subprocess.run(
         ["bash", "-c", f'{env_extra} REPO_DIR="{repo}"; . "{HELPER}"; '
-                       'echo "$PYCIRCUIT_ROOT"; echo "$OPENROAD_ROOT"; echo "$ORFS_DIR"'],
-        capture_output=True, text=True, check=True, env={"PATH": "/usr/bin:/bin"}).stdout.split("\n")
-    return {"pycircuit": out[0], "openroad": out[1], "orfs": out[2]}
+                       'echo "$PYCIRCUIT_ROOT"; echo "$OPENROAD_ROOT"; echo "$ORFS_DIR"; '
+                       'echo "$SPIRE_ROOT"; echo "$SPIRE_PYTHON"'],
+        capture_output=True, text=True, check=True,
+        env={"PATH": "/usr/bin:/bin", "HOME": "/home/u"}).stdout.split("\n")
+    return {"pycircuit": out[0], "openroad": out[1], "orfs": out[2],
+            "spire": out[3], "spire_python": out[4]}
 
 
 def _main(tmp_path: Path) -> Path:
@@ -32,6 +35,7 @@ def _main(tmp_path: Path) -> Path:
     (main / "toolchains" / "pycircuit").mkdir(parents=True)
     (main / "toolchains" / "pycircuit" / "marker").write_text("main\n")
     (main / "toolchains" / "openroad" / "flow").mkdir(parents=True)
+    (main / "toolchains" / "spire" / "src").mkdir(parents=True)
     _git(main, "init", "-q")
     (main / "README").write_text("x\n")
     _git(main, "add", "README")
@@ -62,3 +66,16 @@ def test_an_explicit_variable_is_never_overruled(tmp_path):
     main = _main(tmp_path)
     assert _resolve(main, "PYCIRCUIT_ROOT=/elsewhere;")["pycircuit"] == "/elsewhere"
     assert _resolve(main)["pycircuit"] == str(main / "toolchains" / "pycircuit")
+
+
+def test_spire_falls_back_like_the_others_and_its_venv_is_outside_the_repo(tmp_path):
+    main = _main(tmp_path)
+    wt = tmp_path / "wt"
+    _git(main, "worktree", "add", "-q", str(wt))
+    (wt / "toolchains" / "spire").mkdir(parents=True)        # empty, as wt.sh leaves it
+    got = _resolve(wt)
+    assert got["spire"] == str(main / "toolchains" / "spire")
+    assert got["spire_python"] == "/home/u/.local/share/verilax/spire-venv/bin/python"
+    assert _resolve(wt, "XDG_DATA_HOME=/xdg;")["spire_python"] == "/xdg/verilax/spire-venv/bin/python"
+    assert _resolve(wt, "SPIRE_PYTHON=/other/python;")["spire_python"] == "/other/python"
+    assert _resolve(wt, "SPIRE_ROOT=/cand;")["spire"] == "/cand"

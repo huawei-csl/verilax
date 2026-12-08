@@ -11,7 +11,7 @@ area over time.
 | `pycircuit6/` | Git submodule for pyCircuit 6 (PTO-ISA): the hardware language and its compiler, which every ported design uses — see below |
 | `pycircuit/` | Git submodule for pyCircuit 4: the hardware DSL frontend and the `pycc` backend, kept for designs not yet ported — see below |
 | `openroad/` | Git submodule for OpenROAD-flow-scripts (RTL→GDS) and the ASAP7 PDK — see below |
-| `spire/` | Git submodule for Spire HDL: a Python RTL DSL with ABC/mockturtle logic optimisation built in, pinned for a comparison against pyCircuit (TODO #158) — see below |
+| `spire/` | Git submodule for Spire HDL: a Python RTL DSL with ABC/mockturtle logic optimisation built in, the second front end beside pyCircuit (TODO #168; the toolchain so far, no design yet) — see below |
 | *(none)* — Chisel | Not a submodule: JDK, Mill and firtool at pinned versions, installed host-locally by [`hdl/scripts/chisel-toolchain.sh`](../hdl/scripts/chisel-toolchain.sh) — see below |
 
 The submodules are not populated by a plain `git clone`. Fetch them with:
@@ -22,8 +22,8 @@ git submodule update --init toolchains/pycircuit6 toolchains/pycircuit toolchain
 
 **In a git worktree** (`scripts/wt.sh new`) the submodules stay uninitialised,
 and that is fine: `hdl/scripts/toolchains.sh`, which `scripts/flow.sh` and every
-`hdl/scripts/*.sh` source, resolves `PYCIRCUIT6_ROOT`, `PYCIRCUIT_ROOT`, `OPENROAD_ROOT` and
-`ORFS_DIR` to the checkout's own `toolchains/<name>` when it is populated and to
+`hdl/scripts/*.sh` source, resolves `PYCIRCUIT6_ROOT`, `PYCIRCUIT_ROOT`, `OPENROAD_ROOT`,
+`ORFS_DIR` and `SPIRE_ROOT` to the checkout's own `toolchains/<name>` when it is populated and to
 the main checkout's otherwise. The tools are only read, so one built compiler per pyCircuit and
 one ORFS serve every worktree. A run's provenance records the path and revision
 it used next to the gitlink, so a main checkout whose submodule has moved off
@@ -440,31 +440,78 @@ characteristic, not a symptom of this vendoring.
 
 [orfs]: https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts
 
-## `spire/` — a second Python HDL, for comparison
+## `spire/` — Spire HDL, a second front end
 
 `spire/` pins [`huawei-csl/spire-hdl`][spire] at **`9e0cd85`** (`main`,
-2026-09-09, "Bump version to 0.4.0"; upstream has no tags). Spire is an
-embedded Python RTL DSL: a design subclasses `Component`, assigns with `<<=`,
-and lowers to a flat netlist and an AIG, which ABC and mockturtle optimise
-inside the generator before it emits Verilog. It has a cycle-accurate Python
-simulator and AIG equivalence checking, but no C++ model and no preserved
-hierarchy, so it is not a replacement for `pycircuit/`. It is here to test its
-claim of smaller and faster logic than a plain Yosys flow on one of our blocks:
-the FIR, TODO #158.
+2026-09-09, "Bump version to 0.4.0"; upstream has no tags, and `main` had not
+moved by 2026-12-08). Spire is an embedded Python RTL DSL: a design subclasses
+`Component`, assigns with `<<=`, and lowers to a flat netlist and an AIG, which
+ABC and mockturtle can optimise inside the generator before it emits Verilog.
+It has a cycle-accurate Python simulator and AIG equivalence checking, but no
+C++ model and no preserved hierarchy.
 
-One experiment uses it, [`designs/fir/experiments/spire/`](../designs/fir/experiments/spire/README.md),
-and the flow does not resolve it. It needs Python ≥ 3.12
-and pins `pyosys==0.58` and `aigverse==0.0.24`, so it gets a venv of its own
-outside the repository rather than the shared `.venv`:
+It is on its way to being a front end a design can be written in instead of
+pyCircuit (TODO #168). **This step is the toolchain only:** `toolchains.sh`
+resolves it, and one script installs and checks it. No design is written in it
+yet, and no flow stage reads it. The route a Spire design would take through
+the flow (`rtl.hdl: spire`, the `rtl` stage's generator, what each stage
+answers for a design with no C++ model) is #168b. Its one user today is the FIR
+comparison, [`designs/fir/experiments/spire/`](../designs/fir/experiments/spire/README.md)
+(TODO #158). That comparison found Spire no better than pyCircuit on the same
+circuit.
 
 ```sh
 git submodule update --init toolchains/spire
-python3.13 -m venv ~/.local/share/verilax/spire-venv
-~/.local/share/verilax/spire-venv/bin/pip install -e toolchains/spire
+hdl/scripts/spire-toolchain.sh install     # venv + pinned deps, then check
+hdl/scripts/spire-toolchain.sh check       # the pins, read back, and a smoke counter
+hdl/scripts/spire-toolchain.sh python my_design.py   # Spire's interpreter, Spire on its path
+eval "$(hdl/scripts/spire-toolchain.sh env)"         # SPIRE_ROOT, SPIRE_PYTHON, SPIRE_PYTHONPATH
 ```
 
-Checked 2026-11-12: that install (pre-built wheels, no compiler needed)
-elaborates the README's 8-bit counter to Verilog.
+**What it resolves.** `hdl/scripts/toolchains.sh` sets `SPIRE_ROOT` the way it
+sets the pyCircuits: the checkout's own `toolchains/spire` when populated, the
+main checkout's otherwise, an explicit value always. `SPIRE_VENV` defaults to
+`${XDG_DATA_HOME:-~/.local/share}/verilax/spire-venv`, outside the repository
+and shared by every worktree. `SPIRE_PYTHON` is that venv's interpreter.
+
+**Spire needs a venv of its own.** It needs Python ≥ 3.12 and exact pins of two
+native-wheel packages (`pyosys==0.58`, `aigverse==0.0.24`), so it never uses
+the shared `.venv`. `install` builds the venv from the base interpreter (not
+from whichever venv leads `PATH`). It then installs the `==` lines of the
+checkout's own `requirements.txt`, binary wheels only (`--only-binary=:all:`),
+so nothing is compiled and no sdist's build code runs. A pin move that changes
+those lines changes what is installed and checked, with no edit here.
+
+**Spire itself is not installed into the venv.** Every caller runs with
+`PYTHONPATH=$SPIRE_ROOT/src`, which wins over site-packages. A `pip install -e`
+would bind the venv to the one checkout it ran in, and a worktree's own
+`toolchains/spire`, or a candidate named by `SPIRE_ROOT`, would then silently
+import the main checkout's.
+
+**What `check` refuses.**
+
+- a checkout whose HEAD is not the gitlink. When `SPIRE_ROOT` was set by the
+  caller, this is a warning instead: that is how a candidate Spire is measured
+  without moving the pin.
+- an interpreter older than 3.12.
+- any `==` pin not what is installed, and a wheel that installed but will not
+  import.
+- a `spire` imported from anywhere but `$SPIRE_ROOT/src`.
+
+It then elaborates an 8-bit counter, simulates it (five enabled cycles count to
+5, three disabled ones hold it), emits Verilog, and has the flow's yosys
+(`YOSYS_EXE`, from `hdl/scripts/local.env`) read it through `hierarchy -check;
+proc; check -assert`. Each refusal was shown to fire on 2026-12-08: the shared
+`.venv` as the interpreter, `aigverse` 0.0.23, the checkout one commit off the
+pin.
+A fresh `install` takes about 4 s on this host.
+
+**What it cannot say yet** (problem P-0011): Spire emits every register with
+an *asynchronous* reset, has no synchronous one, and reserves the port names
+`clk` and `rst`. Every design here resets synchronously. The FIR experiment
+works around both by muxing the reset into each next state and renaming the
+port after emission. Whether a Spire design does the same, or Spire gets a
+synchronous reset upstream, is #168b's to decide.
 
 [spire]: https://github.com/huawei-csl/spire-hdl
 

@@ -1,6 +1,6 @@
 # The FIR in Spire HDL, against the pyCircuit FIR
 
-**The question** (TODO #158). [Spire](../../../../toolchains/README.md#spire--a-second-python-hdl-for-comparison)
+**The question** (TODO #158). [Spire](../../../../toolchains/README.md#spire--spire-hdl-a-second-front-end)
 is a Python RTL DSL that runs ABC and mockturtle inside the generator and
 claims smaller, faster logic than a plain Yosys flow. On our 6-tap FIR, at the
 same specification and through the same ASAP7 flow, does it beat
@@ -50,9 +50,9 @@ scripts/experiment.py run fir/spire -- --variants ref,cs     # some RTLs
 scripts/experiment.py run fir/spire -- --reuse               # keep finished layouts
 ```
 
-Spire runs in its own venv (`SPIRE_PYTHON`, default
-`~/.local/share/verilax/spire-venv/bin/python`; install in
-[`toolchains/README.md`](../../../../toolchains/README.md#spire--a-second-python-hdl-for-comparison)),
+Spire runs in its own venv (`SPIRE_PYTHON` with `SPIRE_ROOT/src` on its path, as
+`hdl/scripts/spire-toolchain.sh` resolves and checks them; install in
+[`toolchains/README.md`](../../../../toolchains/README.md#spire--spire-hdl-a-second-front-end)),
 never the shared `.venv`.
 
 **Nothing is measured before it is the same FIR.** A variant that fails either

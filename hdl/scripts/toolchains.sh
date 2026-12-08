@@ -8,6 +8,11 @@
 #   PYCIRCUIT6_ROOT  the pyCircuit 6 checkout (PTO-ISA: compile, link, emit)
 #   OPENROAD_ROOT    the ORFS checkout
 #   ORFS_DIR         ${OPENROAD_ROOT}/flow — what make -C and the platform paths read
+#   SPIRE_ROOT       the Spire HDL checkout (src/spire, requirements.txt)
+#   SPIRE_VENV       Spire's host-local venv: its pinned native-wheel deps, never
+#                    Spire itself (hdl/scripts/spire-toolchain.sh says why)
+#   SPIRE_PYTHON     ${SPIRE_VENV}/bin/python; run it with PYTHONPATH=${SPIRE_ROOT}/src
+#                    (`spire-toolchain.sh python` does that)
 #
 # A checkout's own `toolchains/<name>` wins when it is populated. A git worktree
 # of this repository (scripts/wt.sh new) has its submodules UNinitialised — an
@@ -51,7 +56,10 @@ PYCIRCUIT_ROOT="${PYCIRCUIT_ROOT:-$(toolchain_dir pycircuit)}"
 PYCIRCUIT6_ROOT="${PYCIRCUIT6_ROOT:-$(toolchain_dir pycircuit6)}"
 OPENROAD_ROOT="${OPENROAD_ROOT:-$(toolchain_dir openroad)}"
 ORFS_DIR="${ORFS_DIR:-${OPENROAD_ROOT}/flow}"
-export PYCIRCUIT_ROOT PYCIRCUIT6_ROOT OPENROAD_ROOT ORFS_DIR
+SPIRE_ROOT="${SPIRE_ROOT:-$(toolchain_dir spire)}"
+SPIRE_VENV="${SPIRE_VENV:-${XDG_DATA_HOME:-${HOME:-}/.local/share}/verilax/spire-venv}"
+SPIRE_PYTHON="${SPIRE_PYTHON:-${SPIRE_VENV}/bin/python}"
+export PYCIRCUIT_ROOT PYCIRCUIT6_ROOT OPENROAD_ROOT ORFS_DIR SPIRE_ROOT SPIRE_VENV SPIRE_PYTHON
 unset _tc_common
 
 # pycircuit_version <design> — the pyCircuit a design is written in: its

@@ -14,7 +14,8 @@
 #           --out-dir <out>/ref — what main's designs/fir/hw/ says today
 #   plain, arith, abc, cs
 #           gen.py's Spire variants (its docstring says what each is), run
-#           under Spire's own venv, $SPIRE_PYTHON (toolchains/README.md § spire)
+#           under Spire's own venv, $SPIRE_PYTHON with $SPIRE_ROOT/src on its path
+#           (hdl/scripts/spire-toolchain.sh; toolchains/README.md § spire)
 # Each RTL's generation time is wall clock, cold: the Spire optimisation cache
 # is emptied first, so `abc` pays for its ABC run.
 #
@@ -59,7 +60,7 @@ die()  { printf '\033[31m[spire]\033[0m %s\n' "$*" >&2; exit 1; }
 
 HERE="${REPO_DIR}/designs/fir/experiments/spire"
 PY="${PYTHON:-python3}"
-SPIRE_PY="${SPIRE_PYTHON:-${HOME}/.local/share/verilax/spire-venv/bin/python}"
+SPIRE_PY="${SPIRE_PYTHON}"         # toolchains.sh; Spire itself from ${SPIRE_ROOT}/src
 VARIANTS="ref,plain,arith,abc,cs"
 PERIODS="400,300,250,225,200"
 JOBS=6
@@ -101,11 +102,10 @@ SDC="${REPO_DIR}/designs/fir/pnr/constraint.sdc"
 INC="${PYCIRCUIT_ROOT}/runtime/verilog"
 mkdir -p "${OUT}"
 [ -d "${ORFS}" ] || die "no ORFS at ${ORFS}"
-[ -x "${SPIRE_PY}" ] || die "no Spire venv at ${SPIRE_PY} — toolchains/README.md § spire:
+hdl/scripts/spire-toolchain.sh check > "${OUT}/spire-toolchain.txt" 2>&1 \
+    || die "the Spire toolchain does not check — ${OUT#"${REPO_DIR}/"}/spire-toolchain.txt; install it with
     git submodule update --init toolchains/spire
-    python3.13 -m venv ~/.local/share/verilax/spire-venv
-    ~/.local/share/verilax/spire-venv/bin/pip install -e toolchains/spire
-  or point SPIRE_PYTHON at one"
+    hdl/scripts/spire-toolchain.sh install"
 
 IFS=',' read -r -a RTLS <<< "${VARIANTS}"
 IFS=',' read -r -a PS <<< "${PERIODS}"
@@ -132,7 +132,7 @@ for r in "${RTLS[@]}"; do
                 || die "ref: gen-rtl.sh failed — ${d#"${REPO_DIR}/"}/gen.log"
         else
             rm -rf "${d}/spire-cache"
-            "${SPIRE_PY}" "${HERE}/gen.py" "${r}" -o "${v}" --cache-dir "${d}/spire-cache" > "${d}/gen.log" 2>&1 \
+            PYTHONPATH="${SPIRE_ROOT}/src" "${SPIRE_PY}" "${HERE}/gen.py" "${r}" -o "${v}" --cache-dir "${d}/spire-cache" > "${d}/gen.log" 2>&1 \
                 || die "${r}: gen.py failed — ${d#"${REPO_DIR}/"}/gen.log"
         fi
         echo "$(date +%s.%N) - ${t0}" | bc > "${d}/gen.seconds"
