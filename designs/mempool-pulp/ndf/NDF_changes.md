@@ -6,15 +6,15 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ### 2026-12-08 — the group's glue placed at density 0.35 (D-0012)
 
-- **Author:** agent · **Commit:** (this commit)
+- **Author:** agent · **Commit:** e2d9d5b7
 - **Scope:** `decisions/`, `pnr/group/config.mk` (`PLACE_DENSITY`),
   `pnr/group/congestion-regions.py` (new) · prefixes `D` · baseline `spec-v0.1`
 - **Kind:** decision
 - **Source:** cluster job 6544366's congestion reports and placement (read
-  2026-12-07); four density probes on the big-memory host, 2026-12-08; the
+  2026-12-07); six density probes on the big-memory host, 2026-12-08; the
   user's choices of 2026-12-07.
 - **Clauses added:** [[D-0012]] (`PLACE_DENSITY` 0.35 in place of the 0.10
-  addon; probed at 0.19/0.35/0.50/0.65).
+  addon; probed at 0.19/0.28/0.35/0.42/0.50/0.65).
 - **Clauses modified:** none.
 - **Invalidates:** job 6544366's group results (cancelled). The die is
   unchanged.

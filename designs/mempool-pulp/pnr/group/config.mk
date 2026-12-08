@@ -114,8 +114,9 @@ export PDN_TCL = $(abspath $(GROUP_DIR)/pdn.tcl)
 # D-0012 (a delta from mempool's copy, TODO #148e): a fixed density, not the
 # lower bound plus an addon. The addon gave 0.19 over a die that is 92 % free,
 # so the glue spread over every channel and its wires crossed the tiles (job
-# 6544366: 2.6 M overflow at congestion iteration 0). Probed at 0.19/0.35/0.50/
-# 0.65 (2.63/0.56/0.80/0.94 M): tighter fills the central channel instead.
+# 6544366: 2.6 M overflow at congestion iteration 0). Probed at 0.19/0.28/0.35/
+# 0.42/0.50/0.65 (2.63/0.40/0.56/0.69/0.80/0.94 M): tighter fills the central
+# channel; 0.28 has 75 % more wire and larger worst gcells, the fallback.
 export PLACE_DENSITY = 0.35
 # D-0010 (P-0010, a delta from mempool's copy, TODO #148e): global placement
 # without routability mode. On D-0009's floorplan it never reached its target
