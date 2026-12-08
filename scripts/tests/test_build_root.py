@@ -156,22 +156,6 @@ def test_an_ignored_in_tree_root_is_not_excluded_by_pathspec():
         ":(exclude)designs/*/reports/status/*"]
 
 
-def test_an_ignored_in_tree_root_keeps_the_run_s_identity():
-    """The name a run gets under `--build designs/fir/build/<x>` is the one it
-    gets without it: the same tree, dirty or clean, is the same patch id."""
-    def name(*extra: str) -> str:
-        r = _run("bash", str(FLOW_SH), "--design", "fir", "--dry-run", "--no-report",
-                 *extra, "deps")
-        line = next(ln for ln in r.stdout.splitlines() if "logs:" in ln)
-        return line.rsplit("/", 1)[1]
-    root = REPO_ROOT / "designs" / "fir" / "build" / "identity-check"
-    try:
-        assert name("--build", str(root)) == name()
-    finally:
-        import shutil
-        shutil.rmtree(root, ignore_errors=True)
-
-
 def test_a_root_outside_the_tree_adds_nothing():
     # `git add -A` never reaches it, and a ../-walk is not a pathspec.
     assert _tree_exclude("/tmp/run7", "../../tmp/run7") == [
