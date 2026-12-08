@@ -3954,16 +3954,15 @@ def main() -> int:
         ("sweep_cycles", "sweep cycle cap"), ("sweep_traces", "sweep traces"),
     ]
     # A run with a tool table states its tools once, there, below: the rows here
-    # were the same facts from PATH, which is not what the stages ran -- Yosys
+    # are the same facts from PATH, which is not what every stage ran -- Yosys
     # 0.51 where synth ran 0.63. A run from before the table keeps its rows, and
-    # its `yosys` row says which Yosys it was.
+    # its `yosys` row (CLI-FLOW-002: the one on PATH) says which Yosys it was.
     TOOL_KEYS = {"pycircuit_root", "pycircuit_rev", "pycircuit_pin", "pycircuit_version",
                  "pycc", "spire_root", "spire_rev", "spire_pin", "spire_python", "orfs",
                  "orfs_pin", "python", "yosys", "verilator", "gpp", "cmake", "pandoc"}
     if not tools and meta.get("yosys"):
-        order = [(k, ("yosys (the one synth, lec and pnr run)" if meta.get("yosys_path")
-                      else "yosys on PATH — synth, lec and pnr run YOSYS_EXE, which this "
-                           "run did not record") if k == "yosys" else lab)
+        order = [(k, "yosys on PATH — synth, lec and pnr run YOSYS_EXE, which this "
+                     "run did not record" if k == "yosys" else lab)
                  for k, lab in order]
     for key, label in order:
         if tools and key in TOOL_KEYS:

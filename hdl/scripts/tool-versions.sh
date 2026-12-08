@@ -22,6 +22,9 @@
 #
 # The stage lists agree with harness.yaml's `needs:` (scripts/tests checks that)
 # and name the others from the scripts themselves.
+{   # Bash parses this whole group before it runs a line of it, and `}; exit` at
+    # the bottom is the last thing it reads from this file, so an edit saved while
+    # this runs cannot splice into it (TODO #113a, scripts/tests/test_parse_whole.py).
 
 set -uo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -142,3 +145,4 @@ row "ASAP7 PDK" "${asap7_ver}" "${asap7}" "${orfs_rev}" "${orfs_pin}" \
     "synth lec conform-synth conform-pnr pnr signoff power"
 tool "pandoc" "pandoc" "report" --version
 exit 0
+}; exit
