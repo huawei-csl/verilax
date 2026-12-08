@@ -178,11 +178,17 @@ def test_the_counts_in_prose_are_the_counts_in_the_manifest():
 
 @pytest.mark.parametrize("doc", [README, DESIGNS], ids=lambda d: str(d.parent.name))
 def test_each_design_row_states_the_count_design_py_computes(doc: Path):
-    """`N / 28` per design, against the manifest's own `flow:` table.
+    """`run / applicable` per design, against the manifest's own `flow:` table.
+
+    `run` is what `design.py stages` counts as applying; `applicable` adds the
+    stages the design marks `unserved` — owed, and nothing here serves them —
+    and leaves out its `n/a` ones. The denominator was every stage until
+    2026-12-08, which read a stage the design has no need of as work not done.
 
     This is the figure that went stale, and it goes stale in the quietest
-    possible way: a stage added to the flow moves every design's denominator and
-    moves the numerator of each design that runs it, with nothing to notice.
+    possible way: a stage added to the flow moves the numerator of each design
+    that runs it and the denominator of each that is owed it, with nothing to
+    notice.
 
     Both tables that state it, because both were wrong: the front page and
     `designs/README.md`'s implementation table. They are two views of one fact
@@ -199,11 +205,14 @@ def test_each_design_row_states_the_count_design_py_computes(doc: Path):
         f"{sorted(set(rows) ^ set(carried))}")
     for name, claimed in rows.items():
         design = DM.load(name)
-        applies = sum(1 for stage in STAGES
-                      if design.stage_verdict(stage)[0] == DM.RUN)
-        assert claimed == f"{applies} / {len(STAGES)}", (
-            f"{name}: {doc.name} says {claimed}, design.py says "
-            f"{applies} / {len(STAGES)}")
+        run = {stage for stage in STAGES
+               if design.stage_verdict(stage)[0] == DM.RUN}
+        owed = {stage for stage in STAGES
+                if stage not in run and stage in design.unserved}
+        expected = f"{len(run)} / {len(run) + len(owed)}"
+        assert claimed == expected, (
+            f"{name}: {doc.name} says {claimed}, design.py says {expected} "
+            f"(run / run + unserved; n/a left out)")
 
 
 def test_the_readme_names_no_design_this_repository_does_not_carry():

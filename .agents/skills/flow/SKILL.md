@@ -445,8 +445,9 @@ table is the flow's shape restated for a reader who has not opened
 manifest's order, in column 1 if it carries the design forward and in column 3
 of its parent's row if it is `tier: verification`. The prose counts beside it
 (the stage total, the 10 + 17 split, the number with a body in `flow.sh`) and
-the per-design `N / 27` figures in **both** `README.md` and
-`designs/README.md` move with it.
+the per-design `run / applicable` figures in **both** `README.md` and
+`designs/README.md` move with it (applicable = run + `unserved`; a design's
+`n/a` stages are not counted).
 
 `scripts/tests/test_readme_flow.py` checks every one of those against the
 manifest, so this step is a gate and not a courtesy — the numbers sat at *23
