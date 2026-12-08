@@ -117,8 +117,12 @@ An artifact's `path:` takes the same keys, plus `<signoffdir>`. Resolved for a
 `stat` rather than for the shell, the keys become the design's values
 directly, `<variant>` becomes the run's pnr variant (`base` at the design's own
 clock), and `<signoffdir>` becomes `signoff`, or `signoff/<variant>` for any
-other variant. A `note:` MAY also use `<gdsnote>`, which only the report figure
-fills, from the run's `meta.tsv`.
+other variant. A `note:` MAY also use `<gdsnote>` and `<hdl>`, which only the
+report figure fills, from the run's `meta.tsv`: `<hdl>` is the front end the
+run built from, `Spire` for a `--hdl spire` run and `pyCircuit` otherwise. The
+figure MUST NOT draw an artifact whose `hdl:` names another front end than the
+run's; it MUST draw that artifact's inputs straight to its outputs instead, so a
+Spire run's source leads to `<top>.v` under `rtl`.
 
 ## The order of a stage's own checks {#STG-STAGE-005}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=STG-STAGE-002

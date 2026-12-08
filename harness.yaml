@@ -1914,7 +1914,7 @@ artifacts:
     title: <src>/**.py
     path: <src>
     kind: pyloc
-    note: the pyCircuit DSL
+    note: the <hdl> DSL
     from: ndf
     by: impl
     at: 0 1

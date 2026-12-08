@@ -376,6 +376,24 @@ def test_a_designs_figure_draws_only_the_stages_of_its_own_run():
                for _, _, stage in edges)
 
 
+def test_a_spire_run_draws_its_source_as_spire_and_skips_the_ir():
+    """`--hdl spire`: no `<top>.ir` on disk, so no box for it, and the source
+    leads straight to `<top>.v` under `rtl`; the source box names the front end."""
+    meta = {"design_build": "designs/x/build/spire", "design_top": "t",
+            "design_ndf": "designs/x/ndf", "design_rtl": "designs/x/hw-spire"}
+    every = {s: "ok" for s in STAGES}
+    nodes, edges = FR.graph_for(dict(meta, design_hdl="spire"), every)
+    assert "ir" not in nodes and "verilog" in nodes
+    assert ("src", "verilog", "rtl") in edges
+    assert not [e for e in edges if "ir" in (e[0], e[1])]
+    assert "Spire" in nodes["src"][5] and "pyCircuit" not in nodes["src"][5]
+
+    for old in ({}, {"design_hdl": "pycircuit"}):   # a record from before the row, and a pyCircuit run
+        nodes, edges = FR.graph_for(dict(meta, **old), every)
+        assert "ir" in nodes and ("src", "verilog", "rtl") not in edges
+        assert nodes["src"][5] == "the pyCircuit DSL"
+
+
 def test_a_note_too_wide_for_its_box_is_wrapped_into_it():
     """An SVG `<text>` does not wrap.
 

@@ -11,6 +11,20 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-08 — the report figure draws a Spire run as Spire
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `30-interfaces/stages.md`, `10-architecture/manifest/09-artifacts.md`
+  (and its source in `harness.yaml`) · prefixes `STG` `MAN` · baseline `spec-v0.1`
+- **Kind:** modified
+- **Source:** [[D-0030]]; the first `--hdl spire` report, whose figure called the
+  Spire source "the pyCircuit DSL" and drew a `<top>.ir` box the run never wrote
+- **Clauses modified:** `STG-STAGE-003` (a `note:` may use `<hdl>`, the run's
+  front end; the figure drops an artifact whose `hdl:` names another front end
+  and draws its inputs straight to its outputs); `MAN-ART-002` (`src`'s note is
+  `the <hdl> DSL`). No `since=` or baseline change.
+- **Invalidates:** nothing. A pyCircuit run's figure is unchanged.
+
 ### 2026-12-08 — a design may declare a second front end; `flow.sh --hdl` selects it
 
 - **Author:** andri · **Commit:** this entry's

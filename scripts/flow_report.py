@@ -124,7 +124,12 @@ HM = _load_harness()
 # The vocabulary an artifact's path, title and note may be written in. Keyed and
 # not a wildcard: this file's own prose is full of `<code>` and `<em>`, and a
 # regex over `<...>` would template those into a KeyError.
-FIGURE_KEYS = ("ndf", "src", "build", "top", "variant", "gdsnote", "signoffdir")
+FIGURE_KEYS = ("ndf", "src", "build", "top", "variant", "gdsnote", "signoffdir", "hdl")
+
+# What `<hdl>` reads as in a box: the front end the run built from (`meta.tsv`'s
+# `design_hdl`, `flow.sh --hdl`). A record from before that row existed was
+# pyCircuit's, and so is every run without `--hdl`.
+HDL_NAMES = {"spire": "Spire"}
 
 
 def _template(text: str) -> str:
@@ -235,6 +240,11 @@ GRAPH_BY = {key: art.get("by", "")
 GRAPH_WHEN = {key: art.get("when", "")
               for key, art in HM.artifacts(HM.load()).items()}
 
+# Which FRONT END writes each box, among designs whose `rtl` runs: `<top>.ir`
+# is pyCircuit's linked design, and a `--hdl spire` run puts none on disk.
+GRAPH_HDL = {key: art.get("hdl", "")
+             for key, art in HM.artifacts(HM.load()).items()}
+
 
 def gds_clock_note(meta: dict) -> str:
     """What clock the layout in the GDS box was routed at.
@@ -331,6 +341,9 @@ def graph_for(meta: dict, statuses: dict) -> tuple[dict, list]:
         # base run's verdict while the table reports the exploration's.
         "signoffdir": ("signoff" if (meta.get("pnr_variant") or "base") == "base"
                        else f"signoff/{meta.get('pnr_variant')}"),
+        # The source box says which language it counted: a Spire run's source is
+        # not "the pyCircuit DSL".
+        "hdl": HDL_NAMES.get(meta.get("design_hdl") or "", "pyCircuit"),
     }
 
     def sub(text):
@@ -376,9 +389,17 @@ def graph_for(meta: dict, statuses: dict) -> tuple[dict, list]:
     # whether `rtl` is a stage this design runs.
     gen_rtl = in_run("rtl")
 
+    # And a fourth, about the front end: among designs whose `rtl` runs, an
+    # artifact with `hdl:` is written by that front end only.
+    hdl = meta.get("design_hdl") or "pycircuit"
+
+    def other_hdl(key: str) -> bool:
+        return bool(GRAPH_HDL.get(key)) and GRAPH_HDL[key] != hdl
+
     def is_ours(key: str) -> bool:
         when = GRAPH_WHEN.get(key, "")
-        return not when or when == ("pycircuit" if gen_rtl else "vendored")
+        return (not other_hdl(key)
+                and (not when or when == ("pycircuit" if gen_rtl else "vendored")))
 
     # Asked of the WRITER, not of the edge. `gds` and `finalv` are `pnr`'s, and
     # for a design whose `pnr` is n/a they used to survive as the tail of
@@ -386,7 +407,18 @@ def graph_for(meta: dict, statuses: dict) -> tuple[dict, list]:
     # which is the claim this filter exists to refuse.
     drawn = {k for k in GRAPH_NODES
              if is_ours(k) and (not GRAPH_BY.get(k) or in_run(GRAPH_BY[k]))}
-    keep_edges = [e for e in GRAPH_EDGES
+    # A box another front end writes is a step this one skips, not a hole:
+    # Spire goes from its source to `<top>.v` with no IR between. So its arrows
+    # are spliced through rather than dropped -- each input to each output,
+    # under the output arrow's stage -- or `<top>.v` would hang unconnected.
+    edges = list(GRAPH_EDGES)
+    for skipped in [k for k in GRAPH_NODES if other_hdl(k)]:
+        into = [e for e in edges if e[1] == skipped]
+        out_of = [e for e in edges if e[0] == skipped]
+        edges = [e for e in edges if skipped not in (e[0], e[1])]
+        edges += [(a[0], b[1], b[2]) for a in into for b in out_of
+                  if (a[0], b[1], b[2]) not in edges]
+    keep_edges = [e for e in edges
                   if in_run(e[2]) and e[0] in drawn and e[1] in drawn]
 
     # A BOX IS ITS STAGE'S, NOT ITS ARROWS'. Selecting nodes by the edges that
