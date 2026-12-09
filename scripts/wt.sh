@@ -203,6 +203,10 @@ run_gates() {
   # Nothing reaches designs/mempool/ from designs/mempool-pulp/ (.agents/hooks/clean-room.py
   # guards the route; this checks the result, whatever route a line took).
   gate "$py" scripts/clean-room-audit.py --range "$base..HEAD"
+  # A branch may not measure less -- drop performance counters, tests, or corpus
+  # files -- unless a decision of the affected NDF tree names the path
+  # (docs/ndf-harness HAR-MEAS-001).
+  gate "$py" scripts/measure_guard.py --base "$base"
   for d in $(git diff --name-only "$base" HEAD -- 'designs/*/ndf/*' | cut -d/ -f2 | sort -u); do
     [ -d "designs/$d/ndf" ] && gate "$py" scripts/ndf.py --design "$d" check
   done

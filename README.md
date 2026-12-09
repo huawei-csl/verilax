@@ -353,6 +353,8 @@ scripts/ndf.py --design <name> check        # the NDF lint rules, against a per-
 scripts/harness.py check                    # the manifest against the flow it drives
 scripts/design.py check                     # every design's manifest against the tree
 scripts/design-consistency.py check         # the designs against each other, 18 checks
+scripts/measure_guard.py                    # a branch that drops counters, tests or corpus files
+                                            #   needs a decision naming each path
 python -m pytest scripts/tests              # the repository's own tooling
 python -m pytest                            # that, plus every design's own suite
 .githooks/scan-forbidden.sh --all           # every tracked file, before going public
@@ -365,6 +367,17 @@ design to **one** canonical shape, with every path a function of the design's
 name and nothing else, and it greps the manifest reader itself for a per-design
 `if`. Its divergence baseline is empty and asserted by set equality — a new
 divergence fails, and so does a baseline row that has quietly started passing.
+
+Two checks guard the numbers rather than the tree. Every status board checks
+each figure it quotes against a physical bound — area at least its macros and
+its sequential part, total power at least its leakage and the sum of its parts,
+`1/fmax` no shorter than its critical path's cells, a share within 0–100 %, a
+speedup at most its core count — and a broken bound fails the stage that wrote
+the figure ([`scripts/bounds.py`](scripts/bounds.py), the harness tree's
+`HAR-BND-*`). And `scripts/measure_guard.py`, a `wt.sh verify` gate, refuses a
+branch that improves a number by measuring less: fewer performance-counter
+references, fewer test functions, a corpus file gone, unless a decision of the
+affected NDF tree names the path (`HAR-MEAS-001`).
 
 ## Making a change: one worktree each
 

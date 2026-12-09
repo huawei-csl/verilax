@@ -188,3 +188,35 @@ fixtures.
 It does not check that the agent's own report never counts as the verdict, or
 that the flow measures a dataflow design's latency rather than reading it back
 from the clause. Both are properties of code paths, not of the manifests.
+
+## Every quoted figure against its physical bound {#VER-BND-001}
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1
+     verifies=HAR-BND-001
+     model=scripts/tests/test_bounds.py -->
+
+`scripts/tests/test_bounds.py` MUST pass on every commit that lands on `main`.
+On a synthetic build shaped like the flow's, it shows each bound of
+[[HAR-BND-002]] to [[HAR-BND-006]] holding, and then broken by the one figure
+that breaks it; a bound whose evidence is missing reads `unchecked`, never
+`held`. For [[HAR-BND-001]] it checks that a broken bound fails its stage on the
+board, that the stage's own verdict comes back once the bound holds, and that a
+stage which failed on its own is left as it was. It holds the clauses of
+`20-behavior/bounds.md` and `scripts/bounds.py`'s `BOUNDS` to each other both
+ways, with the classes each binds.
+
+It does not render a board end to end, and it cannot tell that a bound is the
+right one: only that each stated bound is checked as stated.
+
+## A branch that measures less is refused {#VER-MEAS-001}
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1
+     verifies=HAR-MEAS-001
+     model=scripts/tests/test_measure_guard.py -->
+
+`scripts/tests/test_measure_guard.py` MUST pass on every commit that lands on
+`main`, and `scripts/wt.sh verify` MUST run `scripts/measure_guard.py` as a gate.
+In throwaway repositories the test removes a test function, a test file,
+counter references, a corpus program and corpus vectors, and shows each
+refused; it shows tests split across a directory and a renamed file passing,
+and a loss approved only by a cited decision of the affected tree that names
+the path. The guard's own tests sit in `scripts/tests`, so the gate protects
+them as it protects every other ([[HAR-MEAS-002]]).

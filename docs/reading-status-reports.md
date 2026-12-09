@@ -130,6 +130,29 @@ nothing: `unit` runs the suite with every artifact-driving test deselected, so
 it has nothing to record. An unrecorded stage is left out rather than shown as
 zero.
 
+## Physical bounds
+
+Every figure the board quotes is checked against what it cannot be, whatever
+the stage measured: area at least its sequential part and its hard macros
+(LEF footprint × instances in the routed netlist), total power at least its
+leakage and equal to its parts, `1/fmax` no shorter than the stage's own
+critical path with its wires taken out, every share within 0–100 %, every
+match of something compared, a speedup at most its core count. The bounds are
+the harness tree's `HAR-BND-*` clauses (`docs/ndf-harness/20-behavior/bounds.md`),
+checked by `scripts/bounds.py` at every render.
+
+- **BROKEN** fails the stage that wrote the figure, on the board and in its
+  state file; the stage's reason names the clause and ends with the verdict
+  `flow.sh` gave, which comes back by itself once the figure is within bound.
+- **unchecked** means the figure is there and the evidence the bound needs is
+  not (no routed netlist to count macros in, no timing report). It is not a
+  pass, and it does not fail the stage.
+- **n/a** means no stage of this design writes the figure — today, a speedup.
+
+A comparison allows only for the rounding of the printed figures it reads: a
+synthesis `fmax` is derived from a WNS printed to 0.01 ns, so it may sit up to
+5 ps inside its floor and hold.
+
 ## The figure: what each stage reads and writes
 
 Boxes are files as they stand on disk after the run, under the design's build

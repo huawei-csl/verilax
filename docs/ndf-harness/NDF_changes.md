@@ -11,6 +11,24 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-09 — physical bounds on every quoted figure; a branch may not measure less
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `20-behavior/bounds.md` (new), `50-verification/acceptance.md`,
+  `decisions/D-0034.md` (new) · prefixes `HAR` `VER` `D` · baseline `spec-v0.1`
+- **Kind:** added, decision
+- **Source:** [[D-0034]]
+- **Clauses added:** `HAR-BND-001`…`006` (the board checks every figure it quotes
+  against its bound, and a broken bound fails the stage that wrote it);
+  `HAR-MEAS-001` `HAR-MEAS-002` (`wt.sh verify` refuses a branch that drops
+  performance counters, tests or corpus files unless a decision names the
+  path); `VER-BND-001` `VER-MEAS-001`; `D-0034`
+- **Clauses modified:** none. `CLI-REP-001`'s board gains a section and a
+  stage may now be FAIL for a figure outside its bound; its state rules are
+  unchanged.
+- **Invalidates:** nothing measured. Every figure on the boards in the tree
+  holds every bound.
+
 ### 2026-12-09 — a stage's configuration is one of its inputs
 
 - **Author:** andri · **Commit:** this entry's

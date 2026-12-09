@@ -126,6 +126,23 @@ def _load_harness():
 
 HM = _load_harness()
 
+BOUNDS_PY = Path(__file__).resolve().parent / "bounds.py"
+
+
+def _load_bounds():
+    """`scripts/bounds.py` as a module: the physical bounds every quoted figure is
+    checked against (docs/ndf-harness HAR-BND-*)."""
+    spec = importlib.util.spec_from_file_location("flow_bounds", BOUNDS_PY)
+    if spec is None or spec.loader is None:      # pragma: no cover - install error
+        raise SystemExit(f"flow_report: cannot load {BOUNDS_PY}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+BND = _load_bounds()
+
 
 # The vocabulary an artifact's path, title and note may be written in. Keyed and
 # not a wildcard: this file's own prose is full of `<code>` and `<em>`, and a
@@ -2833,6 +2850,72 @@ def sync_state(out_dir: Path, run_dir: Path, meta: dict, order: list[str]) -> di
     return state
 
 
+BOUND_MARK = {"held": "✅ held", "BROKEN": "❌ BROKEN", "unchecked": "⚠️ unchecked", "n/a": "n/a"}
+
+
+def bound_rows(rows: dict[str, dict], broken: dict[str, list]) -> bool:
+    """Fail each row whose stage wrote a figure outside its physical bound, and
+    give a row back its own verdict once its bound holds again (HAR-BND-001).
+
+    The verdict flow.sh gave is kept at the end of the reason, `[flow.sh said
+    ok]`, so the restore needs no second record. Returns whether a row changed.
+    """
+    changed = False
+    for stage, row in rows.items():
+        why = row.get("why", "")
+        ours = row.get("verdict") == "FAIL" and why.startswith(BND.MARK)
+        if stage in broken:
+            if ours:
+                was = BND.WAS.search(why)
+                orig = was.group(1) if was else "ok"
+            elif row.get("verdict") in ("ok", "reused", "PARTIAL"):
+                orig = row["verdict"]
+            else:
+                continue
+            new = (f"{BND.MARK} " + "; ".join(f"{r.clause} {r.figure}: {r.said}"
+                                               for r in broken[stage])
+                   + f" [flow.sh said {orig}]")
+            if row.get("verdict") != "FAIL" or why != new:
+                row["verdict"], row["why"] = "FAIL", new
+                changed = True
+        elif ours:
+            was = BND.WAS.search(why)
+            row["verdict"], row["why"] = (was.group(1) if was else "ok"), ""
+            changed = True
+    return changed
+
+
+def check_bounds(state: dict[str, dict], out_dir: Path, meta: dict, order: list[str]) -> list:
+    """Every bound of the design's class against the figures its build holds,
+    applied to the board and to this variant's state file. Returns the results."""
+    design = meta.get("design", "")
+    try:
+        cls = HM.DM.load(design).harness_class or ""
+    except (SystemExit, Exception):
+        cls = ""
+    repo = Path(meta.get("repo", "."))
+    build = repo / meta.get("design_build", "build")
+    variant = meta.get("pnr_variant") or "base"
+    statuses = {s: r.get("verdict", "") for s, r in state.items()}
+    tallies = {s: (t["compared"], t["matched"]) for s, t in read_all_stimulus(build, statuses)
+               if t.get("oracle") != "unbanded"}
+    try:
+        results = BND.check(build, cls, variant, design_dir=repo / "designs" / design,
+                            cache_dir=out_dir / "logs", tallies=tallies)
+    except Exception as e:  # a checker that cannot run is reported, never a pass
+        results = [BND.Result("HAR-BND-001", "—", "the bound checks", BND.UNCHECKED,
+                              f"{type(e).__name__}: {e}")]
+    broken = BND.broken_by_stage(results)
+    bound_rows(state, broken)
+    tag = status_tag(meta)
+    path = out_dir / "logs" / f"stages{tag}.tsv"
+    if path.is_file():
+        own = read_state(path)
+        if bound_rows(own, broken):
+            write_state(path, own, order)
+    return results
+
+
 def seed_state(out_dir: Path, tag: str) -> dict[str, dict]:
     """The board a design already had, before it had a state file.
 
@@ -3058,6 +3141,9 @@ def main() -> int:
         order = []
     _pos = {s_: i for i, s_ in enumerate(order)}
     state = sync_state(out_dir, run_dir, meta, order)
+    # Before anything counts the board: a figure outside its physical bound fails
+    # the stage that wrote it, here and in the state file (HAR-BND-001).
+    bounds = check_bounds(state, out_dir, meta, order)
     fresh = freshness_now(meta)
     # A stage is out of sync when a file it was made from changed after it last
     # ran -- freshness's `stale` with a witness, read off the files and not off
@@ -3270,7 +3356,13 @@ def main() -> int:
     B.append(f"**Stages:** {len(ok)} ok of {_applicable} applicable — "
              + ", ".join(r_ for r_ in _rest if r_)
              + (f"; {len(na)} n/a (listed under the stage table)" if na else "") + ".")
-    _ran = [s_ for s_, st_, _ in run_stages if st_ not in ("n/a", "unserved", "reused", "not-run")]
+    _broken = [r_ for r_ in bounds if r_.verdict == BND.BROKEN]
+    if _broken:
+        B.append(f"**Physical bounds broken ({len(_broken)}):** "
+                 + "; ".join(f"`{r_.stage}` {r_.figure} ({r_.said})" for r_ in _broken)
+                 + " — impossible figures, so each stage that wrote one is FAIL "
+                 "(see *Physical bounds*).")
+    _ran =[s_ for s_, st_, _ in run_stages if st_ not in ("n/a", "unserved", "reused", "not-run")]
     B.append(f"**Latest run:** `{meta.get('invocation', 'scripts/flow.sh')}`"
              + (f" on `{_host}`" if _host else "")
              + f", {meta.get('date', '?')} — ran {len(_ran)} stage(s)"
@@ -3673,6 +3765,22 @@ def main() -> int:
         # with no tally is absent rather than zero, is the reading guide's.
 
     # ---------------------------------------------------------------- figure
+    # ---------------------------------------------------------------- bounds
+    # Every bound of the class, held or not: a bound that is not on the page
+    # cannot be told from one nobody checked (HAR-BND-001).
+    if bounds:
+        A("## Physical bounds")
+        A("")
+        A("What each quoted figure cannot be, whatever the stage measured: "
+          "`docs/ndf-harness/20-behavior/bounds.md`, checked by `scripts/bounds.py`.")
+        A("")
+        A("| Clause | Stage | Bound | Verdict | What was compared |")
+        A("| --- | --- | --- | :-: | --- |")
+        for r_ in bounds:
+            A(f"| {r_.clause} | `{r_.stage}` | {r_.figure} | {BOUND_MARK.get(r_.verdict, r_.verdict)} "
+              f"| {r_.said} |")
+        A("")
+
     statuses = {s: st for s, st, _ in stages}
     A("## What each stage reads and writes")
     A("")

@@ -42,6 +42,8 @@ docs/ndf-harness/
     provenance.md       HAR-PROV-*   how a role came to exist
     verdicts.md         HAR-VRD-*    what the report says about a role and a skip
     classes.md          HAR-CLASS-*  dataflow vs compute conformance
+    bounds.md           HAR-BND/MEAS-*  the physical bound on every quoted figure;
+                                     no branch measures less without a decision
     freshness.md        STG-FRESH-*  what --reuse skips: inputs, the 11 rules, digest, stamp
     flow-stages.md      STG-BODY/TALLY-*  the four shell-body stages, the relax search,
                                      the stimulus tally; ndf-meta lookup; repo root
@@ -99,7 +101,7 @@ clause fails a test.
 
 What is genuinely unsettled:
 
-- One of eighteen L1 must-level contracts has no acceptance criterion
+- One of twenty L1 must-level contracts has no acceptance criterion
   (`coverage --list`). It is [[HAR-CLASS-003]], the differential test of a
   compute design. A criterion would fail today: no compute design binds a
   `stream-comparator`, and most bind no `arch-model` or `program-corpus`
