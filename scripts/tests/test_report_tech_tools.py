@@ -265,7 +265,7 @@ TECH = ("platform\tasap7\ncell_library\tasap7sc7p5t\ncell_tracks\t7.5\nvt\t{vt}\
 
 
 def _render(tmp_path: Path, tools: bool = True, pnr_vt: str = "SLVT",
-            orfs_temp: str = "0C") -> str:
+            orfs_temp: str = "0C", meta_extra: str = "") -> str:
     build = tmp_path / "build"
     (build / "synth").mkdir(parents=True)
     (build / "pnr").mkdir()
@@ -283,7 +283,7 @@ def _render(tmp_path: Path, tools: bool = True, pnr_vt: str = "SLVT",
     (run / "meta.tsv").write_text(
         "name\tstatus_x\ndesign\tfir\ndesign_build\tbuild\n"
         f"repo\t{tmp_path}\nstages_selected\tdeps synth pnr\n"
-        "yosys\tYosys 0.40\npython\tPython 3\n")
+        "yosys\tYosys 0.40\npython\tPython 3\n" + meta_extra)
     (run / "run.tsv").write_text("deps\tok\t0\nsynth\tok\t1\npnr\tok\t2\n")
     if tools:
         (run / "tools.tsv").write_text(TOOLS_TSV)
@@ -354,3 +354,42 @@ def test_a_current_run_raises_no_temperature_flag(tmp_path):
     line = next(l for l in sec2.splitlines() if l.startswith("**Technology.**"))
     assert "assigned this corner" not in line
 
+
+# ---------------------------------------------------------------- meta.tsv's two Yosys keys
+
+def _yosys_flow(tmp_path: Path, tools_tsv: str | None) -> str:
+    """Run flow.sh's own `meta yosys_flow` statement against a tools.tsv."""
+    src = (REPO_ROOT / "scripts" / "flow.sh").read_text()
+    i = src.index("meta yosys_flow ")
+    end = "no tools.tsv')\"\n"
+    stmt = src[i:src.index(end, i) + len(end)]
+    if tools_tsv is not None:
+        (tmp_path / "tools.tsv").write_text(tools_tsv)
+    r = subprocess.run(["bash", "-c", 'meta() { printf "%s\\t%s\\n" "$1" "$2"; }\n' + stmt],
+                       capture_output=True, text=True, env={"RUN_DIR": str(tmp_path),
+                                                            "PATH": "/usr/bin:/bin"})
+    assert r.returncode == 0, r.stderr
+    key, val = r.stdout.rstrip("\n").split("\t")
+    assert key == "yosys_flow"
+    return val
+
+
+def test_meta_records_the_yosys_the_measuring_stages_run(tmp_path):
+    assert _yosys_flow(tmp_path, TOOLS_TSV) == "Yosys 0.99 (/opt/yosys/bin/yosys)"
+    # One binary on PATH and in YOSYS_EXE is one `Yosys` row, and that is the one.
+    one = "Yosys\tYosys 0.63\t/opt/y/yosys\t-\t-\timpl-gate rtl synth lec pnr signoff\n"
+    same = tmp_path / "same"
+    same.mkdir()
+    assert _yosys_flow(same, one) == "Yosys 0.63 (/opt/y/yosys)"
+    empty = tmp_path / "e"
+    empty.mkdir()
+    assert _yosys_flow(empty, None).startswith("not recorded")
+
+
+def test_an_old_run_with_both_yosys_keys_shows_both(tmp_path):
+    md = _render(tmp_path, tools=False,
+                 meta_extra="yosys_flow\tYosys 0.99 (/opt/yosys/bin/yosys)\n")
+    prov = md.split("# Provenance of the latest run")[1].split("\n# ")[0]
+    assert "| yosys on PATH (impl-gate, rtl) | `Yosys 0.40` |" in prov
+    assert "| yosys of synth, lec, pnr, signoff (YOSYS_EXE) | `Yosys 0.99 (/opt/yosys/bin/yosys)` |" in prov
+    assert "which this run did not record" not in prov

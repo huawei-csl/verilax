@@ -3950,7 +3950,9 @@ def main() -> int:
         ("spire_root", "Spire checkout"), ("spire_rev", "Spire revision"),
         ("spire_pin", "Spire gitlink (pin)"), ("spire_python", "Spire interpreter"),
         ("orfs", "ORFS checkout"), ("orfs_pin", "ORFS gitlink (pin)"),
-        ("isa", "isa submodule"), ("python", "Python"), ("yosys", "yosys"),
+        ("isa", "isa submodule"), ("python", "Python"),
+        ("yosys", "yosys on PATH (impl-gate, rtl)"),
+        ("yosys_flow", "yosys of synth, lec, pnr, signoff (YOSYS_EXE)"),
         ("verilator", "verilator"), ("gpp", "g++"), ("cmake", "cmake"),
         ("pandoc", "pandoc"),
         ("host", "Host"), ("kernel", "Kernel"), ("date", "Run at (UTC)"),
@@ -3961,10 +3963,13 @@ def main() -> int:
     # are the same facts from PATH, which is not what every stage ran -- Yosys
     # 0.51 where synth ran 0.63. A run from before the table keeps its rows, and
     # its `yosys` row (CLI-FLOW-002: the one on PATH) says which Yosys it was.
+    # A run since D-0031 also records `yosys_flow`, the YOSYS_EXE the measuring
+    # stages ran; only a run without it needs the row to say what is missing.
     TOOL_KEYS = {"pycircuit_root", "pycircuit_rev", "pycircuit_pin", "pycircuit_version",
                  "pycc", "spire_root", "spire_rev", "spire_pin", "spire_python", "orfs",
-                 "orfs_pin", "python", "yosys", "verilator", "gpp", "cmake", "pandoc"}
-    if not tools and meta.get("yosys"):
+                 "orfs_pin", "python", "yosys", "yosys_flow", "verilator", "gpp", "cmake",
+                 "pandoc"}
+    if not tools and meta.get("yosys") and not meta.get("yosys_flow"):
         order = [(k, "yosys on PATH — synth, lec and pnr run YOSYS_EXE, which this "
                      "run did not record" if k == "yosys" else lab)
                  for k, lab in order]

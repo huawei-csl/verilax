@@ -238,7 +238,9 @@ A run of `scripts/flow.sh --design <name>` MUST:
 - **read a frozen copy of the tree** for every stage, as [[CLI-RUN-001]] states;
 - **write each stage's log** under `<build>/flow-logs/<run>/`, together with
   `meta.tsv`, `key<TAB>value` rows appended so that the last row for a key
-  wins. The keys are those of the table below;
+  wins. The keys are those of the table below. Beside it, `tools.tsv`: every
+  tool the stages run, as `hdl/scripts/tool-versions.sh` resolves it, one row
+  per binary;
 - **record every stage's verdict**: `ok`, `FAIL`, `KILLED`, `MISSING`,
   `PARTIAL`, `n/a`, `unserved`, `reused` or `not-run`. A stage that the
   design's `flow:` row skips MUST be recorded with that row's verdict, `n/a` or
@@ -294,7 +296,8 @@ spire_python      SPIRE_PYTHON, the interpreter of Spire's venv
 orfs              OPENROAD_ROOT's 8-digit HEAD, then its repository-relative path
 orfs_pin          the toolchains/openroad pin, or not pinned
 python            python --version
-yosys             yosys -V without its git sha, or not on PATH
+yosys             the Yosys on PATH, which impl-gate and rtl run: yosys -V without its git sha, or not on PATH
+yosys_flow        the Yosys synth, lec, pnr and signoff run (YOSYS_EXE, D-0031): tools.tsv's Yosys row, "<version> (<path>)", or not recorded
 verilator         verilator --version, or not on PATH
 gpp               g++ --version's first line, or not on PATH
 cmake             cmake --version's first line, or not on PATH
@@ -312,6 +315,10 @@ stopped_stage     the stage it stopped
 src_written_n     how many paths of the frozen copy a stage wrote, when any did
 src_written       those paths, ", "-joined
 ```
+
+`yosys` and `yosys_flow` are two keys because a run uses two Yosys builds when
+PATH's is not `YOSYS_EXE`, and `yosys_flow` is the one every measured number
+went through ([[D-0031]]).
 
 `scripts/tests/test_harness_ndf_cli.py` holds this table to the `meta` calls in
 `flow.sh` ([[VER-CLI-001]]).

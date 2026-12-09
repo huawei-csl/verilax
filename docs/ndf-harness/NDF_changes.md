@@ -28,6 +28,21 @@ and any baseline bump as needing explicit human approval.
   `25C` at TT on the next P&R run; fir's existing record keeps `0C` and the
   report flags it as a run from before the override.
 
+### 2026-12-09 — `meta.tsv` records the Yosys the measuring stages run
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `30-interfaces/cli.md`, `decisions/` · prefixes `CLI` `D` · baseline `spec-v0.1`
+- **Kind:** refined, decision
+- **Source:** [[D-0031]]; a run record saying Yosys 0.51 (PATH) over synthesis,
+  equivalence and P&R run by a 0.63 `YOSYS_EXE`
+- **Clauses added:** `D-0031`
+- **Clauses modified:** `CLI-FLOW-002` (new key `yosys_flow`, copied from
+  `tools.tsv`'s Yosys row; `yosys` stays the one on PATH, its row now says what
+  runs it; the run directory's `tools.tsv` is named). No `since=` or baseline
+  change.
+- **Invalidates:** nothing measured. Records from before have no `yosys_flow`;
+  the report renders them as before.
+
 ### 2026-12-08 — the status board's shared explanations move to one reading guide
 
 - **Author:** andri · **Commit:** this entry's

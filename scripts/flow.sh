@@ -2103,8 +2103,8 @@ meta orfs           "$(git -C "${OPENROAD_ROOT}" rev-parse --short=8 HEAD 2>/dev
 meta orfs_pin       "$(git rev-parse --short=8 :toolchains/openroad 2>/dev/null || echo 'not pinned')"
 meta python         "$(${PYTHON} --version 2>&1)"
 # The Yosys on PATH, as CLI-FLOW-002 defines the key -- which is gen-rtl.sh's
-# --check, not what synth.sh, lec.sh and ORFS run (YOSYS_EXE). tools.tsv below
-# has both, with the stages each one serves, and the report reads that.
+# --check and ndf2rtl.py's gate (impl-gate, rtl), not what synth.sh, lec.sh and
+# ORFS run (YOSYS_EXE). That one is `yosys_flow`, below, read from tools.tsv.
 meta yosys          "$(yosys -V 2>/dev/null | head -1 | sed 's/ (git sha1.*//' || echo 'not on PATH')"
 meta verilator      "$(verilator --version 2>/dev/null || echo 'not on PATH')"
 meta gpp            "$(g++ --version 2>/dev/null | head -1 || echo 'not on PATH')"
@@ -2118,6 +2118,15 @@ meta pandoc         "$(pandoc --version 2>/dev/null | head -1 || echo 'not on PA
 # The script lists an absent tool as a row and exits 0; a run with no table at
 # all is rendered from meta.tsv's rows, as a run from before it is.
 "${REPO_DIR}/hdl/scripts/tool-versions.sh" --hdl "${DESIGN_HDL:-}" > "${RUN_DIR}/tools.tsv" 2>/dev/null || true
+# The Yosys the measurement stages run -- synth.sh, lec.sh, and ORFS under pnr
+# and signoff -- as tool-versions.sh resolved it (YOSYS_EXE), with its path:
+# "<version> (<path>)". Read out of the row just written rather than probed a
+# second time, so meta.tsv and the tool table cannot name two different
+# binaries. The row is `Yosys` when PATH's yosys is the same binary,
+# `Yosys (YOSYS_EXE)` when it is not (CLI-FLOW-002, docs/ndf-harness D-0031).
+meta yosys_flow     "$(awk -F'\t' '$1 == "Yosys" || $1 == "Yosys (YOSYS_EXE)" { print $2 " (" $3 ")"; f = 1; exit }
+                                    END { if (!f) print "not recorded: no Yosys row in tools.tsv" }' \
+                         "${RUN_DIR}/tools.tsv" 2>/dev/null || echo 'not recorded: no tools.tsv')"
 meta host           "$(uname -n)"
 meta kernel         "$(uname -sr)"
 meta cores          "${PNR_CORES:-$(nproc 2>/dev/null || echo '?') (every core; no --cores)}"
