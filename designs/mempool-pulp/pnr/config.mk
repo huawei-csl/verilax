@@ -23,6 +23,15 @@ export SYNTH_HDL_FRONTEND = slang
 export SYNTH_BLACKBOXES   = fakeram7_256x32m fakeram7_64x256m
 
 export CORNER          = TC
+
+# ASAP7's threshold flavour, stated rather than left to the platform default
+# so that pnr.sh records it as this file's choice and the reports name it.
+# This is what synth reads too, through ORFS's front-end. It must agree with
+# `vt:` in designs/mempool-pulp/design.yaml, which the scripts that read the
+# manifest use (scripts/design-consistency.py checks the pair). RVT is the
+# platform default, so stating it changes no result.
+export ASAP7_USE_VT    = RVT
+
 export CORNERS         = tc bc
 export TC_LIB_FILES    = $(TC_NLDM_LIB_FILES) $(ADDITIONAL_LIBS)
 export BC_LIB_FILES    = $(BC_NLDM_LIB_FILES) $(ADDITIONAL_LIBS)

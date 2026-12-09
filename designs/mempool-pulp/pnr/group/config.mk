@@ -1,7 +1,8 @@
 # COPIED from designs/mempool/pnr/ at 3adf0e1 (TODO #148e), paths renamed and
 # nothing else changed but the per-corner abstract libs (_tc/_bc, not _typ),
 # the RO cache's SRAM (D-0007), the wider channels (D-0009, then D-0011),
-# placement without routability mode (D-0010) and at a fixed density (D-0012);
+# placement without routability mode (D-0010), at a fixed density (D-0012)
+# and ASAP7_USE_VT stated;
 # D-* and clause references are the mempool tree's.
 #
 # MemPool's group, assembled over sixteen hardened tiles (TODO #141f, D-0031).
@@ -39,6 +40,13 @@ export SYNTH_HDL_FRONTEND = slang
 export SYNTH_HIERARCHICAL = 0
 
 export CORNER       = TC
+
+# ASAP7's threshold flavour, stated so the reports name it: the same as
+# ../config.mk and `vt:` in designs/mempool-pulp/design.yaml, and
+# scripts/design-consistency.py checks every config.mk under pnr/. RVT is the
+# platform default, so stating it changes no result.
+export ASAP7_USE_VT = RVT
+
 export CORNERS      = tc bc
 export TC_LIB_FILES = $(TC_NLDM_LIB_FILES) $(ADDITIONAL_LIBS)
 export BC_LIB_FILES = $(BC_NLDM_LIB_FILES) $(MP_TILE_RES)/mp_tile_bc.lib $(MP_ROC_LIB)

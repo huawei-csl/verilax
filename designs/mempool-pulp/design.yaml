@@ -71,6 +71,14 @@ signoff-drc: metal/tiled front/deep lup/deep
 
 tests: designs/mempool-pulp/tests
 
+# ASAP7's threshold flavour. This design's synth is ORFS's own front-end, which
+# reads ASAP7_USE_VT from pnr/config.mk; this field is what the scripts that
+# read the manifest use (power.sh, experiment.py), so every config.mk under
+# pnr/ sets the same, and scripts/design-consistency.py checks that they agree.
+# Stated rather than left to the platform default so the reports name it. RVT
+# is the platform default, so stating it changes no result.
+vt: RVT
+
 # What the flow does for this design, stage by stage, in the order it runs them.
 # Every stage `harness.yaml` declares has a row here and `scripts/design.py
 # check` refuses a manifest that is missing one: a stage added to the flow is a
