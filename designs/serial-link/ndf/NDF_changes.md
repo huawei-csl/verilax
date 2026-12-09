@@ -5,6 +5,19 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-09 — the upstream testbench runs: VER-TB-001 passes, Q-001 closed
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `50-verification/acceptance.md`, `open/Q-001.md` · prefixes `VER` `Q` · baseline `spec-v0.1`
+- **Kind:** question
+- **Source:** the suite's `tb_axi_slink`, 16 cases, under Verilator `ea338be9`
+  and Z3 4.13.3 installed by `hdl/scripts/pulp-suite.sh`, 2026-12-09.
+- **Clauses added:** none.
+- **Clauses modified:** `VER-TB-001` (names its command and model; no longer
+  owed; `since=` unchanged); `Q-001` (`status=open` → `closed`, closing section
+  added).
+- **Invalidates:** nothing.
+
 ### 2026-12-08 — tree opened at `spec-v0.1`, projecting the suite's package at its pin
 
 - **Author:** agent · **Commit:** this entry's

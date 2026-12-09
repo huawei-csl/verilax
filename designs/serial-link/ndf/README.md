@@ -7,12 +7,13 @@ eight double-data-rate lanes and a forwarded clock, with credit-based flow
 control and an APB register file. It is the smallest of the four suite designs
 projected here, beside `cvfpu-fma`, `ibex` and `cv32e40p`.
 
-**The sources are fetched at a pin and elaborate; the testbench has not run.**
+**The sources are fetched at a pin, elaborate, and pass the suite's testbench.**
 `hdl/scripts/pulp-suite.sh` fetches them outside the repository and checks them
 against their digests ([[VER-PIN-001]], [[D-0002]]). The configuration, the
 ports, the layers and the register map are checked against the sources
-([[VER-ELAB-001]], [[VER-PORT-001]], [[VER-STRUCT-001]], [[VER-REG-001]]); the behaviour clauses wait on the upstream testbench, which
-needs a simulator this host does not have ([[Q-001]]).
+([[VER-ELAB-001]], [[VER-PORT-001]], [[VER-STRUCT-001]], [[VER-REG-001]]); the
+link's behaviour by the upstream testbench under the suite's pinned simulator
+([[VER-TB-001]]).
 
 ## Authority
 
@@ -51,5 +52,6 @@ are relative to the package's `serial_link/` directory, which
 ## Status
 
 Baseline `spec-v0.1`, `status=draft`. Five of the six acceptance criteria run
-on every test run; [[VER-TB-001]], the one that exercises the link, is owed
-([[Q-001]]). Whether the receiver can be overrun is open ([[Q-002]]).
+on every test run; [[VER-TB-001]], the one that exercises the link, runs when
+`PULP_SUITE_TESTBENCH=1` and passed all 16 cases on 2026-12-09 ([[Q-001]],
+closed). Whether the receiver can be overrun is open ([[Q-002]]).

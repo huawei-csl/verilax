@@ -44,10 +44,11 @@ flow:
   check-pycc:    n/a       same as rtl — there is no pyCircuit source to lower
   soc:           n/a       no SoC and no register map are generated for this design
   fw:            n/a       this block executes no programs, so there are none to build
-  rtlsim:        unserved  owed the upstream testbench's 16 cases, which need the suite's pinned
-    Verilator; the host's refuses the AXI test library (ndf/open/Q-001.md)
-  conform-rtl:   unserved  owed the testbench's back-to-back comparison as the oracle run; it has
-    not run here (ndf/open/Q-001.md)
+  rtlsim:        unserved  the upstream testbench's 16 cases run with the suite's pinned
+    Verilator and Z3 — hdl/scripts/pulp-suite.sh testbench serial-link, or the unit tests with
+    PULP_SUITE_TESTBENCH=1 — and the flow has no stage that calls them
+  conform-rtl:   unserved  owed the testbench's back-to-back comparison as the oracle run inside
+    the flow; it runs outside it today (VER-TB-001)
   check-backends: n/a       this stage diffs the two pycc backends of one design, and this design
     has no pyCircuit source and so no pair to compare
   sweep:         n/a       check-backends across a corpus — same reason

@@ -1,10 +1,14 @@
-"""Acceptance checks of designs/serial-link/ndf/50-verification/acceptance.md
-that run without the upstream testbench: VER-PIN-001, VER-ELAB-001, VER-REG-001.
-Every expected value is read out of its clause's normative block."""
+"""Acceptance checks of designs/serial-link/ndf/50-verification/acceptance.md.
+
+VER-PIN-001, VER-ELAB-001, VER-REG-001, VER-PORT-001 and VER-STRUCT-001 run on
+every test run. VER-TB-001, the suite's testbench under its pinned simulator,
+runs when PULP_SUITE_TESTBENCH=1. Every expected value is read out of its
+clause's normative block."""
 
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -146,3 +150,17 @@ def test_ver_struct_001_layers_present_and_absent(modules):
             assert module not in modules, module
         else:
             assert module in modules, module
+
+
+def test_ver_tb_001_two_links_back_to_back(pkg):
+    """The suite's 16 one-channel cases under its pinned Verilator and Z3. The
+    cases with reads spend about half an hour each in the solver, so this runs
+    only with PULP_SUITE_TESTBENCH=1."""
+    if os.environ.get("PULP_SUITE_TESTBENCH") != "1":
+        pytest.skip("the suite's testbenches run with PULP_SUITE_TESTBENCH=1")
+    p = subprocess.run(["bash", str(SUITE), "testbench", "serial-link"], capture_output=True,
+                       text=True, timeout=4 * 3600)
+    rows = dict(l.split("\t") for l in p.stdout.splitlines() if "\t" in l)
+    listed = (pkg / "data" / "tb_axi_slink" / "testcases.txt").read_text().split()
+    assert len(listed) == 16
+    assert {t: rows.get(t) for t in listed} == {t: "pass" for t in listed}
