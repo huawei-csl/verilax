@@ -306,7 +306,15 @@ for m in ${targets}; do
             printf 'hierarchy -top %s\n' "${m}"
             printf 'proc\n'
             printf 'flatten %s\n' "${kids}"
-            printf 'opt_expr\nopt_clean\n'
+            # The same `opt` the gold side's `prep` runs, so the two copies of
+            # the RTL children are optimised alike (TODO #166c). Without it
+            # gold's opt_muxtree rewrites a mux inside its own context, leaves
+            # the rewritten net's name on a different signal, and equiv_make
+            # pairs it by name with the gate side's untouched net: jpegdec's
+            # top row was 46 781 proven, 4 unproven between two copies of one
+            # RTL. With it: 46 781 proven, 0 unproven. RTL to RTL, -keepdc:
+            # the claim about the mapped module is unchanged.
+            printf 'opt_expr\nopt -noff -keepdc\nopt_clean\n'
             printf 'design -stash rtl\n'
             printf 'design -reset\n'
         fi
@@ -391,7 +399,7 @@ EOF
                 printf 'hierarchy -top %s\n' "${m}"
                 printf 'proc\n'
                 printf 'flatten %s\n' "${kids}"
-                printf 'opt_expr\nopt_clean\n'
+                printf 'opt_expr\nopt -noff -keepdc\nopt_clean\n'
                 printf 'design -stash rtl\n'
                 printf 'design -reset\n'
             fi
