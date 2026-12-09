@@ -101,8 +101,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"power_driver: {d}", file=sys.stderr)
         raise SystemExit("power_driver: the netlist disagrees with the reference; "
                          "no power figure for a block that computes something else")
-    print(f"workload={args.workload} streams=1 cycles={len(prog)} "
-          f"samples={rep.results_checked} scope=TOP/aes128_top")
+    # scope= first: power.sh reads it as the line's leading field.
+    print(f"scope=TOP/aes128_top workload={args.workload} streams=1 "
+          f"cycles={len(prog)} samples={rep.results_checked}")
     return 0
 
 
