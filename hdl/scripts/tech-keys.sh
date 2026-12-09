@@ -16,8 +16,10 @@
 # conditions, and that is what every number timed or powered against it means.
 # The two do not agree on ASAP7 as ORFS vendors it -- its config.mk has
 # TC_TEMPERATURE = 0C and BC_TEMPERATURE = 25C, while the TT liberty says 25 C
-# and the FF one 0 C -- so pnr.sh records ORFS's figure beside this one rather
-# than in its place.
+# and the FF one 0 C. pnr.sh and signoff.sh therefore hand ORFS the liberty's
+# figures (orfs_temperature_args, below), and pnr.sh still records the value
+# ORFS resolved as `orfs_temperature`, beside this one: a run from before the
+# override says 0C there, and the report flags it.
 
 # liberty_pvt <liberty> — "<volts> <celsius> <operating-conditions>", from the
 # library's nom_voltage, nom_temperature and default_operating_conditions. A
@@ -61,4 +63,31 @@ tech_keys() {
 # orfs_corner_of <TT|FF|SS> — the liberty's corner name in ORFS's spelling.
 orfs_corner_of() {
     case "$1" in TT) printf 'TC' ;; FF) printf 'BC' ;; SS) printf 'WC' ;; *) printf '%s' "$1" ;; esac
+}
+
+# orfs_temperature_args <asap7-platform-dir> — `TC_TEMPERATURE=25C` and its BC
+# and WC siblings, one make command-line argument per line, each read out of
+# that corner's RVT liberty (nom_temperature). A corner whose liberty cannot be
+# read prints nothing, and ORFS keeps its own figure for it.
+#
+# WHY. toolchains/openroad/flow/platforms/asap7/config.mk (ORFS, unchanged
+# upstream as of 2026-12) sets BC_TEMPERATURE = 25C and TC_TEMPERATURE = 0C:
+# swapped, against asap7sc7p5t_*_TT_* (PVT_0P7V_25C) and *_FF_* (0.77 V, 0 C).
+# ORFS derives TEMPERATURE = $($(CORNER)_TEMPERATURE) from them. At the pinned
+# ORFS no flow script, platform script or OpenROAD step reads TEMPERATURE or
+# the per-corner variables -- the corner's liberty files carry the conditions
+# the cells were timed and powered at -- so the swap mislabels a corner and
+# changes no figure. It is corrected here, on the command line (which beats
+# config.mk's `export ... =` and survives UNSET_AND_MAKE as COMMAND_LINE_ARGS),
+# not in the submodule, so any ORFS step that starts reading it reads the
+# right value. docs/ndf-harness D-0032.
+orfs_temperature_args() {
+    local dir="$1/lib/NLDM" c f t
+    for c in TT FF SS; do
+        f=$(ls "${dir}"/asap7sc7p5t_SIMPLE_RVT_"${c}"_nldm_*.lib* 2>/dev/null | head -1 || true)
+        [ -n "${f}" ] || continue
+        t=$(liberty_pvt "${f}" | cut -d' ' -f2)
+        case "${t}" in ''|'?') continue ;; esac
+        printf '%s_TEMPERATURE=%sC\n' "$(orfs_corner_of "${c}")" "$(awk -v t="${t}" 'BEGIN { printf "%g", t }')"
+    done
 }

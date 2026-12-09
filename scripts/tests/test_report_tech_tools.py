@@ -82,6 +82,64 @@ def test_tech_keys_are_the_rows_the_report_reads(tmp_path):
     assert FR.corner_said("TT", "0.7", "25") == "TT (ORFS TC) 0.70 V 25 °C"
 
 
+def _asap7_platform(tmp_path: Path, temps: dict[str, str]) -> Path:
+    """An invented asap7 platform dir: one RVT liberty per corner, at `temps`."""
+    lib = tmp_path / "asap7" / "lib" / "NLDM"
+    lib.mkdir(parents=True)
+    for corner, t in temps.items():
+        text = LIBERTY.replace("nom_temperature : 25;", f"nom_temperature : {t};")
+        (lib / f"asap7sc7p5t_SIMPLE_RVT_{corner}_nldm_211120.lib.gz").write_bytes(
+            gzip.compress(text.encode()))
+    return tmp_path / "asap7"
+
+
+def test_orfs_gets_the_liberty_temperature_of_each_corner(tmp_path):
+    plat = _asap7_platform(tmp_path, {"TT": "25", "FF": "0", "SS": "100"})
+    assert _bash(f"orfs_temperature_args {plat}").splitlines() == [
+        "TC_TEMPERATURE=25C", "BC_TEMPERATURE=0C", "WC_TEMPERATURE=100C"]
+    # A corner with no readable liberty is left to ORFS, never guessed.
+    plat2 = _asap7_platform(tmp_path / "two", {"TT": "25.000"})
+    assert _bash(f"orfs_temperature_args {plat2}").splitlines() == ["TC_TEMPERATURE=25C"]
+    assert _bash(f"orfs_temperature_args {tmp_path / 'none'}") == ""
+
+
+def test_pnr_and_signoff_hand_orfs_the_liberty_temperatures():
+    pnr = (REPO_ROOT / "hdl" / "scripts" / "pnr.sh").read_text()
+    # The build's command line and the query pnr.txt's orfs_temperature comes from.
+    assert 'orfs_temperature_args "${ORFS}/platforms/asap7"' in pnr
+    args = pnr[pnr.index("make_args=(\n"):pnr.index("\n)\n", pnr.index("make_args=(\n"))]
+    assert "ORFS_TEMP_ARGS" in args
+    query = pnr[pnr.index("CORNER_Q=$(make "):pnr.index("print-corner -s")]
+    assert "ORFS_TEMP_ARGS" in query
+    signoff = (REPO_ROOT / "hdl" / "scripts" / "signoff.sh").read_text()
+    assert 'orfs_temperature_args "${ORFS}/platforms/asap7"' in signoff
+
+
+def _orfs_flow() -> Path | None:
+    r = subprocess.run(["bash", "-c", f'. {REPO_ROOT}/hdl/scripts/toolchains.sh >/dev/null 2>&1; '
+                        'printf %s "${ORFS_DIR:-}"'], capture_output=True, text=True,
+                       cwd=REPO_ROOT)
+    p = Path(r.stdout.strip()) if r.stdout.strip() else None
+    return p if p and (p / "platforms" / "asap7" / "config.mk").is_file() else None
+
+
+def test_the_override_reaches_orfs_resolved_temperature(tmp_path):
+    """Against the real ORFS platform: TEMPERATURE derives from the overridden
+    per-corner figure, for the corner a design maps at."""
+    orfs = _orfs_flow()
+    if orfs is None:
+        pytest.skip("no ORFS checkout with an asap7 platform on this host")
+    cfg = REPO_ROOT / "designs" / "fir" / "pnr" / "config.mk"
+    args = _bash(f"orfs_temperature_args {orfs / 'platforms' / 'asap7'}").split()
+    assert "TC_TEMPERATURE=25C" in args
+    r = subprocess.run(
+        ["make", "-C", str(orfs), f"DESIGN_CONFIG={cfg}", f"WORK_HOME={tmp_path}", *args,
+         "--eval=print-t: ; @echo \"$(CORNER)|$(TEMPERATURE)|$(BC_TEMPERATURE)\"",
+         "print-t", "-s"], capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stderr[-2000:]
+    assert r.stdout.strip().splitlines()[-1] == "TC|25C|0C"
+
+
 @pytest.mark.parametrize("script", ["synth.sh", "pnr.sh", "power.sh"])
 def test_every_leg_writes_its_technology_through_the_one_helper(script):
     src = (REPO_ROOT / "hdl" / "scripts" / script).read_text()
@@ -206,7 +264,8 @@ TECH = ("platform\tasap7\ncell_library\tasap7sc7p5t\ncell_tracks\t7.5\nvt\t{vt}\
         "orfs_corner\tTC\nvoltage_v\t0.7\ntemperature_c\t25\n")
 
 
-def _render(tmp_path: Path, tools: bool = True, pnr_vt: str = "SLVT") -> str:
+def _render(tmp_path: Path, tools: bool = True, pnr_vt: str = "SLVT",
+            orfs_temp: str = "0C") -> str:
     build = tmp_path / "build"
     (build / "synth").mkdir(parents=True)
     (build / "pnr").mkdir()
@@ -217,7 +276,7 @@ def _render(tmp_path: Path, tools: bool = True, pnr_vt: str = "SLVT") -> str:
     (build / "pnr" / "pnr.txt").write_text(
         "# top placed and routed on ASAP7\n#\n" + TECH.format(vt=pnr_vt)
         + "hold_corner\tFF\nhold_voltage_v\t0.77\nhold_temperature_c\t0\n"
-        "orfs_temperature\t0C\nclock_period_ps\t250\nsetup_slack_ns\t0.010\n"
+        f"orfs_temperature\t{orfs_temp}\nclock_period_ps\t250\nsetup_slack_ns\t0.010\n"
         "fmax_mhz\t4166.7\ndesign_area_um2\t9\n")
     run = tmp_path / "run"
     run.mkdir()
@@ -248,8 +307,9 @@ def test_the_technology_leads_the_report(tmp_path):
                  "Vt SLVT", "setup corner TT (ORFS TC) 0.70 V 25 °C",
                  "hold also analysed at FF (ORFS BC) 0.77 V 0 °C", "clock target 250 ps"):
         assert part in line, part
-    # ORFS's own temperature for TC disagrees with the liberty, and the line says so.
-    assert "assigns this corner 0C" in line
+    # ORFS's own temperature for TC disagrees with the liberty -- a record from
+    # before pnr.sh passed the liberty's -- and the line says so.
+    assert "assigned this corner 0C" in line and "no figure moves" in line
     # Every group carries its source, its corner/Vt and its date.
     assert "`pnr` · " in sec2 and "TT/SLVT" in sec2 and "`synth` · " in sec2
     assert "**The two fmax figures differ" in sec2
@@ -284,3 +344,13 @@ def test_an_old_run_keeps_its_rows_and_says_which_yosys(tmp_path):
     prov = md.split("# Provenance of the latest run")[1].split("\n# ")[0]
     assert "## Tools" not in prov
     assert "| yosys on PATH — synth, lec and pnr run YOSYS_EXE" in prov
+
+
+def test_a_current_run_raises_no_temperature_flag(tmp_path):
+    """Once ORFS is handed the liberty's temperature, its figure and the
+    liberty's agree, and the technology line says nothing about it."""
+    md = _render(tmp_path, orfs_temp="25C")
+    sec2 = md.split("# Area, timing, latency and power")[1].split("\n# ")[0]
+    line = next(l for l in sec2.splitlines() if l.startswith("**Technology.**"))
+    assert "assigned this corner" not in line
+

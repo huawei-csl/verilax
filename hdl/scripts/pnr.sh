@@ -264,6 +264,12 @@ if [ -n "${LONGRUN_DMTCP:-}" ]; then
     OPENROAD_EXE="$("${HERE}/longrun.sh" wrapper "${OPENROAD_EXE}" "${WORK}/longrun")"
     printf '[pnr] OpenROAD under DMTCP: %s (checkpoint/stop with hdl/scripts/longrun.sh)\n' "${OPENROAD_EXE}" >&2
 fi
+# ASAP7's corner temperatures as its liberties state them, on the command line:
+# ORFS's platforms/asap7/config.mk swaps TC (0C) and BC (25C), and TEMPERATURE
+# derives from them. A label at the pinned ORFS -- nothing there reads it -- but
+# pnr.txt records it, and it is corrected here rather than in the submodule
+# (hdl/scripts/tech-keys.sh orfs_temperature_args, docs/ndf-harness D-0032).
+mapfile -t ORFS_TEMP_ARGS < <(orfs_temperature_args "${ORFS}/platforms/asap7")
 make_args=(
     -C "${ORFS}"
     DESIGN_CONFIG="${CONFIG}"
@@ -272,6 +278,7 @@ make_args=(
     OPENROAD_EXE="${OPENROAD_EXE}"
     YOSYS_EXE="${YOSYS_EXE}"
     ISSUE_VARIABLES=
+    ${ORFS_TEMP_ARGS[@]+"${ORFS_TEMP_ARGS[@]}"}
     -j "${JOBS}"
 )
 [ -n "${INCDIRS}" ] && make_args+=(VERILOG_INCLUDE_DIRS="${INCDIRS% }")
@@ -327,6 +334,7 @@ corner_lib() {  # ORFS corner tag -> the name the liberty spells it with
 # the liberty files each corner reads -- so the record says what ORFS used, not
 # what this script would have guessed from config.mk.
 CORNER_Q=$(make -C "${ORFS}" DESIGN_CONFIG="${CONFIG}" WORK_HOME="${WORK}" \
+                ${ORFS_TEMP_ARGS[@]+"${ORFS_TEMP_ARGS[@]}"} \
                 --eval='print-corner: ; @echo "$(CORNER)|$(VOLTAGE)|$(CORNERS)|$(strip $(VT_LIST))|$(strip $(ASAP7_USE_VT))|$(TEMPERATURE)|$(TC_$(LIB_MODEL)_LIB_FILES)|$(BC_$(LIB_MODEL)_LIB_FILES)|$(WC_$(LIB_MODEL)_LIB_FILES)"' \
                 print-corner -s 2>/dev/null | tail -1 || true)
 CORNER_EFF=${CORNER_Q%%|*}
@@ -593,6 +601,8 @@ if [ "${coherent}" = 1 ]; then
         # ORFS's own spelling of the corner set and of CORNER's conditions. Kept
         # apart from voltage_v/temperature_c: ORFS's asap7 config gives TC 0C
         # where the TT liberty says 25 C, and the liberty is what the cells mean.
+        # Since ORFS_TEMP_ARGS the two agree; a record where they do not is a run
+        # from before the override, and the report says so.
         [ -n "${CORNER_EFF}" ]  && printf 'orfs_map_corner\t%s\n' "${CORNER_EFF}"
         [ -n "${CORNERS_EFF}" ] && printf 'orfs_corners\t%s\n' "${CORNERS_EFF}"
         [ -n "${CORNER_V}" ]    && printf 'orfs_voltage_v\t%s\n' "${CORNER_V}"

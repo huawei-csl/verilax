@@ -329,6 +329,12 @@ export KLAYOUT_BIN="${KLAYOUT_BIN:-${KLAYOUT_CMD:-}}"
 KLAYOUT_CMD="${HERE}/klayout-capped.sh"
 make_args+=(KLAYOUT_CMD="${KLAYOUT_CMD}")
 [ "${VARIANT}" = base ]    || make_args+=(FLOW_VARIANT="${VARIANT}")
+# ASAP7's corner temperatures as its liberties state them, as pnr.sh passes them:
+# ORFS's platforms/asap7/config.mk swaps TC and BC (hdl/scripts/tech-keys.sh
+# orfs_temperature_args says why, and that nothing in ORFS reads them yet).
+. "${HERE}/tech-keys.sh"
+while IFS= read -r _t; do make_args+=("${_t}"); done \
+    < <(orfs_temperature_args "${ORFS}/platforms/asap7")
 
 # A tile size for THIS die, in um: the die's own width over sqrt(4 x threads),
 # so the layout is about four tiles per thread. Reads the DEF the same run

@@ -2120,11 +2120,15 @@ def technology_line(tech: dict, design_tech: dict, p: dict, s: dict, w: dict,
             parts.append(f"clock target {per} ps")
     said = "**Technology.** " + " · ".join(parts) + "."
     # ORFS's asap7 config.mk gives TC 0C and BC 25C; the liberties say the reverse.
+    # pnr.sh hands ORFS the liberty's figures since docs/ndf-harness D-0032, so the
+    # two agree on a current run and this fires only on a record from before it.
+    # At the pinned ORFS the value is a label: nothing there reads TEMPERATURE.
     o_t, l_t = tp.get("orfs_temperature", ""), tp.get("temperature_c", "")
     if o_t and l_t and _celsius(o_t.rstrip("Cc")) != _celsius(l_t):
         said += (f" The temperature is the liberty's own (`{tp.get('operating_conditions', '?')}`); "
-                 f"ORFS's platform config assigns this corner {o_t}, which no cell was "
-                 "characterised at.")
+                 f"ORFS's platform config assigned this corner {o_t}, which no cell was "
+                 "characterised at — a run from before `pnr.sh` passed ORFS the liberty's "
+                 "temperatures. The label was wrong; no ORFS step read it, so no figure moves.")
     return said
 
 

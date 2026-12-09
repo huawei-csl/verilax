@@ -118,12 +118,12 @@ say so. The search returns 0 when the target itself closed (`at-target`), and
 2 when a slower clock closed (`relaxed`) or none did (`none`). The design's SDC
 MUST NOT be changed: moving a target is a clause edit in the design's NDF.
 
-## `pnr.sh` refuses a full disk, may run OpenROAD resumably, and names its pyCircuit {#STG-BODY-006}
+## `pnr.sh` refuses a full disk, may run OpenROAD resumably, names its pyCircuit, and gives ORFS the liberty's temperatures {#STG-BODY-006}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=STG-BODY-003
      derived-from=hdl/scripts/pnr.sh -->
 
-Three things `pnr.sh` does around the ORFS run that [[STG-BODY-003]] calls it for
-([[D-0024]]):
+Four things `pnr.sh` does around the ORFS run that [[STG-BODY-003]] calls it for
+([[D-0024]], [[D-0032]]):
 
 - **Free disk.** Before it writes anything under its work directory, `pnr.sh`
   MUST measure the free space there in whole GiB and, when `PNR_MIN_FREE_GB`
@@ -146,6 +146,14 @@ Three things `pnr.sh` does around the ORFS run that [[STG-BODY-003]] calls it fo
   `HEAD` of `SPIRE_ROOT`. (The `6` stays in the
   line, where `DESIGN_PYCIRCUIT` once put `4` or `6`, so the line reads as it
   always did.)
+- **Corner temperatures.** `pnr.sh` MUST pass ORFS, as make command-line
+  arguments, `TC_TEMPERATURE`, `BC_TEMPERATURE` and `WC_TEMPERATURE` set to the
+  `nom_temperature` of the asap7 platform's RVT liberty for TT, FF and SS, with
+  a `C` suffix, on the build's command line and on the query that
+  `pnr.txt`'s `orfs_temperature` row is read from. A corner whose liberty
+  cannot be read MUST be left to ORFS. `signoff.sh` MUST pass the same
+  arguments to its ORFS targets. ORFS's `platforms/asap7/config.mk` swaps TC
+  and BC, and the vendored submodule is not edited to correct it ([[D-0032]]).
 
 ## The pyCircuit 6 wrapper declares a 1-bit port as a scalar {#STG-BODY-007}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=STG-STAGE-002

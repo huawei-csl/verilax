@@ -11,6 +11,23 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-09 — ORFS gets ASAP7's corner temperatures from the liberties
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `20-behavior/flow-stages.md`, `decisions/` · prefixes `STG` `D` · baseline `spec-v0.1`
+- **Kind:** refined, decision
+- **Source:** [[D-0032]]; ORFS's `platforms/asap7/config.mk` (TC 0C, BC 25C)
+  against the ASAP7 liberties (TT 25 °C, FF 0 °C)
+- **Clauses added:** `D-0032`
+- **Clauses modified:** `STG-BODY-006` (a fourth behaviour: `pnr.sh`, and
+  `signoff.sh` likewise, pass `TC_`/`BC_`/`WC_TEMPERATURE` from the liberties
+  on ORFS's command line; title and "Three" → "Four"). No `since=` or baseline
+  change.
+- **Invalidates:** no number. Nothing in the pinned ORFS reads the
+  temperature variables. `pnr.txt`'s `orfs_temperature` changes from `0C` to
+  `25C` at TT on the next P&R run; fir's existing record keeps `0C` and the
+  report flags it as a run from before the override.
+
 ### 2026-12-08 — the status board's shared explanations move to one reading guide
 
 - **Author:** andri · **Commit:** this entry's
