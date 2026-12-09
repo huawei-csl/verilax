@@ -212,6 +212,9 @@ flock -u 9
 
 # Its own git: the checkout's objects, the run's commit, the run's branch name.
 git -C "${WORK}" init -q
+# A git with no templates (the host's, bound into the cluster's chroot) makes
+# no .git/info; the exclude file below goes there.
+mkdir -p "${WORK}/.git/info"
 printf '%s\n' "${OBJECTS}" > "${WORK}/.git/objects/info/alternates"
 if [ -n "${BRANCH}" ]; then
     git -C "${WORK}" symbolic-ref HEAD "refs/heads/${BRANCH}"

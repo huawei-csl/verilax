@@ -79,7 +79,8 @@ def test_the_copy_is_the_snapshot_and_its_own_repository(repo: Path) -> None:
 
 
 def test_without_rsync_tar_makes_the_same_copy(repo: Path, tmp_path: Path) -> None:
-    # The cluster's chroot has no rsync; the copy must not depend on it.
+    # The cluster's chroot has no rsync, and its git (the host's, bound in)
+    # finds no templates; the copy must depend on neither.
     (repo / "scripts/run.sh").write_text("#!/bin/sh\n")
     (repo / "scripts/run.sh").chmod(0o755)
     (repo / "scripts/alias.py").symlink_to("tool.py")
@@ -95,7 +96,8 @@ def test_without_rsync_tar_makes_the_same_copy(repo: Path, tmp_path: Path) -> No
             if t.name != "rsync" and not (bindir / t.name).exists() and os.access(t, os.X_OK):
                 (bindir / t.name).symlink_to(t)
     out = subprocess.run(["bash", str(SRC_COPY), str(repo)], check=True, capture_output=True,
-                         text=True, env={**os.environ, "PATH": str(bindir)})
+                         text=True, env={**os.environ, "PATH": str(bindir),
+                                         "GIT_TEMPLATE_DIR": str(tmp_path / "no-templates")})
     src = Path(out.stdout.strip())
     assert not (src / "scripts/tool.py").exists()
     assert (src / "scripts/run.sh").stat().st_mode & 0o111
