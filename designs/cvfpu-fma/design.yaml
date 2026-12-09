@@ -4,9 +4,10 @@
 # A projection, as h264 is: the implementation is upstream's SystemVerilog with
 # the suite's patches, fetched outside the repository at a pinned digest by
 # hdl/scripts/pulp-suite.sh (ndf/decisions/D-0002.md). The stages that generate
-# or lower pyCircuit are n/a for good — the design is SystemVerilog — and every
-# stage that consumes RTL is `unserved` until the flow can read a fetched file
-# list: owed, and not yet providable.
+# or lower pyCircuit are n/a for good — the design is SystemVerilog. `synth` and
+# `pnr` read the suite's synthesis file list through ORFS's slang front end
+# (hw/syn/gen-sources.sh, pnr/config.mk, TODO #177a); the gate-level and signoff
+# stages are still owed.
 design: cvfpu-fma
 title: CVFPU fused multiply-add, binary32 — the PULP benchmark suite's fp32_fma variant, fetched and projected
 
@@ -59,15 +60,15 @@ flow:
   coverage:      n/a       interface coverage of the check-backends pair — same reason
   isa:           n/a       this unit implements no instruction set of its own — its operations
     are checked against IEEE 754 by unit (VER-ARITH-001)
-  synth:         unserved  needs synth.sh to read a file list fetched outside the repository;
-    the suite's own Yosys flow is not this flow
-  lec:           unserved  needs a netlist, and synth is unserved
+  synth:         run
+  lec:           n/a       ORFS reads the suite's SystemVerilog through slang and writes the only
+    netlist; there is no netlist of this repository's own to prove equivalent to it
   conform-synth: unserved  same oracle problem as conform-rtl, one artifact later
   dft:           unserved  no stage here checks DFT rules, inserts scan or memory BIST, or generates
     test patterns, and a manufactured part is owed all of it (docs/industrial-tasks.md)
-  pnr:           unserved  needs a netlist, and synth is unserved
+  pnr:           run
   conform-pnr:   unserved  same as conform-synth, one artifact later
-  signoff:       unserved  needs a layout, and pnr is unserved
+  signoff:       unserved  owed DRC and LVS on the routed layout; not yet run for this design
   power:         unserved  needs a routed netlist and simulated activity; neither exists
   sta-si:        unserved  pnr times the final layout on its extracted SPEF across ASAP7's corners,
     in one functional mode; nothing here analyses crosstalk or times a test mode

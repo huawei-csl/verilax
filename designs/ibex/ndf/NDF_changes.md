@@ -5,6 +5,19 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-09 — fetch enable and the interrupts driven: VER-IRQ-001, Q-001 closed
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `20-behavior/interrupts.md`, `50-verification/acceptance.md`, `open/Q-001.md` · prefixes `IRQ` `VER` `Q` · baseline `spec-v0.1`
+- **Kind:** question
+- **Source:** `main/rtl/ibex_pkg.sv` (`ExcCauseIrqNm`) and `ibex_controller.sv` at
+  the pin; this tree's `tests/irq/` bench and program, run 2026-12-09.
+- **Clauses added:** `VER-IRQ-001`.
+- **Clauses modified:** `IRQ-MAP-001` (states `mcause` for each interrupt and
+  0x8000001f for `irq_nm_i`; `since=` unchanged); `Q-001` (`status=open` →
+  `closed`, closing section added).
+- **Invalidates:** nothing.
+
 ### 2026-12-09 — tree opened at `spec-v0.1`, projecting the suite's package at its pin
 
 - **Author:** agent · **Commit:** this entry's

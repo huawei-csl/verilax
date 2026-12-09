@@ -184,3 +184,70 @@ def test_ver_hello_001(suite_run):
 
 def test_ver_irq_001(suite_run):
     assert suite_run.get("interrupt") == "pass"
+
+
+# --- VER-ISA-001: Ibex's compliance programs on this core ---------------------
+
+HARNESS = HERE / "compliance" / "cv32e40p_compliance_tb.sv"
+
+
+@pytest.fixture(scope="module")
+def compliance_sim(pkg, tmp_path_factory) -> Path:
+    """The harness compiled: the core's synthesis RTL, Ibex's bus.sv and
+    riscv_testutil.sv from the same package, and cv32e40p_compliance_tb.sv."""
+    v = shutil.which("verilator")
+    if not v:
+        pytest.skip("no verilator on PATH")
+    work = tmp_path_factory.mktemp("compliance")
+    variant = pkg / "variants" / "default"
+    ibex = pkg.parent / "ibex" / "main"
+    lines = []
+    for l in (variant / "filelist.f").read_text().splitlines():
+        l = l.strip()
+        if not l or "SYNTHESIS" in l or "TARGET_TECH" in l:
+            continue
+        if l.startswith("+incdir+"):
+            l = "+incdir+" + str((variant / l[len("+incdir+"):]).resolve())
+        elif not l.startswith("+"):
+            l = str((variant / l).resolve())
+        lines.append(l)
+    lines += [f"+incdir+{ibex}/vendor/lowrisc_ip/ip/prim/rtl",
+              f"+incdir+{ibex}/vendor/lowrisc_ip/dv/sv/dv_utils",
+              str(ibex / "shared" / "rtl" / "bus.sv"),
+              str(ibex / "dv" / "riscv_compliance" / "rtl" / "riscv_testutil.sv"),
+              str(HARNESS)]
+    (work / "files.f").write_text("\n".join(lines) + "\n")
+    p = subprocess.run([v, "--binary", "--timing", "--timescale", "1ns/1ps", "-Wno-fatal",
+                        "-Wno-lint", "-Wno-style", "-f", str(work / "files.f"), "--top-module",
+                        "cv32e40p_compliance_tb", "--Mdir", str(work / "obj"), "-j", "8"],
+                       capture_output=True, text=True, timeout=1800)
+    assert p.returncode == 0, p.stderr[-2000:]
+    return work / "obj" / "Vcv32e40p_compliance_tb"
+
+
+def run_program(sim: Path, data: Path, name: str, reference: Path | None = None) -> str:
+    p = subprocess.run([str(sim), f"+firmware={data / name / 'firmware.txt'}",
+                        f"+SIGNATURE_REFERENCE={reference or data / name / 'reference.txt'}"],
+                       capture_output=True, text=True, timeout=600)
+    return p.stdout + p.stderr
+
+
+def test_ver_isa_001_compliance_programs(pkg, compliance_sim):
+    data = pkg.parent / "ibex" / "data" / "ibex_riscv_compliance_tb"
+    listed = (data / "testcases.txt").read_text().split()
+    clause = " ".join(normative("VER-ISA-001"))
+    assert f"{len(listed)} programs" in clause, len(listed)
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(8) as ex:
+        outs = dict(zip(listed, ex.map(lambda t: run_program(compliance_sim, data, t), listed)))
+    failed = {t: next((l for l in o.splitlines() if "Fatal" in l or "TIMEOUT" in l), o[-200:])
+              for t, o in outs.items() if not re.search(r"^TEST PASSED$", o, re.M)}
+    assert not failed, failed
+
+
+def test_ver_isa_001_the_harness_can_fail(pkg, compliance_sim, tmp_path):
+    """The control: one program against another program's reference must fail,
+    or a passing run above means nothing."""
+    data = pkg.parent / "ibex" / "data" / "ibex_riscv_compliance_tb"
+    out = run_program(compliance_sim, data, "rv32i_I-ADD-01", data / "rv32i_I-SUB-01" / "reference.txt")
+    assert "Signature mismatch" in out and not re.search(r"^TEST PASSED$", out, re.M)

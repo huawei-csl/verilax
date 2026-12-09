@@ -96,3 +96,12 @@ def test_the_pypi_pin_cannot_be_shadowed(tmp_path):
     assert 'if [ "${verilator##*/}" = verilator-cli ]' in body
     assert '[ ! -x "$p/verilator" ]' in body
     assert 'PATH="${r}/z3/bin:${path}"' in body
+
+
+def test_sources_and_sdc_refuse_an_unknown_design_and_an_unfetched_package(tmp_path):
+    for args in (("sources", "nonsuch", str(tmp_path / "o")), ("sdc", "nonsuch")):
+        p = run(*args, root=tmp_path)
+        assert p.returncode != 0 and "unknown design" in p.stderr, args
+    p = run("sources", "ibex", str(tmp_path / "o"), root=tmp_path)
+    assert p.returncode != 0 and "run fetch" in p.stderr
+    assert not (tmp_path / "o").exists()

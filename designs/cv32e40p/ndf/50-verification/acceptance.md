@@ -54,3 +54,25 @@ Under the same command and condition as [[VER-HELLO-001]], the suite's
 `interrupt` program MUST pass: it raises every unmasked interrupt in sequence,
 all at once and at random through the bench's memory-mapped interrupt
 generator, and checks that each is served.
+
+## The RISC-V compliance programs {#VER-ISA-001}
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=ISA-BASE-001
+     depends-on=VER-PIN-001 model=designs/cv32e40p/tests/test_cv32e40p.py -->
+
+The core MUST pass every program of the RISC-V compliance suite the package
+ships for Ibex, each run to its end and its signature compared word by word with
+the reference:
+
+```text ndf:normative
+84 programs    44 rv32i, 8 rv32im, 25 rv32imc, 6 rv32Zicsr, 1 rv32Zifencei
+harness        tests/compliance/cv32e40p_compliance_tb.sv: Ibex's compliance top with
+               cv32e40p_core in place of ibex_top, the package's bus.sv and
+               riscv_testutil.sv unchanged, RAM at 0x0, test device at 0x20000
+start          boot_addr_i 0x80 and mtvec_addr_i 0x0, the addresses Ibex derives from
+               its boot address 0x0
+```
+
+The programs and references are the package's, built for Ibex's harness; the
+harness is this repository's, so the check is not the suite's own. It runs on
+every test run under any Verilator 5, and the test also runs one program against
+another's reference, which MUST fail.

@@ -5,6 +5,19 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-09 — the compliance programs run on this core: VER-ISA-001, Q-001 closed
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `50-verification/acceptance.md`, `open/Q-001.md` · prefixes `VER` `Q` · baseline `spec-v0.1`
+- **Kind:** question
+- **Source:** the package's `ibex/data/ibex_riscv_compliance_tb/` (84 programs and
+  references), `ibex/main/shared/rtl/bus.sv`, `ibex/main/dv/riscv_compliance/rtl/
+  riscv_testutil.sv` and `ibex_riscv_compliance.sv` at the pin; this tree's
+  `tests/compliance/cv32e40p_compliance_tb.sv`; 84 of 84 passing, 2026-12-09.
+- **Clauses added:** `VER-ISA-001`.
+- **Clauses modified:** `Q-001` (`status=open` → `closed`, closing section added).
+- **Invalidates:** nothing.
+
 ### 2026-12-09 — tree opened at `spec-v0.1`, projecting the suite's package at its pin
 
 - **Author:** agent · **Commit:** this entry's

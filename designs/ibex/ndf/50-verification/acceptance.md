@@ -66,3 +66,23 @@ The suite's `ibex_cosim_tb` MUST run CoreMark (10 iterations, its CRC checked by
 the program) with every retired instruction compared against lowRISC's Spike at
 the commit Ibex's CI pins, under the same command and condition as
 [[VER-COMP-001]].
+
+## Fetch enable and every interrupt, driven {#VER-IRQ-001}
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=IRQ-MAP-001,BOOT-FETCH-001
+     depends-on=VER-PIN-001 model=designs/ibex/tests/test_ibex.py -->
+
+`ibex_minimal_synth`, in this repository's bench `tests/irq/ibex_irq_tb.sv`
+running `tests/irq/irq_test.S` (assembled by clang, no linker; a vector table at
+0x0, the code at 0x80), MUST show:
+
+```text ndf:normative
+fetch enable off, 200 cycles after reset    no instruction request
+each of software, timer, external, fast0-14 taken alone, mcause and mip as IRQ-MAP-001
+irq_nm_i                                    mcause 0x8000001f, no mip bit
+fetch enable off mid-run, after 32 cycles   no instruction and no data request for 500 cycles
+fetch enable on again                       the main loop's stores resume
+```
+
+The last row is the control: it shows the checks of the off rows are made on a
+core that does run. The bench and program are this repository's, not the
+suite's.

@@ -6,8 +6,10 @@
 
 Each level-sensitive interrupt input MUST appear, combinationally, as its bit
 of `mip`, and be taken in machine mode when that bit is enabled in `mie` and
-interrupts are enabled; `irq_nm_i` is the non-maskable interrupt and has no
-`mip` bit.
+interrupts are enabled, with `mcause` the interrupt bit and that bit's number.
+`irq_nm_i` is the non-maskable interrupt: it has no `mip` bit, and is taken with
+`mcause` 0x8000001f (`ExcCauseIrqNm`, cause 31) whatever `mie` and `mstatus`
+say.
 
 ```text ndf:normative
 irq_software_i   mip[3]

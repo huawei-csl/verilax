@@ -207,3 +207,75 @@ def test_ver_comp_001_compliance_programs(pkg, suite_run):
 def test_ver_sys_001_and_cosim_001(suite_run):
     assert suite_run.get("ibex_simple_system_tb") == "pass"
     assert suite_run.get("coremark") == "pass"
+
+
+# --- VER-IRQ-001: fetch enable and interrupts, on a bench of this repository's --
+
+IRQ_DIR = HERE / "irq"
+
+
+def assemble(src: Path, work: Path) -> Path:
+    """irq_test.S to a word vmem, with clang's integrated assembler; no linker,
+    so the program is one section at 0x0 with every branch resolved in it."""
+    clang, objcopy = shutil.which("clang-18") or shutil.which("clang"), \
+        shutil.which("llvm-objcopy-18") or shutil.which("llvm-objcopy")
+    if not clang or not objcopy:
+        pytest.skip("no clang/llvm-objcopy to assemble the RISC-V program")
+    obj, binf, vmem = work / "irq.o", work / "irq.bin", work / "irq.vmem"
+    subprocess.run([clang, "--target=riscv32", "-march=rv32im_zicsr", "-mno-relax", "-c",
+                    str(src), "-o", str(obj)], check=True, capture_output=True)
+    subprocess.run([objcopy, "-O", "binary", "-j", ".text", str(obj), str(binf)], check=True)
+    data = binf.read_bytes()
+    data += b"\0" * (-len(data) % 4)
+    words = [int.from_bytes(data[i:i + 4], "little") for i in range(0, len(data), 4)]
+    vmem.write_text("@0\n" + "\n".join(f"{w:08x}" for w in words) + "\n")
+    return vmem
+
+
+@pytest.fixture(scope="module")
+def irq_run(pkg, tmp_path_factory) -> list[str]:
+    v = shutil.which("verilator")
+    if not v:
+        pytest.skip("no verilator on PATH")
+    work = tmp_path_factory.mktemp("irq")
+    vmem = assemble(IRQ_DIR / "irq_test.S", work)
+    p = subprocess.run([v, "--binary", "--timing", "--timescale", "1ns/1ps", "-Wno-fatal",
+                        "-Wno-lint", "-Wno-style", "-f", "filelist.f", MUBI,
+                        str(IRQ_DIR / "ibex_irq_tb.sv"), "--top-module", "ibex_irq_tb",
+                        "--Mdir", str(work / "obj"), "-j", "8"],
+                       cwd=pkg / "variants" / "minimal", capture_output=True, text=True,
+                       timeout=1800)
+    assert p.returncode == 0, p.stderr[-2000:]
+    r = subprocess.run([str(work / "obj" / "Vibex_irq_tb"), f"+firmware={vmem}"],
+                       capture_output=True, text=True, timeout=600)
+    lines = r.stdout.splitlines()
+    assert "DONE" in lines, r.stdout[-2000:] + r.stderr[-2000:]
+    return lines
+
+
+def test_ver_irq_001_each_interrupt_is_taken_as_irq_map_001_says(irq_run):
+    seen = {m.group(1): (int(m.group(2), 16), int(m.group(3), 16)) for m in
+            (re.match(r"IRQ (\w+) mcause=([0-9a-f]+) mip=([0-9a-f]+)$", l) for l in irq_run) if m}
+    rows = {r.split()[0]: r.split()[1] for r in normative("IRQ-MAP-001")}
+    expect = {"software": rows["irq_software_i"], "timer": rows["irq_timer_i"],
+              "external": rows["irq_external_i"]}
+    for name, where in expect.items():
+        bit = int(re.fullmatch(r"mip\[(\d+)\]", where).group(1))
+        assert seen[name] == ((1 << 31) | bit, 1 << bit), (name, seen.get(name))
+    lo, hi = (int(x) for x in re.fullmatch(r"mip\[(\d+):(\d+)\]", rows["irq_fast_i"]).groups()[::-1])
+    assert hi - lo + 1 == 15
+    for i in range(15):
+        assert seen[f"fast{i}"] == ((1 << 31) | (lo + i), 1 << (lo + i)), (i, seen.get(f"fast{i}"))
+    # irq_nm_i: no mip bit; Ibex reports it as interrupt cause 31.
+    assert seen["nm"] == ((1 << 31) | 31, 0), seen.get("nm")
+
+
+def test_ver_irq_001_no_fetch_while_fetch_enable_is_off(irq_run):
+    def value(key, field):
+        line = next(l for l in irq_run if l.startswith(key))
+        return int(re.search(rf"{field}=(\d+)", line).group(1))
+    assert value("FETCH_OFF_RESET", "instr_requests") == 0
+    assert value("FETCH_OFF_RUN", "instr_requests") == 0
+    assert value("FETCH_OFF_RUN", "data_requests") == 0
+    # The control: the same loop does run when fetch enable is on.
+    assert value("RESUMED", "count_stores") > 0

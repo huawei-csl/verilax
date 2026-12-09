@@ -11,6 +11,8 @@
 #   hdl/scripts/pulp-suite.sh simulator <design>  # build/install that design's pinned Verilator; print its path
 #   hdl/scripts/pulp-suite.sh deps             # install the solver and host libraries the testbenches link
 #   hdl/scripts/pulp-suite.sh testbench <design> [--reuse] [--test <t>] [testcase…]  # the suite's testbenches
+#   hdl/scripts/pulp-suite.sh sources <design> <dir>  # the synthesis file list, for ORFS's slang front end
+#   hdl/scripts/pulp-suite.sh sdc <design>     # the path of the variant's ASAP7 SDC
 #
 # WHAT IS PINNED. The simulation archive of pulp-platform/eda-benchmarks
 # release v0.2.2 (a GitHub release asset, so immutable), by SHA-256. It holds
@@ -265,6 +267,41 @@ cmd_testbench() {
   return "$status"
 }
 
+# The variant's synthesis file list, resolved into the fetched package, as the
+# three token files a design's pnr/config.mk reads (designs/cva6-ara's format):
+# <top>.files.f (one source per line), <top>.defines.f (`-D NAME[=V]` tokens)
+# and <top>.incdirs.f (one directory per line). <top> is the variant's top as
+# targets.mk names it. The files are read, never copied: they stay in the
+# package, under its digest.
+cmd_sources() {
+  [ $# -eq 2 ] || die "usage: sources <design> <dir>"
+  local d=$1 out=$2 v top line
+  known "$d"
+  (cmd_check "$d") >/dev/null || cmd_check "$d"
+  v="$(pkg)/${PKG_DIR[$d]}/variants/${VARIANT[$d]}"
+  top=$(sed -n "s/^${PKG_DIR[$d]}\.${VARIANT[$d]}\.TOP := //p" "$(pkg)/targets.mk")
+  [ -n "$top" ] || die "targets.mk names no top for ${PKG_DIR[$d]}.${VARIANT[$d]}"
+  mkdir -p "$out"
+  : > "${out}/${top}.files.f"; : > "${out}/${top}.defines.f"; : > "${out}/${top}.incdirs.f"
+  while IFS= read -r line || [ -n "$line" ]; do
+    line=${line%%#*}; line=${line//[[:space:]]/}
+    case "$line" in
+      '') ;;
+      +incdir+*) realpath -m "${v}/${line#+incdir+}" >> "${out}/${top}.incdirs.f" ;;
+      +define+*) printf -- '-D %s\n' "${line#+define+}" >> "${out}/${top}.defines.f" ;;
+      +*) die "unexpected file-list option ${line} in ${v}/filelist.f" ;;
+      *) realpath -m "${v}/${line}" >> "${out}/${top}.files.f" ;;
+    esac
+  done < "${v}/filelist.f"
+  printf '%s\n' "$top"
+}
+
+cmd_sdc() {
+  [ $# -eq 1 ] || die "usage: sdc <design>"
+  known "$1"
+  printf '%s/%s/variants/%s/asap7/default.sdc\n' "$(pkg)" "${PKG_DIR[$1]}" "${VARIANT[$1]}"
+}
+
 case "${1:-}" in
   fetch) shift; cmd_fetch "$@" ;;
   check) shift; cmd_check "$@" ;;
@@ -274,7 +311,9 @@ case "${1:-}" in
   simulator) shift; cmd_simulator "$@" ;;
   deps) cmd_deps ;;
   testbench) shift; cmd_testbench "$@" ;;
-  -h|--help|'') sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
-  *) die "unknown command '$1' (fetch, check, where, env, designs, simulator, deps, testbench)" ;;
+  sources) shift; cmd_sources "$@" ;;
+  sdc) shift; cmd_sdc "$@" ;;
+  -h|--help|'') sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
+  *) die "unknown command '$1' (fetch, check, where, env, designs, simulator, deps, testbench, sources, sdc)" ;;
 esac
 }; exit
