@@ -401,7 +401,9 @@ under its `pnr/`, block configs included, says the same as `export
 ASAP7_USE_VT = <vt>`, which ORFS reads. RVT unless the NDF names another, as
 fir's CON-TECH-001 names SLVT. `scripts/design-consistency.py` checks both
 (`vt` and `vt-pnr`), because two legs measured against different libraries is
-the failure [`fir/pnr/config.mk`](fir/pnr/config.mk) explains.
+the failure [`fir/pnr/config.mk`](fir/pnr/config.mk) explains. A design in a
+clone of its own (below) states both there and is checked the same way: its
+files are committed in its own repository, but this one's scripts read them.
 
 Then:
 

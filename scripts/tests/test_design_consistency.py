@@ -28,6 +28,7 @@ moment `testpaths` closed it, which is how the burn-down stayed honest.
 from __future__ import annotations
 
 import importlib.util
+import inspect
 import sys
 from pathlib import Path
 
@@ -207,9 +208,9 @@ def _tree(tmp_path: Path, configs: dict[str, str]) -> Path:
     return root
 
 
-def _rows(d, root, carried=True) -> dict:
+def _rows(d, root) -> dict:
     return {check: (verdict, detail) for check, verdict, detail, _fix
-            in DC.vt_findings(d, root, carried=carried)}
+            in DC.vt_findings(d, root)}
 
 
 def test_vt_agreeing_everywhere_is_ok(tmp_path):
@@ -262,14 +263,16 @@ def test_no_cell_mapping_stage_owes_no_vt(tmp_path):
     assert all(detail.strip() for _v, detail in rows.values()), "an n/a with no reason"
 
 
-def test_a_design_in_a_clone_of_its_own_is_not_checked_here(tmp_path):
-    root = _tree(tmp_path, {"config.mk": "export CORNER = TC\n"})
-    rows = _rows(_design(vt=""), root, carried=False)
-    assert rows["vt"][0] == DC.NA and rows["vt-pnr"][0] == DC.NA
+def test_a_design_in_a_clone_of_its_own_gets_no_vt_exemption():
+    """Its manifest and configs live in its own repository, but this one's
+    synth.sh and pnr.sh read them, so the pair can disagree there too. The
+    check takes no say in whether a design is carried, which is how it stays
+    free of one."""
+    assert list(inspect.signature(DC.vt_findings).parameters) == ["d", "design_dir"]
 
 
-def test_every_carried_design_that_maps_to_cells_states_its_vt_in_both_places():
-    """The tree itself: the state 2026-12-09 reached."""
+def test_every_design_that_maps_to_cells_states_its_vt_in_both_places():
+    """The tree itself, a clone of its own included where one is present."""
     for name in DC.DM.known_designs():
         rows = {f.check: f for f in DC.check_design(name)}
         assert not rows["vt"].failed, (name, rows["vt"].detail)

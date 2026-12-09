@@ -428,8 +428,7 @@ def check_design(name: str) -> list[Finding]:
                 "directory READMEs are this repository's navigation layer")
 
     # -- the threshold flavour, stated in both places the two legs read it.
-    for check, verdict, detail, fix in vt_findings(
-            d, REPO_ROOT / "designs" / name, carried=_carried(name)):
+    for check, verdict, detail, fix in vt_findings(d, REPO_ROOT / "designs" / name):
         add(check, verdict, detail, fix)
 
     return out
@@ -463,7 +462,7 @@ def pnr_configs(design_dir: Path) -> list[Path]:
     return sorted(pnr.rglob("config.mk")) if pnr.is_dir() else []
 
 
-def vt_findings(d, design_dir: Path, carried: bool = True) -> list[tuple[str, str, str, str]]:
+def vt_findings(d, design_dir: Path) -> list[tuple[str, str, str, str]]:
     """`(check, verdict, detail, fix)` for `vt` and `vt-pnr`.
 
     The ASAP7 platform and `synth.sh` both fall back to RVT when nothing is
@@ -474,13 +473,12 @@ def vt_findings(d, design_dir: Path, carried: bool = True) -> list[tuple[str, st
     must agree, or synthesis and P&R measure against different libraries
     (fir's `pnr/config.mk` says why that is worse than no number).
 
-    A design this repository does not carry is `n/a` here: its manifest and its
-    configs are its own clone's, and so is the check.
+    A design in a clone of its own is checked the same way. Its manifest and
+    configs are committed there, but this repository's `synth.sh` and `pnr.sh`
+    read them, so the two legs can disagree there exactly as here, and
+    `designs/README.md` gives a clone no exemption from any check but the index.
     """
     rel = design_dir.name
-    if not carried:
-        why = "a clone of its own — its manifest and configs are not this repository's"
-        return [("vt", NA, why, ""), ("vt-pnr", NA, why, "")]
     stages = [s for s in VT_STAGES if d.flow.get(s, DM.NA) != DM.NA]
     configs = pnr_configs(design_dir)
     if not stages and not configs:
