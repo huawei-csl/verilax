@@ -68,3 +68,13 @@ and run by `hdl/scripts/pulp-suite.sh testbench cvfpu-fma` with the suite's
 pinned Verilator `08bbef72`; the test runs it when `PULP_SUITE_TESTBENCH=1`,
 about twenty minutes. The regression skips four vector classes by design, among
 them [[FLAG-UF-001]]'s.
+
+## The routed design against the suite's constraints {#VER-TIME-001}
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=CON-CLK-001
+     depends-on=VER-PIN-001 model=hdl/scripts/pnr.sh -->
+
+`scripts/flow.sh --design cvfpu-fma synth pnr` MUST report `pnr` as closed: the
+suite's SDC read from the fetched package (`pnr/constraint.sdc`), ASAP7 RVT,
+setup at TT and hold at FF, every setup and hold slack non-negative and no DRC
+violation in `build/pnr/pnr.txt`. The flow's own verdict is the check; it runs
+on demand, not on every test run. On 2026-12-09 it did not close ([[Q-002]]).

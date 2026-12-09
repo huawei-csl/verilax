@@ -59,6 +59,6 @@ Baseline `spec-v0.1`, `status=draft`. Five of the eight acceptance criteria run
 on every test run; the three that run the suite's testbenches run when
 `PULP_SUITE_TESTBENCH=1`, and on 2026-12-09 all 86 of their cases passed. The
 fetch enable and the interrupts are driven by a bench of this repository's on
-every test run ([[VER-IRQ-001]], [[Q-001]] closed); the ASAP7 timing
-constraint ([[CON-CLK-001]]) has no check until the flow can synthesise a
-fetched file list.
+every test run ([[VER-IRQ-001]], [[Q-001]] closed); The routed design is checked against the suite's
+ASAP7 constraints through the flow and does not meet them ([[VER-TIME-001]],
+[[Q-002]]).

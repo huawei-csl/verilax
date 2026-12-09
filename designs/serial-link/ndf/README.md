@@ -54,4 +54,9 @@ are relative to the package's `serial_link/` directory, which
 Baseline `spec-v0.1`, `status=draft`. Five of the six acceptance criteria run
 on every test run; [[VER-TB-001]], the one that exercises the link, runs when
 `PULP_SUITE_TESTBENCH=1` and passed all 16 cases on 2026-12-09 ([[Q-001]],
-closed). Whether the receiver can be overrun is open ([[Q-002]]).
+closed). A sweep of the two link clocks found no receive overrun up to 64× and
+the FIFO never past 7 of 32 entries, though no bound is proved ([[Q-002]]); it
+found instead that a link started while the other is in reset breaks the flit
+framing for good ([[Q-003]]). The routed link is checked against the suite's
+ASAP7 constraints through the flow and misses its 500 ps link clock by 205 ps
+([[VER-TIME-001]], [[Q-004]]).

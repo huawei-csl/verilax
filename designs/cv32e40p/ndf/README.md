@@ -57,5 +57,6 @@ are relative to the package's `cv32e40p/` directory, which
 Baseline `spec-v0.1`, `status=draft`. Five of the seven acceptance criteria
 run on every test run, the compliance programs among them ([[Q-001]], closed);
 the two that run the suite's programs run when `PULP_SUITE_TESTBENCH=1`, and on
-2026-12-09 both passed. The ASAP7 timing constraint ([[CON-CLK-001]]) has no
-check until the flow can synthesise a fetched file list.
+2026-12-09 both passed. The routed design is checked against the suite's
+ASAP7 constraints through the flow and does not meet them ([[VER-TIME-001]],
+[[Q-002]]).

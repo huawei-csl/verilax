@@ -154,10 +154,10 @@ is checked.
 | `h264` | existing RTL | 5 | 1 | 20 % |
 | `cva6-ara` | existing RTL | 71 | 13 | 18 % |
 | `xiangshan` | existing RTL | 50 | 4 | 8 % |
-| `serial-link` | existing RTL | 11 | 5 | 45 % |
-| `cvfpu-fma` | existing RTL | 13 | 12 | 92 % |
-| `ibex` | existing RTL | 11 | 10 | 91 % |
-| `cv32e40p` | existing RTL | 9 | 8 | 89 % |
+| `serial-link` | existing RTL | 11 | 6 | 55 % |
+| `cvfpu-fma` | existing RTL | 13 | 13 | 100 % |
+| `ibex` | existing RTL | 11 | 11 | 100 % |
+| `cv32e40p` | existing RTL | 9 | 9 | 100 % |
 <!-- /coverage -->
 
 The four suite trees close most of the distance to the trees written from
@@ -169,8 +169,12 @@ it is because the design's contract is small enough to state completely —
 the one place the unit departs from RISC-V. The three projections that came
 before had no runnable check to cite. Where no upstream bench drove an interface, a check of
 this repository's now does: fetch enable and every interrupt on `ibex`, and
-Ibex's compliance programs on `cv32e40p`. What the four still leave unchecked
-in common is the suite's ASAP7 timing constraint.
+Ibex's compliance programs on `cv32e40p`. The suite's ASAP7 timing constraint
+now has a criterion in each tree, run through the flow — and that criterion
+fails in all four: the suite calls its periods approximate targets, and none
+closes here at RVT and TT (each tree's open question records by how much). A
+criterion that runs and fails counts in this table; what it says is in the
+trees.
 
 ## Reading order
 

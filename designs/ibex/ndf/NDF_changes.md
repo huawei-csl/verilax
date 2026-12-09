@@ -5,6 +5,18 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-09 — the routed design checked against the suite's SDC: VER-TIME-001, Q-002
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `50-verification/acceptance.md`, `open/Q-002.md` · prefixes `VER` `Q` · baseline `spec-v0.1`
+- **Kind:** question
+- **Source:** `scripts/flow.sh --design ibex synth pnr` on 2026-12-09: ORFS through slang from the
+  suite's file list (`hw/syn/gen-sources.sh`, `pnr/config.mk`, `pnr/constraint.sdc`),
+  `build/pnr/pnr.txt`; the suite's README on its clock periods.
+- **Clauses added:** `VER-TIME-001`, `Q-002`.
+- **Clauses modified:** none.
+- **Invalidates:** nothing.
+
 ### 2026-12-09 — fetch enable and the interrupts driven: VER-IRQ-001, Q-001 closed
 
 - **Author:** agent · **Commit:** this entry's
