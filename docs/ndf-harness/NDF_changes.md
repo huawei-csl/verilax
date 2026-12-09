@@ -11,6 +11,29 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-09 — a stage's configuration is one of its inputs
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `10-architecture/manifest/09-artifacts.md`, `20-behavior/freshness.md`,
+  `30-interfaces/stages.md`, `decisions/` · prefixes `MAN` `STG` `D` · baseline `spec-v0.1`
+- **Kind:** added, refined, decision
+- **Source:** [[D-0033]]; `pnr.sh` reads `designs/<name>/pnr/config.mk`, `synth.sh`
+  reads `design.yaml`'s `vt:`, and neither was an input of the stage that reads it
+- **Clauses added:** `D-0033`, `MAN-ART-042` (artifact `pnrcfg`), `MAN-ART-043`
+  (artifact `vt`)
+- **Clauses modified:** `MAN-SECT-009` (the header documents `fingerprint`);
+  `MAN-ART-015` (`mapped`), `MAN-ART-016` (`synthv`), `MAN-ART-014` (`gds`) and
+  `MAN-ART-019` (`finalv`) gain their new `from:`
+  entries; `STG-ART-001` (new optional field `fingerprint`, and its two rules);
+  `STG-FRESH-001` (an input carries its fingerprint rule); `STG-FRESH-002`
+  (rule 10 compares fingerprints; a stamp with no digest of an input is no
+  match); `STG-FRESH-003` (the `make` and `keys` fingerprints); `STG-FRESH-004`
+  (the stamp records them); `STG-FRESH-006` (a third form each for rules 8 and
+  12). No `since=` or baseline change.
+- **Invalidates:** no number. `synth` and `pnr` of fir, fir10ghz and rv32i,
+  current until now, read stale once, because their stamps hold no digest of the
+  config; `--reuse` re-runs them and the next stamps record it.
+
 ### 2026-12-09 — ORFS gets ASAP7's corner temperatures from the liberties
 
 - **Author:** andri · **Commit:** this entry's

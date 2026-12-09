@@ -747,6 +747,74 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+# What an artifact's `fingerprint:` may say: the part of a file a stage reads.
+FINGERPRINTS = ("make", "keys")
+
+
+def fingerprint(path: Path, how: str = "") -> str:
+    """`digest()`, unless the artifact says which part of the file a stage reads.
+
+    A configuration file is mostly prose. `pnr/config.mk` explains every value
+    it sets, and `design.yaml` holds a whole flow table and its reasons beside
+    the one line `synth.sh` reads from it. A byte digest would make a stage stale
+    over a reworded comment, so an artifact with `fingerprint:` is digested over
+    what is read (TODO #174):
+
+    - `make`: the file's make text with comments, blank lines and the layout
+      of whitespace dropped, and continued lines joined. Any assignment edited,
+      added or removed moves it; a comment does not. Unexpanded on purpose: a
+      `$(WORK_HOME)` resolves to a different path in every checkout and frozen
+      copy, and the same text must give the same fingerprint in all of them.
+    - `keys <k>...`: the values of those top-level keys, in that order, read
+      the way `scripts/design.py` reads them; a missing key reads as empty.
+
+    "" when the file cannot be read, which, as for `digest()`, means only mtime
+    can answer.
+    """
+    if not how:
+        return digest(path)
+    kind, _, rest = how.partition(" ")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return ""
+    if kind == "make":
+        lines = make_text(text)
+    elif kind == "keys":
+        lines = [f"{key}\t{top_level_value(text, key)}" for key in rest.split()]
+    else:
+        return ""
+    return hashlib.sha256(("\n".join(lines) + "\n").encode()).hexdigest()
+
+
+def make_text(text: str) -> list[str]:
+    """A makefile's lines as make reads them: continuations joined, comments
+    (an unescaped `#` to the end of the line) and blank lines dropped, and every
+    run of whitespace one space."""
+    out = []
+    for line in re.sub(r"\\\n", " ", text).splitlines():
+        line = " ".join(re.split(r"(?<!\\)#", line, maxsplit=1)[0].split())
+        if line:
+            out.append(line)
+    return out
+
+
+def top_level_value(text: str, key: str) -> str:
+    """`key:`'s value at the top level of a `design.yaml`, comment stripped as
+    `scripts/design.py` strips it, or "" when the key is not there."""
+    for line in text.splitlines():
+        if line.startswith(f"{key}:"):
+            value = line[len(key) + 1:]
+            return value.split("#", 1)[0].strip()
+    return ""
+
+
+def input_digest(io: dict, where: str) -> str:
+    """The digest the stamp records for one of a stage's inputs, and the one the
+    check compares against it: `fingerprint()` with the artifact's own rule."""
+    return fingerprint(REPO_ROOT / where, io.get("fingerprint", {}).get(where, ""))
+
+
 def stamp_path(design, stage: str, build: str = "") -> Path:
     return REPO_ROOT / (build or design.build) / STAMP_DIR / f"{stage}.tsv"
 
@@ -803,7 +871,7 @@ def write_stamp(design, stage: str, io: dict[str, list[str]], meta: dict,
             got = age(REPO_ROOT / where)
             if not got:
                 continue
-            sha = digest(REPO_ROOT / where) if role == "in" else ""
+            sha = input_digest(io, where) if role == "in" else ""
             lines.append(f"{role}\t{where}\t{got['mtime']:.6f}\t{got['bytes']}\t{sha or '-'}")
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return out
@@ -827,6 +895,7 @@ def stage_io(manifest: dict, design, stage: str, build: str = "",
     arts = artifacts(manifest)
     gen_rtl = design.flow.get("rtl") == DM.RUN
     outs, ins, optional = [], [], []
+    prints: dict[str, str] = {}
     for name in writes_of(manifest, stage):
         art = arts[name]
         if not applies(art, gen_rtl, design.hdl):
@@ -845,12 +914,15 @@ def stage_io(manifest: dict, design, stage: str, build: str = "",
             source_at = fill(design, source.get("path", ""), build, variant)
             if source_at and source_at not in ins:
                 ins.append(source_at)
+                if source.get("fingerprint"):
+                    prints[source_at] = source["fingerprint"]
     # A stage's own outputs are not its inputs, however the graph draws them.
     # `rtl` writes the MLIR, the Verilog lowered from it and the elaboration log
     # read from that, so two of its three arrows start and end inside the stage;
     # counting them made every `rtl` stale against itself.
-    return {"out": outs, "in": [w for w in ins if w not in outs],
-            "optional": optional}
+    ins = [w for w in ins if w not in outs]
+    return {"out": outs, "in": ins, "optional": optional,
+            "fingerprint": {w: how for w, how in prints.items() if w in ins}}
 
 
 def freshness(manifest: dict, design, build: str = "",
@@ -946,10 +1018,15 @@ def freshness(manifest: dict, design, build: str = "",
         if not vouching and not [w for w in io["in"] if w in doomed]:
             row["why"] = (f"none of the {len(io['in'])} input(s) {name} is made from is on "
                           f"disk, so nothing can say whether its output still holds")
-            if present:
+            if len(present) == 1:
                 row["why"] = (f"only {_short(present[0])} is on disk of what {name} is made "
                               f"from, and it is a constraint rather than a source: it can "
                               f"stale the stage but never say it still holds")
+            elif present:
+                row["why"] = (f"only {_short(present[0])} and {len(present) - 1} more are on "
+                              f"disk of what {name} is made from, and they are constraints "
+                              f"rather than sources: they can stale the stage but never say "
+                              f"it still holds")
             continue
 
         upstream = [w for w in io["in"] if w in doomed]
@@ -964,7 +1041,7 @@ def freshness(manifest: dict, design, build: str = "",
         touched = []
         for where in newer:
             was = row["stamp"].get("in", {}).get(where, {})
-            now = digest(REPO_ROOT / where)
+            now = input_digest(io, where)
             if was.get("sha256") and was["sha256"] != "-" and now and was["sha256"] == now:
                 touched.append(where)          # newer mtime, same bytes
                 continue
@@ -989,9 +1066,14 @@ def freshness(manifest: dict, design, build: str = "",
             row["why"] = (f"{len(io['out'])} output(s) newer than "
                           f"{len(present)} input(s)")
             if touched:
-                row["why"] = (f"{_short(touched[0])} was touched and its bytes did "
-                              f"not change" + (f" (+{len(touched) - 1} more)"
-                                               if len(touched) > 1 else ""))
+                # A fingerprinted input (`fingerprint:`) may have been edited where
+                # no stage reads it -- a comment in `config.mk` -- and "its bytes
+                # did not change" would then be false.
+                what = ("only where no stage reads it" if touched[0] in io["fingerprint"]
+                        else "and its bytes did not change")
+                verb = "edited" if touched[0] in io["fingerprint"] else "touched"
+                row["why"] = (f"{_short(touched[0])} was {verb} {what}"
+                              + (f" (+{len(touched) - 1} more)" if len(touched) > 1 else ""))
     # ONE LINE, always. A reason reaches three places that cannot hold a second
     # one: `run.tsv`, where a `reused` row's fourth column is tab-separated and a
     # newline would end the record early; the shell block `flow.sh` evals; and
@@ -1641,6 +1723,21 @@ def cmd_check(args) -> int:
             value = art.get(field)
             if value and value not in allowed:
                 print(f"artifact {name}: {field} {value!r} is not one of {allowed}")
+                bad += 1
+        how = art.get("fingerprint", "")
+        if how:
+            kind_, _, keys_ = how.partition(" ")
+            if kind_ not in FINGERPRINTS:
+                print(f"artifact {name}: fingerprint {how!r} is not one of "
+                      f"{', '.join(FINGERPRINTS)}")
+                bad += 1
+            elif (kind_ == "keys") != bool(keys_.split()):
+                print(f"artifact {name}: fingerprint {how!r} — `keys` names the keys, "
+                      f"and only `keys` does")
+                bad += 1
+            if art.get("by"):
+                print(f"artifact {name}: fingerprint on a file a stage writes — it is "
+                      f"for a hand-written input")
                 bad += 1
         if art.get("kind") and not art.get("title"):
             print(f"artifact {name}: drawn (it has a kind) and has no title")

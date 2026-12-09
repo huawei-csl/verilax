@@ -2895,7 +2895,8 @@ def out_of_sync_now(meta: dict, stages_: list[str]) -> dict[str, dict]:
     the right answer for "what must --reuse re-run", and the wrong one for "which
     arrow is broken": stage3 would then be blamed for stage1's change, and the
     stage whose input really moved would lose its witness. A newer input whose
-    bytes match the stage's stamp (a checkout, a pull) is not a change.
+    bytes match the stage's stamp (a checkout, a pull) is not a change, and nor
+    is an edit to a `fingerprint:` input where no stage reads it (a comment).
 
     Returns {stage: {"why", "out_time"}}; {} when the design cannot be loaded.
     """
@@ -2922,7 +2923,7 @@ def out_of_sync_now(meta: dict, stages_: list[str]) -> dict[str, dict]:
             if not a or a["mtime"] <= oldest:
                 continue
             was = stamp.get(w, {}).get("sha256")
-            if was and was != "-" and HM.digest(HM.REPO_ROOT / w) == was:
+            if was and was != "-" and HM.input_digest(io, w) == was:
                 continue
             out[name] = {"out_time": oldest, "why": (
                 f"{HM._short(HM._rel(a['witness']))} changed {_utc(a['mtime'])}, after "

@@ -26,6 +26,9 @@ exclusions:
 - any of the stage's own outputs.
 
 Paths are resolved with the run's build root and pnr variant (STG-STAGE-003).
+An input whose artifact has `fingerprint:` MUST carry that rule with it, as
+`stage_io()`'s `fingerprint` map from path to rule, so that the stamp and the
+check digest it the same way ([[STG-FRESH-003]], [[D-0033]]).
 
 ## The verdict, rule by rule {#STG-FRESH-002}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=STG-ART-002
@@ -60,7 +63,10 @@ is on disk, the `why` MUST say that it is a constraint and not a source.
 
 Rule 10 compares the newest input with the oldest output. An input that looks
 newer but whose content digest equals the one the stage's stamp recorded is
-**touched**, not changed. It does not make the stage stale, and a `current`
+**touched**, not changed. For an input with a `fingerprint:` the digest is the
+fingerprint's, so an edit where no stage reads (a comment in `config.mk`)
+counts as touched too. A stamp that records no digest for an input, one
+written before that input was named, does not match it. It does not make the stage stale, and a `current`
 row then says that it was touched.
 
 Rule 11 makes the stamp ([[STG-FRESH-004]]) the record that the stage's last
@@ -95,6 +101,23 @@ edited anywhere under the directory changes the digest; a touch does not.
 DIGEST_CAP   64 MiB    a path larger than this gets no digest; the check falls back to mtime
 ```
 
+An input whose artifact has `fingerprint:` ([[STG-ART-001]]) MUST instead be
+digested over the part of the file a stage reads, as the sha256 of the lines
+below, each ending in `\n`. A file that cannot be read as UTF-8 gets no digest.
+
+```text ndf:normative
+fingerprint   lines digested
+make          the file with every backslash-newline replaced by a space, then per line:
+              the text before the first `#` not preceded by a backslash, its runs of
+              whitespace made one space, stripped; empty lines dropped
+keys <k>...   per key, in order: `<k>\t<value>`, the value of the first line that starts
+              with `<k>:`, cut at its first `#` and stripped; "" when there is none
+```
+
+A comment, a blank line or a re-aligned column does not move a `make`
+fingerprint; an assignment changed, added or removed does. The text is not
+expanded, because an expanded path differs between checkouts ([[D-0033]]).
+
 ## The stamp {#STG-FRESH-004}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=STG-FRESH-002
      derived-from=scripts/harness.py -->
@@ -112,7 +135,8 @@ in<TAB><path><TAB><mtime, 6 decimals><TAB><bytes><TAB><digest, or ->
 out<TAB><path><TAB><mtime><TAB><bytes><TAB>-
 ```
 
-Inputs carry a digest where one is affordable. Outputs carry none, because the
+Inputs carry a digest where one is affordable, and an input with a
+`fingerprint:` carries its fingerprint ([[STG-FRESH-003]]). Outputs carry none, because the
 run's own `MANIFEST.tsv` already hashes them. A stamp that is missing, or that
 has any data line not of this shape, MUST be read as absent. A broken stamp
 must never be able to make a stale stage look current, and an absent one makes
@@ -159,16 +183,20 @@ rule | template
 7    | {name} wrote none of its optional artifacts; nothing can answer for it
 8    | none of the {len(io['in'])} input(s) {name} is made from is on disk, so nothing can say whether its output still holds
 8    | only {_short(present[0])} is on disk of what {name} is made from, and it is a constraint rather than a source: it can stale the stage but never say it still holds
+8    | only {_short(present[0])} and {len(present) - 1} more are on disk of what {name} is made from, and they are constraints rather than sources: they can stale the stage but never say it still holds
 9    | after {doomed[upstream[0]]}, which will rewrite {_short(upstream[0])}
 10   | {_short(row['witness'])} changed since {_short(io['out'][0])}
 11   | {name} has no stamp: its last run did not return ok, or no run of this flow has stamped it
 12   | {len(io['out'])} output(s) newer than {len(present)} input(s)
 12   | {_short(touched[0])} was touched and its bytes did not change (+{len(touched) - 1} more)
+12   | {_short(touched[0])} was edited only where no stage reads it (+{len(touched) - 1} more)
 ```
 
-Rule 6 drops `, and … more` when one output is gone, and the touched form of
-rule 12 drops ` (+… more)` when one input was touched. Rule 8's second form is
-the one for a lone `vouches: never` input on disk. Rule 9 names the first
+Rule 6 drops `, and … more` when one output is gone, and the touched forms of
+rule 12 drop ` (+… more)` when one input was touched. Rule 12's third form is
+the one whose first touched input has a `fingerprint:`. Rule 8's second form is
+the one for a lone `vouches: never` input on disk, and its third the one for
+several. Rule 9 names the first
 doomed input in `io['in']` order, and rule 10 the first newer input whose
 digest does not match the stamp.
 

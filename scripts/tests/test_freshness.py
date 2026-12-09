@@ -33,6 +33,7 @@ instead of quietly passing against a stale transcription.
 """
 from __future__ import annotations
 
+import argparse
 import copy
 import dataclasses
 import importlib.util
@@ -407,11 +408,14 @@ def test_an_optional_output_absent_is_not_an_absent_stage(tmp_path: Path) -> Non
         == HM.CURRENT
 
 
-def _with_sdc_at(where: Path) -> dict:
+def _with_sdc_at(where: Path, **others: Path) -> dict:
     """The real manifest with only the SDC's address moved, so a test can age
-    the constraint file without touching the design's tracked one."""
+    the constraint file without touching the design's tracked one. `others`
+    moves more inputs the same way, by artifact name (`pnrcfg=`, `vt=`)."""
     manifest = copy.deepcopy(MANIFEST)
     manifest["artifacts"]["sdc"]["path"] = str(where)
+    for name, path in others.items():
+        manifest["artifacts"][name]["path"] = str(path)
     return manifest
 
 
@@ -463,10 +467,14 @@ def test_an_sdc_alone_never_vouches_for_a_stage(tmp_path: Path) -> None:
     what it was (`unknown`, and run) before the SDC was named at all."""
     xs = HM.DM.load("xiangshan")
     sdc = _touch(tmp_path / "constraint.sdc", OLD, b"set clk_period 1000\n")
-    manifest = _with_sdc_at(sdc)
+    cfg = _touch(tmp_path / "config.mk", OLD, b"export CORNER = TC\n")
+    manifest = _with_sdc_at(sdc, pnrcfg=cfg)
     build = tmp_path / "build"
     io = HM.stage_io(manifest, xs, "synth", build=str(build))
-    assert io["in"] == [str(sdc)], f"xiangshan's synth names more than the SDC now: {io}"
+    # The ORFS config is the other input of this shape (TODO #174): it can
+    # stale the stage and never vouch for it, so the verdict below is the same.
+    assert io["in"] == [str(sdc), str(cfg)], \
+        f"xiangshan's synth names more than the SDC and its config now: {io}"
     _every_output_at(manifest, xs, build, NEW)
 
     row = HM.freshness(manifest, xs, build=str(build))["synth"]
@@ -492,6 +500,148 @@ def test_every_stage_a_design_skips_is_reported_with_the_designs_own_reason() ->
             # block that cannot hold a second one. The words must still be the
             # design's own, not a summary of them.
             assert row["why"] == " ".join(why.split()), name
+
+
+# ------------------------------------------------- the configuration (TODO #174)
+
+def test_the_orfs_config_and_the_stated_vt_are_inputs_of_the_stages_that_read_them() -> None:
+    """TODO #174. `pnr/config.mk` holds the corner set and the Vt ORFS maps,
+    places and routes with; `design.yaml`'s `vt:` is the flavour `synth.sh` maps
+    the pyCircuit path against. Unnamed, a Vt or corner change left both stages
+    `current` and `--reuse` skipped them. Each is an input exactly where a stage
+    opens it: the config of `pnr` on both paths and of the vendored `synth`
+    (which is `pnr.sh --to synth`), the `vt:` of the pyCircuit `synth`."""
+    for design in (FIR, VENDORED):
+        cfg = f"designs/{design.name}/pnr/config.mk"
+        yml = f"designs/{design.name}/design.yaml"
+        io = HM.stage_io(MANIFEST, design, "pnr")
+        assert cfg in io["in"], design.name
+        assert io["fingerprint"][cfg] == "make", io
+        assert yml not in io["in"], design.name
+    fir_synth = HM.stage_io(MANIFEST, FIR, "synth")
+    assert fir_synth["fingerprint"].get(f"designs/{FIR.name}/design.yaml") == "keys vt"
+    assert f"designs/{FIR.name}/pnr/config.mk" not in fir_synth["in"]
+    ven_synth = HM.stage_io(MANIFEST, VENDORED, "synth")
+    assert f"designs/{VENDORED.name}/pnr/config.mk" in ven_synth["in"]
+    assert f"designs/{VENDORED.name}/design.yaml" not in ven_synth["in"]
+
+
+def test_the_make_fingerprint_reads_assignments_and_not_comments(tmp_path: Path) -> None:
+    """What `fingerprint: make` keeps: a comment, a blank line or a re-aligned
+    column does not move it, a changed, added or removed value does, and so does
+    the text after an escaped `#`, which make keeps."""
+    base = ("# why the corner is TC\n"
+            "export CORNER        = TC\n"
+            "export CORNERS       = tc \\\n    bc\n"
+            "export ASAP7_USE_VT  = RVT  # the default, stated\n")
+    one = _touch(tmp_path / "a.mk", OLD, base.encode())
+    fp = HM.fingerprint(one, "make")
+    assert fp and fp != HM.digest(one)
+    same = ("export CORNER = TC\n\n# reworded, moved\n"
+            "export CORNERS = tc bc\nexport ASAP7_USE_VT = RVT\n")
+    assert HM.fingerprint(_touch(tmp_path / "b.mk", OLD, same.encode()), "make") == fp
+    for changed in (base.replace("RVT", "LVT"),
+                    base + "export PLACE_DENSITY = 0.6\n",
+                    base.replace("export CORNER        = TC\n", ""),
+                    base.replace("= TC", r"= TC\#x")):
+        assert HM.fingerprint(_touch(tmp_path / "c.mk", OLD, changed.encode()),
+                              "make") != fp, changed
+
+
+def test_the_keys_fingerprint_reads_only_the_keys_it_names(tmp_path: Path) -> None:
+    yml = _touch(tmp_path / "design.yaml", OLD,
+                 b"name: d\nvt: RVT   # stated\nflow:\n  pnr: run\n")
+    fp = HM.fingerprint(yml, "keys vt")
+    _touch(yml, OLD, b"name: d\n# a note\nvt: RVT\nflow:\n  pnr: n/a  # why\n")
+    assert HM.fingerprint(yml, "keys vt") == fp
+    _touch(yml, OLD, b"name: d\nvt: SLVT\nflow:\n  pnr: run\n")
+    assert HM.fingerprint(yml, "keys vt") != fp
+    _touch(yml, OLD, b"name: d\nflow:\n  pnr: run\n")         # no key: empty, not ""
+    assert HM.fingerprint(yml, "keys vt") not in (fp, "")
+
+
+def test_a_config_comment_leaves_pnr_current_and_a_value_stales_it(tmp_path: Path) -> None:
+    """The defect, end to end, in both directions. A reworded comment in
+    `config.mk` is newer than the layout and changes nothing ORFS reads: `pnr`
+    stays current and says why. A changed Vt stales `pnr`, names the file, and
+    takes `signoff` with it. `synth` on the pyCircuit path does not read the
+    config and stays current throughout."""
+    sdc = _touch(tmp_path / "constraint.sdc", OLD, b"set clk_period 500\n")
+    cfg = _touch(tmp_path / "config.mk", OLD,
+                 b"# corner\nexport CORNER = TC\nexport ASAP7_USE_VT = SLVT\n")
+    yml = _touch(tmp_path / "design.yaml", OLD, b"name: fir\nvt: SLVT\n")
+    manifest = _with_sdc_at(sdc, pnrcfg=cfg, vt=yml)
+    build = tmp_path / "build"
+    _every_output_at(manifest, FIR, build, NEW)
+    _stamp_every_stage(manifest, FIR, str(build))
+    assert HM.freshness(manifest, FIR, build=str(build))["pnr"]["verdict"] == HM.CURRENT
+
+    _touch(cfg, NEW + 60, b"# the corner, reworded\nexport CORNER = TC\n"
+                          b"export ASAP7_USE_VT   = SLVT\n")
+    row = HM.freshness(manifest, FIR, build=str(build))["pnr"]
+    assert row["verdict"] == HM.CURRENT, row
+    assert "edited only where no stage reads it" in row["why"], row["why"]
+
+    _touch(cfg, NEW + 120, b"export CORNER = TC\nexport ASAP7_USE_VT = LVT\n")
+    rows = HM.freshness(manifest, FIR, build=str(build))
+    assert rows["pnr"]["verdict"] == HM.STALE, rows["pnr"]
+    assert rows["pnr"]["witness"] == str(cfg), rows["pnr"]
+    assert "after pnr" in rows["signoff"]["why"], rows["signoff"]
+    assert rows["synth"]["verdict"] == HM.CURRENT, rows["synth"]
+
+
+def test_a_changed_vt_stales_synth_and_the_rest_of_design_yaml_does_not(
+        tmp_path: Path) -> None:
+    sdc = _touch(tmp_path / "constraint.sdc", OLD, b"set clk_period 500\n")
+    cfg = _touch(tmp_path / "config.mk", OLD, b"export ASAP7_USE_VT = SLVT\n")
+    yml = _touch(tmp_path / "design.yaml", OLD, b"name: fir\nvt: SLVT\nflow:\n")
+    manifest = _with_sdc_at(sdc, pnrcfg=cfg, vt=yml)
+    build = tmp_path / "build"
+    _every_output_at(manifest, FIR, build, NEW)
+    _stamp_every_stage(manifest, FIR, str(build))
+
+    _touch(yml, NEW + 60, b"name: fir\ntitle: a new title\nvt: SLVT\nflow:\n")
+    assert HM.freshness(manifest, FIR, build=str(build))["synth"]["verdict"] == HM.CURRENT
+
+    _touch(yml, NEW + 120, b"name: fir\nvt: RVT\nflow:\n")
+    row = HM.freshness(manifest, FIR, build=str(build))["synth"]
+    assert row["verdict"] == HM.STALE, row
+    assert row["witness"] == str(yml), row
+
+
+def test_a_stamp_from_before_the_config_was_an_input_does_not_vouch_for_it(
+        tmp_path: Path) -> None:
+    """The roll-out, stated: a stage stamped before its config was named has
+    no digest of it, so a config newer than the outputs stales the stage once.
+    Nothing on disk says which values the last run used, and a missing record
+    is not a match."""
+    sdc = _touch(tmp_path / "constraint.sdc", OLD, b"set clk_period 500\n")
+    cfg = _touch(tmp_path / "config.mk", OLD, b"export ASAP7_USE_VT = SLVT\n")
+    manifest = _with_sdc_at(sdc, pnrcfg=cfg)
+    build = tmp_path / "build"
+    _every_output_at(manifest, FIR, build, NEW)
+    _stamp_every_stage(MANIFEST, FIR, str(build))       # stamps that name no config
+    stamp = HM.stamp_path(FIR, "pnr", str(build))
+    stamp.write_text("".join(line for line in stamp.read_text().splitlines(True)
+                             if "config.mk" not in line))
+    assert HM.freshness(manifest, FIR, build=str(build))["pnr"]["verdict"] == HM.CURRENT
+    os.utime(cfg, (NEW + 60, NEW + 60))
+    assert HM.freshness(manifest, FIR, build=str(build))["pnr"]["verdict"] == HM.STALE
+
+
+def test_check_refuses_a_fingerprint_it_cannot_take(monkeypatch, capsys) -> None:
+    """`harness.py check` holds the field to its two forms, and to hand-written
+    inputs: a digest of part of a file a stage WRITES would let the stage's own
+    output look unchanged."""
+    manifest = copy.deepcopy(MANIFEST)
+    for art, how in (("pnrcfg", "sha1"), ("vt", "keys"), ("sdc", "make vt"),
+                     ("gds", "make")):
+        manifest["artifacts"][art]["fingerprint"] = how
+    monkeypatch.setattr(HM, "load", lambda: manifest)
+    assert HM.cmd_check(argparse.Namespace(design=None)) != 0
+    text = capsys.readouterr().out
+    for art in ("pnrcfg", "vt", "sdc", "gds"):
+        assert f"artifact {art}: fingerprint" in text, text
 
 
 # ---------------------------------------------------------------- the driver

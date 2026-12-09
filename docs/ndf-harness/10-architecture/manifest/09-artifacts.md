@@ -60,6 +60,13 @@ a block is not kept.
 #            than the outputs, and ignores it when asking whether anything on disk
 #            can answer at all. `sdc` carries it: a constraint the stage is run
 #            against, not the source it is made from
+#   fingerprint  `make` | `keys <key>...` — for a hand-written input, the part
+#            of it a stage reads, which is what its digest is taken over in the
+#            stamp and the check (`harness.py fingerprint`). `make`: the make text
+#            without its comments, blank lines and whitespace layout; `keys`: the
+#            values of those top-level keys. Absent means the whole file's bytes.
+#            `pnrcfg` and `vt` carry it, so a reworded comment leaves a stage
+#            current and a changed value stales it (TODO #174)
 #   when     pycircuit | vendored — which KIND of design writes this file. Absent
 #            means every design does, which is the common case and the one to
 #            prefer. It exists because `synth` is one stage over two paths: a
@@ -387,6 +394,58 @@ artifacts:
       `constraints` role binds.
 ```
 
+## Artifact `pnrcfg` {#MAN-ART-042}
+<!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=STG-ART-001 derived-from=harness.yaml -->
+
+```text ndf:normative
+
+  pnrcfg:
+    path: designs/<name>/pnr/config.mk
+    vouches: never
+    fingerprint: make
+    why: |
+      The design's ORFS configuration, as a flow INPUT, for the reason `sdc` is
+      one: ORFS reads every value in it -- the corner set, the Vt flavour, the
+      utilisation, the density, the macro placement hooks -- and a manifest that
+      did not name it left `pnr` current, and `--reuse` skipped it, over a Vt or
+      corner change it had never seen (TODO #174). An input of `synthv` too,
+      because a vendored design's `synth` is `pnr.sh --to synth` over this same
+      file; not of `mapped`, which `synth.sh` maps with its own yosys and does
+      not read it.
+
+      `vouches: never`, because a configuration is not a source: an unchanged
+      one says nothing about the netlist it was applied to. `fingerprint: make`,
+      because most of the file is the comments that say why each value is what it
+      is, and a reworded one must not cost a place and route. The make text is
+      fingerprinted unexpanded rather than as the values make resolves: a
+      resolved `$(WORK_HOME)` differs between checkouts and frozen copies, and
+      restating a default ORFS already supplies is a change to the file, which
+      the stage then answers for once.
+```
+
+## Artifact `vt` {#MAN-ART-043}
+<!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=STG-ART-001 derived-from=harness.yaml -->
+
+```text ndf:normative
+
+  vt:
+    path: designs/<name>/design.yaml
+    vouches: never
+    fingerprint: keys vt
+    why: |
+      The threshold flavour the design states (`vt:`), and only that of its
+      `design.yaml`: `hdl/scripts/synth.sh` maps the pyCircuit path's netlist
+      against that flavour's liberties, so a changed `vt:` must stale `synth`
+      (TODO #174). The rest of the file -- the flow table, its reasons, the
+      title -- is not read by any stage this row is an input of, and a whole-file
+      digest would stale synthesis over a reworded `n/a` reason.
+
+      An input of `mapped` alone. ORFS reads its Vt from `pnr/config.mk`, which
+      `pnrcfg` covers, and `scripts/design-consistency.py` holds the two to the
+      same flavour; drawing this file into `pnr` as well would be an arrow from a
+      file the stage does not open.
+```
+
 ## Artifact `gds` {#MAN-ART-014}
 <!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=STG-ART-001 derived-from=harness.yaml -->
 
@@ -397,7 +456,7 @@ artifacts:
     path: <build>/pnr/results/asap7/<top>/<variant>/6_final.gds
     kind: measured
     note: <gdsnote>
-    from: [verilog, synthv, sdc]
+    from: [verilog, synthv, sdc, pnrcfg]
     by: pnr
     at: 5 0
     why: |
@@ -426,7 +485,7 @@ artifacts:
     path: <build>/synth/<top>.mapped.v
     kind: measured
     note: ASAP7 cells
-    from: [verilog, sdc]
+    from: [verilog, sdc, vt]
     by: synth
     when: pycircuit
     collect: stamp
@@ -453,7 +512,7 @@ artifacts:
     path: <build>/pnr/results/asap7/<top>/<variant>/1_2_yosys.v
     kind: measured
     note: ASAP7 cells, ORFS front-end
-    from: [socpkg, sdc]
+    from: [socpkg, sdc, pnrcfg]
     by: synth
     when: vendored
     collect: stamp
@@ -517,7 +576,7 @@ artifacts:
     path: <build>/pnr/results/asap7/<top>/<variant>/6_final.v
     kind: file
     note: the routed netlist
-    from: [verilog, synthv, sdc]
+    from: [verilog, synthv, sdc, pnrcfg]
     by: pnr
     at: 6 0
     why: |
