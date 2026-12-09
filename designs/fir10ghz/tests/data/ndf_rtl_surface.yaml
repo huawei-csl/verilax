@@ -682,6 +682,7 @@ clauses:
   CON-TIME-001: fact
   CON-TECH-001: fact           # ASAP7 TT/SLVT; the technology every figure is measured at
   CON-PWR-001: behavioral      # how a power figure is to be obtained; the `power` stage does it
+  CON-IR-001: behavioral       # the power grid's IR-drop limit; the `ir-em` stage holds the layout to it
   CON-RES-001: fact
   PRM-TAPS-001: fact
   PRM-WIDTH-001: fact
@@ -760,6 +761,7 @@ clauses:
   Q-010: hole                   # a thin closure: one corner, no derate, no OCV
   Q-011: hole                   # SLVT's leakage is stated; the delta against RVT is not
   Q-012: hole                   # CLOSED 2026-10-20 by D-0018 (retarget to 181.8 ps); the I/O delays against insertion at 100 ps
+  Q-013: hole                   # the base layout's static IR drop, 5.11 % against CON-IR-001's 5 %
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Every constant fir_params.py declares. This section is where the numbers

@@ -284,6 +284,7 @@ clauses:
   CON-TECH-001: meta            # how a figure is measured; the flow's, not the code's
   CON-RES-001: fact
   CON-REF-001: meta             # a comparison a later run reports
+  CON-IR-001: behavioral        # the power grid's IR-drop limit; the `ir-em` stage holds the layout to it
 
   # 50-verification/ — each is a test, not a number
   VER-KAT-001: behavioral
