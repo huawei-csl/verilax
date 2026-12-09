@@ -123,6 +123,7 @@ FLOW_MISSING_<s>    missing:
 FLOW_IMPL_<s>       needs-impl:
 FLOW_NEEDS_<s>      needs:, as tool and reason pairs
 FLOW_AFTER_<s>      needs-stage:
+FLOW_ADMITS_<s>     admits-partial:
 FLOW_TALLY_<s>      the path of the stage's records: stimulus artifact
 FLOW_COLLECT_KEEP   stage<TAB>path for every artifact with collect: keep and a by:
 FLOW_COLLECT_STAMP  likewise for collect: stamp

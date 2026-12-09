@@ -1276,6 +1276,10 @@ def cmd_stage_env(args) -> int:
             # against THIS RUN's verdicts, so what is emitted is the dependency
             # and never an answer about it.
             emit(f"FLOW_AFTER_{var}", stage["needs-stage"])
+        if stage.get("admits-partial"):
+            # Which PARTIAL of that predecessor still admits this stage: `by-block`,
+            # a block-hardened design's pnr with its top unassembled (D-0039).
+            emit(f"FLOW_ADMITS_{var}", stage["admits-partial"])
         # What to call the gap when there is no implementation to run the stage
         # against. The command with every flag it needs answers a question
         # nobody asked; `gap` names the tool and the design.
@@ -1657,7 +1661,8 @@ def cmd_check(args) -> int:
                                ("on-exit-42", ("missing",)),
                                ("tier", ("verification",)),
                                ("reuse", ("never",)),
-                               ("needs-impl", ("required", "rtl"))):
+                               ("needs-impl", ("required", "rtl")),
+                               ("admits-partial", ("by-block",))):
             value = stage.get(field)
             if value and value not in allowed:
                 print(f"stage {name}: {field} {value!r} is not one of {allowed}")
@@ -1678,6 +1683,9 @@ def cmd_check(args) -> int:
         # exist, is a gate that can never be satisfied -- and because an unmet gate
         # skips silently rather than failing, nothing downstream would ever say so.
         need_stage = stage.get("needs-stage")
+        if stage.get("admits-partial") and not need_stage:
+            print(f"stage {name}: admits-partial without a needs-stage it could relax")
+            bad += 1
         if need_stage:
             order = list(every)
             if need_stage not in every:

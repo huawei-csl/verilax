@@ -68,12 +68,16 @@ the stage loop.
 - `declare -A STATUS SECS`;
 - `RUN_DIR`;
 - `FLOW_AFTER_<s>`;
+- `FLOW_ADMITS_<s>` and `DESIGN_DIR`, either of which may be unset;
 - a `head1` function;
 - `s`, the stage.
 
 **Does:** read the predecessor from `FLOW_AFTER_<s>`. The gate closes when the
 predecessor is set, `STATUS` has a verdict for it, and that verdict is none of
-`ok`, `reused` and `n/a`. When it closes, the span MUST do all of these:
+`ok`, `reused` and `n/a`, except that a `PARTIAL` does not close it when
+`FLOW_ADMITS_<s>` is `by-block` and `${DESIGN_DIR}/hw/pnr/blocks-status.sh` is
+executable (a design hardened by block, D-0039). When it closes, the span MUST
+do all of these:
 
 - call `head1 "$s" "not-run"`;
 - write a reason naming the predecessor and its verdict, through `tee`, into

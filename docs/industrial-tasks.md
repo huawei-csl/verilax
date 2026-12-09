@@ -78,7 +78,7 @@ design's status board lists the gap, and a run exits 2 for it unless
 | B11 | Post-route optimisation | `pnr` | part | ORFS repairs timing after global routing. Nothing optimises for SI (`sta-si`). |
 | B12 | RC extraction | `pnr` | yes | ORFS extracts `6_final.spef` with OpenRCX. |
 | B13 | Multi-mode, multi-corner STA | `pnr`, `sta-si` | part | `pnr` reports setup and hold across ASAP7's corners on the extracted SPEF, and names the corner that bounds each. There is one mode only. |
-| B14 | IR drop and electromigration | `ir-em` | part | `ir-em` reads the static, vectorless IR drop ORFS's final report computes per supply net, and holds it to the limit in the design's NDF (`ir-limit:` names the clause: 5 % of VDD static, 10 % dynamic). There is no dynamic IR or EM analysis, so the stage is PARTIAL at best. |
+| B14 | IR drop and electromigration | `ir-em` | part | `ir-em` reads the static, vectorless IR drop ORFS's final report computes per supply net, and holds it to the limit in the design's NDF (`ir-limit:` names the clause: 5 % of VDD static, 10 % dynamic). A design hardened by block is read block by block, at the variant its assembly takes, then its assembled top. There is no dynamic IR or EM analysis, so the stage is PARTIAL at best. |
 | B15 | Signal integrity: crosstalk, noise, glitches | `sta-si` | no | |
 | B16 | DRC | `signoff` | yes | KLayout with the ASAP7 deck, split into decks for large designs. |
 | B17 | LVS | `signoff` | part | ASAP7 as vendored ships no LVS deck and no cell CDL, so this leg cannot run. That is why `signoff` is PARTIAL at best ([`hdl/README.md`](../hdl/README.md)). |

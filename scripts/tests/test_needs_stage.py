@@ -147,3 +147,51 @@ def test_check_rejects_a_dependency_that_cannot_be_met(
     monkeypatch.setattr(HM, "MANIFEST", broken)
     assert HM.cmd_check(_args(design=None)) != 0
     assert complaint in capsys.readouterr().out
+
+
+def _run_admitting_gate(tmp_path: Path, verdict: str, blocks: bool) -> str:
+    """The gate for a stage declaring `admits-partial: by-block`."""
+    design = tmp_path / "design"
+    (design / "hw" / "pnr").mkdir(parents=True)
+    if blocks:
+        reporter = design / "hw" / "pnr" / "blocks-status.sh"
+        reporter.write_text("#!/bin/sh\n")
+        reporter.chmod(0o755)
+    script = f"""
+set -uo pipefail
+declare -A STATUS SECS
+RUN_DIR="{tmp_path}"
+DESIGN_DIR="{design}"
+FLOW_AFTER_signoff="pnr"
+FLOW_ADMITS_signoff="by-block"
+head1() {{ :; }}
+STATUS[pnr]="{verdict}"
+s=signoff
+{_gate_source()}
+printf 'DECIDED=%s\\n' "${{STATUS[signoff]:-ran}}"
+"""
+    out = subprocess.run(["bash", "-c", script], capture_output=True, text=True,
+                         cwd=REPO_ROOT)
+    assert out.returncode == 0, out.stderr
+    return re.search(r"DECIDED=(\S+)", out.stdout).group(1)
+
+
+def test_a_block_hardened_partial_pnr_admits_a_stage_that_says_so(tmp_path):
+    # xiangshan: every block routed, the top not assembled -- pnr is PARTIAL.
+    assert _run_admitting_gate(tmp_path, "PARTIAL", blocks=True) == "ran"
+
+
+@pytest.mark.parametrize("verdict,blocks", [
+    ("PARTIAL", False),     # a flat layout that routed and did not close
+    ("FAIL", True),         # admits a PARTIAL only, never a FAIL
+    ("MISSING", True),
+])
+def test_admits_partial_relaxes_nothing_else(tmp_path, verdict, blocks):
+    assert _run_admitting_gate(tmp_path, verdict, blocks) == "not-run"
+
+
+def test_ir_em_and_antenna_declare_the_by_block_admission():
+    text = HARNESS_YAML.read_text()
+    for stage in ("ir-em", "antenna"):
+        entry = re.search(rf"^  {stage}:$(.*?)^  [a-z]", text, re.S | re.M)
+        assert entry and re.search(r"^    admits-partial: by-block$", entry.group(1), re.M)

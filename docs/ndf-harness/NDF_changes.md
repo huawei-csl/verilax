@@ -11,6 +11,20 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-09 — a design hardened by block answers `ir-em` and `antenna` block by block
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `10-architecture/manifest/07-stages.md` (absorbed from `harness.yaml`),
+  `decisions/D-0039.md` (new) · prefixes `MAN` `D` · baseline `spec-v0.1`
+- **Kind:** decision, manifest
+- **Source:** [[D-0039]]
+- **Clauses added:** `D-0039`
+- **Clauses modified:** `MAN-STAGE-032` (`ir-em`) and `MAN-STAGE-033` (`antenna`):
+  `admits-partial: by-block`, and the block-by-block reading; the stage-key
+  legend gains `admits-partial`; `CLI-SPAN-002` (the gate's admission) and
+  `CLI-STG-001` (`FLOW_ADMITS_<s>`). No `since=` or baseline change.
+- **Invalidates:** xiangshan's `ir-em` and `antenna` rows, `unserved` → `run`.
+
 ### 2026-12-09 — `ir-limit:` names an inherited clause as `<project>:<ID>`
 
 - **Author:** agent · **Commit:** this entry's

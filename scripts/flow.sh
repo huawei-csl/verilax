@@ -2253,8 +2253,17 @@ for s in "${SELECTED[@]}"; do
     # the path it looked for is the more useful of the two answers.
     need_var="FLOW_AFTER_${s//-/_}"
     need_stage="${!need_var:-}"
+    # One exception, declared per stage (`admits-partial: by-block`, harness
+    # D-0039): a design hardened BY BLOCK reports `pnr` PARTIAL while its top is
+    # unassembled, though every block it reports was routed and closed on its
+    # own. A stage that reads each block's layout, as `ir-em` and `antenna` do,
+    # acts on those, so that PARTIAL admits it. A flat design's PARTIAL never does.
+    admit_var="FLOW_ADMITS_${s//-/_}"
+    by_block=0
+    [ "${!admit_var:-}" = by-block ] && [ -x "${DESIGN_DIR:-}/hw/pnr/blocks-status.sh" ] && by_block=1
     if [ -n "${need_stage}" ] \
        && [ -n "${STATUS[$need_stage]:-}" ] \
+       && ! { [ "${by_block}" = 1 ] && [ "${STATUS[$need_stage]}" = PARTIAL ]; } \
        && [ "${STATUS[$need_stage]}" != ok ] \
        && [ "${STATUS[$need_stage]}" != reused ] \
        && [ "${STATUS[$need_stage]}" != "n/a" ] \

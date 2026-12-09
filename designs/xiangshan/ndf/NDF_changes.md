@@ -16,6 +16,17 @@ because a clause that did not move may have stopped being true.
 
 ---
 
+## 2026-12-09 — D-0014: the power grid's IR-drop limit, held block by block
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `40-constraints/constraints.md`, `decisions/D-0014.md`, `../design.yaml`
+  (`ir-limit:`, the `ir-em` and `antenna` rows) · baseline `spec-v0.1`
+- **Kind:** added, decision
+- **Source:** the owner's limits and choice of 2026-12-09 (harness D-0038).
+- **Clauses added:** [[CON-IR-001]], [[D-0014]]
+- **Invalidates:** nothing measured; the `ir-em` and `antenna` rows turn from
+  `unserved` to `run`, and `ir-em` FAILs on the blocks over 5 %.
+
 ## 2026-12-09 — D-0013: hold is read at FF beside setup at TT
 
 - **Author:** agent · **Commit:** this entry's

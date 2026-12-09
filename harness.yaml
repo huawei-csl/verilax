@@ -893,6 +893,9 @@ generators:
 #                 `check` against those roles' own verdicts
 #   needs-stage   a stage earlier in the order whose verdict IN THIS RUN must be
 #                 ok, reused, n/a or unserved; any other verdict makes this one `not-run`
+#   admits-partial  `by-block` — a PARTIAL `needs-stage` admits this stage too, when
+#                 the design is hardened by block (it has `hw/pnr/blocks-status.sh`):
+#                 its blocks are routed and its top is not yet assembled (D-0039)
 #   on-fail       soft — record FAIL, do not stop the run
 #   on-exit-2     `partial` — for this stage exit 2 means "ran, answered part of
 #                 its question", and lands as PARTIAL rather than as FAIL
@@ -1727,6 +1730,7 @@ stages:
     map: hdl/scripts/orfs_checks.py ir-em
     tier: verification
     needs-stage: pnr
+    admits-partial: by-block
     needs-impl: rtl        # it reads a layout, whoever wrote the RTL
     run: python
     owner: hdl/scripts/orfs_checks.py ir-em --design <name> --variant <variant>
@@ -1766,11 +1770,21 @@ stages:
       `needs-stage: pnr` for `signoff`'s reason: a layout whose timing nothing
       vouches for is not one to hold to a power-integrity budget.
 
+      A DESIGN HARDENED BY BLOCK (xiangshan, its `hw/pnr/blocks-status.sh`) has
+      no flat layout. The stage reads every block at the variant its top's
+      assembly takes it from (`pnr/<top>/config.mk`), then the assembled top's
+      report once it has one. A block over the limit FAILs; a block with no
+      report is MISSING unless another FAILs; an unassembled top is recorded and
+      does not gate. Such a design's `pnr` is PARTIAL until the top has a GDS,
+      though each block was routed on its own, so `admits-partial: by-block` lets
+      that PARTIAL through for this stage and for `antenna` (harness D-0039).
+
   antenna:
     title: antenna check of the routed layout
     map: hdl/scripts/orfs_checks.py antenna
     tier: verification
     needs-stage: pnr
+    admits-partial: by-block
     needs-impl: rtl        # it reads a layout, whoever wrote the RTL
     run: python
     owner: hdl/scripts/orfs_checks.py antenna --design <name> --variant <variant>
@@ -1793,7 +1807,9 @@ stages:
 
       ERC and ESD, the rest of B18, are not run, and `docs/industrial-tasks.md`
       counts B18 as partly covered. A log with no complete check is MISSING,
-      never a zero. `needs-stage: pnr` and `on-fail: soft` for `ir-em`'s reasons.
+      never a zero. `needs-stage: pnr`, `admits-partial: by-block` and `on-fail:
+      soft` for `ir-em`'s reasons, and a design hardened by block is read block by
+      block as `ir-em` reads it.
 
   eco:
     title: an engineering change order applied to the routed layout

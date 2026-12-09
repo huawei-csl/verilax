@@ -147,6 +147,23 @@ costs is time: at ~950 guest cycles per second, the 239,295-cycle measurement of
 [[CON-IPC-001]] is minutes of wall clock, and a workload a hundred times longer
 is not a bigger machine but a different week.
 
+## Power-grid IR drop {#CON-IR-001}
+<!-- ndf: kind=constraint level=must layer=L1 status=draft since=0.1 refines=CHR-GOAL-001
+     depends-on=D-0014 -->
+
+The budget is this tree's ([[D-0014]]):
+
+```text ndf:normative
+static IR drop    5 % of VDD   worst drop on any supply net, at the corner pnr analyses
+dynamic IR drop  10 % of VDD   worst drop under switching activity
+```
+
+Every hardened block's power grid, and the assembled top's, MUST keep its worst
+static IR drop, on VDD and as a rise on VSS, below the static row, and its worst
+dynamic drop below the dynamic row. Both are fractions of the corner's supply.
+`design.yaml`'s `ir-limit:` names this clause and the `ir-em` stage reads the
+static row out of it for each block; the dynamic row is not measured yet.
+
 ## The configuration point {#PRM-CONFIG-001}
 <!-- ndf: kind=option level=must layer=L1 status=draft since=0.1 refines=CHR-SCOPE-003
      unit=named-configuration default=MinimalConfig explore=MinimalConfig,DefaultConfig

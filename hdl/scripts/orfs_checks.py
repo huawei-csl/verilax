@@ -25,6 +25,15 @@ reported as unmeasured. Exit 1 when a net exceeds it.
 repair. Exit 0 on zero net and zero pin violations, 1 on any. The global-route
 check and the platform's missing diode cell (`GRT-0246`) are recorded, not judged.
 
+A DESIGN HARDENED BY BLOCK (one with `hw/pnr/blocks-status.sh`, the reporter
+`flow.sh`'s `pnr` runs for it) has no flat layout to read. Its top's
+`pnr/<top>/config.mk` names the blocks (`XS_BLOCKS`) and the variant its
+assembly takes each one from (`XS_BLOCK_VARIANT`), and both stages read every
+block's logs at that variant, then the assembled top's (`FLOW_VARIANT`) once it
+has them. A block over the limit, or with a violation, FAILs the stage. A block
+whose logs are absent makes it MISSING unless another FAILs; the top not yet
+assembled is recorded and does not.
+
 No evidence is never a pass. A log that is missing, or that lacks the lines, gives
 exit 42 (MISSING) and writes no file. It never writes a zero.
 """
@@ -33,7 +42,9 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -71,6 +82,41 @@ def paths(d, variant: str) -> tuple[Path, Path]:
     build = REPO / (os.environ.get("FLOW_BUILD_ROOT") or d.build)
     logs = build / "pnr" / "logs" / PLATFORM / d.top / variant
     return logs, build
+
+
+def block_layouts(d) -> list[tuple[str, str, bool]] | None:
+    """`(label, ORFS log dir under logs/asap7/, required)` per block, then the top.
+
+    None for a flat design. A design is hardened by block when it has the
+    reporter `flow.sh`'s `pnr` runs instead of `pnr.sh`; its top's config.mk is
+    evaluated by make, so the blocks and variants are the ones the assembly
+    takes, never a copy of them.
+    """
+    ddir = REPO / "designs" / d.name
+    if not (ddir / "hw" / "pnr" / "blocks-status.sh").is_file():
+        return None
+    cfg = ddir / "pnr" / d.top / "config.mk"
+    if not cfg.is_file():
+        raise SystemExit(f"{d.name}: hardened by block, and {rel(cfg)} does not exist")
+    probe = (f"include {cfg}\n"
+             "$(info BLOCKS=$(foreach b,$(XS_BLOCKS),$(b):$(call XS_BLOCK_VARIANT,$(b))))\n"
+             "$(info NICK=$(DESIGN_NICKNAME))\n"
+             "$(info TOP=$(FLOW_VARIANT))\n"
+             "all: ;\n")
+    with tempfile.NamedTemporaryFile("w", suffix=".mk") as mk:
+        mk.write(probe)
+        mk.flush()
+        out = subprocess.run(["make", "-s", "-f", mk.name], capture_output=True, text=True,
+                             cwd=cfg.parent, timeout=60).stdout
+    got = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
+    pairs = [b.split(":", 1) for b in got.get("BLOCKS", "").split()]
+    nick, top_variant = got.get("NICK", "").strip(), got.get("TOP", "").strip()
+    if not pairs or not nick or any(len(p) != 2 or not p[1] for p in pairs):
+        raise SystemExit(f"{d.name}: {rel(cfg)} names no XS_BLOCKS with an XS_BLOCK_VARIANT "
+                         f"and a DESIGN_NICKNAME: got {out.strip()!r}")
+    layouts = [(b, f"{nick}_{b}/{v}", True) for b, v in pairs]
+    layouts.append(("top", f"{nick}/{top_variant or 'base'}", False))
+    return layouts
 
 
 def out_dir(build: Path, stage: str, variant: str) -> Path:
@@ -215,6 +261,75 @@ def ir_em(d, variant: str) -> int:
     return 2
 
 
+def ir_em_blocks(d, variant: str, layouts: list[tuple[str, str, bool]]) -> int:
+    """`ir-em` for a design hardened by block: every block, then the top."""
+    _, build = paths(d, variant)
+    out = clear(build, "ir-em", variant)
+    clause_id, static_pct, dynamic_pct, clause_path = ir_limits(d)
+    base = build / "pnr" / "logs" / PLATFORM
+    rows: list[tuple[str, object]] = [
+        ("design", d.name), ("top", d.top), ("variant", variant), ("platform", PLATFORM),
+        ("hardened", "by block: each block's own final report, then the assembled top's"),
+        ("analysis", "static vectorless (OpenROAD PSM, ORFS final report), per layout"),
+        ("limit_clause", clause_id),
+        ("limit_static_pct", f"{static_pct:g}"),
+        ("limit_dynamic_pct", f"{dynamic_pct:g}" if dynamic_pct is not None else "not stated"),
+        ("layouts", " ".join(label for label, _, _ in layouts)),
+    ]
+    worst_pct, worst_at, over, missing, sources = 0.0, "", [], [], []
+    for label, where, required in layouts:
+        log = base / where / "6_report.log"
+        nets = parse_ir(log.read_text(errors="replace")) if log.is_file() else []
+        if not nets:
+            why = f"no IR report in {rel(log)}" if log.is_file() else f"no {rel(log)}"
+            rows.append((f"{label}", ("MISSING: " if required else "not assembled: ") + why))
+            if required:
+                missing.append(label)
+            continue
+        supplies = {n["net"]: volts(n, "supply voltage", n["net"]) for n in nets}
+        vdd = max(supplies.values())
+        if vdd <= 0:
+            raise Missing(f"{rel(log)}: no net reports a positive supply voltage")
+        limit_v = vdd * static_pct / 100
+        rows += [(f"{label}_layout", where), (f"{label}_supply_v", f"{vdd:.4g}")]
+        sources.append(f"{rel(log)} written {stamp(log)}")
+        for n in nets:
+            net = n["net"]
+            drop = volts(n, "worstcase ir drop", net)
+            pct = 100 * drop / vdd
+            rows += [(f"{label}_{net}_worst_drop_v", f"{drop:.4g}"),
+                     (f"{label}_{net}_worst_drop_pct", f"{pct:.2f}")]
+            if pct > worst_pct:
+                worst_pct, worst_at = pct, f"{label} {net}"
+            if drop > limit_v:
+                over.append(f"{label} {net} {pct:.2f} %")
+    rows += [("worst", worst_at or "none read"), ("worst_drop_pct", f"{worst_pct:.2f}"),
+             ("over_limit", ", ".join(over) or "none"),
+             ("missing", " ".join(missing) or "none"),
+             ("static_verdict", "FAIL" if over else ("incomplete" if missing else "within")),
+             ("dynamic_ir", "not analysed"), ("electromigration", "not analysed")]
+    if missing and not over:
+        raise Missing(f"no final report for block(s) {' '.join(missing)} at the variant the "
+                      f"assembly takes: nothing over the limit among the rest, so no verdict")
+    header = [
+        f"{d.top} power-grid IR drop by hdl/scripts/orfs_checks.py, read from each block's "
+        f"ORFS final report.",
+        "STATIC AND VECTORLESS: PSM spreads the cells' power over the grid at one corner.",
+        "No switching activity, so no dynamic IR drop, and no electromigration check.",
+        f"limit: {clause_id} ({clause_path}), {static_pct:g} % of each layout's supply, per net",
+        *(f"source: {src}" for src in sources),
+        "",
+    ]
+    write(out, header, rows)
+    note(f"limit {static_pct:g} %, worst {worst_at} {worst_pct:.2f} %")
+    if over:
+        note(f"FAIL: static IR drop over {clause_id}'s {static_pct:g} %: {', '.join(over)}")
+        return 1
+    note("PARTIAL: every block within the limit; dynamic IR drop and electromigration are "
+         "not analysed")
+    return 2
+
+
 # ---------------------------------------------------------------- antennas
 
 def antenna_counts(text: str, log: Path) -> list[tuple[int, int]]:
@@ -265,6 +380,52 @@ def antenna(d, variant: str) -> int:
     return 0
 
 
+def antenna_blocks(d, variant: str, layouts: list[tuple[str, str, bool]]) -> int:
+    """`antenna` for a design hardened by block: every block, then the top."""
+    _, build = paths(d, variant)
+    out = clear(build, "antenna", variant)
+    base = build / "pnr" / "logs" / PLATFORM
+    rows: list[tuple[str, object]] = [
+        ("design", d.name), ("top", d.top), ("variant", variant), ("platform", PLATFORM),
+        ("hardened", "by block: each block's own route log, then the assembled top's"),
+        ("layouts", " ".join(label for label, _, _ in layouts)),
+    ]
+    failing, missing, sources = [], [], []
+    for label, where, required in layouts:
+        route = base / where / "5_2_route.log"
+        try:
+            nets, pins = antenna_counts(read_log(route), route)[-1]
+        except Missing as gap:
+            rows.append((label, ("MISSING: " if required else "not assembled: ") + str(gap)))
+            if required:
+                missing.append(label)
+            continue
+        sources.append(f"{rel(route)} written {stamp(route)}")
+        rows += [(f"{label}_layout", where), (f"{label}_violating_nets", nets),
+                 (f"{label}_violating_pins", pins)]
+        if nets or pins:
+            failing.append(f"{label} {nets} nets {pins} pins")
+    rows += [("failing", ", ".join(failing) or "none"), ("missing", " ".join(missing) or "none"),
+             ("verdict", "FAIL" if failing else ("incomplete" if missing else "clean")),
+             ("erc", "not run"), ("esd", "not run")]
+    if missing and not failing:
+        raise Missing(f"no complete antenna check for block(s) {' '.join(missing)} at the "
+                      f"variant the assembly takes")
+    header = [
+        f"{d.top} antenna check by hdl/scripts/orfs_checks.py, read from each block's route log.",
+        "The last check_antennas of detailed routing: after its final antenna repair.",
+        "An antenna check only. No ERC and no ESD check runs here.",
+        *(f"source: {src}" for src in sources),
+        "",
+    ]
+    write(out, header, rows)
+    if failing:
+        note(f"FAIL: antenna violations after the final repair: {', '.join(failing)}")
+        return 1
+    note("ok: no antenna violation in any block after its final repair")
+    return 0
+
+
 # ---------------------------------------------------------------- main
 
 def main(argv: list[str] | None = None) -> int:
@@ -275,6 +436,10 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     d = design_of(a.design)
     try:
+        layouts = block_layouts(d)
+        if layouts is not None:
+            return (ir_em_blocks(d, a.variant, layouts) if a.check == "ir-em"
+                    else antenna_blocks(d, a.variant, layouts))
         return ir_em(d, a.variant) if a.check == "ir-em" else antenna(d, a.variant)
     except Missing as gap:
         note(f"MISSING: {gap}")

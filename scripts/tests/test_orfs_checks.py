@@ -213,3 +213,82 @@ def test_an_inherited_clause_is_read_from_the_tree_that_states_it(tmp_path):
     assert "lists no source tree" in DM._check_ir_limit(d, tmp_path)[0]
     d.ir_limit = "clean:CON-IR-009"
     assert "not a clause" in DM._check_ir_limit(d, tmp_path)[0]
+
+
+# ---------------------------------------------------------------- hardened by block
+
+@pytest.fixture
+def blocks(layout, monkeypatch):
+    """Two blocks at the variants an assembly takes, and a top not yet assembled."""
+    d, logs, build = layout
+    root = build / "pnr" / "logs" / "asap7"
+    plan = [("A", "chip_A/facing", True), ("B", "chip_B/base", True),
+            ("top", "chip/assembly", False)]
+    for _, where, _ in plan[:2]:
+        (root / where).mkdir(parents=True)
+    return d, root, build, plan
+
+
+def _write(root, where, report=None, route=None):
+    if report is not None:
+        (root / where / "6_report.log").write_text(report)
+    if route is not None:
+        (root / where / "5_2_route.log").write_text(route)
+
+
+def _rec(path):
+    return dict(line.split("\t", 1) for line in path.read_text().splitlines()
+                if line and not line.startswith("#"))
+
+
+def test_blocks_within_the_limit_are_partial_and_the_top_is_recorded(blocks):
+    d, root, build, plan = blocks
+    _write(root, "chip_A/facing", ir_block("VDD", 0.7, 0.0300) + ir_block("VSS", 0.0, 0.01))
+    _write(root, "chip_B/base", ir_block("VDD", 0.7, 0.0070) + ir_block("VSS", 0.0, 0.01))
+    assert OC.ir_em_blocks(d, "base", plan) == 2
+    rec = _rec(build / "ir-em" / "ir-em.txt")
+    assert rec["A_VDD_worst_drop_pct"] == "4.29" and rec["B_VDD_worst_drop_pct"] == "1.00"
+    assert rec["worst"] == "A VDD" and rec["static_verdict"] == "within"
+    assert rec["top"].startswith("not assembled")
+
+
+def test_one_block_over_the_limit_fails_even_with_another_missing(blocks):
+    d, root, build, plan = blocks
+    _write(root, "chip_A/facing", ir_block("VDD", 0.7, 0.0400) + ir_block("VSS", 0.0, 0.01))
+    assert OC.ir_em_blocks(d, "base", plan) == 1
+    rec = _rec(build / "ir-em" / "ir-em.txt")
+    assert rec["over_limit"] == "A VDD 5.71 %"
+    assert rec["missing"] == "B" and rec["B"].startswith("MISSING")
+
+
+def test_a_missing_block_with_none_over_is_missing_not_a_pass(blocks):
+    d, root, build, plan = blocks
+    _write(root, "chip_A/facing", ir_block("VDD", 0.7, 0.0100) + ir_block("VSS", 0.0, 0.01))
+    with pytest.raises(OC.Missing):
+        OC.ir_em_blocks(d, "base", plan)
+    assert not (build / "ir-em" / "ir-em.txt").exists()
+
+
+def test_antenna_by_block(blocks):
+    d, root, build, plan = blocks
+    _write(root, "chip_A/facing", route=ant(3, 1) + ant(0, 0))
+    _write(root, "chip_B/base", route=ant(0, 0))
+    assert OC.antenna_blocks(d, "base", plan) == 0
+    _write(root, "chip_B/base", route=ant(2, 0))
+    assert OC.antenna_blocks(d, "base", plan) == 1
+    assert _rec(build / "antenna" / "antenna.txt")["failing"] == "B 2 nets 0 pins"
+    (root / "chip_B/base" / "5_2_route.log").unlink()
+    with pytest.raises(OC.Missing):
+        OC.antenna_blocks(d, "base", plan)
+
+
+def test_a_flat_design_has_no_blocks(layout):
+    assert OC.block_layouts(layout[0]) is None
+
+
+def test_xiangshan_blocks_come_from_its_assembly():
+    d = DM.load("xiangshan", hdl="")
+    layouts = OC.block_layouts(d)
+    assert layouts and layouts[-1][0] == "top" and not layouts[-1][2]
+    assert all(required for _, _, required in layouts[:-1])
+    assert all("/" in where for _, where, _ in layouts)
