@@ -14,18 +14,21 @@ of `DQT`, `DHT`, `DRI`, `APPn` and `COM` segments and exactly one `SOF0`; one
 ```text ndf:normative
 sample precision          8 bits
 quantisation tables       8-bit entries, destinations 0..3
-Huffman tables            DC and AC, destinations 0..1
+Huffman tables            DC and AC, destinations 0..1; a DC table of at most
+                          12 symbols, an AC table of at most 162
 components                1, or 3
 sampling factors (H x V)  1 component:  taken as 1 x 1 whatever the header says
                           3 components: first 1x1, 2x1, 1x2 or 2x2; the other two 1x1
 scans                     one, holding every component in frame-header order,
                           Ss = 0, Se = 63, Ah = Al = 0
 width, height             1 .. 65535 each
+coefficients              every dequantised value within DEC-RANGE-001
 ```
 
 `APPn` and `COM` segments MUST be skipped without effect. The decoder MUST NOT
-produce a frame for any other stream; what it does instead is not decided
-([[Q-001]]).
+produce a frame for any other stream; what it does instead is
+[[DEC-ERR-001]]'s. The table sizes are the two alphabets the baseline process
+can decode, DC categories 0..11 and the 162 AC symbols ([[D-0008]]).
 
 ## The decoding process {#DEC-PROC-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-INTENT-001 depends-on=DEC-SCOPE-001,DEC-HUFF-001,DEC-DC-001,DEC-COEF-001,DEC-ZZ-001,DEC-IDCT-001,DEC-OUT-001 origin=t81#F.2 origin-status=paraphrase -->
@@ -100,6 +103,22 @@ k        0      1      2      3      4      5      6    ...   63
 (v, u)  (0,0)  (0,1)  (1,0)  (2,0)  (1,1)  (0,2)  (0,3) ...  (7,7)
 ```
 
+## The range of a coefficient {#DEC-RANGE-001}
+<!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=DEC-SCOPE-001 depends-on=DEC-DC-001,DEC-COEF-001 -->
+
+Every dequantised coefficient of a stream inside the boundary MUST lie in this
+range; a stream that codes one outside it is outside the boundary:
+
+```text ndf:normative
+F = (quantised value) x (table entry)       -2048 <= F <= 2047
+    the quantised DC value is the predicted one (DEC-DC-001)
+```
+
+No picture of 8-bit samples gives a coefficient near the bound: the forward DCT
+of one is at most 1024 in magnitude, and quantisation moves it by at most half
+a table entry ([[D-0011]]). The bound is what makes [[DEC-IDCT-001]]'s
+arithmetic finite in hardware.
+
 ## The inverse DCT, in integers {#DEC-IDCT-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-SCOPE-002 origin=ijg-jpeg#jidctint origin-status=paraphrase -->
 
@@ -142,10 +161,12 @@ shared multipliers, distributed arithmetic, a different factorisation —
 provided every sample equals the one above for every input; "close to" is not
 conformance ([[CHR-SCOPE-002]]).
 
-The clause is defined for every integer input. The equality with that software
-is not: its vectorised builds use 16-bit intermediate values, and were observed
-to depart from this arithmetic once coefficient magnitudes pass those a forward
-DCT of 8-bit samples can produce ([[Q-001]], item 7).
+The clause is defined for every integer input, and [[DEC-RANGE-001]] bounds the
+inputs a stream can give it ([[D-0011]]). The equality with that software holds
+inside that bound for every stream an encoder makes from a picture: its
+vectorised builds use 16-bit intermediate values, and were observed to depart
+from this arithmetic only once coefficient magnitudes pass those a forward DCT
+of 8-bit samples can produce.
 
 ## The decoded frame {#DEC-OUT-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-INTENT-001 depends-on=DEC-SCOPE-001 -->
@@ -162,3 +183,39 @@ taken from the top-left of the component's decoded blocks; samples beyond those
 dimensions are discarded. The decoder MUST NOT upsample a subsampled plane and
 MUST NOT convert between colour spaces: the planes are the stream's own
 components, whatever they mean ([[D-0003]]).
+
+## Streams that are refused {#DEC-ERR-001}
+<!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=DEC-SCOPE-001 depends-on=IO-IN-001,IO-OUT-001,IO-STAT-001 -->
+
+A stream is refused exactly when the golden model raises an error for it
+([[VER-MODEL-001]]). On the first accepted byte that makes the refusal certain
+the decoder MUST, for that stream ([[D-0007]]):
+
+```text ndf:normative
+frame_error   high for exactly one cycle, with error_code set
+frame_done    never
+rows          none presented after the frame_error cycle
+afterwards    every byte discarded up to the next SOI (FF D8), where
+              decoding starts again with no table and no frame header
+```
+
+The rows of the stream taken before `frame_error` are not a frame. A stream
+whose bytes simply stop is not refused; the decoder waits for more. Bytes
+before an SOI — after reset, after `frame_done`, after a refusal — are
+discarded the same way, and an `FF` among them may begin the SOI.
+
+`error_code` names the class of refusal. Its values are informative, for
+diagnosis, and conformance does not check them:
+
+```text
+1  a marker expected and not found, or a marker the boundary does not admit
+2  a marker segment whose length disagrees with its content
+3  a frame header outside DEC-SCOPE-001, or a second one
+4  a quantisation or Huffman table outside DEC-SCOPE-001
+5  a scan header outside DEC-SCOPE-001, or a scan before the frame header
+6  no Huffman code matches 16 bits
+7  a DC category above 11, or an AC symbol or run the baseline process forbids
+8  a coefficient outside DEC-RANGE-001
+9  entropy-coded data that ends inside an interval, or an interval followed by
+   a marker other than the expected RSTm or EOI
+```

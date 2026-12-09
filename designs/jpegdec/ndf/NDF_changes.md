@@ -5,6 +5,35 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-09 — the hardware: interfaces, refusal, sizes, rate and clock, structure, the transform's width
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `10-architecture/`, `20-behavior/decoding.md`, `30-interfaces/`, `40-constraints/`, `50-verification/acceptance.md`, `decisions/`, `open/`, `README.md` · prefixes `ARCH` `DEC` `IO` `CON` `VER` `D` `Q` · baseline `spec-v0.1`
+- **Kind:** decision, added, refined, question
+- **Source:** this tree. Six decisions made by an agent so that the design could
+  be taken to GDS, each marked as awaiting the user's review:
+  [`D-0006`](decisions/D-0006.md) interfaces, [`D-0007`](decisions/D-0007.md)
+  refused streams, [`D-0008`](decisions/D-0008.md) image and table sizes,
+  [`D-0009`](decisions/D-0009.md) rate and clock, [`D-0010`](decisions/D-0010.md)
+  structure, [`D-0011`](decisions/D-0011.md) the coefficient range. T.81
+  Tables F.1 and F.2 for the two symbol alphabets.
+- **Clauses added:** `DEF-MARK-001`, `DEF-JPEG-001`; `ARCH-FE-001`, `ARCH-XF-001`, `ARCH-RESET-001`;
+  `IO-IN-001`, `IO-OUT-001`, `IO-STAT-001`; `CON-TECH-001`, `CON-RATE-001`,
+  `CON-SIZE-001`; `DEC-RANGE-001`, `DEC-ERR-001`; `VER-ERR-001`,
+  `VER-RATE-001`, `VER-SIG-001`, `VER-TIME-001`; `D-0006` to `D-0011`.
+- **Clauses modified:** the four placeholders written — `ARCH-TOP-001`,
+  `IO-SIG-001`, `CON-TIME-001` and `VER-GOLD-001` go from `level=tbd` to
+  `must`. `DEC-SCOPE-001` (table sizes and the coefficient range join the
+  boundary; what happens to a stream outside it is now `DEC-ERR-001`'s);
+  `DEC-IDCT-001` (its note on width points at the range);
+  `VER-STREAM-001` (refuses the new out-of-boundary cases, and accepts the
+  bound itself). `since=` not changed; no baseline bumped.
+- **Questions:** [`Q-001`](open/Q-001.md) closed, item by item.
+- **Invalidates:** the golden model's boundary: it now refuses a DC table of
+  more than 12 symbols, an AC table of more than 162, and a dequantised
+  coefficient outside -2048..2047, and its tests say so. No implementation
+  existed.
+
 ### 2026-12-08 — the user's review: the inverse DCT becomes the one a common decoder computes
 
 - **Author:** agent · **Commit:** this entry's

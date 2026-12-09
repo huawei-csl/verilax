@@ -94,7 +94,7 @@ def _case(rng, width, height, comps, restart):
             cb = []
             for _ in range(h * v):
                 f = [[0] * 8 for _ in range(8)]
-                f[0][0] = rng.randint(-60, 60)
+                f[0][0] = rng.randint(-51, 51)         # x 40 stays inside DEC-RANGE-001
                 for _ in range(rng.choice((0, 1, 3, 12, 63))):
                     f[rng.randrange(8)][rng.randrange(8)] = rng.randint(-30, 30)
                 cb.append(f)
@@ -145,6 +145,60 @@ def test_malformed_and_out_of_scope_streams_are_refused():
                 stream.replace(b"\xFF\xC0", b"\xFF\xC2", 1)):       # progressive SOF
         with pytest.raises((m.StreamError, IndexError)):
             m.decode(bad)
+
+
+def _with_segment(stream: bytes, segment: bytes) -> bytes:
+    """`stream` with one more marker segment just before its scan header."""
+    at = stream.index(b"\xFF\xDA")
+    return stream[:at] + segment + stream[at:]
+
+
+def _dht(tc: int, bits: list[int], vals: list[int]) -> bytes:
+    body = bytes([tc << 4]) + bytes(bits) + bytes(vals)
+    return b"\xFF\xC4" + (len(body) + 2).to_bytes(2, "big") + body
+
+
+def test_tables_larger_than_their_alphabet_are_refused():
+    """VER-STREAM-001, DEC-SCOPE-001: a DC table of 13 symbols, an AC table of 163."""
+    rng = random.Random(SEED)
+    stream, want = _case(rng, 16, 16, GREY, 0)
+    assert m.decode(_with_segment(stream, _dht(0, js.DC_BITS, js.DC_VALS))).planes[0].rows == want[0]
+    dc13 = [0, 0, 0, 13] + [0] * 12
+    with pytest.raises(m.StreamError):
+        m.decode(_with_segment(stream, _dht(0, dc13, list(range(13)))))
+    ac163 = [0] * 7 + [163] + [0] * 8
+    with pytest.raises(m.StreamError):
+        m.decode(_with_segment(stream, _dht(1, ac163, js.AC_VALS + [0x0B])))
+
+
+def _two_blocks(second_dc: int, ac: int, q1: int) -> bytes:
+    """A 16 x 8 grey frame: DC +-1024 then `second_dc` at a table entry of 1, and
+    one AC value `ac` at zig-zag position 1 under a table entry of `q1`. The
+    first block keeps every DC difference within category 11."""
+    q = [1, q1] + [1] * 62
+    a = [[0] * 8 for _ in range(8)]
+    b = [[0] * 8 for _ in range(8)]
+    a[0][0], b[0][0], b[0][1] = (1024 if second_dc >= 0 else -1024), second_dc, ac
+    return js.build(16, 8, GREY, [[[a]], [[b]]], {0: q})
+
+
+@pytest.mark.parametrize("second_dc, ac, q1, inside", [
+    (2047, 0, 1, True), (2048, 0, 1, False),
+    (-2048, 0, 1, True), (-2049, 0, 1, False),
+    (0, 682, 3, True), (0, 683, 3, False),
+    (0, -682, 3, True), (0, -683, 3, False),
+])
+def test_coefficients_one_past_the_range_are_refused(second_dc, ac, q1, inside):
+    """VER-STREAM-001, DEC-RANGE-001: -2048..2047 decodes, one past either end does not."""
+    stream = _two_blocks(second_dc, ac, q1)
+    if inside:
+        frame = m.decode(stream)
+        f = [[0] * 8 for _ in range(8)]
+        f[0][0], f[0][1] = second_dc, ac * q1
+        assert [row[8:] for row in frame.planes[0].rows] == m.idct_block(f)
+    else:
+        with pytest.raises(m.StreamError):
+            m.decode(stream)
 
 
 def test_the_oracle_imports_no_implementation_and_no_image_library():

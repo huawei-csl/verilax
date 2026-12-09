@@ -1,9 +1,51 @@
-# Clock period
+# Constraints
 
-A placeholder: one clause that marks the hole, so the hole has an identity and a
-question that owns it.
+Technology, clock, rate and size ([[D-0008]], [[D-0009]]).
+
+## Reference technology {#CON-TECH-001}
+<!-- ndf: kind=constraint level=must layer=L2 status=draft since=0.1 refines=CON-TIME-001 -->
+
+Every timing, area and power figure this tree states MUST be measured in the
+ASAP7 7 nm predictive process, at the typical corner (TT, 0.7 V, 25 °C), with
+the RVT cell threshold flavour.
 
 ## Clock period {#CON-TIME-001}
-<!-- ndf: kind=constraint level=tbd layer=L1 status=draft since=0.1 refines=CHR-INTENT-001 -->
+<!-- ndf: kind=constraint level=must layer=L1 status=draft since=0.1 refines=CHR-INTENT-001 depends-on=CON-TECH-001 -->
 
-The clock period and the technology it is stated against is ⟨TBD⟩: it waits on the decisions [[Q-001]] lists.
+The decoder MUST meet timing at this period, setup at the corner
+[[CON-TECH-001]] names:
+
+```text ndf:normative
+clock period      1000 ps         = 1 GHz
+input delay        200 ps         20 % of the period, on every non-clock input
+output delay       200 ps         20 % of the period, on every output
+```
+
+The longest paths the structure has are a pass-unit stage — an adder and a
+constant multiplier, or three adders — and the dequantiser's one multiplier
+with its range check ([[ARCH-XF-001]], [[ARCH-FE-001]]).
+
+## Decoding rate {#CON-RATE-001}
+<!-- ndf: kind=constraint level=must layer=L1 status=draft since=0.1 refines=CHR-INTENT-001 depends-on=IO-IN-001,IO-OUT-001,ARCH-FE-001 -->
+
+With `in_valid` and `out_ready` high in every cycle, a stream inside the
+boundary MUST be decoded within this many cycles, counted from the cycle that
+accepts the second byte of its SOI to the cycle of its `frame_done`:
+
+```text ndf:normative
+cycles  <=  10 B + 160 N + 64
+            B = the stream's bytes, SOI to EOI
+            N = the blocks its scan codes
+```
+
+Ten per byte is eight for its bits and two to fetch it, a stuffed zero
+included; 160 per block covers at most 65 symbols with two cycles of overhead
+each and the transform's tail ([[D-0009]]). A producer or consumer that stalls
+adds its stalls and nothing else.
+
+## Image size {#CON-SIZE-001}
+<!-- ndf: kind=constraint level=must layer=L1 status=draft since=0.1 refines=CHR-SCOPE-001 depends-on=DEC-SCOPE-001,ARCH-TOP-001 -->
+
+The decoder MUST decode every width and height [[DEC-SCOPE-001]] admits,
+1 to 65535 each, with the same storage whatever the size: the image's
+dimensions reach only counters and coordinates ([[D-0008]]).

@@ -1,10 +1,11 @@
 # Implementation manifest for the baseline JPEG decoder.
 # Schema: scripts/design.py. Every path is repo-relative.
 #
-# The tree specifies the decoding process and has a golden model; it specifies
-# no hardware yet (ndf/open/Q-001.md) and nothing implements it. The manifest exists so the flow answers for this design
-# stage by stage — `spec` runs, and everything owed an implementation reports
-# the gap by name instead of the design being absent from every table.
+# The tree specifies the decoding process, with a golden model, and the
+# hardware that performs it (D-0006 to D-0011); nothing implements it yet. The
+# manifest exists so the flow answers for this design stage by stage — `spec`
+# runs, and everything owed an implementation reports the gap by name instead
+# of the design being absent from every table.
 design: jpegdec
 title: Baseline JPEG decoder — ITU-T T.81 sequential DCT, Motion-JPEG as video
 

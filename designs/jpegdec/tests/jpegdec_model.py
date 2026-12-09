@@ -164,6 +164,22 @@ class _Bits:
         raise StreamError("no Huffman code matches the next 16 bits")
 
 
+# DEC-SCOPE-001: the largest Huffman tables, the two alphabets of the baseline
+# process — DC categories 0..11, and 160 run/size pairs, EOB and ZRL.
+DC_SYMBOLS_MAX = 12
+AC_SYMBOLS_MAX = 162
+
+# DEC-RANGE-001: the range of a dequantised coefficient.
+COEF_MIN, COEF_MAX = -2048, 2047
+
+
+def in_range(f: int) -> int:
+    """DEC-RANGE-001: a dequantised coefficient, or the stream is refused."""
+    if not COEF_MIN <= f <= COEF_MAX:
+        raise StreamError("a dequantised coefficient outside DEC-RANGE-001")
+    return f
+
+
 def extend(v: int, s: int) -> int:
     """DEC-COEF-001: the s-bit magnitude field v as a signed value."""
     return v if s == 0 or v >= (1 << (s - 1)) else v - (1 << s) + 1
@@ -237,6 +253,8 @@ def decode(data: bytes) -> Frame:
                 n = sum(bits)
                 if tc > 1 or th > 1 or len(bits) != 16 or i + 17 + n > len(seg):
                     raise StreamError("Huffman table outside the baseline process")
+                if n > (DC_SYMBOLS_MAX if tc == 0 else AC_SYMBOLS_MAX):
+                    raise StreamError("Huffman table larger than its alphabet")   # DEC-SCOPE-001
                 ht[(tc, th)] = huffman_table(bits, list(seg[i + 17:i + 17 + n]))
                 i += 17 + n
         elif marker == 0xC0:                                # SOF0
@@ -313,7 +331,7 @@ def _scan(data, pos, seg, frame, qt, ht, restart) -> Frame:
                         if t > 11:
                             raise StreamError("DC category above 11")
                         pred[ci] += extend(bits.receive(t), t)
-                        f[0][0] = pred[ci] * q[0]
+                        f[0][0] = in_range(pred[ci] * q[0])
                         k = 1
                         while k < 64:
                             rs = bits.symbol(ac)
@@ -329,7 +347,7 @@ def _scan(data, pos, seg, frame, qt, ht, restart) -> Frame:
                             if k > 63 or sz > 10:
                                 raise StreamError("AC run or category out of range")
                             vv, uu = ZIGZAG[k]
-                            f[vv][uu] = extend(bits.receive(sz), sz) * q[k]
+                            f[vv][uu] = in_range(extend(bits.receive(sz), sz) * q[k])
                             k += 1
                         if k > 64:
                             raise StreamError("zero run passes the end of the block")
