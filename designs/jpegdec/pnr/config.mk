@@ -37,3 +37,12 @@ export CORE_UTILIZATION       = 45
 export CORE_ASPECT_RATIO      = 1
 export CORE_MARGIN            = 2
 export PLACE_DENSITY          ?= 0.60
+
+# ── SLEW HEADROOM ──────────────────────────────────────────────────────
+# Measured 2026-12-09 at 2500 ps: the routed layout met setup (+146 ps) and
+# hold, and left 29 pins over ASAP7's 320 ps max-slew limit, none by more than
+# 10 ps — slew that repair_design had fixed to the limit exactly and routing
+# then pushed past it. Repairing to 20 % inside the slew and capacitance
+# limits leaves that much for routing to spend.
+export SLEW_MARGIN            = 20
+export CAP_MARGIN             = 20
