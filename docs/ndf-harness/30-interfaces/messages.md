@@ -120,6 +120,9 @@ cmd_check | artifact {name}: collected, and nothing says which stage wrote it
 cmd_check | artifact {name}: presence: optional and no why: — say what writes it
 cmd_check | artifact {name}: vouches {art['vouches']!r} — only `never` means anything
 cmd_check | artifact {name}: vouches: never and no why: — say what it cannot answer for
+cmd_check | artifact {name}: fingerprint {how!r} is not one of {', '.join(FINGERPRINTS)}
+cmd_check | artifact {name}: fingerprint {how!r} — `keys` names the keys, and only `keys` does
+cmd_check | artifact {name}: fingerprint on a file a stage writes — it is for a hand-written input
 cmd_check | {name}: no `class:` — nothing says which harness this design needs
 cmd_check | {name}: class {klass!r} is not one of {', '.join(manifest['classes'])}
 cmd_check | role {name}: class {klass!r} is not declared under classes:

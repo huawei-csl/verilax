@@ -878,7 +878,7 @@ def write_stamp(design, stage: str, io: dict[str, list[str]], meta: dict,
 
 
 def stage_io(manifest: dict, design, stage: str, build: str = "",
-             variant: str = "base") -> dict[str, list[str]]:
+             variant: str = "base") -> dict[str, list[str] | dict[str, str]]:
     """The paths one stage writes and the paths it was made from, for this design.
 
     Both sides come out of the `artifacts:` block and neither is declared twice:

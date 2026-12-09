@@ -63,10 +63,12 @@ command_of | function | (stage: dict) -> list[str] | A stage's command lines, ea
 derived | function | (design, template: str) -> str | A path that is a function of the design's name, or "" if it is not one yet.
 digest | function | (path: Path, cap: int = 67108864) -> str | A fingerprint of a path's CONTENT, or "" when it is too big to be worth one.
 fill | function | (design, text: str, build: str = '', variant: str = 'base') -> str | `<key>` templates resolved to a path that can be stat'd (STG-STAGE-003): unlike `shell()`, values are substituted, not left as `${…}`
+fingerprint | function | (path: Path, how: str = '') -> str | `digest()`, unless the artifact says which part of the file a stage reads.
 freshness | function | (manifest: dict, design, build: str = '', variant: str = 'base') -> dict[str, dict] | Every stage of one design: is what it last wrote still current?
 goals_problems | function | (data: dict) -> list[str] | governance: Is the Goals section still the map of the items? Silent when there is none.
 graph | function | (manifest: dict) -> tuple[dict[str, tuple[int, int]], list[tuple[str, str, str]]] | Every drawn artifact's place, and the edges between them.
 implemented | function | (stage: dict) -> bool | (i) in the stage map: something here runs it, rather than reporting a gap.
+input_digest | function | (io: dict, where: str) -> str | The digest the stamp records for one of a stage's inputs, and the one the
 is_optional | function | (role: dict) -> bool | `optional: true` — admissible for the role's classes, not owed by them.
 item_for | function | (fact: dict, by_id: dict[str, dict]) -> tuple[dict | governance: None, bool] | The TODO item a worktree is for, and whether the worktree is NAMED for it.
 lines_of | function | (spec: dict, field: str) -> list[str] | A `|` block as the lines it holds, blank ones dropped.
@@ -82,7 +84,7 @@ read_yaml | function | (text: str) -> dict | `harness.yaml` — a reader for thi
 resolve | function | (design, name: str, role: dict) -> dict | One role of one design: verdict, path, and which binding produced it.
 role_classes | function | (role: dict) -> list[str] | a role's classes: as a list, a single name becoming a one-item list
 shell | function | (text: str) -> str | `<...>` to the shell variable it names. An unknown key is left alone so
-stage_io | function | (manifest: dict, design, stage: str, build: str = '', variant: str = 'base') -> dict[str, list[str]] | The paths one stage writes and the paths it was made from, for this design.
+stage_io | function | (manifest: dict, design, stage: str, build: str = '', variant: str = 'base') -> dict[str, list[str] | dict[str, str]] | The paths one stage writes and the paths it was made from, for this design.
 stages | function | (manifest: dict) -> dict[str, dict] | Every stage, in run order — the key order of the manifest's own block.
 stages_of | function | (role: dict) -> list[str] | a role's stages: as a list
 todo_items | function | (text: str) -> dict | governance: `TODO.md` as data: every checkbox item, with its state, id, section and tail.
@@ -193,7 +195,7 @@ shape | Design | name title ndf rtl_root top entry module pycircuit in_reset hdl
 shape | Design properties | dir budget experiments surface_test
 shape | resolve() | role verdict path via detail conflicts
 shape | freshness() row | stage outputs inputs out_time in_time witness stamp verdict why
-shape | stage_io() | out in optional
+shape | stage_io() | out in optional fingerprint
 shape | read_stamp() | meta in out
 shape | age() | mtime witness files bytes
 shape | Design methods | stage_verdict applicable
@@ -241,8 +243,9 @@ The value types follow from the code's own reading of each file:
 - **`freshness()`** returns stage name to row, in manifest order. `out_time` and
   `in_time` are epoch floats or `None`. `stamp` is `read_stamp()`'s result.
   `verdict` is one of [[STG-FRESH-002]]'s, and `why` is one line.
-- **`stage_io()`** returns three lists of repository-relative path strings.
-  `optional` is a subset of `out`.
+- **`stage_io()`** returns three lists of repository-relative path strings,
+  and a map. `optional` is a subset of `out`. `fingerprint` maps each input
+  whose artifact has `fingerprint:` to that rule ([[STG-FRESH-003]]).
 - **`read_stamp()`** returns `{}` for a stamp that is missing or malformed.
   Otherwise `meta` maps key to value, and `in` and `out` map each path to
   `{mtime, bytes, sha256}`, all strings as written.
