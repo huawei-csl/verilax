@@ -130,6 +130,49 @@ here currently runs in it. A format that only ever ran in one mode would not
 have been tested; running it in more than one is what turns "the NDF
 conventions" into something with evidence behind it.
 
+### How much of a contract gets a check
+
+The question the PULP suite's four trees were added to answer: of a tree's
+contracts — its `layer=L1 level=must` clauses — how many have at least one
+acceptance criterion that `verifies=` them? `python3 scripts/ndf.py --design
+<name> coverage` counts it; the table is that count, held to it by
+`scripts/tests/test_coverage_table.py`. A criterion counts whether it runs on
+every test run, runs gated (the suite's own testbenches run with
+`PULP_SUITE_TESTBENCH=1`), or is owed, so the figure is an upper bound on what
+is checked.
+
+<!-- coverage -->
+| Tree | Written from | L1 contracts | With a criterion | Share |
+| --- | --- | ---: | ---: | ---: |
+| `fir` | its clauses | 29 | 23 | 79 % |
+| `fir10ghz` | its clauses | 30 | 24 | 80 % |
+| `rv32i` | its clauses | 41 | 28 | 68 % |
+| `aes` | FIPS-197 | 25 | 18 | 72 % |
+| `jpegdec` | ITU-T T.81 | 10 | 8 | 80 % |
+| `mempool` | a paper | 65 | 40 | 62 % |
+| `ringnoc` | a paper | 24 | 9 | 38 % |
+| `h264` | existing RTL | 5 | 1 | 20 % |
+| `cva6-ara` | existing RTL | 71 | 13 | 18 % |
+| `xiangshan` | existing RTL | 50 | 4 | 8 % |
+| `serial-link` | existing RTL | 11 | 5 | 45 % |
+| `cvfpu-fma` | existing RTL | 13 | 12 | 92 % |
+| `ibex` | existing RTL | 11 | 8 | 73 % |
+| `cv32e40p` | existing RTL | 9 | 7 | 78 % |
+<!-- /coverage -->
+
+The four suite trees close most of the distance to the trees written from
+scratch, and the reason is not the format: the suite ships each design with
+testbenches, reference data and a pinned simulator, and a projection that can
+run its upstream's checks can cite them. Where a check was written here instead,
+it is because the design's contract is small enough to state completely —
+`cvfpu-fma`'s is IEEE 754 arithmetic, and an exact reference in fractions found
+the one place the unit departs from RISC-V. The three projections that came
+before had no runnable check to cite. What the four leave unchecked is the same
+in each: the suite's ASAP7 timing constraint, until the flow can synthesise a
+fetched file list, and the interfaces no upstream bench drives — fetch enable
+and interrupts on `ibex`, the ISA on `cv32e40p`, link behaviour on
+`serial-link` until its testbench finishes.
+
 ## Reading order
 
 `fir/` first if you are learning the format — it is the smallest tree and its
