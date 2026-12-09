@@ -352,6 +352,7 @@ rtl:
 build: designs/<name>/build         # this design's, exclusively
 tests: designs/<name>/tests
 surface:                            # a clause-to-code map, when there is one
+vt: RVT                             # ASAP7 threshold flavour: RVT, LVT or SLVT
 flow:                               # every stage, in the order the flow runs them
   deps: run
   spec: run
@@ -390,6 +391,17 @@ aliases, as [`fir/pnr/config.mk`](fir/pnr/config.mk) does) so OpenSTA reads
 setup at TT and hold at FF. `hdl/scripts/pnr.sh` refuses a run that maps at
 anything but TC or that bounds setup at FF, and
 `scripts/tests/test_pnr_corner.py` checks every config before a run.
+
+The threshold flavour is stated the same way, never left to a default. ASAP7
+and `hdl/scripts/synth.sh` both fall back to RVT, so a design that says nothing
+is measured at RVT and its record can only call that the platform's choice. A
+design whose `synth` or `pnr` row is not `n/a` names its flavour as `vt:` in
+`design.yaml`, which `synth.sh` and `power.sh` read, and every `config.mk`
+under its `pnr/`, block configs included, says the same as `export
+ASAP7_USE_VT = <vt>`, which ORFS reads. RVT unless the NDF names another, as
+fir's CON-TECH-001 names SLVT. `scripts/design-consistency.py` checks both
+(`vt` and `vt-pnr`), because two legs measured against different libraries is
+the failure [`fir/pnr/config.mk`](fir/pnr/config.mk) explains.
 
 Then:
 
@@ -453,7 +465,7 @@ design is *not* for (below), and `build/` for everything a stage generates —
 `designs/<name>/tests/test_ndf_surface.py`. A `design.yaml` states those paths to
 make them **checkable**, not to choose them, and
 [`scripts/design-consistency.py`](../scripts/design-consistency.py) is
-what says so — 13 checks over every design, where `n/a` requires the manifest's
+what says so — 18 checks over every design, where `n/a` requires the manifest's
 reason and a divergence fails.
 
 The rule is worth stating this strongly because the exception is expensive. A

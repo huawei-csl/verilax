@@ -427,6 +427,102 @@ def check_design(name: str) -> list[Finding]:
             add(check, DIVERGES, f"{rel}/ has no README.md",
                 "directory READMEs are this repository's navigation layer")
 
+    # -- the threshold flavour, stated in both places the two legs read it.
+    for check, verdict, detail, fix in vt_findings(
+            d, REPO_ROOT / "designs" / name, carried=_carried(name)):
+        add(check, verdict, detail, fix)
+
+    return out
+
+
+# ---------------------------------------------------------------- the Vt
+
+# ASAP7's cell threshold flavours, as hdl/scripts/synth.sh and the platform's
+# ASAP7_USE_VT spell them.
+VT_FLAVOURS = ("RVT", "LVT", "SLVT")
+# The stages that map to cells and so read a flavour. A design that has either,
+# served or still `unserved`, states one; `n/a` in both rows is the one way out.
+VT_STAGES = ("synth", "pnr")
+_USE_VT = re.compile(r"^[ \t]*(?:export[ \t]+)?ASAP7_USE_VT[ \t]*[:?]?=[ \t]*([^#\n]*)", re.M)
+
+
+def config_vt(text: str) -> str | None:
+    """The value a config.mk's last `ASAP7_USE_VT` assignment gives, or None.
+
+    The last one, because make's is the last one too. Read from this file
+    alone: a config that `include`s another one states the flavour again rather
+    than leave the reader to follow the include (XSTop's does).
+    """
+    hits = _USE_VT.findall(text)
+    return hits[-1].strip() if hits else None
+
+
+def pnr_configs(design_dir: Path) -> list[Path]:
+    """Every ORFS config under `<design>/pnr/` — the top's and each block's."""
+    pnr = design_dir / "pnr"
+    return sorted(pnr.rglob("config.mk")) if pnr.is_dir() else []
+
+
+def vt_findings(d, design_dir: Path, carried: bool = True) -> list[tuple[str, str, str, str]]:
+    """`(check, verdict, detail, fix)` for `vt` and `vt-pnr`.
+
+    The ASAP7 platform and `synth.sh` both fall back to RVT when nothing is
+    said, so a design that says nothing is measured at RVT and its record can
+    only call that the platform's choice. Since 2026-12-09 every design states
+    its flavour instead: `vt:` in its manifest, which `synth.sh` and `power.sh`
+    read, and `ASAP7_USE_VT` in every `pnr/config.mk`, which ORFS reads. The two
+    must agree, or synthesis and P&R measure against different libraries
+    (fir's `pnr/config.mk` says why that is worse than no number).
+
+    A design this repository does not carry is `n/a` here: its manifest and its
+    configs are its own clone's, and so is the check.
+    """
+    rel = design_dir.name
+    if not carried:
+        why = "a clone of its own — its manifest and configs are not this repository's"
+        return [("vt", NA, why, ""), ("vt-pnr", NA, why, "")]
+    stages = [s for s in VT_STAGES if d.flow.get(s, DM.NA) != DM.NA]
+    configs = pnr_configs(design_dir)
+    if not stages and not configs:
+        why = "synth and pnr are n/a — nothing here maps to cells"
+        return [("vt", NA, why, ""), ("vt-pnr", NA, why, "")]
+
+    out: list[tuple[str, str, str, str]] = []
+    if not d.vt:
+        out.append(("vt", DIVERGES,
+                    f"{' and '.join(stages) or 'pnr/config.mk'} read a threshold flavour and "
+                    "design.yaml names none — the platform default decides in silence",
+                    f"state it: `vt: RVT` (the platform default) or the flavour the NDF names, "
+                    f"and the same as ASAP7_USE_VT in every pnr/config.mk"))
+    elif d.vt not in VT_FLAVOURS:
+        out.append(("vt", DIVERGES, f"vt: {d.vt}",
+                    f"one of {', '.join(VT_FLAVOURS)}, as synth.sh and ASAP7_USE_VT spell it"))
+    else:
+        out.append(("vt", OK, f"vt: {d.vt}", ""))
+
+    if not configs:
+        # Owed when pnr says run (pnr.sh stops without a config), so `pending`;
+        # an unserved or n/a pnr owes none yet.
+        verdict = PENDING if d.flow.get("pnr") == DM.RUN else NA
+        out.append(("vt-pnr", verdict, "no pnr/config.mk yet — one, once written, sets "
+                    "ASAP7_USE_VT to the manifest's `vt:`", ""))
+        return out
+    unset, differ = [], []
+    for config in configs:
+        where = f"{rel}/{config.relative_to(design_dir)}"
+        got = config_vt(config.read_text())
+        if got is None:
+            unset.append(where)
+        elif got != d.vt:
+            differ.append(f"{where} says {got}")
+    if unset or differ:
+        detail = "; ".join(
+            ([f"no ASAP7_USE_VT in {', '.join(unset)}"] if unset else []) + differ)
+        out.append(("vt-pnr", DIVERGES, detail,
+                    f"`export ASAP7_USE_VT = {d.vt or '<the manifest vt:>'}` in every "
+                    "config.mk under pnr/, the same flavour as design.yaml's `vt:`"))
+    else:
+        out.append(("vt-pnr", OK, f"{len(configs)} config.mk, every one ASAP7_USE_VT = {d.vt}", ""))
     return out
 
 
@@ -609,6 +705,8 @@ def cmd_rules(args) -> int:
           f"which is gitignored")
     print(f"\n  a bare `pytest` must collect designs/<name>/tests — "
           f"pyproject testpaths is currently {_testpaths()}")
+    print(f"\n  a design whose synth or pnr is not n/a states `vt:` ({', '.join(VT_FLAVOURS)}),"
+          f"\n  and every config.mk under designs/<name>/pnr/ sets ASAP7_USE_VT to the same")
     return 0
 
 
@@ -640,6 +738,7 @@ def cmd_scaffold(args) -> int:
 #      build: {want['build']}
 #      tests: {want['tests']}
 #      surface: {surface_map(want['tests'])}
+#      vt: RVT                # ASAP7 threshold flavour; pnr/config.mk's ASAP7_USE_VT says the same
 #      flow:                  # every stage, in the order the flow runs them
 #        deps: run
 #        spec: run

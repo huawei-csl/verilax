@@ -172,3 +172,112 @@ def test_scaffold_names_only_canonical_paths(capsys):
     for path in DC.canonical("adder").values():
         assert path in out, path
     assert "srcs/" not in out, "the scaffold must not teach the exception"
+
+
+# ---------------------------------------------------------------- the Vt
+#
+# Every design states its ASAP7 threshold flavour: `vt:` in design.yaml, and the
+# same as ASAP7_USE_VT in every pnr/config.mk. The platform and synth.sh both
+# fall back to RVT, so a design that says nothing is still measured, but its
+# record can only call the flavour the platform's choice, and nothing stops the
+# two legs drifting apart once one of them names a different one.
+
+@pytest.mark.parametrize("text,expected", [
+    ("export ASAP7_USE_VT = SLVT\n", "SLVT"),
+    ("export ASAP7_USE_VT           = RVT   # the platform default\n", "RVT"),
+    ("ASAP7_USE_VT ?= LVT\n", "LVT"),
+    ("export ASAP7_USE_VT := RVT\nexport ASAP7_USE_VT = SLVT\n", "SLVT"),   # make's last
+    ("# export ASAP7_USE_VT = SLVT\nexport CORNER = TC\n", None),           # a comment says nothing
+    ("export CORNER = TC\n", None),
+])
+def test_config_vt_reads_the_last_assignment(text, expected):
+    assert DC.config_vt(text) == expected
+
+
+def _design(vt: str = "RVT", synth: str = "run", pnr: str = "run"):
+    return DC.DM.Design(name="widget", vt=vt, flow={"synth": synth, "pnr": pnr})
+
+
+def _tree(tmp_path: Path, configs: dict[str, str]) -> Path:
+    root = tmp_path / "widget"
+    for rel, text in configs.items():
+        (root / "pnr" / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / "pnr" / rel).write_text(text)
+    root.mkdir(exist_ok=True)
+    return root
+
+
+def _rows(d, root, carried=True) -> dict:
+    return {check: (verdict, detail) for check, verdict, detail, _fix
+            in DC.vt_findings(d, root, carried=carried)}
+
+
+def test_vt_agreeing_everywhere_is_ok(tmp_path):
+    root = _tree(tmp_path, {"config.mk": "export ASAP7_USE_VT = RVT\n",
+                            "Block/config.mk": "export ASAP7_USE_VT = RVT\n"})
+    rows = _rows(_design(), root)
+    assert rows["vt"][0] == DC.OK and rows["vt-pnr"][0] == DC.OK, rows
+    assert "2 config.mk" in rows["vt-pnr"][1]
+
+
+def test_a_manifest_that_names_no_vt_diverges(tmp_path):
+    root = _tree(tmp_path, {"config.mk": "export ASAP7_USE_VT = RVT\n"})
+    assert _rows(_design(vt=""), root)["vt"][0] == DC.DIVERGES
+
+
+def test_an_unserved_synth_still_owes_a_vt(tmp_path):
+    """Owed the stage is owed the flavour it will map at."""
+    rows = _rows(_design(vt="", synth="unserved", pnr="unserved"), _tree(tmp_path, {}))
+    assert rows["vt"][0] == DC.DIVERGES
+    assert rows["vt-pnr"][0] == DC.NA
+
+
+def test_a_flavour_asap7_does_not_spell_diverges(tmp_path):
+    assert _rows(_design(vt="HVT"), _tree(tmp_path, {}))["vt"][0] == DC.DIVERGES
+
+
+def test_a_block_config_that_leaves_the_vt_to_the_platform_diverges(tmp_path):
+    root = _tree(tmp_path, {"config.mk": "export ASAP7_USE_VT = RVT\n",
+                            "Block/config.mk": "export CORNER = TC\n"})
+    verdict, detail = _rows(_design(), root)["vt-pnr"]
+    assert verdict == DC.DIVERGES
+    assert "widget/pnr/Block/config.mk" in detail and "widget/pnr/config.mk" not in detail
+
+
+def test_a_config_that_disagrees_with_the_manifest_diverges(tmp_path):
+    """fir's failure mode: synthesis and P&R against different libraries."""
+    root = _tree(tmp_path, {"config.mk": "export ASAP7_USE_VT = SLVT\n"})
+    verdict, detail = _rows(_design(vt="RVT"), root)["vt-pnr"]
+    assert verdict == DC.DIVERGES and "SLVT" in detail
+
+
+def test_a_pnr_that_runs_without_a_config_is_pending_not_a_divergence(tmp_path):
+    rows = _rows(_design(), _tree(tmp_path, {}))
+    assert rows["vt"][0] == DC.OK and rows["vt-pnr"][0] == DC.PENDING
+
+
+def test_no_cell_mapping_stage_owes_no_vt(tmp_path):
+    rows = _rows(_design(vt="", synth="n/a", pnr="n/a"), _tree(tmp_path, {}))
+    assert rows["vt"][0] == DC.NA and rows["vt-pnr"][0] == DC.NA
+    assert all(detail.strip() for _v, detail in rows.values()), "an n/a with no reason"
+
+
+def test_a_design_in_a_clone_of_its_own_is_not_checked_here(tmp_path):
+    root = _tree(tmp_path, {"config.mk": "export CORNER = TC\n"})
+    rows = _rows(_design(vt=""), root, carried=False)
+    assert rows["vt"][0] == DC.NA and rows["vt-pnr"][0] == DC.NA
+
+
+def test_every_carried_design_that_maps_to_cells_states_its_vt_in_both_places():
+    """The tree itself: the state 2026-12-09 reached."""
+    for name in DC.DM.known_designs():
+        rows = {f.check: f for f in DC.check_design(name)}
+        assert not rows["vt"].failed, (name, rows["vt"].detail)
+        assert not rows["vt-pnr"].failed, (name, rows["vt-pnr"].detail)
+
+
+def test_fir_states_slvt_in_both_places():
+    """The one design whose NDF names a flavour (CON-TECH-001, D-0009)."""
+    rows = {f.check: f for f in DC.check_design("fir")}
+    assert rows["vt"].verdict == DC.OK and rows["vt"].detail == "vt: SLVT"
+    assert rows["vt-pnr"].verdict == DC.OK and "SLVT" in rows["vt-pnr"].detail

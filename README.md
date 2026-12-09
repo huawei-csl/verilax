@@ -352,7 +352,7 @@ carries the whole edit, in the order to do it in.
 scripts/ndf.py --design <name> check        # the NDF lint rules, against a per-tree budget
 scripts/harness.py check                    # the manifest against the flow it drives
 scripts/design.py check                     # every design's manifest against the tree
-scripts/design-consistency.py check         # the designs against each other, 13 checks
+scripts/design-consistency.py check         # the designs against each other, 18 checks
 python -m pytest scripts/tests              # the repository's own tooling
 python -m pytest                            # that, plus every design's own suite
 .githooks/scan-forbidden.sh --all           # every tracked file, before going public
