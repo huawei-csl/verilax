@@ -1745,9 +1745,12 @@ stages:
       as a constraint clause with two `ndf:normative` rows, `static IR drop` and
       `dynamic IR drop`, each a percentage of the supply (5 % and 10 % as the user
       set them on 2026-12-09, harness D-0038). `design.yaml`'s `ir-limit:` names
-      that clause and carries no number. `orfs_checks.py` reads the percentage
-      out of the clause when it runs, and `design.py check` refuses a `run` row
-      without a clause that has the row. Each net's worst drop is held to the
+      that clause and carries no number. A tree that holds deltas only names
+      the clause it inherits unchanged as `<project>:<ID>`, and its `ndf.yaml`
+      must list that tree as a source (mempool-pulp: `mempool:CON-IR-001`).
+      `orfs_checks.py` reads the percentage out of the clause when it runs, and
+      `design.py check` refuses a `run` row without a clause that has the row.
+      Each net's worst drop is held to the
       static limit as a fraction of VDD, the highest supply PSM reports. VSS is
       reported at 0 V, and its rise is held to the same fraction.
 

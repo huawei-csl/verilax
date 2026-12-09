@@ -187,7 +187,29 @@ def test_every_design_that_runs_ir_em_names_a_clause_with_a_static_row():
         if d.flow.get("ir-em") != "run":
             continue
         ran += 1
-        clause = NS.load_clauses(REPO / d.ndf)[d.ir_limit]
+        tree, clause_id, err = DM.ir_limit_tree(d, REPO)
+        assert not err, err
+        clause = NS.load_clauses(tree)[clause_id]
         static = NS.extract(clause, {"block": {"row": "static IR drop"}})
         assert isinstance(static, (int, float)) and 0 < static < 100, name
     assert ran, "no design runs ir-em"
+
+
+def test_an_inherited_clause_is_read_from_the_tree_that_states_it(tmp_path):
+    """A deltas-only tree names the clause it inherits as `<project>:<ID>`."""
+    clean, delta = tmp_path / "clean" / "ndf", tmp_path / "delta" / "ndf"
+    clean.mkdir(parents=True)
+    delta.mkdir(parents=True)
+    (clean / "ndf.yaml").write_text("project: clean\n")
+    (clean / "c.md").write_text(CLAUSE)
+    (delta / "ndf.yaml").write_text("project: delta\nsources:\n  authoritative:\n"
+                                    "    - ../../clean/ndf      # inherited\n")
+    d = _manifest("run", "clean:CON-IR-001")
+    d.ndf = "delta/ndf"
+    tree, clause, err = DM.ir_limit_tree(d, tmp_path)
+    assert (tree, clause, err) == (clean.resolve(), "CON-IR-001", "")
+    assert DM._check_ir_limit(d, tmp_path) == []
+    d.ir_limit = "other:CON-IR-001"
+    assert "lists no source tree" in DM._check_ir_limit(d, tmp_path)[0]
+    d.ir_limit = "clean:CON-IR-009"
+    assert "not a clause" in DM._check_ir_limit(d, tmp_path)[0]

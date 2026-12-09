@@ -11,6 +11,20 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-09 — `ir-limit:` names an inherited clause as `<project>:<ID>`
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `10-architecture/manifest/07-stages.md` (absorbed from `harness.yaml`) ·
+  prefix `MAN` · baseline `spec-v0.1`
+- **Kind:** manifest, refined
+- **Source:** [[D-0038]]; the mempool-pulp tree's convention for a clause it inherits
+  unchanged (`mempool:<ID>`, its README § Conventions).
+- **Clauses added:** none
+- **Clauses modified:** `MAN-STAGE-032` (`ir-em`): a deltas-only tree names the limit
+  clause it inherits as `<project>:<ID>`, resolved through its `ndf.yaml`'s sources
+  (`design.py ir_limit_tree`). No `since=` or baseline change.
+- **Invalidates:** mempool-pulp's `ir-em` and `antenna` rows, `unserved` → `run`.
+
 ### 2026-12-09 — `ir-em` and `antenna` read what ORFS already measures
 
 - **Author:** andri · **Commit:** this entry's

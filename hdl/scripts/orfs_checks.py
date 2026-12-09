@@ -132,14 +132,19 @@ def volts(fields: dict[str, str], key: str, net: str) -> float:
 
 def ir_limits(d) -> tuple[str, float, float | None, str]:
     """(clause, static %, dynamic % or None, clause path), read out of the NDF."""
+    import design as dm                      # scripts/design.py
     import ndf_surface as ns                 # scripts/ndf_surface.py
-    clause_id = getattr(d, "ir_limit", "")
-    if not clause_id:
+    named = getattr(d, "ir_limit", "")
+    if not named:
         raise SystemExit(f"{d.name}: design.yaml names no ir-limit: clause — "
                          f"the ir-em row says run, and the limit is the NDF's to state")
-    clauses = ns.load_clauses(REPO / d.ndf)
+    # A bare ID is the design's own tree's; `<project>:<ID>` a tree it inherits.
+    tree, clause_id, err = dm.ir_limit_tree(d, REPO)
+    if err:
+        raise SystemExit(f"{d.name}: {err}")
+    clauses = ns.load_clauses(tree)
     if clause_id not in clauses:
-        raise SystemExit(f"{d.name}: ir-limit: {clause_id} is not a clause of {d.ndf}")
+        raise SystemExit(f"{d.name}: ir-limit: {named} is not a clause of {rel(tree)}")
     clause = clauses[clause_id]
     static = ns.extract(clause, {"block": {"row": "static IR drop"}})
     try:

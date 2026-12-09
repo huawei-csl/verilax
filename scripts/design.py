@@ -511,6 +511,31 @@ SIGNOFF_DRC_SPLITS = ({"metal", "front", "lup"}, {"metal", "near", "far", "lup"}
 IR_LIMIT_ROW = "static IR drop"
 
 
+def ir_limit_tree(design: Design, base: Path) -> tuple[Path | None, str, str]:
+    """`(tree, clause id, error)` for this design's `ir-limit:`.
+
+    A bare ID names a clause of the design's own tree. `<project>:<ID>` names a
+    clause the tree inherits unchanged from another, the spelling a deltas-only
+    tree uses for an inherited clause: the tree's `ndf.yaml` must list that tree
+    under `sources:`, and the listed tree's `ndf.yaml` must say `project:
+    <project>`. The clause is then read where it is stated, never copied.
+    """
+    own = base / design.ndf if design.ndf else None
+    if ":" not in design.ir_limit:
+        return own, design.ir_limit, ""
+    project, clause = design.ir_limit.split(":", 1)
+    manifest = own / "ndf.yaml" if own else None
+    if manifest is not None and manifest.is_file():
+        for m in re.finditer(r"^\s*-\s*(\S+)", manifest.read_text(errors="replace"), re.M):
+            tree = own / m.group(1)
+            yaml = tree / "ndf.yaml"
+            if yaml.is_file() and re.search(rf"^project:\s*{re.escape(project)}\s*$",
+                                            yaml.read_text(errors="replace"), re.M):
+                return tree.resolve(), clause, ""
+    return None, clause, (f"ir-limit: {design.ir_limit} names tree {project!r}, and "
+                          f"{design.ndf}/ndf.yaml lists no source tree with that project")
+
+
 def _check_ir_limit(design: Design, base: Path) -> list[str]:
     said = design.flow.get("ir-em")
     if not design.ir_limit:
@@ -518,8 +543,10 @@ def _check_ir_limit(design: Design, base: Path) -> list[str]:
                  "the limit"] if said == RUN else [])
     if said != RUN:
         return [f"ir-limit: is set ({design.ir_limit}) but the ir-em row does not say run"]
-    tree = base / design.ndf if design.ndf else None
-    anchor = "{#" + design.ir_limit + "}"
+    tree, clause, err = ir_limit_tree(design, base)
+    if err:
+        return [err]
+    anchor = "{#" + clause + "}"
     for md in sorted(tree.rglob("*.md")) if tree and tree.is_dir() else ():
         text = md.read_text(errors="replace")
         at = text.find(anchor)
@@ -528,10 +555,17 @@ def _check_ir_limit(design: Design, base: Path) -> list[str]:
         nxt = text.find("\n#", at)
         body = text[at:] if nxt < 0 else text[at:nxt]
         if "ndf:normative" not in body or IR_LIMIT_ROW not in body:
-            return [f"ir-limit: {design.ir_limit} ({md.relative_to(base)}) has no "
+            return [f"ir-limit: {design.ir_limit} ({_rel_to(md, base)}) has no "
                     f"ndf:normative row starting {IR_LIMIT_ROW!r}"]
         return []
-    return [f"ir-limit: {design.ir_limit} is not a clause of {design.ndf}"]
+    return [f"ir-limit: {design.ir_limit} is not a clause of {_rel_to(tree, base) if tree else design.ndf}"]
+
+
+def _rel_to(path: Path, base: Path) -> str:
+    try:
+        return str(path.resolve().relative_to(base.resolve()))
+    except ValueError:
+        return str(path)
 
 
 def _check_signoff_drc(design: Design) -> list[str]:
