@@ -15,6 +15,14 @@ export PLATFORM        = asap7
 # PWR_NETS_VOLTAGES against VOLTAGE.
 export CORNER          = TC
 
+# ASAP7's threshold flavour, stated rather than left to the platform default
+# so that pnr.sh records it as this file's choice and the reports name it.
+# This is what synth reads too, through ORFS's front-end. It must agree with
+# `vt:` in designs/xiangshan/design.yaml, which the scripts that read the
+# manifest use (scripts/design-consistency.py checks the pair). RVT is the
+# platform default, so stating it changes no result.
+export ASAP7_USE_VT    = RVT
+
 # THE SECOND CORNER, WHICH IS WHAT HOLD IS READ AT (D-0013), as fir and cva6-ara.
 # fir's config explains the mechanism: read_liberty.tcl defines one STA corner per
 # CORNERS entry and reads <UPPER>_LIB_FILES into each, so max analysis reports setup

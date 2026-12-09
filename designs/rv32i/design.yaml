@@ -46,6 +46,13 @@ harness:
 # takes precedence (synth.sh reads this only when a design has no SDC).
 clock-ns: 1.3
 
+# ASAP7's threshold flavour, read by hdl/scripts/synth.sh. Stated rather than
+# left to the platform default so the reports name it; every config.mk under
+# pnr/ sets ASAP7_USE_VT to the same, and scripts/design-consistency.py checks
+# that the two agree. RVT is the platform default, so stating it changes no
+# result.
+vt: RVT
+
 # Six stages below are `unserved` and not `n/a`: this design HAS need of what
 # they do and this repository has no stage that serves it. `scripts/harness.py`
 # reads the two verdicts apart — an unserved stage never excuses a harness role,

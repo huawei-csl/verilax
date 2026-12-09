@@ -31,6 +31,14 @@ surface:
 # in ASAP7 (CON-REF-001), which is the period the comparison will first be run at.
 clock-ns: 0.38
 
+# ASAP7's threshold flavour, read by hdl/scripts/synth.sh. Stated rather than
+# left to the platform default so the reports name it; a pnr/config.mk, once
+# written, must set ASAP7_USE_VT to the same (scripts/design-consistency.py
+# checks it). RVT is the platform default, so stating it changes no result.
+# Which flavour the requirement is stated against is still Q-001's to decide;
+# this is the one measured until it closes.
+vt: RVT
+
 flow:
   deps:          run
   spec:          run

@@ -23,6 +23,12 @@ rtl:
 build: designs/cvfpu-fma/build
 tests: designs/cvfpu-fma/tests
 
+# ASAP7's threshold flavour, for the synth stage once it is served here (its
+# row below is `unserved`). Stated now so this design names its Vt as every
+# other does, and scripts/design-consistency.py checks it. RVT is the platform
+# default.
+vt: RVT
+
 flow:
   deps:          run
   spec:          run

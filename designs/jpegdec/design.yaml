@@ -25,6 +25,12 @@ build: designs/jpegdec/build
 tests: designs/jpegdec/tests
 surface:
 
+# ASAP7's threshold flavour, read by hdl/scripts/synth.sh. Stated rather than
+# left to the platform default so the reports name it; a pnr/config.mk, once
+# written, must set ASAP7_USE_VT to the same (scripts/design-consistency.py
+# checks it). RVT is the platform default, so stating it changes no result.
+vt: RVT
+
 flow:
   deps:          run
   spec:          run

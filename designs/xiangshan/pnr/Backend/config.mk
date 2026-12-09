@@ -17,6 +17,12 @@
 export PLATFORM        = asap7
 export CORNER          = TC
 
+# ASAP7's threshold flavour, stated so the reports name it: the same as
+# ../config.mk and `vt:` in designs/xiangshan/design.yaml, and
+# scripts/design-consistency.py checks every config.mk under pnr/. RVT is the
+# platform default, so stating it changes no result.
+export ASAP7_USE_VT    = RVT
+
 # Hold at FF beside setup at TT (D-0013), as ../config.mk explains: two STA corners,
 # bc reading ASAP7's FF cells and the macros' FF views that hw/syn/derate-views-ff.py
 # derives into views/lib_ff/, and make refuses a build root that lacks them. With

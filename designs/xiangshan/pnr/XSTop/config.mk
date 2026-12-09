@@ -29,6 +29,12 @@
 TOP_DIR := $(dir $(lastword $(MAKEFILE_LIST)))
 include $(TOP_DIR)/../config.mk
 
+# ASAP7's threshold flavour. ../config.mk, included above, already says RVT; it
+# is stated again so this file reads alone, as scripts/design-consistency.py
+# reads it, and agrees with `vt:` in designs/xiangshan/design.yaml. RVT is the
+# platform default, so stating it changes no result.
+export ASAP7_USE_VT = RVT
+
 export FLOW_VARIANT = assembly
 
 # The five D-0011 blocks (#120n) and the glue's three (#120r: MemMisc is nocMisc,

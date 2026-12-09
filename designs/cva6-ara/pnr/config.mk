@@ -44,6 +44,14 @@ export PLATFORM        = asap7
 # -- they stay what they were measured at until the design is re-run.
 export CORNER          = TC
 
+# ASAP7's threshold flavour, stated rather than left to the platform default
+# so that pnr.sh records it as this file's choice and the reports name it.
+# This is what synth reads too, through ORFS's front-end. It must agree with
+# `vt:` in designs/cva6-ara/design.yaml, which the scripts that read the
+# manifest use (scripts/design-consistency.py checks the pair). RVT is the
+# platform default, so stating it changes no result.
+export ASAP7_USE_VT    = RVT
+
 # THE SECOND CORNER, WHICH IS WHAT HOLD IS READ AT (TODO #113, the user's call on
 # 2026-10-05: hold closes at FF, not only at TT). fir's block explains the mechanism:
 # read_liberty.tcl defines one STA corner per CORNERS entry and reads
