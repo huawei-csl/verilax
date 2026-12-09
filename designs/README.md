@@ -148,7 +148,7 @@ is checked.
 | `fir10ghz` | its clauses | 30 | 24 | 80 % |
 | `rv32i` | its clauses | 41 | 28 | 68 % |
 | `aes` | FIPS-197 | 25 | 18 | 72 % |
-| `jpegdec` | ITU-T T.81 | 10 | 8 | 80 % |
+| `jpegdec` | ITU-T T.81 | 22 | 17 | 77 % |
 | `mempool` | a paper | 65 | 40 | 62 % |
 | `ringnoc` | a paper | 24 | 9 | 38 % |
 | `h264` | existing RTL | 5 | 1 | 20 % |
@@ -199,7 +199,7 @@ discovering it as a file-not-found.
 | `fir10ghz` | [`design.yaml`](fir10ghz/design.yaml) | `designs/fir10ghz/hw/` → `fir6_top` | 19 / 19 | in this repository, copied from `fir`'s at `605c58a` and changed from there one logged step at a time (TODO #130) |
 | `rv32i` | [`design.yaml`](rv32i/design.yaml) | — | 17 / 21 | nothing implements it yet; `impl` reports the gap — but its golden model and program corpus exist ([`tests/`](rv32i/tests/)), so the gate a future `ndf2rtl` run needs is already standing (TODO #87) |
 | `aes` | [`design.yaml`](aes/design.yaml) | `designs/aes/hw/` → `aes128_top` | 18 / 18 | nothing implements it yet; `impl` reports the gap. Its golden model exists ([`tests/`](aes/tests/)) and reproduces the standard's worked examples, so the gate an `ndf2rtl` run needs is standing |
-| `jpegdec` | [`design.yaml`](jpegdec/design.yaml) | `designs/jpegdec/hw/` → `jpegdec_top` | 18 / 18 | nothing implements it, and nothing can yet: the tree specifies the decoding and its golden model ([`tests/`](jpegdec/tests/)), not the hardware. The stages that apply report the gap |
+| `jpegdec` | [`design.yaml`](jpegdec/design.yaml) | `designs/jpegdec/hw/` → `jpegdec_top` | 18 / 18 | nothing implements it yet: the tree specifies the decoding, its golden model ([`tests/`](jpegdec/tests/)) and the hardware, ports to clock. The stages that apply report the gap |
 | `h264` | [`design.yaml`](h264/design.yaml) | — | 3 / 12 | upstream's Bluespec, vendored at [`h264/hw/upstream/`](h264/hw/README.md) and not yet compiled; `deps`, `spec` and `unit` run, the generator stages are `n/a` and the nine stages that consume its Verilog are `unserved` |
 | `serial-link` | [`design.yaml`](serial-link/design.yaml) | — | 3 / 12 | upstream's SystemVerilog with the suite's patches, fetched at a pin outside the repository and elaborated by its tests; `deps`, `spec` and `unit` run, the generator stages are `n/a` and the nine stages that consume RTL are `unserved` — the testbench needs a pinned Verilator ([`Q-001`](serial-link/ndf/open/Q-001.md)) and the flow does not yet read a fetched file list |
 | `cvfpu-fma` | [`design.yaml`](cvfpu-fma/design.yaml) | — | 3 / 12 | upstream's SystemVerilog with the suite's patches, fetched at a pin outside the repository; `deps`, `spec` and `unit` run — `unit` compiles the wrapper and checks it against an exact reference — the generator stages are `n/a` and the nine stages that consume RTL are `unserved`: the suite's UVM regression runs by hand ([`VER-TB-001`](cvfpu-fma/ndf/50-verification/acceptance.md)) and the flow does not yet read a fetched file list |
