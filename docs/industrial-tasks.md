@@ -9,10 +9,11 @@ criterion. This page maps every one of them onto the stages of
 `scripts/flow.sh`, so that what the flow does *not* do is stated as well as what
 it does.
 
-Where a task has no stage, the flow now has a row for it anyway. The nine stages
-`cdc`, `upf`, `dft`, `sta-si`, `ir-em`, `antenna`, `eco`, `dfm-fill` and
-`tapeout` are in [`harness.yaml`](../harness.yaml) with no command, only a
-`missing:` text. Every `designs/*/design.yaml` answers for them: `unserved` when
+Where a task has no stage, the flow now has a row for it anyway. The seven stages
+`cdc`, `upf`, `dft`, `sta-si`, `eco`, `dfm-fill` and `tapeout` are in
+[`harness.yaml`](../harness.yaml) with no command, only a `missing:` text.
+`ir-em` and `antenna` began the same way and now read what ORFS measures on every
+`pnr` (`hdl/scripts/orfs_checks.py`). Every `designs/*/design.yaml` answers for them: `unserved` when
 the design is owed the task and nothing here does it, `n/a` with a reason when
 it has no need of it (one clock and one reset need no crossing check). So every
 design's status board lists the gap, and a run exits 2 for it unless
@@ -77,11 +78,11 @@ design's status board lists the gap, and a run exits 2 for it unless
 | B11 | Post-route optimisation | `pnr` | part | ORFS repairs timing after global routing. Nothing optimises for SI (`sta-si`). |
 | B12 | RC extraction | `pnr` | yes | ORFS extracts `6_final.spef` with OpenRCX. |
 | B13 | Multi-mode, multi-corner STA | `pnr`, `sta-si` | part | `pnr` reports setup and hold across ASAP7's corners on the extracted SPEF, and names the corner that bounds each. There is one mode only. |
-| B14 | IR drop and electromigration | `ir-em` | no | ORFS computes a static, vectorless IR drop on every run, and no stage reads it. There is no dynamic IR or EM analysis. |
+| B14 | IR drop and electromigration | `ir-em` | part | `ir-em` reads the static, vectorless IR drop ORFS's final report computes per supply net, and holds it to the limit in the design's NDF (`ir-limit:` names the clause: 5 % of VDD static, 10 % dynamic). There is no dynamic IR or EM analysis, so the stage is PARTIAL at best. |
 | B15 | Signal integrity: crosstalk, noise, glitches | `sta-si` | no | |
 | B16 | DRC | `signoff` | yes | KLayout with the ASAP7 deck, split into decks for large designs. |
 | B17 | LVS | `signoff` | part | ASAP7 as vendored ships no LVS deck and no cell CDL, so this leg cannot run. That is why `signoff` is PARTIAL at best ([`hdl/README.md`](../hdl/README.md)). |
-| B18 | Antenna, ERC and ESD | `antenna` | no | OpenROAD checks antennas inside ORFS's route step, and no stage reads the result. ASAP7 has no antenna diode cell. |
+| B18 | Antenna, ERC and ESD | `antenna` | part | `antenna` reads the last `check_antennas` of ORFS's detailed route, after its final repair, and fails on any violation. ASAP7 has no antenna diode cell, so repair is by re-routing only. No ERC or ESD check runs. |
 | B19 | DFM: density, CMP, lithography | `dfm-fill` | no | |
 | B20 | Metal, poly and diffusion fill | `dfm-fill` | no | ASAP7 as vendored defines no fill, so ORFS's fill step copies the routed database. |
 | B21 | Chip finishing: seal ring, scribe, PCM, pads, bumps | `tapeout` | no | |

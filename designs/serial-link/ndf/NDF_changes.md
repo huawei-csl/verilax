@@ -5,6 +5,19 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-09 — the power grid's IR-drop limit: CON-IR-001
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `40-constraints/power-grid.md` · prefixes `CON` · baseline `spec-v0.1`
+- **Kind:** added
+- **Source:** the user's limits of 2026-12-09 (static IR drop below 5 % and
+  dynamic below 10 % of VDD), recorded as D-0038 in the harness tree
+  (`docs/ndf-harness/`).
+- **Clauses added:** `CON-IR-001`
+- **Clauses modified:** none. `since=0.1` on the new clause; no baseline change.
+- **Invalidates:** nothing measured. The `ir-em` stage now holds ORFS's static
+  IR drop to this clause.
+
 ### 2026-12-09 — the routed design checked against the suite's SDC: VER-TIME-001, Q-004
 
 - **Author:** agent · **Commit:** this entry's

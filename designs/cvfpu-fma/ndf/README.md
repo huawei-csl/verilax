@@ -43,7 +43,7 @@ ndf/
                         FLAG-*  the exception flags
                         HS-*    the handshake and the side-band fields
   30-interfaces/        IO-*    the wrapper's ports
-  40-constraints/       CON-*   the suite's ASAP7 SDC
+  40-constraints/       CON-*   the suite's ASAP7 SDC; the power grid's IR-drop limit
   50-verification/      VER-*   the pin, the elaboration, the vector check, the UVM regression
   decisions/            D-*     decision records
   open/                 Q-*     open questions

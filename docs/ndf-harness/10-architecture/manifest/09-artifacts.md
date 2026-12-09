@@ -765,6 +765,39 @@ artifacts:
       does not grow.
 ```
 
+## Artifact `ir-em-txt` {#MAN-ART-044}
+<!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=STG-ART-001 derived-from=harness.yaml -->
+
+```text ndf:normative
+
+  ir-em-txt:
+    path: <build>/ir-em/ir-em.txt
+    from: gds
+    by: ir-em
+    collect: keep
+    why: |
+      Collected and not drawn. `from: gds` because the IR report ORFS writes
+      (`6_report.log`) is made in the same final step as the layout, and no
+      artifact row models a log; the GDS is the file that moves with it. An
+      exploration's record is `<build>/ir-em/<variant>/ir-em.txt`, as
+      `power`'s is.
+```
+
+## Artifact `antenna-txt` {#MAN-ART-045}
+<!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=STG-ART-001 derived-from=harness.yaml -->
+
+```text ndf:normative
+
+  antenna-txt:
+    path: <build>/antenna/antenna.txt
+    from: gds
+    by: antenna
+    collect: keep
+    why: |
+      Collected and not drawn, for `ir-em-txt`'s reason: the route log it reads
+      is not an artifact row, and the GDS is made from the same routed database.
+```
+
 ## Artifact `check-pycc-stimulus` {#MAN-ART-027}
 <!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=STG-ART-001 derived-from=harness.yaml -->
 

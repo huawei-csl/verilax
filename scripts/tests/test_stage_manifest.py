@@ -147,7 +147,10 @@ def test_a_stage_nobody_implemented_reports_the_role_it_is_owed():
     # The list is asserted rather than derived so that one leaving it, or a tenth
     # joining it, is a deliberate act. Each says what it would need, and no
     # design may claim to `run` a stage that has nothing to run.
-    assert unimplemented == ["cdc", "upf", "dft", "sta-si", "ir-em", "antenna",
+    #
+    # SEVEN NOW (TODO #178): `ir-em` and `antenna` read what ORFS already
+    # measures on every pnr, through `hdl/scripts/orfs_checks.py`.
+    assert unimplemented == ["cdc", "upf", "dft", "sta-si",
                              "eco", "dfm-fill", "tapeout"]
     for name in unimplemented:
         assert HM.lines_of(STAGES[name], "missing"), name
@@ -195,9 +198,10 @@ def test_the_policy_lists_are_the_ones_the_driver_used_to_hold():
     soft = [n for n, s in STAGES.items() if s.get("on-fail") == "soft"]
     partial = [n for n, s in STAGES.items() if s.get("on-exit-2") == "partial"]
     assert set(soft) == {"spec", "lec", "isa", "impl-gate", "coverage",
-                         "esl", "perf"}
+                         "ir-em", "antenna", "esl", "perf"}
     # `unit`: a suite in which every test skipped is a gap, not a pass.
-    assert set(partial) == {"spec", "lec", "isa", "pnr", "signoff", "sweep", "unit"}
+    assert set(partial) == {"spec", "lec", "isa", "pnr", "signoff", "ir-em", "sweep",
+                            "unit"}
     # Soft-fail is about a FAIL not stopping the run and partial is about exit 2
     # not being a FAIL at all. The two sets used to nest, and `impl-gate` is
     # what separated them: it is soft because its five gates re-run what `rtl`
@@ -222,7 +226,12 @@ def test_the_policy_lists_are_the_ones_the_driver_used_to_hold():
     # deliberately NOT soft: the model's own tests failing is the one verdict
     # about the model that gates. `perf` (TODO #131b) is soft because it is
     # report-only — no band is agreed (#131a), so it measures and judges nothing.
-    assert set(soft) & set(partial) == {"spec", "lec", "isa"}
+    #
+    # `ir-em` and `antenna` (TODO #178) are soft because the stages after them
+    # check other things about the same layout. `ir-em` is also partial, because
+    # with no dynamic IR or EM analysis a layout within the static limit has
+    # answered only part of the question.
+    assert set(soft) & set(partial) == {"spec", "lec", "isa", "ir-em"}
 
 
 # ---------------------------------------------------------------- the artifacts
@@ -263,8 +272,9 @@ def test_a_collected_artifact_says_which_stage_wrote_it():
     # deliberate act: a run's report is built from exactly these files. 28 since
     # 2026-10-23: conform/pnr/run.log, the routed netlist's firmware log on the
     # vendored path (TODO #122). 30 since 2026-10-29: `perf`'s table and tally
-    # (TODO #131b).
-    assert len(collected) == 30
+    # (TODO #131b). 32 since 2026-12-09: `ir-em`'s and `antenna`'s records
+    # (TODO #178).
+    assert len(collected) == 32
     for name, art in collected:
         assert art["by"] in STAGES, name
         assert art["collect"] in ("keep", "stamp"), name

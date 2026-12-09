@@ -15,6 +15,19 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ---
 
+### 2026-12-09 — the power grid's IR-drop limit: CON-IR-001; Q-013, the base layout over it
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `40-constraints/constraints.md`, `open/Q-013.md` · prefixes `CON` `Q` · baseline `spec-v0.1`
+- **Kind:** added, question
+- **Source:** the user's limits of 2026-12-09 (static IR drop below 5 % and
+  dynamic below 10 % of VDD), recorded as D-0038 in the harness tree
+  (`docs/ndf-harness/`).
+- **Clauses added:** `CON-IR-001`, `Q-013`
+- **Clauses modified:** none. `since=0.1` on the new clause; no baseline change.
+- **Invalidates:** nothing measured. The `ir-em` stage now holds ORFS's static
+  IR drop to this clause — the base layout's 5.11 % on VDD FAILs it ([[Q-013]]).
+
 ### 2026-11-13 — D-0032: `c_in` and `c_shift` registered at the boundary, `c_shift` once a cell
 
 - **Author:** andri · **Commit:** 0c8a99ac

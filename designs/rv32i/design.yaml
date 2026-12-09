@@ -53,6 +53,11 @@ clock-ns: 1.3
 # result.
 vt: RVT
 
+# The NDF clause that states this design's power-grid IR-drop limit. It names
+# the clause and holds no number: the `ir-em` stage reads the percentages out of
+# the clause's `static IR drop` and `dynamic IR drop` rows when it runs.
+ir-limit: CON-IR-001
+
 # Six stages below are `unserved` and not `n/a`: this design HAS need of what
 # they do and this repository has no stage that serves it. `scripts/harness.py`
 # reads the two verdicts apart — an unserved stage never excuses a harness role,
@@ -111,10 +116,8 @@ flow:
     figure from the tool's default toggle rate is the guess the stage exists to replace
   sta-si:        unserved  pnr times the final layout on its extracted SPEF across ASAP7's corners,
     in one functional mode; nothing here analyses crosstalk or times a test mode
-  ir-em:         unserved  ORFS computes a static, vectorless IR drop on every pnr and no stage
-    reads it or holds it to a limit; nothing here analyses dynamic IR drop or electromigration
-  antenna:       unserved  OpenROAD checks antennas inside ORFS's route step and no stage reads the
-    result; nothing here runs an ERC or ESD check
+  ir-em:         run
+  antenna:       run
   eco:           unserved  a change here re-runs the flow from its first stale stage, a
     re-implementation; nothing applies a verified change to the routed layout
   dfm-fill:      unserved  ASAP7 as vendored in ORFS defines no fill, so the fill step copies the

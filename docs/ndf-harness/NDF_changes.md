@@ -11,6 +11,23 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-09 — `ir-em` and `antenna` read what ORFS already measures
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `10-architecture/manifest/07-stages.md`, `09-artifacts.md` (absorbed
+  from `harness.yaml`), `30-interfaces/cli.md`, `30-interfaces/python-api.md`,
+  `decisions/D-0038.md` (new) · prefixes `MAN` `CLI` `D` · baseline `spec-v0.1`
+- **Kind:** decision, manifest, added
+- **Source:** [[D-0038]]
+- **Clauses added:** `D-0038`; `MAN-ART-044` (`ir-em-txt`), `MAN-ART-045`
+  (`antenna-txt`) by `ndf2manifest.py --absorb`
+- **Clauses modified:** `MAN-STAGE-032` (`ir-em`) and `MAN-STAGE-033` (`antenna`):
+  a command each (`hdl/scripts/orfs_checks.py`) where there was a `missing:`
+  body; `CLI-ENV-001` (`DESIGN_IR_LIMIT`, from `design.yaml`'s new `ir-limit:`)
+  and `CLI-API-005` (`Design.ir_limit`). No `since=` or baseline change.
+- **Invalidates:** every board's `ir-em` and `antenna` rows, for the designs that
+  now answer `run`. `fir10ghz`'s `ir-em` FAILs at 5.11 % against 5 %.
+
 ### 2026-12-09 — the industrial tasks no stage does are stages every design answers
 
 - **Author:** andri · **Commit:** this entry's

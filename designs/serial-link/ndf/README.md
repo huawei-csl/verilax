@@ -37,7 +37,7 @@ ndf/
   10-architecture/      ARCH-*  layers and clock domains; PRM-* the compiled configuration
   20-behavior/          PROT-*  LINK-*  PHY-*  REG-*  one file per layer, and the registers
   30-interfaces/        IO-*    the wrapper's ports
-  40-constraints/       CON-*   the suite's ASAP7 SDC
+  40-constraints/       CON-*   the suite's ASAP7 SDC; the power grid's IR-drop limit
   50-verification/      VER-*   the pin, the elaboration, the registers, the testbench
   decisions/            D-*     decision records
   open/                 Q-*     open questions

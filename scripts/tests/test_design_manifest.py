@@ -69,7 +69,9 @@ MINIMAL = (
     "build: designs/widget/build\n"
     "tests: designs/widget/tests\n"
     "surface: designs/widget/surface.yaml\n"
-    + _flow(isa="n/a it has no ISA: nothing outside this tree is normative for it")
+    + _flow(isa="n/a it has no ISA: nothing outside this tree is normative for it",
+            # `ir-em: run` wants an `ir-limit:` clause the widget has no tree for.
+            **{"ir-em": "unserved the widget's tree states no IR-drop limit"})
 )
 
 
@@ -152,7 +154,9 @@ def test_a_wrapped_skip_reason_folds_and_never_becomes_a_stage():
 def test_a_design_with_everything_runs_every_stage():
     d = DM.read_manifest(MINIMAL.replace(
         "  isa: n/a it has no ISA: nothing outside this tree is normative for it\n",
-        "  isa: run\n"), "widget")
+        "  isa: run\n").replace(
+        "  ir-em: unserved the widget's tree states no IR-drop limit\n",
+        "  ir-em: run\n"), "widget")
     assert d.applicable() == DM.STAGES
 
 

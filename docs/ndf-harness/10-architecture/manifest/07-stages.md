@@ -1072,19 +1072,45 @@ stages:
 ```text ndf:normative
 
   ir-em:
-    title: IR drop and electromigration of the power grid
-    map: no IR/EM stage here
+    title: IR drop of the power grid, held to the NDF's limit
+    map: hdl/scripts/orfs_checks.py ir-em
     tier: verification
-    missing: |
-      static and dynamic IR drop and electromigration of the routed layout (B14)
-      ORFS's final report runs a static, vectorless IR-drop analysis (OpenROAD PSM) on every pnr, and no stage reads it or holds it to a limit
-      nothing here analyses dynamic IR drop or electromigration
+    needs-stage: pnr
+    needs-impl: rtl        # it reads a layout, whoever wrote the RTL
+    run: python
+    owner: hdl/scripts/orfs_checks.py ir-em --design <name> --variant <variant>
+    gap: hdl/scripts/orfs_checks.py ir-em --design <name>
+    on-exit-2: partial
+    on-exit-42: missing
+    on-fail: soft
     why: |
-      THE INDUSTRIAL FLOW'S POWER-INTEGRITY SIGNOFF (TODO #172). Half of it is
-      computed and thrown away: `6_report.log` prints the worst-case static IR drop
-      on VDD and VSS (fir's base layout: 8.93 mV worst case on VDD). Reading that is the
-      first step. Holding it to a limit, and adding EM and a vector-based dynamic
-      analysis, are the rest.
+      THE INDUSTRIAL FLOW'S POWER-INTEGRITY SIGNOFF (B14; TODO #172 made it a row,
+      TODO #178 gave it an owner). ORFS's final report already runs OpenROAD's
+      power-grid analysis (PSM) on every pnr: a static, vectorless IR drop per
+      supply net at one corner, printed in `6_report.log` (fir's base layout: 8.93 mV
+      worst case on VDD, 1.28 % of 0.70 V). This stage reads it. It runs no tool.
+
+      THE LIMIT IS THE DESIGN'S, AND IT IS STATED ONCE. The design's NDF states it
+      as a constraint clause with two `ndf:normative` rows, `static IR drop` and
+      `dynamic IR drop`, each a percentage of the supply (5 % and 10 % as the user
+      set them on 2026-12-09, harness D-0038). `design.yaml`'s `ir-limit:` names
+      that clause and carries no number. `orfs_checks.py` reads the percentage
+      out of the clause when it runs, and `design.py check` refuses a `run` row
+      without a clause that has the row. Each net's worst drop is held to the
+      static limit as a fraction of VDD, the highest supply PSM reports. VSS is
+      reported at 0 V, and its rise is held to the same fraction.
+
+      PARTIAL IS ITS CEILING TODAY, as it is `signoff`'s on ASAP7. A layout within
+      the static limit exits 2: nothing here analyses dynamic IR drop (it needs
+      the activity `power` records, and a vector-driven PSM run) or
+      electromigration. The clause's dynamic row is recorded as stated and not
+      measured. A net over the static limit FAILs. `on-fail: soft`, because the
+      stages after this one check other things about the same layout, and a
+      FAIL still costs the run its exit 0. No `6_report.log`, or one with no IR
+      report, is MISSING and writes no record, never a zero.
+
+      `needs-stage: pnr` for `signoff`'s reason: a layout whose timing nothing
+      vouches for is not one to hold to a power-integrity budget.
 ```
 
 ## Stage `antenna` {#MAN-STAGE-033}
@@ -1093,17 +1119,33 @@ stages:
 ```text ndf:normative
 
   antenna:
-    title: antenna, ERC and ESD checks of the layout
-    map: no antenna/ERC stage here
+    title: antenna check of the routed layout
+    map: hdl/scripts/orfs_checks.py antenna
     tier: verification
-    missing: |
-      antenna, electrical-rule and ESD checks of the final layout (B18)
-      OpenROAD checks antennas inside ORFS's route step, and no stage reads the result or fails on a violation
-      ASAP7 as vendored has no antenna diode cell, so a violation cannot be repaired, and nothing here runs an ERC or ESD check
+    needs-stage: pnr
+    needs-impl: rtl        # it reads a layout, whoever wrote the RTL
+    run: python
+    owner: hdl/scripts/orfs_checks.py antenna --design <name> --variant <variant>
+    gap: hdl/scripts/orfs_checks.py antenna --design <name>
+    on-exit-42: missing
+    on-fail: soft
     why: |
-      THE INDUSTRIAL FLOW'S ANT/ERC LEG OF PHYSICAL VERIFICATION (TODO #172).
-      `signoff` runs DRC and LVS. The antenna check ORFS already does lands in a
-      log and goes no further, and that is the gap this row reports.
+      THE INDUSTRIAL FLOW'S ANTENNA LEG OF PHYSICAL VERIFICATION (B18; TODO #172
+      made it a row, TODO #178 gave it an owner). `signoff` runs DRC and LVS. ORFS
+      runs `check_antennas` inside its route steps, after each antenna repair,
+      and prints the violating net and pin counts (`ANT-0002`, `ANT-0001`). This
+      stage reads the LAST check in `5_2_route.log`, the one after detailed
+      routing's final repair. It runs no tool.
+
+      Any violation FAILs. There is no limit to state: the antenna rules are the
+      platform's (the ratios in ASAP7's LEF), and a clean layout has none. ASAP7
+      as vendored has no antenna diode cell (`GRT-0246`), so ORFS repairs a
+      violation only by re-routing, and the record says so. The global-route
+      check is recorded beside the final one and not judged.
+
+      ERC and ESD, the rest of B18, are not run, and `docs/industrial-tasks.md`
+      counts B18 as partly covered. A log with no complete check is MISSING,
+      never a zero. `needs-stage: pnr` and `on-fail: soft` for `ir-em`'s reasons.
 ```
 
 ## Stage `eco` {#MAN-STAGE-034}

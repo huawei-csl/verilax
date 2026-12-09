@@ -204,6 +204,7 @@ class Design:
     vt: str = ""
     lec_timeout_s: str = ""
     signoff_drc: str = ""
+    ir_limit: str = ""
     harness_class: str = ""
     harness: dict[str, str] = field(default_factory=dict)
     # The manifest's `flow:` table, stage -> verdict, in the manifest's order.
@@ -363,6 +364,8 @@ def read_manifest(text: str, name: str) -> Design:
                 design.vt = _strip_comment(value)
             elif key == "lec-timeout-s":
                 design.lec_timeout_s = _strip_comment(value)
+            elif key == "ir-limit":
+                design.ir_limit = _strip_comment(value)
             elif key == "signoff-drc":
                 design.signoff_drc = " ".join(_strip_comment(value).split())
             elif key == "class":
@@ -500,6 +503,37 @@ SIGNOFF_DRC_ENGINES = {"full": {"deep"}, "metal": {"deep", "tiled"},
 SIGNOFF_DRC_SPLITS = ({"metal", "front", "lup"}, {"metal", "near", "far", "lup"})
 
 
+# `ir-limit:` -- the NDF clause that states this design's power-grid IR-drop
+# limit, which the `ir-em` stage holds ORFS's static IR drop to (TODO #178). It
+# names a clause and carries no number: hdl/scripts/orfs_checks.py reads the
+# percentage out of the clause's `static IR drop` row at run time, so the tree
+# stays the one place the limit is stated.
+IR_LIMIT_ROW = "static IR drop"
+
+
+def _check_ir_limit(design: Design, base: Path) -> list[str]:
+    said = design.flow.get("ir-em")
+    if not design.ir_limit:
+        return (["flow: ir-em says run and no ir-limit: names the NDF clause that states "
+                 "the limit"] if said == RUN else [])
+    if said != RUN:
+        return [f"ir-limit: is set ({design.ir_limit}) but the ir-em row does not say run"]
+    tree = base / design.ndf if design.ndf else None
+    anchor = "{#" + design.ir_limit + "}"
+    for md in sorted(tree.rglob("*.md")) if tree and tree.is_dir() else ():
+        text = md.read_text(errors="replace")
+        at = text.find(anchor)
+        if at < 0:
+            continue
+        nxt = text.find("\n#", at)
+        body = text[at:] if nxt < 0 else text[at:nxt]
+        if "ndf:normative" not in body or IR_LIMIT_ROW not in body:
+            return [f"ir-limit: {design.ir_limit} ({md.relative_to(base)}) has no "
+                    f"ndf:normative row starting {IR_LIMIT_ROW!r}"]
+        return []
+    return [f"ir-limit: {design.ir_limit} is not a clause of {design.ndf}"]
+
+
 def _check_signoff_drc(design: Design) -> list[str]:
     if not design.signoff_drc:
         return []
@@ -583,6 +617,7 @@ def problems(design: Design, root: Path | None = None) -> list[str]:
 
     out.extend(harness_key_problems(design))
     out.extend(_check_signoff_drc(design))
+    out.extend(_check_ir_limit(design, base))
 
     if design.rtl_root:
         if not design.top:
@@ -791,6 +826,8 @@ def cmd_show(args) -> int:
         print(f"  signoff-drc {d.signoff_drc}")
     if d.lec_timeout_s:
         print(f"  lec cap    {d.lec_timeout_s} s per module")
+    if d.ir_limit:
+        print(f"  ir-limit   {d.ir_limit}")
     for role, path in d.harness.items():
         print(f"  harness    {role:<20} {path}")
     print()
@@ -862,6 +899,7 @@ def cmd_env(args) -> int:
         ("DESIGN_VT", d.vt),
         ("DESIGN_LEC_TIMEOUT_S", d.lec_timeout_s),
         ("DESIGN_SIGNOFF_DRC", d.signoff_drc),
+        ("DESIGN_IR_LIMIT", d.ir_limit),
         ("DESIGN_NA", na),
         ("DESIGN_UNSERVED", " ".join(s for s in STAGES if s in d.unserved)),
         ("DESIGN_HAS_IMPL", "1" if has_impl(d) else "0"),

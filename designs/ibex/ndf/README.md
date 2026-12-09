@@ -40,7 +40,7 @@ ndf/
   20-behavior/          ISA-*   BOOT-*  MEM-*  IRQ-*  the instruction set, boot, the memory
                                 ports, interrupts
   30-interfaces/        IO-*    the wrapper's ports
-  40-constraints/       CON-*   the suite's ASAP7 SDC
+  40-constraints/       CON-*   the suite's ASAP7 SDC; the power grid's IR-drop limit
   50-verification/      VER-*   the pin, the elaboration, the benches' configuration, the
                                 suite's three testbenches
   decisions/            D-*     decision records
