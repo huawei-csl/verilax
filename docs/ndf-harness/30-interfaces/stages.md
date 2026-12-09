@@ -174,7 +174,14 @@ signal    KILLED    the run stops
 
 Each verdict MUST be appended to `<run>/run.tsv` as one line:
 `stage<TAB>verdict<TAB>seconds`, followed by `<TAB>reason` when the verdict has
-one.
+one. A stage that ran to its exit status MUST also carry what it cost, as
+`<TAB><TAB>cpu_s<TAB>peak_rss_kib` after the seconds (the reason column empty):
+the user plus system CPU seconds of every process the stage ran and waited for,
+and the peak resident set in KiB of its largest single process, both from
+`getrusage(RUSAGE_CHILDREN)` of the shell that ran it, read after the exit
+status is recorded. A stage whose cost could not be read MUST be recorded
+without the two columns, never with a zero; a `KILLED` stage carries none
+([[D-0035]]).
 
 ## An artifact entry {#STG-ART-001}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=STG-MAP-001

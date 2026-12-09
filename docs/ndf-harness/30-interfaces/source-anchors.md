@@ -42,7 +42,12 @@ literal | "meta src_written " | test_moved_paths.py
 literal | "meta src_written_n" | test_moved_paths.py
 literal | "meta running \"\"" | test_live_report.py
 literal | "need_var=\"FLOW_AFTER_${s//-/_}\"" | test_freshness.py
-literal | "printf '%s\\t%s\\t%s\\n' \"$s\" \"${STATUS[$s]}\" \"${SECS[$s]}\" >> \"${RUN_DIR}/run.tsv\"\n" | test_status_board.py
+literal | "printf '%s\\t%s\\t%s%s\\n' \"$s\" \"${STATUS[$s]}\" \"${SECS[$s]}\" \"${COST}\" >> \"${RUN_DIR}/run.tsv\"\n" | test_status_board.py, test_stage_cost.py
+literal | "printf '%s' \"$?\" > \"${RUN_DIR}/.stage-rc\"; cost_rusage_exec; }" | test_stage_cost.py
+literal | "COST=\"$(cost_cols)\"" | test_stage_cost.py
+regex | "^cost_rusage_exec\\(\\) \\{[^\\n]*\\n.*?^\\}\\n" | test_stage_cost.py
+regex | "^cost_cols\\(\\) \\{[^\\n]*\\n.*?^\\}\\n" | test_stage_cost.py
+regex | "^cost_say\\(\\) \\{[^\\n]*\\n.*?^\\}\\n" | test_stage_cost.py
 literal | "stage_deps() {" | test_stage_manifest.py
 literal | "stage_impl() {" | test_stage_manifest.py
 literal | "stage_pnr() {" | test_stage_manifest.py

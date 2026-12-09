@@ -1656,6 +1656,69 @@ mem_floor_fired() {
     return 0
 }
 
+# ------------------------------------------------------------ what a stage cost
+# A result without its cost cannot be compared, and wall-clock seconds alone are
+# not the cost: a stage that took ten minutes on 32 threads and one that took ten
+# minutes on one are not the same job, and the memory a stage needed is what the
+# next run of it has to be placed by (how-to-work-here's 48 GiB rule asks for a
+# measured peak, not a guess). So every stage that runs gets two more columns in
+# run.tsv, after the reason column (empty on such a row):
+#
+#   stage  verdict  wall_s  why  cpu_s  peak_rss_kib
+#
+# Both come from getrusage(RUSAGE_CHILDREN) of the subshell that ran the stage,
+# taken after the stage has exited and been reaped:
+#
+#   cpu_s         user + system CPU seconds of every process the stage ran and
+#                 waited for, summed over the whole tree -- core-seconds.
+#   peak_rss_kib  the peak resident set of the stage's LARGEST single process
+#                 (ru_maxrss, KiB on Linux). Not the sum of processes that ran
+#                 at once: a stage that ran eight 4 GiB jobs side by side reads
+#                 4 GiB. For the stages that matter here one tool dominates
+#                 (OpenROAD, Yosys, Verilator's compile, KLayout), so it is the
+#                 figure the next estimate needs, and it is exact rather than
+#                 sampled. memory.peak of a cgroup would be the tree's, but the
+#                 cluster nodes' kernel has none and this has to read the same
+#                 everywhere.
+#
+# A process the stage started and did not wait for (a daemon) is in neither.
+#
+# How it is read. bash has no way to report its children's rusage, and a
+# python child would see only its OWN children. But rusage survives execve(2),
+# so the subshell that ran the stage EXECs the interpreter as its last act and
+# the interpreter reads the usage the shell accumulated. It runs after the
+# stage's exit code is on disk, so an interpreter that cannot start costs the
+# row its two figures and nothing else. A stage that was KILLED never gets that
+# far, and its row has no cost: what it would say is how much of the stage ran
+# before the stop, which is not the stage's cost.
+cost_rusage_exec() {
+    exec "${PYTHON}" -c 'import resource, sys
+r = resource.getrusage(resource.RUSAGE_CHILDREN)
+with open(sys.argv[1], "w") as f:
+    f.write("%.1f\t%d\n" % (r.ru_utime + r.ru_stime, r.ru_maxrss))' \
+        "${RUN_DIR}/.stage-rusage" 2>/dev/null
+}
+
+# The two cost columns for run.tsv, with the empty reason column before them --
+# "\t\t<cpu_s>\t<peak_rss_kib>" -- or nothing when the stage left no figure.
+# Consumes the file, so a later stage cannot inherit this one's.
+cost_cols() {
+    local f="${RUN_DIR}/.stage-rusage" cpu="" rss=""
+    [ -s "${f}" ] && IFS=$'\t' read -r cpu rss < "${f}"
+    rm -f "${f}"
+    [[ "${cpu}" =~ ^[0-9]+(\.[0-9]+)?$ && "${rss}" =~ ^[0-9]+$ ]] || return 0
+    printf '\t\t%s\t%s' "${cpu}" "${rss}"
+}
+
+# One line under the stage's own banner: what it cost, as the row records it.
+cost_say() {   # $1 stage, $2 wall seconds, $3 what cost_cols printed
+    [ -n "$3" ] || return 0
+    # Fields 3 and 4 of "\t\t<cpu>\t<rss>": awk keeps empty fields, read does not.
+    printf '%s\n' "$3" | awk -F'\t' -v s="$1" -v w="$2" '{
+        printf "\033[90m[flow] %s cost: %d s wall, %.0f s CPU (%.2f core-h), peak RSS %.2f GiB\033[0m\n",
+               s, w, $3, $3 / 3600, $4 / 1048576 }'
+}
+
 cleanup() {
     mem_floor_disarm
     [ -n "${STAGE_PGID:-}" ] && kill -TERM -- "-${STAGE_PGID}" 2>/dev/null
@@ -2247,9 +2310,11 @@ for s in "${SELECTED[@]}"; do
     # moment one arrives; and -m gives the job a process group of its own, which
     # is the handle on_stop kills. The stage's exit code travels through a file
     # because PIPESTATUS does not survive backgrounding.
-    rm -f "${RUN_DIR}/.stage-rc"
+    # The cost is read by the same subshell, after the exit code is safe on disk
+    # (cost_rusage_exec, under *what a stage cost*).
+    rm -f "${RUN_DIR}/.stage-rc" "${RUN_DIR}/.stage-rusage"
     set -m
-    { ( set -e; run_stage "$s" ); printf '%s' "$?" > "${RUN_DIR}/.stage-rc"; } \
+    { ( set -e; run_stage "$s" ); printf '%s' "$?" > "${RUN_DIR}/.stage-rc"; cost_rusage_exec; } \
         </dev/null 2>&1 | tee "${RUN_DIR}/${s}.log" &
     STAGE_PGID="$(ps -o pgid= -p "$!" 2>/dev/null | tr -d ' ')"
     set +m
@@ -2288,6 +2353,7 @@ for s in "${SELECTED[@]}"; do
     STAGE_PGID=""
     rc="$(cat "${RUN_DIR}/.stage-rc" 2>/dev/null || echo 1)"
     rm -f "${RUN_DIR}/.stage-rc"
+    COST="$(cost_cols)"
     if [ "${rc}" = 0 ]; then
         STATUS[$s]=ok
         stamp_stage "$s"
@@ -2307,12 +2373,14 @@ for s in "${SELECTED[@]}"; do
         [ "${soft}" = 1 ] && printf '\033[33m[flow] %s is soft-fail — continuing, and the run still exits non-zero\033[0m\n' "$s"
         [ "${KEEP_GOING}" = 1 ] || [ "${soft}" = 1 ] || {
             SECS[$s]=$((SECONDS - t0))
-            printf '%s\t%s\t%s\n' "$s" "${STATUS[$s]}" "${SECS[$s]}" >> "${RUN_DIR}/run.tsv"
+            cost_say "$s" "${SECS[$s]}" "${COST}"
+            printf '%s\t%s\t%s%s\n' "$s" "${STATUS[$s]}" "${SECS[$s]}" "${COST}" >> "${RUN_DIR}/run.tsv"
             break
         }
     fi
     SECS[$s]=$((SECONDS - t0))
-    printf '%s\t%s\t%s\n' "$s" "${STATUS[$s]}" "${SECS[$s]}" >> "${RUN_DIR}/run.tsv"
+    cost_say "$s" "${SECS[$s]}" "${COST}"
+    printf '%s\t%s\t%s%s\n' "$s" "${STATUS[$s]}" "${SECS[$s]}" "${COST}" >> "${RUN_DIR}/run.tsv"
     # And after it: the status says what this stage just established the moment
     # it is established, not when the next stage starts (or, for the last one,
     # after the summary and the collection).

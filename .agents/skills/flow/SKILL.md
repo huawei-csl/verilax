@@ -239,9 +239,9 @@ linked once from the top of each. A generic explanation belongs there, not in
 | Path under `designs/<name>/reports/status/` | What it is |
 | --- | --- |
 | `status.md`, `status.html` | the board: every stage's latest verdict, whichever run produced it |
-| `logs/stages.tsv` | the state the board is drawn from — verdict, when it ran, run id, commit, patch, host |
+| `logs/stages.tsv` | the state the board is drawn from — verdict, when it ran, run id, commit, patch, host, CPU seconds, peak RSS |
 | `logs/<stage>.log` | that stage's latest log |
-| `logs/runs/<run>/` | each run's `meta.tsv`, `run.tsv`, `MANIFEST.tsv`, the `flow.sh` it executed |
+| `logs/runs/<run>/` | each run's `meta.tsv`, `run.tsv` (`stage verdict wall_s why cpu_s peak_rss_kib`; the last two on every stage that ran, from getrusage — CPU of the whole tree, RSS of its largest process), `MANIFEST.tsv`, the `flow.sh` it executed |
 | `logs/patches/<id>.patch` | the diff a dirty run measured |
 | `archive/` | per-run reports from before this layout, kept read-only for now |
 

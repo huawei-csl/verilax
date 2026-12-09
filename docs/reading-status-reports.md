@@ -94,6 +94,16 @@ The box at the top is a short list of facts about this design. What they mean:
 - **Output written (UTC)** is the oldest of the files the stage declares, as they
   stand on disk now: usually just before *last ran*. Much earlier means that run
   found its outputs up to date and rewrote nothing.
+- **Time, CPU and Peak RSS** are what the run that wrote the row cost:
+  wall-clock seconds, the CPU seconds (user + system) of every process the
+  stage ran and waited for, and the peak resident memory of the stage's
+  *largest single process*. That is not the sum of processes running side by
+  side: eight 4 GiB jobs in parallel read 4 GiB. CPU ÷ Time is how many cores
+  the stage kept busy on average. `—` means unknown, never zero: the row
+  predates these columns, or the stage was stopped before it finished. The
+  bottom line totals the latest run in core-hours and names its largest stage.
+  `run.tsv` holds the raw figures in its fifth and sixth columns (`cpu_s`,
+  `peak_rss_kib`).
 - **What it established** is the stage's headline: the number or verdict its own
   output file states. An out-of-sync row leads with which input moved.
 

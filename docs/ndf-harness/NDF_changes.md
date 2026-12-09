@@ -11,6 +11,24 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-09 — every stage that runs records what it cost
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `30-interfaces/stages.md`, `30-interfaces/cli.md`,
+  `30-interfaces/source-anchors.md`, `decisions/D-0035.md` (new) · prefixes
+  `STG` `CLI` `D` · baseline `spec-v0.1`
+- **Kind:** refined, decision
+- **Source:** [[D-0035]]
+- **Clauses added:** `D-0035`
+- **Clauses modified:** `STG-STAGE-004` (a stage that ran carries `cpu_s` and
+  `peak_rss_kib` after an empty reason column in `run.tsv`); `CLI-REP-001` (the
+  state file gains `cpu_s rss_kib`; the board shows each row's cost and the
+  bottom line totals the run's); `CLI-SRC-001` (the `run.tsv` row literal
+  changes, and the cost capture's anchors are added). No `since=` or baseline
+  change.
+- **Invalidates:** nothing measured. Rows recorded before this change have no
+  cost and read `—`.
+
 ### 2026-12-09 — physical bounds on every quoted figure; a branch may not measure less
 
 - **Author:** andri · **Commit:** this entry's

@@ -4,7 +4,7 @@
     scripts/flow_report.py --run-dir <dir> [--out-dir <where>]
 
 `scripts/flow.sh` writes a run record into <run-dir> — `meta.tsv` (provenance),
-`run.tsv` (stage, status, seconds) and one `<stage>.log` per stage — and then
+`run.tsv` (stage, status, wall seconds, reason, CPU seconds, peak RSS KiB) and one `<stage>.log` per stage — and then
 calls this. Keeping it separate means a run can be re-rendered without being
 re-run, which matters when the interesting runs are the slow ones.
 
@@ -2694,11 +2694,62 @@ def _hm(stamp: str) -> str:
     return stamp[:-4] if stamp.endswith(" UTC") else stamp
 
 
-STATE_COLS = ("stage", "verdict", "secs", "why", "ran_at", "run", "commit", "patchid", "host")
+STATE_COLS = ("stage", "verdict", "secs", "why", "ran_at", "run", "commit", "patchid", "host",
+              "cpu_s", "rss_kib")
+
+
+# What a stage cost, as flow.sh appends it to a row of run.tsv that ran:
+# `stage verdict wall_s why cpu_s peak_rss_kib` -- CPU seconds summed over the
+# stage's process tree, and the peak resident set of its largest process
+# (flow.sh, *what a stage cost*). Rows written before the columns existed, and
+# rows of stages that did not run, have neither, and read "" here and "—" in
+# the report: unknown, never zero.
+def row_cost(r: list[str]) -> dict[str, str]:
+    return {"cpu_s": r[4] if len(r) > 5 else "", "rss_kib": r[5] if len(r) > 5 else ""}
+
+
+def _cpu_cell(cpu_s: str) -> str:
+    """CPU seconds as the stage table writes them, beside the wall seconds."""
+    try:
+        v = float(cpu_s)
+    except ValueError:
+        return "—"
+    return f"{v:,.0f} s".replace(",", " ") if v >= 10 else f"{v:.1f} s"
+
+
+def _rss_cell(kib: str) -> str:
+    try:
+        v = int(kib)
+    except ValueError:
+        return "—"
+    return f"{v / 1048576:.1f} GiB" if v >= 1048576 else f"{v / 1024:.0f} MiB"
+
+
+def _core_h(cpu_s: float) -> str:
+    return f"{cpu_s / 3600:.2f}" if cpu_s >= 36 else f"{cpu_s / 3600:.3f}"
 # Verdicts that say something about the stage's artifacts and so replace the row.
 # `reused` and `not-run` do not: the files are still the ones an earlier run wrote,
 # and that run's row is the one that answers for them.
 STATE_REPLACES = ("ok", "FAIL", "PARTIAL", "MISSING", "KILLED", "n/a", "unserved")
+
+
+def run_cost_clause(rows: list[list[str]], ran: list[str]) -> str:
+    """", 1.23 core-h CPU, peak RSS 3.1 GiB (`pnr`)" for a run's own rows.
+
+    Summed over the stages that ran and recorded a cost; a run in which some ran
+    without one (an older flow.sh, a KILLED stage) says how many, because a total
+    over part of the run read as the whole run's would undercount it.
+    """
+    costs = {r[0]: row_cost(r) for r in rows if r and r[0] in ran}
+    have = {s_: c_ for s_, c_ in costs.items() if c_["cpu_s"] and c_["rss_kib"]}
+    if not have:
+        return ""
+    cpu = sum(float(c_["cpu_s"]) for c_ in have.values())
+    top = max(have, key=lambda s_: int(have[s_]["rss_kib"]))
+    out = f", {_core_h(cpu)} core-h CPU, peak RSS {_rss_cell(have[top]['rss_kib'])} (`{top}`)"
+    if len(have) < len(ran):
+        out += f" over {len(have)} of the {len(ran)} stages it ran (the rest recorded no cost)"
+    return out
 
 
 def status_tag(meta: dict) -> str:
@@ -2834,7 +2885,7 @@ def sync_state(out_dir: Path, run_dir: Path, meta: dict, order: list[str]) -> di
                         "ran_at": _utc(ran), "run": meta.get("name", ""),
                         "commit": meta.get("commit", ""),
                         "patchid": meta.get("patchid", "") if meta.get("dirty") == "yes" else "",
-                        "host": meta.get("host", "")}
+                        "host": meta.get("host", ""), **row_cost(r)}
         if log.is_file():
             dest = logs / f"{stage}{tag}.log"
             # (only reached when this record's row won, so the log matches the row)
@@ -2942,7 +2993,7 @@ def seed_state(out_dir: Path, tag: str) -> dict[str, dict]:
                            "why": r[3] if len(r) > 3 else "", "ran_at": date,
                            "run": m.get("name", d.name), "commit": m.get("commit", ""),
                            "patchid": m.get("patchid", "") if m.get("dirty") == "yes" else "",
-                           "host": m.get("host", "")}
+                           "host": m.get("host", ""), **row_cost(r)}
             log = d / "logs" / f"{r[0]}.log"
             if log.is_file():
                 shutil.copy2(log, out_dir / "logs" / f"{r[0]}{tag}.log")
@@ -3368,7 +3419,8 @@ def main() -> int:
              + f", {meta.get('date', '?')} — ran {len(_ran)} stage(s)"
              + (" (" + _ticks(_ran) + ")" if 0 < len(_ran) <= 8 else "")
              + (f", reused {len(reused)}" if reused else "")
-             + f", reached `{reached}`, {total} s of tool time.")
+             + f", reached `{reached}`, {total} s of tool time"
+             + run_cost_clause(rows_, _ran) + ".")
     # Before anything measured: it changes what every number below is ABOUT.
     if stopped:
         B.append(f"**STOPPED, not finished: {stopped}"
@@ -3496,8 +3548,8 @@ def main() -> int:
     # ---------------------------------------------------------------- summary
     A("# Stages")
     A("")
-    A("| Stage | Status | Last ran (UTC) | Output written (UTC) | Time | What it established |")
-    A("| --- | :-: | --- | --- | --: | --- |")
+    A("| Stage | Status | Last ran (UTC) | Output written (UTC) | Time | CPU | Peak RSS | What it established |")
+    A("| --- | :-: | --- | --- | --: | --: | --: | --- |")
     for s, st, sec in stages:
         # An n/a stage is not a row: the design has no need of it, and one line
         # under the table names them all with their reasons.
@@ -3590,7 +3642,11 @@ def main() -> int:
         if _log.is_file() and st not in ("running", "pending"):
             mark = f"[{mark}](logs/{_log.name})"
         hl = hl.replace("|", "\\|")           # keep a pipe in tool output inside its table cell
-        A(f"| `{s}` | {mark} | {when_ran} | {when_out} | {sec} s | {hl} |")
+        # The cost of the run that wrote this row, which for a running or
+        # pending row is not this one: those have none yet.
+        _cost = row if st not in ("running", "pending") else {}
+        A(f"| `{s}` | {mark} | {when_ran} | {when_out} | {sec} s | {_cpu_cell(_cost.get('cpu_s', ''))} "
+          f"| {_rss_cell(_cost.get('rss_kib', ''))} | {hl} |")
     A("")
     # The n/a stages, in one line and a fold. Not gaps -- an `unserved` stage is
     # one, and keeps its row above -- so they get a name and a reason each, and
@@ -3842,7 +3898,9 @@ def main() -> int:
         _by = ("" if not _row or st in ("running", "pending") else
                f", {_row.get('ran_at', '')}, "
                + ("this run" if _row.get("run") == name else f"run `{_row.get('run', '?')}`"))
-        A(f"## `{s}` — {st} ({sec} s{_by})")
+        _c = ("" if not _row or st in ("running", "pending") or not _row.get("cpu_s") else
+              f", {_cpu_cell(_row.get('cpu_s', ''))} CPU, peak RSS {_rss_cell(_row.get('rss_kib', ''))}")
+        A(f"## `{s}` — {st} ({sec} s{_c}{_by})")
         A("")
         if s in out_of_sync and st not in ("running", "pending"):
             A(f"**Out of sync:** {out_of_sync[s]}. What follows describes the inputs this "

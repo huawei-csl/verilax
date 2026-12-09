@@ -342,7 +342,7 @@ artifacts the figure names, and writes:
 ```text ndf:normative
 path                                       what
 status<tag>.md, status<tag>.html           the board; <tag> is "" for base, -<variant> otherwise
-logs/stages<tag>.tsv                       the state: stage verdict secs why ran_at run commit patchid host
+logs/stages<tag>.tsv                       the state: stage verdict secs why ran_at run commit patchid host cpu_s rss_kib
 logs/<stage><tag>.log                      the latest log of the row that won
 logs/runs/<run>/                           each run's meta.tsv, run.tsv and manifest
 logs/patches/<id>.patch                    the diff a dirty run measured
@@ -364,6 +364,13 @@ when, the stage is `unserved` in the design's manifest and the row's reason,
 whitespace collapsed, is that manifest's reason. Any other `n/a` row stays
 `n/a`. An old board is therefore not left filing a gap under "does not apply"
 until a rerun ([[D-0018]]).
+
+Each stage row of the board MUST show the cost its state row carries: wall
+seconds, CPU seconds and peak RSS, and `—` where the row has no cost. The
+bottom line MUST total this run's CPU in core-hours with its largest peak RSS
+and the stage that reached it, and MUST say how many of the stages it ran
+recorded no cost, so that a partial total is not read as the run's
+([[D-0035]]).
 
 A variant's board shows its own rows on top of the base board's, so an
 exploration never overwrites the target's `pnr` row.

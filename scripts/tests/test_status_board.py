@@ -140,7 +140,7 @@ def test_flow_sh_rerenders_after_every_finished_stage():
     # Before the stage was already there; after it is what makes stage 1's
     # verdict readable the moment stage 1 ends, not when stage 2 starts.
     body = (REPO_ROOT / "scripts" / "flow.sh").read_text()
-    row = """printf '%s\\t%s\\t%s\\n' "$s" "${STATUS[$s]}" "${SECS[$s]}" >> "${RUN_DIR}/run.tsv"\n"""
+    row = """printf '%s\\t%s\\t%s%s\\n' "$s" "${STATUS[$s]}" "${SECS[$s]}" "${COST}" >> "${RUN_DIR}/run.tsv"\n"""
     after = body.split(row)[-1]
     assert 'live_report ""' in after.split("done\n", 1)[0]
     # And the per-run report and its archiver are gone from the run.

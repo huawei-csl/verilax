@@ -67,7 +67,8 @@ SOURCES = [
 MAIN = re.compile(r"^[FI]\d+$")
 
 COLUMNS = ["id", "date", "commit", "change", "target", "achieved", "area", "flops",
-           "L", "power", "drc", "hold", "verdict", "record"]
+           "L", "power", "drc", "hold", "verdict", "record",
+           "core_h", "peak_gib", "tokens", "money", "turns"]
 
 NUM = r"(\d+(?:\.\d+)?)"
 
