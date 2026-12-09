@@ -227,12 +227,13 @@ facts:
       probe:
         label: the clock the flow builds against
         root: repo
-        paths: ['designs/aes/design.yaml']
+        paths: ['designs/aes/pnr/constraint.sdc', 'designs/aes/design.yaml']
     relation: present
     verdict: spec-tbd
     note: >
-      CON-TIME-001 is level=tbd and Q-001 holds it. design.yaml's clock-ns is a
-      measurement probe with no clause behind it, which is exactly what
+      CON-TIME-001 is level=tbd and Q-001 holds it. The SDC and design.yaml's
+      clock-ns state 660 ps, the period the implementation closes at (D-0005),
+      as a measurement with no requirement behind it, which is exactly what
       spec-tbd records.
 
 clauses:
@@ -302,6 +303,7 @@ clauses:
   D-0002: meta
   D-0003: meta
   D-0004: meta
+  D-0005: meta                  # the flow builds against 660 ps; CON-TIME-001 keeps no number
 
   # open/
   Q-001: hole                   # the clock period and its threshold flavour
