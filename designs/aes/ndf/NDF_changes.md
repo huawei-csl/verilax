@@ -11,6 +11,25 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-09 — the known-answer corpus and the stimulus; a question on reset
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `50-verification/acceptance.md`, `open/` · prefixes `VER` `Q` · baseline `spec-v0.1`
+- **Kind:** refined, question
+- **Source:** NIST CAVP's AESAVS archive `KAT_AES.zip` (the four AES-128 ECB
+  known-answer files, encryption sections), transcribed with its digests into
+  `designs/aes/tests/data/aesavs_ecb128.tsv`; this tree for the rest.
+- **Clauses added:** [`Q-004`](open/Q-004.md) — a request offered, or a result
+  taken, in a reset cycle: [`IO-IN-001`](30-interfaces/block.md)'s acceptance
+  condition does not read `rst`, and [`ARCH-RESET-001`](10-architecture/datapath.md)
+  discards what a reset cycle would accept. Open; the harness assumes reset wins
+  and asks neither case.
+- **Clauses modified:** `VER-KAT-001` (item 4 is no longer owed: the corpus is
+  in the repository; the sentence saying it was owed is replaced by where it is).
+  No `since=` was changed and the baseline was not bumped.
+- **Invalidates:** nothing measured. The oracle reproduces all 284 AESAVS
+  vectors and both worked examples.
+
 ### 2026-12-08 — the user's review: a handshake on the result, two questions closed
 
 - **Author:** agent · **Commit:** this entry's

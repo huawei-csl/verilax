@@ -119,6 +119,19 @@ that license, whatever this list says about its directory.
      reimplemented here. As that software's terms ask: this software is based
      in part on the work of the Independent JPEG Group.
 
+1.10 NIST AESAVS known-answer vectors (designs/aes/tests/data/aesavs_ecb128.tsv)
+
+     The encryption vectors of ECBGFSbox128.rsp, ECBKeySbox128.rsp,
+     ECBVarTxt128.rsp and ECBVarKey128.rsp from KAT_AES.zip, published by the
+     NIST Cryptographic Algorithm Validation Program at
+     https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents/aes/KAT_AES.zip
+     (fetched 2026-12-09, SHA-256 a203b16c9246b2ebae31dee5de21a606be80cf78ceabaca37150236fa098eb60),
+     transcribed one vector per row by designs/aes/tests/aesavs_fetch.py, which
+     records each file's SHA-256 in the transcription's header. Not the files
+     themselves: their comments and decryption sections are not copied.
+     License: none needed. A work of the United States Government, not subject
+     to copyright in the United States (17 U.S.C. 105).
+
 
 2. Submodules (fetched from their own repositories, not redistributed here)
 ---------------------------------------------------------------------------

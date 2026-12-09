@@ -13,10 +13,11 @@ Before it judges anything, the oracle MUST itself reproduce:
    ([[VER-MODEL-002]]);
 3. `w[43]` of [[KEY-EXP-001]];
 4. the NIST AESAVS known-answer vectors for a 128-bit key in encryption — the
-   GFSbox, KeySbox, VarTxt and VarKey sets — once they are in the corpus.
+   GFSbox, KeySbox, VarTxt and VarKey sets.
 
-Item 4 is owed: the vectors are not in this repository yet, and until they are
-this criterion is met in its first three items only.
+The corpus of item 4 is a transcription of the four sets' encryption vectors,
+pinned by the digest of the archive NIST publishes and of each file read from
+it (`designs/aes/tests/data/aesavs_ecb128.tsv`).
 
 ## The S-box {#VER-SBOX-001}
 <!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=AES-SBOX-001,AES-GF-001 -->

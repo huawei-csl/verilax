@@ -71,7 +71,8 @@ scripts/ndf.py --design aes check
 ## Status
 
 Baseline `spec-v0.1`, `status=draft` throughout. Nothing implements the tree
-yet; the golden model exists and reproduces the standard's worked examples.
+yet; the golden model exists and reproduces the standard's worked examples and
+NIST's AESAVS known-answer vectors.
 
 The user reviewed the tree's decisions on 2026-12-08: [[D-0001]] and [[D-0002]]
 were confirmed, and [[D-0003]] was replaced by [[D-0004]], which adds a
@@ -81,6 +82,10 @@ rather than a number written with more confidence than it has:
 - **the clock period** is `level=tbd` ([[CON-TIME-001]], [[Q-001]]): nothing has
   been synthesised, and the only period on record is the one the reference
   benchmark is constrained at, which is a property of another design.
+
+A second question arose while writing the verification harness: what a
+request offered, or a result taken, in a reset cycle means ([[Q-004]]). No
+stimulus asks it.
 
 Two questions were closed in the same review. The ciphertext port is not gated
 between results and shows the round states ([[IO-OUT-001]], [[Q-002]]); the

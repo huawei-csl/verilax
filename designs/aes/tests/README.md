@@ -1,18 +1,34 @@
 # aes — verification harness
 
-The oracle [VER-MODEL-001](../ndf/50-verification/model.md) names, and the tests
-that check the oracle itself. Written before any implementation exists, the way
-`fir`'s and `rv32i`'s golden models stood before their RTL.
+The oracle [VER-MODEL-001](../ndf/50-verification/model.md) names, the corpus
+and stimulus the acceptance criteria of
+[`50-verification/`](../ndf/50-verification/acceptance.md) ask for, and the
+tests that check all of it before any implementation is judged by it. Written
+before the implementation, the way `fir`'s and `rv32i`'s golden models stood
+before their RTL.
 
 | File | What it is | harness.yaml role |
 | --- | --- | --- |
 | [`aes_model.py`](aes_model.py) | the golden model: FIPS-197's Cipher and KeyExpansion for a 128-bit key, one function per clause, the S-box computed from its definition, stdlib only; also returns the eleven round states (VER-MODEL-002) | `oracle` |
+| [`aes_kat.py`](aes_kat.py) | the known-answer corpus of VER-KAT-001: the standard's two worked examples, read out of AES-CIPHER-001, and the AESAVS vectors of `data/` | — |
+| [`data/aesavs_ecb128.tsv`](data/aesavs_ecb128.tsv) | NIST's AESAVS known-answer vectors for AES-128 encryption (GFSbox, KeySbox, VarTxt, VarKey; 284 vectors), transcribed with the digest of the archive and of each file they came from | — |
+| [`aesavs_fetch.py`](aesavs_fetch.py) | how that file was made: fetches NIST's `KAT_AES.zip` (or reads a copy, `--zip`), checks both digests, re-derives the transcription and compares it byte for byte with the committed one. The tests never run it, so the suite needs no network | — |
+| [`aes_cycle.py`](aes_cycle.py) | the cycle reference (every port, every cycle, from ARCH-CTRL-001/ROUND-001 and the oracle's round states) and `check_stream`, VER-STREAM-001's and VER-RESET-001's properties checked on a trace against the clauses' wording | — (VER-MODEL-001's `model=` binds the model roles to `aes_model.py`) |
+| [`aes_stimulus.py`](aes_stimulus.py) | VER-GOLD-001's request set (the KATs, the four corners, both one-hot sets, 10 000 seeded random requests) and the port programs: back-to-back, `in_valid` random with fresh data every cycle, `out_ready` random with a 150-cycle stall over a result, and reset in each of the eleven cycles of a block | — (the same) |
+| [`aes_ndf.py`](aes_ndf.py) | reads a clause by ID, so a test quotes the number the clause states rather than a copy | — |
 | [`test_aes_model.py`](test_aes_model.py) | the model against the standard's worked examples (Appendix B, Appendix C.1 round by round, `w[43]`), the S-box exhaustively, and VER-MODEL-001's three properties read off the source | the self-check every later test rests on |
+| [`test_aes_kat.py`](test_aes_kat.py) | VER-KAT-001 item 4: the corpus is the pinned transcription and has each set's defining shape, and the oracle reproduces every vector | the same |
+| [`test_aes_stimulus.py`](test_aes_stimulus.py) | VER-GOLD-001's set against its normative block row by row; the programs against VER-STREAM-001's and VER-RESET-001's minimums, measured on the reference's trace; and `check_stream` shown to fail five broken traces | the same |
 | [`conftest.py`](conftest.py) | puts this directory on `sys.path` | — |
 
-What is not here yet, each owed by a clause: the NIST AESAVS known-answer
-vectors (VER-KAT-001, item 4), the stimulus set of VER-GOLD-001, and the
-simulation harness that would run either on an implementation. The model was
-also compared once by hand with OpenSSL's AES-128-ECB on three requests; that
-comparison is not a test here, because VER-MODEL-001 keeps libraries out of the
-oracle and a test that skips without one would report nothing.
+None of it reads the implementation: nothing here imports from `designs/aes/hw/`.
+
+What is not here yet: the simulation harness that drives an implementation
+with these programs. The model was also compared once by hand with OpenSSL's
+AES-128-ECB on three requests; that comparison is not a test here, because
+VER-MODEL-001 keeps libraries out of the oracle and a test that skips without
+one would report nothing.
+
+**A request or a result in a reset cycle** is not asked by any program
+([Q-004](../ndf/open/Q-004.md)): IO-IN-001 and ARCH-RESET-001 do not settle it,
+so `in_valid` is low in every reset cycle and no reset cycle takes a result.
