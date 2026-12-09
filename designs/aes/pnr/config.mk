@@ -1,0 +1,28 @@
+# ORFS configuration for the AES-128 encryption accelerator.
+#
+# The netlist is the one `gen-rtl.sh` emits into the design's build root; the
+# SDC is beside this file and states the clock (CON-TIME-001, D-0005).
+#
+# The threshold flavour is RVT, ASAP7's default, named here and as `vt:` in
+# designs/aes/design.yaml so synthesis and P&R measure against one library
+# (scripts/design-consistency.py checks the pair). CON-TECH-001 asks that the
+# flavour be named beside every figure; which flavour the requirement is stated
+# against is Q-001's, and RVT is what is measured until it closes.
+export PLATFORM               = asap7
+export DESIGN_NAME            = aes128_top
+export DESIGN_NICKNAME        = aes128_top
+export VERILOG_FILES          = $(WORK_HOME)/../aes128_top.v
+export SDC_FILE               = $(dir $(DESIGN_CONFIG))constraint.sdc
+# Setup is mapped, placed and repaired at TT; FF is the hold corner only
+# (scripts/tests/test_pnr_corner.py — the platform's default is BC).
+export CORNER                 = TC
+export CORNERS                = tc bc
+export TC_LIB_FILES           = $(TC_NLDM_LIB_FILES)
+export BC_LIB_FILES           = $(BC_NLDM_LIB_FILES)
+
+export ASAP7_USE_VT           = RVT
+
+export CORE_UTILIZATION       = 45
+export CORE_ASPECT_RATIO      = 1
+export CORE_MARGIN            = 2
+export PLACE_DENSITY          ?= 0.60
