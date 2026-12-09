@@ -11,6 +11,22 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-09 — the industrial tasks no stage does are stages every design answers
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `10-architecture/manifest/07-stages.md` (absorbed from
+  `harness.yaml`), `decisions/D-0037.md` (new) · prefixes `MAN` `D` · baseline
+  `spec-v0.1`
+- **Kind:** decision, manifest, added
+- **Source:** [[D-0037]]
+- **Clauses added:** `D-0037`; `MAN-STAGE-028`…`036` (`cdc`, `upf`, `dft`,
+  `sta-si`, `ir-em`, `antenna`, `eco`, `dfm-fill`, `tapeout`, each with a
+  `missing:` body and no command) by `ndf2manifest.py --absorb`
+- **Clauses modified:** none. No `since=` or baseline change.
+- **Invalidates:** nothing measured. Stage counts go from 27 to 36 (14 + 22).
+  Every design's run / applicable figure gains its `unserved` rows (`fir`:
+  19 / 19 to 19 / 26), and a run without `--allow-missing` now exits 2.
+
 ### 2026-12-09 — the pnr noise sample is permuted after `proc`; fir10ghz's floor measured
 
 - **Author:** andri · **Commit:** this entry's
