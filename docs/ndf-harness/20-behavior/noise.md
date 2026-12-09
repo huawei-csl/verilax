@@ -31,6 +31,9 @@ MUST be at least one unit of the last digit its record prints, since a printed
 figure cannot show a smaller move. A metric whose samples did not move at that
 resolution MUST say so beside its floor. A floor MUST NOT be recorded from fewer
 than two samples, nor from a sample older than the RTL it was meant to measure.
+A `pnr` sample that routes and writes its record but does not meet timing MUST
+be kept: its slack is the measurement, and a floor that left out the seeds that
+miss would be too small.
 A metric whose record prints too few digits to show the motion MUST NOT be used
 for a floor: `synth`'s slack is printed to 10 ps and its delay is read from the
 critical path's arrival, printed to 0.1 ps.
@@ -46,9 +49,11 @@ name and MUST then re-order the design by the new names; renaming alone keeps
 every object where it was, and the tools walk the design in that order. No
 cell, connection, port, constraint or configuration value MAY differ from the
 design's own run. In `synth` this happens after the first `check` and before any
-optimisation; in `pnr`, at ORFS's canonicalize step, right after `hierarchy`. A
-`pnr` sample MUST be refused when the design's own configuration already uses
-that step, since the sample would then differ in more than its names.
+optimisation; in `pnr`, on the design's emitted RTL elaborated through `proc`,
+written back as Verilog and handed to ORFS as its source. A permutation before
+`proc` MUST NOT stand for a sample: it was measured to reach nothing. A design
+with no single emitted netlist to permute MUST be refused a `pnr` sample rather
+than sampled some other way.
 
 A sample MUST be written beside the design's own run and never over it: `synth`
 under `<build>/noise/synth/s<seed>/`, `pnr` as the ORFS variant

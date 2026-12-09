@@ -229,8 +229,9 @@ them as it protects every other ([[HAR-MEAS-002]]).
 `scripts/tests/test_noise.py` MUST pass on every commit that lands on `main`. It
 shows a seeded `synth.sh` script renaming and then sorting, after the first
 `check` and before any optimisation, in a directory of its own, and an unseeded
-one unchanged; a seed yosys would refuse refused first; the ORFS hook the `pnr`
-sample uses still present at the pinned ORFS. On a synthetic build root it shows
+one unchanged; a seed yosys would refuse refused first; the `pnr` sample
+permuted after `proc` and handed to ORFS as its source, never through ORFS's
+pre-`proc` canonicalize hook. On a synthetic build root it shows
 that only seeded records are samples, the floor is the spread and never below
 the printed resolution, `noise.yaml` round-trips, a delta at most the floor is
 within noise, two sets of samples are separated only beyond their noise, and the

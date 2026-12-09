@@ -3,7 +3,7 @@
 A noise sample is the same logic with every non-port name permuted. Pinned here:
 the seeded synth script renames AND re-sorts (renaming alone mapped eight seeds
 to one netlist), it writes beside the design's own run and never over it, and the
-ORFS hook the P&R sample rides on still exists at the pinned ORFS. Then the
+P&R sample is permuted after `proc` and handed to ORFS as its source. Then the
 floor's arithmetic — the spread, never below the printed resolution — and its
 round trip through `noise.yaml`; `compare` and `ab` saying "within noise" for a
 delta inside it; and the status board's row, which says `unmeasured` rather
@@ -12,7 +12,7 @@ than leaving a figure looking exact.
 from __future__ import annotations
 
 import importlib.util
-import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -78,23 +78,18 @@ def test_a_seed_yosys_would_refuse_is_refused_first(tmp_path: Path, seed: str) -
     assert r.returncode != 0 and "positive integer" in r.stderr
 
 
-def test_the_pnr_sample_rides_on_an_orfs_hook_that_exists() -> None:
+def test_the_pnr_sample_permutes_after_proc_and_hands_orfs_the_result() -> None:
     src = PNR_SH.read_text()
-    assert "yosys rename -scramble-name -seed" in src and "yosys sort" in src
-    assert "SYNTH_CANONICALIZE_TCL=" in src and 'VARIANT_TAGS+=("noise-s' in src
-    orfs = Path(os.environ.get("ORFS_DIR", REPO_ROOT / "toolchains" / "openroad"))
-    hook = orfs / "flow" / "scripts" / "synth_canonicalize.tcl"
-    if not hook.is_file():
-        main_checkout = Path(subprocess.run(
-            ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
-            capture_output=True, text=True, cwd=REPO_ROOT).stdout.strip()).parent
-        hook = main_checkout / "toolchains" / "openroad" / "flow" / "scripts" / "synth_canonicalize.tcl"
-    if not hook.is_file():
-        pytest.skip("no ORFS checkout on this host")
-    text = hook.read_text()
-    # Without the hook the variant would run unscrambled and report a floor of zero.
-    assert "source_env_var_if_exists SYNTH_CANONICALIZE_TCL" in text
-    assert text.index("hierarchy -check") < text.index("SYNTH_CANONICALIZE_TCL")
+    # One yosys call: elaborate, permute after proc, re-sort, write; ORFS reads that.
+    m = re.search(r'"read_verilog -sv \$\{BUILD\}/\$\{TOP\}\.v; hierarchy -top \$\{TOP\} -check; proc; \\\n'
+                  r'rename -scramble-name -seed \$\{SCRAMBLE_SEED\} w:\* c:\* a:port_id %d; sort; \\\n'
+                  r'write_verilog -noattr \$\{SCRAMBLE_V\}"', src)
+    assert m, "pnr.sh's permuted-netlist yosys call moved or changed"
+    assert 'make_args+=(VERILOG_FILES="${SCRAMBLE_V}")' in src
+    assert 'VARIANT_TAGS+=("noise-s' in src
+    # ORFS's canonicalize hook runs before proc, where a permutation was measured
+    # to reach nothing (two seeds, byte-identical netlists): it must not come back.
+    assert "SYNTH_CANONICALIZE_TCL=" not in src
 
 
 # ---------------------------------------------------------------- the floor

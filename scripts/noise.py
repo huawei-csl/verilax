@@ -343,7 +343,12 @@ def cmd_measure(args) -> int:
     for seed in seeds:
         rc = _run_seed(args.stage, args.design, build, seed, args.block or "", default_build,
                        args.extra)
-        if rc != 0:
+        # pnr's exit 2 is PARTIAL: routed, and the record written, but not closed. A
+        # sample that misses timing is still a sample -- its slack is the measurement,
+        # and a floor that left out the seeds that do not close would be too small.
+        if rc == 2 and args.stage == "pnr" and seed in sample_paths(build, "pnr"):
+            print(f"[noise] seed {seed}: routed, not closed (exit 2) — kept as a sample")
+        elif rc != 0:
             failed.append((seed, rc))
             print(f"[noise] seed {seed} exited {rc}", file=sys.stderr)
     samples = read_samples(build, args.stage, args.block or "", seeds)

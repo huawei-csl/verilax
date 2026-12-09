@@ -11,6 +11,21 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-09 — the pnr noise sample is permuted after `proc`; fir10ghz's floor measured
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `20-behavior/noise.md`, `50-verification/acceptance.md`,
+  `decisions/D-0036.md` · prefixes `HAR` `VER` `D` · baseline `spec-v0.1`
+- **Kind:** corrected
+- **Source:** [[D-0036]]
+- **Clauses added:** none
+- **Clauses modified:** `HAR-NOISE-001` (a `pnr` sample that routes but misses
+  timing is kept); `HAR-NOISE-002` (the `pnr` sample is the emitted RTL permuted
+  after `proc` and handed to ORFS as its source, not ORFS's canonicalize hook,
+  which was measured to reach nothing); `VER-NOISE-001` (pins that);
+  `D-0036` (what the hook cost). No `since=` or baseline change.
+- **Invalidates:** the `pnr` samples taken through the hook; none was recorded.
+
 ### 2026-12-09 — each design's measured noise floor; a delta within it is noise
 
 - **Author:** andri · **Commit:** this entry's
