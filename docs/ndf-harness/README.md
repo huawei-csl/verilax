@@ -44,6 +44,8 @@ docs/ndf-harness/
     classes.md          HAR-CLASS-*  dataflow vs compute conformance
     bounds.md           HAR-BND/MEAS-*  the physical bound on every quoted figure;
                                      no branch measures less without a decision
+    noise.md            HAR-NOISE-*  each design's measured noise floor; a delta
+                                     within it is reported as noise
     freshness.md        STG-FRESH-*  what --reuse skips: inputs, the 11 rules, digest, stamp
     flow-stages.md      STG-BODY/TALLY-*  the four shell-body stages, the relax search,
                                      the stimulus tally; ndf-meta lookup; repo root

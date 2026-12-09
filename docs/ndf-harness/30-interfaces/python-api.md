@@ -173,12 +173,12 @@ artifact_graph | function | (statuses: dict, repo: Path, meta: dict | None = Non
 graph_for | function | (meta: dict, statuses: dict) -> tuple[dict, list] | This design's nodes and edges: templates filled, `n/a` stages removed.
 graph_notes | function | (run_dir: Path, statuses: dict | None = None, meta: dict | None = None) -> dict[str, str] | Node notes measured from this run, not hardcoded.
 moved_paths_cell | function | (meta: dict, budget: int = 88) -> str | What the working tree changed into, as one line of Markdown.
-pnr_block | function | (pnr: Path) -> tuple[str, list[str]] | (headline, markdown lines) for the `pnr` stage, from pnr.txt.
+pnr_block | function | (pnr: Path, noise: str = '') -> tuple[str, list[str]] | (headline, markdown lines) for the `pnr` stage, from pnr.txt; `noise` is the table's Noise floor row ([[HAR-NOISE-003]]).
 power_block | function | (power: Path) -> tuple[str, list[str]] | (headline, markdown lines) for the `power` stage, from power.txt.
 read_ndf_lint | function | (path: Path) -> tuple[list[dict], list[dict], list[str]] | `ndf-lint.txt` as (per-rule budget rows, findings, coverage lines).
 signoff_block | function | (path: Path) -> tuple[str, list[str]] | (headline, markdown lines) for the `signoff` stage, from signoff.txt.
 spec_block | function | (path: Path) -> tuple[str, list[str]] | (headline, markdown lines) for the `spec` stage, from ndf-lint.txt.
-synth_block | function | (area: Path) -> tuple[str, list[str]] | (headline, markdown lines) for the `synth` stage, from area.txt.
+synth_block | function | (area: Path, noise: str = '') -> tuple[str, list[str]] | (headline, markdown lines) for the `synth` stage, from area.txt; `noise` is the table's Noise floor row ([[HAR-NOISE-003]]).
 thin | function | (n: int) -> str | A grouped integer, thin-space separated.
 ```
 

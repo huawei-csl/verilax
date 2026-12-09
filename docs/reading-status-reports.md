@@ -163,6 +163,20 @@ A comparison allows only for the rounding of the printed figures it reads: a
 synthesis `fmax` is derived from a WNS printed to 0.01 ns, so it may sit up to
 5 ps inside its floor and hold.
 
+## The noise floor
+
+The `synth` and `pnr` tables end with a *Noise floor* row: how far each figure
+moved over N runs of the same logic with only its internal names permuted
+(`scripts/noise.py`, the harness tree's `HAR-NOISE-*`), with the commit and date
+it was measured at. A difference between two runs no larger than the floor is
+**within noise** — the tool's, not the design's — and is not a gain. The floor
+is the spread of N samples, a lower bound on the noise, so a difference just
+above it is not proof either; `scripts/noise.py ab` compares two sets of
+samples instead of one figure.
+
+`unmeasured` means the design has no `noise.yaml` yet, and the row names the
+command that measures it. It does not mean the figure is exact.
+
 ## The figure: what each stage reads and writes
 
 Boxes are files as they stand on disk after the run, under the design's build

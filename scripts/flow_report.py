@@ -143,6 +143,40 @@ def _load_bounds():
 
 BND = _load_bounds()
 
+NOISE_PY = Path(__file__).resolve().parent / "noise.py"
+
+
+def _load_noise():
+    """`scripts/noise.py` as a module: a design's measured noise floor, the spread
+    its figures show over name permutations of identical logic (HAR-NOISE-*)."""
+    spec = importlib.util.spec_from_file_location("flow_noise", NOISE_PY)
+    if spec is None or spec.loader is None:      # pragma: no cover - install error
+        raise SystemExit(f"flow_report: cannot load {NOISE_PY}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+NOISE = _load_noise()
+
+
+def noise_row(noise: dict, stage: str, design: str) -> str:
+    """The `Noise floor` row of a stage's table (HAR-NOISE-003).
+
+    Always present, because its absence is the claim the item was raised over:
+    a figure quoted with no floor beside it reads as exact, and a delta between
+    two runs of it reads as a gain whatever its size. `unmeasured` says what is
+    missing and the command that measures it.
+    """
+    line = NOISE.describe(noise, stage)
+    if line:
+        return (f"| **Noise floor** | {line}. A change smaller than this is within noise, "
+                f"not a gain |")
+    return (f"| **Noise floor** | unmeasured — `scripts/noise.py measure --design {design} "
+            f"--stage {stage}`, then `record`; until then no delta in this figure can be "
+            f"told from the tool's own noise |")
+
 
 # The vocabulary an artifact's path, title and note may be written in. Keyed and
 # not a wildcard: this file's own prose is full of `<code>` and `<em>`, and a
@@ -1415,7 +1449,7 @@ def read_area(path: Path) -> tuple[dict[str, str], list[tuple[str, str]], list[s
     return facts, rows, notes
 
 
-def synth_block(area: Path) -> tuple[str, list[str]]:
+def synth_block(area: Path, noise: str = "") -> tuple[str, list[str]]:
     """(headline, markdown lines) for the `synth` stage, from area.txt.
 
     Two questions, answered in one table: how big is it, and how fast does it
@@ -1489,6 +1523,8 @@ def synth_block(area: Path) -> tuple[str, list[str]]:
     else:
         L.append("| **Timing** | not measured |")
         headline = f"{facts.get('cells', '?')} cells, {num('area_um2', ' µm²', ',.0f')}, timing not measured"
+    if noise:
+        L.append(noise)
 
     L.append("")
     if limited_by == "fanout":
@@ -1709,7 +1745,7 @@ def signoff_block(path: Path) -> tuple[str, list[str]]:
     return head, L
 
 
-def pnr_block(pnr: Path) -> tuple[str, list[str]]:
+def pnr_block(pnr: Path, noise: str = "") -> tuple[str, list[str]]:
     """(headline, markdown lines) for the `pnr` stage, from pnr.txt.
 
     Same shape as `synth_block` and for the same reason: `pnr.sh` already read
@@ -1761,6 +1797,8 @@ def pnr_block(pnr: Path) -> tuple[str, list[str]]:
         L.append(f"| **GDS** | `{facts['gds']}`{size} |")
     if facts.get("seconds"):
         L.append(f"| **Wall clock** | {facts['seconds']} s to `{facts.get('orfs_target', '?')}` |")
+    if noise:
+        L.append(noise)
 
     L.append("")
 
@@ -3278,8 +3316,16 @@ def main() -> int:
     signoff_txt = (build / "signoff" / "signoff.txt" if variant == "base"
                    else build / "signoff" / variant / "signoff.txt")
     spec_head, spec_rows = spec_block(build / "ndf-lint.txt")
-    synth_head, synth_rows = synth_block(build / "synth" / "area.txt")
-    pnr_head, pnr_rows = pnr_block(pnr_txt)
+    _design_name = meta.get("design") or "?"
+    try:
+        _noise = NOISE.load_noise(Path(meta.get("repo", ".")) / "designs" / _design_name)
+    except ValueError as _exc:        # a malformed noise.yaml is reported, never fatal
+        print(f"[flow_report] warn: designs/{_design_name}/noise.yaml unreadable: {_exc}",
+              file=sys.stderr)
+        _noise = {}
+    synth_head, synth_rows = synth_block(build / "synth" / "area.txt",
+                                         noise_row(_noise, "synth", _design_name))
+    pnr_head, pnr_rows = pnr_block(pnr_txt, noise_row(_noise, "pnr", _design_name))
     lec_head, lec_rows = lec_block(build / "lec" / "lec.tsv",
                                    meta.get("design_top") or "top")
     signoff_head, signoff_rows = signoff_block(signoff_txt)

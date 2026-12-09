@@ -126,6 +126,8 @@ The values plotted, as the log writes them (the table view of both figures):
 
 {{points}}
 
+{{noise}}
+
 ### Throughput against area
 
 The block accepts a sample and delivers a result in every cycle

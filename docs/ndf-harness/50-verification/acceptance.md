@@ -220,3 +220,22 @@ refused; it shows tests split across a directory and a renamed file passing,
 and a loss approved only by a cited decision of the affected tree that names
 the path. The guard's own tests sit in `scripts/tests`, so the gate protects
 them as it protects every other ([[HAR-MEAS-002]]).
+
+## The noise floor: its samples, its arithmetic, and the board's row {#VER-NOISE-001}
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1
+     verifies=HAR-NOISE-001,HAR-NOISE-004
+     model=scripts/tests/test_noise.py -->
+
+`scripts/tests/test_noise.py` MUST pass on every commit that lands on `main`. It
+shows a seeded `synth.sh` script renaming and then sorting, after the first
+`check` and before any optimisation, in a directory of its own, and an unseeded
+one unchanged; a seed yosys would refuse refused first; the ORFS hook the `pnr`
+sample uses still present at the pinned ORFS. On a synthetic build root it shows
+that only seeded records are samples, the floor is the spread and never below
+the printed resolution, `noise.yaml` round-trips, a delta at most the floor is
+within noise, two sets of samples are separated only beyond their noise, and the
+board's row shows a floor or `unmeasured`. Every `noise.yaml` in the tree parses
+and names a commit and at least two seeds.
+
+It does not run a sample, and it cannot tell that N seeds were enough: only that
+the floor recorded is the one the samples show.

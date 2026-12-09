@@ -463,8 +463,10 @@ vendored hardware source, whoever wrote it, `fw/` for the programs a `compute`
 design is judged by (one directory per program), `experiments/` for the runs the
 design is *not* for (below), and `build/` for everything a stage generates —
 `designs/<name>/ndf-lint-budget.tsv`,
-`designs/<name>/tests/data/ndf_rtl_surface.yaml`, and
-`designs/<name>/tests/test_ndf_surface.py`. A `design.yaml` states those paths to
+`designs/<name>/tests/data/ndf_rtl_surface.yaml`,
+`designs/<name>/tests/test_ndf_surface.py`, and, once its noise floor has been
+measured, `designs/<name>/noise.yaml`, which `scripts/noise.py record` writes
+(never a hand). A `design.yaml` states those paths to
 make them **checkable**, not to choose them, and
 [`scripts/design-consistency.py`](../scripts/design-consistency.py) is
 what says so — 18 checks over every design, where `n/a` requires the manifest's

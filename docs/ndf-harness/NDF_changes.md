@@ -11,6 +11,25 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-09 — each design's measured noise floor; a delta within it is noise
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `20-behavior/noise.md` (new), `50-verification/acceptance.md`,
+  `30-interfaces/python-api.md`, `decisions/D-0036.md` (new) · prefixes `HAR`
+  `VER` `CLI` `D` · baseline `spec-v0.1`
+- **Kind:** added, decision
+- **Source:** [[D-0036]]
+- **Clauses added:** `HAR-NOISE-001`…`005` (a floor per design from name
+  permutations at `synth` and `pnr`, recorded in its `noise.yaml`; the sample
+  differs in names only; the board shows the floor or `unmeasured`; a delta
+  within it is reported as noise; an A/B before a long run); `VER-NOISE-001`;
+  `D-0036`.
+- **Clauses modified:** `CLI-API-004` (`synth_block` and `pnr_block` take the
+  table's Noise floor row as `noise`, defaulting to none). No `since=` or
+  baseline change.
+- **Invalidates:** nothing measured. Every design but fir10ghz reads
+  `unmeasured` until its floor is measured.
+
 ### 2026-12-09 — every stage that runs records what it cost
 
 - **Author:** andri · **Commit:** this entry's

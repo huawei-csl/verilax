@@ -206,37 +206,39 @@ reached 174.67 ps when asked for 100 ps.
 
 The values plotted, as the log writes them (the table view of both figures):
 
-| step | verdict | corner | target ps | achieved ps | closes | wall ps | area µm² | flops | L | power mW | energy pJ |
-| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| F1 | probe | FF | 2000 | — | yes | — | 477 | 241 | 1 | — | — |
-| F2 | probe | FF | 500 | 739 | no | — | — | 241 | 1 | — | — |
-| F3 | kept | FF | 500 | 485 | yes | — | 348 | 153 | 1 | 2.42 | 1.21 |
-| F4 | instrument | FF | 500 | — | — | — | — | — | — | — | — |
-| F5 | instrument | FF | 500 | — | — | — | — | — | — | — | — |
-| F6 | probe | FF | sweep | — | — | 436 | — | — | — | — | — |
-| F7 | instrument | TT | 500 | 563 | no | — | 379 | 153 | 1 | — | — |
-| F8 | probe | TT | sweep | — | — | ~551 | — | — | — | — | — |
-| F9 | kept | TT | 600 | 585 | yes | — | 358 | 153 | 1 | 2.12 | 1.27 |
-| F10 | probe | TT | sweep | — | — | ~351–357 | — | — | — | — | — |
-| F11 | kept | TT | 400 | 384 | yes | ~350 | 327 | 248 | 1 | 2.94 | 1.18 |
-| F12 | probe | TT | sweep | — | — | ~204 | — | — | — | — | — |
-| F13 | kept | TT | 250 | 240 | yes | ~208 | 454 | 510 | 3 | 7.03 | 1.76 |
-| F14 | reproduction | TT | 250 | — | — | — | 454 | — | 3 | 7.03 | — |
-| I0 | kept | TT | 250 | 240.34 | yes | — | 454 | 510 | 3 | 7.03 | 1.76 |
-| I1 | probe | TT | 100 | 204.70 | no | — | 534 | 510 | 3 | — | — |
-| I2 | kept | TT | 250 | 211 | yes | ~175 | 529 | 708 | 5 | 8.84 | 2.21 |
-| I3 | kept | TT | 181.8 | 178.12 | yes | ~175 | 551 | 719 | 5 | 12.6 | 2.29 |
-| I4 | kept | TT | 181.8 | 185.81 | no | — | 569 | 768 | 6 | — | — |
-| I5 | kept | TT | 166.7 | 173.97 | no | — | 595 | 771 | 6 | — | — |
-| I6 | kept | TT | 166.7 | 190.27 | no | — | 548 | 759 | 6 | — | — |
-| I7 | kept | TT | 166.7 | 168.74 | no | — | 550 | 759 | 6 | — | — |
-| I8 | kept | TT | 166.7 | 164.12 | yes | ~157–159 | 597 | 759 | 6 | 15.3 | 2.55 |
-| I10 | kept | TT | 153.8 | 144.28 | yes | ~145–147 | 612 | 777 | 6 | 16.7 | 2.57 |
-| I11 | kept | TT | 153.8 | 142.59 | yes | ~134–136 | 553 | 773 | 6 | 14.6 | 2.25 |
-| I12 | kept | TT | 140 | 134.16 | yes | — | 564 | 773 | 6 | 16.7 | 2.34 |
-| I13 | kept | TT | 137 | 135.07 | yes | — | 569 | 773 | 6 | 16.8 | 2.30 |
-| I14 | kept | TT | 113 | 112.34 | yes | — | 833 | 1528 | 16 | 35.1 | 3.97 |
-| I15 | kept | TT | 113 | 112.14 | yes | — | 861 | 1542 | 16 | 34.4 | 3.89 |
+| step | verdict | corner | target ps | achieved ps | closes | wall ps | area µm² | flops | L | power mW | energy pJ | Δ vs the step before |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| F1 | probe | FF | 2000 | — | yes | — | 477 | 241 | 1 | — | — | — |
+| F2 | probe | FF | 500 | 739 | no | — | — | 241 | 1 | — | — | — |
+| F3 | kept | FF | 500 | 485 | yes | — | 348 | 153 | 1 | 2.42 | 1.21 | — |
+| F4 | instrument | FF | 500 | — | — | — | — | — | — | — | — | — |
+| F5 | instrument | FF | 500 | — | — | — | — | — | — | — | — | — |
+| F6 | probe | FF | sweep | — | — | 436 | — | — | — | — | — | — |
+| F7 | instrument | TT | 500 | 563 | no | — | 379 | 153 | 1 | — | — | +78 ps, +31 µm² |
+| F8 | probe | TT | sweep | — | — | ~551 | — | — | — | — | — | — |
+| F9 | kept | TT | 600 | 585 | yes | — | 358 | 153 | 1 | 2.12 | 1.27 | +22 ps, −21 µm² |
+| F10 | probe | TT | sweep | — | — | ~351–357 | — | — | — | — | — | — |
+| F11 | kept | TT | 400 | 384 | yes | ~350 | 327 | 248 | 1 | 2.94 | 1.18 | −201 ps, −31 µm² |
+| F12 | probe | TT | sweep | — | — | ~204 | — | — | — | — | — | — |
+| F13 | kept | TT | 250 | 240 | yes | ~208 | 454 | 510 | 3 | 7.03 | 1.76 | −144 ps, +127 µm² |
+| F14 | reproduction | TT | 250 | — | — | — | 454 | — | 3 | 7.03 | — | — |
+| I0 | kept | TT | 250 | 240.34 | yes | — | 454 | 510 | 3 | 7.03 | 1.76 | +0.34 ps, ±0 µm² |
+| I1 | probe | TT | 100 | 204.70 | no | — | 534 | 510 | 3 | — | — | −35.64 ps, +80 µm² |
+| I2 | kept | TT | 250 | 211 | yes | ~175 | 529 | 708 | 5 | 8.84 | 2.21 | +6.3 ps, −5 µm² |
+| I3 | kept | TT | 181.8 | 178.12 | yes | ~175 | 551 | 719 | 5 | 12.6 | 2.29 | −32.88 ps, +22 µm² |
+| I4 | kept | TT | 181.8 | 185.81 | no | — | 569 | 768 | 6 | — | — | +7.69 ps, +18 µm² |
+| I5 | kept | TT | 166.7 | 173.97 | no | — | 595 | 771 | 6 | — | — | −11.84 ps, +26 µm² |
+| I6 | kept | TT | 166.7 | 190.27 | no | — | 548 | 759 | 6 | — | — | +16.3 ps, −47 µm² |
+| I7 | kept | TT | 166.7 | 168.74 | no | — | 550 | 759 | 6 | — | — | −21.53 ps, +2 µm² |
+| I8 | kept | TT | 166.7 | 164.12 | yes | ~157–159 | 597 | 759 | 6 | 15.3 | 2.55 | −4.62 ps, +47 µm² |
+| I10 | kept | TT | 153.8 | 144.28 | yes | ~145–147 | 612 | 777 | 6 | 16.7 | 2.57 | −19.84 ps, +15 µm² |
+| I11 | kept | TT | 153.8 | 142.59 | yes | ~134–136 | 553 | 773 | 6 | 14.6 | 2.25 | −1.69 ps, −59 µm² |
+| I12 | kept | TT | 140 | 134.16 | yes | — | 564 | 773 | 6 | 16.7 | 2.34 | −8.43 ps, +11 µm² |
+| I13 | kept | TT | 137 | 135.07 | yes | — | 569 | 773 | 6 | 16.8 | 2.30 | +0.91 ps, +5 µm² |
+| I14 | kept | TT | 113 | 112.34 | yes | — | 833 | 1528 | 16 | 35.1 | 3.97 | −22.73 ps, +264 µm² |
+| I15 | kept | TT | 113 | 112.14 | yes | — | 861 | 1542 | 16 | 34.4 | 3.89 | −0.2 ps, +28 µm² |
+
+The last column is each step's change against the step before it. This design has no measured noise floor yet (`scripts/noise.py measure`, then `record`), so none of those changes can be told from the tools' own noise.
 
 ### Throughput against area
 

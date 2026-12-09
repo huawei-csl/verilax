@@ -25,6 +25,16 @@ section per iteration below it. A step that did not help stays here as
 The report over this log, [`report/REPORT.md`](report/REPORT.md) (TODO #130g), is
 generated from the table below by `report/build.py`; rebuild it after editing a row.
 
+**Read a step's gain against the noise floor** (from 2026-12-09). The same RTL
+with only its internal names permuted routes to a different slack and area, and
+[`noise.yaml`](noise.yaml) records how far, at `synth` and `pnr`
+(`scripts/noise.py`; the harness tree's HAR-NOISE-*). A change between two rows no
+larger than that floor is *within noise*, and the report's table of plotted values
+marks each step's change against the one before it so. Before a step goes to a
+full run, `scripts/noise.py ab --design fir10ghz --a <main's build> --b <the
+worktree's build>` compares the two netlists over several permutations each in
+minutes.
+
 `F1`…`Fn` are `fir`'s own history before the fork, oldest first; `I0` is the
 fork reproducing `fir`'s result; `I1`… are this design's steps.
 

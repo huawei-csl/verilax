@@ -355,6 +355,7 @@ scripts/design.py check                     # every design's manifest against th
 scripts/design-consistency.py check         # the designs against each other, 18 checks
 scripts/measure_guard.py                    # a branch that drops counters, tests or corpus files
                                             #   needs a decision naming each path
+scripts/noise.py show                       # each design's measured noise floor, or unmeasured
 python -m pytest scripts/tests              # the repository's own tooling
 python -m pytest                            # that, plus every design's own suite
 .githooks/scan-forbidden.sh --all           # every tracked file, before going public
@@ -378,6 +379,15 @@ the figure ([`scripts/bounds.py`](scripts/bounds.py), the harness tree's
 branch that improves a number by measuring less: fewer performance-counter
 references, fewer test functions, a corpus file gone, unless a decision of the
 affected NDF tree names the path (`HAR-MEAS-001`).
+
+A third says how much of a difference is real. The same logic with only its
+internal names permuted maps and routes to different numbers, so each design
+can carry a measured noise floor, `designs/<name>/noise.yaml`: the spread of
+area, delay and slack over N seeded permutations at `synth` and `pnr`
+([`scripts/noise.py`](scripts/noise.py), `HAR-NOISE-*`). The board prints it
+beside those figures, or `unmeasured`; `noise.py compare` calls a delta inside
+it *within noise*, and `noise.py ab` compares a module's two versions over N
+seeds each in minutes, before a change goes to an hours-long run.
 
 ## Making a change: one worktree each
 

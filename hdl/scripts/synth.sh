@@ -15,6 +15,8 @@
 #   hdl/scripts/synth.sh --max-fanout 32    # fanout yardstick for the STA report (default 16)
 #   hdl/scripts/synth.sh --block scalar_rs  # harden ONE module of the design, alone
 #   hdl/scripts/synth.sh --top other_top    # a second top in the same build root
+#   hdl/scripts/synth.sh --scramble-seed 3  # the same logic, every internal name permuted
+#                                           #   (a noise sample, scripts/noise.py; own directory)
 #
 # Outputs, all under <out-dir>/synth/, where <out-dir> is the design's own build
 # root from designs/<name>/design.yaml — no two designs share one:
@@ -43,6 +45,16 @@
 # that path, so a block reporting positive slack has not proven anything about
 # the design. Use it to compare a module against ITSELF across a rewrite, the
 # way depth.sh is used, and read the design's number from the flat run.
+#
+# --scramble-seed MEASURES THE MAPPER, NOT THE DESIGN (TODO #170). After the
+# first CHECK, `rename -scramble-name -seed <n>` gives every wire and cell that is
+# not a port a random name. The logic is the same netlist, provably: no cell, no
+# connection and no port changes, only the names abc and the optimiser order their
+# work by. What area and slack still move by is the floor below which a delta
+# between two designs is the tool's noise and not the change. scripts/noise.py
+# runs N seeds and records the spread in designs/<name>/noise.yaml. A seeded run
+# writes under <out-dir>/noise/synth/[blocks/<module>/]s<n>/, never synth/, so the
+# run the report quotes stays the run on disk -- the --block rule again.
 #
 # --block vs --top. --block names a module INSIDE the design's netlist and
 # leaves the design alone; --top replaces the design's top module outright,
@@ -109,6 +121,7 @@ DESIGN="${DESIGN:-fir}"
 OUT_DIR="${OUT_DIR:-}"
 TOP="${TOP:-}"
 BLOCK=""
+SCRAMBLE_SEED=""
 CORNER="${SYNTH_CORNER:-TT}"
 # Empty means "whatever the design's manifest says", resolved after the
 # design.yaml eval below; SYNTH_VT and --vt both still win over it, and a design
@@ -139,6 +152,7 @@ while [ $# -gt 0 ]; do
         --design)     DESIGN=${2:?--design needs a name}; shift 2 ;;
         --top)        TOP=${2:?--top needs a module name}; shift 2 ;;
         --block)      BLOCK=${2:?--block needs a module name}; shift 2 ;;
+        --scramble-seed) SCRAMBLE_SEED=${2:?--scramble-seed needs a non-zero integer}; shift 2 ;;
         -o|--out-dir)   OUT_DIR=${2:?--out-dir needs a path}; shift 2 ;;
         --corner)       CORNER=${2:?--corner needs TT, FF or SS}; shift 2 ;;
         --vt)           VT=${2:?--vt needs RVT, LVT or SLVT}; shift 2 ;;
@@ -214,6 +228,14 @@ command -v "${YOSYS}" >/dev/null 2>&1 || die "${YOSYS} is not on PATH — this s
 
 SYNTH_DIR="${OUT_DIR}/synth"
 [ -n "${BLOCK}" ] && SYNTH_DIR="${OUT_DIR}/synth/blocks/${BLOCK}"
+if [ -n "${SCRAMBLE_SEED}" ]; then
+    # yosys refuses seed 0 ("must be non-zero"); say so before reading the netlist.
+    case "${SCRAMBLE_SEED}" in
+        ''|*[!0-9]*|0) die "--scramble-seed needs a positive integer, got '${SCRAMBLE_SEED}'" ;;
+    esac
+    SYNTH_DIR="${OUT_DIR}/noise/synth/${BLOCK:+blocks/${BLOCK}/}s${SCRAMBLE_SEED}"
+    step "noise    seed ${SCRAMBLE_SEED}: every non-port name permuted — artifacts under ${SYNTH_DIR#"${OUT_DIR}/"}/"
+fi
 FILELIST="${OUT_DIR}/${TOP}.f"
 [ -f "${FILELIST}" ] || die "no ${FILELIST} — run hdl/scripts/gen-rtl.sh first (it writes the netlist and this filelist)"
 [ -f "${OUT_DIR}/${TOP}.v" ] || die "no ${OUT_DIR}/${TOP}.v — run hdl/scripts/gen-rtl.sh first"
@@ -335,6 +357,14 @@ LOG="${SYNTH_DIR}/synth.log"
     printf 'proc\n'
     printf '\n# ── FIRST CHECK: the gate. Before any opt, while the evidence exists.\n'
     printf 'check\n\n'
+    if [ -n "${SCRAMBLE_SEED}" ]; then
+        printf '# a noise sample (--scramble-seed): the same netlist, every non-port name permuted\n'
+        printf 'rename -scramble-name -seed %s w:* c:* a:port_id %%d\n' "${SCRAMBLE_SEED}"
+        printf '# rename alone keeps every object where it was in the module dicts, and abc and\n'
+        printf '# opt walk those in that order: eight seeds mapped to one identical netlist.\n'
+        printf '# sort re-files them by the new names, which is the permutation being measured.\n'
+        printf 'sort\n\n'
+    fi
     printf 'opt; memory; opt\n'
     if [ "${FLATTEN}" = 1 ]; then printf 'flatten\n'; fi
     printf 'synth -top %s\n' "${MAP_TOP}"
@@ -642,6 +672,11 @@ PER_MODULE=$(awk '/^=== design hierarchy ===/ {seen++} seen==1' "${LOG}" \
         printf '# Compare a block against ITSELF across a rewrite; read the design number\n'
         printf '# from %s/synth/area.txt.\n' "${OUT_DIR#"${REPO_DIR}/"}"
     fi
+    if [ -n "${SCRAMBLE_SEED}" ]; then
+        printf '#\n# A NOISE SAMPLE (--scramble-seed %s, TODO #170) -- not the design result.\n' "${SCRAMBLE_SEED}"
+        printf '# The same logic with every non-port name permuted before opt and abc; its\n'
+        printf '# spread over seeds is the floor scripts/noise.py records, not a figure to quote.\n'
+    fi
     if [ "${D_HONOURED:-no}" = yes ]; then
         printf '# delay target %s ps (%s: %s ps x %s derate), honoured by abc. No P&R.\n#\n' \
             "${target}" "${period_src:-unknown}" "${period}" "${DERATE}"
@@ -652,6 +687,7 @@ PER_MODULE=$(awk '/^=== design hierarchy ===/ {seen++} seen==1' "${LOG}" \
     else
         printf '# NOT a signed-off number: area-oriented abc, no delay target, no SDC.\n#\n'
     fi
+    [ -n "${SCRAMBLE_SEED}" ] && printf 'scramble_seed\t%s\n' "${SCRAMBLE_SEED}"
     printf 'first_check_problems\t%s\n' "${first_check}"
     printf 'cells\t%s\n' "${cells}"
     printf 'sequential_cells\t%s\n' "${flops}"

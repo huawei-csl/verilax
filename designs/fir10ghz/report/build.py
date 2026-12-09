@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import importlib.util
 import re
 import sys
 import tempfile
@@ -440,11 +441,12 @@ def table_steps(rows: list[dict], private: bool) -> str:
     return "\n".join(out)
 
 
-def table_points(pts: list[dict], meta: dict) -> str:
+def table_points(pts: list[dict], meta: dict, floors: dict | None = None) -> str:
     head = ["step", "verdict", "corner", "target ps", "achieved ps", "closes", "wall ps",
-            "area µm²", "flops", "L", "power mW", "energy pJ"]
+            "area µm²", "flops", "L", "power mW", "energy pJ", "Δ vs the step before"]
     out = ["| " + " | ".join(head) + " |",
-           "| --- | --- | --- | " + " | ".join(["---:"] * (len(head) - 3)) + " |"]
+           "| --- | --- | --- | " + " | ".join(["---:"] * (len(head) - 4)) + " | --- |"]
+    deltas = step_deltas(pts, floors or {})
     for p in pts:
         wall = p.get("wall_as")
         closes = {True: "yes", False: "no", None: "—"}[p["closes"]]
@@ -454,8 +456,74 @@ def table_points(pts: list[dict], meta: dict) -> str:
             p["target"] or ("sweep" if p["sweep"] else "—"),
             p.get("achieved") or "—", closes, wall or "—", p.get("area") or "—",
             flops or "—", p.get("L") or "—", p.get("power") or "—",
-            p.get("energy") or "—"]) + " |")
+            p.get("energy") or "—", deltas.get(p["id"], "—")]) + " |")
     return "\n".join(out)
+
+
+# ── the noise floor (docs/ndf-harness HAR-NOISE-004) ──────────────────────
+# A step's change against the one before it is marked within noise when it is no
+# larger than this design's measured floor: the spread of setup slack (which is
+# what moves the achieved period, target minus slack) and of routed area over
+# name permutations of identical logic, read from designs/fir10ghz/noise.yaml.
+def _noise() -> dict:
+    spec = importlib.util.spec_from_file_location("fir10ghz_noise", REPO / "scripts" / "noise.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+    return mod.load_noise(DESIGN)
+
+
+def noise_floors(noise: dict) -> dict:
+    """{"ps": setup-slack floor in ps, "area": routed-area floor in µm²}, or {}."""
+    try:
+        pnr = noise["pnr"]
+        return {"ps": 1000.0 * float(pnr["setup_slack_ns"]["floor"]),
+                "area": float(pnr["design_area_um2"]["floor"]),
+                "n": len(pnr["seeds"]), "commit": pnr["commit"], "measured": pnr["measured"]}
+    except (KeyError, TypeError, ValueError):
+        return {}
+
+
+def _signed(x: float, unit: str) -> str:
+    v = f"{x:+.2f}".rstrip("0").rstrip(".")
+    return ("±0" if v in ("+0", "-0") else v.replace("-", "−")) + f" {unit}"
+
+
+def step_deltas(pts: list[dict], floors: dict) -> dict[str, str]:
+    """Each point's change against the step before it that has both figures."""
+    out, prev = {}, None
+    for p in pts:
+        try:
+            ach, area = float(p["achieved"]), float(p["area"])
+        except (TypeError, ValueError, KeyError):
+            continue
+        if prev is not None:
+            d_ach, d_area = ach - prev[0], area - prev[1]
+            bits = []
+            for d, unit, key in ((d_ach, "ps", "ps"), (d_area, "µm²", "area")):
+                cell = _signed(d, unit)
+                if floors and abs(d) <= floors[key] + 1e-9:
+                    cell += " (within noise)"
+                bits.append(cell)
+            out[p["id"]] = ", ".join(bits)
+        prev = (ach, area)
+    return out
+
+
+def noise_note(floors: dict) -> str:
+    if not floors:
+        return ("The last column is each step's change against the step before it. "
+                "This design has no measured noise floor yet (`scripts/noise.py measure`, "
+                "then `record`), so none of those changes can be told from the tools' own "
+                "noise.")
+    return (f"The last column is each step's change against the step before it, marked "
+            f"*within noise* where it is no larger than this design's measured floor: "
+            f"±{floors['ps']:g} ps of setup slack and ±{floors['area']:g} µm² of routed "
+            f"area, the spread over {floors['n']} name permutations of identical logic at "
+            f"`{floors['commit']}` ({floors['measured']}, [`noise.yaml`](../noise.yaml)). The "
+            f"floor was measured on the RTL of that commit; for the earlier structures it "
+            f"stands for the same tools' motion, not a measurement of theirs, and a spread "
+            f"of a few samples is a lower bound on the noise.")
 
 
 def table_cost(rows: list[dict]) -> str:
@@ -479,12 +547,14 @@ def _figure(name: str, href: str, caption: str, private: bool) -> str:
 def render(private: bool, fig_href: str) -> str:
     rows, meta = read_log()
     pts = points(rows)
+    floors = noise_floors(_noise())
     text = TEMPLATE.read_text(encoding="utf-8")
     text = re.sub(r"^<!--.*?-->\n", "", text, count=1, flags=re.S)   # the template's own note
     last = max(r["date"][:10] for r in rows if re.match(r"\d{4}-\d{2}-\d{2}", r["date"]))
     subs = {
         "{{steps}}": table_steps(rows, private),
-        "{{points}}": table_points(pts, meta),
+        "{{points}}": table_points(pts, meta, floors),
+        "{{noise}}": noise_note(floors),
         "{{cost}}": table_cost(rows),
         "{{throughput}}": table_throughput(pts, meta),
         "{{fig:throughput}}": _figure("throughput", fig_href,
