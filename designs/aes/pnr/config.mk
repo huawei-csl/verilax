@@ -26,3 +26,14 @@ export CORE_UTILIZATION       = 45
 export CORE_ASPECT_RATIO      = 1
 export CORE_MARGIN            = 2
 export PLACE_DENSITY          ?= 0.60
+
+# ── REPAIR AIMS PAST ZERO ──────────────────────────────────────────────
+# ORFS's repair_timing (after CTS and after global route) stops at zero slack
+# by default, and routing then costs this design tens of picoseconds: at a
+# 600 ps target the CTS-stage worst path was 613 ps and the routed one 652 ps.
+# A tighter target alone does not help either, because the 380 ps run reached
+# 597 ps and no further. So repair aims 100 ps past zero, every violating path
+# included. It is a target for the repair, not for the sign-off: every slack
+# this design reports is against the SDC as written (D-0005).
+export SETUP_SLACK_MARGIN     = 100
+export TNS_END_PERCENT        = 100
