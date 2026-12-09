@@ -463,6 +463,25 @@ by a digest of its content, so `check` refuses a tree edited by hand. Nothing
 is vendored: the testbench data carries GPL-with-exception firmware and CC test
 material, and the RTL is about 1 500 files (`THIRD_PARTY_LICENSES` §2).
 
+**The suite's own testbenches** run under the simulators the suite pins, which
+the same script installs into `${XDG_DATA_HOME:-~/.local/share}/verilax/verilator`
+(`PULP_SIM_ROOT` overrides), beside — never instead of — the Verilator on `PATH`:
+
+```sh
+hdl/scripts/pulp-suite.sh simulator cvfpu-fma   # the suite's tools/install-verilator.sh, run from a copy
+hdl/scripts/pulp-suite.sh deps                  # Z3 4.13.3 (PyPI) and MPFR, GMP, libelf (conda-forge)
+hdl/scripts/pulp-suite.sh testbench cvfpu-fma   # the suite's `make verilator`, in a copy of the package
+```
+
+Two pins are source builds with clang-18 (`ea338be9` for Serial Link and Ibex,
+`08bbef72` for CVFPU, about ten minutes each); CV32E40P's is the PyPI package
+`verilator==5.48.0` in a venv. That package's `verilator-cli` runs whatever
+`verilator` comes first on `PATH`; the suite's runner puts its own first, so
+call it through `testbench`, not by hand. `testbench` runs in
+`<suite root>/runs/<design>`, because the suite's runner writes `build/` and
+`logs/` beside the sources and the content digest would then refuse them; it
+prints one line per case and fails if any case did. `--reuse` skips the build.
+
 ## Future Scope
 
 Expected future additions include:

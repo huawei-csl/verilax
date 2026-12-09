@@ -64,3 +64,24 @@ def test_check_refuses_an_unknown_design(tmp_path):
 def test_where_names_the_design_directory(tmp_path):
     out = run("where", "cvfpu-fma", root=tmp_path).stdout.strip()
     assert out == f"{tmp_path}/pulp-benchmarks-v0.2.2/cvfpu"
+
+
+def test_simulator_and_testbench_refuse_before_they_build(tmp_path):
+    """Neither installs nor runs anything for an unknown design or an unfetched
+    package: both refuse before the first side effect."""
+    for args in (("simulator", "nonsuch"), ("testbench", "nonsuch")):
+        p = run(*args, root=tmp_path)
+        assert p.returncode != 0 and "unknown design" in p.stderr, args
+    for args in (("simulator", "ibex"), ("testbench", "ibex")):
+        p = run(*args, root=tmp_path)
+        assert p.returncode != 0 and "run fetch" in p.stderr, args
+    assert not (tmp_path / ".local" / "share" / "verilax" / "verilator").exists()
+
+
+def test_the_suite_runner_never_runs_in_the_pinned_tree():
+    """The suite's installer and runner write beside themselves; the script runs
+    the one from a copy under the simulator root and the other in runs/."""
+    src = SCRIPT.read_text()
+    assert 'bash "${r}/installer/install-verilator.sh"' in src
+    assert re.search(r'cp -a "\$\(pkg\)" "\$run"', src)
+    assert 'run="$(root)/runs/' in src

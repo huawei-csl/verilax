@@ -8,6 +8,9 @@
 #   hdl/scripts/pulp-suite.sh where [design]   # the package root, or one design's directory in it
 #   hdl/scripts/pulp-suite.sh env              # shell assignments: eval "$(... env)"
 #   hdl/scripts/pulp-suite.sh designs          # verilax design, package directory, variant
+#   hdl/scripts/pulp-suite.sh simulator <design>  # build/install that design's pinned Verilator; print its path
+#   hdl/scripts/pulp-suite.sh deps             # install the solver and host libraries the testbenches link
+#   hdl/scripts/pulp-suite.sh testbench <design> [--reuse] [testcase…]  # run the suite's own testbench
 #
 # WHAT IS PINNED. The simulation archive of pulp-platform/eda-benchmarks
 # release v0.2.2 (a GitHub release asset, so immutable), by SHA-256. It holds
@@ -76,6 +79,21 @@ SHARED_DIRS=(common tools technologies)
 TOP_FILES=(LICENSE LICENSE.Apache-2.0 LICENSE.SHL-0.51 Makefile targets.mk testbenches.mk
            README.md VERSION SOURCE_URL PACKAGE_KIND)
 TOP_FILES_SHA256="2516671dd3c2c3bffd523576da222eeb783c52666cf571334a7020e965322b36"
+
+# The pinned simulators: the package's own tools/install-verilator.sh, run from
+# a copy (it writes its source checkout next to itself, which would break the
+# tools/ digest) and installed under one host-local root shared by every
+# worktree. Two pins are source builds with clang-18, one is a pip package in a
+# venv; the script decides which per design.variant.
+#
+# The testbenches need more than the simulator: Verilator's constrained
+# randomisation calls the Z3 binary (the suite pins 4.13.3), CVFPU's reference
+# model links MPFR and GMP, and Ibex's links libelf. `deps` installs those into
+# the same root without touching the system: Z3 from its PyPI wheel, the
+# libraries as a conda-forge environment at the versions below.
+Z3_VERSION="4.13.3.0"
+HOSTLIBS=(mpfr=4.2.2 gmp=6.3.0 elfutils=0.197 pkg-config=0.29.2)
+sim_root() { printf '%s\n' "${PULP_SIM_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/verilax/verilator}"; }
 
 die() { printf 'pulp-suite: %s\n' "$*" >&2; exit 1; }
 
@@ -169,13 +187,72 @@ cmd_designs() {
   for d in "${DESIGNS[@]}"; do printf '%s\t%s\t%s\n' "$d" "${PKG_DIR[$d]}" "${VARIANT[$d]}"; done
 }
 
+cmd_simulator() {
+  [ $# -eq 1 ] || die "usage: simulator <design>"
+  known "$1"
+  check_top; check_dir tools
+  local r spec
+  r=$(sim_root); spec="${PKG_DIR[$1]}.${VARIANT[$1]}"
+  mkdir -p "${r}/installer"
+  cp "$(pkg)/tools/install-verilator.sh" "${r}/installer/install-verilator.sh"
+  JOBS="${JOBS:-$(nproc)}" bash "${r}/installer/install-verilator.sh" "$spec" "$r"
+}
+
+cmd_deps() {
+  local r; r=$(sim_root)
+  if [ ! -x "${r}/z3/bin/z3" ]; then
+    python3 -m venv "${r}/z3" >&2
+    "${r}/z3/bin/pip" install -q "z3-solver==${Z3_VERSION}" >&2
+  fi
+  if [ ! -f "${r}/hostlibs/lib/pkgconfig/mpfr.pc" ]; then
+    conda create -y -q -p "${r}/hostlibs" -c conda-forge --override-channels "${HOSTLIBS[@]}" >&2
+  fi
+  "${r}/z3/bin/z3" --version >&2
+}
+
+# The suite's runner writes build/ and logs/ next to the sources, so it runs in
+# a copy: <root>/runs/<package directory>, made from the checked package and
+# kept, so a rebuild can be skipped with --reuse. It prints one line per case,
+# `<case> pass|fail`, and exits non-zero if any case failed.
+cmd_testbench() {
+  [ $# -ge 1 ] || die "usage: testbench <design> [--reuse] [testcase…]"
+  local d=$1 mode=all r run spec dir verilator log c status=0 cases=()
+  shift; known "$d"
+  if [ "${1:-}" = --reuse ]; then mode=run; shift; fi
+  (cmd_check "$d") >/dev/null || cmd_check "$d"
+  cmd_deps 2>/dev/null
+  verilator=$(cmd_simulator "$d" 2>/dev/null) || die "no simulator for ${d}; run: $0 simulator ${d}"
+  r=$(sim_root); dir=${PKG_DIR[$d]}; spec="${dir}.${VARIANT[$d]}"
+  run="$(root)/runs/${dir}"
+  if [ "$mode" = all ] || [ ! -d "$run" ]; then
+    rm -rf "$run"; mkdir -p "$(root)/runs"
+    cp -a "$(pkg)" "$run"; mode=all
+  fi
+  local tc=()
+  [ $# -eq 0 ] || tc=(TESTCASE="$*")
+  (cd "$run" && PATH="${r}/z3/bin:${PATH}" PKG_CONFIG_PATH="${r}/hostlibs/lib/pkgconfig" \
+     LD_LIBRARY_PATH="${r}/hostlibs/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+     make -k verilator DESIGN="$spec" VERILATOR_MODE="$mode" VERILATOR_COMMAND="$verilator" \
+          TIMEOUT="${TIMEOUT:-1800}" "${tc[@]}" -j"${JOBS:-$(nproc)}") >"${run}/make.log" 2>&1 || true
+  while IFS= read -r log; do
+    c=$(basename "$(dirname "$log")")
+    if grep -Fxq 'TEST PASSED' "$log"; then printf '%s\tpass\n' "$c"; else printf '%s\tfail\n' "$c"; status=1; fi
+    cases+=("$c")
+  done < <(find "${run}/${dir}/variants/${VARIANT[$d]}/logs/verilator" -name run.log | LC_ALL=C sort)
+  [ ${#cases[@]} -gt 0 ] || die "no case ran; see ${run}/make.log"
+  return "$status"
+}
+
 case "${1:-}" in
   fetch) shift; cmd_fetch "$@" ;;
   check) shift; cmd_check "$@" ;;
   where) shift; cmd_where "$@" ;;
   env) cmd_env ;;
   designs) cmd_designs ;;
-  -h|--help|'') sed -n '2,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
-  *) die "unknown command '$1' (fetch, check, where, env, designs)" ;;
+  simulator) shift; cmd_simulator "$@" ;;
+  deps) cmd_deps ;;
+  testbench) shift; cmd_testbench "$@" ;;
+  -h|--help|'') sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
+  *) die "unknown command '$1' (fetch, check, where, env, designs, simulator, deps, testbench)" ;;
 esac
 }; exit

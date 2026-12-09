@@ -1,0 +1,29 @@
+# NDF change log — `designs/cvfpu-fma/ndf/`
+
+**One entry per landed change to [this tree](.), newest first.** The protocol is
+the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
+
+---
+
+### 2026-12-09 — tree opened at `spec-v0.1`, projecting the suite's package at its pin
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** the whole tree · prefixes `CHR` `ARCH` `PRM` `ARITH` `SPC` `FLAG` `HS` `IO` `CON` `VER` `D` `Q` · baseline `spec-v0.1`
+- **Kind:** added
+- **Source:** the PULP benchmark suite v0.2.2, `cvfpu/` at the pin
+  `hdl/scripts/pulp-suite.sh` names: `variants/fp32_fma/cvfpu_fp32_fma_synth.sv`,
+  `variants/fp32_fma/filelist.f`, `variants/fp32_fma/asap7/default.sdc`,
+  `main/src/fpnew_fma.sv`, `fpnew_rounding.sv`, `fpnew_classifier.sv`,
+  `fpnew_pkg.sv`, `data/cvfpu_tb/README.txt` (`origin=` on each projected
+  clause); Verilator 5.044's elaboration of the synthesis file list for the
+  values of `PRM-DER-001`; a 1 000 000-vector comparison against
+  `tests/fp32_fma_ref.py` for `FLAG-UF-001` and `Q-001`.
+- **Clauses added:** `CHR-INTENT-001`, `CHR-SCOPE-001`, `CHR-SCOPE-002`;
+  `ARCH-TOP-001`, `ARCH-COMB-001`; `PRM-CFG-001`, `PRM-DER-001`;
+  `ARITH-OP-001`, `ARITH-RND-001`, `ARITH-ZERO-001`, `ARITH-DP-001`;
+  `SPC-NAN-001`, `SPC-INF-001`, `SPC-BOX-001`; `FLAG-SET-001`, `FLAG-UF-001`;
+  `HS-PASS-001`; `IO-PORT-001`; `CON-CLK-001`; `VER-PIN-001`, `VER-ELAB-001`,
+  `VER-PORT-001`, `VER-ARITH-001`, `VER-HS-001`, `VER-TB-001`; `D-0001`,
+  `D-0002`; `Q-001`.
+- **Clauses modified:** none. Every clause carries `since=0.1` and `status=draft`.
+- **Invalidates:** nothing — there was no prior state.

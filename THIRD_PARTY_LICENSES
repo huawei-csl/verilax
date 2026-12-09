@@ -170,3 +170,10 @@ that license, whatever this list says about its directory.
      (MIT); plotting scripts use matplotlib (PSF-based Matplotlib license), and some
      figure scripts Pillow (MIT-CMU). Each is installed from its own source under its own
      license; none is linked into or distributed with this repository.
+
+     hdl/scripts/pulp-suite.sh installs, host-locally and only when asked, the
+     simulators and libraries the PULP benchmark suite's testbenches need:
+     Verilator at the suite's pins, built from source or from its PyPI package
+     (LGPL-3.0 or Artistic-2.0); Z3 4.13.3 from its PyPI wheel (MIT); and MPFR
+     (LGPL-3.0), GMP (LGPL-3.0 or GPL-2.0) and elfutils' libelf (LGPL-3.0 or
+     GPL-2.0) from conda-forge.
