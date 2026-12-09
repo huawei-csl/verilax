@@ -153,7 +153,7 @@ is checked.
 | `ringnoc` | a paper | 24 | 9 | 38 % |
 | `h264` | existing RTL | 5 | 1 | 20 % |
 | `cva6-ara` | existing RTL | 71 | 13 | 18 % |
-| `xiangshan` | existing RTL | 50 | 4 | 8 % |
+| `xiangshan` | existing RTL | 51 | 4 | 8 % |
 | `serial-link` | existing RTL | 11 | 6 | 55 % |
 | `cvfpu-fma` | existing RTL | 13 | 13 | 100 % |
 | `ibex` | existing RTL | 11 | 11 | 100 % |

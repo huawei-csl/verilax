@@ -21,7 +21,8 @@ and any baseline bump as needing explicit human approval.
 - **Clauses added:** `D-0039`
 - **Clauses modified:** `MAN-STAGE-032` (`ir-em`) and `MAN-STAGE-033` (`antenna`):
   `admits-partial: by-block`, and the block-by-block reading; the stage-key
-  legend gains `admits-partial`; `CLI-SPAN-002` (the gate's admission) and
+  legend and `STG-STAGE-001`'s fields gain `admits-partial`; `CLI-MSG-002` its check;
+  `CLI-SPAN-002` (the gate's admission) and
   `CLI-STG-001` (`FLOW_ADMITS_<s>`). No `since=` or baseline change.
 - **Invalidates:** xiangshan's `ir-em` and `antenna` rows, `unserved` → `run`.
 

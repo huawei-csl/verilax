@@ -30,6 +30,7 @@ requires     optional   a path that must exist, or the stage reports missing
 needs        optional   tool on PATH -> why the stage needs it
 needs-impl   optional   required | rtl: the kind of source the stage needs
 needs-stage  optional   an earlier stage whose success this one needs
+admits-partial optional by-block: a PARTIAL needs-stage admits it on a design hardened by block (D-0039)
 gap          optional   what to call the stage when it reports a gap
 owed         optional   the roles a stage with no owner would consume
 on-fail      optional   soft

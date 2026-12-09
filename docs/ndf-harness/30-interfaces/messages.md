@@ -139,6 +139,7 @@ cmd_check | artifact {name}: is made, transitively, from itself
 cmd_check | generator {gen}: writes {role!r}, which is not a role
 cmd_check | {name}: harness.{role} is not a role in harness.yaml
 cmd_check | {name}: {r['role']} resolves to {r['path']} via {r['via']} and also to {', '.join(r['conflicts'])} — two addresses for one artifact
+cmd_check | stage {name}: admits-partial without a needs-stage it could relax
 cmd_check | stage {name}: needs-stage {need_stage!r} does not run before it
 cmd_check | stage {name}: <{left}> is not a template key ({', '.join(SHELL_VARS)})
 cmd_check | generator {gen}: claims {role!r}, which names {manifest['roles'][role].get('generator')!r} instead
