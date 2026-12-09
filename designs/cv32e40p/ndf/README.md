@@ -1,0 +1,60 @@
+# NDF — CV32E40P, default configuration
+
+This folder is the normative description of OpenHW Group's CV32E40P as the PULP
+benchmark suite (pulp-platform/eda-benchmarks) prepares it in its `default`
+variant: a 32-bit RISC-V core executing RV32IMC in machine mode, with none of
+its optional features — no PULP extensions, no cluster interface, no floating
+point. It is the fourth of the suite designs projected here, beside
+`serial-link`, `cvfpu-fma` and `ibex`.
+
+**The sources are fetched at a pin, and the suite's two programs run.**
+`hdl/scripts/pulp-suite.sh` fetches them outside the repository and checks them
+against their digests ([[VER-PIN-001]], [[D-0002]]). The configuration, the
+ports and the modules are checked against the elaborated sources on every test
+run, as is the core the testbench simulates ([[VER-BENCH-001]]). The suite's
+`hello_world` and `interrupt` programs run with its pinned simulator. No
+conformance suite for the ISA runs here ([[Q-001]]).
+
+## Authority
+
+This tree **projects**: it describes a design other people wrote, as
+[`../../serial-link/`](../../serial-link/ndf/README.md) does.
+
+1. **The RISC-V unprivileged and privileged specifications** — external and
+   normative for the instruction set.
+2. **The suite's package at the pin** — for everything else. A clause is read
+   from it and says how (`origin=pulp-suite#cv32e40p/<path>`,
+   `origin-status=`); it is never written from upstream's documentation
+   ([[CHR-SCOPE-002]]).
+
+## Layout
+
+```text
+ndf/
+  ndf.yaml              manifest
+  NDF_changes.md        change log
+  00-charter/           CHR-*   intent and boundary
+  10-architecture/      ARCH-*  the modules and the clock gate; PRM-* the compiled configuration
+  20-behavior/          ISA-*   BOOT-*  MEM-*  IRQ-*  the instruction set, boot, the memory
+                                ports, interrupts
+  30-interfaces/        IO-*    the core's ports
+  40-constraints/       CON-*   the suite's ASAP7 SDC
+  50-verification/      VER-*   the pin, the elaboration, the bench's configuration, the
+                                suite's two programs
+  decisions/            D-*     decision records
+  open/                 Q-*     open questions
+```
+
+## Conventions
+
+Identical to [`../../NDF.md`](../../NDF.md). **No groups.** Paths in `origin=`
+are relative to the package's `cv32e40p/` directory, which
+`hdl/scripts/pulp-suite.sh where cv32e40p` prints.
+
+## Status
+
+Baseline `spec-v0.1`, `status=draft`. Four of the six acceptance criteria run
+on every test run; the two that run the suite's programs run when
+`PULP_SUITE_TESTBENCH=1`, and on 2026-12-09 both passed. The ISA contract has
+no conformance check ([[Q-001]]), and the ASAP7 timing constraint
+([[CON-CLK-001]]) none until the flow can synthesise a fetched file list.

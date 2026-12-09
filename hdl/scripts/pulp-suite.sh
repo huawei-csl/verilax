@@ -238,9 +238,17 @@ cmd_testbench() {
     rm -rf "$run"; mkdir -p "$(root)/runs"
     cp -a "$(pkg)" "$run"; mode=all
   fi
-  local tc=()
+  local tc=() path=$PATH
   [ $# -eq 0 ] || tc=(TESTCASE="$*")
-  (cd "$run" && PATH="${r}/z3/bin:${PATH}" \
+  # The PyPI pin's verilator-cli runs the first `verilator` on PATH and falls
+  # back to its own only when there is none, so another Verilator on PATH would
+  # silently replace the pin: drop every PATH entry that holds one.
+  if [ "${verilator##*/}" = verilator-cli ]; then
+    path=$(printf '%s' "$PATH" | tr ':' '\n' | while IFS= read -r p; do
+             [ -n "$p" ] && [ ! -x "$p/verilator" ] && printf '%s:' "$p"; done)
+    path=${path%:}
+  fi
+  (cd "$run" && PATH="${r}/z3/bin:${path}" \
      PKG_CONFIG_PATH="${r}/spike/lib/pkgconfig:${r}/hostlibs/lib/pkgconfig" \
      LIBRARY_PATH="${r}/hostlibs/lib" CPLUS_INCLUDE_PATH="${r}/hostlibs/include" \
      LD_LIBRARY_PATH="${r}/spike/lib:${r}/hostlibs/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \

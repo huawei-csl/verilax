@@ -1,0 +1,53 @@
+# NDF manifest. See README.md for the conventions this tree uses (NDF v0.1).
+project: cv32e40p
+title: CV32E40P, default configuration (PULP benchmark suite, default variant) — Normative Description
+baseline: spec-v0.1
+
+sources:
+  architecture-authoritative:
+    # The RISC-V unprivileged and privileged specifications, for the ISA the
+    # core implements. Not copied here.
+    - none
+  authoritative:
+    # The PULP benchmark suite's prepared design at the pin
+    # hdl/scripts/pulp-suite.sh names, fetched outside the repository. Clauses
+    # cite it as `origin=pulp-suite#cv32e40p/<path>`.
+    - ../../../hdl/scripts/pulp-suite.sh
+  reference:
+    - ../../NDF.md                       # the NDF conventions this tree follows
+
+# Per-area clause ID prefixes (PREFIX-AREA-NUMBER).
+id-prefixes:
+  - CHR      # charter / intent / scope
+  - ARCH     # structure and pipeline
+  - PRM      # the compiled configuration and what it derives
+  - ISA      # the instruction set the core executes
+  - BOOT     # reset and boot
+  - MEM      # the instruction and data memory ports
+  - IRQ      # interrupts and debug requests
+  - IO       # interfaces
+  - CON      # constraints
+  - VER      # verification / acceptance criteria
+  - D        # decision records
+  - Q        # open questions
+
+layers:
+  L0: intent
+  L1: contract
+  L2: mechanism
+  L3: executable
+
+edges:
+  - refines
+  - depends-on
+  - conflicts-with
+  - verifies
+  - derived-from
+  - affects
+  - blocks
+
+groups: {}
+
+lint:
+  ban-words: [appropriately, as needed, etc., handle, support]
+  require-keyword-in-req: true

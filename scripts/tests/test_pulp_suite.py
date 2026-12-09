@@ -85,3 +85,14 @@ def test_the_suite_runner_never_runs_in_the_pinned_tree():
     assert 'bash "${r}/installer/install-verilator.sh"' in src
     assert re.search(r'cp -a "\$\(pkg\)" "\$run"', src)
     assert 'run="$(root)/runs/' in src
+
+
+def test_the_pypi_pin_cannot_be_shadowed(tmp_path):
+    """The PyPI Verilator's wrapper runs the first `verilator` on PATH; testbench
+    must drop every PATH entry that holds one before the suite's runner starts."""
+    src = SCRIPT.read_text()
+    body = src[src.index("cmd_testbench()"):]
+    body = body[:body.index("\n}\n")]
+    assert 'if [ "${verilator##*/}" = verilator-cli ]' in body
+    assert '[ ! -x "$p/verilator" ]' in body
+    assert 'PATH="${r}/z3/bin:${path}"' in body

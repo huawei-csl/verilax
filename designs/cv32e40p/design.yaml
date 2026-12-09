@@ -1,0 +1,61 @@
+# Implementation manifest for CV32E40P in its default configuration, as the
+# PULP benchmark suite prepares it. Schema: scripts/design.py. Every path is repo-relative.
+#
+# A projection, as h264 is: the implementation is upstream's SystemVerilog with
+# the suite's patches, fetched outside the repository at a pinned digest by
+# hdl/scripts/pulp-suite.sh (ndf/decisions/D-0002.md). The stages that generate
+# or lower pyCircuit are n/a for good — the design is SystemVerilog — and every
+# stage that consumes RTL is `unserved` until the flow can read a fetched file
+# list: owed, and not yet providable.
+design: cv32e40p
+title: CV32E40P, default configuration — the PULP benchmark suite's default variant, fetched and projected
+
+ndf: designs/cv32e40p/ndf
+
+# `compute`: it fetches and executes RISC-V programs.
+class: compute
+
+# The core itself; the suite adds no wrapper (ARCH-TOP-001).
+rtl:
+  top: cv32e40p_core
+
+build: designs/cv32e40p/build
+tests: designs/cv32e40p/tests
+
+flow:
+  deps:          run
+  spec:          run
+  params:        n/a       no clause-to-code surface map is declared for this design
+  unit:          run
+  impl:          n/a       the implementation is upstream's SystemVerilog, fetched by
+    hdl/scripts/pulp-suite.sh; this tree projects it (CHR-SCOPE-002) and does not generate it
+  impl-gate:     n/a       this gate is pyCircuit's own, and there is no pyCircuit source for
+    this design to gate — same reason as impl
+  rtl:           n/a       this stage lowers pyCircuit, and this design has none to lower: its
+    RTL is the fetched SystemVerilog
+  backends:      n/a       same as rtl — there is no pyCircuit source to lower
+  check-pycc:    n/a       same as rtl — there is no pyCircuit source to lower
+  soc:           n/a       no SoC and no register map are generated for this design
+  fw:            unserved  the suite ships its two programs prebuilt (hello_world, interrupt);
+    the flow builds none for this core
+  rtlsim:        unserved  the suite's two programs run with its pinned Verilator —
+    hdl/scripts/pulp-suite.sh testbench cv32e40p, or the unit tests with PULP_SUITE_TESTBENCH=1 —
+    and the flow has no stage that calls them
+  conform-rtl:   unserved  owed an oracle run: nothing compares this core against a reference
+    model yet (ndf/open/Q-001.md)
+  check-backends: n/a       this stage diffs the two pycc backends of one design, and this design
+    has no pyCircuit source and so no pair to compare
+  sweep:         n/a       check-backends across a corpus — same reason
+  coverage:      n/a       interface coverage of the check-backends pair — same reason
+  isa:           unserved  no conformance suite runs on this core (ndf/open/Q-001.md)
+  synth:         unserved  needs synth.sh to read a file list fetched outside the repository;
+    the suite's own Yosys flow is not this flow
+  lec:           unserved  needs a netlist, and synth is unserved
+  conform-synth: unserved  same oracle problem as conform-rtl, one artifact later
+  pnr:           unserved  needs a netlist, and synth is unserved
+  conform-pnr:   unserved  same as conform-synth, one artifact later
+  signoff:       unserved  needs a layout, and pnr is unserved
+  power:         unserved  needs a routed netlist and simulated activity; neither exists
+  esl:           n/a       no performance model in this repository models this core
+  model:         n/a       model/tests exercises that performance model
+  perf:          n/a       there is no performance model here to compare against the RTL
