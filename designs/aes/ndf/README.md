@@ -70,9 +70,11 @@ scripts/ndf.py --design aes check
 
 ## Status
 
-Baseline `spec-v0.1`, `status=draft` throughout. Nothing implements the tree
-yet; the golden model exists and reproduces the standard's worked examples and
-NIST's AESAVS known-answer vectors.
+Baseline `spec-v0.1`, `status=draft` throughout. The golden model reproduces
+the standard's worked examples and NIST's AESAVS known-answer vectors, and an
+implementation written from the tree in pyCircuit 6
+([`../hw/`](../hw/README.md)) equals it, port for port and cycle for cycle, on
+every acceptance criterion's stimulus.
 
 The user reviewed the tree's decisions on 2026-12-08: [[D-0001]] and [[D-0002]]
 were confirmed, and [[D-0003]] was replaced by [[D-0004]], which adds a

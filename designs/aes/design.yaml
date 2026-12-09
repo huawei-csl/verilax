@@ -1,9 +1,9 @@
 # Implementation manifest for the AES-128 encryption accelerator.
 # Schema: scripts/design.py. Every path is repo-relative.
 #
-# The specification and its golden model exist; nothing implements the design
-# yet. The `rtl:` block names where the implementation will live, so `impl`
-# reports the gap by name instead of the flow discovering it as a missing file.
+# The pyCircuit 6 source under designs/aes/hw/ was written from the tree: the
+# root module Aes128Top, one round function, one key step and a 256-entry S-box
+# table (designs/aes/hw/README.md).
 design: aes
 title: AES-128 encryption accelerator — one round per clock
 
@@ -24,7 +24,18 @@ rtl:
 
 build: designs/aes/build
 tests: designs/aes/tests
-surface:
+
+# The clause-to-code surface map: every number aes_params.py states against the
+# clause that owns it, every clause of the tree bucketed. Setting it is what
+# makes the `params` stage run (scripts/design.py).
+surface: designs/aes/tests/data/ndf_rtl_surface.yaml
+
+# The one harness role no clause names. VER-MODEL-001's `model=` binds the
+# model roles (oracle, cycle reference, stimulus) to aes_model.py, so they are
+# not repeated here; aes_sim.py builds the Verilator model and drives the
+# programs of aes_stimulus.py through it, and is what `coverage` runs.
+harness:
+  sim-harness: designs/aes/tests/aes_sim.py
 
 # A measurement probe, not a requirement: CON-TIME-001 is level=tbd and Q-001
 # holds it open. 380 ps is the period the reference benchmark is constrained at
@@ -42,7 +53,7 @@ vt: RVT
 flow:
   deps:          run
   spec:          run
-  params:        n/a       no clause-to-code surface map is declared for this design
+  params:        run
   unit:          run
   impl:          run
   impl-gate:     run

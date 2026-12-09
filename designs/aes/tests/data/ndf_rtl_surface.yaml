@@ -1,0 +1,327 @@
+# The aes NDF <-> RTL surface: every clause fact against the code that implements it.
+#
+# Read by scripts/ndf_surface.py and asserted by ../test_ndf_surface.py, which
+# scripts/flow.sh runs as its `params` stage for this design. The format is
+# fir's (designs/fir/tests/data/README.md), three sections:
+#
+#   facts:        one row per owned fact — clause, extraction, code symbol, verdict
+#   clauses:      every clause id in the tree, bucketed, so "not compared" is visible
+#   code_symbols: every constant in aes_params.py, so a number no clause owns is
+#                 visible too
+#
+# NO NDF VALUE IS WRITTEN DOWN HERE. Every row names an extraction — a regex, or
+# a row of the clause's ```text ndf:normative``` block — and the value is read
+# out of the clause when the test runs.
+#
+# The hardware was written from these clauses, so the map starts green. What it
+# is for is that the two sides move independently afterwards.
+
+version: 1
+
+code:
+  root: designs/aes/hw
+  module: aes_params
+
+facts:
+
+  # ── IO-SIG-001: the three wide ports. The whole port list, names and
+  #    directions included, is asserted against the emitted Verilog by
+  #    ../test_aes_structure.py; these are the widths behind it. ──
+
+  - id: key-width
+    fact: key port width
+    unit: bits
+    clause: IO-SIG-001
+    ndf: {block: {row: 'key ', nth: 0}}
+    code: {symbol: KEY_W}
+    relation: eq
+    verdict: agrees
+
+  - id: pt-width
+    fact: pt port width
+    unit: bits
+    clause: IO-SIG-001
+    ndf: {block: {row: 'pt ', nth: 0}}
+    code: {symbol: BLOCK_W}
+    relation: eq
+    verdict: agrees
+
+  - id: ct-width
+    fact: ct port width
+    unit: bits
+    clause: IO-SIG-001
+    ndf: {block: {row: 'ct ', nth: 0}}
+    code: {symbol: BLOCK_W}
+    relation: eq
+    verdict: agrees
+
+  # ── The cipher's size and the block's latency. ──
+
+  - id: rounds
+    fact: Rounds Nr
+    unit: rounds
+    clause: CHR-INTENT-001
+    ndf: {regex: 'Nr = (\d+)'}
+    code: {symbol: ROUNDS}
+    relation: eq
+    verdict: agrees
+    corroborates: [AES-CIPHER-001]
+
+  - id: rounds-counted
+    fact: Busy values of the round register
+    unit: rounds
+    clause: ARCH-CTRL-001
+    ndf: {regex: 'round = 1 \.\. (\d+)\s+busy'}
+    code: {symbol: ROUNDS}
+    relation: eq
+    verdict: agrees
+    note: >
+      `round` takes 1 .. Nr while busy and 0 when idle, which is why it is four
+      bits (round-register-width below). aes128_top.py's `ROUNDS` is a captured
+      copy of the same number; ../test_aes_rtl.py measures the latency it
+      produces out of the block.
+
+  - id: latency
+    fact: Latency L
+    unit: cycles
+    clause: AES-LAT-001
+    ndf: {block: {row: 'L =', nth: 0}}
+    code: {symbol: LATENCY}
+    relation: eq
+    verdict: agrees
+    note: >
+      LATENCY is ROUNDS + 1 — one cycle for the load, which is the initial
+      AddRoundKey, and one per round (AES-LAT-001, ARCH-ROUND-001). The tests
+      measure it: every acceptance-to-out_valid distance in every program.
+
+  # ── ARCH-BLOCK-001's registers, and CON-RES-001's count of them. ──
+
+  - id: state-register-width
+    fact: state register
+    unit: bits
+    clause: ARCH-BLOCK-001
+    ndf: {regex: 'state\s+register\s+(\d+)'}
+    code: {symbol: STATE_BITS}
+    relation: eq
+    verdict: agrees
+
+  - id: rkey-register-width
+    fact: rkey register
+    unit: bits
+    clause: ARCH-BLOCK-001
+    ndf: {regex: 'rkey\s+register\s+(\d+)'}
+    code: {symbol: RKEY_BITS}
+    relation: eq
+    verdict: agrees
+
+  - id: round-register-width
+    fact: round register
+    unit: bits
+    clause: ARCH-BLOCK-001
+    ndf: {regex: 'round\s+register\s+(\d+)'}
+    code: {symbol: ROUND_BITS}
+    relation: eq
+    verdict: agrees
+
+  - id: out-valid-register-width
+    fact: out_valid register
+    unit: bits
+    clause: ARCH-BLOCK-001
+    ndf: {regex: 'out_valid\s+register\s+(\d+)'}
+    code: {symbol: OUT_VALID_BITS}
+    relation: eq
+    verdict: agrees
+
+  - id: register-bits-block
+    fact: Register bits, the block
+    unit: bits
+    clause: ARCH-BLOCK-001
+    ndf: {regex: '(\d+) register bits and no other state'}
+    code: {symbol: REGISTER_BITS}
+    relation: eq
+    verdict: agrees
+
+  - id: state-register-bits
+    fact: State register bits
+    unit: bits
+    clause: CON-RES-001
+    ndf: {block: {row: 'state register bits', nth: 0}}
+    code: {symbol: STATE_BITS}
+    relation: eq
+    verdict: agrees
+
+  - id: round-key-register-bits
+    fact: Round-key register bits
+    unit: bits
+    clause: CON-RES-001
+    ndf: {block: {row: 'round-key register bits', nth: 0}}
+    code: {symbol: RKEY_BITS}
+    relation: eq
+    verdict: agrees
+
+  - id: control-register-bits
+    fact: Control register bits
+    unit: bits
+    clause: CON-RES-001
+    ndf: {block: {row: 'control register bits', nth: 0}}
+    code: {symbol: CONTROL_BITS}
+    relation: eq
+    verdict: agrees
+    note: round (4) and out_valid (1); the emitted Verilog's four registers are
+      counted by ../test_aes_structure.py.
+
+  - id: register-bits-total
+    fact: Register bits in all
+    unit: bits
+    clause: CON-RES-001
+    ndf: {regex: '(\d+) register bits in all'}
+    code: {symbol: REGISTER_BITS}
+    relation: eq
+    verdict: agrees
+
+  # ── The S-boxes. pyCircuit inlines helpers, so the count is asserted on the
+  #    source's call sites (../test_aes_structure.py), not on the Verilog. ──
+
+  - id: sboxes
+    fact: S-box instances
+    clause: CON-RES-001
+    ndf: {block: {row: 'S-box instances', nth: 0}}
+    code: {symbol: SBOXES}
+    relation: eq
+    verdict: agrees
+    corroborates: [ARCH-KEY-001]
+
+  - id: sboxes-subbytes
+    fact: S-box instances in SubBytes
+    clause: CON-RES-001
+    ndf: {block: {row: 'S-box instances', nth: 1}}
+    code: {symbol: SBOX_ROUND}
+    relation: eq
+    verdict: agrees
+    corroborates: [ARCH-ROUND-001]
+
+  - id: sboxes-key-step
+    fact: S-box instances in the key step
+    clause: CON-RES-001
+    ndf: {block: {row: 'S-box instances', nth: 2}}
+    code: {symbol: SBOX_KEY}
+    relation: eq
+    verdict: agrees
+
+  - id: memories
+    fact: Memories
+    clause: CON-RES-001
+    ndf: {block: {row: 'memories', nth: 0}}
+    code: {symbol: MEMORIES}
+    relation: eq
+    verdict: agrees
+
+  # ── The ⟨TBD⟩. ──
+
+  - id: clock-period
+    fact: Target clock period
+    unit: ps
+    clause: CON-TIME-001
+    ndf: {regex: 'The clock period is (⟨TBD⟩)'}
+    code:
+      probe:
+        label: the clock the flow builds against
+        root: repo
+        paths: ['designs/aes/design.yaml']
+    relation: present
+    verdict: spec-tbd
+    note: >
+      CON-TIME-001 is level=tbd and Q-001 holds it. design.yaml's clock-ns is a
+      measurement probe with no clause behind it, which is exactly what
+      spec-tbd records.
+
+clauses:
+
+  # 00-charter/charter.md
+  CHR-INTENT-001: fact          # Nr; the function itself is VER-GOLD-001's
+  CHR-SCOPE-001: behavioral     # a list of things the block MUST NOT contain
+  CHR-SCOPE-002: behavioral     # conformance is equality with golden(key, pt)
+  CHR-SCOPE-003: meta           # disclaims a property; nothing to observe (VER-COV-001)
+  CHR-GOAL-001: meta
+
+  # 00-charter/glossary.md
+  DEF-BLOCK-001: behavioral     # byte order on the ports; every KAT checks it
+  DEF-XOR-001: meta
+  DEF-STATE-001: behavioral
+  DEF-ROUND-001: meta
+  DEF-REQ-001: behavioral
+
+  # 10-architecture/datapath.md
+  ARCH-BLOCK-001: fact
+  ARCH-ROUND-001: fact          # round states, VER-RES-001; S-box count corroborated
+  ARCH-KEY-001: fact            # key step S-boxes corroborated by the sboxes row
+  ARCH-CTRL-001: fact
+  ARCH-RESET-001: behavioral    # VER-RESET-001 runs; ../test_aes_structure.py reads the initial values
+
+  # 20-behavior/cipher.md — the function, checked by the oracle and the golden runs
+  AES-GF-001: behavioral
+  AES-SBOX-001: behavioral      # all 256 entries of the table against the oracle
+  AES-STATE-001: behavioral
+  AES-SUB-001: behavioral
+  AES-SHIFT-001: behavioral
+  AES-MIX-001: behavioral
+  AES-ARK-001: behavioral
+  AES-CIPHER-001: fact          # corroborated by the rounds row
+  KEY-EXP-001: behavioral
+  KEY-RCON-001: behavioral      # rcon_of's arms against the clause's table
+  AES-LAT-001: fact
+
+  # 30-interfaces/block.md
+  IO-SIG-001: fact
+  IO-IN-001: behavioral
+  IO-OUT-001: behavioral
+  IO-BP-001: behavioral
+  IO-NOBP-001: meta             # superseded by IO-BP-001 (D-0004)
+
+  # 40-constraints/constraints.md
+  CON-RATE-001: behavioral      # acceptances eleven cycles apart, measured
+  CON-TIME-001: fact            # spec-tbd: Q-001
+  CON-TECH-001: meta            # how a figure is measured; the flow's, not the code's
+  CON-RES-001: fact
+  CON-REF-001: meta             # a comparison a later run reports
+
+  # 50-verification/ — each is a test, not a number
+  VER-KAT-001: behavioral
+  VER-SBOX-001: behavioral
+  VER-GOLD-001: behavioral
+  VER-STREAM-001: behavioral
+  VER-RESET-001: behavioral
+  VER-RES-001: behavioral
+  VER-COV-001: meta
+  VER-MODEL-001: behavioral
+  VER-MODEL-002: behavioral
+
+  # decisions/
+  D-0001: meta
+  D-0002: meta
+  D-0003: meta
+  D-0004: meta
+
+  # open/
+  Q-001: hole                   # the clock period and its threshold flavour
+  Q-002: hole                   # CLOSED 2026-12-08: ct shows the round states
+  Q-003: hole                   # CLOSED 2026-12-08: FIPS 197 cited, not copied
+  Q-004: hole                   # a request or a result in a reset cycle
+
+code_symbols:
+
+  aes_params:
+    KEY_W: fact
+    BLOCK_W: fact
+    ROUNDS: fact
+    LATENCY: fact
+    STATE_BITS: fact
+    RKEY_BITS: fact
+    ROUND_BITS: fact
+    OUT_VALID_BITS: fact
+    CONTROL_BITS: fact
+    REGISTER_BITS: fact
+    SBOX_ROUND: fact
+    SBOX_KEY: fact
+    SBOXES: fact
+    MEMORIES: fact

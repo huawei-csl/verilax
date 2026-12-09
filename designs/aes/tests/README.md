@@ -19,12 +19,18 @@ before their RTL.
 | [`test_aes_model.py`](test_aes_model.py) | the model against the standard's worked examples (Appendix B, Appendix C.1 round by round, `w[43]`), the S-box exhaustively, and VER-MODEL-001's three properties read off the source | the self-check every later test rests on |
 | [`test_aes_kat.py`](test_aes_kat.py) | VER-KAT-001 item 4: the corpus is the pinned transcription and has each set's defining shape, and the oracle reproduces every vector | the same |
 | [`test_aes_stimulus.py`](test_aes_stimulus.py) | VER-GOLD-001's set against its normative block row by row; the programs against VER-STREAM-001's and VER-RESET-001's minimums, measured on the reference's trace; and `check_stream` shown to fail five broken traces | the same |
-| [`conftest.py`](conftest.py) | puts this directory on `sys.path` | — |
+| [`aes_sim.py`](aes_sim.py), [`sim/aes_sim.cpp`](sim/aes_sim.cpp) | the Verilator harness: builds the emitted Verilog (or, under `hdl/scripts/conform.sh`, the mapped or routed netlist with ASAP7's cell models) through `hdl/scripts/rtlsim.py`, drives the programs one cycle per line, and compares every port every cycle with the cycle reference; writes the leg's `stimulus.tsv` tally; `coverage_dumps()` for the `coverage` stage | `sim-harness` |
+| [`test_aes_rtl.py`](test_aes_rtl.py) | the hardware against the oracle (`needs_sim`): VER-GOLD-001's 10 546 requests back to back, the round states of every KAT vector (VER-RES-001), the two random stream programs (VER-STREAM-001 items 4 and 5) and the eleven reset runs (VER-RESET-001) | — |
+| [`test_aes_structure.py`](test_aes_structure.py) | what the block is: IO-SIG-001's port list and CON-RES-001's 261 register bits in the emitted Verilog (`needs_rtl`); the S-box table against the oracle at all 256 inputs, the Rcon arms against KEY-RCON-001, twenty S-box call sites, and every register reset to zero, in the source | — |
+| [`test_ndf_surface.py`](test_ndf_surface.py), [`data/ndf_rtl_surface.yaml`](data/ndf_rtl_surface.yaml) | the surface map: every constant in `../hw/aes_params.py` against the clause that owns it, every clause bucketed; the `params` stage | `surface` |
+| [`conftest.py`](conftest.py) | puts this directory on `sys.path`; the `needs_sim` / `needs_rtl` markers and the `sim` fixture | — |
 
-None of it reads the implementation: nothing here imports from `designs/aes/hw/`.
+The oracle, the corpus, the stimulus and the cycle reference read nothing of
+the implementation: none of them imports from `designs/aes/hw/`. Only the
+structural tests and the surface map read that directory, and only its source
+text and `aes_params.py`.
 
-What is not here yet: the simulation harness that drives an implementation
-with these programs. The model was also compared once by hand with OpenSSL's
+The model was also compared once by hand with OpenSSL's
 AES-128-ECB on three requests; that comparison is not a test here, because
 VER-MODEL-001 keeps libraries out of the oracle and a test that skips without
 one would report nothing.

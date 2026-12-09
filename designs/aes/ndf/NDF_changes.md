@@ -11,6 +11,23 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-09 — an implementation exists
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `README.md` · baseline `spec-v0.1`
+- **Kind:** refined
+- **Source:** `designs/aes/hw/`, written from this tree, and its suite under
+  `designs/aes/tests/`.
+- **Clauses added:** none.
+- **Clauses modified:** none. The README's Status no longer says nothing
+  implements the tree. No clause needed an edit to be implemented: the
+  hardware takes every number from its clause, and the surface map
+  (`designs/aes/tests/data/ndf_rtl_surface.yaml`) holds `aes_params.py` to
+  them. Two choices the tree leaves open were made in the implementation and
+  are recorded in `designs/aes/hw/README.md`: the S-box is a table, and the key
+  step's word XORs are written as prefixes.
+- **Invalidates:** nothing measured.
+
 ### 2026-12-09 — the known-answer corpus and the stimulus; a question on reset
 
 - **Author:** agent · **Commit:** this entry's
