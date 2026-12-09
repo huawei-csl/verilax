@@ -1085,6 +1085,38 @@ stages:
       one: the per-module single-driver gate, then `yosys hierarchy -check` on the
       result, which is why it has a row of its own in the stage map.
 
+  cdc:
+    title: clock- and reset-domain crossings checked in the RTL
+    map: no CDC/RDC check here
+    tier: verification
+    missing: |
+      a clock- and reset-domain crossing check of the RTL (F12)
+      nothing here finds the signals that cross from one clock or reset domain to another, or checks their synchronisers, handshakes and asynchronous FIFOs
+      an open structural CDC check would elaborate the RTL with yosys or slang, take the clocks and resets from the SDC, and report every unsynchronised crossing
+    why: |
+      THE INDUSTRIAL FLOW'S F12, and one of the tasks it lists that had no row here
+      (TODO #172). A design in one clock domain with one reset has no crossing to
+      check and answers `n/a` with the clause that says so; a design with a second
+      clock (a forwarded clock, a JTAG or RTC clock) is owed the check and answers
+      `unserved` until a stage runs it. `docs/industrial-tasks.md` maps every task of
+      the industrial front-end and back-end breakdown onto this flow's stages.
+
+  upf:
+    title: power intent (UPF) against the RTL
+    map: no power-intent check here
+    tier: verification
+    missing: |
+      a power-intent file and its checks (F04, F09, F14, F21, B22)
+      nothing here reads or writes UPF, so no power domain, isolation cell, level shifter, retention register or power switch is declared or checked
+      it would take a UPF the NDF generates, a UPF lint, power-aware simulation, and a check that the netlist and layout implement what the UPF declares
+    why: |
+      THE INDUSTRIAL FLOW'S LOW-POWER THREAD in one row (TODO #172): the UPF draft
+      (F04), low-power RTL (F09), UPF lint (F14), power-aware simulation (F21) and
+      the UPF consistency signoff (B22). They are one row because they check one
+      artifact, which no design here has. A design with one supply and no power
+      intent answers `n/a`; one whose NDF declares a second power domain or power
+      gating would be owed it.
+
   backends:
     title: one IR -> C++ and Verilog
     map: hdl/scripts/gen-backends.sh
@@ -1500,6 +1532,20 @@ stages:
     run: bash
     owner: hdl/scripts/conform.sh --design <name> --against synth --variant <variant>
 
+  dft:
+    title: scan insertion and test patterns (ATPG)
+    map: no DFT here
+    missing: |
+      scan insertion and automatic test-pattern generation (F05, F13, F25, F28)
+      nothing here checks DFT rules, stitches scan chains, inserts compression, memory BIST or boundary scan, or generates and grades stuck-at and transition patterns
+      a manufacturing test needs all of it, and the pnr stage would then place and route the scan-inserted netlist, not the functional one
+    why: |
+      THE INDUSTRIAL FLOW'S DFT THREAD (TODO #172), and a stage that carries the
+      design forward: scan insertion rewrites the netlist the physical stages
+      take, which is why it sits between `synth` and `pnr`. ATPG and its coverage
+      figure are folded into it because both read the scan-inserted netlist.
+      Every design that is placed and routed here is owed it and none gets it.
+
   pnr:
     title: RTL -> ORFS synth, placed, routed, GDS
     map: hdl/scripts/pnr.sh + ORFS
@@ -1658,6 +1704,89 @@ stages:
       `power.sh` now takes the period from the variant's own derived SDC rather
       than from the committed one, so the trace, the constraints and the layout
       are three descriptions of one design instead of two and a half.
+
+  sta-si:
+    title: signoff STA on extracted parasitics, with signal integrity
+    map: no signoff STA here
+    tier: verification
+    missing: |
+      signoff timing with signal integrity, in every mode (B13, B15)
+      pnr already times the final layout on the SPEF ORFS extracts (OpenRCX) across ASAP7's corners, in the one functional mode the SDC constrains
+      nothing here computes crosstalk delta delay, noise or glitches, and no test or scan mode is constrained or timed
+    why: |
+      THE INDUSTRIAL FLOW'S STA SIGNOFF (TODO #172). `pnr` already answers most of
+      the extraction and corner half (B12, B13): ORFS extracts `6_final.spef` with
+      OpenRCX and its final report times the layout on it, and `pnr.sh` resolves
+      the corners ORFS times and reports which corner bounds setup and which bounds
+      hold. What is missing is signal integrity, which OpenSTA does not compute,
+      and every mode beyond the functional one. That is why this is a row of its
+      own and not a claim on `pnr`'s.
+
+  ir-em:
+    title: IR drop and electromigration of the power grid
+    map: no IR/EM stage here
+    tier: verification
+    missing: |
+      static and dynamic IR drop and electromigration of the routed layout (B14)
+      ORFS's final report runs a static, vectorless IR-drop analysis (OpenROAD PSM) on every pnr, and no stage reads it or holds it to a limit
+      nothing here analyses dynamic IR drop or electromigration
+    why: |
+      THE INDUSTRIAL FLOW'S POWER-INTEGRITY SIGNOFF (TODO #172). Half of it is
+      computed and thrown away: `6_report.log` prints the worst-case static IR drop
+      on VDD and VSS (fir's base layout: 8.93 mV worst case on VDD). Reading that is the
+      first step. Holding it to a limit, and adding EM and a vector-based dynamic
+      analysis, are the rest.
+
+  antenna:
+    title: antenna, ERC and ESD checks of the layout
+    map: no antenna/ERC stage here
+    tier: verification
+    missing: |
+      antenna, electrical-rule and ESD checks of the final layout (B18)
+      OpenROAD checks antennas inside ORFS's route step, and no stage reads the result or fails on a violation
+      ASAP7 as vendored has no antenna diode cell, so a violation cannot be repaired, and nothing here runs an ERC or ESD check
+    why: |
+      THE INDUSTRIAL FLOW'S ANT/ERC LEG OF PHYSICAL VERIFICATION (TODO #172).
+      `signoff` runs DRC and LVS. The antenna check ORFS already does lands in a
+      log and goes no further, and that is the gap this row reports.
+
+  eco:
+    title: an engineering change order applied to the routed layout
+    map: no ECO here
+    missing: |
+      an incremental, verified change to a finished layout (functional, timing or metal-only ECO)
+      a change here re-runs the flow from its first stale stage (--reuse), which is a re-implementation and not an ECO
+      an ECO would apply the change to the routed database, then re-run lec, the timing check and physical verification on the result
+    why: |
+      THE INDUSTRIAL FLOW'S CHANGE CONTROL (TODO #172). It carries the design
+      forward: the layout it writes replaces the one the stages above it checked.
+      That is also why it sits after them. Timing closure itself is not a row
+      here: it is the loop inside `pnr` (repair, resizing, `--relax-clock`), and
+      `docs/industrial-tasks.md` says so.
+
+  dfm-fill:
+    title: metal fill, density and DFM rules
+    map: no fill/DFM here
+    missing: |
+      metal, poly and diffusion fill and the DFM checks (B19, B20)
+      ASAP7 as vendored in ORFS defines no fill, so ORFS's fill step copies the routed database unchanged
+      nothing here checks density, CMP, lithography or via-doubling rules
+    why: |
+      THE INDUSTRIAL FLOW'S FILL AND DFM (TODO #172). Fill adds shapes to the GDS,
+      so this carries the design forward. The timing the stages above it measured
+      would then be re-checked against the filled layout's parasitics.
+
+  tapeout:
+    title: chip finishing and the tapeout package
+    map: no tapeout here
+    missing: |
+      chip finishing and the tapeout package (B21, B24)
+      ASAP7 is a predictive PDK with no foundry behind it, so there is no seal ring, scribe line, PCM, layer map or job deck to finish a die or write a tapeout package against
+      the GDS pnr writes is the last artifact this flow makes
+    why: |
+      THE INDUSTRIAL FLOW'S LAST STEP (TODO #172), and owed by every design that is
+      routed here, which is why its rows say `unserved` and not `n/a`. A design
+      gets it only on a platform with a foundry.
 
   esl:
     title: an ESL performance model (side path)

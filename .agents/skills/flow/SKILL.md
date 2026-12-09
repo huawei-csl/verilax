@@ -338,7 +338,7 @@ scripts/harness.py roles           # every role a design is owed, its binding, i
 scripts/harness.py report          # the gap list, every design × every role
 scripts/harness.py show fir        # one design, every role resolved to a path
 scripts/harness.py check           # exit non-zero if the manifest lies
-scripts/design.py stages fir       # one design's answer for all 27 stages
+scripts/design.py stages fir       # one design's answer for all 36 stages
 scripts/design.py env fir          # the shell assignments flow.sh evals
 ```
 

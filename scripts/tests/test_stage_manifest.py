@@ -139,7 +139,25 @@ def test_a_stage_nobody_implemented_reports_the_role_it_is_owed():
     # `missing:` stops meaning "nobody implemented this" and starts meaning
     # "this design did not bring the artifact" — so the loop below moved to
     # every stage that guards a path, which is where the claim now lives.
-    assert unimplemented == []
+    #
+    # NINE ARE BACK, on purpose (TODO #172). They are the industrial flow's tasks
+    # that nothing here does — DFT, power intent, crossings, signal integrity,
+    # IR/EM, antenna, ECO, fill, tapeout — given rows so that every design has to
+    # answer for them and the board shows the gap (`docs/industrial-tasks.md`).
+    # The list is asserted rather than derived so that one leaving it, or a tenth
+    # joining it, is a deliberate act. Each says what it would need, and no
+    # design may claim to `run` a stage that has nothing to run.
+    assert unimplemented == ["cdc", "upf", "dft", "sta-si", "ir-em", "antenna",
+                             "eco", "dfm-fill", "tapeout"]
+    for name in unimplemented:
+        assert HM.lines_of(STAGES[name], "missing"), name
+        for role in HM.listed(STAGES[name], "owed"):
+            assert role in MANIFEST["roles"], (name, role)
+    for design in DM.known_designs():
+        flow = DM.load(design).flow
+        for name in unimplemented:
+            assert flow.get(name) != "run", (
+                f"{design} says it runs {name}, which no stage here implements")
     guarded = [n for n, s in STAGES.items() if s.get("requires")]
     assert guarded, "requires: is what a `missing:` body means once a stage has a command"
     for name in guarded:

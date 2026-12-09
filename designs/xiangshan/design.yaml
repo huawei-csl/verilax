@@ -97,6 +97,10 @@ flow:
     its RTL is the ELABORATION of the vendored Chisel (hw/elaborate.sh, D-0007), which synth's
     source step runs when build/rtl holds no elaboration of the pin — the same hook cva6-ara's
     source list uses. Emitting pyCircuit from these clauses would fork the Chisel this design is
+  cdc:           unserved  JTAG TCK and the RTC tick are asynchronous clocks of their own beside the
+    core clock (D-0009), so crossing checks are owed and nothing here runs one
+  upf:           n/a       one supply and no power intent: the tree declares no power domain,
+    isolation, level shifting, retention or power switch, so there is no UPF to write or check
   backends:      n/a       same as rtl — there is no pyCircuit source to lower
   check-pycc:    n/a       same as rtl — there is no pyCircuit source to lower
   soc:           n/a       no register blocks and no memory map are generated for this
@@ -133,6 +137,8 @@ flow:
     and it reads pyCircuit's <top>.v; this design's RTL is 1,805 elaborated SystemVerilog files
     with its memories swapped for macros (D-0008), which no equivalence flow here handles yet
   conform-synth: unserved  same oracle problem as conform-rtl, one artifact later
+  dft:           unserved  no stage here checks DFT rules, inserts scan or memory BIST, or generates
+    test patterns, and a manufactured part is owed all of it (docs/industrial-tasks.md)
   pnr:           run
   conform-pnr:   unserved  same as conform-synth, one artifact later
   signoff:       unserved  owed a DRC and LVS of the chip's GDS, which does not exist yet: the
@@ -144,6 +150,18 @@ flow:
     there is no routed chip yet (pnr's row) and no emu to simulate it with (rtlsim's row,
     TODO #120m). The blocks' finish reports carry OpenROAD's default-activity power, which
     this stage exists not to quote
+  sta-si:        unserved  pnr times the final layout on its extracted SPEF across ASAP7's corners,
+    in one functional mode; nothing here analyses crosstalk or times a test mode
+  ir-em:         unserved  ORFS computes a static, vectorless IR drop on every pnr and no stage
+    reads it or holds it to a limit; nothing here analyses dynamic IR drop or electromigration
+  antenna:       unserved  OpenROAD checks antennas inside ORFS's route step and no stage reads the
+    result; nothing here runs an ERC or ESD check
+  eco:           unserved  a change here re-runs the flow from its first stale stage, a
+    re-implementation; nothing applies a verified change to the routed layout
+  dfm-fill:      unserved  ASAP7 as vendored in ORFS defines no fill, so the fill step copies the
+    routed database; nothing here checks density, CMP or lithography rules
+  tapeout:       unserved  ASAP7 is a predictive PDK with no foundry behind it: no seal ring,
+    scribe, PCM, layer map or job deck exists to finish a die against
   esl:           n/a       no performance model in this repository models this design
   model:         n/a       model/tests exercises that performance model
   perf:          n/a       there is no performance model here to compare against the RTL
