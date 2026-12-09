@@ -340,6 +340,7 @@ clauses:
   D-0009: meta
   D-0010: meta
   D-0011: meta
+  D-0012: meta
   Q-001: hole                   # CLOSED 2026-12-09 by D-0006 to D-0011
 
 code_symbols:

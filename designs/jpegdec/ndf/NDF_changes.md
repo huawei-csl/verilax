@@ -18,6 +18,24 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 - **Invalidates:** nothing measured. The `ir-em` stage now holds ORFS's static
   IR drop to this clause.
 
+### 2026-12-09 — the clock moves to 2500 ps, where place and route measured the structure
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `40-constraints/constraints.md`, `decisions/`, `open/Q-001.md` · prefixes `CON` `D` `Q` · baseline `spec-v0.1`
+- **Kind:** decision, superseded, refined
+- **Source:** the place-and-route run at 1000 ps: worst slack -933 ps after
+  global routing, every failing endpoint in the pass unit's first stage.
+- **Clauses added:** `D-0012`.
+- **Clauses superseded:** `D-0009` by `D-0012` — an agent's decision replaced by
+  another, both awaiting the user's review; the supersession is the agent's,
+  not confirmed.
+- **Clauses modified:** `CON-TIME-001` (1000 ps -> 2500 ps, I/O delays 200 ->
+  500 ps; the note on the longest path is the measurement now). `since=` not
+  changed. `Q-001` gains a correction line.
+- **Invalidates:** every synthesis and place-and-route result at 1000 ps,
+  `pnr/constraint.sdc` and `design.yaml`'s `clock-ns`, which move with it.
+  `CON-RATE-001`'s cycle bound does not move.
+
 ### 2026-12-09 — the hardware: interfaces, refusal, sizes, rate and clock, structure, the transform's width
 
 - **Author:** agent · **Commit:** this entry's

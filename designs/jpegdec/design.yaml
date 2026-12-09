@@ -33,10 +33,10 @@ surface: designs/jpegdec/tests/data/ndf_rtl_surface.yaml
 harness:
   sim-harness: designs/jpegdec/tests/jpegdec_sim.py            # builds once into <build>/sim/
 
-# CON-TIME-001: 1000 ps at ASAP7 TT, RVT (D-0009). designs/jpegdec/pnr/
+# CON-TIME-001: 2500 ps at ASAP7 TT, RVT (D-0012; 1000 ps until the first P&R). designs/jpegdec/pnr/
 # constraint.sdc states the same and takes precedence; this is the fallback
 # synth.sh reads for a design with no SDC.
-clock-ns: 1.0
+clock-ns: 2.5
 
 # hdl/scripts/lec.sh's per-module cap. Measured 2026-12-09: the front end's row
 # proves by SAT in 397 s and the dequantiser's in 290 s, too close to the 600 s

@@ -1,6 +1,6 @@
 # Constraints
 
-Technology, clock, rate and size ([[D-0008]], [[D-0009]]).
+Technology, clock, rate and size ([[D-0008]], [[D-0012]]).
 
 ## Reference technology {#CON-TECH-001}
 <!-- ndf: kind=constraint level=must layer=L2 status=draft since=0.1 refines=CON-TIME-001 -->
@@ -16,14 +16,14 @@ The decoder MUST meet timing at this period, setup at the corner
 [[CON-TECH-001]] names:
 
 ```text ndf:normative
-clock period      1000 ps         = 1 GHz
-input delay        200 ps         20 % of the period, on every non-clock input
-output delay       200 ps         20 % of the period, on every output
+clock period      2500 ps         = 400 MHz
+input delay        500 ps         20 % of the period, on every non-clock input
+output delay       500 ps         20 % of the period, on every output
 ```
 
-The longest paths the structure has are a pass-unit stage — an adder and a
-constant multiplier, or three adders — and the dequantiser's one multiplier
-with its range check ([[ARCH-XF-001]], [[ARCH-FE-001]]).
+The longest path is the pass unit's first stage — the column selection, the
+input sums and the constant products ([[ARCH-XF-001]]) — measured at 1.93 ns
+after global routing ([[D-0012]]).
 
 ## Decoding rate {#CON-RATE-001}
 <!-- ndf: kind=constraint level=must layer=L1 status=draft since=0.1 refines=CHR-INTENT-001 depends-on=IO-IN-001,IO-OUT-001,ARCH-FE-001 -->
@@ -40,7 +40,7 @@ cycles  <=  10 B + 160 N + 64
 
 Ten per byte is eight for its bits and two to fetch it, a stuffed zero
 included; 160 per block covers at most 65 symbols with two cycles of overhead
-each and the transform's tail ([[D-0009]]). A producer or consumer that stalls
+each and the transform's tail ([[D-0012]]). A producer or consumer that stalls
 adds its stalls and nothing else.
 
 ## Image size {#CON-SIZE-001}

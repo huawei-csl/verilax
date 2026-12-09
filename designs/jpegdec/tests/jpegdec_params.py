@@ -56,4 +56,4 @@ COORD_W = 16
 ERROR_CODE_W = 4
 
 # CON-TIME-001: the clock period, as designs/jpegdec/pnr/constraint.sdc states it.
-CLOCK_PS = 1000
+CLOCK_PS = 2500
