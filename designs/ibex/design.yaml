@@ -1,0 +1,62 @@
+# Implementation manifest for Ibex in its minimal configuration, as the PULP
+# benchmark suite prepares it. Schema: scripts/design.py. Every path is repo-relative.
+#
+# A projection, as h264 is: the implementation is upstream's SystemVerilog with
+# the suite's patches, fetched outside the repository at a pinned digest by
+# hdl/scripts/pulp-suite.sh (ndf/decisions/D-0002.md). The stages that generate
+# or lower pyCircuit are n/a for good — the design is SystemVerilog — and every
+# stage that consumes RTL is `unserved` until the flow can read a fetched file
+# list: owed, and not yet providable.
+design: ibex
+title: Ibex, minimal configuration — the PULP benchmark suite's minimal variant, fetched and projected
+
+ndf: designs/ibex/ndf
+
+# `compute`: it fetches and executes RISC-V programs.
+class: compute
+
+# The suite's synthesis wrapper around `ibex_top` (ARCH-TOP-001).
+rtl:
+  top: ibex_minimal_synth
+
+build: designs/ibex/build
+tests: designs/ibex/tests
+
+flow:
+  deps:          run
+  spec:          run
+  params:        n/a       no clause-to-code surface map is declared for this design
+  unit:          run
+  impl:          n/a       the implementation is upstream's SystemVerilog, fetched by
+    hdl/scripts/pulp-suite.sh; this tree projects it (CHR-SCOPE-002) and does not generate it
+  impl-gate:     n/a       this gate is pyCircuit's own, and there is no pyCircuit source for
+    this design to gate — same reason as impl
+  rtl:           n/a       this stage lowers pyCircuit, and this design has none to lower: its
+    RTL is the fetched SystemVerilog
+  backends:      n/a       same as rtl — there is no pyCircuit source to lower
+  check-pycc:    n/a       same as rtl — there is no pyCircuit source to lower
+  soc:           n/a       no SoC and no register map are generated for this design
+  fw:            unserved  the suite ships its programs prebuilt (compliance, hello_test,
+    CoreMark); the flow builds none for this core
+  rtlsim:        unserved  the suite's three testbenches (86 cases: compliance, simple system,
+    CoreMark against Spike) run with its pinned Verilator — hdl/scripts/pulp-suite.sh testbench
+    ibex, or the unit tests with PULP_SUITE_TESTBENCH=1 — and the flow has no stage that calls them
+  conform-rtl:   unserved  owed the co-simulation against Spike as the oracle run inside the
+    flow; it runs outside it today (VER-COSIM-001)
+  check-backends: n/a       this stage diffs the two pycc backends of one design, and this design
+    has no pyCircuit source and so no pair to compare
+  sweep:         n/a       check-backends across a corpus — same reason
+  coverage:      n/a       interface coverage of the check-backends pair — same reason
+  isa:           unserved  RV32IMC conformance runs as the suite's compliance programs
+    (VER-COMP-001), outside the flow's isa stage
+  synth:         unserved  needs synth.sh to read a file list fetched outside the repository;
+    the suite's own Yosys flow is not this flow
+  lec:           unserved  needs a netlist, and synth is unserved
+  conform-synth: unserved  same oracle problem as conform-rtl, one artifact later
+  pnr:           unserved  needs a netlist, and synth is unserved
+  conform-pnr:   unserved  same as conform-synth, one artifact later
+  signoff:       unserved  needs a layout, and pnr is unserved
+  power:         unserved  needs a routed netlist and simulated activity; neither exists
+  esl:           n/a       no performance model in this repository models this core
+  model:         n/a       model/tests exercises that performance model
+  perf:          n/a       there is no performance model here to compare against the RTL

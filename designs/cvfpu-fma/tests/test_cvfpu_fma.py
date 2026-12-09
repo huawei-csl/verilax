@@ -1,12 +1,16 @@
-"""Acceptance checks of designs/cvfpu-fma/ndf/50-verification/acceptance.md that
-run on every test run: VER-PIN-001, VER-ELAB-001, VER-PORT-001, VER-ARITH-001,
-VER-HS-001. Every expected value is read out of its clause's normative block or
-computed by fp32_fma_ref.py; nothing is copied from the sources."""
+"""Acceptance checks of designs/cvfpu-fma/ndf/50-verification/acceptance.md.
+
+VER-PIN-001, VER-ELAB-001, VER-PORT-001, VER-ARITH-001 and VER-HS-001 run on every
+test run. VER-TB-001, the suite's UVM regression with its pinned simulator, runs
+when PULP_SUITE_TESTBENCH=1. Every expected value is read out of its clause's
+normative block or computed by fp32_fma_ref.py; nothing is copied from the
+sources."""
 
 from __future__ import annotations
 
 import itertools
 import json
+import os
 import random
 import re
 import shutil
@@ -230,3 +234,14 @@ def test_ver_hs_001_handshake_passes_through(simulated):
         got = dict(zip(cols, (int(x) for x in out[2:])))
         for o in cols:
             assert got[o] == inputs[want_rows[o]], (o, v, got)
+
+
+def test_ver_tb_001_the_suites_uvm_regression(pkg):
+    if os.environ.get("PULP_SUITE_TESTBENCH") != "1":
+        pytest.skip("the suite's testbenches run with PULP_SUITE_TESTBENCH=1")
+    p = subprocess.run(["bash", str(SUITE), "testbench", "cvfpu-fma"], capture_output=True,
+                       text=True, timeout=10800)
+    rows = dict(l.split("\t") for l in p.stdout.splitlines() if "\t" in l)
+    listed = (pkg / "data" / "cvfpu_tb" / "testcases.txt").read_text().split()
+    assert len(listed) == 300
+    assert {t: rows.get(t) for t in listed} == {t: "pass" for t in listed}

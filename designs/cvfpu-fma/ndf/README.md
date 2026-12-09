@@ -59,7 +59,9 @@ are relative to the package's `cvfpu/` directory, which
 ## Status
 
 Baseline `spec-v0.1`, `status=draft`. Five of the six acceptance criteria run
-on every test run; [[VER-TB-001]], the suite's UVM regression, runs by hand with
-the suite's pinned Verilator (`hdl/scripts/pulp-suite.sh testbench cvfpu-fma`).
-Whether the underflow difference is the unit's defect or the contract's is open
-([[Q-001]]).
+on every test run. [[VER-TB-001]], the suite's UVM regression, runs with the
+suite's pinned Verilator when `PULP_SUITE_TESTBENCH=1`; on 2026-12-09 all 300
+cases passed, 4 859 operations checked against its MPFR model and 7 skipped by
+its own filter. Whether the underflow difference is the unit's defect or the
+contract's is open ([[Q-001]]). The ASAP7 timing constraint ([[CON-CLK-001]])
+has no check until the flow can synthesise a fetched file list.

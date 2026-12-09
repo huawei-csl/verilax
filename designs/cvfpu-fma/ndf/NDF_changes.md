@@ -17,7 +17,9 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
   `fpnew_pkg.sv`, `data/cvfpu_tb/README.txt` (`origin=` on each projected
   clause); Verilator 5.044's elaboration of the synthesis file list for the
   values of `PRM-DER-001`; a 1 000 000-vector comparison against
-  `tests/fp32_fma_ref.py` for `FLAG-UF-001` and `Q-001`.
+  `tests/fp32_fma_ref.py` for `FLAG-UF-001` and `Q-001`; the suite's UVM
+  regression under its pinned Verilator `08bbef72`, 300 of 300 cases passing on
+  2026-12-09, for `VER-TB-001`.
 - **Clauses added:** `CHR-INTENT-001`, `CHR-SCOPE-001`, `CHR-SCOPE-002`;
   `ARCH-TOP-001`, `ARCH-COMB-001`; `PRM-CFG-001`, `PRM-DER-001`;
   `ARITH-OP-001`, `ARITH-RND-001`, `ARITH-ZERO-001`, `ARITH-DP-001`;

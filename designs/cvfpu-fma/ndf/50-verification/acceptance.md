@@ -59,11 +59,12 @@ block MUST equal the input its row names.
 
 ## The suite's UVM regression {#VER-TB-001}
 <!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=ARITH-RND-001,SPC-NAN-001,FLAG-SET-001
-     depends-on=VER-PIN-001 -->
+     depends-on=VER-PIN-001 model=designs/cvfpu-fma/tests/test_cvfpu_fma.py -->
 
 The suite's `cvfpu_tb` — OpenHW's CVFPU UVM environment with its MPFR-based
 reference model, restricted to binary32 arithmetic for this variant — MUST pass
 all 300 of its cases (6 test classes x 50 seeds, 10 transactions each), built
 and run by `hdl/scripts/pulp-suite.sh testbench cvfpu-fma` with the suite's
-pinned Verilator `08bbef72`. The regression skips four vector classes by
-design, among them [[FLAG-UF-001]]'s.
+pinned Verilator `08bbef72`; the test runs it when `PULP_SUITE_TESTBENCH=1`,
+about twenty minutes. The regression skips four vector classes by design, among
+them [[FLAG-UF-001]]'s.

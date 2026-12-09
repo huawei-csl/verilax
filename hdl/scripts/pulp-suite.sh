@@ -10,7 +10,7 @@
 #   hdl/scripts/pulp-suite.sh designs          # verilax design, package directory, variant
 #   hdl/scripts/pulp-suite.sh simulator <design>  # build/install that design's pinned Verilator; print its path
 #   hdl/scripts/pulp-suite.sh deps             # install the solver and host libraries the testbenches link
-#   hdl/scripts/pulp-suite.sh testbench <design> [--reuse] [testcase…]  # run the suite's own testbench
+#   hdl/scripts/pulp-suite.sh testbench <design> [--reuse] [--test <t>] [testcase…]  # the suite's testbenches
 #
 # WHAT IS PINNED. The simulation archive of pulp-platform/eda-benchmarks
 # release v0.2.2 (a GitHub release asset, so immutable), by SHA-256. It holds
@@ -88,9 +88,11 @@ TOP_FILES_SHA256="2516671dd3c2c3bffd523576da222eeb783c52666cf571334a7020e965322b
 #
 # The testbenches need more than the simulator: Verilator's constrained
 # randomisation calls the Z3 binary (the suite pins 4.13.3), CVFPU's reference
-# model links MPFR and GMP, and Ibex's links libelf. `deps` installs those into
-# the same root without touching the system: Z3 from its PyPI wheel, the
-# libraries as a conda-forge environment at the versions below.
+# model links MPFR and GMP, and Ibex's links libelf and co-simulates against
+# Spike. `deps` installs those into the same root without touching the system:
+# Z3 from its PyPI wheel, the libraries as a conda-forge environment at the
+# versions below, Spike by the suite's tools/install-spike.sh (lowRISC's CI
+# build at the commit Ibex pins, checked by SHA-256), run from a copy.
 Z3_VERSION="4.13.3.0"
 HOSTLIBS=(mpfr=4.2.2 gmp=6.3.0 elfutils=0.197 pkg-config=0.29.2)
 sim_root() { printf '%s\n' "${PULP_SIM_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/verilax/verilator}"; }
@@ -207,6 +209,13 @@ cmd_deps() {
   if [ ! -f "${r}/hostlibs/lib/pkgconfig/mpfr.pc" ]; then
     conda create -y -q -p "${r}/hostlibs" -c conda-forge --override-channels "${HOSTLIBS[@]}" >&2
   fi
+  if [ ! -f "${r}/spike/.complete" ]; then
+    check_top; check_dir tools
+    mkdir -p "${r}/installer"
+    cp "$(pkg)/tools/install-spike.sh" "${r}/installer/install-spike.sh"
+    bash "${r}/installer/install-spike.sh" "${r}/spike" >&2
+    rm -rf "${r}/installer/downloads"   # the 430 MB archive, checked and unpacked
+  fi
   "${r}/z3/bin/z3" --version >&2
 }
 
@@ -215,10 +224,11 @@ cmd_deps() {
 # kept, so a rebuild can be skipped with --reuse. It prints one line per case,
 # `<case> pass|fail`, and exits non-zero if any case failed.
 cmd_testbench() {
-  [ $# -ge 1 ] || die "usage: testbench <design> [--reuse] [testcase…]"
-  local d=$1 mode=all r run spec dir verilator log c status=0 cases=()
+  [ $# -ge 1 ] || die "usage: testbench <design> [--reuse] [--test <t>] [testcase…]"
+  local d=$1 mode=all r run spec dir verilator log c status=0 cases=() test=(TEST=)
   shift; known "$d"
   if [ "${1:-}" = --reuse ]; then mode=run; shift; fi
+  if [ "${1:-}" = --test ]; then [ $# -ge 2 ] || die "--test needs a name"; test=(TEST="$2"); shift 2; fi
   (cmd_check "$d") >/dev/null || cmd_check "$d"
   cmd_deps 2>/dev/null
   verilator=$(cmd_simulator "$d" 2>/dev/null) || die "no simulator for ${d}; run: $0 simulator ${d}"
@@ -230,15 +240,19 @@ cmd_testbench() {
   fi
   local tc=()
   [ $# -eq 0 ] || tc=(TESTCASE="$*")
-  (cd "$run" && PATH="${r}/z3/bin:${PATH}" PKG_CONFIG_PATH="${r}/hostlibs/lib/pkgconfig" \
-     LD_LIBRARY_PATH="${r}/hostlibs/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+  (cd "$run" && PATH="${r}/z3/bin:${PATH}" \
+     PKG_CONFIG_PATH="${r}/spike/lib/pkgconfig:${r}/hostlibs/lib/pkgconfig" \
+     LIBRARY_PATH="${r}/hostlibs/lib" CPLUS_INCLUDE_PATH="${r}/hostlibs/include" \
+     LD_LIBRARY_PATH="${r}/spike/lib:${r}/hostlibs/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
      make -k verilator DESIGN="$spec" VERILATOR_MODE="$mode" VERILATOR_COMMAND="$verilator" \
-          TIMEOUT="${TIMEOUT:-1800}" "${tc[@]}" -j"${JOBS:-$(nproc)}") >"${run}/make.log" 2>&1 || true
+          TIMEOUT="${TIMEOUT:-1800}" "${test[@]}" "${tc[@]}" -j"${JOBS:-$(nproc)}") \
+     >"${run}/make.log" 2>&1 || true
   while IFS= read -r log; do
     c=$(basename "$(dirname "$log")")
     if grep -Fxq 'TEST PASSED' "$log"; then printf '%s\tpass\n' "$c"; else printf '%s\tfail\n' "$c"; status=1; fi
     cases+=("$c")
-  done < <(find "${run}/${dir}/variants/${VARIANT[$d]}/logs/verilator" -name run.log | LC_ALL=C sort)
+  done < <(find "${run}/${dir}/variants/${VARIANT[$d]}/logs/verilator/${test[0]#TEST=}" -name run.log |
+           LC_ALL=C sort)
   [ ${#cases[@]} -gt 0 ] || die "no case ran; see ${run}/make.log"
   return "$status"
 }

@@ -1,0 +1,31 @@
+# NDF change log — `designs/ibex/ndf/`
+
+**One entry per landed change to [this tree](.), newest first.** The protocol is
+the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
+
+---
+
+### 2026-12-09 — tree opened at `spec-v0.1`, projecting the suite's package at its pin
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** the whole tree · prefixes `CHR` `ARCH` `PRM` `ISA` `BOOT` `MEM` `IRQ` `IO` `CON` `VER` `D` · baseline `spec-v0.1`
+- **Kind:** added
+- **Source:** the PULP benchmark suite v0.2.2, `ibex/` at the pin
+  `hdl/scripts/pulp-suite.sh` names: `variants/minimal/ibex_minimal_synth.sv`,
+  `ibex_synth.sv`, `filelist.f`, `asap7/default.sdc`, the three testbench file
+  lists; `main/rtl/ibex_pkg.sv`, `ibex_top.sv`, `ibex_core.sv`,
+  `ibex_if_stage.sv`, `ibex_cs_registers.sv`, `ibex_wb_stage.sv`,
+  `ibex_load_store_unit.sv`, `ibex_prefetch_buffer.sv`;
+  `data/ibex_riscv_compliance_tb/README.md` (`origin=` on each projected
+  clause); Verilator 5.044's elaboration of the synthesis file list and of the
+  two testbench tops; the suite's three testbenches under its pinned Verilator
+  `ea338be9`, 86 of 86 cases passing on 2026-12-09.
+- **Clauses added:** `CHR-INTENT-001`, `CHR-SCOPE-001`, `CHR-SCOPE-002`;
+  `ARCH-TOP-001`, `ARCH-PIPE-001`; `PRM-CFG-001`, `PRM-DER-001`,
+  `PRM-DBG-001`; `ISA-BASE-001`, `ISA-EXCL-001`; `BOOT-ADDR-001`,
+  `BOOT-FETCH-001`; `MEM-PORT-001`, `MEM-MIS-001`, `MEM-PREF-001`;
+  `IRQ-MAP-001`; `IO-PORT-001`; `CON-CLK-001`; `VER-PIN-001`, `VER-ELAB-001`,
+  `VER-PORT-001`, `VER-BENCH-001`, `VER-COMP-001`, `VER-SYS-001`,
+  `VER-COSIM-001`; `D-0001`, `D-0002`, `D-0003`.
+- **Clauses modified:** none. Every clause carries `since=0.1` and `status=draft`.
+- **Invalidates:** nothing — there was no prior state.
