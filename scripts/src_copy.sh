@@ -65,6 +65,21 @@ under_link() {
     return 1
 }
 
+# Is every entry under $1 either a plain directory or a link to the same
+# relative path under $2? Plain files, or a link anywhere else, say no.
+only_links_into() {
+    local dir=$1 target=$2 e rel
+    while IFS= read -r -d '' e; do
+        rel=${e#"${dir}"/}
+        if [ -L "${e}" ]; then
+            [ "$(readlink "${e}")" = "${target}/${rel}" ] || return 1
+        elif [ ! -d "${e}" ]; then
+            return 1
+        fi
+    done < <(find "${dir}" -mindepth 1 -print0)
+    return 0
+}
+
 prune() {
     local repo=$1 days=${2:-30} d
     [ -d "${repo}/.flow-src" ] || return 0
@@ -104,6 +119,16 @@ link_outputs() {
         # designs/<d>/reports): reached through that link, nothing to do, and a
         # link made through it would be made in the checkout.
         under_link "${copy}" "${p}" && continue
+        # A directory an earlier, deeper link made (`--hdl spire` links
+        # designs/<d>/build/spire, and `mkdir -p` below makes designs/<d>/build
+        # a plain directory of the copy to hold it): nothing in it but links to
+        # the same place in the checkout, so the link this run asks for reaches
+        # all of them. Without this, whichever run used the copy first decided
+        # whether a default run on it could start at all.
+        if [ -d "${copy}/${p}" ] && only_links_into "${copy}/${p}" "${repo}/${p}" \
+                && [ -z "$(git -C "${copy}" ls-files -- "${p}" 2>/dev/null)" ]; then
+            rm -r "${copy:?}/${p}"
+        fi
         [ -e "${copy}/${p}" ] && die "--link ${p}: the copy holds it as content, not output"
         mkdir -p "${repo}/${p}" "$(dirname "${copy}/${p}")"
         ln -s "${repo}/${p}" "${copy}/${p}"

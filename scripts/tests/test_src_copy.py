@@ -113,6 +113,32 @@ def test_an_output_root_no_run_has_written_is_made_and_linked(repo: Path) -> Non
     assert git(src, "status", "--porcelain") == git(repo, "status", "--porcelain")
 
 
+def test_a_deeper_link_first_does_not_block_the_root(repo: Path) -> None:
+    """`--hdl spire` links designs/<d>/build/spire, which makes designs/<d>/build
+    a plain directory of the copy. A default run on the same copy then links
+    designs/<d>/build itself, and used to die "holds it as content" — so the
+    suite went red or green depending on which flow test touched the copy first."""
+    src = copy(repo)
+    (src / "designs/d/build").unlink()                 # as for a root no run had written
+    link(repo, src, "designs/d/build/spire")
+    assert not (src / "designs/d/build").is_symlink()
+    link(repo, src, "designs/d/build")
+    assert (src / "designs/d/build").is_symlink()
+    assert (src / "designs/d/build/out.txt").read_text() == "a build\n"
+    assert (repo / "designs/d/build/spire").is_dir()
+
+
+def test_real_content_is_still_refused(repo: Path) -> None:
+    src = copy(repo)
+    (src / "designs/d/build").unlink()
+    (src / "designs/d/build").mkdir()
+    (src / "designs/d/build/made-here.txt").write_text("not a link\n")
+    out = subprocess.run(["bash", str(SRC_COPY), "--link", str(repo), str(src), "designs/d/build"],
+                         capture_output=True, text=True)
+    assert out.returncode != 0 and "holds it as content" in out.stderr
+    assert (src / "designs/d/build/made-here.txt").exists()
+
+
 def test_a_submodule_is_a_link_and_not_a_type_change(repo: Path, tmp_path: Path) -> None:
     sub = tmp_path / "sub"
     sub.mkdir()
