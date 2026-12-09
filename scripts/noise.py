@@ -380,8 +380,6 @@ def _tool_line(stage: str, path: Path) -> str:
         if stage == "synth" and line.startswith("# yosys:"):
             return re.sub(r"\s*\(git sha1 ([0-9a-f]+)[^)]*\)", r" (\1)", line[len("# yosys:"):].strip()
                           ).split(" [")[0]
-        if stage == "pnr" and line.startswith("openroad\t"):
-            return "OpenROAD " + line.split("\t")[1]
     return ""
 
 

@@ -222,23 +222,23 @@ The values plotted, as the log writes them (the table view of both figures):
 | F12 | probe | TT | sweep | — | — | ~204 | — | — | — | — | — | — |
 | F13 | kept | TT | 250 | 240 | yes | ~208 | 454 | 510 | 3 | 7.03 | 1.76 | −144 ps, +127 µm² |
 | F14 | reproduction | TT | 250 | — | — | — | 454 | — | 3 | 7.03 | — | — |
-| I0 | kept | TT | 250 | 240.34 | yes | — | 454 | 510 | 3 | 7.03 | 1.76 | +0.34 ps, ±0 µm² |
+| I0 | kept | TT | 250 | 240.34 | yes | — | 454 | 510 | 3 | 7.03 | 1.76 | +0.34 ps (within noise), ±0 µm² (within noise) |
 | I1 | probe | TT | 100 | 204.70 | no | — | 534 | 510 | 3 | — | — | −35.64 ps, +80 µm² |
 | I2 | kept | TT | 250 | 211 | yes | ~175 | 529 | 708 | 5 | 8.84 | 2.21 | +6.3 ps, −5 µm² |
 | I3 | kept | TT | 181.8 | 178.12 | yes | ~175 | 551 | 719 | 5 | 12.6 | 2.29 | −32.88 ps, +22 µm² |
 | I4 | kept | TT | 181.8 | 185.81 | no | — | 569 | 768 | 6 | — | — | +7.69 ps, +18 µm² |
 | I5 | kept | TT | 166.7 | 173.97 | no | — | 595 | 771 | 6 | — | — | −11.84 ps, +26 µm² |
 | I6 | kept | TT | 166.7 | 190.27 | no | — | 548 | 759 | 6 | — | — | +16.3 ps, −47 µm² |
-| I7 | kept | TT | 166.7 | 168.74 | no | — | 550 | 759 | 6 | — | — | −21.53 ps, +2 µm² |
-| I8 | kept | TT | 166.7 | 164.12 | yes | ~157–159 | 597 | 759 | 6 | 15.3 | 2.55 | −4.62 ps, +47 µm² |
+| I7 | kept | TT | 166.7 | 168.74 | no | — | 550 | 759 | 6 | — | — | −21.53 ps, +2 µm² (within noise) |
+| I8 | kept | TT | 166.7 | 164.12 | yes | ~157–159 | 597 | 759 | 6 | 15.3 | 2.55 | −4.62 ps (within noise), +47 µm² |
 | I10 | kept | TT | 153.8 | 144.28 | yes | ~145–147 | 612 | 777 | 6 | 16.7 | 2.57 | −19.84 ps, +15 µm² |
-| I11 | kept | TT | 153.8 | 142.59 | yes | ~134–136 | 553 | 773 | 6 | 14.6 | 2.25 | −1.69 ps, −59 µm² |
+| I11 | kept | TT | 153.8 | 142.59 | yes | ~134–136 | 553 | 773 | 6 | 14.6 | 2.25 | −1.69 ps (within noise), −59 µm² |
 | I12 | kept | TT | 140 | 134.16 | yes | — | 564 | 773 | 6 | 16.7 | 2.34 | −8.43 ps, +11 µm² |
-| I13 | kept | TT | 137 | 135.07 | yes | — | 569 | 773 | 6 | 16.8 | 2.30 | +0.91 ps, +5 µm² |
+| I13 | kept | TT | 137 | 135.07 | yes | — | 569 | 773 | 6 | 16.8 | 2.30 | +0.91 ps (within noise), +5 µm² |
 | I14 | kept | TT | 113 | 112.34 | yes | — | 833 | 1528 | 16 | 35.1 | 3.97 | −22.73 ps, +264 µm² |
-| I15 | kept | TT | 113 | 112.14 | yes | — | 861 | 1542 | 16 | 34.4 | 3.89 | −0.2 ps, +28 µm² |
+| I15 | kept | TT | 113 | 112.14 | yes | — | 861 | 1542 | 16 | 34.4 | 3.89 | −0.2 ps (within noise), +28 µm² |
 
-The last column is each step's change against the step before it. This design has no measured noise floor yet (`scripts/noise.py measure`, then `record`), so none of those changes can be told from the tools' own noise.
+The last column is each step's change against the step before it, marked *within noise* where it is no larger than this design's measured floor: ±5 ps of setup slack and ±4 µm² of routed area, the spread over 4 name permutations of identical logic at `967c1aa6` (2026-12-09, [`noise.yaml`](../noise.yaml)). The floor was measured on the RTL of that commit; for the earlier structures it stands for the same tools' motion, not a measurement of theirs, and a spread of a few samples is a lower bound on the noise.
 
 ### Throughput against area
 

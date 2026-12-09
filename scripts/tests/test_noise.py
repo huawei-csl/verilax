@@ -122,7 +122,7 @@ def _fake_build(tmp_path: Path) -> Path:
     (tmp_path / "pnr").mkdir()
     for seed, fmax in ((1, "8917.12"), (2, "8800.00")):
         (tmp_path / "pnr" / f"pnr-noise-s{seed}.txt").write_text(
-            f"openroad\tv2.0-1\ndesign_area_um2\t861\nsetup_slack_ns\t0.00{seed}\nfmax_mhz\t{fmax}\n")
+            f"design_area_um2\t861\nsetup_slack_ns\t0.00{seed}\nfmax_mhz\t{fmax}\n")
     (tmp_path / "pnr" / "pnr-clk100ps.txt").write_text("fmax_mhz\t1\n")   # not a sample
     return tmp_path
 

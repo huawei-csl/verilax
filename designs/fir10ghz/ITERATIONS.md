@@ -35,6 +35,13 @@ full run, `scripts/noise.py ab --design fir10ghz --a <main's build> --b <the
 worktree's build>` compares the two netlists over several permutations each in
 minutes.
 
+**The first floor puts the 113 ps closure inside the noise.** Measured on
+2026-12-09 at `967c1aa6`: the routed setup slack moves by 5 ps and the area by
+4 µm² over four permutations, synthesis area by 0.07 µm². I15's +0.86 ps at 113 ps
+is a fifth of that floor, and none of the four permutations closed: they missed
+by 0 to 5 ps, with 1 to 33 failing endpoints. 113 ps is where this RTL sits, not a
+margin it holds.
+
 `F1`…`Fn` are `fir`'s own history before the fork, oldest first; `I0` is the
 fork reproducing `fir`'s result; `I1`… are this design's steps.
 
