@@ -21,8 +21,14 @@ the next acceptance by `k` cycles and loses nothing ([[IO-BP-001]]).
 ## Clock period {#CON-TIME-001}
 <!-- ndf: kind=constraint level=tbd layer=L2 status=draft since=0.1 refines=CON-RATE-001 depends-on=CON-TECH-001 -->
 
-The clock period is ⟨TBD⟩ ([[Q-001]]). Nothing has been synthesised, and this
-tree does not state a period it has not measured.
+The clock period is ⟨TBD⟩ ([[Q-001]]). This tree does not state a requirement
+it has not decided.
+
+What has been measured, as information and not as a requirement: the
+implementation in `designs/aes/hw/` closes at PERIOD ps in ASAP7 at the typical
+corner with RVT cells, and not at the 380 ps probe, where its worst path is
+about 600 ps ([[D-0005]]). The flow builds against PERIOD ps until [[Q-001]]
+closes.
 
 The longest register-to-register path is known in shape: from `state` through
 one S-box, MixColumns and the round-key XOR back to `state`, in parallel with
