@@ -44,6 +44,7 @@ ndf/
   50-verification/      VER-*   the pin, the elaboration, the benches' configuration, the
                                 suite's three testbenches
   decisions/            D-*     decision records
+  open/                 Q-*     open questions
 ```
 
 ## Conventions
@@ -57,5 +58,6 @@ are relative to the package's `ibex/` directory, which
 Baseline `spec-v0.1`, `status=draft`. Four of the seven acceptance criteria run
 on every test run; the three that run the suite's testbenches run when
 `PULP_SUITE_TESTBENCH=1`, and on 2026-12-09 all 86 of their cases passed. The
-boot fetch enable, the interrupt mapping and the ASAP7 timing constraint have no
-check ([[BOOT-FETCH-001]], [[IRQ-MAP-001]], [[CON-CLK-001]]).
+fetch enable and the interrupt mapping have no check, because no bench here
+drives either ([[Q-001]]); the ASAP7 timing constraint ([[CON-CLK-001]]) has
+none until the flow can synthesise a fetched file list.

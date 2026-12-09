@@ -8,7 +8,7 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 ### 2026-12-09 — tree opened at `spec-v0.1`, projecting the suite's package at its pin
 
 - **Author:** agent · **Commit:** this entry's
-- **Scope:** the whole tree · prefixes `CHR` `ARCH` `PRM` `ISA` `BOOT` `MEM` `IRQ` `IO` `CON` `VER` `D` · baseline `spec-v0.1`
+- **Scope:** the whole tree · prefixes `CHR` `ARCH` `PRM` `ISA` `BOOT` `MEM` `IRQ` `IO` `CON` `VER` `D` `Q` · baseline `spec-v0.1`
 - **Kind:** added
 - **Source:** the PULP benchmark suite v0.2.2, `ibex/` at the pin
   `hdl/scripts/pulp-suite.sh` names: `variants/minimal/ibex_minimal_synth.sv`,
@@ -26,6 +26,6 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
   `BOOT-FETCH-001`; `MEM-PORT-001`, `MEM-MIS-001`, `MEM-PREF-001`;
   `IRQ-MAP-001`; `IO-PORT-001`; `CON-CLK-001`; `VER-PIN-001`, `VER-ELAB-001`,
   `VER-PORT-001`, `VER-BENCH-001`, `VER-COMP-001`, `VER-SYS-001`,
-  `VER-COSIM-001`; `D-0001`, `D-0002`, `D-0003`.
+  `VER-COSIM-001`; `D-0001`, `D-0002`, `D-0003`; `Q-001`.
 - **Clauses modified:** none. Every clause carries `since=0.1` and `status=draft`.
 - **Invalidates:** nothing — there was no prior state.
