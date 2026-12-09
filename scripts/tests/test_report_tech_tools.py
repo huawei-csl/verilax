@@ -393,3 +393,43 @@ def test_an_old_run_with_both_yosys_keys_shows_both(tmp_path):
     assert "| yosys on PATH (impl-gate, rtl) | `Yosys 0.40` |" in prov
     assert "| yosys of synth, lec, pnr, signoff (YOSYS_EXE) | `Yosys 0.99 (/opt/yosys/bin/yosys)` |" in prov
     assert "which this run did not record" not in prov
+
+
+def _vt_source(orfs: Path, cfg: Path, work: Path, env: dict | None = None) -> str:
+    r = subprocess.run(
+        ["bash", "-c", f'. {TECH_KEYS}; orfs_vt_source "$1" "$2" "$3" "$4"', "_",
+         str(orfs), str(cfg), str(work), str(REPO_ROOT)],
+        capture_output=True, text=True, timeout=120, env=env)
+    assert r.returncode == 0, r.stderr
+    return r.stdout.strip()
+
+
+def test_vt_from_names_the_file_that_set_it_not_orfs_default(tmp_path):
+    """ORFS fills ASAP7_USE_VT from its own default, so the resolved value is
+    never empty; `vt_from` once said "ASAP7_USE_VT in <config.mk>" for a config
+    that named no flavour at all. It now reads make's database for the file."""
+    orfs = _orfs_flow()
+    if orfs is None:
+        pytest.skip("no ORFS checkout with an asap7 platform on this host")
+    fir = REPO_ROOT / "designs" / "fir" / "pnr" / "config.mk"
+    assert _vt_source(orfs, fir, tmp_path / "w1") == "ASAP7_USE_VT in designs/fir/pnr/config.mk"
+
+    silent = tmp_path / "silent" / "config.mk"
+    silent.parent.mkdir()
+    silent.write_text("".join(l for l in fir.read_text().splitlines(keepends=True)
+                              if "ASAP7_USE_VT" not in l)
+                      .replace("$(dir $(DESIGN_CONFIG))", str(fir.parent) + "/"))
+    assert _vt_source(orfs, silent, tmp_path / "w2").startswith(
+        "platform default (ASAP7_USE_VT unset in ")
+
+    # A block config that includes its parent's (xiangshan's XSTop does): the
+    # row names the file the assignment is in, not the one handed to make.
+    child = tmp_path / "silent" / "child" / "config.mk"
+    child.parent.mkdir()
+    parent = tmp_path / "silent" / "parent.mk"
+    parent.write_text(silent.read_text() + "export ASAP7_USE_VT = LVT\n")
+    child.write_text(f"include {parent}\n")
+    assert _vt_source(orfs, child, tmp_path / "w3") == f"ASAP7_USE_VT in {parent}"
+
+    env = dict(os.environ, ASAP7_USE_VT="SLVT")
+    assert _vt_source(orfs, silent, tmp_path / "w4", env) == "ASAP7_USE_VT from the environment"

@@ -91,3 +91,29 @@ orfs_temperature_args() {
         printf '%s_TEMPERATURE=%sC\n' "$(orfs_corner_of "${c}")" "$(awk -v t="${t}" 'BEGIN { printf "%g", t }')"
     done
 }
+
+# orfs_vt_source <orfs-flow-dir> <config.mk> <work-home> <repo-dir> [make-arg]...
+#   -> the `vt_from` row: which file gave ASAP7_USE_VT its value.
+# The resolved value cannot say: ORFS fills ASAP7_USE_VT from its own
+# variables.yaml default (scripts/variables.mk), so it is never empty, and a
+# config that names no flavour used to read as one that did. make's database
+# (-p) records above each variable where its last assignment came from -- a
+# file and line, `environment` or `command line` -- which is the answer.
+orfs_vt_source() {
+    local orfs=$1 config=$2 work=$3 repo=$4 src f
+    shift 4
+    src=$(make -C "${orfs}" DESIGN_CONFIG="${config}" WORK_HOME="${work}" "$@" \
+              -p --eval='print-nothing: ; @:' print-nothing -s 2>/dev/null \
+          | awk '/^# /{c=$0; next} /^(export )?ASAP7_USE_VT :?= /{print c; exit}' || true)
+    case "${src}" in
+        "# makefile (from '"*)
+            f=${src#"# makefile (from '"}; f=${f%"', line "*}
+            case "${f}" in
+                "${orfs}"/*) echo "platform default (ASAP7_USE_VT unset in ${config#"${repo}/"})" ;;
+                *)           echo "ASAP7_USE_VT in ${f#"${repo}/"}" ;;
+            esac ;;
+        "# environment"*)  echo "ASAP7_USE_VT from the environment" ;;
+        "# command line"*) echo "ASAP7_USE_VT on the make command line" ;;
+        *)                 echo "not recorded (make did not report ASAP7_USE_VT)" ;;
+    esac
+}

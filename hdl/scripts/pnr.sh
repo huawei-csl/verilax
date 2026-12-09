@@ -341,7 +341,8 @@ CORNER_EFF=${CORNER_Q%%|*}
 CORNER_V=$(printf '%s' "${CORNER_Q}" | cut -d'|' -f2)
 CORNERS_EFF=$(printf '%s' "${CORNER_Q}" | cut -d'|' -f3)
 VT_EFF=$(printf '%s' "${CORNER_Q}" | cut -d'|' -f4)
-VT_ASKED=$(printf '%s' "${CORNER_Q}" | cut -d'|' -f5)
+# field 5, ASAP7_USE_VT as resolved, is not read: ORFS defaults it, so it
+# cannot say who named it -- orfs_vt_source (tech-keys.sh) asks make's database.
 CORNER_T=$(printf '%s' "${CORNER_Q}" | cut -d'|' -f6)
 # corner_libfiles <TT|FF|SS> — the liberty files ORFS reads for that corner.
 corner_libfiles() {
@@ -586,8 +587,8 @@ if [ "${coherent}" = 1 ]; then
             # shellcheck disable=SC2046  # the liberty list is space-separated paths
             tech_keys "${VT_EFF%% *}" "${SETUP_CORNER}" "$(orfs_corner_of "${SETUP_CORNER}")" \
                 $(corner_libfiles "${SETUP_CORNER}")
-            printf 'vt_from\t%s\n' "$([ -n "${VT_ASKED}" ] \
-                && echo "ASAP7_USE_VT in ${CONFIG#"${REPO_DIR}/"}" || echo 'platform default (ASAP7_USE_VT unset)')"
+            printf 'vt_from\t%s\n' "$(orfs_vt_source "${ORFS}" "${CONFIG}" "${WORK}" "${REPO_DIR}" \
+                ${ORFS_TEMP_ARGS[@]+"${ORFS_TEMP_ARGS[@]}"})"
             [ "${VT_EFF}" = "${VT_EFF%% *}" ] || printf 'vt_list\t%s\n' "${VT_EFF}"
         fi
         [ -n "${HOLD_CORNER}" ]  && printf 'hold_corner\t%s\n' "${HOLD_CORNER}"
