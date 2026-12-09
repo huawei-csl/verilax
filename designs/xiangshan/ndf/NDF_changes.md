@@ -16,6 +16,23 @@ because a clause that did not move may have stopped being true.
 
 ---
 
+## 2026-12-09 — D-0013: hold is read at FF beside setup at TT
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `decisions/D-0013.md` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** the pnr configs as of commit 26196d68, which set `CORNER = TC` and
+  no `CORNERS`; fir's and cva6-ara's `pnr/config.mk`; cva6-ara's `D-0010`
+- **Clauses added:** [[D-0013]]
+- **Clauses modified:** none. [[D-0008]]'s "characterised at one TT corner only"
+  stays true of the generated views; [[D-0013]] adds a derived FF view beside them.
+  No `since=` changes.
+- **Invalidates:** every place-and-route result of this design as a hold figure:
+  the eight hardened blocks and their `_typ.lib` abstracts were built and
+  hold-repaired at TT alone. The assembly over them stays single-corner, and says
+  so, until each block is re-hardened under its config's `CORNERS`. The surface
+  map gains `D-0013: meta`.
+
 ## 2026-12-02 — the prose catches up with D-0007: elaborated here, not simulated here
 
 - **Author:** agent · **Commit:** this entry's

@@ -6,7 +6,7 @@
 #
 # hdl/scripts/synth.sh calls this for a design whose RTL this repository does
 # not generate, before handing pnr/config.mk to ORFS -- the same hook cva6-ara's
-# source list uses. Here it does three things, each only when its input moved:
+# source list uses. Here it does four things, each only when its input moved:
 #
 #   1. elaborate.     designs/xiangshan/hw/elaborate.sh, when build/rtl has no
 #                     elaboration of the pin (elaborate.tsv names the pin it
@@ -17,6 +17,10 @@
 #   3. macro views.   hdl/scripts/gen-srams.sh with a bit mask, into
 #                     <work-dir>/views/{lef,lib,verilog} -- what config.mk's
 #                     ADDITIONAL_LEFS/LIBS bind.
+#   4. FF views.      derate-views-ff.py derives <work-dir>/views/lib_ff from
+#                     views/lib (D-0013): the bc corner's macro liberty, which
+#                     the configs' CORNERS = tc bc reads hold against. It
+#                     rewrites only a file whose text changed.
 #
 # Nothing here is committed output: the views are derived from the elaboration
 # on every run, so a pin move that changes a cache changes the macros with it.
@@ -55,5 +59,8 @@ if ! cmp -s "$WORK/srams.cfg" "$WORK/views/srams.cfg" 2>/dev/null; then
         "$WORK/srams.cfg" "$WORK/views" "$DESIGN_DIR/build/srams" >&2
     cp "$WORK/srams.cfg" "$WORK/views/srams.cfg"
 fi
+
+# 4. The macros' FF views, for the bc corner.
+"$PYTHON" "$HERE/derate-views-ff.py" "$WORK" >&2
 echo "gen-sources.sh: $(ls "$WORK/views/lef" | wc -l) macro views under ${WORK#"$REPO/"}/views" >&2
 }; exit

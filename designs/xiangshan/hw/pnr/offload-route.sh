@@ -14,7 +14,8 @@
 #   designs/xiangshan/hw/pnr/offload-route.sh <Block> cancel   # scancel the submitted job
 #
 #   <Block> XSTop is the top assembled over the blocks (pnr/XSTop/config.mk,
-#   #120o): FROM=synth, and the payload carries each block's LEF and _typ.lib.
+#   #120o): FROM=synth, and the payload carries each block's LEF and _typ.lib
+#   (_tc.lib and _bc.lib for a block hardened under CORNERS, D-0013).
 #
 #   Env: MEM_GB=256  CPUS=32  TIME=3-00:00:00  PART=<cluster.env SLURM_OFFLOAD_PARTITION>
 #        NODE=<pin one node>  EXCLUDE=<cluster.env SLURM_DOCKER_EXCLUDE>  DRY=1  RESUME=1
@@ -246,8 +247,15 @@ design_payload() {
         printf '%s\n' designs/xiangshan/pnr/config.mk designs/xiangshan/pnr/constraint.sdc
         local b
         for b in $TOP_BLOCKS; do
-            printf '%s\n' "$WORK_REL/results/asap7/xiangshan_$b/base/$b.lef" \
-                           "$WORK_REL/results/asap7/xiangshan_$b/base/${b}_typ.lib"
+            # A block hardened under CORNERS (D-0013) has a timing model per corner;
+            # one hardened before it has the single _typ.lib.
+            local r="$WORK_REL/results/asap7/xiangshan_$b/base"
+            printf '%s\n' "$r/$b.lef"
+            if [ -f "$REPO_DIR/$r/${b}_tc.lib" ]; then
+                printf '%s\n' "$r/${b}_tc.lib" "$r/${b}_bc.lib"
+            else
+                printf '%s\n' "$r/${b}_typ.lib"
+            fi
         done
     else
         printf '%s\n' "designs/xiangshan/pnr/$BLOCK/constraint.sdc"
@@ -578,6 +586,11 @@ cmd_check() {
     while read -r p; do
         [ -e "$TOOLS_MOUNT/$p" ] || { echo "  MISSING tools $p"; missing=1; }
     done < <(tools_payload)
+    # The bc corner's macro views (D-0013): the configs stop make without them, so a
+    # job shipped without them would fail at its first make, on the cluster.
+    python3 "$REPO_DIR/designs/xiangshan/hw/syn/derate-views-ff.py" \
+        "$REPO_DIR/designs/xiangshan/build/syn" --check \
+        || fail "no FF macro views -- run designs/xiangshan/hw/syn/derate-views-ff.py designs/xiangshan/build/syn"
     if [ "$FROM" = synth ]; then
         [ "$missing" -eq 0 ] || fail "payload incomplete -- the top's source set (hw/syn/gen-sources.sh) and fakeram views must exist"
         say "from synth: $(grep -c . "$REPO_DIR/designs/xiangshan/build/syn/xstop.files.f") source file(s), goals $GOALS"

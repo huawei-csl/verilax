@@ -16,7 +16,8 @@
 # synth, and build a missing one by running that block's whole flow on the host.
 # So the abstracts are listed here by hand, where the block chains wrote them,
 # under the same build root: build/pnr/results/asap7/xiangshan_<Block>/base/
-# <Block>.lef, <Block>_typ.lib and 6_final.gds (the last for the merge). A missing
+# <Block>.lef, <Block>_typ.lib (or _tc.lib and _bc.lib: corners, below) and
+# 6_final.gds (the last for the merge). A missing
 # one stops make with no rule to build it. Synth blackboxes the block modules from
 # those libs (ORFS's slang path passes --blackboxed-module for every liberty
 # cell), so the top's netlist is what is left. Over the first five that was ~1.25 M
@@ -40,8 +41,30 @@ XS_CORE_BLOCKS = Frontend MemBlock Backend L2Top
 XS_BLOCK_VARIANT = $(if $(filter $(1),$(XS_CORE_BLOCKS)),facing,base)
 XS_BLOCK_RES = $(WORK_HOME)/results/$(PLATFORM)/$(DESIGN_NICKNAME)_$(1)/$(call XS_BLOCK_VARIANT,$(1))
 export ADDITIONAL_LEFS += $(foreach b,$(XS_BLOCKS),$(call XS_BLOCK_RES,$(b))/$(b).lef)
-export ADDITIONAL_LIBS += $(foreach b,$(XS_BLOCKS),$(call XS_BLOCK_RES,$(b))/$(b)_typ.lib)
+export ADDITIONAL_LIBS += $(foreach b,$(XS_BLOCKS),$(call XS_BLOCK_TC_LIB,$(b)))
 export ADDITIONAL_GDS  += $(foreach b,$(XS_BLOCKS),$(call XS_BLOCK_RES,$(b))/6_final.gds)
+
+# --- corners (D-0013) ---------------------------------------------------------------
+# ../config.mk declares CORNERS = tc bc, so that hold is read at FF. The top can only
+# do that where every block has an FF timing model too. A block hardened under its
+# config's CORNERS has two, <Block>_tc.lib and <Block>_bc.lib (ORFS's
+# generate_abstract writes one per corner); one hardened before D-0013 has a single
+# <Block>_typ.lib, timed at TT. So the tc corner (and synth's blackboxing, through
+# ADDITIONAL_LIBS) reads _tc.lib where it exists and _typ.lib otherwise, the bc
+# corner reads every _bc.lib, and while any block has none the assembly runs at TC
+# alone, with a warning naming the blocks, rather than timing those blocks' boundary
+# at bc against their TT models. Re-hardening the named blocks is what lifts it.
+XS_BLOCK_TC_LIB = $(or $(wildcard $(call XS_BLOCK_RES,$(1))/$(1)_tc.lib),$(call XS_BLOCK_RES,$(1))/$(1)_typ.lib)
+XS_BLOCK_BC_LIB = $(wildcard $(call XS_BLOCK_RES,$(1))/$(1)_bc.lib)
+XS_BLOCKS_NO_BC = $(strip $(foreach b,$(XS_BLOCKS),$(if $(call XS_BLOCK_BC_LIB,$(b)),,$(b))))
+export BC_LIB_FILES += $(foreach b,$(XS_BLOCKS),$(call XS_BLOCK_BC_LIB,$(b)))
+# CORNERS is lazy (the abstracts are looked for when it is read, not when this file
+# is) and ORFS expands it, and every other variable, thousands of times, so the
+# warning carries its own condition and is said once per make.
+export CORNERS = $(if $(XS_BLOCKS_NO_BC),$(XS_SINGLE_CORNER_WARNING),tc bc)
+XS_SINGLE_CORNER_WARNING = $(if $(XS_WARNED)$(if $(XS_BLOCKS_NO_BC),,no),,$(eval XS_WARNED := 1)$(warning \
+    xiangshan XSTop: single corner (TC), hold NOT read at FF -- no <Block>_bc.lib for: \
+    $(XS_BLOCKS_NO_BC) (D-0013)))
 
 # --- floorplan ---------------------------------------------------------------------
 # The five blocks are 5.72 mm2 of the die (OpenLLC alone 1880 um square, its four

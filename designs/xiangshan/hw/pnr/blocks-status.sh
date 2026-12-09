@@ -73,8 +73,11 @@ for b in $BLOCKS; do
     jid="$(cat "$PNR/.offload-$b-jobid" 2>/dev/null || echo -)"
     jst=""
     lef="$res/$b.lef"; lib="$res/${b}_typ.lib"; gds="$res/6_final.gds"
+    # Hardened under CORNERS (D-0013): one timing model per corner, no _typ.lib.
+    libbc=""
+    [ -f "$res/${b}_tc.lib" ] && { lib="$res/${b}_tc.lib"; libbc="$res/${b}_bc.lib"; }
     echo "[blocks] --- $b (last cluster job $jid)"
-    for f in "$lef" "$lib" "$gds" "$res/6_final.odb" "$res/5_route.odb"; do
+    for f in "$lef" "$lib" ${libbc:+"$libbc"} "$gds" "$res/6_final.odb" "$res/5_route.odb"; do
         if [ -f "$f" ]; then
             printf '[blocks]     have %-60s %6s  %s\n' "$(rel "$f")" "$(size "$f")" "$(date -r "$f" '+%F %H:%M')"
         else

@@ -17,6 +17,21 @@
 export PLATFORM        = asap7
 export CORNER          = TC
 
+# Hold at FF beside setup at TT (D-0013), as ../config.mk explains: two STA corners,
+# bc reading ASAP7's FF cells and the macros' FF views that hw/syn/derate-views-ff.py
+# derives into views/lib_ff/, and make refuses a build root that lacks them. With
+# CORNERS set, ORFS's generate_abstract writes this block's timing model once per
+# corner, <Block>_tc.lib and <Block>_bc.lib, where a single-corner run wrote
+# <Block>_typ.lib; ../XSTop/config.mk reads either.
+XS_TT_MACRO_LIBS = $(sort $(wildcard $(XS_WORK)/views/lib/*.lib))
+XS_FF_MACRO_LIBS = $(sort $(wildcard $(XS_WORK)/views/lib_ff/*.lib))
+XS_FF_GUARD      = $(if $(filter-out $(notdir $(XS_FF_MACRO_LIBS)),$(notdir $(XS_TT_MACRO_LIBS))),$(error \
+    xiangshan: $(XS_WORK)/views/lib has macro views with no FF twin in lib_ff, so the bc \
+    corner cannot time them -- run designs/xiangshan/hw/syn/derate-views-ff.py $(XS_WORK)))
+export CORNERS         = tc bc
+export TC_LIB_FILES    = $(TC_NLDM_LIB_FILES) $(ADDITIONAL_LIBS)
+export BC_LIB_FILES    = $(BC_NLDM_LIB_FILES) $(XS_FF_MACRO_LIBS)$(XS_FF_GUARD)
+
 export DESIGN_NAME     = MemMisc
 export DESIGN_NICKNAME = xiangshan_MemMisc
 

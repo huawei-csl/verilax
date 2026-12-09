@@ -9,9 +9,39 @@
 
 export PLATFORM        = asap7
 
-# TT, as cva6-ara: the generated macro views are characterised at
-# tt_1.0_25.0 only, so a second corner would leave every macro without liberty.
+# TT, as cva6-ara: the corner NDF D-0009/D-0012 time this design at, and the one
+# the generated macro views are characterised at (tt_1.0_25.0, D-0008). CORNER is
+# what the single-corner consumers read: yosys maps against LIB_FILES, and
+# PWR_NETS_VOLTAGES against VOLTAGE.
 export CORNER          = TC
+
+# THE SECOND CORNER, WHICH IS WHAT HOLD IS READ AT (D-0013), as fir and cva6-ara.
+# fir's config explains the mechanism: read_liberty.tcl defines one STA corner per
+# CORNERS entry and reads <UPPER>_LIB_FILES into each, so max analysis reports setup
+# at tc and min analysis reports hold at bc, and every repair_timing repairs each
+# against the corner that bounds it. Until this line hold was read at TT only.
+#
+# The macros. FakeRAM2.0 writes a TT view and nothing else, so the bc corner reads
+# views/lib_ff/, which hw/syn/derate-views-ff.py derives from views/lib/ on every
+# synth (gen-sources.sh) by cva6-ara's derivation: clk->q, output transition and
+# setup x0.72, hold kept at TT's 50 ps. It lives outside views/lib/ so
+# ADDITIONAL_LIBS, which yosys and the single-corner LIB_FILES read, stays TT. A
+# build root whose views predate the derivation has views/lib/ without lib_ff/, and
+# the bc corner would then time every macro arc at nothing; XS_FF_GUARD stops make
+# instead, naming the one command that fixes it. Every alias is `=` (lazy): the
+# platform is included after this file, and the views exist only once synth ran.
+#
+# Not bought: one RC corner still serves both, and there is no SS view, so setup is
+# read at TT as before. The block configs (pnr/<Block>/config.mk) carry the same
+# lines; XSTop/config.mk inherits these and reads the blocks' own bc abstracts.
+XS_TT_MACRO_LIBS = $(sort $(wildcard $(XS_WORK)/views/lib/*.lib))
+XS_FF_MACRO_LIBS = $(sort $(wildcard $(XS_WORK)/views/lib_ff/*.lib))
+XS_FF_GUARD      = $(if $(filter-out $(notdir $(XS_FF_MACRO_LIBS)),$(notdir $(XS_TT_MACRO_LIBS))),$(error \
+    xiangshan: $(XS_WORK)/views/lib has macro views with no FF twin in lib_ff, so the bc \
+    corner cannot time them -- run designs/xiangshan/hw/syn/derate-views-ff.py $(XS_WORK)))
+export CORNERS         = tc bc
+export TC_LIB_FILES    = $(TC_NLDM_LIB_FILES) $(ADDITIONAL_LIBS)
+export BC_LIB_FILES    = $(BC_NLDM_LIB_FILES) $(XS_FF_MACRO_LIBS)$(XS_FF_GUARD)
 
 export DESIGN_NAME     = XSTop
 export DESIGN_NICKNAME = xiangshan
