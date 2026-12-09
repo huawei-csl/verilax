@@ -79,7 +79,7 @@ another's reference, which MUST fail.
 
 ## The routed design against the suite's constraints {#VER-TIME-001}
 <!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=CON-CLK-001
-     depends-on=VER-PIN-001 model=hdl/scripts/pnr.sh -->
+     depends-on=VER-PIN-001 -->
 
 `scripts/flow.sh --design cv32e40p synth pnr` MUST report `pnr` as closed: the
 suite's SDC read from the fetched package (`pnr/constraint.sdc`), ASAP7 RVT,
