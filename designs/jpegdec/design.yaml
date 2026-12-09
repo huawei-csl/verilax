@@ -2,10 +2,8 @@
 # Schema: scripts/design.py. Every path is repo-relative.
 #
 # The tree specifies the decoding process, with a golden model, and the
-# hardware that performs it (D-0006 to D-0011); nothing implements it yet. The
-# manifest exists so the flow answers for this design stage by stage — `spec`
-# runs, and everything owed an implementation reports the gap by name instead
-# of the design being absent from every table.
+# hardware that performs it (D-0006 to D-0011); designs/jpegdec/hw/ implements
+# it in pyCircuit 6, written from the clauses.
 design: jpegdec
 title: Baseline JPEG decoder — ITU-T T.81 sequential DCT, Motion-JPEG as video
 
@@ -25,6 +23,17 @@ rtl:
 build: designs/jpegdec/build
 tests: designs/jpegdec/tests
 surface:
+
+# Where this design's harness lives, role by role (harness.yaml's `dataflow`
+# roles). The oracle and the stimulus are bound by VER-MODEL-001's `model=`;
+# the stream sets are in tests/jpegdec_cases.py.
+harness:
+  sim-harness: designs/jpegdec/tests/jpegdec_sim.py            # builds once into <build>/sim/
+
+# CON-TIME-001: 1000 ps at ASAP7 TT, RVT (D-0009). designs/jpegdec/pnr/
+# constraint.sdc states the same and takes precedence; this is the fallback
+# synth.sh reads for a design with no SDC.
+clock-ns: 1.0
 
 # ASAP7's threshold flavour, read by hdl/scripts/synth.sh. Stated rather than
 # left to the platform default so the reports name it; a pnr/config.mk, once

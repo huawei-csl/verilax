@@ -25,7 +25,7 @@ CONST_BITS = 13         # the scale of the twelve constants
 PASS1_BITS = 2          # extra precision kept between the two passes
 
 # round(c * 2^13) for the twelve irrational constants of the factorisation.
-# test_jpegdec_model.py pins them to the values the clause states.
+# test_model.py pins them to the values the clause states.
 K_0_298631336 = 2446
 K_0_390180644 = 3196
 K_0_541196100 = 4433
