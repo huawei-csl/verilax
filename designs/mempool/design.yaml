@@ -50,6 +50,13 @@ rtl:
 # precedence; the two are kept in step on purpose.
 clock-ns: 3.0
 
+# ASAP7's threshold-voltage flavour, the one CON-TECH-001 and D-0020 name.
+# Stated here rather than left to synth.sh's fallback so the records name it.
+# Every config.mk under pnr/ states the same flavour as ASAP7_USE_VT; the two
+# must agree, or synthesis and place-and-route map against different libraries.
+# RVT is also what both would pick with nothing stated, so no result moves.
+vt: RVT
+
 build: designs/mempool/build
 
 # Which DRC decks `signoff` runs over the tile's layout -- cva6-ara's split

@@ -22,6 +22,11 @@ export SDC_FILE      = $(abspath $(DESIGN_DIR)/pnr/constraint.sdc)
 export SYNTH_HDL_FRONTEND = slang
 export SYNTH_BLACKBOXES   = fakeram7_256x32m fakeram7_64x256m
 
+# ASAP7's threshold-voltage flavour, stated so the reports name it rather than
+# inherit the platform's default. It must agree with `vt:` in design.yaml:
+# synthesis reads that one and P&R this one, and two flavours would mean two
+# different libraries. RVT is the platform default, so no result changes.
+export ASAP7_USE_VT = RVT
 export CORNER          = TC
 export CORNERS         = tc bc
 export TC_LIB_FILES    = $(TC_NLDM_LIB_FILES) $(ADDITIONAL_LIBS)
