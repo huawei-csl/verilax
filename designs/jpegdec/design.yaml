@@ -22,7 +22,10 @@ rtl:
 
 build: designs/jpegdec/build
 tests: designs/jpegdec/tests
-surface:
+# The clause-to-code surface map: 32 rows, every clause bucketed and every
+# constant of tests/jpegdec_params.py owned (tests/test_ndf_surface.py);
+# tests/test_params.py holds the hardware source to the same constants.
+surface: designs/jpegdec/tests/data/ndf_rtl_surface.yaml
 
 # Where this design's harness lives, role by role (harness.yaml's `dataflow`
 # roles). The oracle and the stimulus are bound by VER-MODEL-001's `model=`;
@@ -56,7 +59,7 @@ ir-limit: CON-IR-001
 flow:
   deps:          run
   spec:          run
-  params:        n/a       no clause-to-code surface map is declared for this design
+  params:        run
   unit:          run
   impl:          run
   impl-gate:     run

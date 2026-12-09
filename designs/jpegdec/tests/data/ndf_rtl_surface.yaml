@@ -1,0 +1,378 @@
+# The jpegdec NDF <-> RTL surface: every clause fact against the constant that states it.
+#
+# Read by scripts/ndf_surface.py and asserted by ../test_ndf_surface.py, which
+# scripts/flow.sh runs as this design's `params` stage. The format is fir's
+# (designs/fir/tests/data/README.md): facts, clauses, code_symbols.
+#
+# NO NDF VALUE IS WRITTEN DOWN HERE. Every row names an extraction, and the value
+# is read out of the clause when the test runs. The code side is
+# ../jpegdec_params.py, which restates the hardware's literals once with their
+# clauses; ../test_params.py finds each of them in designs/jpegdec/hw/.
+#
+# The hardware was written from these clauses, so the map starts green. What it
+# is for is that the two sides move independently afterwards.
+
+version: 1
+
+code:
+  root: designs/jpegdec/tests
+  module: jpegdec_params
+
+facts:
+  - id: k-0-298631336
+    fact: the multiplier 0.298631336 x 2^13
+    unit: value
+    clause: DEC-IDCT-001
+    ndf: {regex: 'b0 = d7 x\s+(\d+)'}
+    code: {symbol: K_0_298631336}
+    relation: eq
+    verdict: agrees
+  - id: k-0-390180644
+    fact: the multiplier 0.390180644 x 2^13
+    unit: value
+    clause: DEC-IDCT-001
+    ndf: {regex: 'z4 = z5 - \(d5 \+ d1\) x (\d+)'}
+    code: {symbol: K_0_390180644}
+    relation: eq
+    verdict: agrees
+  - id: k-0-541196100
+    fact: the multiplier 0.541196100 x 2^13
+    unit: value
+    clause: DEC-IDCT-001
+    ndf: {regex: 'z  = \(d2 \+ d6\) x (\d+)'}
+    code: {symbol: K_0_541196100}
+    relation: eq
+    verdict: agrees
+  - id: k-0-765366865
+    fact: the multiplier 0.765366865 x 2^13
+    unit: value
+    clause: DEC-IDCT-001
+    ndf: {regex: 'e3 = z \+ d2 x (\d+)'}
+    code: {symbol: K_0_765366865}
+    relation: eq
+    verdict: agrees
+  - id: k-0-899976223
+    fact: the multiplier 0.899976223 x 2^13
+    unit: value
+    clause: DEC-IDCT-001
+    ndf: {regex: 'z1 = -\(d7 \+ d1\) x (\d+)'}
+    code: {symbol: K_0_899976223}
+    relation: eq
+    verdict: agrees
+  - id: k-1-175875602
+    fact: the multiplier 1.175875602 x 2^13
+    unit: value
+    clause: DEC-IDCT-001
+    ndf: {regex: 'z5 = \(d7 \+ d3 \+ d5 \+ d1\) x (\d+)'}
+    code: {symbol: K_1_175875602}
+    relation: eq
+    verdict: agrees
+  - id: k-1-501321110
+    fact: the multiplier 1.501321110 x 2^13
+    unit: value
+    clause: DEC-IDCT-001
+    ndf: {regex: 'b3 = d1 x (\d+)'}
+    code: {symbol: K_1_501321110}
+    relation: eq
+    verdict: agrees
+  - id: k-1-847759065
+    fact: the multiplier 1.847759065 x 2^13
+    unit: value
+    clause: DEC-IDCT-001
+    ndf: {regex: 'e2 = z - d6 x (\d+)'}
+    code: {symbol: K_1_847759065}
+    relation: eq
+    verdict: agrees
+  - id: k-1-961570560
+    fact: the multiplier 1.961570560 x 2^13
+    unit: value
+    clause: DEC-IDCT-001
+    ndf: {regex: 'z3 = z5 - \(d7 \+ d3\) x (\d+)'}
+    code: {symbol: K_1_961570560}
+    relation: eq
+    verdict: agrees
+  - id: k-2-053119869
+    fact: the multiplier 2.053119869 x 2^13
+    unit: value
+    clause: DEC-IDCT-001
+    ndf: {regex: 'b1 = d5 x (\d+)'}
+    code: {symbol: K_2_053119869}
+    relation: eq
+    verdict: agrees
+  - id: k-2-562915447
+    fact: the multiplier 2.562915447 x 2^13
+    unit: value
+    clause: DEC-IDCT-001
+    ndf: {regex: 'z2 = -\(d5 \+ d3\) x (\d+)'}
+    code: {symbol: K_2_562915447}
+    relation: eq
+    verdict: agrees
+  - id: k-3-072711026
+    fact: the multiplier 3.072711026 x 2^13
+    unit: value
+    clause: DEC-IDCT-001
+    ndf: {regex: 'b2 = d3 x (\d+)'}
+    code: {symbol: K_3_072711026}
+    relation: eq
+    verdict: agrees
+  - id: const-scale
+    fact: the scale 2^13 of e0 and e1
+    unit: value
+    clause: DEC-IDCT-001
+    ndf: {regex: 'e0 = \(d0 \+ d4\) x (\d+)'}
+    code: {symbol: CONST_SCALE}
+    relation: eq
+    verdict: agrees
+  - id: pass1-shift
+    fact: pass 1's rounding shift
+    unit: bits
+    clause: DEC-IDCT-001
+    ndf: {regex: 'pass 1, each column u:.*?with s = (\d+)'}
+    code: {symbol: PASS1_SHIFT}
+    relation: eq
+    verdict: agrees
+  - id: pass2-shift
+    fact: pass 2's rounding shift
+    unit: bits
+    clause: DEC-IDCT-001
+    ndf: {regex: 'pass 2, each row y:.*?with s = (\d+)'}
+    code: {symbol: PASS2_SHIFT}
+    relation: eq
+    verdict: agrees
+  - id: coef-min
+    fact: the least dequantised coefficient, negated
+    unit: value
+    clause: DEC-RANGE-001
+    ndf: {regex: '-(\d+) <= F <='}
+    code: {symbol: COEF_NEG}
+    relation: eq
+    verdict: agrees
+  - id: coef-max
+    fact: the greatest dequantised coefficient
+    unit: value
+    clause: DEC-RANGE-001
+    ndf: {regex: '<= F <= (\d+)'}
+    code: {symbol: COEF_MAX}
+    relation: eq
+    verdict: agrees
+  - id: dc-symbols
+    fact: symbols in a DC table, at most
+    unit: symbols
+    clause: DEC-SCOPE-001
+    ndf: {regex: 'a DC table of at most\s+(\d+)'}
+    code: {symbol: DC_SYMBOLS_MAX}
+    relation: eq
+    verdict: agrees
+  - id: ac-symbols
+    fact: symbols in an AC table, at most
+    unit: symbols
+    clause: DEC-SCOPE-001
+    ndf: {regex: 'an AC table of at most (\d+)'}
+    code: {symbol: AC_SYMBOLS_MAX}
+    relation: eq
+    verdict: agrees
+  - id: symbol-store
+    fact: the symbol store
+    unit: bytes
+    clause: ARCH-FE-001
+    ndf: {regex: 'one store of (\d+) bytes'}
+    code: {symbol: SYMBOL_STORE}
+    relation: eq
+    verdict: agrees
+  - id: code-end-bits
+    fact: a code limit's end
+    unit: bits
+    clause: ARCH-FE-001
+    ndf: {regex: '\+ L\[l\]\s+(\d+) bits'}
+    code: {symbol: CODE_END_BITS}
+    relation: eq
+    verdict: agrees
+  - id: code-off-bits
+    fact: a code limit's offset
+    unit: bits
+    clause: ARCH-FE-001
+    ndf: {regex: 'mod 512\s+(\d+) bits'}
+    code: {symbol: CODE_OFF_BITS}
+    relation: eq
+    verdict: agrees
+  - id: coef-bits
+    fact: a coefficient in the buffer
+    unit: bits
+    clause: ARCH-XF-001
+    ndf: {regex: '64 x (\d+) bits, zig-zag order'}
+    code: {symbol: COEF_BITS}
+    relation: eq
+    verdict: agrees
+  - id: g-bits
+    fact: a value of the transposition array
+    unit: bits
+    clause: ARCH-XF-001
+    ndf: {regex: '8 rows x 8 values x (\d+) bits'}
+    code: {symbol: G_BITS}
+    relation: eq
+    verdict: agrees
+  - id: pass-bits
+    fact: the pass unit's arithmetic, modulo 2^n
+    unit: bits
+    clause: ARCH-XF-001
+    ndf: {regex: 'arithmetic modulo 2\^(\d+)'}
+    code: {symbol: PASS_BITS}
+    relation: eq
+    verdict: agrees
+  - id: p-bits
+    fact: pass 2's result before the clamp
+    unit: bits
+    clause: ARCH-XF-001
+    ndf: {regex: 'the\s+(\d+)-bit result p'}
+    code: {symbol: P_BITS}
+    relation: eq
+    verdict: agrees
+  - id: in-data-w
+    fact: in_data width
+    unit: bits
+    clause: IO-SIG-001
+    ndf: {block: {row: 'in_data ', nth: 0}}
+    code: {symbol: IN_DATA_W}
+    relation: eq
+    verdict: agrees
+  - id: out-data-w
+    fact: out_data width
+    unit: bits
+    clause: IO-SIG-001
+    ndf: {block: {row: 'out_data ', nth: 0}}
+    code: {symbol: OUT_DATA_W}
+    relation: eq
+    verdict: agrees
+  - id: out-x-w
+    fact: out_x width
+    unit: bits
+    clause: IO-SIG-001
+    ndf: {block: {row: 'out_x ', nth: 0}}
+    code: {symbol: COORD_W}
+    relation: eq
+    verdict: agrees
+  - id: out-y-w
+    fact: out_y width
+    unit: bits
+    clause: IO-SIG-001
+    ndf: {block: {row: 'out_y ', nth: 0}}
+    code: {symbol: COORD_W}
+    relation: eq
+    verdict: agrees
+  - id: error-code-w
+    fact: error_code width
+    unit: bits
+    clause: IO-SIG-001
+    ndf: {block: {row: 'error_code ', nth: 0}}
+    code: {symbol: ERROR_CODE_W}
+    relation: eq
+    verdict: agrees
+  - id: clock
+    fact: the clock period
+    unit: ps
+    clause: CON-TIME-001
+    ndf: {block: {row: 'clock period ', nth: 0}}
+    code: {symbol: CLOCK_PS}
+    relation: eq
+    verdict: agrees
+
+clauses:
+
+  # 00-charter/
+  CHR-INTENT-001: behavioral    # decoding T.81's baseline process; VER-GOLD-001
+  CHR-SCOPE-001: behavioral     # what the block MUST NOT contain
+  CHR-SCOPE-002: behavioral     # conformance is equality with golden(stream)
+  DEF-DCT-001: meta
+  DEF-MARK-001: meta
+  DEF-JPEG-001: meta
+
+  # 10-architecture/structure.md
+  ARCH-TOP-001: behavioral      # two parts, one block between them
+  ARCH-FE-001: fact
+  ARCH-XF-001: fact
+  ARCH-RESET-001: behavioral
+
+  # 20-behavior/decoding.md — the decoding process, checked by the golden runs
+  DEC-SCOPE-001: fact
+  DEC-PROC-001: behavioral
+  DEC-HUFF-001: behavioral
+  DEC-COEF-001: behavioral
+  DEC-DC-001: behavioral
+  DEC-ZZ-001: behavioral        # transform.py's column selection, every block
+  DEC-RANGE-001: fact
+  DEC-IDCT-001: fact
+  DEC-OUT-001: behavioral
+  DEC-ERR-001: behavioral       # VER-ERR-001
+
+  # 30-interfaces/streams.md
+  IO-SIG-001: fact              # the whole list is VER-SIG-001's, against the Verilog
+  IO-IN-001: behavioral
+  IO-OUT-001: behavioral
+  IO-STAT-001: behavioral
+
+  # 40-constraints/constraints.md
+  CON-TECH-001: meta            # how a figure is measured; the flow's, not the code's
+  CON-TIME-001: fact            # held to pnr/constraint.sdc by ../test_params.py
+  CON-RATE-001: behavioral      # VER-RATE-001 reads the bound out of the clause
+  CON-SIZE-001: behavioral      # the 65535 x 1 and 1 x 65535 frames of VER-GOLD-001
+  CON-IR-001: behavioral        # the power grid's IR-drop limit; the `ir-em` stage's
+
+  # 50-verification/ — each is a test, not a number
+  VER-IDCT-001: behavioral
+  VER-XDEC-001: behavioral
+  VER-STREAM-001: behavioral
+  VER-GOLD-001: behavioral
+  VER-ERR-001: behavioral
+  VER-RATE-001: behavioral
+  VER-SIG-001: behavioral
+  VER-TIME-001: behavioral
+  VER-MODEL-001: behavioral
+
+  # decisions/, open/
+  D-0001: meta
+  D-0002: meta
+  D-0003: meta
+  D-0004: meta
+  D-0005: meta
+  D-0006: meta
+  D-0007: meta
+  D-0008: meta
+  D-0009: meta
+  D-0010: meta
+  D-0011: meta
+  Q-001: hole                   # CLOSED 2026-12-09 by D-0006 to D-0011
+
+code_symbols:
+
+  jpegdec_params:
+    K_0_298631336: fact
+    K_0_390180644: fact
+    K_0_541196100: fact
+    K_0_765366865: fact
+    K_0_899976223: fact
+    K_1_175875602: fact
+    K_1_501321110: fact
+    K_1_847759065: fact
+    K_1_961570560: fact
+    K_2_053119869: fact
+    K_2_562915447: fact
+    K_3_072711026: fact
+    CONST_SCALE: fact
+    PASS1_SHIFT: fact
+    PASS2_SHIFT: fact
+    COEF_NEG: fact
+    COEF_MAX: fact
+    DC_SYMBOLS_MAX: fact
+    AC_SYMBOLS_MAX: fact
+    SYMBOL_STORE: fact
+    CODE_END_BITS: fact
+    CODE_OFF_BITS: fact
+    COEF_BITS: fact
+    G_BITS: fact
+    PASS_BITS: fact
+    P_BITS: fact
+    IN_DATA_W: fact
+    OUT_DATA_W: fact
+    COORD_W: fact
+    ERROR_CODE_W: fact
+    CLOCK_PS: fact

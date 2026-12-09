@@ -15,6 +15,8 @@ it through its ports.
 | [`test_rtl_golden.py`](test_rtl_golden.py) | VER-GOLD-001: 104 streams back to back, then again with both handshakes stalled a third of the time; VER-RATE-001 against CON-RATE-001's bound, read from the clause | — |
 | [`test_rtl_errors.py`](test_rtl_errors.py) | VER-ERR-001: 19 refused streams, each followed by one that must then decode; a truncated stream gives no pulse | — |
 | [`test_rtl_ports.py`](test_rtl_ports.py) | VER-SIG-001: the emitted top module's ports against IO-SIG-001's table | — |
+| [`jpegdec_params.py`](jpegdec_params.py), [`data/ndf_rtl_surface.yaml`](data/ndf_rtl_surface.yaml) | the hardware's numbers restated once beside their clauses, and the surface map that compares each with the value read out of its clause | `surface` |
+| [`test_ndf_surface.py`](test_ndf_surface.py), [`test_params.py`](test_params.py) | the `params` stage: the map's 32 rows against the clauses, every clause bucketed and every constant owned; and each constant found in the hardware source and the SDC | — |
 | [`conftest.py`](conftest.py), [`jpegdec_build.py`](jpegdec_build.py) | markers (`needs_sim` derived from the `sim` fixture, `needs_rtl`), the tally, the build root | — |
 
 Pillow is not a dependency of this repository and the model does not import
