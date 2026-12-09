@@ -143,3 +143,20 @@ logic clustered around its macros and drawn toward the center; the remote
 crossbars placed toward their pins, between tiles; the AXI tree and RO cache on
 the left edge. The cluster places the four groups 2×2 with routing channels
 between them (Fig. 11).
+
+## Power-grid IR drop {#CON-IR-001}
+<!-- ndf: kind=constraint level=must layer=L2 status=draft since=0.1 depends-on=D-0045 refines=CON-TECH-001 -->
+
+The paper states no power-integrity budget. This tree's ([[D-0045]]):
+
+```text ndf:normative
+static IR drop    5 % of VDD   worst drop on any supply net, at the corner pnr analyses
+dynamic IR drop  10 % of VDD   worst drop under switching activity
+```
+
+Every hardened block's power grid MUST keep its worst static IR drop, on VDD
+and as a rise on VSS, below the static row, and its worst dynamic drop below
+the dynamic row. Both are fractions of the corner's supply, so [[D-0020]]
+normalizes neither. `design.yaml`'s `ir-limit:` names this clause, and the
+`ir-em` stage reads the static row out of it; the dynamic row is not measured
+yet.

@@ -4,6 +4,18 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-12-09 — the power grid's IR-drop limit
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `40-constraints/constraints.md`, `decisions/D-0045.md`, `../design.yaml`
+  (`ir-limit:`, the `ir-em` and `antenna` rows) · prefixes `CON`, `D` · baseline `spec-v0.1`
+- **Kind:** added, decision
+- **Source:** the owner's limits of 2026-12-09 (harness D-0038); the paper states none.
+- **Clauses added:** [[CON-IR-001]], [[D-0045]]
+- **Clauses modified:** none
+- **Invalidates:** nothing; the `ir-em` and `antenna` rows of the tile's board turn from
+  `unserved` to run.
+
 ### 2026-12-02 — what "the paper" covers: the article and its arXiv source
 
 - **Author:** andri · **Commit:** this entry's
