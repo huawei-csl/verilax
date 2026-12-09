@@ -37,10 +37,12 @@ surface: designs/aes/tests/data/ndf_rtl_surface.yaml
 harness:
   sim-harness: designs/aes/tests/aes_sim.py
 
-# A measurement probe, not a requirement: CON-TIME-001 is level=tbd and Q-001
-# holds it open. 380 ps is the period the reference benchmark is constrained at
-# in ASAP7 (CON-REF-001), which is the period the comparison will first be run at.
-clock-ns: 0.38
+# The period the flow builds against, and the one designs/aes/pnr/constraint.sdc
+# states (the SDC takes precedence; the two are kept in step). Not a
+# requirement: CON-TIME-001 is level=tbd and Q-001 holds it. 660 ps is the
+# nearest period this implementation closes at in RVT (D-0005); the 380 ps probe
+# before it, the reference benchmark's period, does not close.
+clock-ns: 0.66
 
 # ASAP7's threshold flavour, read by hdl/scripts/synth.sh. Stated rather than
 # left to the platform default so the reports name it; a pnr/config.mk, once

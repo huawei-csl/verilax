@@ -34,15 +34,8 @@ export PLACE_DENSITY          ?= 0.60
 # A tighter target alone does not help either, because the 380 ps run reached
 # 597 ps and no further. So repair aims 100 ps past zero, every violating path
 # included. It is a target for the repair, not for the sign-off: every slack
-# this design reports is against the SDC as written (D-0005).
+# this design reports is against the SDC as written (D-0005). Leaving slew and
+# capacitance headroom as well (SLEW_MARGIN, CAP_MARGIN 20) was tried and
+# changed no result at 620 or 640 ps, so it is not set.
 export SETUP_SLACK_MARGIN     = 100
 export TNS_END_PERCENT        = 100
-
-# ── REPAIR LEAVES SLEW AND CAPACITANCE HEADROOM ─────────────────────────
-# The S-box inputs are this design's high-fan-out nets: each `state` and `rkey`
-# bit drives one S-box's selection logic. Repaired to the limit, one such net
-# came out of detailed routing 114 ps slower than global routing predicted
-# (640 ps target: -66 ps, with 49 max-slew violations, where the 620 ps run had
-# routed at -13 ps). Repair leaves a fifth of each limit unused.
-export SLEW_MARGIN            = 20
-export CAP_MARGIN             = 20

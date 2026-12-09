@@ -11,6 +11,23 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-09 — the first layouts, and the period the flow builds against
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `40-constraints/constraints.md`, `decisions/`, `open/Q-001.md`, `README.md` · prefixes `CON` `D` `Q` · baseline `spec-v0.1`
+- **Kind:** decision, refined
+- **Source:** the place-and-route runs of `designs/aes/hw/` in ASAP7 at TT with
+  RVT cells, on 2026-12-09 (`designs/aes/pnr/`).
+- **Clauses added:** [`D-0005`](decisions/D-0005.md) — the flow's target is
+  660 ps, the nearest period the implementation closes at; 380 ps does not
+  close (worst path about 600 ps). `CON-TIME-001` keeps no number.
+- **Clauses modified:** `CON-TIME-001` (the measured period stated beside the
+  ⟨TBD⟩, as information; `level=tbd` unchanged); `Q-001` (a section with the
+  measurement and what is still owed; status stays `open`). No `since=` was
+  changed and the baseline was not bumped.
+- **Invalidates:** the 380 ps probe in the design manifest and the SDC, both
+  now 660 ps. Nothing published rests on 380 ps.
+
 ### 2026-12-09 — the power grid's IR-drop limit: CON-IR-001
 
 - **Author:** andri · **Commit:** this entry's

@@ -81,9 +81,10 @@ were confirmed, and [[D-0003]] was replaced by [[D-0004]], which adds a
 handshake on the result. One thing is not settled, and it is an open question
 rather than a number written with more confidence than it has:
 
-- **the clock period** is `level=tbd` ([[CON-TIME-001]], [[Q-001]]): nothing has
-  been synthesised, and the only period on record is the one the reference
-  benchmark is constrained at, which is a property of another design.
+- **the clock period** is `level=tbd` ([[CON-TIME-001]], [[Q-001]]). The
+  implementation closes at 660 ps in RVT and not at the reference's 380 ps,
+  and the flow builds against 660 ps ([[D-0005]]); the requirement waits for
+  the reference measured the same way, and a choice of threshold flavour.
 
 A second question arose while writing the verification harness: what a
 request offered, or a result taken, in a reset cycle means ([[Q-004]]). No

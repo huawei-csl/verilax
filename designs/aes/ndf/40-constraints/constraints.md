@@ -25,9 +25,9 @@ The clock period is ⟨TBD⟩ ([[Q-001]]). This tree does not state a requiremen
 it has not decided.
 
 What has been measured, as information and not as a requirement: the
-implementation in `designs/aes/hw/` closes at PERIOD ps in ASAP7 at the typical
+implementation in `designs/aes/hw/` closes at 660 ps in ASAP7 at the typical
 corner with RVT cells, and not at the 380 ps probe, where its worst path is
-about 600 ps ([[D-0005]]). The flow builds against PERIOD ps until [[Q-001]]
+about 600 ps ([[D-0005]]). The flow builds against 660 ps until [[Q-001]]
 closes.
 
 The longest register-to-register path is known in shape: from `state` through
