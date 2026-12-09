@@ -78,6 +78,35 @@ def test_the_copy_is_the_snapshot_and_its_own_repository(repo: Path) -> None:
     assert copy(repo) == src
 
 
+def test_without_rsync_tar_makes_the_same_copy(repo: Path, tmp_path: Path) -> None:
+    # The cluster's chroot has no rsync; the copy must not depend on it.
+    (repo / "scripts/run.sh").write_text("#!/bin/sh\n")
+    (repo / "scripts/run.sh").chmod(0o755)
+    (repo / "scripts/alias.py").symlink_to("tool.py")
+    (repo / "dir with space").mkdir()
+    (repo / "dir with space/f.txt").write_text("spaced\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "more")
+    (repo / "scripts/tool.py").unlink()          # in the index, gone from the tree
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    for d in os.environ["PATH"].split(os.pathsep):
+        for t in Path(d).glob("*") if Path(d).is_dir() else []:
+            if t.name != "rsync" and not (bindir / t.name).exists() and os.access(t, os.X_OK):
+                (bindir / t.name).symlink_to(t)
+    out = subprocess.run(["bash", str(SRC_COPY), str(repo)], check=True, capture_output=True,
+                         text=True, env={**os.environ, "PATH": str(bindir)})
+    src = Path(out.stdout.strip())
+    assert not (src / "scripts/tool.py").exists()
+    assert (src / "scripts/run.sh").stat().st_mode & 0o111
+    assert (src / "scripts/alias.py").is_symlink()
+    assert os.readlink(src / "scripts/alias.py") == "tool.py"
+    assert (src / "dir with space/f.txt").read_text() == "spaced\n"
+    assert (src / "untracked.txt").read_text() == "not ignored\n"
+    assert (src / "designs/d/build").is_symlink()
+    assert git(src, "status", "--porcelain") == git(repo, "status", "--porcelain")
+
+
 def test_nothing_done_to_the_checkout_reaches_the_copy(repo: Path) -> None:
     src = copy(repo)
     with (repo / "scripts/tool.py").open("w") as fh:   # in place: same inode

@@ -196,7 +196,18 @@ git ls-files -co --exclude-standard -z -- . ':(exclude)designs/*/reports/status/
 # needed, symlinks are copied as symlinks, modes are kept. A path deleted in the
 # working tree but still in the index is skipped by --ignore-missing-args, which
 # is what the snapshot did with it too.
-rsync -a --from0 --files-from="${WORK}.files" --ignore-missing-args ./ "${WORK}/"
+# Where there is no rsync — the cluster's chroot (scripts/slurm/chroot.sh)
+# carries none — tar copies the same list the same way, the missing paths
+# dropped from it first.
+if command -v rsync >/dev/null 2>&1; then
+    rsync -a --from0 --files-from="${WORK}.files" --ignore-missing-args ./ "${WORK}/"
+else
+    while IFS= read -r -d '' f; do
+        if [ -e "$f" ] || [ -L "$f" ]; then printf '%s\0' "$f"; fi
+    done < "${WORK}.files" > "${WORK}.present"
+    tar -cf - --null --no-recursion -T "${WORK}.present" | tar -xpf - -C "${WORK}"
+    rm -f "${WORK}.present"
+fi
 flock -u 9
 
 # Its own git: the checkout's objects, the run's commit, the run's branch name.
