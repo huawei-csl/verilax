@@ -35,6 +35,13 @@ harness:
 # synth.sh reads for a design with no SDC.
 clock-ns: 1.0
 
+# hdl/scripts/lec.sh's per-module cap. Measured 2026-12-09: the front end's row
+# proves by SAT in 397 s and the dequantiser's in 290 s, too close to the 600 s
+# default on a loaded host; the pass unit's first stage (twelve constant
+# multipliers) times out under SAT at any cap and is proven by ABC in 11 s
+# after it, so a higher cap costs that row its own length once.
+lec-timeout-s: 900
+
 # ASAP7's threshold flavour, read by hdl/scripts/synth.sh. Stated rather than
 # left to the platform default so the reports name it; a pnr/config.mk, once
 # written, must set ASAP7_USE_VT to the same (scripts/design-consistency.py

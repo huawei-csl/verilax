@@ -4,7 +4,7 @@
                          mask; an unwritten position reads as zero, and the
                          mask is cleared when pass 1 has read the block
     pass unit            DEC-IDCT-001's one-dimensional pass on eight values in
-                         two pipeline stages, modulo 2^33 (idct.py)
+                         two pipeline stages, modulo 2^33 (below)
     pass 1               column u = 0..7 per cycle -> the 17-bit g[0..7][u],
                          shifted into the eight rows of the transposition array
     pass 2               row y = 0..7 per cycle out of row 0 of the array,
@@ -36,10 +36,11 @@ import pycircuit as ac
 
 # ── the pass unit, DEC-IDCT-001 ───────────────────────────────────────────
 #
-# Pure helpers, no state: `stage1` is the first pipeline stage (the input sums and
-# the twelve constant products), `stage2` the second (their combination), and
-# `Transform` below holds the register between them. Both passes share them;
-# only the inputs and the rounding constant differ.
+# No state: `stage1` is the first pipeline stage (the input sums and the twelve
+# constant products), `stage2` the second (their combination), each wrapped in a
+# module of its own (`PassFirst`, `PassSecond`), and `Transform` below holds the
+# register between them. One instance of each serves both passes; only the
+# inputs and the rounding constant differ.
 #
 #     even part    m  = (d2 + d6) x 4433     e2 = m - d6 x 15137    e3 = m + d2 x 6270
 #                  e0 = (d0 + d4) x 8192 + 2^(s-1)    e1 = (d0 - d4) x 8192 + 2^(s-1)
@@ -184,6 +185,27 @@ def stage2(s: Stage1) -> PassOut:
     r.o6 = a1 - b2
     r.o7 = a0 - b3
     return r
+
+
+def pick33(sel: ac.u1, a: ac.bits[33], b: ac.bits[33]) -> ac.bits[33]:
+    """a when sel, else b."""
+    r: ac.bits[33] = b
+    if sel:
+        r = a
+    return r
+
+
+@ac.module
+def PassFirst(d: PassIn, pass2: ac.u1) -> Stage1:
+    """The pass unit's first stage as a module of its own: pure arithmetic, so
+    `lec` proves it by itself, apart from the transform's control."""
+    return stage1(d, pass2)
+
+
+@ac.module
+def PassSecond(s: Stage1) -> PassOut:
+    """The pass unit's second stage, likewise."""
+    return stage2(s)
 
 
 def sample(o: ac.bits[33]) -> ac.u8:
@@ -422,13 +444,18 @@ def Transform(cw_en: ac.u1, cw_k: ac.u6, cw_val: ac.bits[12],
     g6 = arr0[102:119]
     g7 = arr0[119:136]
 
-    in1 = PassIn(d0=sext12(f0), d1=sext12(f1), d2=sext12(f2), d3=sext12(f3),
-                 d4=sext12(f4), d5=sext12(f5), d6=sext12(f6), d7=sext12(f7))
-    in2 = PassIn(d0=sext17(g0), d1=sext17(g1), d2=sext17(g2), d3=sext17(g3),
-                 d4=sext17(g4), d5=sext17(g5), d6=sext17(g6), d7=sext17(g7))
-    first1 = stage1(in1, 0)
-    first2 = stage1(in2, 1)
-    res = stage2(s1)
+    # One pass unit for both passes (ARCH-XF-001): its inputs are pass 2's
+    # while pass 2 runs and pass 1's otherwise; the two never run together.
+    pin = PassIn(d0=pick33(p2_on, sext17(g0), sext12(f0)),
+                 d1=pick33(p2_on, sext17(g1), sext12(f1)),
+                 d2=pick33(p2_on, sext17(g2), sext12(f2)),
+                 d3=pick33(p2_on, sext17(g3), sext12(f3)),
+                 d4=pick33(p2_on, sext17(g4), sext12(f4)),
+                 d5=pick33(p2_on, sext17(g5), sext12(f5)),
+                 d6=pick33(p2_on, sext17(g6), sext12(f6)),
+                 d7=pick33(p2_on, sext17(g7), sext12(f7)))
+    first = PassFirst(pin, p2_on)
+    res = PassSecond(s1)
 
     # ── pass 2's tags for the row it issues, IO-OUT-001 ─────────────────
     row_y = t2_y + widen16(p2_cnt)
@@ -490,11 +517,11 @@ def Transform(cw_en: ac.u1, cw_k: ac.u6, cw_val: ac.bits[12],
         elif issue1:
             s1_valid = 1
             s1_pass2 = 0
-            s1 = first1
+            s1 = first
         elif issue2:
             s1_valid = 1
             s1_pass2 = 1
-            s1 = first2
+            s1 = first
             s1_emit = 1 if row_emit else 0
             s1_comp = t2_comp
             s1_x = t2_x

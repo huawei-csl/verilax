@@ -257,6 +257,13 @@ def dequant(q: ac.bits[13], e: ac.u8) -> ac.bits[21]:
     return r
 
 
+@ac.module
+def Dequant(q: ac.bits[13], e: ac.u8) -> ac.bits[21]:
+    """The multiplier as a module of its own: pure arithmetic, so `lec`
+    proves it by itself, apart from the front end's control."""
+    return dequant(q, e)
+
+
 def in_range(f: ac.bits[21]) -> ac.u1:
     """DEC-RANGE-001: -2048 <= f <= 2047, that is f + 2048 below 4096."""
     g = f + 2048
@@ -295,6 +302,9 @@ def Frontend(in_valid: ac.u1, in_data: ac.u8, coef_free: ac.u1, xf_idle: ac.u1) 
     tq1: ac.u8 = 0
     tq2: ac.u8 = 0
     restart: ac.u16 = 0
+    fr_ncomp: ac.u2 = 0             # IO-STAT-001's frame outputs, from the end of
+    fr_h0: ac.u2 = 0                # the frame header to the next SOI
+    fr_v0: ac.u2 = 0
     qdef: ac.u4 = 0                 # tables defined in this stream
     hdef: ac.u4 = 0
     tdv: ac.u3 = 0                  # per component: its DC table, its AC table
@@ -374,6 +384,11 @@ def Frontend(in_valid: ac.u1, in_data: ac.u8, coef_free: ac.u1, xf_idle: ac.u1) 
     myl = mcu_last(height, v2)
     comp_last = ci == 2 or not ncomp3
     hsym = hval[hidx if hidx < 348 else 0]
+    # S_DEQ's operands, DEC-DC-001 and DEC-COEF-001: the decoded value, plus the
+    # prediction for a DC coefficient; times its table entry (ARCH-FE-001).
+    dq_val = sext13(extend(rv, ssz))
+    dq_q = pred_ci + dq_val if not is_ac else dq_val
+    dq_f = Dequant(dq_q, qtab[ac.concat(tq_ci, k[0:6])])
 
     @ac.rule
     def step() -> None:
@@ -411,6 +426,9 @@ def Frontend(in_valid: ac.u1, in_data: ac.u8, coef_free: ac.u1, xf_idle: ac.u1) 
                     width = 0
                     height = 0
                     ncomp3 = 0
+                    fr_ncomp = 0
+                    fr_h0 = 0
+                    fr_v0 = 0
                 ff = 1 if b == 0xFF else 0
         elif st == S_MARK:
             if take:
@@ -615,6 +633,9 @@ def Frontend(in_valid: ac.u1, in_data: ac.u8, coef_free: ac.u1, xf_idle: ac.u1) 
                     tq2 = b
                 if sl1 == 0 and not fail:
                     sof_seen = 1
+                    fr_ncomp = 3 if ncomp3 else 1
+                    fr_h0 = h0
+                    fr_v0 = v0
                     st = S_MARK
         elif st == S_DRI:
             if take:
@@ -782,9 +803,8 @@ def Frontend(in_valid: ac.u1, in_data: ac.u8, coef_free: ac.u1, xf_idle: ac.u1) 
                     st = S_RECV
         elif st == S_DEQ:
             # DEC-DC-001, DEC-COEF-001, DEC-RANGE-001; ARCH-FE-001's multiplier.
-            val = sext13(extend(rv, ssz))
-            q = pred_ci + val if not is_ac else val
-            f = dequant(q, qtab[ac.concat(tq_ci, k[0:6])])
+            q = dq_q
+            f = dq_f
             if not in_range(f):
                 fail = 1
                 code = E_RANGE
@@ -910,7 +930,7 @@ def Frontend(in_valid: ac.u1, in_data: ac.u8, coef_free: ac.u1, xf_idle: ac.u1) 
         error_code=ecode,
         width=width,
         height=height,
-        ncomp=(3 if ncomp3 else 1) if sof_seen else 0,
-        h0=h0 if sof_seen else 0,
-        v0=v0 if sof_seen else 0,
+        ncomp=fr_ncomp,
+        h0=fr_h0,
+        v0=fr_v0,
     )

@@ -438,9 +438,20 @@ EOF
             # cd: an undecided dprove drops its reduced miter (sm*.aig) in cwd.
             ( cd "${LEC_DIR}" && timeout "${TIMEOUT}" "${ABC}" \
                 -c "read_aiger ${sec_aig}; zero; strash; dprove" ) > "${sec_abc}" 2>&1
-            if grep -q 'Networks are equivalent' "${sec_abc}"; then
+            # dprove reports in two vocabularies. A miter it proves
+            # sequentially says `Networks are equivalent`; one it proves
+            # combinationally (no latches left, or the latches cut as free
+            # inputs, which is the stronger claim) says `UNSATISFIABLE` — the
+            # miter output can never be 1 — and a combinational
+            # counterexample says `SATISFIABLE` (abc/src/base/abci/abcDar.c,
+            # Abc_NtkDarProve). Only the first was read until jpegdec's pass
+            # unit, a pure arithmetic module, was proven in 11 s and recorded
+            # as a TIMEOUT (TODO #166c).
+            if grep -q 'Networks are equivalent' "${sec_abc}" \
+               || grep -q '^UNSATISFIABLE' "${sec_abc}"; then
                 verdict=PROVEN; method="${method}-sec"
-            elif grep -q 'Networks are not equivalent' "${sec_abc}"; then
+            elif grep -qi 'Networks are not equivalent' "${sec_abc}" \
+               || grep -q '^SATISFIABLE' "${sec_abc}"; then
                 verdict=UNPROVEN; method="${method}-sec"
             fi   # UNDECIDED or a timed-out ABC leaves the SAT verdict standing
         else
