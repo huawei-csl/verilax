@@ -60,10 +60,15 @@ def _match_arms(fn: ast.FunctionDef) -> dict[int, int]:
 
 def test_the_sbox_table_is_the_oracles_sbox():
     """AES-SBOX-001 at all 256 inputs: the table in aes_sbox.py, read from its
-    `match` arms, equals the oracle's S-box computed from the definition."""
-    arms = _match_arms(_func(_tree("aes_sbox.py"), "sbox"))
-    assert sorted(arms) == list(range(256))
-    wrong = [a for a in range(256) if arms[a] != aes_model.SBOX[a]]
+    literal, equals the oracle's S-box computed from the definition — and the
+    helper returns the table indexed by its argument, nothing else."""
+    fn = _func(_tree("aes_sbox.py"), "sbox")
+    (decl,) = [n for n in fn.body if isinstance(n, ast.AnnAssign) and n.target.id == "table"]
+    table = [e.value for e in decl.value.elts]
+    assert len(table) == 256
+    read = next(n for n in fn.body if isinstance(n, ast.AnnAssign) and n.target.id == "out")
+    assert ast.unparse(read.value) == "table[a]"
+    wrong = [a for a in range(256) if table[a] != aes_model.SBOX[a]]
     assert not wrong, f"S-box entries that differ from AES-SBOX-001: {[hex(a) for a in wrong]}"
 
 
@@ -90,7 +95,7 @@ def test_twenty_sboxes_each_reached_once():
     assert _calls(rnd, "sbox") == P.SBOXES, "no S-box outside those two helpers"
     top = _tree("aes128_top.py")
     assert _calls(top, "sub_shift") == 1 and _calls(top, "key_step") == 1
-    assert _calls(top, "mix_columns") == 1 and _calls(top, "sbox") == 0
+    assert _calls(top, "mix_columns_add") == 1 and _calls(top, "sbox") == 0
 
 
 # ── the emitted Verilog ─────────────────────────────────────────────────────

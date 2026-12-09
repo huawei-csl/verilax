@@ -16,8 +16,9 @@ is those six:
   3. `rnd`, 4 bits — the round the next edge computes, 0 when idle
      (ARCH-CTRL-001; the clause calls it `round`, a Python builtin);
   4. `out_valid`, 1 bit — a result is on `ct` and not yet taken (ARCH-CTRL-001);
-  5. the round function, once: `sub_shift`, `mix_columns` and the round-key XOR
-     (aes_round.py), sixteen S-boxes;
+  5. the round function, once: `sub_shift`, and `mix_columns_add` — MixColumns
+     with the round-key XOR folded into its trees (aes_round.py) — sixteen
+     S-boxes;
   6. the key step, once: `key_step` (aes_round.py), four S-boxes.
 
 261 register bits and twenty S-boxes (CON-RES-001), and no other state: no
@@ -54,7 +55,7 @@ aes impl-gate` is the stage that re-measures it.
 # ruff: noqa: F823 -- the Rules below update Module-owned state.
 import pycircuit as ac
 
-from aes_round import key_step, mix_columns, rcon_of, sub_shift
+from aes_round import key_step, mix_columns_add, rcon_of, sub_shift
 
 ROUNDS = 10         # AES-CIPHER-001: Nr = 10; ARCH-CTRL-001: rnd runs 1 .. 10
 
@@ -90,7 +91,8 @@ def Aes128Top(in_valid: ac.u1, key: ac.bits[128], pt: ac.bits[128],
     # round edge. Round 10 omits MixColumns (AES-CIPHER-001).
     next_rkey = key_step(rkey, rcon_of(rnd))
     shifted = sub_shift(state)
-    mixed = mix_columns(shifted)
+    mixed = mix_columns_add(shifted, next_rkey)     # rounds 1 .. 9
+    final = shifted ^ next_rkey                     # round 10
     last = rnd == ROUNDS
 
     @ac.rule
@@ -100,9 +102,9 @@ def Aes128Top(in_valid: ac.u1, key: ac.bits[128], pt: ac.bits[128],
             rkey = key                          # round key 0
         elif rnd != 0:
             if last:
-                state = shifted ^ next_rkey
+                state = final
             else:
-                state = mixed ^ next_rkey
+                state = mixed
             rkey = next_rkey
 
     @ac.rule

@@ -11,7 +11,9 @@ most significant — lies on the state column for column (AES-ARK-001).
 Nothing here runs as Python: pyCircuit captures these helpers and inlines them,
 so each byte, word and column is written out rather than built by a loop over
 a list. That is why the sixteen S-box calls, the sixteen ShiftRows moves and
-the four MixColumns columns appear as sixteen and four lines.
+the four MixColumns columns appear as sixteen and four lines. It also captures
+an expression as it is written: `a ^ b ^ c` is a chain, not a tree, so the
+XORs on the critical path (CON-TIME-001) are parenthesised into balanced trees.
 
 Written for `scripts/ndf2rtl.py`'s gate from `designs/aes/ndf/`. Committed
 source, not a build artifact: nothing in the flow regenerates this file,
@@ -32,13 +34,20 @@ def xtime(b: ac.u8) -> ac.u8:
     return out
 
 
-def mix_column(col: ac.bits[32]) -> ac.bits[32]:
-    """AES-MIX-001 on one column, row 0 in the top byte:
+def mix_column_add(col: ac.bits[32], k: ac.bits[32]) -> ac.bits[32]:
+    """AES-MIX-001 on one column, then AES-ARK-001's XOR with the round-key word
+    `k` for that column, row 0 in the top byte of each:
 
-        s'0 = {02}s0 + {03}s1 + s2 + s3        {03}a = {02}a + a
-        s'1 = s0 + {02}s1 + {03}s2 + s3
-        s'2 = s0 + s1 + {02}s2 + {03}s3
-        s'3 = {03}s0 + s1 + s2 + {02}s3
+        s'0 = {02}s0 + {03}s1 + s2 + s3 + k0        {03}a = {02}a + a
+        s'1 = s0 + {02}s1 + {03}s2 + s3 + k1
+        s'2 = s0 + s1 + {02}s2 + {03}s3 + k2
+        s'3 = {03}s0 + s1 + s2 + {02}s3 + k3
+
+    Each byte is one six-input XOR, written as a balanced tree. Python's `^`
+    associates to the left, so `a ^ b ^ c ^ d` would be captured as a chain
+    four deep; the parentheses make it three, and the round-key byte (which
+    itself arrives one XOR after an S-box, ARCH-KEY-001) enters at the second
+    level rather than the last.
     """
     s0: ac.u8 = col[24:32]
     s1: ac.u8 = col[16:24]
@@ -48,10 +57,14 @@ def mix_column(col: ac.bits[32]) -> ac.bits[32]:
     d1 = xtime(s1)
     d2 = xtime(s2)
     d3 = xtime(s3)
-    r0 = d0 ^ d1 ^ s1 ^ s2 ^ s3
-    r1 = s0 ^ d1 ^ d2 ^ s2 ^ s3
-    r2 = s0 ^ s1 ^ d2 ^ d3 ^ s3
-    r3 = d0 ^ s0 ^ s1 ^ s2 ^ d3
+    k0: ac.u8 = k[24:32]
+    k1: ac.u8 = k[16:24]
+    k2: ac.u8 = k[8:16]
+    k3: ac.u8 = k[0:8]
+    r0 = ((d0 ^ d1) ^ (s1 ^ s2)) ^ (s3 ^ k0)
+    r1 = ((s0 ^ d1) ^ (d2 ^ s2)) ^ (s3 ^ k1)
+    r2 = ((s0 ^ s1) ^ (d2 ^ d3)) ^ (s3 ^ k2)
+    r3 = ((d0 ^ s0) ^ (s1 ^ s2)) ^ (d3 ^ k3)
     out: ac.bits[32] = ac.concat(r0, r1, r2, r3)
     return out
 
@@ -85,13 +98,14 @@ def sub_shift(x: ac.bits[128]) -> ac.bits[128]:
     return out
 
 
-def mix_columns(x: ac.bits[128]) -> ac.bits[128]:
-    """AES-MIX-001 on all four columns; column 0 is the top word."""
+def mix_columns_add(x: ac.bits[128], k: ac.bits[128]) -> ac.bits[128]:
+    """AES-MIX-001 then AES-ARK-001, on all four columns; column 0 is the top
+    word of both the state and the round key."""
     out: ac.bits[128] = ac.concat(
-        mix_column(x[96:128]),
-        mix_column(x[64:96]),
-        mix_column(x[32:64]),
-        mix_column(x[0:32]),
+        mix_column_add(x[96:128], k[96:128]),
+        mix_column_add(x[64:96], k[64:96]),
+        mix_column_add(x[32:64], k[32:64]),
+        mix_column_add(x[0:32], k[0:32]),
     )
     return out
 
