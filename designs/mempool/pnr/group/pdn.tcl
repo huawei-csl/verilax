@@ -1,13 +1,12 @@
 # MemPool group's power grid over its sixteen hardened tiles (TODO #141f): the
 # platform's flat standard-cell grid (platforms/asap7/openRoad/pdn/
-# grid_strategy-M1-M2-M5-M6.tcl) WITHOUT its macro grids, as
-# designs/xiangshan/pnr/XSTop/pdn.tcl does for the same reason. Those grids apply
-# to every macro by default, and on a hardened block they fail: the tile's
-# VDD/VSS pins are M6 straps under an abstract that obstructs M1-M7 whole, so
-# nothing at the group can reach them (PDN-0006 on XSTop). The core grid stops at
-# each tile's halo, and the tiles' own grids are NOT tied to the group's: the gap
-# config.mk records. Tying them needs tile pins the group can reach (M8/M9, or a
-# ring), which means re-finishing the tile.
+# grid_strategy-M1-M2-M5-M6.tcl) WITHOUT its default macro grids, which apply
+# to every macro and would treat a hardened tile like an SRAM. D-0046: the
+# tile stops at M5 (its abstract obstructs M1-M5, its VDD/VSS pins are its M5
+# stripes, pnr/pdn.tcl), so this grid's M6 straps run over the tiles, and the
+# `tile` grid below ties each tile's M5 pins to them. Before D-0046 the tile's
+# pins were M6 straps under an M1-M7 obstruction nothing here could reach, and
+# the tiles' grids were not tied to the group's.
 # global connections
 add_global_connection -net {VDD} -inst_pattern {.*} -pin_pattern {^VDD$} -power
 add_global_connection -net {VDD} -inst_pattern {.*} -pin_pattern {^VDDPE$}
@@ -32,3 +31,7 @@ add_pdn_connect -grid {top} -layers {M5 M6}
 define_pdn_grid -name {roc} -voltage_domains {CORE} -macro -cells {fakeram7_128x512m} \
   -halo {2.0 2.0 2.0 2.0}
 add_pdn_connect -grid {roc} -layers {M4 M5}
+# The sixteen tiles (D-0046): their M5 pins under this grid's M6 straps.
+define_pdn_grid -name {tile} -voltage_domains {CORE} -macro -cells {mp_tile} \
+  -halo {2.0 2.0 2.0 2.0}
+add_pdn_connect -grid {tile} -layers {M5 M6}

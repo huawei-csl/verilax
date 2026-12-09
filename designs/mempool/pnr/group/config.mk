@@ -95,16 +95,15 @@ export MACRO_PLACEMENT_TCL = $(abspath $(GROUP_DIR)/macro-placement.tcl)
 export MACRO_PLACE_HALO    = 4 4
 export IO_CONSTRAINTS      = $(abspath $(GROUP_DIR)/io.tcl)
 
-# The tiles are obstructed to M7 over their whole area, so the group routes in
-# the channels on M2-M7 and over the tiles on M8-M9.
+# D-0046: the tiles are obstructed to M5 over their whole area (they were to
+# M7, which left the group M8-M9 alone over 16 x 316 um tiles, job 6500934), so
+# the group routes in the channels on M2-M9 and over the tiles on M6-M9.
 export MIN_ROUTING_LAYER = M2
 export MAX_ROUTING_LAYER = M9
 
-# The platform's standard-cell grid without its macro grids, as XSTop's: the
-# tile's VDD/VSS are M6 straps under an abstract that obstructs M1-M7, which
-# the default macro grid cannot reach (PDN-0006). The tiles' grids are not
-# tied to the group's here; power analysis reads activity, not IR drop, and
-# the gap is #141f's to close before the group is signed off.
+# The platform's standard-cell grid without its default macro grids, its M6
+# straps tied to each tile's M5 VDD/VSS pins (pdn.tcl, D-0046), and the RO
+# cache's SRAM to the M5 straps.
 export PDN_TCL = $(abspath $(GROUP_DIR)/pdn.tcl)
 
 # D-0038: global placement without routability-driven mode. With it the

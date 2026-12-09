@@ -42,6 +42,14 @@ export PLACE_DENSITY_LB_ADDON = 0.10
 export MACRO_PLACE_HALO   = 4 4
 export TNS_END_PERCENT    = 100
 
+# D-0046: the tile routes and powers itself on M1-M5 only (the platform's
+# grid without its M6 straps, pdn.tcl), so its abstract obstructs M1-M5 and
+# leaves M6-M9 over it to the group (group/pdn.tcl ties its M5 pins to the
+# group's M6 straps). With M7 as the top, the group had only M8-M9 over its
+# sixteen tiles and did not route (job 6500934).
+export MAX_ROUTING_LAYER = M5
+export PDN_TCL           = $(abspath $(DESIGN_DIR)/pnr/pdn.tcl)
+
 # Global routing. The first complete run (3000 ps, 40 %) placed and closed
 # CTS, then global routing ended with 775 overflowed GCells, at most 4 deep,
 # spread over M2-M7 (the 2200 port pins and the 17 macros' pin columns). A

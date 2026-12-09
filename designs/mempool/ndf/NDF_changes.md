@@ -4,6 +4,21 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-12-09 — the tile stops at M5, so the group routes over it on M6–M9
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `decisions/D-0046.md`; `pnr/config.mk` (`MAX_ROUTING_LAYER`, `PDN_TCL`), new
+  `pnr/pdn.tcl`; `pnr/group/config.mk`, `pnr/group/pdn.tcl` (a macro grid for `mp_tile`) ·
+  prefix `D` · baseline `spec-v0.1`
+- **Kind:** decision, added
+- **Source:** cluster job 6500934's global route (overflow 70–99k over the second repair round,
+  twice D-0040's floorplan); the tile abstract's M1–M7 obstruction; the user's decision of
+  2026-12-09.
+- **Clauses added:** [[D-0046]].
+- **Invalidates:** the group results of job 6500934 (cancelled); the routed tile and its abstract
+  (re-routed on M2–M5), and so every tile number measured on it: area, timing, and the power of
+  [[D-0041]], [[D-0042]] and [[D-0043]]'s runs, and the IR drop [[CON-IR-001]] judges.
+
 ### 2026-12-09 — the power grid's IR-drop limit
 
 - **Author:** agent · **Commit:** this entry's
