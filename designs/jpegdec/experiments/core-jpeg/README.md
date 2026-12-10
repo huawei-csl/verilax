@@ -76,9 +76,13 @@ scripts are `hdl/scripts/power.sh`'s `--driver`).
 unchanged (TT setup, BC hold, RVT, 45 % utilisation, density 0.60, slew and
 capacitance repaired 20 % inside their limits) and its SDC with the period
 swapped, I/O delays at 20 % of it. `cj` and `cjstd` change `DESIGN_NAME`,
-`VERILOG_FILES`, `VERILOG_TOP_PARAMS` and `SYNTH_MEMORY_MAX_BITS`, the last
-because the core's output buffers (16 384 bits the largest) must become
-flip-flops, as every store of `jpegdec_top` is (D-0010). Their SDC names
+`VERILOG_FILES`, `VERILOG_TOP_PARAMS`, `SYNTH_MEMORY_MAX_BITS` and
+`SYNTH_HDL_FRONTEND`. `SYNTH_MEMORY_MAX_BITS` is raised because the core's
+output buffers (16 384 bits the largest) must become flip-flops, as every
+store of `jpegdec_top` is (D-0010). `SYNTH_HDL_FRONTEND` is `slang` because
+`jpeg_dht.v` uses two registers before it declares them, which Yosys's own
+`read_verilog` refuses at `SUPPORT_WRITABLE_DHT=1`; both core points read
+through slang, as mempool's RTL does. Their SDC names
 `jpeg_core` and its clock `clk_i`. Each layout is the ORFS variant
 `cj_<rtl>_clk<ps>ps` under `designs/jpegdec/build/pnr`, beside `base`. Power
 is VCD-annotated at TT/RVT with the routed SPEF over the power workload: the

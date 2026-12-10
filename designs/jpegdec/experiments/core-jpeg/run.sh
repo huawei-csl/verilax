@@ -32,10 +32,13 @@
 # RVT, 45 % utilisation, density 0.60, slew and capacitance repaired 20 %
 # inside their limits — and its SDC with the period swapped (I/O delays stay at
 # 20 % of it). cj and cjstd change, on the make command line, DESIGN_NAME,
-# VERILOG_FILES, VERILOG_TOP_PARAMS, and SYNTH_MEMORY_MAX_BITS (the core's
-# output buffers, 16 384 bits the largest, become flip-flops as every store of
-# jpegdec does, D-0010; ORFS refuses a memory over 4 096 bits otherwise); their
-# SDC names jpeg_core and its clock port clk_i. The make invocation is
+# VERILOG_FILES, VERILOG_TOP_PARAMS, SYNTH_MEMORY_MAX_BITS (the core's output
+# buffers, 16 384 bits the largest, become flip-flops as every store of
+# jpegdec does, D-0010; ORFS refuses a memory over 4 096 bits otherwise) and
+# SYNTH_HDL_FRONTEND=slang (jpeg_dht.v uses two registers before it declares
+# them, which yosys's own read_verilog refuses at the core's
+# SUPPORT_WRITABLE_DHT=1; both core points read through slang, as mempool's RTL
+# is); their SDC names jpeg_core and its clock port clk_i. The make invocation is
 # hdl/scripts/pnr.sh's. Each layout is the ORFS variant cj_<rtl>_clk<ps>ps under
 # <build>/pnr, nickname jpegdec_top, beside base, because that is where
 # hdl/scripts/power.sh finds a layout; the derived SDC is written to
@@ -154,8 +157,8 @@ run_point() {
     } > "${sdc}"
     grep -qE "^set[[:space:]]+clk_period[[:space:]]+${ps}\$" "${sdc}" || { warn "${v}: the period swap did not take"; return 1; }
     case "${rtl}" in
-        cj)    extra=(DESIGN_NAME=jpeg_core "VERILOG_FILES=${CJ_V% }" "VERILOG_TOP_PARAMS=SUPPORT_WRITABLE_DHT 1" SYNTH_MEMORY_MAX_BITS="${MEM_BITS}") ;;
-        cjstd) extra=(DESIGN_NAME=jpeg_core "VERILOG_FILES=${CJ_V% }" "VERILOG_TOP_PARAMS=SUPPORT_WRITABLE_DHT 0" SYNTH_MEMORY_MAX_BITS="${MEM_BITS}") ;;
+        cj)    extra=(DESIGN_NAME=jpeg_core "VERILOG_FILES=${CJ_V% }" "VERILOG_TOP_PARAMS=SUPPORT_WRITABLE_DHT 1" SYNTH_MEMORY_MAX_BITS="${MEM_BITS}" SYNTH_HDL_FRONTEND=slang) ;;
+        cjstd) extra=(DESIGN_NAME=jpeg_core "VERILOG_FILES=${CJ_V% }" "VERILOG_TOP_PARAMS=SUPPORT_WRITABLE_DHT 0" SYNTH_MEMORY_MAX_BITS="${MEM_BITS}" SYNTH_HDL_FRONTEND=slang) ;;
     esac
     make -C "${ORFS}" DESIGN_CONFIG="${CONFIG}" WORK_HOME="${WORK}" NUM_CORES="${CORES}" -j 1 \
         OPENROAD_EXE="${OPENROAD_EXE}" YOSYS_EXE="${YOSYS_EXE}" ISSUE_VARIABLES= \
