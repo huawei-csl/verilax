@@ -113,7 +113,10 @@ def model(out: Path, netlist: Path | None, timescale: str | None, dht: int = 1) 
                 "-Wno-MULTIDRIVEN", "-Wno-PINMISSING")
     if timescale:
         args = (*args, "--timescale", f"{timescale}/{timescale}")
-    return rtlsim.Model(top=TOP, sources=sources, out=out, exe="cj_sim",
+    # A routed core is ~180 000 cells, ~430 C++ files: compiled one at a time
+    # they took over 40 minutes (2026-12-10); in parallel, a fraction of that.
+    jobs = min(8, os.cpu_count() or 1) if netlist is not None else 0
+    return rtlsim.Model(top=TOP, sources=sources, out=out, exe="cj_sim", jobs=jobs,
                         args=("-Wno-WIDTH", "-Wno-UNOPTFLAT", "-Wno-CASEINCOMPLETE",
                               "-Wno-fatal", *args))
 
