@@ -53,6 +53,7 @@ TOP = "aes_cipher_top"
 SIM_SRC = HERE / "sim" / "orfs_sim.cpp"
 LATENCY = 12            # ld cycle to the cycle after `done`'s edge, inclusive (see the docstring)
 POWER_REQUESTS = 400    # as designs/aes/tests/power_driver.py
+RESET_CYCLES = 2        # rst low; their outputs are not judged (see check)
 
 
 def orfs_dir() -> Path:
@@ -107,7 +108,7 @@ def program(reqs: list[stim.Request]) -> list[tuple[int, int, int, int]]:
     """(rst, ld, key, pt) per cycle: two reset cycles, then each request's `ld`
     cycle and eleven idle ones, then one cycle to see the last `done`. Key and
     text stay on the ports between loads, as a bus that holds its last value."""
-    cyc = [(0, 0, 0, 0)] * 2
+    cyc = [(0, 0, 0, 0)] * RESET_CYCLES
     for r in reqs:
         cyc.append((1, 1, r.key, r.pt))
         cyc += [(1, 0, r.key, r.pt)] * (LATENCY - 1)
@@ -133,8 +134,15 @@ def run(exe: Path, cyc, vcd: Path | None, half_ticks: int) -> list[tuple[int, in
 
 
 def check(reqs: list[stim.Request], trace) -> tuple[list[str], list[int]]:
-    """Every `done` cycle against the oracle, in order; and the cycle each came in."""
-    got = [(t, ct) for t, (d, ct) in enumerate(trace) if d == 1]
+    """Every `done` cycle against the oracle, in order; and the cycle each came in.
+
+    The reset cycles' outputs are not judged. The core resets only its round
+    counter, and `done` is a flop of its own whose value before the first edge
+    is whatever the simulator starts it at: a routed netlist started at zero
+    can present `done = 1` in cycle 0 (ORFS's 660 ps layout does, through an
+    inverting flop), which is power-up state, not a result. From the first
+    cycle after reset every output is defined, and every one is judged."""
+    got = [(t, ct) for t, (d, ct) in enumerate(trace) if d == 1 and t >= RESET_CYCLES]
     bad = []
     if len(got) != len(reqs):
         bad.append(f"{len(got)} done cycles for {len(reqs)} requests")
