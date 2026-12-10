@@ -1578,6 +1578,35 @@ stages:
       assembled top have a GDS and 2 (PARTIAL) otherwise, so the board says what those
       runs produced instead of keeping a pre-elaboration `n/a` (TODO #120q).
 
+  drift:
+    title: synthesis's area and fmax vs the routed result, as an error with a limit
+    map: scripts/drift.py
+    tier: verification
+    run: python
+    owner: scripts/drift.py --build <build> --variant <variant> --top <top>
+    gap: scripts/drift.py --build <build> --variant <variant> --top <top>
+    on-exit-2: partial
+    on-exit-42: missing
+    on-fail: soft
+    why: |
+      AN EARLY ESTIMATE HELD TO THE FIGURE THAT REPLACED IT (D-0041; the harness tree's
+      HAR-DRIFT-*). `synth` states an area and an fmax before anything is placed, and
+      `pnr` measures both again; nothing joined the two, so a synthesis that was off by
+      a factor of seven read as exactly as good as one that was off by ten percent.
+      `scripts/drift.py` takes routed over synthesised per figure and holds each ratio
+      to its clause's band: area within [0.5, 1.5], fmax within [0.5, 10]. The fmax band
+      is wide because `synth.sh` inserts no buffers, so its fmax sits below the routed
+      one by however much fanout the design has. A design whose `synth` is ORFS's own
+      front end is read from `synth_stat.txt` and has no pre-layout fmax, so that pair
+      is `n/a`; power is `n/a` everywhere until a stage before `pnr` writes one.
+
+      A STAGE OF ITS OWN UNDER `pnr`, AND REPORT-ONLY (the choice D-0041 records). A pair
+      outside its band exits 2 — PARTIAL, never FAIL — and so does a pair with one end
+      missing, because no evidence is never a pass; exit 42 is no routed record at all.
+      Promoting a band to FAIL is a later decision, once the noise floor (HAR-NOISE-*)
+      is measured on more designs than one. Not gated on `pnr` returning `ok`: a layout
+      that routed and did not close still has an area and an fmax to hold synthesis to.
+
   conform-pnr:
     title: the same oracle vs the ROUTED netlist
     map: hdl/scripts/conform.sh
@@ -1965,6 +1994,7 @@ stages:
     owner: hdl/scripts/perf_compare.py --build <build>
     gap: hdl/scripts/perf_compare.py --build <build>
     on-fail: soft
+    on-exit-2: partial
     missing: |
       compare this design's cycle model against its RTL
       <name> brings no model/scripts/cycle_model.py, and its manifest says it runs this stage
@@ -1992,11 +2022,14 @@ stages:
       under `esl` beside `model`, last in the flow, and a design without a model answers
       it `n/a` with the same reason it gives `esl`.
 
-      REPORT-ONLY, AND `on-fail: soft` (#131a, decided 2026-10-29). No band is agreed, so
-      no trace fails: the tally's oracle is `unbanded`, which the report keeps apart from
-      the matched/compared totals rather than letting 14 ratios read as 14 agreements.
-      Exit 1 means nothing could be compared at all. When a band is chosen it is written
-      into the script, and `matched` becomes the traces inside it.
+      A BAND PER TRACE, REPORT-ONLY (D-0041, revisiting #131a's decision of 2026-10-29
+      to record ratios with no band). Every drained trace's ratio must lie in [0.25, 4],
+      the harness clause HAR-DRIFT-004, read from `scripts/drift.py` so the band has one
+      home; capped and undrained traces are listed and never scored. Per trace and not
+      on the geomean, because a model four times slow on one kernel and four times fast
+      on another averages to exact. The tally's oracle is `banded` and `matched` is the
+      traces inside. A trace outside exits 2 and the stage is PARTIAL, not FAIL, until a
+      decision promotes the band; exit 1 still means nothing could be compared at all.
 
 # What `harness.py stages` prints under the table. Here rather than in `flow.sh`'s
 # comment header, where `--list` used to awk it back out of the file's own source.
@@ -2659,6 +2692,24 @@ artifacts:
     path: <build>/conform/pnr/verdict.tsv
     by: conform-pnr
     collect: keep
+
+  drift-txt:
+    path: <build>/drift/drift.txt
+    from: [area-txt, synthstat, finalv]
+    by: drift
+    collect: keep
+    why: |
+      One row per figure: the synthesised value, the routed one, their ratio, the
+      clause whose band it is held to and the verdict. `from: finalv` stands for the
+      routed record `pnr.txt`, which `pnr` writes in the same step and no artifact row
+      models; `area-txt` and `synthstat` are the two alternative early ends, one per
+      synthesis path, and the one a design does not have is dropped.
+
+  drift-stimulus:
+    path: <build>/drift/stimulus.tsv
+    by: drift
+    collect: keep
+    records: stimulus
 
   perf-stimulus:
     path: <build>/perf/stimulus.tsv

@@ -23,26 +23,48 @@ stall. A capped run's last retire is a lower bound, and one that retired up to
 its budget never finished: either would be a smaller number reported as the
 answer. Both are listed, with their state, and never counted.
 
-REPORT-ONLY (#131a, decided 2026-10-29). No band is agreed yet, so there is no
-pass or fail per trace: the stage records each ratio and a tally whose oracle
-is `unbanded`, which the report prints apart from the matched/compared totals.
-When a band is chosen it goes here as `BAND`, and `matched` is what lands
-inside it.
+A BAND PER TRACE, REPORT-ONLY (D-0041 of the harness tree, revisiting #131a).
+Every drained trace's ratio must lie in `BAND`, both ends included — the band
+the harness's clause HAR-DRIFT-004 states, read from `scripts/drift.py`'s
+`LIMITS` so it has one home. It holds per trace, not on the geomean: a model
+that is four times slow on one kernel and four times fast on another averages
+to exact and predicts neither. Capped and undrained traces are listed and
+never scored. The tally's oracle is `banded` and `matched` is the traces inside
+the band; a trace outside it makes the stage PARTIAL (exit 2), not FAIL, until
+a decision promotes the band.
 
 Writes `<build>/perf/perf.tsv` (one row per trace) and
-`<build>/perf/stimulus.tsv`. Exit 0 with any spread, 1 when an input is
-unreadable or no trace could be compared, 42 (MISSING) when the design has no
-`esl` corpus or no `sweep` summary to join.
+`<build>/perf/stimulus.tsv`. Exit 0 when every compared trace is inside the
+band, 2 when one is outside, 1 when an input is unreadable or no trace could
+be compared, 42 (MISSING) when the design has no `esl` corpus or no `sweep`
+summary to join.
 """
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import math
 import sys
 from pathlib import Path
 
 QUIET = 2000          # cycles of silence before the budget that make a run drained
 MISSING = 42
+PARTIAL = 2
+
+
+def _drift():
+    """`scripts/drift.py`, by path: the one home of every drift limit."""
+    path = Path(__file__).resolve().parents[2] / "scripts" / "drift.py"
+    if "drift_limits" not in sys.modules:
+        spec = importlib.util.spec_from_file_location("drift_limits", path)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["drift_limits"] = mod
+        spec.loader.exec_module(mod)
+    return sys.modules["drift_limits"]
+
+
+CLAUSE = "HAR-DRIFT-004"
+BAND = _drift().LIMITS[CLAUSE][:2]   # (low, high), both ends included
 
 
 def read_tsv(path: Path) -> list[dict[str, str]]:
@@ -89,22 +111,25 @@ def compare(build: Path) -> tuple[list[dict], dict]:
         state, last = rtl_state(s, sys_dir / f"{t}.v.retire")
         row = {"trace": t, "records": s.get("records", ""),
                "esl_cycles": "", "rtl_cycles": "" if last is None else str(last),
-               "rtl_state": state, "ratio": ""}
+               "rtl_state": state, "ratio": "", "band": ""}
         if e is None or e.get("status") != "ok":
             row["rtl_state"] = f"{state}; esl {'absent' if e is None else e.get('status')}"
         else:
             row["esl_cycles"] = e["cycles"]
             if state == "drained" and last:
-                row["ratio"] = f"{int(e['cycles']) / last:.3f}"
+                ratio = int(e["cycles"]) / last
+                row["ratio"] = f"{ratio:.3f}"
+                row["band"] = "inside" if BAND[0] <= ratio <= BAND[1] else "OUTSIDE"
         rows.append(row)
     ratios = [float(r["ratio"]) for r in rows if r["ratio"]]
     tally = {
         "subject": "the ESL model (`esl`) against the RTL's retire log (`sweep`)",
-        "oracle": "unbanded",
+        "oracle": "banded",
         "level": "perf",
-        "band": "none",
+        "band": f"{CLAUSE} [{BAND[0]:g}, {BAND[1]:g}] per drained trace",
         "traces": len(rows),
         "compared": len(ratios),
+        "matched": sum(r["band"] == "inside" for r in rows),
         "capped": sum(r["rtl_state"].startswith("capped") for r in rows),
         "undrained": sum(r["rtl_state"].startswith(("undrained", "no-log")) for r in rows),
         "cycles": sum(int(r["rtl_cycles"]) for r in rows if r["ratio"]),
@@ -128,9 +153,10 @@ def main(argv: list[str] | None = None) -> int:
     rows, tally = compare(a.build)
     out = a.build / "perf"
     out.mkdir(parents=True, exist_ok=True)
-    cols = ("trace", "records", "esl_cycles", "rtl_cycles", "rtl_state", "ratio")
+    cols = ("trace", "records", "esl_cycles", "rtl_cycles", "rtl_state", "ratio", "band")
     with (out / "perf.tsv").open("w") as fh:
-        fh.write("# esl cycles / RTL last-retire cycle, per trace; report-only, no band (#131a)\n")
+        fh.write(f"# esl cycles / RTL last-retire cycle, per trace; band [{BAND[0]:g}, {BAND[1]:g}] "
+                 f"per drained trace ({CLAUSE}), report-only: outside is PARTIAL (D-0041)\n")
         fh.write("\t".join(cols) + "\n")
         for r in rows:
             fh.write("\t".join(r[c] for c in cols) + "\n")
@@ -139,7 +165,7 @@ def main(argv: list[str] | None = None) -> int:
             fh.write(f"{k}\t{v}\n")
     for r in rows:
         print(f"{r['trace']:<60} esl {r['esl_cycles']:>8}  rtl {r['rtl_cycles']:>8}  "
-              f"{r['ratio'] or r['rtl_state']:>10}")
+              f"{r['ratio'] or r['rtl_state']:>10} {r['band']}")
     if not tally["compared"]:
         print(f"[perf] no trace compared: {tally['traces']} joined, "
               f"{tally['capped']} capped, {tally['undrained']} undrained")
@@ -147,8 +173,16 @@ def main(argv: list[str] | None = None) -> int:
     print(f"[perf] {tally['compared']} of {tally['traces']} traces compared, esl/rtl "
           f"geomean {tally['ratio_geomean_x1000'] / 1000:.3f} "
           f"(min {tally['ratio_min_x1000'] / 1000:.3f}, max {tally['ratio_max_x1000'] / 1000:.3f}); "
-          f"{tally['capped']} capped, {tally['undrained']} undrained; no band, report-only")
+          f"{tally['capped']} capped, {tally['undrained']} undrained; "
+          f"{tally['matched']} inside [{BAND[0]:g}, {BAND[1]:g}]")
     print(f"[perf] table: {out / 'perf.tsv'}")
+    outside = [r for r in rows if r["band"] == "OUTSIDE"]
+    if outside:
+        print(f"[perf] PARTIAL: {len(outside)} of {tally['compared']} drained traces outside "
+              f"{CLAUSE}'s band [{BAND[0]:g}, {BAND[1]:g}] — "
+              + ", ".join(f"{r['trace']} {r['ratio']}" for r in outside[:5])
+              + (" …" if len(outside) > 5 else "") + " (report-only, D-0041)")
+        return PARTIAL
     return 0
 
 

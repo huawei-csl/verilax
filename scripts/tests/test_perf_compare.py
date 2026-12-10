@@ -8,8 +8,10 @@ What is checked:
 * **only a drained run is compared.** A capped trace and one that retired up to
   its budget are listed with their state and counted nowhere — a lower bound
   reported as the answer is the one way this could lie.
-* **report-only (#131a): the tally has no `matched`, and its oracle is
-  `unbanded`,** so the report prints "no band" and keeps it out of every total.
+* **a band per drained trace (HAR-DRIFT-004, D-0041), report-only:** the tally's
+  oracle is `banded`, `matched` is the traces inside [0.25, 4], and one trace
+  outside makes the stage PARTIAL (2), never FAIL. The band is read from
+  `scripts/drift.py`, so the clause, the checker and this stage share one number.
 * **a design with no corpus or no sweep is MISSING** (42), never a pass, and one
   where nothing drained is a failure (1).
 """
@@ -64,21 +66,39 @@ def test_rtl_count_is_the_last_retire_and_only_drained_runs_count(tmp_path):
     assert by["esl_failed"]["rtl_state"].endswith("esl fail") and by["esl_failed"]["ratio"] == ""
     assert (tally["traces"], tally["compared"], tally["capped"], tally["undrained"]) == (5, 1, 1, 2)
     assert tally["ratio_geomean_x1000"] == 2000 and tally["cycles"] == 1000
-    assert "matched" not in tally and tally["oracle"] == "unbanded"
+    assert tally["oracle"] == "banded" and tally["matched"] == 1
+    assert by["a"]["band"] == "inside" and by["cap"]["band"] == ""
 
 
-def test_the_stage_writes_a_tally_the_report_reads_as_unbanded(tmp_path, capsys):
+def test_the_stage_writes_a_banded_tally_the_report_reads(tmp_path, capsys):
     b = _build(tmp_path, [_sweep("a", 10000), _sweep("b", 10000)],
                ["a\tok\t10\t500\t0", "b\tok\t10\t2000\t0"],
                {"a": [1000], "b": [1000]})
     assert perf_compare.main(["--build", str(b)]) == 0
     assert "2 of 2 traces compared" in capsys.readouterr().out
     t = flow_report.read_stimulus(b / "perf" / "stimulus.tsv")
-    assert t["oracle"] == "unbanded" and t["compared"] == 2
-    assert flow_report.stimulus_said(t) == "2 timed, no band"
+    assert t["oracle"] == "banded" and t["compared"] == 2 and t["matched"] == 2
+    assert flow_report.stimulus_said(t) == "2 compared, 100.000 % matched"
+    assert t["oracle"] in flow_report.ORACLE_KINDS
     assert flow_report.STIMULUS_STAGES["perf"] == "perf/stimulus.tsv"
     lines = (b / "perf" / "perf.tsv").read_text().splitlines()
-    assert lines[1].split("\t") == ["trace", "records", "esl_cycles", "rtl_cycles", "rtl_state", "ratio"]
+    assert lines[1].split("\t") == ["trace", "records", "esl_cycles", "rtl_cycles", "rtl_state",
+                                    "ratio", "band"]
+
+
+def test_a_trace_outside_the_band_is_partial_and_the_ends_are_inside(tmp_path, capsys):
+    assert perf_compare.BAND == (0.25, 4.0) and perf_compare.CLAUSE == "HAR-DRIFT-004"
+    # 250/1000 and 4000/1000 sit on the ends, which are inside; 4010/1000 is not
+    b = _build(tmp_path, [_sweep("lo", 10000), _sweep("hi", 10000), _sweep("out", 10000),
+                          _sweep("cap", 60000, "yes")],
+               ["lo\tok\t10\t250\t0", "hi\tok\t10\t4000\t0", "out\tok\t10\t4010\t0",
+                "cap\tok\t10\t999999\t0"],
+               {"lo": [1000], "hi": [1000], "out": [1000], "cap": [10]})
+    assert perf_compare.main(["--build", str(b)]) == perf_compare.PARTIAL
+    out = capsys.readouterr().out
+    assert "PARTIAL: 1 of 3 drained traces outside" in out and "out 4.010" in out
+    t = flow_report.read_stimulus(b / "perf" / "stimulus.tsv")
+    assert (t["compared"], t["matched"], t["capped"]) == (3, 2, 1)
 
 
 def test_missing_inputs_are_missing_and_nothing_drained_is_a_failure(tmp_path):

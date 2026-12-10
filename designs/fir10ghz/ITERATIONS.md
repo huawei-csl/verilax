@@ -42,6 +42,18 @@ is a fifth of that floor, and none of the four permutations closed: they missed
 by 0 to 5 ps, with 1 to 33 failing endpoints. 113 ps is where this RTL sits, not a
 margin it holds.
 
+**Write the guess down before the run** (from 2026-12-10). A step's section may open
+with what its author expects the routed layout to show, dated and written before the
+flow runs; after the run, `scripts/predictions.py score --file designs/fir10ghz/ITERATIONS.md
+--section <id> --build designs/fir10ghz/build --record <run id>` writes the error
+under it (the harness tree's HAR-DRIFT-005). A prediction is not edited after its run:
+a wrong one is the measurement.
+
+```text
+predicted (2026-12-10): area_um2 870, fmax_mhz 8900, power_mw 34
+scored (status_fir10ghz_1a2b3c4d): area_um2 870 vs 861 (+1.0 %), fmax_mhz 8900 vs 8917.12 (-0.2 %), power_mw 34 vs 34.4 (-1.2 %)
+```
+
 `F1`…`Fn` are `fir`'s own history before the fork, oldest first; `I0` is the
 fork reproducing `fir`'s result; `I1`… are this design's steps.
 

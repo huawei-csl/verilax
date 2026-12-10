@@ -145,6 +145,8 @@ flow:
   dft:           unserved  no stage here checks DFT rules, inserts scan or memory BIST, or generates
     test patterns, and a manufactured part is owed all of it (docs/industrial-tasks.md)
   pnr:           run
+  drift:         unserved  owed synthesis's error against the routed chip, but the blocks are hardened
+    one by one outside this flow and the assembled top writes no flat pnr.txt to compare against
   conform-pnr:   unserved  same as conform-synth, one artifact later
   signoff:       unserved  owed a DRC and LVS of the chip's GDS, which does not exist yet: the
     blocks are hardened one by one and the top is being assembled over them (pnr's row, and

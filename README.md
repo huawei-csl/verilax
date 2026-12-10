@@ -164,25 +164,25 @@ co-simulation top, so nothing here has yet *run* that elaboration.
 
 | Design | What it is | Class | Stages run / applicable |
 | --- | --- | --- | ---: |
-| [`fir`](designs/fir/ndf/README.md) | a 6-tap fixed-point systolic FIR — one `int8` sample per clock, `int32` exact result, no processor. The smallest tree, and the only design here whose RTL was written *from* its normative description | `dataflow` | 21 / 26 |
-| [`fir10ghz`](designs/fir10ghz/ndf/README.md) | `fir`, forked to be driven from 250 ps to a 100 ps period with latency up to 25 cycles, one measured architectural step at a time — each logged in [`ITERATIONS.md`](designs/fir10ghz/ITERATIONS.md), `fir`'s own history included | `dataflow` | 21 / 26 |
-| [`rv32i`](designs/rv32i/ndf/README.md) | a minimal RV32I core — single-cycle, Harvard, no CSRs, no traps, no privilege modes. A specification with a golden model and a program corpus, and no implementation yet | `compute` | 19 / 28 |
-| [`aes`](designs/aes/ndf/README.md) | an AES-128 encryption accelerator — FIPS-197's cipher for a 128-bit key, one round per clock, the ciphertext eleven cycles after the request. Written in pyCircuit 6 from its clauses and equal to a golden model on the standard's examples, NIST's known-answer vectors and 10 000 random requests, through the routed netlist; placed and routed to GDS in ASAP7 RVT at 660 ps, the nearest period it closes at (the reference benchmark's 380 ps does not close), with KLayout DRC violations still open; to be measured beside the AES core the place-and-route toolchain carries as a benchmark | `dataflow` | 21 / 26 |
-| [`jpegdec`](designs/jpegdec/ndf/README.md) | a baseline JPEG decoder (ITU-T T.81, sequential DCT, Huffman) — Motion-JPEG as the intra-only video case. The standard fixes no bit-exact inverse DCT, so the tree fixes one in integers — the one libjpeg computes — and its golden model agrees sample for sample with a libjpeg-based decoder. The decoding and the hardware — ports, structure, timing — are specified, and a pyCircuit 6 implementation written from them matches the model sample for sample | `dataflow` | 21 / 26 |
-| [`h264`](designs/h264/ndf/README.md) | the MIT CSAIL Bluespec H.264 baseline-profile decoder — the inter-frame video case. Its 53 source files are vendored at a pinned digest (MIT licence) and the tree projects them. No Bluespec compiler is carried here yet, so nothing has been compiled or decoded: three stages run and nine are `unserved` | `dataflow` | 3 / 20 |
-| [`serial-link`](designs/serial-link/ndf/README.md) | the PULP Serial Link from the PULP benchmark suite — AXI4 between two chips over eight DDR lanes and a forwarded clock, credit-based flow control. Fetched at a pinned digest outside the repository and projected; its configuration, ports, layers and registers are checked against the elaborated sources, its behaviour waits on the upstream testbench and a pinned Verilator | `dataflow` | 7 / 19 |
-| [`cvfpu-fma`](designs/cvfpu-fma/ndf/README.md) | CVFPU's fused multiply-add from the PULP benchmark suite — one IEEE 754 binary32 FMA, no pipeline register. Fetched at a pinned digest outside the repository and projected; about 92 000 operations are checked bit for bit against an exact reference on every test run, which found the unit's one departure from RISC-V's underflow rule | `dataflow` | 7 / 18 |
-| [`ibex`](designs/ibex/ndf/README.md) | lowRISC's Ibex from the PULP benchmark suite, `minimal` configuration — RV32IMC with Zcb and Zcmp, two stages, no cache. Fetched at a pinned digest outside the repository and projected; its configuration, ports and modules are checked against the elaborated sources, and the suite's 84 compliance programs and CoreMark against Spike run with its pinned Verilator | `compute` | 7 / 21 |
-| [`cv32e40p`](designs/cv32e40p/ndf/README.md) | OpenHW's CV32E40P from the PULP benchmark suite, default configuration — RV32IMC in machine mode, no PULP extensions, no FPU. Fetched at a pinned digest outside the repository and projected; its configuration, ports and modules are checked against the elaborated sources, and the suite's hello-world and interrupt programs run with its pinned Verilator; no ISA conformance suite runs on it | `compute` | 7 / 20 |
-| [`cva6-ara`](designs/cva6-ara/ndf/README.md) | a CVA6 + Ara vector CPU complex, `cv64a6_imafdcv_sv39` hosting Ara at 2 lanes / VLEN 2048. Clauses read out of somebody else's configuration packages, honestly labelled as interpretation | `compute` | 13 / 18 |
-| [`xiangshan`](designs/xiangshan/ndf/README.md) | XiangShan Kunminghu at `MinimalConfig` — an 8-wide out-of-order RV64GCVH core with a 48-entry reorder buffer, measured once at 1.389 instructions per cycle. The Chisel is vendored and elaborated here (D-0007); every parameter clause is gated against it, and the physical stages run on its elaboration | `compute` | 9 / 23 |
-| [`mempool`](designs/mempool/ndf/README.md) | MemPool — 256 RISC-V cores sharing a 1 MiB L1 that each reaches in at most five cycles, re-derived from its TC 2023 paper — the article and its arXiv source, plot data included — without reading the reference implementation (a clean room, D-0001; how it was kept, and the one relay it found: [`docs/clean-room-audit.md`](docs/clean-room-audit.md)). A first implementation in parameterised SystemVerilog, simulated on reduced clusters; the flow hardens one tile (D-0006) | `compute` | 14 / 22 |
-| [`mempool-pulp`](designs/mempool-pulp/ndf/README.md) | `mempool` again, with the sources its paper cites for the core, the DMA engine and the ISA extension admitted (D-0001), so the two can be compared figure by figure. A delta tree; its RTL, programs and tests are forked from `mempool`'s and change only where a clause here replaces one there | `compute` | 13 / 22 |
+| [`fir`](designs/fir/ndf/README.md) | a 6-tap fixed-point systolic FIR — one `int8` sample per clock, `int32` exact result, no processor. The smallest tree, and the only design here whose RTL was written *from* its normative description | `dataflow` | 22 / 27 |
+| [`fir10ghz`](designs/fir10ghz/ndf/README.md) | `fir`, forked to be driven from 250 ps to a 100 ps period with latency up to 25 cycles, one measured architectural step at a time — each logged in [`ITERATIONS.md`](designs/fir10ghz/ITERATIONS.md), `fir`'s own history included | `dataflow` | 22 / 27 |
+| [`rv32i`](designs/rv32i/ndf/README.md) | a minimal RV32I core — single-cycle, Harvard, no CSRs, no traps, no privilege modes. A specification with a golden model and a program corpus, and no implementation yet | `compute` | 20 / 29 |
+| [`aes`](designs/aes/ndf/README.md) | an AES-128 encryption accelerator — FIPS-197's cipher for a 128-bit key, one round per clock, the ciphertext eleven cycles after the request. Written in pyCircuit 6 from its clauses and equal to a golden model on the standard's examples, NIST's known-answer vectors and 10 000 random requests, through the routed netlist; placed and routed to GDS in ASAP7 RVT at 660 ps, the nearest period it closes at (the reference benchmark's 380 ps does not close), with KLayout DRC violations still open; to be measured beside the AES core the place-and-route toolchain carries as a benchmark | `dataflow` | 22 / 27 |
+| [`jpegdec`](designs/jpegdec/ndf/README.md) | a baseline JPEG decoder (ITU-T T.81, sequential DCT, Huffman) — Motion-JPEG as the intra-only video case. The standard fixes no bit-exact inverse DCT, so the tree fixes one in integers — the one libjpeg computes — and its golden model agrees sample for sample with a libjpeg-based decoder. The decoding and the hardware — ports, structure, timing — are specified, and a pyCircuit 6 implementation written from them matches the model sample for sample | `dataflow` | 22 / 27 |
+| [`h264`](designs/h264/ndf/README.md) | the MIT CSAIL Bluespec H.264 baseline-profile decoder — the inter-frame video case. Its 53 source files are vendored at a pinned digest (MIT licence) and the tree projects them. No Bluespec compiler is carried here yet, so nothing has been compiled or decoded: three stages run and ten are `unserved` | `dataflow` | 3 / 21 |
+| [`serial-link`](designs/serial-link/ndf/README.md) | the PULP Serial Link from the PULP benchmark suite — AXI4 between two chips over eight DDR lanes and a forwarded clock, credit-based flow control. Fetched at a pinned digest outside the repository and projected; its configuration, ports, layers and registers are checked against the elaborated sources, its behaviour waits on the upstream testbench and a pinned Verilator | `dataflow` | 8 / 20 |
+| [`cvfpu-fma`](designs/cvfpu-fma/ndf/README.md) | CVFPU's fused multiply-add from the PULP benchmark suite — one IEEE 754 binary32 FMA, no pipeline register. Fetched at a pinned digest outside the repository and projected; about 92 000 operations are checked bit for bit against an exact reference on every test run, which found the unit's one departure from RISC-V's underflow rule | `dataflow` | 8 / 19 |
+| [`ibex`](designs/ibex/ndf/README.md) | lowRISC's Ibex from the PULP benchmark suite, `minimal` configuration — RV32IMC with Zcb and Zcmp, two stages, no cache. Fetched at a pinned digest outside the repository and projected; its configuration, ports and modules are checked against the elaborated sources, and the suite's 84 compliance programs and CoreMark against Spike run with its pinned Verilator | `compute` | 8 / 22 |
+| [`cv32e40p`](designs/cv32e40p/ndf/README.md) | OpenHW's CV32E40P from the PULP benchmark suite, default configuration — RV32IMC in machine mode, no PULP extensions, no FPU. Fetched at a pinned digest outside the repository and projected; its configuration, ports and modules are checked against the elaborated sources, and the suite's hello-world and interrupt programs run with its pinned Verilator; no ISA conformance suite runs on it | `compute` | 8 / 21 |
+| [`cva6-ara`](designs/cva6-ara/ndf/README.md) | a CVA6 + Ara vector CPU complex, `cv64a6_imafdcv_sv39` hosting Ara at 2 lanes / VLEN 2048. Clauses read out of somebody else's configuration packages, honestly labelled as interpretation | `compute` | 14 / 19 |
+| [`xiangshan`](designs/xiangshan/ndf/README.md) | XiangShan Kunminghu at `MinimalConfig` — an 8-wide out-of-order RV64GCVH core with a 48-entry reorder buffer, measured once at 1.389 instructions per cycle. The Chisel is vendored and elaborated here (D-0007); every parameter clause is gated against it, and the physical stages run on its elaboration | `compute` | 9 / 24 |
+| [`mempool`](designs/mempool/ndf/README.md) | MemPool — 256 RISC-V cores sharing a 1 MiB L1 that each reaches in at most five cycles, re-derived from its TC 2023 paper — the article and its arXiv source, plot data included — without reading the reference implementation (a clean room, D-0001; how it was kept, and the one relay it found: [`docs/clean-room-audit.md`](docs/clean-room-audit.md)). A first implementation in parameterised SystemVerilog, simulated on reduced clusters; the flow hardens one tile (D-0006) | `compute` | 15 / 23 |
+| [`mempool-pulp`](designs/mempool-pulp/ndf/README.md) | `mempool` again, with the sources its paper cites for the core, the DMA engine and the ISA extension admitted (D-0001), so the two can be compared figure by figure. A delta tree; its RTL, programs and tests are forked from `mempool`'s and change only where a clause here replaces one there | `compute` | 14 / 23 |
 
 <!-- /designs -->
 
 The last column counts against the stages that apply to the design, not
-against all 36. A stage the design is owed and nothing here can serve yet
+against all 37. A stage the design is owed and nothing here can serve yet
 (`unserved`) counts against it; a stage the design has no need of (`n/a` —
 `fir` has no programs to compile and no performance model, for instance) does
 not. `scripts/design.py stages <name>` lists every stage and why.
@@ -210,10 +210,10 @@ name — cannot be published here.
 
 ## The flow
 
-`scripts/flow.sh --design <name>` runs **36 stages** in order — 14 of them carry
-the design forward, and the other 22 are `tier: verification`: they check what
+`scripts/flow.sh --design <name>` runs **37 stages** in order — 14 of them carry
+the design forward, and the other 23 are `tier: verification`: they check what
 the stage above them just produced, and `flow.sh --list` indents them under it.
-Seven of the 36 have no implementation here: `cdc`, `upf`, `dft`, `sta-si`,
+Seven of the 37 have no implementation here: `cdc`, `upf`, `dft`, `sta-si`,
 `eco`, `dfm-fill` and `tapeout` are tasks of the industrial front-end and
 back-end flow that nothing in this repository does yet. Each one is a row so that
 every design has to answer for it, `unserved` or `n/a` with a reason, and the gap
@@ -237,7 +237,7 @@ flow onto these stages.
 | `rtlsim` | an RTL simulator of the design (Verilator) | `conform-rtl`, `check-backends`, `sweep`, `coverage`, `isa` |
 | `synth` | Verilog → ASAP7 gate netlist, area and a pre-layout timing bound | `lec`, `conform-synth` |
 | `dft` | scan insertion and test patterns (none here yet) | — |
-| `pnr` | ORFS to a placed, routed GDS, one clock per run | `conform-pnr`, `signoff`, `power`, `sta-si`, `ir-em`, `antenna` |
+| `pnr` | ORFS to a placed, routed GDS, one clock per run | `drift`, `conform-pnr`, `signoff`, `power`, `sta-si`, `ir-em`, `antenna` |
 | `eco` | a verified change to the routed layout (none here yet) | — |
 | `dfm-fill` | metal fill and DFM rules (none here yet) | — |
 | `tapeout` | chip finishing and the tapeout package (none here yet) | — |
@@ -274,7 +274,7 @@ the RTL checks the lowering, not the design:
 | --- | --- | --- | --- |
 | `func` | what is computed | architectural events, exact | `conform-*` (fir, rv32i); `isa` (against the generated model) |
 | `ca` | every port, every cycle — and it must agree with `func` first | per cycle, exact, with declared don't-cares | `conform-*` (fir); rv32i's is written and checked against `func`, and waits for RTL |
-| `perf` | roughly when — an ESL model | cycles per trace, within a stated band | `perf` — report-only until a band is agreed (TODO #131a): each trace's ratio is recorded, none is judged |
+| `perf` | roughly when — an ESL model | cycles per trace, within a stated band | `perf` — every drained trace within [0.25, 4] (`HAR-DRIFT-004`); a trace outside is PARTIAL, report-only (D-0041) |
 | `self` | the program checks itself | per program | `conform-*` (cva6-ara's firmware) — the weakest, and reported as such |
 
 The verification stages, read through that table:
@@ -285,7 +285,7 @@ The verification stages, read through that table:
 | `check-backends`, `sweep` | generated CA (pycc's C++) against RTL, per cycle | no — a check that the two lowerings agree |
 | `coverage` | which interface ports an RTL run ever moved, from the dump every `rtlsim` model can write | no — a measure of how much the comparisons above exercised |
 | `isa` | the generated model's retire stream against an architecture model | yes, at `func`; it reaches the RTL through `check-backends` |
-| `perf` | an ESL model's cycle count per trace against the RTL's last retire, over the `sweep` corpus | of the model, at `perf` — the RTL is the reference; report-only, no band yet |
+| `perf` | an ESL model's cycle count per trace against the RTL's last retire, over the `sweep` corpus | of the model, at `perf` — the RTL is the reference; a band per trace, report-only |
 | `conform-rtl`, `conform-synth`, `conform-pnr` | the design's oracles against RTL, the mapped netlist and the routed netlist | yes — one stage per artifact, each oracle level the design brings inside it |
 
 | Design | `func` | `ca` | `perf` | `self` | generated CA |
@@ -343,7 +343,7 @@ fail policy; its `artifacts:` block is every file the flow writes, what it was
 made `from` and the stage that wrote it `by` — which is also what the report's
 figure and the `--freshness` check are derived from. `flow.sh` reads all of it
 through one `harness.py stage-env` eval. Only 4 stages keep a bash body in the
-driver, because their logic is not a command; the other 32 have none, and seven
+driver, because their logic is not a command; the other 33 have none, and seven
 of those have no command either, because nothing here implements them yet.
 
 So a request to add, remove or change a stage is a change to `harness.yaml` and
@@ -407,6 +407,17 @@ area, delay and slack over N seeded permutations at `synth` and `pnr`
 beside those figures, or `unmeasured`; `noise.py compare` calls a delta inside
 it *within noise*, and `noise.py ab` compares a module's two versions over N
 seeds each in minutes, before a change goes to an hours-long run.
+
+A fourth says how wrong an early number was. Synthesis states an area and an
+fmax before anything is placed, the ESL model a cycle count before the RTL runs,
+and an agent a gain before it runs the flow; each is later replaced by a
+measurement. The `drift` stage holds synthesis to the routed record as a ratio
+with a limit (area within [0.5, 1.5], fmax within [0.5, 10]), `perf` holds the
+model to the RTL per trace, and a `predicted` line written into a design's
+iteration log before a run is scored against the routed figure by
+[`scripts/predictions.py`](scripts/predictions.py)
+([`scripts/drift.py`](scripts/drift.py), `HAR-DRIFT-*`). A breach is PARTIAL,
+not FAIL, until the noise floor is measured on more designs (D-0041).
 
 A change that takes a freedom the specification leaves, a `kind=option` value
 other than the one the tree held or a `level=may` permission, says so in its

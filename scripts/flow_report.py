@@ -1023,6 +1023,7 @@ STIMULUS_STAGES = {
     "check-backends": "backends/sys/stimulus-verify-sys.tsv",
     "sweep":         "backends/sys/stimulus-sweep.tsv",
     "perf":          "perf/stimulus.tsv",
+    "drift":         "drift/stimulus.tsv",
 }
 # Printed as context after the pass rate, in this order, when a tally carries them.
 STIMULUS_CONTEXT = ("streams", "traces", "cycles", "samples", "ports")
@@ -1038,15 +1039,24 @@ STIMULUS_CONTEXT = ("streams", "traces", "cycles", "samples", "ports")
 # prevent. A tally with no `oracle` field is `independent` — every writer that
 # predates the field is one.
 #
-# `unbanded` is the third, and it is a reference with no verdict: `perf` times an
-# ESL model against the RTL, and until a band is agreed (TODO #131a) a ratio is
+# `unbanded` is the third, and it is a reference with no verdict: a ratio that is
 # recorded and not judged. Its tally carries `compared` (traces timed) and no
 # `matched`, and every place below that prints a pass rate prints "no band"
-# for it instead — 14 ratios must never read as 14 agreements.
+# for it instead — 14 ratios must never read as 14 agreements. `perf` wrote it
+# until its band was agreed (D-0041 of the harness tree).
+#
+# `banded` and `limits` are an estimate held to a measurement with a stated
+# error limit (docs/ndf-harness HAR-DRIFT-*): `perf`'s ESL cycle counts against
+# the RTL's, per trace, and `drift`'s synthesis figures against the routed
+# ones. `matched` is what landed inside its limit. They are subtotalled apart
+# from the conformance kinds, because a ratio within a factor of four is not
+# the evidence an equal output is.
 ORACLE_KINDS = {
     "independent":  "an independently written model",
     "co-generated": "the other backend from the same MLIR",
     "unbanded":     "an ESL model, with no agreed band (report-only)",
+    "banded":       "an ESL model, held to a per-trace band (report-only)",
+    "limits":       "the routed figures, a limit on synthesis's error (report-only)",
 }
 
 

@@ -885,6 +885,36 @@ artifacts:
     collect: keep
 ```
 
+## Artifact `drift-txt` {#MAN-ART-046}
+<!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=STG-ART-001 derived-from=harness.yaml -->
+
+```text ndf:normative
+
+  drift-txt:
+    path: <build>/drift/drift.txt
+    from: [area-txt, synthstat, finalv]
+    by: drift
+    collect: keep
+    why: |
+      One row per figure: the synthesised value, the routed one, their ratio, the
+      clause whose band it is held to and the verdict. `from: finalv` stands for the
+      routed record `pnr.txt`, which `pnr` writes in the same step and no artifact row
+      models; `area-txt` and `synthstat` are the two alternative early ends, one per
+      synthesis path, and the one a design does not have is dropped.
+```
+
+## Artifact `drift-stimulus` {#MAN-ART-047}
+<!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=STG-ART-001 derived-from=harness.yaml -->
+
+```text ndf:normative
+
+  drift-stimulus:
+    path: <build>/drift/stimulus.tsv
+    by: drift
+    collect: keep
+    records: stimulus
+```
+
 ## Artifact `perf-stimulus` {#MAN-ART-039}
 <!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=STG-ART-001 derived-from=harness.yaml -->
 

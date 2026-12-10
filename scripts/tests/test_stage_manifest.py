@@ -198,10 +198,11 @@ def test_the_policy_lists_are_the_ones_the_driver_used_to_hold():
     soft = [n for n, s in STAGES.items() if s.get("on-fail") == "soft"]
     partial = [n for n, s in STAGES.items() if s.get("on-exit-2") == "partial"]
     assert set(soft) == {"spec", "lec", "isa", "impl-gate", "coverage",
-                         "ir-em", "antenna", "esl", "perf"}
+                         "ir-em", "antenna", "esl", "perf", "drift"}
     # `unit`: a suite in which every test skipped is a gap, not a pass.
+    # `perf` and `drift`: an estimate outside its limit, report-only (D-0041).
     assert set(partial) == {"spec", "lec", "isa", "pnr", "signoff", "ir-em", "sweep",
-                            "unit"}
+                            "unit", "perf", "drift"}
     # Soft-fail is about a FAIL not stopping the run and partial is about exit 2
     # not being a FAIL at all. The two sets used to nest, and `impl-gate` is
     # what separated them: it is soft because its five gates re-run what `rtl`
@@ -231,7 +232,7 @@ def test_the_policy_lists_are_the_ones_the_driver_used_to_hold():
     # check other things about the same layout. `ir-em` is also partial, because
     # with no dynamic IR or EM analysis a layout within the static limit has
     # answered only part of the question.
-    assert set(soft) & set(partial) == {"spec", "lec", "isa", "ir-em"}
+    assert set(soft) & set(partial) == {"spec", "lec", "isa", "ir-em", "perf", "drift"}
 
 
 # ---------------------------------------------------------------- the artifacts
@@ -273,8 +274,8 @@ def test_a_collected_artifact_says_which_stage_wrote_it():
     # 2026-10-23: conform/pnr/run.log, the routed netlist's firmware log on the
     # vendored path (TODO #122). 30 since 2026-10-29: `perf`'s table and tally
     # (TODO #131b). 32 since 2026-12-09: `ir-em`'s and `antenna`'s records
-    # (TODO #178).
-    assert len(collected) == 32
+    # (TODO #178). 34 since 2026-12-10: `drift`'s table and tally (D-0041).
+    assert len(collected) == 34
     for name, art in collected:
         assert art["by"] in STAGES, name
         assert art["collect"] in ("keep", "stamp"), name
@@ -312,11 +313,13 @@ def test_a_when_splits_one_stage_over_two_paths_and_never_strands_a_design():
 
 def test_a_tally_belongs_to_a_stage_with_an_independent_oracle():
     """`records: stimulus` is what the summary totals, and a stage that drove
-    nothing cannot record what it drove. `perf`'s reference is an ESL model with
-    no agreed band, and its tally says so (`oracle unbanded`, TODO #131b)."""
+    nothing cannot record what it drove. `perf` and `drift` hold an estimate to a
+    measurement with a stated limit, and their tallies say so (`oracle banded` and
+    `oracle limits`, D-0041), so the report subtotals them apart."""
     tallies = {a["by"] for a in ARTIFACTS.values()
                if a.get("records") == "stimulus"}
-    assert tallies == {"check-pycc", "conform-rtl", "conform-synth", "conform-pnr", "perf"}
+    assert tallies == {"check-pycc", "conform-rtl", "conform-synth", "conform-pnr", "perf",
+                       "drift"}
 
 
 # ---------------------------------------------------------------- the figure

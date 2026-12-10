@@ -11,6 +11,25 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-10 — early estimates held to the routed result: drift as an error with a limit
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `20-behavior/drift.md` (new), `10-architecture/manifest/07-stages.md`,
+  `09-artifacts.md` (absorbed from `harness.yaml`), `decisions/D-0041.md` (new),
+  `README.md` · prefixes `HAR` `MAN` `D` · baseline `spec-v0.1`
+- **Kind:** added, decision, manifest
+- **Source:** [[D-0041]]
+- **Clauses added:** `HAR-DRIFT-001`…`005`; `D-0041`; `MAN-STAGE-037` (`drift`),
+  `MAN-ART-046` (`drift-txt`), `MAN-ART-047` (`drift-stimulus`) by
+  `ndf2manifest.py --absorb`
+- **Clauses modified:** `MAN-STAGE-027` (`perf`): `on-exit-2: partial`, and its band
+  per drained trace in place of report-only with no band. No `since=` or baseline
+  change; `since=0.1` on the new clauses is tentative, pending the human approval the
+  protocol requires.
+- **Invalidates:** every board's `perf` row (PARTIAL where a trace is outside the
+  band) and a new `drift` row on every design that runs `synth` and `pnr`: `aes`
+  (area 1.88) and `jpegdec` (fmax 14.5) read PARTIAL.
+
 ### 2026-12-10 — each freedom a change used, the check that cleared it, and how strong that check is
 
 - **Author:** agent · **Commit:** this entry's

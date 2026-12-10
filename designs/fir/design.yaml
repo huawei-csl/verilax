@@ -172,6 +172,7 @@ flow:
   dft:           unserved  no stage here checks DFT rules, inserts scan or memory BIST, or generates
     test patterns, and a manufactured part is owed all of it (docs/industrial-tasks.md)
   pnr:           run
+  drift:         run
   conform-pnr:   run
   signoff:       run
   power:         run

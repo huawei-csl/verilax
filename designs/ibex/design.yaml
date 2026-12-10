@@ -72,6 +72,7 @@ flow:
   dft:           unserved  no stage here checks DFT rules, inserts scan or memory BIST, or generates
     test patterns, and a manufactured part is owed all of it (docs/industrial-tasks.md)
   pnr:           run
+  drift:         run
   conform-pnr:   unserved  same as conform-synth, one artifact later
   signoff:       unserved  owed DRC and LVS on the routed layout; not yet run for this design
   power:         unserved  needs a routed netlist and simulated activity; neither exists

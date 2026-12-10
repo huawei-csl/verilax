@@ -127,9 +127,15 @@ apart on it:
   source they were both generated from, so a million of those cycles is not a
   million checks of the design (`sim/verif/README.md` makes the same point about
   what a `PASS` there means).
-- *An ESL model, with no agreed band* (`perf`): each trace's cycle count is timed
-  against the RTL's and recorded, but no band is agreed yet, so nothing there
-  matched or failed and it is in no total.
+- *An ESL model, held to a per-trace band* (`perf`): each drained trace's cycle
+  count over the RTL's must lie in [0.25, 4]; *matched* is the traces inside it.
+  A board from before that band (D-0041 of the harness tree) shows *an ESL model,
+  with no agreed band*: there nothing matched or failed and it is in no total.
+- *The routed figures, a limit on synthesis's error* (`drift`): one comparison per
+  figure synthesis states, area and fmax, held to the routed record's as a ratio
+  with a limit (`HAR-DRIFT-002`, `-003`); *matched* is the figures within it.
+  Both are estimates held to a measurement, not equalities, so each is subtotalled
+  on its own, and a miss is PARTIAL, never FAIL.
 
 **Subject**: `conform-*` compares the design; `check-pycc` compares the *code
 generator*, a fixed pyCircuit regression that is the same sixteen cycles for
