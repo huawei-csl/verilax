@@ -68,6 +68,7 @@ import jpegdec_model as gm  # noqa: E402
 
 TOP = "jpeg_core"
 SIM_SRC = HERE / "sim" / "cj_sim.cpp"
+DFFASR_V = HERE / "sim" / "asap7_dffasr.v"
 # The core finishes a picture only when its packet carries bytes after EOI:
 # without them it holds the last MCU (one 4:4:4 block, four 4:2:0 ones,
 # measured at bb03cce) and never raises idle_o, and the next frame does not
@@ -106,7 +107,8 @@ def model(out: Path, netlist: Path | None, timescale: str | None, dht: int = 1) 
         sources = (*rtl_sources(), SIM_SRC)
         args = (f"-GSUPPORT_WRITABLE_DHT={dht}", "--no-timing", "-Wno-STMTDLY")
     else:
-        sources = (netlist.resolve(), *cell_models(out / "cells", "RVT"), SIM_SRC)
+        # the one cell asap7-cells.sh has no model for (sim/asap7_dffasr.v says why)
+        sources = (netlist.resolve(), *cell_models(out / "cells", "RVT"), DFFASR_V, SIM_SRC)
         args = ("--trace-underscore", "--x-assign", "0", "--x-initial", "0",
                 "-Wno-MULTIDRIVEN", "-Wno-PINMISSING")
     if timescale:
