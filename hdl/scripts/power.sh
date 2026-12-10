@@ -12,6 +12,7 @@
 #   hdl/scripts/power.sh --min-coverage 95    # warn below this % of pins annotated
 #   hdl/scripts/power.sh --dry-run            # print what it would run
 #   hdl/scripts/power.sh --design mempool --workload matmul   # a driver's workload
+#   hdl/scripts/power.sh --design aes --variant orfs_clk660ps --driver <py>  # another netlist's driver
 #
 # Outputs, under <build>/power/ for the design's own layout and under
 # <build>/power/<variant>/ for an exploration's:
@@ -138,6 +139,13 @@
 # wrote one: a tile's wires are a share of its switched capacitance that a
 # netlist alone does not carry. fir's harness path is left as it was.
 #
+# `--driver <script>` hands that contract to a script other than the design's
+# own, for a variant whose netlist is not the design's: an experiment that
+# routes a REFERENCE implementation through this design's config.mk and SDC
+# (designs/aes/experiments/orfs-baseline) has a different top and different
+# ports, so the design's driver cannot drive it. Only with --variant: `base` is
+# the design's own layout, and its activity is the design's own driver's.
+#
 # ── WHAT IT IS NOT ────────────────────────────────────────────────────────
 # Not signoff power. No IR drop, no electromigration, one corner (the liberty
 # the design built at), and the activity is of one stimulus rather than of a
@@ -167,6 +175,7 @@ DRY=0
 CORNER="${POWER_CORNER:-TT}"
 PERIOD_OVERRIDE=""
 WORKLOAD=""
+DRIVER_SCRIPT=""
 # The fraction of the netlist's pins the trace has to seed before the figure is
 # reported without a caveat. 95 and not 100 because a pin the tool declines to
 # count (a tie cell, an unconnected spare) is not a hole in the trace.
@@ -187,6 +196,7 @@ while [ $# -gt 0 ]; do
         --seed)    SEED="$2"; shift 2 ;;
         --corner)  CORNER="$2"; shift 2 ;;
         --workload) WORKLOAD="$2"; shift 2 ;;
+        --driver)  DRIVER_SCRIPT="$2"; shift 2 ;;
         --default-activity) DEFAULT_ACTIVITY=1; shift ;;
         --min-coverage) MIN_COVERAGE="$2"; shift 2 ;;
         --dry-run) DRY=1; shift ;;
@@ -230,7 +240,12 @@ command -v "${OPENROAD}" >/dev/null 2>&1 || [ -x "${OPENROAD}" ] \
 # Or, before that, the design's own `power_driver.py` (A DESIGN'S OWN DRIVER).
 TESTS_DIR="${REPO_DIR}/${DESIGN_TESTS:-designs/${DESIGN}/tests}"
 DRIVER=fir6
-if [ -f "${TESTS_DIR}/power_driver.py" ]; then
+if [ -n "${DRIVER_SCRIPT}" ]; then
+    [ "${VARIANT}" != base ] || die "--driver is for a variant's netlist; base is measured by ${DESIGN}'s own driver"
+    [ -f "${DRIVER_SCRIPT}" ] || die "--driver ${DRIVER_SCRIPT}: no such file"
+    DRIVER=py
+elif [ -f "${TESTS_DIR}/power_driver.py" ]; then
+    DRIVER_SCRIPT="${TESTS_DIR}/power_driver.py"
     DRIVER=py
 elif [ -n "${WORKLOAD}" ]; then
     die "--workload is a power_driver.py's, and ${DESIGN} has none"
@@ -386,8 +401,8 @@ if [ "${DEFAULT_ACTIVITY}" = 0 ]; then
         || die "could not assemble the ASAP7 cell models for vt: ${VT}"
 
   if [ "${DRIVER}" = py ]; then
-    step "1/2 ${DESIGN_TESTS}/power_driver.py${WORKLOAD:+ --workload ${WORKLOAD}}: the traced run"
-    ACT_LINE=$("${PYTHON:-python3}" "${TESTS_DIR}/power_driver.py" --netlist "${GATE_V}" \
+    step "1/2 ${DRIVER_SCRIPT#"${REPO_DIR}/"}${WORKLOAD:+ --workload ${WORKLOAD}}: the traced run"
+    ACT_LINE=$("${PYTHON:-python3}" "${DRIVER_SCRIPT}" --netlist "${GATE_V}" \
                  --out "${OUT}/sim" --vcd "${VCD}" --period-ticks "${VCD_TICKS}" \
                  --timescale "${VCD_TS}" ${WORKLOAD:+--workload "${WORKLOAD}"} | tail -1)
     VCD_SCOPE=$(printf '%s\n' "${ACT_LINE}" | sed -nE 's/(^| )scope=([^ ]+).*/\2/p')
@@ -545,6 +560,7 @@ group_row() { awk -v g="$1" '$1==g {print $2"\t"$3"\t"$4"\t"$5}' "${LOG}" | tail
         printf 'activity_coverage_floor_pct\t%s\n' "${MIN_COVERAGE}"
         [ -n "${COVERAGE_NOTE}" ] && printf '# QUALIFIED: %s.\n' "${COVERAGE_NOTE}"
         [ "${DRIVER}" = py ] || printf 'activity_seed\t%s\n' "${SEED}"
+        [ "${DRIVER}" != py ] || printf 'activity_driver\t%s\n' "${DRIVER_SCRIPT#"${REPO_DIR}/"}"
         for kv in ${ACT_LINE}; do
             case "${kv}" in
                 streams=*) printf 'activity_streams\t%s\n' "${kv#*=}" ;;
