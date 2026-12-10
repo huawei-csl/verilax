@@ -23,3 +23,6 @@
 [submodule "toolchains/spire"]
 	path = toolchains/spire
 	url = https://github.com/huawei-csl/spire-hdl.git
+[submodule "designs/jpegdec/experiments/core-jpeg/core_jpeg"]
+	path = designs/jpegdec/experiments/core-jpeg/core_jpeg
+	url = https://github.com/ultraembedded/core_jpeg.git

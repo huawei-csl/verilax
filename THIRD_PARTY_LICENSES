@@ -140,6 +140,8 @@ that license, whatever this list says about its directory.
                                                            Apache-2.0 (software)
      designs/cva6-ara/hw/opentitan lowRISC/opentitan       Apache-2.0
      designs/xiangshan/hw/xiangshan OpenXiangShan/XiangShan Mulan PSL v2
+     designs/jpegdec/experiments/core-jpeg/core_jpeg
+                                  ultraembedded/core_jpeg  Apache-2.0 (LICENSE)
      toolchains/openroad          OpenROAD-flow-scripts    BSD-3-Clause (scripts);
                                                            tools and platforms
                                                            carry their own
