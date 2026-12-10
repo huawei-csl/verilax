@@ -56,6 +56,16 @@ vt: RVT
 # the clause's `static IR drop` and `dynamic IR drop` rows when it runs.
 ir-limit: CON-IR-001
 
+# Which DRC decks `signoff` runs over the layout: mempool's split (see
+# cva6-ara's design.yaml for each deck). ASAP7's full deck in one run never
+# finished on this 84 MB GDS: on 2026-12-09 it sat for 4 h in ACTIVE.LUP.1's
+# `not_interacting` after its 30 um sizing (deck line 186, every rule before it
+# at 3.4 GB) and was killed at its 80G cap, then by systemd-oomd. The split
+# runs that rule alone, grown stepwise, and the rest on the engines they finish
+# on; together they are every rule once (scripts/design.py check). Measured
+# 2026-12-10: lup alone 0 violations in 21 s at a 0.7 GiB peak.
+signoff-drc: metal/tiled front/deep lup/deep
+
 flow:
   deps:          run
   spec:          run
