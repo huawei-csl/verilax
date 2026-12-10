@@ -11,7 +11,7 @@ with a reference that was not written from its tree?
 
 | Experiment | The question | Last answered |
 | --- | --- | --- |
-| [`orfs-baseline/`](orfs-baseline/README.md) | ORFS's own asap7 `aes` (`aes_cipher_top`, the same function, one round per clock) routed through this design's `config.mk` and SDC: how does it compare with `aes128_top` in area, cells, slack and power at the same clock? | not yet |
+| [`orfs-baseline/`](orfs-baseline/README.md) | ORFS's own asap7 `aes` (`aes_cipher_top`, the same function, one round per clock) routed through this design's `config.mk` and SDC: how does it compare with `aes128_top` in area, cells, slack and power at the same clock? | 2026-12-10 — the same size within 4 % at 660 ps; ORFS's core closes at 580 ps against 660, takes 12 cycles a block against 11 and 13 % more energy per block; its own 380 ps is a fast-corner period |
 
 ```sh
 scripts/experiment.py list --design aes
