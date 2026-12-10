@@ -1,0 +1,152 @@
+verilax patch to OpenROAD 26Q1-2938-g0e2d771c5e (src/drt), for XSTop's detailed route (TODO #120o).
+
+The stock detailed route of the XSTop top over its eight block abstracts reached 54 violations
+after three optimisation iterations. It then died in the 4th iteration ("guides tiles"), twice and
+at the same point (80 % of that iteration's workers, 37 violations left), with
+    Error: detail_route.tcl, 54 vector::_M_fill_insert
+That message is std::length_error from a std::vector<T>::resize(n, value) with T other than bool.
+The likeliest site is FlexGridGraph::initGrids, whose node count xDim * yDim * zDim is an int and
+goes negative past INT_MAX. A first patch, which split oversized merged guide boxes, never fired,
+so the worker whose grid overflows is not a large merged box, and which worker it is remains
+unknown.
+
+This patch (1) computes initGrids's node count in 64 bits and, past INT_MAX, throws a
+length_error that names the grid's dimensions, and (2) in the guides and stubborn tiles flows
+drops a worker whose main() throws an std::exception and logs DRT-9002 with its route box and the
+message, instead of aborting detailed_route. main() changes only the worker's own copy of the
+design, and end() writes nothing back for a worker set to skip, so the dropped worker's markers
+stay for the iterations that follow. The optimisation flow is unchanged: there an exception still
+aborts the route.
+
+Built in a separate copy of the same OpenROAD source as the flow's installed binary (etc/Build.sh,
+the same dependency prefixes, ENABLE_TESTS=OFF), so the installed binary is untouched. Apply with
+`patch -p1` (or `git apply`) at the OpenROAD source root.
+
+--- a/src/drt/src/dr/FlexDR.cpp
++++ b/src/drt/src/dr/FlexDR.cpp
+@@ -10,6 +10,7 @@
+ #include <chrono>
+ #include <cmath>
+ #include <cstdint>
++#include <exception>
+ #include <cstdio>
+ #include <fstream>
+ #include <iomanip>
+@@ -706,7 +707,8 @@
+ 
+ void FlexDR::processWorkersBatch(
+     std::vector<std::unique_ptr<FlexDRWorker>>& workers_batch,
+-    IterationProgress& iter_prog)
++    IterationProgress& iter_prog,
++    const bool skip_failed_workers)
+ {
+   const int num_markers = getDesign()->getTopBlock()->getNumMarkers();
+   ThreadException exception;
+@@ -720,6 +722,32 @@
+           printIterationProgress(logger_, iter_prog, num_markers);
+         }
+       }
++    } catch (const std::exception& e) {
++      // verilax patch (XiangShan XSTop, 2026-12-10): in the guides and
++      // stubborn tiles flows a worker whose main() throws (XSTop: a
++      // std::length_error from vector::_M_fill_insert) is dropped rather than
++      // aborting detailed_route. main() changes only the worker's own copy of
++      // the design; end() writes nothing back for a worker set to skip.
++      if (!skip_failed_workers) {
++        exception.capture();
++        continue;
++      }
++      const odb::Rect box = workers_batch[i]->getRouteBox();
++      workers_batch[i]->setSkipRouting(true);
++#pragma omp critical
++      {
++        logger_->warn(DRT,
++                      9002,
++                      "verilax patch: skipped a worker at ({} {}) ({} {}), "
++                      "{} x {} dbu: {}",
++                      box.xMin(),
++                      box.yMin(),
++                      box.xMax(),
++                      box.yMax(),
++                      box.dx(),
++                      box.dy(),
++                      e.what());
++      }
+     } catch (...) {
+       exception.capture();
+     }
+@@ -1164,7 +1192,7 @@
+   bool changed = false;
+   omp_set_num_threads(router_cfg_->MAX_THREADS);
+   for (auto& batch : workers_batches) {
+-    processWorkersBatch(batch, iter_prog);
++    processWorkersBatch(batch, iter_prog, /*skip_failed_workers=*/true);
+     std::map<int, FlexDRWorker*>
+         worker_best_result;  // holds the best worker in results
+     for (auto& worker : batch) {
+@@ -1248,7 +1276,7 @@
+   bool changed = false;
+   omp_set_num_threads(router_cfg_->MAX_THREADS);
+   for (auto& batch : workers_batches) {
+-    processWorkersBatch(batch, iter_prog);
++    processWorkersBatch(batch, iter_prog, /*skip_failed_workers=*/true);
+     std::map<int, FlexDRWorker*>
+         worker_best_result;  // holds the best worker in results
+     for (auto& worker : batch) {
+--- a/src/drt/src/dr/FlexDR.h
++++ b/src/drt/src/dr/FlexDR.h
+@@ -196,7 +196,8 @@
+       std::vector<std::unique_ptr<FlexDRWorker>>& workers_batch);
+   void processWorkersBatch(
+       std::vector<std::unique_ptr<FlexDRWorker>>& workers_batch,
+-      IterationProgress& iter_prog);
++      IterationProgress& iter_prog,
++      bool skip_failed_workers = false);
+ 
+   void processWorkersBatchDistributed(
+       std::vector<std::unique_ptr<FlexDRWorker>>& workers_batch,
+@@ -505,6 +506,7 @@
+   std::vector<Point3D> getSpecialAccessAPs() const { return specialAccessAPs_; }
+   frCoord getHalfViaEncArea(frMIdx z, bool isLayer1, frNonDefaultRule* ndr);
+   bool isSkipRouting() const { return skipRouting_; }
++  void setSkipRouting(bool value) { skipRouting_ = value; }
+ 
+   enum ModCostType
+   {
+--- a/src/drt/src/dr/FlexGridGraph.cpp
++++ b/src/drt/src/dr/FlexGridGraph.cpp
+@@ -5,10 +5,14 @@
+ 
+ #include <algorithm>
+ #include <cstddef>
++#include <cstdint>
+ #include <fstream>
+ #include <iostream>
+ #include <iterator>
++#include <limits>
+ #include <map>
++#include <stdexcept>
++#include <string>
+ #include <vector>
+ 
+ #include "db/infra/frPoint.h"
+@@ -88,7 +92,18 @@
+   // initialize all grids
+   frMIdx xDim, yDim, zDim;
+   getDim(xDim, yDim, zDim);
+-  const int capacity = xDim * yDim * zDim;
++  // verilax patch: the product was an int; past INT_MAX it went negative and
++  // resize() threw a bare "vector::_M_fill_insert". Name the dimensions.
++  const int64_t capacity64 = (int64_t) xDim * yDim * zDim;
++  if (xDim < 0 || yDim < 0 || zDim < 0
++      || capacity64 > std::numeric_limits<int>::max()) {
++    throw std::length_error("FlexGridGraph grid " + std::to_string(xDim)
++                            + " x " + std::to_string(yDim) + " x "
++                            + std::to_string(zDim) + " = "
++                            + std::to_string(capacity64)
++                            + " nodes exceeds int");
++  }
++  const int capacity = (int) capacity64;
+ 
+   nodes_.clear();
+   nodes_.resize(capacity, Node());
