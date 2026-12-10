@@ -1,0 +1,230 @@
+"""The freedom record and its gate (docs/ndf-harness HAR-FREE-001..003).
+
+Each test builds a throwaway repository with a `main` holding one design: an
+NDF tree with an option clause, a must clause and a MAY clause, and a surface
+map binding a code constant to each of the first two. It branches, moves a
+value, and runs `scripts/freedoms.py` there as `wt.sh verify` does. A moved
+option value is refused until a `Uses:` trailer names its clause; the ledger
+reads the trailers back with the rung of the stage that cleared each use.
+"""
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[2]
+TOOL = REPO / "scripts" / "freedoms.py"
+sys.path.insert(0, str(REPO / "scripts"))
+import freedoms  # noqa: E402
+import harness  # noqa: E402
+
+TREE = """# Parameters
+
+## Tap count {#PRM-TAPS-001}
+<!-- ndf: kind=option level=should layer=L2 status=draft since=0.1 unit=taps default=6 explore=4,8 -->
+
+```text ndf:normative
+tap count N : default=6 explore=4,8 unit=taps
+```
+
+## Width {#PRM-W-001}
+<!-- ndf: kind=constraint level=must layer=L1 status=draft since=0.1 -->
+
+The sample width MUST be 8 bits.
+
+## Early out {#PRM-MAY-001}
+<!-- ndf: kind=req level=may layer=L1 status=draft since=0.1 -->
+
+The block MAY skip a zero coefficient.
+"""
+MAP = """code:
+  root: designs/d/hw
+  module: d_params
+facts:
+  - {id: taps, clause: PRM-TAPS-001, code: {symbol: N_TAPS}, relation: eq}
+  - {id: width, clause: PRM-W-001, code: {symbol: WIDTH}, relation: eq}
+"""
+FILES = {
+    "designs/d/ndf/40-constraints/params.md": TREE,
+    "designs/d/ndf/decisions/D-0001.md": "# D-0001: eight taps {#D-0001}\n",
+    "designs/d/design.yaml": "name: d\nsurface: designs/d/tests/data/map.yaml\n",
+    "designs/d/tests/data/map.yaml": MAP,
+    "designs/d/hw/d_params.py": "N_TAPS = 6\nWIDTH: int = 8  # PRM-W-001\n",
+    "README.md": "x\n",
+}
+
+
+def sh(repo: Path, *args: str) -> str:
+    return subprocess.run(args, cwd=repo, capture_output=True, text=True, check=True).stdout
+
+
+@pytest.fixture
+def repo(tmp_path):
+    r = tmp_path / "r"
+    r.mkdir()
+    sh(r, "git", "init", "-q", "-b", "main")
+    sh(r, "git", "config", "user.email", "t@example.invalid")
+    sh(r, "git", "config", "user.name", "t")
+    sh(r, "git", "config", "commit.gpgsign", "false")
+    for p, text in FILES.items():
+        (r / p).parent.mkdir(parents=True, exist_ok=True)
+        (r / p).write_text(text)
+    sh(r, "git", "add", "-A")
+    sh(r, "git", "commit", "-q", "--no-verify", "-m", "base")
+    sh(r, "git", "checkout", "-q", "-b", "wt/x")
+    return r
+
+
+def commit(repo: Path, msg: str, write: dict[str, str] | None = None) -> str:
+    for p, text in (write or {}).items():
+        (repo / p).parent.mkdir(parents=True, exist_ok=True)
+        (repo / p).write_text(text)
+    sh(repo, "git", "add", "-A")
+    sh(repo, "git", "commit", "-q", "--no-verify", "--allow-empty", "-m", msg)
+    return sh(repo, "git", "rev-parse", "HEAD").strip()
+
+
+def run(repo: Path, *args: str) -> tuple[int, str]:
+    p = subprocess.run([sys.executable, str(TOOL), *args], cwd=repo, capture_output=True,
+                       text=True)
+    return p.returncode, p.stdout + p.stderr
+
+
+def taps(n: int) -> dict[str, str]:
+    return {"designs/d/ndf/40-constraints/params.md":
+            TREE.replace("default=6", f"default={n}")}
+
+
+def test_a_branch_that_moves_no_option_passes(repo):
+    commit(repo, "prose", {"README.md": "y\n",
+                           "designs/d/hw/d_params.py": "N_TAPS = 6\nWIDTH: int = 9\n"})
+    rc, out = run(repo, "check")
+    assert rc == 0, out
+    assert "no option value moved" in out
+
+
+def test_a_moved_default_is_refused_until_a_trailer_names_it(repo):
+    commit(repo, "eight taps", taps(8))
+    rc, out = run(repo, "check")
+    assert rc == 1
+    assert "REFUSED   d:PRM-TAPS-001" in out and "default=8" in out
+    commit(repo, "declare it\n\nUses: d:PRM-TAPS-001=8\nCleared-by: conform-rtl\n")
+    rc, out = run(repo, "check")
+    assert rc == 0, out
+    assert "used      d:PRM-TAPS-001" in out and "cleared-by conform-rtl" in out
+
+
+def test_the_design_may_be_left_out_when_the_commit_touches_one(repo):
+    commit(repo, "eight taps\n\nUses: PRM-TAPS-001=8\n", taps(8))
+    rc, out = run(repo, "check")
+    assert rc == 0, out
+    assert "declared" in out and "d:PRM-TAPS-001=8" in out
+
+
+def test_a_normative_row_alone_is_a_move(repo):
+    text = TREE.replace("tap count N : default=6", "tap count N : default=4")
+    commit(repo, "four", {"designs/d/ndf/40-constraints/params.md": text})
+    rc, out = run(repo, "check")
+    assert rc == 1 and "REFUSED   d:PRM-TAPS-001" in out
+
+
+def test_a_mapped_constant_of_an_option_is_a_move_and_of_a_must_clause_is_not(repo):
+    commit(repo, "code takes eight", {"designs/d/hw/d_params.py":
+                                      "N_TAPS = 8\nWIDTH: int = 8  # PRM-W-001\n"})
+    rc, out = run(repo, "check")
+    assert rc == 1
+    assert "REFUSED   d:PRM-TAPS-001  designs/d/hw/d_params.py: N_TAPS = 6 → N_TAPS = 8" in out
+    sh(repo, "git", "reset", "-q", "--hard", "main")
+    commit(repo, "wider", {"designs/d/hw/d_params.py": "N_TAPS = 6\nWIDTH: int = 9\n"})
+    assert run(repo, "check")[0] == 0
+
+
+def test_a_new_option_clause_opens_a_freedom_and_is_not_refused(repo):
+    text = TREE + ("\n## Depth {#PRM-D-001}\n<!-- ndf: kind=option level=should layer=L2 "
+                   "status=draft since=0.1 default=2 -->\n\nDepth.\n")
+    commit(repo, "a new knob", {"designs/d/ndf/40-constraints/params.md": text})
+    assert run(repo, "check")[0] == 0
+
+
+def test_a_malformed_trailer_fails_the_gate(repo):
+    commit(repo, "oops\n\nUses: eight taps\n")
+    rc, out = run(repo, "check")
+    assert rc == 1 and "MALFORMED" in out
+
+
+def board(repo: Path, stage: str, ran: str, patchid: str = "") -> None:
+    logs = repo / "designs" / "d" / "reports" / "status" / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    (logs / "stages.tsv").write_text(
+        "# stage\tverdict\tsecs\twhy\tran_at\trun\tcommit\tpatchid\thost\tcpu_s\trss_kib\n"
+        f"{stage}\tok\t3\t\t2026-12-10 00:00 UTC\tstatus_d_x\t{ran[:8]}\t{patchid}\th\t\t\n")
+    tally = repo / "designs" / "d" / "build" / "conform" / "rtl" / "stimulus.tsv"
+    tally.parent.mkdir(parents=True, exist_ok=True)
+    tally.write_text("compared\t1000\nmatched\t1000\noracle\tindependent\n")
+
+
+def ledger(repo: Path, *extra: str) -> list[list[str]]:
+    rc, out = run(repo, "ledger", "--main", "wt/x", "--format", "tsv", *extra)
+    assert rc == 0, out
+    return [line.split("\t") for line in out.splitlines()[1:]]
+
+
+def test_the_ledger_reads_the_trailers_with_the_rung_and_the_evidence(repo):
+    used = commit(repo, "eight taps (D-0001)\n\nUses: d:PRM-TAPS-001=8\n"
+                        "Cleared-by: conform-rtl\n", taps(8))
+    later = commit(repo, "unrelated", {"README.md": "y\n"})  # same designs/d tree
+    board(repo, "conform-rtl", later)
+    rows = ledger(repo)
+    assert len(rows) == 1
+    sha, design, clause, kind, value, by, rung, ev, decisions = rows[0]
+    assert (sha, design, clause, kind, value) == (used[:8], "d", "PRM-TAPS-001", "option", "8")
+    assert (by, rung, decisions) == ("conform-rtl", "simulation", "D-0001")
+    assert ev == f"conform-rtl: ok at {later[:8]}, 1000/1000 compared, independent"
+
+
+def test_evidence_from_other_sources_or_a_dirty_tree_does_not_count(repo):
+    first = commit(repo, "eight taps\n\nUses: d:PRM-TAPS-001=8\nCleared-by: conform-rtl\n",
+                   taps(8))
+    moved = commit(repo, "and four\n\nUses: d:PRM-TAPS-001=4\n", taps(4))
+    board(repo, "conform-rtl", moved)
+    ev = ledger(repo, "--no-detect")[1][7]
+    assert ev.startswith("conform-rtl: no run on these sources")
+    board(repo, "conform-rtl", first, patchid="abc123")
+    assert "no run on these sources" in ledger(repo, "--no-detect")[1][7]
+
+
+def test_a_use_with_no_stage_is_review_with_a_decision_and_none_without(repo):
+    commit(repo, "skip zeros (D-0001)\n\nUses: d:PRM-MAY-001=skips zero coefficients\n",
+           {"README.md": "y\n"})
+    commit(repo, "eight\n\nUses: d:PRM-TAPS-001=8\n", taps(8))
+    rows = ledger(repo, "--no-detect")
+    assert [(r[2], r[3], r[6]) for r in rows] == [("PRM-TAPS-001", "option", "none"),
+                                                  ("PRM-MAY-001", "may", "review")]
+
+
+def test_the_ledger_lists_an_undeclared_move(repo):
+    commit(repo, "eight taps, quietly", taps(8))
+    rows = ledger(repo, "--range", "main..wt/x")
+    assert [(r[2], r[6]) for r in rows] == [("PRM-TAPS-001", "undeclared")]
+
+
+def test_every_rung_is_printed_even_when_empty(repo):
+    rc, out = run(repo, "ledger", "--main", "wt/x")
+    assert rc == 0, out
+    for rung in ("proof", "equivalence", "bounded", "simulation", "unit", "review", "none"):
+        assert f"| {rung} | 0 |" in out
+
+
+def test_the_ladder_names_only_verification_stages_and_no_stage_twice():
+    rungs = freedoms.ladder(REPO)
+    assert [r for r, _, _ in rungs] == ["proof", "equivalence", "bounded", "simulation", "unit",
+                                        "review", "none"]
+    stages = harness.stages(harness.load())
+    named = [s for _, provided, _ in rungs for s in provided]
+    assert len(named) == len(set(named))
+    for s in named:
+        assert stages.get(s, {}).get("tier") == "verification", s
+    assert not rungs[0][1] and not rungs[2][1], "a proof or bounded stage now exists: update D-0040"

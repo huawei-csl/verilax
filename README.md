@@ -370,6 +370,10 @@ scripts/design.py check                     # every design's manifest against th
 scripts/design-consistency.py check         # the designs against each other, 18 checks
 scripts/measure_guard.py                    # a branch that drops counters, tests or corpus files
                                             #   needs a decision naming each path
+scripts/freedoms.py check                   # a branch that moves an option value needs a
+                                            #   `Uses:` trailer naming the clause
+scripts/freedoms.py ledger                  # each freedom used on main, the check that cleared it,
+                                            #   and that check's rung (proof … none)
 scripts/noise.py show                       # each design's measured noise floor, or unmeasured
 python -m pytest scripts/tests              # the repository's own tooling
 python -m pytest                            # that, plus every design's own suite
@@ -403,6 +407,19 @@ area, delay and slack over N seeded permutations at `synth` and `pnr`
 beside those figures, or `unmeasured`; `noise.py compare` calls a delta inside
 it *within noise*, and `noise.py ab` compares a module's two versions over N
 seeds each in minutes, before a change goes to an hours-long run.
+
+A change that takes a freedom the specification leaves, a `kind=option` value
+other than the one the tree held or a `level=may` permission, says so in its
+commit message: `Uses: <design>:<clause>=<value>`, and optionally `Cleared-by:
+<stage>` for the check that clears it. `wt.sh verify` refuses a branch whose
+diff moves an option value (a `default=` in the tree, or the constant its
+surface map binds) with no such trailer. [`scripts/freedoms.py`](scripts/freedoms.py)
+`ledger` builds the record from the trailers, with no ledger file: one row per
+use, the stage that cleared it, that stage's rung on a strength ladder (proof,
+equivalence, bounded check, simulation against an oracle, unit test, review,
+none; no stage provides a proof or a bounded check today, and the ledger shows
+those rungs empty), and the board's evidence for those exact design sources
+(`HAR-FREE-*`).
 
 ## Making a change: one worktree each
 

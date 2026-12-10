@@ -180,7 +180,10 @@ existing prefix fits.
    surface map (`designs/<name>/tests/data/ndf_rtl_surface.yaml`, read by
    `scripts/ndf_surface.py`); a changed `level=must` parameter can flip a
    published area or cycle number. An unrecorded invalidation is how a number
-   outlives the fact behind it.
+   outlives the fact behind it. A `kind=option` value that moves, in the
+   clause or in the constant the surface map binds to it, is a freedom used:
+   the commit says `Uses: <design>:<ID>=<value>` (and `Cleared-by: <stage>`),
+   or `wt.sh verify` refuses it (`docs/ndf-harness` HAR-FREE-003).
 5. **Re-run the gate**, and the surface test if the design has one.
 
 ## Open questions — `open/Q-NNN.md`

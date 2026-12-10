@@ -207,6 +207,10 @@ run_gates() {
   # files -- unless a decision of the affected NDF tree names the path
   # (docs/ndf-harness HAR-MEAS-001).
   gate "$py" scripts/measure_guard.py --base "$base"
+  # An option value of a design's NDF that moves -- a default= in the tree, or the
+  # constant its surface map binds -- needs a `Uses: <design>:<clause>=<value>`
+  # trailer on the branch (docs/ndf-harness HAR-FREE-003).
+  gate "$py" scripts/freedoms.py check --base "$base"
   for d in $(git diff --name-only "$base" HEAD -- 'designs/*/ndf/*' | cut -d/ -f2 | sort -u); do
     [ -d "designs/$d/ndf" ] && gate "$py" scripts/ndf.py --design "$d" check
   done

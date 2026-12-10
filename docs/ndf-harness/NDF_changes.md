@@ -11,6 +11,25 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-10 — each freedom a change used, the check that cleared it, and how strong that check is
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `20-behavior/freedoms.md` (new), `50-verification/acceptance.md`,
+  `decisions/D-0040.md` (new), `README.md` (layout) · prefixes `HAR` `VER` `D` ·
+  baseline `spec-v0.1`
+- **Kind:** added, decision
+- **Source:** [[D-0040]]; a request for interest on AI for chip design, which asks
+  how the freedom a specification opens and the cost of discharging it are scored.
+- **Clauses added:** `HAR-FREE-001` (the `Uses:` / `Cleared-by:` trailers, and
+  the ledger `scripts/freedoms.py` generates from them), `HAR-FREE-002` (the
+  strength ladder, read out of the clause at run time), `HAR-FREE-003` (the
+  `wt.sh verify` gate on a moved option value), `VER-FREE-001`
+  (`scripts/tests/test_freedoms.py`), `D-0040`. Tentative `since=0.1` on each.
+- **Clauses modified:** none.
+- **Invalidates:** nothing measured. Every branch that moves an option value now
+  needs a `Uses:` trailer to land; the three moves already on `main` show in the
+  ledger as `undeclared`.
+
 ### 2026-12-09 — a design hardened by block answers `ir-em` and `antenna` block by block
 
 - **Author:** agent · **Commit:** this entry's

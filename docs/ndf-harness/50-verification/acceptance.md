@@ -240,3 +240,25 @@ and names a commit and at least two seeds.
 
 It does not run a sample, and it cannot tell that N seeds were enough: only that
 the floor recorded is the one the samples show.
+
+## The freedom record and its gate {#VER-FREE-001}
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1
+     verifies=HAR-FREE-001,HAR-FREE-003
+     model=scripts/tests/test_freedoms.py -->
+
+`scripts/tests/test_freedoms.py` MUST pass on every commit that lands on
+`main`, and `scripts/wt.sh verify` MUST run `scripts/freedoms.py check` as a
+gate. In throwaway repositories the test moves an option's `default=`, a
+normative row alone, and the constant a surface map binds to the option, and
+shows each refused until a `Uses:` trailer names the clause, with or without
+the design; a must clause's constant moved, and a new option clause, pass; a
+malformed trailer fails. It shows the ledger reading a trailer back with its
+stage, rung, decisions and the board's counts, refusing evidence from other
+design sources or a dirty tree, ranking a use with no stage `review` or `none`,
+listing an undeclared move, and printing every rung even when it is empty. It
+holds the ladder of [[HAR-FREE-002]] to `harness.yaml`: every stage it names
+is a verification stage, named once.
+
+It cannot see a `level=may` clause taken up in prose, and it cannot tell that
+the stage a change names is the one that clears it: only that the record says
+which stage was named and what that stage measured on those sources.
