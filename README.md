@@ -375,6 +375,7 @@ scripts/freedoms.py check                   # a branch that moves an option valu
 scripts/freedoms.py ledger                  # each freedom used on main, the check that cleared it,
                                             #   and that check's rung (proof … none)
 scripts/noise.py show                       # each design's measured noise floor, or unmeasured
+scripts/ndf.py --design <name> objective    # the tree's exchange rates, or that it states none
 python -m pytest scripts/tests              # the repository's own tooling
 python -m pytest                            # that, plus every design's own suite
 .githooks/scan-forbidden.sh --all           # every tracked file, before going public
@@ -431,6 +432,19 @@ equivalence, bounded check, simulation against an oracle, unit test, review,
 none; no stage provides a proof or a bounded check today, and the ledger shows
 those rungs empty), and the board's evidence for those exact design sources
 (`HAR-FREE-*`).
+
+A tree can also say what one figure is worth in another. Its caps bound area,
+power and period one at a time, and an area cap with no power term forbids
+every area-for-power move by construction. A `kind=objective` clause states
+exchange rates against area (`rates=area:1,energy:1,period:3`: a percent of
+energy is worth a percent of area, a percent of period three) and the run they
+are scored from (`reference=`); the caps stay hard bounds. The board prints one
+score per run, the rate-weighted sum of each figure's log-ratio to the
+reference in percent of area, or says why a run is not scored. `noise.py ab`
+scores each seed and `noise.py objective` two routed builds, against the floor
+the rates make of the figures' own (`FMT-OBJ-001`, `HAR-OBJ-*`). A tree that
+caps area and states a power figure with no objective is warned. `fir10ghz`
+states one; `cva6-ara` is warned.
 
 ## Making a change: one worktree each
 

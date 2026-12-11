@@ -49,7 +49,7 @@ whitespace, wrapping onto continuation lines as needed.
 
 | Key | Values | What it says |
 | --- | --- | --- |
-| `kind=` | `req` `constraint` `verif` `arch` `def` `option` `info` `decision` `question` | what sort of statement this is |
+| `kind=` | `req` `constraint` `verif` `arch` `def` `option` `objective` `info` `decision` `question` | what sort of statement this is |
 | `level=` | `must` `should` `may` `tbd` | the normative strength; `tbd` is a hole, not a weak requirement |
 | `layer=` | `L0` `L1` `L2` `L3` | position on the refinement ladder |
 | `status=` | `draft` `stable` `open` `resolved` | how settled the clause is |
@@ -61,6 +61,7 @@ whitespace, wrapping onto continuation lines as needed.
 | `derived-from=` | path`#`target | a source *document* the clause restates |
 | `depends-on=` `conflicts-with=` `verifies=` `affects=` `blocks=` `couples-with=` | `ID` | the remaining edges, declared in `ndf.yaml` under `edges:` |
 | `unit=` `default=` `explore=` | — | on `kind=option` clauses: the design-space parameter's units, its default, and the range worth exploring |
+| `rates=` `reference=` | `metric:number,…` over `area` `energy` `period` | on the one `kind=objective` clause: what a percent of each figure is worth in percent of area, and the figures where the score is 0 (see [The objective](#the-objective)) |
 | `model=` | path | binds a verification clause to the executable that does the checking |
 | `perf-model=` | path | names the design's performance model (`harness.yaml`'s `perf-model` role); kept apart from `model=` so neither is read as the other |
 | `date=` `author=` | — | on `decisions/D-*` and `open/Q-*` |
@@ -91,6 +92,32 @@ tree: `conforms-to=` and `tracks=` take `ndf://project/ID` identities in another
 project, resolved against the exact revisions `ndf.lock` pins. `scripts/ndf.py`
 accepts them and does not resolve them — that is the pinned compiler's job, and
 a local rule that tried would call every one of them dangling.
+
+## The objective
+
+A tree's caps bound one figure each: `CON-AREA` the area, `CON-TIME` the
+period, a power clause the energy. None says what one figure is worth in
+another, so an area cap with no power term forbids every area-for-power move by
+construction, and an optimiser that has to trade takes the rate from its
+prompt. A tree states that rate in one `kind=objective` clause:
+
+```text
+<!-- ndf: kind=objective level=should layer=L1 ... rates=area:1,energy:1,period:3
+     reference=area:861,energy:3.887,period:112.14 -->
+
+score = sum of rate x 100 x ln(figure / reference)   in percent of area, lower is better
+```
+
+`area` is the post-route design area, `energy` the energy per cycle from a
+simulated trace (power times its period), `period` the achieved period
+(10^6 / Fmax). Lower is better for all three. The reference fixes where zero
+is and nothing else: two runs' difference does not depend on it. The caps stay
+hard bounds, and a run that breaks one, or lacks a rated figure, is not scored.
+A tree states at most one objective, never by default: a rate is a requirement
+and needs a source. The board prints the score; `scripts/noise.py ab` and
+`objective` judge an A/B on it. `scripts/ndf.py check` warns on a tree with a
+`CON-AREA-*` cap and a `CON-POW*`/`CON-PWR*` figure and no objective. The
+normative statement is the harness tree's `FMT-OBJ-001`.
 
 ## The refinement ladder
 

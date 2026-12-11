@@ -262,3 +262,25 @@ is a verification stage, named once.
 It cannot see a `level=may` clause taken up in prose, and it cannot tell that
 the stage a change names is the one that clears it: only that the record says
 which stage was named and what that stage measured on those sources.
+
+## The objective's format, score and A/B {#VER-OBJ-001}
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1
+     verifies=HAR-OBJ-001,HAR-OBJ-002 depends-on=FMT-OBJ-001
+     model=scripts/tests/test_objective.py -->
+
+`scripts/tests/test_objective.py` MUST pass on every commit that lands on
+`main`. On throwaway trees it shows `scripts/ndf.py` reading an objective's
+rates and reference, refusing a malformed list, an unknown figure, a
+non-positive value, lists that name different figures, a second objective and
+`rates=` on another kind, and warning on a tree that caps area and states a
+power figure with no objective. It shows the score zero at the reference, the
+difference of two runs independent of it, and no score from a run missing a
+figure; the report's row scored, not scored for a missing or default-activity
+energy, and not scored outside the caps; `noise.py objective` within noise,
+above the floor, and refusing a claim where a floor is missing; and `ab`'s
+row marked partial when a rated figure has no synth measure. It holds
+fir10ghz's own clause to the format.
+
+It cannot check that a tree's rates are the right ones: only that a run is
+scored by the rates the tree states.
+

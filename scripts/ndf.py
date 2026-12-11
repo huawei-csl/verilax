@@ -78,6 +78,10 @@ Rules, and where each comes from:
     glossary-drift      warning  advisory heuristic — read its own docstring
     due-care            warning  needs --base · since= moved, or a clause newly
                                  marked deprecated / superseded-by=
+    objective           error/   FMT-OBJ-001 · a kind=objective clause's rates=
+                        warning  and reference= are well formed, one per tree;
+                                 a tree that caps area and states a power
+                                 figure with no objective is warned
 
 **Dangling refs are classified, not merely counted** (TODO #8's other half). A
 count says the tree is broken; a class says what the fix is:
@@ -126,6 +130,7 @@ from __future__ import annotations
 import argparse
 import difflib
 import json
+import math
 import os
 import re
 import subprocess
@@ -216,7 +221,7 @@ DSE_MARK = re.compile(r"⟨DSE[^⟩]*⟩")
 # SKILL.md §4 metadata tables. `status` is special-cased: `superseded-by=ID`
 # carries its target inside the value, which is why it is not a plain enum.
 KINDS = {"req", "arch", "def", "info", "decision", "question", "verif",
-         "constraint", "option"}
+         "constraint", "option", "objective"}
 LEVELS = {"must", "should", "may", "tbd"}
 # The rung of designs/NDF.md § Authority that owns the fact a clause states.
 AUTHORITIES = {"architecture", "microarchitecture", "reference"}
@@ -228,6 +233,8 @@ META_KEYS = {
     # names the performance model, never the golden one (TODO #147)
     "perf-model",
     "origin", "origin-status", "authority", "unit", "default", "explore",
+    # on kind=objective: the exchange rates and the run they are scored from
+    "rates", "reference",
     # edge keys — validated as ID lists by edge-target
     "refines", "depends-on", "conflicts-with", "verifies", "derived-from",
     "affects", "blocks", "couples-with",
@@ -265,7 +272,7 @@ NON_NORMATIVE_BAN = re.compile(r"\b(MUST|SHALL)\b")
 
 # Clauses whose kind makes RFC-2119 keywords mandatory, and the one whose kind
 # forbids them. `def` sits between: definitions may be normative or not.
-NORMATIVE_KINDS = {"req", "constraint", "verif"}
+NORMATIVE_KINDS = {"req", "constraint", "verif", "objective"}
 NON_NORMATIVE_KINDS = {"info"}
 
 
@@ -1331,6 +1338,178 @@ def rule_due_care(tree: Tree, base: str = "") -> list[Finding]:
     return out
 
 
+# ---------------------------------------------------------------- the objective
+#
+# A tree's caps (CON-AREA, CON-PWR, CON-TIME) are separate bounds, and nothing
+# relates them: an area target with no power term forbids every area-for-power
+# move by construction. A `kind=objective` clause states how the tree trades
+# one figure for another *inside* the caps, as exchange rates against area:
+# `rates=area:1,energy:1,period:3` reads "1 % energy is worth 1 % area, 1 %
+# period is worth 3 % area" (FMT-OBJ-001, the harness tree's D-0042). A run's
+# score is the rate-weighted sum of its figures' log-ratios to `reference=`, in
+# percent of area: 0 at the reference, lower is better, and the difference of
+# two runs' scores does not depend on the reference at all. Every figure is
+# one where lower is better, so no rate carries a sign.
+
+OBJECTIVE_METRICS = {
+    "area": "post-route design area in µm² (pnr.txt design_area_um2)",
+    "energy": "energy per cycle in pJ: power.txt total_w x its clock period",
+    "period": "achieved clock period in ps: 10^6 / pnr.txt fmax_mhz",
+}
+OBJECTIVE_UNITS = {"area": "µm²", "energy": "pJ", "period": "ps"}
+# What "caps area" and "states a power figure" are read from, for the warning.
+# By ID, because a constraint's kind does not say what it constrains.
+AREA_CAP = re.compile(r"^CON-AREA-\d+$")
+POWER_FIGURE = re.compile(r"^CON-(?:POW|PWR|POWER)-\d+$")
+
+
+@dataclass
+class Objective:
+    """A tree's one `kind=objective` clause, parsed."""
+    clause: str
+    rates: dict[str, float]
+    reference: dict[str, float]
+
+    def score(self, figures: dict[str, float]) -> tuple[float | None, dict[str, float], list[str]]:
+        """(score, per-metric terms, metrics missing) for one run's figures.
+
+        No figure, no score: a run that measured two of three rated figures is
+        not scored on the two (the harness's "no evidence is never a pass"), and
+        the missing ones are named instead.
+        """
+        missing = [m for m in self.rates if figures.get(m) is None or figures[m] <= 0]
+        if missing:
+            return None, {}, missing
+        terms = {m: r * 100.0 * math.log(figures[m] / self.reference[m])
+                 for m, r in self.rates.items()}
+        return sum(terms.values()), terms, []
+
+    def delta(self, a: dict[str, float], b: dict[str, float]) -> tuple[float | None, list[str]]:
+        """B's score less A's: negative is B better. The reference cancels."""
+        missing = [m for m in self.rates
+                   if not (a.get(m) and b.get(m) and a[m] > 0 and b[m] > 0)]
+        if missing:
+            return None, missing
+        return sum(r * 100.0 * math.log(b[m] / a[m]) for m, r in self.rates.items()), []
+
+    def describe(self) -> str:
+        parts = [f"{m} {r:g}" for m, r in self.rates.items()]
+        return f"{self.clause}: rates {', '.join(parts)} (% of area per 1 % of each)"
+
+
+def parse_pairs(text: str, what: str) -> dict[str, float]:
+    """`area:1,energy:1.5` -> {"area": 1.0, "energy": 1.5}; ValueError on anything else."""
+    out: dict[str, float] = {}
+    for part in text.split(","):
+        name, sep, value = part.strip().partition(":")
+        if not sep or not name:
+            raise ValueError(f"{what}={text}: {part.strip()!r} is not metric:number")
+        if name not in OBJECTIVE_METRICS:
+            raise ValueError(f"{what}={text}: {name!r} is not one of "
+                             f"{', '.join(OBJECTIVE_METRICS)}")
+        if name in out:
+            raise ValueError(f"{what}={text}: {name!r} given twice")
+        try:
+            number = float(value)
+        except ValueError:
+            raise ValueError(f"{what}={text}: {value!r} is not a number") from None
+        if not math.isfinite(number) or number <= 0:
+            raise ValueError(f"{what}={text}: {name} must be a positive number")
+        out[name] = number
+    return out
+
+
+def _live(clause: Clause) -> bool:
+    status = clause.meta.get("status", "")
+    return status != "deprecated" and not SUPERSEDED.match(status)
+
+
+def parse_objective(clause: Clause) -> Objective:
+    """The clause's rates and reference, or ValueError saying what is wrong."""
+    if "rates" not in clause.meta:
+        raise ValueError("kind=objective with no rates=")
+    rates = parse_pairs(clause.meta["rates"], "rates")
+    if len(rates) < 2:
+        raise ValueError(f"rates={clause.meta['rates']} relates nothing: "
+                         "an exchange rate needs two figures")
+    if "reference" not in clause.meta:
+        raise ValueError("kind=objective with no reference=")
+    reference = parse_pairs(clause.meta["reference"], "reference")
+    if set(reference) != set(rates):
+        raise ValueError(f"reference= names {', '.join(sorted(reference))} and rates= "
+                         f"{', '.join(sorted(rates))}: they must name the same figures")
+    return Objective(clause.id, rates, reference)
+
+
+def objective_of(tree: Tree) -> Objective | None:
+    """The tree's objective, None when it states none; NdfError when malformed."""
+    found = [c for c in tree.clauses if c.kind == "objective" and _live(c)]
+    if not found:
+        return None
+    if len(found) > 1:
+        raise NdfError(f"{len(found)} kind=objective clauses "
+                       f"({', '.join(c.id for c in found)}); a tree states one")
+    try:
+        return parse_objective(found[0])
+    except ValueError as error:
+        raise NdfError(f"{found[0].id}: {error}") from None
+
+
+def read_objective(design: str, root: Path | None = None) -> Objective | None:
+    """The objective of `designs/<design>/ndf`, for a reader outside this file.
+
+    flow_report.py and noise.py ask this, so the clause has one reader. A
+    design with no tree states no objective.
+    """
+    global NDF_REL
+    saved = NDF_REL
+    try:
+        set_design(design)
+        try:
+            tree = load(root=root)
+        except NdfError:
+            return None
+        return objective_of(tree)
+    finally:
+        NDF_REL = saved
+
+
+def rule_objective(tree: Tree) -> list[Finding]:
+    """FMT-OBJ-001: one well-formed objective; a warning where one is wanted."""
+    out = []
+    objectives = [c for c in tree.clauses if c.kind == "objective" and _live(c)]
+    for clause in tree.clauses:
+        if clause.kind == "objective":
+            try:
+                parse_objective(clause)
+            except ValueError as error:
+                out.append(Finding("objective", ERROR, str(error),
+                                   clause.path, clause.line, clause.id))
+        else:
+            for key in ("rates", "reference"):
+                if key in clause.meta:
+                    out.append(Finding(
+                        "objective", ERROR,
+                        f"{key}= belongs on kind=objective, not kind={clause.kind or '?'}",
+                        clause.path, clause.line, clause.id))
+    for extra in objectives[1:]:
+        out.append(Finding("objective", ERROR,
+                           f"a second kind=objective clause; {objectives[0].id} is "
+                           "the tree's objective, and a tree states one",
+                           extra.path, extra.line, extra.id))
+    if not objectives:
+        area = [c for c in tree.clauses if _live(c) and AREA_CAP.match(c.id)]
+        power = [c for c in tree.clauses if _live(c) and POWER_FIGURE.match(c.id)]
+        if area and power:
+            out.append(Finding(
+                "objective", WARNING,
+                f"{area[0].id} caps area and {power[0].id} states a power figure, "
+                "and no kind=objective clause relates them: with no exchange rate "
+                "every area-for-power move is forbidden by construction",
+                area[0].path, area[0].line, area[0].id))
+    return out
+
+
 RULES = {
     "duplicate-id": rule_duplicate_id,
     "dangling-ref": rule_dangling_ref,
@@ -1345,6 +1524,7 @@ RULES = {
     "derived-from": rule_derived_from,
     "glossary-drift": rule_glossary_drift,
     "due-care": rule_due_care,
+    "objective": rule_objective,
 }
 
 
@@ -1670,6 +1850,27 @@ def cmd_options(tree: Tree, args) -> int:
     return 0
 
 
+def cmd_objective(tree: Tree, args) -> int:
+    """The tree's objective: its rates and reference, or that it states none."""
+    objective = objective_of(tree)
+    if args.format == "json":
+        print(json.dumps(None if objective is None else
+                         {"clause": objective.clause, "rates": objective.rates,
+                          "reference": objective.reference}))
+        return 0
+    if objective is None:
+        print("no kind=objective clause: the tree states no exchange rate")
+        return 0
+    print(objective.describe())
+    for metric, rate in objective.rates.items():
+        print(f"  {metric:7s} rate {rate:<6g} reference "
+              f"{objective.reference[metric]:g} {OBJECTIVE_UNITS[metric]}  "
+              f"— {OBJECTIVE_METRICS[metric]}")
+    print("score = sum of rate x 100 x ln(figure / reference), in % of area; "
+          "lower is better")
+    return 0
+
+
 def cmd_new_id(tree: Tree, args) -> int:
     """The next free number for a prefix — no collision, no reuse.
 
@@ -1809,6 +2010,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     options = sub.add_parser("options", help="kind=option clauses and their ranges")
     options.set_defaults(func=cmd_options)
+
+    objective = sub.add_parser("objective",
+                               help="the kind=objective clause: exchange rates and reference")
+    objective.set_defaults(func=cmd_objective)
 
     new_id = sub.add_parser("new-id", help="next free number for a prefix")
     new_id.add_argument("prefix")

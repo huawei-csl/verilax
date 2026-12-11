@@ -15,6 +15,18 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ---
 
+### 2026-12-10 — what a figure is worth in another: CON-OBJ-001, the exchange rate
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `40-constraints/constraints.md`, `decisions/D-0033.md` · prefixes `CON` `D` · baseline `spec-v0.1`
+- **Kind:** added, decision
+- **Source:** the user's rates of 2026-12-10 ([[D-0033]]), in the `kind=objective`
+  clause the NDF format gained the same day (the harness tree's D-0042).
+- **Clauses added:** `CON-OBJ-001`, `D-0033`
+- **Clauses modified:** none. `since=0.1` on the new clause; no baseline change.
+- **Invalidates:** nothing measured. The report now scores each run on
+  CON-OBJ-001 (the board at the reference scores +0.00 by construction).
+
 ### 2026-12-09 — the power grid's IR-drop limit: CON-IR-001; Q-013, the base layout over it
 
 - **Author:** andri · **Commit:** this entry's

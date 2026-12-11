@@ -161,6 +161,41 @@ def _load_noise():
 NOISE = _load_noise()
 
 
+def objective_rows(design: str, meta: dict, pnr: dict, power: dict) -> list[tuple[str, str, str, str]]:
+    """The run's one score on its tree's `kind=objective` (HAR-OBJ-001).
+
+    Rows of the area/timing/power table: the score in % of area against the
+    clause's reference, and each figure's term. A run outside the caps, or one
+    missing a rated figure, is not scored, and the row says why: a score made
+    of the figures that happened to be measured would rank a different
+    objective. A tree with no objective gets no row.
+    """
+    nd = NOISE._ndf()
+    # The tree as the run read it: its frozen copy while it is kept, else the
+    # checkout (scripts/src_copy.sh prunes a copy after 30 days).
+    src = Path(meta.get("src") or "")
+    root = src if meta.get("src") and src.is_dir() else Path(meta.get("repo") or ".")
+    try:
+        obj = nd.read_objective(design, root)
+    except nd.NdfError as exc:
+        return [("**Objective**", "unreadable", str(exc), "")]
+    if obj is None:
+        return []
+    src = "power" if "energy" in obj.rates else "pnr"
+    figures, why = NOISE.objective_figures(pnr, power)
+    gaps = [f"{m}: {why[m]}" for m in obj.rates if m in why]
+    if gaps:
+        return [("**Objective**", "not scored", "; ".join(gaps), src)]
+    outside = NOISE.infeasible(pnr)
+    if outside:
+        return [("**Objective**", "not scored", f"outside the caps — {outside}", src)]
+    score, terms, _ = obj.score(figures)
+    parts = ", ".join(f"{m} {terms[m]:+.1f}" for m in obj.rates)
+    rows = [("**Objective**", f"{score:+.2f} % of area",
+             f"`{obj.clause}`'s rates against its reference; lower is better — {parts}", src)]
+    return rows
+
+
 def noise_row(noise: dict, stage: str, design: str) -> str:
     """The `Noise floor` row of a stage's table (HAR-NOISE-003).
 
@@ -3817,6 +3852,7 @@ def main() -> int:
         elif "power" in {s_ for s_, _, _ in stages}:
             rows.append(("**Power**", "not measured",
                          "the `power` stage did not produce a figure in this run", ""))
+        rows += objective_rows(design, meta, _p_facts, _w_facts)
         A("| | | | From |")
         A("| --- | --- | --- | --- |")
         _prev = None

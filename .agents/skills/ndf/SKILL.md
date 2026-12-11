@@ -94,7 +94,7 @@ onto continuation lines as needed. The vocabulary `ndf.py` enforces:
 
 | Key | Legal values |
 |---|---|
-| `kind=` | `req` `constraint` `verif` `arch` `def` `option` `info` `decision` `question` |
+| `kind=` | `req` `constraint` `verif` `arch` `def` `option` `objective` `info` `decision` `question` |
 | `level=` | `must` `should` `may` `tbd` — `tbd` is a hole, not a weak requirement |
 | `layer=` | whatever `ndf.yaml` declares, normally `L0` `L1` `L2` `L3` |
 | `status=` | `draft` `stable` `deprecated` `superseded-by=ID`; on `kind=question`, `open` `resolved` `closed` |
@@ -103,6 +103,7 @@ onto continuation lines as needed. The vocabulary `ndf.py` enforces:
 | provenance | `origin=` `origin-status=` (`verbatim` `paraphrase` `interpretation`) |
 | `authority=` | `architecture` `microarchitecture` `reference` — the rung of `NDF.md` § Authority that owns the fact. Optional; `reference` only on `kind=info`, and `architecture` never with `origin-status=interpretation` |
 | `kind=option` | `unit=` `default=` `explore=` |
+| `kind=objective` | `rates=` `reference=` — one per tree: exchange rates against area over `area` `energy` `period`, and the figures where the score is 0 (`FMT-OBJ-001`); see `ndf.py objective` |
 | other | `model=` (a verif clause's executable), `date=` `author=` (on D-\* and Q-\*) |
 
 Anything else is an `unknown metadata key` error. `status=superseded-by=ID` must

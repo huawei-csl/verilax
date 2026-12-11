@@ -11,6 +11,25 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-10 — what a figure is worth in another: the objective kind
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `30-interfaces/ndf-format.md`, `20-behavior/objective.md` (new),
+  `50-verification/acceptance.md`, `decisions/D-0042.md` (new), `README.md`
+  (layout) · prefixes `FMT` `HAR` `VER` `D` · baseline `spec-v0.1`
+- **Kind:** added, refined, decision
+- **Source:** [[D-0042]]; a request for interest on AI for chip design, whose
+  open problem (an area target with no power term) came from this material.
+- **Clauses added:** `FMT-OBJ-001`, `HAR-OBJ-001`, `HAR-OBJ-002`,
+  `VER-OBJ-001`, `D-0042`
+- **Clauses modified:** `FMT-META-001` (the `objective` kind, `rates=`,
+  `reference=`), `FMT-KW-001` (an objective carries a keyword). A format change,
+  approved by the user in D-0042. No `since=` or baseline change; `since=0.1` on
+  the new clauses.
+- **Invalidates:** nothing measured. `ndf.py check` warns on `cva6-ara`
+  (`CON-AREA-001` with `CON-POWER-001`, no objective); `fir10ghz`'s report
+  gains a score row.
+
 ### 2026-12-10 — early estimates held to the routed result: drift as an error with a limit
 
 - **Author:** andri · **Commit:** this entry's

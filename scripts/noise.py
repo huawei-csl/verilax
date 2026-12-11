@@ -7,6 +7,7 @@
     scripts/noise.py show    [--design fir10ghz]                     # every design's floor, or "unmeasured"
     scripts/noise.py compare --design fir10ghz --stage pnr --metric fmax_mhz 8917.12 8950.0
     scripts/noise.py ab --design fir10ghz --a <build A> --b <build B> [--block mac_cell] [--n 4]
+    scripts/noise.py objective --design fir10ghz --a <build A> --b <build B>  # two routed runs, scored
 
 **Why.** On provably identical logic with only the names permuted, a mapper's
 delay and area move. A step that "gains" less than that has measured the tool,
@@ -44,11 +45,21 @@ emitted RTL — main's and a worktree's, say — and says per metric whether B's
 samples are separated from A's by more than the floor or overlap them. Minutes,
 where the full flow is hours.
 
-Stdlib only, single file; the design is read through `scripts/design.py env`.
+**Scored on the tree's objective.** A design whose tree states a
+`kind=objective` clause (FMT-OBJ-001) trades its figures at the rates that
+clause gives, and the score is what an A/B is judged on, not each figure alone
+(HAR-OBJ-002). `ab` adds a row scoring each seed on the rated figures synthesis
+measures, and says which it cannot; `objective` scores two finished builds
+from their `pnr.txt` and `power.txt` against the floor the rates make of each
+figure's own.
+
+Stdlib only; the design is read through `scripts/design.py env`, the objective
+through `scripts/ndf.py`, its one reader.
 """
 from __future__ import annotations
 
 import argparse
+import math
 import re
 import shlex
 import statistics
@@ -461,6 +472,190 @@ def cmd_show(args) -> int:
     return 0
 
 
+# ---------------------------------------------------------------- the objective
+
+def _ndf():
+    """`scripts/ndf.py`, the objective clause's one reader."""
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import ndf
+    return ndf
+
+
+def read_objective(design: str, root: Path | None = None):
+    """The design's `kind=objective`, or None; a malformed one is an error."""
+    nd = _ndf()
+    try:
+        return nd.read_objective(design, root or REPO_ROOT)
+    except nd.NdfError as exc:
+        raise SystemExit(f"noise: {design}: {exc}") from None
+
+
+def objective_figures(pnr: dict[str, str], power: dict[str, str]) -> tuple[dict[str, float],
+                                                                          dict[str, str]]:
+    """The figures an objective rates, read from one run's pnr.txt and power.txt.
+
+    Returns the figures and, for each one absent, why. Energy is power times the
+    period it was measured at (W x ps = pJ), and only from a simulated trace: a
+    figure from the tool's default activity is not a measurement of the design.
+    """
+    figures: dict[str, float] = {}
+    why: dict[str, str] = {}
+    try:
+        figures["area"] = float(pnr["design_area_um2"])
+    except (KeyError, ValueError):
+        why["area"] = "no post-route area in pnr.txt"
+    try:
+        fmax = float(pnr["fmax_mhz"])
+        if fmax <= 0:
+            raise ValueError
+        figures["period"] = 1e6 / fmax
+    except (KeyError, ValueError):
+        why["period"] = "no post-route fmax in pnr.txt"
+    if not power.get("total_w"):
+        why["energy"] = "no power figure"
+    elif power.get("activity") != "simulated":
+        why["energy"] = (f"power from {power.get('activity') or 'unstated'} activity, "
+                         "not a simulated trace")
+    else:
+        try:
+            figures["energy"] = float(power["total_w"]) * float(power["clock_period_ps"])
+        except (KeyError, ValueError):
+            why["energy"] = "power.txt states no clock_period_ps"
+    return figures, why
+
+
+def infeasible(pnr: dict[str, str]) -> str:
+    """Why a run breaks a cap the records show, or "" when none it can read.
+
+    An objective ranks what the caps admit; a run outside them is not scored.
+    The clock is the cap every routed record states.
+    """
+    try:
+        slack = float(pnr.get("setup_slack_ns", ""))
+    except ValueError:
+        return ""
+    if slack < 0:
+        return f"setup slack {pnr['setup_slack_ns']} ns: the clock target is not met"
+    return ""
+
+
+def objective_floor(noise: dict, rates: dict[str, float]) -> tuple[float, list[str]]:
+    """The score's floor from the figures' own (pnr), and the rated figures with none.
+
+    Each figure's floor as a percentage, times its rate, summed: the score moves
+    by at most that when only the names move. Linear, so an upper bound on the
+    combined floor rather than an estimate of it. A period's relative floor is
+    its fmax's.
+    """
+    source = {"area": "design_area_um2", "period": "fmax_mhz"}
+    total, missing = 0.0, []
+    for metric, rate in rates.items():
+        try:
+            total += rate * float(noise["pnr"][source[metric]]["floor_pct"])
+        except (KeyError, TypeError, ValueError):
+            missing.append(metric)
+    return total, missing
+
+
+def cmd_objective(args) -> int:
+    design_dir, _, _ = _paths(args.design, None)
+    obj = read_objective(args.design)
+    if obj is None:
+        print(f"{args.design}: its tree states no kind=objective clause, so there is no "
+              "score to judge; compare the figures one by one (`compare`)")
+        return 3
+    runs = []
+    for label, build in (("A", Path(args.a)), ("B", Path(args.b))):
+        pnr = read_record(build / "pnr" / "pnr.txt")
+        power = read_record(build / "power" / "power.txt")
+        figures, why = objective_figures(pnr, power)
+        runs.append((label, build, pnr, figures, why))
+    print(f"[noise] objective {obj.describe()}")
+    print(f"  {'figure':8s} {'A':>12s} {'B':>12s}  rate")
+    for metric, rate in obj.rates.items():
+        cells = [f"{r[3][metric]:.4g}" if metric in r[3] else "—" for r in runs]
+        print(f"  {metric:8s} {cells[0]:>12s} {cells[1]:>12s}  {rate:g}")
+    gaps = [f"{label} {m}: {w}" for label, _, _, figs, why in runs
+            for m, w in why.items() if m in obj.rates]
+    if gaps:
+        print("  not scored — " + "; ".join(gaps))
+        return 3
+    for label, build, pnr, _, _ in runs:
+        why_not = infeasible(pnr)
+        if why_not:
+            print(f"  not scored — {label} is outside the caps ({why_not})")
+            return 3
+    sa, _, _ = obj.score(runs[0][3])
+    sb, _, _ = obj.score(runs[1][3])
+    delta, _ = obj.delta(runs[0][3], runs[1][3])
+    print(f"  score A {sa:+.2f}, B {sb:+.2f} (% of area against {obj.clause}'s reference); "
+          f"Δ {delta:+.2f}")
+    floor, missing = objective_floor(load_noise(design_dir), obj.rates)
+    if missing:
+        print(f"  no measured floor for {', '.join(missing)} — neither noise nor a gain can "
+              f"be claimed (the measured part of the floor is ±{floor:.2f})")
+        return 3
+    if abs(delta) <= floor + 1e-12:
+        print(f"  Δ {delta:+.2f} is within noise (floor ±{floor:.2f})")
+    else:
+        print(f"  Δ {delta:+.2f} is above the floor (±{floor:.2f}) — "
+              f"{'B better' if delta < 0 else 'B worse'}")
+    return 0
+
+
+# Which synth figure stands for each rated one in a synth A/B, and its scale.
+SYNTH_FIGURE = {"area": ("area_um2", 1.0), "period": ("arrival_ns", 1000.0)}
+
+
+def ab_objective_row(obj, sa: list[Sample], sb: list[Sample]) -> list[str]:
+    """`ab`'s objective row: each seed scored on the rated figures synth measures.
+
+    Scored against A's medians, so A sits near zero and B's median is the Δ.
+    A rated figure synthesis has no measure of (energy) is named, and the
+    verdict is marked partial: it ranks what was measured, not the objective.
+    """
+    used = {m: SYNTH_FIGURE[m] for m in obj.rates if m in SYNTH_FIGURE}
+    unmeasured = [m for m in obj.rates if m not in SYNTH_FIGURE]
+    if not used:
+        return [f"  objective      not scored: synthesis measures none of "
+                f"{', '.join(obj.rates)}"]
+
+    def figs(sample: Sample) -> dict[str, float] | None:
+        out = {}
+        for metric, (key, scale) in used.items():
+            if key not in sample.values:
+                return None
+            out[metric] = float(sample.values[key]) * scale
+        return out
+
+    fa = [f for f in map(figs, sa) if f]
+    fb = [f for f in map(figs, sb) if f]
+    if len(fa) < 2 or len(fb) < 2:
+        return ["  objective      not measured on both sides"]
+    ref = {m: statistics.median(f[m] for f in fa) for m in used}
+
+    def score(f: dict[str, float]) -> float:
+        return sum(obj.rates[m] * 100.0 * math.log(f[m] / ref[m]) for m in used)
+
+    va, vb = [score(f) for f in fa], [score(f) for f in fb]
+    ma, mb = statistics.median(va), statistics.median(vb)
+    floor = max(max(va) - min(va), max(vb) - min(vb))
+    overlap = not (max(vb) < min(va) or max(va) < min(vb))
+    if overlap or abs(mb - ma) <= floor + 1e-12:
+        verdict = "within noise"
+    else:
+        verdict = "B better" if mb < ma else "B worse"
+    lines = [f"  {'objective':14s} {ma:>+12.3f} {mb:>+12.3f} {mb - ma:>+10.3f} "
+             f"{floor:>10.3f}  {verdict}"
+             + (" (partial)" if unmeasured else "")]
+    lines.append(f"  (score in % of area, {obj.clause}'s rates on {', '.join(used)}"
+                 + (f"; {', '.join(unmeasured)} has no synth measure, so the verdict "
+                    "ranks the rest only" if unmeasured else "") + ")")
+    return lines
+
+
 def cmd_compare(args) -> int:
     design_dir, _, _ = _paths(args.design, None)
     noise = load_noise(design_dir)
@@ -523,6 +718,10 @@ def cmd_ab(args) -> int:
         print(f"  {metric:14s} {_fmt(fa.median):>12s} {_fmt(fb.median):>12s} "
               f"{_fmt(fb.median - fa.median):>10s} {_fmt(max(fa.floor, fb.floor)):>10s}  "
               f"{ab_verdict('synth', metric, va, vb)}")
+    obj = read_objective(args.design)
+    if obj is not None:
+        for line in ab_objective_row(obj, sa, sb):
+            print(line)
     if args.block:
         print("  (a block's slack budgets its boundary at zero: compare it against itself only)")
     return 0
@@ -564,6 +763,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("a", type=float)
     p.add_argument("b", type=float)
     p.set_defaults(func=cmd_compare)
+
+    p = sub.add_parser("objective",
+                       help="score two finished builds on the tree's kind=objective")
+    p.add_argument("--design", required=True)
+    p.add_argument("--a", required=True, help="build root A (holds pnr/pnr.txt, power/power.txt)")
+    p.add_argument("--b", required=True, help="build root B")
+    p.set_defaults(func=cmd_objective)
 
     p = sub.add_parser("ab", help="module-level A/B of two build roots, N seeds each")
     p.add_argument("--design", required=True)

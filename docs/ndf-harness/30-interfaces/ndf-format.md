@@ -74,8 +74,8 @@ clause in a tracked file of the same tree.
      derived-from=designs/NDF.md -->
 
 The RFC-2119 keywords MUST, MUST NOT, SHOULD and MAY carry a clause's
-obligation. A clause of kind `req`, `constraint` or `verif` MUST contain at
-least one, unless it is `level=tbd`. A clause of kind `info` MUST NOT say MUST
+obligation. A clause of kind `req`, `constraint`, `verif` or `objective` MUST
+contain at least one, unless it is `level=tbd`. A clause of kind `info` MUST NOT say MUST
 or SHALL. A `level=must` clause MUST NOT use a word under the tree's
 `lint: ban-words:`, because each of them writes a sentence that has no failing
 case.
@@ -90,7 +90,7 @@ and the 0.2 keys of [[FMT-SPELL-001]]. Where a row lists values, the value MUST
 be one of them:
 
 ```text ndf:normative
-kind            req constraint verif arch def option info decision question
+kind            req constraint verif arch def option objective info decision question
 level           must should may tbd
 layer           a key under the tree's layers:
 status          draft stable deprecated superseded-by=ID
@@ -110,6 +110,8 @@ couples-with    ID list
 unit            on kind=option
 default         on kind=option
 explore         on kind=option
+rates           on kind=objective only: metric:rate list (FMT-OBJ-001)
+reference       on kind=objective only: metric:value list (FMT-OBJ-001)
 model           the executable a verif clause is checked by
 perf-model      the design's performance model, never its golden one (D-0014)
 date            on kind=decision and kind=question
@@ -155,6 +157,45 @@ expected        the state tracks= expects
 them. That is the pinned compiler's job, against `ndf.lock`. A tree that
 projects a design whose upstream is written in 0.2 SHOULD be written in 0.2, so
 that a clause can be diffed against its upstream twin.
+
+## An objective relates the caps {#FMT-OBJ-001}
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=FMT-META-001 -->
+
+A tree's caps bound one figure each, and none says what one figure is worth
+in another: an area cap with no power term forbids every area-for-power move
+by construction. A tree MAY state that as one `kind=objective` clause, and
+MUST NOT state more than one. Its metadata carries the exchange rates and the
+run they are scored from:
+
+```text ndf:normative
+rates=<metric>:<rate>,...        a percent of each figure is worth <rate>
+                                 percent of area; at least two figures
+reference=<metric>:<value>,...   the same figures, measured: where 0 is
+
+metric   area     post-route design area, µm²
+         energy   energy per cycle, pJ: power from a simulated trace x its period
+         period   achieved clock period, ps: 10^6 / post-route Fmax
+
+score  = sum of rate x 100 x ln(figure / reference), in percent of area;
+         lower is better, and two runs' difference does not depend on reference
+```
+
+Every rate and reference value MUST be a positive number, and the two lists
+MUST name the same figures. Every figure is one where lower is better, so no
+rate carries a sign. The caps stay hard bounds: a run that breaks one MUST NOT
+be scored, and a run missing a rated figure MUST NOT be scored on the rest.
+`rates=` and `reference=` MUST NOT appear on any other kind.
+
+A tree that caps area (a `CON-AREA-*` clause) and states a power figure (a
+`CON-POW-*`, `CON-PWR-*` or `CON-POWER-*` clause) with no objective is warned:
+`scripts/ndf.py check` reports it under `objective`. An objective is stated
+per tree and never defaulted, because a rate is a requirement and needs a
+source ([[D-0042]]).
+
+`kind=objective` is spelled the same in the 0.2 dialect, which has no kind of
+its own for it. The pinned compiler does not parse it yet, so a tree whose
+upstream is written in 0.2 SHOULD NOT state one until the upstream format
+carries the kind under the same spelling.
 
 ## The refinement ladder {#FMT-LADDER-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=FMT-TREE-001

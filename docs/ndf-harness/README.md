@@ -50,6 +50,8 @@ docs/ndf-harness/
                                      strength ladder, the gate on a moved option value
     drift.md            HAR-DRIFT-*  each early estimate held to the figure that
                                      replaced it, as a ratio with a limit
+    objective.md        HAR-OBJ-*    one score per run on the tree's exchange rates;
+                                     an A/B judged on it
     freshness.md        STG-FRESH-*  what --reuse skips: inputs, the 11 rules, digest, stamp
     flow-stages.md      STG-BODY/TALLY-*  the four shell-body stages, the relax search,
                                      the stimulus tally; ndf-meta lookup; repo root

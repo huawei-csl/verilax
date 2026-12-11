@@ -898,3 +898,47 @@ budget, set for every design in this repository on 2026-12-09 (the harness
 tree's D-0038).
 
 [[Q-013]] records that this design's base layout is over the static row.
+
+## What a figure is worth in another: the exchange rate {#CON-OBJ-001}
+<!-- ndf: kind=objective level=should layer=L1 status=draft since=0.1 refines=CHR-GOAL-001
+     depends-on=CON-TIME-001,CON-PWR-001,CON-TECH-001
+     rates=area:1,energy:1,period:3 reference=area:861,energy:3.887,period:112.14 -->
+
+The clauses above are caps, each on its own: [[CON-TIME-001]] bounds the
+period, [[CON-RES-001]] the structure, and [[CON-PWR-001]] says how energy is
+measured without bounding it. None of them says what one figure is worth in
+another, so between two layouts that both meet every cap, one smaller and the
+other faster, the tree had no answer. This clause is that answer. Among
+implementations that meet every cap, the one with the lower score SHOULD be
+preferred, where a percent of each figure is worth this many percent of area:
+
+```text ndf:normative
+figure    rate   what it is                                       reference
+area      1      post-route design area                           861 µm²
+energy    1      energy per accepted sample, annotated from a     3.887 pJ
+                 simulated trace (CON-PWR-001): power x period
+period    3      achieved clock period, 10^6 / post-route Fmax    112.14 ps
+
+score  =  sum over the figures of  rate x 100 x ln(figure / reference)
+          in percent of area; 0 at the reference, lower is better
+```
+
+A layout that breaks a cap is not scored, however well it would score: the
+objective ranks what the caps admit and never trades against one. A run that
+lacks one of the three figures is not scored either, rather than scored on
+the two it has. The reference is the layout of [[D-0032]] (113 ps), the
+design as it stands; it fixes where zero is and nothing else, because the
+difference of two runs' scores does not depend on it.
+
+The rates are the user's ([[D-0033]]). Period weighs three times what area
+and energy do because the design exists to be fast ([[CHR-GOAL-001]]): each
+kept step of the iteration log from I0 to I13 scores as a gain or as noise
+at these rates. They were chosen per design, because a rate is a requirement
+and needs a source, not a default.
+
+The score's noise is the rates applied to each figure's own floor
+(`noise.yaml`): post-route area moves 0.46 % and Fmax 4.4 % between runs
+that differ only in their names, so a period change alone is below the
+floor up to about 13 % of area. Energy has no floor measured yet, so no
+difference between two routed runs is yet a claim (`scripts/noise.py
+objective`).
