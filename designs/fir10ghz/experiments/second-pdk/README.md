@@ -1,0 +1,127 @@
+# Does D-0025's gain hold on a second PDK?
+
+**The question.** Every figure this tree states is against ASAP7
+([`CON-TECH-001`](../../ndf/40-constraints/constraints.md)), and so is every gain
+[`ITERATIONS.md`](../../ITERATIONS.md) records. A gain that only one library
+shows may be the library's, not the design's. This experiment re-runs one past
+gain on a second platform and asks whether its **sign and rough size hold
+beyond that platform's own noise floor** (TODO #181).
+
+**The gain.** I8g, kept as [D-0025](../../ndf/decisions/D-0025.md): with
+`ADDER_MAP_FILE` empty, ORFS's synthesis does not map the 3:2 layers onto the
+platform's full-adder cell, and on ASAP7 the accumulator pair went from −1.81
+to +16.52 ps at 166.7 ps for ~45 µm². The reason D-0025 gives is one ASAP7
+cell, `FAx1`, a weak one (35–44 ps a layer), so this is the gain most likely
+*not* to transfer. It is also the cheapest pair to run: one RTL, two settings.
+
+**The platform.** `nangate45`, the user's choice (2026-12-11): ORFS's most
+mature platform, and one with its own adder map (`FA_X1`, `HA_X1`), so the
+`fa` arm means the same thing on both platforms. Firn, our own PDK, follows as
+TODO #184. Not chosen: `sky130hd` and `gf180` (real processes, slower runs),
+`ihp-sg13g2` (no adder map, so no `fa` arm). The result is cited from the I8g
+and I8 rows of `ITERATIONS.md`; the logs get no "second PDK" column (the
+user's choice: it would be `—` on almost every row).
+
+## Method
+
+```sh
+scripts/experiment.py run fir10ghz/second-pdk                            # 2 platforms × 2 arms × 4 seeds
+scripts/experiment.py run fir10ghz/second-pdk -- --seeds 1,2,3,4,5,6     # what the result below ran
+scripts/experiment.py run fir10ghz/second-pdk -- --platforms nangate45 --ng45-ps 300 --seeds 1   # a probe
+```
+
+[`run.sh`](run.sh) routes today's emitted RTL (`scripts/flow.sh --design
+fir10ghz --to rtl`) in two arms on two platforms:
+
+| | `fa` (before) | `nofa` (after, D-0025) |
+| --- | --- | --- |
+| `asap7` | the design's `config.mk` and SDC, `ADDER_MAP_FILE` = `cells_adders_SL.v` | the design's `config.mk` and SDC as they are |
+| `nangate45` | [`nangate45.mk`](nangate45.mk), `ADDER_MAP_FILE` = `cells_adders.v` | `nangate45.mk`, `ADDER_MAP_FILE` empty |
+
+- **The ASAP7 row is re-measured, not quoted.** I8g ran on I7's RTL at
+  166.7 ps; the RTL and the period (113 ps) have moved since, so the claim's
+  sign today is taken from this run, beside the second platform's.
+- **`nangate45.mk` is the design's `config.mk` minus what is ASAP7-only** (the
+  threshold flavour, the TC/BC corners; nangate45 has one typical library) and
+  nothing else: same utilisation, density, kept modules.
+- **The SDC is the design's, converted to ns with every time scaled by one
+  factor**, `--ng45-ps / 113`: the period, the I/O clock's source latencies,
+  the ideal clock latency, and D-0025's 10 ps repair margin
+  (`SETUP_SLACK_MARGIN`). The 20 % I/O share is a ratio and stays.
+- **nangate45's period, 275 ps,** is its own `nofa` wall, found by probes, as
+  113 ps is ASAP7's. At 1000 ps the reg → reg paths had ~700 ps to spare and
+  only the ports bound (840 ps, both arms within 0.4 ps), so the repair had
+  nothing to work for; at 300 ps reg → reg bound in both arms (`nofa` +26 ps,
+  `fa` +4 ps) and the port paths did not, so the scaled I/O latencies do not
+  decide the result.
+- **The noise floor is measured in the same run.** Each (platform, arm) is
+  routed once per seed on the same logic with every non-port name permuted,
+  `pnr.sh --scramble-seed`'s own yosys line (HAR-NOISE, TODO #170). The floor
+  is the larger arm's spread. [`collect.py`](collect.py) calls a difference a
+  gain or loss only when it is larger than the floor **and** the two arms'
+  ranges do not overlap; anything else is *within noise*.
+- **Metrics,** all lower-is-better: the achieved period (target − worst setup
+  slack, the clock sweep's arithmetic), ORFS's register-to-register fmax as a
+  period, and standard-cell area. The arm's mechanism is checked on the routed
+  netlist: the number of full-/half-adder cells it kept (`fa` > 0, `nofa` 0).
+
+**What it is not.** Not a stage and never a headline figure: CON-TECH-001 pins
+ASAP7, and nothing in the flow reads this directory. No `lec` or `conform-pnr`
+on nangate45 (no Verilator models of its cells here): both arms are ORFS's own
+synthesis of one RTL, and the `nofa` arm on ASAP7 is the design's own flow,
+which `lec` checks. One design, one gain, one second platform: a gain that
+holds here is evidence for the mechanism, not a law.
+
+## RESULT — 2026-12-11, at `f1946bd5`
+
+`run.sh --seeds 1,2,3,4,5,6` (24 layouts, 842 s), then `--platforms nangate45
+--seeds 7,8,9,10,11,12` (12 more): ASAP7 6 seeds an arm, nangate45 12. Every
+layout routed with 0 router DRC and hold met. The arm took effect in every one:
+393 full-/half-adder cells in each `fa` netlist on both platforms, none in any
+`nofa` one.
+
+| platform | metric | `fa` median (range) | `nofa` median (range) | Δ `nofa` − `fa` | floor | arms apart | verdict |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| asap7 @ 113 ps | achieved period, ps | 126.61 (123.79–128.66) | 114.91 (113.33–118.46) | −11.70 (−9.2 %) | 5.13 | yes | **gain** |
+| asap7 | reg → reg period, ps | 126.61 (123.79–128.66) | 114.53 (113.09–118.46) | −12.08 (−9.5 %) | 5.37 | yes | **gain** |
+| asap7 | cell area, µm² | 842.6 (840.1–845.8) | 864.3 (860.7–865.1) | +21.7 (+2.6 %) | 5.7 | yes | loss |
+| nangate45 @ 275 ps | achieved period, ps | 328.39 (297.94–354.46) | 273.87 (267.38–289.59) | −54.52 (−16.6 %) | 56.52 | yes | within noise |
+| nangate45 | reg → reg period, ps | 328.39 (297.94–354.46) | 273.87 (267.38–289.59) | −54.52 (−16.6 %) | 56.52 | yes | within noise |
+| nangate45 | cell area, µm² | 11 712 (11 610–11 813) | 11 366 (11 061–11 974) | −346 (−3.0 %) | 914 | no | within noise |
+
+**On ASAP7 the gain stands on today's RTL:** without full-adder cells the
+block is ~12 ps (9 %) faster, more than twice its floor, every seed of `nofa`
+faster than every seed of `fa`, for +2.6 % cell area. That is D-0025's claim
+(+18 ps on the pair at 166.7 ps, ~11 %, for ~45 µm²) at another period and
+RTL, with the same sign and a similar size.
+
+**On nangate45 the sign holds and the size is larger, but by this
+experiment's own rule it is within noise.** All 12 `nofa` layouts (worst
+289.59 ps) beat all 12 `fa` layouts (best 297.94 ps): the arms never overlap
+in 24 routes, which by chance alone has a probability of 2 in
+C(24,12) ≈ 7·10⁻⁷. The median gain is 54.5 ps, 16.6 %. But the `fa` arm is
+itself unstable on nangate45: it routes at ~300 ps or at ~345–355 ps depending
+on the name permutation alone, a spread of 56.5 ps, and the rule set before
+the run calls a difference a gain only when it is larger than the larger arm's
+spread. 54.5 < 56.5 misses by 2 ps. At 6 seeds it missed by 1.3 ps (51.7 vs
+53.0). More seeds cannot rescue it, because a spread only grows with N. The
+honest reading: **held in sign, not confirmed above the floor.** The `nofa`
+arm alone is as stable as ASAP7's (most seeds within 272–275 ps). So on both
+platforms, removing the full-adder cells also removes most of the
+route-to-route spread.
+
+**What it says about D-0025's reason.** D-0025 credits the gain to one weak
+ASAP7 cell (`FAx1`). nangate45's `FA_X1` is a different cell in a different
+library, and removing it helps at least as much there. So the mechanism is
+more likely what `extract_fa` does in general than that one cell: it fixes
+the 3:2 layers' structure before ABC sees them, so ABC cannot map them
+against the period. That is a hypothesis this experiment suggests and does
+not test. The area cost does not transfer: on nangate45 `nofa` is, if
+anything, smaller.
+
+**Not settled here:** whether "within noise" is the right verdict for two
+arms that never overlap. The HAR-NOISE floor is a spread, and it was written
+for single-figure deltas; a rank-based rule (`noise.py ab`'s separation)
+would call this a gain. The rule is left as it was stated before the run.
+Changing it after seeing a result is the move #169 and #170 exist to stop.
+Firn is next, as TODO #184.
