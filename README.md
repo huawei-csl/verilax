@@ -444,7 +444,7 @@ reference in percent of area, or says why a run is not scored. `noise.py ab`
 scores each seed and `noise.py objective` two routed builds, against the floor
 the rates make of the figures' own (`FMT-OBJ-001`, `HAR-OBJ-*`). A tree that
 caps area and states a power figure with no objective is warned. `fir10ghz`
-states one; `cva6-ara` is warned.
+states one; `cva6-ara` and `mempool` are warned.
 
 ## Making a change: one worktree each
 

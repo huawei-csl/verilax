@@ -27,8 +27,9 @@ and any baseline bump as needing explicit human approval.
   approved by the user in D-0042. No `since=` or baseline change; `since=0.1` on
   the new clauses.
 - **Invalidates:** nothing measured. `ndf.py check` warns on `cva6-ara`
-  (`CON-AREA-001` with `CON-POWER-001`, no objective); `fir10ghz`'s report
-  gains a score row.
+  (`CON-AREA-001` with `CON-POWER-001`, no objective) and on `mempool`
+  (`CON-AREA-001` with `CON-POW-001`); each budget carries the one warning.
+  `fir10ghz`'s report gains a score row.
 
 ### 2026-12-10 — early estimates held to the routed result: drift as an error with a limit
 
