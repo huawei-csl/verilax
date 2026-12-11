@@ -7,6 +7,8 @@
 #   scripts/experiment.py run jpegdec/core-jpeg -- --points cj@2000,cj@1500  # some points
 #   scripts/experiment.py run jpegdec/core-jpeg -- --reuse                   # keep finished layouts
 #   scripts/experiment.py run jpegdec/core-jpeg -- --skip-power              # geometry only
+#   scripts/experiment.py run jpegdec/core-jpeg -- --skip-gate --skip-power --points cj@2500
+#                                       # a route-only job, e.g. on the cluster (see below)
 #
 # ── THE RTLS ──────────────────────────────────────────────────────────────
 #   ref     the pyCircuit jpegdec_top as gen-rtl.sh emitted it into the design's
@@ -26,6 +28,14 @@
 # sample for sample. One failure stops the run before anything is placed.
 # Power re-runs the judgement on each routed netlist (the same scripts, as
 # power.sh's --driver).
+#
+# --skip-gate is for a route-only job on a host that cannot run the gate — the
+# cluster's python has no Pillow, which makes the streams. A core layout's
+# detailed route needs 60 GiB and more (2026-12-10: both were OOM-killed on the
+# 91 GB workstation), so the routes run there with --skip-gate --skip-power,
+# the layouts come back, and `--reuse` here runs the gate, the power and the
+# table over them. The gate still stands in front of every number this
+# experiment reports: the run that writes the table is the one that gates.
 #
 # ── THE SAME SETTINGS ─────────────────────────────────────────────────────
 # Every point uses designs/jpegdec/pnr/config.mk unchanged — TT setup, BC hold,
@@ -73,6 +83,7 @@ JOBS=3
 CORES=8
 REUSE=0
 POWER=1
+GATE=1
 MEM_BITS=16384
 
 while [ $# -gt 0 ]; do
@@ -82,6 +93,7 @@ while [ $# -gt 0 ]; do
         --cores)      CORES="$2"; shift 2 ;;
         --reuse)      REUSE=1; shift ;;
         --skip-power) POWER=0; shift ;;
+        --skip-gate)  GATE=0; shift ;;
         -h|--help)    awk 'NR>1 && /^#/ { sub(/^# ?/, ""); print; next } NR>1 { exit }' "$0"; exit 0 ;;
         *)            die "unknown option: $1" ;;
     esac
@@ -105,7 +117,9 @@ SDC="${REPO_DIR}/designs/jpegdec/pnr/constraint.sdc"
 SRC="${HERE}/core_jpeg/src_v"
 mkdir -p "${OUT}" "${WORK}/sdc"
 [ -d "${SRC}" ] || die "no core_jpeg sources at ${SRC#"${REPO_DIR}/"} — git submodule update --init designs/jpegdec/experiments/core-jpeg/core_jpeg"
-[ -f "${BUILD}/${DESIGN_TOP}.v" ] || die "no ${DESIGN_BUILD}/${DESIGN_TOP}.v — run hdl/scripts/gen-rtl.sh --design jpegdec"
+if [ "${GATE}" = 1 ] || [[ ",${POINTS_ARG}," == *,ref@* ]]; then
+    [ -f "${BUILD}/${DESIGN_TOP}.v" ] || die "no ${DESIGN_BUILD}/${DESIGN_TOP}.v — run hdl/scripts/gen-rtl.sh --design jpegdec"
+fi
 CJ_V=$(ls "${SRC}"/*.v | sort | tr '\n' ' ')
 
 IFS=',' read -r -a POINTS <<< "${POINTS_ARG}"
@@ -118,6 +132,10 @@ for pt in "${POINTS[@]}"; do
 done
 
 # ── the gate ──────────────────────────────────────────────────────────────
+if [ "${GATE}" = 0 ]; then
+    warn "gate skipped (--skip-gate): these layouts are not measured here; the run that writes their numbers gates them"
+    [ "${POWER}" = 0 ] || die "--skip-gate measures nothing, so it needs --skip-power"
+else
 for dht in 1 0; do
     step "gate     core_jpeg RTL, SUPPORT_WRITABLE_DHT=${dht}, against jpegdec's golden model"
     "${PY}" "${HERE}/cj_driver.py" --dht "${dht}" --out "${OUT}/rtl-sim-dht${dht}" > "${OUT}/gate-dht${dht}.log" 2>&1 \
@@ -128,6 +146,7 @@ step "gate     jpegdec RTL on the same streams"
 FIR6_VERILOG="${BUILD}/${DESIGN_TOP}.v" "${PY}" "${HERE}/ref_driver.py" --out "${OUT}/rtl-sim-ref" \
     > "${OUT}/gate-ref.log" 2>&1 || die "jpegdec's RTL disagrees with its model — ${OUT#"${REPO_DIR}/"}/gate-ref.log"
 good "gate     $(tail -1 "${OUT}/gate-ref.log")"
+fi
 
 # ── the points ────────────────────────────────────────────────────────────
 mapfile -t ORFS_TEMP_ARGS < <(orfs_temperature_args "${ORFS}/platforms/asap7")
