@@ -16,3 +16,4 @@ layer-refines	0	0	0
 author-required	0	0	0	
 derived-from	0	0	0	
 glossary-drift	0	0	0	
+objective	0	0	1	CON-AREA-001 caps area and CON-POW-001 states a power figure, and the tree states no exchange rate yet (FMT-OBJ-001)
