@@ -28,3 +28,13 @@ set_output_delay [expr $clk_period * $clk_io_pct] -clock $clk_name [all_outputs]
 
 # Asynchronous resets: synchronised inside (resetSync), not timed paths.
 set_false_path -from [get_ports {io_reset io_systemjtag_reset}]
+
+# A design-wide slew limit, the ASAP7 cells' own 320 ps (TODO #120s). The
+# hardened blocks' abstract libraries carry no max_transition or
+# max_capacitance on their pins, so without it repair_design sees no violation
+# on a net that runs straight from one block's pin to another's and leaves it
+# unbuffered. The first assembly (#120o) routed 917 OpenLLC-to-LlcBridge nets
+# that way, at 600-940 fF over ~2.3 mm: setup WNS -35.6 ns. On its placement,
+# this limit makes repair_design buffer them (34 790 buffers in 6 688 nets
+# against 14 842 in 4 282) and WNS goes from -27.7 ns to -6.0 ns.
+set_max_transition 320 [current_design]
