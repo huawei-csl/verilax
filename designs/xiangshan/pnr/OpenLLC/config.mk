@@ -64,8 +64,7 @@ export SYNTH_ARGS              = -noshare
 export SYNTH_MEMORY_MAX_BITS   = 262144
 
 # --- floorplan + macro placement ------------------------------------------------
-# The top's figures. A block's pins go on all four sides: which edge faces
-# which neighbour is the top floorplan's question, not yet asked.
+# The top's figures. The pins are the top floorplan's (pins, below).
 export CORE_UTILIZATION       = 40
 export CORE_ASPECT_RATIO      = 1
 export CORE_MARGIN            = 4
@@ -81,7 +80,8 @@ export MACRO_PLACEMENT_TCL    = $(abspath $(BLOCK_DIR)/macro-placement.tcl)
 export CTS_BUF_CELL    = BUFx8_ASAP7_75t_R
 
 # --- pins ----------------------------------------------------------------------
-# 1 um between pins, not ORFS's default 2 tracks (~0.1 um). Measured 2026-10-23
+# Until #120s (2026-12-14): 1 um between pins, not ORFS's default 2 tracks (~0.1 um),
+# for `base`, which left the pins to place_pins. Measured 2026-10-23
 # (job 5645647, the chain resumed from CTS under the 11 % adjustment below):
 # detailed route never converged. It oscillated between ~900 and ~13 000
 # violations for 58 iterations over 2 days, and every violation at iterations
@@ -90,7 +90,10 @@ export CTS_BUF_CELL    = BUFx8_ASAP7_75t_R
 # block's 2393 pins into 236 um. Pin placement packs pins toward the logic
 # they drive; a 1 um floor spreads that cluster over ~1.1 mm of the ~1.9 mm
 # edge, at a few hundred um of extra I/O wire. It reruns place and CTS.
-export PLACE_PINS_ARGS = -min_distance 1
+# `tied` (below) places every pin itself, so place_pins has none left: its 1 097
+# pins to OpenNCB lie at 3.4/um in 324 um of the top edge, in from the top-left
+# corner, where the edge is open (no bank above y 1191), and the rest at 1.9/um on
+# the left edge above slices_0's bank.
 
 # A ceiling on detailed route, so a block that still does not converge ends
 # with a routed database and its violation count rather than walling for days:
@@ -103,3 +106,18 @@ export DETAILED_ROUTE_END_ITERATION = 30
 # 4 tracks a gcell (grt-layer-adjust.tcl has the measurement).
 export PRE_GLOBAL_ROUTE_TCL = $(abspath $(BLOCK_DIR)/grt-layer-adjust.tcl)
 export TNS_END_PERCENT = 100
+
+# --- pins and power pins (TODO #120s, 2026-12-14) ------------------------------------
+# The top floorplan decides this block's pins, as it does the core blocks'
+# (hw/pnr/assign-pins.py, io-pins.tcl): every net to another glue block gets one
+# coordinate, the same on both blocks, and the rest go on one edge. The first
+# hardening (`base`) left them to place_pins, on whichever edges it chose, and in
+# the first assembly the 1 097 OpenLLC-to-OpenNCB nets ran a median 2.3 mm between
+# pins on every edge of both blocks (#120o: the top's worst setup paths and its 29
+# route violations). And M7 straps over the block's grid become its VDD/VSS pins,
+# so the top can tie the block to its own power (../block-pg-pins.tcl), added at
+# the start of global route (grt-layer-adjust.tcl sources it first). Both are the variant `tied`; `base` stays on disk. Its
+# 1_synth is base's (hardlink it into tied/): the netlist is the same.
+export FLOW_VARIANT   = tied
+export IO_CONSTRAINTS = $(abspath $(BLOCK_DIR)/io-pins.tcl)
+

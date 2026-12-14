@@ -66,10 +66,8 @@ export SYNTH_MEMORY_MAX_BITS   = 262144
 
 # --- floorplan + macro placement ------------------------------------------------
 # The top's figures. No macros: the block is glue and its queues. In the top
-# (../XSTop/macro-placement.tcl) it sits right of OpenLLC and above MemBlock:
-# its CHI side faces OpenLLC on the left, its AXI side faces MemMisc (NocMisc)
-# on the right, so its pins go on those two edges only.
-export PLACE_PINS_ARGS = -exclude top:* -exclude bottom:*
+# (../XSTop/macro-placement.tcl) it sits over OpenLLC's left end: its CHI side
+# faces OpenLLC below, its AXI side MemMisc (NocMisc) on the left (pins, below).
 export CORE_UTILIZATION       = 40
 export CORE_ASPECT_RATIO      = 1
 export CORE_MARGIN            = 4
@@ -79,3 +77,18 @@ export MACRO_PLACE_CHANNEL    = 12 12
 
 export CTS_BUF_CELL    = BUFx8_ASAP7_75t_R
 export TNS_END_PERCENT = 100
+
+# --- pins and power pins (TODO #120s, 2026-12-14) ------------------------------------
+# The top floorplan decides this block's pins, as it does the core blocks'
+# (hw/pnr/assign-pins.py, io-pins.tcl): every net to another glue block gets one
+# coordinate, the same on both blocks, and the rest go on one edge. The first
+# hardening (`base`) left them to place_pins, on whichever edges it chose, and in
+# the first assembly the 1 097 OpenLLC-to-OpenNCB nets ran a median 2.3 mm between
+# pins on every edge of both blocks (#120o: the top's worst setup paths and its 29
+# route violations). And M7 straps over the block's grid become its VDD/VSS pins,
+# so the top can tie the block to its own power (../block-pg-pins.tcl), added at
+# the start of global route. Both are the variant `tied`; `base` stays on disk. Its
+# 1_synth is base's (hardlink it into tied/): the netlist is the same.
+export FLOW_VARIANT   = tied
+export IO_CONSTRAINTS = $(abspath $(BLOCK_DIR)/io-pins.tcl)
+export PRE_GLOBAL_ROUTE_TCL = $(abspath $(BLOCK_DIR)/../block-pg-pins.tcl)

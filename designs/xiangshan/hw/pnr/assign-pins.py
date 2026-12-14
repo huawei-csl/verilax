@@ -37,11 +37,20 @@ TRACK = {"M4": (0.012, 0.048), "M5": (0.012, 0.048)}   # offset, pitch: block an
 SLOT_TRACKS = 2          # a pin on every 2nd track, as place_pins packs them
 GRID = 8.64              # block origins
 CORE = ["Frontend", "MemBlock", "Backend", "L2Top"]
-GLUE = ["OpenLLC", "MemMisc", "OpenNCB", "OpenNCB_1"]   # positions only
+GLUE = ["OpenLLC", "MemMisc", "OpenNCB", "OpenNCB_1"]
 CORNER = 12.0            # pins stay this far from a block's corners
 CHANNEL = 103.68         # between facing core blocks (12 x GRID)
 MARGIN = 100.0           # die edge to the nearest block (before the snap)
-GLUE_EDGE = {"L2Top": "R", "MemBlock": "T", "Backend": "B", "Frontend": "L"}
+GLUE_EDGE = {"L2Top": "R", "MemBlock": "T", "Backend": "B", "Frontend": "L",
+             # the glue's own "other" edges: OpenLLC toward L2Top and the core, MemMisc
+             # toward the die's top edge (its 1433 chip ports), OpenNCB_1 down toward
+             # the core, OpenNCB (two such pins) away from MemMisc
+             "OpenLLC": "L", "MemMisc": "T", "OpenNCB_1": "B", "OpenNCB": "R"}
+# Where on that edge, in block coordinates, if not all of it. OpenLLC's slices_0 bank
+# (pnr/OpenLLC/macro-placement.tcl: 531 um square at y 659-1191, 10 um halo) and the
+# directory arrays below it fill its left edge up to y ~1201; above that the edge is
+# open and faces L2Top, where OpenLLC's CHI port to L2Top lies.
+GLUE_SPAN = {"OpenLLC": (1210.0, None)}
 
 def snap(v):
     return round(round(v / GRID) * GRID, 4)
@@ -62,12 +71,16 @@ def lef_size(path):
 def floorplan(S):
     """Block origins (lower left, R0) and the die.
 
-           MemMisc  OpenNCB_1  OpenNCB
-    Frontend|MemBlock | L2Top |   OpenLLC
-    Frontend|Backend  |       |
+                         OpenNCB_1  MemMisc  OpenNCB
+    Frontend|MemBlock | L2Top |      OpenLLC
+    Frontend|Backend  |       |      OpenLLC
     MemBlock sits on Backend (4995 nets), L2Top beside MemBlock (4153). Frontend's
     right edge straddles the channel between Backend (2081 nets) and MemBlock (1201),
-    split in that ratio. OpenLLC and the three glue blocks to the right and above.
+    split in that ratio. OpenLLC to the right. The glue row above (2026-12-14): OpenNCB
+    over OpenLLC's left end, its bottom edge facing OpenLLC's top (1097 nets), MemMisc
+    left of it (710) and OpenNCB_1 left of MemMisc (714). Until then the row was
+    MemMisc, OpenNCB_1, OpenNCB from the left, over MemBlock and L2Top, where OpenNCB
+    faced neither OpenLLC nor MemMisc and its nets ran ~2 mm (#120o's gaps).
     """
     C = CHANNEL
     pos = {}
@@ -79,10 +92,11 @@ def floorplan(S):
     my = pos["MemBlock"][1]
     pos["L2Top"] = (snap(bx + S["MemBlock"] + C), snap(my + (S["MemBlock"] - S["L2Top"]) / 2))
     pos["OpenLLC"] = (snap(pos["L2Top"][0] + S["L2Top"] + 200), snap(MARGIN))
-    gy = snap(max(my + S["MemBlock"], pos["L2Top"][1] + S["L2Top"]) + C)
-    pos["MemMisc"] = (bx, gy)
-    pos["OpenNCB_1"] = (snap(bx + S["MemMisc"] + C), gy)
-    pos["OpenNCB"] = (snap(pos["OpenNCB_1"][0] + S["OpenNCB_1"] + C), gy)
+    gy = snap(max(my + S["MemBlock"], pos["L2Top"][1] + S["L2Top"],
+                  pos["OpenLLC"][1] + S["OpenLLC"]) + C)
+    pos["OpenNCB"] = (pos["OpenLLC"][0], gy)
+    pos["MemMisc"] = (snap(pos["OpenNCB"][0] - C - S["MemMisc"]), gy)
+    pos["OpenNCB_1"] = (snap(pos["MemMisc"][0] - C - S["OpenNCB_1"]), gy)
     W = snap(pos["OpenLLC"][0] + S["OpenLLC"] + MARGIN)
     H = snap(max(max(pos[b][1] + S[b] for b in pos), pos["OpenLLC"][1] + S["OpenLLC"]) + MARGIN)
     return pos, (W, H)
@@ -113,16 +127,16 @@ def spread(avail, n):
     return [avail[int((i + 0.5) * len(avail) / n)] for i in range(n)]
 
 def read_conn(path):
-    """block -> [(pin, net, partners)] for the core blocks."""
+    """block -> [(pin, net, partners)] for every hardened block."""
     rows = collections.defaultdict(list)
     for line in open(path):
         f = line.rstrip("\n").split("\t")
-        if f[0] in CORE:
+        if f[0] in CORE + GLUE:
             rows[f[0]].append((f[1], f[2], f[3].split()))
     return rows
 
 def assign(rows, pos, S):
-    pins = {b: {} for b in CORE}          # pin -> (edge, layer, top x, top y)
+    pins = {b: {} for b in CORE + GLUE}   # pin -> (edge, layer, top x, top y)
     report = []
 
     def put(b, pin, edge, v):
@@ -132,8 +146,12 @@ def assign(rows, pos, S):
         else:
             pins[b][pin] = (edge, "M4", x0 + s if edge == "R" else x0, v)
 
-    for i, A in enumerate(CORE):
-        for B in CORE[i + 1:]:
+    # Pairs within the core, then within the glue; never core with glue. The few nets
+    # between the two groups stay "other" pins on both sides, so the core blocks'
+    # pins are what they were when the core was re-hardened (`facing`).
+    pairs = [(A, B) for g in (CORE, GLUE) for i, A in enumerate(g) for B in g[i + 1:]]
+    for A, B in pairs:
+        if True:
             by_net = collections.defaultdict(dict)
             for blk, other in ((A, B), (B, A)):
                 for pin, net, partners in rows[blk]:
@@ -150,12 +168,15 @@ def assign(rows, pos, S):
                 put(A, pa, ea, v); put(B, pb, eb, v)
             report.append(f"{A}.{ea} - {B}.{eb}: {len(nets)} nets in {hi - lo:.0f} um on {layer}"
                           f" ({len(nets) / (hi - lo):.1f}/um)")
-    for b in CORE:
+    for b in CORE + GLUE:
         rest = sorted({p for p, _, _ in rows[b]} - set(pins[b]) - {"VDD", "VSS"}, key=natkey)
         e = GLUE_EDGE[b]; layer = "M5" if e in "TB" else "M4"
         x0, y0 = pos[b]; a0 = x0 if e in "TB" else y0
         taken = {(v[2] if e in "TB" else v[3]) for v in pins[b].values() if v[0] == e}
-        free = [v for v in slots(a0 + CORNER, a0 + S[b] - CORNER, layer) if v not in taken]
+        lo, hi = GLUE_SPAN.get(b, (None, None))
+        lo = a0 + (CORNER if lo is None else lo)
+        hi = a0 + S[b] - CORNER if hi is None else a0 + hi
+        free = [v for v in slots(lo, hi, layer) if v not in taken]
         for p, v in zip(rest, spread(free, len(rest))):
             put(b, p, e, v)
         report.append(f"{b}: {len(rest)} other pins on its {e} edge")
@@ -214,7 +235,7 @@ def main():
     pos, (W, H) = floorplan(S)
     pins, report = assign(read_conn(a.conn), pos, S)
 
-    for b in CORE:
+    for b in CORE + GLUE:
         write_pins_tcl(f"{a.pnr}/{b}/io-pins.tcl", b, pins[b], pos)
         if a.probe_lefs:
             os.makedirs(a.probe_lefs, exist_ok=True)

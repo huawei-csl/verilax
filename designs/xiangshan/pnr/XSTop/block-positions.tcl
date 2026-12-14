@@ -7,7 +7,7 @@ set positions {
   Frontend  {103.68 786.24}
   L2Top     {1607.04 1278.72}
   OpenLLC   {2358.72 103.68}
-  MemMisc   {768.96 2021.76}
-  OpenNCB_1 {1313.28 2021.76}
-  OpenNCB   {1658.88 2021.76}
+  OpenNCB   {2358.72 2090.88}
+  MemMisc   {1814.4 2090.88}
+  OpenNCB_1 {1468.8 2090.88}
 }

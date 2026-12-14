@@ -40,11 +40,12 @@ export FLOW_VARIANT = assembly
 # The five D-0011 blocks (#120n) and the glue's three (#120r: MemMisc is nocMisc,
 # OpenNCB the LLC bridge, OpenNCB_1 the MMIO bridge).
 XS_BLOCKS = Frontend MemBlock Backend L2Top OpenLLC MemMisc OpenNCB OpenNCB_1
-# The four core blocks are re-hardened with pins assigned from this floorplan
-# (variant `facing`, 2026-12-07, hw/pnr/assign-pins.py); OpenLLC and the glue's
-# three keep their first hardening (`base`).
-XS_CORE_BLOCKS = Frontend MemBlock Backend L2Top
-XS_BLOCK_VARIANT = $(if $(filter $(1),$(XS_CORE_BLOCKS)),facing,base)
+# All eight are the variant `tied` (#120s, 2026-12-14): M7 power pins the top's grid
+# vias onto (pdn.tcl, ../block-pg-pins.tcl), and every block's pins assigned from this
+# floorplan (hw/pnr/assign-pins.py). Before it the four core blocks were `facing`
+# (pins assigned, 2026-12-07) and OpenLLC and the glue's three `base`, and no block
+# was tied to the top's power.
+XS_BLOCK_VARIANT = tied
 XS_BLOCK_RES = $(WORK_HOME)/results/$(PLATFORM)/$(DESIGN_NICKNAME)_$(1)/$(call XS_BLOCK_VARIANT,$(1))
 export ADDITIONAL_LEFS += $(foreach b,$(XS_BLOCKS),$(call XS_BLOCK_RES,$(b))/$(b).lef)
 export ADDITIONAL_LIBS += $(foreach b,$(XS_BLOCKS),$(call XS_BLOCK_TC_LIB,$(b)))
@@ -96,13 +97,12 @@ export MACRO_PLACE_HALO    = 10 10
 export MIN_ROUTING_LAYER = M2
 export MAX_ROUTING_LAYER = M9
 
-# The flat design's standard-cell grid without its macro grids (pdn.tcl), not ORFS's BLOCKS one. The BLOCKS grid connects
-# a macro's M5 pins to a top M6 grid, the convention of ORFS's own hierarchical
-# examples, whose blocks are built with a ring and M5 pins; these blocks were
-# hardened with the flat grid (M6 straps, no ring), and every layer to M7 is
-# obstructed over them, so the top grid stops at each block's halo. The blocks'
-# own grids are not tied to the top's here; that is a known gap of this first
-# assembly, recorded in #120o.
+# The flat design's standard-cell grid plus M7/M8 straps, and the blocks tied in:
+# the top's M8 vias onto each block's M7 power pins (pdn.tcl). ORFS's BLOCKS grid is
+# the same idea one layer lower (block pins on M5, top grid on M6, for blocks built
+# with a ring); these blocks keep the flat grid and obstruct every layer to M7, so
+# their pins are M7 straps and the top reaches them from M8. Until #120s the blocks'
+# pins were M6 straps under the obstruction and nothing tied them in.
 export PDN_TCL = $(abspath $(TOP_DIR)/pdn.tcl)
 
 # --- placement ---------------------------------------------------------------------

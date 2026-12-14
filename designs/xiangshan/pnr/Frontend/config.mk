@@ -87,5 +87,12 @@ export TNS_END_PERCENT = 100
 # edges, however wide the channels. This hardening is the variant `facing`; `base`
 # stays on disk beside it. Its 1_synth is base's (hardlink it into facing/): the
 # netlist is the same, only the floorplan changes.
-export FLOW_VARIANT   = facing
+export FLOW_VARIANT   = tied
 export IO_CONSTRAINTS = $(abspath $(BLOCK_DIR)/io-pins.tcl)
+
+# --- power pins (TODO #120s, 2026-12-14) ---------------------------------------------
+# M7 straps over the block's grid become its VDD/VSS pins, so the top can tie the
+# block to its own power (../block-pg-pins.tcl has why and how). Added at the start
+# of global route, on 4_cts.odb: the variant `tied` takes facing's results up to CTS
+# (hardlink 1_synth .. 4_cts into tied/) and routes again from there.
+export PRE_GLOBAL_ROUTE_TCL = $(abspath $(BLOCK_DIR)/../block-pg-pins.tcl)
