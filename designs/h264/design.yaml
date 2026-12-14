@@ -23,6 +23,16 @@ rtl:
   module: H264Top
   pycircuit: 6
 
+# D-0009: the implementation is written in Spire first, run with
+# `scripts/flow.sh --design h264 --hdl spire` (into designs/h264/build/spire/).
+# The pyCircuit `rtl:` block above stays declared and unwritten: the flow takes
+# Spire only as a second front end (docs/ndf-harness D-0030).
+rtl-spire:
+  root: designs/h264/hw-spire
+  entry: designs/h264/hw-spire/h264_top.py
+  module: H264Top
+  reset: sync
+
 build: designs/h264/build
 tests: designs/h264/tests
 

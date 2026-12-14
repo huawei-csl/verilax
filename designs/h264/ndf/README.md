@@ -70,9 +70,10 @@ from a projection to a specification ([[D-0002]]) and chose its profile, rate
 and memory plan ([[D-0003]], [[D-0004]], [[D-0005]]); the records of those
 choices, and [[D-0006]] to [[D-0008]], await the user's review.
 
-The golden model exists and decodes the vendored archive's sample streams —
-Foreman, Akiyo, WW2, 300 P pictures among them — without a refusal or visible
-drift, but no independent decoder has checked it. The stream corpus and the
+The golden model exists, and every frame it decodes from the vendored
+archive's twelve sample streams equals ffmpeg's ([[VER-XDEC-001]]). The
+implementation is being written in Spire ([[D-0009]]); its first unit, the NAL
+stage, equals the model's framing. The stream corpus and the rest of the
 implementation are still to write; no conforming decoder or encoder is
 installed where this repository runs ([[Q-003]]); the line buffers' macros are
 undecided ([[Q-004]]), and so is the inside of each unit ([[Q-005]]). The

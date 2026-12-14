@@ -27,7 +27,7 @@ dpb      frame stores, POC, frame_num, marking, RefPicList0 and the
          announcements                                                 ARCH-FS-001
 mem      the one memory port, shared by inter's reads and dbf's writes
 
-nal -> parse        RBSP bytes, NAL type and nal_ref_idc, last-byte mark
+nal -> parse        tokens: a unit's header byte, its RBSP bytes, the last marked
 parse <-> ctx       per macroblock: its type, modes, ref_idx and mvd; nC requests and
                     TotalCoeff results
 parse -> resid      coefficient levels per block, QPY and QPC
@@ -109,13 +109,27 @@ the left is kept whole until its right neighbour's left edge is done.
 ## The NAL unit stage {#ARCH-NAL-001}
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=DEF-NAL-001,IO-IN-001 -->
 
-`nal` MUST pass on the RBSP of each NAL unit of type 1, 5, 7 or 8 with its last
-byte marked, without waiting for more than the start code that follows it or for
-`in_last`. It holds back at most the last non-zero byte and the zero bytes after
-it, never more than two (a NAL unit holds no `00 00 00`): a further byte that is
-not the end of a start code releases them, and a start code or `in_last` marks
-the held non-zero byte as the last. The parser reads `more_rbsp_data()` from
-that mark. Every other NAL unit type is dropped here.
+`nal` MUST pass on each NAL unit of type 1 to 5, 7 or 8 whose forbidden bit is
+clear, as tokens to `parse`, at most one a cycle, each held until taken:
+
+```text ndf:normative
+token      data 8 bits, first, last; out_valid / out_ready
+a unit     its header byte, first set; then its RBSP bytes, emulation prevention
+           removed; the unit's last byte with last set (the header itself when
+           the unit is only a header)
+dropped    every other unit, with no token
+```
+
+Types 2 to 4 pass so that `parse` refuses them ([[DEC-NALT-001]]). The stage
+MUST find a unit's last byte without waiting for more than the start code that
+follows it or for `in_last`: it holds back at most the last non-zero byte and
+the zero bytes after it, never more than two (a unit holds no `00 00 00`). A
+further byte that is not part of a start code releases them — the held byte,
+then the zeros — and is held in turn; a start code, a third zero or `in_last`
+ends the unit, and the held byte goes out as last. A release sends up to three
+tokens for one byte, and `in_ready` is low while it drains. A unit that ends in
+`00 00 03` (only CABAC streams have one) ends with no token marked last; the
+header token of the next unit is what tells `parse` it ended.
 
 ## Parameter sets {#ARCH-PS-001}
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=DEC-SPS-001,DEC-PPS-001 -->

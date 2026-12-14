@@ -5,6 +5,22 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-14 — the model held to ffmpeg; the implementation begun in Spire
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `10-architecture/structure.md`, `decisions/D-0009.md`, `open/Q-003.md`, `README.md` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** the user's instruction of 2026-12-14 to try Spire HDL; ffmpeg 6.1.1
+  installed by the user the same day.
+- **Clauses added:** `D-0009`.
+- **Clauses modified:** `ARCH-NAL-001` — passes types 2 to 4 (so that `parse`
+  refuses them, as `DEC-NALT-001` requires; it said they were dropped), and
+  states the token interface to `parse`; `ARCH-TOP-002`'s `nal -> parse` line
+  names the tokens. `Q-003` records where it stands: every frame of the
+  archive's twelve streams equals ffmpeg's; the corpus is still open. No
+  `since=` moved.
+- **Invalidates:** nothing measured.
+
 ### 2026-12-14 — the tree rewritten to generate the decoder; the projection superseded
 
 - **Author:** agent · **Commit:** this entry's
