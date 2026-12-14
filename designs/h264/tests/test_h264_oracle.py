@@ -2,7 +2,8 @@
 the vendored sources without a compiler: the frame arithmetic, the refusal when
 no decoder exists, and that the vendored tree is the one the pin names.
 
-Nothing here decodes a stream. VER-MODEL-001 says so, and Q-001 owns the gap.
+Nothing here decodes a stream: no conforming decoder is installed (Q-003).
+The last two tests are VER-PIN-001.
 """
 
 from __future__ import annotations

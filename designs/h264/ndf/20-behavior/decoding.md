@@ -1,7 +1,10 @@
-# Behaviour — what is decoded
+# Behaviour — superseded: what upstream says is decoded
+
+The projection's one behaviour clause, kept as superseded. What is decoded is
+now [[DEC-SCOPE-002]] and [[DEC-PROC-002]].
 
 ## The decoding process {#DEC-PROC-001}
-<!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-INTENT-001 origin=mit-h264#readme.txt origin-status=paraphrase -->
+<!-- ndf: kind=req level=must layer=L1 status=superseded-by=DEC-PROC-002 since=0.1 refines=CHR-INTENT-001 origin=mit-h264#readme.txt origin-status=paraphrase -->
 
 The design decodes the baseline profile of ITU-T H.264, and what it produces for
 a conforming baseline stream MUST be the frames the standard defines for that

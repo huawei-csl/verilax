@@ -5,6 +5,50 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-14 — the tree rewritten to generate the decoder; the projection superseded
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** the whole tree · prefixes `CHR` `DEF` `ARCH` `DEC` `IO` `CON` `VER` `D` `Q` (`DEF` registered) · baseline `spec-v0.1`
+- **Kind:** superseded
+- **Source:** the user's instruction of 2026-12-14 that the tree could not
+  generate the accelerator, with the user's choices of profile (Constrained
+  Baseline), rate (1080p30) and memory plan (frames outside, line buffers
+  inside); ITU-T H.264 for every behaviour clause (`origin=h264#…`); the
+  vendored `CAVLC.bsv` for the coeff_token and total_zeros codes, evaluated from
+  its source ([`D-0008`](decisions/D-0008.md)).
+- **Clauses added:** `CHR-INTENT-002`, `CHR-SCOPE-003`, `CHR-SCOPE-004`;
+  `DEF-NAL-001`, `DEF-DESC-001`, `DEF-MB-001`, `DEF-NB-001`, `DEF-PIC-001`,
+  `DEF-ABBR-001`; `ARCH-TOP-002`, `ARCH-MEM-002`, `ARCH-FS-001`,
+  `ARCH-DBF-001`, `ARCH-NAL-001`, `ARCH-PS-001`, `ARCH-CTX-001`,
+  `ARCH-RESET-001`; `DEC-SCOPE-002`, `DEC-PROC-002`, `DEC-NALT-001`,
+  `DEC-SPS-001`, `DEC-PPS-001`, `DEC-SH-001`, `DEC-SD-001`, `DEC-MBL-001`,
+  `DEC-MBT-001`, `DEC-CBP-001`, `DEC-CAVLC-001`, `DEC-BLK-001`, `DEC-NC-001`,
+  `DEC-CT-001`, `DEC-LVL-001`, `DEC-TZ-001`, `DEC-RB-001`, `DEC-RECON-001`,
+  `DEC-QP-001`, `DEC-DQ-001`, `DEC-IT-001`, `DEC-I4MODE-001`,
+  `DEC-IAVAIL-001`, `DEC-I4-001`, `DEC-I16-001`, `DEC-ICH-001`,
+  `DEC-PART-001`, `DEC-MVP-001`, `DEC-SKIP-001`, `DEC-MC-001`, `DEC-DBF-001`,
+  `DEC-BS-001`, `DEC-DBT-001`, `DEC-DBFL-001`, `DEC-POC-001`, `DEC-FN-001`,
+  `DEC-REF-001`, `DEC-RPL-001`, `DEC-OUT-002`, `DEC-ERR-002`; `IO-SIG-002`,
+  `IO-IN-001`, `IO-MEM-001`, `IO-PIC-001`, `IO-ERR-001`; `CON-TECH-001`,
+  `CON-RATE-001`, `CON-SIZE-001`, `CON-IR-001`; `VER-MODEL-002`,
+  `VER-XDEC-001`, `VER-TAB-001`, `VER-STREAM-001`, `VER-ERR-001`,
+  `VER-FUZZ-001`, `VER-RATE-001`, `VER-SIG-001`, `VER-TIME-001`;
+  `D-0002` … `D-0008`; `Q-002` … `Q-005`.
+- **Clauses modified:** superseded on the user's instruction, kept in place:
+  `CHR-INTENT-001` → `CHR-INTENT-002`, `CHR-SCOPE-001` → `CHR-SCOPE-003`,
+  `CHR-SCOPE-002` → `CHR-SCOPE-004`, `ARCH-TOP-001` → `ARCH-TOP-002`,
+  `ARCH-MEM-001` → `ARCH-MEM-002`, `DEC-PROC-001` → `DEC-PROC-002`,
+  `IO-SIG-001` → `IO-SIG-002`, `VER-MODEL-001` → `VER-MODEL-002` (its `model=`
+  binding removed, so the harness role has one address), `D-0001` → `D-0002`.
+  The two placeholders closed in place: `CON-TIME-001` from `level=tbd` to
+  2500 ps, `VER-GOLD-001` from `level=tbd` to the criterion it now states.
+  `VER-PIN-001` now verifies `CHR-SCOPE-004`, the baseline. `Q-001` closed by
+  `D-0002`. `ndf.yaml`: `project` renamed `h264`, the sources rewritten.
+  No `since=` moved; every clause is `since=0.1`.
+- **Invalidates:** `design.yaml`'s flow table (generator and consumer stages
+  move from `n/a`/`unserved` to `run`, and report MISSING until the
+  implementation exists); the README rows that counted 3 stages run.
+
 ### 2026-12-08 — the user's review: the projection and the oracle confirmed
 
 - **Author:** agent · **Commit:** this entry's

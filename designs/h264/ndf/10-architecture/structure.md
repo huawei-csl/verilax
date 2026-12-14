@@ -1,9 +1,179 @@
-# Architecture — the decoder as its top module wires it
+# Structure
 
-Read from `hw/upstream/release/mkH264.bsv` and `mkTH.bsv` at the pin.
+Ten units in one macroblock pipeline, three line buffers inside the block, and
+six frame stores outside it ([[D-0005]]). Inside a unit, the arrangement is the
+implementation's, held to these clauses and to [[CON-RATE-001]] ([[Q-005]]). The
+two clauses at the foot of this file are the projection's, kept as superseded.
+
+## Structure {#ARCH-TOP-002}
+<!-- ndf: kind=arch level=must layer=L1 status=draft since=0.1 refines=CHR-INTENT-002 depends-on=DEC-PROC-002 -->
+
+The decoder MUST consist of these units, connected only as shown:
+
+```text ndf:normative
+nal      bytes in; start codes, emulation prevention, the NAL header; the RBSP
+         bytes of slices and parameter sets, the last one marked       ARCH-NAL-001
+parse    parameter sets, slice headers, the macroblock layer and the CAVLC
+         residual; holds the parameter sets                            ARCH-PS-001
+ctx      neighbour context: nC, intra 4x4 modes, motion vectors and P_Skip; holds
+         lb_info and the left macroblock's context                     ARCH-CTX-001
+resid    dequantisation, the DC transforms, the 4x4 inverse transform
+intra    intra prediction from lb_intra and the left column
+inter    reference reads on the memory port, luma and chroma interpolation
+recon    prediction plus residual; writes lb_intra and the left column
+dbf      boundary strengths and edge filters; holds lb_dbf and the
+         macroblock to the left; writes the frame on the memory port   ARCH-DBF-001
+dpb      frame stores, POC, frame_num, marking, RefPicList0 and the
+         announcements                                                 ARCH-FS-001
+mem      the one memory port, shared by inter's reads and dbf's writes
+
+nal -> parse        RBSP bytes, NAL type and nal_ref_idc, last-byte mark
+parse <-> ctx       per macroblock: its type, modes, ref_idx and mvd; nC requests and
+                    TotalCoeff results
+parse -> resid      coefficient levels per block, QPY and QPC
+parse <-> dpb       slice header fields; RefPicList0 by store; marking after a picture
+ctx -> intra        Intra_4x4 modes;  ctx -> inter   vectors and stores per partition
+ctx -> dbf          per 4x4 block: intra, TotalCoeff > 0, vector, store; QPY
+resid -> recon      residual samples;  intra -> recon, inter -> recon   predictions
+recon -> intra      reconstructed samples of the macroblock so far
+recon -> dbf        the reconstructed macroblock
+inter <-> mem, dbf -> mem, dpb -> pic_*, every unit -> err_*
+```
+
+Every unit MUST take macroblocks in address order. A unit MAY start a
+macroblock while a later unit is still on the one before; no unit holds more
+than one macroblock's work beyond what this tree names.
+
+## Line buffers {#ARCH-MEM-002}
+<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=CON-SIZE-001 -->
+
+The block MUST hold exactly these arrays whose size depends on the frame, one
+entry per macroblock column, each a single-port synchronous memory — one read
+or one write per cycle — that MAY be split by width into several of the same
+depth:
+
+```text ndf:normative
+lb_intra   128 x 256 bits   the bottom row of the macroblock above, before deblocking:
+                            16 luma, 8 Cb, 8 Cr samples                     intra
+lb_dbf     128 x 768 bits   the macroblock above after its own and its right
+                            neighbour's edges: luma rows 12..15, Cb and Cr rows 6..7  dbf
+lb_info    128 x 192 bits   the macroblock above's bottom-row context, ARCH-CTX-001  ctx
+```
+
+Each is realised as memory macros of the technology ([[CON-TECH-001]]), not as
+flip-flops. Every other storage element of the block is a flip-flop or a memory
+of fixed size ([[ARCH-PS-001]]); none holds a frame, and none grows with the
+frame beyond these three ([[CON-SIZE-001]]).
+
+## Frame stores {#ARCH-FS-001}
+<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=IO-MEM-001,DEC-REF-001 -->
+
+The external memory MUST be laid out as six frame stores `s = 0 .. 5`, each
+4 MiB, with these byte addresses:
+
+```text ndf:normative
+luma (x, y)        s x 2^22 + 2048 y + x                x < 16W, y < 16H
+Cb (x, y)          s x 2^22 + 0x220000 + 2048 y + 2x     x < 8W,  y < 8H
+Cr (x, y)          s x 2^22 + 0x220000 + 2048 y + 2x + 1
+```
+
+so a row of a macroblock is two aligned words of luma and two of interleaved
+chroma. Bytes of a store outside the frame are never written or read. Six is
+what the boundary needs: four reference frames ([[DEC-SCOPE-002]]), one frame
+awaiting `pic_ready`, and the picture being decoded. A new picture MUST take the
+lowest-numbered store that holds no reference frame and no announcement not yet
+taken; the picture's store stays its own until marked unused and announced.
+
+## Writing the frame {#ARCH-DBF-001}
+<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=DEC-DBF-001,ARCH-FS-001,ARCH-MEM-002 -->
+
+`dbf` MUST filter each macroblock as soon as it is reconstructed, and every
+sample of the picture MUST be written to its store exactly once, with its
+deblocked value:
+
+```text ndf:normative
+macroblock (x, y), luma rows 0..12, Cb and Cr rows 0..6
+             written once its own edges and the left edge of (x+1, y) are filtered
+             (its own, for x = W - 1)
+luma rows 13..15, Cb and Cr row 7
+             written once the top edge of (x, y+1) is filtered, or the picture's last
+             macroblock is, for y = H - 1
+```
+
+Those are the first moments at which each sample is final: the left edge of the
+macroblock to the right changes the last three columns, the top edge of the one
+below the last three luma rows and the last chroma row. The rows that
+macroblock reads across its top edge are kept in `lb_dbf`; the macroblock to
+the left is kept whole until its right neighbour's left edge is done.
+
+## The NAL unit stage {#ARCH-NAL-001}
+<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=DEF-NAL-001,IO-IN-001 -->
+
+`nal` MUST pass on the RBSP of each NAL unit of type 1, 5, 7 or 8 with its last
+byte marked, without waiting for more than the start code that follows it or for
+`in_last`. It holds back at most the last non-zero byte and the zero bytes after
+it, never more than two (a NAL unit holds no `00 00 00`): a further byte that is
+not the end of a start code releases them, and a start code or `in_last` marks
+the held non-zero byte as the last. The parser reads `more_rbsp_data()` from
+that mark. Every other NAL unit type is dropped here.
+
+## Parameter sets {#ARCH-PS-001}
+<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=DEC-SPS-001,DEC-PPS-001 -->
+
+`parse` MUST hold 32 SPS entries and 256 PPS entries, each with a usable bit,
+in memories of fixed size, and the fields the decoder reads later:
+
+```text ndf:normative
+SPS   log2 MaxFrameNum, picture order count type, log2 MaxPicOrderCntLsb,
+      max_num_ref_frames, W, H, the four crop offsets, gaps_in_frame_num_value_allowed_flag
+PPS   seq_parameter_set_id, bottom_field_pic_order_in_frame_present_flag,
+      num_ref_idx_l0_default_active_minus1, pic_init_qp_minus26,
+      chroma_qp_index_offset, deblocking_filter_control_present_flag,
+      constrained_intra_pred_flag
+```
+
+The active SPS is copied out at an IDR picture's first slice, so that a later
+SPS with its id can be compared against it ([[DEC-SPS-001]]).
+
+## Neighbour context {#ARCH-CTX-001}
+<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=DEC-NC-001,DEC-I4MODE-001,DEC-PART-001,DEC-BS-001,ARCH-MEM-002 -->
+
+`ctx` MUST keep, for the macroblock above (from `lb_info`), the one to the left
+and the one above left, what later macroblocks read of them:
+
+```text ndf:normative
+per macroblock     intra; Intra_4x4; QPY                                     1 + 1 + 6
+per bottom-row     Intra_4x4 mode                                     4 x 4 bits
+  4x4 block        nN of DEC-NC-001 (luma)                            4 x 5 bits
+                   motion vector, horizontal and vertical             4 x 26 bits
+per bottom 8x8     reference index                                    2 x 5 bits
+                   reference store                                    2 x 3 bits
+chroma             nN of the bottom two blocks of Cb and of Cr        4 x 5 bits
+                                                         184 bits, in 192
+```
+
+The macroblock above left is the entry of column `x - 1` as it was before the
+macroblock to the left overwrote it, so `ctx` keeps that entry when it reads it
+for the macroblock to the left; the same holds for `lb_intra`'s corner sample.
+The left macroblock's right column of context is held in flip-flops.
+
+## Reset {#ARCH-RESET-001}
+<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=IO-SIG-002 -->
+
+`rst` is synchronous and active high, and one cycle of it is enough. After it
+the decoder MUST be looking for a start code, with no parameter set usable, no
+reference frame, no announcement pending, no memory request offered, no read
+outstanding and no pulse on `err_valid`. The line buffers, the parameter-set
+memories' contents and the frame stores MAY keep any value across a reset:
+each is written before it is read, and whether it has been is held in state
+that reset clears.
+
+---
+
+## Superseded: the projection's structure
 
 ## Structure {#ARCH-TOP-001}
-<!-- ndf: kind=arch level=must layer=L1 status=draft since=0.1 refines=CHR-INTENT-001 origin=mit-h264#mkH264.bsv origin-status=paraphrase -->
+<!-- ndf: kind=arch level=must layer=L1 status=superseded-by=ARCH-TOP-002 since=0.1 origin=mit-h264#mkH264.bsv origin-status=paraphrase -->
 
 The decoder is the module `mkH264`: six sub-modules in one pipeline, and no
 memory.
@@ -22,7 +192,7 @@ The connections are exactly those seven, the seventh being
 `mkPrediction`'s request path back to `mkBufferControl` for reference samples.
 
 ## Memories are outside the decoder {#ARCH-MEM-001}
-<!-- ndf: kind=arch level=must layer=L1 status=draft since=0.1 refines=CHR-SCOPE-001 origin=mit-h264#mkTH.bsv origin-status=interpretation -->
+<!-- ndf: kind=arch level=must layer=L1 status=superseded-by=ARCH-MEM-002 since=0.1 origin=mit-h264#mkTH.bsv origin-status=interpretation -->
 
 `mkH264` contains no storage array: every memory it uses is reached through a
 request/response interface at its boundary ([[IO-SIG-001]]), and upstream's

@@ -1,15 +1,16 @@
-"""The oracle of designs/h264: a conforming H.264 decoder, driven.
+"""The independent decoder of designs/h264: a conforming H.264 decoder, driven.
 
 H.264 specifies its decoding process in exact integer arithmetic, so every
 conforming decoder produces the same frames from a conforming stream. The
-oracle VER-MODEL-001 names is therefore not a model written here: it is any
-conforming decoder that is independent of the vendored design, and this file
-is the driver that runs one and returns its frames in a fixed shape.
+oracle is the golden model written from the tree (VER-MODEL-002); this file is
+the driver for VER-XDEC-001's second opinion on it: any conforming decoder,
+independent of the tree and of the vendored design, returning its frames in a
+fixed shape.
 
 The decoder driven is the `ffmpeg` program, found on PATH or named by
 H264_ORACLE_FFMPEG. It is not a dependency this repository installs, and
 `decode` raises OracleUnavailable without it — a caller reports that as a gap,
-never as a pass.
+never as a pass (Q-003).
 
 Stdlib only; imports nothing from designs/h264/hw.
 """

@@ -1,12 +1,19 @@
-# `designs/h264/hw/` — the vendored design
+# `designs/h264/hw/` — the implementation, and the baseline beside it
 
-The H.264 baseline decoder published by the Computation Structures Group at MIT
-CSAIL, in Bluespec SystemVerilog. This design *is* these sources; the NDF tree
-beside them describes what they are and generates nothing.
+**The implementation** is to be pyCircuit 6 source written from
+[`../ndf/`](../ndf/README.md) alone ([`D-0002`](../ndf/decisions/D-0002.md)),
+rooted at `h264_top.py` (`H264Top`, `design.yaml`'s `rtl:`). None of it is
+written yet, so every flow stage that compiles or measures it reports MISSING.
+
+**The baseline** is the H.264 baseline decoder published by the Computation
+Structures Group at MIT CSAIL, in Bluespec SystemVerilog, vendored unmodified.
+It is not this design: it is what this design's area, energy and rate are to be
+measured beside, and a second transcription of the standard's tables that the
+tree is checked against ([`VER-TAB-001`](../ndf/50-verification/acceptance.md)).
 
 | Path | What it is |
 | --- | --- |
-| [`upstream/release/`](upstream/release/) | the 53 `.bsv` files of the archive's `release` directory, unmodified, each under the MIT licence it carries. `mkH264.bsv` is the top module |
+| [`upstream/release/`](upstream/release/) | the 53 `.bsv` files of the archive's `release` directory, unmodified, each under the MIT licence it carries. `mkH264.bsv` is its top module |
 | [`upstream/readme.txt`](upstream/readme.txt) | upstream's own readme: what is and is not implemented, how it was built, and its warning about the reference model |
 | [`fetch-upstream.sh`](fetch-upstream.sh) | fetches the published archive, checks it against the pinned SHA-256 and unpacks it under the build root — for the parts that are **not** vendored |
 
@@ -21,5 +28,4 @@ backup file in `release/` is also left out.
 
 **Not here yet:** a Bluespec compiler. Upstream built with the 2007 commercial
 release and says later ones "may or may not build a functional version"; nothing
-in this repository has compiled these sources, and until something does there is
-no Verilog for any flow stage to read ([`Q-001`](../ndf/open/Q-001.md)).
+in this repository has compiled these sources ([`Q-002`](../ndf/open/Q-002.md)).
