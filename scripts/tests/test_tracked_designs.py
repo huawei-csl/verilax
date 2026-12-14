@@ -101,3 +101,32 @@ def test_the_real_checkout_agrees_with_its_index():
     tracked = subprocess.run(["git", "-C", str(REPO_ROOT), "ls-files", "--", "designs/*/design.yaml"],
                              capture_output=True, text=True, check=True).stdout.split()
     assert DM.known_designs() == sorted(Path(p).parts[1] for p in tracked)
+
+
+def test_a_bare_pytest_collects_tracked_design_suites_only(tmp_path):
+    """`designs/conftest.py`: recursion skips an untracked tree; naming it runs it."""
+    repo = tmp_path / "repo"
+    (repo / "designs").mkdir(parents=True)
+    _git(repo, "init", "-q")
+    (repo / "pyproject.toml").write_text(
+        '[tool.pytest.ini_options]\ntestpaths = ["designs"]\naddopts = "--import-mode=importlib"\n')
+    (repo / "designs" / "conftest.py").write_text(
+        (REPO_ROOT / "designs" / "conftest.py").read_text())
+    for name, body in (("carried", "assert True"), ("nested", "assert False")):
+        (repo / "designs" / name / "tests").mkdir(parents=True)
+        (repo / "designs" / name / "tests" / f"test_{name}.py").write_text(
+            f"def test_{name}():\n    {body}\n")
+    _git(repo, "add", "pyproject.toml", "designs/conftest.py", "designs/carried")
+    (repo / ".git" / "info" / "exclude").write_text("designs/nested/\n")
+
+    def pytest(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, "-m", "pytest", "-p", "no:cacheprovider", *args],
+                              cwd=repo, capture_output=True, text=True)
+
+    bare = pytest()
+    assert bare.returncode == 0, bare.stdout
+    assert "1 passed" in bare.stdout
+    assert "1 untracked design tree(s) not collected" in bare.stdout
+    assert "nested" not in bare.stdout
+    named = pytest("designs/nested/tests")
+    assert named.returncode == 1 and "1 failed" in named.stdout, named.stdout

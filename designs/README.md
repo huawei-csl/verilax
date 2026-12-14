@@ -448,9 +448,11 @@ or to this file — and an edit naming it would be the one thing that cannot
 happen. What it never is, is *enumerated*: every list of designs (`design.py
 list` and every `check` loop, `ndf.py designs`, the tests that walk
 `designs/*/…`) comes from `tracked_paths` in [`../scripts/design.py`](../scripts/design.py),
-which reads the index rather than the disk. The user's checkout holds such a
-clone and no worktree does, so a list read off the disk once made one commit
-green in every worktree and red in that checkout. Two more places had to learn
+which reads the index rather than the disk, and a bare `pytest` does not
+recurse into it ([`conftest.py`](conftest.py); naming its path still runs its
+suite). The user's checkout holds such a clone and no worktree does, so a list
+read off the disk once made one commit green in every worktree and red in that
+checkout. Two more places had to learn
 the difference, and neither of them names anything:
 
 - [`../scripts/ndf.py`](../scripts/ndf.py) asks which repository *owns* a tree
