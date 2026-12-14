@@ -23,8 +23,11 @@ nothing left to place, and global placement pulls the logic to the pins.
 With the current abstracts' pins moved this way (--probe-lefs), the top's grt
 (0 extra iterations) dropped from 2.54 M overflow to 129 k, worst gcell 35, and its
 wirelength from 27.4 M to 10.5 M um (probe3, 2026-12-07). What was left sat by
-the glue blocks (OpenLLC, MemMisc, OpenNCB, OpenNCB_1), which keep their all-sides
-pins: they are hardened as they are, and only their positions are chosen here.
+the glue blocks (OpenLLC, MemMisc, OpenNCB, OpenNCB_1), which kept their all-sides
+pins. Since 2026-12-14 (variant `tied`) their nets to each other are assigned the same
+way, within the glue and never between glue and core, so the core blocks' pins stay
+as they were: with them, and the glue row moved so that OpenNCB faces OpenLLC, the
+top's grt (0 extra iterations) dropped to 13.7 k overflow and 5.67 M um (probe4).
 
 The block origins are on an 8.64 um grid, a common multiple of the rows, the sites
 and the M4-M9 pitches, so a pin on a block's track is on the top's track as well.
