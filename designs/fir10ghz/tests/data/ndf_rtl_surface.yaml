@@ -764,6 +764,7 @@ clauses:
   Q-011: hole                   # SLVT's leakage is stated; the delta against RVT is not
   Q-012: hole                   # CLOSED 2026-10-20 by D-0018 (retarget to 181.8 ps); the I/O delays against insertion at 100 ps
   Q-013: hole                   # the base layout's static IR drop, 5.11 % against CON-IR-001's 5 %
+  Q-014: hole                   # the SDC's 70 ps pre-CTS latency on core_clock, which CON-TIME-001 does not state
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Every constant fir_params.py declares. This section is where the numbers
