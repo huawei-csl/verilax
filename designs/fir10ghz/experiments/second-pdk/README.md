@@ -145,4 +145,52 @@ arms that never overlap. The HAR-NOISE floor is a spread, and it was written
 for single-figure deltas; a rank-based rule (`noise.py ab`'s separation)
 would call this a gain. The rule is left as it was stated before the run.
 Changing it after seeing a result is the move #169 and #170 exist to stop.
-Firn is next, as TODO #184.
+
+## RESULT — Firn, 2026-12-14, at `c2fb43bd`
+
+`run.sh --platforms firn7p5t --seeds 1,…,12` at 135 ps (24 layouts, 1534 s on a
+shared, loaded host), Firn at `1e40b86`, on this repository's ORFS (26Q2). Every
+layout routed with 0 router DRC. The arm took effect in every one: 393
+full-/half-adder cells (`FAx1_firn`, `HAx1_firn`) in each `fa` netlist, none in
+any `nofa` one. Hold met in 23 of 24; `fa` seed 12 misses by 2.89 ps at Firn's
+single typical corner (the ASAP7 arm checks hold at its BC corner).
+
+**The period.** 135 ps is Firn's `nofa` wall, found as nangate45's was, from seed-1
+probes. At 113 ps neither arm met it (`fa` 143.1, `nofa` 141.4 ps). At 130 ps
+`nofa` reached 134.0. At 150 ps it met with 6 ps to spare. At 135 ps the
+reg → reg paths bind in both arms, and in most seeds the port paths bind too,
+about 6 ps above reg → reg (median, both arms): the scaled I/O latencies are
+tighter on Firn than on nangate45. So the reg → reg row is the one that
+isolates the arm.
+
+| platform | metric | `fa` median (range) | `nofa` median (range) | Δ `nofa` − `fa` | floor | arms apart | verdict |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| firn7p5t @ 135 ps | achieved period, ps | 135.94 (132.25–144.39) | 138.13 (127.16–146.93) | +2.19 (+1.6 %) | 19.77 | no | within noise |
+| firn7p5t | reg → reg period, ps | 131.05 (126.10–144.39) | 127.21 (121.48–143.99) | −3.84 (−2.9 %) | 22.51 | no | within noise |
+| firn7p5t | cell area, µm² | 777.9 (773.2–781.0) | 751.3 (748.9–753.2) | −26.6 (−3.4 %) | 7.8 | yes | **gain** |
+
+**On Firn the speed gain does not show.** The reg → reg medians differ by
+3.8 ps (2.9 %), against a floor of 22.5 ps, and the arms overlap almost
+entirely. Over all 144 seed pairs, `nofa` is faster in 69 % on reg → reg and in
+51 % on the achieved period, where 50 % is no effect. Firn's floor is as wide
+as nangate45's relative to the period, 15–17 % of the `fa` median (nangate45
+17 %, ASAP7 4 %). So the medians put any speed gain on Firn at a few percent,
+well under ASAP7's 9 %, but by the rule stated before the run even a gain as
+large as ASAP7's would have read as within noise here.
+**The area moves the other way from ASAP7:** without full-adder cells Firn's
+block is 3.4 % *smaller*, every `nofa` seed below every `fa` seed, as it was
+(within noise) on nangate45.
+
+**What the three platforms say together.** Firn is an ASAP7 twin, with the same
+geometry, cell set and metal stack, re-characterised with its own device
+cards. On that twin, ASAP7's speed gain (−9 %, above its floor) shrinks into
+noise, and its area cost becomes an area gain. nangate45 shows the gain's sign,
+larger but noisy. One reading fits all three: the gain depends on how strong
+the full-adder cell is against the gates ABC maps the same logic onto. That is
+a library property. That fits D-0025's own reason (ASAP7's `FAx1` is weak)
+better than the general `extract_fa` mechanism this README suggested above
+from nangate45 alone. The experiment does not test either reading: it would need the adder
+cell's delay against its decomposition's on each library. What it does
+settle: **D-0025's gain is not a property of the design.** It held clearly on
+one library of three, and the design keeps it because ASAP7 is the library
+CON-TECH-001 pins.

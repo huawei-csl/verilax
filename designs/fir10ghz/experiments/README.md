@@ -21,7 +21,7 @@ the answer it recorded:
 | [`arith-routes/`](arith-routes/README.md) | Which structural change moves the block past its ~551 ps wall, how far, and at what area — without touching FIR-LAT-001? | 2026-09-28 |
 | [`pipeline-routes/`](pipeline-routes/README.md) | With FIR-LAT-001 released up to twenty cycles, which pipelining route closes 250 ps, with what margin, at the fewest cycles and least area — and what binds on each? | 2026-10-13 |
 | [`deep-routes/`](deep-routes/README.md) | Toward 100 ps, which register-to-register cuts move the wall furthest per cycle of latency and per µm², and what binds next on each? | 2026-10-20 |
-| [`second-pdk/`](second-pdk/README.md) | Does D-0025's gain, no full-adder cells, hold on a second PDK (nangate45), beyond that platform's own noise floor? | 2026-12-11 |
+| [`second-pdk/`](second-pdk/README.md) | Does D-0025's gain, no full-adder cells, hold on a second PDK (nangate45, then Firn), beyond that platform's own noise floor? | 2026-12-14 |
 
 ```sh
 scripts/experiment.py list --design fir10ghz        # this table, and when each last ran
