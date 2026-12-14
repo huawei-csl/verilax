@@ -73,6 +73,61 @@ What holds the two together:
   start at zero on both sides there, as AIGER latches do; their correspondence
   is what lets `dprove` prove it. A one-bit change to `BOOTH_CONST` fails it.
 
+## Result at 113 ps (TODO #168g, 2026-12-14)
+
+Both front ends through the whole flow from one commit (`35b1f63a`, Spire
+`393b434`, pyCircuit 6 `3cb1e435`), runs `status_fir10ghz_spire_35b1f63a` and
+`status_fir10ghz_35b1f63a`, then three name-permuted noise samples of each
+layout (`hdl/scripts/pnr.sh --scramble-seed 1..3`, the variant `noise.yaml`
+measures the floor with):
+
+| 113 ps, ASAP7 SLVT TT | area µm² | setup slack ps | Fmax MHz | violating endpoints |
+| --- | --- | --- | --- | --- |
+| Spire, the run | 836 | −2.9 | 8631 | 2 |
+| Spire, seeds 1 / 2 / 3 | 829 / 837 / 838 | −10 / −15 / −13 | 8150 / 7816 / 7919 | 126 / 218 / 179 |
+| pyCircuit 6, the run | 861 | +0.9 | 8917 | 0 |
+| pyCircuit 6, seeds 1 / 2 / 3 | 865 / 861 / 864 | −4 / −0 / −0 | 8561 / 8823 / 8824 | 33 / 1 / 1 |
+
+- **The route holds; the clock does not.** Every stage that applies runs on
+  the Spire Verilog, and conform-rtl, conform-synth and conform-pnr each match
+  6 499 015 of 6 499 015 results (10⁶ streams). But the layout misses 113 ps by
+  3 ps in the run and by 10–15 ps in the noise samples, where pyCircuit closes
+  in the run and misses by 0–4 ps. Averaged over the four layouts, Spire's
+  Fmax is 7.4 % lower (8129 against 8781 MHz, ~123 against ~114 ps), above
+  the 4.4 % Fmax floor `noise.yaml` states. Only one of the sixteen Spire-vs-pyCircuit
+  pairings goes Spire's way (its run against pyCircuit's seed 1).
+- **3 % smaller.** 836 against 861 µm² in the run, 829–838 against 861–865 in
+  the samples, well past the 0.46 % area floor. It comes from synthesis: ORFS's
+  yosys maps Spire's netlist to 753.7 µm² and pyCircuit's to 774.7.
+- **The extra pipeline's flops are the same flops.** The RTL holds 2355
+  register bits on both sides (CON-RES-001). The routed netlists hold 1541
+  (Spire) and 1542 (pyCircuit) flip-flops: ORFS folds the constant bits of the
+  Booth rows and cell 5's zero pair in both. `synth.sh`'s 1541 against 2355 is
+  P-0017 (#168f): its pyCircuit netlist keeps a primitive per register. Every
+  kept copy survives in the Spire layout: 24 enables, 48 sample bits, six
+  `c_shift` and three sign copies.
+- **Why slower is not isolated.** Same registers, same copies, less logic
+  between them, and slower. Spire's worst path in the run is cell 0's pair to
+  the output adder's first stage (`k_lo` → NOR → MAJ → XOR → `oa`). The
+  samples' worst paths are inside the cells. Spire writes the same arithmetic
+  in other words (`mux` selects for the Booth rows, its CSE shares common
+  subexpressions across the six cells' identical trees, its `+` one bit wider
+  and sliced back), and yosys and ABC map that to a smaller netlist with less
+  slack. Which of those costs the picoseconds is the next question, not this
+  item's.
+- **`lec` FAILs, for a reason of its own.** A flat netlist pairs no registers
+  by name, so `lec.sh` falls back to its after-reset SEC (P-0016, #168e). Here
+  that SEC finds a mismatch rather than timing out: `y_valid` is proven equal,
+  and `y_data` differs only where the reset leaves the design undefined. That
+  is in frame 1, while `y_valid` is low, and in frame 17, a valid result
+  computed from coefficients and pair contents never loaded after the reset
+  (D-0028, D-0029, FIR-RESET-001). A miter of the mapped netlist with
+  `y_data` compared only under `y_valid` still fails at frame 17. An
+  after-reset SEC of this design needs the load protocol as an assumption,
+  whichever front end wrote it. `conform-synth` passes the same netlist.
+- **No power figure for Spire.** The flow does not run `power`, `signoff`,
+  `ir-em` or `antenna` on a `pnr` that did not close.
+
 ## Where Spire's netlist differs
 
 - **Flat.** The emitted `fir6_top` is one module; a cell is a Python function,
