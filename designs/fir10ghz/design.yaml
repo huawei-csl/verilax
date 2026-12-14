@@ -30,6 +30,21 @@ rtl:
   module: Fir6Top
   pycircuit: 6          # toolchains/pycircuit6 (TODO #159b)
 
+# The same block in a second HDL: `scripts/flow.sh --design fir10ghz --hdl spire`
+# builds it in Spire (toolchains/spire) instead of pyCircuit, into
+# designs/fir10ghz/build/spire/, and runs every stage on it that does not exist
+# only for a pyCircuit source (scripts/design.py, PYCIRCUIT_ONLY). It has this
+# design's top, ports, tests, constraints and flow: table; only the source and
+# how it is emitted differ. `reset` is the style Spire attaches: synchronous
+# `rst`, the one ARCH-RESET-001 asks for and pyCircuit emits; the registers
+# without one (D-0028, D-0029) are Spire's `reset=False`, and the copies `hw/`
+# keeps apart with SYNTH_KEEP_MODULES are `keep=True` (TODO #168g).
+rtl-spire:
+  root: designs/fir10ghz/hw-spire
+  entry: designs/fir10ghz/hw-spire/fir6_top.py
+  module: Fir6Top
+  reset: sync
+
 build: designs/fir10ghz/build
 tests: designs/fir10ghz/tests
 

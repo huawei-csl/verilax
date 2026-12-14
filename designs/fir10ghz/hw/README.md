@@ -20,6 +20,9 @@ is an `open/Q-*` — [`Q-006`](../ndf/open/Q-006.md) and
 | [`mac_cell.py`](mac_cell.py) | one cell: coefficient register, Baugh-Wooley multiply-add compressor tree, (sum, carry) accumulator pair | `MAC-CELL-001`, `MAC-REC-001`, `IO-COEF-001`, `ARCH-RESET-001` |
 | [`fir_params.py`](fir_params.py) | every parameter, quoted from the clause that owns it | `PRM-TAPS-001`, `PRM-WIDTH-001`, `PRM-ACCW-001`, `FIR-RANGE-001` |
 
+The same block in a second HDL is [`../hw-spire/`](../hw-spire/README.md),
+fir10ghz's Spire variant: `scripts/flow.sh --design fir10ghz --hdl spire`.
+
 ## Configuration
 
 The three `kind=option` parameters of

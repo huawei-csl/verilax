@@ -113,7 +113,15 @@ export PLACE_DENSITY          ?= 0.85
 # and OpenROAD links the netlist flat afterwards. The names are the emitted
 # modules', which pyCircuit 6 spells `ac_<file>_<Module>`. tests/test_params.py
 # checks that this line is here.
+#
+# A `--hdl spire` run (FLOW_HDL=spire, the design's rtl-spire: block) has none of
+# these modules: Spire emits one flat module and marks the same registers
+# `(* keep *)` instead, which yosys carries onto each flip-flop (hw-spire/,
+# TODO #168g). ORFS's `select -module` stops on a module that does not exist,
+# so that run names none.
+ifneq ($(FLOW_HDL),spire)
 export SYNTH_KEEP_MODULES     = ac_mac_cell_AccEnReg ac_mac_cell_SampleReg ac_mac_cell_BitReg
+endif
 
 # ── REPAIR AIMS 10 PS PAST ZERO (D-0025) ─────────────────────────────────
 # ORFS's repair_timing (after CTS and after global route) stops at zero slack

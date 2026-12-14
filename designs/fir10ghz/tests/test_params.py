@@ -29,11 +29,17 @@ from fir6_netlist import (
     adder_widths,
     cell_connections,
     cell_instances,
+    emitter,
     instances,
     module_body,
     register_widths,
     registers,
     source,
+    spire_adder_widths,
+    spire_cells,
+    spire_cone,
+    spire_registers,
+    spire_top,
     verilog_ports,
 )
 from fir_params import (
@@ -106,7 +112,19 @@ def test_reset_is_synchronous():
     pyCircuit's `dff`/`dffe` storage primitive, folded into the netlist by
     sv2v, and each is clocked by `posedge clk` alone with the reset inside the
     edge: `q_current` loads `init` when `rst` is high.
+
+    Spire writes registers into always blocks of its own (`hw-spire/`): every
+    one is clocked by `posedge clk` alone, and every reset arm is the first
+    branch, `if (rst)` — the style `rtl-spire.reset: sync` asks for.
     """
+    if emitter() == "spire":
+        body = module_body(WRAPPER)
+        procs = set(re.findall(r"always @\(([^)]*)\)", body))
+        assert procs == {"posedge clk"}, f"every process on the clock alone, got {procs}"
+        assert "posedge rst" not in body and "negedge rst" not in body
+        arms = re.findall(r"always @\(posedge clk\) begin\s+if \((!?\w+)\) begin", body)
+        assert arms and set(arms) == {"rst"}, f"every reset arm is `if (rst)`, got {set(arms)}"
+        return
     prims = re.findall(r"^module (dffe?_\w+) \(", source(), re.M)
     assert prims, "no register primitive in the netlist"
     for name in prims:
@@ -132,10 +150,14 @@ def test_the_block_is_six_cells_a_valid_pipeline_and_an_output_register():
     shapes, differing in the one integer the clause now excepts (D-0009). What
     is asserted here is what survived the narrowing — six cells, numbered along
     the chain, each a cell module and nothing else.
+
+    Spire's netlist is flat (`fir6_netlist.py`): there a cell is its
+    `cell<k>_*` registers, the top level is every other register, and a copy
+    pyCircuit puts in a `BitReg` is a top-level register marked `keep`.
     """
-    cells = cell_instances()
-    assert sorted(inst for _, inst in cells) == [
-        f"cell{k}" for k in range(N_TAPS)], (
+    spire = emitter() == "spire"
+    names = sorted(spire_cells()) if spire else sorted(inst for _, inst in cell_instances())
+    assert names == [f"cell{k}" for k in range(N_TAPS)], (
         "six cells, one instance each, numbered along the chain — ARCH-CHAIN-001")
     ch = adder_chunks(ACC_W_MIN, ADDER_CHUNKS)
     cands = [w + 1 for w in ch[1:-1]] + [ch[-1]]
@@ -149,14 +171,22 @@ def test_the_block_is_six_cells_a_valid_pipeline_and_an_output_register():
         chosen += sum(ch[1:1 + levels])
         ch, cands = ch[:1] + ch[1 + levels:], cands[levels:]
         stages.append(chosen + 1 + 2 * sum(cands))
-    assert sorted(register_widths(ROOT)) == sorted(
+    if spire:
+        top = spire_top()
+        top_widths = [r["width"] for r in top.values() if not r["keep"]]
+        copies = [r for r in top.values() if r["keep"]]
+        assert all(r["width"] == 1 for r in copies)
+    else:
+        top_widths = register_widths(ROOT)
+        copies = instances(ROOT, BIT_REG)
+    assert sorted(top_widths) == sorted(
             [1] * VALID_FLIP_FLOPS + stages + [ACC_W_MIN, COEF_W]), (
         "the top level holds the valid bits, the output adder's registers, the "
         "W-bit output register and the registered c_in (D-0032), and nothing "
         "else — ARCH-BLOCK-001")
     # The output register's sign copies are `BitReg` instances (D-0031), and so
     # are the six registered copies of `c_shift` (D-0032).
-    assert len(instances(ROOT, BIT_REG)) == (RESULT_W - ACC_W_MIN + 4) // 5 + N_TAPS, (
+    assert len(copies) == (RESULT_W - ACC_W_MIN + 4) // 5 + N_TAPS, (
         "the sign extension is driven by its own copies, five ports each at most, "
         "and every cell's shift enable by its own copy of c_shift")
     # The fourth thing since 2026-10-05 (D-0014): one W-bit adder resolving
@@ -167,7 +197,10 @@ def test_the_block_is_six_cells_a_valid_pipeline_and_an_output_register():
     # with a carry in — the second written with the 1 as both operands' bit 0
     # and bit 0 discarded, one bit wider — the mid ones with their carry outs.
     # No adder wider than a chunk remains.
-    widths = sorted(adder_widths(ROOT))
+    # Spire's `+` is one bit wider than its operands; its modular width is
+    # theirs (fir6_netlist.spire_adder_widths), which is what pyCircuit's
+    # same-width `+` declares as its result.
+    widths = sorted(spire_adder_widths() if spire else adder_widths(ROOT))
     ch = adder_chunks(ACC_W_MIN, ADDER_CHUNKS)
     want = [ch[0] + 1] + [x for w in ch[1:-1] for x in (w + 1, w + 2)] + [ch[-1], ch[-1] + 1]
     assert widths == sorted(want), (
@@ -185,16 +218,27 @@ def test_the_cells_are_identical_in_composition():
     two halves of its carry-save pair, `W` bits each — and nothing else. Since D-0014 the
     width is one `W` for every cell, so the six are one `mac_cell` module
     instantiated six times: identical in structure, which is stronger than the
-    "identical in composition" the clause asks for.
+    "identical in composition" the clause asks for. Spire's netlist is flat, so
+    there the composition is what is checked: the same state variables, each
+    the same width, in every cell, the copies (`en*`, `x`) apart as pyCircuit
+    has them in modules of their own.
     """
     width = acc_widths()[0]
     assert acc_widths() == [width] * N_TAPS
-    by_instance = {inst: mod for mod, inst in cell_instances()}
-    assert set(by_instance.values()) == {CELL}, (
-        "one cell module, instantiated six times — MAC-CELL-001, PRM-ACCW-001")
+    if emitter() == "spire":
+        cells = spire_cells()
+        shapes = {k: {v: r["width"] for v, r in regs.items()} for k, regs in cells.items()}
+        assert all(shape == shapes["cell0"] for shape in shapes.values()), (
+            "the six cells hold the same registers — MAC-CELL-001")
+        own = {k: [r["width"] for r in regs.values() if not r["keep"]] for k, regs in cells.items()}
+    else:
+        by_instance = {inst: mod for mod, inst in cell_instances()}
+        assert set(by_instance.values()) == {CELL}, (
+            "one cell module, instantiated six times — MAC-CELL-001, PRM-ACCW-001")
+        own = {f"cell{k}": register_widths(by_instance[f"cell{k}"]) for k in range(N_TAPS)}
 
     for k in range(N_TAPS):
-        regs = sorted(register_widths(by_instance[f"cell{k}"]))
+        regs = sorted(own[f"cell{k}"])
         half = [width // 2, width - width // 2]
         assert regs == sorted([CW] + [width] * STAGE_ROWS + half + half), (
             f"cell{k} is one {CW}-bit (Booth-encoded, D-0023, D-0027) coefficient register, "
@@ -212,7 +256,16 @@ def test_every_data_connection_is_cell_to_cell():
     copies, one a cell, and not as the port; `clk` and `rst` are broadcast. `r_up` and `c_in` come from the upstream neighbour, so the
     structure extends to more taps without a crossbar (PRM-TAPS-001). Checked by
     counting how many instantiations tie each port to a top-level input.
+
+    Spire's netlist has no instances to count, so there the same statement is
+    checked on what each cell register's next state is computed from
+    (`fir6_netlist.spire_cone`): a cell reads its own registers, its upstream
+    neighbour's and its own copy of `c_shift`; cell 5 reads the ports and the
+    top level's last valid bit and registered `c_in` instead of a neighbour.
     """
+    if emitter() == "spire":
+        _spire_cell_to_cell()
+        return
     assert len(cell_instances()) == N_TAPS
     c_shift = cell_connections("c_shift")
     assert len(c_shift) == N_TAPS and len(set(c_shift)) == N_TAPS and "c_shift" not in c_shift, (
@@ -246,6 +299,37 @@ def test_every_data_connection_is_cell_to_cell():
             f"five cells take {key} from their upstream neighbour's {result}")
 
 
+def _spire_cell_to_cell() -> None:
+    cells = spire_cells()
+    top = spire_top()
+    for k in range(N_TAPS):
+        own = {f"cell{k}_{v}" for v in cells[f"cell{k}"]}
+        if k + 1 < N_TAPS:
+            upstream = {f"cell{k + 1}_{v}" for v in cells[f"cell{k + 1}"]}
+        else:
+            upstream = {"x_data", "v4", "c_in_q"}
+        for var in cells[f"cell{k}"]:
+            cone = spire_cone(f"cell{k}_{var}")
+            stray = cone - own - upstream - {f"sh{k}"}
+            assert not stray, f"cell{k}_{var} reads {sorted(stray)}: not its own cell, its neighbour or sh{k}"
+    # The chained edges, by name: the sample, the enable, the coefficient, the pair.
+    for k in range(N_TAPS - 1):
+        assert spire_cone(f"cell{k}_x") == {f"cell{k + 1}_x"}
+        for e in ("en", "en1", "en2", "en3"):
+            assert spire_cone(f"cell{k}_{e}") == {f"cell{k + 1}_en"}
+        assert spire_cone(f"cell{k}_coef") == {f"cell{k}_coef", f"cell{k + 1}_coef", f"sh{k}"}
+        assert spire_cone(f"cell{k}_kd") == {f"cell{k + 1}_k_lo", f"cell{k + 1}_k_hi"}
+        assert {f"cell{k + 1}_s_lo", f"cell{k + 1}_s_hi"} <= spire_cone(f"cell{k}_a0")
+    assert spire_cone("cell5_x") == {"x_data"}
+    assert spire_cone("cell5_en") == {"v4"}
+    assert spire_cone("cell5_coef") == {"cell5_coef", "c_in_q", "sh5"}, (
+        "only cell 5 takes the coefficient from the (registered, encoded) port")
+    assert spire_cone("cell5_kd") == set(), "cell 5's upstream pair is the constant zero"
+    # Each cell's shift enable is its own registered copy of c_shift (D-0032).
+    for k in range(N_TAPS):
+        assert spire_cone(f"sh{k}") == {"c_shift"} and top[f"sh{k}"]["keep"]
+
+
 def test_every_cell_holds_its_own_enable_registers():
     """MAC-CELL-001, D-0019, D-0031: four `AccEnReg` per cell, one flip-flop each.
 
@@ -253,7 +337,25 @@ def test_every_cell_holds_its_own_enable_registers():
     copy is a module instance of its own; `pnr/config.mk` keeps that module's
     hierarchy so the copies survive place-and-route. Here: the module is one
     1-bit register and nothing else, and every cell instantiates it four times.
+
+    Spire's netlist is flat, so there is no hierarchy to keep: each copy is a
+    register written in a `(* keep *)` always block of its own, which Yosys
+    carries onto the flip-flop so that `opt_merge` leaves it alone
+    (`hw-spire/mac_cell.py`).
     """
+    if emitter() == "spire":
+        for k, regs in spire_cells().items():
+            kept = {v: (r["width"], r["reset"]) for v, r in regs.items() if r["keep"]}
+            assert kept == {"en": (1, True), "en1": (1, True), "en2": (1, True),
+                            "en3": (1, True), "x": (SAMPLE_W, False)}, (
+                f"{k} keeps {ENABLES_PER_CELL} reset enable copies and its sample register "
+                f"apart, and nothing else, got {kept}")
+        body = module_body(WRAPPER)
+        for name, reg in spire_registers().items():
+            if reg["keep"]:
+                assert re.search(rf"\(\* keep \*\) always @\([^)]*\) begin\n(?:\s*if \(rst\) begin\n)?"
+                                 rf"\s*{name} <=", body), f"{name} is not in a (* keep *) block of its own"
+        return
     assert register_widths(ACC_EN_REG) == [1], "AccEnReg is one flip-flop"
     assert register_widths(SAMPLE_REG) == [SAMPLE_W], "SampleReg is one Wx-bit register"
     for mod in dict.fromkeys(m for m, _ in cell_instances()):
@@ -305,6 +407,34 @@ NO_RESET_D0028 = {
 NO_RESET_D0029 = {CELL: {"coef"}}
 
 
+# The same registers in Spire's flat netlist (`hw-spire/`): a module's state
+# variable is `cell<k>_<var>` in each cell for CELL, a top-level name for ROOT,
+# and the copies by the names the Spire source gives them.
+_SPIRE_NAMES = {
+    ACC_EN_REG: lambda var: [f"cell{k}_{e}" for k in range(N_TAPS) for e in ("en", "en1", "en2", "en3")],
+    SAMPLE_REG: lambda var: [f"cell{k}_x" for k in range(N_TAPS)],
+    BIT_REG: lambda var: [f"sh{k}" for k in range(N_TAPS)] + [f"ysign{i}" for i in range(3)],
+    CELL: lambda var: [f"cell{k}_{var}" for k in range(N_TAPS)],
+    ROOT: lambda var: [var],
+}
+
+
+def _check_resets(table: dict, want: bool, why: str) -> None:
+    """Every register `table` names resets (`want`) or does not, whichever emitter."""
+    if emitter() == "spire":
+        regs = spire_registers()
+        for module, names in table.items():
+            for var in names:
+                for name in _SPIRE_NAMES[module](var):
+                    assert name in regs, f"no register {name}"
+                    assert regs[name]["reset"] == want, f"{name}: {why}"
+        return
+    for module, regs in table.items():
+        assert set(registers(module)) >= regs
+        for reg in regs:
+            assert _resets(module, reg) == want, f"{module}.{reg}: {why}"
+
+
 def _resets(module: str, reg: str) -> bool:
     """Whether register `reg` of `module` is reset by the block's `rst`.
 
@@ -330,30 +460,21 @@ def test_the_valid_bits_and_the_enable_copies_reset():
     """ARCH-RESET-001, FIR-RESET-001: reset clears the valid pipeline and every
     cell's enable copy, so a sample in flight at a reset is never accumulated
     and never presented."""
-    for module, regs in RESET_REGS.items():
-        assert set(registers(module)) >= regs
-        for reg in regs:
-            assert _resets(module, reg), f"{module}.{reg} has no reset"
+    _check_resets(RESET_REGS, True, "has no reset")
 
 
 def test_the_data_registers_have_no_reset():
     """D-0028: the pair, both product stage registers, the sample registers,
     the output adder's stage register and the output register have no reset —
     each is read only under a valid bit, which reset clears."""
-    for module, regs in NO_RESET_D0028.items():
-        assert set(registers(module)) >= regs
-        for reg in regs:
-            assert not _resets(module, reg), f"{module}.{reg} is reset (D-0028)"
+    _check_resets(NO_RESET_D0028, False, "is reset (D-0028)")
 
 
 def test_the_coefficient_registers_have_no_reset():
     """D-0029: the coefficient register has no reset — a load after every reset
     (IO-COEF-001) defines it; its reset gate sat on `c_shift`'s path to its
     enable, the one that bound 153.8 ps."""
-    for module, regs in NO_RESET_D0029.items():
-        assert set(registers(module)) >= regs
-        for reg in regs:
-            assert not _resets(module, reg), f"{module}.{reg} is reset (D-0029)"
+    _check_resets(NO_RESET_D0029, False, "is reset (D-0029)")
 
 
 def test_flip_flop_count_is_con_res_001s_default_column():
@@ -371,11 +492,15 @@ def test_flip_flop_count_is_con_res_001s_default_column():
     netlist separately.
     """
     width = acc_widths()[0]
-    by_instance = {inst: mod for mod, inst in cell_instances()}
-    cells = [register_widths(by_instance[f"cell{k}"])
-             + register_widths(ACC_EN_REG) * ENABLES_PER_CELL
-             + register_widths(SAMPLE_REG)
-             for k in range(N_TAPS)]
+    if emitter() == "spire":
+        sc = spire_cells()
+        cells = [[r["width"] for r in sc[f"cell{k}"].values()] for k in range(N_TAPS)]
+    else:
+        by_instance = {inst: mod for mod, inst in cell_instances()}
+        cells = [register_widths(by_instance[f"cell{k}"])
+                 + register_widths(ACC_EN_REG) * ENABLES_PER_CELL
+                 + register_widths(SAMPLE_REG)
+                 for k in range(N_TAPS)]
     per_cell = sum(cells[0])
     assert all(sum(c) == per_cell for c in cells)
 
@@ -383,9 +508,15 @@ def test_flip_flop_count_is_con_res_001s_default_column():
         "CON-RES-001: 6 x 2 x 18 = 216 accumulator and 6 x 17 x 18 = 1836 stage bits")
     assert per_cell - CW - ENABLES_PER_CELL - SAMPLE_W == (2 + STAGE_ROWS) * width
 
-    copies = sum(register_widths(BIT_REG)) * len(instances(ROOT, BIT_REG))
-    total = N_TAPS * per_cell + sum(register_widths(ROOT)) + copies
-    assert len(instances(ROOT, BIT_REG)) == 3 + N_TAPS, (
+    if emitter() == "spire":
+        top = spire_top()
+        n_copies = sum(1 for r in top.values() if r["keep"])
+        total = N_TAPS * per_cell + sum(r["width"] for r in top.values())
+    else:
+        n_copies = len(instances(ROOT, BIT_REG))
+        copies = sum(register_widths(BIT_REG)) * n_copies
+        total = N_TAPS * per_cell + sum(register_widths(ROOT)) + copies
+    assert n_copies == 3 + N_TAPS, (
         "D-0031's three sign copies and D-0032's six c_shift copies")
     assert total == 2355, (
         f"CON-RES-001 counts 2355 register bits at W = 18, netlist has {total}")
@@ -400,7 +531,16 @@ def test_arithmetic_is_six_trees_and_one_adder():
     `test_the_block_is_six_cells_a_valid_pipeline_and_an_output_register`. A
     multiplier reappearing in a cell would be its own final carry-propagate
     adder coming back, which is the wall D-0014 removed.
+
+    In Spire's flat netlist the cells and the top level are one module: no `*`
+    anywhere, and every `+` is the output adder's, which the test above counts
+    — the same claim, since no `+` can then be a cell's.
     """
+    if emitter() == "spire":
+        body = module_body(WRAPPER)
+        assert not re.search(r" \* ", body)
+        assert len(re.findall(r" \+ ", body)) == len(spire_adder_widths())
+        return
     for mod in {mod for mod, _ in cell_instances()} | {ACC_EN_REG, SAMPLE_REG}:
         cell = module_body(mod)
         assert not re.search(r" \* ", cell), (

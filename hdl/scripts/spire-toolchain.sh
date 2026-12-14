@@ -116,7 +116,10 @@ cmd_python() {
 # (synchronous, active high, `rst`: spire.Reset.sync(), our commit on the pin). Its
 # simulator must hold the count through a bare assertion and clear it at the next
 # edge, and its Verilog must keep the reset out of the sensitivity list, so a pin
-# without a configurable reset fails here rather than in a design.
+# without a configurable reset fails here rather than in a design. Beside it a
+# register outside the reset that synthesis must keep (`reset=False, keep=True`,
+# our second commit on the pin): it must count through the reset, and be emitted
+# in a `(* keep *)` clock-only block of its own (fir10ghz, TODO #168g).
 SMOKE_PY='
 import sys
 from spire import Component, IORecord, Input, Output, Bool, UInt, Simulator, Reset
@@ -124,12 +127,15 @@ from spire.expr import Register
 
 class Counter(Component):
     def __init__(self):
-        self.io = IORecord(en=Input(Bool()), q=Output(UInt(8)))
+        self.io = IORecord(en=Input(Bool()), q=Output(UInt(8)), f=Output(UInt(8)))
         self.elaborate()
     def elaborate(self):
         cnt = Register(UInt(8), init=0)
         cnt <<= cnt + self.io.en
+        free = Register(UInt(8), name="free", reset=False, keep=True)
+        free <<= free + self.io.en
         self.io.q <<= cnt
+        self.io.f <<= free
 
 sim = Simulator(Counter(), with_reset=Reset.sync())
 sim.reset(); sim.step(); sim.deassert_reset()
@@ -140,9 +146,14 @@ sim.reset(); bare = sim.get("q"); sim.step(); cleared = sim.get("q")
 if (held, bare, cleared) != (5, 5, 0):
     sys.exit(f"simulator: q={held} after 5 enabled and 3 held cycles, {bare} on a bare synchronous "
              f"assertion, {cleared} after the edge; expected 5, 5, 0")
+free = sim.get("f")
+if free != 5:
+    sys.exit(f"simulator: a reset=False register reads {free} after the reset; expected 5")
 text = Counter().to_verilog(name="spire_smoke_counter", with_clock=True, with_reset=Reset.sync())
 if "always @(posedge clk) begin" not in text or "if (rst) begin" not in text:
     sys.exit("emitter: the counter does not reset synchronously on rst")
+if "(* keep *) always @(posedge clk) begin\n    free <= " not in text:
+    sys.exit("emitter: a reset=False, keep=True register is not in a (* keep *) clock-only block")
 open(sys.argv[1], "w").write(text)
 '
 
@@ -231,7 +242,7 @@ $(tail -20 "${tmp}/yosys.log")"
 
     printf 'spire    %s  %s%s\n' "${rev:0:7}" "${SPIRE_ROOT}" "$([ "${rev}" = "${pin}" ] && echo '  (the pin)' || echo "  (pin ${pin:0:7})")"
     printf '%s\n' "${report}"
-    printf 'smoke    counter, synchronous reset: simulated (held 5, cleared at the edge), emitted, read by %s\n' "${yosys}"
+    printf 'smoke    counter, synchronous reset: simulated (held 5, cleared at the edge), emitted, read by %s;\n         a reset=False keep=True register: counts through the reset, emitted (* keep *)\n' "${yosys}"
 }
 
 case "${1:-}" in

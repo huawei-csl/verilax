@@ -373,8 +373,9 @@ flow:                               # every stage, in the order the flow runs th
 A design written in a second HDL as well adds a `rtl-<hdl>:` block beside `rtl:`
 (only `spire` so far) naming that source's `root`, `entry`, root class
 (`module`) and `reset` style; `scripts/flow.sh --design <name> --hdl spire` then
-builds that variant through the same flow into `<build>/spire/`. fir is the one
-that has it, [`fir/hw-spire/`](fir/hw-spire/README.md).
+builds that variant through the same flow into `<build>/spire/`. fir and
+fir10ghz have one, [`fir/hw-spire/`](fir/hw-spire/README.md) and
+[`fir10ghz/hw-spire/`](fir10ghz/hw-spire/README.md).
 
 The `flow:` table is the only thing a design says about the flow, and it says it
 for **every** stage: `scripts/design.py check` refuses a manifest with a row

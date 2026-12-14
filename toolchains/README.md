@@ -277,10 +277,11 @@ characteristic, not a symptom of this vendoring.
 
 ## `spire/` — Spire HDL, a second front end
 
-`spire/` pins [`huawei-csl/spire-hdl`][spire] at **`a55e665`**: upstream
+`spire/` pins [`huawei-csl/spire-hdl`][spire] at **`393b434`**: upstream
 `main` at `9e0cd85` (2026-09-09, "Bump version to 0.4.0"; upstream has no tags,
-and `main` had not moved by 2026-12-08) plus this repository's one commit on
-top, on branch `verilax/reset-style` (below). Spire is an embedded Python RTL DSL: a design subclasses
+and `main` had not moved by 2026-12-14) plus this repository's two commits on
+top, on branches `verilax/reset-style` and `verilax/register-reset-keep`, the
+second stacked on the first (below). Spire is an embedded Python RTL DSL: a design subclasses
 `Component`, assigns with `<<=`, and lowers to a flat netlist and an AIG, which
 ABC and mockturtle can optimise inside the generator before it emits Verilog.
 It has a cycle-accurate Python simulator and AIG equivalence checking, but no
@@ -357,16 +358,21 @@ it. A bare assertion leaves it at 5, and the next edge clears it. It then emits
 Verilog, checks that the reset is outside the sensitivity list, and has the
 flow's yosys (`YOSYS_EXE`, from `hdl/scripts/local.env`) read it through
 `hierarchy -check; proc; check -assert`. A pin without the configurable reset
-fails here: `9e0cd85` cannot import `Reset`. Each refusal was shown to fire on 2026-12-08: the shared
+fails here: `9e0cd85` cannot import `Reset`. Beside the counter the smoke design
+holds a register outside the reset that synthesis must keep (`reset=False,
+keep=True`): it must count on through the reset and be emitted in a `(* keep *)`
+clock-only block, so a pin without the register options fails here too
+(`a55e665`: "unexpected keyword argument 'reset'", shown 2026-12-14). Each refusal was shown to fire on 2026-12-08: the shared
 `.venv` as the interpreter, `aigverse` 0.0.23, the checkout one commit off the
 pin.
 A fresh `install` takes about 4 s on this host.
 
-### This repository's commit on the pin
+### This repository's commits on the pin
 
 | Commit | What | Why it is here |
 | --- | --- | --- |
 | `a55e665` `feat(reset): configurable reset style — sync or async, either polarity, any port name` | `src/spire/reset.py` (new), the emitter, component IO, simulator, AIGER export, both FIFO primitives, both testbench generators, design_db; `testing/test_reset_style.py`; docs | Spire 0.4.0 emitted only an asynchronous, active-high `rst` and reserved the name `rst` for it (problem P-0011). The NDF trees here specify their resets: fir and fir10ghz synchronous and active high, rv32i asynchronous assertion and active-low `rst_ni` (its Q-009). pyCircuit can only produce the first. A configurable reset lets one Spire design be emitted with pyCircuit's reset, for a like-for-like comparison, and with what rv32i's spec asks for (TODO #168d). |
+| `393b434` `feat(register): per-register options — reset=False (out of the reset) and keep=True (synthesis keeps the flop)` | `Register(..., reset=False, keep=False)`, the emitter's three kinds of always block, simulator, AIGER export; `testing/test_register_options.py`; docs | fir10ghz's 113 ps RTL depends on two things Spire could not say (TODO #168g). Its data and coefficient registers have no reset (D-0028, D-0029: a synchronous reset's gate was ~12 ps of every accumulate path). And it copies one value into several registers on purpose, each driving part of a fan-out (the enable copies, D-0019/D-0031; the `c_shift` and sign copies): pyCircuit keeps each copy in a module whose hierarchy ORFS keeps, but a flat Spire module has no hierarchy, and yosys's `opt_merge` folds flip-flops with the same input, even with `(* keep *)` on the `reg` (measured). `(* keep *)` on the `always` process stops it, since yosys carries a process's attributes onto the flip-flops it infers. |
 
 `with_reset=` takes a `spire.Reset` wherever it took `True`:
 
@@ -397,11 +403,30 @@ How it was checked:
   testbench, both FIFOs, and the FIR experiment's `cs`, `plain` and `arith`
   variants.
 
+Per register (`393b434`):
+
+```python
+Register(UInt(18), reset=False)            # clock-only always block, no init, no reset gate
+Register(Bool(), init=0, keep=True)        # a (* keep *) always block of its own, reset arm and all
+Register(Bool(), reset=False, keep=True)   # both
+```
+
+A `reset=False` register loads its next state at every edge, reset held or not,
+in the simulator as in the RTL; the simulator and the AIGER export start it at
+0, the RTL at X. A design using neither option emits exactly what it did before:
+fir's flow variant and the FIR experiment's variants are byte-identical at
+`a55e665` and `393b434`. Spire's suite: 969 passed (21 new: emission per
+reset style, the refusals, simulator semantics, an AIGER round trip, yosys
+keeping four kept copies and merging four plain ones into one, the RTL replayed
+under Verilator per style, and a mutant the replay catches); the same three
+`test_s3_sim_harness.py` failures as at `9e0cd85`.
+
 The branch `verilax/reset-style` is pushed to the fork `renzoandri/spire-hdl`
 and offered upstream as [huawei-csl/spire-hdl#14][spire-pr14] (opened
-2026-12-08; upstream's CI passed). Upstream serves the commit through the pull
-request's ref, so `.gitmodules` keeps the upstream URL and a fresh clone
-fetches `a55e665` from there. If the request is merged, the pin can move to
+2026-12-08; upstream's CI passed); `verilax/register-reset-keep`, stacked on it,
+as [huawei-csl/spire-hdl#15][spire-pr15] (opened 2026-12-14). Upstream serves
+each commit through its pull request's ref, so `.gitmodules` keeps the upstream
+URL and a fresh clone fetches `393b434` from there (checked 2026-12-14). If the requests are merged, the pin can move to
 the merge commit on upstream `main`. If it is closed unmerged, upstream still
 keeps the request's ref, but the fork is then the branch's real home and
 `.gitmodules` should name it.
@@ -414,6 +439,7 @@ manifest says `reset: sync`, and its registers are plain `Register(init=0)`.
 
 [spire]: https://github.com/huawei-csl/spire-hdl
 [spire-pr14]: https://github.com/huawei-csl/spire-hdl/pull/14
+[spire-pr15]: https://github.com/huawei-csl/spire-hdl/pull/15
 
 ## Chisel — for a vendored Chisel design (XiangShan)
 
