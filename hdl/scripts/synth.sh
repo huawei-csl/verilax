@@ -113,6 +113,7 @@ usage() { awk 'NR>2 && /^#/ { sub(/^# ?/, ""); print; next } NR>2 { exit }' "$0"
 [ -f "${HERE}/local.env" ] && . "${HERE}/local.env"
 . "${REPO_DIR}/hdl/scripts/toolchains.sh"   # own submodules, else the main checkout's
 . "${HERE}/tech-keys.sh"                    # the technology rows area.txt records
+. "${HERE}/clock.sh"                        # ns_to_ps, the one ns-to-ps conversion
 
 # The design decides the top module and the build root it reads from; both come
 # from designs/<name>/design.yaml (TODO #61). TOP and OUT_DIR still win when set
@@ -334,7 +335,7 @@ elif [ -n "${DESIGN_CLOCK_NS:-}" ]; then
     # SDC is what P&R signs off against, a manifest clock is a target this
     # design has stated and nothing has yet agreed to. area.txt says which one
     # produced the number, so a reader is never left guessing.
-    period=$(awk -v ns="${DESIGN_CLOCK_NS}" 'BEGIN{printf "%d", ns*1000}')
+    period=$(ns_to_ps "${DESIGN_CLOCK_NS}")
     period_src="designs/${DESIGN}/design.yaml clock-ns"
     target=$(awk -v p="${period}" -v d="${DERATE}" 'BEGIN{printf "%d", p*d}')
     ABC_D=" -D ${target}"

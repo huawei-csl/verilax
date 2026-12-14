@@ -82,6 +82,7 @@ usage() { awk 'NR>2 && /^#/ { sub(/^# ?/, ""); print; next } NR>2 { exit }' "$0"
 [ -f "${HERE}/local.env" ] && . "${HERE}/local.env"
 . "${REPO_DIR}/hdl/scripts/toolchains.sh"   # own submodules, else the main checkout's
 . "${HERE}/tech-keys.sh"                    # the technology rows pnr.txt records
+. "${HERE}/clock.sh"                        # ns_to_ps, the one ns-to-ps conversion
 
 DESIGN="${DESIGN:-fir}"
 ORFS="${ORFS_DIR}"
@@ -181,7 +182,7 @@ if [ -n "${CLOCK_NS}" ]; then
     case "${CLOCK_NS}" in
         ''|*[!0-9.]*|*.*.*) die "--clock-ns wants a number of nanoseconds, got '${CLOCK_NS}'" ;;
     esac
-    ps=$(awk -v ns="${CLOCK_NS}" 'BEGIN{printf "%d", ns*1000}')
+    ps=$(ns_to_ps "${CLOCK_NS}")
     [ "${ps}" -gt 0 ] || die "--clock-ns ${CLOCK_NS} rounds to ${ps} ps — pick a period ORFS can use"
     [ -n "${TARGET_PS}" ] || die "no \`set clk_period\` in ${SDC#"${REPO_DIR}/"} — --clock-ns has nothing to swap"
     # A period swap only when it IS one. `--clock-ns 0.5` against an SDC that

@@ -350,6 +350,7 @@ cd "${REPO_DIR}"
 # checkout's (a worktree's are empty). Exported, so every stage and every
 # hdl/ script it calls resolves the same two directories.
 . hdl/scripts/toolchains.sh
+. hdl/scripts/clock.sh        # ns_to_ps, the one ns-to-ps conversion
 
 PYTHON="${PYTHON:-python3}"
 PYCIRCUIT_BIN="${PYCIRCUIT_BIN:-${PYCIRCUIT6_BIN:-${PYCIRCUIT_ROOT}/.pycircuit_out/toolchain/install/bin}}"
@@ -857,7 +858,7 @@ pnr_relax() {
         if [ "${n}" -ge "${RELAX_ATTEMPTS}" ]; then
             # The last attempt abandons the search — see the header. A period
             # nothing can miss is what makes the deliverable a GDS.
-            period_ps=$(awk -v ns="${RELAX_FLOOR_NS}" 'BEGIN{printf "%d", ns*1000}')
+            period_ps=$(ns_to_ps "${RELAX_FLOOR_NS}")
         else
             # What the run just MEASURED, plus a margin: period minus a negative
             # slack is the period this attempt would have met. The guard is for
@@ -1471,7 +1472,7 @@ if [ -n "${CLOCK_NS}" ]; then
     case "${CLOCK_NS}" in
         ''|*[!0-9.]*|*.*.*) die "--clock-ns wants a number of nanoseconds, got '${CLOCK_NS}'" ;;
     esac
-    CLOCK_PS=$(awk -v ns="${CLOCK_NS}" 'BEGIN{printf "%d", ns*1000}')
+    CLOCK_PS=$(ns_to_ps "${CLOCK_NS}")
     [ "${CLOCK_PS}" -gt 0 ] || die "--clock-ns ${CLOCK_NS} rounds to ${CLOCK_PS} ps — pick a period ORFS can use"
     # Fail here, not seventy minutes into a route. pnr.sh refuses a swap it cannot
     # make, and the whole point of this flag is that the run it starts is worth
