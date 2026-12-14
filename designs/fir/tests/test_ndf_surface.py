@@ -61,6 +61,27 @@ FACTS = {row["id"]: row for row in MAP["facts"]}
 CODE_ROOT, DEFAULT_MODULE = SURFACE.code_config(MAP)
 
 
+def _shown(path: Path) -> str:
+    """`path` for a message: repository-relative where it can be (P-0022).
+
+    A flow run reads a frozen copy of the tree, so `REPO_ROOT` is that copy,
+    while `fir6_build.BUILD` stays the checkout's build root: a build file is
+    not under `REPO_ROOT` there, and `relative_to` raised inside a skip message
+    and turned the skip into a failure. Such a path is shown whole instead.
+    """
+    try:
+        return str(path.relative_to(REPO_ROOT))
+    except ValueError:
+        return str(path)
+
+
+def test_a_path_outside_the_tree_is_shown_whole(tmp_path) -> None:
+    """P-0022: a build root outside the tree a run reads must not raise."""
+    assert _shown(DESIGN / "pnr" / "constraint.sdc") == str(
+        (DESIGN / "pnr" / "constraint.sdc").relative_to(REPO_ROOT))
+    assert _shown(tmp_path / "synth" / "area.txt") == str(tmp_path / "synth" / "area.txt")
+
+
 def _param(row: dict) -> object:
     """One test case per fact row, xfailed while its gap is open."""
     verdict = row["verdict"]
@@ -232,8 +253,8 @@ def test_predicted_flip_flops_match_the_synthesised_netlist() -> None:
                     f"--design fir --to synth")
     if verilog.is_file() and area.stat().st_mtime < verilog.stat().st_mtime:
         pytest.skip(
-            f"{area.relative_to(REPO_ROOT)} is older than "
-            f"{verilog.relative_to(REPO_ROOT)}, so it describes a netlist the "
+            f"{_shown(area)} is older than "
+            f"{_shown(verilog)}, so it describes a netlist the "
             f"`rtl` stage has since replaced — `synth` re-measures it later in "
             f"this same run")
     # The equality holds because `synth.sh` maps hierarchically and pyCircuit
@@ -261,7 +282,7 @@ def test_predicted_flip_flops_match_the_synthesised_netlist() -> None:
     assert int(measured.group(1)) == predicted, (
         f"CON-RES-001 ({clause.path}) predicts {predicted} flip-flops for the "
         f"default option; synthesis mapped {measured.group(1)} sequential cells "
-        f"({area.relative_to(REPO_ROOT)}). The clause's other column is the "
+        f"({_shown(area)}). The clause's other column is the "
         f"uniform option, so check which one was built — designs/fir/hw/"
         f"fir_params.py `ACC_MODE_DEFAULT` — before treating this as a defect "
         f"in either side."
@@ -291,7 +312,7 @@ def test_the_sdc_period_is_the_one_con_time_001_requires() -> None:
     required = SURFACE.extract(clause, {"block": {"row": "clock period", "nth": 0}})
     assert int(found.group(1)) == required, (
         f"CON-TIME-001 ({clause.path}) requires {required} ps and "
-        f"{sdc.relative_to(REPO_ROOT)} builds at {found.group(1)} ps. The clause "
+        f"{_shown(sdc)} builds at {found.group(1)} ps. The clause "
         f"is the authority: move it first and the SDC second."
     )
 
@@ -322,11 +343,11 @@ def test_both_tools_are_told_con_tech_001s_threshold() -> None:
     ):
         found = pattern.search(path.read_text(encoding="utf-8"))
         assert found is not None, (
-            f"{path.relative_to(REPO_ROOT)} names no {what}, so it falls back to "
+            f"{_shown(path)} names no {what}, so it falls back to "
             f"the platform default (RVT) rather than CON-TECH-001's {required}")
         assert found.group(1) == required, (
             f"CON-TECH-001 ({clause.path}) names {required} and "
-            f"{path.relative_to(REPO_ROOT)}'s {what} says {found.group(1)}")
+            f"{_shown(path)}'s {what} says {found.group(1)}")
 
 
 def test_the_parameter_module_cites_its_clauses() -> None:
