@@ -319,7 +319,8 @@ def test_two_designs_skip_the_same_stages_under_different_claims():
     either — the distinction is one `harness.py` reads, not one `flow.sh` does.
     """
     rv = DM.load("rv32i")
-    assert {"check-backends", "sweep", "isa"} <= set(rv.unserved)
+    # `isa` left this set when its comparator was generated (ndf2comparator).
+    assert {"check-backends", "sweep"} <= set(rv.unserved)
     for stage in rv.unserved:
         assert rv.stage_verdict(stage)[0] == DM.NA, stage   # the flow still skips
         assert stage not in rv.not_applicable, stage        # and only one block holds it
