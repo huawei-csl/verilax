@@ -19,10 +19,13 @@ the reset `--reset` names:
 `sync` is pyCircuit's style: `always @(posedge clk)`, `if (rst)`. The port
 defaults to `rst`, or `rst_n` when active low (spire.Reset).
 
-The emitted text is Spire's, untouched: no rename, no wrapper. A module that is
-not `--top` is refused here rather than handed downstream, and so is a design
-that emits no register at all, which for a clocked design means the reset
-style named nothing.
+The emitted text is Spire's, untouched: no rename, no wrapper. A design whose
+sub-blocks are `spire_hier.block`s comes out hierarchical: each such module
+first, with a clock and the same reset, then the top (`spire_hier.py`); one
+with none is the one module `--top`, as Spire inlines it. A module that is
+neither `--top` nor registered is refused here rather than handed downstream,
+and so is a design that emits no register at all, which for a clocked design
+means the reset style named nothing.
 """
 
 from __future__ import annotations
@@ -86,15 +89,18 @@ def main(argv=None) -> int:
 
     reset = parse_reset(args.reset)
     cls = load_class(args.root.resolve(), args.entry.resolve(), args.module)
+    import spire_hier
+    spire_hier.emitting()                        # a spire_hier.block is a black-box instance from here
     t0 = time.monotonic()
     design = cls()
     if not isinstance(design, Component):
         raise SystemExit(f"spire_export: {args.module} is not a spire.Component")
-    text = design.to_verilog(name=args.top, with_clock=True, with_reset=reset)
+    text = spire_hier.emit_all(design, args.top, reset)
+    subs = list(spire_hier.REGISTRY)
 
     modules = re.findall(r"^\s*module\s+(\w+)", text, re.M)
-    if modules != [args.top]:
-        raise SystemExit(f"spire_export: expected one module {args.top!r}, Spire emitted {modules}")
+    if modules != subs + [args.top]:
+        raise SystemExit(f"spire_export: expected modules {subs + [args.top]}, Spire emitted {modules}")
     if not re.search(r"\balways\s*@", text):
         raise SystemExit("spire_export: the emitted module has no clocked process — "
                          "nothing for the reset to reach")

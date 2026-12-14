@@ -44,6 +44,26 @@ Every unit MUST take macroblocks in address order. A unit MAY start a
 macroblock while a later unit is still on the one before; no unit holds more
 than one macroblock's work beyond what this tree names.
 
+## Every unit a module, every module proven {#ARCH-HIER-001}
+<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 -->
+
+The emitted RTL MUST keep its hierarchy: each unit of [[ARCH-TOP-002]], and
+each sub-block a unit is built from, is a Verilog module of its own, instanced
+by its parent, so that equivalence is proven module by module and no proof has
+to take a whole unit at once ([[D-0010]]). A module SHOULD be small enough for
+its own proof to finish; one that is not is split. Every module MUST be:
+
+```text ndf:normative
+emitted       as a module of its own (hdl/scripts/spire_hier.py), its parent's
+              Verilog only wiring and instance lines for it
+proven        the hierarchical emission equal to the flat one from reset
+              (VER-HIER-001), and each module's mapped netlist equal to its RTL
+              (the lec stage, module by module)
+checked       a combinational decoder of a code table proven equal to a circuit
+              written from the clause's table, every input (VER-CODES-001); any
+              other module simulated against the golden model's own functions
+```
+
 ## Line buffers {#ARCH-MEM-002}
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=CON-SIZE-001 -->
 
@@ -130,6 +150,32 @@ ends the unit, and the held byte goes out as last. A release sends up to three
 tokens for one byte, and `in_ready` is low while it drains. A unit that ends in
 `00 00 03` (only CABAC streams have one) ends with no token marked last; the
 header token of the next unit is what tells `parse` it ended.
+
+## The parser's blocks {#ARCH-PARSE-001}
+<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=ARCH-NAL-001,ARCH-HIER-001,DEF-DESC-001,DEC-BLK-001 -->
+
+`parse` MUST be built from these blocks, each a module ([[ARCH-HIER-001]]):
+
+```text ndf:normative
+h264_bitreader   tokens in; the current unit's header and a 64-bit window on its
+                 RBSP, bit 63 the next; consumes 1..64 bits a cycle and refills a
+                 byte a cycle; once the unit's last byte is in, the bits left
+                 before the stop bit (more_rbsp_data, and the class-10 check)
+h264_expg        64-bit window -> ue(v): value, length, more than 31 zeros
+h264_coeff_token 16-bit window, nC's column -> TrailingOnes, TotalCoeff, length,
+                 a code or none                                      DEC-CT-001
+h264_level       32-bit window, suffixLength, the +2 case -> level, length, the
+                 next suffixLength, level_prefix above 15            DEC-LVL-001
+h264_total_zeros 9-bit window, TotalCoeff, chroma DC -> value, length, a code or
+                 none                                                DEC-TZ-001
+h264_run_before  11-bit window, zerosLeft -> value, length, a code or none
+                                                                     DEC-RB-001
+```
+
+The decoders are combinational: one syntax element is decoded and consumed in
+a cycle, whatever its length. The sequencers that walk the syntax of
+[[DEC-SPS-001]] to [[DEC-BLK-001]] on these blocks are still to be stated
+([[Q-005]]).
 
 ## Parameter sets {#ARCH-PS-001}
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=DEC-SPS-001,DEC-PPS-001 -->

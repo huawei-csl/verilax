@@ -1202,6 +1202,32 @@ class Model:
 
 # ------------------------------------------------------------------ the blocks
 
+def read_level(b: Bits, suffix: int, plus2: bool) -> tuple[int, int]:
+    """DEC-LVL-001: one level after the trailing ones, and the next suffixLength."""
+    prefix = 0
+    while b.u(1) == 0:
+        prefix += 1
+        if prefix > 15:
+            raise Refused(E_CAVLC, "level_prefix above 15")
+    if prefix == 14 and suffix == 0:
+        size = 4
+    elif prefix == 15:
+        size = prefix - 3
+    else:
+        size = suffix
+    code = (min(15, prefix) << suffix) + (b.u(size) if size else 0)
+    if prefix == 15 and suffix == 0:
+        code += 15
+    if plus2:
+        code += 2
+    level = (code + 2) >> 1 if code % 2 == 0 else (-code - 1) >> 1
+    if suffix == 0:
+        suffix = 1
+    if abs(level) > (3 << (suffix - 1)) and suffix < 6:
+        suffix += 1
+    return level, suffix
+
+
 def read_block(b: Bits, nc: int, n: int) -> tuple[list[int], int]:
     """DEC-BLK-001: n coefficients in list order, and TotalCoeff."""
     col = "-1" if nc < 0 else "0" if nc < 2 else "2" if nc < 4 else "4" if nc < 8 else "8"
@@ -1217,28 +1243,8 @@ def read_block(b: Bits, nc: int, n: int) -> tuple[list[int], int]:
         if i < t1:
             levels.append(1 - 2 * b.u(1))
             continue
-        prefix = 0                                                   # DEC-LVL-001
-        while b.u(1) == 0:
-            prefix += 1
-            if prefix > 15:
-                raise Refused(E_CAVLC, "level_prefix above 15")
-        if prefix == 14 and suffix == 0:
-            size = 4
-        elif prefix == 15:
-            size = prefix - 3
-        else:
-            size = suffix
-        code = (min(15, prefix) << suffix) + (b.u(size) if size else 0)
-        if prefix == 15 and suffix == 0:
-            code += 15
-        if i == t1 and t1 < 3:
-            code += 2
-        level = (code + 2) >> 1 if code % 2 == 0 else (-code - 1) >> 1
+        level, suffix = read_level(b, suffix, i == t1 and t1 < 3)
         levels.append(level)
-        if suffix == 0:
-            suffix = 1
-        if abs(level) > (3 << (suffix - 1)) and suffix < 6:
-            suffix += 1
     if tc < n:
         tz = b.code(TZ[(4 if n == 4 else 16, tc)], "total_zeros")
         if tc + tz > n:

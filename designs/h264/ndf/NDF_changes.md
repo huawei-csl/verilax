@@ -5,6 +5,18 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-14 — every block a module, each proven; the parser's first blocks
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `10-architecture/structure.md`, `50-verification/acceptance.md`, `decisions/D-0010.md` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** the user's instruction of 2026-12-14 that the emitted RTL be split
+  into smaller sub-blocks which can be proven.
+- **Clauses added:** `ARCH-HIER-001`, `ARCH-PARSE-001`, `VER-CODES-001`,
+  `VER-HIER-001`, `D-0010`.
+- **Clauses modified:** none. No `since=` moved.
+- **Invalidates:** nothing measured.
+
 ### 2026-12-14 — the model held to ffmpeg; the implementation begun in Spire
 
 - **Author:** agent · **Commit:** this entry's

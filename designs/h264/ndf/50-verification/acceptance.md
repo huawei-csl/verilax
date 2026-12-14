@@ -104,3 +104,22 @@ and width, and no others.
 The routed layout MUST meet setup at [[CON-TIME-001]]'s period and hold at the
 fast corner, with the SDC of `designs/h264/pnr/` stating the same period and
 delays as the clause.
+
+## The code decoders against their tables {#VER-CODES-001}
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=DEC-CT-001,DEC-TZ-001,DEC-RB-001,DEC-LVL-001,DEF-DESC-001 depends-on=ARCH-PARSE-001 -->
+
+The modules `h264_coeff_token`, `h264_total_zeros` and `h264_run_before` MUST
+each be proven equal, for every input, to a circuit written from its clause's
+table as read by the tree's own reader — one arm per code, every output zero
+where no code starts. `h264_expg` and `h264_level`, whose clauses are
+arithmetic rather than tables, MUST agree with the golden model's own
+functions on windows that reach every count of leading zeros, at every
+suffixLength.
+
+## The hierarchy changes nothing {#VER-HIER-001}
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=ARCH-TOP-002 depends-on=ARCH-HIER-001 -->
+
+Every composition of blocks MUST be proven, from reset, equal to the same
+source emitted flat — `hdl/scripts/spire_hier_eq.sh`, a sequential miter with
+the reset forced in the first cycle, discharged by ABC — so that the instance
+lines, port order and clock and reset wiring of each block are shown right.

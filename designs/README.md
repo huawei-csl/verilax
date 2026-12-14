@@ -149,7 +149,7 @@ is checked.
 | `rv32i` | its clauses | 41 | 28 | 68 % |
 | `aes` | FIPS-197 | 25 | 18 | 72 % |
 | `jpegdec` | ITU-T T.81 | 22 | 17 | 77 % |
-| `h264` | ITU-T H.264 | 61 | 49 | 80 % |
+| `h264` | ITU-T H.264 | 61 | 51 | 84 % |
 | `mempool` | a paper | 65 | 40 | 62 % |
 | `ringnoc` | a paper | 24 | 9 | 38 % |
 | `cva6-ara` | existing RTL | 71 | 13 | 18 % |

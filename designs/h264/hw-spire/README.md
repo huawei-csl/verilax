@@ -8,12 +8,24 @@ held to the golden model in Spire's simulator before the next is written. The
 top module `h264_top.py` (`H264Top`, `design.yaml`'s `rtl-spire:`) does not
 exist yet, so the flow's `--hdl spire` run reports MISSING at `impl`.
 
-| File | What it is | Clauses | Held by |
-| --- | --- | --- | --- |
-| [`nal.py`](nal.py) | `NalStage`: start codes, emulation prevention, the type filter, the held last byte; bytes in, tokens out | ARCH-NAL-001, IO-IN-001, DEF-NAL-001 | [`../tests/test_nal_spire.py`](../tests/test_nal_spire.py) |
+Every block is a module of its own ([`ARCH-HIER-001`](../ndf/10-architecture/structure.md),
+[`D-0010`](../ndf/decisions/D-0010.md)): a parent writes
+`spire_hier.block(Component, "<module>")`, which is the component itself in
+simulation and a black-box instance when [`hdl/scripts/spire_export.py`](../../../hdl/scripts/spire_export.py)
+emits, so lec proves module by module. [`hdl/scripts/spire_hier_eq.sh`](../../../hdl/scripts/spire_hier_eq.sh)
+proves a composition's hierarchical emission equal to its flat one.
 
-The NAL stage synthesises (yosys `synth`, generic cells) to 300 cells, 40 of
-them flip-flops.
+| File | Module(s) | What it is | Clauses | Held by | Generic cells |
+| --- | --- | --- | --- | --- | ---: |
+| [`nal.py`](nal.py) | `h264_nal` | start codes, emulation prevention, the type filter, the held last byte; bytes in, tokens out | ARCH-NAL-001 | [`test_nal_spire.py`](../tests/test_nal_spire.py) | 299 |
+| [`bitreader.py`](bitreader.py) | `h264_bitreader` | one unit's header and a 64-bit window on its RBSP; 1..64 bits consumed a cycle, a byte refilled a cycle; the bits left before the stop bit | ARCH-PARSE-001 | [`bitreader_sim.py`](../tests/bitreader_sim.py) | 1 782 |
+| [`codes.py`](codes.py) | `h264_expg`, `h264_coeff_token`, `h264_level`, `h264_total_zeros`, `h264_run_before` | the combinational code decoders, one syntax element a cycle | ARCH-PARSE-001, DEC-CT/LVL/TZ/RB-001 | [`codes_check.py`](../tests/codes_check.py): three proven against their tables, two against the model | 3 949 (coeff_token), 1 598, 363 |
+| [`front.py`](front.py) | `h264_front` | the NAL stage feeding the bit reader | ARCH-NAL-001, ARCH-PARSE-001 | [`test_parse_spire.py`](../tests/test_parse_spire.py): hierarchy equal to flat | 2 081 |
+| [`tables.py`](tables.py) | — | the tree's tables for the generators, through the same reader as the model | — | — | — |
+
+The cell counts are yosys `synth` with generic cells, hierarchy kept — a size
+to compare blocks by, not an ASAP7 figure. `h264_coeff_token` is the largest
+leaf and the first candidate for a smaller structure.
 
 Running a unit by hand:
 

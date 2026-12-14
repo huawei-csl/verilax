@@ -309,6 +309,15 @@ D-0030):
   pnr, signoff, power — runs on Spire's Verilog unchanged;
 - the run record names Spire's checkout, revision and pin in pyCircuit's place.
 
+**Hierarchy.** Spire inlines every sub-component, so a design comes out as one
+module and `lec` has one proof to make. A design that needs its blocks kept as
+modules writes them as `spire_hier.block(Component, "<module>")`
+([`hdl/scripts/spire_hier.py`](../hdl/scripts/spire_hier.py)): the component
+itself in simulation, a black-box instance when `spire_export.py` emits, and the
+module emitted once beside the top. `hdl/scripts/spire_hier_eq.sh` proves the
+hierarchical emission equal to the flat one from reset. h264 is the first
+design to use it ([`designs/h264/hw-spire/`](../designs/h264/hw-spire/README.md)).
+
 fir is the first design with one: [`designs/fir/hw-spire/`](../designs/fir/hw-spire/README.md).
 Before it, the FIR comparison [`designs/fir/experiments/spire/`](../designs/fir/experiments/spire/README.md)
 (TODO #158) measured Spire from a script the flow did not run, and found it no
