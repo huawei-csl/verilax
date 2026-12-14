@@ -55,8 +55,9 @@ it. See [`../harness.yaml`](../harness.yaml) for which artifacts a design of
 each class is owed, and which of them anything here can generate.
 
 [`.agents/skills/flow/SKILL.md`](../.agents/skills/flow/SKILL.md) is the
-operating manual for all of this — how to run one design, what each verdict
-claims, and the order to change things in when a stage is added.
+operating manual for all of this — how to run one design and what each verdict
+claims; [`flow-stage`](../.agents/skills/flow-stage/SKILL.md) is the order to
+change things in when a stage is added.
 
 **The flow's shape is data, and there is one copy of it.**
 [`../harness.yaml`](../harness.yaml)'s `stages:` block is the order, each

@@ -139,7 +139,7 @@ scripts/flow.sh --design fir --reuse      # run only what is not already current
 | [`toolchains/`](toolchains/README.md) | the external tools, pinned as submodules: pyCircuit and `pycc`, OpenROAD-flow-scripts and the ASAP7 PDK, Spire HDL |
 | [`docs/`](docs/) | the published documents |
 | [`.githooks/`](.githooks/README.md) | the scan that keeps unpublishable content out of a public repository |
-| [`.agents/skills/`](.agents/skills/) | the operating manuals: [`flow`](.agents/skills/flow/SKILL.md) for running and changing the flow, `ndf` for authoring a tree |
+| [`.agents/skills/`](.agents/skills/) | the operating manuals, one per kind of work: [`how-to-work-here`](.agents/skills/how-to-work-here/SKILL.md) for worktrees, landing and the TODO list, [`flow`](.agents/skills/flow/SKILL.md) for running the flow, [`flow-stage`](.agents/skills/flow-stage/SKILL.md) for changing it, [`signoff`](.agents/skills/signoff/SKILL.md) for DRC and KLayout, `ndf` for authoring a tree |
 | `TODO.md`, `PROBLEMS.md` | the running list (the stable `#N` ids the tree cites) and the problem log (`P-NNNN`); both are kept in the private half and are not in this repository |
 
 Directory READMEs are this repository's navigation layer, and
@@ -360,7 +360,7 @@ counts in [The designs](#the-designs) are checked against `harness.yaml` and
 stage added to the flow fails `pytest scripts/tests` until the front door
 describes it. That gate exists because the alternative was tried: the counts in
 three READMEs said *23 stages* for as long as it took five more to be added, and
-nobody reading them could tell. The [`flow` skill](.agents/skills/flow/SKILL.md)
+nobody reading them could tell. The [`flow-stage` skill](.agents/skills/flow-stage/SKILL.md)
 carries the whole edit, in the order to do it in.
 
 ## Gates

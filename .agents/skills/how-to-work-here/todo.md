@@ -1,0 +1,89 @@
+# TODO.md and PROBLEMS.md, in detail
+
+Reference for the `how-to-work-here` skill. Read it when you claim, close, add or
+drop an item, move ids in the Goals, record a problem, or a commit of the list did
+something you did not expect.
+
+## The files are links
+
+`TODO.md` and `PROBLEMS.md` are not tracked here. Each is a link into the private
+half (`TODO.md -> verilax-private/TODO.md`), and `wt.sh new` puts the same link in
+every worktree: one copy, shared by every session the moment it is saved. A status
+change is an edit to that file plus a commit in the private repository; nothing
+about it lands.
+
+- **Edit through the link** — the Edit tool, or Python `read_text`/`write_text`.
+  `sed -i` (any write-temp-then-rename) replaces the link with a detached file. If
+  `ls -l TODO.md` shows a regular file: `diff verilax-private/TODO.md TODO.md`, carry
+  the differences into the private file, then `ln -sfn verilax-private/TODO.md TODO.md`.
+- **Read the item again right before you edit it.** A peer's claim that appeared
+  meanwhile means the item is taken. The Edit tool refuses a file changed since it
+  was read: that is a lost race, never something to force. Status lines of items
+  you do not own are never yours to change.
+- **Commit with `verilax-private/link-private.sh commit -m …`** after every status
+  change. It commits only the list files, under a lock — but the **whole** file, so
+  a peer's uncommitted hunk rides along. When `git -C verilax-private diff TODO.md`
+  shows hunks that are not yours, commit your hunk alone: under `flock
+  .git/link-private.lock`, a private `GIT_INDEX_FILE`, `read-tree HEAD`, `git apply
+  --cached mine.patch`, `write-tree`, `commit-tree -p HEAD`, `update-ref`. No agent
+  trailers in its messages either. It never pushes.
+- **Ids.** New items take the next free id and bump "Next free id" in the same
+  edit; if you and a peer allocated the same `#N`, whoever saved second renumbers.
+
+## Claim, wait, close
+
+- **Claim:** `[ ]` → `[~]` and `— ~ <user>, session <id8>, <date>`, commit. Not
+  for a case-(b) or (d) dispatch (the skill's blocked-item rule): those leave the
+  file alone or record a wait.
+- **Waiting:** an item that can only wait carries one `(waiting: slurm|file|#id|user …)`
+  field in its text (the skill's blocked-item rule); whoever picks it up deletes it
+  first.
+- **Recurring items** keep one cadence, `— every <hour|day|week|month>; last
+  <date>`, updated by each run; `harness.py todo` prints a late one **OVERDUE**.
+- **Waiting on the user:** a dated line under **🚧 NEEDS USER INPUT** — what is
+  asked, which item it blocks, since when (date and time). Add it when you stop for
+  the user, remove it when answered. A non-checkbox line there is not parsed as an
+  item.
+- **Close after you land:** `— done YYYY-MM-DD, <sha>: <one line>`, with the sha
+  from `land`'s `landed:` line (main's, never your branch's). Several commits:
+  name the last or list them. No tracked file changed: `no commit` in the sha's
+  place; work only in the private half: `no commit in verilax: verilax-private
+  <sha> …` (`no commit` first — `harness.py todo` checks the first hex word
+  against main). `harness.py todo` and `wt.sh verify` fail on a close that names
+  no commit or one main lacks. Session ids, meridian names and TODO ids never go
+  into tracked files.
+- **Dangling relative links in TODO.md are deliberate** — markers for trees not yet
+  carried into this repository. Never "fix" them; a link gate is scoped to
+  `designs/ scripts/ hdl/ toolchains/`.
+
+## Keeping the Goals in step
+
+`TODO.md` opens with **🎯 Goals**: six-odd goals, each with *Achieved* and *Still
+required*, citing item ids. It is the map a reader uses instead of thousands of
+lines of items.
+
+- **The edit that changes an item's status changes its goal too.** Closing,
+  dropping, opening or re-scoping a top-level item, or a sub-item a goal names,
+  moves its id between *Still required* and *Achieved* in the same edit, and
+  bumps the section's `Reviewed` date. A claim alone needs no goal edit.
+- **Every open or in-progress top-level item is cited under exactly one goal.** One
+  that fits none goes under *Unassigned*; a new goal is the user's call.
+- **One sentence and a list of ids per line**, prose only — never checkboxes
+  there. When *Still required* empties, write `—` and say so; never delete a goal.
+- **It is checked:** `harness.py todo` prints a red `!` and `wt.sh verify` fails when
+  an open item is cited by no goal or a done one sits under *Still required*. Cite
+  the parent id itself (`#120a–#120g` cites only those two).
+- A peer moved ids since you read it: keep both moves.
+
+## Recording a problem
+
+A substantial problem you will not fix inside your item — a wrong result, a flow or
+tool defect, a broken assumption, a gate that passed when it should not have, a
+blocker — becomes a `P-NNNN` entry in `PROBLEMS.md` (same link rules), written for
+a reader with no transcript, with the time and commit it was seen at (the file's
+template has the fields). Not a sentence in your final report, not a note in an
+item. A major blocker (outlives the session, or needs the user's decision) also
+gets a GitHub issue through `scripts/problem-issue.sh P-NNNN`, run from the main
+checkout once the entry is committed — never `gh issue create`; for public text,
+`--body-file <file>`. An issue's edit history keeps what an edit removes. Your
+final report lists every `P-*` you opened or resolved.
