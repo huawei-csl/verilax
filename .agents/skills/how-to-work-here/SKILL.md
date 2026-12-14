@@ -251,6 +251,21 @@ memories still apply before you start: a live `[~]` claim, a **DO NOT
 DISPATCH** banner, and ListAgents plus a message to the claimant for anything
 ambiguous.
 
+**An item that can only wait says what it waits on, and its session exits.**
+Never stay alive only to watch a job. Commit your work, put one field in the
+item's own text, commit that TODO edit, and finish:
+
+    (waiting: slurm <jobid> …)          a cluster job leaving the queue
+    (waiting: file [host:]<path|glob> …) every pattern matching (ssh for host:)
+    (waiting: #<id>)                    another item closing
+    (waiting: user)                     the user's answer (removed when it comes)
+
+Meridian never dispatches the item while the field holds and re-checks it every
+round, so the item goes out again once the job ends or the files appear; the
+agent that picks it up deletes the field first. Recurring items keep one
+cadence, `— every <hour|day|week|month>; last <date>`, updated by each run.
+`harness.py todo` checks both forms and prints a late chore **OVERDUE**.
+
 ## Keeping TODO.md's Goals in step
 
 `TODO.md` opens with **🎯 Goals**: six-odd high-level goals, each with what is

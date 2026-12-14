@@ -188,6 +188,43 @@ def test_a_close_names_its_commit():
     assert len(HM.close_commit_problems(data, on_main=lambda sha: None)) == 1
 
 
+def test_waiting_fields_and_cadences_the_dispatcher_can_read():
+    """A `(waiting: …)` field is one meridian can watch, one per item, and every
+    open recurring chore carries one cadence; a late chore is OVERDUE."""
+    text = ("## Items\n\n"
+            "- [ ] #1 **Slurm.** (waiting: slurm 4711 4712_3)\n"
+            "- [~] #2 **Remote file.** — ~ ada, session 0123abcd, 2026-12-14\n"
+            "  (waiting: file host-1:/scratch/x/done/*.ok build/flag)\n"
+            "- [ ] #3 **Item and user.** (waiting: #1, #2a)\n"
+            "- [ ] #4 **Prose.** (waiting: the cluster)\n"
+            "- [ ] #5 **Twice.** (waiting: user) and later (waiting: #1)\n"
+            "- [x] #6 **Closed, so not checked.** (waiting: soon) — done 2026-12-01, no commit\n"
+            "\n## Recurring\n\n"
+            "- [ ] #R1 **Weekly.** — every week, by Monday 12:00 local; last 2026-12-01\n"
+            "- [ ] #R2 **Six-hourly.** — every 6 hours, and after a land; last 2026-12-13\n"
+            "- [ ] #R3 **No cadence.** Runs now and then.\n"
+            "- [ ] #R4 **Two cadences.** — every day; last 2026-12-01\n"
+            "  An old log line — every day; last 2026-11-01\n"
+            "- [ ] #R5 **Never run.** — every month; last never\n"
+            "- [-] #R6 **Suspended.** — every day; last 2020-01-01\n")
+    data = HM.todo_items(text)
+    by = data["by_id"]
+    assert by["1"]["waiting"] == ["slurm 4711 4712_3"]
+    assert by["2"]["waiting"] == ["file host-1:/scratch/x/done/*.ok build/flag"]
+    problems = HM.waiting_problems(data)
+    assert len(problems) == 4, problems
+    assert "#4 (line" in problems[0] and "the cluster" in problems[0]
+    assert "#5 (line" in problems[1] and "2 waiting fields" in problems[1]
+    assert "#R3 (line" in problems[2] and "no `— every" in problems[2]
+    assert "#R4 (line" in problems[3] and "2 cadences" in problems[3]
+    today = HM._dt.date(2026, 12, 14)
+    assert HM.days_overdue(by["R1"], today) == 6
+    assert HM.days_overdue(by["R1"], HM._dt.date(2026, 12, 8)) is None  # due today: on time
+    assert HM.days_overdue(by["R2"], today) is None       # an hour cadence is daily
+    assert HM.days_overdue(by["R5"], today) is None       # never run: due, not late
+    assert HM.days_overdue(by["R6"], today) is None       # suspended
+
+
 # The real list lives in the private half (TODO.md is a link into
 # verilax-private/); a clone without it has no list to check.
 needs_real_list = pytest.mark.skipif(not HM.TODO.is_file(),
@@ -202,7 +239,7 @@ def test_the_real_list_keeps_its_own_rules():
     assert real["goals"], "TODO.md has lost its Goals section"
     problems = [p for p in HM.todo_problems(real)
                 if "allocated twice" in p or "next free id" in p or "no #id" in p
-                or "Goals" in p or "commit" in p]
+                or "Goals" in p or "commit" in p or "waiting" in p or "cadence" in p]
     assert problems == []
     assert len([i for i in real["items"] if i["indent"] == 0]) > 50
 

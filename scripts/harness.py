@@ -56,6 +56,7 @@ contract `scripts/design.py`, `scripts/ndf.py` and
 from __future__ import annotations
 
 import argparse
+import datetime as _dt
 import hashlib
 import importlib.util
 import os
@@ -1918,8 +1919,9 @@ WAITING_FORM_RE = re.compile(rf"user|(?:#{_ID}[\s,]*(?:and\s+)?)+|slurm(?:\s+\d+
 # 2026-12-14`. Meridian dispatches the item when last + cadence is due, and
 # first when it is past that; `todo` prints it OVERDUE.
 CADENCE_RE = re.compile(rf"— every (?P<every>[^;\n—]+?); last (?P<last>never|{_DATE})")
-_CADENCE_UNIT = re.compile(r"(?:(\d+)\s*)?(day|week|month|quarter|year)s?", re.I)
-_UNIT_DAYS = {"day": 1, "week": 7, "month": 30, "quarter": 91, "year": 365}
+_CADENCE_UNIT = re.compile(r"(?:(\d+)\s*)?(hour|day|week|month|quarter|year)s?", re.I)
+# `last` is a date, so a cadence shorter than a day is due every day.
+_UNIT_DAYS = {"hour": 0, "day": 1, "week": 7, "month": 30, "quarter": 91, "year": 365}
 GOALS_RE = re.compile(r"^\W*Goals\b")       # `## 🎯 Goals — …`
 
 
@@ -2041,9 +2043,9 @@ def load_todo(path: Path = TODO) -> dict:
 
 
 def cadence_days(every: str) -> int | None:
-    """`week` → 7, `2 weeks` → 14, `day at 05:00 local` → 1; None if unreadable."""
+    """`week` → 7, `2 weeks` → 14, `day at 05:00 local` → 1, `6 hours` → 1; None if unreadable."""
     m = _CADENCE_UNIT.search(every)
-    return int(m[1] or 1) * _UNIT_DAYS[m[2].lower()] if m else None
+    return max(1, int(m[1] or 1) * _UNIT_DAYS[m[2].lower()]) if m else None
 
 
 def days_overdue(item: dict, today: _dt.date | None = None) -> int | None:
@@ -2088,7 +2090,7 @@ def waiting_problems(data: dict) -> list[str]:
                            f"last …`, at the end of its header, is the one meridian reads")
             elif cadence_days(item["cadences"][0][0]) is None:
                 out.append(f"{where}: cadence `every {item['cadences'][0][0]}` names no unit "
-                           f"(day, week, month, quarter, year)")
+                           f"(hour, day, week, month, quarter, year)")
     return out
 
 
