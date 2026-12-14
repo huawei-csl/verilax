@@ -206,10 +206,14 @@ def rewrite_lef(src, dst, b, pins, pos, s):
             pin = st[1]
         if pin in new and st[:1] == ["PORT"]:
             e, layer, x, y = new[pin]
+            # centred on the edge, as place_pin puts a 0.024 x 0.084 pin (a hardened
+            # block's LEF has them at -0.042..0.042); until 2026-12-14 these were drawn
+            # from the edge inward, inside the block's obstruction, where the top's pin
+            # access found no access point for some of them (DRT-0073)
             if e in "TB":
-                r = (x - 0.012, y - (0.084 if e == "T" else 0), x + 0.012, y + (0 if e == "T" else 0.084))
+                r = (x - 0.012, y - 0.042, x + 0.012, y + 0.042)
             else:
-                r = (x - (0.084 if e == "R" else 0), y - 0.012, x + (0 if e == "R" else 0.084), y + 0.012)
+                r = (x - 0.042, y - 0.012, x + 0.042, y + 0.012)
             out += [lines[i], f"      LAYER {layer} ;", "        RECT  " + " ".join(fmt(c) for c in r) + " ;"]
             while lines[i].split()[:1] != ["END"]:
                 i += 1
