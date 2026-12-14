@@ -184,6 +184,11 @@ What no hook can see is yours to keep out:
   stages, what a tree elaborates) changes the README in the same commit.
 - **Code that runs on other people's machines is careful** and **no evidence is
   never a pass**: the flow skill has both lists, from the review's appendices.
+- **Every number in a report is traceable and reproducible.** It names the commit it
+  was measured at and the exact command and configuration that produced it, so that
+  rerunning that command at that commit gives the same number (within the design's
+  noise floor). The flow skill's "Every number is traceable and reproducible" says
+  what that takes. A number without it is not published.
 
 Pushing stays the user's call. `pre-push` lets only `main` reach the public
 repository and re-reads everything the remote lacks; a mirror that is not
@@ -341,12 +346,15 @@ a GDS merge, a model build):
    last log (KLayout prints `Memory: NNNNN.00M` per step; DRT-0267 prints MiB),
    a `[klayout-capped] done … peak_bytes=` line, the `MaxRSS` of a cluster run,
    a design's hw README, or the stage table in the cluster skill.
-2. **≤ 48 GiB: run it locally**, through the host lease and under a cap that
+2. **≤ 48 GiB: run it locally if the design is a flagship**, through the host lease and
+   under a cap that
    stays below the slice's `memory.high`
    (`cat /sys/fs/cgroup/user.slice/user-$(id -u).slice/memory.high`). 48 GiB is
    what is left under 72G once the desktop and the agent fleet (~20 GiB) are
    paid for. A free lease means only that nothing else heavy is running, not
-   that the job fits.
+   that the job fits. **Flagships come first.** `TODO.md`'s G3 names one flagship per
+   starting point. Their stages get this host and are dispatched first. Any other design's
+   heavy stage goes to the cluster or the big-memory host even when it would fit here.
 3. **> 48 GiB, or unknown for a SoC-size job: offload it to the cluster** (its
    own skill; `scripts/slurm/`, and for a block's route or finish
    `designs/xiangshan/hw/pnr/offload-route.sh`). Never run it locally, even

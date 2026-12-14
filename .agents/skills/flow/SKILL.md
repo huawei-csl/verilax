@@ -227,6 +227,45 @@ and the file that holds the newer one, so a reader can disagree with it.
 make — but a run that skips a stage whose artifacts are **not** current now says
 so, by name, before it starts. It warns; it never refuses.
 
+## Every number is traceable and reproducible
+
+**Every number that ends up in a report must be traceable and reproducible.** This
+covers the README, a design's README, a status report or deck, a review, a paper, an
+ITERATIONS log, a TODO close and a commit message. A number is publishable only when a
+reader can go from it to:
+
+1. **the commit it was measured at.** That commit holds everything the run read: the
+   source, the NDF tree, `design.yaml`, `pnr/config.mk`, the SDC, the scripts and the
+   toolchain pins. A dirty run is no exception: its patch is kept
+   (`logs/patches/<id>.patch`), and the commit plus the patch is the source.
+2. **the exact command and configuration that produced it.** That means the
+   `flow.sh` line with every option that changed the result (`--clock-ns`,
+   `--relax-clock`, a variant, `--hdl`, a seed, a corner), and any environment
+   variable it read.
+3. **the record that holds it.** That is the run id and the file and line the
+   figure was read from (`logs/runs/<run>/`, `pnr.txt`, a log).
+
+**Reproducible** means that checking out that commit and running that command gives
+the same number, or one within the design's measured noise floor (#170). Where no
+floor is measured yet, say that the number is a single run.
+
+In practice:
+
+- **Quote a number with its provenance**, not from memory or from another document.
+  Name the commit and the run beside it (`113 ps, +1 ps WNS — 55be0aca,
+  status_fir10ghz_55be0aca`), or link the record. A number copied from a deck or a
+  report inherits nothing; re-read it from the record.
+- **Measure at a commit, then quote it.** A figure measured in a worktree whose
+  changes never landed, or on a tree that has since moved, names the commit it
+  really ran on. Cite only a commit `main` has: a branch commit that `land`
+  rebases away leaves the number untraceable.
+- **Experiments and sweeps keep their configuration beside their results**, in
+  the same commit: the script, its parameters and seeds, the table it wrote.
+  Scratch-only results are not reportable until that is true.
+- **A number nobody can reproduce gets withdrawn**, not footnoted. Missing
+  provenance is a gap, and a gap is reported, not hidden (the rule of the next
+  section, applied to reports).
+
 ## The status file
 
 A design has **one** status board, not one report per run. A report carries
