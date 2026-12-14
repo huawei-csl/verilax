@@ -25,6 +25,7 @@ here: every generated file lands under the design that produced it, in
 | [`scripts/signoff.sh`](scripts/signoff.sh) | DRC, LVS and a gate-level simulation of what was routed |
 | [`scripts/depth.sh`](scripts/depth.sh) | How many gates deep is each module? Longest register-to-register chain |
 | [`scripts/drc-control.sh`](scripts/drc-control.sh) | ORFS's own `gcd` through the same DRC deck, so a platform violation can be told from ours |
+| [`scripts/asap7-drc-lef.py`](scripts/asap7-drc-lef.py) | A copy of ASAP7's tech LEF with deck rules the vendored one leaves out (V1 corner spacing, an M1 notch proxy, M4/M5 parallel run length), for a design's `pnr/config.mk` to route against |
 | [`verif/`](verif/README.md) | Does the toolchain emit what the DSL meant? A tiny design, both backends, one Python oracle |
 | `scripts/local.env` | Optional, git-ignored. Your host's interpreter and tool paths (see below) |
 
@@ -78,8 +79,9 @@ An unmatched family needs its own look, because gcd is small enough to miss a
 rule by luck. These have had one (TODO #142, rv32i at `453bc2e`). **Each one is
 a rule the deck checks and the vendored tech LEF
 (`asap7_tech_1x_201209.lef`) does not state, so TritonRoute cannot avoid it.
-None comes from a design's config.** rv32i's `pnr/config.mk` is fir's,
-line for line.
+None comes from a design's config.** rv32i's `pnr/config.mk` was fir's,
+line for line, when they were classified; fir's has since added the derived
+LEF below.
 
 | family | what the shapes are | why the router let it through |
 | --- | --- | --- |
@@ -91,15 +93,31 @@ line for line.
 the rate is 26 on rv32i, 10 on fir10ghz, 5 on gcd and 0 on fir. The mechanism is
 the same everywhere, and it grows with how many via landings the router packs
 onto neighbouring M4 tracks, which is a congested CPU core's routing, not its
-floorplan. No design-level setting removes it. That takes a LEF the router can
-read the rule from, which means the vendored platform.
+floorplan. No placement or floorplan setting removes it. That takes a LEF the
+router can read the rule from, which a design can now supply (below).
 
-**Accepted, not fixed.** Fixing these means adding the deck's
-parallel-run-length and 48 nm tip-to-tip rules to ASAP7's tech LEF, which
-lives in the ORFS submodule, and then checking that TritonRoute still closes
-under them. Like LVS above, that is worth doing when a mask is the next step.
-Until then they stay counted in every `signoff.txt`, and the drc leg stays a
-`violations` record, never a pass.
+**A design can route against those rules without editing the platform.**
+[`scripts/asap7-drc-lef.py`](scripts/asap7-drc-lef.py) derives a copy of the
+tech LEF, under the design's build root, with four rules TritonRoute's checker
+reads: a V1 cut-spacing table for V1.S.4 (27 nm between cuts that do not overlap
+in projection), an M1 `LEF58_MINSTEP` that rejects a via dropped at a pin's edge
+(M1.S.2's notch, which the router cannot check directly), and an M4/M5
+parallel-run-length column for M4.S.5 and M5.S.5. A `pnr/config.mk` opts in with
+`override export TECH_LEF` (fir's shows how). `fir` has since 2026-12-14: its 10
+violations in its own cells (6 M1.S.2, 4 V1.S.4) went to 0, at the same clock.
+The 48 nm tip-to-tip rule (M4.S.3, M4.S.4) is not in it yet, and rv32i and
+fir10ghz do not opt in, so the counts in the table above stand for them; they
+stay in every `signoff.txt` and that drc leg stays a `violations` record.
+
+**What is left in fir's count is not fir's to fix.** Its 11 remaining violations
+are all outside the routing. Six are in the flip-flop masters' own layout
+(`DFFHQNx1`, its variant and `DFFHQNx3`: one LIG.S.4-5 and one V1.S.4 each, the
+deck reporting each master once). Five are in the via arrays the platform's
+power-grid script generates for the M2 to M6 stack (V2.M3.AUX.2, V4.M5.AUX.2,
+V5.M6.AUX.2): the deck wants a via exactly as wide as its metal across that
+metal, and a via on a wide power stripe cannot be. Removing them means editing
+the vendored cell library or the platform's grid strategy, and `signoff.sh`
+counts both as vendored geometry.
 
 ## `scripts/local.env`
 
