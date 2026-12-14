@@ -461,6 +461,7 @@ clauses:
   CHR-SCOPE-003: meta
   CON-HOST-001: behavioral
   CON-IPC-001: behavioral
+  CON-IR-001: behavioral       # the power grid's IR-drop limit; the `ir-em` stage holds the layout to it
   CON-NOSIGNOFF-001: behavioral
   CON-SAME-001: behavioral
   CON-WINDOW-001: behavioral
@@ -477,6 +478,7 @@ clauses:
   D-0011: meta
   D-0012: meta
   D-0013: meta
+  D-0014: meta
   DEF-BPU-001: meta
   DEF-CDE-001: meta
   DEF-CHI-001: meta
