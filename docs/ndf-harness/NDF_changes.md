@@ -11,6 +11,23 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-14 — the SDC generated from a tree's constraint clauses: `ndf2constraints` exists
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `10-architecture/manifest/06-generators.md`, `05-roles.md`
+  (absorbed from `harness.yaml`), `decisions/D-0043.md` (new) · prefixes `MAN`
+  `D` · baseline `spec-v0.1`
+- **Kind:** manifest, decision
+- **Source:** [[D-0043]]; `scripts/ndf2constraints.py` and its first `--gate` run.
+- **Clauses added:** `D-0043`
+- **Clauses modified:** `MAN-GEN-004` (`script`, `provenance: generated`,
+  `reads`, `gate`, `evidence`, `reproduce`, the note), `MAN-ROLE-006` (the
+  `why:` says the generator exists and why the role stays `hand`). No `since=`
+  or baseline change.
+- **Invalidates:** `harness.py report`'s generator count, 4 of 6 → 5 of 6, and
+  the roles they own, 10 → 11 of 21. The roles that survive a new NDF are
+  unchanged. `designs/fir/pnr/constraint.sdc` is now generated.
+
 ### 2026-12-10 — what a figure is worth in another: the objective kind
 
 - **Author:** andri · **Commit:** this entry's

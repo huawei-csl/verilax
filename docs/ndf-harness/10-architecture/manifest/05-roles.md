@@ -174,10 +174,16 @@ roles:
     provenance: hand
     why: |
       The NDF states the frequency target as a constraint clause — `fir`'s
-      CON-TIME-001 — and the SDC that ORFS is actually run against is written by
-      hand from it. `fir`'s clause leaves the frequency
-      a TBD that Q-005 owns while its SDC says 2 ns, which is the shape of drift
+      CON-TIME-001 — and the SDC that ORFS is actually run against was written by
+      hand from it. `fir`'s clause once left the frequency
+      a TBD that Q-005 owned while its SDC said 2 ns, which is the shape of drift
       this file is for: one number is normative, the other is what ran.
+
+      `ndf2constraints` now writes the SDC from the clauses, and `fir`'s is its
+      output. The role is still `hand` because most designs' SDCs are: a
+      `generated` role is reproduced for every design that owes it, and eleven
+      trees state no clock the generator reads, or one it reads and the hand SDC
+      does not match (D-0043). `ndf2constraints.py --gate` lists which.
 
       The SDC is the artifact and is what this role resolves to. `design.yaml`'s
       `clock-ns` is a fallback VALUE rather than a second address for it —

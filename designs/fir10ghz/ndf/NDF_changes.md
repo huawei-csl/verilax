@@ -15,6 +15,18 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ---
 
+### 2026-12-14 — Q-014: the SDC's pre-CTS latency is not in CON-TIME-001
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `open/Q-014.md` · prefixes `Q` · baseline `spec-v0.1`
+- **Kind:** question
+- **Source:** `scripts/ndf2constraints.py --gate`, which writes the SDC from the
+  clauses and compares it with `../pnr/constraint.sdc`: equal in every timing
+  constraint but `set_clock_latency 70 [get_clocks core_clock]`.
+- **Clauses added:** `Q-014`
+- **Clauses modified:** none.
+- **Invalidates:** nothing. The SDC stays hand-written until Q-014 closes.
+
 ### 2026-12-10 — what a figure is worth in another: CON-OBJ-001, the exchange rate
 
 - **Author:** andri · **Commit:** this entry's

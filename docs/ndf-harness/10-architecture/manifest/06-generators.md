@@ -111,15 +111,35 @@ generators:
 
 ```text ndf:normative
   ndf2constraints:
-    script: none
-    provenance: hand
-    reads: [designs/<name>/ndf/40-constraints]
+    script: scripts/ndf2constraints.py
+    provenance: generated
+    reads: [designs/<name>/ndf/40-constraints, designs/<name>/ndf/30-interfaces, designs/<name>/design.yaml]
     writes: [constraints]
-    gate: none
-    evidence: none
+    gate: current | agrees | differs | unstated | unread
+    evidence: designs/<name>/build/ndf2constraints/gates.tsv
+    reproduce: <python> scripts/ndf2constraints.py --design <name> --out <out>
     note: |
-      An SDC is a transcription of the constraint clauses and is currently typed
-      out beside them. Small, and the first of these three that could be closed.
+      Writes a design's SDC from the rows of its constraint clauses (TODO #186,
+      D-0043): the clock period, the I/O delays and the share of the period they
+      are, the source latency of the clock they are measured from, and every
+      port the interface makes an N-cycle path. The clock port comes from the
+      interface, the top from `design.yaml`. Deterministic, hence `generated`.
+      A tree at `level=tbd`, or with no `clock period` row, states no SDC, and
+      the script says so rather than falling back to `clock-ns` or the hand file.
+
+      `--gate` evaluates the generated SDC and the one the role binds in a Tcl
+      interpreter whose SDC commands only record their words, and compares
+      constraints, not text; a design rule (`set_max_fanout`) is listed and
+      not counted as timing. One verdict per design: `current` (the bound SDC is
+      the generator's output), `stale` and `error` (both fail), `agrees`,
+      `differs`, `unstated` and `unread` (findings). The first run (2026-12-14):
+      `fir` agrees and its SDC is now the generator's output: routed once with
+      each SDC from one netlist, the two DEFs are byte-identical (+11.55 ps
+      setup at 250 ps, 453 um^2); `jpegdec` agrees; `fir10ghz` differs by one line, the 70 ps
+      pre-CTS latency on its own clock (its Q-014); `aes` and `rv32i` are
+      unstated, each held by its Q-001; five PULP-suite and cva6-ara trees state
+      their clock in a form the generator does not read. The role stays `hand`
+      until those do (D-0043).
 ```
 
 ## Generator `ndf2model` {#MAN-GEN-005}

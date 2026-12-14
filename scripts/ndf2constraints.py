@@ -20,7 +20,7 @@ WHAT IT READS. Rows of ```` ```text ndf:normative ```` blocks, never prose:
                      input delay     <d> ps   <n> % of the period, on every non-clock input
                      output delay    <d> ps   <n> % of the period, on every output
                      reference clock ... SOURCE latency is <e> ps (early) to <l> ps (late) ...
-  30-interface     the clock port, the one `<port>  in  1  rising-edge clock` row; and
+  30-interfaces    the clock port, the one `<port>  in  1  rising-edge clock` row; and
                    any block that pairs a row
                      timing          the <port> port is an N-cycle path: setup N, hold N - 1
                    with a row `N   <k> cycles` (fir10ghz's IO-RST-001)

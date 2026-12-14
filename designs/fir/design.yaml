@@ -79,7 +79,8 @@ harness:
 # (2026-10-05) replaced the structure: carry-save accumulators take the two
 # ripple adders out of the sample path, and the target moved to 400 ps.
 #
-# It is also what designs/fir/pnr/constraint.sdc states, and the SDC takes
+# It is also what designs/fir/pnr/constraint.sdc states (written from
+# CON-TIME-001 by scripts/ndf2constraints.py), and the SDC takes
 # precedence — synth.sh reads this field only when a design has no SDC. Kept in
 # step with it deliberately: two clock numbers that can disagree is the thing
 # ONE SDC exists to prevent. CON-TIME-001 carries the measured figures and
