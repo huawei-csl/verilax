@@ -39,7 +39,10 @@ NDF = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = NDF
 SPEC.loader.exec_module(NDF)
 
-MANIFESTS = sorted(REPO_ROOT.glob("designs/*/ndf/ndf.yaml")) + [
+# Tracked trees only: a design that is a clone of its own repository sits in
+# the user's checkout and in no worktree (`design.py`, `tracked_paths`).
+MANIFESTS = [REPO_ROOT / "designs" / name / "ndf" / "ndf.yaml"
+             for name in NDF.known_designs(REPO_ROOT)] + [
     REPO_ROOT / "docs" / "ndf-harness" / "ndf.yaml"]
 
 

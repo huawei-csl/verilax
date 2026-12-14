@@ -23,15 +23,30 @@ against nothing.
 """
 from __future__ import annotations
 
+import importlib.util
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _design_module():
+    """`scripts/design.py`, whose `tracked_paths` is the one list of design files."""
+    if "design_manifest" not in sys.modules:
+        spec = importlib.util.spec_from_file_location("design_manifest",
+                                                      REPO_ROOT / "scripts" / "design.py")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+    return sys.modules["design_manifest"]
+
+
 PNR_SH = REPO_ROOT / "hdl" / "scripts" / "pnr.sh"
-CONFIGS = sorted(REPO_ROOT.glob("designs/*/pnr/config.mk"))
+CONFIGS = _design_module().tracked_paths(REPO_ROOT, "pnr/config.mk")
 
 
 def _var(text: str, name: str) -> str | None:

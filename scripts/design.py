@@ -54,6 +54,7 @@ import argparse
 import os
 import re
 import shlex
+import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -421,15 +422,51 @@ def _strip_comment(value: str) -> str:
     return value.split("#", 1)[0].strip() if "#" in value else value.strip()
 
 
+def tracked_paths(root: Path | None = None, pattern: str = MANIFEST) -> list[Path]:
+    """Every `designs/*/<pattern>` the repository at `root` tracks, absolute.
+
+    The one answer to "which designs carry X", for every script and test that
+    enumerates designs. Tracked rather than present: the user's checkout can
+    hold a design that is a clone of its own repository, excluded per clone and
+    never committed here (designs/README.md, "A design this repository does not
+    carry"), and a worktree never has it. A list read off the disk made the same
+    commit green in every worktree and red in that checkout, so it is read off
+    the index, where every checkout of one commit agrees. Such a design is still
+    reachable by name — `load` reads the path — it is only never *enumerated*.
+
+    `*` in `pattern` stands for one path component, as in a shell glob. A
+    tracked file deleted from the working copy is not listed: the callers go on
+    to read it. A root outside any repository (a test's scratch tree) has no
+    index to ask, so there the directory is the list.
+    """
+    base = (root or REPO_ROOT).resolve()
+    spec = f"{DESIGNS_REL}/*/{pattern}"
+    done = subprocess.run(["git", "-C", str(base), "ls-files", "-z", "--", spec],
+                          capture_output=True, text=True)
+    if done.returncode != 0:
+        return sorted(base.glob(spec))
+    depth = len(Path(spec).parts)
+    return sorted(base / line for line in done.stdout.split("\0")
+                  if line and len(Path(line).parts) == depth
+                  and Path(line).match(spec) and (base / line).is_file())
+
+
+def tracked_designs(root: Path | None = None, marker: str = MANIFEST) -> list[str]:
+    """The names of the designs whose `<marker>` is tracked (`tracked_paths`)."""
+    base = (root or REPO_ROOT).resolve()
+    return sorted({p.relative_to(base).parts[1] for p in tracked_paths(base, marker)})
+
+
 def known_designs(root: Path | None = None) -> list[str]:
-    """Every `designs/*/design.yaml` — what `--design` accepts.
+    """Every tracked `designs/*/design.yaml` — the designs a `check` loop visits.
 
     A design with an `ndf/` tree but no manifest is a specification the flow
     cannot run; `scripts/ndf.py designs` still lints it. The two lists differ on
-    purpose, and `list` prints the difference rather than hiding it.
+    purpose, and `list` prints the difference rather than hiding it. Tracked
+    only, see `tracked_designs`; `--design <name>` still accepts any manifest
+    on disk.
     """
-    base = (root or REPO_ROOT).resolve()
-    return sorted(one.parent.name for one in (base / DESIGNS_REL).glob(f"*/{MANIFEST}"))
+    return tracked_designs(root, MANIFEST)
 
 
 def select_hdl(design: Design, hdl: str) -> Design:
@@ -801,10 +838,7 @@ def has_rtl(design: Design, root: Path | None = None) -> bool:
 def cmd_list(args) -> int:
     base = REPO_ROOT
     names = known_designs(base)
-    spec_only = sorted(
-        one.parent.parent.name for one in (base / DESIGNS_REL).glob("*/ndf/ndf.yaml")
-        if one.parent.parent.name not in names
-    )
+    spec_only = [one for one in tracked_designs(base, "ndf/ndf.yaml") if one not in names]
     if not names:
         print("no design manifests found under designs/*/design.yaml")
         return 1

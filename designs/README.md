@@ -442,11 +442,16 @@ scan reads staged paths as well as staged content, so a stray `git add` of such
 a tree is refused rather than merely discouraged.
 
 **To the flow it is a design like any other, and that is the requirement.**
-Discovery is the `designs/*/design.yaml` glob, so `scripts/flow.sh --design
-<name>` runs one with no edit to `flow.sh`, to [`../harness.yaml`](../harness.yaml),
+`--design <name>` reads `designs/<name>/design.yaml` by path, so `scripts/flow.sh
+--design <name>` runs one with no edit to `flow.sh`, to [`../harness.yaml`](../harness.yaml),
 or to this file — and an edit naming it would be the one thing that cannot
-happen. Two places had to learn the difference, and neither of them names
-anything:
+happen. What it never is, is *enumerated*: every list of designs (`design.py
+list` and every `check` loop, `ndf.py designs`, the tests that walk
+`designs/*/…`) comes from `tracked_paths` in [`../scripts/design.py`](../scripts/design.py),
+which reads the index rather than the disk. The user's checkout holds such a
+clone and no worktree does, so a list read off the disk once made one commit
+green in every worktree and red in that checkout. Two more places had to learn
+the difference, and neither of them names anything:
 
 - [`../scripts/ndf.py`](../scripts/ndf.py) asks which repository *owns* a tree
   before it calls a clause untracked (`_owner_repo`). `git ls-files` run here
@@ -463,8 +468,10 @@ anything:
 
 Everything else already held: one build root per design, the canonical shape as
 a function of the name, `flow:` answering for every stage. A clone gets no
-exemption from any of it — `design.py check` and `design-consistency.py check`
-run over it unchanged, and its `ndf/` lints under the same rules.
+exemption from any of it — `design.py check <name>` and
+`design-consistency.py check <name>` run over it unchanged, and its
+`ndf/` lints under the same rules (`ndf.py --design <name> check`); it is only
+left out of the loops that run when no design is named.
 
 ## One shape, and no exceptions
 

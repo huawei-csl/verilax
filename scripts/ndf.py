@@ -168,10 +168,22 @@ def known_designs(root: Path | None = None) -> list[str]:
     A manifest is the marker rather than the directory alone: a tree with no
     `ndf.yaml` lints, but with the manifest rules switched off, so it is not
     something to offer as a suggestion.
+
+    Tracked manifests only, the way `scripts/design.py` enumerates designs (its
+    `tracked_designs` is the one reader of that): a design that is a clone of
+    its own repository is in the user's checkout and in no worktree, so a list
+    read off the disk gave one commit two answers. `--design <name>` still
+    lints such a tree; it is only never listed.
     """
-    base = (root or REPO_ROOT).resolve()
-    return sorted(one.parent.parent.name
-                  for one in (base / DESIGNS_REL).glob("*/ndf/ndf.yaml"))
+    import importlib.util
+    module = sys.modules.get("design_manifest")
+    if module is None:
+        script = REPO_ROOT / "scripts" / "design.py"
+        spec = importlib.util.spec_from_file_location("design_manifest", script)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+    return module.tracked_designs(root, "ndf/ndf.yaml")
 
 ERROR = "error"
 # `owed` sits between them: the tree is not wrong, it is incomplete. A finding is

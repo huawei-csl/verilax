@@ -199,7 +199,7 @@ def test_the_board_shows_the_floor_or_says_unmeasured() -> None:
 
 
 def test_every_recorded_noise_yaml_parses_and_names_a_commit() -> None:
-    for p in sorted(REPO_ROOT.glob("designs/*/noise.yaml")):
+    for p in _load("design_manifest", "design.py").tracked_paths(REPO_ROOT, "noise.yaml"):
         data = NZ.load_yaml(p.read_text(encoding="utf-8"))
         assert data.get("design") == p.parent.name, p
         for stage in ("synth", "pnr"):

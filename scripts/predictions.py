@@ -155,8 +155,16 @@ def check_file(path: Path) -> list[Finding]:
 
 
 def default_files(repo: Path = REPO) -> list[Path]:
-    return sorted(list(repo.glob("designs/*/ITERATIONS.md"))
-                  + list(repo.glob("designs/*/experiments/*/README.md")))
+    """Tracked files only, through `design.py`'s one list of them (`tracked_paths`)."""
+    import importlib.util
+    dm = sys.modules.get("design_manifest")
+    if dm is None:
+        spec = importlib.util.spec_from_file_location("design_manifest", REPO / "scripts" / "design.py")
+        dm = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = dm
+        spec.loader.exec_module(dm)
+    return sorted(dm.tracked_paths(repo, "ITERATIONS.md")
+                  + dm.tracked_paths(repo, "experiments/*/README.md"))
 
 
 def facts_of(path: Path) -> dict[str, str]:
