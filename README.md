@@ -14,19 +14,21 @@ each stage actually measured — and what it did not.
 
 That is the claim. The repository measures it rather than asserting it:
 
+<!-- harness-report: written by scripts/harness.py report on every run; checked by scripts/tests/test_readme_headline.py -->
 ```console
 $ scripts/harness.py report
   6 of 7 named generators exist; they own 12 of 21 roles.
   9 of 20 roles survive a new NDF; the other 11 arrive with a human; 1 is vendored.
 ```
+<!-- /harness-report -->
 
-Eleven of twenty is the distance left to go, and each one is a named row in
-[`harness.yaml`](harness.yaml) rather than an omission. The twenty-first role,
-the architecture model, belongs to another repository and is not a gap. The habit that number
-comes from runs through everything below: **a gap is reported, never skipped.**
-`n/a` ("this design has no need of what the stage does") and `unserved` ("it is
-owed this and nothing here can provide it") are different claims, and no verdict
-in this repository collapses them.
+The roles that arrive with a human are the distance left to go, and each one is
+a named row in [`harness.yaml`](harness.yaml) rather than an omission. The
+vendored role, the architecture model, belongs to another repository and is not
+a gap. The habit that count comes from runs through everything below: **a gap
+is reported, never skipped.** `n/a` ("this design has no need of what the stage
+does") and `unserved` ("it is owed this and nothing here can provide it") are
+different claims, and no verdict in this repository collapses them.
 
 ### What one run produces
 

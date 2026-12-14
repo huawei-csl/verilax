@@ -1505,6 +1505,62 @@ def cmd_show(args) -> int:
     return 0
 
 
+def headline(manifest: dict) -> tuple[str, str]:
+    """The two numbers of HAR-VRD-003, as the two lines `report` ends its
+    coverage with — and as README.md quotes them (`sync_readme`)."""
+    gens = manifest["generators"].values()
+    have = sum(1 for g in gens if g.get("script", "none") != "none")
+    owned = sum(len(g.get("writes", [])) for g in gens if g.get("script", "none") != "none")
+    roles = manifest["roles"].values()
+    reproducible = sum(1 for r in roles if r.get("provenance") in ("generated", "agentic"))
+    # A vendored role is on neither side of the count: generating it here would
+    # be wrong, so it is not a gap, and it does not come out of a new NDF either
+    # (HAR-PROV-005, Q-003).
+    vendored = sum(1 for r in roles if r.get("provenance") == "vendored")
+    counted = len(manifest["roles"]) - vendored
+    return (f"{have} of {len(manifest['generators'])} named generators exist; they own "
+            f"{owned} of {len(manifest['roles'])} roles.",
+            f"{reproducible} of {counted} roles survive a new NDF; the other "
+            f"{counted - reproducible} arrive with a human; {vendored} "
+            f"{'is' if vendored == 1 else 'are'} vendored.")
+
+
+# README.md quotes the headline as the repository's claim, so every `report`
+# run puts what it just computed there (CLI-OUT-004). Only the region between
+# these two comments is generated; the prose around it carries no number.
+README = REPO_ROOT / "README.md"
+README_TAG = "harness-report"
+README_REGION = re.compile(rf"(<!--\s*{README_TAG}:[^>]*-->\n)(.*?)(<!--\s*/{README_TAG}\s*-->)",
+                           re.DOTALL)
+
+
+def readme_region(lines: tuple[str, ...]) -> str:
+    """What the README holds between its `harness-report` markers."""
+    body = "".join(f"  {line}\n" for line in lines)
+    return f"```console\n$ scripts/harness.py report\n{body}```\n"
+
+
+def sync_readme(lines: tuple[str, ...], path: Path = README) -> str:
+    """Rewrite README.md's quoted headline when it is not `lines`.
+
+    Returns the one line `report` prints about it, or "" when the README
+    already agrees (it is then not touched). A tree with no README, as in a
+    copy of `scripts/` alone, has nothing to keep true; a README that has lost
+    its markers is said, not guessed at."""
+    if not path.is_file():
+        return ""
+    text = path.read_text()
+    match = README_REGION.search(text)
+    if match is None:
+        return (f"{_rel(path)} has no <!-- {README_TAG}: --> region; "
+                f"its quoted headline was not checked")
+    want = readme_region(lines)
+    if match.group(2) == want:
+        return ""
+    path.write_text(text[:match.start(2)] + want + text[match.end(2):])
+    return f"{_rel(path)}: its quoted headline was stale; rewritten from this run"
+
+
 def cmd_report(args) -> int:
     """The gap list: what stands between a new NDF and a generated design."""
     manifest = load()
@@ -1519,8 +1575,8 @@ def cmd_report(args) -> int:
         # `from` is the column that answers the question this file was written
         # for. A role can be `present` in every tree and still be `hand` in every
         # tree, and then the repository has one harness per design rather than
-        # one generator — which is the state of ten of these nineteen rows; the
-        # nineteenth is vendored.
+        # one generator — which is the state of every row the headline counts
+        # as arriving with a human.
         prov = role.get("provenance", "")
         cells_plain, cells = [name, prov], [name, f"{c.green if prov in ('generated', 'agentic') else c.grey}{prov}{c.reset}"]
         for d in designs:
@@ -1558,27 +1614,15 @@ def cmd_report(args) -> int:
         grows.append(cells[:4] + (f"{colour}{cells[4]}{c.reset}",))
     table(("generator", "script", "provenance", "roles", "exists"), grows, gplain)
 
-    have = sum(1 for g in manifest["generators"].values()
-               if g.get("script", "none") != "none")
-    owned = sum(len(g.get("writes", [])) for g in manifest["generators"].values()
-                if g.get("script", "none") != "none")
-    total_roles = len(manifest["roles"])
-    reproducible = sum(1 for r in manifest["roles"].values()
-                       if r.get("provenance") in ("generated", "agentic"))
-    # A vendored role is on neither side of the count: generating it here would
-    # be wrong, so it is not a gap, and it does not come out of a new NDF either
-    # (HAR-PROV-005, Q-003).
-    vendored = sum(1 for r in manifest["roles"].values()
-                   if r.get("provenance") == "vendored")
-    counted = total_roles - vendored
+    lines = headline(manifest)
     print()
-    print(f"  {have} of {len(manifest['generators'])} named generators exist; they own "
-          f"{owned} of {total_roles} roles.")
-    print(f"  {reproducible} of {counted} roles survive a new NDF; the other "
-          f"{counted - reproducible} arrive with a human; {vendored} "
-          f"{'is' if vendored == 1 else 'are'} vendored.")
+    for line in lines:
+        print(f"  {line}")
     print(f"  {c.grey}`harness.py show <design>` prints the reason behind every n/a, in the\n"
           f"  words of the manifest that declared it. The burn-down is TODO #86.{c.reset}")
+    synced = sync_readme(lines)
+    if synced:
+        print(f"  {c.yellow}{synced}{c.reset}")
 
     # TODO.md lives in the private half (a link into verilax-private/); a clone
     # without it reports the designs and the worktrees, not the list.

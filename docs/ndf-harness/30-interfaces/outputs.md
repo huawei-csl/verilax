@@ -79,6 +79,16 @@ The output MUST contain, in this order:
 Without a design argument, `report` MUST also print the TODO burn-down and the
 worktree list. Those are governance and outside this tree's scope.
 
+Every `report` run, with or without a design argument, MUST then hold the
+repository's `README.md` to the two lines of [[HAR-VRD-003]] it just printed
+([[D-0045]]). The README quotes them between `<!-- harness-report: … -->` and
+`<!-- /harness-report -->`, as a `console` block that opens with
+`$ scripts/harness.py report`, and nothing else in it states either number.
+When the region differs, `report` MUST rewrite only the region and print one
+line saying it did; when it agrees, the file MUST NOT be written. A README
+without the markers MUST be said in one line and left as it is. A tree with no
+README has nothing to hold.
+
 ```text ndf:normative
 header  role  from  <design>…
 header  generator  script  provenance  roles  exists

@@ -11,6 +11,20 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-14 — `report` keeps the README's quoted headline true
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `30-interfaces/outputs.md`, `decisions/D-0045.md` (new) · prefixes
+  `CLI` `D` · baseline `spec-v0.1`
+- **Kind:** refined, decision
+- **Source:** [[D-0045]]; the user's direction of 2026-12-14.
+- **Clauses added:** `D-0045`
+- **Clauses modified:** `CLI-OUT-004` (every run holds `README.md`'s
+  `harness-report` region to the two lines of `HAR-VRD-003`, rewriting it only
+  when it differs). No `since=` or baseline change.
+- **Invalidates:** nothing counted. `harness.py report`'s figures are unchanged;
+  the README's region already agreed with them.
+
 ### 2026-12-14 — `impl` regenerated once from a tree alone: aes
 
 - **Author:** agent · **Commit:** this entry's
