@@ -107,15 +107,16 @@ cycle, with `err_code` the class of the condition that refused:
 3   syntax          a value outside its row's range; an Exp-Golomb code too long;
                     a modification or marking loop too long
 4   CAVLC           a bit string that is no code; TotalCoeff, total_zeros or
-                    run_before beyond its block
+                    run_before beyond its block; level_prefix above 15
 5   intra           a prediction mode that reads a sample not available
 6   reference       a reference index naming no picture; a list modification or
                     marking operation naming a frame not marked as it requires;
                     more reference frames than max(max_num_ref_frames, 1)
 7   frame_num       a gap in frame_num
 8   motion vector   a vector outside the range of DEC-SCOPE-002
-9   slice address   first_mb_in_slice not the next address; a macroblock beyond the
-                    frame; a picture unfinished when a new one starts or the stream ends
+9   slice address   first_mb_in_slice not the next address; a macroblock or a skip
+                    run beyond the frame; a picture unfinished when a new one starts
+                    or the stream ends
 10  RBSP end        the RBSP ends inside a syntax element
 ```
 

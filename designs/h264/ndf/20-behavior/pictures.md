@@ -134,8 +134,9 @@ report       one error, with its class (IO-ERR-001)
 the picture  being decoded is not announced
 references   every reference frame marked unused and its store released; a store
              awaiting pic_ready stays untouched until taken (IO-PIC-001)
-afterwards   NAL units discarded up to the first slice of an IDR picture, where
-             decoding starts again with the parameter sets already stored
+afterwards   slice NAL units discarded up to the first slice of an IDR picture,
+             where decoding starts again; parameter sets are stored as ever, and
+             nothing but a slice is discarded
 ```
 
 After a reset the decoder is in the same state as after a refusal, with no

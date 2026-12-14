@@ -70,7 +70,9 @@ from a projection to a specification ([[D-0002]]) and chose its profile, rate
 and memory plan ([[D-0003]], [[D-0004]], [[D-0005]]); the records of those
 choices, and [[D-0006]] to [[D-0008]], await the user's review.
 
-Nothing has decoded a stream yet. The golden model, the stream corpus and the
+The golden model exists and decodes the vendored archive's sample streams —
+Foreman, Akiyo, WW2, 300 P pictures among them — without a refusal or visible
+drift, but no independent decoder has checked it. The stream corpus and the
 implementation are still to write; no conforming decoder or encoder is
 installed where this repository runs ([[Q-003]]); the line buffers' macros are
 undecided ([[Q-004]]), and so is the inside of each unit ([[Q-005]]). The

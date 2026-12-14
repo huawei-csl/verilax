@@ -195,7 +195,7 @@ After the header, the slice's macroblocks MUST be read as follows, starting at
 ```text ndf:normative
 repeat:
     if the slice is P:
-        mb_skip_run                    ue(v)   a + mb_skip_run <= W H
+        mb_skip_run                    ue(v)   a + mb_skip_run <= W H, else class 9
         the next mb_skip_run macroblocks are P_Skip, a advancing past them
         if mb_skip_run > 0 and not more_rbsp_data(): stop
     macroblock_layer at address a      a < W H              DEC-MBL-001
