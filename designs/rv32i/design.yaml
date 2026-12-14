@@ -99,10 +99,7 @@ flow:
     cycle, in the conform-* legs (tests/test_rv32i_conform.py); this stage's own runner over the
     pycc backends does not exist for this design
   coverage:      run
-  isa:           unserved  the stage reaches a comparator the design provides
-    (designs/rv32i/sim/verif/verify_isa.py), joining the golden model designs/rv32i/tests/rv32i_model.py
-    (VER-MODEL-001) to a retire stream. Not written: the conform-* legs compare the core against
-    that model's per-cycle projection (tests/rv32i_cycle.py) instead, at the ports
+  isa:           run
   synth:         run
   lec:           run
   conform-synth: run

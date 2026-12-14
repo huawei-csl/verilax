@@ -108,6 +108,46 @@ MUST NOT be counted as a pass over the missing tail of the stream.
 
 `x0` MUST read zero in every event ([[CORE-RF-001]]).
 
+## What the ports carry of the stream {#VER-OBS-001}
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=VER-STREAM-001 depends-on=ARCH-PORT-001,EXEC-CPI-001,EXEC-HALT-002,MEM-IPORT-001 -->
+
+[[VER-STREAM-001]] obliges five fields across its two event shapes, and the
+core has no port that presents an event: [[ARCH-PORT-001]] carries a fetch
+address, a data access and the halt flag with its code. A comparator of the
+core's stream against the model's MUST read the core's events from those
+ports as this table states, field by field, and MUST report a field the table
+marks out of reach as not established, never as passing:
+
+```text ndf:normative
+join     ordered     event n of the core against event n of the model, every field the ports carry, from the first; the first difference ends it  VER-STREAM-001
+retire   pc          model pc        imem_addr_o in the running cycle that retires the event, which is running cycle n (EXEC-CPI-001)
+retire   x0..x31     model regs      out of reach: no port of ARCH-PORT-001 carries a register; a value reaches the data port only when an instruction stores it
+retire   next pc     model next_pc   imem_addr_o in the running cycle after it
+halt     pc          model pc        imem_addr_o in the last running cycle, the one that detects the halt; while halt_o is high it is a don't-care (EXEC-HALT-002)
+halt     fault code  model fault     fault_o in the first cycle halt_o is high (EXEC-HALT-003)
+```
+
+A running cycle is one sampled with `rst_ni` high and `halt_o` low. Three
+readings of the table:
+
+- **The index is the cycle.** Event `n` is running cycle `n` because
+  [[EXEC-CPI-001]] retires one instruction per clock; a core that stalled or
+  retired twice would shift every later `pc` and fail the join at the first
+  event it displaced, which is the outcome [[VER-CPI-001]] asks for.
+- **The halt is read across two cycles.** The cycle that detects a halt
+  retires nothing and still shows the offending `pc` on `imem_addr_o`; the
+  code appears on `fault_o` at the edge that ends it ([[EXEC-HALT-002]]).
+- **Registers are out of reach per event.** A program that stores its
+  registers makes their values visible on `dmem_wdata_o`, and the
+  `conform-*` legs compare every port in every cycle, stores included; that
+  is a comparison of ports, not of [[VER-STREAM-001]]'s register field after
+  every instruction, and this table does not count it as one. Reaching the
+  field means a port that carries the write-back, which is a change to
+  [[ARCH-PORT-001]] with clauses of its own.
+
+`scripts/ndf2comparator.py` writes the comparator from this table, the
+stream clause and the event types of [[VER-MODEL-001]]'s model.
+
 ## Programs arrive with their expected stream attached {#VER-CORPUS-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-GOAL-001 depends-on=VER-MODEL-001,VER-STREAM-001,CORE-RF-003 -->
 

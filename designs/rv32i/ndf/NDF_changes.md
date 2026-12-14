@@ -12,6 +12,23 @@ bump as needing explicit human approval.
 
 ---
 
+## 2026-12-14 — what the ports carry of the stream: VER-OBS-001
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `50-verification/model.md` · prefixes `VER` · baseline `spec-v0.1`
+- **Kind:** added
+- **Source:** this tree's [[ARCH-PORT-001]], [[EXEC-CPI-001]] and
+  [[EXEC-HALT-002]], read against [[VER-STREAM-001]]'s two event shapes; the
+  table form is the harness tree's D-0044 (`docs/ndf-harness/`).
+- **Clauses added:** `VER-OBS-001`: for each field [[VER-STREAM-001]] obliges,
+  where the core's ports carry it, or why they cannot. Four of five are
+  carried; the registers after write-back are out of reach.
+- **Clauses modified:** none. `since=0.1` on the new clause; no baseline change.
+- **Invalidates:** nothing measured. `scripts/ndf2comparator.py` writes
+  `designs/rv32i/sim/verif/verify_isa.py` from it, and the `isa` stage runs:
+  all 594 corpus programs, 59 319 events, agree with the model wherever the
+  ports reach, PARTIAL over the registers.
+
 ## 2026-12-09 — the power grid's IR-drop limit: CON-IR-001
 
 - **Author:** andri · **Commit:** this entry's

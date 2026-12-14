@@ -11,6 +11,24 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-14 — the stream comparator written from the tree: `ndf2comparator` exists
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `10-architecture/manifest/06-generators.md`, `05-roles.md`,
+  `07-stages.md` (absorbed from `harness.yaml`), `decisions/D-0044.md` (new) ·
+  prefixes `MAN` `D` · baseline `spec-v0.1`
+- **Kind:** manifest, decision
+- **Source:** [[D-0044]]; `scripts/ndf2comparator.py`, `scripts/stream_join.py`
+  and the first run of `rv32i`'s `isa` stage.
+- **Clauses added:** `MAN-GEN-007` (the generator), `D-0044`
+- **Clauses modified:** `MAN-ROLE-017` (`generator: ndf2comparator`; the `why:`
+  says the generator exists and why the role stays `hand`), `MAN-STAGE-017`
+  (the `why:` says what a design with no backend driver judges). No `since=` or
+  baseline change.
+- **Invalidates:** `harness.py report`'s generator count, 5 of 6 → 6 of 7, and
+  the roles they own, 11 → 12 of 21. The roles that survive a new NDF are
+  unchanged. `rv32i`'s `isa` row moves from `unserved` to `run`.
+
 ### 2026-12-14 — the SDC generated from a tree's constraint clauses: `ndf2constraints` exists
 
 - **Author:** agent · **Commit:** this entry's

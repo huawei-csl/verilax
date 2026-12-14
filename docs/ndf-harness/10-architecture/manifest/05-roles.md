@@ -449,7 +449,7 @@ roles:
     scope: design
     bound-by: [derived:designs/<name>/sim/verif/verify_isa.py]
     stages: [isa]
-    generator: none
+    generator: ndf2comparator
     provenance: hand
     why: |
       Where the differential test is actually made, and where a compute design's
@@ -465,8 +465,17 @@ roles:
       and engine binding — and stating in its own report which obligations a
       retire-only interface cannot reach, which is what the paragraph above asks
       of it. The comparator is the design's because the model is: `rv32i`'s
-      authority is a different ISA entirely, which is why its `isa: unserved`
-      row stays true rather than being served by somebody else's comparator.
+      authority is a different ISA entirely, so no design's comparator can serve
+      another's.
+
+      `ndf2comparator` now writes it from the tree (D-0044): the design's
+      observation table says, field by field, where its stream carries each
+      field the stream clause obliges or that it cannot, and the generated file
+      is that table over `scripts/stream_join.py`. `rv32i`'s is its output, and
+      its `isa` row runs: PARTIAL, because its ports carry `pc`, the next `pc`
+      and the halt and no register. The role stays `hand` while the other
+      designs that owe it state no table, the same rule as `constraints`
+      (D-0043).
 ```
 
 ## Role `liveness` {#MAN-ROLE-018}

@@ -23,6 +23,9 @@ reads a design's surface map with `pyyaml`.
 | [`design-consistency.py`](design-consistency.py) | Every design against **one** canonical shape, every path derived from the design's name. `check`, `report`, `rules`, `scaffold <name>`. `design.py` reads one manifest; this asks whether the manifests agree with each other, and greps the reader itself for a per-design `if`. Also holds the threshold flavour to one value per design: `vt:` in the manifest and `ASAP7_USE_VT` in every `pnr/config.mk`. |
 | [`ndf2rtl.py`](ndf2rtl.py) | The `impl` stage's generator: drive a design's NDF to a pyCircuit implementation, agentically, until a gate says it is done — source → mlir → verilog → elab → golden, re-run by this script after each round rather than reported by the agent. `--gate-only` measures and spawns nothing; `--dry-run` prints the brief. |
 | [`ndf2harness.py`](ndf2harness.py) | The same loop for a `dataflow` design's verification harness — the oracle, its satellites and its self-check, from `50-verification/` alone. Its gate is bound → model → independent → selfcheck → dut, and `independent` is measured on the model module's own AST: an oracle that reads the implementation cannot disagree with it. |
+| [`ndf2constraints.py`](ndf2constraints.py) | The `constraints` role's generator: a design's SDC from the rows of its constraint clauses. `--gate` evaluates the generated and the bound SDC in a recording Tcl interpreter and compares constraints, not text. |
+| [`ndf2comparator.py`](ndf2comparator.py) | The `stream-comparator` role's generator: a compute design's `sim/verif/verify_isa.py` from the observation table its tree states, the stream clause that table names and the event types of the model the tree names. `--gate` says per design whether the bound comparator is current, unwritten, hand-written or unstated. |
+| [`stream_join.py`](stream_join.py) | The join a generated comparator calls: a design's event stream against its model's, event for event, with every obligation its interface cannot reach reported as not established and the verdict capped at PARTIAL. |
 | [`wt.sh`](wt.sh) | How a change reaches `main` when several agents work at once: each gets its own worktree under `.agents/worktrees/` on a `wt/<slug>` branch (`new`), commits and runs the gates there (`verify`), and `land` rebases onto `main`, re-verifies if `main` moved, and fast-forwards it under a lock, carrying the main checkout's uncommitted edits across. Also `adopt`, `sub`, `ls`, `rm`, and the agent's worktree hooks. The root [README](../README.md#making-a-change-one-worktree-each) says how to use it. |
 | [`problem-issue.sh`](problem-issue.sh) | Open a GitHub issue, labelled `blocker`, for a major blocker recorded in `PROBLEMS.md` (kept in the private half). `P-NNNN [--dry-run]`. Scans the title and body for forbidden terms first, since issue text never passes the commit hooks; refuses unless run on `main` with the entry landed, and refuses a second issue for the same id. Prints `GH-<n>`. |
 | [`slurm/`](slurm/README.md) | Run the flow on a SLURM cluster instead of this host — sync the checkout, queue the job, bring the results back. `flow.sh` runs there **unchanged**, which is what makes a cluster number comparable with a local one; the wrapper's whole contribution is an environment, a provenance header and a tree hash that refuses to submit against a checkout that is not yours. The cluster's identity lives in one untracked file. |
@@ -103,13 +106,11 @@ this repository:
 | Script | What it would be |
 |--------|------------------|
 | `ndf2programs.py` | The `compute` counterpart of `ndf2harness.py`: emit the programs a conformance criterion names, run them on the architecture model, keep the ordered event stream as the expected response. `rv32i`'s corpus already has this shape and is hand-written against that one tree. |
-| `ndf2constraints.py` | An SDC from `40-constraints/` — a transcription currently typed out beside the clauses it transcribes, and the smaller of the two. |
 
-Both carry `script: none` in the manifest rather than a path: that is the
-finding, not an oversight, and it is the difference between these two and the
-generators above them, which have a gate and an evidence file as well as a
-script. Between them they own 2 of the 19 roles; `harness.py report` prints the
-count and which design is owed what.
+It carries `script: none` in the manifest rather than a path: that is the
+finding, not an oversight, and it is the difference between it and the
+generators above, which have a gate and an evidence file as well as a
+script. `harness.py report` prints the count and which design is owed what.
 
 `flow.sh` reaches none of the four generators — it names `ndf2rtl.py` in the
 `impl` and `unit` MISSING messages and in `needs_impl`, which every

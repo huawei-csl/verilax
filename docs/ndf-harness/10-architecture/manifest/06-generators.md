@@ -106,6 +106,40 @@ generators:
       corpus description out of any NDF, and it still does not exist.
 ```
 
+## Generator `ndf2comparator` {#MAN-GEN-007}
+<!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=HAR-GEN-001 derived-from=harness.yaml -->
+
+```text ndf:normative
+  ndf2comparator:
+    script: scripts/ndf2comparator.py
+    provenance: generated
+    reads: [designs/<name>/ndf, ndf-meta:model]
+    writes: [stream-comparator]
+    gate: current | unwritten | hand | unstated | unread
+    evidence: designs/<name>/build/ndf2comparator/gates.tsv
+    reproduce: <python> scripts/ndf2comparator.py --design <name> --out <out>
+    note: |
+      Writes a compute design's stream comparator from three things its tree
+      states (D-0044): the observation table, one `ndf:normative` block opening
+      with a `join` row and holding one row per obligation, with where the
+      design's stream carries it or why it cannot; the stream clause that row
+      names, whose `<shape>  (<field>, ...)` rows are the obligations; and the
+      event types (`NamedTuple`s) of the model a clause names with `model=`.
+      The three are held to each other, so a field no row covers is an error
+      and not a narrower comparator. The output is a table over
+      `scripts/stream_join.py`, which owns the join, the report and the exit
+      status, and reports every unreachable field as not established.
+      Deterministic, hence `generated`. It writes the `ordered` join; a tree
+      asking for another is `unread`.
+
+      The first run (2026-12-14): `rv32i` is `current`, and its `isa` stage
+      joins all 594 corpus programs, 59 319 events, PARTIAL over the register
+      field its ports do not carry. `cv32e40p`, `ibex`, `mempool`,
+      `mempool-pulp` and `xiangshan` are `unstated`: none states an
+      observation table. Of them only the two `mempool` designs bind a
+      runner, and neither binds a model yet.
+```
+
 ## Generator `ndf2constraints` {#MAN-GEN-004}
 <!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=HAR-GEN-001 derived-from=harness.yaml -->
 

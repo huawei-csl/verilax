@@ -552,7 +552,7 @@ roles:
     scope: design
     bound-by: [derived:designs/<name>/sim/verif/verify_isa.py]
     stages: [isa]
-    generator: none
+    generator: ndf2comparator
     provenance: hand
     why: |
       Where the differential test is actually made, and where a compute design's
@@ -568,8 +568,17 @@ roles:
       and engine binding — and stating in its own report which obligations a
       retire-only interface cannot reach, which is what the paragraph above asks
       of it. The comparator is the design's because the model is: `rv32i`'s
-      authority is a different ISA entirely, which is why its `isa: unserved`
-      row stays true rather than being served by somebody else's comparator.
+      authority is a different ISA entirely, so no design's comparator can serve
+      another's.
+
+      `ndf2comparator` now writes it from the tree (D-0044): the design's
+      observation table says, field by field, where its stream carries each
+      field the stream clause obliges or that it cannot, and the generated file
+      is that table over `scripts/stream_join.py`. `rv32i`'s is its output, and
+      its `isa` row runs: PARTIAL, because its ports carry `pc`, the next `pc`
+      and the halt and no register. The role stays `hand` while the other
+      designs that owe it state no table, the same rule as `constraints`
+      (D-0043).
 
   liveness:
     title: the independent verdict that the design is still running
@@ -751,6 +760,34 @@ generators:
       programs and its golden model supplies each one's stream (TODO #87) — but
       it is HAND-written against one tree; this generator is what would read the
       corpus description out of any NDF, and it still does not exist.
+  ndf2comparator:
+    script: scripts/ndf2comparator.py
+    provenance: generated
+    reads: [designs/<name>/ndf, ndf-meta:model]
+    writes: [stream-comparator]
+    gate: current | unwritten | hand | unstated | unread
+    evidence: designs/<name>/build/ndf2comparator/gates.tsv
+    reproduce: <python> scripts/ndf2comparator.py --design <name> --out <out>
+    note: |
+      Writes a compute design's stream comparator from three things its tree
+      states (D-0044): the observation table, one `ndf:normative` block opening
+      with a `join` row and holding one row per obligation, with where the
+      design's stream carries it or why it cannot; the stream clause that row
+      names, whose `<shape>  (<field>, ...)` rows are the obligations; and the
+      event types (`NamedTuple`s) of the model a clause names with `model=`.
+      The three are held to each other, so a field no row covers is an error
+      and not a narrower comparator. The output is a table over
+      `scripts/stream_join.py`, which owns the join, the report and the exit
+      status, and reports every unreachable field as not established.
+      Deterministic, hence `generated`. It writes the `ordered` join; a tree
+      asking for another is `unread`.
+
+      The first run (2026-12-14): `rv32i` is `current`, and its `isa` stage
+      joins all 594 corpus programs, 59 319 events, PARTIAL over the register
+      field its ports do not carry. `cv32e40p`, `ibex`, `mempool`,
+      `mempool-pulp` and `xiangshan` are `unstated`: none states an
+      observation table. Of them only the two `mempool` designs bind a
+      runner, and neither binds a model yet.
   ndf2constraints:
     script: scripts/ndf2constraints.py
     provenance: generated
@@ -1455,7 +1492,10 @@ stages:
       C++ that pycc lowers from the design's MLIR, not the Verilog: it reaches the
       RTL only through `check-backends`, which ties that model to the Verilog
       cycle for cycle. That is why it is its own stage and not a level inside
-      `conform-rtl`, whose subject is the RTL itself.
+      `conform-rtl`, whose subject is the RTL itself. A design with no driver
+      over its backends judges what its `program-runner` drives instead, and its
+      script says so: `rv32i`'s runner is the Verilator harness over the
+      emitted Verilog, and its stream is read off the core's ports.
 
       The only check in the flow whose authority is outside the emitted pair.
       Everything else here compares the design against another description of

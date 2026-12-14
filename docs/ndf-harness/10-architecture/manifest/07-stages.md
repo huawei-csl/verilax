@@ -718,7 +718,10 @@ stages:
       C++ that pycc lowers from the design's MLIR, not the Verilog: it reaches the
       RTL only through `check-backends`, which ties that model to the Verilog
       cycle for cycle. That is why it is its own stage and not a level inside
-      `conform-rtl`, whose subject is the RTL itself.
+      `conform-rtl`, whose subject is the RTL itself. A design with no driver
+      over its backends judges what its `program-runner` drives instead, and its
+      script says so: `rv32i`'s runner is the Verilator harness over the
+      emitted Verilog, and its stream is read off the core's ports.
 
       The only check in the flow whose authority is outside the emitted pair.
       Everything else here compares the design against another description of
