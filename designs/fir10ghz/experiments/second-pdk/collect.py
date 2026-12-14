@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """second-pdk's collector: every routed point into points.tsv, the pair judged into summary.tsv.
 
-    collect.py <out> <top> --asap7-ps 113 --ng45-ps 275 [--commit <sha>]
+    collect.py <out> <top> --asap7-ps 113 --ng45-ps 275 [--firn-ps <ps>] [--commit <sha>] [--firn-commit <sha>]
 
-A point is ORFS variant `<platform>-<arm>-s<seed>` (nangate45's carry `-<ps>ps`),
+A point is ORFS variant `<platform>-<arm>-s<seed>` (nangate45's and firn7p5t's
+carry `-<ps>ps`; only those at the run's target are read),
 under <out>/<platform>/pnr. Per point, from its own 6_report.json and final
 netlist: the achieved period (target − worst setup slack, the clock sweep's
 arithmetic, so a miss still says where the layout can be clocked), ORFS's
@@ -32,10 +33,11 @@ import statistics
 import sys
 from pathlib import Path
 
-UNIT_PS = {"asap7": 1.0, "nangate45": 1000.0}   # liberty time unit, in ps
+UNIT_PS = {"asap7": 1.0, "nangate45": 1000.0, "firn7p5t": 1000.0}   # liberty time unit, in ps
 ADDERS = {
     "asap7": re.compile(r"^\s*(FAx1|HAxp5)_ASAP7_75t_\w+\s", re.M),
     "nangate45": re.compile(r"^\s*(FA_X1|HA_X1)\s", re.M),
+    "firn7p5t": re.compile(r"^\s*(FAx1|HAx1)_firn_\w+\s", re.M),
 }
 METRICS = [("period_ps", "achieved period, ps"),
            ("fmax_period_ps", "reg→reg period (ORFS fmax), ps"),
@@ -53,13 +55,13 @@ def points(out: Path, top: str, target: dict[str, float]) -> list[dict]:
     rows = []
     for plat, unit in UNIT_PS.items():
         logs = out / plat / "pnr" / "logs" / plat / top
-        if not logs.is_dir():
+        if not logs.is_dir() or target.get(plat) is None:
             continue
         for d in sorted(logs.iterdir()):
             m = NAME.match(d.name)
             if not m or m["plat"] != plat:
                 continue
-            if plat == "nangate45" and float(m["ps"] or -1) != target[plat]:
+            if plat != "asap7" and float(m["ps"] or -1) != target[plat]:
                 continue                       # another probe's period
             rep = d / "6_report.json"
             if not rep.is_file():
@@ -136,13 +138,17 @@ def main() -> int:
     ap.add_argument("top")
     ap.add_argument("--asap7-ps", type=float, required=True)
     ap.add_argument("--ng45-ps", type=float, required=True)
+    ap.add_argument("--firn-ps", type=float, default=None)
     ap.add_argument("--commit", default="?")
+    ap.add_argument("--firn-commit", default=None, help="the host-local Firn clone's commit")
     a = ap.parse_args()
-    rows = points(a.out, a.top, {"asap7": a.asap7_ps, "nangate45": a.ng45_ps})
+    rows = points(a.out, a.top, {"asap7": a.asap7_ps, "nangate45": a.ng45_ps, "firn7p5t": a.firn_ps})
     if not rows:
         print("collect: no points under", a.out, file=sys.stderr)
         return 1
     head = f"# second-pdk at {a.commit}; asap7 {a.asap7_ps:g} ps, nangate45 {a.ng45_ps:g} ps"
+    if a.firn_ps is not None:
+        head += f", firn7p5t {a.firn_ps:g} ps (Firn {a.firn_commit or '?'})"
     tsv(rows, a.out / "points.tsv", head)
     summary = judge(rows)
     tsv(summary, a.out / "summary.tsv", head)

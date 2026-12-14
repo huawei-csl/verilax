@@ -2,10 +2,11 @@
 #
 # Does D-0025's gain, no full-adder cells, hold on a second PDK (TODO #181)?
 #
-#   scripts/experiment.py run fir10ghz/second-pdk                              # both platforms, both arms, seeds 1-4
+#   scripts/experiment.py run fir10ghz/second-pdk                              # every platform (Firn if cloned), both arms, seeds 1-4
 #   scripts/experiment.py run fir10ghz/second-pdk -- --platforms nangate45     # one platform
 #   scripts/experiment.py run fir10ghz/second-pdk -- --ng45-ps 1100 --seeds 1  # a probe at another period
 #   scripts/experiment.py run fir10ghz/second-pdk -- --jobs 4 --cores 8 --reuse
+#   scripts/experiment.py run fir10ghz/second-pdk -- --platforms firn7p5t --firn-ps 130 --seeds 1   # Firn (TODO #184)
 #
 # ── THE PAIR ──────────────────────────────────────────────────────────────
 # ITERATIONS.md I8g / D-0025: ORFS's synthesis runs yosys's extract_fa and maps
@@ -18,7 +19,7 @@
 #   fa     ADDER_MAP_FILE = the platform's own cells_adders map   (the "before")
 #   nofa   ADDER_MAP_FILE empty                                     (the "after", D-0025)
 #
-# on two platforms:
+# on three platforms:
 #
 #   asap7      the design's own config.mk and SDC, untouched but for the arm —
 #              the gain re-measured on today's RTL, the reference for the sign
@@ -27,6 +28,10 @@
 #              period, the I/O clock's source latencies, the ideal clock latency,
 #              and D-0025's 10 ps repair margin. The 20 % I/O share is a ratio and
 #              stays.
+#   firn7p5t   Firn, our own PDK (TODO #184): firn7p5t.mk beside this file, the
+#              SDC converted the same way with --firn-ps. Firn is not public, so
+#              it is read from a host-local clone, $FIRN_ROOT (hdl/scripts/local.env);
+#              without one the default run leaves the platform out and says so.
 #
 # ── THE NOISE FLOOR ───────────────────────────────────────────────────────
 # Each (platform, arm) is routed once per seed on the same logic with every
@@ -42,7 +47,7 @@
 #
 # ── WHAT IT IS NOT ────────────────────────────────────────────────────────
 # Not a stage and never a headline figure: CON-TECH-001 pins ASAP7. No lec and no
-# conform-pnr on the nangate45 layouts (no Verilator models of its cells here);
+# conform-pnr on the nangate45 or firn7p5t layouts (no Verilator models of their cells);
 # both arms are ORFS's own synthesis of one RTL, which the design's lec already
 # checks on ASAP7 in the `nofa` arm.
 
@@ -60,20 +65,23 @@ die()  { printf '\033[31m[2pdk]\033[0m %s\n' "$*" >&2; exit 1; }
 
 HERE="${REPO_DIR}/designs/fir10ghz/experiments/second-pdk"
 PY="${PYTHON:-python3}"
-PLATFORMS="asap7,nangate45"
+PLATFORMS="asap7,nangate45,firn7p5t"
+PLATFORMS_GIVEN=0
 ARMS="fa,nofa"
 SEEDS="1,2,3,4"
 NG45_PS=""                                   # nangate45's target in ps; the default is below
+FIRN_PS=""                                   # firn7p5t's, likewise
 JOBS=4
 CORES=8
 REUSE=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --platforms) PLATFORMS="$2"; shift 2 ;;
+        --platforms) PLATFORMS="$2"; PLATFORMS_GIVEN=1; shift 2 ;;
         --arms)      ARMS="$2"; shift 2 ;;
         --seeds)     SEEDS="$2"; shift 2 ;;
         --ng45-ps)   NG45_PS="$2"; shift 2 ;;
+        --firn-ps)   FIRN_PS="$2"; shift 2 ;;
         --jobs)      JOBS="$2"; shift 2 ;;
         --cores)     CORES="$2"; shift 2 ;;
         --reuse)     REUSE=1; shift ;;
@@ -109,6 +117,27 @@ ASAP7_PS=$(sed -nE 's/^set[[:space:]]+clk_period[[:space:]]+([0-9.]+).*/\1/p' "$
 # the 113 ps the ASAP7 SDC sits at.
 NG45_PS="${NG45_PS:-275}"
 case "${NG45_PS}" in ''|*[!0-9]*) die "--ng45-ps takes whole picoseconds, got '${NG45_PS}'" ;; esac
+# firn7p5t's default target: its own `nofa` wall, found the same way (README).
+FIRN_PS="${FIRN_PS:-135}"
+case "${FIRN_PS}" in ''|*[!0-9]*) die "--firn-ps takes whole picoseconds, got '${FIRN_PS}'" ;; esac
+
+# ── Firn: a host-local clone, never part of this repository ──────────────
+# The platform is read in place through ORFS's PLATFORM_HOME: a directory under
+# <out> holding one link, firn7p5t -> $FIRN_ROOT/stage5/platform/firn7p5t. The
+# clone's commit is recorded beside the results, since nothing here pins it.
+FIRN_PLAT=""
+FIRN_COMMIT=""
+case ",${PLATFORMS}," in *,firn7p5t,*)
+    if [ -n "${FIRN_ROOT:-}" ] && [ -d "${FIRN_ROOT}/stage5/platform/firn7p5t" ]; then
+        FIRN_PLAT="${FIRN_ROOT}/stage5/platform/firn7p5t"
+        FIRN_COMMIT=$(git -C "${FIRN_ROOT}" describe --always --dirty 2>/dev/null || echo '?')
+    elif [ "${PLATFORMS_GIVEN}" = 1 ]; then
+        die "firn7p5t: no Firn clone — set FIRN_ROOT in hdl/scripts/local.env (Firn is not public; see the README)"
+    else
+        bad "firn7p5t: unavailable (FIRN_ROOT is unset or holds no stage5/platform/firn7p5t) — left out"
+        PLATFORMS=$(printf '%s' ",${PLATFORMS}," | sed 's/,firn7p5t,/,/; s/^,//; s/,$//')
+    fi ;;
+esac
 
 # ── the netlists: one permutation per seed, shared by every platform and arm ──
 for k in ${SEEDS//,/ }; do
@@ -122,12 +151,12 @@ write_verilog -noattr ${nl}" >/dev/null 2>&1 || die "seed ${k}: the permuted net
 done
 
 # ── the per-platform constraints ──────────────────────────────────────────
-# nangate45's liberty is in ns: every time in the SDC is scaled by NG45/ASAP7
-# and divided by 1000. Only the lines that carry a time are touched.
-ng45_sdc() {
-    local f
-    f=$("${PY}" -c "print(${NG45_PS}/${ASAP7_PS})")
-    awk -v f="${f}" -v p="${NG45_PS}" '
+# nangate45's and Firn's liberty are in ns: every time in the SDC is scaled by
+# <target>/ASAP7 and divided by 1000. Only the lines that carry a time are touched.
+ns_sdc() {
+    local ps=$1 f
+    f=$("${PY}" -c "print(${ps}/${ASAP7_PS})")
+    awk -v f="${f}" -v p="${ps}" '
         function ns(x) { return sprintf("%.4f", x * f / 1000) }
         /^set[ \t]+clk_period[ \t]/    { print "set clk_period      " sprintf("%.4f", p / 1000); next }
         /^set[ \t]+io_lat_early[ \t]/  { print "set io_lat_early     " ns($3); next }
@@ -137,14 +166,23 @@ ng45_sdc() {
 }
 SDC_ASAP7="${SDC}"
 SDC_NG45="${OUT}/nangate45-${NG45_PS}ps.sdc"
-ng45_sdc > "${SDC_NG45}"
+ns_sdc "${NG45_PS}" > "${SDC_NG45}"
 NG45_MARGIN=$("${PY}" -c "print(round(10 * ${NG45_PS} / ${ASAP7_PS} / 1000, 4))")
+SDC_FIRN="${OUT}/firn7p5t-${FIRN_PS}ps.sdc"
+FIRN_MARGIN=$("${PY}" -c "print(round(10 * ${FIRN_PS} / ${ASAP7_PS} / 1000, 4))")
+if [ -n "${FIRN_PLAT}" ]; then
+    ns_sdc "${FIRN_PS}" > "${SDC_FIRN}"
+    mkdir -p "${OUT}/firn7p5t/platforms"
+    ln -sfn "${FIRN_PLAT}" "${OUT}/firn7p5t/platforms/firn7p5t"
+    printf '%s\n' "${FIRN_COMMIT}" > "${OUT}/firn7p5t/firn-commit"
+fi
 
 # ── one point ─────────────────────────────────────────────────────────────
 run_point() {
     local plat=$1 arm=$2 k=$3 v work log cfg sdc adders tag
     v="${plat}-${arm}-s${k}"
     [ "${plat}" = nangate45 ] && v="${v}-${NG45_PS}ps"
+    [ "${plat}" = firn7p5t ] && v="${v}-${FIRN_PS}ps"
     work="${OUT}/${plat}/pnr"; log="${OUT}/${plat}/${v}.log"
     mkdir -p "${work}"
     if [ "${REUSE}" = 1 ] && [ -f "${work}/logs/${plat}/${DESIGN_TOP}/${v}/6_report.json" ]; then
@@ -161,6 +199,11 @@ run_point() {
             cfg="${HERE}/nangate45.mk"; sdc="${SDC_NG45}"
             adders="${ORFS}/platforms/nangate45/cells_adders.v"
             extra+=(SETUP_SLACK_MARGIN="${NG45_MARGIN}") ;;
+        firn7p5t)
+            cfg="${HERE}/firn7p5t.mk"; sdc="${SDC_FIRN}"
+            tag=$(sed -nE 's/^export[[:space:]]+VT_LIST[[:space:]]*=[[:space:]]*([A-Z]+)VT.*/\1/p' "${cfg}")
+            adders="${FIRN_PLAT}/yoSys/cells_adders_${tag}.v"
+            extra+=(SETUP_SLACK_MARGIN="${FIRN_MARGIN}" PLATFORM_HOME="${OUT}/firn7p5t/platforms") ;;
         *) bad "${v}: unknown platform"; return 0 ;;
     esac
     [ -f "${adders}" ] || { bad "${v}: no adder map ${adders}"; return 0; }
@@ -183,8 +226,9 @@ for p in ${PLATFORMS//,/ }; do for a in ${ARMS//,/ }; do for k in ${SEEDS//,/ };
 done; done; done
 
 step "rtl      ${RTL#"${REPO_DIR}/"} (not regenerated)"
-step "asap7    ${ASAP7_PS} ps, the design's own SDC and config.mk"
-step "ng45     ${NG45_PS} ps (x$("${PY}" -c "print(round(${NG45_PS}/${ASAP7_PS},3))")), margin ${NG45_MARGIN} ns, ${SDC_NG45#"${REPO_DIR}/"}"
+case ",${PLATFORMS}," in *,asap7,*) step "asap7    ${ASAP7_PS} ps, the design's own SDC and config.mk" ;; esac
+case ",${PLATFORMS}," in *,nangate45,*) step "ng45     ${NG45_PS} ps (x$("${PY}" -c "print(round(${NG45_PS}/${ASAP7_PS},3))")), margin ${NG45_MARGIN} ns, ${SDC_NG45#"${REPO_DIR}/"}" ;; esac
+[ -n "${FIRN_PLAT}" ] && step "firn     ${FIRN_PS} ps (x$("${PY}" -c "print(round(${FIRN_PS}/${ASAP7_PS},3))")), margin ${FIRN_MARGIN} ns, Firn ${FIRN_COMMIT} at \$FIRN_ROOT"
 step "points   ${#POINTS[@]} layout(s), ${JOBS} at a time, ${CORES} threads each"
 step "out      ${OUT#"${REPO_DIR}/"}"
 running=0
@@ -198,6 +242,7 @@ wait
 
 # ── the table ─────────────────────────────────────────────────────────────
 "${PY}" "${HERE}/collect.py" "${OUT}" "${DESIGN_TOP}" \
-    --asap7-ps "${ASAP7_PS}" --ng45-ps "${NG45_PS}" \
+    --asap7-ps "${ASAP7_PS}" --ng45-ps "${NG45_PS}" --firn-ps "${FIRN_PS}" \
+    ${FIRN_COMMIT:+--firn-commit "${FIRN_COMMIT}"} \
     --commit "$(git describe --always --dirty 2>/dev/null || echo '?')" || die "collect.py failed"
 good "tables   ${OUT#"${REPO_DIR}/"}/points.tsv, summary.tsv"

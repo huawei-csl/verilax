@@ -16,36 +16,54 @@ cell, `FAx1`, a weak one (35–44 ps a layer), so this is the gain most likely
 
 **The platform.** `nangate45`, the user's choice (2026-12-11): ORFS's most
 mature platform, and one with its own adder map (`FA_X1`, `HA_X1`), so the
-`fa` arm means the same thing on both platforms. Firn, our own PDK, follows as
-TODO #184. Not chosen: `sky130hd` and `gf180` (real processes, slower runs),
+`fa` arm means the same thing on both platforms. Firn, our own PDK, is the
+third (below). Not chosen: `sky130hd` and `gf180` (real processes, slower runs),
 `ihp-sg13g2` (no adder map, so no `fa` arm). The result is cited from the I8g
 and I8 rows of `ITERATIONS.md`; the logs get no "second PDK" column (the
 user's choice: it would be `—` on almost every row).
 
+**The third platform, Firn** (TODO #184): `firn7p5t`, our own predictive 7 nm
+PDK. It is an ASAP7 twin, with ASAP7's geometry and metal stack but its own
+device cards, cells and Liberty. So it asks something nangate45 cannot: does
+the gain survive a different library on the *same* kind of process? Firn
+has its own adder map too (`FAx1_firn`, `HAx1_firn`, inverted outputs like
+ASAP7's). **Firn is not public yet**, so it is not in this repository, not
+even as a submodule: [`run.sh`](run.sh) reads the platform from a host-local
+clone, `$FIRN_ROOT/stage5/platform/firn7p5t`, through ORFS's `PLATFORM_HOME`.
+`FIRN_ROOT` goes in `hdl/scripts/local.env`. A run records the clone's commit
+in `<out>/firn7p5t/firn-commit` and in the tables' header. Without a clone, a
+default run leaves Firn out and says so. Firn becomes a submodule once it is
+public.
+
 ## Method
 
 ```sh
-scripts/experiment.py run fir10ghz/second-pdk                            # 2 platforms × 2 arms × 4 seeds
+scripts/experiment.py run fir10ghz/second-pdk                            # 3 platforms (Firn if cloned) × 2 arms × 4 seeds
 scripts/experiment.py run fir10ghz/second-pdk -- --seeds 1,2,3,4,5,6     # what the result below ran
 scripts/experiment.py run fir10ghz/second-pdk -- --platforms nangate45 --ng45-ps 300 --seeds 1   # a probe
+scripts/experiment.py run fir10ghz/second-pdk -- --platforms firn7p5t --seeds 1,2,3,4,5,6,7,8,9,10,11,12   # Firn's result below
 ```
 
 [`run.sh`](run.sh) routes today's emitted RTL (`scripts/flow.sh --design
-fir10ghz --to rtl`) in two arms on two platforms:
+fir10ghz --to rtl`) in two arms on three platforms:
 
 | | `fa` (before) | `nofa` (after, D-0025) |
 | --- | --- | --- |
 | `asap7` | the design's `config.mk` and SDC, `ADDER_MAP_FILE` = `cells_adders_SL.v` | the design's `config.mk` and SDC as they are |
 | `nangate45` | [`nangate45.mk`](nangate45.mk), `ADDER_MAP_FILE` = `cells_adders.v` | `nangate45.mk`, `ADDER_MAP_FILE` empty |
+| `firn7p5t` | [`firn7p5t.mk`](firn7p5t.mk), `ADDER_MAP_FILE` = Firn's `cells_adders_SL.v` | `firn7p5t.mk`, `ADDER_MAP_FILE` empty |
 
 - **The ASAP7 row is re-measured, not quoted.** I8g ran on I7's RTL at
   166.7 ps; the RTL and the period (113 ps) have moved since, so the claim's
   sign today is taken from this run, beside the second platform's.
 - **`nangate45.mk` is the design's `config.mk` minus what is ASAP7-only** (the
   threshold flavour, the TC/BC corners; nangate45 has one typical library) and
-  nothing else: same utilisation, density, kept modules.
+  nothing else: same utilisation, density, kept modules. **`firn7p5t.mk`**
+  is the same, with ASAP7's threshold flavour mapped to Firn's (`SLVT`), the
+  NLDM timing model (Firn refuses to run without a stated one; the ASAP7 arm
+  reads NLDM too) and Firn's single typical corner (TT 0.70 V, 25 °C).
 - **The SDC is the design's, converted to ns with every time scaled by one
-  factor**, `--ng45-ps / 113`: the period, the I/O clock's source latencies,
+  factor**, `--ng45-ps / 113` (Firn's Liberty is in ns too: `--firn-ps / 113`): the period, the I/O clock's source latencies,
   the ideal clock latency, and D-0025's 10 ps repair margin
   (`SETUP_SLACK_MARGIN`). The 20 % I/O share is a ratio and stays.
 - **nangate45's period, 275 ps,** is its own `nofa` wall, found by probes, as
@@ -67,10 +85,13 @@ fir10ghz --to rtl`) in two arms on two platforms:
 
 **What it is not.** Not a stage and never a headline figure: CON-TECH-001 pins
 ASAP7, and nothing in the flow reads this directory. No `lec` or `conform-pnr`
-on nangate45 (no Verilator models of its cells here): both arms are ORFS's own
-synthesis of one RTL, and the `nofa` arm on ASAP7 is the design's own flow,
-which `lec` checks. One design, one gain, one second platform: a gain that
-holds here is evidence for the mechanism, not a law.
+on nangate45 or Firn (no Verilator models of their cells here): both arms are
+ORFS's own synthesis of one RTL, and the `nofa` arm on ASAP7 is the design's
+own flow, which `lec` checks. Firn runs on this repository's ORFS (26Q2), not
+the 26Q4 Firn pins: one ORFS for all three platforms is what makes them
+comparable here, and Firn's figures from this run are not Firn's own pinned
+data. One design, one gain, two more platforms: a gain that holds here is
+evidence for the mechanism, not a law.
 
 ## RESULT — 2026-12-11, at `f1946bd5`
 
