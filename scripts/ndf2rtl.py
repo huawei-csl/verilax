@@ -5,6 +5,8 @@
     scripts/ndf2rtl.py --design fir --gate-only   # just run the acceptance gate and report
     scripts/ndf2rtl.py --design fir --dry-run     # print the brief and the gate, run nothing
     scripts/ndf2rtl.py --design fir --rounds 8    # more attempts (default 5)
+    scripts/ndf2rtl.py --design aes --note clean-room.md --deny 'Read(/x/**)'
+                                                  # a regeneration under extra rules
 
 `designs/<name>/ndf/` is a complete normative description of a design and
 `designs/<name>/design.yaml` says where its implementation belongs. For three of
@@ -670,6 +672,13 @@ def main(argv=None) -> int:
                     help="passed to agent (default: acceptEdits)")
     ap.add_argument("--allow", action="append", default=[],
                     help="an extra --allowedTools entry; repeatable")
+    ap.add_argument("--note", default=None, metavar="FILE",
+                    help="markdown appended to every round's brief: the extra rules of "
+                         "one run, such as a clean-room regeneration's (what it may not read)")
+    ap.add_argument("--deny", action="append", default=[], metavar="RULE",
+                    help="a --disallowedTools entry; repeatable. Deny rules win over the "
+                         "allowlist, so a regeneration's file tools stay out of the source "
+                         "it must be independent of")
     ap.add_argument("--timeout", type=int, default=3600,
                     help="per-round wall-clock cap in seconds (default: 3600, 0 for none)")
     ap.add_argument("--no-live", action="store_true", help="plain lines, no redrawn board")
@@ -689,11 +698,15 @@ def main(argv=None) -> int:
         print(f"ndf2rtl: no NDF tree at {d.ndf}", file=sys.stderr)
         return 2
 
+    note = ""
+    if args.note:
+        note = "\n" + Path(args.note).read_text().strip() + "\n"
+
     board = Board(d, args.rounds, live=not args.no_live)
     gates = gates_for(d, args.python)
 
     if args.dry_run:
-        print(build_brief(d, gates, 1, args.python))
+        print(build_brief(d, gates, 1, args.python) + note)
         print("\n" + "=" * 78 + "\nThe gate that ends the loop:\n")
         print(gate_table(gates))
         return 0
@@ -727,14 +740,15 @@ def main(argv=None) -> int:
         board.round = r
         board.refresh()
 
-        brief = build_brief(d, gates, n, args.python)
+        brief = build_brief(d, gates, n, args.python) + note
         log = REPO / d.build / "ndf2rtl" / f"round-{n}.jsonl"
         (REPO / d.build / "ndf2rtl").mkdir(parents=True, exist_ok=True)
         (REPO / d.build / "ndf2rtl" / f"round-{n}.brief.md").write_text(brief)
 
         rc = run_round(brief, board, r, log, model=args.model,
                        permission_mode=args.permission_mode,
-                       allow=DEFAULT_TOOLS + args.allow, timeout=args.timeout)
+                       allow=DEFAULT_TOOLS + args.allow, timeout=args.timeout,
+                       disallow=args.deny or None)
 
         r.activity = "re-running the gate"
         board.refresh()
