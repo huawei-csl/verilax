@@ -96,3 +96,24 @@ export CORE_UTILIZATION       = 45
 export CORE_ASPECT_RATIO      = 1
 export CORE_MARGIN            = 2
 export PLACE_DENSITY          ?= 0.60
+
+# ── THE ROUTER IS TOLD THE RULES THE SIGNOFF DECK CHECKS ───────────────
+# ORFS's asap7 tech LEF leaves out rules the platform's own KLayout deck enforces,
+# so TritonRoute reported 0 violations and the deck found 10 in this design's
+# cells (the 2026-11-19 route; signoff on 2026-11-26): 6 x M1.S.2, a VIA12
+# dropped at the edge of an AND3x1/OR3x1 output pin, leaving a 20 nm notch, and
+# 4 x V1.S.4, two V1 diagonal on the 36 nm grid, 25.5 nm apart against 27. Fixed,
+# the new route showed 2 x M4.S.5, a min-area patch overlapping a neighbour's
+# wire end by 1 nm against a 44 nm minimum. hdl/scripts/asap7-drc-lef.py derives
+# a copy of the tech LEF with those rules in a form the router checks (its
+# docstring has each rule and what it costs) and this hands ORFS that copy.
+# `override` because the platform assigns TECH_LEF with a plain `=` after this
+# file; written only when its content changes, under WORK_HOME, so the vendored
+# platform stays untouched.
+ASAP7_DRC_LEF_SRC := $(or $(FLOW_HOME),$(abspath $(dir $(firstword $(MAKEFILE_LIST)))))/platforms/asap7/lef/asap7_tech_1x_201209.lef
+ASAP7_DRC_LEF := $(shell python3 $(dir $(DESIGN_CONFIG))../../../hdl/scripts/asap7-drc-lef.py \
+                   $(ASAP7_DRC_LEF_SRC) $(or $(WORK_HOME),.)/asap7_tech_drc.lef)
+ifeq ($(ASAP7_DRC_LEF),)
+  $(error hdl/scripts/asap7-drc-lef.py could not derive the tech LEF from $(ASAP7_DRC_LEF_SRC))
+endif
+override export TECH_LEF = $(ASAP7_DRC_LEF)
