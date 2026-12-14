@@ -1905,6 +1905,21 @@ CLAIM_RE = re.compile(rf"— ~ (?P<who>[^,(]+?)(?:, session (?P<session>\S+?)(?:
 RECLAIM_RE = re.compile(rf"re-claimed ({_DATE})")
 NEXT_RE = re.compile(r"^Next (?P<kind>free|recurring) id: \*\*#(?P<id>R?\d+)\*\*")
 SLUG_ITEM_RE = re.compile(rf"^todo-({_ID})$")
+# What an item waits on, in a form the dispatcher reads (meridian's waiting.py):
+# `(waiting: user)`, `(waiting: #120o)`, `(waiting: slurm <jobid> …)`, or
+# `(waiting: file [host:]<path or glob> …)`. Meridian never dispatches the item
+# while it holds and re-checks it every round; the agent it sends once the
+# wait has ended deletes the field. One per item, in the item's own text.
+WAITING_RE = re.compile(r"\(waiting:\s*([^)\n]+?)\s*\)", re.I)
+_WAIT_PATH = r"(?:[A-Za-z0-9][\w.-]*:(?=[/~]))?[\w./*?\[\]~+@=,-]+"
+WAITING_FORM_RE = re.compile(rf"user|(?:#{_ID}[\s,]*(?:and\s+)?)+|slurm(?:\s+\d+(?:_\d+)?,?)+"
+                             rf"|file(?:\s+{_WAIT_PATH})+", re.I)
+# A recurring item's cadence, at the end of its header: `— every week; last
+# 2026-12-14`. Meridian dispatches the item when last + cadence is due, and
+# first when it is past that; `todo` prints it OVERDUE.
+CADENCE_RE = re.compile(rf"— every (?P<every>[^;\n—]+?); last (?P<last>never|{_DATE})")
+_CADENCE_UNIT = re.compile(r"(?:(\d+)\s*)?(day|week|month|quarter|year)s?", re.I)
+_UNIT_DAYS = {"day": 1, "week": 7, "month": 30, "quarter": 91, "year": 365}
 GOALS_RE = re.compile(r"^\W*Goals\b")       # `## 🎯 Goals — …`
 
 
@@ -1997,6 +2012,8 @@ def _finish_item(item: dict, by_id: dict[str, dict]) -> None:
     # to ("a gap means dropped"); it blocks nothing here.
     item["blocked_by"] = [ref for ref in item["needs"]
                           if by_id.get(ref, {}).get("state") in REMAINING]
+    item["waiting"] = [w.strip() for w in WAITING_RE.findall(body)]
+    item["cadences"] = [(m["every"].strip(), m["last"]) for m in CADENCE_RE.finditer(body)]
     item["date"] = item["who"] = item["session"] = item["commit"] = ""
     if item["state"] in ("done", "dropped"):
         closed = CLOSED_RE.search(body)
@@ -2023,6 +2040,58 @@ def load_todo(path: Path = TODO) -> dict:
     return todo_items(path.read_text())
 
 
+def cadence_days(every: str) -> int | None:
+    """`week` → 7, `2 weeks` → 14, `day at 05:00 local` → 1; None if unreadable."""
+    m = _CADENCE_UNIT.search(every)
+    return int(m[1] or 1) * _UNIT_DAYS[m[2].lower()] if m else None
+
+
+def days_overdue(item: dict, today: _dt.date | None = None) -> int | None:
+    """Days a recurring item is past last + cadence; None when on time or not one.
+
+    Due today is on time; a chore that has never run has no date to be late
+    against (meridian dispatches it anyway, as due).
+    """
+    if not item["id"].startswith("R") or item["state"] not in REMAINING \
+            or len(item["cadences"]) != 1:
+        return None
+    every, last = item["cadences"][0]
+    days = cadence_days(every)
+    if last == "never" or days is None:
+        return None
+    today = today or _dt.date.today()
+    late = (today - _dt.date.fromisoformat(last)).days - days
+    return late if late > 0 else None
+
+
+def waiting_problems(data: dict) -> list[str]:
+    """Every waiting field is one the dispatcher can read, and every open
+    recurring chore carries exactly one cadence it can read."""
+    out = []
+    for item in data["items"]:
+        if item["state"] not in REMAINING:
+            continue
+        where = f"#{item['id'] or '?'} (line {item['line']})"
+        if len(item["waiting"]) > 1:
+            out.append(f"{where} carries {len(item['waiting'])} waiting fields; keep the one that "
+                       f"holds — meridian reads only the first")
+        for raw in item["waiting"]:
+            if not WAITING_FORM_RE.fullmatch(raw):
+                out.append(f"{where}: `(waiting: {raw})` is not `user`, `#<id>`, "
+                           f"`slurm <jobid>…` or `file [host:]<path>…` — meridian holds it forever")
+        if item["indent"] == 0 and item["id"].startswith("R"):
+            if not item["cadences"]:
+                out.append(f"{where} is a recurring item with no `— every <unit>; last <date>` "
+                           f"cadence")
+            elif len(item["cadences"]) > 1:
+                out.append(f"{where} carries {len(item['cadences'])} cadences; one `— every …; "
+                           f"last …`, at the end of its header, is the one meridian reads")
+            elif cadence_days(item["cadences"][0][0]) is None:
+                out.append(f"{where}: cadence `every {item['cadences'][0][0]}` names no unit "
+                           f"(day, week, month, quarter, year)")
+    return out
+
+
 def todo_tally(items: list[dict]) -> dict[str, int]:
     return {state: sum(1 for i in items if i["state"] == state) for state in STATE_ORDER}
 
@@ -2041,6 +2110,7 @@ def todo_problems(data: dict) -> list[str]:
         if item["state"] == "in progress" and not item["who"]:
             out.append(f"#{item['id'] or '?'} (line {item['line']}) is in progress with no claim line")
     out += close_commit_problems(data)
+    out += waiting_problems(data)
     out += goals_problems(data)
     numeric = [int(re.match(r"\d+", i).group()) for i in seen if not i.startswith("R")]
     free = data["next"].get("free", "")
@@ -2150,8 +2220,12 @@ def print_todo(data: dict) -> None:
             tail.append(f"{c.yellow}{who}, {item['date'] or 'undated'}{c.reset}")
         if item["blocked_by"]:
             tail.append(f"{c.red}blocked by {' '.join('#' + b for b in item['blocked_by'])}{c.reset}")
+        if item["waiting"]:
+            tail.append(f"{c.yellow}waiting: {item['waiting'][0]}{c.reset}")
         if item["id"].startswith("R"):
-            tail.append(f"{c.grey}recurring{c.reset}")
+            late = days_overdue(item)
+            tail.append(f"{c.red}{c.bold}OVERDUE{c.reset}{c.red} {late} d{c.reset}" if late
+                        else f"{c.grey}recurring{c.reset}")
         left = [sub for sub in item["subs"] if sub["state"] in REMAINING]
         if item["subs"]:
             ids = " ".join("#" + sub["id"] for sub in left if sub["id"])
