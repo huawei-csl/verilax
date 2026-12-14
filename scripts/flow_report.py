@@ -33,6 +33,7 @@ import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
+from types import SimpleNamespace
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
@@ -3214,66 +3215,36 @@ def run_grid(hist: list[dict], order: list[str]) -> list[str]:
     return out
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--run-dir", type=Path, required=True)
-    ap.add_argument("--out-dir", type=Path, default=None,
-                    help="default: designs/<design>/reports/status, from the run's own meta.tsv")
-    ap.add_argument("--no-html", action="store_true")
-    ap.add_argument("--repo", type=Path, default=None,
-                    help="the checkout whose build root the files are in, when it is not "
-                         "the one the run recorded — a run pulled from the cluster "
-                         "(scripts/slurm/pull.sh) names the cluster's path")
-    args = ap.parse_args()
+def load(run_dir: Path, out_dir: Path | None = None, repo: Path | None = None):
+    """Everything a board is made of, read from disk, as a namespace.
 
-    run_dir: Path = args.run_dir
+    The run's record (meta.tsv, run.tsv, tools.tsv), the design's state file --
+    folded with this run here, which is the one write a load makes, and with the
+    physical bounds checked against it -- and every file a stage wrote that the
+    board quotes. `derive` and `render` read nothing else, apart from the
+    accessors at the end (a stage's log, an earlier run's record, the figure),
+    which read on demand because most boards ask for a few of them.
+
+    None when the run has no run.tsv and is not live: there is nothing to render.
+    """
     meta = {k: v for k, *rest in read_tsv(run_dir / "meta.tsv") for v in [rest[0] if rest else ""]}
-    if args.repo:
-        meta["repo"] = str(args.repo.resolve())
+    if repo:
+        meta["repo"] = str(repo.resolve())
     # Derived from the run rather than defaulted to a fixed path: a report
     # belongs beside the design it measured, and the run record is the only
     # thing here that knows which design that was.
-    out_dir: Path = args.out_dir or Path("designs") / meta.get("design", "unknown") / "reports" / "status"
+    out_dir = out_dir or Path("designs") / meta.get("design", "unknown") / "reports" / "status"
     out_dir.mkdir(parents=True, exist_ok=True)
     rows_ = read_tsv(run_dir / "run.tsv")
-    # flow.sh writes the manifest's reason as a fourth column on an n/a row, and
-    # on an unserved one. The two verdicts share this map and nothing else: an
-    # n/a reason excuses a stage, an unserved one names a gap.
-    _unserved = unserved_of(meta.get("design", ""))
-    for r in rows_:
-        if (len(r) > 3 and r[1] == "n/a" and r[0] in _unserved
-                and " ".join(r[3].split()) == _unserved[r[0]]):
-            r[1] = "unserved"
-    stages = [(r[0], r[1], r[2] if len(r) > 2 else "0") for r in rows_]
-    na_why = {r[0]: r[3] for r in rows_ if len(r) > 3 and r[1] in ("n/a", "unserved")}
-    # It writes one on a KILLED and a not-run row too. Three different causes end
-    # up here -- a stage cut off mid-measurement, a stage the run was stopped
-    # before, and a stage skipped because the predecessor its manifest names did
-    # not stand behind its result -- and the row's own reason is the only thing
-    # that tells them apart, which is why it is carried rather than re-derived.
-    # Kept apart from na_why because an n/a reason EXCUSES a stage and these do the
-    # opposite: they are what the report owes a reader asking why a stage that was
-    # selected, and does apply to this design, has no number.
-    no_verdict_why = {r[0]: r[3] for r in rows_ if len(r) > 3 and r[1] in ("KILLED", "not-run")}
-    # A reused row's fourth column is the evidence it rests on -- when the file
-    # was written, and which of the two tests said it was still current. Kept
-    # apart from both maps above because it neither excuses a stage nor reports
-    # the absence of one: it is the reason a reader is allowed to believe the
-    # numbers this report quotes from a file nothing here ran.
-    reuse_why = {r[0]: r[3] for r in rows_ if len(r) > 3 and r[1] == "reused"}
-    if not stages and not meta.get("running"):
-        print("[flow-report] no run.tsv — nothing to render", file=sys.stderr)
-        return 1
-    # This run's own rows. The board below is the design's state, of which this
-    # run is the latest contribution; the stop, the reuse and the not-run notices
-    # are claims about the run and read these.
-    run_stages = list(stages)
-    run_status = {s_: st_ for s_, st_, _ in run_stages}
+    if not rows_ and not meta.get("running"):
+        return None
+    # The manifest's reason for each stage this design leaves unserved: flow.sh
+    # writes an unserved row as n/a with that reason, and `derive` tells them apart.
+    unserved_why = unserved_of(meta.get("design", ""))
     try:
         order = list(HM.stages(HM.load()))
     except SystemExit:
         order = []
-    _pos = {s_: i for i, s_ in enumerate(order)}
     state = sync_state(out_dir, run_dir, meta, order)
     # Before anything counts the board: a figure outside its physical bound fails
     # the stage that wrote it, here and in the state file (HAR-BND-001).
@@ -3286,70 +3257,8 @@ def main() -> int:
     # does not is named on its own row.
     sync = out_of_sync_now(meta, [s_ for s_, r_ in state.items()
                                   if r_["verdict"] not in ("n/a", "unserved", "MISSING")])
-    out_of_sync = {s_: v_["why"] for s_, v_ in sync.items()}
-    stages = sorted(((s_, r_["verdict"], r_.get("secs") or "0") for s_, r_ in state.items()),
-                    key=lambda t: _pos.get(t[0], 1 << 30))
-    na_why.update({s_: r_["why"] for s_, r_ in state.items()
-                   if r_["verdict"] in ("n/a", "unserved") and r_["why"]})
-    no_verdict_why.update({s_: r_["why"] for s_, r_ in state.items()
-                           if r_["verdict"] in ("KILLED", "not-run") and r_["why"]})
-    reuse_why.update({s_: r_["why"] for s_, r_ in state.items()
-                      if r_["verdict"] == "reused" and r_["why"] and s_ not in reuse_why})
-
-    ok = [s for s, st, _ in stages if st == "ok"]
-    # Stages this run did NOT run, whose artifacts it read anyway because
-    # `--reuse` found them current against everything the manifest says they
-    # were made from (TODO #104). Counted apart from `ok` on purpose: what the
-    # two claims have in common is that the file is good, and what they do not
-    # have in common is whether anything measured it today.
-    reused = [s for s, st, _ in run_stages if st == "reused"]
-    miss = [s for s, st, _ in stages if st == "MISSING"]
-    fail = [s for s, st, _ in stages if st == "FAIL"]
-    na = [s for s, st, _ in stages if st == "n/a"]
-    unserved = [s for s, st, _ in stages if st == "unserved"]
-    partial = [s for s, st, _ in stages if st == "PARTIAL"]
-    killed = [s for s, st, _ in run_stages if st == "KILLED"]
-    notrun = [s for s, st, _ in run_stages if st == "not-run"]
-    # Set by flow.sh before each stage starts and cleared when the loop ends, so
-    # its presence is exactly "this run has not finished". The rows below are
-    # DERIVED and never written into run.tsv: they are transient, and each becomes
-    # a real row the moment its stage starts. Without them a report rendered eight
-    # stages in reads as a design whose flow has eight stages.
-    running = meta.get("running", "")
-    pending: list[str] = []
-    if running:
-        _show = dict((s_, (st_, sec_)) for s_, st_, sec_ in stages)
-        for s in meta.get("stages_selected", "").split():
-            if s in run_status:
-                continue
-            _show[s] = ("running" if s == running else "pending", "0")
-            if s != running:
-                pending.append(s)
-        stages = sorted(((s_, st_, sec_) for s_, (st_, sec_) in _show.items()),
-                        key=lambda t: _pos.get(t[0], 1 << 30))
-    # Set by flow.sh only on a run that was signalled or stopped by its own
-    # --mem-floor. Its presence is what makes this a report about a PARTIAL run,
-    # and every claim below that counts stages has to say so.
-    stopped = meta.get("stopped", "")
-    stopped_stage = meta.get("stopped_stage", "")
-    design = meta.get("design", "unknown")
-    # The furthest point the flow GOT TO, which a reused stage is as much as a
-    # stage that ran: the artifact is there and the run stands behind it. Taken
-    # in the run's own order rather than off the end of `ok`, or a run whose
-    # last two stages were reused reports having reached the one before them.
-    _got = [s for s, st, _ in run_stages if st in ("ok", "reused")]
-    reached = _got[-1] if _got else "nothing"
-    dirty = meta.get("dirty", "no") == "yes"
-    # Rendered once and used twice — in the verdict that withdraws the numbers
-    # and in the provenance row that records them — because a reader who meets
-    # the disclaimer and a reader who scrolls to provenance must not be told
-    # two different things about what moved.
-    moved_cell = moved_paths_cell(meta)
     name = meta.get("name", "status")
     tag = status_tag(meta)
-    status_name = f"status{tag}"
-    total = sum(int(sec) for _, _, sec in run_stages if sec.isdigit())
-
     build = Path(meta.get("repo", ".")) / meta.get("design_build", "build")
     # WHICH P&R RUN THIS REPORT IS ABOUT. `base` is the design at its stated clock
     # and every other variant is an exploration flow.sh --clock-ns started; pnr.sh
@@ -3415,19 +3324,217 @@ def main() -> int:
             _lead = "" if _status == "pass" else f"{_status.upper()} — "
             conform_head[f"conform-{_leg}"] = f"{_lead}{_line} · {Path(_artifact).name}"
 
+    # Every tally on disk; `derive` keeps those of the stages the board stands behind.
+    tallies = [(s_, t_) for s_, rel_ in STIMULUS_STAGES.items()
+               if (t_ := read_stimulus(build / rel_))]
+    p_facts, _, _ = read_area(pnr_txt)
+    s_facts, _, _ = read_area(build / "synth" / "area.txt")
+    w_facts, _, _ = read_area(power_txt)
+    try:
+        guide_href = os.path.relpath(Path(meta.get("repo", ".")) / GUIDE_DOC, out_dir.resolve())
+    except ValueError:
+        guide_href = str(GUIDE_DOC)
+    hist = run_history(out_dir, run_dir, meta)
+    _logs: dict[str, list[str]] = {}
+
+    def stage_log(stage: str) -> list[str]:
+        """The stage's latest log, read once."""
+        if stage not in _logs:
+            _logs[stage] = stage_log_of(out_dir, run_dir, meta, stage)
+        return _logs[stage]
+
+    def log_link(stage: str) -> str:
+        """The name of the stage's log beside the board, or "" when there is none."""
+        p_ = out_dir / "logs" / f"{stage}{tag}.log"
+        return p_.name if p_.is_file() else ""
+
+    def run_href(rid: str) -> str:
+        """Where an earlier run's record is, relative to the board, or ""."""
+        # A run of this layout has its record under logs/runs/; one from
+        # before it has its own report, under archive/ or still at the top.
+        return next((h_ for h_, p_ in (
+            (f"logs/runs/{rid}/meta.tsv", out_dir / "logs" / "runs" / rid),
+            (f"archive/{rid}.html", out_dir / "archive" / f"{rid}.html"),
+            (f"{rid}.html", out_dir / f"{rid}.html")) if rid and p_.exists()), "")
+
+    def graph(statuses: dict, sync_: dict) -> str | None:
+        """The flow figure's SVG for these statuses, or None when no stage writes a file."""
+        return artifact_graph(statuses, Path(meta.get("repo", ".")), meta=meta,
+                              notes=graph_notes(out_dir / "logs", statuses, meta), sync=sync_)
+
+    def objective(pnr: dict, power: dict) -> list[tuple[str, str, str, str]]:
+        return objective_rows(meta.get("design", "unknown"), meta, pnr, power)
+
+    return SimpleNamespace(
+        run_dir=run_dir, out_dir=out_dir, meta=meta, rows=rows_, unserved_why=unserved_why,
+        order=order, state=state, bounds=bounds, fresh=fresh, sync=sync, name=name, tag=tag,
+        build=build, variant=variant, pnr_txt=pnr_txt, signoff_txt=signoff_txt, power_txt=power_txt,
+        spec_head=spec_head, spec_rows=spec_rows, synth_head=synth_head, synth_rows=synth_rows,
+        pnr_head=pnr_head, pnr_rows=pnr_rows, lec_head=lec_head, lec_rows=lec_rows,
+        signoff_head=signoff_head, signoff_rows=signoff_rows,
+        power_head=power_head, power_rows=power_rows, tech=tech, design_tech=design_tech,
+        tools=tools, gate_head=gate_head, conform_head=conform_head, tallies=tallies,
+        p_facts=p_facts, s_facts=s_facts, w_facts=w_facts, guide_href=guide_href, hist=hist,
+        stage_log=stage_log, record_meta=record_meta, log_link=log_link, run_href=run_href,
+        graph=graph, objective=objective)
+
+
+def derive(ld) -> SimpleNamespace:
+    """What the board says, computed from a `load`: no file is read here.
+
+    The run's rows (n/a told from unserved), the board's rows -- the design's
+    state, of which this run is the latest contribution, with a live run's
+    running and pending stages laid over it -- each verdict's list, the reasons
+    a row carries, and the counts the bottom line quotes.
+    """
+    meta, state = ld.meta, ld.state
+    rows_ = [list(r) for r in ld.rows]
+    # flow.sh writes the manifest's reason as a fourth column on an n/a row, and
+    # on an unserved one. The two verdicts share this map and nothing else: an
+    # n/a reason excuses a stage, an unserved one names a gap.
+    _unserved = ld.unserved_why
+    for r in rows_:
+        if (len(r) > 3 and r[1] == "n/a" and r[0] in _unserved
+                and " ".join(r[3].split()) == _unserved[r[0]]):
+            r[1] = "unserved"
+    stages = [(r[0], r[1], r[2] if len(r) > 2 else "0") for r in rows_]
+    na_why = {r[0]: r[3] for r in rows_ if len(r) > 3 and r[1] in ("n/a", "unserved")}
+    # It writes one on a KILLED and a not-run row too. Three different causes end
+    # up here -- a stage cut off mid-measurement, a stage the run was stopped
+    # before, and a stage skipped because the predecessor its manifest names did
+    # not stand behind its result -- and the row's own reason is the only thing
+    # that tells them apart, which is why it is carried rather than re-derived.
+    # Kept apart from na_why because an n/a reason EXCUSES a stage and these do the
+    # opposite: they are what the report owes a reader asking why a stage that was
+    # selected, and does apply to this design, has no number.
+    no_verdict_why = {r[0]: r[3] for r in rows_ if len(r) > 3 and r[1] in ("KILLED", "not-run")}
+    # A reused row's fourth column is the evidence it rests on -- when the file
+    # was written, and which of the two tests said it was still current. Kept
+    # apart from both maps above because it neither excuses a stage nor reports
+    # the absence of one: it is the reason a reader is allowed to believe the
+    # numbers this report quotes from a file nothing here ran.
+    reuse_why = {r[0]: r[3] for r in rows_ if len(r) > 3 and r[1] == "reused"}
+    # This run's own rows. The board below is the design's state, of which this
+    # run is the latest contribution; the stop, the reuse and the not-run notices
+    # are claims about the run and read these.
+    run_stages = list(stages)
+    run_status = {s_: st_ for s_, st_, _ in run_stages}
+    _pos = {s_: i for i, s_ in enumerate(ld.order)}
+    sync = ld.sync
+    out_of_sync = {s_: v_["why"] for s_, v_ in sync.items()}
+    stages = sorted(((s_, r_["verdict"], r_.get("secs") or "0") for s_, r_ in state.items()),
+                    key=lambda t: _pos.get(t[0], 1 << 30))
+    na_why.update({s_: r_["why"] for s_, r_ in state.items()
+                   if r_["verdict"] in ("n/a", "unserved") and r_["why"]})
+    no_verdict_why.update({s_: r_["why"] for s_, r_ in state.items()
+                           if r_["verdict"] in ("KILLED", "not-run") and r_["why"]})
+    reuse_why.update({s_: r_["why"] for s_, r_ in state.items()
+                      if r_["verdict"] == "reused" and r_["why"] and s_ not in reuse_why})
+
+    ok = [s for s, st, _ in stages if st == "ok"]
+    # Stages this run did NOT run, whose artifacts it read anyway because
+    # `--reuse` found them current against everything the manifest says they
+    # were made from (TODO #104). Counted apart from `ok` on purpose: what the
+    # two claims have in common is that the file is good, and what they do not
+    # have in common is whether anything measured it today.
+    reused = [s for s, st, _ in run_stages if st == "reused"]
+    miss = [s for s, st, _ in stages if st == "MISSING"]
+    fail = [s for s, st, _ in stages if st == "FAIL"]
+    na = [s for s, st, _ in stages if st == "n/a"]
+    unserved = [s for s, st, _ in stages if st == "unserved"]
+    partial = [s for s, st, _ in stages if st == "PARTIAL"]
+    killed = [s for s, st, _ in run_stages if st == "KILLED"]
+    notrun = [s for s, st, _ in run_stages if st == "not-run"]
+    # Set by flow.sh before each stage starts and cleared when the loop ends, so
+    # its presence is exactly "this run has not finished". The rows below are
+    # DERIVED and never written into run.tsv: they are transient, and each becomes
+    # a real row the moment its stage starts. Without them a report rendered eight
+    # stages in reads as a design whose flow has eight stages.
+    running = meta.get("running", "")
+    pending: list[str] = []
+    if running:
+        _show = dict((s_, (st_, sec_)) for s_, st_, sec_ in stages)
+        for s in meta.get("stages_selected", "").split():
+            if s in run_status:
+                continue
+            _show[s] = ("running" if s == running else "pending", "0")
+            if s != running:
+                pending.append(s)
+        stages = sorted(((s_, st_, sec_) for s_, (st_, sec_) in _show.items()),
+                        key=lambda t: _pos.get(t[0], 1 << 30))
+    # Set by flow.sh only on a run that was signalled or stopped by its own
+    # --mem-floor. Its presence is what makes this a report about a PARTIAL run,
+    # and every claim below that counts stages has to say so.
+    stopped = meta.get("stopped", "")
+    stopped_stage = meta.get("stopped_stage", "")
+    design = meta.get("design", "unknown")
+    # The furthest point the flow GOT TO, which a reused stage is as much as a
+    # stage that ran: the artifact is there and the run stands behind it. Taken
+    # in the run's own order rather than off the end of `ok`, or a run whose
+    # last two stages were reused reports having reached the one before them.
+    _got = [s for s, st, _ in run_stages if st in ("ok", "reused")]
+    reached = _got[-1] if _got else "nothing"
+    dirty = meta.get("dirty", "no") == "yes"
+    # Rendered once and used twice — in the verdict that withdraws the numbers
+    # and in the provenance row that records them — because a reader who meets
+    # the disclaimer and a reader who scrolls to provenance must not be told
+    # two different things about what moved.
+    moved_cell = moved_paths_cell(meta)
+    status_name = f"status{ld.tag}"
+    total = sum(int(sec) for _, _, sec in run_stages if sec.isdigit())
+
+    conform_head = dict(ld.conform_head)
     # The pass count and the compare count answer different questions and the
     # table has room for both: "108 passed" is how many clauses this leg was
     # asked, "6 499 015 compared" is how much of the artifact it exercised. For
     # this suite they differ by five orders of magnitude, and only the first of
     # them used to reach the report.
-    stimulus_rows = read_all_stimulus(build, {s_: st_ for s_, st_, _ in stages})
+    _statuses = {s_: st_ for s_, st_, _ in stages}
+    stimulus_rows = [(s_, t_) for s_, t_ in ld.tallies if _statuses.get(s_) in STOOD_BEHIND]
     stimulus_by_stage = dict(stimulus_rows)
     for _stage, _t in stimulus_rows:
         _add = stimulus_said(_t)
         if _stage in conform_head:
             conform_head[_stage] += f" · {_add}"
 
+    return SimpleNamespace(
+        rows=rows_, run_stages=run_stages, run_status=run_status, pos=_pos, stages=stages,
+        na_why=na_why, no_verdict_why=no_verdict_why, reuse_why=reuse_why,
+        out_of_sync=out_of_sync, ok=ok, reused=reused, miss=miss, fail=fail, na=na,
+        unserved=unserved, partial=partial, killed=killed, notrun=notrun, running=running,
+        pending=pending, stopped=stopped, stopped_stage=stopped_stage, design=design,
+        reached=reached, dirty=dirty, moved_cell=moved_cell, status_name=status_name,
+        total=total, conform_head=conform_head, stimulus_rows=stimulus_rows,
+        stimulus_by_stage=stimulus_by_stage)
+
+
+def render(ld, dv) -> tuple[list[str], dict[str, str]]:
+    """The board's Markdown lines, and the files it links that sit beside it.
+
+    From a `load` and its `derive`. Nothing is written; `write_board` does that.
+    The files are keyed by their path relative to the board (the flow figure).
+    """
+    (run_dir, out_dir, meta, state, bounds, fresh, sync, name, tag, build, variant, pnr_txt,
+     signoff_txt, power_txt) = (ld.run_dir, ld.out_dir, ld.meta, ld.state, ld.bounds, ld.fresh,
+                                ld.sync, ld.name, ld.tag, ld.build, ld.variant, ld.pnr_txt,
+                                ld.signoff_txt, ld.power_txt)
+    (spec_head, spec_rows, synth_head, synth_rows, pnr_head, pnr_rows, lec_head, lec_rows,
+     signoff_head, signoff_rows, power_head, power_rows) = (
+        ld.spec_head, ld.spec_rows, ld.synth_head, ld.synth_rows, ld.pnr_head, ld.pnr_rows,
+        ld.lec_head, ld.lec_rows, ld.signoff_head, ld.signoff_rows, ld.power_head, ld.power_rows)
+    tech, design_tech, tools, gate_head, record_meta = (
+        ld.tech, ld.design_tech, ld.tools, ld.gate_head, ld.record_meta)
+    (rows_, run_stages, _pos, stages, na_why, no_verdict_why, reuse_why, out_of_sync, ok, reused,
+     miss, fail, na, unserved, partial, killed, notrun, running, pending, stopped, stopped_stage,
+     design, reached, dirty, moved_cell, total, conform_head, stimulus_rows,
+     stimulus_by_stage) = (
+        dv.rows, dv.run_stages, dv.pos, dv.stages, dv.na_why, dv.no_verdict_why, dv.reuse_why,
+        dv.out_of_sync, dv.ok, dv.reused, dv.miss, dv.fail, dv.na, dv.unserved, dv.partial,
+        dv.killed, dv.notrun, dv.running, dv.pending, dv.stopped, dv.stopped_stage, dv.design,
+        dv.reached, dv.dirty, dv.moved_cell, dv.total, dv.conform_head, dv.stimulus_rows,
+        dv.stimulus_by_stage)
     L: list[str] = []
+    assets: dict[str, str] = {}
     A = L.append
 
     subject = f"{meta.get('branch', '?')} @ {meta.get('commit', '?')}"
@@ -3537,7 +3644,7 @@ def main() -> int:
                  f"{_period_ns(meta.get('clock_target_ps'))} target: `pnr` and `signoff` "
                  f"read and wrote the `{variant}` variant, and what they say about closure is "
                  f"about {meta.get('clock_ns', '?')} ns only. `synth` is still against the SDC.")
-    gds_facts, _, _ = read_area(pnr_txt)
+    gds_facts = ld.p_facts
     # PARTIAL counts as much as ok here: `pnr` records PARTIAL for a design that
     # routed and did not close (TODO #71), and that design has a GDS. This test
     # decides between "no GDS was produced" and "a GDS exists"; whether it closed
@@ -3628,10 +3735,7 @@ def main() -> int:
     A(":::")
     A("")
     # One link to what every report shares, near the top and once.
-    try:
-        _guide = os.path.relpath(Path(meta.get("repo", ".")) / GUIDE_DOC, out_dir.resolve())
-    except ValueError:
-        _guide = str(GUIDE_DOC)
+    _guide = ld.guide_href
     A(f"How to read this report — the verdicts, the columns, the figure and what each "
       f"stage establishes: [`{GUIDE_DOC}`]({_guide}).")
     A("")
@@ -3656,19 +3760,14 @@ def main() -> int:
             when_ran = "this run"
         elif row:
             _rid = row.get("run", "")
-            # A run of this layout has its record under logs/runs/; one from
-            # before it has its own report, under archive/ or still at the top.
-            _href = next((h_ for h_, p_ in (
-                (f"logs/runs/{_rid}/meta.tsv", out_dir / "logs" / "runs" / _rid),
-                (f"archive/{_rid}.html", out_dir / "archive" / f"{_rid}.html"),
-                (f"{_rid}.html", out_dir / f"{_rid}.html")) if _rid and p_.exists()), "")
+            _href = ld.run_href(_rid)
             when_ran = (f"{_hm(row.get('ran_at', ''))} · [run]({_href})" if _href
                         else _hm(row.get("ran_at", "")))
         else:
             when_ran = "—"
         _f = fresh.get(s) or {}
         when_out = _hm(_utc(_f["out_time"])) if _f.get("out_time") else "—"
-        lines = stage_log_of(out_dir, run_dir, meta, s)
+        lines = ld.stage_log(s)
         mark = MARK.get(st, st)
         # A failed stage used to read "—", which is the one status where the reader
         # most needs the number: `spec` FAIL with no headline says the lint gate
@@ -3729,9 +3828,9 @@ def main() -> int:
             mark += " ⚠ out of sync"
             hl = f"**out of sync** — {out_of_sync[s]} · {hl}"
         # The verdict is the link to the log it rests on.
-        _log = out_dir / "logs" / f"{s}{tag}.log"
-        if _log.is_file() and st not in ("running", "pending"):
-            mark = f"[{mark}](logs/{_log.name})"
+        _log = ld.log_link(s)
+        if _log and st not in ("running", "pending"):
+            mark = f"[{mark}](logs/{_log})"
         hl = hl.replace("|", "\\|")           # keep a pipe in tool output inside its table cell
         # The cost of the run that wrote this row, which for a running or
         # pending row is not this one: those have none yet.
@@ -3763,9 +3862,7 @@ def main() -> int:
     # Post-layout wherever there is a post-layout number: synthesis area is a
     # pre-layout estimate of a thing pnr then measures, so the column says which
     # it is rather than letting the larger number win by being first.
-    _p_facts, _, _ = read_area(pnr_txt)
-    _s_facts, _, _ = read_area(build / "synth" / "area.txt")
-    _w_facts, _, _ = read_area(power_txt)
+    _p_facts, _s_facts, _w_facts = ld.p_facts, ld.s_facts, ld.w_facts
     if _p_facts or _s_facts or _w_facts:
         A("# Area, timing, latency and power")
         A("")
@@ -3852,7 +3949,7 @@ def main() -> int:
         elif "power" in {s_ for s_, _, _ in stages}:
             rows.append(("**Power**", "not measured",
                          "the `power` stage did not produce a figure in this run", ""))
-        rows += objective_rows(design, meta, _p_facts, _w_facts)
+        rows += ld.objective(_p_facts, _w_facts)
         A("| | | | From |")
         A("| --- | --- | --- | --- |")
         _prev = None
@@ -3939,16 +4036,13 @@ def main() -> int:
     # the element and leaves the caption sitting alone under a hole. An `<img>` is
     # the one form all of them treat as a picture, and `build_report.py` inlines it
     # as a `data:` URI, so the HTML stays a single self-contained file either way.
-    svg = artifact_graph(statuses, Path(meta.get("repo", ".")), meta=meta,
-                         notes=graph_notes(out_dir / "logs", statuses, meta), sync=sync)
+    svg = ld.graph(statuses, sync)
     if svg is None:
         A("<figure>")
         A("<p>No stage in this run produces a file.</p>")
     else:
         A('<figure class="figure-wide">')
-        asset = out_dir / "logs" / f"flow-graph{tag}.svg"
-        asset.parent.mkdir(parents=True, exist_ok=True)
-        asset.write_text(svg + "\n", encoding="utf-8")
+        assets[f"logs/flow-graph{tag}.svg"] = svg + "\n"
         # No width attribute: the `.svg` carries its own width/height, so the image
         # has an intrinsic size and the stylesheet's `max-width:100%` scales it down
         # to fit without ever blowing it up past the size it was laid out for.
@@ -3985,7 +4079,7 @@ def main() -> int:
         # An n/a stage has nothing to detail; its reason is under the stage table.
         if st == "n/a":
             continue
-        lines = stage_log_of(out_dir, run_dir, meta, s)
+        lines = ld.stage_log(s)
         _row = state.get(s, {})
         _by = ("" if not _row or st in ("running", "pending") else
                f", {_row.get('ran_at', '')}, "
@@ -4175,7 +4269,7 @@ def main() -> int:
         A("In flow order, what is still owed:")
         A("")
         for m in miss:
-            cmd, why = missing_block(stage_log_of(out_dir, run_dir, meta, m))
+            cmd, why = missing_block(ld.stage_log(m))
             first = why[0] if why else "not implemented"
             A(f"1. **`{m}`** — `{cmd}`: {first}")
         A("")
@@ -4277,7 +4371,7 @@ def main() -> int:
 
     # ---------------------------------------------------------------- repro
     # ------------------------------------------------------------------ history
-    hist = run_history(out_dir, run_dir, meta)
+    hist = ld.hist
     if hist:
         A("# Recent runs")
         A("")
@@ -4307,30 +4401,59 @@ def main() -> int:
     A(f"Each stage's latest log is `logs/<stage>.log` beside this file; the latest "
       f"run's working directory, with every intermediate it kept, is `{run_dir}`.")
     A("")
+    return L, assets
 
+
+def write_board(out_dir: Path, status_name: str, lines: list[str], assets: dict[str, str],
+                build_html: bool = True) -> int:
+    """Write what `render` made: its files, the Markdown, and the HTML built from it."""
+    for rel_, text_ in assets.items():
+        p_ = out_dir / rel_
+        p_.parent.mkdir(parents=True, exist_ok=True)
+        p_.write_text(text_, encoding="utf-8")
     # Through a temporary name and a rename, so a reader opening the file while
     # a run rewrites it after each stage never sees half of it.
     md = out_dir / f"{status_name}.md"
     _tmp = out_dir / f".{status_name}.md.tmp"
-    _tmp.write_text("\n".join(L) + "\n")
+    _tmp.write_text("\n".join(lines) + "\n")
     _tmp.replace(md)
     print(f"[flow-report] wrote {md}")
 
-    if args.no_html:
+    if not build_html:
         return 0
     builder = Path(__file__).resolve().parent / "build_report.py"
     if not builder.is_file():
         print(f"[flow-report] {builder} missing — HTML not built", file=sys.stderr)
         return 0
-    html = out_dir / f"{status_name}.html"
+    html_ = out_dir / f"{status_name}.html"
     _tmp_html = out_dir / f".{status_name}.html.tmp"
     r = subprocess.run([sys.executable, str(builder), "--md", str(md), "--out", str(_tmp_html)])
     if r.returncode == 0 and _tmp_html.is_file():
-        _tmp_html.replace(html)
+        _tmp_html.replace(html_)
     if r.returncode != 0:
         print("[flow-report] pandoc build failed — the Markdown is still there", file=sys.stderr)
-        return 0
     return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--run-dir", type=Path, required=True)
+    ap.add_argument("--out-dir", type=Path, default=None,
+                    help="default: designs/<design>/reports/status, from the run's own meta.tsv")
+    ap.add_argument("--no-html", action="store_true")
+    ap.add_argument("--repo", type=Path, default=None,
+                    help="the checkout whose build root the files are in, when it is not "
+                         "the one the run recorded — a run pulled from the cluster "
+                         "(scripts/slurm/pull.sh) names the cluster's path")
+    args = ap.parse_args()
+
+    ld = load(args.run_dir, args.out_dir, args.repo)
+    if ld is None:
+        print("[flow-report] no run.tsv — nothing to render", file=sys.stderr)
+        return 1
+    dv = derive(ld)
+    lines, assets = render(ld, dv)
+    return write_board(ld.out_dir, dv.status_name, lines, assets, build_html=not args.no_html)
 
 
 if __name__ == "__main__":
