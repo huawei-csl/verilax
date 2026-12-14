@@ -90,6 +90,12 @@ A second question arose while writing the verification harness: what a
 request offered, or a result taken, in a reset cycle means ([[Q-004]]). No
 stimulus asks it.
 
+Three more came from regenerating the implementation from this tree alone
+(2026-12-14, `../hw/regen/`): where the oracle and the AESAVS corpus live when a
+regeneration's tests sit under the source root ([[Q-005]]), the corpus's digests,
+which the tree says pin it and does not state ([[Q-006]]), and which eleven
+cycles the reset criterion means ([[Q-007]]).
+
 Two questions were closed in the same review. The ciphertext port is not gated
 between results and shows the round states ([[IO-OUT-001]], [[Q-002]]); the
 standard is cited, not copied ([[Q-003]]).

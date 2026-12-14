@@ -11,6 +11,26 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-14 — what a regeneration from the tree alone found missing
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `open/`, `README.md` · prefixes `Q` · baseline `spec-v0.1`
+- **Kind:** questions raised
+- **Source:** the clean-room regeneration of 2026-12-14: `scripts/ndf2rtl.py`
+  wrote a second implementation from this tree alone, without reading
+  `designs/aes/hw/` or its tests (`designs/aes/hw/regen/RECORD.md`). Each place
+  it had to choose what the tree does not state became a question; no clause was
+  edited to make it pass.
+- **Clauses added:** [`Q-005`](open/Q-005.md) — `VER-MODEL-001` and
+  `VER-KAT-001` state the oracle's independence and the corpus's home as paths,
+  which a test tree under the source root cannot meet literally;
+  [`Q-006`](open/Q-006.md) — the AESAVS corpus is pinned by digests the tree
+  does not state; [`Q-007`](open/Q-007.md) — which eleven cycles
+  `VER-RESET-001` resets in.
+- **Clauses modified:** none (`README.md`'s status names the three). No
+  `since=` was changed and the baseline was not bumped.
+- **Invalidates:** nothing.
+
 ### 2026-12-09 — the first layouts, and the period the flow builds against
 
 - **Author:** agent · **Commit:** this entry's

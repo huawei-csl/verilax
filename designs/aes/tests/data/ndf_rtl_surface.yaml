@@ -310,6 +310,9 @@ clauses:
   Q-002: hole                   # CLOSED 2026-12-08: ct shows the round states
   Q-003: hole                   # CLOSED 2026-12-08: FIPS 197 cited, not copied
   Q-004: hole                   # a request or a result in a reset cycle
+  Q-005: hole                   # where the oracle and corpus live when tests sit under hw/
+  Q-006: hole                   # the AESAVS corpus's digests, which the tree does not state
+  Q-007: hole                   # which eleven cycles VER-RESET-001 resets in
 
 code_symbols:
 

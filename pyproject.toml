@@ -14,8 +14,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# pycryptodome: designs/aes/hw/regen/tests/test_aes_kat.py checks the regenerated
+# implementation's oracle against a library cipher, and skips without it.
 dev = [
   "pytest>=8.0",
+  "pycryptodome>=3.20",
 ]
 # Only the experiment and report plots (a design's `experiments/*/plot.py`,
 # `report/build.py`) import matplotlib, and each says so when it is missing.
@@ -83,6 +86,11 @@ norecursedirs = [
   # trade is worth revisiting.
   "designs/*/hw/ara",
   "designs/*/hw/opentitan",
+  # A design regenerated from its tree is kept beside the original with its own
+  # suite (designs/aes/hw/regen/README.md). That suite's modules share the
+  # original's names (`aes_model`, `aes_sim`) and it tests a Verilog the flow
+  # does not build, so a bare `pytest` must not collect it; name its path to run it.
+  "designs/*/hw/regen",
 ]
 # -ra keeps the xfail reasons visible: a design's test_ndf_surface.py carries one
 # strict xfail per open NDF<->RTL gap, and its reasons are the gap list.

@@ -12,6 +12,7 @@ place-and-route toolchain's own tree, and was not read while this was written.
 | [`aes_round.py`](aes_round.py) | the combinational round function and key step: SubBytes and ShiftRows as one byte permutation of sixteen S-boxes, MixColumns with the round-key XOR inside its balanced trees, the key step's four S-boxes and its word XORs written as prefixes, and Rcon | AES-SUB-001, AES-SHIFT-001, AES-MIX-001, AES-ARK-001, KEY-EXP-001, KEY-RCON-001 |
 | [`aes_sbox.py`](aes_sbox.py) | the S-box as a 256-entry constant table read by indexing with the input byte; the docstring says how the values were derived | AES-SBOX-001 |
 | [`aes_params.py`](aes_params.py) | the numbers, each citing its clause; host Python the tests and the surface map read, never captured | IO-SIG-001, AES-LAT-001, CON-RES-001 |
+| [`regen/`](regen/README.md) | a second implementation, regenerated on 2026-12-14 from the tree alone by a run that could not read this directory; kept as evidence that `impl` survives a new NDF, never built by the flow | — |
 
 **Two choices the tree left to the implementation**, and why they went this way:
 

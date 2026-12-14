@@ -269,6 +269,14 @@ roles:
       6-tap datapath — took one round, 195 tool calls and 36 minutes to reach five
       green gates; the RTL below it is `pycc`'s and needs nothing from this file.
 
+      Shown, not only classified: `aes` was regenerated from its tree alone on
+      2026-12-14 (designs/aes/hw/regen/README.md). A run with the original source,
+      tests and history out of reach took three rounds, 139 tool calls, 20 minutes
+      and $8.22 to five green gates; the regenerated source then passed `rtl`,
+      `lec`, `synth` and `pnr` at 660 ps, and all three conformance legs against
+      the hand-written oracle once the two test files that read the original's
+      source were set aside. Its gaps are the aes tree's Q-005, Q-006 and Q-007.
+
   acceptance:
     title: the conformance suite — one test per VER-* clause
     classes: [dataflow, compute]

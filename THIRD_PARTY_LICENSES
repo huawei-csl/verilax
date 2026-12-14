@@ -132,6 +132,11 @@ that license, whatever this list says about its directory.
      License: none needed. A work of the United States Government, not subject
      to copyright in the United States (17 U.S.C. 105).
 
+     The same vectors again in designs/aes/hw/regen/tests/data/aesavs_ecb128.tsv,
+     fetched 2026-12-14 from the same URL (same archive SHA-256) and transcribed
+     by designs/aes/hw/regen/tests/aesavs.py, the regenerated implementation's
+     own reader. Same terms.
+
 
 2. Submodules (fetched from their own repositories, not redistributed here)
 ---------------------------------------------------------------------------

@@ -11,6 +11,21 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-14 — `impl` regenerated once from a tree alone: aes
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `10-architecture/manifest/05-roles.md` (absorbed from
+  `harness.yaml`) · prefixes `MAN` · baseline `spec-v0.1`
+- **Kind:** manifest
+- **Source:** the clean-room regeneration of `aes` on 2026-12-14,
+  `designs/aes/hw/regen/README.md`: `scripts/ndf2rtl.py` with the original
+  source, tests and history out of reach, its transcript audited.
+- **Clauses added:** none
+- **Clauses modified:** `MAN-ROLE-003` (the `impl` role's `why:` names the run
+  as the first demonstrated regeneration). `provenance: agentic` was already
+  the role's class; no `since=` or baseline change.
+- **Invalidates:** nothing counted. `harness.py report`'s figures are unchanged.
+
 ### 2026-12-14 — the stream comparator written from the tree: `ndf2comparator` exists
 
 - **Author:** agent · **Commit:** this entry's
