@@ -68,7 +68,7 @@ each tree's contracts have a check is the coverage table further down.
 | `cva6-ara` | 151 | 592 | 3.9 | 10 | 12 | clean, 3 warnings |
 | `cvfpu-fma` | 31 | 68 | 2.2 | 2 | 2 | clean, 3 warnings |
 | `fir` | 84 | 909 | 10.8 | 15 | 11 | clean |
-| `fir10ghz` | 108 | 1541 | 14.3 | 34 | 14 | clean |
+| `fir10ghz` | 109 | 1545 | 14.2 | 35 | 14 | clean |
 | `h264` | 105 | 212 | 2.0 | 10 | 5 | clean |
 | `ibex` | 33 | 56 | 1.7 | 3 | 2 | clean, 2 warnings |
 | `jpegdec` | 51 | 181 | 3.5 | 12 | 1 | clean |
