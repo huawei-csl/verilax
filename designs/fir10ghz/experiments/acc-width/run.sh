@@ -78,8 +78,9 @@ HEAD_SHA="$(git rev-parse --short=8 HEAD)"
 
 run_point() {
     local w="$1" tree="${OUT}/tree-w$1" log="${OUT}/w$1.log"
+    : >"${log}"
     git worktree remove --force "${tree}" 2>/dev/null; rm -rf "${tree}"
-    git worktree add --detach "${tree}" HEAD >/dev/null 2>&1 || { echo "worktree add failed" >"${log}"; return 1; }
+    git worktree add --detach "${tree}" HEAD >/dev/null 2>&1 || { echo "worktree add failed" >>"${log}"; return 1; }
     # The host-local, gitignored files a fresh tree lacks (scripts/wt.sh's LINKS
     # the flow reads): the toolchain paths and the Python environment.
     local p
@@ -88,8 +89,8 @@ run_point() {
     done
     case "${w}" in
         18) ;;
-        32) "${PY}" "${tree}/${HERE}/gen.py" --out "${tree}/designs/fir10ghz/hw" >"${log}" 2>&1 || return 1 ;;
-        *)  echo "no such point: W = ${w} (18 or 32)" >"${log}"; return 1 ;;
+        32) "${PY}" "${tree}/${HERE}/gen.py" --out "${tree}/designs/fir10ghz/hw" >>"${log}" 2>&1 || return 1 ;;
+        *)  echo "no such point: W = ${w} (18 or 32)" >>"${log}"; return 1 ;;
     esac
     # shellcheck disable=SC2086
     ( cd "${tree}" && PNR_CORES="${CORES}" scripts/flow.sh --design fir10ghz \
