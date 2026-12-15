@@ -89,8 +89,10 @@ What is genuinely unsettled, in the order it matters:
 
 - **Deadlock inside a die** ([[Q-004]], [[DLK-L1-001]] at `level=tbd`). The
   paper resolves cross-ring deadlock only at RBRG-L2, and its own mesh has
-  bridges carrying both turns. This is the first thing a model of the reference
-  instance should test ([[VER-DLK-001]]).
+  bridges carrying both turns. A cycle-level model of the reference instance
+  ([`../model/`](../model/README.md)) runs [[VER-DLK-001]]'s one-die test, and it
+  deadlocks at one RBRG-L1; closed-loop traffic deadlocks too, above a bound on
+  outstanding requests. Which reading follows is the user's.
 - **The tags' missing rules** ([[Q-002]], [[Q-010]]). Their contracts are stated
   ([[TAG-LIVE-001]]), but not their bounds. The paper's one-lap claim is a
   `should`, by the user's choice of one reservation per queue ([[D-0004]]), and

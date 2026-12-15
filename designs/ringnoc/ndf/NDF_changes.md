@@ -12,6 +12,22 @@ bump as needing explicit human approval.
 
 ---
 
+### 2026-12-15 — Q-004 and Q-010 get the model's evidence
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `open/Q-004.md`, `open/Q-010.md`, `README.md` (Status) · prefixes
+  `Q` · baseline `spec-v0.1`
+- **Kind:** question
+- **Source:** the cycle-level model `designs/ringnoc/model/` at `c1b411a9` and
+  its campaign's records (`designs/ringnoc/model/results/`).
+- **Clauses added:** none.
+- **Clauses modified:** none. `Q-004` and `Q-010` each gain a dated evidence
+  note and stay open; the README's Status bullet on deadlock inside a die says
+  what the model found. `since=` not changed.
+- **Invalidates:** nothing measured before; this is the tree's first evidence.
+
+---
+
 ### 2026-12-15 — Q-003 and Q-009 closed by the user; Q-010 opened
 
 - **Author:** andri · **Commit:** this entry's

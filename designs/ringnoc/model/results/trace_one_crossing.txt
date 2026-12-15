@@ -1,0 +1,303 @@
+ringnoc model — the first proven deadlock of 'ref fig9 one crossing (0,0)', seed 1
+instance: mesh 2x4 Nh=8 Nv=6 full H=1 Qi=4 Qe=4 Er=1 Bb=4 Ti=1 placement=interleaved
+traffic: {"traffic": "fig9_focus", "h": 0, "v": 0, "rate": 1.0, "tdrain": 0}
+proved at cycle 20 (checked every cycle); last bridge move at cycle 13
+
+the proof (Network.permanent_deadlock):
+{
+  "directions": [
+    "H0.cw",
+    "H0.ccw",
+    "V0.cw",
+    "V0.ccw"
+  ],
+  "slots": 28,
+  "edges": {
+    "H0.cw": {
+      "B(0,0).h2v -> V0.ccw": 8
+    },
+    "H0.ccw": {
+      "B(0,0).h2v -> V0.ccw": 8
+    },
+    "V0.cw": {
+      "B(0,0).v2h -> H0.ccw": 6
+    },
+    "V0.ccw": {
+      "B(0,0).v2h -> H0.ccw": 6
+    }
+  },
+  "cycle": "V0.ccw [all slots wait on B(0,0).v2h] -> H0.ccw [all slots wait on B(0,0).h2v] -> V0.ccw"
+}
+
+the state; a slot shows the flit's leaving point on this ring — Bhv the bridge
+at crossing (h, v), aN agent N — with * for an E-tag mark and [Is] for an I-tag
+held by station s; positions p are station*H:
+cycle 20; in flight 83; delivered 6; last bridge progress at cycle 13
+ring H0 (8 stations, 8 slots per direction)
+   cw: p0:B00 p1:B00 p2:B00 p3:B00 p4:B00 p5:B00[I7] p6:B00*[I5] p7:B00
+  ccw: p0:B00 p1:B00 p2:B00* p3:B00 p4:B00 p5:B00[I0] p6:B00 p7:B00
+  s0 bridge B00: inject 4/4, eject 4/4 held 0 resv 2, I-tag held cw=False ccw=True
+  s1 agent 16 (responder): inject 3/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+  s2 bridge B01: inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+  s3 agent 17 (responder): inject 4/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+  s4 bridge B02: inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+  s5 agent 18 (responder): inject 4/4, eject 0/4 held 0 resv 0, I-tag held cw=True ccw=False
+  s6 bridge B03: inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+  s7 agent 19 (responder): inject 4/4, eject 0/4 held 0 resv 0, I-tag held cw=True ccw=False
+ring H1 (8 stations, 8 slots per direction)
+   cw: p0:. p1:. p2:. p3:. p4:. p5:. p6:. p7:.
+  ccw: p0:. p1:. p2:. p3:. p4:. p5:. p6:. p7:.
+  s0 bridge B10: inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+  s1 agent 20 (responder): inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+  s2 bridge B11: inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+  s3 agent 21 (responder): inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+  s4 bridge B12: inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+  s5 agent 22 (responder): inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+  s6 bridge B13: inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+  s7 agent 23 (responder): inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+ring V0 (6 stations, 6 slots per direction)
+   cw: p0:B00[I5] p1:B00[I4] p2:B00*[I0] p3:B00 p4:B00 p5:B00
+  ccw: p0:B00[I1] p1:B00 p2:B00 p3:B00 p4:B00*[I0] p5:B00[I2]
+  s0 bridge B00: inject 4/4, eject 4/4 held 0 resv 2, I-tag held cw=True ccw=True
+  s1 agent 0 (requester): inject 4/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=True
+  s2 agent 1 (requester): inject 4/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=True
+  s3 bridge B10: inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+  s4 agent 2 (requester): inject 4/4, eject 0/4 held 0 resv 0, I-tag held cw=True ccw=False
+  s5 agent 3 (requester): inject 4/4, eject 0/4 held 0 resv 0, I-tag held cw=True ccw=False
+ring V1 (6 stations, 6 slots per direction)
+   cw: p0:. p1:. p2:. p3:. p4:. p5:.
+  ccw: p0:. p1:. p2:. p3:. p4:. p5:.
+  s0 bridge B01: inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+  s1 agent 4 (requester): inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+  s2 agent 5 (requester): inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+  s3 bridge B11: inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+  s4 agent 6 (requester): inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+  s5 agent 7 (requester): inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+ring V2 (6 stations, 6 slots per direction)
+   cw: p0:. p1:. p2:. p3:. p4:. p5:.
+  ccw: p0:. p1:. p2:. p3:. p4:. p5:.
+  s0 bridge B02: inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+  s1 agent 8 (requester): inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+  s2 agent 9 (requester): inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+  s3 bridge B12: inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+  s4 agent 10 (requester): inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+  s5 agent 11 (requester): inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+ring V3 (6 stations, 6 slots per direction)
+   cw: p0:. p1:. p2:. p3:. p4:. p5:.
+  ccw: p0:. p1:. p2:. p3:. p4:. p5:.
+  s0 bridge B03: inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+  s1 agent 12 (requester): inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+  s2 agent 13 (requester): inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+  s3 bridge B13: inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+  s4 agent 14 (requester): inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+  s5 agent 15 (requester): inject 0/4, eject 0/4 held 0 resv 0, I-tag held cw=False ccw=False
+bridge B00 (H0.s0 <-> V0.s0): h2v transfer 4/4 moved 8; v2h transfer 4/4 moved 6
+bridge B01 (H0.s2 <-> V1.s0): h2v transfer 0/4 moved 0; v2h transfer 0/4 moved 0
+bridge B02 (H0.s4 <-> V2.s0): h2v transfer 0/4 moved 0; v2h transfer 0/4 moved 0
+bridge B03 (H0.s6 <-> V3.s0): h2v transfer 0/4 moved 0; v2h transfer 0/4 moved 0
+bridge B10 (H1.s0 <-> V0.s3): h2v transfer 0/4 moved 0; v2h transfer 0/4 moved 0
+bridge B11 (H1.s2 <-> V1.s3): h2v transfer 0/4 moved 0; v2h transfer 0/4 moved 0
+bridge B12 (H1.s4 <-> V2.s3): h2v transfer 0/4 moved 0; v2h transfer 0/4 moved 0
+bridge B13 (H1.s6 <-> V3.s3): h2v transfer 0/4 moved 0; v2h transfer 0/4 moved 0
+
+the last events before the proof (cycle, event, where, flit or direction):
+0 inject H0.s1.inj 4
+0 inject H0.s3.inj 5
+0 inject H0.s5.inj 6
+0 inject H0.s7.inj 7
+0 inject V0.s1.inj 0
+0 inject V0.s2.inj 1
+0 inject V0.s4.inj 2
+0 inject V0.s5.inj 3
+1 eject H0.s0.ej 7
+1 eject H0.s0.ej 4
+1 inject H0.s1.inj 12
+1 inject H0.s3.inj 13
+1 inject H0.s5.inj 14
+1 inject H0.s7.inj 15
+1 eject V0.s0.ej 3
+1 eject V0.s0.ej 0
+1 inject V0.s2.inj 9
+1 inject V0.s4.inj 10
+2 ej->xfer B(0,0).h2v 7
+2 ej->xfer B(0,0).v2h 3
+2 eject H0.s0.ej 15
+2 eject H0.s0.ej 12
+2 inject H0.s3.inj 21
+2 inject H0.s5.inj 22
+2 eject V0.s0.ej 2
+2 eject V0.s0.ej 1
+2 itag V0.s1 ccw
+2 inject V0.s2.inj 17
+2 inject V0.s4.inj 18
+2 itag V0.s5 cw
+3 xfer->inj B(0,0).h2v 7
+3 ej->xfer B(0,0).h2v 4
+3 xfer->inj B(0,0).v2h 3
+3 ej->xfer B(0,0).v2h 0
+3 eject H0.s0.ej 6
+3 eject H0.s0.ej 5
+3 inject H0.s0.inj 3
+3 itag H0.s1 ccw
+3 inject H0.s3.inj 29
+3 inject H0.s5.inj 30
+3 itag H0.s7 cw
+3 eject V0.s0.ej 10
+3 eject V0.s0.ej 9
+3 inject V0.s2.inj 25
+3 inject V0.s4.inj 26
+4 xfer->inj B(0,0).h2v 4
+4 ej->xfer B(0,0).h2v 15
+4 xfer->inj B(0,0).v2h 0
+4 ej->xfer B(0,0).v2h 2
+4 eject H0.s0.ej 14
+4 deflect H0.s0.ej 13
+4 inject H0.s3.inj 37
+4 inject H0.s5.inj 38
+4 eject H0.s7.ej 3
+4 eject V0.s0.ej 18
+4 deflect V0.s0.ej 17
+4 inject V0.s0.inj 7
+4 inject V0.s2.inj 33
+4 inject V0.s4.inj 34
+5 xfer->inj B(0,0).h2v 15
+5 ej->xfer B(0,0).h2v 12
+5 xfer->inj B(0,0).v2h 2
+5 ej->xfer B(0,0).v2h 1
+5 deflect H0.s0.ej 22
+5 deflect H0.s0.ej 21
+5 itag H0.s0 cw
+5 inject H0.s3.inj 45
+5 inject H0.s5.inj 46
+5 deflect V0.s0.ej 26
+5 deflect V0.s0.ej 25
+5 eject V0.s1.ej 7
+5 inject V0.s2.inj 41
+5 inject V0.s4.inj 42
+6 xfer->inj B(0,0).h2v 12
+6 ej->xfer B(0,0).h2v 6
+6 xfer->inj B(0,0).v2h 1
+6 ej->xfer B(0,0).v2h 10
+6 deflect H0.s0.ej 30
+6 deflect H0.s0.ej 29
+6 inject H0.s3.inj 51
+6 inject H0.s5.inj 52
+6 deflect V0.s0.ej 34
+6 deflect V0.s0.ej 33
+6 itag V0.s0 cw
+6 inject V0.s2.inj 48
+6 inject V0.s4.inj 49
+7 xfer->inj B(0,0).h2v 6
+7 ej->xfer B(0,0).h2v 5
+7 xfer->inj B(0,0).v2h 10
+7 ej->xfer B(0,0).v2h 9
+7 eject H0.s0.ej 38
+7 deflect H0.s0.ej 37
+7 inject H0.s0.inj 0
+7 inject H0.s3.inj 56
+7 inject H0.s5.inj 57
+7 eject V0.s0.ej 42
+7 deflect V0.s0.ej 41
+7 inject V0.s0.inj 4
+8 xfer->inj B(0,0).h2v 5
+8 ej->xfer B(0,0).h2v 14
+8 xfer->inj B(0,0).v2h 9
+8 ej->xfer B(0,0).v2h 18
+8 eject H0.s0.ej 46
+8 deflect H0.s0.ej 45
+8 inject H0.s3.inj 60
+8 inject H0.s5.inj 61
+8 eject V0.s0.ej 49
+8 deflect V0.s0.ej 48
+8 inject V0.s0.inj 15
+8 inject V0.s1.inj 8
+8 itag V0.s2 ccw
+8 inject V0.s4.inj 55
+8 inject V0.s5.inj 11
+9 xfer->inj B(0,0).h2v 14
+9 ej->xfer B(0,0).h2v 38
+9 ej->xfer B(0,0).v2h 42
+9 eject H0.s0.ej 52
+9 deflect H0.s0.ej 51
+9 itag H0.s0 ccw
+9 eject V0.s0.ej 11
+9 deflect V0.s0.ej 8
+9 inject V0.s0.inj 12
+9 eject V0.s2.ej 4
+10 xfer->inj B(0,0).h2v 38
+10 ej->xfer B(0,0).h2v 46
+10 ej->xfer B(0,0).v2h 49
+10 eject H0.s0.ej 57
+10 deflect H0.s0.ej 56
+10 eject H0.s3.ej 0
+10 itag H0.s3 ccw
+10 eject V0.s0.ej 55
+10 eject V0.s0.ej 17
+10 eject V0.s1.ej 12
+10 itag V0.s1 ccw
+10 eject V0.s2.ej 15
+10 itag V0.s5 cw
+11 ej->xfer B(0,0).h2v 52
+11 ej->xfer B(0,0).v2h 11
+11 eject H0.s0.ej 61
+11 deflect H0.s0.ej 60
+11 itag H0.s5 cw
+11 inject H0.s7.inj 23
+11 eject V0.s0.ej 26
+11 eject V0.s0.ej 25
+11 inject V0.s4.inj 59
+12 ej->xfer B(0,0).h2v 57
+12 eject H0.s0.ej 23
+12 eject H0.s0.ej 13
+12 inject H0.s5.inj 65
+12 deflect V0.s0.ej 34
+12 deflect V0.s0.ej 33
+12 itag V0.s0 ccw
+12 inject V0.s4.inj 63
+13 ej->xfer B(0,0).h2v 61
+13 eject H0.s0.ej 22
+13 eject H0.s0.ej 21
+13 inject H0.s5.inj 71
+13 deflect V0.s0.ej 59
+13 deflect V0.s0.ej 41
+13 inject V0.s4.inj 68
+14 deflect H0.s0.ej 30
+14 deflect H0.s0.ej 29
+14 inject H0.s5.inj 75
+14 itag H0.s7 cw
+14 deflect V0.s0.ej 63
+14 deflect V0.s0.ej 48
+14 inject V0.s2.inj 54
+14 inject V0.s4.inj 73
+15 deflect H0.s0.ej 65
+15 deflect H0.s0.ej 37
+15 inject H0.s5.inj 78
+15 deflect V0.s0.ej 68
+15 deflect V0.s0.ej 8
+16 deflect H0.s0.ej 71
+16 deflect H0.s0.ej 45
+16 inject H0.s5.inj 81
+16 deflect V0.s0.ej 73
+16 deflect V0.s0.ej 54
+16 inject V0.s1.inj 16
+16 inject V0.s5.inj 19
+17 deflect H0.s0.ej 75
+17 deflect H0.s0.ej 51
+17 inject H0.s5.inj 84
+17 deflect V0.s0.ej 19
+17 deflect V0.s0.ej 16
+17 itag V0.s2 ccw
+17 itag V0.s4 cw
+18 deflect H0.s0.ej 78
+18 deflect H0.s0.ej 56
+18 inject H0.s3.inj 64
+18 inject H0.s5.inj 86
+18 deflect V0.s0.ej 34
+18 deflect V0.s0.ej 33
+19 deflect H0.s0.ej 81
+19 deflect H0.s0.ej 60
+19 inject H0.s1.inj 20
+19 deflect V0.s0.ej 59
+19 deflect V0.s0.ej 41
+19 itag V0.s1 ccw
+19 itag V0.s5 cw
