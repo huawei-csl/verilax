@@ -8,6 +8,7 @@
 #
 #   designs/mempool-pulp/pnr/harden.sh tile                  # the routed tile's abstract (LEF + lib)
 #   designs/mempool-pulp/pnr/harden.sh quad                  # four tiles and their share of the group (D-0013), to its abstract
+#   designs/mempool-pulp/pnr/harden.sh groupq                # the group over four quads (D-0013), to its abstract
 #   designs/mempool-pulp/pnr/harden.sh group                 # the group over sixteen tiles, to its abstract
 #   designs/mempool-pulp/pnr/harden.sh cluster               # the cluster over four groups, to its final GDS
 #   designs/mempool-pulp/pnr/harden.sh group --to floorplan  # stop early (ORFS targets, comma separated)
@@ -83,6 +84,17 @@ case "$LEVEL" in
         SRC_EXTRA=("$HERE/quad/mp_quad.sv")
         SRC_OUT="$WORK/macro-src-quad"
         TO=${TO:-generate_abstract} ;;
+    groupq)
+        # D-0013 (a delta from mempool's copy): mp_group_q over four quad abstracts
+        CONFIG="$HERE/groupq/config.mk"
+        QUAD_RES="$WORK/results/asap7/mp_quad/base"
+        for f in mp_quad.lef mp_quad_tc.lib mp_quad_bc.lib 6_final.gds 6_final.v; do
+            [ -s "$QUAD_RES/$f" ] || die "no $QUAD_RES/$f -- run $0 quad first"
+        done
+        MACRO=(mp_quad "$QUAD_RES/6_final.v")
+        SRC_EXTRA=("$HERE/quad/mp_quad.sv" "$HERE/quad/mp_group_q.sv")
+        SRC_OUT="$WORK/macro-src-groupq"
+        TO=${TO:-generate_abstract} ;;
     group)
         CONFIG="$HERE/group/config.mk"
         for f in mp_tile.lef mp_tile_tc.lib mp_tile_bc.lib 6_final.gds 6_final.v; do
@@ -99,7 +111,7 @@ case "$LEVEL" in
         MACRO=(mp_group "$GROUP_RES/6_final.v")
         TO=${TO:-finish} ;;
     "") usage; exit 2 ;;
-    *)  die "unknown level $LEVEL (tile, quad, group or cluster)" ;;
+    *)  die "unknown level $LEVEL (tile, quad, groupq, group or cluster)" ;;
 esac
 
 [ -f "$REPO_DIR/hdl/scripts/local.env" ] && . "$REPO_DIR/hdl/scripts/local.env"
