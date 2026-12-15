@@ -324,6 +324,142 @@ class Picture:
         self.fn_offset = 0
 
 
+# ------------------------------------------------------------- DEC-SH-001
+
+@dataclass(eq=False)
+class SliceHeader:
+    """What DEC-SH-001 reads of a slice's header, with the PPS it names, the
+    active SPS it decodes with, and the active SPS after it."""
+    first_mb: int
+    slice_type: int
+    p: bool
+    pid: int
+    pps: dict
+    sps: dict
+    active: tuple
+    frame_num: int
+    idr_pic_id: int
+    lsb: int
+    delta_bottom: int
+    n_ref: int
+    mods: list                  # (modification_of_pic_nums_idc, its value), the closing 3 left out
+    marking: tuple | None       # ("idr", long_term_reference_flag), ("window",) or ("mmco", ops)
+    qp: int                     # SliceQPY
+    dbf_idc: int
+    aoff: int                   # slice_alpha_c0_offset_div2
+    boff: int                   # slice_beta_offset_div2
+
+
+def read_slice_header(b: Bits, idr: bool, ref_idc: int, sps_tab: dict, pps_tab: dict,
+                      pic: tuple | None, active: tuple | None, discard: bool) -> SliceHeader | None:
+    """DEC-SH-001 on the RBSP of a slice NAL unit (type 5 when `idr`), with the
+    parameter sets as stored, the picture in progress as (macroblocks decoded,
+    IDR) or None, the active SPS as (id, SPS) or None, and whether slices are
+    being discarded (DEC-ERR-002). None when the slice is skipped; a refusal
+    raises Refused."""
+    if discard:
+        if not idr:
+            return None
+        try:
+            first_mb = b.ue()
+        except Refused:
+            return None
+        if first_mb != 0:
+            return None
+    else:
+        first_mb = b.ue()
+    if idr and ref_idc == 0:
+        raise Refused(E_UNSUP, "an IDR slice with nal_ref_idc 0")
+    slice_type = _rng(b.ue(), 0, 9, "slice_type")
+    if slice_type % 5 not in (0, 2):
+        raise Refused(E_UNSUP, f"slice type {slice_type}")
+    p = slice_type % 5 == 0
+    pid = _rng(b.ue(), 0, 255, "pic_parameter_set_id")
+    pps = pps_tab.get(pid)
+    if not pps or not pps["usable"]:
+        raise Refused(E_PARAM, "the slice names an absent or unusable PPS")
+    sps = sps_tab.get(pps["sid"])
+    if not sps or not sps["usable"]:
+        raise Refused(E_PARAM, "the PPS names an absent or unusable SPS")
+    if pic is None:
+        if first_mb != 0:
+            raise Refused(E_ADDR, f"first_mb_in_slice {first_mb} starts no picture")
+    else:
+        if first_mb != pic[0]:
+            raise Refused(E_ADDR, f"first_mb_in_slice {first_mb}, expected {pic[0]}"
+                          if first_mb else "a picture unfinished when a new one starts")
+        if idr != pic[1]:
+            raise Refused(E_UNSUP, "IDR and non-IDR slices in one picture")
+    if pic is None and idr:
+        active = (pps["sid"], dict(sps))
+    elif active is None or active != (pps["sid"], sps):
+        raise Refused(E_PARAM, "the SPS changed since the last IDR picture")
+    sps = active[1]
+    frame_num = b.u(sps["log2_mfn"])
+    idr_pic_id = 0
+    if idr:
+        _rng(frame_num, 0, 0, "frame_num of an IDR picture")
+        idr_pic_id = _rng(b.ue(), 0, 65535, "idr_pic_id")
+    lsb = delta_bottom = 0
+    if sps["poc_type"] == 0:
+        lsb = b.u(sps["log2_mpl"])
+        if pps["bfpo"]:
+            delta_bottom = b.se()
+    n_ref = pps["nrl0"] + 1
+    mods = []
+    if p:
+        if b.u(1):
+            n_ref = _rng(b.ue(), 0, 15, "num_ref_idx_l0_active_minus1") + 1
+        if b.u(1):
+            while True:
+                if len(mods) >= n_ref + 1:
+                    raise Refused(E_SYNTAX, "the list modification loop is too long")
+                idc = _rng(b.ue(), 0, 3, "modification_of_pic_nums_idc")
+                if idc == 3:
+                    break
+                if idc < 2:
+                    v = _rng(b.ue(), 0, (1 << sps["log2_mfn"]) - 1, "abs_diff_pic_num_minus1")
+                else:
+                    v = b.ue()
+                mods.append((idc, v))
+    marking = None
+    if ref_idc:
+        if idr:
+            b.u(1)
+            marking = ("idr", b.u(1))
+        elif b.u(1):
+            ops = []
+            while True:
+                if len(ops) >= 16:
+                    raise Refused(E_SYNTAX, "the marking loop is too long")
+                op = _rng(b.ue(), 0, 6, "memory_management_control_operation")
+                if op == 0:
+                    break
+                a = {"op": op}
+                if op in (1, 3):
+                    a["diff"] = b.ue()
+                if op == 2:
+                    a["ltpn"] = b.ue()
+                if op in (3, 6):
+                    a["lti"] = b.ue()
+                if op == 4:
+                    a["max1"] = b.ue()
+                ops.append(a)
+            marking = ("mmco", ops)
+        else:
+            marking = ("window",)
+    qp = 26 + pps["init_qp"] + b.se()
+    _rng(qp, 0, 51, "SliceQPY")
+    idc, aoff, boff = 0, 0, 0
+    if pps["dfc"]:
+        idc = _rng(b.ue(), 0, 2, "disable_deblocking_filter_idc")
+        if idc != 1:
+            aoff = _rng(b.se(), -6, 6, "slice_alpha_c0_offset_div2")
+            boff = _rng(b.se(), -6, 6, "slice_beta_offset_div2")
+    return SliceHeader(first_mb, slice_type, p, pid, pps, sps, active, frame_num, idr_pic_id, lsb,
+                       delta_bottom, n_ref, mods, marking, qp, idc, aoff, boff)
+
+
 # ------------------------------------------------------------------- the model
 
 class Model:
@@ -392,105 +528,15 @@ class Model:
     # -------------------------------------------------------------- DEC-SH-001
 
     def _slice(self, b: Bits, idr: bool, ref_idc: int):
-        if self.discard:
-            if not idr:
-                return
-            try:
-                first_mb = b.ue()
-            except Refused:
-                return
-            if first_mb != 0:
-                return
-            self.discard = False
-        else:
-            first_mb = b.ue()
-        if idr and ref_idc == 0:
-            raise Refused(E_UNSUP, "an IDR slice with nal_ref_idc 0")
-        slice_type = _rng(b.ue(), 0, 9, "slice_type")
-        if slice_type % 5 not in (0, 2):
-            raise Refused(E_UNSUP, f"slice type {slice_type}")
-        p = slice_type % 5 == 0
-        pps = self.pps.get(_rng(b.ue(), 0, 255, "pic_parameter_set_id"))
-        if not pps or not pps["usable"]:
-            raise Refused(E_PARAM, "the slice names an absent or unusable PPS")
-        sps = self.sps.get(pps["sid"])
-        if not sps or not sps["usable"]:
-            raise Refused(E_PARAM, "the PPS names an absent or unusable SPS")
         pic = self.pic
-        if pic is None:
-            if first_mb != 0:
-                raise Refused(E_ADDR, f"first_mb_in_slice {first_mb} starts no picture")
-        else:
-            if first_mb != pic.done:
-                raise Refused(E_ADDR, f"first_mb_in_slice {first_mb}, expected {pic.done}"
-                              if first_mb else "a picture unfinished when a new one starts")
-            if idr != pic.idr:
-                raise Refused(E_UNSUP, "IDR and non-IDR slices in one picture")
-        if pic is None and idr:
-            self.active = (pps["sid"], dict(sps))
-        elif self.active is None or self.active != (pps["sid"], sps):
-            raise Refused(E_PARAM, "the SPS changed since the last IDR picture")
-        sps = self.active[1]
-        frame_num = b.u(sps["log2_mfn"])
-        if idr:
-            _rng(frame_num, 0, 0, "frame_num of an IDR picture")
-            _rng(b.ue(), 0, 65535, "idr_pic_id")
-        lsb = delta_bottom = 0
-        if sps["poc_type"] == 0:
-            lsb = b.u(sps["log2_mpl"])
-            if pps["bfpo"]:
-                delta_bottom = b.se()
-        n_ref = pps["nrl0"] + 1
-        mods = []
-        if p:
-            if b.u(1):
-                n_ref = _rng(b.ue(), 0, 15, "num_ref_idx_l0_active_minus1") + 1
-            if b.u(1):
-                while True:
-                    if len(mods) >= n_ref + 1:
-                        raise Refused(E_SYNTAX, "the list modification loop is too long")
-                    idc = _rng(b.ue(), 0, 3, "modification_of_pic_nums_idc")
-                    if idc == 3:
-                        break
-                    if idc < 2:
-                        v = _rng(b.ue(), 0, (1 << sps["log2_mfn"]) - 1, "abs_diff_pic_num_minus1")
-                    else:
-                        v = b.ue()
-                    mods.append((idc, v))
-        marking = None
-        if ref_idc:
-            if idr:
-                b.u(1)
-                marking = ("idr", b.u(1))
-            elif b.u(1):
-                ops = []
-                while True:
-                    if len(ops) >= 16:
-                        raise Refused(E_SYNTAX, "the marking loop is too long")
-                    op = _rng(b.ue(), 0, 6, "memory_management_control_operation")
-                    if op == 0:
-                        break
-                    a = {"op": op}
-                    if op in (1, 3):
-                        a["diff"] = b.ue()
-                    if op == 2:
-                        a["ltpn"] = b.ue()
-                    if op in (3, 6):
-                        a["lti"] = b.ue()
-                    if op == 4:
-                        a["max1"] = b.ue()
-                    ops.append(a)
-                marking = ("mmco", ops)
-            else:
-                marking = ("window",)
-        qp = 26 + pps["init_qp"] + b.se()
-        _rng(qp, 0, 51, "SliceQPY")
-        idc, aoff, boff = 0, 0, 0
-        if pps["dfc"]:
-            idc = _rng(b.ue(), 0, 2, "disable_deblocking_filter_idc")
-            if idc != 1:
-                aoff = _rng(b.se(), -6, 6, "slice_alpha_c0_offset_div2")
-                boff = _rng(b.se(), -6, 6, "slice_beta_offset_div2")
+        h = read_slice_header(b, idr, ref_idc, self.sps, self.pps,
+                              None if pic is None else (pic.done, pic.idr), self.active, self.discard)
+        if h is None:
+            return
+        self.discard = False
+        self.active = h.active
+        sps, pps, frame_num, lsb, delta_bottom, marking = h.sps, h.pps, h.frame_num, h.lsb, h.delta_bottom, h.marking
+        p, n_ref, mods, first_mb, qp, idc, aoff, boff = h.p, h.n_ref, h.mods, h.first_mb, h.qp, h.dbf_idc, h.aoff, h.boff
         if pic is None:
             pic = self._begin(sps, idr, ref_idc, frame_num, lsb, delta_bottom, marking)
         pic.slices += 1
