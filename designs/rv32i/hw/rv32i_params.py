@@ -13,11 +13,12 @@ computed.
 XLEN = 32           # ARCH-STATE-001: 32-bit registers and pc
 NREGS = 32          # CORE-RF-001: x0..x31, x0 a forced zero
 
-# PRM-RESET-001 — default 0x00000000, a synthesis-time constant, a multiple of 4.
+# PRM-RESET-001 — default 0x80000000 since D-0008 (0x00000000 before it), a
+# synthesis-time constant, a multiple of 4.
 # `pc`'s two low bits are not stored (CORE-PC-001), so the register holds the
 # vector shifted right by two: RESET_PC_WORD = RESET_VECTOR >> 2.
-RESET_VECTOR = 0x00000000
-RESET_PC_WORD = 0x00000000
+RESET_VECTOR = 0x80000000
+RESET_PC_WORD = 0x20000000
 
 # EXEC-HALT-003 — the fault encoding, verbatim. 111 MUST NOT be driven.
 FAULT_NONE = 0b000

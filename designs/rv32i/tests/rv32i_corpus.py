@@ -39,7 +39,8 @@ from typing import NamedTuple
 import rv32i_model as arch
 
 SEED = 42          # fixed in the source — VER-STIM-002's reproducibility rule
-DATA = 0x00000100  # the data region programs address; far from the code at 0
+DATA = 0x00000100  # the data region programs address; far from the code at the reset vector
+CODE = arch.RESET_VECTOR  # where a program's word 0 sits: an absolute jump target is CODE + offset
 
 MASK32 = 0xFFFFFFFF
 MASK64 = 0xFFFFFFFFFFFFFFFF
@@ -305,16 +306,16 @@ def corpus() -> list:
     add("JAL-taken-misaligned-halts", [enc("JAL", 5, imm=6)])
     add("JALR-links-and-jumps",
         [enc("JALR", 5, 1, imm=0), enc("ADDI", 6, 0, imm=1),
-         enc("ADDI", 7, 0, imm=2)], x1=8)
+         enc("ADDI", 7, 0, imm=2)], x1=CODE + 8)
     add("JALR-clears-bit0-no-halt",                  # EXEC-BR-001: not a halt
         [enc("JALR", 5, 1, imm=1), enc("ADDI", 6, 0, imm=1),
-         enc("ADDI", 7, 0, imm=2)], x1=8)
-    add("JALR-bit1-halts", [enc("JALR", 5, 1, imm=2)], x1=8)
+         enc("ADDI", 7, 0, imm=2)], x1=CODE + 8)
+    add("JALR-bit1-halts", [enc("JALR", 5, 1, imm=2)], x1=CODE + 8)
     add("JALR-x1-x1-is-well-defined",                # link before target
         [enc("JALR", 1, 1, imm=0), enc("ADDI", 6, 0, imm=1),
-         enc("ADDI", 7, 0, imm=2)], x1=8)
+         enc("ADDI", 7, 0, imm=2)], x1=CODE + 8)
     add("JALR-rd-x0", [enc("JALR", 0, 1, imm=0), enc("ADDI", 6, 0, imm=1),
-                       enc("ADDI", 7, 0, imm=2)], x1=8)
+                       enc("ADDI", 7, 0, imm=2)], x1=CODE + 8)
 
     # -- FENCE: every flavour is the same no-operation — ENC-FENCE-001 --------
     for label, imm12, rs1, rd in (("plain", 0x0FF, 0, 0),

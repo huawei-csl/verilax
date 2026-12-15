@@ -89,11 +89,13 @@ constraint stated as a `must` would be unenforceable, and pretending otherwise
 is what this tree is written to avoid.
 
 ## Reset vector {#PRM-RESET-001}
-<!-- ndf: kind=option level=must layer=L1 status=draft since=0.1 refines=CHR-000 unit=byte-address default=0x00000000 explore=0x00000000,0x00001000,0x80000000 -->
+<!-- ndf: kind=option level=must layer=L1 status=draft since=0.1 refines=CHR-000 unit=byte-address default=0x80000000 explore=0x00000000,0x00001000,0x80000000 -->
 
 The address at which the core begins execution after reset. The implementation
-MUST use `0x00000000` unless a decision record changes it, and the chosen value
-MUST be a multiple of 4 ([[CORE-PC-001]]).
+MUST use `0x80000000` unless a decision record changes it, and the chosen value
+MUST be a multiple of 4 ([[CORE-PC-001]]). It was `0x00000000` until
+[[D-0008]] took the third explored value, the first use of an option this tree
+leaves.
 
 It is a synthesis-time constant, not a run-time input: there is no register to
 write it to and no instruction that could name one ([[ARCH-STATE-001]]). The

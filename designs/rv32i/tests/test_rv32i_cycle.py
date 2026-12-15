@@ -28,7 +28,7 @@ import pytest
 from rv32i_corpus import DATA, corpus, enc, expected
 from rv32i_cycle import Cycle, PORTS, compare, cycle_stream, simulate
 from rv32i_model import (FAULT_ECALL, FAULT_LOAD_MISALIGNED, FAULT_NONE,
-                         MASK32, Halt, Retire, RV32I, decode)
+                         MASK32, RESET_VECTOR as R, Halt, Retire, RV32I, decode)
 
 HERE = Path(__file__).resolve().parent
 CORPUS = corpus()
@@ -100,7 +100,7 @@ def _image(program) -> dict:
     mem = dict(program.memory)
     for i, word in enumerate(program.words):
         for j in range(4):
-            mem[4 * i + j] = (word >> (8 * j)) & 0xFF
+            mem[(R + 4 * i + j) & MASK32] = (word >> (8 * j)) & 0xFF
     return mem
 
 
@@ -135,7 +135,7 @@ def test_only_loads_and_stores_request_the_data_port():
             if not isinstance(c.event, Retire):
                 assert c.dmem_req == 0
                 continue
-            name = decode(program.words[c.imem_addr // 4]).name
+            name = decode(program.words[(c.imem_addr - R) // 4]).name
             is_access = name in {"LB", "LH", "LW", "LBU", "LHU", "SB", "SH", "SW"}
             assert c.dmem_req == int(is_access), name
             seen.add(name)
@@ -179,7 +179,7 @@ def test_reset_issues_nothing_and_clears_the_halt():
     first, second = cycles[2:2 + n + 3], cycles[2 + n + 3 + 2:]
     # EXEC-RESET-001: resumes from the vector, not from the halt
     assert [c.imem_addr for c in first] == [c.imem_addr for c in second]
-    assert second[0].imem_addr == 0 and first[-1].halt and second[-1].halt
+    assert second[0].imem_addr == R and first[-1].halt and second[-1].halt
 
 
 def test_reset_mid_program_keeps_the_registers():
@@ -188,12 +188,12 @@ def test_reset_mid_program_keeps_the_registers():
     model = RV32I(_image_of(words), regs=[0] * 32)
     cycles = simulate(model, [0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1])
     assert model.regs[1] == 7                     # 3 before the reset, 4 after
-    assert [c.imem_addr for c in cycles if c.rst_n][:4] == [0, 4, 8, 0]
+    assert [c.imem_addr for c in cycles if c.rst_n][:4] == [R, R + 4, R + 8, R]
     assert cycles[-1].halt and cycles[-1].fault == FAULT_ECALL
 
 
 def _image_of(words):
-    return {4 * i + j: (w >> (8 * j)) & 0xFF
+    return {(R + 4 * i + j) & MASK32: (w >> (8 * j)) & 0xFF
             for i, w in enumerate(words) for j in range(4)}
 
 

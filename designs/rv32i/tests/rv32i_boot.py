@@ -5,12 +5,18 @@ no way to be handed them — CORE-RF-003 leaves the registers undefined after
 reset, and ARCH-PORT-001 has no debug port — so the harness has the core load
 them itself, and makes the results observable on the data port at the end:
 
-    0x0000     the program, with word 0 replaced by `JAL x0, BOOT`
-    BOOT       x1 = word 0; SW x1, 0(x0)          restore the program's word 0
+    R          the program, with word 0 replaced by `JAL x0, BOOT`
+    BOOT       x2 = R; x1 = word 0; SW x1, 0(x2)  restore the program's word 0
                LUI/ADDI x1..x31 = the stated regs  every register, in order
-               JAL x0, 0                           enter the program at the reset vector
+               JAL x0, R                           enter the program at the reset vector
     DUMP       SW x1..x31, DUMP_AT+4i(x0); ECALL   only when the program ends in ECALL:
                                                    that ECALL becomes `JAL x0, DUMP`
+
+R is the reset vector (PRM-RESET-001, the model's `RESET_VECTOR`), and BOOT
+and DUMP sit a fixed distance above it, inside one `JAL`'s reach. Word 0 is
+restored through a base register because `R` is not reachable from `x0` by a
+12-bit offset when it is not 0; x2 is loaded again with the program's own
+value straight after.
 
 The program itself runs at its own addresses, so `AUIPC`, `JAL` links and any
 absolute target it builds mean what the corpus meant. The comparison does not
@@ -26,8 +32,9 @@ import rv32i_model as arch
 from rv32i_corpus import Program, enc
 
 MASK32 = 0xFFFFFFFF
-BOOT = 0x8000          # far from the code at 0 and the data at 0x100
-DUMP = 0x9000
+R = arch.RESET_VECTOR  # where the program and the core's first fetch are
+BOOT = (R + 0x8000) & MASK32   # far from the code at R and the data at 0x100
+DUMP = (R + 0x9000) & MASK32
 DUMP_AT = -0x400       # x0-relative: 0xFFFFFC00.., clear of everything a program uses
 
 
@@ -62,15 +69,15 @@ def composite(program: Program, *, dump: bool = True) -> dict:
                                       memory=program.memory, max_steps=1000)
         last = stream[-1] if stream else None
         if isinstance(last, arch.Halt) and last.fault == arch.FAULT_ECALL \
-                and 0 <= last.pc < 4 * len(words):
-            words[last.pc // 4] = _jal_x0(last.pc, DUMP)
+                and 0 <= (last.pc - R) & MASK32 < 4 * len(words):
+            words[((last.pc - R) & MASK32) // 4] = _jal_x0(last.pc, DUMP)
     mem = dict(program.memory)
     word0 = words[0]
-    boot = _li(1, word0) + [enc("SW", 0, 0, 1, imm=0)]
+    boot = _li(2, R) + _li(1, word0) + [enc("SW", 0, 2, 1, imm=0)]
     for r in range(1, 32):
         boot += _li(r, program.regs[r])
-    boot.append(_jal_x0(BOOT + 4 * len(boot), 0))
-    _place(mem, 0, [_jal_x0(0, BOOT)] + words[1:])
+    boot.append(_jal_x0(BOOT + 4 * len(boot), R))
+    _place(mem, R, [_jal_x0(R, BOOT)] + words[1:])
     _place(mem, BOOT, boot)
     if dump:
         dump_words = [enc("SW", 0, 0, r, imm=DUMP_AT + 4 * r) for r in range(1, 32)]
@@ -79,4 +86,4 @@ def composite(program: Program, *, dump: bool = True) -> dict:
     return mem
 
 
-BOOT_CYCLES = 1 + 3 + 62 + 1    # JAL to boot, word 0, 31 registers, JAL back
+BOOT_CYCLES = 1 + 5 + 62 + 1    # JAL to boot, word 0 (base, value, SW), 31 registers, JAL back

@@ -35,6 +35,10 @@ from rv32i_model import (FAULT_EBREAK, FAULT_ECALL, FAULT_FETCH_MISALIGNED,
 
 HERE = Path(__file__).resolve().parent
 
+# Every program is placed at the reset vector (PRM-RESET-001), so a pc this file
+# states is an offset from it.
+R = arch.RESET_VECTOR
+
 STDLIB_OK = {"typing", "__future__"}
 
 
@@ -60,6 +64,43 @@ def test_the_model_imports_no_implementation():
 
 def test_the_corpus_imports_only_the_model():
     assert _imports(HERE / "rv32i_corpus.py") <= STDLIB_OK | {"rv32i_model"}
+
+
+def _clause_default(clause_id: str) -> int:
+    """The `default=` an option clause of this tree states, read out of the
+    clause by the repository's NDF parser rather than copied here."""
+    import sys
+    repo = HERE.parents[2]
+    sys.path.insert(0, str(repo / "scripts"))
+    import ndf
+    for path in sorted((HERE.parent / "ndf").rglob("*.md")):
+        for clause in ndf._parse_file(str(path), path.read_text())[0]:
+            if clause.id == clause_id:
+                return int(clause.meta["default"], 0)
+    raise AssertionError(f"{clause_id} not found in the tree")
+
+
+def _assigned(path: Path, name: str) -> int:
+    """A top-level `NAME = literal` of a module, read without importing it."""
+    for node in ast.parse(path.read_text()).body:
+        if isinstance(node, ast.Assign) and [t.id for t in node.targets
+                                             if isinstance(t, ast.Name)] == [name]:
+            return ast.literal_eval(node.value)
+    raise AssertionError(f"{name} not assigned in {path}")
+
+
+def test_the_reset_vector_is_the_clauses_in_the_model_and_the_core():
+    """PRM-RESET-001 owns the value (D-0008 moved it). The model and the core
+    each hold a literal, as a synthesis-time constant must; both are held to
+    the clause here, so the clause moving without them, or either without the
+    other, fails rather than leaving two programs placed at different
+    addresses."""
+    vector = _clause_default("PRM-RESET-001")
+    assert vector % 4 == 0
+    assert arch.RESET_VECTOR == vector
+    params = HERE.parent / "hw" / "rv32i_params.py"
+    assert _assigned(params, "RESET_VECTOR") == vector
+    assert _assigned(params, "RESET_PC_WORD") == vector >> 2
 
 
 # ── 2. decode — EXEC-DEC-001 / ENC-MAP-001 / EXEC-ILL-001 ────────────────────
@@ -102,7 +143,7 @@ def test_every_fence_flavour_decodes_and_all_execute_identically():
         word = enc("FENCE", rd, rs1, imm=imm12)
         assert decode(word).name == "FENCE", hex(word)
         events = expected_stream([word], [0] * 32)
-        assert events[0] == Retire(0, tuple([0] * 32), 4)
+        assert events[0] == Retire(R, tuple([0] * 32), R + 4)
 
 
 def test_hint_encodings_are_their_base_instructions_not_illegal():
@@ -180,25 +221,25 @@ def test_branch_signedness_is_the_comparisons_not_the_operands():
     regs = [0] * 32
     regs[1], regs[2] = 0x80000000, 1
     taken = enc("BLT", 0, 1, 2, imm=8)
-    assert _one(taken, regs).next_pc == 8          # signed: -2^31 < 1
-    assert _one(enc("BLTU", 0, 1, 2, imm=8), regs).next_pc == 4
+    assert _one(taken, regs).next_pc == R + 8      # signed: -2^31 < 1
+    assert _one(enc("BLTU", 0, 1, 2, imm=8), regs).next_pc == R + 4
 
 
 def test_jalr_clears_bit0_and_links_before_the_target():
     regs = [0] * 32
-    regs[1] = 8
+    regs[1] = R + 8
     event = _one(enc("JALR", 5, 1, imm=1), regs)   # odd target: NOT a halt
     assert isinstance(event, Retire)
-    assert event.next_pc == 8 and _reg(event, 5) == 4
+    assert event.next_pc == R + 8 and _reg(event, 5) == R + 4
     event = _one(enc("JALR", 1, 1, imm=0), regs)   # JALR x1, x1, 0
-    assert event.next_pc == 8 and _reg(event, 1) == 4
+    assert event.next_pc == R + 8 and _reg(event, 1) == R + 4
 
 
 def test_auipc_adds_to_its_own_pc_not_pc_plus_4():
     words = [enc("ADDI", 0, 0, imm=0), enc("AUIPC", 5, imm=0x1000),
              enc("ECALL")]
     events = expected_stream(words, [0] * 32)
-    assert _reg(events[1], 5) == 0x1004            # pc of the AUIPC itself
+    assert _reg(events[1], 5) == (R + 0x1004) & arch.MASK32  # pc of the AUIPC itself
 
 
 def test_x0_reads_zero_discards_writes_and_suppresses_nothing():
@@ -208,7 +249,7 @@ def test_x0_reads_zero_discards_writes_and_suppresses_nothing():
     regs = [0] * 32
     regs[1] = corpus_mod.DATA
     event = _one(enc("LW", 0, 1, imm=2), regs)     # rd = x0, misaligned:
-    assert event == Halt(0, FAULT_LOAD_MISALIGNED)  # the access still happens
+    assert event == Halt(R, FAULT_LOAD_MISALIGNED)  # the access still happens
 
 
 # ── 4. the halt path — EXEC-HALT-001/002/003 ─────────────────────────────────
@@ -225,7 +266,7 @@ def test_each_halt_condition_reports_its_own_code():
         (enc("JAL", 0, imm=6), FAULT_FETCH_MISALIGNED),
     ]
     for word, fault in cases:
-        assert _one(word, list(regs)) == Halt(0, fault), hex(word)
+        assert _one(word, list(regs)) == Halt(R, fault), hex(word)
 
 
 def test_the_offending_instruction_does_not_complete():
@@ -235,18 +276,18 @@ def test_the_offending_instruction_does_not_complete():
     regs[1], regs[2] = corpus_mod.DATA, 0xDEADBEEF
     mem = {corpus_mod.DATA + i: 0x55 for i in range(8)}
     model = RV32I(dict(mem), regs=regs)
-    model.mem.update({i: (enc("SW", 0, 1, 2, imm=2) >> (8 * i)) & 0xFF
+    model.mem.update({R + i: (enc("SW", 0, 1, 2, imm=2) >> (8 * i)) & 0xFF
                       for i in range(4)})
     event = model.step()
-    assert event == Halt(0, FAULT_STORE_MISALIGNED)
-    assert model.pc == 0 and model.halted
+    assert event == Halt(R, FAULT_STORE_MISALIGNED)
+    assert model.pc == R and model.halted
     for i in range(8):                     # not even the aligned byte lanes
         assert model.mem[corpus_mod.DATA + i] == 0x55
 
 
 def test_a_not_taken_branch_never_checks_its_discarded_target():
     event = _one(enc("BNE", 0, 0, 0, imm=6))       # misaligned, not taken
-    assert isinstance(event, Retire) and event.next_pc == 4
+    assert isinstance(event, Retire) and event.next_pc == R + 4
 
 
 # ── 5. the stream has VER-CONF-001's shape ───────────────────────────────────
@@ -269,7 +310,7 @@ def test_one_event_per_retired_instruction():
     words = [enc("ADDI", 5, 0, imm=1)] * 7 + [enc("ECALL")]
     events = expected_stream(words, [0] * 32)
     assert len(events) == 8
-    assert [e.pc for e in events] == [4 * i for i in range(8)]
+    assert [e.pc for e in events] == [R + 4 * i for i in range(8)]
 
 
 # ── 5b. totality, encoding fidelity, and the two-runs rule — VER-SELF-001 ────
@@ -330,7 +371,7 @@ def test_each_immediate_bit_maps_to_exactly_its_instruction_bit():
 def _written_reg(program, pc: int) -> int:
     """Which register the instruction at `pc` writes (0 = none) — read from the
     program's own words, so the check does not trust the streams it compares."""
-    instr = decode(program.words[pc // 4])
+    instr = decode(program.words[(pc - R) // 4])
     return instr.rd if instr else 0
 
 

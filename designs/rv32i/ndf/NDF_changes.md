@@ -12,6 +12,24 @@ bump as needing explicit human approval.
 
 ---
 
+## 2026-12-15 — the reset vector moves to 0x80000000: D-0008
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `40-constraints/constraints.md`, `decisions/D-0008.md` (new) ·
+  prefixes `PRM` `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** the user's choice of 2026-12-15, recorded as [[D-0008]].
+- **Clauses added:** `D-0008`
+- **Clauses modified:** `PRM-RESET-001` (`default=0x00000000` →
+  `default=0x80000000`, the third value of its unchanged explore set; the MUST
+  sentence names the new value). No `since=` or baseline change.
+- **Invalidates:** the code that holds the vector (`hw/rv32i_params.py`, the
+  golden model's `RESET_VECTOR`) and the boot composite the `conform-*` legs
+  drive, which now places the program at the vector and boots in 69 cycles, not
+  67. The area, timing and power figures in `designs/rv32i/RESULTS.tsv` were
+  measured at the old vector and are not re-measured here. The commit carries
+  `Uses: rv32i:PRM-RESET-001=0x80000000` and `Cleared-by: conform-rtl, unit`.
+
 ## 2026-12-14 — what the ports carry of the stream: VER-OBS-001
 
 - **Author:** agent · **Commit:** this entry's
