@@ -24,6 +24,7 @@ the answer it recorded:
 | [`deep-routes/`](deep-routes/README.md) | Toward 100 ps, which register-to-register cuts move the wall furthest per cycle of latency and per µm², and what binds next on each? | 2026-10-20, at `677e427` and `c85e1bd` |
 | [`second-pdk/`](second-pdk/README.md) | Does D-0025's gain, no full-adder cells, hold on a second PDK (nangate45, then Firn), beyond that platform's own noise floor? | 2026-12-14, at `c2fb43bd` |
 | [`acc-width/`](acc-width/README.md) | PRM-ACCW-001's two widths, 18 and 32 bits, routed at 113 ps: which does CON-OBJ-001 prefer? | 2026-12-15, on `c079f935`'s design sources; closed the clause (D-0034) |
+| [`pdn-straps/`](pdn-straps/README.md) | How much denser must the M5/M6 power straps be to hold CON-IR-001's 5 % static IR drop, at what cost in timing and area? | 2026-12-15, on `b5bc9f75`'s design sources |
 
 ```sh
 scripts/experiment.py list --design fir10ghz        # this table, and when each last ran
