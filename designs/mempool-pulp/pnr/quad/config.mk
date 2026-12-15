@@ -71,6 +71,12 @@ export MIN_ROUTING_LAYER = M2
 export MAX_ROUTING_LAYER = M9
 export PDN_TCL = $(GROUP_DIR)/pdn.tcl
 
+# D-0013 item 6: global route may end with overflow, left to detailed route,
+# and the clock nets lose their non-default rule first, so FastRoute's
+# relax-one-net-and-restart loop cannot hold the route for days.
+export GLOBAL_ROUTE_ARGS   = -congestion_iterations 30 -congestion_report_iter_step 5 -verbose -allow_congestion
+export PRE_GLOBAL_ROUTE_TCL = $(GROUP_DIR)/grt-allow-congestion.tcl
+
 export PLACE_DENSITY = 0.35
 export GPL_ROUTABILITY_DRIVEN = 0
 export TNS_END_PERCENT        = 100
