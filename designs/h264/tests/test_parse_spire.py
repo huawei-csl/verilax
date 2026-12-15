@@ -9,8 +9,12 @@ installed at its pin:
   golden model's functions (VER-CODES-001);
 - bitreader_sim.py holds the bit reader to the model's view of the RBSP, on a
   synthetic stream and, when fetched, an archive one;
-- spire_hier_eq.sh proves the front (h264_nal feeding h264_bitreader, two
-  modules) equal to its flat emission from reset (VER-HIER-001).
+- ps_sim.py holds the parameter-set sequencer, behind the front and
+  h264_expg, to the model's parse_sps / parse_pps on generated units that end
+  at every read, usable, unusable or skipped (ARCH-PS-002);
+- spire_hier_eq.sh proves the parser as written (h264_parse: the front, with
+  h264_nal and h264_bitreader, h264_expg and h264_ps) equal to its flat
+  emission from reset (VER-HIER-001).
 """
 
 from __future__ import annotations
@@ -66,11 +70,18 @@ def test_the_bit_reader_against_the_models_rbsp(tmp_path):
     assert done.stdout.count("0 errors") == len(streams)
 
 
-def test_the_fronts_hierarchy_equals_its_flat_emission(tmp_path):
+def test_the_parameter_set_sequencer_against_the_model():
+    streams = [ARCHIVE / "x264foreman_qcif1-5.264"]
+    done = _run(HERE / "ps_sim.py", 1, 1500, *(s for s in streams if s.exists()))
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "0 errors, 0 outcomes not reached" in done.stdout
+
+
+def test_the_parsers_hierarchy_equals_its_flat_emission(tmp_path):
     done = subprocess.run([str(REPO / "hdl" / "scripts" / "spire_hier_eq.sh"),
                            "--root", str(HERE.parent / "hw-spire"),
-                           "--entry", str(HERE.parent / "hw-spire" / "front.py"),
-                           "--module", "Front", "--top", "h264_front", "--reset", "sync",
+                           "--entry", str(HERE.parent / "hw-spire" / "parse.py"),
+                           "--module", "Parse", "--top", "h264_parse", "--reset", "sync",
                            "--out", str(tmp_path)], capture_output=True, text=True, timeout=1800)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "(3 modules) is equivalent to the flat one" in done.stdout
+    assert "(6 modules) is equivalent to the flat one" in done.stdout

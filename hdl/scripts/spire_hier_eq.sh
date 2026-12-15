@@ -16,6 +16,11 @@
 # What it proves: the instance lines, the port order and the clock and reset
 # wiring of every block are right — that the black boxes changed nothing.
 # It says nothing about whether the design is right; its tests do that.
+#
+# A memory array (Spire's MemoryPrimitive) is mapped to flip-flops for the
+# proof (`memory`), and ABC's `zero` starts every flop at 0, so the two copies'
+# arrays start equal; reset clears none of an array, and what the design reads
+# of one before writing it is its own business (the h264 tree's ARCH-RESET-001).
 {   # Bash parses this whole group before it runs a line of it, and `}; exit` at
     # the bottom is the last thing it reads from this file, so an edit saved while
     # this runs cannot splice into it (TODO #113a, scripts/tests/test_parse_whole.py).
@@ -74,6 +79,7 @@ read_verilog ${out}/sec_wrap.v
 hierarchy -top sec_top
 proc
 flatten
+memory
 async2sync
 dffunmap
 techmap

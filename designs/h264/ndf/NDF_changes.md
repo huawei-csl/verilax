@@ -5,6 +5,22 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-15 — the parameter-set sequencer stated
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `10-architecture/structure.md` · prefixes `ARCH` · baseline `spec-v0.1`
+- **Kind:** added
+- **Source:** this tree's `DEC-SPS-001`, `DEC-PPS-001` and `ARCH-PS-001`; the
+  module written from it (`hw-spire/ps.py`) and held to the golden model.
+- **Clauses added:** `ARCH-PS-002` — `h264_ps`, one read a cycle on the window
+  and parse's one `h264_expg`, which reads are taken together, when it waits,
+  when it ends the unit (skipped before the id, unusable after it), the extra
+  cycle of an SPS, and the memories' one same-cycle read port each.
+- **Clauses modified:** `ARCH-PARSE-001` (its last sentence names
+  `ARCH-PS-002` for the parameter sets; the slice header, macroblock layer
+  and residual sequencers stay with `Q-005`). No `since=` moved.
+- **Invalidates:** nothing measured.
+
 ### 2026-12-15 — a generated corpus reaches every row; Q-003 closed, Q-006 opened
 
 - **Author:** agent · **Commit:** this entry's

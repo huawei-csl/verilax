@@ -173,9 +173,9 @@ h264_run_before  11-bit window, zerosLeft -> value, length, a code or none
 ```
 
 The decoders are combinational: one syntax element is decoded and consumed in
-a cycle, whatever its length. The sequencers that walk the syntax of
-[[DEC-SPS-001]] to [[DEC-BLK-001]] on these blocks are still to be stated
-([[Q-005]]).
+a cycle, whatever its length. The parameter sets are read by [[ARCH-PS-002]]'s
+sequencer; those that walk the syntax of [[DEC-SH-001]] to [[DEC-BLK-001]] on
+these blocks are still to be stated ([[Q-005]]).
 
 ## Parameter sets {#ARCH-PS-001}
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=DEC-SPS-001,DEC-PPS-001 -->
@@ -194,6 +194,36 @@ PPS   seq_parameter_set_id, bottom_field_pic_order_in_frame_present_flag,
 
 The active SPS is copied out at an IDR picture's first slice, so that a later
 SPS with its id can be compared against it ([[DEC-SPS-001]]).
+
+## The parameter-set sequencer {#ARCH-PS-002}
+<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-PS-001 depends-on=ARCH-PARSE-001,DEC-SPS-001,DEC-PPS-001,ARCH-RESET-001 -->
+
+The parameter sets MUST be read and held by one module, `h264_ps`, on the bit
+reader's window and on the `ue(v)` that `parse`'s one `h264_expg` decodes from
+it. While the current unit is of type 7 or 8 it reads the syntax of
+[[DEC-SPS-001]] or [[DEC-PPS-001]], one read a cycle:
+
+```text ndf:normative
+a read        one ue(v) or se(v), or adjacent u(n) fields taken as one: an SPS's
+              first three bytes as u(24), frame_mbs_only_flag to frame_cropping_flag
+              as u(3), a PPS's two flags after its SPS id as u(2),
+              weighted_pred_flag with weighted_bipred_idc as u(3), its last three
+              flags as u(3)
+it waits      while the read is longer than the bits the window holds and the
+              unit's last byte is not in
+it ends       the unit, at once, when the read runs past the stop bit, an
+              Exp-Golomb code has more than 31 leading zeros, or a field is out of
+              range: before the id is known the unit is skipped; after it the
+              entry is stored unusable
+the SPS       one cycle more after its last read, for the cropping and frame-size
+              limits; the entry is then written
+the PPS       its entry is written in the cycle of its last read
+```
+
+The unit is dropped as the entry is written, whatever follows in it. The
+memories are one entry a word, 32 of the SPS fields and 256 of the PPS fields,
+with one read port each that answers in the same cycle; the usable bits are
+flip-flops that reset clears ([[ARCH-RESET-001]]).
 
 ## Neighbour context {#ARCH-CTX-001}
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=DEC-NC-001,DEC-I4MODE-001,DEC-PART-001,DEC-BS-001,ARCH-MEM-002 -->

@@ -21,6 +21,8 @@ proves a composition's hierarchical emission equal to its flat one.
 | [`bitreader.py`](bitreader.py) | `h264_bitreader` | one unit's header and a 64-bit window on its RBSP; 1..64 bits consumed a cycle, a byte refilled a cycle; the bits left before the stop bit | ARCH-PARSE-001 | [`bitreader_sim.py`](../tests/bitreader_sim.py) | 1 782 |
 | [`codes.py`](codes.py) | `h264_expg`, `h264_coeff_token`, `h264_level`, `h264_total_zeros`, `h264_run_before` | the combinational code decoders, one syntax element a cycle | ARCH-PARSE-001, DEC-CT/LVL/TZ/RB-001 | [`codes_check.py`](../tests/codes_check.py): three proven against their tables, two against the model | 3 949 (coeff_token), 1 598, 363 |
 | [`front.py`](front.py) | `h264_front` | the NAL stage feeding the bit reader | ARCH-NAL-001, ARCH-PARSE-001 | [`test_parse_spire.py`](../tests/test_parse_spire.py): hierarchy equal to flat | 2 081 |
+| [`ps.py`](ps.py) | `h264_ps` | the parameter-set sequencer: SPS and PPS read one element a cycle, stored under their id with a usable bit, 32 and 256 entries, one same-cycle read port each | ARCH-PS-001, ARCH-PS-002 | [`ps_sim.py`](../tests/ps_sim.py): every entry equal to the model's `parse_sps` / `parse_pps`, units ending at every read | 19 830, 8 032 of them the two memories' flip-flops |
+| [`parse.py`](parse.py) | `h264_parse` | `parse` as far as it is written: the front, `h264_expg` on its window, `h264_ps`; every other unit dropped | ARCH-TOP-002, ARCH-PARSE-001 | [`test_parse_spire.py`](../tests/test_parse_spire.py): hierarchy (6 modules) equal to flat | — |
 | [`tables.py`](tables.py) | — | the tree's tables for the generators, through the same reader as the model | — | — | — |
 
 The cell counts are yosys `synth` with generic cells, hierarchy kept — a size

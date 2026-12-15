@@ -84,7 +84,9 @@ class BitReader(Component):
             unit <<= _B(0)
             cnt <<= _U(0, 7)
             buf <<= _U(0, 96)
-            skip <<= ~ended
+            # discard the rest of the unit up to its last token — unless that token is
+            # the one taken in this very cycle
+            skip <<= ~ended & ~(tok & io.in_last)
             ended <<= _B(0)
             left <<= _U(0, 16)
         with elif_(io.in_valid & unit & io.in_first & ~ended):
