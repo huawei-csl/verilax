@@ -193,6 +193,9 @@ def test_a_design_without_the_block_is_refused():
     assert r.returncode != 0 and "declares no rtl-spire: block" in r.stderr
 
 
+# It writes under fir's own build root (the variant root is inside it), which
+# test_build_root.py asserts a --build run leaves alone: one xdist worker for both.
+@pytest.mark.xdist_group("fir-build-root")
 def test_a_dry_run_lives_under_the_variant_root_and_answers_the_pycircuit_stages():
     r = _run("bash", str(FLOW_SH), "--design", "fir", "--hdl", "spire", "--dry-run",
              "--no-report", "impl", "impl-gate", "rtl", "backends", "check-pycc")

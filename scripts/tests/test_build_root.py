@@ -34,6 +34,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FLOW_SH = REPO_ROOT / "scripts" / "flow.sh"
 DESIGN_PY = REPO_ROOT / "scripts" / "design.py"
@@ -116,6 +118,9 @@ def test_the_repository_itself_is_such_a_root():
 
 # ── the run's record goes with its artifacts, and the design keeps its own ──
 
+# Asserts nothing writes fir's own build root while it runs, so every test that
+# does write there (test_design_hdl.py's variant dry run) shares its xdist worker.
+@pytest.mark.xdist_group("fir-build-root")
 def test_a_run_writes_under_the_given_root_and_not_under_the_design(tmp_path):
     own_build = REPO_ROOT / "designs" / "fir" / "build"
     own_reports = REPO_ROOT / "designs" / "fir" / "reports" / "status"

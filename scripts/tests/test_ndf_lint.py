@@ -839,7 +839,11 @@ def test_a_pre_owed_budget_file_fails_loudly_instead_of_passing(tmp_path):
         ["bash", str(REPO_ROOT / "scripts" / "ndf-check.sh"),
          "--design", "fir", "--no-coverage"],
         cwd=REPO_ROOT, capture_output=True, text=True,
+        # The report goes to tmp_path, not fir's build root: a test that writes
+        # the repository's own build tree races the one that asserts nobody does
+        # (test_build_root.py) once the suite runs in parallel.
         env={**os.environ, "NDF_LINT_BUDGET": str(budget),
+             "NDF_LINT_REPORT": str(tmp_path / "ndf-lint.txt"),
              "PYTHON": sys.executable})
 
     assert proc.returncode == 1, proc.stdout + proc.stderr

@@ -171,61 +171,172 @@ live_runs() {
   return 0
 }
 
+# The stamp is two lines: the tree that passed, and the merge-base with main it
+# was verified on. `land` reads the second to tell what a rebase brought in.
 stamp_file() { printf '%s/wt-verified' "$(git rev-parse --path-format=absolute --git-dir)"; }
+stamp_line() { sed -n "${1}p" "$(stamp_file)" 2>/dev/null || true; }
+
+# The NDF linter and the schema it implements. A branch that touches either
+# re-lints every tracked tree, not only the trees it touched: a new rule must
+# not land while some tree it never opened fails it.
+NDF_LINTER=(scripts/ndf.py docs/ndf-harness/30-interfaces/ndf-format.md)
 
 # ── gates ────────────────────────────────────────────────────────────────────
 #
-# All of README.md's "Gates" but the design suites, which need a design's
-# generated build/ and are the agent's to run where it has one. Together they
-# take well under a minute. Which NDF trees to lint is read off the diff.
+# Every entry of README.md's "Gates" list, and the list names nothing else
+# (scripts/tests/test_wt_gates.py holds the two equal). The design suites are
+# not among them: they need a design's generated build/ and are the agent's to
+# run where it has one.
+#
+# The gates are independent, so they run at once, each into its own
+# $GIT_DIR/wt-gate-<name>.log, and each line says how long it took. pytest is
+# the long pole and runs on every core (pytest-xdist). Measured at 441d1041 on
+# the 32-thread desktop: pytest alone 83 s in one process, the other gates 4 s
+# together; at -n auto pytest takes 13 s.
+#
+# PYTEST_SKIP, when `land` sets it, is why the pytest gate need not run again
+# on this tree (pytest_still_holds); anything else always runs.
+PYTEST_SKIP=
 run_gates() {
-  local top base py d rc=0 msg
+  local top base py d rc=0 msg dir t0 i r ms
   top=$(here_top); cd "$top"
   base=$(git merge-base HEAD "$MAIN")
   py=python3; [ -x .venv/bin/python ] && py=.venv/bin/python
+  dir=$(git rev-parse --path-format=absolute --git-dir)
+  rm -f "$dir"/wt-gate.log "$dir"/wt-gate-*.log "$dir"/wt-gate-*.rc
+  t0=$(date +%s%N)
 
-  local log; log=$(git rev-parse --path-format=absolute --git-dir)/wt-gate.log
-  gate() {
-    if "$@" >"$log" 2>&1; then note "ok    $*"
-    else note "FAILED $*"; tail -n 40 "$log" >&2; rc=2; fi
+  local -a names=() cmds=() pids=()
+  gate() {  # gate <name> <command...>: start it now; its output goes to wt-gate-<name>.log
+    local name=$1; shift
+    (
+      s=$(date +%s%N)
+      if "$@" >"$dir/wt-gate-$name.log" 2>&1; then r=0; else r=$?; fi
+      printf '%s %s\n' "$r" "$(( ($(date +%s%N) - s) / 1000000 ))" > "$dir/wt-gate-$name.rc"
+    ) &
+    names+=("$name"); cmds+=("$*"); pids+=($!)
   }
 
-  gate .githooks/scan-forbidden.sh --all
+  gate forbidden-tree .githooks/scan-forbidden.sh --all
   msg=$(mktemp); git log --format='%B' "$base..HEAD" > "$msg"
-  gate .githooks/scan-forbidden.sh --file "$msg"; rm -f "$msg"
+  gate forbidden-messages .githooks/scan-forbidden.sh --file "$msg"
   # The branch's own commits as a push would read them: forbidden terms in what
   # each added (a --no-verify commit included), leaks, notices, secrets.
-  gate .githooks/scan-forbidden.sh --range "$base..HEAD"
-  gate "$py" .githooks/public_checks.py range HEAD "^$base"
-  gate "$py" scripts/harness.py check
-  gate "$py" scripts/design.py check
-  gate "$py" scripts/design-consistency.py check
+  gate forbidden-range .githooks/scan-forbidden.sh --range "$base..HEAD"
+  gate public-checks "$py" .githooks/public_checks.py range HEAD "^$base"
+  gate harness "$py" scripts/harness.py check
+  gate design "$py" scripts/design.py check
+  gate design-consistency "$py" scripts/design-consistency.py check
   # Nothing reaches designs/mempool/ from designs/mempool-pulp/ (.agents/hooks/clean-room.py
   # guards the route; this checks the result, whatever route a line took).
-  gate "$py" scripts/clean-room-audit.py --range "$base..HEAD"
+  gate clean-room "$py" scripts/clean-room-audit.py --range "$base..HEAD"
   # A branch may not measure less -- drop performance counters, tests, or corpus
   # files -- unless a decision of the affected NDF tree names the path
   # (docs/ndf-harness HAR-MEAS-001).
-  gate "$py" scripts/measure_guard.py --base "$base"
+  gate measure-guard "$py" scripts/measure_guard.py --base "$base"
   # An option value of a design's NDF that moves -- a default= in the tree, or the
   # constant its surface map binds -- needs a `Uses: <design>:<clause>=<value>`
   # trailer on the branch (docs/ndf-harness HAR-FREE-003).
-  gate "$py" scripts/freedoms.py check --base "$base"
+  gate freedoms "$py" scripts/freedoms.py check --base "$base"
   # Every number in a report names the commit and command that measured it: the
   # tracked ledgers are well formed and cite commits main has, and a report this
   # branch adds a measured figure to cites one (scripts/results_ledger.py).
-  gate "$py" scripts/results_ledger.py check
-  gate "$py" scripts/results_ledger.py gate --base "$base"
-  for d in $(git diff --name-only "$base" HEAD -- 'designs/*/ndf/*' | cut -d/ -f2 | sort -u); do
-    [ -d "designs/$d/ndf" ] && gate "$py" scripts/ndf.py --design "$d" check
-  done
-  # The harness's own tree is outside designs/ on purpose (docs/ndf-harness D-0004),
-  # so the glob above never sees it; it is linted by path.
-  if [ -n "$(git diff --name-only "$base" HEAD -- docs/ndf-harness)" ]; then
-    gate "$py" scripts/ndf.py --design docs/ndf-harness check
+  gate results-ledger "$py" scripts/results_ledger.py check
+  gate results-cited "$py" scripts/results_ledger.py gate --base "$base"
+  # Which NDF trees to lint is read off the diff -- unless the branch changes
+  # the linter or its schema, and then it is every tracked tree. The harness's
+  # own tree is outside designs/ on purpose (docs/ndf-harness D-0004), so the
+  # glob never sees it; it is named by path.
+  local -a trees=()
+  if [ -n "$(git diff --name-only "$base" HEAD -- "${NDF_LINTER[@]}")" ]; then
+    note "the NDF linter or its schema changed: linting every tracked tree"
+    mapfile -t trees < <("$py" scripts/ndf.py designs | cut -f1)
+    trees+=(docs/ndf-harness)
+  else
+    for d in $(git diff --name-only "$base" HEAD -- 'designs/*/ndf/*' | cut -d/ -f2 | sort -u); do
+      [ -d "designs/$d/ndf" ] && trees+=("$d")
+    done
+    [ -z "$(git diff --name-only "$base" HEAD -- docs/ndf-harness)" ] || trees+=(docs/ndf-harness)
   fi
-  gate "$py" -m pytest -q -p no:cacheprovider scripts/tests
+  for d in ${trees[@]+"${trees[@]}"}; do
+    gate "ndf-${d//\//-}" "$py" scripts/ndf.py --design "$d" check
+  done
+  # Every core when pytest-xdist is there; `loadgroup` keeps each
+  # xdist_group's tests on one worker (tests sharing a path on disk).
+  local -a par=()
+  if "$py" -c 'import xdist' 2>/dev/null; then par=(-n "${WT_PYTEST_WORKERS:-auto}" --dist loadgroup)
+  else note "pytest-xdist is not installed: scripts/tests runs in one process (pip install pytest-xdist)"; fi
+  if [ -n "$PYTEST_SKIP" ]; then
+    note "skip   pytest: $PYTEST_SKIP"
+  else
+    gate pytest "$py" -m pytest -q -p no:cacheprovider ${par[@]+"${par[@]}"} scripts/tests
+  fi
+
+  for i in "${!pids[@]}"; do
+    wait "${pids[$i]}" || true
+    read -r r ms < "$dir/wt-gate-${names[$i]}.rc" 2>/dev/null || { r=1; ms=0; }
+    rm -f "$dir/wt-gate-${names[$i]}.rc"
+    if [ "$r" = 0 ]; then
+      note "$(printf 'ok     %6.1f s  %s' "$((ms / 100))e-1" "${cmds[$i]}")"
+    else
+      note "$(printf 'FAILED %6.1f s  %s   (wt-gate-%s.log)' "$((ms / 100))e-1" "${cmds[$i]}" "${names[$i]}")"
+      tail -n 40 "$dir/wt-gate-${names[$i]}.log" >&2; rc=2
+    fi
+  done
+  rm -f "$msg"
+  note "$(printf 'gates took %.1f s wall; logs: %s/wt-gate-<name>.log' \
+          "$(( ($(date +%s%N) - t0) / 100000000 ))e-1" "$dir")"
   return $rc
+}
+
+# Whether the pytest run that passed on the stamped tree still answers for this
+# one, after `land` rebased the branch. Yes, and why on stdout, only when:
+#   - every path the branch touches has the same content it had when verified
+#     (no new commits since, and the rebase changed none of them);
+#   - main brought in nothing the branch touches;
+#   - no test file on either side names, as a word, a code file the other side
+#     changed (a test the branch wrote reading a module main changed, or a test
+#     main changed reading a module the branch changed);
+#   - main brought in no pytest configuration (pyproject.toml, a conftest.py).
+# The user accepted the gap this leaves: an interaction between the branch's
+# change and a peer's that runs through a file neither test names.
+pytest_still_holds() {
+  local old_tree=$1 old_base=$2 new_base p a b
+  [ -n "$old_tree" ] && [ -n "$old_base" ] || return 1
+  git cat-file -e "$old_tree^{tree}" 2>/dev/null && git cat-file -e "$old_base^{commit}" 2>/dev/null || return 1
+  new_base=$(git merge-base HEAD "$MAIN")
+  local -a incoming touched
+  mapfile -t incoming < <(git diff --name-only "$old_base" "$new_base")
+  mapfile -t touched < <({ git diff --name-only "$new_base" HEAD; git diff --name-only "$old_base" "$old_tree"; } | sort -u)
+  for p in ${touched[@]+"${touched[@]}"}; do
+    a=$(git rev-parse --quiet --verify "$old_tree:$p" 2>/dev/null || true)
+    b=$(git rev-parse --quiet --verify "HEAD:$p" 2>/dev/null || true)
+    [ "$a" = "$b" ] || return 1
+  done
+  [ ${#incoming[@]} -gt 0 ] || { echo "main brought in nothing since it passed"; return 0; }
+  if comm -12 <(printf '%s\n' "${incoming[@]}" | sort) <(printf '%s\n' ${touched[@]+"${touched[@]}"} | sort) | grep -q .; then
+    return 1
+  fi
+  printf '%s\n' "${incoming[@]}" | grep -qE '(^|/)(pyproject\.toml|conftest\.py)$' && return 1
+  names_any() {  # names_any <test-files...> -- <changed-files...>: a test names a changed code file
+    local -a tests=() stems=(); local seen=0 f s
+    for f in "$@"; do
+      [ "$f" = -- ] && { seen=1; continue; }
+      if [ $seen = 0 ]; then
+        case $f in */tests/*|test_*|*/test_*) [ -n "$(git ls-tree HEAD -- "$f")" ] && tests+=("$f") ;; esac
+      else
+        case $f in *.py|*.sh|*.yaml|*.yml|*.tsv|*.json|*.toml) ;; *) continue ;; esac
+        s=${f##*/}; s=${s%.*}
+        case $s in __init__|conftest) continue ;; esac
+        stems+=(-e "$s")
+      fi
+    done
+    [ ${#tests[@]} -gt 0 ] && [ ${#stems[@]} -gt 0 ] || return 1
+    git grep -q -w -F "${stems[@]}" HEAD -- "${tests[@]}"
+  }
+  names_any ${touched[@]+"${touched[@]}"} -- "${incoming[@]}" && return 1
+  names_any "${incoming[@]}" -- ${touched[@]+"${touched[@]}"} && return 1
+  echo "the rebase brought in ${#incoming[@]} path(s), none the branch touches or its tests name; pytest passed on $(git rev-parse --short "$old_tree") with the branch's files unchanged"
 }
 
 cmd_verify() {
@@ -233,7 +344,7 @@ cmd_verify() {
   [ -z "$(git status --porcelain --untracked-files=no)" ] ||
     die "uncommitted changes; commit first — verify stamps a commit, not a working tree"
   if run_gates; then
-    git rev-parse HEAD^{tree} > "$(stamp_file)"
+    printf '%s\n%s\n' "$(git rev-parse HEAD^{tree})" "$(git merge-base HEAD "$MAIN")" > "$(stamp_file)"
     note "verified $(git rev-parse --short HEAD)"
   else
     rm -f "$(stamp_file)"
@@ -429,10 +540,13 @@ cmd_land() {
   while :; do
     tries=$((tries + 1)); [ $tries -le 5 ] || die "main kept moving; try again"
     cmd_sync
-    stamp=$(cat "$(stamp_file)" 2>/dev/null || true)
+    stamp=$(stamp_line 1)
     if [ "$stamp" != "$(git rev-parse HEAD^{tree})" ]; then
       note "this tree has not passed verify (new commits, or main moved underneath) — verifying"
+      # The second pytest run is skipped when the rebase changed nothing it tested.
+      PYTEST_SKIP=$(pytest_still_holds "$stamp" "$(stamp_line 2)" || true)
       cmd_verify
+      PYTEST_SKIP=
     fi
     note "waiting for the land lock"
     flock 9

@@ -16,8 +16,11 @@ dependencies = [
 [project.optional-dependencies]
 # pycryptodome: designs/aes/hw/regen/tests/test_aes_kat.py checks the regenerated
 # implementation's oracle against a library cipher, and skips without it.
+# pytest-xdist: `scripts/wt.sh verify` runs scripts/tests with `-n auto`, and falls
+# back to one process, saying so, without it.
 dev = [
   "pytest>=8.0",
+  "pytest-xdist>=3.5",
   "pycryptodome>=3.20",
 ]
 # Only the experiment and report plots (a design's `experiments/*/plot.py`,
@@ -101,3 +104,9 @@ norecursedirs = [
 # second module of a name. Helper modules a fork shares by name are a design's
 # own conftest's business (designs/fir/tests/conftest.py, `_claim_helpers`).
 addopts = "-ra --import-mode=importlib"
+# Tests that write the same shared path run on one xdist worker (`--dist
+# loadgroup`, as `wt.sh verify` passes it); registered here so a run without
+# xdist does not warn about the mark.
+markers = [
+  "xdist_group(name): run on the same xdist worker as every test of this group",
+]
