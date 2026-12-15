@@ -107,6 +107,15 @@ lines of items.
 - **It is checked:** `harness.py todo` prints a red `!` and `wt.sh verify` fails when
   an open item is cited by no goal or a done one sits under *Still required*. Cite
   the parent id itself (`#120a–#120g` cites only those two).
+- **G3's rows are held to the boards.** A row whose *still required* is `—` fails
+  the same way when its design's board (main checkout's `logs/stages.tsv` and the
+  candidate `RESULTS.tsv` beside it) has a stage FAIL, MISSING, KILLED or PARTIAL,
+  a stage its own `design.yaml` leaves `unserved`, or is not signed off by G3's bar
+  (zero own-cell DRC violations, glsim pass). The PARTIALs that are a stage's
+  ceiling here (`signoff` without LVS, `ir-em` without dynamic analysis,
+  report-only `drift`) do not count. An absent board, or an *achieved* cell saying
+  "signed off", "DRC-clean" or "closed" over a board that is not, is a yellow `~`.
+  Write what is left in the cell; never `—` past the board.
 - A peer moved ids since you read it: keep both moves.
 
 ## Recording a problem

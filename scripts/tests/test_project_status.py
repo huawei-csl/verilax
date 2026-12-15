@@ -530,6 +530,88 @@ def test_no_goals_section_no_goal_problems(data):
     assert data["goals"] == [] and HM.goals_problems(data) == []
 
 
+# ------------------------------------------------- the Goals held to the boards
+
+G3_TABLE = """\
+## 🎯 Goals — what the items add up to
+
+### G3 — Every design through signoff
+
+| design | achieved | still required |
+| --- | --- | --- |
+| `clean` | to GDS (#1); signed off, DRC-clean in its own cells (#2) | — |
+| `dirty` | to GDS and closed (#1) | — |
+| `honest` | to GDS (#1) | its DRC violations (#2) |
+| `boardless` | NDF (#1) | — |
+| the design with no name | to GDS (#1) | — |
+
+"""
+
+STAGES_TSV = "# stage\tverdict\tsecs\n" + "".join(
+    f"{stage}\t{verdict}\t0\n" for stage, verdict in (
+        ("deps", "ok"), ("pnr", "ok"), ("drift", "PARTIAL"), ("signoff", "PARTIAL"),
+        ("power", "ok"), ("ir-em", "PARTIAL"), ("dft", "unserved")))
+
+
+def board(root, design, stages=STAGES_TSV, drc_own="0", glsim="pass", unserved=()):
+    status = root / "designs" / design / "reports" / "status"
+    (status / "logs").mkdir(parents=True)
+    (status / "logs" / "stages.tsv").write_text(stages)
+    (status / "RESULTS.tsv").write_text(
+        "# candidate\nfigure\tvariant\tcorner\tvalue\n"
+        f"drc_own\tbase\t-\t{drc_own}\ndrc_own\tclk200ps\t-\t7\nglsim\tbase\t-\t{glsim}\n")
+    (root / "designs" / design / "design.yaml").write_text(
+        "flow:\n" + "".join(f"  {s}:\n    verdict: unserved\n    why: owed\n" for s in unserved)
+        if unserved else "name: x\n")
+
+
+def test_a_goal_row_that_claims_nothing_left_is_held_to_its_board(tmp_path):
+    """W1-P5: G3 said "—" over a board with an `ir-em` FAIL, DRC violations and a
+    power stage the design itself leaves unserved. The ceilings of this repository
+    (signoff without LVS, ir-em without dynamic analysis, report-only drift, a stage
+    unserved for every design) are not held against it; the design's own are."""
+    board(tmp_path, "clean")
+    board(tmp_path, "dirty", stages=STAGES_TSV.replace("ir-em\tPARTIAL", "ir-em\tFAIL")
+          .replace("pnr\tok", "pnr\tPARTIAL") + "power2\tunserved\t0\n",
+          drc_own="48", unserved=("power2",))
+    board(tmp_path, "honest", drc_own="12")
+    (tmp_path / "designs" / "boardless").mkdir(parents=True)
+    data = HM.todo_items(FIXTURE.replace("## 🛠 Tooling", G3_TABLE + "## 🛠 Tooling", 1))
+    data["boards"] = tmp_path
+    problems, warnings = HM.goal_board_findings(data)
+    assert len(problems) == 1 and "`dirty` row still requires nothing" in problems[0]
+    for said in ("`pnr` PARTIAL", "`ir-em` FAIL", "`power2` unserved",
+                 "48 KLayout DRC violations in its own cells"):
+        assert said in problems[0]
+    assert "drift" not in problems[0] and "`signoff` PARTIAL" not in problems[0] \
+        and "dft" not in problems[0]
+    # the check fails the list, through the reader `verify` runs
+    assert problems[0] in HM.todo_problems(data) and "Goals" in problems[0]
+    # an absent board is said, never passed; an over-claiming *achieved* cell is warned
+    assert any("`boardless`" in w and "not checked" in w for w in warnings)
+    assert any("`dirty`" in w and "\"closed\"" in w and "PARTIAL" in w for w in warnings)
+    assert not any("`clean`" in w or "`honest`" in w for w in warnings)
+    assert HM.goal_board_findings(data)[1] == [w for w in HM.todo_warnings(data) if "Goals" in w]
+
+
+def test_the_signoff_bar_is_own_cells_and_the_netlist(tmp_path):
+    board(tmp_path, "a")
+    assert HM.signoff_bar(HM.read_board(tmp_path, "a")) == ""
+    board(tmp_path, "b", glsim="disagrees")
+    assert "gate-level sim is disagrees" in HM.signoff_bar(HM.read_board(tmp_path, "b"))
+    board(tmp_path, "c", stages=STAGES_TSV.replace("signoff\tPARTIAL", "signoff\tFAIL"))
+    assert HM.signoff_bar(HM.read_board(tmp_path, "c")) == "`signoff` is FAIL"
+    status = tmp_path / "designs" / "d" / "reports" / "status" / "logs"
+    status.mkdir(parents=True)
+    (status / "stages.tsv").write_text(STAGES_TSV)
+    assert "no own-cell DRC count" in HM.signoff_bar(HM.read_board(tmp_path, "d"))
+    assert HM.read_board(tmp_path, "nowhere") is None
+
+
+def test_a_scratch_list_is_held_to_no_board(data):
+    assert data.get("boards") is None and HM.goal_board_findings(data) == ([], [])
+
+
 # ---------------------------------------------------------------- the archive
 
 ARCHIVE_FIXTURE = """\

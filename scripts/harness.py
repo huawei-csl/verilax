@@ -1880,6 +1880,7 @@ _CADENCE_UNIT = re.compile(r"(?:(\d+)\s*)?(hour|day|week|month|quarter|year)s?",
 # `last` is a date, so a cadence shorter than a day is due every day.
 _UNIT_DAYS = {"hour": 0, "day": 1, "week": 7, "month": 30, "quarter": 91, "year": 365}
 GOALS_RE = re.compile(r"^\W*Goals\b")       # `## 🎯 Goals — …`
+GOAL_HEAD_RE = re.compile(r"^###\s+(?P<goal>G\d+)\b")   # `### G3 — …` under the Goals
 # An open item is a plan, not a log: about this many lines of 100 columns
 # (a longer physical line counts as several). Over it, `todo` warns — never
 # fails — and the run log belongs in the archive or the design's ITERATIONS.
@@ -1922,6 +1923,8 @@ def todo_items(text: str) -> dict:
     goals: list[tuple[int, str, str]] = []  # (line, which half, text) of the Goals section
     decisions: list[dict] = []              # the `- ⏳` lines under NEEDS USER INPUT
     half = ""                               # "achieved" / "required" while inside a goal
+    goal = ""                               # `G3` while under `### G3 — …` in the Goals
+    goal_rows: list[dict] = []              # the Goals' table rows, cell by cell
     section = ""
     current: dict | None = None            # the item still collecting lines
     parent: dict | None = None             # the last top-level item
@@ -1929,6 +1932,10 @@ def todo_items(text: str) -> dict:
         if line.startswith("#"):
             if line.startswith("## "):
                 section = line[3:].strip()
+                goal = ""
+            m = GOAL_HEAD_RE.match(line)
+            if m:
+                goal = m["goal"]
             current = parent = None
             half = ""
             continue
@@ -1939,6 +1946,8 @@ def todo_items(text: str) -> dict:
                 if len(cells) >= 3 and not set(cells[0]) <= set("-: "):
                     goals.append((n, "achieved", " ".join(cells[:-1])))
                     goals.append((n, "required", cells[-1]))
+                    goal_rows.append({"line": n, "goal": goal, "row": cells[0],
+                                      "achieved": " ".join(cells[1:-1]), "required": cells[-1]})
                 continue
             if line.startswith("- "):
                 half = ("achieved" if line.startswith("- **Achieved")
@@ -1999,7 +2008,7 @@ def todo_items(text: str) -> dict:
         item["size"] = sum(max(1, -(-len(row.rstrip()) // ITEM_COLUMNS))
                            for row in rows[item["line"] - 1:item["end"]])
     return {"items": items, "next": counters, "by_id": by_id, "goals": goals,
-            "decisions": decisions}
+            "goal_rows": goal_rows, "decisions": decisions}
 
 
 def _finish_item(item: dict, by_id: dict[str, dict]) -> None:
@@ -2045,6 +2054,10 @@ def load_todo(path: Path = TODO) -> dict:
                          "(a link into verilax-private/), which this clone does not have")
     data = todo_items(path.read_text())
     data["archived"] = load_archive(archive_dir(path))
+    # The real list is held to the boards; a scratch list (a test's) to none.
+    # Boards are ignored files, written where the flow runs — the main
+    # checkout — so a worktree reads main's.
+    data["boards"] = (main_checkout() or REPO_ROOT) if path == TODO else None
     return data
 
 
@@ -2399,6 +2412,7 @@ def todo_problems(data: dict) -> list[str]:
     out += waiting_problems(data)
     out += decision_problems(data)
     out += goals_problems(data)
+    out += goal_board_findings(data)[0]
     numeric = [int(re.match(r"\d+", i).group()) for i in seen if not i.startswith("R")]
     free = data["next"].get("free", "")
     if free and numeric and int(free) <= max(numeric):
@@ -2469,14 +2483,167 @@ def goals_problems(data: dict) -> list[str]:
     return out
 
 
+# The Goals against the boards ------------------------------------------------------
+#
+# G3's table says, design by design, what is achieved and what is still required
+# to bring it through signoff. A row whose *still required* is `—` claims there is
+# nothing left, and the design's board is what can contradict it: on 2026-12-14
+# G3 said "signed off" over a board reading NOT SIGNED OFF, and "—" over an
+# `ir-em` FAIL and DRC violations. So a `—` row is read against the board.
+#
+# The board's state is `logs/stages.tsv` (each stage's last verdict, whichever run
+# wrote it — so a board mid-run still answers) and the candidate `RESULTS.tsv`
+# beside it (the headline figures, `drc_own` among them). Both are ignored files:
+# where they are absent the check says it could not look; it never passes then.
+SIGNOFF_GOAL = "G3"
+NOTHING_LEFT = {"—", "–", "-", ""}
+# The bar G3 states (user, 2026-12-14): signed off means zero KLayout DRC
+# violations in the design's own cells, the vendored library's listed apart; ASAP7
+# ships no LVS deck, so LVS is `n/a`. The routed netlist must still agree.
+# A stage whose PARTIAL is the best verdict it can give in this repository does
+# not contradict a `—`; every other PARTIAL does.
+BOARD_CEILING = {
+    "signoff": "PARTIAL whenever LVS is not made, and ASAP7 has no deck: judged by "
+               "G3's bar instead",
+    "ir-em": "PARTIAL when static IR drop is within the limit, since dynamic IR drop "
+             "and electromigration are not analysed here; over the limit is a FAIL",
+    "drift": "report-only: OUTSIDE makes it PARTIAL, never FAIL (D-0041)",
+}
+BOARD_BAD = ("FAIL", "PARTIAL", "MISSING", "KILLED")
+BOARD_DIR = Path("reports") / "status"
+DESIGN_NAME_RE = re.compile(r"`([\w.-]+)`")
+
+
+def read_board(root: Path, design: str) -> dict | None:
+    """A design's board as G3 reads it, or None when there is none to read.
+
+    `stages`: stage -> its last verdict (`logs/stages.tsv`). `figures`: the base
+    variant's headline figures from the candidate `RESULTS.tsv` beside it.
+    """
+    board = root / "designs" / design / BOARD_DIR
+    try:
+        rows = (board / "logs" / "stages.tsv").read_text().splitlines()
+    except OSError:
+        return None
+    stages = {}
+    for row in rows:
+        cells = row.split("\t")
+        if len(cells) >= 2 and not row.startswith("#"):
+            stages[cells[0]] = cells[1]
+    figures: dict[str, str] = {}
+    try:
+        header: list[str] = []
+        for row in (board / "RESULTS.tsv").read_text().splitlines():
+            if row.startswith("#") or not row.strip():
+                continue
+            cells = row.split("\t")
+            if not header:
+                header = cells
+                continue
+            rec = dict(zip(header, cells))
+            if rec.get("variant", "base") == "base" and "figure" in rec:
+                figures.setdefault(rec["figure"], rec.get("value", ""))
+    except OSError:
+        pass
+    return {"stages": stages, "figures": figures, "path": board}
+
+
+def signoff_bar(board: dict) -> str:
+    """Why `board` is not signed off by G3's bar, or "" when it is."""
+    verdict = board["stages"].get("signoff", "")
+    if verdict not in ("ok", "PARTIAL"):
+        return f"`signoff` is {verdict or 'absent'}"
+    own, glsim = board["figures"].get("drc_own", ""), board["figures"].get("glsim", "")
+    if not own:
+        return "no own-cell DRC count beside the board (`drc_own`)"
+    if own != "0":
+        return f"{own} KLayout DRC violations in its own cells"
+    if glsim != "pass":
+        return f"gate-level sim is {glsim or 'not recorded'}"
+    return ""
+
+
+def declared_unserved(root: Path, design: str) -> set[str]:
+    """Stages the design's own `design.yaml` says are `unserved`: gaps this design
+    has. One its class leaves unserved everywhere is the repository's gap, not a
+    claim of this row's."""
+    try:
+        doc = DM.M.read((root / "designs" / design / "design.yaml").read_text(), "design.yaml")
+    except (OSError, SystemExit):      # no file; or not YAML (ManifestError is a SystemExit)
+        return set()
+    return {stage for stage, row in (doc.get("flow") or {}).items()
+            if isinstance(row, dict) and row.get("verdict") == "unserved"}
+
+
+def board_contradictions(board: dict, unserved: set[str] = frozenset()) -> list[str]:
+    """What a board says that a `—` (nothing still required) would deny."""
+    out = []
+    for stage, verdict in board["stages"].items():
+        if verdict in BOARD_BAD and not (verdict == "PARTIAL" and stage in BOARD_CEILING):
+            out.append(f"`{stage}` {verdict}")
+        elif verdict == "unserved" and stage in unserved:
+            out.append(f"`{stage}` unserved")
+    bar = signoff_bar(board)
+    if bar:
+        out.append(f"not signed off by G3's bar: {bar}")
+    return out
+
+
+def goal_board_findings(data: dict) -> tuple[list[str], list[str]]:
+    """(problems, warnings) from holding G3's rows to the boards.
+
+    A problem: a row whose *still required* is `—` while its design's board
+    names something left. A warning: a board that is not there to read (a fresh
+    clone, the cluster), or an *achieved* cell that says "signed off",
+    "DRC-clean" or "closed" over a board that does not.
+    """
+    root = data.get("boards")
+    if root is None:
+        return [], []
+    problems, warnings = [], []
+    for row in data.get("goal_rows", []):
+        if row["goal"] != SIGNOFF_GOAL:
+            continue
+        for design in DESIGN_NAME_RE.findall(row["row"]):
+            if not (root / "designs" / design).is_dir():
+                continue
+            where = f"Goals (line {row['line']}): {SIGNOFF_GOAL}'s `{design}` row"
+            empty = row["required"] in NOTHING_LEFT
+            board = read_board(root, design)
+            if board is None:
+                if empty:
+                    warnings.append(f"{where} still requires nothing, and there is no board "
+                                    f"to check that against ({_rel(root / 'designs' / design / BOARD_DIR)} "
+                                    f"has no logs/stages.tsv) — not checked")
+                continue
+            if empty:
+                said = board_contradictions(board, declared_unserved(root, design))
+                if said:
+                    problems.append(f"{where} still requires nothing (—), but its board says: "
+                                    f"{'; '.join(said)} — name what is left, or bring the "
+                                    f"board up to it")
+            achieved = row["achieved"]
+            bar = signoff_bar(board)
+            if bar and re.search(r"\bsigned off\b|\bDRC[- ]clean\b", achieved, re.I):
+                warnings.append(f"{where} says achieved \"signed off\" or \"DRC-clean\", but its "
+                                f"board is not by G3's bar: {bar}")
+            pnr = board["stages"].get("pnr", "")
+            if pnr not in ("ok", "") and re.search(r"\bclosed\b", achieved, re.I):
+                warnings.append(f"{where} says achieved \"closed\", but its board's `pnr` is "
+                                f"{pnr}")
+    return problems, warnings
+
+
 def todo_warnings(data: dict) -> list[str]:
     """What the list should not be, without failing anything: an open item
-    grown past ITEM_CAP lines."""
+    grown past ITEM_CAP lines; a Goals row its board could not check, or whose
+    *achieved* cell reads past its board."""
     return [f"#{i['id']} (line {i['line']}) is about {i['size']} lines; an open item is capped "
             f"at about {ITEM_CAP} — its spec, a short `So far:` summary of what left and the last "
             f"status line stay; the run log moves to the archive or the design's ITERATIONS"
             for i in data["items"]
-            if i["indent"] == 0 and i["state"] in REMAINING and i["size"] > ITEM_CAP]
+            if i["indent"] == 0 and i["state"] in REMAINING and i["size"] > ITEM_CAP] \
+        + goal_board_findings(data)[1]
 
 
 # PROBLEMS.md: every open problem is someone's ------------------------------------
