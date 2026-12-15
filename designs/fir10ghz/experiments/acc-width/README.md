@@ -18,8 +18,8 @@ W = 18     861        3.887       112.1      +0.001 ns    +0.02
 W = 32     898        4.102       142.9      -0.030 ns    not scored: breaks CON-TIME-001
 ```
 
-Run on 2026-12-15. The points were built at `f9210b05` and scored at
-`defd28ba`, which differs only in this directory's `run.sh`. `W = 18`
+Run on 2026-12-15, on the design sources of `c079f935` (the branch it ran
+on had added only this directory). `W = 18`
 reproduces the objective's reference, the layout of D-0032. With the cap set
 aside, which the clause forbids, `W = 32` would score +82.2: +4.2 for area,
 +5.4 for energy and +72.6 for period. Its worst path runs from cell 0's pair
@@ -42,7 +42,7 @@ into the output adder's first stage (`k_lo` → `oa`), the chunk add that is
   `w<W>.conform`, and finally `scripts/noise.py objective` into
   `objective.txt`.
 - The `W = 32` copy's emitted Verilog was held to the oracle by `conform-rtl`
-  at `9fc6793a`: 6 499 015 results compared, 100.000 % matched. Three tests of
+  on the same sources: 6 499 015 results compared, 100.000 % matched. Three tests of
   `tests/test_params.py` fail there by construction, because they count
   register bits against `W = 18`.
 
