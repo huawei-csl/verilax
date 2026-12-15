@@ -75,9 +75,10 @@ lines_of | function | (spec: dict, field: str) -> list[str] | A `|` block as the
 listed | function | (spec: dict, field: str) -> list[str] | A field that may be one name or a list of them — `from`, `owed`, `classes`.
 load | function | () -> dict | harness.yaml through scripts/manifest.py, exiting with a message when the file is absent
 load_todo | function | (path: Path = <repo>/TODO.md) -> dict | governance: TODO.md as data
+meridian_agents | function | (checkout: Path | None = None, sessions: dict[str, float] | None = None, now: float | None = None, read_socket: bool = True) -> dict[str, dict] | governance: the items meridian has an agent on, from its `mer-<project>-<id>` tmux sessions and the agents' beacons
 ndf_feed | function | (manifest: dict, role: dict) -> str | How a role comes out of a design's NDF, or "" when nothing ties it to one.
 ndf_feeds | function | (manifest: dict) -> dict[str, list[tuple[str, str]]] | stage -> [(how, what)], in stage order, for the stage map.
-print_todo | function | (data: dict, problems: list[dict] | None = None) -> None | governance: the burn-down report prints, after what waits on the user and with every unowned problem
+print_todo | function | (data: dict, problems: list[dict] | None = None, agents: dict[str, dict] | None = None) -> None | governance: the burn-down report prints, after what waits on the user and with every unowned problem; a row meridian has an agent on is marked ▶ (`agents`, `meridian_agents()` unless given)
 print_worktrees | function | (primary: Path, by_id: dict[str, dict]) -> None | governance: the worktree list report prints
 read_stamp | function | (path: Path) -> dict | A stage's own record of what it read and wrote, as `{meta, in, out}`.
 read_yaml | function | (text: str) -> dict | `harness.yaml`'s text, parsed by `scripts/manifest.py` (TODO #197).

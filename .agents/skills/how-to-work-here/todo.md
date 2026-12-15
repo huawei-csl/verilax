@@ -41,6 +41,9 @@ about it lands.
   first.
 - **Recurring items** keep one cadence, `— every <hour|day|week|month>; last
   <date>`, updated by each run; `harness.py todo` prints a late one **OVERDUE**.
+- **`▶ agent …` on a row** means meridian has an agent on that item now (its
+  `mer-<project>-<id>` session, with the state and task the agent reported). An OVERDUE
+  chore marked ▶ is being run: do not start a second run of it.
 - **Waiting on the user:** one line under **🚧 NEEDS USER INPUT** —
   `- ⏳ YYYY-MM-DD HH:MM · #<id> · <what is asked>` (since when, local; the item it
   holds, or `no item`; the question). Add it when you stop for the user, remove it and

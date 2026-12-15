@@ -60,6 +60,7 @@ import argparse
 import datetime as _dt
 import hashlib
 import importlib.util
+import json
 import os
 import re
 import shlex
@@ -2561,7 +2562,88 @@ def print_decisions(data: dict, now: _dt.datetime | None = None) -> None:
     print()
 
 
-def print_todo(data: dict, problems: list[dict] | None = None) -> None:
+# meridian's agents: which items one is already on -----------------------------
+
+# meridian's master runs each agent it dispatches in a tmux session on its own
+# socket, named `mer-<project>-<item id>`, and the agent reports its state and
+# task in `.meridian/agents/<project>-<item id>.json` (`meridian report`). An
+# item read OVERDUE or open while such a session runs is not neglected: it is
+# being worked, and the list should say so rather than invite a second agent.
+MERIDIAN_SOCKET = os.environ.get("MERIDIAN_TMUX_SOCKET", "meridian")
+MERIDIAN_WINDOW = 15 * 60  # seconds a beacon alone is believed: meridian's own window
+
+
+def _meridian_safe(s: str) -> str:
+    """meridian's tmux name rule: alphanumerics, `-` and `_`; the rest become `-`."""
+    out = "".join(ch if ch.isalnum() or ch in "-_" else "-" for ch in str(s))
+    return out.strip("-") or "x"
+
+
+def meridian_sessions() -> dict[str, float] | None:
+    """meridian's tmux sessions, name -> created; None when its socket cannot be read
+    (no server, no tmux, or a sandbox that does not see it)."""
+    try:
+        r = subprocess.run(["tmux", "-L", MERIDIAN_SOCKET, "list-sessions", "-F",
+                            "#{session_name}\t#{session_created}"],
+                           capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if r.returncode != 0:
+        return None
+    out = {}
+    for line in r.stdout.splitlines():
+        name, _, created = line.partition("\t")
+        try:
+            out[name] = float(created)
+        except ValueError:
+            out[name] = 0.0
+    return out
+
+
+def meridian_agents(checkout: Path | None = None, sessions: dict[str, float] | None = None,
+                    now: float | None = None, read_socket: bool = True) -> dict[str, dict]:
+    """Items meridian has an agent on: item id -> {state, task, since}.
+
+    A live `mer-<project>-<id>` session is the proof, its beacon adds the state
+    and task. When the socket cannot be read, a beacon counts on its own only
+    while fresh (MERIDIAN_WINDOW), and not once it says `done`.
+    """
+    top = checkout or main_checkout() or REPO_ROOT
+    project = _meridian_safe(top.name)
+    prefix = f"mer-{project}-"
+    if sessions is None and read_socket:
+        sessions = meridian_sessions()
+    now = time.time() if now is None else now
+    out: dict[str, dict] = {}
+    for name, created in (sessions or {}).items():
+        if name.startswith(prefix) and len(name) > len(prefix):
+            out[name[len(prefix):]] = {"state": "", "task": "", "since": created}
+    beacons = top / ".meridian" / "agents"
+    for f in sorted(beacons.glob(f"{project}-*.json")) if beacons.is_dir() else []:
+        try:
+            b = json.loads(f.read_text())
+            updated = float(b.get("updated") or f.stat().st_mtime)
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue
+        item = f.stem[len(project) + 1:]
+        state, task = str(b.get("state") or ""), str(b.get("task") or "")
+        if item in out:
+            out[item].update(state=state, task=task)
+        elif sessions is None and now - updated <= MERIDIAN_WINDOW and state != "done":
+            out[item] = {"state": state, "task": task, "since": float(b.get("started") or updated)}
+    return out
+
+
+def agent_tag(agent: dict) -> str:
+    """`▶ agent working: <task>` — what the agent on an item says it is doing."""
+    tag = "▶ agent" + (f" {agent['state']}" if agent.get("state") else "")
+    return tag + (f": {clip(agent['task'], 40)}" if agent.get("task") else "")
+
+
+def print_todo(data: dict, problems: list[dict] | None = None,
+               agents: dict[str, dict] | None = None) -> None:
+    """The list as a reader wants it. `agents` is meridian_agents() unless given."""
+    agents = meridian_agents() if agents is None else agents
     items = data["items"]
     top = [i for i in items if i["indent"] == 0]
     subs = [i for i in items if i["indent"]]
@@ -2598,7 +2680,12 @@ def print_todo(data: dict, problems: list[dict] | None = None) -> None:
                      f"{c.grey}{cells[4]}{c.reset}", cells[5]))
     table(("section", "done", "~", "open", "dropped", "open sub-items"), rows, plain)
 
-    print(f"\n{c.bold}Remaining — {len(remaining)} items, {len([i for i in subs if i['state'] in REMAINING])} sub-items{c.reset}\n")
+    print(f"\n{c.bold}Remaining — {len(remaining)} items, {len([i for i in subs if i['state'] in REMAINING])} sub-items{c.reset}")
+    on = [i for i in remaining
+          if i["id"] in agents or any(s["id"] in agents for s in i["subs"])]
+    if on:
+        print(f"  {c.cyan}▶ meridian has an agent on {len(on)} of them{c.reset}")
+    print()
     if not remaining:
         print("  none")
     for item in remaining:
@@ -2616,6 +2703,11 @@ def print_todo(data: dict, problems: list[dict] | None = None) -> None:
             late = days_overdue(item)
             tail.append(f"{c.red}{c.bold}OVERDUE{c.reset}{c.red} {late} d{c.reset}" if late
                         else f"{c.grey}recurring{c.reset}")
+        if item["id"] in agents:
+            tail.append(f"{c.cyan}{agent_tag(agents[item['id']])}{c.reset}")
+        busy = [sub["id"] for sub in item["subs"] if sub["id"] in agents]
+        if busy:
+            tail.append(f"{c.cyan}▶ agent on {' '.join('#' + b for b in busy)}{c.reset}")
         left = [sub for sub in item["subs"] if sub["state"] in REMAINING]
         if item["subs"]:
             ids = " ".join("#" + sub["id"] for sub in left if sub["id"])

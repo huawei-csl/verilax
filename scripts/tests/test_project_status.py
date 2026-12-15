@@ -28,6 +28,7 @@ The worktree tests build a scratch clone and read it with the real functions.
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import subprocess
 import sys
@@ -204,7 +205,7 @@ def test_last_closed_says_what_each_item_asked_and_did(capsys):
     assert [by[i]["note"] for i in "123"] == \
         ["what it did", "", "the note first, then **a phrase** of it"]
     data["archived"] = {}
-    HM.print_todo(data)
+    HM.print_todo(data, agents={})
     out = capsys.readouterr().out
     last = out[out.index("Last closed"):].splitlines()
     rows = [line.strip() for line in last if line.strip()]
@@ -212,6 +213,58 @@ def test_last_closed_says_what_each_item_asked_and_did(capsys):
                          "[x] #2     2026-12-04  No note",
                          "[x] #1     2026-12-03  Titled",
                          "→ what it did"]
+
+
+def _beacon(top, name, **fields):
+    d = top / ".meridian" / "agents"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{name}.json").write_text(json.dumps(fields))
+
+
+def test_meridian_agents_a_session_is_the_proof_a_beacon_adds_what_it_does(tmp_path):
+    """A live `mer-<project>-<id>` session marks its item; the beacon gives state
+    and task. A beacon with no session is a finished agent's leftover."""
+    top = tmp_path / "proj"
+    top.mkdir()
+    _beacon(top, "proj-R8", state="working", task="recording the run", updated=1000.0)
+    _beacon(top, "proj-205", state="working", task="left behind", updated=1000.0)
+    sessions = {"mer-proj-R8": 900.0, "mer-proj-208": 950.0, "mer-other-3": 1.0,
+                "mer-master": 1.0}
+    agents = HM.meridian_agents(top, sessions=sessions, now=1010.0)
+    assert agents == {"R8": {"state": "working", "task": "recording the run", "since": 900.0},
+                      "208": {"state": "", "task": "", "since": 950.0}}
+
+
+def test_meridian_agents_without_the_socket_a_fresh_beacon_counts(tmp_path):
+    """No socket to read (a sandbox, another host): a beacon counts on its own
+    only within meridian's 15-minute window, and never once it says done."""
+    top = tmp_path / "proj"
+    top.mkdir()
+    _beacon(top, "proj-R3", state="working", task="fresh", updated=10_000.0, started=9_000.0)
+    _beacon(top, "proj-R6", state="working", task="stale", updated=10_000.0 - 16 * 60)
+    _beacon(top, "proj-R2", state="done", task="finished", updated=10_000.0)
+    agents = HM.meridian_agents(top, sessions=None, now=10_000.0, read_socket=False)
+    assert list(agents) == ["R3"] and agents["R3"]["since"] == 9_000.0
+
+
+def test_an_item_with_an_agent_on_it_says_so(capsys):
+    """An OVERDUE chore meridian is already running is marked, and so is a parent
+    whose sub-item has an agent."""
+    text = ("Next free id: **#3**\nNext recurring id: **#R2**\n\n## Items\n\n"
+            "- [ ] #1 **Parent.**\n"
+            "  - [ ] #1a **Child.**\n"
+            "- [ ] #2 **Idle.**\n"
+            "- [ ] #R1 **A chore** — every week; last 2026-01-01\n")
+    data = HM.todo_items(text)
+    data["archived"] = {}
+    HM.print_todo(data, agents={"R1": {"state": "working", "task": "doing the chore", "since": 0},
+                                "1a": {"state": "", "task": "", "since": 0}})
+    out = capsys.readouterr().out
+    rows = {line[6:].split()[0]: line for line in out.splitlines() if line.startswith("  [")}
+    assert "meridian has an agent on 2 of them" in out
+    assert "OVERDUE" in rows["#R1"] and "▶ agent working: doing the chore" in rows["#R1"]
+    assert "▶ agent on #1a" in rows["#1"]
+    assert "▶" not in rows["#2"]
 
 
 def test_waiting_fields_and_cadences_the_dispatcher_can_read():

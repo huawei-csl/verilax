@@ -11,6 +11,19 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-15 — `todo` marks the items meridian has an agent on
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `30-interfaces/python-api.md` · prefixes `CLI` · baseline `spec-v0.1`
+- **Kind:** modified
+- **Source:** the user, 2026-12-15: recurring items read OVERDUE while meridian
+  was already running them.
+- **Clauses added:** none
+- **Clauses modified:** `CLI-API-001` (`print_todo` takes `agents`, defaulting to
+  `meridian_agents()`; the new governance row `meridian_agents`). No `since=` or
+  baseline change.
+- **Invalidates:** nothing counted. `harness.py report`'s figures are unchanged.
+
 ### 2026-12-15 — The tree catches up with two weeks of code: stage verdict rules, flow contracts, the API tables
 
 - **Author:** agent · **Commit:** this entry's
