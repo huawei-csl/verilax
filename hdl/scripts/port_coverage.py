@@ -141,7 +141,7 @@ def for_design(design: str) -> int:
     import design as dm                       # scripts/design.py
     # The run's root: `flow.sh --build`/`--hdl` move it (FLOW_BUILD_ROOT), and
     # the manifest's `build:` is the default, as harness.py reads it.
-    out = REPO / (os.environ.get("FLOW_BUILD_ROOT") or dm.load(design, REPO).build) / "coverage"
+    out = REPO / dm.run_build(dm.load(design, REPO)) / "coverage"
     out.mkdir(parents=True, exist_ok=True)
     try:
         ports = rtlsim.ports(m)

@@ -70,6 +70,28 @@ def test_env_reports_the_overridden_root_and_check_does_not():
     assert checked.returncode == 0, checked.stdout + checked.stderr
 
 
+def test_impl_gate_reads_its_inputs_from_the_moved_root():
+    """`impl-gate` is `ndf2rtl.py --gate-only`, a Python stage that loads the
+    design itself rather than eval'ing `design.py env`. Its `elab` gate once
+    read `<top>.elab.ys` from the manifest's root while `gen-rtl.sh` -- the
+    `ir` and `verilog` gates before it -- wrote it under `--build`'s, so every
+    `--build` run FAILed there over a path (P-0019). The dry run prints each
+    gate's command and the brief, and runs nothing."""
+    ndf2rtl = REPO_ROOT / "scripts" / "ndf2rtl.py"
+    plain = _run(sys.executable, str(ndf2rtl), "--design", "fir", "--dry-run")
+    assert plain.returncode == 0, plain.stdout + plain.stderr
+    assert "yosys -s designs/fir/build/fir6_top.elab.ys" in plain.stdout
+
+    moved = _run(sys.executable, str(ndf2rtl), "--design", "fir", "--dry-run",
+                 env={"FLOW_BUILD_ROOT": "build/elsewhere"})
+    assert moved.returncode == 0, moved.stdout + moved.stderr
+    assert "yosys -s build/elsewhere/fir6_top.elab.ys" in moved.stdout
+    # Nothing it would read or write -- gate, brief, transcript -- is left at
+    # the design's own root.
+    assert "designs/fir/build" not in moved.stdout
+    assert not (REPO_ROOT / "build" / "elsewhere").exists()
+
+
 # ── the two collisions, refused before anything runs ────────────────────────
 
 def test_one_root_is_refused_for_several_designs():

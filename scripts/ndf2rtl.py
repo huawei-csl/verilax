@@ -687,6 +687,10 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
 
     d = design_mod.load(args.design)
+    # This run's build root, not the manifest's: under `flow.sh --build` the
+    # gates, the brief and the transcript all follow it, as `gen-rtl.sh` does
+    # (P-0019 -- the `elab` gate read the design's own root and FAILed).
+    d.build = design_mod.run_build(d)
     if not d.rtl_root or not d.entry:
         print(f"ndf2rtl: design '{d.name}' declares no rtl.root/rtl.entry in "
               f"{d.dir}/design.yaml.\n"

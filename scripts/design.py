@@ -803,6 +803,19 @@ def gaps(design: Design, root: Path | None = None) -> list[str]:
     return out
 
 
+def run_build(design: Design) -> str:
+    """Where THIS run builds: `scripts/flow.sh --build`'s root, else the manifest's.
+
+    `flow.sh` resolves `--build` once and exports it as FLOW_BUILD_ROOT,
+    relative to the repository root. `env` hands it to every shell stage as
+    DESIGN_BUILD; a Python stage that loads the design itself asks here, so the
+    override has one spelling and a stage cannot read half its inputs from the
+    design's own tree (P-0019: `impl-gate`'s `elab` gate did). `check` and
+    `load` keep the manifest's `build:` -- what a design declares.
+    """
+    return os.environ.get("FLOW_BUILD_ROOT") or design.build
+
+
 def has_impl(design: Design, root: Path | None = None) -> bool:
     base = (root or REPO_ROOT).resolve()
     return bool(design.entry) and (base / design.entry).is_file()
@@ -943,7 +956,7 @@ def cmd_env(args) -> int:
     # `env` only. `check` still reads the manifest, because what a design
     # DECLARES is what no two designs may share, and a run that wrote somewhere
     # else for an afternoon has not changed that declaration.
-    build = os.environ.get("FLOW_BUILD_ROOT") or d.build
+    build = run_build(d)
     pairs = [
         ("DESIGN_NAME", d.name),
         ("DESIGN_TITLE", d.title),

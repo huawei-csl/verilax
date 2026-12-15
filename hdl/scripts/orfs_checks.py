@@ -80,7 +80,8 @@ def design_of(name: str):
 
 def paths(d, variant: str) -> tuple[Path, Path]:
     """The ORFS log directory of this layout, and the build root."""
-    build = REPO / (os.environ.get("FLOW_BUILD_ROOT") or d.build)
+    import design as dm                      # scripts/design.py
+    build = REPO / dm.run_build(d)
     logs = build / "pnr" / "logs" / PLATFORM / d.top / variant
     return logs, build
 
