@@ -91,11 +91,12 @@ What is genuinely unsettled, in the order it matters:
   paper resolves cross-ring deadlock only at RBRG-L2, and its own mesh has
   bridges carrying both turns. This is the first thing a model of the reference
   instance should test ([[VER-DLK-001]]).
-- **The tags' missing rules** ([[Q-002]], [[Q-003]]). Their contracts are stated
-  ([[TAG-LIVE-001]]), but not their bounds, and the paper's one-lap claim is a
-  `should` until a reservation store is chosen.
+- **The tags' missing rules** ([[Q-002]], [[Q-010]]). Their contracts are stated
+  ([[TAG-LIVE-001]]), but not their bounds. The paper's one-lap claim is a
+  `should`, by the user's choice of one reservation per queue ([[D-0004]]), and
+  whether its unmarked fallback can starve a flit is open.
 - **Numbers.** Flit width ([[Q-001]]), every depth and threshold ([[Q-006]]) and
   the clock target ([[Q-007]], [[CON-TIME-001]] at `level=tbd`) are defaults or
   holes.
-- **What the traffic is** ([[Q-005]], [[Q-009]]): message classes, and flows
-  between responders.
+- **What the traffic is** ([[Q-005]]): message classes. Flows between
+  responders stay on one horizontal ring ([[D-0005]]).

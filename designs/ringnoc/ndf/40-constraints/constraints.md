@@ -132,7 +132,7 @@ E-tag reservations Er      : default=1   explore=1,2,4      unit=per eject queue
 
 `Er ≤ Qe` always. `Er = 1` is the cheapest reading of the paper's E-tag, and it is
 the one under which a second deflected flit goes unmarked ([[TAG-E-001]],
-[[Q-003]]).
+[[D-0004]]).
 
 ## Bridge buffers and the die link {#PRM-BRG-001}
 <!-- ndf: kind=option level=should layer=L2 status=draft since=0.1 refines=RBR-L1-001 unit=entries default=4 explore=1,2,4,8 couples-with=PRM-THR-001 -->

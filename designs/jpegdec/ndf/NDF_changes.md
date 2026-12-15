@@ -5,6 +5,20 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-15 — the user confirms the hardware decisions D-0006 to D-0012
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `decisions/`, `open/Q-001.md`, `README.md` · prefixes `D` `Q` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** the user's review of 2026-12-15.
+- **Clauses added:** none.
+- **Clauses modified:** `D-0006`, `D-0007`, `D-0008`, `D-0010`, `D-0011`,
+  `D-0012` (the "awaiting the user's review" note becomes "confirmed by the
+  user"; the substance is unchanged); `D-0009` (its supersession by `D-0012`
+  confirmed); `Q-001` (a correction line). `status=` stays `draft`, as on every
+  record in the tree; `since=` not changed.
+- **Invalidates:** nothing. No clause, number or implementation moves.
+
 ### 2026-12-09 — the power grid's IR-drop limit: CON-IR-001
 
 - **Author:** andri · **Commit:** this entry's

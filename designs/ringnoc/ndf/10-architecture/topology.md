@@ -64,9 +64,11 @@ The paper's justification is its traffic: a requester never addresses another
 requester, and an L2 never addresses another L2. Its responders do address one
 another — the LLC forwards to an L2, and an L2 fills from memory through the LLC
 (Fig. 8(B), paths 2 and 4). Between two responders on one horizontal ring that is
-no ring change; between two on different horizontal rings it is two, through a
-vertical ring, which the paper's "no more than one ring change" does not cover
-([[Q-009]]).
+no ring change; between two on different horizontal rings it would be two,
+through a vertical ring, which the paper's "no more than one ring change" does
+not cover. So an instance MUST place every two responders that address one
+another on one horizontal ring, and responders on different horizontal rings
+MUST NOT address one another ([[D-0005]]).
 
 ## Dies {#ARCH-DIE-001}
 <!-- ndf: kind=arch level=must layer=L1 status=draft since=0.1 origin=hpca22#4.1.3 origin-status=paraphrase refines=CHR-INTENT-001 -->
@@ -89,7 +91,8 @@ rings                      Rh = 2 horizontal, Rv = 4 vertical, all full rings
 stations per ring          horizontal 8, vertical 6        (PRM-TOPO-001)
 bridges                    8 RBRG-L1, one per crossing; no RBRG-L2
 agents                     16 requesters on the vertical rings (4 per ring),
-                           8 responders on the horizontal rings (4 per ring)
+                           8 responders on the horizontal rings (4 per ring),
+                           each addressing only those of its own ring
 register stages per hop    H = 1                           (PRM-HOP-001)
 ```
 

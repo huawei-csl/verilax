@@ -12,6 +12,31 @@ bump as needing explicit human approval.
 
 ---
 
+### 2026-12-15 — Q-003 and Q-009 closed by the user; Q-010 opened
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `10-architecture/topology.md`, `20-behavior/tags.md`,
+  `20-behavior/routing.md`, `40-constraints/constraints.md`,
+  `50-verification/acceptance.md`, `decisions/`, `open/`, `README.md` · prefixes
+  `ARCH` `TAG` `RTE` `PRM` `VER` `D` `Q` · baseline `spec-v0.1`
+- **Kind:** decision, question, refined
+- **Source:** the user's review of 2026-12-15.
+- **Clauses added:** `D-0004` (one E-tag reservation, an unmarked fallback,
+  one lap a `should`: Q-003's option 1), `D-0005` (responders that talk share a
+  horizontal ring: Q-009's option 1), `Q-010` (can a flit deflected unmarked
+  circle for ever?).
+- **Clauses modified:** `ARCH-PLACE-001` (a MUST placing responders that address
+  one another on one horizontal ring, and a MUST NOT on the rest);
+  `ARCH-REF-001` (each responder addresses only its own ring); `RTE-TURN-001`
+  (the two-change case is excluded, not open); `VER-DELIV-001` and
+  `VER-ROUTE-001` (drive only pairs that may address one another);
+  `TAG-LIVE-001`, `TAG-LAP-001`, `TAG-E-001`, `PRM-QD-001`, `VER-STARVE-001`,
+  `VER-LAP-001` (citations moved from Q-003 to D-0004 and Q-010; no level or
+  number changed). `Q-003` and `Q-009` closed in place; `Q-004` notes that the
+  user asks for VER-DLK-001's evidence before choosing, and stays open.
+  `since=` not changed on any clause.
+- **Invalidates:** nothing measured; there is no model or implementation yet.
+
 ### 2026-12-07 — The tree, from the paper
 
 - **Author:** agent · **Commit:** this entry's

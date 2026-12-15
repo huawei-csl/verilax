@@ -5,7 +5,7 @@ turn flits away ([[XS-EJ-001]]) each open a failure: a station downstream of bus
 traffic may never find an empty slot, and a flit may circle for ever past a queue
 that is always full when it arrives. The paper closes each with a reservation
 tag. This file states the two contracts and the two mechanisms, and marks where
-the paper's account stops ([[Q-002]], [[Q-003]]).
+the paper's account stops ([[Q-002]], [[D-0004]], [[Q-010]]).
 
 ## No starvation, no livelock {#TAG-LIVE-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 origin=hpca22#4.1.2 origin-status=paraphrase refines=CHR-INTENT-001 depends-on=IO-NI-001 -->
@@ -21,7 +21,7 @@ number of cycles ([[IO-NI-001]]):
 The bounds MUST be functions of the instance's parameters alone
 ([[PRM-TOPO-001]], [[PRM-QD-001]], [[PRM-THR-001]]) and of the agents' drain
 bound, never of the traffic. Stating them in closed form is owed with the
-mechanisms' missing rules ([[Q-002]], [[Q-003]]); a test checks a measured
+mechanisms' missing rules ([[Q-002]], [[Q-010]]); a test checks a measured
 maximum against them ([[VER-STARVE-001]]).
 
 ## At most one extra lap {#TAG-LAP-001}
@@ -36,7 +36,8 @@ does not guarantee it. A flit that returns to its destination after one lap
 ejects only if an entry has freed for it in that lap, which depends on its
 agent's drain rate; and several flits deflected at one queue need one
 reservation each, which the paper's one E-tag per deflection does not say how to
-store. Which of the two a design pays for is [[Q-003]].
+store. This tree pays for neither: one lap is what a flit SHOULD take, and how
+often it takes more is measured ([[D-0004]], [[VER-LAP-001]]).
 
 ## I-tag {#TAG-I-001}
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 origin=hpca22#4.1.2 origin-status=paraphrase refines=TAG-LIVE-001 -->
@@ -71,4 +72,5 @@ Reservations are served in the order they were recorded.
 
 The paper gives the reservation of a freed entry and its clearing on ejection;
 the reservation limit `Er`, the order, and the unmarked fallback are this tree's,
-and they are where [[TAG-LAP-001]]'s bound is lost ([[Q-003]]).
+and they are where [[TAG-LAP-001]]'s bound is lost, by choice ([[D-0004]]). Whether
+the unmarked fallback can keep a flit circling for ever is [[Q-010]].

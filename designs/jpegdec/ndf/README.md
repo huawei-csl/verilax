@@ -56,5 +56,6 @@ integer inverse DCT the tree adopts ([[D-0004]], [[VER-XDEC-001]]).
 The user reviewed the decisions on 2026-12-08: [[D-0001]] and [[D-0003]] were
 confirmed, [[D-0002]] was replaced by [[D-0004]], and the hardware is to be
 written from these clauses ([[D-0005]]). What that hardware is was decided on
-2026-12-09 by an agent, in [[D-0006]] to [[D-0011]], which close [[Q-001]];
-those six records await the user's review.
+2026-12-09 by an agent, in [[D-0006]] to [[D-0011]], which close [[Q-001]],
+with [[D-0012]] replacing [[D-0009]]'s clock the same day. The user confirmed
+all of them on 2026-12-15.

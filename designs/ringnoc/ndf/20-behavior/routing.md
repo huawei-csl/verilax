@@ -34,8 +34,8 @@ ring:
 - never, when its source and destination are on one ring;
 - exactly once, when one end is a requester and the other a responder.
 
-A flit between two responders on different horizontal rings needs two changes,
-and whether the network carries such flits at all is [[Q-009]]. Between dies, a
+Two responders that address one another share a horizontal ring
+([[ARCH-PLACE-001]], [[D-0005]]), so a flit between them never changes ring. Between dies, a
 flit additionally passes one RBRG-L2 per die boundary it crosses
 ([[ARCH-DIE-001]]).
 

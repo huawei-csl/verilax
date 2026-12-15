@@ -27,7 +27,8 @@ does not specify.
 On [[ARCH-REF-001]], with agents that obey [[IO-NI-001]], a test MUST drive under
 [[VER-MODEL-001]]'s scoreboard:
 
-- every source to every destination, one flit at a time, from an idle network;
+- every source to every destination it may address ([[ARCH-PLACE-001]]), one
+  flit at a time, from an idle network;
 - uniform random traffic at offered loads from 10 % to saturation, at least
   10⁶ flits per load;
 - the hot spot — every requester to one responder, and one responder to every
@@ -64,7 +65,7 @@ its slowest permitted rate (`Tdrain`) — a test MUST record the longest wait of
 inject-queue head and the longest time from injection to ejection, and both MUST
 stay finite and below the bounds [[TAG-LIVE-001]] states, with the
 I-tag ([[TAG-I-001]]) the only mechanism that can hold the first. Until [[Q-002]] and
-[[Q-003]] close, those bounds are not written, and this criterion can show only
+[[Q-010]] close, those bounds are not written, and this criterion can show only
 that the measured maxima stop growing as the run lengthens.
 
 ## Laps {#VER-LAP-001}
@@ -73,12 +74,13 @@ that the measured maxima stop growing as the run lengthens.
 Every test SHOULD record, against [[TAG-E-001]], each flit's extra laps ([[DEF-LAP-001]]) and report the
 histogram. With agents that drain within one lap and `Er` at least the number of
 flits that can be deflected at one queue, no flit SHOULD take more than one; with
-the defaults ([[PRM-QD-001]]), the histogram is what [[Q-003]] needs.
+the defaults ([[PRM-QD-001]]), the histogram is how often [[D-0004]]'s cost is paid.
 
 ## Routes {#VER-ROUTE-001}
 <!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=RTE-TURN-001,RTE-DEL-001 -->
 
-For every source and destination pair of [[ARCH-REF-001]], a test MUST check the
+For every source and destination pair of [[ARCH-REF-001]] that [[ARCH-PLACE-001]]
+lets address one another, a test MUST check the
 number of ring changes against [[RTE-TURN-001]], the crossing used against
 [[RTE-XY-001]], and the direction taken on each full ring against
 [[RTE-DIR-001]], ties included.
