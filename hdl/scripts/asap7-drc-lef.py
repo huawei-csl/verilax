@@ -30,10 +30,15 @@ What is added, in rules TritonRoute's checker (drt/src/gc) evaluates:
        keep 18 nm. Same-net cuts get the same table (SAMENET), as the deck does
        not look at nets. Conservative against V1.S.2, which allows 23 nm when
        both cuts have an end-cap: the router never sees end-caps.
-  M1   LEF58_MINSTEP 0.010 MINADJACENTLENGTH 0.021: a route edge under 10 nm
+  M1   LEF58_MINSTEP 0.012 MINADJACENTLENGTH 0.021: a route edge under 12 nm
        beside an edge under 21 nm. That is the via-at-pin-edge shape above, and
        the router's pin access then picks another access point. A proxy, not the
-       deck's rule: TritonRoute does not check notches (DRT-0142).
+       deck's rule: TritonRoute does not check notches (DRT-0142). It was 0.010
+       for fir's 9 nm step; aes's 660 ps layout (2026-12-15) then showed the
+       same shape with an 11 nm step, 54 times: the VIA12's M1 patch 11 nm off
+       the pin bar of AO31x2 A1/A2, AOI211x1 Y and OR2x6 B, an 18 nm notch
+       against 25 (M1.S.2, M1.S.6, M1.S.4-5). At 0.012 both designs route with
+       none in their own cells.
   M4,  a PARALLELRUNLENGTH column at 0.043: spacing 0.048 (one pitch) when the
   M5   run is under 44 nm, 0.024 from 44 nm. TritonRoute takes the column below
        the run length, so the 0.048 also applies to wires that do not overlap
@@ -56,7 +61,7 @@ V1_ADD = (
     ' PROPERTY LEF58_SPACINGTABLE "SPACINGTABLE PRL 0.0 CUTCLASS V1C V1C 0.027 0.018 ;'
     ' SPACINGTABLE SAMENET PRL 0.0 CUTCLASS V1C V1C 0.027 0.018 ;" ;\n'
 )
-M1_ADD = ' PROPERTY LEF58_MINSTEP "MINSTEP 0.010 MINADJACENTLENGTH 0.021 ;" ;\n'
+M1_ADD = ' PROPERTY LEF58_MINSTEP "MINSTEP 0.012 MINADJACENTLENGTH 0.021 ;" ;\n'
 PRL_OLD = (
     "  SPACINGTABLE\n"
     " PARALLELRUNLENGTH 0.0\n"

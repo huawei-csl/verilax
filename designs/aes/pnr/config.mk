@@ -32,7 +32,13 @@ export ASAP7_USE_VT           = RVT
 export CORE_UTILIZATION       = 45
 export CORE_ASPECT_RATIO      = 1
 export CORE_MARGIN            = 2
-export PLACE_DENSITY          ?= 0.60
+# 0.58, not 0.60: with the derived tech LEF below the 0.60 route closed at
+# -7.6 ps, inside the spread of the tool's own noise (two name-permuted samples
+# of that recipe gave +8 and +25 ps). At util 45, 0.55/0.58/0.62/0.65 gave
+# +28/+38/+5/+17 ps and 0.58 and 0.55 had no KLayout violation in this design's
+# cells; util 50 closed (+15 ps) but added 19 (GATE.S.1, M4.W.5, M4.S.5).
+# Single runs each: the margin is not known to be outside the noise floor.
+export PLACE_DENSITY          ?= 0.58
 
 # ── REPAIR AIMS PAST ZERO ──────────────────────────────────────────────
 # ORFS's repair_timing (after CTS and after global route) stops at zero slack
@@ -46,3 +52,24 @@ export PLACE_DENSITY          ?= 0.60
 # changed no result at 620 or 640 ps, so it is not set.
 export SETUP_SLACK_MARGIN     = 100
 export TNS_END_PERCENT        = 100
+
+# ── THE ROUTER IS TOLD THE RULES THE SIGNOFF DECK CHECKS ───────────────
+# The same derived tech LEF fir routes against (designs/fir/pnr/config.mk;
+# hdl/scripts/asap7-drc-lef.py's docstring has each rule and what it costs).
+# With ORFS's stock asap7 tech LEF TritonRoute reported 0 violations on the
+# 660 ps layout and KLayout's deck found 1 238 in this design's own cells, the
+# families fir had: 708 x M4.S.5 and 8 x M5.S.5 (a wire overlapping a
+# neighbour's on the adjacent track by 1 nm against 44), 352 x M1.S.2 and
+# 111 x M1.S.6 (a VIA12 at a cell pin's edge), 42 x V1.S.4 (two V1 diagonal on
+# the 36 nm grid). Routed against fir's LEF, 54 were left, all M1 at the pins of
+# AO31x2, AOI211x1 and OR2x6 (an 11 nm step where fir's was 9), and the script's
+# M1 minimum step went from 10 to 12 nm for both designs; then none. `override` because the platform assigns TECH_LEF with a
+# plain `=` after this file; the copy is written under WORK_HOME only when its
+# content changes, and the vendored platform is not edited.
+ASAP7_DRC_LEF_SRC := $(or $(FLOW_HOME),$(abspath $(dir $(firstword $(MAKEFILE_LIST)))))/platforms/asap7/lef/asap7_tech_1x_201209.lef
+ASAP7_DRC_LEF := $(shell python3 $(dir $(DESIGN_CONFIG))../../../hdl/scripts/asap7-drc-lef.py \
+                   $(ASAP7_DRC_LEF_SRC) $(or $(WORK_HOME),.)/asap7_tech_drc.lef)
+ifeq ($(ASAP7_DRC_LEF),)
+  $(error hdl/scripts/asap7-drc-lef.py could not derive the tech LEF from $(ASAP7_DRC_LEF_SRC))
+endif
+override export TECH_LEF = $(ASAP7_DRC_LEF)
