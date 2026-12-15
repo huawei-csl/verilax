@@ -55,8 +55,9 @@ def nal(ref_idc: int, nal_type: int, payload: bytes) -> bytes:
 
 
 def sps(W: int, H: int, sid: int = 0, log2_mfn: int = 4, poc_type: int = 2,
-        log2_mpl: int = 4, max_refs: int = 1, crop=(0, 0, 0, 0), profile: int = 66) -> bytes:
-    w = BitWriter().u(8, profile).u(8, 0xC0).u(8, 30).ue(sid)
+        log2_mpl: int = 4, max_refs: int = 1, crop=(0, 0, 0, 0), profile: int = 66,
+        level: int = 30) -> bytes:
+    w = BitWriter().u(8, profile).u(8, 0xC0).u(8, level).ue(sid)
     w.ue(log2_mfn - 4).ue(poc_type)
     if poc_type == 0:
         w.ue(log2_mpl - 4)

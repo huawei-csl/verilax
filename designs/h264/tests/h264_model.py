@@ -19,9 +19,15 @@ Stdlib only. Slow: it is written to be read against the clauses, not to run
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 
 import h264_ndf as ndf
+
+# VER-STREAM-001's counts: what the stream reached, keyed by a tuple that names
+# the row's item. Model.decode points this at its own Counter while it runs;
+# counting changes no decoded value.
+_cv: Counter = Counter()
 
 # ------------------------------------------------------------------ IO-ERR-001
 
@@ -309,6 +315,7 @@ class Picture:
         self.cb = [0] * (64 * self.W * self.H)
         self.cr = [0] * (64 * self.W * self.H)
         self.mbs: list[Mb | None] = [None] * (self.W * self.H)
+        self.slices = 0
         self.done = 0
         self.marking = None
         self.poc = 0
@@ -324,6 +331,7 @@ class Model:
         self.sps: dict[int, dict] = {}
         self.pps: dict[int, dict] = {}
         self.events: list = []
+        self.cover: Counter = Counter()
         self._restart()
 
     def _restart(self):
@@ -341,6 +349,8 @@ class Model:
     # ---------------------------------------------------------------- entry
 
     def decode(self, stream: bytes) -> list:
+        global _cv
+        _cv = self.cover
         for unit in nal_units(stream):
             try:
                 self._nal(unit)
@@ -483,8 +493,16 @@ class Model:
                 boff = _rng(b.se(), -6, 6, "slice_beta_offset_div2")
         if pic is None:
             pic = self._begin(sps, idr, ref_idc, frame_num, lsb, delta_bottom, marking)
+        pic.slices += 1
         sl = Slice(first_mb, p, qp, pps["cip"], pps["cqo"], idc, 2 * aoff, 2 * boff, n_ref)
+        _cv["cqo", pps["cqo"]] += 1
+        _cv["dbf_idc", idc] += 1
+        _cv["aoff", aoff] += 1
+        _cv["boff", boff] += 1
         if p:
+            _cv["nref", n_ref - 1] += 1
+            for idc_, _ in mods:
+                _cv["mod", idc_] += 1
             sl.reflist = self._reflist(pic, n_ref, mods)
         self._slice_data(b, pic, sl)
 
@@ -494,6 +512,8 @@ class Model:
         if not idr and frame_num not in (self.prev_ref_fn, (self.prev_ref_fn + 1) % max_fn):  # DEC-FN-001
             raise Refused(E_FRAMENUM, f"frame_num {frame_num} after {self.prev_ref_fn}")
         pic.marking = marking
+        _cv["poc_type", sps["poc_type"]] += 1
+        _cv["size", pic.W, pic.H] += 1
         # DEC-POC-001
         if sps["poc_type"] == 0:
             max_lsb = 1 << sps["log2_mpl"]
@@ -625,6 +645,7 @@ class Model:
         m = self._new_mb(pic, sl, a)
         m.kind = "SKIP"
         m.qp = self.qp_pred
+        _cv["skip"] += 1
         mbx, mby = a % pic.W, a // pic.W
         mv = self._skip_mv(pic, sl, m, mbx, mby)                       # DEC-SKIP-001
         ref = self._ref(sl, 0)
@@ -641,6 +662,7 @@ class Model:
     def _mb(self, b: Bits, pic: Picture, sl: Slice, a: int):
         mbx, mby = a % pic.W, a // pic.W
         mb_type = _rng(b.ue(), 0, 30 if sl.p else 25, "mb_type")
+        _cv["mb", "P" if sl.p else "I", mb_type] += 1
         m = self._new_mb(pic, sl, a)
         if sl.p and mb_type < 5:
             self._mb_inter(b, pic, sl, m, mbx, mby, mb_type)
@@ -684,6 +706,7 @@ class Model:
         else:
             m.qp = self.qp_pred
         self.qp_pred = m.qp
+        _cv["qp", m.qp] += 1
         res = self._residual(b, pic, sl, m, mbx, mby, cbp_l, cbp_c)
         if m.kind == "I4":
             for blk in range(16):                                        # DEC-I4MODE-001
@@ -731,6 +754,8 @@ class Model:
                 parts.append((x, y, w, h, w, kind, i, refs[i], mvds[i]))
         else:
             subs = [_rng(b.ue(), 0, 3, "sub_mb_type") for _ in range(4)]
+            for t in subs:
+                _cv["sub", t] += 1
             refs = [(_rng(b.te(cmax), 0, cmax, "ref_idx_l0") if cmax > 0 and mb_type == 3 else 0)
                     for _ in range(4)]
             for i in range(4):
@@ -745,6 +770,7 @@ class Model:
         else:
             m.qp = self.qp_pred
         self.qp_pred = m.qp
+        _cv["qp", m.qp] += 1
         res = self._residual(b, pic, sl, m, mbx, mby, cbp_l, cbp_c)
         decoded = [False] * 16
         blocks = []
@@ -832,6 +858,11 @@ class Model:
         Wl, Hl, Wc, Hc = 16 * pic.W, 16 * pic.H, 8 * pic.W, 8 * pic.H
         for (x, y, w, h, (mx, my), ref) in blocks:
             xp0, yp0 = 16 * mbx + x, 16 * mby + y
+            _cv["qpel", mx & 3, my & 3] += 1
+            _cv["epel", mx & 7, my & 7] += 1
+            X, Y = xp0 + (mx >> 2), yp0 + (my >> 2)
+            if X < 0 or Y < 0 or X + w > Wl or Y + h > Hl:
+                _cv["outside"] += 1
             for j in range(h):
                 for i in range(w):
                     pic.y[(yp0 + j) * Wl + xp0 + i] = luma_sample(ref.y, Wl, Hl, xp0 + i, yp0 + j, mx, my)
@@ -954,6 +985,12 @@ class Model:
         corner = s(bx - 1, by - 1)
         mode = m.modes[blk]
         has_t, has_l = top[0] is not None, left[0] is not None
+        _cv["i4", mode] += 1
+        for n, gone in (("A", not has_l), ("B", not has_t),
+                        ("C", s(bx + 4, by - 1) is None or blk in (3, 7, 11, 13, 15)),
+                        ("D", corner is None)):
+            if gone:
+                _cv["i4miss", mode, n] += 1
         need = {0: has_t, 1: has_l, 2: True, 3: has_t, 7: has_t, 8: has_l,
                 4: has_t and has_l and corner is not None,
                 5: has_t and has_l and corner is not None,
@@ -1041,6 +1078,7 @@ class Model:
 
     def _i16_pred(self, pic, sl, mbx, mby, mode):
         top, left, corner = self._edges(pic, sl, pic.y, mbx, mby, 16)
+        _count_edges("i16", mode, top, left, corner)
         ok = {0: top is not None, 1: left is not None, 2: True,
               3: top is not None and left is not None and corner is not None}[mode]
         if not ok:
@@ -1070,6 +1108,8 @@ class Model:
 
     def _chroma_pred(self, pic, sl, plane, mbx, mby, mode):
         top, left, corner = self._edges(pic, sl, plane, mbx, mby, 8)
+        if plane is pic.cb:
+            _count_edges("ich", mode, top, left, corner)
         ok = {0: True, 1: left is not None, 2: top is not None,
               3: top is not None and left is not None and corner is not None}[mode]
         if not ok:
@@ -1112,6 +1152,8 @@ class Model:
     # ------------------------------------------------- the picture is complete
 
     def _finish(self, pic: Picture):
+        if pic.slices > 1:
+            _cv["slices>1"] += 1
         y, cb, cr = deblock(pic)                                      # DEC-DBF-001
         cur = RefFrame(y, cb, cr, pic.frame_num)
         mmco5 = False
@@ -1156,9 +1198,11 @@ class Model:
                     raise Refused(E_REF, "the sliding window has no short-term frame to remove")
                 victim = min(shorts, key=lambda f: self._picnum(f, curr, max_fn))
                 self.refs.remove(victim)
+                _cv["window"] += 1
         else:
             for a in pic.marking[1]:
                 op = a["op"]
+                _cv["mmco", op] += 1
                 if op in (1, 3):
                     pnx = curr - (a["diff"] + 1)
                     hit = [f for f in self.refs if not f.long and self._picnum(f, curr, max_fn) == pnx]
@@ -1215,6 +1259,7 @@ def read_level(b: Bits, suffix: int, plus2: bool) -> tuple[int, int]:
         size = prefix - 3
     else:
         size = suffix
+    _cv["lvl", prefix, suffix] += 1
     code = (min(15, prefix) << suffix) + (b.u(size) if size else 0)
     if prefix == 15 and suffix == 0:
         code += 15
@@ -1232,6 +1277,7 @@ def read_block(b: Bits, nc: int, n: int) -> tuple[list[int], int]:
     """DEC-BLK-001: n coefficients in list order, and TotalCoeff."""
     col = "-1" if nc < 0 else "0" if nc < 2 else "2" if nc < 4 else "4" if nc < 8 else "8"
     t1, tc = b.code(CT[col], "coeff_token")
+    _cv["ct", col, t1, tc] += 1
     if tc > n:
         raise Refused(E_CAVLC, f"TotalCoeff {tc} in a block of {n}")
     out = [0] * n
@@ -1247,6 +1293,7 @@ def read_block(b: Bits, nc: int, n: int) -> tuple[list[int], int]:
         levels.append(level)
     if tc < n:
         tz = b.code(TZ[(4 if n == 4 else 16, tc)], "total_zeros")
+        _cv["tz", 4 if n == 4 else 16, tc, tz] += 1
         if tc + tz > n:
             raise Refused(E_CAVLC, f"total_zeros {tz} with TotalCoeff {tc} in a block of {n}")
     else:
@@ -1256,6 +1303,7 @@ def read_block(b: Bits, nc: int, n: int) -> tuple[list[int], int]:
     for i in range(tc - 1):
         if left > 0:
             r = b.code(RB[left], "run_before")
+            _cv["rb", min(left, 7), r] += 1
             if r > left:
                 raise Refused(E_CAVLC, f"run_before {r} with {left} zeros left")
         else:
@@ -1417,6 +1465,7 @@ def deblock(pic: Picture):
                 qpp = _qp(nb if e == 0 else m)
                 qpq = _qp(m)
                 for k in range(16):
+                    _cv["bs", "luma", bs[e][k]] += 1
                     if bs[e][k]:
                         _filter(y, 16 * W, 16 * mbx, 16 * mby, 4 * e, k, vertical, bs[e][k],
                                 (qpp + qpq + 1) >> 1, sl, chroma=False)
@@ -1429,10 +1478,19 @@ def deblock(pic: Picture):
                     qpq = QPC[clip3(0, 51, _qp(m) + sl.cqo)]
                     for k in range(8):
                         s = bs[2 * e][2 * k]
+                        _cv["bs", "chroma", s] += 1
                         if s:
                             _filter(plane, 8 * W, 8 * mbx, 8 * mby, 4 * e, k, vertical, s,
                                     (qpp + qpq + 1) >> 1, sl, chroma=True)
     return y, cb, cr
+
+
+def _count_edges(kind: str, mode: int, top, left, corner):
+    """VER-STREAM-001: an Intra_16x16 or chroma mode, and which neighbours were missing."""
+    _cv[kind, mode] += 1
+    for n, gone in (("A", left is None), ("B", top is None), ("D", corner is None)):
+        if gone:
+            _cv[kind + "miss", mode, n] += 1
 
 
 def _qp(m: Mb) -> int:

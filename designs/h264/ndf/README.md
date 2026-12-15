@@ -71,10 +71,11 @@ and memory plan ([[D-0003]], [[D-0004]], [[D-0005]]); the records of those
 choices, and [[D-0006]] to [[D-0008]], await the user's review.
 
 The golden model exists, and every frame it decodes from the vendored
-archive's twelve sample streams equals ffmpeg's ([[VER-XDEC-001]]). The
+archive's twelve sample streams equals ffmpeg's ([[VER-XDEC-001]]). So does
+every frame of the generated corpus, which reaches every row of
+[[VER-STREAM-001]] ([[Q-003]], closed); one ordering of marking operations is
+read differently by the model and ffmpeg and stays out of it ([[Q-006]]). The
 implementation is being written in Spire ([[D-0009]]); its first unit, the NAL
-stage, equals the model's framing. The stream corpus and the rest of the
-implementation are still to write; no conforming decoder or encoder is
-installed where this repository runs ([[Q-003]]); the line buffers' macros are
-undecided ([[Q-004]]), and so is the inside of each unit ([[Q-005]]). The
-baseline does not build here ([[Q-002]]).
+stage, equals the model's framing, and the rest is still to write. The line
+buffers' macros are undecided ([[Q-004]]), and so is the inside of each unit
+([[Q-005]]). The baseline does not build here ([[Q-002]]).

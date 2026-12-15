@@ -1,7 +1,10 @@
 """The independent decoder of designs/h264: a conforming H.264 decoder, driven.
 
 H.264 specifies its decoding process in exact integer arithmetic, so every
-conforming decoder produces the same frames from a conforming stream. The
+conforming decoder produces the same frames from a conforming stream. (`ffmpeg`
+6.1.1 falls short at one edge: it adds the 4x4 inverse transform's rounding
+term in 16 bits, so an output of 32736 .. 32767, inside the standard's range,
+comes out wrong; the generated corpus stays below it, h264_gen.block_fits.) The
 oracle is the golden model written from the tree (VER-MODEL-002); this file is
 the driver for VER-XDEC-001's second opinion on it: any conforming decoder,
 independent of the tree and of the vendored design, returning its frames in a
@@ -67,7 +70,10 @@ def decoder_path() -> str:
 
 def decode(stream_path: str, width: int, height: int) -> list[Frame]:
     """golden(stream) -> frames, in output order, cropped as the stream says."""
-    cmd = [decoder_path(), "-nostdin", "-v", "error", "-f", "h264", "-i", stream_path,
+    # -flags unaligned: crop exactly where the stream says; without it a left
+    # crop is rounded to the decoder's own pointer alignment and the frame changes size.
+    cmd = [decoder_path(), "-nostdin", "-v", "error", "-flags", "unaligned", "-f", "h264",
+           "-i", stream_path,
            "-f", "rawvideo", "-pix_fmt", "yuv420p", "-vsync", "passthrough", "-"]
     done = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
     if done.returncode != 0:

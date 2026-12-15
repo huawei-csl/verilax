@@ -5,6 +5,22 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-15 — a generated corpus reaches every row; Q-003 closed, Q-006 opened
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `open/Q-003.md`, `open/Q-006.md`, `README.md` · baseline `spec-v0.1`
+- **Kind:** question
+- **Source:** `tests/h264_gen.py` and `tests/h264_corpus.py`, written from this
+  tree; `ffmpeg` 6.1.1 on the desktop, run on every corpus stream.
+- **Clauses added:** `Q-006` — whether an operation 3 or 4 after operation 6
+  can unmark the picture being decoded; the model and `ffmpeg` read it
+  differently, and the generator puts operation 6 last until it is answered.
+- **Clauses modified:** `Q-003` closed: twelve generated streams, 290 pictures,
+  reach every item of every row of `VER-STREAM-001`, and every frame equals
+  `ffmpeg`'s (`VER-XDEC-001`); what it did not close is listed at its foot.
+  No `since=` moved; no behaviour or verification clause changed.
+- **Invalidates:** nothing measured.
+
 ### 2026-12-14 — every block a module, each proven; the parser's first blocks
 
 - **Author:** agent · **Commit:** this entry's
