@@ -591,6 +591,7 @@ def _run_stage(stage: str, missing_42: str) -> int:
     j = src.index("\n}\n", i)
     var = stage.replace("-", "_")
     script = "\n".join([
+        f". '{REPO_ROOT / 'hdl' / 'scripts' / 'verdict.sh'}'",
         "run() { \"$@\"; }",
         "die() { exit 99; }",
         "FLOW_BODY_SHELL=''",

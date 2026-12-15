@@ -97,7 +97,7 @@ def test_a_design_with_no_oracle_is_42_and_not_a_pass() -> None:
     prevent (fir's VER-DUT-001), and 0 here would be exactly that."""
     tail = CONFORM.read_text(encoding="utf-8").split('case "${ORACLE}" in', 1)[1]
     fallback = tail.split("*)", 1)[1]
-    assert "exit 42" in fallback, "a design with no oracle no longer lands on 42"
+    assert "verdict_exit MISSING" in fallback, "a design with no oracle no longer lands on 42"
     assert "exit 0" not in fallback.split("esac", 1)[0]
 
 

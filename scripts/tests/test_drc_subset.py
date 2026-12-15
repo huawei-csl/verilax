@@ -190,6 +190,7 @@ def test_a_clean_subset_drc_is_not_a_signoff(tmp_path: Path) -> None:
         encoding="utf-8")
     prelude = "\n".join([
         "set -euo pipefail",
+        f". {shlex.quote(str(REPO_ROOT / 'hdl' / 'scripts' / 'verdict.sh'))}",
         "warn() { printf '[signoff] warn: %s\\n' \"$*\" >&2; }",
         "bad()  { printf '[signoff] %s\\n' \"$*\"; }",
         "good() { printf '[signoff] %s\\n' \"$*\"; }",

@@ -126,6 +126,7 @@ def run_gate(signoff_txt: Path) -> tuple[int, str]:
     block = text.split(GATE_ANCHOR, 1)[1]
     prelude = "\n".join([
         "set -euo pipefail",
+        f". {shlex.quote(str(REPO_ROOT / 'hdl' / 'scripts' / 'verdict.sh'))}",
         "warn() { printf '[signoff] warn: %s\\n' \"$*\" >&2; }",
         "bad()  { printf '[signoff] %s\\n' \"$*\"; }",
         "good() { printf '[signoff] %s\\n' \"$*\"; }",

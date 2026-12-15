@@ -125,10 +125,12 @@ FLOW_SH = (REPO_ROOT / "scripts" / "flow.sh").read_text()
 
 def _exit_of(**counts: int) -> int:
     i = FLOW_SH.index('if [ -n "${STOPPED}" ]; then\n    case "${STOPPED}"')
-    j = FLOW_SH.index("\nexit 0\n", i)
+    j = FLOW_SH.index("\nexit \"$(verdict_run_rc ", i)
+    j = FLOW_SH.index("\n", j + 1)
     env = {"STOPPED": "", "FAILED": 0, "MISSING_N": 0, "UNSERVED_N": 0,
            "NA_N": 0, "PARTIAL_N": 0, "ALLOW_MISSING": 0, **counts}
-    script = "".join(f"{k}={v!r}\n" for k, v in env.items()) + FLOW_SH[i:j + 8]
+    script = (f". '{REPO_ROOT / 'hdl' / 'scripts' / 'verdict.sh'}'\n"
+              + "".join(f"{k}={v!r}\n" for k, v in env.items()) + FLOW_SH[i:j + 1])
     return subprocess.run(["bash", "-c", script]).returncode
 
 
