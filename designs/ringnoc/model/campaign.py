@@ -19,6 +19,8 @@ Experiments:
             below full rate: does a deadlock still form, and when.
 - `closed`  Q-004's first reading: closed-loop request/response traffic with at
             most k requests outstanding per requester.
+- `long`    the closed loop for 10^7 cycles at the k between the counting bound
+            and the first k seen to deadlock.
 - `lap`     VER-LAP-001's extra-lap histogram at the defaults, on traffic that does
             not deadlock.
 - `starve`  VER-STARVE-001's maxima under adversarial traffic, read at growing run
@@ -170,6 +172,14 @@ def experiments(scale: float) -> list[dict]:
             {"traffic": "closed", "outstanding": k, "rate": 1.0, "tdrain": 16},
             range(1, 11), S(1_000_000))
 
+    # --- long: the closed loop between the counting bound (k <= 5 cannot form the
+    # proven deadlock at the defaults) and the first k that deadlocked in 10^6 cycles
+    for k in (6, 8, 10, 11):
+        for td in (0, 16):
+            add("long", f"closed k={k} Tdrain={td}", ref(),
+                {"traffic": "closed", "outstanding": k, "rate": 1.0, "tdrain": td},
+                range(1, 9), S(10_000_000))
+
     # --- lap: VER-LAP-001 at the defaults, on traffic that does not deadlock
     for k in (1, 4):
         add("lap", f"closed k={k}", ref(),
@@ -306,7 +316,8 @@ def main():
     (out / "summary.json").write_text(json.dumps({"meta": meta, "groups": summary}, indent=1) + "\n")
     # the headline trace: the first deadlocking seed of the reference fig9 runs
     for cfg, fname in (("ref fig9", "trace_ref_fig9.txt"),
-                       ("ref fig9 one crossing (0,0)", "trace_one_crossing.txt")):
+                       ("ref fig9 one crossing (0,0)", "trace_one_crossing.txt"),
+                       ("closed k=12", "trace_closed_k12.txt")):
         dead = [r for r in rows if r["config"] == cfg and r["outcome"] == "deadlock"]
         if dead:
             job = next(j for j in jobs if j["config"] == cfg and j["seed"] == dead[0]["seed"])
