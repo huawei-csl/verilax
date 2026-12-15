@@ -36,7 +36,8 @@ The base is a commit of whichever repository tracks the design, which for a
 design kept in its own clone is not this one. The reference is that commit's
 tree, read with `git archive`, so an uncommitted edit never becomes the gold.
 
-Verdict per check, in `<out>/diff-equiv.tsv` and on stdout:
+Verdict per check, in `<out>/diff-equiv.tsv` (with the base and the gate side's
+commit, `+dirty` when the design's directory had uncommitted edits) and on stdout:
 
     PASS      every partition proved: the change is accepted at these cut-points
     FAIL      a partition has a counterexample: the change is refused
@@ -141,11 +142,37 @@ def gold_tree(design_dir: Path, base: str, dest: Path) -> tuple[str, Path]:
     return commit, root
 
 
+def gate_commit(design_dir: Path) -> str:
+    """The commit the gate side was read at: the owning repository's HEAD, `+dirty` when the
+    design's directory differs from it. `freedoms.py ledger` compares this commit's tree with
+    the tree of the commit that declared a use, for a design whose commits are not this
+    repository's and so cannot be matched by the board's own commit column."""
+    owner = owner_repo(design_dir)
+    head = git(owner, "rev-parse", "HEAD").strip()
+    rel = os.path.relpath(design_dir.resolve(), owner.resolve())
+    dirty = git(owner, "status", "--porcelain", "--untracked-files=no", "--", rel).strip()
+    return head + ("+dirty" if dirty else "")
+
+
 # ── one build: pyCircuit source -> SystemVerilog plus the port wrapper ─────────
 
+def pycircuit_root() -> Path:
+    """PYCIRCUIT_ROOT, else this checkout's toolchains/pycircuit6, else the main checkout's
+    (a worktree's submodules stay uninitialised: hdl/scripts/toolchains.sh's rule)."""
+    if os.environ.get("PYCIRCUIT_ROOT"):
+        return Path(os.environ["PYCIRCUIT_ROOT"])
+    own = REPO / "toolchains" / "pycircuit6"
+    if (own / "include" / "verilog").is_dir():
+        return own
+    common = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--path-format=absolute",
+                             "--git-common-dir"], capture_output=True, text=True).stdout.strip()
+    main = Path(common).parent / "toolchains" / "pycircuit6" if common else own
+    return main if (main / "include" / "verilog").is_dir() else own
+
+
 def pycircuit_bin() -> Path:
-    root = Path(os.environ.get("PYCIRCUIT_ROOT") or REPO / "toolchains" / "pycircuit6")
-    return Path(os.environ.get("PYCIRCUIT_BIN") or root / ".pycircuit_out" / "toolchain" / "install" / "bin")
+    return Path(os.environ.get("PYCIRCUIT_BIN")
+                or pycircuit_root() / ".pycircuit_out" / "toolchain" / "install" / "bin")
 
 
 def run(cmd: list[str], log: Path, cwd: Path | None = None) -> None:
@@ -192,7 +219,7 @@ def emit(source: Path, module: str, out: Path) -> list[Path]:
         raise Refused(f"pyc_export.py wrapper: {r.stderr.strip()}")
     (out / "wrap.sv").write_text(r.stdout)
     emitted = sorted(p for p in (out / "verilog").rglob("*") if p.suffix in (".v", ".sv"))
-    root6 = Path(os.environ.get("PYCIRCUIT_ROOT") or REPO / "toolchains" / "pycircuit6")
+    root6 = pycircuit_root()
     prims = sorted((root6 / "include" / "verilog").glob("*.v"))
     if not prims:
         raise Refused(f"pyCircuit's primitives were not found under {root6}/include/verilog")
@@ -246,15 +273,16 @@ def partition_statuses(work: Path) -> dict[str, str]:
 
 def check_one(name: str, c: dict, design_dir: Path, outdir: Path, jobs: int) -> dict:
     t0 = time.monotonic()
-    row = dict(check=name, module=c["module"], source=c["source"], base=c["base"], match=" ".join(c["match"]),
-               depth=c["depth"], verdict="ERROR", partitions=0, proved=0, failed=0, unknown=0, wall_s=0,
-               why="")
+    row = dict(check=name, module=c["module"], source=c["source"], base=c["base"], gate="",
+               match=" ".join(c["match"]), depth=c["depth"], verdict="ERROR", partitions=0, proved=0,
+               failed=0, unknown=0, wall_s=0, why="")
     cdir = outdir / name
     try:
         shutil.rmtree(cdir, ignore_errors=True)
         cdir.mkdir(parents=True)
         commit, gold_root = gold_tree(design_dir, c["base"], cdir / "gold-src")
         row["base"] = commit
+        row["gate"] = gate_commit(design_dir)
         gold = emit(gold_root / c["source"], c["module"], cdir / "gold")
         gate = emit(design_dir / c["source"], c["module"], cdir / "gate")
         ports = wrapper_ports(cdir / "gate" / "wrap.sv")

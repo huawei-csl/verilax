@@ -228,3 +228,71 @@ def test_the_ladder_names_only_verification_stages_and_no_stage_twice():
     for s in named:
         assert stages.get(s, {}).get("tier") == "verification", s
     assert not rungs[0][1] and not rungs[2][1], "a proof or bounded stage now exists: update D-0040"
+
+
+# ---------------------------------------------- a design another repository tracks
+
+@pytest.fixture
+def nested(repo):
+    """`designs/n/` as a repository of its own inside the main one, as a design kept in its
+    own clone is; the main repository's index never sees it."""
+    n = repo / "designs" / "n"
+    n.mkdir(parents=True)
+    sh(n, "git", "init", "-q", "-b", "main")
+    sh(n, "git", "config", "user.email", "t@example.invalid")
+    sh(n, "git", "config", "user.name", "t")
+    sh(n, "git", "config", "commit.gpgsign", "false")
+    (repo / ".git" / "info" / "exclude").write_text("designs/n/\n")
+    for p, text in FILES.items():
+        if p.startswith("designs/d/"):
+            dst = n / p.removeprefix("designs/d/")
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_text(text.replace("designs/d/", ""))
+    sh(n, "git", "add", "-A")
+    sh(n, "git", "commit", "-q", "--no-verify", "-m", "base")
+    return n
+
+
+def diff_equiv_record(repo: Path, design: str, gate: str, verdict: str = "PASS") -> None:
+    tsv = repo / "designs" / design / "build" / "diff-equiv" / "diff-equiv.tsv"
+    tsv.parent.mkdir(parents=True, exist_ok=True)
+    tsv.write_text("check\tmodule\tsource\tbase\tgate\tverdict\n"
+                   f"rs\tRs\thw/rs.py\tabc\t{gate}\t{verdict}\n")
+    logs = repo / "designs" / design / "reports" / "status" / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    (logs / "stages.tsv").write_text(
+        "# stage\tverdict\tsecs\twhy\tran_at\trun\tcommit\tpatchid\thost\tcpu_s\trss_kib\n"
+        "diff-equiv\tok\t3\t\t2026-12-15 00:00 UTC\tstatus_n_x\tdeadbeef\t\th\t\t\n"
+        "conform-rtl\tok\t3\t\t2026-12-15 00:00 UTC\tstatus_n_x\tdeadbeef\t\th\t\t\n")
+
+
+def test_a_design_with_its_own_repository_is_ledgered_from_its_own_history(repo, nested):
+    used = commit(nested, "radix four (D-0001)\n\nUses: PRM-TAPS-001=8\nCleared-by: diff-equiv\n",
+                  {"ndf/40-constraints/params.md": TREE.replace("default=6", "default=8")})
+    diff_equiv_record(repo, "n", used)
+    rows = [r for r in ledger(repo, "--no-detect") if r[1] == "n"]
+    assert len(rows) == 1
+    sha, design, clause, kind, value, by, rung, ev, decisions = rows[0]
+    assert (sha, design, clause, kind, value) == (used[:8], "n", "PRM-TAPS-001", "option", "8")
+    assert (by, rung, decisions) == ("diff-equiv", "equivalence", "D-0001")
+    assert ev == f"diff-equiv: ok at {used[:8]}, 1/1 checks PASS"
+
+
+def test_its_evidence_counts_only_from_a_clean_gate_on_the_same_sources(repo, nested):
+    used = commit(nested, "x\n\nUses: PRM-TAPS-001=8\nCleared-by: diff-equiv, conform-rtl\n",
+                  {"ndf/40-constraints/params.md": TREE.replace("default=6", "default=8")})
+    later = commit(nested, "y", {"hw/d_params.py": "N_TAPS = 8\nWIDTH: int = 8\n"})
+    diff_equiv_record(repo, "n", later)
+    ev = [r for r in ledger(repo, "--no-detect") if r[1] == "n"][0][7]
+    assert ev.startswith("diff-equiv: no run on these sources")
+    # the board's own commit is this repository's: it cannot vouch for the design's sources
+    assert "conform-rtl: ok on the board, sources not recorded" in ev
+    diff_equiv_record(repo, "n", used + "+dirty")
+    ev = [r for r in ledger(repo, "--no-detect") if r[1] == "n"][0][7]
+    assert ev.startswith("diff-equiv: no run on these sources")
+
+
+def test_a_decision_of_its_own_tree_makes_a_bare_use_review(repo, nested):
+    commit(nested, "skip zeros (D-0001)\n\nUses: PRM-MAY-001=skips zero coefficients\n")
+    rows = [r for r in ledger(repo, "--no-detect") if r[1] == "n"]
+    assert [(r[2], r[3], r[6]) for r in rows] == [("PRM-MAY-001", "may", "review")]

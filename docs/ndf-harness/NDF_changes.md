@@ -11,6 +11,26 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-15 — `diff-equiv`: a differential gate, ranked, and the ledger reads a design's own history
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `20-behavior/freedoms.md`, `10-architecture/manifest/` (regenerated),
+  `decisions/` · prefixes `HAR` `MAN` `D` · baseline `spec-v0.1`
+- **Kind:** added, modified
+- **Source:** the user, 2026-12-15 (TODO #211, the proposal's bridgehead): the gate
+  a stage of this repository, on the `equivalence` rung, and the ledger reading a
+  design's own repository; [[D-0051]]
+- **Clauses added:** `D-0051`; `MAN-STAGE-038` (stage `diff-equiv`) and
+  `MAN-ART-048` (artifact `diffequiv`), written by `scripts/ndf2manifest.py
+  --absorb` from `harness.yaml`
+- **Clauses modified:** `HAR-FREE-002` (`diff-equiv` on the `equivalence` rung);
+  `HAR-FREE-001` (the ledger also reads the trailers of a design another
+  repository tracks, and says when the board cannot match its sources). No
+  `since=` or baseline change.
+- **Invalidates:** nothing counted. The flow has 38 stages, 24 of them
+  verification; the README's counts moved with it. `freedoms.py ledger`'s rows on
+  this repository's `main` are unchanged.
+
 ### 2026-12-15 — `inflight`: the work running anywhere, each with the item it serves
 
 - **Author:** agent · **Commit:** this entry's

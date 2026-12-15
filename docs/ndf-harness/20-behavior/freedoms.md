@@ -23,14 +23,19 @@ Cleared-by: <stage>[, <stage>…]       optional: the stages whose verdict clear
 ```
 
 The record of uses is generated from these trailers and is never a tracked
-file: `scripts/freedoms.py ledger` prints one row per use on `main`, with the
+file: `scripts/freedoms.py ledger` prints one row per use on `main`, and per use
+in the history of each design under `designs/` that another repository tracks
+(read there, since none of its commits is on `main`; [[D-0051]]), with the
 commit, the design, the clause and its kind, the value, the stages named, the
 rung of the strongest of them on the ladder of [[HAR-FREE-002]], the evidence
 the main checkout's board holds for those stages, and the decisions the commit
 cites. Evidence counts only when the board's run of a stage was made on the
 same design sources as the commit (the `designs/<d>` tree object is equal, and
 the run was not of a dirty tree); otherwise the row says that no run on these
-sources is on the board. A `Uses:` line that does not parse is printed as
+sources is on the board. For a design another repository tracks, the board
+records no commit of its sources; only a stage whose own record names the
+commit it read (`diff-equiv`'s gate side) can be matched, and every other stage
+is shown as not recorded. A `Uses:` line that does not parse is printed as
 malformed.
 
 A use with no `Cleared-by:` is on rung `review` when the commit cites a
@@ -44,7 +49,7 @@ listed with no stage, never left out:
 
 ```text ndf:normative
 proof        — no stage proves a property of a design today
-equivalence  lec
+equivalence  lec diff-equiv
 bounded      — no stage runs a bounded model check today
 simulation   conform-rtl conform-synth conform-pnr isa check-backends sweep
 unit         unit params impl-gate spec model

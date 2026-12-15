@@ -103,6 +103,7 @@ def test_a_check_takes_its_worst_partition(tmp_path, monkeypatch, statuses, verd
     """Run the verdict logic with the build and eqy stubbed out."""
     d = write(tmp_path, GOOD)
     monkeypatch.setattr(de, "gold_tree", lambda *a: ("c0ffee", d))
+    monkeypatch.setattr(de, "gate_commit", lambda d: "beef+dirty")
     monkeypatch.setattr(de, "emit", lambda src, mod, out: (out.mkdir(parents=True, exist_ok=True),
                                                            (out / "wrap.sv").write_text(
                                                                "module top (\n input wire a\n);\n"),
@@ -114,5 +115,5 @@ def test_a_check_takes_its_worst_partition(tmp_path, monkeypatch, statuses, verd
     monkeypatch.setattr(de, "partition_statuses", fake_statuses)
     monkeypatch.setattr(de, "tool_env", lambda: {})
     row = de.check_one("rs", de.load_checks(d)["rs"], d, tmp_path / "out", 1)
-    assert row["verdict"] == verdict and row["base"] == "c0ffee"
+    assert row["verdict"] == verdict and row["base"] == "c0ffee" and row["gate"] == "beef+dirty"
     assert row["partitions"] == len(statuses)

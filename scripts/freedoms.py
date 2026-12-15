@@ -60,20 +60,23 @@ HARNESS_TREE = ndf.LADDER_TREE
 NO_STAGE = ndf.NO_STAGE
 
 
-def git(*args: str, check: bool = True) -> str:
-    r = subprocess.run(["git", *args], capture_output=True, text=True)
+def git(*args: str, check: bool = True, repo: Path | None = None) -> str:
+    """git in this repository, or in `repo` (a design's own, for one this one does not track)."""
+    cmd = ["git", *(["-C", str(repo)] if repo else []), *args]
+    r = subprocess.run(cmd, capture_output=True, text=True)
     if check and r.returncode != 0:
-        raise subprocess.CalledProcessError(r.returncode, ["git", *args], r.stdout, r.stderr)
+        raise subprocess.CalledProcessError(r.returncode, cmd, r.stdout, r.stderr)
     return r.stdout if r.returncode == 0 else ""
 
 
-def blob(rev: str, path: str) -> str:
-    r = subprocess.run(["git", "show", f"{rev}:{path}"], capture_output=True)
+def blob(rev: str, path: str, repo: Path | None = None) -> str:
+    cmd = ["git", *(["-C", str(repo)] if repo else []), "show", f"{rev}:{path}"]
+    r = subprocess.run(cmd, capture_output=True)
     return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else ""
 
 
-def files_at(rev: str, prefix: str) -> list[str]:
-    return git("ls-tree", "-r", "--name-only", rev, "--", prefix).splitlines()
+def files_at(rev: str, prefix: str, repo: Path | None = None) -> list[str]:
+    return git("ls-tree", "-r", "--name-only", rev, "--", prefix, repo=repo).splitlines()
 
 
 # ── what a commit message declares ──────────────────────────────────────────
@@ -86,6 +89,8 @@ class Use:
     value: str
     cleared_by: list[str] = field(default_factory=list)
     decisions: list[str] = field(default_factory=list)
+    repo: Path | None = None   # the design's own repository, when this one does not track it
+    prefix: str = ""           # the design's directory inside `repo` ("" at its root, else "<dir>/")
 
 
 def designs_touched(commit: str) -> list[str]:
@@ -93,10 +98,14 @@ def designs_touched(commit: str) -> list[str]:
     return sorted({m.group(1) for p in names if (m := DESIGN_PATH.match(p))})
 
 
-def declared(rng: str) -> tuple[list[Use], list[tuple[str, str]]]:
-    """Every `Uses:` trailer in `rng`, and the `Uses:` lines that do not parse."""
+def declared(rng: str, repo: Path | None = None, owned: str = ""
+             ) -> tuple[list[Use], list[tuple[str, str]]]:
+    """Every `Uses:` trailer in `rng`, and the `Uses:` lines that do not parse.
+
+    With `repo` and `owned`: the history of the design `owned` that repository tracks
+    instead of this one, where every commit is that design's and a trailer may leave it out."""
     uses, malformed = [], []
-    out = git("log", "--format=%H%x00%B%x01", rng)
+    out = git("log", "--format=%H%x00%B%x01", rng, repo=repo)
     for record in out.split("\x01"):
         sha, _, msg = record.strip("\n").partition("\x00")
         if not sha:
@@ -108,11 +117,12 @@ def declared(rng: str) -> tuple[list[Use], list[tuple[str, str]]]:
         touched = None
         for m in USES.finditer(msg):
             good.add(m.group(0))
-            design = m.group("design") or ""
+            design = m.group("design") or (owned if repo else "")
             if not design:
                 touched = designs_touched(sha) if touched is None else touched
                 design = touched[0] if len(touched) == 1 else ""
-            uses.append(Use(sha, design, m.group("clause"), m.group("value"), cleared, decisions))
+            uses.append(Use(sha, design, m.group("clause"), m.group("value"), cleared, decisions,
+                            repo))
         malformed += [(sha, line) for line in USES_LINE.findall(msg) if line not in good]
     return uses, malformed
 
@@ -128,11 +138,12 @@ class Detected:
     after: str
 
 
-def clauses(rev: str, design: str) -> dict[str, ndf.Clause]:
+def clauses(rev: str, design: str, repo: Path | None = None, ndf_dir: str = ""
+            ) -> dict[str, ndf.Clause]:
     out = {}
-    for path in files_at(rev, f"designs/{design}/ndf"):
+    for path in files_at(rev, ndf_dir or f"designs/{design}/ndf", repo=repo):
         if path.endswith(".md"):
-            for c in ndf._parse_file(path, blob(rev, path))[0]:
+            for c in ndf._parse_file(path, blob(rev, path, repo=repo))[0]:
                 out.setdefault(c.id, c)
     return out
 
@@ -350,6 +361,68 @@ def evidence(repo: Path, use: Use, stages: list[str], fr) -> str:
     return "; ".join(said)
 
 
+@dataclass
+class Foreign:
+    """A design under `designs/` whose history is another repository's (its own clone)."""
+    name: str
+    repo: Path
+    prefix: str        # its directory inside `repo`: "" at the root, else "<dir>/"
+
+
+def foreign_designs(main: Path) -> list[Foreign]:
+    """Every design of the main checkout tracked by a repository other than this one.
+
+    Its commits are never on this repository's `main`, so the ledger reads its trailers
+    from its own history (HAR-FREE-001). Found by asking each design directory which
+    repository owns it, as `ndf.py` does; no design is named here."""
+    out = []
+    for d in sorted((main / "designs").glob("*/design.yaml")):
+        top = git("rev-parse", "--show-toplevel", repo=d.parent, check=False).strip()
+        if not top or Path(top).resolve() == main.resolve():
+            continue
+        rel = d.parent.resolve().relative_to(Path(top).resolve()).as_posix()
+        out.append(Foreign(d.parent.name, Path(top), "" if rel == "." else rel + "/"))
+    return out
+
+
+def foreign_tree(repo: Path, rev: str, prefix: str) -> str:
+    spec = f"{rev}:{prefix.rstrip('/')}" if prefix else f"{rev}^{{tree}}"
+    return git("rev-parse", "-q", "--verify", spec, repo=repo, check=False).strip()
+
+
+def evidence_foreign(main: Path, use: Use, stages: list[str]) -> str:
+    """`evidence` for a design another repository tracks. The board records this
+    repository's commit, which says nothing about that design's sources; the one record
+    that does is `diff-equiv`'s, which names the commit its gate side was read at."""
+    rows = board(main, use.design)
+    mine = foreign_tree(use.repo, use.commit, use.prefix)
+    said = []
+    for s in stages:
+        row = rows.get(s)
+        if not row:
+            said.append(f"{s}: not on the board")
+            continue
+        if s != "diff-equiv":
+            said.append(f"{s}: {row.get('verdict')} on the board, sources not recorded "
+                        "(the design's commits are another repository's)")
+            continue
+        tsv = main / "designs" / use.design / "build" / "diff-equiv" / "diff-equiv.tsv"
+        recs = [r.split("\t") for r in tsv.read_text().splitlines()] if tsv.is_file() else []
+        head, recs = (recs[0], recs[1:]) if recs else ([], [])
+        recs = [dict(zip(head, r)) for r in recs]
+        gates = {r.get("gate", "") for r in recs}
+        gate = gates.pop() if len(gates) == 1 else ""
+        same = (mine and gate and not gate.endswith("+dirty")
+                and foreign_tree(use.repo, gate, use.prefix) == mine)
+        if not same:
+            said.append(f"{s}: no run on these sources (board: {row.get('verdict')}, "
+                        f"gate side at {gate[:8] or '?'})")
+            continue
+        passed = sum(r.get("verdict") == "PASS" for r in recs)
+        said.append(f"{s}: {row.get('verdict')} at {gate[:8]}, {passed}/{len(recs)} checks PASS")
+    return "; ".join(said)
+
+
 def undeclared(rng: str, known: set[tuple[str, str, str]]) -> list[tuple[str, Detected]]:
     """Option moves in `rng` that no trailer of their own commit names."""
     paths = ["designs/*/ndf/*", "designs/*/hw/*", "designs/*/tests/*"]
@@ -370,6 +443,12 @@ def cmd_ledger(a) -> int:
     rungs = ladder(HERE.parent)  # this checkout's clause; the board is the main checkout's
     rng = a.range or a.main
     uses, malformed = declared(rng)
+    for f in foreign_designs(repo):
+        theirs, bad = declared(a.foreign_rev, repo=f.repo, owned=f.name)
+        for u in theirs:
+            u.prefix = f.prefix
+        uses += theirs
+        malformed += bad
     if a.design:
         uses = [u for u in uses if u.design == a.design]
     try:
@@ -378,13 +457,17 @@ def cmd_ledger(a) -> int:
         fr = None
     rows = []
     for u in uses:
+        tree = u.prefix if u.repo else f"designs/{u.design}/"
         if u.cleared_by:
-            rung, ev = rung_of(u.cleared_by, rungs), evidence(repo, u, u.cleared_by, fr)
+            rung = rung_of(u.cleared_by, rungs)
+            ev = (evidence_foreign(repo, u, u.cleared_by) if u.repo
+                  else evidence(repo, u, u.cleared_by, fr))
         else:
             mine = [d for d in u.decisions
-                    if blob(u.commit, f"designs/{u.design}/ndf/decisions/{d}.md")]
+                    if blob(u.commit, f"{tree}ndf/decisions/{d}.md", repo=u.repo)]
             rung, ev = ("review", "") if mine else ("none", "")
-        kind = freedom_kind(clauses(u.commit, u.design).get(u.clause)) if u.design else "?"
+        kind = (freedom_kind(clauses(u.commit, u.design, repo=u.repo, ndf_dir=f"{tree}ndf")
+                             .get(u.clause)) if u.design else "?")
         rows.append((u.commit[:8], u.design or "?", u.clause, kind, u.value,
                      ", ".join(u.cleared_by) or NO_STAGE, rung, ev or NO_STAGE,
                      ", ".join(u.decisions) or NO_STAGE))
@@ -439,6 +522,9 @@ def main(argv: list[str] | None = None) -> int:
     l.add_argument("--detect-last", type=int, default=200,
                    help="look for undeclared option moves in main's last N commits (default 200)")
     l.add_argument("--no-detect", action="store_true", help="declared uses only")
+    l.add_argument("--foreign-rev", default="HEAD",
+                   help="for a design tracked by its own repository: the revision whose history "
+                        "is read there (default: its HEAD)")
     l.add_argument("--format", choices=("md", "tsv"), default="md")
     sub.add_parser("ladder", help="the strength ladder, from HAR-FREE-002")
     a = ap.parse_args(argv)

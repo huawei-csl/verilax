@@ -11,6 +11,7 @@ area over time.
 | `pycircuit6/` | Git submodule for pyCircuit 6 (PTO-ISA): the hardware language and its compiler, which every pyCircuit design uses — see below (pyCircuit 4 is retired) |
 | `openroad/` | Git submodule for OpenROAD-flow-scripts (RTL→GDS) and the ASAP7 PDK — see below |
 | `spire/` | Git submodule for Spire HDL: a Python RTL DSL with ABC/mockturtle logic optimisation built in, the second front end beside pyCircuit (TODO #168; the toolchain so far, no design yet) — see below |
+| *(none)* — eqy | Not a submodule: YosysHQ's equivalence checker, built host-locally against ORFS's yosys for the `diff-equiv` stage — see below |
 | *(none)* — Chisel | Not a submodule: JDK, Mill and firtool at pinned versions, installed host-locally by [`hdl/scripts/chisel-toolchain.sh`](../hdl/scripts/chisel-toolchain.sh) — see below |
 
 The submodules are not populated by a plain `git clone`. Fetch them with:
@@ -473,6 +474,30 @@ refuses a firtool whose `--version` is not exactly 1.149.0 — this host has a
 that resolves any Scala or Chisel other than the pinned ones, or a Chisel whose
 own `BuildInfo` names another firtool. `env` prints the `JAVA_HOME` / `PATH` /
 `COURSIER_CACHE` an elaboration runs under, with this prefix first.
+
+## eqy — the differential gate's prover
+
+The `diff-equiv` stage ([`scripts/diff_equiv.py`](../scripts/diff_equiv.py)) runs
+[eqy](https://github.com/YosysHQ/eqy), YosysHQ's equivalence checker, on a pair of
+SystemVerilog sources that yosys's slang front end reads. Neither is a submodule:
+the yosys is the one ORFS builds (`YOSYS_EXE`, which loads the `slang` plugin), and
+eqy is a Python launcher plus three yosys plugins that must be compiled against
+that same yosys. Build it at the tag that matches the yosys version, outside the
+repository:
+
+```sh
+Y=$(dirname "$YOSYS_EXE")                          # yosys 0.63 here, so eqy v0.63
+git clone --branch v0.63 https://github.com/YosysHQ/eqy.git ~/.local/share/eqy/src
+make -C ~/.local/share/eqy/src YOSYS_CONFIG=$Y/yosys-config
+make -C ~/.local/share/eqy/src install PREFIX=$HOME/.local/share/eqy YOSYS_CONFIG=$Y/yosys-config
+export EQY=$HOME/.local/share/eqy/bin/eqy          # in hdl/scripts/local.env
+```
+
+`make -C ~/.local/share/eqy/src/examples/simple` runs its ten examples; all pass
+with ORFS's yosys 0.63. A yosys without the slang plugin, or a different version
+from the one eqy was compiled against, makes the stage report ERROR rather than
+compare anything. The script puts `YOSYS_EXE`'s directory first on `PATH` for eqy,
+whose partition step calls a bare `yosys`.
 
 ## The PULP benchmark suite — design sources, fetched by allow-list
 
