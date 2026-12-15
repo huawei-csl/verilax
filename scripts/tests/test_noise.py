@@ -256,3 +256,10 @@ def test_every_recorded_noise_yaml_parses_and_names_a_commit() -> None:
                 assert len(sec["seeds"]) >= 2, f"{p}: a floor needs two seeds"
                 assert str(sec["commit"]), f"{p}: {stage} names no commit"
                 assert any(isinstance(v, dict) and "floor" in v for v in sec.values()), p
+
+
+def test_a_kept_section_is_written_back_as_it_was_read() -> None:
+    """`record` keeps a stage it did not re-measure by reading it back with
+    load_yaml, which strips quotes; dumping it must not drop them."""
+    text = 'synth:\n  tool: "Yosys 0.63 (d3e297fcd)"\n  measured: 2026-12-09\n'
+    assert "\n".join(NZ.dump_yaml(NZ.load_yaml(text))) + "\n" == text

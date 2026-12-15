@@ -207,6 +207,11 @@ def dump_yaml(data: dict, indent: int = 0) -> list[str]:
         elif isinstance(v, list):
             out.append(f"{pad}{k}: [{', '.join(str(x) for x in v)}]")
         else:
+            # A string with a space is quoted, as build_section writes it, so a
+            # section read back by load_yaml (which strips the quotes) and kept
+            # by `record` is written out the way it was read in.
+            if isinstance(v, str) and " " in v and v[:1] not in "\"'":
+                v = f'"{v}"'
             out.append(f"{pad}{k}: {v}")
     return out
 
