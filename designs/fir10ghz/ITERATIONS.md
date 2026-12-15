@@ -211,7 +211,8 @@ flavour and tapered accumulator widths (a shorter carry chain in cell 0, 32 → 
 **What changed.** Nothing landed. A post-route run at 500 ps of the uniform/RVT structure,
 and a pre-layout 2×2 of the levers.
 
-**Measurement** (D-0009 *Context* and *What the two levers are worth*; Q-005 § Closed).
+**Measurement** (D-0009 *Context* and *What the two levers are worth*; Q-005 § Closed;
+both written at `c1aa0ca`, over its parent's tree with the SDC at 500 ps).
 Post-route, uniform/RVT at 500 ps: setup −239 ps, TNS −15.8 ns, 111 violations, 0 DRC.
 Area: not recorded. Corner: FF, per D-0012. Pre-layout arrival on the mapped netlist:
 
@@ -268,7 +269,8 @@ vocabulary, records a VCD, and annotates it (`read_vcd`) before `report_power`. 
 the period from the SDC and fails on a VCD/SDC period mismatch. CON-PWR-001 and Q-011
 added; CON-TECH-001 and Q-010 edited.
 
-**Measurement** (D-0010). 5.29 mW default against 3.81 mW annotated, 39 % high. The
+**Measurement** (D-0010, at `c1aa0ca`, on F3's layout). 5.29 mW default against 3.81 mW
+annotated, 39 % high. The
 silent trap: with a mismatched VCD period, OpenSTA reported 60.6 mW, sixteen times the
 right answer, as a warning only.
 
@@ -284,7 +286,7 @@ right answer, as a warning only.
 `activity_coverage_pct` with a warning below 95 %. CON-PWR-001 restated with a new SHOULD
 (state the seeded fraction).
 
-**Measurement** (D-0011; NDF_changes 2026-09-21). Trace variables 1 477 → 19 857; pins
+**Measurement** (D-0011; NDF_changes 2026-09-21; both at `4c4e818`). Trace variables 1 477 → 19 857; pins
 seeded 1 162 → 9 556 of 9 556; power 3.81 → **2.42 mW** (combinational 2.79 → 1.40 mW);
 1.64 mW internal, 751 µW switching, 28.3 µW leakage. Against the new figure the default is
 119 % high, not 39 %. The trace grew from 515 KB to 5.1 MB.
@@ -347,7 +349,8 @@ shape carries to TT was untested.
 
 **What changed.** Nothing in the design. Nine targets at `tc bc`.
 
-**Measurement** (clock-sweep README § RESULT 2026-09-28; TODO #114):
+**Measurement** (clock-sweep README § RESULT 2026-09-28, at `f21a93b` with the
+experiment's own runner uncommitted; TODO #114):
 
 ```text
 target   1000  850  700  600  500  450  400  350  300   ps
@@ -537,11 +540,11 @@ must reproduce (I0).
 - **No flip-flop count per point** in F10 (arith-routes records instances, not flops).
 - **Not recorded.** Hold before F7. Critical paths for F2, F3 and F7. F2's post-route
   area. Per-point hold in the sweeps.
-- **Signoff DRC counts.** They are sparse and partly ambiguous. 51 (40 design-side) before
-  2026-09-18 and 29 (20) after (NDF_changes). 51 at 600 ps (#126b). "29 … 20 … 9" on the
-  structure before 250 ps (CON-TIME-001, undated). 27 (13 + 14) at 250 ps. The 2026-09-18
-  "29 / 20" and CON-TIME-001's "29 / 20" may be one count quoted twice; the records do
-  not say.
+- **Signoff DRC counts.** They are sparse. 51 (40 design-side) before 2026-09-18 and 29
+  (20) after, in NDF_changes at `c1aa0ca`. 51 at the 600 ps target and 27 (13 + 14) at
+  250 ps, as F14 quotes them beside its run at `c7719da`. CON-TIME-001 once also stated
+  "29 … 20 … 9" on the structure before the 250 ps target, with no date and no run; it
+  is not a figure this log can trace, and is not used.
 
 
 ## I0 — the fork reproduces `fir`
@@ -1429,7 +1432,10 @@ I/O delays follow at 20 % (27.4 ps).
 pnr`, I13a–c): 138 and 137 ps close (+5, +2 ps), 136 ps misses on one endpoint
 by under half a picosecond, 134/132/130 ps miss on 1/5/18 endpoints. Then the
 whole flow at 137 ps, synthesis included (run
-`status_fir10ghz_b0301f1_dirty1242bc6454bb`): **+1.93 ps at TT** (register to
+`status_fir10ghz_b0301f1_dirty1242bc6454bb` in the worktree; the same `flow.sh` on main
+at `824375c`, run `status_fir10ghz_c9440b8`, routed the identical layout: the same
+synthesised netlist and the same routed and filled databases, byte for byte):
+**+1.93 ps at TT** (register to
 register, cell 4's first product stage: an enabled register, an inverter, the
 digit select `AO22` and two XOR levels; Fmax 7403.54 MHz = 135.07 ps), 0 hold
 violations at FF, 0 router DRC (signoff 51: 36 in `fir6_top`, 15 in cells; the
@@ -1541,7 +1547,11 @@ three kept copies, one driving at most five extension ports (I14d, 116.08, one
 endpoint −1.08). The sweep (I14e): 118, 116 and 113 ps close; 112, 111 and
 110 ps miss by one to four picoseconds.
 
-**Measurement.** The whole flow at 113 ps: **+0.66 ps at TT** (register to
+**Measurement.** The whole flow at 113 ps (`flow.sh --design fir10ghz -k --cores 8`, run
+`status_fir10ghz_26772ab` in the worktree; `--reuse` on main at `87e6ebf8`, run
+`status_fir10ghz_8064007`, re-ran synth and pnr to the identical layout: every ORFS
+database from synthesis's netlist to the filled route, byte for byte):
+**+0.66 ps at TT** (register to
 register, into a Booth row register: a coefficient register, a buffer, the
 digit select `AO21` and the sign's `XNOR2`; Fmax 8901.54 MHz = 112.34 ps), hold
 met at FF, 0 router DRC (signoff 38: 25 in `fir6_top`, 13 in cells; LVS

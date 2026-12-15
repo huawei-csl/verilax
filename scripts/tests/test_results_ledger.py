@@ -323,3 +323,15 @@ def test_gate_ignores_the_generated_region(repo: Path):
     _commit(repo, "README.md", "<!-- results: d -->\n| Area | 453 µm² |\n<!-- /results -->\n",
             "table")
     assert RL.gate(base, repo) == []
+
+
+def test_audit_reads_a_section_from_its_heading_only(tmp_path: Path):
+    log = tmp_path / "LOG.md"
+    log.write_text("## I1 — at `5ec31041`\n"
+                   "the adder binds, and the next steps\n"
+                   "#130d's work on the paths that bind within 2 ps.\n"
+                   "```text\n# a comment in a block, 3 ps\n```\n"
+                   "## I2 — no commit\n"
+                   "the pair misses by 4 ps.\n")
+    verdicts = {n: v for _, n, _, v in RL.audit([log], tmp_path)}
+    assert verdicts == {3: "section", 5: "section", 8: "uncited"}

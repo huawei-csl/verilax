@@ -24,11 +24,10 @@ place-and-route toolchain's own tree, and was not read while this was written.
   values are derived by a route that shares nothing with the oracle and are
   compared with it entry by entry (`../tests/test_aes_structure.py`). It is
   read by indexing, not by a `match`: pyCircuit emits a 256-arm `match` as a
-  priority chain of compares, and the first layout (380 ps, RVT) missed by
-  223 ps with 276 ps of its critical path in that chain; an indexed read is
-  one part-select, which synthesis builds as a balanced selection (275 ps
-  against 398 ps for one S-box between two registers, at two thirds of the
-  area).
+  priority chain of compares, and the first layout, built from the `match`,
+  missed its probe period with most of its critical path in that chain; an
+  indexed read is one part-select, which synthesis builds as a balanced
+  selection, shorter and smaller than the chain (`166fb52e` made the change).
 - **The XORs are trees, not chains.** Capture keeps an expression as written,
   and `a ^ b ^ c` is a chain. The key step's word XORs are prefixes
   (`key_step`): `w[4j+i]` is `t` XOR the XOR of the old words `w[4j-4] ..

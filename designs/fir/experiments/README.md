@@ -2,8 +2,9 @@
 
 Runs this design is **not for**.
 
-`designs/fir/pnr/constraint.sdc` says 500 ps, `design.yaml` says SLVT, and
-[`CON-TIME-001`](../ndf/40-constraints/constraints.md) and
+`designs/fir/pnr/constraint.sdc` says 250 ps, `design.yaml` says SLVT, and <!-- not measured -->
+[`CON-TIME-001`](../ndf/40-constraints/constraints.md),
+[`D-0015`](../ndf/decisions/D-0015.md) and
 [`D-0009`](../ndf/decisions/D-0009.md) are why. The flow measures the design at
 those numbers and reports one figure for each, which is what a flow is for: the
 headline number has to be the design's own, and
@@ -17,10 +18,10 @@ the answer it recorded:
 
 | Experiment | The question | Last answered |
 | --- | --- | --- |
-| [`clock-sweep/`](clock-sweep/README.md) | What does frequency cost this block in area and in energy per sample, and does 500 ps sit anywhere near the energy-delay minimum? | 2026-09-21 |
-| [`arith-routes/`](arith-routes/README.md) | Which structural change moves the block past its ~551 ps wall, how far, and at what area — without touching FIR-LAT-001? | 2026-09-28 |
-| [`pipeline-routes/`](pipeline-routes/README.md) | With FIR-LAT-001 released up to twenty cycles, which pipelining route closes 250 ps, with what margin, at the fewest cycles and least area — and what binds on each? | 2026-10-13 |
-| [`spire/`](spire/README.md) | Written in Spire HDL — a second Python front end with ABC inside the generator — and proven the same FIR, does it beat the pyCircuit block in area, slack and power through the same flow? | 2026-11-12 — no: as the same carry-save circuit it is the same layout within 1 %; its optimisation passes help only a textbook cell that cannot reach 250 ps (best 379 ps) |
+| [`clock-sweep/`](clock-sweep/README.md) | What does frequency cost this block in area and in energy per sample, and does 500 ps sit anywhere near the energy-delay minimum? (asked at 500 ps) | 2026-10-14, at `91c7d82` |
+| [`arith-routes/`](arith-routes/README.md) | Which structural change moves the block past its ~551 ps wall, how far, and at what area — without touching FIR-LAT-001? (the wall is the clock sweep's at `f21a93b`) | 2026-09-28, on the design tree of `29464ab` |
+| [`pipeline-routes/`](pipeline-routes/README.md) | With FIR-LAT-001 released up to twenty cycles, which pipelining route closes 250 ps, with what margin, at the fewest cycles and least area — and what binds on each? | 2026-10-13, at `e5ac37e` |
+| [`spire/`](spire/README.md) | Written in Spire HDL — a second Python front end with ABC inside the generator — and proven the same FIR, does it beat the pyCircuit block in area, slack and power through the same flow? | 2026-11-12, at `06685a8` — no: as the same carry-save circuit it is the same layout within 1 %; its optimisation passes help only a textbook cell that cannot reach 250 ps (best 379 ps) |
 
 ```sh
 scripts/experiment.py list --design fir        # this table, and when each last ran

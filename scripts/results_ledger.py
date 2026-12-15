@@ -607,6 +607,7 @@ GATED = ("README.md", "designs/README.md", "designs/*/hw/README.md",
 MEASURE = re.compile(
     r"(?<![\w.])[-+−]?\d[\d  ,.]*\s?(?:ps|ns|MHz|GHz|µm²|um2|mm²|mW|µW|uW|W)\b"
     r"|\b\d[\d  ,]*\s+(?:DRC\s+)?violations\b")
+HEADING = re.compile(r"#{1,6}\s")
 CITED = re.compile(r"`[0-9a-f]{7,40}`|RESULTS\.tsv|<!-- (?:target|not measured) -->")
 
 
@@ -665,9 +666,13 @@ def audit(paths: list[Path], repo: Path = REPO) -> list[tuple[str, int, str, str
         except ValueError:
             rel = str(path)
         section, cited_sections = [], set()
-        sec = 0
+        sec, fence = 0, False
         for text in lines:
-            if text.startswith("#"):
+            if text.startswith("```"):
+                fence = not fence
+            # A Markdown heading is one to six `#` and a space, outside a code block;
+            # prose that wraps onto `#130d's steps` does not start a section.
+            if not fence and HEADING.match(text):
                 sec += 1
             section.append(sec)
             if CITED.search(text):
