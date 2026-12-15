@@ -31,6 +31,7 @@ stamp       <design> <stage> [--build B] [--variant V] [--run R] [--commit C] [-
 report      [<design>]                                     per design the role verdicts, then the two numbers of HAR-VRD-003
 check       [<design>]                                     each refusal on its own line, then ok or FAIL; exit 1 on any refusal
 todo        -                                              governance, out of scope (CHR-SCOPE-001)
+todo-archive  [-n]                                         governance, out of scope (CHR-SCOPE-001)
 worktrees   -                                              governance, out of scope (CHR-SCOPE-001)
 ```
 

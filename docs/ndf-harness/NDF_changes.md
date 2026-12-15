@@ -11,6 +11,18 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-15 — `harness.py` gains `todo-archive`, a governance subcommand
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `30-interfaces/cli.md` · prefixes `CLI` · baseline `spec-v0.1`
+- **Kind:** refined
+- **Source:** `scripts/harness.py`'s new `todo-archive [-n]`, which moves closed
+  items out of the private TODO list into its monthly archive.
+- **Clauses added:** none
+- **Clauses modified:** `CLI-HAR-001` (a `todo-archive` row, out of scope like
+  `todo` and `worktrees` under `CHR-SCOPE-001`). No `since=` or baseline change.
+- **Invalidates:** nothing. No stage, role or verdict reads it.
+
 ### 2026-12-14 — `report` keeps the README's quoted headline true
 
 - **Author:** agent · **Commit:** this entry's

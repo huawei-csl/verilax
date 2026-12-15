@@ -241,7 +241,8 @@ def test_the_real_list_keeps_its_own_rules():
                 if "allocated twice" in p or "next free id" in p or "no #id" in p
                 or "Goals" in p or "commit" in p or "waiting" in p or "cadence" in p]
     assert problems == []
-    assert len([i for i in real["items"] if i["indent"] == 0]) > 50
+    # closed items live in the archive beside it (`todo-archive`); together they are the list
+    assert len([i for i in [*real["items"], *real["archived"].values()] if i["indent"] == 0]) > 50
 
 
 @needs_real_list
