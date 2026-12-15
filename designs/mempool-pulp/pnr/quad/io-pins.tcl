@@ -82,7 +82,9 @@ proc qp_pairs { j } {
   return $slots
 }
 
-set placed [dict create]
+# ORFS sources this file inside a proc: what the procs below share is global
+foreach v {CORNER PITCH OFFSET W H} { set ::$v [set $v] }
+set ::placed [dict create]
 # place the pins of `slots` along an edge, evenly, in order from `from` to `to` (um)
 proc qp_edge { edge slots from to } {
   global W H CORNER PITCH OFFSET placed
@@ -157,11 +159,11 @@ qp_share top   [list $glue [qp_pairs 2] $p3_top]       $CORNER [expr { $W - $COR
 # every port placed, none twice
 set ports 0
 foreach p [get_ports *] { incr ports }
-if { [dict size $placed] != $ports } {
+if { [dict size $::placed] != $ports } {
   set missing {}
   foreach p [get_ports *] {
     set n [get_full_name $p]
-    if { ![dict exists $placed $n] } { lappend missing $n }
+    if { ![dict exists $::placed $n] } { lappend missing $n }
   }
-  error "io-pins.tcl: [dict size $placed] of $ports ports placed; not: [lrange $missing 0 20]"
+  error "io-pins.tcl: [dict size $::placed] of $ports ports placed; not: [lrange $missing 0 20]"
 }
