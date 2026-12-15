@@ -2677,6 +2677,19 @@ if [ "${WRITE_REPORT}" = 1 ] && [ "${DRY_RUN}" = 0 ]; then
     else
         warn "status report could not be written"
     fi
+    # The candidate ledger: every headline figure the board's runs hold, each with
+    # its run, commit and command. Ignored, like the board; `results_ledger.py
+    # record` in a worktree maps its commits to main's and makes it the tracked
+    # designs/<d>/RESULTS.tsv, so a run here never edits a tracked file.
+    # A run under --build measures another root, not the design's (see REPORTS_DIR).
+    if [ -z "${BUILD_ROOT}" ]; then
+        if "${PYTHON}" scripts/results_ledger.py collect --design "${DESIGN}" --root "${REPO_DIR}" \
+                --out "${REPORTS_DIR}/RESULTS.tsv" >/dev/null; then
+            step "results  ${REPORTS_DIR}/RESULTS.tsv — record it: scripts/results_ledger.py record --design ${DESIGN}"
+        else
+            warn "the candidate results ledger could not be written"
+        fi
+    fi
 fi
 # "does not reach GDS" was true of every run until 2026-08-28 and is now a claim
 # that has to be checked rather than asserted: `fir` reaches 6_final.gds with

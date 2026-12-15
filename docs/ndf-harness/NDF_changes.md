@@ -11,6 +11,19 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-15 — every run writes a candidate results ledger
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `30-interfaces/messages.md` · prefixes `CLI` · baseline `spec-v0.1`
+- **Kind:** refined
+- **Source:** `scripts/results_ledger.py`, which `flow.sh` now calls after the
+  status report so that every headline figure has a row naming its run, commit
+  and command (`designs/<d>/RESULTS.tsv` once recorded).
+- **Clauses added:** none
+- **Clauses modified:** `CLI-MSG-003` (one `warn` line added, for a candidate
+  ledger that could not be written). No `since=` or baseline change.
+- **Invalidates:** nothing counted.
+
 ### 2026-12-15 — `todo` prints what waits on the user first, and names unowned problems
 
 - **Author:** agent · **Commit:** this entry's

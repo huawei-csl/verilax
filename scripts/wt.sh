@@ -211,6 +211,11 @@ run_gates() {
   # constant its surface map binds -- needs a `Uses: <design>:<clause>=<value>`
   # trailer on the branch (docs/ndf-harness HAR-FREE-003).
   gate "$py" scripts/freedoms.py check --base "$base"
+  # Every number in a report names the commit and command that measured it: the
+  # tracked ledgers are well formed and cite commits main has, and a report this
+  # branch adds a measured figure to cites one (scripts/results_ledger.py).
+  gate "$py" scripts/results_ledger.py check
+  gate "$py" scripts/results_ledger.py gate --base "$base"
   for d in $(git diff --name-only "$base" HEAD -- 'designs/*/ndf/*' | cut -d/ -f2 | sort -u); do
     [ -d "designs/$d/ndf" ] && gate "$py" scripts/ndf.py --design "$d" check
   done

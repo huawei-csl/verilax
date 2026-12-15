@@ -246,6 +246,7 @@ warn |   the partial record and its reason are ${RUN_DIR#
 warn | a stage wrote into this run's own sources (${#SRC_WRITTEN[@]} path(s)) -- a stage must write only under its build root:
 warn |   $(printf '%s ' 
 warn | status report could not be written
+warn | the candidate results ledger could not be written
 ```
 
 A row MUST NOT be reworded without its call, and a call MUST NOT be added

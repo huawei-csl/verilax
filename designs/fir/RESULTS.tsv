@@ -1,0 +1,37 @@
+# designs/fir/RESULTS.tsv — fir's headline figures, each with the commit
+# and command that measured it. Written by `scripts/results_ledger.py record`; a row
+# changes only when its figure changes. Columns and trace values: the script's
+# docstring. To reproduce a row: check out `commit`, run `command`.
+figure	variant	corner	value	unit	commit	measured_at	patch	trace	run	command	record	date
+clock_period	base	-	250	ps	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/pnr/pnr.txt:clock_period_ps	2026-12-15 08:19 UTC
+setup_slack	base	TT	0.013	ns	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/pnr/pnr.txt:setup_slack_ns	2026-12-15 08:19 UTC
+setup_tns	base	TT	0.000	ns	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/pnr/pnr.txt:tns_ns	2026-12-15 08:19 UTC
+setup_violations	base	TT	0	count	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/pnr/pnr.txt:setup_violations	2026-12-15 08:19 UTC
+hold_violations	base	FF	0	count	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/pnr/pnr.txt:hold_violations	2026-12-15 08:19 UTC
+area	base	-	453	um2	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/pnr/pnr.txt:design_area_um2	2026-12-15 08:19 UTC
+utilization	base	-	48	%	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/pnr/pnr.txt:utilization_pct	2026-12-15 08:19 UTC
+drc_router	base	-	0	count	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/pnr/pnr.txt:drc_violations	2026-12-15 08:19 UTC
+power_total	base	TT	7.11e-03	W	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/power/power.txt:total_w	2026-12-15 08:19 UTC
+power_leakage	base	TT	3.46e-05	W	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/power/power.txt:leakage_w	2026-12-15 08:19 UTC
+power_activity	base	-	simulated	-	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/power/power.txt:activity	2026-12-15 08:19 UTC
+drc_own	base	-	0	count	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/signoff/signoff.txt:drc_violations_design	2026-12-15 08:19 UTC
+drc_library	base	-	11	count	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/signoff/signoff.txt:drc_violations_library	2026-12-15 08:19 UTC
+lvs	base	-	unsupported	verdict	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/signoff/signoff.txt:lvs	2026-12-15 08:19 UTC
+glsim	base	-	pass	verdict	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/signoff/signoff.txt:glsim	2026-12-15 08:19 UTC
+signoff	base	-	PARTIAL (drc violations, lvs unsupported, glsim pass)	verdict	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/signoff/signoff.txt	2026-12-15 08:19 UTC
+clock_period	clk200ps	-	200	ps	5cee31be	-	-	main	status_fir_clk200ps_5cee31be	scripts/flow.sh --design fir --clock-ns 0.20 -k pnr conform-pnr power	designs/fir/build/pnr/pnr-clk200ps.txt:clock_period_ps	2026-12-08 16:03 UTC
+setup_slack	clk200ps	TT	-0.003	ns	5cee31be	-	-	main	status_fir_clk200ps_5cee31be	scripts/flow.sh --design fir --clock-ns 0.20 -k pnr conform-pnr power	designs/fir/build/pnr/pnr-clk200ps.txt:setup_slack_ns	2026-12-08 16:03 UTC
+setup_tns	clk200ps	TT	-0.004	ns	5cee31be	-	-	main	status_fir_clk200ps_5cee31be	scripts/flow.sh --design fir --clock-ns 0.20 -k pnr conform-pnr power	designs/fir/build/pnr/pnr-clk200ps.txt:tns_ns	2026-12-08 16:03 UTC
+setup_violations	clk200ps	TT	2	count	5cee31be	-	-	main	status_fir_clk200ps_5cee31be	scripts/flow.sh --design fir --clock-ns 0.20 -k pnr conform-pnr power	designs/fir/build/pnr/pnr-clk200ps.txt:setup_violations	2026-12-08 16:03 UTC
+hold_violations	clk200ps	FF	0	count	5cee31be	-	-	main	status_fir_clk200ps_5cee31be	scripts/flow.sh --design fir --clock-ns 0.20 -k pnr conform-pnr power	designs/fir/build/pnr/pnr-clk200ps.txt:hold_violations	2026-12-08 16:03 UTC
+area	clk200ps	-	468	um2	5cee31be	-	-	main	status_fir_clk200ps_5cee31be	scripts/flow.sh --design fir --clock-ns 0.20 -k pnr conform-pnr power	designs/fir/build/pnr/pnr-clk200ps.txt:design_area_um2	2026-12-08 16:03 UTC
+utilization	clk200ps	-	49	%	5cee31be	-	-	main	status_fir_clk200ps_5cee31be	scripts/flow.sh --design fir --clock-ns 0.20 -k pnr conform-pnr power	designs/fir/build/pnr/pnr-clk200ps.txt:utilization_pct	2026-12-08 16:03 UTC
+drc_router	clk200ps	-	0	count	5cee31be	-	-	main	status_fir_clk200ps_5cee31be	scripts/flow.sh --design fir --clock-ns 0.20 -k pnr conform-pnr power	designs/fir/build/pnr/pnr-clk200ps.txt:drc_violations	2026-12-08 16:03 UTC
+clock_period	clk300ps	-	300	ps	5cee31be	-	-	main	status_fir_clk300ps_5cee31be	scripts/flow.sh --design fir --clock-ns 0.30 -k pnr conform-pnr power	designs/fir/build/pnr/pnr-clk300ps.txt:clock_period_ps	2026-12-08 16:06 UTC
+setup_slack	clk300ps	TT	0.048	ns	5cee31be	-	-	main	status_fir_clk300ps_5cee31be	scripts/flow.sh --design fir --clock-ns 0.30 -k pnr conform-pnr power	designs/fir/build/pnr/pnr-clk300ps.txt:setup_slack_ns	2026-12-08 16:06 UTC
+setup_tns	clk300ps	TT	0.000	ns	5cee31be	-	-	main	status_fir_clk300ps_5cee31be	scripts/flow.sh --design fir --clock-ns 0.30 -k pnr conform-pnr power	designs/fir/build/pnr/pnr-clk300ps.txt:tns_ns	2026-12-08 16:06 UTC
+setup_violations	clk300ps	TT	0	count	5cee31be	-	-	main	status_fir_clk300ps_5cee31be	scripts/flow.sh --design fir --clock-ns 0.30 -k pnr conform-pnr power	designs/fir/build/pnr/pnr-clk300ps.txt:setup_violations	2026-12-08 16:06 UTC
+hold_violations	clk300ps	FF	0	count	5cee31be	-	-	main	status_fir_clk300ps_5cee31be	scripts/flow.sh --design fir --clock-ns 0.30 -k pnr conform-pnr power	designs/fir/build/pnr/pnr-clk300ps.txt:hold_violations	2026-12-08 16:06 UTC
+area	clk300ps	-	450	um2	5cee31be	-	-	main	status_fir_clk300ps_5cee31be	scripts/flow.sh --design fir --clock-ns 0.30 -k pnr conform-pnr power	designs/fir/build/pnr/pnr-clk300ps.txt:design_area_um2	2026-12-08 16:06 UTC
+utilization	clk300ps	-	47	%	5cee31be	-	-	main	status_fir_clk300ps_5cee31be	scripts/flow.sh --design fir --clock-ns 0.30 -k pnr conform-pnr power	designs/fir/build/pnr/pnr-clk300ps.txt:utilization_pct	2026-12-08 16:06 UTC
+drc_router	clk300ps	-	0	count	5cee31be	-	-	main	status_fir_clk300ps_5cee31be	scripts/flow.sh --design fir --clock-ns 0.30 -k pnr conform-pnr power	designs/fir/build/pnr/pnr-clk300ps.txt:drc_violations	2026-12-08 16:06 UTC

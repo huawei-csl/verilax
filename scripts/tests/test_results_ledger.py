@@ -1,0 +1,325 @@
+"""The results ledgers, and the README tables generated from them.
+
+Every number in a report names the commit it was measured at and the command
+that measured it, so that rerunning that command there reproduces it. The
+figures live in ignored files — the build root and the status board — so the
+README's used to point at boards no clone has. `scripts/results_ledger.py`
+keeps a tracked `designs/<d>/RESULTS.tsv` per design, and the README tables are
+generated from those.
+
+Checked here: the committed tables are what the ledgers generate; every
+committed ledger is well formed; `collect` reads the run that wrote a record and
+no other; a run's commit is cited only when main has it, or when the branch
+commit landed with the design's inputs unchanged; a row changes only when its
+figure changes; and `gate` fails a report line that adds a measured figure
+without a citation.
+"""
+from __future__ import annotations
+
+import importlib.util
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _module(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+RL = _module("results_ledger", REPO_ROOT / "scripts" / "results_ledger.py")
+
+
+# ── the committed tree ───────────────────────────────────────────────────────
+
+def test_the_readme_tables_are_what_the_ledgers_generate():
+    stale = RL.tables(REPO_ROOT, write=False)
+    assert stale == [], (
+        f"{', '.join(stale)}: the result tables disagree with designs/*/RESULTS.tsv; "
+        "run `scripts/results_ledger.py tables` and commit what it rewrites")
+
+
+def test_every_committed_ledger_is_well_formed():
+    assert RL.check(REPO_ROOT) == []
+
+
+def test_the_readmes_keep_their_result_regions():
+    assert "<!-- results: fir -->" in (REPO_ROOT / "README.md").read_text()
+    assert "<!-- results -->" in (REPO_ROOT / "designs" / "README.md").read_text()
+
+
+# ── collect: which run wrote a record ────────────────────────────────────────
+
+PNR = """# a comment
+corner\tTT
+hold_corner\tFF
+clock_period_ps\t250
+setup_slack_ns\t0.013
+tns_ns\t0.000
+setup_violations\t0
+hold_violations\t0
+design_area_um2\t453
+utilization_pct\t48
+drc_violations\t0
+"""
+SIGNOFF = """drc\tviolations\t208\t11 violations
+lvs\tunsupported\t0\tno deck
+glsim\tpass\t0\t99 passed
+drc_violations_design\t0
+drc_violations_library\t11
+"""
+POWER = """variant\tbase
+corner\tTT
+activity\tsimulated
+total_w\t7.11e-03
+leakage_w\t3.46e-05
+"""
+
+
+def _run(board: Path, name: str, date: str, stages: dict[str, str], *, commit="abc1234",
+         variant="base", dirty=False, invocation="scripts/flow.sh --design d", seconds=1200):
+    d = board / "logs" / "runs" / name
+    d.mkdir(parents=True)
+    meta = [("design", "d"), ("pnr_variant", variant), ("commit", commit),
+            ("dirty", "yes" if dirty else "no"), ("date", date),
+            ("invocation", invocation), ("repo", "/tmp/clone")]
+    if dirty:
+        meta += [("patchid", "feedbeef"), ("patch", "designs/d/reports/status/logs/patches/feedbeef.patch")]
+    (d / "meta.tsv").write_text("".join(f"{k}\t{v}\n" for k, v in meta))
+    (d / "run.tsv").write_text("".join(f"{s}\t{v}\t{seconds}\t\n" for s, v in stages.items()))
+
+
+def _stamp(path: Path, date: str):
+    t = time.mktime(time.strptime(date, "%Y-%m-%d %H:%M")) - time.timezone
+    os.utime(path, (t, t))
+
+
+@pytest.fixture
+def tree(tmp_path: Path) -> Path:
+    build = tmp_path / "designs" / "d" / "build"
+    (build / "pnr").mkdir(parents=True)
+    (build / "signoff").mkdir()
+    (build / "power").mkdir()
+    (build / "pnr" / "pnr.txt").write_text(PNR)
+    (build / "signoff" / "signoff.txt").write_text(SIGNOFF)
+    (build / "power" / "power.txt").write_text(POWER)
+    (build / "pnr" / "pnr-clk999ps.txt").write_text(PNR)      # a leftover: no run made it
+    for p in ("pnr/pnr.txt", "signoff/signoff.txt", "power/power.txt"):
+        _stamp(build / p, "2026-12-14 10:30")
+    return tmp_path
+
+
+def _by(rows):
+    return {(r["figure"], r["variant"]): r for r in rows}
+
+
+def test_collect_reads_the_run_that_wrote_each_record(tree: Path):
+    board = tree / "designs" / "d" / "reports" / "status"
+    _run(board, "r_old", "2026-12-14 09:00", {"pnr": "ok", "signoff": "ok", "power": "ok"},
+         commit="0ld0001")
+    _run(board, "r_writer", "2026-12-14 10:00", {"pnr": "ok", "signoff": "PARTIAL",
+                                                 "power": "ok"}, commit="5ec3104")
+    # Later runs: one reused pnr, one failed it after the record was written.
+    _run(board, "r_reuse", "2026-12-14 10:10", {"pnr": "reused"}, commit="1111111")
+    _run(board, "r_late_fail", "2026-12-14 11:00", {"pnr": "FAIL"}, commit="2222222")
+    rows = _by(RL.collect("d", tree))
+    assert rows[("setup_slack", "base")]["run"] == "r_writer"
+    assert rows[("setup_slack", "base")]["commit"] == "5ec3104"
+    assert rows[("setup_slack", "base")]["corner"] == "TT"
+    assert rows[("hold_violations", "base")]["corner"] == "FF"
+    assert rows[("signoff", "base")]["value"] == \
+        "PARTIAL (drc violations, lvs unsupported, glsim pass)"
+    assert rows[("drc_library", "base")]["value"] == "11"
+    assert rows[("power_total", "base")]["value"] == "7.11e-03"
+    assert rows[("setup_slack", "base")]["record"] == \
+        "designs/d/build/pnr/pnr.txt:setup_slack_ns"
+    # Nothing on the board made the leftover variant's record.
+    assert not any(v == "clk999ps" for _, v in rows)
+    # A candidate is not yet mapped to main.
+    assert {r["trace"] for r in rows.values()} == {"unmapped"}
+
+
+def test_collect_marks_a_dirty_run_and_hides_host_paths(tree: Path):
+    board = tree / "designs" / "d" / "reports" / "status"
+    _run(board, "r", "2026-12-14 10:00", {"pnr": "ok", "signoff": "ok", "power": "ok"},
+         dirty=True, invocation="/tmp/clone/scripts/flow.sh --design d --build /tmp/x")
+    row = _by(RL.collect("d", tree))[("area", "base")]
+    assert row["trace"] == "dirty" and row["patch"] == "feedbeef"
+    assert row["command"] == "scripts/flow.sh --design d --build <path>"
+
+
+def test_a_run_that_ended_before_the_record_was_written_did_not_write_it(tree: Path):
+    # A cluster job whose own record never reached the board rewrote pnr.txt after
+    # the last run the board knows of had finished.
+    board = tree / "designs" / "d" / "reports" / "status"
+    _run(board, "r_earlier", "2026-12-14 08:00", {"pnr": "ok"}, seconds=600)
+    assert _by(RL.collect("d", tree))[("area", "base")]["run"] == "-"
+
+
+def test_a_figure_with_no_run_is_untraceable(tree: Path):
+    rows = _by(RL.collect("d", tree))
+    assert rows[("area", "base")]["trace"] == "untraceable"
+    assert rows[("area", "base")]["run"] == "-"
+
+
+# ── which commit to cite ─────────────────────────────────────────────────────
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True,
+                          text=True, env={**os.environ, "GIT_AUTHOR_NAME": "t",
+                                          "GIT_AUTHOR_EMAIL": "t@example.invalid",
+                                          "GIT_COMMITTER_NAME": "t",
+                                          "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+                          ).stdout.strip()
+
+
+def _commit(repo: Path, path: str, text: str, msg: str) -> str:
+    f = repo / path
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(text)
+    _git(repo, "add", path)
+    _git(repo, "commit", "-q", "-m", msg)
+    return _git(repo, "rev-parse", "HEAD")
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    r = tmp_path / "r"
+    r.mkdir()
+    _git(r, "init", "-q", "-b", "main")
+    _commit(r, "designs/d/pnr/config.mk", "a\n", "root")
+    return r
+
+
+SPECS = RL.inputs("d", "pycircuit")
+
+
+def test_a_commit_main_has_is_cited_as_is(repo: Path):
+    c = _commit(repo, "designs/d/pnr/config.mk", "b\n", "change")
+    assert RL.map_commit(c, SPECS, repo=repo) == (c[:8], "-", "main")
+
+
+def test_a_rebased_branch_commit_maps_when_the_inputs_are_unchanged(repo: Path):
+    _git(repo, "checkout", "-q", "-b", "wt")
+    branch = _commit(repo, "designs/d/pnr/config.mk", "b\n", "the change")
+    _git(repo, "checkout", "-q", "main")
+    _commit(repo, "docs/notes.txt", "peer\n", "a peer lands first")     # not an input
+    _git(repo, "cherry-pick", "-x", branch)                             # what land's rebase does
+    landed = _git(repo, "rev-parse", "HEAD")
+    assert RL.map_commit(branch, SPECS, repo=repo) == (landed[:8], branch[:8], "mapped")
+
+
+def test_a_rebased_branch_commit_is_untraceable_when_an_input_moved(repo: Path):
+    _git(repo, "checkout", "-q", "-b", "wt")
+    branch = _commit(repo, "designs/d/pnr/config.mk", "b\n", "the change")
+    _git(repo, "checkout", "-q", "main")
+    _commit(repo, "scripts/flow.sh", "peer\n", "a peer changes the flow")
+    _git(repo, "cherry-pick", branch)
+    assert RL.map_commit(branch, SPECS, repo=repo) == ("-", branch[:8], "untraceable")
+
+
+def test_a_commit_that_is_gone_is_untraceable(repo: Path):
+    assert RL.map_commit("deadbee", SPECS, repo=repo) == ("-", "deadbee", "untraceable")
+
+
+def test_a_patch_outside_the_inputs_does_not_dirty_a_run():
+    assert not RL.touches(["toolchains/spire"], RL.inputs("fir", "pycircuit"))
+    assert RL.touches(["toolchains/spire"], RL.inputs("h264", "spire"))
+    assert RL.touches(["designs/fir/pnr/config.mk"], RL.inputs("fir", "pycircuit"))
+    assert not RL.touches(["designs/fir/README.md", "scripts/tests/test_x.py"],
+                          RL.inputs("fir", "pycircuit"))
+
+
+# ── merging into the tracked ledger ──────────────────────────────────────────
+
+def _row(value, trace="main", run="r1", commit="aaaaaaaa"):
+    return {"figure": "area", "variant": "base", "corner": "-", "value": value,
+            "unit": "um2", "commit": commit, "measured_at": "-", "patch": "-",
+            "trace": trace, "run": run, "command": "c", "record": "x", "date": "d"}
+
+
+def test_a_row_changes_only_when_its_figure_does():
+    old = [_row("453", run="r1")]
+    assert RL.merge(old, [_row("453", run="r2")])[0]["run"] == "r1"
+    assert RL.merge(old, [_row("460", run="r2")])[0]["run"] == "r2"
+
+
+def test_a_traceable_measurement_replaces_an_untraceable_one_of_the_same_value():
+    old = [_row("453", trace="untraceable", run="r1", commit="-")]
+    assert RL.merge(old, [_row("453", run="r2")])[0]["trace"] == "main"
+
+
+def test_a_figure_a_later_run_did_not_produce_is_kept():
+    old = [_row("453")]
+    other = dict(_row("7"), figure="drc_own")
+    assert len(RL.merge(old, [other])) == 2
+
+
+# ── check ────────────────────────────────────────────────────────────────────
+
+def _ledger(repo: Path, rows: list[dict[str, str]]):
+    _commit(repo, "designs/d/design.yaml", "name: d\n", "a tracked design")
+    RL.write_ledger(repo / "designs" / "d" / "RESULTS.tsv", "d", rows)
+    _git(repo, "add", "designs/d/RESULTS.tsv")
+
+
+def test_check_accepts_a_row_citing_a_commit_head_has(repo: Path):
+    head = _git(repo, "rev-parse", "HEAD")[:8]
+    _ledger(repo, [_row("453", commit=head)])
+    assert RL.check(repo) == []
+
+
+def test_check_refuses_what_cannot_be_traced(repo: Path):
+    _ledger(repo, [_row("453", commit="deadbeef"), dict(_row("1"), figure="x", trace="maybe"),
+                   dict(_row("2", trace="untraceable"), figure="y", record="/tmp/a/b")])
+    errs = "\n".join(RL.check(repo))
+    assert "commit deadbeef is not on this branch's history" in errs
+    assert "trace 'maybe'" in errs
+    assert "a host path" in errs
+
+
+# ── the tables ───────────────────────────────────────────────────────────────
+
+def test_a_withheld_figure_is_not_quoted():
+    rows = [_row("453"), dict(_row("0.013", trace="untraceable", commit="-"),
+                              figure="setup_slack", unit="ns", corner="TT")]
+    table = RL.design_table("d", rows)
+    assert "| Area | 453 µm² |" in table
+    assert "| Setup slack (WNS) | withheld — untraceable |" in table
+    assert "13 ps" not in table
+
+
+def test_a_stale_region_is_rewritten():
+    text = "a\n<!-- results: d -->\nold\n<!-- /results -->\nb\n"
+    new = RL.render(text, {"d": [_row("453")]})
+    assert "old" not in new and "| Area | 453 µm² | - | `aaaaaaaa` · `r1` |" in new
+    assert RL.render(new, {"d": [_row("453")]}) == new
+
+
+# ── gate ─────────────────────────────────────────────────────────────────────
+
+def test_gate_flags_an_uncited_measured_figure(repo: Path):
+    base = _commit(repo, "README.md", "# r\n", "readme")
+    _commit(repo, "README.md", "# r\nfir closes at 113 ps with +1 ps of slack.\n"
+            "measured at `5ec31041`: 453 µm².\n"
+            "the spec asks for 400 MHz <!-- target -->\n"
+            "see [ledger](designs/fir/RESULTS.tsv): 7.1 mW\n", "numbers")
+    hits = RL.gate(base, repo)
+    assert len(hits) == 1 and "113 ps" in hits[0]
+
+
+def test_gate_ignores_the_generated_region(repo: Path):
+    base = _commit(repo, "README.md", "<!-- results: d -->\n<!-- /results -->\n", "readme")
+    _commit(repo, "README.md", "<!-- results: d -->\n| Area | 453 µm² |\n<!-- /results -->\n",
+            "table")
+    assert RL.gate(base, repo) == []

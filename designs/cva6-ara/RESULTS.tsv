@@ -1,0 +1,16 @@
+# designs/cva6-ara/RESULTS.tsv — cva6-ara's headline figures, each with the commit
+# and command that measured it. Written by `scripts/results_ledger.py record`; a row
+# changes only when its figure changes. Columns and trace values: the script's
+# docstring. To reproduce a row: check out `commit`, run `command`.
+figure	variant	corner	value	unit	commit	measured_at	patch	trace	run	command	record	date
+clock_period	base	-	10000	ps	-	-	-	untraceable	-	-	designs/cva6-ara/build/pnr/pnr.txt:clock_period_ps	-
+setup_slack	base	TT	0.255	ns	-	-	-	untraceable	-	-	designs/cva6-ara/build/pnr/pnr.txt:setup_slack_ns	-
+setup_tns	base	TT	0.000	ns	-	-	-	untraceable	-	-	designs/cva6-ara/build/pnr/pnr.txt:tns_ns	-
+setup_violations	base	TT	0	count	-	-	-	untraceable	-	-	designs/cva6-ara/build/pnr/pnr.txt:setup_violations	-
+hold_violations	base	FF	0	count	-	-	-	untraceable	-	-	designs/cva6-ara/build/pnr/pnr.txt:hold_violations	-
+area	base	-	208918	um2	-	-	-	untraceable	-	-	designs/cva6-ara/build/pnr/pnr.txt:design_area_um2	-
+utilization	base	-	32	%	-	-	-	untraceable	-	-	designs/cva6-ara/build/pnr/pnr.txt:utilization_pct	-
+drc_router	base	-	0	count	-	-	-	untraceable	-	-	designs/cva6-ara/build/pnr/pnr.txt:drc_violations	-
+lvs	base	-	unsupported	verdict	-	eaa2cc0d	-	untraceable	status_cva6-ara_eaa2cc0	scripts/flow.sh --design cva6-ara signoff --cores 8	designs/cva6-ara/build/signoff/signoff.txt:lvs	2026-11-03 15:37 UTC
+glsim	base	-	pass	verdict	-	eaa2cc0d	-	untraceable	status_cva6-ara_eaa2cc0	scripts/flow.sh --design cva6-ara signoff --cores 8	designs/cva6-ara/build/signoff/signoff.txt:glsim	2026-11-03 15:37 UTC
+signoff	base	-	PARTIAL (drc violations, lvs unsupported, glsim pass)	verdict	-	eaa2cc0d	-	untraceable	status_cva6-ara_eaa2cc0	scripts/flow.sh --design cva6-ara signoff --cores 8	designs/cva6-ara/build/signoff/signoff.txt	2026-11-03 15:37 UTC

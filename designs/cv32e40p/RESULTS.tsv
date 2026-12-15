@@ -1,0 +1,13 @@
+# designs/cv32e40p/RESULTS.tsv — cv32e40p's headline figures, each with the commit
+# and command that measured it. Written by `scripts/results_ledger.py record`; a row
+# changes only when its figure changes. Columns and trace values: the script's
+# docstring. To reproduce a row: check out `commit`, run `command`.
+figure	variant	corner	value	unit	commit	measured_at	patch	trace	run	command	record	date
+clock_period	base	-	1000	ps	55be0aca	-	-	main	status_cv32e40p_55be0aca	scripts/flow.sh --design cv32e40p --reuse -k --allow-missing --cores 8	designs/cv32e40p/build/pnr/pnr.txt:clock_period_ps	2026-12-10 14:13 UTC
+setup_slack	base	TT	-0.302	ns	55be0aca	-	-	main	status_cv32e40p_55be0aca	scripts/flow.sh --design cv32e40p --reuse -k --allow-missing --cores 8	designs/cv32e40p/build/pnr/pnr.txt:setup_slack_ns	2026-12-10 14:13 UTC
+setup_tns	base	TT	-304.055	ns	55be0aca	-	-	main	status_cv32e40p_55be0aca	scripts/flow.sh --design cv32e40p --reuse -k --allow-missing --cores 8	designs/cv32e40p/build/pnr/pnr.txt:tns_ns	2026-12-10 14:13 UTC
+setup_violations	base	TT	1259	count	55be0aca	-	-	main	status_cv32e40p_55be0aca	scripts/flow.sh --design cv32e40p --reuse -k --allow-missing --cores 8	designs/cv32e40p/build/pnr/pnr.txt:setup_violations	2026-12-10 14:13 UTC
+hold_violations	base	FF	0	count	55be0aca	-	-	main	status_cv32e40p_55be0aca	scripts/flow.sh --design cv32e40p --reuse -k --allow-missing --cores 8	designs/cv32e40p/build/pnr/pnr.txt:hold_violations	2026-12-10 14:13 UTC
+area	base	-	3462	um2	55be0aca	-	-	main	status_cv32e40p_55be0aca	scripts/flow.sh --design cv32e40p --reuse -k --allow-missing --cores 8	designs/cv32e40p/build/pnr/pnr.txt:design_area_um2	2026-12-10 14:13 UTC
+utilization	base	-	45	%	55be0aca	-	-	main	status_cv32e40p_55be0aca	scripts/flow.sh --design cv32e40p --reuse -k --allow-missing --cores 8	designs/cv32e40p/build/pnr/pnr.txt:utilization_pct	2026-12-10 14:13 UTC
+drc_router	base	-	0	count	55be0aca	-	-	main	status_cv32e40p_55be0aca	scripts/flow.sh --design cv32e40p --reuse -k --allow-missing --cores 8	designs/cv32e40p/build/pnr/pnr.txt:drc_violations	2026-12-10 14:13 UTC

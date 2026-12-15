@@ -1,0 +1,770 @@
+#!/usr/bin/env python3
+"""results_ledger.py — every headline figure of a design, with what produced it.
+
+A number in a report is publishable only when a reader can get from it to the
+commit it was measured at, the exact command that measured it, and the record it
+was read from (the `flow` skill, "Every number is traceable and reproducible").
+The records that hold the figures — `build/` and the status board — are ignored
+files, so no clone has them, and a README that quotes a board quotes something
+nobody else can see. This keeps a tracked ledger per design instead:
+`designs/<d>/RESULTS.tsv`, one row per headline figure.
+
+    collect --design D [--out F]   read the board's runs and the build's records,
+                                   write the *candidate* ledger (ignored, beside
+                                   the board; flow.sh calls this after each run)
+    record  --design D|--all       in a worktree: recompute the candidate from the
+                                   main checkout's board, map each run's commit to
+                                   one main has, and merge into the tracked ledger;
+                                   a row changes only when its figure changes
+    check                          every tracked ledger is well formed and cites
+                                   commits HEAD has
+    tables [--check]               regenerate the README result tables from the
+                                   ledgers (--check: exit 1 when one is stale)
+    gate --base REV                a branch that adds a measured figure to a
+                                   tracked report without a citation fails
+
+Columns of a ledger row:
+
+    figure      what is measured (FIGURES below)
+    variant     the P&R variant (`base`, or the one --clock-ns/--relax-clock named)
+    corner      the PVT corner it is measured at, `-` where none applies
+    value       exactly as the record holds it
+    unit
+    commit      the commit on main to check out to reproduce it, `-` if none
+    measured_at the commit the run really ran on, when it is not `commit`
+    patch       the run's patch id when it ran dirty (`:outside-inputs` when the
+                patch touched none of the design's inputs)
+    trace       main | mapped | dirty | untraceable (TRACES below)
+    run         the run id, under designs/<d>/reports/status/logs/runs/
+    command     the flow.sh line, with every option it was given
+    record      the file and key the value was read from
+    date        when the run started (UTC)
+
+Run commits are mapped, not trusted: `wt.sh land` rebases a branch, so a run in a
+worktree names a commit main never gets. Such a commit is mapped to the main
+commit with the same patch id, and only when the design's inputs (INPUTS) are
+byte-identical between the two; otherwise the row is `untraceable` and the
+README tables withhold the figure until it is measured again at a commit main
+has. Stdlib only.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as _dt
+import os
+import re
+import subprocess
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+
+COLUMNS = ("figure", "variant", "corner", "value", "unit", "commit", "measured_at",
+           "patch", "trace", "run", "command", "record", "date")
+
+TRACES = {
+    "main": "measured at a commit main has",
+    "mapped": "measured at a branch commit that landed as `commit`, the design's inputs identical",
+    "dirty": "measured with uncommitted changes to the design's inputs; the patch is not published",
+    "untraceable": "no commit main has reproduces it; withheld from the README tables",
+}
+PUBLISHABLE = ("main", "mapped")
+
+# (figure, record, key, unit, stage, corner key in that record or "")
+# `record` is relative to the build root, with {v} for a variant's own file.
+FIGURES = (
+    ("clock_period", "pnr/{pnr}", "clock_period_ps", "ps", "pnr", ""),
+    ("setup_slack", "pnr/{pnr}", "setup_slack_ns", "ns", "pnr", "corner"),
+    ("setup_tns", "pnr/{pnr}", "tns_ns", "ns", "pnr", "corner"),
+    ("setup_violations", "pnr/{pnr}", "setup_violations", "count", "pnr", "corner"),
+    ("hold_violations", "pnr/{pnr}", "hold_violations", "count", "pnr", "hold_corner"),
+    ("area", "pnr/{pnr}", "design_area_um2", "um2", "pnr", ""),
+    ("utilization", "pnr/{pnr}", "utilization_pct", "%", "pnr", ""),
+    ("drc_router", "pnr/{pnr}", "drc_violations", "count", "pnr", ""),
+    ("power_total", "power/power.txt", "total_w", "W", "power", "corner"),
+    ("power_leakage", "power/power.txt", "leakage_w", "W", "power", "corner"),
+    ("power_activity", "power/power.txt", "activity", "-", "power", ""),
+    ("drc_own", "{signoff}", "drc_violations_design", "count", "signoff", ""),
+    ("drc_library", "{signoff}", "drc_violations_library", "count", "signoff", ""),
+    ("lvs", "{signoff}", "lvs", "verdict", "signoff", ""),
+    ("glsim", "{signoff}", "glsim", "verdict", "signoff", ""),
+    ("signoff", "{signoff}", "", "verdict", "signoff", ""),
+)
+# A stage that ran in a run, as opposed to one skipped, reused or not applicable.
+RAN = ("ok", "PARTIAL", "FAIL", "KILLED")
+
+HOST_PATH = re.compile(r"(?:/home/|/Users/|/storage/|/scratch/|/tmp/|/root/)\S*")
+
+
+# ── records ──────────────────────────────────────────────────────────────────
+
+def read_kv(path: Path) -> dict[str, list[str]]:
+    """A `key<TAB>value…` record as {key: [fields…]}; comments and blanks skipped."""
+    out: dict[str, list[str]] = {}
+    try:
+        text = path.read_text(errors="replace")
+    except OSError:
+        return out
+    for line in text.splitlines():
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        out.setdefault(parts[0], parts[1:])
+    return out
+
+
+def first(kv: dict[str, list[str]], key: str, default: str = "") -> str:
+    v = kv.get(key)
+    return v[0] if v else default
+
+
+@dataclass
+class Run:
+    name: str
+    dir: Path
+    meta: dict[str, list[str]]
+    stages: dict[str, str] = field(default_factory=dict)
+    seconds: float = 0.0
+
+    @property
+    def date(self) -> str:
+        return first(self.meta, "date")
+
+    @property
+    def variant(self) -> str:
+        return first(self.meta, "pnr_variant", "base") or "base"
+
+    def started(self) -> float | None:
+        try:
+            t = _dt.datetime.strptime(self.date.replace(" UTC", ""), "%Y-%m-%d %H:%M")
+        except ValueError:
+            return None
+        return t.replace(tzinfo=_dt.timezone.utc).timestamp()
+
+    def ended(self) -> float | None:
+        """When its last stage finished, near enough: the start plus every stage's
+        wall time. A record written well after that is some other run's."""
+        start = self.started()
+        return None if start is None else start + self.seconds
+
+
+def load_runs(board: Path, design: str) -> list[Run]:
+    runs = []
+    for meta in sorted((board / "logs" / "runs").glob("*/meta.tsv")):
+        kv = read_kv(meta)
+        if first(kv, "design") != design:
+            continue
+        run = Run(meta.parent.name, meta.parent, kv)
+        for stage, f in read_kv(meta.parent / "run.tsv").items():
+            run.stages[stage] = f[0] if f else ""
+            try:
+                run.seconds += float(f[1]) if len(f) > 1 and f[1] else 0.0
+            except ValueError:
+                pass
+        runs.append(run)
+    runs.sort(key=lambda r: (r.started() or 0, r.name))
+    return runs
+
+
+def producing_run(runs: list[Run], stage: str, variant: str, record: Path) -> Run | None:
+    """The run whose output `record` is: the latest that ran `stage` for `variant`
+    and was running when the record was last written. None when no run on the
+    board was (a job whose record never reached the board wrote it)."""
+    try:
+        mtime = record.stat().st_mtime
+    except OSError:
+        return None
+    for run in reversed(runs):
+        if run.variant != variant or run.stages.get(stage) not in RAN:
+            continue
+        start, end = run.started(), run.ended()
+        if start is None or start > mtime + 60:
+            continue
+        # The run's minute-rounded start, its report and fold after the last stage.
+        return run if end is not None and mtime <= end + RUN_TAIL else None
+    return None
+
+
+RUN_TAIL = 15 * 60
+
+
+def public_command(run: Run) -> str:
+    """The run's flow.sh line, with any host path replaced by a placeholder."""
+    cmd = first(run.meta, "invocation", "-")
+    for k in ("src", "repo"):
+        root = first(run.meta, k)
+        if root:
+            cmd = cmd.replace(root.rstrip("/") + "/", "")
+    return HOST_PATH.sub("<path>", cmd) or "-"
+
+
+def variants(build: Path) -> list[str]:
+    out = ["base"] if (build / "pnr" / "pnr.txt").exists() else []
+    for p in sorted((build / "pnr").glob("pnr-*.txt")):
+        out.append(p.stem[len("pnr-"):])
+    return out
+
+
+def signoff_verdict(kv: dict[str, list[str]], stage_status: str) -> str:
+    legs = []
+    for leg in ("drc", "lvs", "glsim"):
+        if leg in kv and kv[leg]:
+            legs.append(f"{leg} {kv[leg][0]}")
+    return f"{stage_status or '?'} ({', '.join(legs)})" if legs else (stage_status or "")
+
+
+def collect(design: str, root: Path) -> list[dict[str, str]]:
+    """Candidate rows for `design` from the board and build root under `root`."""
+    build = root / "designs" / design / "build"
+    board = root / "designs" / design / "reports" / "status"
+    runs = load_runs(board, design)
+    rows: list[dict[str, str]] = []
+    for variant in variants(build):
+        pnr = "pnr.txt" if variant == "base" else f"pnr-{variant}.txt"
+        sign = "signoff/signoff.txt" if variant == "base" else f"signoff/{variant}/signoff.txt"
+        pnr_kv = read_kv(build / "pnr" / pnr)
+        for fig, rec, key, unit, stage, ckey in FIGURES:
+            relrec = rec.format(pnr=pnr, signoff=sign)
+            path = build / relrec
+            kv = pnr_kv if relrec.startswith("pnr/") else read_kv(path)
+            if not kv:
+                continue
+            if stage == "power":
+                # One power record per design: it says which variant it measured.
+                if (first(kv, "variant", "base") or "base") != variant:
+                    continue
+            run = producing_run(runs, stage, variant, path)
+            if run is None and variant != "base":
+                # A leftover record of an exploration no run on the board made: it
+                # is not a figure anybody can trace, and listing it says nothing.
+                continue
+            if fig == "signoff":
+                value = signoff_verdict(kv, run.stages.get("signoff", "") if run else "")
+                where = relrec
+            else:
+                if key not in kv or not kv[key]:
+                    continue
+                value = kv[key][0]
+                where = f"{relrec}:{key}"
+            corner = first(kv, ckey) if ckey else ""
+            if not corner and ckey == "hold_corner":
+                corner = first(pnr_kv, "hold_corner")
+            dirty = run is not None and first(run.meta, "dirty") == "yes"
+            rows.append({
+                "figure": fig, "variant": variant, "corner": corner or "-",
+                "value": value, "unit": unit,
+                "commit": first(run.meta, "commit", "-") if run else "-",
+                "measured_at": "-",
+                "patch": first(run.meta, "patchid", "-") if dirty else "-",
+                "trace": "dirty" if dirty else ("unmapped" if run else "untraceable"),
+                "run": run.name if run else "-",
+                "command": public_command(run) if run else "-",
+                "record": f"designs/{design}/build/{where}",
+                "date": run.date if run else "-",
+            })
+    return rows
+
+
+# ── the ledger file ──────────────────────────────────────────────────────────
+
+def header(design: str) -> str:
+    return (
+        f"# designs/{design}/RESULTS.tsv — {design}'s headline figures, each with the commit\n"
+        "# and command that measured it. Written by `scripts/results_ledger.py record`; a row\n"
+        "# changes only when its figure changes. Columns and trace values: the script's\n"
+        "# docstring. To reproduce a row: check out `commit`, run `command`.\n")
+
+
+def write_ledger(path: Path, design: str, rows: list[dict[str, str]]) -> str:
+    rows = sorted(rows, key=_order)
+    text = header(design) + "\t".join(COLUMNS) + "\n"
+    for r in rows:
+        text += "\t".join(_clean(r.get(c, "-")) for c in COLUMNS) + "\n"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    old = path.read_text() if path.exists() else None
+    if old != text:
+        path.write_text(text)
+    return text
+
+
+def _clean(v: str) -> str:
+    return (v or "-").replace("\t", " ").replace("\n", " ")
+
+
+def _order(r: dict[str, str]):
+    figs = [f[0] for f in FIGURES]
+    return (r["variant"] != "base", r["variant"],
+            figs.index(r["figure"]) if r["figure"] in figs else 99, r["corner"])
+
+
+def read_ledger(path: Path) -> list[dict[str, str]]:
+    rows = []
+    cols: list[str] | None = None
+    for line in path.read_text().splitlines():
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        if cols is None:
+            cols = parts
+            continue
+        rows.append(dict(zip(cols, parts)))
+    return rows
+
+
+def ledger_columns(path: Path) -> list[str]:
+    for line in path.read_text().splitlines():
+        if line and not line.startswith("#"):
+            return line.split("\t")
+    return []
+
+
+# ── commits: which one main has ──────────────────────────────────────────────
+
+def git(*args: str, repo: Path = REPO, check: bool = False) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
+                          check=check)
+
+
+def inputs(design: str, hdl: str) -> list[str]:
+    """What a run of `design` reads, as git pathspecs: the design's tree (not its
+    prose or this ledger), the flow's scripts (not their tests), the manifest of
+    stages, and the toolchain pins it builds with."""
+    tools = ["toolchains/openroad"]
+    tools.append("toolchains/spire" if hdl == "spire" else "toolchains/pycircuit6")
+    return [f"designs/{design}", "hdl", "scripts", "harness.yaml", *tools,
+            f":(exclude)designs/{design}/RESULTS.tsv",
+            f":(exclude)designs/{design}/ITERATIONS.md",
+            ":(exclude)scripts/tests", ":(exclude,glob)**/README.md"]
+
+
+def patch_files(patch: Path) -> list[str] | None:
+    try:
+        text = patch.read_text(errors="replace")
+    except OSError:
+        return None
+    return sorted(set(re.findall(r"^diff --git a/(\S+) b/", text, re.M)))
+
+
+def touches(paths: list[str], specs: list[str]) -> bool:
+    inc = [s for s in specs if not s.startswith(":(")]
+    exc = [re.sub(r"^:\([^)]*\)", "", s) for s in specs if s.startswith(":(")]
+
+    def under(p: str, s: str) -> bool:
+        if s.startswith("**/"):
+            return p.endswith("/" + s[3:]) or p == s[3:]
+        return p == s or p.startswith(s.rstrip("/") + "/")
+    return any(any(under(p, s) for s in inc) and not any(under(p, s) for s in exc)
+               for p in paths)
+
+
+def map_commit(commit: str, specs: list[str], main: str = "main",
+               repo: Path = REPO) -> tuple[str, str, str]:
+    """(commit to cite, measured_at, trace) for a run that ran at `commit`."""
+    full = git("rev-parse", "--verify", "-q", f"{commit}^{{commit}}", repo=repo).stdout.strip()
+    if not full:
+        return "-", commit, "untraceable"
+    if git("merge-base", "--is-ancestor", full, main, repo=repo).returncode == 0:
+        return full[:8], "-", "main"
+    pid = _patch_ids(full, repo).get(full)
+    base = git("merge-base", full, main, repo=repo).stdout.strip()
+    if not pid or not base:
+        return "-", full[:8], "untraceable"
+    for cand, cpid in _patch_ids(f"{base}..{main}", repo).items():
+        if cpid != pid:
+            continue
+        same = git("diff", "--quiet", full, cand, "--", *specs, repo=repo).returncode == 0
+        return (cand[:8], full[:8], "mapped") if same else ("-", full[:8], "untraceable")
+    return "-", full[:8], "untraceable"
+
+
+_PIDS: dict[tuple[str, str], dict[str, str]] = {}
+
+
+def _patch_ids(revs: str, repo: Path) -> dict[str, str]:
+    """{commit: stable patch id} for one commit, or for every commit of a range."""
+    key = (str(repo), revs)
+    if key not in _PIDS:
+        args = ["log", "-p", "--format=commit %H", "--no-merges"]
+        args += [revs] if ".." in revs else ["-1", revs]
+        log = git(*args, repo=repo).stdout
+        out = subprocess.run(["git", "-C", str(repo), "patch-id", "--stable"], input=log,
+                             capture_output=True, text=True).stdout
+        _PIDS[key] = {c: p for p, c in (ln.split() for ln in out.splitlines() if ln.strip())}
+    return _PIDS[key]
+
+
+def resolve(rows: list[dict[str, str]], design: str, source: Path, repo: Path = REPO,
+            main: str = "main") -> list[dict[str, str]]:
+    """Give each candidate row the commit main has, or say it has none."""
+    cache: dict[str, tuple[str, str, str]] = {}
+    for r in rows:
+        if r["run"] == "-":
+            r.update(commit="-", trace="untraceable")
+            continue
+        meta = read_kv(source / "designs" / design / "reports" / "status" / "logs" / "runs"
+                       / r["run"] / "meta.tsv")
+        specs = inputs(design, first(meta, "design_hdl", "pycircuit"))
+        key = r["commit"]
+        if key not in cache:
+            cache[key] = map_commit(key, specs, main, repo)
+        commit, measured, trace = cache[key]
+        if r["patch"] != "-":
+            files = patch_files(source / first(meta, "patch", "-"))
+            if files is not None and not touches(files, specs):
+                r["patch"] = f"{r['patch']}:outside-inputs"
+            elif trace != "untraceable":
+                trace = "dirty"
+        r.update(commit=commit, measured_at=measured, trace=trace)
+    return rows
+
+
+def merge(old: list[dict[str, str]], new: list[dict[str, str]]) -> list[dict[str, str]]:
+    """A row changes only when its figure does — or when the new measurement is
+    traceable and the old one was not."""
+    key = lambda r: (r["figure"], r["variant"], r["corner"])  # noqa: E731
+    out = {key(r): r for r in old}
+    for r in new:
+        k = key(r)
+        prev = out.get(k)
+        if prev is None or prev["value"] != r["value"]:
+            out[k] = r
+        elif prev["trace"] not in PUBLISHABLE and r["trace"] in PUBLISHABLE:
+            out[k] = r
+    return list(out.values())
+
+
+def main_checkout() -> Path:
+    common = git("rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()
+    return Path(common).parent if common else REPO
+
+
+def tracked_designs(repo: Path = REPO) -> list[str]:
+    out = git("ls-files", "designs/*/design.yaml", repo=repo).stdout.split()
+    return sorted(p.split("/")[1] for p in out)
+
+
+# ── check ────────────────────────────────────────────────────────────────────
+
+def check(repo: Path = REPO) -> list[str]:
+    errs = []
+    for rel in ledger_paths(repo):
+        path = repo / rel
+        if tuple(ledger_columns(path)) != COLUMNS:
+            errs.append(f"{rel}: columns are not {' '.join(COLUMNS)}")
+            continue
+        for n, r in enumerate(read_ledger(path), 1):
+            where = f"{rel} row {n} ({r.get('figure')}, {r.get('variant')})"
+            if r.get("trace") not in TRACES:
+                errs.append(f"{where}: trace {r.get('trace')!r} is not one of {', '.join(TRACES)}")
+            if not r.get("value") or r["value"] == "-":
+                errs.append(f"{where}: no value")
+            if any(HOST_PATH.search(v or "") for v in r.values()):
+                errs.append(f"{where}: a host path")
+            if r.get("trace") in PUBLISHABLE:
+                c = r.get("commit", "-")
+                if c == "-" or git("merge-base", "--is-ancestor", c, "HEAD",
+                                   repo=repo).returncode != 0:
+                    errs.append(f"{where}: commit {c} is not on this branch's history")
+                if r.get("command", "-") == "-":
+                    errs.append(f"{where}: no command")
+    return errs
+
+
+# ── the README tables ────────────────────────────────────────────────────────
+
+LABELS = {
+    "clock_period": "Clock period", "setup_slack": "Setup slack (WNS)",
+    "setup_tns": "Setup TNS", "hold_violations": "Hold violations",
+    "area": "Area", "utilization": "Utilization", "drc_router": "DRC in the router",
+    "power_total": "Power, total", "power_leakage": "Power, leakage",
+    "drc_own": "KLayout DRC, the design's own cells",
+    "drc_library": "KLayout DRC, library cells and generated vias",
+    "lvs": "LVS", "glsim": "Gate-level simulation", "signoff": "Signoff verdict",
+}
+UNITS = {"um2": "µm²", "count": "", "verdict": "", "-": ""}
+REGION = re.compile(r"(<!-- results(?:: ([\w-]+))? -->\n)(.*?)(<!-- /results -->)", re.S)
+
+
+def fmt(r: dict[str, str]) -> str:
+    v, u = r["value"], r["unit"]
+    if u == "W":
+        try:
+            w = float(v)
+            return f"{w * 1e3:.3g} mW" if w >= 1e-3 else f"{w * 1e6:.3g} µW"
+        except ValueError:
+            pass
+    if u == "ns" and r["figure"].startswith("setup"):
+        try:
+            ps = round(float(v) * 1000)
+            return f"{ps:+d} ps" if ps else "0 ps"
+        except ValueError:
+            pass
+    unit = UNITS.get(u, u)
+    return f"{v} {unit}".strip() if unit != "%" else f"{v} %"
+
+
+def _cite(r: dict[str, str]) -> str:
+    return f"`{r['commit']}` · `{r['run']}`"
+
+
+def design_table(design: str, rows: list[dict[str, str]]) -> str:
+    base = [r for r in rows if r["variant"] == "base"]
+    by: dict[str, dict[str, str]] = {}
+    for r in base:
+        by.setdefault(r["figure"], r)
+    lines = ["| Measure | Value | Corner | Measured at · run |", "| --- | --- | --- | --- |"]
+    for fig in LABELS:
+        r = by.get(fig)
+        if r is None:
+            continue
+        if r["trace"] in PUBLISHABLE:
+            extra = " (simulated activity)" if fig == "power_total" and (
+                by.get("power_activity", {}).get("value") == "simulated") else ""
+            lines.append(f"| {LABELS[fig]} | {fmt(r)}{extra} | {r['corner']} | {_cite(r)} |")
+        else:
+            lines.append(f"| {LABELS[fig]} | withheld — {r['trace']} | {r['corner']} | "
+                         f"`{r.get('measured_at') or '-'}` · `{r['run']}` |")
+    cmds = sorted({r["command"] for r in base if r["trace"] in PUBLISHABLE})
+    note = (f"\nEach row is a line of [`designs/{design}/RESULTS.tsv`](designs/{design}/RESULTS.tsv),"
+            " generated by `scripts/results_ledger.py tables`; to reproduce one, check out its"
+            " commit and run " + (", ".join(f"`{c}`" for c in cmds) or "its command") + ".\n")
+    return "\n".join(lines) + "\n" + note
+
+
+def summary_table(ledgers: dict[str, list[dict[str, str]]]) -> str:
+    cols = ("clock_period", "setup_slack", "area", "power_total", "drc_own", "drc_library",
+            "signoff")
+    lines = ["| Design | Clock period | Setup slack | Area | Power | DRC own / library "
+             "| Signoff | Measured at |",
+             "| --- | ---: | ---: | ---: | ---: | ---: | --- | --- |"]
+    for design, rows in sorted(ledgers.items()):
+        by = {r["figure"]: r for r in rows if r["variant"] == "base"}
+        if not by:
+            continue
+
+        def cell(f: str) -> str:
+            r = by.get(f)
+            if r is None:
+                return "—"
+            return fmt(r) if r["trace"] in PUBLISHABLE else "withheld"
+        commits = sorted({by[f]["commit"] for f in cols if f in by
+                          and by[f]["trace"] in PUBLISHABLE})
+        own = by.get("drc_own")
+        drc = (f"{cell('drc_own')} / {cell('drc_library')}" if own else "—")
+        slack = cell("setup_slack")
+        if "setup_slack" in by and slack != "withheld":
+            slack += f" ({by['setup_slack']['corner']})"
+        lines.append(f"| [`{design}`]({design}/RESULTS.tsv) | {cell('clock_period')} | {slack} | "
+                     f"{cell('area')} | {cell('power_total')} | {drc} | {cell('signoff')} | "
+                     f"{', '.join(f'`{c}`' for c in commits) or '—'} |")
+    return "\n".join(lines) + "\n"
+
+
+def all_ledgers(repo: Path = REPO) -> dict[str, list[dict[str, str]]]:
+    return {rel.split("/")[1]: read_ledger(repo / rel) for rel in ledger_paths(repo)}
+
+
+def ledger_paths(repo: Path = REPO) -> list[str]:
+    """The ledger of every design git tracks: an untracked tree under designs/ (a
+    nested clone) is not this repository's to publish."""
+    return [f"designs/{d}/RESULTS.tsv" for d in tracked_designs(repo)
+            if (repo / "designs" / d / "RESULTS.tsv").exists()]
+
+
+def render(text: str, ledgers: dict[str, list[dict[str, str]]]) -> str:
+    """`<!-- results: <d> -->` holds one design's table (links from the top level),
+    `<!-- results -->` the summary of every design (links from designs/)."""
+    def sub(m: re.Match) -> str:
+        design = m.group(2)
+        body = (design_table(design, ledgers.get(design, [])) if design
+                else summary_table(ledgers))
+        return m.group(1) + body + m.group(4)
+    return REGION.sub(sub, text)
+
+
+TABLE_FILES = ("README.md", "designs/README.md")
+
+
+def tables(repo: Path = REPO, write: bool = True) -> list[str]:
+    ledgers = all_ledgers(repo)
+    stale = []
+    for rel in TABLE_FILES:
+        path = repo / rel
+        text = path.read_text()
+        new = render(text, ledgers)
+        if new != text:
+            stale.append(rel)
+            if write:
+                path.write_text(new)
+    return stale
+
+
+# ── gate ─────────────────────────────────────────────────────────────────────
+
+GATED = ("README.md", "designs/README.md", "designs/*/hw/README.md",
+         "designs/*/ITERATIONS.md", "designs/*/experiments/README.md")
+MEASURE = re.compile(
+    r"(?<![\w.])[-+−]?\d[\d  ,.]*\s?(?:ps|ns|MHz|GHz|µm²|um2|mm²|mW|µW|uW|W)\b"
+    r"|\b\d[\d  ,]*\s+(?:DRC\s+)?violations\b")
+CITED = re.compile(r"`[0-9a-f]{7,40}`|RESULTS\.tsv|<!-- (?:target|not measured) -->")
+
+
+def gate(base: str, repo: Path = REPO) -> list[str]:
+    """Added lines in a gated report that state a measured figure with no citation."""
+    diff = git("diff", "-U0", f"{base}", "HEAD", "--", *GATED, repo=repo).stdout
+    hits, path, in_region = [], "", False
+    regions = _generated_lines(repo)
+    for line in diff.splitlines():
+        if line.startswith("+++ "):
+            path = line[6:] if line.startswith("+++ b/") else ""
+            continue
+        m = re.match(r"@@ -\S+ \+(\d+)", line)
+        if m:
+            lineno = int(m.group(1))
+            continue
+        if not line.startswith("+") or line.startswith("+++"):
+            continue
+        text = line[1:]
+        in_region = lineno in regions.get(path, set())
+        lineno += 1
+        if in_region or not MEASURE.search(text) or CITED.search(text):
+            continue
+        hits.append(f"{path}:{lineno - 1}: {text.strip()[:120]}")
+    return hits
+
+
+def _generated_lines(repo: Path) -> dict[str, set[int]]:
+    out: dict[str, set[int]] = {}
+    for rel in TABLE_FILES:
+        try:
+            text = (repo / rel).read_text()
+        except OSError:
+            continue
+        for m in REGION.finditer(text):
+            start = text.count("\n", 0, m.start()) + 1
+            end = text.count("\n", 0, m.end()) + 1
+            out.setdefault(rel, set()).update(range(start, end + 1))
+    return out
+
+
+def audit(paths: list[Path], repo: Path = REPO) -> list[tuple[str, int, str, str]]:
+    """(file, line, text, verdict) for every line of `paths` stating a measured
+    figure: `generated` (inside a results region), `cited` (the line names a
+    commit or a ledger), `section` (its Markdown section does, as a log that
+    states its commit once per entry does) or `uncited`."""
+    regions = _generated_lines(repo)
+    out = []
+    for path in paths:
+        try:
+            lines = path.read_text(errors="replace").splitlines()
+        except OSError:
+            continue
+        try:
+            rel = str(path.resolve().relative_to(repo.resolve()))
+        except ValueError:
+            rel = str(path)
+        section, cited_sections = [], set()
+        sec = 0
+        for text in lines:
+            if text.startswith("#"):
+                sec += 1
+            section.append(sec)
+            if CITED.search(text):
+                cited_sections.add(sec)
+        for n, text in enumerate(lines, 1):
+            if not MEASURE.search(text):
+                continue
+            verdict = ("generated" if n in regions.get(rel, set())
+                       else "cited" if CITED.search(text)
+                       else "section" if section[n - 1] in cited_sections else "uncited")
+            out.append((rel, n, text.strip(), verdict))
+    return out
+
+
+# ── CLI ──────────────────────────────────────────────────────────────────────
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("collect")
+    c.add_argument("--design", required=True)
+    c.add_argument("--root", type=Path, default=REPO, help="the checkout whose board to read")
+    c.add_argument("--out", type=Path)
+    r = sub.add_parser("record")
+    g = r.add_mutually_exclusive_group(required=True)
+    g.add_argument("--design")
+    g.add_argument("--all", action="store_true")
+    r.add_argument("--source", type=Path, help="the checkout whose board to read "
+                   "(default: the main checkout)")
+    sub.add_parser("check")
+    t = sub.add_parser("tables")
+    t.add_argument("--check", action="store_true")
+    au = sub.add_parser("audit")
+    au.add_argument("paths", nargs="*", type=Path,
+                    help="reports to read (default: the gated ones)")
+    au.add_argument("--summary", action="store_true", help="one line per file")
+    gt = sub.add_parser("gate")
+    gt.add_argument("--base", required=True)
+    a = ap.parse_args(argv)
+
+    if a.cmd == "collect":
+        rows = collect(a.design, a.root)
+        out = a.out or a.root / "designs" / a.design / "reports" / "status" / "RESULTS.tsv"
+        write_ledger(out, a.design, rows)
+        print(f"results: {len(rows)} figure(s) of {a.design} -> {out}")
+        return 0
+    if a.cmd == "record":
+        source = a.source or main_checkout()
+        designs = tracked_designs() if a.all else [a.design]
+        for d in designs:
+            rows = resolve(collect(d, source), d, source)
+            path = REPO / "designs" / d / "RESULTS.tsv"
+            if not rows and not path.exists():
+                continue
+            old = read_ledger(path) if path.exists() else []
+            merged = merge(old, rows)
+            before = path.read_text() if path.exists() else ""
+            after = write_ledger(path, d, merged)
+            withheld = sum(1 for x in merged if x["trace"] not in PUBLISHABLE)
+            print(f"results: {d}: {len(merged)} row(s), {withheld} withheld"
+                  f"{'' if before != after else ', unchanged'}")
+        return 0
+    if a.cmd == "check":
+        errs = check()
+        for e in errs:
+            print(f"results: {e}", file=sys.stderr)
+        return 1 if errs else 0
+    if a.cmd == "tables":
+        stale = tables(write=not a.check)
+        for s in stale:
+            print(f"results: {s} {'is stale' if a.check else 'rewritten'} — "
+                  "its result tables disagree with the ledgers")
+        return 1 if (stale and a.check) else 0
+    if a.cmd == "audit":
+        paths = a.paths or [REPO / p for p in git("ls-files", *GATED).stdout.split()]
+        rows = audit(paths)
+        if a.summary:
+            per: dict[str, dict[str, int]] = {}
+            for f, _, _, v in rows:
+                per.setdefault(f, dict.fromkeys(("uncited", "section", "cited", "generated"), 0))[v] += 1
+            for f, c in per.items():
+                print(f + "".join(f"\t{n} {k}" for k, n in c.items()))
+        else:
+            for f, n, text, v in rows:
+                print(f"{f}:{n}\t{v}\t{text[:160]}")
+        return 0
+    if a.cmd == "gate":
+        hits = gate(a.base)
+        for h in hits:
+            print(f"results: an uncited figure — {h}", file=sys.stderr)
+        if hits:
+            print("results: cite the commit it was measured at (`abc1234`), link the "
+                  "design's RESULTS.tsv, or mark a non-measurement `<!-- target -->`",
+                  file=sys.stderr)
+        return 1 if hits else 0
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

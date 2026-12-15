@@ -1,0 +1,13 @@
+# designs/serial-link/RESULTS.tsv — serial-link's headline figures, each with the commit
+# and command that measured it. Written by `scripts/results_ledger.py record`; a row
+# changes only when its figure changes. Columns and trace values: the script's
+# docstring. To reproduce a row: check out `commit`, run `command`.
+figure	variant	corner	value	unit	commit	measured_at	patch	trace	run	command	record	date
+clock_period	base	-	500	ps	5f25c213	-	-	main	status_serial-link_5f25c213	scripts/flow.sh --design serial-link --reuse -k --allow-missing --cores 8	designs/serial-link/build/pnr/pnr.txt:clock_period_ps	2026-12-10 13:39 UTC
+setup_slack	base	TT	-0.205	ns	5f25c213	-	-	main	status_serial-link_5f25c213	scripts/flow.sh --design serial-link --reuse -k --allow-missing --cores 8	designs/serial-link/build/pnr/pnr.txt:setup_slack_ns	2026-12-10 13:39 UTC
+setup_tns	base	TT	-12.943	ns	5f25c213	-	-	main	status_serial-link_5f25c213	scripts/flow.sh --design serial-link --reuse -k --allow-missing --cores 8	designs/serial-link/build/pnr/pnr.txt:tns_ns	2026-12-10 13:39 UTC
+setup_violations	base	TT	120	count	5f25c213	-	-	main	status_serial-link_5f25c213	scripts/flow.sh --design serial-link --reuse -k --allow-missing --cores 8	designs/serial-link/build/pnr/pnr.txt:setup_violations	2026-12-10 13:39 UTC
+hold_violations	base	FF	0	count	5f25c213	-	-	main	status_serial-link_5f25c213	scripts/flow.sh --design serial-link --reuse -k --allow-missing --cores 8	designs/serial-link/build/pnr/pnr.txt:hold_violations	2026-12-10 13:39 UTC
+area	base	-	1907	um2	5f25c213	-	-	main	status_serial-link_5f25c213	scripts/flow.sh --design serial-link --reuse -k --allow-missing --cores 8	designs/serial-link/build/pnr/pnr.txt:design_area_um2	2026-12-10 13:39 UTC
+utilization	base	-	45	%	5f25c213	-	-	main	status_serial-link_5f25c213	scripts/flow.sh --design serial-link --reuse -k --allow-missing --cores 8	designs/serial-link/build/pnr/pnr.txt:utilization_pct	2026-12-10 13:39 UTC
+drc_router	base	-	0	count	5f25c213	-	-	main	status_serial-link_5f25c213	scripts/flow.sh --design serial-link --reuse -k --allow-missing --cores 8	designs/serial-link/build/pnr/pnr.txt:drc_violations	2026-12-10 13:39 UTC

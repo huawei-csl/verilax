@@ -136,6 +136,22 @@ cite only a commit `main` has; keep an experiment's script, parameters, seeds an
 table beside its results in the same commit; and withdraw a number nobody can
 reproduce rather than footnote it.
 
+**The ledger.** A design's headline figures — period, setup slack and TNS per corner,
+hold, area, power, DRC (router, own cells, library), LVS, gate-level sim, the signoff
+verdict — live in the tracked `designs/<d>/RESULTS.tsv`, one row each with its
+commit, command, run, record and date. Every run writes a candidate beside the board
+(`reports/status/RESULTS.tsv`, ignored). To publish it: in a worktree,
+`scripts/results_ledger.py record --design <d>` (reads the main checkout's board),
+then `scripts/results_ledger.py tables`, commit both, land. A run at a branch commit
+that `land` rebased is cited as the landed commit only when the design's inputs are
+byte-identical between the two; otherwise, or for a run with uncommitted edits to
+them, the row is `untraceable` or `dirty` and the README tables print it *withheld*
+— so measure in the main checkout. Quote a figure from the ledger, not the board;
+`wt.sh verify` fails a README, `hw/README.md`, experiments README or ITERATIONS line
+that adds a measured figure with no commit id, no `RESULTS.tsv` link and no
+`<!-- target -->` mark. `results_ledger.py audit` lists every figure a report states
+and whether it is cited.
+
 ## The status file
 
 A design has **one** status board, not one report per run. What every report shares

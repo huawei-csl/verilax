@@ -176,6 +176,34 @@ closes here at RVT and TT (each tree's open question records by how much). A
 criterion that runs and fails counts in this table; what it says is in the
 trees.
 
+## Results
+
+Every design's headline figures, at its own clock (the `base` variant), from
+its results ledger `designs/<d>/RESULTS.tsv`. Each ledger row names the commit
+it was measured at, the exact `scripts/flow.sh` line, the run and the record the
+value was read from, so checking out that commit and running that line
+reproduces it. A figure measured at a commit `main` does not have — a worktree
+run whose inputs changed when it landed, or a run with uncommitted edits — reads
+*withheld* until it is measured again. The ledgers are written by
+`scripts/results_ledger.py record`, and this table by `scripts/results_ledger.py
+tables`; `scripts/tests/test_results_ledger.py` fails a commit where they
+disagree.
+
+<!-- results -->
+| Design | Clock period | Setup slack | Area | Power | DRC own / library | Signoff | Measured at |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| [`aes`](aes/RESULTS.tsv) | 660 ps | +20 ps (TT) | 1753 µm² | 11.9 mW | 1190 / 20 | PARTIAL (drc violations, lvs unsupported, glsim pass) | `9cdf08a4` |
+| [`cv32e40p`](cv32e40p/RESULTS.tsv) | 1000 ps | -302 ps (TT) | 3462 µm² | — | — | — | `55be0aca` |
+| [`cva6-ara`](cva6-ara/RESULTS.tsv) | withheld | withheld | withheld | — | — | withheld | — |
+| [`cvfpu-fma`](cvfpu-fma/RESULTS.tsv) | 1500 ps | -1875 ps (TT) | 975 µm² | — | — | — | `dfa19795` |
+| [`fir`](fir/RESULTS.tsv) | 250 ps | +13 ps (TT) | 453 µm² | 7.11 mW | 0 / 11 | PARTIAL (drc violations, lvs unsupported, glsim pass) | `65a4482e` |
+| [`fir10ghz`](fir10ghz/RESULTS.tsv) | 113 ps | +1 ps (TT) | 861 µm² | 34.4 mW | 48 / 23 | PARTIAL (drc violations, lvs unsupported, glsim pass) | `1b8ad364` |
+| [`ibex`](ibex/RESULTS.tsv) | 1000 ps | -486 ps (TT) | 2748 µm² | — | — | — | `55be0aca` |
+| [`jpegdec`](jpegdec/RESULTS.tsv) | 2500 ps | +151 ps (TT) | 9145 µm² | 10.3 mW | — | PARTIAL (drc violations, lvs unsupported, glsim pass) | `7039d4e0`, `c384ec9b` |
+| [`rv32i`](rv32i/RESULTS.tsv) | 1300 ps | +13 ps (TT) | 1066 µm² | — | 917 / 22 | PARTIAL (drc violations, lvs unsupported, glsim pass) | `55be0aca` |
+| [`serial-link`](serial-link/RESULTS.tsv) | 500 ps | -205 ps (TT) | 1907 µm² | — | — | — | `5f25c213` |
+<!-- /results -->
+
 ## Reading order
 
 `fir/` first if you are learning the format — it is the smallest tree and its
@@ -201,7 +229,7 @@ discovering it as a file-not-found.
 | `fir` | [`design.yaml`](fir/design.yaml) | `designs/fir/hw/` → `fir6_top` | 22 / 27 | in this repository, written **from** its NDF ([`scripts/ndf2rtl.py`](../scripts/ndf2rtl.py)) |
 | `fir10ghz` | [`design.yaml`](fir10ghz/design.yaml) | `designs/fir10ghz/hw/` → `fir6_top` | 22 / 27 | in this repository, copied from `fir`'s at `605c58a` and changed from there one logged step at a time (TODO #130) |
 | `rv32i` | [`design.yaml`](rv32i/design.yaml) | — | 21 / 29 | nothing implements it yet; `impl` reports the gap — but its golden model and program corpus exist ([`tests/`](rv32i/tests/)), so the gate a future `ndf2rtl` run needs is already standing (TODO #87) |
-| `aes` | [`design.yaml`](aes/design.yaml) | `designs/aes/hw/` → `aes128_top` | 22 / 27 | written from the tree in pyCircuit 6 ([`hw/`](aes/hw/README.md)); its suite ([`tests/`](aes/tests/)) drives the RTL with the known-answer vectors, VER-GOLD-001's set and the stream programs and compares every port every cycle with a cycle reference over the golden model, on the RTL and on the mapped and routed netlists; a surface map holds `aes_params.py` to the clauses. Routed to GDS at 660 ps in RVT ([`D-0005`](aes/ndf/decisions/D-0005.md)); signoff is PARTIAL — KLayout DRC finds violations, ASAP7 has no LVS deck, the gate-level simulation passes |
+| `aes` | [`design.yaml`](aes/design.yaml) | `designs/aes/hw/` → `aes128_top` | 22 / 27 | written from the tree in pyCircuit 6 ([`hw/`](aes/hw/README.md)); its suite ([`tests/`](aes/tests/)) drives the RTL with the known-answer vectors, VER-GOLD-001's set and the stream programs and compares every port every cycle with a cycle reference over the golden model, on the RTL and on the mapped and routed netlists; a surface map holds `aes_params.py` to the clauses. Routed to GDS at 660 ps in RVT ([`D-0005`](aes/ndf/decisions/D-0005.md); figures in [`RESULTS.tsv`](aes/RESULTS.tsv)); signoff is PARTIAL — KLayout DRC finds violations, ASAP7 has no LVS deck, the gate-level simulation passes |
 | `jpegdec` | [`design.yaml`](jpegdec/design.yaml) | `designs/jpegdec/hw/` → `jpegdec_top` | 22 / 27 | pyCircuit 6, written from the clauses: a front end and a transform; its Verilog matches the golden model sample for sample on 227 streams at `conform-rtl` and `conform-synth`, and `lec` proves the mapped netlist; a surface map holds `jpegdec_params.py` to the clauses and the hardware source to it |
 | `h264` | [`design.yaml`](h264/design.yaml) | — | 21 / 26 | being written in Spire HDL ([`h264/hw-spire/`](h264/hw-spire/README.md), `--hdl spire`), one unit at a time against the golden model; no top module yet, so `impl` reports the gap. MIT CSAIL's Bluespec decoder is vendored at [`h264/hw/upstream/`](h264/hw/README.md) as the baseline, not yet compiled |
 | `serial-link` | [`design.yaml`](serial-link/design.yaml) | — | 8 / 20 | upstream's SystemVerilog with the suite's patches, fetched at a pin outside the repository and elaborated by its tests; `deps`, `spec` and `unit` run, and `synth` and `pnr` read the suite's file list through ORFS's slang front end; the upstream testbench runs gated by `PULP_SUITE_TESTBENCH=1`, outside the flow's `rtlsim`; the generator stages are `n/a` and the gate-level stages and `signoff` are `unserved` |

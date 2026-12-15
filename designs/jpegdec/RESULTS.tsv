@@ -1,0 +1,19 @@
+# designs/jpegdec/RESULTS.tsv — jpegdec's headline figures, each with the commit
+# and command that measured it. Written by `scripts/results_ledger.py record`; a row
+# changes only when its figure changes. Columns and trace values: the script's
+# docstring. To reproduce a row: check out `commit`, run `command`.
+figure	variant	corner	value	unit	commit	measured_at	patch	trace	run	command	record	date
+clock_period	base	-	2500	ps	7039d4e0	-	-	main	status_jpegdec_7039d4e0	scripts/flow.sh --design jpegdec --reuse --cores 8	designs/jpegdec/build/pnr/pnr.txt:clock_period_ps	2026-12-09 18:26 UTC
+setup_slack	base	TT	0.151	ns	7039d4e0	-	-	main	status_jpegdec_7039d4e0	scripts/flow.sh --design jpegdec --reuse --cores 8	designs/jpegdec/build/pnr/pnr.txt:setup_slack_ns	2026-12-09 18:26 UTC
+setup_tns	base	TT	0.000	ns	7039d4e0	-	-	main	status_jpegdec_7039d4e0	scripts/flow.sh --design jpegdec --reuse --cores 8	designs/jpegdec/build/pnr/pnr.txt:tns_ns	2026-12-09 18:26 UTC
+setup_violations	base	TT	0	count	7039d4e0	-	-	main	status_jpegdec_7039d4e0	scripts/flow.sh --design jpegdec --reuse --cores 8	designs/jpegdec/build/pnr/pnr.txt:setup_violations	2026-12-09 18:26 UTC
+hold_violations	base	FF	0	count	7039d4e0	-	-	main	status_jpegdec_7039d4e0	scripts/flow.sh --design jpegdec --reuse --cores 8	designs/jpegdec/build/pnr/pnr.txt:hold_violations	2026-12-09 18:26 UTC
+area	base	-	9145	um2	7039d4e0	-	-	main	status_jpegdec_7039d4e0	scripts/flow.sh --design jpegdec --reuse --cores 8	designs/jpegdec/build/pnr/pnr.txt:design_area_um2	2026-12-09 18:26 UTC
+utilization	base	-	45	%	7039d4e0	-	-	main	status_jpegdec_7039d4e0	scripts/flow.sh --design jpegdec --reuse --cores 8	designs/jpegdec/build/pnr/pnr.txt:utilization_pct	2026-12-09 18:26 UTC
+drc_router	base	-	0	count	7039d4e0	-	-	main	status_jpegdec_7039d4e0	scripts/flow.sh --design jpegdec --reuse --cores 8	designs/jpegdec/build/pnr/pnr.txt:drc_violations	2026-12-09 18:26 UTC
+power_total	base	TT	1.03e-02	W	7039d4e0	-	-	main	status_jpegdec_7039d4e0	scripts/flow.sh --design jpegdec --reuse --cores 8	designs/jpegdec/build/power/power.txt:total_w	2026-12-09 18:26 UTC
+power_leakage	base	TT	8.76e-06	W	7039d4e0	-	-	main	status_jpegdec_7039d4e0	scripts/flow.sh --design jpegdec --reuse --cores 8	designs/jpegdec/build/power/power.txt:leakage_w	2026-12-09 18:26 UTC
+power_activity	base	-	simulated	-	7039d4e0	-	-	main	status_jpegdec_7039d4e0	scripts/flow.sh --design jpegdec --reuse --cores 8	designs/jpegdec/build/power/power.txt:activity	2026-12-09 18:26 UTC
+lvs	base	-	unsupported	verdict	c384ec9b	-	-	main	status_jpegdec_c384ec9b	scripts/flow.sh --design jpegdec --reuse -k	designs/jpegdec/build/signoff/signoff.txt:lvs	2026-12-10 12:22 UTC
+glsim	base	-	pass	verdict	c384ec9b	-	-	main	status_jpegdec_c384ec9b	scripts/flow.sh --design jpegdec --reuse -k	designs/jpegdec/build/signoff/signoff.txt:glsim	2026-12-10 12:22 UTC
+signoff	base	-	PARTIAL (drc violations, lvs unsupported, glsim pass)	verdict	c384ec9b	-	-	main	status_jpegdec_c384ec9b	scripts/flow.sh --design jpegdec --reuse -k	designs/jpegdec/build/signoff/signoff.txt	2026-12-10 12:22 UTC
