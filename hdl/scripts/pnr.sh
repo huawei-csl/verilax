@@ -380,7 +380,7 @@ corner_lib() {  # ORFS corner tag -> the name the liberty spells it with
 # what this script would have guessed from config.mk.
 CORNER_Q=$(make -C "${ORFS}" DESIGN_CONFIG="${CONFIG}" WORK_HOME="${WORK}" \
                 ${ORFS_TEMP_ARGS[@]+"${ORFS_TEMP_ARGS[@]}"} \
-                --eval='print-corner: ; @echo "$(CORNER)|$(VOLTAGE)|$(CORNERS)|$(strip $(VT_LIST))|$(strip $(ASAP7_USE_VT))|$(TEMPERATURE)|$(TC_$(LIB_MODEL)_LIB_FILES)|$(BC_$(LIB_MODEL)_LIB_FILES)|$(WC_$(LIB_MODEL)_LIB_FILES)"' \
+                --eval='print-corner: ; @echo "$(CORNER)|$(VOLTAGE)|$(CORNERS)|$(strip $(VT_LIST))|$(strip $(ASAP7_USE_VT))|$(TEMPERATURE)|$(TC_$(LIB_MODEL)_LIB_FILES)|$(BC_$(LIB_MODEL)_LIB_FILES)|$(WC_$(LIB_MODEL)_LIB_FILES)|$(strip $(REPORT_CORNERS))"' \
                 print-corner -s 2>/dev/null | tail -1 || true)
 CORNER_EFF=${CORNER_Q%%|*}
 CORNER_V=$(printf '%s' "${CORNER_Q}" | cut -d'|' -f2)
@@ -389,6 +389,10 @@ VT_EFF=$(printf '%s' "${CORNER_Q}" | cut -d'|' -f4)
 # field 5, ASAP7_USE_VT as resolved, is not read: ORFS defaults it, so it
 # cannot say who named it -- orfs_vt_source (tech-keys.sh) asks make's database.
 CORNER_T=$(printf '%s' "${CORNER_Q}" | cut -d'|' -f6)
+# REPORT_CORNERS: corners only REPORTED beside the ones in CORNERS -- read by the
+# per-corner STA of the finished layout below and by nothing that optimises.
+# The slow corner sits here: TT decides setup, and SS's slack is stated beside it.
+REPORT_CORNERS_EFF=$(printf '%s' "${CORNER_Q}" | cut -d'|' -f10)
 # corner_libfiles <TT|FF|SS> — the liberty files ORFS reads for that corner.
 corner_libfiles() {
     case "$1" in
@@ -418,6 +422,7 @@ if [ -n "${CORNERS_EFF}" ]; then
         esac
     done
     step "corner   setup ${SETUP_CORNER} · hold ${HOLD_CORNER} — ORFS corners '${CORNERS_EFF}', map ${CORNER_EFF}/${CORNER_V}V"
+    [ -z "${REPORT_CORNERS_EFF}" ] || step "         reported beside them, not optimised against: '${REPORT_CORNERS_EFF}'"
     [ "${HOLD_CORNER}" = FF ] || warn "hold is analysed at ${HOLD_CORNER}, not at a fast corner — it is not bounded here"
 elif [ -n "${CORNER_EFF}" ]; then
     SETUP_CORNER=$(corner_lib "${CORNER_EFF}")
@@ -570,18 +575,24 @@ orfs_total=$("${PYTHON:-python3}" "${ORFS}/util/genElapsedTime.py" -d "${LOG_DIR
 # ---- setup and hold PER CORNER, not only the worst of them -----------------
 #
 # 6_finish.rpt's `worst slack max` and `tns max` are each the worst over every
-# corner in CORNERS. With the slow corner declared that is SS's figure, and the
-# setup corner decides whether the design closes; the typical figure a reader
-# still wants beside it is printed nowhere. corner-sta.tcl reads the finished
-# layout once more, through ORFS's own `run` target and this run's own make
-# variables, and prints each corner's setup and hold worst slack and TNS.
-# Absent rows, never guessed ones, when it cannot: the report then says the
-# per-corner split was not measured.
+# corner in CORNERS (tc bc: TT's), and the corners only REPORTED -- the slow
+# one, in REPORT_CORNERS -- are in no report at all. corner-sta.tcl reads the
+# finished layout once more, through ORFS's own `run` target and this run's own
+# make variables with CORNERS widened by REPORT_CORNERS for that one STA, and
+# prints each corner's setup and hold worst slack and TNS. The layout was
+# optimised against CORNERS alone; the widening changes what is read, not what
+# was built. Absent rows, never guessed ones, when it cannot: the report then
+# says the per-corner split was not measured.
 CORNER_STA=""
 if [ "${coherent}" = 1 ] && [ -n "${CORNERS_EFF}" ]; then
     sta_log="${LOG_DIR}/corners.log"
     rm -f "${sta_log}"
-    if make "${make_vars[@]}" RUN_SCRIPT="${HERE}/corner-sta.tcl" RUN_LOG_NAME_STEM=corners run \
+    sta_corners="${CORNERS_EFF}"
+    for c in ${REPORT_CORNERS_EFF}; do
+        case " ${sta_corners} " in *" ${c} "*) ;; *) sta_corners="${sta_corners} ${c}" ;; esac
+    done
+    if make "${make_vars[@]}" CORNERS="${sta_corners}" \
+            RUN_SCRIPT="${HERE}/corner-sta.tcl" RUN_LOG_NAME_STEM=corners run \
            > "${WORK}/corners-${VARIANT}.make.log" 2>&1 \
        && grep -q '^corner_sta_done' "${sta_log}" 2>/dev/null; then
         CORNER_STA=$(grep -E $'^corner_sta\t' "${sta_log}" || true)
@@ -726,9 +737,11 @@ if [ "${coherent}" = 1 ]; then
             "$(awk -v v="${tns_ps}" 'BEGIN{printf "%.3f", v/1000.0}')"
         # Each corner's own figures beside the worst-of-all above, keyed by the
         # liberty's spelling (`setup_slack_ns_tt`, `_ss`, `hold_slack_ns_ff`), and
-        # `deciding_corner`: the corner whose setup slack is the worst, which is
-        # the one setup_slack_ns/tns_ns/fmax_mhz already belong to. A figure the
-        # STA could not give (`?`, or `inf` for an unconstrained check) has no row.
+        # `deciding_corner`: the corner that bounds setup among CORNERS -- the one
+        # the layout was optimised against and setup_slack_ns/tns_ns/fmax_mhz
+        # belong to -- never a REPORT_CORNERS one, however much worse its slack.
+        # A figure the STA could not give (`?`, or `inf` for an unconstrained
+        # check) has no row.
         if [ -n "${CORNER_STA}" ]; then
             while IFS=$'\t' read -r _ c sws stns hws htns; do
                 l=$(corner_lib "${c}" | tr '[:upper:]' '[:lower:]')
@@ -738,9 +751,9 @@ if [ "${coherent}" = 1 ]; then
                         "$(awk -v v="${kv#*:}" 'BEGIN{printf "%.3f", v/1000.0}')"
                 done
             done <<< "${CORNER_STA}"
-            deciding=$(printf '%s\n' "${CORNER_STA}" | awk -F'\t' '$3 != "?" && $3 != "inf" {
-                    if (best == "" || $3 + 0 < best + 0) { best = $3; c = $2 } } END { print c }')
-            [ -n "${deciding}" ] && printf 'deciding_corner\t%s\n' "$(corner_lib "${deciding}")"
+            [ -n "${SETUP_CORNER}" ] && printf 'deciding_corner\t%s\n' "${SETUP_CORNER}"
+            [ -n "${REPORT_CORNERS_EFF}" ] && printf 'reported_corners\t%s\n' \
+                "$(for c in ${REPORT_CORNERS_EFF}; do corner_lib "${c}"; printf ' '; done | sed 's/ $//')"
             printf 'corners_measured\t%s\n' "$(printf '%s\n' "${CORNER_STA}" | cut -f2 \
                 | while read -r c; do corner_lib "${c}"; printf ' '; done | sed 's/ $//')"
         fi

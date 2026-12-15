@@ -79,12 +79,17 @@ NOISE_FILE = "noise.yaml"
 # read from `arrival_ns`, the critical path's arrival, printed to four.
 METRICS: dict[str, dict[str, str]] = {
     "synth": {"area_um2": "lower", "arrival_ns": "lower", "cells": "lower"},
-    "pnr": {"design_area_um2": "lower", "setup_slack_ns": "higher", "fmax_mhz": "higher"},
+    # setup_slack_ns is the deciding corner's (TT); setup_slack_ns_ss the slow
+    # corner's, which is reported beside it and decides nothing (pnr.sh
+    # REPORT_CORNERS). Each has its own floor: the two corners' slacks need not
+    # move together when the names move.
+    "pnr": {"design_area_um2": "lower", "setup_slack_ns": "higher", "fmax_mhz": "higher",
+            "setup_slack_ns_ss": "higher"},
 }
 UNITS = {"area_um2": "µm²", "design_area_um2": "µm²", "arrival_ns": "ns",
-         "setup_slack_ns": "ns", "fmax_mhz": "MHz", "cells": "cells"}
+         "setup_slack_ns": "ns", "setup_slack_ns_ss": "ns", "fmax_mhz": "MHz", "cells": "cells"}
 # A slack crosses zero, so a percentage of it is meaningless; its floor is in ns.
-NO_PCT = {"setup_slack_ns"}
+NO_PCT = {"setup_slack_ns", "setup_slack_ns_ss"}
 
 
 # ---------------------------------------------------------------- records
@@ -571,7 +576,9 @@ def closure(pnr: dict[str, str], noise: dict) -> Closure:
     """Does a routed run close OUTSIDE its design's measured noise floor?
 
     The setup slack is the deciding corner's (pnr.txt `setup_slack_ns`, the worst
-    over every corner, and `deciding_corner` names it). A slack is a closure only
+    over the corners the layout was optimised against -- TT for setup -- and
+    `deciding_corner` names it; a corner only reported beside it, SS, decides
+    nothing). A slack is a closure only
     when it exceeds the floor of that slack measured at THAT corner: a margin no
     larger than how far the slack moves when only the names move has measured the
     tool, not the design. A floor measured at another corner is not this one's;
@@ -628,6 +635,11 @@ def cmd_closure(args) -> int:
         print(f"slack_floor_ns\t{_fmt(c.floor_ns)}")
     print(f"slack_floor_from\t{c.floor_from}")
     print(f"closure_said\t{c.said}")
+    # The slow corner's slack floor, for the board to print beside SS's slack.
+    # It judges nothing: SS is reported, TT decides.
+    ss = stage_floor(noise, "pnr", "setup_slack_ns_ss")
+    if ss is not None:
+        print(f"slack_floor_ns_ss\t{_fmt(ss)}")
     return 0 if c.verdict in (CLOSES, UNMEASURED) else 2
 
 

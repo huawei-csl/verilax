@@ -129,12 +129,14 @@ def test_non_typical_is_refused(corner: str, corners: str) -> None:
     assert r.returncode != 0 and "DIE" in r.stdout, r.stdout + r.stderr
 
 
-# ── the slow corner decides setup ──────────────────────────────────────────
-# Every config declares ASAP7's slow corner (`wc`, the SS liberty) beside tc and
-# bc, so OpenSTA's max analysis and repair_timing read setup where the silicon
-# is slowest. Those listed here cannot yet: each reads hard macros whose timing
-# views exist at TT and FF only, and a corner with no view of a macro would time
-# its paths against nothing. A design leaves this list when its SS views exist.
+# ── TT decides setup; the slow corner is reported beside it ───────────────
+# Every config keeps `CORNERS = tc bc` -- TT is what OpenSTA's max analysis and
+# repair_timing read setup at, so TT decides closure -- and lists ASAP7's slow
+# corner (`wc`, the SS liberty) in REPORT_CORNERS, which pnr.sh adds to the
+# per-corner STA of the finished layout only. Those listed here cannot yet: each
+# reads hard macros whose timing views exist at TT and FF only, and a corner
+# with no view of a macro would time its paths against nothing. A design leaves
+# this list when its SS views exist.
 NO_SLOW_VIEW_YET = {
     "cva6-ara": "SRAM macro views at TT (and a derated FF) only",
     "mempool": "SRAM and hardened-block views at TT and FF only",
@@ -145,16 +147,23 @@ NO_SLOW_VIEW_YET = {
 
 @pytest.mark.parametrize("config", CONFIGS,
                          ids=[c.parent.parent.name[:3] for c in CONFIGS])
-def test_config_declares_the_slow_corner(config: Path) -> None:
+def test_config_reports_the_slow_corner_and_optimises_at_tt(config: Path) -> None:
     design = config.relative_to(REPO_ROOT).parts[1]
-    corners = (_var(config.read_text(), "CORNERS") or "").lower().split()
+    text = config.read_text()
+    corners = (_var(text, "CORNERS") or "").lower().split()
+    reported = (_var(text, "REPORT_CORNERS") or "").lower().split()
+    assert "wc" not in corners, (
+        f"{config.relative_to(REPO_ROOT)}: CORNERS = {' '.join(corners)} optimises against "
+        "the slow corner; TT decides setup, and SS belongs in REPORT_CORNERS")
     if design in NO_SLOW_VIEW_YET:
-        assert "wc" not in corners, (
-            f"{design} now declares wc: take it off NO_SLOW_VIEW_YET")
+        assert "wc" not in reported, (
+            f"{design} now reports wc: take it off NO_SLOW_VIEW_YET")
         return
-    assert "wc" in corners, (
-        f"{config.relative_to(REPO_ROOT)}: CORNERS = {' '.join(corners) or '(none)'} has no "
-        "wc, so setup is never read at the slow corner")
+    assert "wc" in reported, (
+        f"{config.relative_to(REPO_ROOT)}: REPORT_CORNERS = {' '.join(reported) or '(none)'} "
+        "has no wc, so the slow corner's slack is never reported")
+    assert _var(text, "WC_LIB_FILES"), (
+        f"{config.relative_to(REPO_ROOT)}: reports wc but names no WC_LIB_FILES")
 
 
 def test_the_slow_corner_bounds_setup_and_the_fast_one_hold() -> None:

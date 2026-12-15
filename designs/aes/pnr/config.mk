@@ -16,13 +16,16 @@ export SDC_FILE               = $(dir $(DESIGN_CONFIG))constraint.sdc
 # Setup is mapped, placed and repaired at TT; FF is the hold corner only
 # (scripts/tests/test_pnr_corner.py — the platform's default is BC).
 export CORNER                 = TC
-# The slow corner (SS, 0.63 V, 100 C) decides setup: OpenSTA's max analysis
-# reports the worst over every corner here, repair_timing repairs against it,
-# and pnr.sh records each corner's slack beside it (TT, FF) in pnr.txt.
-export CORNERS                = tc bc wc
+# TT decides setup and FF hold: those two are what OpenSTA analyses and
+# repair_timing repairs against. The slow corner (SS, 0.63 V, 100 C) is
+# REPORTED beside them, never optimised against: REPORT_CORNERS (read by
+# hdl/scripts/pnr.sh alone, not by ORFS) adds it to the per-corner STA of the
+# finished layout, and pnr.txt carries its slack as setup_slack_ns_ss.
+export CORNERS                = tc bc
 export TC_LIB_FILES           = $(TC_NLDM_LIB_FILES)
 export BC_LIB_FILES           = $(BC_NLDM_LIB_FILES)
 export WC_LIB_FILES           = $(WC_NLDM_LIB_FILES)
+export REPORT_CORNERS         = wc
 
 export ASAP7_USE_VT           = RVT
 

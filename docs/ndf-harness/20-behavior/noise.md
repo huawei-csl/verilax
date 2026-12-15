@@ -103,12 +103,14 @@ same module only.
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=HAR-NOISE-004
      depends-on=HAR-VRD-004 derived-from=scripts/noise.py -->
 
-A routed run's setup slack is the worst over every corner its configuration
-declares, and the corner it belongs to is the *deciding corner*. A design's
-configuration MUST declare the library's slow corner beside the typical and the
-fast one, so the slow corner decides setup, unless the design reads a hard macro
-with no timing view at that corner; the typical corner's slack MUST be reported
-beside the deciding one's ([[D-0049]]).
+A routed run's setup slack is the worst over the corners its configuration
+optimises against (`CORNERS`), and the corner it belongs to is the *deciding
+corner*: the typical one. A design's configuration MUST NOT optimise against the
+library's slow corner, and MUST list it as a *reported* corner
+(`REPORT_CORNERS`), unless the design reads a hard macro with no timing view at
+that corner. A reported corner's setup and hold MUST be read on the finished
+layout and written beside the deciding corner's, and MUST NOT decide closure
+([[D-0050]], superseding point 1 of [[D-0049]]).
 
 A routed run whose deciding slack is not negative MUST be judged against the
 design's `pnr` floor of `setup_slack_ns` measured at that same corner:
@@ -121,7 +123,8 @@ no floor at that corner     floor-unmeasured  closes, and says the floor is unme
 ```
 
 A floor records the corner its samples' slack was read at; a floor recorded
-before it did is the typical corner's. A floor of another corner MUST NOT be
+before it did is the typical corner's. A reported corner's slack has its own
+floor (`setup_slack_ns_ss`), printed beside that slack and judging nothing. A floor of another corner MUST NOT be
 used: the verdict is then `floor-unmeasured`, naming the corner the floor was
 measured at. The verdict, the floor and the sentence that states them MUST be
 written into the run's own record (`closure`, `slack_floor_ns`,

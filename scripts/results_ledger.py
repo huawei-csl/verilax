@@ -83,11 +83,12 @@ FIGURES = (
     ("setup_tns", "pnr/{pnr}", "tns_ns", "ns", "pnr", "corner"),
     ("setup_violations", "pnr/{pnr}", "setup_violations", "count", "pnr", "corner"),
     # Whether that slack clears the design's noise floor at that corner
-    # (scripts/noise.py closure), and the typical corner's own slack beside the
-    # deciding one's: `=TT` is a corner the key itself names.
+    # (scripts/noise.py closure), and the slow corner's slack, reported beside
+    # the deciding (typical) one's and deciding nothing: `=SS` is a corner the
+    # key itself names.
     ("closure", "pnr/{pnr}", "closure", "verdict", "pnr", "corner"),
-    ("setup_slack_tt", "pnr/{pnr}", "setup_slack_ns_tt", "ns", "pnr", "=TT"),
-    ("setup_tns_tt", "pnr/{pnr}", "tns_ns_tt", "ns", "pnr", "=TT"),
+    ("setup_slack_ss", "pnr/{pnr}", "setup_slack_ns_ss", "ns", "pnr", "=SS"),
+    ("setup_tns_ss", "pnr/{pnr}", "tns_ns_ss", "ns", "pnr", "=SS"),
     ("hold_violations", "pnr/{pnr}", "hold_violations", "count", "pnr", "hold_corner"),
     ("area", "pnr/{pnr}", "design_area_um2", "um2", "pnr", ""),
     ("utilization", "pnr/{pnr}", "utilization_pct", "%", "pnr", ""),
@@ -486,7 +487,8 @@ def check(repo: Path = REPO) -> list[str]:
 LABELS = {
     "clock_period": "Clock period", "setup_slack": "Setup slack (WNS)",
     "setup_tns": "Setup TNS", "closure": "Closes outside the noise floor",
-    "setup_slack_tt": "Setup slack, typical corner", "setup_tns_tt": "Setup TNS, typical corner",
+    "setup_slack_ss": "Setup slack, slow corner (reported)",
+    "setup_tns_ss": "Setup TNS, slow corner (reported)",
     "hold_violations": "Hold violations",
     "area": "Area", "utilization": "Utilization", "drc_router": "DRC in the router",
     "power_total": "Power, total", "power_leakage": "Power, leakage",

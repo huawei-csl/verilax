@@ -1806,7 +1806,10 @@ def _deciding(facts: dict) -> str:
 def corner_row(facts: dict) -> str:
     """The `Per corner` row: each corner's setup slack and TNS, and hold, as pnr.sh
     measured them on the finished layout (hdl/scripts/corner-sta.tcl), with the
-    deciding corner marked. A record without them says what it has instead."""
+    deciding corner marked and a corner only reported beside it (SS) said to be
+    so, with its slack floor where one is measured. A record without them says
+    what it has instead."""
+    reported = set(facts.get("reported_corners", "").split())
     cells = []
     for c in CORNER_ORDER:
         s = facts.get(f"setup_slack_ns_{c}")
@@ -1815,19 +1818,20 @@ def corner_row(facts: dict) -> str:
             continue
         bits = []
         if s is not None:
-            bits.append(f"setup {s} ns (TNS {facts.get(f'tns_ns_{c}', '—')})")
+            fl = facts.get(f"slack_floor_ns_{c}")
+            bits.append(f"setup {s} ns" + (f" (±{fl} ns floor)" if fl else "")
+                        + f" (TNS {facts.get(f'tns_ns_{c}', '—')})")
         if h is not None:
             bits.append(f"hold {h} ns")
-        mark = " **deciding**" if c.upper() == facts.get("deciding_corner") else ""
+        mark = (" **deciding**" if c.upper() == facts.get("deciding_corner")
+                else " (reported, decides nothing)" if c.upper() in reported else "")
         cells.append(f"{c.upper()}{mark}: {', '.join(bits)}")
     if cells:
         return "| **Per corner** | " + " · ".join(cells) + " |"
     corners = facts.get("orfs_corners", "")
-    slow = "wc" in corners.split()
     return ("| **Per corner** | not measured — the figures above are the worst over "
-            f"`{corners or facts.get('corner', '?')}`"
-            + ("" if slow else "; no slow corner is declared, so setup is read at "
-               f"{facts.get('corner', '?')} only") + " |")
+            f"`{corners or facts.get('corner', '?')}`; no slow-corner slack is reported "
+            "beside them |")
 
 
 def pnr_block(pnr: Path, noise: str = "") -> tuple[str, list[str]]:

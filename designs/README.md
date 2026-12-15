@@ -440,13 +440,15 @@ A design that places and routes adds `designs/<name>/pnr/config.mk`, and that
 file **must** say `export CORNER = TC`. The vendored asap7 platform defaults to
 `CORNER ?= BC`, the FF liberty, so a config that says nothing synthesises,
 places and repairs setup against the fast corner and reports optimistic timing.
-FF is the right corner for hold and nothing else, and SS is the corner that
-decides setup. Declare both next to TT (`export CORNERS = tc bc wc`, plus
-`TC_LIB_FILES`, `BC_LIB_FILES` and `WC_LIB_FILES` aliases, as
-[`fir/pnr/config.mk`](fir/pnr/config.mk) does). OpenSTA then reads setup at SS
-and hold at FF, and `pnr.sh` records each corner's slack, TT's beside SS's. A
-design whose hard macros have no SS view keeps `tc bc` until they do, and
-`scripts/tests/test_pnr_corner.py` lists it. `hdl/scripts/pnr.sh` refuses a
+FF is the right corner for hold and nothing else. TT decides setup and SS is
+reported beside it. Declare FF next to TT (`export CORNERS = tc bc`) and SS as
+a reported corner (`export REPORT_CORNERS = wc`), plus `TC_LIB_FILES`,
+`BC_LIB_FILES` and `WC_LIB_FILES` aliases, as
+[`fir/pnr/config.mk`](fir/pnr/config.mk) does. OpenSTA and `repair_timing` then
+read setup at TT and hold at FF, and `pnr.sh` times the finished layout once
+more at all three and records SS's slack beside TT's. SS decides nothing. A
+design whose hard macros have no SS view leaves `REPORT_CORNERS` out until they
+do, and `scripts/tests/test_pnr_corner.py` lists it. `hdl/scripts/pnr.sh` refuses a
 run that maps at anything but TC or that bounds setup at FF, and the test
 checks every config before a run. A run closes only when the deciding corner's
 slack clears the design's measured noise floor at that corner

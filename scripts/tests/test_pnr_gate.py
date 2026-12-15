@@ -234,21 +234,25 @@ def test_incoherent_reports_on_a_full_run_are_not_green() -> None:
 
 # ------------------------------------------------- closes outside the noise floor
 
-FLOOR_AT_SS = """\
+FLOOR_AT_TT = """\
 design: probe
 pnr:
   measured: 2026-12-15
   commit: 0123abcd
   seeds: [1, 2, 3, 4]
-  corner: SS
+  corner: TT
   setup_slack_ns:
     samples: [-0.004, 0, 0, -0.005]
     median: -0.002
     floor: 0.005
+  setup_slack_ns_ss:
+    samples: [-0.050, -0.041, -0.047, -0.044]
+    median: -0.0455
+    floor: 0.009
 """
 
 
-def _floor(tmp_path: Path, text: str = FLOOR_AT_SS) -> Path:
+def _floor(tmp_path: Path, text: str = FLOOR_AT_TT) -> Path:
     path = tmp_path / "noise.yaml"
     path.write_text(text, encoding="utf-8")
     return path
@@ -257,17 +261,19 @@ def _floor(tmp_path: Path, text: str = FLOOR_AT_SS) -> Path:
 def test_a_slack_inside_the_floor_is_not_a_closure(tmp_path: Path) -> None:
     """+1 ps against a ±5 ps floor at the same corner has measured the tool:
     every axis met, and still PARTIAL, saying why."""
-    facts = dict(FIR, setup_slack_ns="0.001", corner="SS", deciding_corner="SS")
+    facts = dict(FIR, setup_slack_ns="0.001", corner="TT", deciding_corner="TT")
     pnr = write_pnr_txt(tmp_path, facts)
     code, out = run_gate(pnr, noise=_floor(tmp_path))
     assert code == 2, out
     assert "inside the ±0.005 ns noise floor" in out
     rows = pnr.read_text()
     assert "closure\tinside-noise\n" in rows and "slack_floor_ns\t0.005\n" in rows
+    # The slow corner's floor rides along for the board, and judges nothing.
+    assert "slack_floor_ns_ss\t0.009\n" in rows
 
 
 def test_a_slack_outside_the_floor_closes(tmp_path: Path) -> None:
-    facts = dict(FIR, setup_slack_ns="0.012", corner="SS", deciding_corner="SS")
+    facts = dict(FIR, setup_slack_ns="0.012", corner="TT", deciding_corner="TT")
     pnr = write_pnr_txt(tmp_path, facts)
     code, out = run_gate(pnr, noise=_floor(tmp_path))
     assert code == 0, out
@@ -275,12 +281,22 @@ def test_a_slack_outside_the_floor_closes(tmp_path: Path) -> None:
     assert "closure\tcloses\n" in pnr.read_text()
 
 
+def test_the_slow_corners_slack_decides_nothing(tmp_path: Path) -> None:
+    """SS is reported beside TT: a negative SS slack under a TT closure is
+    still a closure."""
+    facts = dict(FIR, setup_slack_ns="0.012", corner="TT", deciding_corner="TT",
+                 setup_slack_ns_ss="-0.033", tns_ns_ss="-1.072", reported_corners="SS")
+    code, out = run_gate(write_pnr_txt(tmp_path, facts), noise=_floor(tmp_path))
+    assert code == 0, out
+
+
 def test_a_floor_of_another_corner_is_no_floor(tmp_path: Path) -> None:
-    """A floor measured on TT-decided runs does not bound SS's slack: the run
+    """A floor measured on SS-decided runs does not bound TT's slack: the run
     closes, and the record says the floor at its corner is unmeasured."""
+    at_ss = FLOOR_AT_TT.replace("  corner: TT\n", "  corner: SS\n")
     facts = dict(FIR, setup_slack_ns="0.001", corner="TT", deciding_corner="TT")
     pnr = write_pnr_txt(tmp_path, facts)
-    code, out = run_gate(pnr, noise=_floor(tmp_path))
+    code, out = run_gate(pnr, noise=_floor(tmp_path, at_ss))
     assert code == 0, out
     assert "measured at SS, not at TT" in out
     assert "closure\tfloor-unmeasured\n" in pnr.read_text()
@@ -288,7 +304,7 @@ def test_a_floor_of_another_corner_is_no_floor(tmp_path: Path) -> None:
 
 def test_a_floor_recorded_without_a_corner_is_tts(tmp_path: Path) -> None:
     """Every floor recorded before the corner was is a TT-decided run's."""
-    legacy = FLOOR_AT_SS.replace("  corner: SS\n", "")
+    legacy = FLOOR_AT_TT.replace("  corner: TT\n", "")
     facts = dict(FIR, setup_slack_ns="0.001", corner="TT")
     code, out = run_gate(write_pnr_txt(tmp_path, facts), noise=_floor(tmp_path, legacy))
     assert code == 2, out
@@ -298,14 +314,14 @@ def test_a_floor_recorded_without_a_corner_is_tts(tmp_path: Path) -> None:
 
 
 def test_no_floor_closes_and_says_it_is_unmeasured(tmp_path: Path) -> None:
-    pnr = write_pnr_txt(tmp_path, dict(FIR, corner="SS"))
+    pnr = write_pnr_txt(tmp_path, dict(FIR, corner="TT"))
     code, out = run_gate(pnr)
     assert code == 0, out
     assert "no slack floor is measured" in out
 
 
 def test_a_noise_sample_is_not_judged_against_its_own_floor(tmp_path: Path) -> None:
-    facts = dict(FIR, setup_slack_ns="0.001", corner="SS", deciding_corner="SS")
+    facts = dict(FIR, setup_slack_ns="0.001", corner="TT", deciding_corner="TT")
     pnr = write_pnr_txt(tmp_path, facts)
     code, out = run_gate(pnr, noise=_floor(tmp_path), seed="3")
     assert code == 0, out
@@ -313,32 +329,33 @@ def test_a_noise_sample_is_not_judged_against_its_own_floor(tmp_path: Path) -> N
 
 
 def test_the_report_renders_inside_noise_as_not_closed(tmp_path: Path) -> None:
-    facts = dict(FIR, setup_slack_ns="0.001", corner="SS", deciding_corner="SS",
+    facts = dict(FIR, setup_slack_ns="0.001", corner="TT", deciding_corner="TT",
                  closure="inside-noise", slack_floor_ns="0.005",
-                 closure_said="setup +0.001 ns at SS is inside the ±0.005 ns noise floor")
+                 closure_said="setup +0.001 ns at TT is inside the ±0.005 ns noise floor")
     head, body = REPORT.pnr_block(write_pnr_txt(tmp_path, facts))
     assert head.startswith("ROUTED, INSIDE NOISE"), head
     assert "Routed and closed" not in "\n".join(body)
 
 
 def test_the_report_shows_every_corner_and_marks_the_deciding_one(tmp_path: Path) -> None:
-    facts = dict(FIR, setup_slack_ns="-0.091", tns_ns="-3.545", corner="SS",
-                 deciding_corner="SS", orfs_corners="tc bc wc",
-                 setup_slack_ns_tt="0.013", tns_ns_tt="0.000", hold_slack_ns_tt="0.009",
-                 setup_slack_ns_ff="0.069", hold_slack_ns_ff="0.017",
-                 setup_slack_ns_ss="-0.091", tns_ns_ss="-3.545")
+    facts = dict(FIR, setup_slack_ns="0.047", tns_ns="0.000", corner="TT",
+                 deciding_corner="TT", orfs_corners="tc bc", reported_corners="SS",
+                 setup_slack_ns_tt="0.047", tns_ns_tt="0.000", hold_slack_ns_tt="0.009",
+                 setup_slack_ns_ff="0.088", hold_slack_ns_ff="0.017",
+                 setup_slack_ns_ss="-0.033", tns_ns_ss="-1.072", slack_floor_ns_ss="0.009")
     head, body = REPORT.pnr_block(write_pnr_txt(tmp_path, facts))
     row = next(l for l in body if l.startswith("| **Per corner**"))
-    assert row.index("SS **deciding**") < row.index("TT:") < row.index("FF:"), row
-    assert "setup 0.013 ns (TNS 0.000)" in row
-    assert "setup -0.091 ns at SS" in head
+    assert row.index("SS (reported, decides nothing)") < row.index("TT **deciding**") \
+        < row.index("FF:"), row
+    assert "setup -0.033 ns (±0.009 ns floor) (TNS -1.072)" in row
+    assert "setup 0.047 ns at TT" in head
 
 
 def test_a_record_without_corners_says_so(tmp_path: Path) -> None:
     _, body = REPORT.pnr_block(write_pnr_txt(tmp_path, dict(FIR, corner="TT",
                                                             orfs_corners="tc bc")))
     row = next(l for l in body if l.startswith("| **Per corner**"))
-    assert "not measured" in row and "no slow corner is declared" in row
+    assert "not measured" in row and "no slow-corner slack is reported" in row
 
 
 # ------------------------------------------------------- the driver wiring

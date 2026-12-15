@@ -245,11 +245,13 @@ six axes from `pnr.txt`: `setup`, `hold`, `drc`, `max_slew`, `max_fanout` and
   the deciding corner ([[HAR-NOISE-006]]); `scripts/noise.py closure` judges
   it and its rows are appended to `pnr.txt`. Not judged for a noise sample.
 - Before the record is written, `hdl/scripts/corner-sta.tcl` reads the
-  finished layout through ORFS's `run` target with the run's own variables and
-  prints each declared corner's setup and hold worst slack and TNS. `pnr.txt`
+  finished layout through ORFS's `run` target with the run's own variables,
+  `CORNERS` widened by the config's `REPORT_CORNERS` for that STA alone, and
+  prints each corner's setup and hold worst slack and TNS. `pnr.txt`
   carries them as `setup_slack_ns_<c>`, `tns_ns_<c>`, `hold_slack_ns_<c>` and
   `hold_tns_ns_<c>` (`c` the liberty's spelling, lower case), with
-  `deciding_corner` and `corners_measured`; a figure it could not give has no
+  `deciding_corner` (the setup corner among `CORNERS`, never a reported one),
+  `reported_corners` and `corners_measured`; a figure it could not give has no
   row, and when it does not finish no per-corner row is written.
 - Any unmet axis is PARTIAL (exit 2), with a warning naming each. None is `ok`,
   with `closed   every constraint ORFS measured is met at <p> ps (setup, hold,

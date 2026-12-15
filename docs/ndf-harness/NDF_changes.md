@@ -11,6 +11,25 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-15 — TT decides setup again; the slow corner is reported beside it
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `20-behavior/noise.md`, `20-behavior/flow-stages.md`,
+  `30-interfaces/python-api.md`, `decisions/` · prefixes `HAR` `STG` `CLI` `D` ·
+  baseline `spec-v0.1`
+- **Kind:** modified, added
+- **Source:** the user, 2026-12-15; [[D-0050]], which supersedes point 1 of
+  [[D-0049]]
+- **Clauses added:** `D-0050`
+- **Clauses modified:** `HAR-NOISE-006` (the deciding corner is the typical one;
+  the slow corner is reported (`REPORT_CORNERS`) and decides nothing; a reported
+  corner's slack has its own floor); `STG-BODY-009` (`corner-sta.tcl` widens
+  `CORNERS` by `REPORT_CORNERS`; the `reported_corners` row); `CLI-API-004`
+  (`corner_row` marks a reported corner); `D-0049` (a superseded-in-part
+  banner). No `since=` or baseline change.
+- **Invalidates:** the SS-optimised `pnr` runs made under D-0049 point 1 (fir
+  and fir10ghz on 2026-12-15). Every NDF period stands.
+
 ### 2026-12-15 — The slow corner decides setup; a closure clears the noise floor at that corner
 
 - **Author:** agent · **Commit:** this entry's

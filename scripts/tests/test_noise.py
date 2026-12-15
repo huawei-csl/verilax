@@ -159,30 +159,48 @@ def test_a_pnr_floor_records_the_corner_its_slack_was_read_at(tmp_path: Path) ->
     b = _fake_build(tmp_path)
     for s in (1, 2):
         rec = b / "pnr" / f"pnr-noise-s{s}.txt"
-        rec.write_text(rec.read_text() + "corner\tSS\ndeciding_corner\tSS\n")
+        rec.write_text(rec.read_text() + "corner\tTT\ndeciding_corner\tTT\n")
     sec = NZ.build_section("pnr", NZ.read_samples(b, "pnr"), "0123abcd", "2026-12-15")
-    assert sec["corner"] == "SS"
+    assert sec["corner"] == "TT"
     # Samples that disagree name no corner rather than one of them.
     rec = b / "pnr" / "pnr-noise-s2.txt"
-    rec.write_text(rec.read_text().replace("deciding_corner\tSS", "deciding_corner\tTT"))
+    rec.write_text(rec.read_text().replace("deciding_corner\tTT", "deciding_corner\tSS"))
     assert "corner" not in NZ.build_section("pnr", NZ.read_samples(b, "pnr"), "0123abcd", "x")
 
 
 @pytest.mark.parametrize("slack,corner,verdict", [
-    ("-0.002", "SS", NZ.VIOLATED),
-    ("0.000", "SS", NZ.INSIDE),
-    ("0.005", "SS", NZ.INSIDE),         # at the floor is within it
-    ("0.006", "SS", NZ.CLOSES),
-    ("0.001", "TT", NZ.UNMEASURED),     # the floor is SS's
+    ("-0.002", "TT", NZ.VIOLATED),
+    ("0.000", "TT", NZ.INSIDE),
+    ("0.005", "TT", NZ.INSIDE),         # at the floor is within it
+    ("0.006", "TT", NZ.CLOSES),
+    ("0.001", "SS", NZ.UNMEASURED),     # the floor is TT's
 ])
 def test_closure_is_judged_against_the_floor_at_its_own_corner(slack, corner, verdict) -> None:
-    noise = {"pnr": {"corner": "SS", "commit": "0123abcd", "measured": "2026-12-15",
+    noise = {"pnr": {"corner": "TT", "commit": "0123abcd", "measured": "2026-12-15",
                      "seeds": [1, 2], "setup_slack_ns": {"floor": 0.005}}}
     c = NZ.closure({"setup_slack_ns": slack, "deciding_corner": corner}, noise)
     assert c.verdict == verdict, c.said
     assert NZ.closure({"setup_slack_ns": slack, "corner": corner}, {}).verdict in (
         NZ.VIOLATED, NZ.UNMEASURED)
     assert NZ.closure({}, noise).verdict == ""
+
+
+def test_the_slow_corners_slack_has_its_own_floor(tmp_path: Path) -> None:
+    """SS's slack is reported beside TT's and moves on its own when the names
+    move, so it is a metric with its own floor, not TT's floor reused."""
+    b = _fake_build(tmp_path)
+    for s, ss in ((1, "-0.041"), (2, "-0.050")):
+        rec = b / "pnr" / f"pnr-noise-s{s}.txt"
+        rec.write_text(rec.read_text() + f"setup_slack_ns_ss\t{ss}\n")
+    sec = NZ.build_section("pnr", NZ.read_samples(b, "pnr"), "0123abcd", "2026-12-15")
+    assert sec["setup_slack_ns_ss"]["floor"] == "0.009"
+    assert "floor_pct" not in sec["setup_slack_ns_ss"]
+    # It judges nothing: a TT closure is the same with or without it.
+    noise = {"pnr": {"corner": "TT", "setup_slack_ns": {"floor": 0.005},
+                     "setup_slack_ns_ss": {"floor": 0.009}}}
+    c = NZ.closure({"setup_slack_ns": "0.012", "deciding_corner": "TT",
+                    "setup_slack_ns_ss": "-0.033"}, noise)
+    assert c.verdict == NZ.CLOSES and c.floor_ns == 0.005
 
 
 def test_within_noise_is_at_most_the_floor() -> None:
