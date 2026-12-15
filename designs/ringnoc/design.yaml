@@ -27,13 +27,12 @@ vt: RVT
 surface: designs/ringnoc/tests/data/ndf_rtl_surface.yaml
 
 # VER-MODEL-001's `model=` binds the model roles (oracle, cycle reference,
-# stimulus vocabulary) to the cycle-level model the RTL is held to (D-0007),
-# written from the clauses before any RTL and importing nothing from it; its
-# traffic patterns are in ringnoc_traffic.py beside it. ringnoc_trace.py turns a
-# pattern into the per-cycle trace the harness drives; ringnoc_sim.py builds the
-# Verilator model and drives it.
+# stimulus vocabulary and generator) to the cycle-level model the RTL is held to
+# (D-0007), written from the clauses before any RTL and importing nothing from
+# it; its traffic patterns are in ringnoc_traffic.py beside it, and
+# tests/ringnoc_trace.py records a run as the per-cycle trace the harness
+# drives. ringnoc_sim.py builds the Verilator model and drives it.
 harness:
-  stimulus-generator: designs/ringnoc/tests/ringnoc_trace.py
   sim-harness: designs/ringnoc/tests/ringnoc_sim.py
 
 # The period the flow builds against, and the one designs/ringnoc/pnr/
