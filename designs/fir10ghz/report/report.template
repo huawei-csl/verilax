@@ -8,9 +8,11 @@
 > generated file: change the log or the prose and rebuild. Every figure is quoted from
 > the log or from the record it names; a cell the log leaves blank is blank here. The
 > design keeps the name `fir10ghz` as history ([D-0018](../ndf/decisions/D-0018.md)):
-> its target is 137 ps, 7.30 GHz, since TODO #145 (140 ps, 7.14 GHz, from TODO #139;
-> 153.8 ps, 6.5 GHz, from TODO #134;
-> 166.7 ps, 6 GHz, from TODO #133; 181.8 ps, 5.5 GHz, before it).
+> its target is 113 ps, 8.85 GHz, since TODO #146 (137 ps, 7.30 GHz, from TODO #145; <!-- target -->
+> 140 ps, 7.14 GHz, from TODO #139; 153.8 ps, 6.5 GHz, from TODO #134; <!-- target -->
+> 166.7 ps, 6 GHz, from TODO #133; 181.8 ps, 5.5 GHz, before it). <!-- target -->
+> Each figure names the commit of the log's row it is quoted from, and a table row
+> its row's; the log says which commit each figure was measured at.
 
 ## Executive summary
 
@@ -18,19 +20,19 @@
   SLVT, TT setup with hold at FF, by **+0.66 ps** (a Booth row register, register
   to register; Fmax 8901.54 MHz), latency **L = 16**, 833 µm², 1528 routed
   flip-flops, 35.1 mW = 3.97 pJ per sample, 0 router DRC
-  ([D-0031](../ndf/decisions/D-0031.md), step I14): the chain retimed one cycle a
+  ([D-0031](../ndf/decisions/D-0031.md), step I14 at {{c:I14}}): the chain retimed one cycle a
   cell, so the sample and the enable travel down it and a partial sum's hop takes
   two registers, and one 3:2 layer a stage. That is 21 % more samples a second than
   137 ps for 46 % more area and 73 % more energy per sample; 112 to 110 ps miss.
   Before it, the block closed its **137 ps (7.30 GHz)** target by **+1.93 ps** (cell 4's first product stage,
   register to register; Fmax 7403.54 MHz), latency **L = 6**, 569 µm², 773 routed
   flip-flops, 16.8 mW = 2.30 pJ per sample, 0 router DRC
-  ([D-0030](../ndf/decisions/D-0030.md), step I13): the fastest period I12's RTL
+  ([D-0030](../ndf/decisions/D-0030.md), step I13 at {{c:I13}}): the fastest period I12's RTL
   closes at, unchanged — 136 ps misses by under half a picosecond. Before it, the
   block closed its **140 ps (7.14 GHz)** target by **+5.84 ps** (the accumulate path, register to
   register; Fmax 7453.79 MHz), latency **L = 6**, 564 µm², 773 routed flip-flops,
   16.7 mW = 2.34 pJ per sample, 0 router DRC ([D-0029](../ndf/decisions/D-0029.md),
-  step I12): every register but the valid pipeline and the enable copies without
+  step I12 at {{c:I12}}): every register but the valid pipeline and the enable copies without
   reset ([D-0028](../ndf/decisions/D-0028.md), D-0029), so the first five results
   after a reset are undefined and the stimulus loads its coefficients — zeros for
   the zero filter — after every reset. Before it, the block closed its
@@ -38,23 +40,23 @@
   SLVT, TT setup with hold at FF, by **+9.52 ps** (the first product stage, register
   to register; Fmax 6931.11 MHz), latency **L = 6**, 612 µm², 777 routed flip-flops,
   16.7 mW = 2.57 pJ per sample, 0 router DRC, hold +17.64 ps
-  ([D-0027](../ndf/decisions/D-0027.md), step I10) — with the I/O delays measured
+  ([D-0027](../ndf/decisions/D-0027.md), step I10 at {{c:I10}}) — with the I/O delays measured
   against a clock that carries the block's own insertion
   ([D-0020](../ndf/decisions/D-0020.md)), and the `rst` port a two-cycle path under a
   reset protocol the environment keeps ([D-0026](../ndf/decisions/D-0026.md)). A
   clock sweep of that build closes every target from 175 to 150 ps, and reaches
-  145–147 ps below: **the wall is ~145–147 ps**. The 6 GHz build (I8, 166.7 ps by
+  145–147 ps below: **the wall is ~145–147 ps**. The 6 GHz build (I8 at {{c:I8}}, 166.7 ps by
   +2.58 ps on the `rst` port) had its wall at ~157–159 ps.
-- **How it got there.** `fir` started as a 2.0 ns synthesis probe (F1, Fmax 815 MHz,
+- **How it got there.** `fir` started as a 2.0 ns synthesis probe (F1 at {{c:F1}}, Fmax 815 MHz,
   one cycle). Its targets then went 500 ps (F3, SLVT and tapered accumulators,
   [D-0009](../../fir/ndf/decisions/D-0009.md)) → **600 ps** (F9, after
   [D-0012](../../fir/ndf/decisions/D-0012.md) found every earlier layout had been
   read at the fast corner) → **400 ps** (F11, carry-save accumulators) → **250 ps**
   (F13, a register cut in every cell's tree and an output register, L = 3,
   [D-0015](../../fir/ndf/decisions/D-0015.md)). `fir10ghz` forked from there (I0
-  reproduced +9.66 ps at 250 ps exactly), was asked for 100 ps (10 GHz, I1:
+  reproduced +9.66 ps at 250 ps exactly, {{c:I0}}), was asked for 100 ps (10 GHz, I1 at {{c:I1}}:
   204.70 ps reached, ports failing before any logic), was **retargeted by the user to
-  5.5 GHz** (D-0018), and closed it in two kept steps (I2, I3: L = 5, +3.68 ps at
+  5.5 GHz** (D-0018), and closed it in two kept steps (I2, I3 at {{c:I3}}: L = 5, +3.68 ps at
   181.8 ps, wall ~175 ps). The user then set **6 GHz** (TODO #133): the port rule
   moved first (I4a), then five kept steps — the sample registered in every cell
   (I4, L 5 → 6), a four-chunk output adder (I5), radix-4 Booth rows over an encoded
@@ -65,13 +67,13 @@
   nothing in the block moved), and one kept step closed 153.8 ps: the first product
   stage's 3:2 sum takes the rows' signs as one parity held with the coefficient
   (I10).
-- **What 4 GHz → 6 GHz cost.** From I0 to I8: area 454 → 597 µm², flip-flops
+- **What 4 GHz → 6 GHz cost.** From I0 to I8 ({{c:I0}} → {{c:I8}}): area 454 → 597 µm², flip-flops
   510 → 759, latency 3 → 6, energy 1.76 → 2.55 pJ per sample, power 7.03 →
   15.3 mW; the 5.5 → 6 GHz part of it (I3 → I8) was 551 → 597 µm², one cycle, and
-  2.29 → 2.55 pJ. 6 → 6.5 GHz (I8 → I10) cost 597 → 612 µm², 759 → 777 flip-flops,
+  2.29 → 2.55 pJ. 6 → 6.5 GHz (I8 → I10 at {{c:I10}}) cost 597 → 612 µm², 759 → 777 flip-flops,
   no cycle, and 2.55 → 2.57 pJ — and an assumption on the environment's reset.
   Nineteen of the twenty-five cycles the latency ceiling allows are unspent.
-- **What is left.** At 153.8 ps five classes lie within 2 ps of each other — the first
+- **What is left.** At 153.8 ps (I10, {{c:I10}}) five classes lie within 2 ps of each other — the first
   product stage (+9.52), the `c_shift` port (+10.08), the pair (+10.18), the output
   adder's first stage (+11.09) and the output register (+11.33) — and every
   register-to-register path ends in pyCircuit's synchronous reset gate (12–15 ps a
@@ -79,7 +81,7 @@
   written without one in pyCircuit; that, and the reset protocol's assumption on the
   environment, are the user's.
 - **What did not work** is half the log: synthesis options against a structural wall
-  (F10), finer output adders (2–3 ps, I2b/I2d/I2f), one 3:2 layer per stage (7 ps for
+  (F10, {{c:F10}}), finer output adders (2–3 ps, I2b/I2d/I2f at {{c:I2b}}), one 3:2 layer per stage (7 ps for
   three to six more cycles, I2g/I2h), twelve enable copies instead of six (I3j), a third
   adder stage (1 ps for a cycle, I3l), a one-layer first product stage (worse,
   I3n/I3o); and toward 6 GHz one sample register for all six cells (−27.34 ps at
@@ -91,7 +93,8 @@
 The log's own table, every row: `F1`…`F14` are `fir`'s history before the fork,
 oldest first, `I0`… this design's steps, and the lettered rows (`I2a`…, `I3a`…) the
 probes and explorations of one step. Bold ids are the steps the plots run along.
-Dates, commits, route DRC and hold are in [`ITERATIONS.md`](../ITERATIONS.md) beside each row.
+Each row names the commit its log row cites first; dates, the whole commit cell, route DRC
+and hold are in [`ITERATIONS.md`](../ITERATIONS.md) beside it.
 **Read F1–F6 at the fast corner**: [D-0012](../../fir/ndf/decisions/D-0012.md) found
 that every place-and-route figure before 2026-09-23 was taken at ASAP7's FF liberty,
 whatever its record calls it. From F7 on, setup is at TT and hold at FF.
@@ -153,7 +156,7 @@ for less area (the data registers without reset).
 
 ## The kept steps: what bound, what changed, what bound after
 
-**F3 — 500 ps, SLVT and tapered accumulators ([D-0009](../../fir/ndf/decisions/D-0009.md)).**
+**F3 ({{c:F3}}) — 500 ps, SLVT and tapered accumulators ([D-0009](../../fir/ndf/decisions/D-0009.md)).**
 *Before:* F1's critical path was "accumulator-to-accumulator inside one cell", and the
 uniform RVT structure asked for 500 ps reached 739 ps (F2). *Change:* the faster,
 leakier threshold flavour (SLVT) and accumulators only as wide as each tap's sum can
@@ -162,13 +165,13 @@ behaviour change. *After:* 485 ps (+15 ps), 348 µm², 1.21 pJ per sample — ev
 layout figure at FF. Its critical path was not recorded. F7 re-read it at TT:
 −63 ps, 563 ps.
 
-**F7 — the fast-corner finding ([D-0012](../../fir/ndf/decisions/D-0012.md)), an instrument.**
+**F7 ({{c:F7}}) — the fast-corner finding ([D-0012](../../fir/ndf/decisions/D-0012.md)), an instrument.**
 *Before:* the platform's default corner was FF, so no layout had been timed at TT.
 *Change:* P&R setup at TT, hold at FF; no design change. *After:* the same netlist
 missed 500 ps by 63 ps, and the TT clock sweep (F8) put the wall at ~551 ps: "a 150 ps
 range of requests producing an 11 ps range of results".
 
-**F9 — 600 ps ([D-0013](../../fir/ndf/decisions/D-0013.md)).** *Before:* the wall at
+**F9 ({{c:F9}}) — 600 ps ([D-0013](../../fir/ndf/decisions/D-0013.md)).** *Before:* the wall at
 ~551 ps, set by the structure, not the constraint. *Change:* the target, relaxed to
 what the structure reaches, by the user's decision; no design change. *After:* 585 ps
 (+15 ps), 358 µm², 1.27 pJ. The binding path, read in F10: `x_data[2]` → cell 1's
@@ -177,7 +180,7 @@ accumulator, through the input delay (120 ps), the broadcast, the partial-produc
 accumulate ripple adder (138 ps) — two carry-propagate adders in series, 251 ps, 40 %
 of the period.
 
-**F11 — carry-save accumulators, 400 ps ([D-0014](../../fir/ndf/decisions/D-0014.md)).**
+**F11 ({{c:F11}}) — carry-save accumulators, 400 ps ([D-0014](../../fir/ndf/decisions/D-0014.md)).**
 *Before:* those two ripple adders in every cell. *Change:* each cell keeps its running
 sum unresolved, as a (sum, carry) pair, built bit by bit from Baugh-Wooley partial
 products and 3:2 compressors; one carry-propagate adder at the block's output resolves
@@ -185,7 +188,7 @@ it, so no cell carries a full adder chain any more. *After:* 384 ps (+16 ps), 32
 — smaller than F9 — 1.18 pJ, `lec` proven for the first time; the binding path moved
 to the output: cell 0's carry register → the output adder → `y_data[28]`. Wall ~350 ps.
 
-**F13 — one tree cut and an output register, L = 3, 250 ps ([D-0015](../../fir/ndf/decisions/D-0015.md)).**
+**F13 ({{c:F13}}) — one tree cut and an output register, L = 3, 250 ps ([D-0015](../../fir/ndf/decisions/D-0015.md)).**
 *Before:* at 250 ps the carry-save structure bound on cell 0's pair → output adder →
 `y_data` port (333 ps, F12's `cs`), and the uncut tree from a register was 322 ps
 (`o`). *Change:* the first latency spent: a register cut in the middle of every cell's
@@ -194,7 +197,7 @@ chosen by the user). *After:* 240 ps (+10 ps), 454 µm², 510 routed flip-flops,
 1.76 pJ; the output adder binds, cell 0's sum register → output register, 307 ps
 against 316 ps. Wall ~208 ps.
 
-**I0 — the fork ([D-0016](../ndf/decisions/D-0016.md)).** *Change:* none; a copy of
+**I0 ({{c:I0}}) — the fork ([D-0016](../ndf/decisions/D-0016.md)).** *Change:* none; a copy of
 `fir` under a new name, measured before anything moves. *After:* +9.66 ps at 250 ps,
 Fmax 4160.69 MHz, 454 µm², 7.03 mW / 1.76 pJ — F13 reproduced exactly. Its critical
 path is the one the 10 GHz attempt started from: of 250 ps, the flip-flop ~45 ps
@@ -202,7 +205,7 @@ path is the one the 10 GHz attempt started from: of 250 ps, the flip-flop ~45 ps
 half-adder at fan-out 7 (69.93 ps), the output adder's carry chain (81.27 ps), the
 synchronous reset's AND (12.48 ps).
 
-**I2 — a second tree cut and a two-stage output adder, L = 5 ([D-0017](../ndf/decisions/D-0017.md)).**
+**I2 ({{c:I2}}) — a second tree cut and a two-stage output adder, L = 5 ([D-0017](../ndf/decisions/D-0017.md)).**
 *Before (I1, at 100 ps):* the output adder (−104.70 ps) and the accumulate stage
 (−103.07 ps) bound within 2 ps of each other, so "cutting only the adder would move
 the wall by ~2 ps" — which probe I2b then measured. *Change:* every cell's tree cut a
@@ -214,7 +217,7 @@ every path, ports included (+8.46 ps), at 529 µm², 708 routed flip-flops, 2.21
 Balanced at 100 ps: the first product stage −74.67, the output register −71.49, the
 accumulate stage −67.56, the adder's first stage −66.62.
 
-**I3 — each cell's own enable register and a conditional-sum output adder ([D-0019](../ndf/decisions/D-0019.md)).**
+**I3 ({{c:I3}}) — each cell's own enable register and a conditional-sum output adder ([D-0019](../ndf/decisions/D-0019.md)).**
 *Before:* at the new target I2's structure missed 181 ps by 0.9 ps on the pair, from
 the one `v2` register that enabled all 199 accumulator muxes (asked for 175 ps it had
 reached 212.92: `v2` → one BUFx24 at fan-out 89). *Change:* (1) every cell registers
@@ -227,7 +230,7 @@ cases of the other two side by side, the second only selects. No latency: L = 5.
 2.29 pJ; the accumulate stage (+3.68), the first product stage (+4.03), the adder's
 first stage (+4.99) and `y_data` (+6.43) bind together. Wall ~175 ps.
 
-**I4 — every cell registers the sample, L = 6 ([D-0021](../ndf/decisions/D-0021.md)).**
+**I4 ({{c:I4}}) — every cell registers the sample, L = 6 ([D-0021](../ndf/decisions/D-0021.md)).**
 *Before (I4a, I3 under D-0020's port rule at 181.8 ps):* the outputs had gained the
 insertion (`y_data` +6.43 → +43.43 ps) and the inputs lost it: `x_data` through the
 broadcast, a `NAND2` and two 3:2 layers missed by 15.39 ps. *Change:* the sample
@@ -240,14 +243,14 @@ every register-to-register path closes (+5.18) and `x_data` has +81.44 ps; the `
 port misses by 4.01. At 166 ps 179.06 ps reached, the output adder's mid chunk first
 (−13.06).
 
-**I5 — the output adder in four chunks ([D-0022](../ndf/decisions/D-0022.md)).**
+**I5 ({{c:I5}}) — the output adder in four chunks ([D-0022](../ndf/decisions/D-0022.md)).**
 *Before:* the mid chunk's 7-bit `+1` add bound at 166 ps, with 21–23 ps to spare
 behind the cut. *Change:* four chunks (5/4/4/5, the odd bits at the ends so the
 carry-out chunks are narrow), a third 2:1 mux level behind the cut; no cycle.
 *After:* the adder's first stage +10.07 at 166 ps; the wall did not follow — the
 first product stage binds at −7.97, 173.97 ps reached.
 
-**I6 — radix-4 Booth over a coefficient held encoded ([D-0023](../ndf/decisions/D-0023.md)).**
+**I6 ({{c:I6}}) — radix-4 Booth over a coefficient held encoded ([D-0023](../ndf/decisions/D-0023.md)).**
 *Before:* the first product stage, a partial-product gate and two 3:2 layers behind
 the sample register. *Change:* each coefficient Booth-encoded once at `c_in` and
 shifted encoded (12 bits a cell); five product rows where Baugh-Wooley has nine, so
@@ -256,13 +259,13 @@ one 3:2 layer leaves the stage register's four. Checked against `c * x` for all
 register-to-register path closes at 166 ps** (+0.72, the pair) and the area falls to
 548 µm²; the block fails only on the `rst` port (−24.27 ps).
 
-**I7 — a fan-out limit builds the reset tree ([D-0024](../ndf/decisions/D-0024.md)).**
+**I7 ({{c:I7}}) — a fan-out limit builds the reset tree ([D-0024](../ndf/decisions/D-0024.md)).**
 *Before:* `rst` drove ~1050 reset gates from one `BUFx24` at fan-out 66, and the last
 gate took 93.58 ps on that slew. *Change:* `set_max_fanout 16` in the SDC, a design
 rule and no timing number. *After:* `rst` −24.27 → −2.74 ps at 166; **167 ps closes
 on every path** (+1.81).
 
-**I8 — 166.7 ps closes ([D-0025](../ndf/decisions/D-0025.md)).** *Before:* stated in
+**I8 ({{c:I8}}) — 166.7 ps closes ([D-0025](../ndf/decisions/D-0025.md)).** *Before:* stated in
 the SDC itself, 166.7 ps missed by 4.10 ps on `rst` (I8a), the pair within a few
 picoseconds behind it, each moving 3–5 ps from route to route. *Change:* knobs, the
 structure having stopped moving: ORFS's repair aims at +10 ps
@@ -272,7 +275,7 @@ which CTS builds at 18–26 sinks), and no `FAx1` cells — the 3:2 layers mappe
 `clock-ns` at 166.7 ps. *After:* **+2.58 ps at 166.7 ps**, 597 µm², 15.3 mW =
 2.55 pJ; register to register +10.66. Wall ~157–159 ps.
 
-**I9a — the `rst` port as a two-cycle path ([D-0026](../ndf/decisions/D-0026.md),
+**I9a ({{c:I9a}}) — the `rst` port as a two-cycle path ([D-0026](../ndf/decisions/D-0026.md),
 probe).** *Before:* at 166.7 ps the `rst` port bound (+2.58), and below it nothing
 could cut it. *Change:* the user's reading of the reset, *"rst times can be longer"*:
 `IO-RST-001` states a protocol on the environment (`rst` held at least 2 cycles,
@@ -282,7 +285,7 @@ the port to a reset gate at TT. No RTL moved; the tests release reset under the
 protocol, and a reset-skew harness gives every register bit its own delay. *After:*
 `rst` +2.58 → +89.50 ps; the first product stage binds, 153 ps −3.33, 154 ps −1.73.
 
-**I10 — 153.8 ps closes ([D-0027](../ndf/decisions/D-0027.md)).** *Before:* the first
+**I10 ({{c:I10}}) — 153.8 ps closes ([D-0027](../ndf/decisions/D-0027.md)).** *Before:* the first
 product stage, three XOR levels behind a Booth digit's select — its sign's
 inversion and the 3:2 sum's two. *Change:* the sum takes the rows' signs as one
 parity, computed once where the coefficient is encoded and held with it (15 bits a
@@ -296,26 +299,26 @@ rows are bit for bit those before. And the target moves: `CON-TIME-001`, the SDC
 A step that did not help stays in the log with its numbers; these are the ones that
 shaped the next decision.
 
-- **Neither lever alone (F2).** SLVT and tapering were worth 1.54× and 1.53× pre-layout
+- **Neither lever alone (F2, {{c:F2}}).** SLVT and tapering were worth 1.54× and 1.53× pre-layout
   (0.834 and 0.838 ns against the uniform RVT 1.285 ns), against the 1.48× the period
   needed; post-layout optimisation does not repeat the pre-layout ratio, so D-0009
   took them as a pair. Pipelining the multiplier was rejected because it would have
   cost the one-cycle latency.
-- **The constraint does not move a wall (F6, F8).** Nine targets from 1000 to 300 ps
+- **The constraint does not move a wall (F6 at {{c:F6}}, F8 at {{c:F8}}).** Nine targets from 1000 to 300 ps
   over one netlist: at TT nothing below the 600 ps target closes, and the wall sits at
   ~551 ps whatever is asked. Every later step changed structure, not knobs.
-- **Synthesis options lose to structure (F10).** Booth multipliers with a
+- **Synthesis options lose to structure (F10, {{c:F10}}).** Booth multipliers with a
   Han-Carlson adder (561 ps), operator swapping (568), and dropping the full-adder
   mapping (513 ps, but at 617 µm²) all against the base's 562 ps at 450; carry-save
   (`cs@400`, 382 ps) and a fused multiply-accumulate (`fused@600`, 544) were the only
   real moves. The fused route (wall 473 ps, 17 % less area) was *not taken* (#119).
-- **Prefix adders are worse here (F12).** A parallel-prefix output adder was 60–70 ps
+- **Prefix adders are worse here (F12, {{c:F12}}).** A parallel-prefix output adder was 60–70 ps
   worse than `+`, because synthesis maps it onto weak half-adders; of twelve pipelining
   routes only `s3io` closed 200 ps.
-- **10 GHz at the ports (I1).** Unchanged, the 250 ps structure asked for 100 ps reached
+- **10 GHz at the ports (I1, {{c:I1}}).** Unchanged, the 250 ps structure asked for 100 ps reached
   204.70 ps; every class of path missed, the output ports by 63.09 (`y_data`) and
   42.31 ps (`y_valid`) — see the next section.
-- **Ten I2 probes at 100 ps.** The output adder alone in three stages bought 2 ps
+- **Ten I2 probes at 100 ps ({{c:I2a}}).** The output adder alone in three stages bought 2 ps
   (`s2o_a3`, 207 ps at L = 5): the accumulate stage bound instead. Finer adders after a
   second cut bought 2–3 ps for each extra cycle (`s3o_a3` 173, `s3o_a4` 172). One 3:2
   layer per stage bought 7 ps for three to six more cycles and landed on the enable
@@ -324,7 +327,8 @@ shaped the next decision.
   probe without a reset on the data registers (`l4c2_a3n`, 178 ps) priced pyCircuit's
   synchronous reset at ~12 ps on an adder stage — a register without reset is not
   expressible in pyCircuit today.
-- **Fifteen I3 probes and three explorations at 181 ps.** One enable copy per cell
+- **Fifteen I3 probes and three explorations at 181 ps** (at {{c:I3a}} and {{c:I3c}}; I3p–I3r at
+  {{c:I3p}}, {{c:I3q}}, {{c:I3r}}). One enable copy per cell
   closed 181 by +4.5 ps; twelve copies were no better (+3.6); a third adder stage
   (L = 6) added 1 ps for a cycle; the first product stage at one layer (L = 6, 1033
   flops) reached 188 ps, the output adder binding. Implemented, the per-cell register
@@ -333,19 +337,19 @@ shaped the next decision.
   Only the conditional-sum adder closed it. A fan-out limit on the enable net was not
   tried: the procedure takes structure before knobs.
 - **Toward 6 GHz (I4a–I8g).** Under the new port rule the 5.5 GHz build missed
-  181.8 ps by 15.39 ps on `x_data` (I4a). One sample register for all six cells was
-  worse than none (−27.34 ps at 167, I4b): a `DFFHQNx1` driving 48 partial-product
+  181.8 ps by 15.39 ps on `x_data` (I4a, {{c:I4a}}). One sample register for all six cells was
+  worse than none (−27.34 ps at 167, I4b at {{c:I4b}}): a `DFFHQNx1` driving 48 partial-product
   gates per bit. The four-chunk adder took the adder off the critical list without
-  moving the wall (I5: +5.09 / −1.31 ps register to register). On the reset tree a
-  fan-out limit of 10 was no better than 16 (I7a), a 40 ps transition limit closed
-  `rst` but cost ~42 µm² and the pair up to 10 ps (I7b), and limits of 12 and 20 at
-  166.7 ps were noise (I8b, I8c). The repair margin alone closed `rst` and left the
-  pair at −1.81 (I8e); no `FAx1` alone gave the pair +16.52 but left `rst` at −2.69
-  without a fan-out limit (I8g).
+  moving the wall (I5 at {{c:I5}}: +5.09 / −1.31 ps register to register). On the reset tree a
+  fan-out limit of 10 was no better than 16 (I7a, {{c:I7a}}), a 40 ps transition limit closed
+  `rst` but cost ~42 µm² and the pair up to 10 ps (I7b, {{c:I7b}}), and limits of 12 and 20 at
+  166.7 ps were noise (I8b at {{c:I8b}}, I8c at {{c:I8c}}). The repair margin alone closed `rst` and left the
+  pair at −1.81 (I8e, {{c:I8e}}); no `FAx1` alone gave the pair +16.52 but left `rst` at −2.69
+  without a fan-out limit (I8g, {{c:I8g}}).
 - **Toward 6.5 GHz (I9a–I10b).** The reset protocol alone took `rst` off the
-  critical list (+89.50 ps at 166.7, I9a) and left 153 and 154 ps short by 3.33 and
+  critical list (+89.50 ps at 166.7, I9a at {{c:I9a}}) and left 153 and 154 ps short by 3.33 and
   1.73 ps on the first product stage. With the held parity both close (+6.16 on the
-  `c_shift` port, +7.25 on the second stage, I10a/I10b). A stream presented in the
+  `c_shift` port, +7.25 on the second stage, I10a/I10b at {{c:I10a}}). A stream presented in the
   first cycle after `rst` falls — the protocol broken on purpose — disagrees with
   the reference on 17 of 24 layouts of a two-cycle reset tree: the quiet window is
   what makes the protocol safe.
@@ -355,7 +359,7 @@ shaped the next decision.
 The user's goal for the fork was 100 ps ([D-0016](../ndf/decisions/D-0016.md)).
 `CON-TIME-001` states the I/O delays as 20 % of the period, against the ideal clock
 edge at the port, while every register sees that edge one clock-tree insertion
-later. I1 measured what that means at 100 ps ([Q-012](../ndf/open/Q-012.md)):
+later. I1 ({{c:I1}}) measured what that means at 100 ps ([Q-012](../ndf/open/Q-012.md)):
 
 - the clock insertion at a launching flop is 72–76 ps and its clk-to-q 33–51 ps, so
   an output reaches the pin at 106–117 ps — more than the whole period, before the
@@ -368,7 +372,7 @@ later. I1 measured what that means at 100 ps ([Q-012](../ndf/open/Q-012.md)):
 Q-012 put four readings to the user — register every port and keep 20 %; state the
 I/O delays against a virtual clock carrying the insertion; a stated insertion-delay
 budget (recommended); or another percentage — each with its latency cost. Meanwhile
-I2 showed the `s3o_a2` structure **closing 190 ps on every path, ports included**,
+I2 ({{c:I2}}) showed the `s3o_a2` structure **closing 190 ps on every path, ports included**,
 with the I/O delays at 20 % of 190. The user answered: *"okay, let's change to a target
 frequency of 5.5 GHz"* ([D-0018](../ndf/decisions/D-0018.md)): 181.8 ps, the latency
 ceiling still twenty-five, the 20 % rule kept word for word, none of the four readings
@@ -383,7 +387,7 @@ At 181.8 ps `CON-TIME-001`'s 20 % I/O delays were still measured from the ideal 
 at the `clk` port, so the outputs paid the clock tree's ~70 ps of insertion and the
 inputs were credited with it: no internal change could take the ports below
 ~174 ps. For 6 GHz the user took [Q-012](../ndf/open/Q-012.md)'s option 2
-([D-0020](../ndf/decisions/D-0020.md)): the 20 % is kept and measured against a
+([D-0020](../ndf/decisions/D-0020.md), in force from I4a at {{c:I4a}}): the 20 % is kept and measured against a
 virtual clock whose **source** latency models the block's own tree — 50 ps early,
 77 ps late, the span of the TT and FF trees measured on three layouts, each end used
 where it is pessimistic. Network latency would not do: ORFS propagates every clock
@@ -399,7 +403,7 @@ reset, and under D-0020 the reset had the period's 80 % less 77 ps of reference 
 reach them all. Asked to choose between reset-less registers (a pyCircuit change)
 and a register on `rst` (a move of `ARCH-RESET-001`), the user answered: *"wait, the
 rst should not be used for timing optimization? rst times can be longer."*
-[D-0026](../ndf/decisions/D-0026.md) reads that as a protocol the environment keeps
+[D-0026](../ndf/decisions/D-0026.md) (I9a, {{c:I9a}}) reads that as a protocol the environment keeps
 — `rst` high for at least two cycles, `x_valid` and `c_shift` low for two cycles
 after it — with the `rst` port timed as a two-cycle path. Under it every register
 may see `rst` rise and fall at either of two edges; two cycles high put them all in
@@ -412,7 +416,7 @@ its own delay, match the reference everywhere else.
 
 ## 6.5 GHz, cheaper: the data registers without reset
 
-I10 left every register-to-register path ending in pyCircuit's synchronous reset
+I10 ({{c:I10}}) left every register-to-register path ending in pyCircuit's synchronous reset
 gate, 12–15 ps a stage, and pyCircuit could not emit a register without one. On
 2026-10-26 the user released the accumulators' reset: *"the first outputs can be
 neglected, e.g., after 6 cycles they have to be correct"* ([D-0028](../ndf/decisions/D-0028.md)).
@@ -422,7 +426,7 @@ it; the coefficients and the valid pipeline kept theirs. What it costs the
 interface: the first five results after a reset are undefined, and a stream that
 needs `y[0]` exact drains the chain first — five accepted zero samples.
 
-I11 kept the target at 153.8 ps and closed it by +11.21 ps at 553 µm² (612 at
+I11 ({{c:I11}}) kept the target at 153.8 ps and closed it by +11.21 ps at 553 µm² (612 at
 I10) and 2.25 pJ per sample (2.57). Below the target the wall moved from
 ~145–147 ps to ~134–136 ps: 140 ps closes on every path. What binds at the
 target is the `c_shift` port through the coefficient registers' reset gate, the
@@ -437,8 +441,8 @@ load 0s in the beginning in the stimuli/expected responses creation"*
 reset every result is undefined until a whole coefficient load, and the first
 five after it until a drain; `y_valid` stays exact throughout.
 
-I12 closed 140 ps by +5.84 ps at 564 µm² and 2.34 pJ per sample. Asked for the
-same 140 ps with the coefficient reset in place (I11c), the build had closed by
+I12 ({{c:I12}}) closed 140 ps by +5.84 ps at 564 µm² and 2.34 pJ per sample. Asked for the
+same 140 ps with the coefficient reset in place (I11c, {{c:I11c}}), the build had closed by
 +3.29 ps at 569 µm²: the gate was worth 2.55 ps there, and the `c_shift` port no
 longer binds. What binds is the accumulate path, register to register — cell 1's
 second stage into its sum register — with a 134.16 ps minimum period. 7.14 GHz
@@ -447,8 +451,8 @@ cost 4 % more energy per sample than 6.5 GHz (2.25 → 2.34 pJ).
 ## 7.30 GHz: the fastest the same RTL closes at
 
 Asked for a complete flow at the fastest clock the design supports as it stands,
-the sweep over I12's netlist (I13a–c) closed 138 and 137 ps and missed 136 ps on
-one endpoint by under half a picosecond. I13 moved the target to 137 ps with no
+the sweep over I12's netlist (I13a–c, {{c:I13a}}) closed 138 and 137 ps and missed 136 ps on
+one endpoint by under half a picosecond. I13 ({{c:I13}}) moved the target to 137 ps with no
 RTL change ([D-0030](../ndf/decisions/D-0030.md)) and closed it by +1.93 ps at
 569 µm² and 2.30 pJ per sample. What binds is cell 4's first product stage,
 with a 135.07 ps minimum period. The margin is the smallest this design has
@@ -456,7 +460,7 @@ carried, and smaller than the derate Q-010 says is missing.
 
 ## 7.30 GHz, register to register: where the 137 ps goes
 
-Every endpoint of I13's layout, read with OpenSTA at TT and grouped by the register
+Every endpoint of I13's layout ({{c:I13}}), read with OpenSTA at TT and grouped by the register
 it ends at (`ITERATIONS.md`, *I13, register to register*), shows a **balanced
 pipeline**. Each cell has the same stages, so each slack below is the worst of the six cells:
 
@@ -518,13 +522,13 @@ the latency grows by one cycle a tap.
 
 With the hop cut, every stage could take one level of arithmetic: the five Booth
 rows registered as they are, then one 3:2 layer a stage. Four steps of probes
-(I14a–d) found what bound next — the adder's select chain (−12.75 ps at 115 ps
+(I14a–d, {{c:I14a}} to {{c:I14d}}) found what bound next — the adder's select chain (−12.75 ps at 115 ps
 over three stages), then the pair's enable buffer tree and the `y_data` port's
 sign-extension fan-out — and took them out: four pair enables a cell, the
 output's sign in three kept copies, the adder over four stages. The sweep
-(I14e) closes 118, 116 and 113 ps and misses 112, 111 and 110 ps.
+(I14e, {{c:I14e}}) closes 118, 116 and 113 ps and misses 112, 111 and 110 ps.
 
-The whole flow at 113 ps closes by +0.66 ps, with the Booth rows, the pair and
+The whole flow at 113 ps ({{c:I14}}) closes by +0.66 ps, with the Booth rows, the pair and
 the `c_shift` port within 4 ps of each other. What it cost is in the throughput
 figure above: the point moves up and to the right, below the line I13 sat on —
 833 µm² against 569 µm², 1528 routed flip-flops against 773, and 3.97 pJ per
@@ -538,7 +542,7 @@ cycles after cell 5 does. The 137 ps design is kept as the git tag
 
 {{cost}}
 
-**4 GHz → 5.5 GHz bought** a target 1.38× faster than `fir`'s 250 ps (D-0018's figure), the design
+**4 GHz → 5.5 GHz bought** (I3, {{c:I3}}) a target 1.38× faster than `fir`'s 250 ps (D-0018's figure), the design
 reaching 178.12 ps at its constraint against I0's 240.34, with the wall moved from
 ~208 ps (F13's sweep) to ~175 ps. Two kept steps did it, and only the first spent
 latency.
@@ -550,7 +554,7 @@ sample is nearly flat across I3's own sweep (2.22 pJ at 209 ps, 2.30–2.40 pJ a
 wall), so the energy step is the structure's — the extra registers and the clock they
 load — rather than the period's.
 
-**5.5 GHz → 6 GHz bought** 166.7 ps met at its constraint (164.12 ps reached) under a
+**5.5 GHz → 6 GHz bought** (I8, {{c:I8}}) 166.7 ps met at its constraint (164.12 ps reached) under a
 port rule that no longer credits the inputs or charges the outputs with the clock's
 insertion, and moved the register-to-register wall from ~175 to ~156 ps. **It cost**
 one cycle (5 → 6), 46 µm² (551 → 597), 40 routed flip-flops (719 → 759), and energy
@@ -559,7 +563,7 @@ for themselves (595 → 548 µm² at I6); the cells ABC maps the 3:2 layers onto
 ~45 µm² back, and raised the independent DRC count from 30 to 85 in the same rule
 families.
 
-**6 GHz → 6.5 GHz bought** 153.8 ps met at its constraint (144.28 ps reached) and
+**6 GHz → 6.5 GHz bought** (I10, {{c:I10}}) 153.8 ps met at its constraint (144.28 ps reached) and
 the wall moved from ~157–159 to ~145–147 ps. **It cost** no cycle, 15 µm²
 (597 → 612), 18 routed flip-flops (759 → 777), 2.55 → 2.57 pJ per sample (power
 15.3 → 16.7 mW), and an assumption on the environment: the closure rests on its
@@ -568,13 +572,13 @@ D-0020's clock.
 
 **The remaining walls.**
 
-- **Register to register, ~145–147 ps.** At 153.8 ps the first product stage
+- **Register to register, ~145–147 ps.** At 153.8 ps (I10, {{c:I10}}) the first product stage
   (+9.52), the pair (+10.18), the output adder's first stage (+11.09) and the output
   register (+11.33) lie within 2 ps of each other, with the second stage at +14.06;
   the `c_shift` port (+10.08) among them. Every one of those paths ends in
   pyCircuit's synchronous reset gate. Dropping the reset from the stage, sample and
   output registers — which `ARCH-RESET-001` allows — buys back the ~12 ps a stage
-  that gate costs (I2j), and needs pyCircuit to emit a register without one: the
+  that gate costs (I2j, {{c:I2j}}), and needs pyCircuit to emit a register without one: the
   user's.
 - **The reset protocol is an assumption.** The `rst` port has +97.79 ps as a
   two-cycle path; as a single-cycle path it would miss.
@@ -586,14 +590,14 @@ D-0020's clock.
 
 ## Gaps the reader should know about
 
-- **F1–F6 are at FF**, whatever their records say (D-0012); F3's 485 ps was never a
+- **F1–F6 are at FF**, whatever their records say (D-0012); F3's 485 ps ({{c:F3}}) was never a
   TT figure.
 - **Unmeasured power** for F1, F2, F10, F12 and every lettered probe; F7's base layout
   was not run through power.
 - **No flip-flop count per point** in F10; F14's count is not stated. The flops panel
   plots routed counts where the log gives both (F11 on), else the one count it gives.
 - **Not recorded:** hold before F7, critical paths for F2, F3 and F7, F2's post-route
-  area. F1 states its slack (+774 ps) and Fmax (815 MHz) but no achieved period, so it
+  area. F1 ({{c:F1}}) states its slack (+774 ps) and Fmax (815 MHz) but no achieved period, so it
   has no blue circle.
 
 ## Sources, and how to regenerate

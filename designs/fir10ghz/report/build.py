@@ -27,6 +27,12 @@ nothing. The same check runs over the hand-written prose: every number in
 `report.template` must occur, as written, in the log or in one of the records it
 cites (`SOURCES`), or `--check` names it.
 
+**Every figure names its commit.** Each table row carries the commit its log row
+cites first (a row reading *the same* takes the one above it), and the prose names
+a step's commit with `{{c:<id>}}`, filled from the same cell; a row that cites none
+stops the build. `scripts/results_ledger.py audit` then checks that every commit the
+report cites is one `main` has.
+
 Figures follow the `dataviz` skill's reference palette, as the clock sweep's
 `plot.py` does: blue / orange / aqua in that fixed order (validated all-pairs in
 light mode; aqua is under 3:1 against the surface, which the data table beside the
@@ -127,6 +133,26 @@ def read_log(path: Path = LOG) -> tuple[list[dict], dict]:
     return rows, {"ff": ff}
 
 
+COMMIT = re.compile(r"`([0-9a-f]{7,40})`")
+
+
+def row_commits(rows: list[dict]) -> dict[str, str]:
+    """{row id: the commit its log cell cites first}; `the same` takes the row above's."""
+    out, prev = {}, None
+    for r in rows:
+        m = COMMIT.search(r["commit"])
+        if m:
+            prev = m.group(1)
+        elif plain(r["commit"]).strip() != "the same" or prev is None:
+            sys.exit(f"build.py: the log's row {r['id']} cites no commit: {r['commit']!r}")
+        out[r["id"]] = prev
+    return out
+
+
+def cite(commits: dict[str, str], rid: str) -> str:
+    return f"`{commits[rid]}`"
+
+
 def plain(cell: str) -> str:
     """A cell without emphasis or code marks, for matching numbers in it."""
     return cell.replace("**", "").replace("`", "")
@@ -202,7 +228,8 @@ def extract(row: dict) -> dict:
 
 
 def points(rows: list[dict]) -> list[dict]:
-    return [extract(r) for r in rows if MAIN.match(r["id"])]
+    commits = row_commits(rows)
+    return [{**extract(r), "commit": commits[r["id"]]} for r in rows if MAIN.match(r["id"])]
 
 
 def f(v):
@@ -400,13 +427,13 @@ def figure_throughput(pts: list[dict], meta: dict, out: Path, png: bool = False)
 
 
 def table_throughput(pts: list[dict], meta: dict) -> str:
-    head = ["step", "verdict", "target ps", "throughput GS/s", "area µm²",
+    head = ["step", "commit", "verdict", "target ps", "throughput GS/s", "area µm²",
             "GS/s per 1000 µm²", "L", "energy pJ"]
     out = ["| " + " | ".join(head) + " |",
-           "| --- | --- | " + " | ".join(["---:"] * (len(head) - 2)) + " |"]
+           "| --- | --- | --- | " + " | ".join(["---:"] * (len(head) - 3)) + " |"]
     for p in throughput_points(pts, meta["ff"]):
         out.append("| " + " | ".join([
-            p["id"], p["verdict"], p["target"], f"{p['gsps']:.2f}", p["area"],
+            p["id"], f"`{p['commit']}`", p["verdict"], p["target"], f"{p['gsps']:.2f}", p["area"],
             f"{1000.0 * p['gsps'] / float(p['area']):.2f}", p.get("L") or "—",
             p.get("energy") or "—"]) + " |")
     return "\n".join(out)
@@ -426,15 +453,18 @@ def _link_fix(cell: str, private: bool) -> str:
 def table_steps(rows: list[dict], private: bool) -> str:
     # (heading, log column, relative width). The dash counts are pandoc's column
     # widths for the LaTeX rendering; Markdown viewers ignore them.
-    cols = [("id", "id", 3), ("change", "change", 20), ("target ps", "target", 5),
+    cols = [("id", "id", 3), ("commit", "commit", 5), ("change", "change", 20),
+            ("target ps", "target", 5),
             ("achieved ps (WNS)", "achieved", 12), ("area µm²", "area", 5),
             ("flops", "flops", 6), ("L", "L", 2), ("power mW / pJ per sample", "power", 9),
             ("verdict", "verdict", 7), ("record", "record", 9)]
     out = ["| " + " | ".join(h for h, _, _ in cols) + " |",
            "|" + "|".join("-" * w + (":" if k in ("target", "area", "flops", "L") else "-")
                           for _, k, w in cols) + "|"]
+    commits = row_commits(rows)
     for r in rows:
-        cells = [_link_fix(r[k], private) for _, k, _ in cols]
+        cells = [_link_fix(r[k], private) if k != "commit" else cite(commits, r["id"])
+                 for _, k, _ in cols]
         if MAIN.match(r["id"]):
             cells[0] = f"**{cells[0]}**"
         out.append("| " + " | ".join(cells) + " |")
@@ -442,17 +472,18 @@ def table_steps(rows: list[dict], private: bool) -> str:
 
 
 def table_points(pts: list[dict], meta: dict, floors: dict | None = None) -> str:
-    head = ["step", "verdict", "corner", "target ps", "achieved ps", "closes", "wall ps",
-            "area µm²", "flops", "L", "power mW", "energy pJ", "Δ vs the step before"]
+    head = ["step", "commit", "verdict", "corner", "target ps", "achieved ps", "closes",
+            "wall ps", "area µm²", "flops", "L", "power mW", "energy pJ",
+            "Δ vs the step before"]
     out = ["| " + " | ".join(head) + " |",
-           "| --- | --- | --- | " + " | ".join(["---:"] * (len(head) - 4)) + " | --- |"]
+           "| --- | --- | --- | --- | " + " | ".join(["---:"] * (len(head) - 5)) + " | --- |"]
     deltas = step_deltas(pts, floors or {})
     for p in pts:
         wall = p.get("wall_as")
         closes = {True: "yes", False: "no", None: "—"}[p["closes"]]
         flops = p.get("flops")
         out.append("| " + " | ".join([
-            p["id"], p["verdict"], "FF" if p["id"] in meta["ff"] else "TT",
+            p["id"], f"`{p['commit']}`", p["verdict"], "FF" if p["id"] in meta["ff"] else "TT",
             p["target"] or ("sweep" if p["sweep"] else "—"),
             p.get("achieved") or "—", closes, wall or "—", p.get("area") or "—",
             flops or "—", p.get("L") or "—", p.get("power") or "—",
@@ -529,8 +560,10 @@ def noise_note(floors: dict) -> str:
 def table_cost(rows: list[dict]) -> str:
     by = {r["id"]: extract(r) for r in rows if MAIN.match(r["id"])}
     a, b, c, d = by["I0"], by["I3"], by["I8"], by["I10"]
-    out = ["| | I0 — `fir` as forked, 4 GHz | I3 — closed at 5.5 GHz | I8 — closed at 6 GHz "
-           "| I10 — closed at 6.5 GHz |",
+    cs = row_commits(rows)
+    out = [f"| | I0 — `fir` as forked, 4 GHz, {cite(cs, 'I0')} | I3 — closed at 5.5 GHz, "
+           f"{cite(cs, 'I3')} | I8 — closed at 6 GHz, {cite(cs, 'I8')} "
+           f"| I10 — closed at 6.5 GHz, {cite(cs, 'I10')} |",
            "| --- | ---: | ---: | ---: | ---: |"]
     for label, key in (("target ps", "target"), ("achieved ps", "achieved"),
                        ("area µm²", "area"), ("flip-flops (routed)", "flops"),
@@ -568,6 +601,13 @@ def render(private: bool, fig_href: str) -> str:
     }
     for k, v in subs.items():
         text = text.replace(k, v)
+    commits = row_commits(rows)
+
+    def commit_of(m: re.Match) -> str:
+        if m.group(1) not in commits:
+            sys.exit(f"build.py: {m.group(0)} names no row of the log")
+        return cite(commits, m.group(1))
+    text = re.sub(r"\{\{c:([^}]+)\}\}", commit_of, text)
     if private:
         text = re.sub(r"(?<!!)\[([^\]]+)\]\((?![a-z]+:)([^)\s]+)\)", r"\1", text)
         # The title is the template's own heading, so it moves with the target.
