@@ -111,6 +111,12 @@ export CORE_MARGIN            = 2
 # closes, not a trend, and runs at one setting and one core count repeat exactly.
 export PLACE_DENSITY          ?= 0.85
 
+# The power grid: the platform's, with the M5/M6 straps at a 3.6 µm pitch rather
+# than 5.4 µm (D-0035). The platform's grid let the static IR drop reach 5.11 %
+# of VDD at 113 ps, over CON-IR-001's 5 %; this one reads 2.93 %, at no
+# measurable cost in slack or area (experiments/pdn-straps).
+export PDN_TCL                = $(dir $(DESIGN_CONFIG))pdn.tcl
+
 # ── THE SIX ENABLE COPIES AND THE SIX SAMPLE REGISTERS, KEPT (D-0019, D-0021) ──
 # SampleReg is the same case: each cell's own register of x_data (D-0021).
 # Each MacCell registers its own copy of the accumulator enable in an

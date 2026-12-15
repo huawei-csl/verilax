@@ -15,6 +15,18 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ---
 
+### 2026-12-15 — The power grid's straps at a 3.6 µm pitch (D-0035)
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `decisions/D-0035.md` · prefixes `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** the user, 2026-12-15, choosing from `../experiments/pdn-straps/`
+  (the static IR drop over [[CON-IR-001]], problem P-0023)
+- **Clauses added:** none · **Decisions:** [[D-0035]]
+- **Clauses modified:** none. [[CON-IR-001]] is unchanged; the layout now meets
+  it. `pnr/pdn.tcl` and `pnr/config.mk`'s `PDN_TCL` carry the decision.
+  `since=` not bumped.
+
 ### 2026-12-15 — PRM-ACCW-001 closed by a sweep: 18 bits, `stable`
 
 - **Author:** agent · **Commit:** this entry's
