@@ -21,6 +21,8 @@
 # Outputs, all under <out-dir>/synth/, where <out-dir> is the design's own build
 # root from designs/<name>/design.yaml — no two designs share one:
 #   <top>.mapped.v          the gate netlist
+#   <top>.regs.json         the register map: which flop holds each register bit,
+#                           or which constant replaced it (read by lec.sh)
 #   synth.ys                the exact script that produced it
 #   synth.log               the full yosys log
 #   area.txt                cells, area, sequential share, per-module breakdown,
@@ -29,7 +31,7 @@
 #   sta.tcl / sta.log       the OpenSTA run behind those timing numbers
 #
 # --block PUTS ITS ARTIFACTS SOMEWHERE ELSE, and that is the point (TODO #17).
-# A block run writes the same six files under <out-dir>/synth/blocks/<module>/,
+# A block run writes the same seven files under <out-dir>/synth/blocks/<module>/,
 # so hardening scalar_rs cannot overwrite the area.txt, the netlist or the STA
 # that describe the whole design. It is the same discipline pnr.sh's
 # FLOW_VARIANT keeps for an exploratory clock: the run the report quotes stays
@@ -349,6 +351,7 @@ fi
 VT_TAG=${VT%VT}
 SCRIPT="${SYNTH_DIR}/synth.ys"
 MAPPED="${SYNTH_DIR}/${MAP_TOP}.mapped.v"
+REGMAP="${SYNTH_DIR}/${MAP_TOP}.regs.json"
 LOG="${SYNTH_DIR}/synth.log"
 
 {
@@ -366,9 +369,20 @@ LOG="${SYNTH_DIR}/synth.log"
         printf '# sort re-files them by the new names, which is the permutation being measured.\n'
         printf 'sort\n\n'
     fi
+    printf '# every register wire, tagged while proc has just made it a flop output, so the\n'
+    printf '# register map below can name it after synthesis (an attribute; no logic moves)\n'
+    printf 'setattr -set vlx_reg 1 t:$*dff* t:$_*DFF*_ %%u %%co:+[Q] w:* %%i\n'
     printf 'opt; memory; opt\n'
     if [ "${FLATTEN}" = 1 ]; then printf 'flatten\n'; fi
     printf 'synth -top %s\n' "${MAP_TOP}"
+    printf '\n# ── the register map, for lec.sh. Each flop is named after the register bit it\n'
+    printf '# holds while that name still exists; mapping puts an inverter behind the\n'
+    printf '# QN-only ASAP7 flops and abc absorbs it, taking the name with it. The JSON\n'
+    printf '# says, per register bit, which flop holds it or which constant replaced it.\n'
+    printf 'rename -wire -suffix _reg t:$_*DFF*_\n'
+    printf 'select w:* a:vlx_reg %%i t:$_*DFF*_ %%u\n'
+    printf 'write_json -selected %s\n' "${REGMAP}"
+    printf 'select -clear\n\n'
     printf 'dfflibmap%s%s\n' "${LIB_ARGS}" "${dfl_dont_use}"
     printf 'abc%s%s\n' "${LIB_ARGS}" "${ABC_D}"
     printf 'setundef -zero\n'
