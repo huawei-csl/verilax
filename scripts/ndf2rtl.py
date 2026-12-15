@@ -47,8 +47,8 @@ run the gate itself; the verdict that counts is still the one measured here,
 after the round ends. `--permission-mode` and `--allow` override both.
 
 Stdlib only. The transcript of every round lands in
-`<the design's build root>/ndf2rtl/`, which is that design's own directory and
-no other's — `round-N.brief.md` is what was asked, `round-N.jsonl` is the whole
+`<the design's build root>/ndf2rtl/` (`flow.sh --build`'s root when it gives
+one), which is that design's own directory and no other's — `round-N.brief.md` is what was asked, `round-N.jsonl` is the whole
 event stream, and `gates.tsv` plus `<gate>.log` are the verdict it was measured
 against.
 

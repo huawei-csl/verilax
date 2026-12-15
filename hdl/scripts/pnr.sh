@@ -787,15 +787,20 @@ if [ "${coherent}" = 1 ]; then
         unmet+=("${a#max_}: not reported — no count in ORFS's reports, so not known to be met")
     done
 
+    # The period this invocation was measured at -- the variant's under
+    # --clock-ns, the target's otherwise -- read from the record both verdicts
+    # rest on. Not ${TARGET_PS}: that is the committed SDC's, and a closed
+    # --clock-ns exploration announced at it names a period that did not run
+    # (P-0021). No row is `?`, not the target.
+    gate_period=$(sed -nE 's/^clock_period_ps\t([0-9.]+).*/\1/p' "${PNR_TXT}" | head -1)
     if [ "${#unmet[@]}" -gt 0 ]; then
-        gate_period=$(sed -nE 's/^clock_period_ps\t([0-9.]+).*/\1/p' "${PNR_TXT}" | head -1)
         warn "${TOP} ROUTED but did not CLOSE at ${gate_period:-?} ps — ${#unmet[@]} constraint axis(es) unmet:"
         for u in "${unmet[@]}"; do warn "  ${u}"; done
         warn "the GDS is real and its numbers are in ${PNR_TXT#"${REPO_DIR}/"};"
         warn "  \"meets its ${gate_period:-?} ps target\" is not a claim this run supports."
         gate_verdict=PARTIAL
     else
-        step "closed   every constraint ORFS measured is met at ${TARGET_PS:-?} ps (setup, hold, DRC, slew, fanout, cap)"
+        step "closed   every constraint ORFS measured is met at ${gate_period:-?} ps (setup, hold, DRC, slew, fanout, cap)"
         step "         still NOT signoff — no LVS, no independent DRC, no gate-level sim (TODO #28)"
     fi
 elif [ -z "${TO}" ]; then

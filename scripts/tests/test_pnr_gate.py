@@ -136,6 +136,23 @@ def test_a_routed_and_closed_design_exits_zero(tmp_path: Path) -> None:
     assert "did not CLOSE" not in out
 
 
+def test_the_closed_line_names_the_period_the_run_was_measured_at(tmp_path: Path) -> None:
+    """P-0021: a `--clock-ns` exploration that closed was announced at the
+    committed SDC's period (`TARGET_PS`), not its own. The harness sets
+    TARGET_PS=1000 and `fir`'s record ran at 2000 ps -- the shape of
+    `--clock-ns 2` over a 1 ns target -- so the line must say 2000, as the
+    not-closed branch already did."""
+    code, out = run_gate(write_pnr_txt(tmp_path, FIR))
+    assert code == 0, out
+    assert "every constraint ORFS measured is met at 2000 ps" in out
+    assert "1000 ps" not in out
+
+    # No period in the record: an unanswered `?`, never the target's.
+    facts = {k: v for k, v in FIR.items() if k != "clock_period_ps"}
+    _, out = run_gate(write_pnr_txt(tmp_path, facts))
+    assert "every constraint ORFS measured is met at ? ps" in out
+
+
 def test_the_real_non_closing_record_exits_two(tmp_path: Path) -> None:
     """The record that motivated TODO #71 must not be green, and must name both axes."""
     code, out = run_gate(write_pnr_txt(tmp_path, NOT_CLOSED))
