@@ -41,6 +41,25 @@ against. The paper's target is 3 GHz on a technology it does not name. Held by
 [[Q-007]], together with the register stages per hop that the period implies
 ([[PRM-HOP-001]]).
 
+## Power-grid IR drop {#CON-IR-001}
+<!-- ndf: kind=constraint level=must layer=L2 status=draft since=0.1 origin-status=interpretation refines=CON-TIME-001 -->
+
+The routed layout's power grid MUST keep the worst-case voltage drop on every
+supply net within these fractions of the nominal supply (VDD) of the corner it
+is analysed at. The ground net's rise above 0 V is held to the same fraction of
+VDD.
+
+```text ndf:normative
+static IR drop      5 %    of VDD, worst case per net, vectorless
+dynamic IR drop    10 %    of VDD, worst case per net, from switching activity
+```
+
+The paper states no power-grid budget; these are the repository's usual
+physical-design figures, set for every design on 2026-12-09 (the harness tree's
+D-0038), and they are this tree's. The static row is checked on every routed
+layout by the `ir-em` stage (`design.yaml`'s `ir-limit:` names this clause); the
+dynamic row is stated and not yet measured.
+
 ## The paper's measurements {#CON-KPI-001}
 <!-- ndf: kind=info layer=L1 status=draft since=0.1 origin=hpca22#5 origin-status=verbatim refines=CHR-GOAL-001 -->
 

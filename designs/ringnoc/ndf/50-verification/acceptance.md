@@ -1,8 +1,9 @@
 # Verification / Acceptance Criteria
 
-A conformance checklist over the contracts. No implementation exists, so nothing
-here is met; each criterion says what a test of one would check and against
-what. The oracle comes first, because a network's tests are only as good as the
+A conformance checklist over the contracts. Each criterion says what a test
+checks and against what; [`../../tests/README.md`](../../tests/README.md) says
+which test of the reference instance's implementation ([[D-0007]]) discharges
+it, and which are not yet run. The oracle comes first, because a network's tests are only as good as the
 scoreboard that decides what "delivered correctly" means when order is not part
 of it ([[FLT-ORD-001]]).
 

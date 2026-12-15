@@ -21,3 +21,48 @@ build: designs/ringnoc/build
 tests: designs/ringnoc/tests
 
 vt: RVT
+
+# The clause-to-code surface map: every number ringnoc_params.py states against
+# the clause that owns it, every clause of the tree bucketed (the `params` stage).
+surface: designs/ringnoc/tests/data/ndf_rtl_surface.yaml
+
+# The model the RTL is held to (D-0007): written from the clauses before any RTL,
+# importing nothing from it. It is the oracle and the cycle reference at once —
+# the cycle-for-cycle comparison is with it — and its traffic patterns are the
+# stimulus vocabulary; ringnoc_trace.py turns a pattern into the per-cycle trace
+# the harness drives; ringnoc_sim.py builds the Verilator model and drives it.
+harness:
+  oracle: designs/ringnoc/model/ringnoc_model.py
+  cycle-reference: designs/ringnoc/model/ringnoc_model.py
+  stimulus-vocabulary: designs/ringnoc/model/ringnoc_traffic.py
+  stimulus-generator: designs/ringnoc/tests/ringnoc_trace.py
+  sim-harness: designs/ringnoc/tests/ringnoc_sim.py
+
+# The period the flow builds against, and the one designs/ringnoc/pnr/
+# constraint.sdc states (the SDC takes precedence; the two are kept in step).
+# Not a requirement: CON-TIME-001 is level=tbd and Q-007 holds it (D-0008).
+clock-ns: 1.0
+
+# The NDF clause that states this design's power-grid IR-drop limit.
+ir-limit: CON-IR-001
+
+flow:
+  cdc:
+    verdict: n/a
+    why: >-
+      every ring of a die is in one clock domain (RBR-L1-001), with one reset, so there
+      is no crossing to check
+  soc:
+    verdict: n/a
+    why: >-
+      no SoC and no register map — CHR-SCOPE-001: the network is rings, stations and
+      bridges, and its surface is the node interfaces
+  fw:
+    verdict: n/a
+    why: >-
+      the network executes no programs (CHR-INTENT-001), so there are none to build
+  isa:
+    verdict: n/a
+    why: >-
+      a network has no programmer-visible architecture (the tree's README, Authority),
+      so there is nothing to conform to

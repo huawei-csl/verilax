@@ -12,6 +12,31 @@ bump as needing explicit human approval.
 
 ---
 
+### 2026-12-15 — The reference instance implemented, held to the model (D-0007, D-0008)
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `decisions/D-0007.md`, `40-constraints/constraints.md`, `README.md`
+  (opening), `50-verification/acceptance.md` (opening) · prefixes `D` `CON` ·
+  baseline `spec-v0.1`
+- **Kind:** decision, added
+- **Source:** this tree and the model at `c1b411a9` (its README's readings); the
+  pyCircuit 6 source under `designs/ringnoc/hw/` and its tests.
+- **Clauses added:** `D-0007` (the route: pyCircuit 6 written from the clauses;
+  the oracle: the cycle-level model, cycle for cycle; the seven readings the RTL
+  shares with the model — bridge placement, one head per inject queue, the
+  I-tag's and E-tag's open rules, the turn's move order, the node interface's
+  timing, the flit's fields and widths); `CON-IR-001` (the power grid's static
+  and dynamic IR-drop budget, the repository's usual figures, which the `ir-em`
+  stage holds a routed layout to; `since=0.1` tentative); `D-0008` (the flow
+  builds against 1.0 ns until a layout measures the implementation;
+  `CON-TIME-001` stays `level=tbd`).
+- **Clauses modified:** none in substance; the README and the acceptance file's
+  openings no longer say that no implementation exists. `since=` not changed.
+- **Invalidates:** nothing measured before. From here an edit to a reading in
+  either the model or the RTL is a lockstep mismatch until both move.
+
+---
+
 ### 2026-12-15 — Q-004 closed by the user: a limit on outstanding requests
 
 - **Author:** andri · **Commit:** this entry's

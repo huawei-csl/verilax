@@ -16,8 +16,10 @@ agent ─ NI ─┐            ┌─ NI ─ agent
 ```
 
 It is derived from one paper and is the repository's first network
-([[CHR-SRC-001]], [[D-0001]]). No implementation exists yet; the tree has no
-`design.yaml`, so the flow lists it as a specification only.
+([[CHR-SRC-001]], [[D-0001]]). [[ARCH-REF-001]]'s one-die instance is
+implemented in pyCircuit 6 under [`../hw/`](../hw/README.md), written from this
+tree and held to the cycle-level model cycle for cycle ([[D-0007]]);
+`../design.yaml` takes it through the flow.
 
 ## Authority
 

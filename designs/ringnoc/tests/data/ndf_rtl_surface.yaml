@@ -1,0 +1,304 @@
+# The ringnoc NDF <-> RTL surface: every clause fact against the code that implements it.
+#
+# Read by scripts/ndf_surface.py and asserted by ../test_ndf_surface.py, which
+# scripts/flow.sh runs as its `params` stage for this design. The format is
+# fir's (designs/fir/tests/data/README.md), three sections:
+#
+#   facts:        one row per owned fact — clause, extraction, code symbol, verdict
+#   clauses:      every clause id in the tree, bucketed, so "not compared" is visible
+#   code_symbols: every constant in ringnoc_params.py, so a number no clause owns
+#                 is visible too
+#
+# NO NDF VALUE IS WRITTEN DOWN HERE. Every row names an extraction, and the value
+# is read out of the clause when the test runs. The hardware was written from
+# these clauses (D-0007), so the map starts green.
+
+version: 1
+
+code:
+  root: designs/ringnoc/hw
+  module: ringnoc_params
+
+facts:
+
+
+  - id: rh
+    fact: Horizontal rings Rh
+    unit: rings
+    clause: PRM-TOPO-001
+    ndf: {regex: 'horizontal rings Rh\s*:\s*default=(\d+)'}
+    code: {symbol: RH}
+    relation: eq
+    verdict: agrees
+    corroborates: [ARCH-REF-001]
+
+  - id: rv
+    fact: Vertical rings Rv
+    unit: rings
+    clause: PRM-TOPO-001
+    ndf: {regex: 'vertical rings Rv\s*:\s*default=(\d+)'}
+    code: {symbol: RV}
+    relation: eq
+    verdict: agrees
+
+  - id: nh
+    fact: Stations per horizontal ring
+    unit: stations
+    clause: PRM-TOPO-001
+    ndf: {regex: 'stations per horizontal\s*:\s*default=(\d+)'}
+    code: {symbol: NH}
+    relation: eq
+    verdict: agrees
+
+  - id: nv
+    fact: Stations per vertical ring
+    unit: stations
+    clause: PRM-TOPO-001
+    ndf: {regex: 'stations per vertical\s*:\s*default=(\d+)'}
+    code: {symbol: NV}
+    relation: eq
+    verdict: agrees
+
+  - id: hop
+    fact: Register stages per hop H
+    unit: stages
+    clause: PRM-HOP-001
+    ndf: {regex: 'register stages per hop H\s*:\s*default=(\d+)'}
+    code: {symbol: H}
+    relation: eq
+    verdict: agrees
+
+  - id: dies
+    fact: Dies D
+    unit: dies
+    clause: PRM-DIES-001
+    ndf: {regex: 'dies D\s*:\s*default=(\d+)'}
+    code: {symbol: DIES}
+    relation: eq
+    verdict: agrees
+
+  - id: bridges
+    fact: RBRG-L1 bridges
+    unit: bridges
+    clause: ARCH-REF-001
+    ndf: {regex: 'bridges\s+(\d+) RBRG-L1'}
+    code: {symbol: BRIDGES}
+    relation: eq
+    verdict: agrees
+    corroborates: [ARCH-MESH-001]
+
+  - id: requesters
+    fact: Requesters
+    unit: agents
+    clause: ARCH-REF-001
+    ndf: {regex: 'agents\s+(\d+) requesters'}
+    code: {symbol: REQUESTERS}
+    relation: eq
+    verdict: agrees
+
+  - id: responders
+    fact: Responders
+    unit: agents
+    clause: ARCH-REF-001
+    ndf: {regex: '(\d+) responders on the horizontal'}
+    code: {symbol: RESPONDERS}
+    relation: eq
+    verdict: agrees
+
+  - id: payload
+    fact: Payload width W
+    unit: bits
+    clause: PRM-FLIT-001
+    ndf: {regex: 'payload width W\s*:\s*default=(\d+)'}
+    code: {symbol: PAYLOAD_W}
+    relation: eq
+    verdict: agrees
+    corroborates: [IO-FLIT-001]
+
+  - id: qi
+    fact: Inject queue depth Qi
+    unit: entries
+    clause: PRM-QD-001
+    ndf: {regex: 'inject queue depth Qi\s*:\s*default=(\d+)'}
+    code: {symbol: QI}
+    relation: eq
+    verdict: agrees
+
+  - id: qe
+    fact: Eject queue depth Qe
+    unit: entries
+    clause: PRM-QD-001
+    ndf: {regex: 'eject queue depth Qe\s*:\s*default=(\d+)'}
+    code: {symbol: QE}
+    relation: eq
+    verdict: agrees
+
+  - id: er
+    fact: E-tag reservations Er
+    unit: per queue and direction
+    clause: PRM-QD-001
+    ndf: {regex: 'E-tag reservations Er\s*:\s*default=(\d+)'}
+    code: {symbol: ER}
+    relation: eq
+    verdict: agrees
+
+  - id: bb
+    fact: RBRG-L1 transfer buffer Bb
+    unit: entries per turn
+    clause: PRM-BRG-001
+    ndf: {regex: 'transfer buffer Bb\s*:\s*default=(\d+)'}
+    code: {symbol: BB}
+    relation: eq
+    verdict: agrees
+
+  - id: ti
+    fact: I-tag threshold Ti
+    unit: cycles
+    clause: PRM-THR-001
+    ndf: {regex: 'I-tag threshold Ti\s*:\s*default=(\d+)'}
+    code: {symbol: TI}
+    relation: eq
+    verdict: agrees
+
+  - id: kout
+    fact: Outstanding requests per requester Kout
+    unit: requests
+    clause: IO-OUT-001
+    ndf: {regex: 'reference instance \(ARCH-REF-001\)\s+Kout = (\d+)'}
+    code: {symbol: KOUT}
+    relation: eq
+    verdict: agrees
+
+clauses:
+
+  # 00-charter
+  CHR-INTENT-001: behavioral    # single flits over bufferless rings; the lockstep suite
+  CHR-SCOPE-001: behavioral     # what the network holds; the top's port list (test_ringnoc_structure)
+  CHR-SRC-001: meta
+  CHR-GOAL-001: meta            # bandwidth, latency, area: what a run reports
+  CHR-NG-001: meta
+  DEF-FLIT-001: meta
+  DEF-SLOT-001: meta
+  DEF-RING-001: meta
+  DEF-XS-001: meta
+  DEF-NI-001: meta
+  DEF-AGENT-001: meta
+  DEF-BRG-001: meta
+  DEF-DEFL-001: meta
+  DEF-LAP-001: meta
+  DEF-SWAP-001: meta
+
+  # 10-architecture/topology.md
+  ARCH-RING-001: behavioral     # full rings, wrap-around; rings.py, every replay
+  ARCH-HOP-001: behavioral      # one register per hop: the zero-load latency of every pair
+  ARCH-XS-001: behavioral
+  ARCH-MESH-001: fact           # Rh*Rv bridges, corroborated by the bridges row
+  ARCH-PLACE-001: behavioral    # requesters on vertical rings, responders on horizontal; D-0007's placement
+  ARCH-DIE-001: subsumed        # one die: PRM-DIES-001's row
+  ARCH-REF-001: fact
+
+  # 20-behavior — mechanisms, held to the model cycle for cycle (test_rtl_lockstep)
+  RBR-L1-001: behavioral
+  RBR-L2-001: hole              # two-die instance not implemented (D-0007)
+  RBR-TX-001: hole              # RBRG-L2's reserve
+  XS-NOBUF-001: behavioral
+  XS-INJ-001: behavioral
+  XS-PRI-001: behavioral
+  XS-EJ-001: behavioral
+  XS-SIM-001: behavioral
+  DLK-FREE-001: behavioral      # VER-OUT-001's campaign
+  DLK-RING-001: meta
+  DLK-DET-001: hole             # RBRG-L2 only
+  DLK-SWAP-001: hole            # RBRG-L2 only
+  DLK-EXIT-001: hole            # RBRG-L2 only
+  DLK-L1-001: behavioral        # no SWAP at RBRG-L1: none is built; the limit is the agents'
+  RTE-DEL-001: behavioral
+  RTE-DIR-001: behavioral
+  RTE-TURN-001: behavioral
+  RTE-XY-001: behavioral
+  TAG-LIVE-001: behavioral
+  TAG-LAP-001: behavioral
+  TAG-I-001: behavioral
+  TAG-E-001: behavioral
+  FLT-ONE-001: behavioral
+  FLT-ORD-001: behavioral
+  FLT-STATE-001: behavioral
+  FLT-HDR-001: behavioral
+
+  # 30-interfaces/node.md
+  IO-NI-001: behavioral         # the handshake; every replay drives it
+  IO-OUT-001: fact              # Kout, kept by the harness's agents
+  IO-FLIT-001: fact             # the payload width, corroborated by the payload row
+  IO-PROT-001: behavioral       # the payload is opaque: the payload patterns pass bit for bit
+  IO-D2D-001: hole              # no die link on one die
+
+  # 40-constraints/constraints.md
+  CON-DPC-001: meta
+  CON-WIRE-001: meta
+  CON-TIME-001: hole            # level=tbd, Q-007; the flow's period is design.yaml's
+  CON-IR-001: behavioral        # the power grid's IR-drop limit; the `ir-em` stage holds the layout to it
+  CON-KPI-001: meta
+  PRM-TOPO-001: fact
+  PRM-DIES-001: fact
+  PRM-HOP-001: fact
+  PRM-FLIT-001: fact
+  PRM-QD-001: fact
+  PRM-BRG-001: fact             # Bb; Bt, Br and Ld belong to RBRG-L2
+  PRM-THR-001: fact             # Ti; Td and Tx_exit belong to RBRG-L2
+
+  # 50-verification/acceptance.md — each is a test, not a number
+  VER-MODEL-001: behavioral
+  VER-DELIV-001: behavioral
+  VER-NOSTALL-001: behavioral
+  VER-PRI-001: behavioral
+  VER-STARVE-001: behavioral
+  VER-LAP-001: behavioral
+  VER-ROUTE-001: behavioral
+  VER-DLK-001: behavioral
+  VER-OUT-001: behavioral
+  VER-FORMAL-001: hole          # no proof yet
+
+  # decisions/
+  D-0001: meta
+  D-0002: meta
+  D-0003: meta
+  D-0004: meta
+  D-0005: meta
+  D-0006: meta
+  D-0007: meta                  # the route and the readings the RTL shares with the model
+  D-0008: meta                  # the flow's 1.0 ns; CON-TIME-001 keeps no number
+
+  # open/
+  Q-001: hole
+  Q-002: hole
+  Q-003: hole
+  Q-004: hole
+  Q-005: hole
+  Q-006: hole
+  Q-007: hole
+  Q-008: hole
+  Q-009: hole
+  Q-010: hole
+
+code_symbols:
+
+  ringnoc_params:
+    RH: fact
+    RV: fact
+    NH: fact
+    NV: fact
+    H: fact
+    DIES: fact
+    BRIDGES: fact
+    REQUESTERS: fact
+    RESPONDERS: fact
+    AGENTS: derived
+    PAYLOAD_W: fact
+    ADDR_W: derived
+    FLIT_W: derived
+    QI: fact
+    QE: fact
+    ER: fact
+    BB: fact
+    TI: fact
+    KOUT: fact
