@@ -40,6 +40,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import rtlsim  # noqa: E402
+import verdict as V  # noqa: E402  (rtlsim put scripts/ on the path)
 
 REPO = rtlsim.REPO
 
@@ -134,7 +135,7 @@ def for_design(design: str) -> int:
         print(f"[coverage] {design} binds no simulator module with coverage_dumps() "
               f"(harness.sim-harness or harness.program-runner in its design.yaml) — "
               f"there is no stimulus to measure", file=sys.stderr)
-        return rtlsim.MISSING
+        return V.MISSING
     m = mod.model()
     sys.path.insert(0, str(REPO / "scripts"))
     import design as dm                       # scripts/design.py

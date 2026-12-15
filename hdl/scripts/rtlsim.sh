@@ -62,6 +62,7 @@ set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 [ -f "${REPO}/hdl/scripts/local.env" ] && . "${REPO}/hdl/scripts/local.env"
 REPO_DIR="${REPO}" . "${REPO}/hdl/scripts/toolchains.sh"   # own submodules, else the main checkout's
+. "${REPO}/hdl/scripts/verdict.sh"      # 42 is MISSING: hdl/scripts/verdict.sh
 
 DESIGN="" MODE="" LEG=""
 while [ $# -gt 0 ]; do
@@ -91,7 +92,7 @@ if [ ! -d "${REPO}/designs/${DESIGN}/hw/soc" ]; then
         build:|build:rtl) exec "${PYTHON}" "${REPO}/hdl/scripts/rtlsim.py" --design "${DESIGN}" --build ;;
         *) echo "rtlsim.sh: ${DESIGN} has no hw/soc; only --build (the rtl leg) is shared —" \
                 "its programs and gate legs run in its own suite (hdl/scripts/conform.sh)" >&2
-           exit 42 ;;
+           verdict_exit MISSING ;;
     esac
 fi
 

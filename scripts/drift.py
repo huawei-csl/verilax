@@ -32,8 +32,11 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # scripts/verdict.py
+import verdict as V  # noqa: E402
+
 WITHIN, OUTSIDE, UNCHECKED, NA = "within", "OUTSIDE", "unchecked", "n/a"
-MISSING = 42
+MISSING = V.MISSING
 
 # clause -> (low, high, what the ratio is). Both ends included (HAR-DRIFT-001).
 LIMITS: dict[str, tuple[float, float, str]] = {
@@ -224,7 +227,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[drift] PARTIAL: {len(bad)} pair(s) not within their limit — "
               + "; ".join(f"{p.clause} {p.figure} {p.verdict}" for p in bad)
               + " (report-only, D-0041)")
-        return 2
+        return V.PARTIAL
     return 0
 
 

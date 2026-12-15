@@ -23,6 +23,7 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DESIGN_DIR="$(cd "$HERE/../.." && pwd)"
 REPO_DIR="$(cd "$DESIGN_DIR/../.." && pwd)"
+. "$REPO_DIR/hdl/scripts/verdict.sh"   # the 0 / 2 / 42 convention
 PNR="$DESIGN_DIR/build/pnr"
 rel() { printf '%s' "${1#"$REPO_DIR"/}"; }
 
@@ -131,6 +132,6 @@ summary="${hardened}/${total} blocks reached 6_final.gds at 500 ps"
 for p in "${pending[@]}"; do summary="$summary; $p"; done
 [ "$top_gds" = 1 ] || summary="$summary; XSTop: $top_doing"
 echo "[blocks] $summary"
-[ "$hardened" = "$total" ] && [ "$top_gds" = 1 ] && exit 0
-exit 2
+# Every block hardened and the top assembled is ok; anything still to come is PARTIAL.
+verdict_exit "$(verdict_of_counts "$((hardened + top_gds))" 0 "$((total - hardened + 1 - top_gds))")"
 }

@@ -83,6 +83,7 @@ usage() { awk 'NR>2 && /^#/ { sub(/^# ?/, ""); print; next } NR>2 { exit }' "$0"
 . "${REPO_DIR}/hdl/scripts/toolchains.sh"   # own submodules, else the main checkout's
 . "${HERE}/tech-keys.sh"                    # the technology rows pnr.txt records
 . "${HERE}/clock.sh"                        # ns_to_ps, the one ns-to-ps conversion
+. "${HERE}/verdict.sh"                      # the 0 / 2 / 42 convention
 
 DESIGN="${DESIGN:-fir}"
 ORFS="${ORFS_DIR}"
@@ -757,7 +758,7 @@ fi
 # non-zero exit is that question's answer, not a failure of the script. A sweep
 # that walks several clocks should therefore read the code rather than run under
 # `set -e` -- 2 is the interesting result, not the accident.
-gate_rc=0
+gate_verdict=ok
 if [ "${coherent}" = 1 ]; then
     unmet=()
     while IFS=$'\t' read -r k v _; do
@@ -792,7 +793,7 @@ if [ "${coherent}" = 1 ]; then
         for u in "${unmet[@]}"; do warn "  ${u}"; done
         warn "the GDS is real and its numbers are in ${PNR_TXT#"${REPO_DIR}/"};"
         warn "  \"meets its ${gate_period:-?} ps target\" is not a claim this run supports."
-        gate_rc=2
+        gate_verdict=PARTIAL
     else
         step "closed   every constraint ORFS measured is met at ${TARGET_PS:-?} ps (setup, hold, DRC, slew, fanout, cap)"
         step "         still NOT signoff — no LVS, no independent DRC, no gate-level sim (TODO #28)"
@@ -804,11 +805,17 @@ elif [ -z "${TO}" ]; then
     # green either. `--to <stage>` is excluded: a run that asked for part of the
     # flow got what it asked for.
     warn "no coherent 6_finish.rpt + GDS to judge — this run cannot say whether ${TOP} closed"
-    gate_rc=2
+    gate_verdict=PARTIAL
 fi
 
 # `make`'s own failure outranks the gate: a run that died in placement has no
-# numbers to judge and its rc is the finding, not a missing constraint report.
-[ "${rc}" = 0 ] || exit ${rc}
-exit ${gate_rc}
+# numbers to judge and its failure is the finding, not a missing constraint
+# report. It is a FAIL whatever make's code: GNU make exits 2 on any error, and
+# passed through, that 2 read as PARTIAL -- "routed, did not close" -- on the
+# board, and --relax-clock took it for a clock to relax rather than an error.
+if [ "${rc}" != 0 ]; then
+    warn "make exited ${rc} — the flow did not finish, so there is no layout to judge"
+    verdict_exit FAIL
+fi
+verdict_exit "${gate_verdict}"
 }; exit

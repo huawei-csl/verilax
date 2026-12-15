@@ -164,6 +164,7 @@ cd "${REPO_DIR}"
 
 [ -f hdl/scripts/local.env ] && . hdl/scripts/local.env
 . "${REPO_DIR}/hdl/scripts/toolchains.sh"   # own submodules, else the main checkout's
+. "${REPO_DIR}/hdl/scripts/verdict.sh"      # 42 is MISSING: hdl/scripts/verdict.sh
 . "${HERE}/tech-keys.sh"                    # the technology rows power.txt records
 
 DESIGN="${DESIGN:-fir}"
@@ -254,7 +255,7 @@ elif [ ! -f "${TESTS_DIR}/fir6_sim.py" ] \
     bad "no activity driver for ${DESIGN} — power needs this design's own stimulus"
     bad "  fir drives VER-STIM-001's vocabulary through designs/fir/tests/sim/fir6_sim.cpp"
     bad "  write the equivalent for ${DESIGN}, or leave the row unserved in its design.yaml"
-    exit 42
+    verdict_exit MISSING
 fi
 
 [ -f "${GATE_V}" ] || die "no ${GATE_V#"${REPO_DIR}/"} — run hdl/scripts/pnr.sh --design ${DESIGN} first"

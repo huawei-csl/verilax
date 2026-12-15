@@ -21,10 +21,14 @@ from __future__ import annotations
 import os
 import sys
 from collections import Counter
+from pathlib import Path
 
 import pytest
 
-GAP = 2
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # scripts/verdict.py
+import verdict as V  # noqa: E402
+
+GAP = V.PARTIAL
 
 
 class Tally:
@@ -47,8 +51,8 @@ class Tally:
 
 def all_skipped(outcomes: Counter[str]) -> bool:
     """Something was collected and run, and none of it passed or failed."""
-    return (sum(outcomes.values()) > 0 and outcomes["passed"] == 0
-            and outcomes["xpassed"] == 0 and outcomes["failed"] == 0)
+    return (sum(outcomes.values()) > 0
+            and V.of_counts(outcomes["passed"] + outcomes["xpassed"], outcomes["failed"]) == "PARTIAL")
 
 
 def main(argv: list[str]) -> int:
@@ -58,7 +62,7 @@ def main(argv: list[str]) -> int:
     tally = Tally()
     rc = int(pytest.main(argv, plugins=[tally]))
     if rc == int(pytest.ExitCode.INTERRUPTED):
-        return 1
+        return V.FAIL
     if rc == int(pytest.ExitCode.OK) and all_skipped(tally.outcomes):
         n = sum(tally.outcomes.values())
         print(f"[unit] GAP: all {n} test(s) were skipped or xfailed — nothing was checked",

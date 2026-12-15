@@ -50,9 +50,10 @@ from pathlib import Path
 
 REPO = Path(os.environ.get("REPO_DIR") or Path(__file__).resolve().parents[2])
 sys.path.insert(0, str(REPO / "scripts"))
+import verdict as V  # noqa: E402  the 0 / 2 / 42 convention
 
 PLATFORM = "asap7"
-MISSING = 42
+MISSING = V.MISSING
 
 IR_BLOCK = re.compile(r"#+ IR report #+\n(.*?)\n#{10,}", re.S)
 IR_FIELD = re.compile(r"^(?P<key>[A-Za-z ]+?)\s*:\s*(?P<value>\S+)", re.M)
@@ -258,7 +259,7 @@ def ir_em(d, variant: str) -> int:
     note("PARTIAL: static IR drop within the limit; dynamic IR drop and electromigration "
          "are not analysed" + (f" ({clause_id} states {dynamic_pct:g} % for dynamic)"
                                 if dynamic_pct is not None else ""))
-    return 2
+    return V.PARTIAL
 
 
 def ir_em_blocks(d, variant: str, layouts: list[tuple[str, str, bool]]) -> int:
@@ -327,7 +328,7 @@ def ir_em_blocks(d, variant: str, layouts: list[tuple[str, str, bool]]) -> int:
         return 1
     note("PARTIAL: every block within the limit; dynamic IR drop and electromigration are "
          "not analysed")
-    return 2
+    return V.PARTIAL
 
 
 # ---------------------------------------------------------------- antennas

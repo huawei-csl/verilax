@@ -159,6 +159,7 @@ def _split(tmp_path: Path, child_body: str, *, old: bool) -> str:
         os.utime(rec, (100, 100))
     script = "\n".join([
         'step() { :; }; bad() { :; }; warn() { :; }; good() { :; }',
+        f'. "{REPO_ROOT / "hdl" / "scripts" / "verdict.sh"}"',
         'declare -A VERDICT SECS NOTE',
         'record() { VERDICT["$1"]="$2"; NOTE["$1"]="${4:-}"; }',
         'EXTRA_ROWS=()',

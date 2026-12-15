@@ -57,7 +57,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-MISSING = 42
+sys.path.append(str(REPO / "scripts"))   # scripts/verdict.py, last so it shadows nothing
+import verdict as V  # noqa: E402
+MISSING = V.MISSING
 
 
 class RtlsimError(RuntimeError):

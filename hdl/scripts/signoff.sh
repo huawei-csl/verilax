@@ -149,6 +149,7 @@ usage() { awk 'NR>2 && /^#/ { sub(/^# ?/, ""); print; next } NR>2 { exit }' "$0"
 
 [ -f "${HERE}/local.env" ] && . "${HERE}/local.env"
 . "${REPO_DIR}/hdl/scripts/toolchains.sh"   # own submodules, else the main checkout's
+. "${REPO_DIR}/hdl/scripts/verdict.sh"      # the 0 / 2 / 42 convention, and the record check
 
 DESIGN="${DESIGN:-fir}"
 ORFS="${ORFS_DIR}"
@@ -893,7 +894,7 @@ glsim_conform() {
     # no oracle to point at an artifact -- a MISSING stage -- and that is exactly
     # what `n/a` means here. Asked before anything else is read, because there is
     # no verdict row to read.
-    if [ "${rc}" = 42 ]; then
+    if [ "$(verdict_of_rc "${rc}" 0 1)" = MISSING ]; then
         record glsim n/a "${secs}" \
             "${DESIGN} has no functional gate to re-point at a netlist (fir has VER-GOLD-001)"
         local said
@@ -1034,18 +1035,14 @@ leg_drc_split() {
         # Anything else -- killed by the OOM killer or a signal, or died in setup --
         # means the child never wrote its answer, and the record on disk is the
         # PREVIOUS run's: reading it would report an old layout's DRC as this one's.
-        case "${crc}" in
-            0|2) ;;
-            *)   errs+="${deck}: the deck run exited ${crc} without an answer (see ${OUT#"${REPO_DIR}/"}/split-${tag}.log); "
-                 continue ;;
+        # Only the SIGNOFF_DRC_REUSE path keeps an older record, and it exits 0.
+        case "$(verdict_of_record "${crc}" "${rec}" "${started}")" in
+            died)   errs+="${deck}: the deck run exited ${crc} without an answer (see ${OUT#"${REPO_DIR}/"}/split-${tag}.log); "
+                    continue ;;
+            stale)  errs+="${deck}: the deck run exited ${crc} and left the previous run's record; "
+                    continue ;;
+            reused) reused+="${deck} ($(date -r "${rec}" '+%F %H:%M')) " ;;
         esac
-        if [ "$(date -r "${rec}" +%s)" -lt "${started}" ]; then
-            # Only the SIGNOFF_DRC_REUSE path keeps an older record, and it exits 0.
-            [ "${crc}" = 0 ] || {
-                errs+="${deck}: the deck run exited ${crc} and left the previous run's record; "
-                continue; }
-            reused+="${deck} ($(date -r "${rec}" '+%F %H:%M')) "
-        fi
         IFS=$'\t' read -r _ verdict secs note < <(awk -F'\t' '$1 == "drc"' "${rec}")
         kept=$(sed -nE 's/^drc_deck\t.* — ([0-9]+) of ([0-9]+) rules.*/\1 \2/p' "${rec}")
         rules=$((rules + ${kept%% *})); all=${kept##* }
@@ -1141,14 +1138,20 @@ step "numbers  ${SIGNOFF_TXT#"${REPO_DIR}/"}"
 #
 # Read back out of the file that was just written, so the verdict and the record
 # rest on the same bytes. See the header for the 0/1/2 split.
-rc=0
-declare -a unmet=() unavailable=() accepted=() notrun=() seen=()
+declare -a unmet=() unavailable=() accepted=() notrun=() seen=() legv=()
 while IFS=$'\t' read -r leg verdict _ note; do
     printf '%s\n' "${ALL_LEGS[@]}" | grep -qxF "${leg}" || continue
     seen+=("${leg}")
+    # Each leg's verdict, folded by verdict_worst below: a disproof is a FAIL,
+    # and every other answer short of a pass leaves the question part-open.
+    case "${verdict}" in
+        pass)             legv+=(ok) ;;
+        disagrees)        legv+=(FAIL) ;;
+        *)                legv+=(PARTIAL) ;;
+    esac
     case "${verdict}" in
         pass)             ;;
-        disagrees)        rc=1; unmet+=("${leg}: ${note}") ;;
+        disagrees)        unmet+=("${leg}: ${note}") ;;
         unsupported|n/a)
             # An accepted gap and an open one are both "no answer", and only one
             # of them is still a question. ASAP7 shipping no LVS deck was DECIDED
@@ -1161,8 +1164,7 @@ while IFS=$'\t' read -r leg verdict _ note; do
                 unavailable+=("${leg}: ${note}")
             fi ;;
         skipped|dry)      notrun+=("${leg}: ${verdict}") ;;
-        *)                unmet+=("${leg}: ${verdict} — ${note}")
-                          [ "${rc}" = 1 ] || rc=2 ;;
+        *)                unmet+=("${leg}: ${verdict} — ${note}") ;;
     esac
 done < <(grep -v '^#' "${SIGNOFF_TXT}")
 
@@ -1173,7 +1175,7 @@ done < <(grep -v '^#' "${SIGNOFF_TXT}")
 for leg in "${ALL_LEGS[@]}"; do
     if ! printf '%s\n' "${seen[@]:-}" | grep -qxF "${leg}"; then
         unmet+=("${leg}: no row in ${SIGNOFF_TXT##*/} — this record answers fewer questions than it has")
-        [ "${rc}" = 1 ] || rc=2
+        legv+=(PARTIAL)
     fi
 done
 
@@ -1185,9 +1187,7 @@ done
 # check; and ASAP7 having no LVS deck is permanent, decided, and written down
 # (TODO #75). All three cost the run its exit 0, and only the last of them is
 # the ceiling rather than a shortfall.
-if [ "${#unavailable[@]}" -gt 0 ] || [ "${#accepted[@]}" -gt 0 ] || [ "${#notrun[@]}" -gt 0 ]; then
-    [ "${rc}" = 0 ] && rc=2
-fi
+rc=$(verdict_code "$(verdict_worst "${legv[@]}")")
 
 if [ "${rc}" = 1 ]; then
     bad "NOT SIGNED OFF — the routed netlist disagrees with the model."

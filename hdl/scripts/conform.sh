@@ -84,6 +84,7 @@ cd "${REPO_DIR}"
 
 [ -f hdl/scripts/local.env ] && . hdl/scripts/local.env
 . "${REPO_DIR}/hdl/scripts/toolchains.sh"   # own submodules, else the main checkout's
+. "${REPO_DIR}/hdl/scripts/verdict.sh"      # 42 is MISSING: hdl/scripts/verdict.sh
 
 DESIGN="${DESIGN:-fir}"
 AGAINST=""
@@ -281,7 +282,7 @@ if [ "${ORACLE}" != firmware ] && [ "${HANDWRITTEN}" = 0 ] && [ "${DESIGN_HAS_IM
     printf '    \033[33m↳\033[0m %s\n' \
         "${DESIGN} has no ${DESIGN_HDL:-pyCircuit} implementation, so there is no ${AGAINST} artifact to check" \
         "scripts/ndf2rtl.py --design ${DESIGN}"
-    exit 42
+    verdict_exit MISSING
 fi
 
 if [ ! -f "${NETLIST}" ]; then
@@ -686,7 +687,7 @@ conform_differential() {
         printf '    \033[33m↳\033[0m %s\n' \
             "${DESIGN}'s RTL leg is its own system harness, not this script" \
             "see its design.yaml: conform-rtl is n/a and names the stage that does it"
-        return 42
+        return "${VERDICT_MISSING}"
     fi
 
     local -a cellargs=()
@@ -758,7 +759,7 @@ case "${ORACLE}" in
             "${DESIGN} has no oracle this script can point at an artifact" \
             "fir has one because CHR-SCOPE-002 defines conformance as equality with a golden model" \
             "a compute design's is a differential test against its architecture model, and it brings the harness that runs it"
-        exit 42
+        verdict_exit MISSING
         ;;
 esac
 }; exit

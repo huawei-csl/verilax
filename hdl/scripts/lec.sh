@@ -121,6 +121,7 @@ usage() { awk 'NR>2 && /^#/ { sub(/^# ?/, ""); print; next } NR>2 { exit }' "$0"
 
 [ -f "${HERE}/local.env" ] && . "${HERE}/local.env"
 . "${REPO_DIR}/hdl/scripts/toolchains.sh"   # own submodules, else the main checkout's
+. "${REPO_DIR}/hdl/scripts/verdict.sh"      # the 0 / 2 / 42 convention
 
 # The design decides the top module and the build root it reads from; both come
 # from designs/<name>/design.yaml (TODO #61). TOP and OUT_DIR still win when set
@@ -534,11 +535,17 @@ fi
 # implement the RTL. A timeout is not a finding, it is an unanswered question --
 # reported as such, and not dressed up as either result. flow.sh keeps the two
 # apart too: exit 1 is FAIL, exit 2 is PARTIAL.
-[ "${n_unproven}" = 0 ] && [ "${n_error}" = 0 ] || exit 1
-[ "${n_timeout}" = 0 ] || { warn "${n_timeout} module(s) did not converge in ${TIMEOUT}s — the table names them"; exit 2; }
-# Every row that ran is PROVEN, yet the claim the stage exists for -- mapped(TOP)
-# implements RTL(TOP) -- is still open: the top was not checked (a module list,
-# --skip) or a module in its subtree never ran. That is a gap, not a pass, so it
-# exits PARTIAL like a timeout does; a green per-module table must not stand for it.
-[ "${top_proven}" = 1 ] || { warn "${TOP} is not proven transitively — the run is partial"; exit 2; }
+#
+# Every row that ran can be PROVEN while the claim the stage exists for --
+# mapped(TOP) implements RTL(TOP) -- is still open: the top was not checked (a
+# module list, --skip) or a module in its subtree never ran. That is a gap, not
+# a pass, so it counts as an open question like a timeout does; a green
+# per-module table must not stand for it.
+open_q=$(( n_timeout + (top_proven == 1 ? 0 : 1) ))
+lec_verdict=$(verdict_of_counts "${n_proven}" "$((n_unproven + n_error))" "${open_q}")
+if [ "${lec_verdict}" = PARTIAL ]; then
+    [ "${n_timeout}" = 0 ] || warn "${n_timeout} module(s) did not converge in ${TIMEOUT}s — the table names them"
+    [ "${top_proven}" = 1 ] || [ "${n_timeout}" != 0 ] || warn "${TOP} is not proven transitively — the run is partial"
+fi
+verdict_exit "${lec_verdict}"
 }; exit

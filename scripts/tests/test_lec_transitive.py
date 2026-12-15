@@ -27,11 +27,12 @@ def _tail() -> str:
 
 def _run(verdicts: dict[str, str], kids: dict[str, str], *, timeout: int = 0) -> int:
     lines = [
+        f'. "{REPO_ROOT / "hdl" / "scripts" / "verdict.sh"}"',
         'warn() { :; }',
         'declare -A VERDICT KIDS',
         'TOP=top; TIMEOUT=1',
         f'targets="{" ".join(verdicts)}"',
-        f'n_unproven=0; n_error=0; n_timeout={timeout}',
+        f'n_proven={sum(v == "PROVEN" for v in verdicts.values())}; n_unproven=0; n_error=0; n_timeout={timeout}',
     ]
     lines += [f'VERDICT[{m}]={v}' for m, v in verdicts.items()]
     lines += [f'KIDS[{m}]="{k}"' for m, k in kids.items()]

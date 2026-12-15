@@ -7,7 +7,7 @@ printed a green `pnr` row for a design whose own `pnr.txt` led with WNS
 skims said `ok`.
 
 The fix is a conjunction of four things, and each of them is one line long — a
-`gate_rc`, a name in `PARTIAL_STAGES`, and two status tests in the report. Any
+`gate_verdict`, a name in `PARTIAL_STAGES`, and two status tests in the report. Any
 one of them silently reverting restores the false green, which is exactly the
 class of defect nobody notices, so this file pins all four.
 
@@ -59,7 +59,7 @@ _DSPEC.loader.exec_module(DM)
 # other five were checked.
 AXES = ("setup", "hold", "drc", "max_slew", "max_fanout", "max_cap")
 
-GATE_ANCHOR = "\ngate_rc=0\n"
+GATE_ANCHOR = "\ngate_verdict=ok\n"
 
 # Two real records the gate has to separate, keys and values as pnr.sh writes
 # them: a large design's 2026-08-31 route, which ROUTED and did not close, and
@@ -97,18 +97,19 @@ def run_gate(pnr_txt: Path | None, *, coherent: int = 1, to: str = "",
              rc: int = 0) -> tuple[int, str]:
     """Execute pnr.sh's gate block against a synthetic pnr.txt.
 
-    Everything after the `gate_rc=0` anchor is the gate, and it reads only the
+    Everything after the `gate_verdict=ok` anchor is the gate, and it reads only the
     variables set here — so the block runs unmodified and this test cannot drift
     from the script the way a re-implementation would.
     """
     text = PNR_SH.read_text(encoding="utf-8")
     assert text.count(GATE_ANCHOR) == 1, (
-        f"{PNR_SH.name} no longer has exactly one `gate_rc=0` line — the gate "
+        f"{PNR_SH.name} no longer has exactly one `gate_verdict=ok` line — the gate "
         "cannot be lifted out, and this file is testing nothing"
     )
     block = text.split(GATE_ANCHOR, 1)[1]
     prelude = "\n".join([
         "set -euo pipefail",
+        f". {shlex.quote(str(REPO_ROOT / 'hdl' / 'scripts' / 'verdict.sh'))}",
         "warn() { printf '[pnr] warn: %s\\n' \"$*\" >&2; }",
         "step() { printf '[pnr] %s\\n' \"$*\"; }",
         f"REPO_DIR={shlex.quote(str(REPO_ROOT))}",
@@ -118,7 +119,7 @@ def run_gate(pnr_txt: Path | None, *, coherent: int = 1, to: str = "",
         f"rc={rc}",
         f"coherent={coherent}",
         f"PNR_TXT={shlex.quote(str(pnr_txt) if pnr_txt else '/nonexistent')}",
-        "gate_rc=0",
+        "gate_verdict=ok",
         "",
     ])
     proc = subprocess.run(["bash", "-c", prelude + block],
@@ -185,6 +186,14 @@ def test_makes_own_failure_outranks_the_gate(tmp_path: Path) -> None:
     """A run that died in placement has no numbers to judge; its rc is the finding."""
     code, _ = run_gate(write_pnr_txt(tmp_path, FIR), rc=1)
     assert code == 1
+
+
+def test_makes_exit_2_is_a_failure_not_partial(tmp_path: Path) -> None:
+    """GNU make exits 2 on any error. Passed through, it read as PARTIAL -- routed
+    and not closed -- and --relax-clock went on to a slower clock over a crash."""
+    code, out = run_gate(write_pnr_txt(tmp_path, FIR), rc=2)
+    assert code == 1, out
+    assert "make exited 2" in out
 
 
 def test_a_partial_target_is_not_gated(tmp_path: Path) -> None:

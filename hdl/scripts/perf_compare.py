@@ -47,9 +47,12 @@ import math
 import sys
 from pathlib import Path
 
+sys.path.append(str(Path(__file__).resolve().parents[2] / "scripts"))   # scripts/verdict.py, last so it shadows nothing
+import verdict as V  # noqa: E402
+
 QUIET = 2000          # cycles of silence before the budget that make a run drained
-MISSING = 42
-PARTIAL = 2
+MISSING = V.MISSING
+PARTIAL = V.PARTIAL
 
 
 def _drift():

@@ -32,11 +32,12 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "${HERE}/../../../.." && pwd)"
+. "${REPO_DIR}/hdl/scripts/verdict.sh"   # the 0 / 2 / 42 convention
 DESIGN=""
 MAX_CYCLES="${ISA_CYCLES:-60000}"
 PROGRAMS="${ISA_PROGRAMS:-0}"
 
-die() { printf '\033[31m[verify-isa]\033[0m %s\n' "$*" >&2; exit 2; }
+die() { printf '\033[31m[verify-isa]\033[0m %s\n' "$*" >&2; verdict_exit PARTIAL; }
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -69,6 +70,6 @@ set +e
 rc=${PIPESTATUS[0]}
 set -e
 case "${rc}" in
-    0|1|2) exit "${rc}" ;;
+    0|1|2) verdict_exit "$(verdict_of_rc "${rc}" 1)" ;;
     *) die "the comparator could not judge the streams (exit ${rc}); ${OUT}/report.txt" ;;
 esac

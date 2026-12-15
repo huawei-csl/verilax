@@ -351,6 +351,7 @@ cd "${REPO_DIR}"
 # hdl/ script it calls resolves the same two directories.
 . hdl/scripts/toolchains.sh
 . hdl/scripts/clock.sh        # ns_to_ps, the one ns-to-ps conversion
+. hdl/scripts/verdict.sh      # what a stage's exit code says: 0 ok, 2 PARTIAL, 42 MISSING
 
 PYTHON="${PYTHON:-python3}"
 PYCIRCUIT_BIN="${PYCIRCUIT_BIN:-${PYCIRCUIT6_BIN:-${PYCIRCUIT_ROOT}/.pycircuit_out/toolchain/install/bin}}"
@@ -516,7 +517,7 @@ missing() {
     local what="$1"; shift
     printf '\033[33m  # %s\033[0m\n' "$what"
     for reason in "$@"; do printf '    \033[33m↳\033[0m %s\n' "${reason}"; done
-    return 42
+    return "${VERDICT_MISSING}"
 }
 
 # A missing host tool is not a repository defect: say which tool and why this
@@ -675,7 +676,7 @@ stage_impl() {
             "the NDF specifies ${DESIGN} completely; no ${DESIGN_HDL:-pyCircuit} source implements it" \
             "write it, or have it written:  scripts/ndf2rtl.py --design ${DESIGN}" \
             "planned as TODO.md #62/#63"
-        return 42
+        return "${VERDICT_MISSING}"
     fi
     local n loc
     n=$(find "${REPO_DIR}/${DESIGN_RTL_ROOT}" -name '*.py' | wc -l)
@@ -693,7 +694,7 @@ needs_impl() {
     missing "$1" \
         "${DESIGN} has no ${DESIGN_HDL:-pyCircuit} implementation — see the impl stage above" \
         "scripts/ndf2rtl.py --design ${DESIGN}"
-    return 42
+    return "${VERDICT_MISSING}"
 }
 
 # The wider gate, for the stages that map RTL to cells (TODO #97). They need RTL
@@ -707,7 +708,7 @@ needs_rtl() {
         "${DESIGN} has no RTL to map — no pyCircuit source (see the impl stage above), and no SystemVerilog of its own" \
         "either implement it:  scripts/ndf2rtl.py --design ${DESIGN}" \
         "or have the design name its own sources in designs/${DESIGN}/pnr/config.mk (export VERILOG_FILES)"
-    return 42
+    return "${VERDICT_MISSING}"
 }
 
 # Which of the two a stage's manifest asked for. An absent or unrecognised value
@@ -750,13 +751,13 @@ run_stage() {
     if [ -z "${cmd}" ]; then
         [ -n "${miss}" ] || die "stage ${s}: harness.yaml gives it no command and no missing body"
         eval "missing ${miss}"
-        return 42
+        return "${VERDICT_MISSING}"
     fi
 
     # Every stage below `impl` needs a source to act on, and a design that has
     # none is a gap the repository owes rather than a failure. Which source —
     # pyCircuit's, or RTL of any provenance — is the manifest's `needs-impl`.
-    [ -n "${impl}" ] && { eval "needs_source ${impl} ${gap}" || return 42; }
+    [ -n "${impl}" ] && { eval "needs_source ${impl} ${gap}" || return "${VERDICT_MISSING}"; }
 
     # A tool the stage cannot run without. A warning and rc 1, never a skip: a
     # verification stage that skips reports green over a hole.
@@ -771,7 +772,7 @@ run_stage() {
     # manifest's own reasons, for `needs_impl`'s reason.
     if [ -n "${requires}" ]; then
         eval "local want=${requires}"
-        [ -e "${want}" ] || { eval "missing ${miss}"; return 42; }
+        [ -e "${want}" ] || { eval "missing ${miss}"; return "${VERDICT_MISSING}"; }
     fi
 
     # The commands, in order, each one only if the one before it succeeded —
@@ -784,9 +785,11 @@ run_stage() {
         [ -z "${line}" ] && continue
         eval "run ${line}" || {
             rc=$?
-            if [ "${rc}" = 42 ] && ! printf '%s\n' ${FLOW_MISSING_42:-} | grep -qxF "${s}"; then
+            speaks_42=0
+            printf '%s\n' ${FLOW_MISSING_42:-} | grep -qxF "${s}" && speaks_42=1
+            if [ "${rc}" = "${VERDICT_MISSING}" ] && [ "$(verdict_of_rc "${rc}" 1 "${speaks_42}")" = FAIL ]; then
                 printf '\033[31m[flow] %s: its command exited 42, which this stage does not use for MISSING — a failure\033[0m\n' "${s}"
-                return 1
+                return "${VERDICT_FAIL}"
             fi
             return "${rc}"
         }
@@ -835,10 +838,11 @@ pnr_relax() {
         run bash hdl/scripts/pnr.sh "${args[@]}" || rc=$?
 
         slack="$(sed -nE 's/^setup_slack_ns\t(-?[0-9.]+).*/\1/p' "${txt}" 2>/dev/null | head -1)"
-        case "${rc}" in
-            0) verdict=closed ;;
-            2) verdict=not-closed ;;
-            *) verdict=error ;;
+        # pnr.sh speaks PARTIAL (`on-exit-2: partial`): routed and not closed.
+        case "$(verdict_of_rc "${rc}" 1)" in
+            ok)      verdict=closed ;;
+            PARTIAL) verdict=not-closed ;;
+            *)       verdict=error ;;
         esac
         printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
             "${n}" "${period_ps}" "${variant}" "${rc}" "${slack:-}" "${verdict}" >> "${tsv}"
@@ -846,9 +850,9 @@ pnr_relax() {
         # A make failure is not an unmet constraint. There are no numbers to
         # judge and no slower clock that would fix it, so its own code is the
         # finding -- exactly the split pnr.sh keeps between exit 1 and exit 2.
-        case "${rc}" in
-            0) winner="${variant}"; winner_ps="${period_ps}"; break ;;
-            2) ;;
+        case "${verdict}" in
+            closed)     winner="${variant}"; winner_ps="${period_ps}"; break ;;
+            not-closed) ;;
             *) printf 'winner\t%s\t%s\t%s\t\terror\n' "${period_ps}" "${variant}" "${rc}" >> "${tsv}"
                warn "attempt ${n} did not produce a judgeable run (pnr.sh exit ${rc}) — the search stops here"
                return "${rc}" ;;
@@ -927,7 +931,7 @@ stage_pnr() {
     # list below says which files it is.
     if [ -f hdl/scripts/pnr.sh ] && [ -f "${DESIGN_DIR}/pnr/config.mk" ] \
        && [ -f "${DESIGN_DIR}/pnr/constraint.sdc" ]; then
-        needs_source "${FLOW_IMPL_pnr:-}" "hdl/scripts/pnr.sh --design ${DESIGN}" || return 42
+        needs_source "${FLOW_IMPL_pnr:-}" "hdl/scripts/pnr.sh --design ${DESIGN}" || return "${VERDICT_MISSING}"
         # A design hardened BY BLOCK (xiangshan, D-0011) is never placed and routed
         # flat: its blocks run on the cluster and its top over their abstracts, and
         # this stage reports what those runs left in the build root rather than
@@ -988,7 +992,7 @@ stage_pnr() {
         [ -n "${h}" ] && printf '    \033[32m✓\033[0m %s\n' "${h}"
     done
     printf '    \033[33m↳\033[0m no GDS has ever been produced for %s (report F25) — planned as TODO.md #26\n' "${DESIGN}"
-    return 42
+    return "${VERDICT_MISSING}"
 }
 
 # Three checks over the GDS `pnr` produced (TODO #28): KLayout DRC with ASAP7's
@@ -1015,7 +1019,7 @@ stage_signoff() {
     local call="hdl/scripts/signoff.sh --design ${DESIGN}"
     [ "${PNR_VARIANT}" = base ] || call="${call} --variant ${PNR_VARIANT}"
     if [ -f hdl/scripts/signoff.sh ] && [ -f "${gds}" ]; then
-        needs_rtl "${call}" || return 42
+        needs_rtl "${call}" || return "${VERDICT_MISSING}"
         need make "the DRC leg runs through ORFS's own make target" || return 1
         run bash hdl/scripts/signoff.sh --design "${DESIGN}" --variant "${PNR_VARIANT}"
         return $?
@@ -2364,12 +2368,19 @@ for s in "${SELECTED[@]}"; do
     rc="$(cat "${RUN_DIR}/.stage-rc" 2>/dev/null || echo 1)"
     rm -f "${RUN_DIR}/.stage-rc"
     COST="$(cost_cols)"
-    if [ "${rc}" = 0 ]; then
+    # The stage's exit code, read through the one convention (hdl/scripts/verdict.sh).
+    # A 2 is PARTIAL only from a stage that declares `on-exit-2: partial`. A 42 is
+    # always MISSING here: run_stage has already turned a command's 42 from a
+    # stage that does not speak that protocol into a failure.
+    speaks_2=0
+    printf '%s\n' "${PARTIAL_STAGES[@]}" | grep -qxF "$s" && speaks_2=1
+    verdict="$(verdict_of_rc "${rc}" "${speaks_2}" 1)"
+    if [ "${verdict}" = ok ]; then
         STATUS[$s]=ok
         stamp_stage "$s"
-    elif [ "${rc}" = 42 ]; then
+    elif [ "${verdict}" = MISSING ]; then
         STATUS[$s]=MISSING; MISSING_N=$((MISSING_N + 1))
-    elif [ "${rc}" = 2 ] && printf '%s\n' "${PARTIAL_STAGES[@]}" | grep -qxF "$s"; then
+    elif [ "${verdict}" = PARTIAL ]; then
         # Not green and not a finding: the stage ran, answered part of its
         # question and said which part it could not reach. Its own log names the
         # modules; this row must not claim more or less than that.
@@ -2695,12 +2706,9 @@ fi
 if [ -n "${STOPPED}" ]; then
     case "${STOPPED}" in INT) exit 130 ;; HUP) exit 129 ;; *) exit 143 ;; esac
 fi
-[ "${FAILED}" -gt 0 ] && exit 1
-[ "${MISSING_N}" -gt 0 ] && [ "${ALLOW_MISSING}" = 0 ] && exit 2
+# Then 1 for any FAIL, 2 for any MISSING or unserved stage, 3 for any PARTIAL.
 # `unserved` is the same kind of claim as MISSING -- the design is owed the stage
 # and this repository cannot give it -- so it costs the run its exit 0 the same
 # way. `n/a` does not: the design has no need of the stage. Exiting 0 on both
 # would collapse exactly the distinction the two verdicts exist to keep.
-[ "${UNSERVED_N}" -gt 0 ] && [ "${ALLOW_MISSING}" = 0 ] && exit 2
-[ "${PARTIAL_N}" -gt 0 ] && exit 3
-exit 0
+exit "$(verdict_run_rc "${FAILED}" "${MISSING_N}" "${UNSERVED_N}" "${PARTIAL_N}" "${ALLOW_MISSING}")"

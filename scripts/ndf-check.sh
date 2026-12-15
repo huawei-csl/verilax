@@ -46,6 +46,7 @@
 set -euo pipefail
 
 REPO_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+. "${REPO_DIR}/hdl/scripts/verdict.sh"   # the 0 / 2 / 42 convention
 PYTHON=${PYTHON:-python3}
 DESIGN=""
 UPDATE=0
@@ -61,7 +62,7 @@ while [ $# -gt 0 ]; do
         --strict)      STRICT=1; shift ;;
         --no-coverage) COVERAGE=0; shift ;;
         -h|--help)     sed -n '2,35p' "${BASH_SOURCE[0]}" | sed 's/^# \?//'; exit 0 ;;
-        -*)            echo "ndf-check: unknown argument $1" >&2; exit 2 ;;
+        -*)            echo "ndf-check: unknown argument $1" >&2; verdict_exit FAIL ;;
         *)             FILES+=("$1"); shift ;;
     esac
 done
@@ -397,7 +398,7 @@ fi
 if [ "${STRICT}" = 1 ] && [ "${owed_total}" -gt 0 ]; then
     printf '\033[33m[ndf-check] PARTIAL\033[0m %s clause(s) owed, 0 errors — the tree is sound as far as it goes\n' "${owed_total}"
     step "         owed = a clause nobody has written yet, not a defect; ${REPORT#"${REPO_DIR}/"} names each one"
-    exit 2
+    verdict_exit PARTIAL
 fi
 
 if [ "${under}" = 1 ]; then

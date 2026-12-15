@@ -33,6 +33,7 @@ set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "${HERE}/../../../.." && pwd)
+. "${REPO}/hdl/scripts/verdict.sh"   # the 0 / 2 / 42 convention
 D="${REPO}/designs/xiangshan"
 EMU_SH="${D}/hw/sim/emu.sh"
 
@@ -91,8 +92,13 @@ for img in "${corpus[@]}"; do
 done
 
 column -t -s $'\t' "${OUT}/summary.tsv"
-if   [ "${fail}" -gt 0 ];   then say "${fail} of ${#corpus[@]} failed against NEMU"; exit 1
-elif [ "${capped}" -gt 0 ]; then say "PARTIAL: ${capped} of ${#corpus[@]} capped at ${CYCLES} cycles before their trap"; exit 2
-else say "all ${#corpus[@]} agree with NEMU to their good trap"; exit 0
-fi
+# A capped program is an open question; an empty corpus checked nothing.
+isa_verdict=$(verdict_of_counts "$(( ${#corpus[@]} - fail - capped ))" "${fail}" "${capped}")
+case "${isa_verdict}" in
+    FAIL)    say "${fail} of ${#corpus[@]} failed against NEMU" ;;
+    PARTIAL) [ "${capped}" -gt 0 ] || { say "PARTIAL: no program ran — the corpus is empty"; }
+             [ "${capped}" = 0 ] || say "PARTIAL: ${capped} of ${#corpus[@]} capped at ${CYCLES} cycles before their trap" ;;
+    *)       say "all ${#corpus[@]} agree with NEMU to their good trap" ;;
+esac
+verdict_exit "${isa_verdict}"
 }; exit

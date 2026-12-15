@@ -101,6 +101,7 @@ def sandbox(tmp_path: Path) -> Path:
         (repo / d).mkdir(parents=True)
     shutil.copy(RTLSIM, repo / "hdl/scripts/rtlsim.sh")
     shutil.copy(RTLSIM.parent / "toolchains.sh", repo / "hdl/scripts/toolchains.sh")
+    shutil.copy(RTLSIM.parent / "verdict.sh", repo / "hdl/scripts/verdict.sh")
     (repo / "designs/x/build/soc/variants/baseline_cva6/cva6ara_soc_pkg.sv").touch()
     # One program, so --run and --check get past "no programs" to the verdict
     # the host gate is actually being asked for.
