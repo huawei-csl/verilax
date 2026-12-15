@@ -12,7 +12,8 @@ committed ledger is well formed; `collect` reads the run that wrote a record and
 no other; a run's commit is cited only when main has it, or when the branch
 commit landed with the design's inputs unchanged; a row changes only when its
 figure changes; and `gate` fails a report line that adds a measured figure
-without a citation.
+without a citation, or cites a commit main does not have — which `audit`
+names `unresolved`.
 """
 from __future__ import annotations
 
@@ -311,11 +312,19 @@ def test_a_stale_region_is_rewritten():
 def test_gate_flags_an_uncited_measured_figure(repo: Path):
     base = _commit(repo, "README.md", "# r\n", "readme")
     _commit(repo, "README.md", "# r\nfir closes at 113 ps with +1 ps of slack.\n"
-            "measured at `5ec31041`: 453 µm².\n"
+            f"measured at `{base[:8]}`: 453 µm².\n"
             "the spec asks for 400 MHz <!-- target -->\n"
             "see [ledger](designs/fir/RESULTS.tsv): 7.1 mW\n", "numbers")
     hits = RL.gate(base, repo)
     assert len(hits) == 1 and "113 ps" in hits[0]
+
+
+def test_gate_flags_a_citation_main_does_not_have(repo: Path):
+    base = _commit(repo, "README.md", "# r\n", "readme")
+    _commit(repo, "README.md", "# r\nthe sweep was run at `deadbeef`, nothing else.\n"
+            "pins upstream Ara at `ab4158ae`\n", "a gone commit")
+    hits = RL.gate(base, repo)
+    assert len(hits) == 1 and "cites deadbeef" in hits[0]
 
 
 def test_gate_ignores_the_generated_region(repo: Path):
@@ -325,13 +334,30 @@ def test_gate_ignores_the_generated_region(repo: Path):
     assert RL.gate(base, repo) == []
 
 
-def test_audit_reads_a_section_from_its_heading_only(tmp_path: Path):
-    log = tmp_path / "LOG.md"
-    log.write_text("## I1 — at `5ec31041`\n"
+def test_audit_reads_a_section_from_its_heading_only(repo: Path):
+    c = _git(repo, "rev-parse", "HEAD")[:8]
+    log = repo / "LOG.md"
+    log.write_text(f"## I1 — at `{c}`\n"
                    "the adder binds, and the next steps\n"
                    "#130d's work on the paths that bind within 2 ps.\n"
                    "```text\n# a comment in a block, 3 ps\n```\n"
                    "## I2 — no commit\n"
                    "the pair misses by 4 ps.\n")
-    verdicts = {n: v for _, n, _, v in RL.audit([log], tmp_path)}
+    verdicts = {n: v for _, n, _, v in RL.audit([log], repo)}
     assert verdicts == {3: "section", 5: "section", 8: "uncited"}
+
+
+def test_audit_names_a_citation_main_cannot_resolve(repo: Path):
+    on_main = _git(repo, "rev-parse", "HEAD")[:8]
+    _git(repo, "checkout", "-q", "-b", "wt")
+    branch = _commit(repo, "designs/d/pnr/config.mk", "b\n", "on a branch")[:8]
+    _git(repo, "checkout", "-q", "main")
+    log = repo / "LOG.md"
+    log.write_text(f"## I1 — measured at `{branch}`\n"         # 1: a branch commit
+                   "the pair misses by 4 ps.\n"                 # 2: its section cites nothing main has
+                   f"## I2 — at `{on_main}`, pyCircuit `1afc298a`\n"   # 3: another repository's id
+                   "the pair closes by 1 ps.\n"                 # 4
+                   "Nested, at `a2df1a42` / `52768c97`.\n"      # 5: a submodule's pins, no figure
+                   f"cites `{branch}` and nothing else\n")      # 6: unresolved, figure or not
+    verdicts = {n: v for _, n, _, v in RL.audit([log], repo)}
+    assert verdicts == {1: "unresolved", 2: "uncited", 4: "section", 6: "unresolved"}

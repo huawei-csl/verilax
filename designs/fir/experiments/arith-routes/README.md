@@ -64,8 +64,8 @@ which Verilog widens *before* inverting, and every cycle mismatched.
 
 ## RESULT
 
-**Measured 2026-09-28** at `ea4c110` (TODO #117's branch; the design tree at that
-commit is `main`'s `29464ab`), ASAP7 TT with hold at FF, over the `build/fir6_top.v`
+**Measured 2026-09-28** on TODO #117's branch, at a commit no history on `main` keeps
+(its design tree is `main`'s `29464ab`; the experiment landed as `9604aed`), ASAP7 TT with hold at FF, over the `build/fir6_top.v`
 a cold `flow.sh --to rtl` emitted there — byte-identical to the RTL the clock
 sweep measured. Both probes matched the emitted RTL on all **37 318** results the
 bench produced. Every layout routed with **0 detailed-route DRC violations** and

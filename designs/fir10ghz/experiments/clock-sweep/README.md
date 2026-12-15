@@ -97,7 +97,7 @@ designs/fir10ghz/experiments/clock-sweep/plot.py \
 
 ## RESULT — fir10ghz at 153.8 ps, latency six, 2026-10-23
 
-**Measured 2026-10-23** at `8078f4f` (TODO #134c), ASAP7 TT with hold at FF, on
+**Measured 2026-10-23** at `b1c6e7b0` (on its branch, before it landed; TODO #134c), ASAP7 TT with hold at FF, on
 [D-0027](../../ndf/decisions/D-0027.md)'s build — D-0025's, with the `rst` port
 a two-cycle path under [D-0026](../../ndf/decisions/D-0026.md)'s reset protocol
 and the first product stage's signs as one parity held with the coefficient —

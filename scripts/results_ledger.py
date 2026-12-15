@@ -21,7 +21,11 @@ nobody else can see. This keeps a tracked ledger per design instead:
     tables [--check]               regenerate the README result tables from the
                                    ledgers (--check: exit 1 when one is stale)
     gate --base REV                a branch that adds a measured figure to a
-                                   tracked report without a citation fails
+                                   tracked report without a citation, or a line
+                                   citing a commit main does not have, fails
+    audit [PATH…] [--summary]      every line of the reports that states a figure,
+                                   and whether it is cited; and every line citing
+                                   a commit main does not have (`unresolved`)
 
 Columns of a ledger row:
 
@@ -611,19 +615,59 @@ def tables(repo: Path = REPO, write: bool = True) -> list[str]:
 # ── gate ─────────────────────────────────────────────────────────────────────
 
 GATED = ("README.md", "designs/README.md", "designs/*/hw/README.md",
-         "designs/*/ITERATIONS.md", "designs/*/experiments/README.md")
+         "designs/*/ITERATIONS.md", "designs/*/experiments/README.md",
+         "designs/*/report/*.md")
 MEASURE = re.compile(
     r"(?<![\w.])[-+−]?\d[\d  ,.]*\s?(?:ps|ns|MHz|GHz|µm²|um2|mm²|mW|µW|uW|W)\b"
     r"|\b\d[\d  ,]*\s+(?:DRC\s+)?violations\b")
 HEADING = re.compile(r"#{1,6}\s")
 CITED = re.compile(r"`[0-9a-f]{7,40}`|RESULTS\.tsv|<!-- (?:target|not measured) -->")
+COMMIT = re.compile(r"`([0-9a-f]{7,40})`")
+# A commit of another repository, named as such in the words before the id (since
+# the previous id on the line): a submodule's or a vendored tree's pin, pyCircuit's
+# or Spire's own history. Such an id is not this repository's to resolve.
+FOREIGN = re.compile(r"pyCircuit|Spire|submodule|upstream|Nested|Bender|\bpin(?:s|ned)?\b",
+                     re.I)
 
 
-def gate(base: str, repo: Path = REPO) -> list[str]:
-    """Added lines in a gated report that state a measured figure with no citation."""
+class Commits:
+    """Whether a cited id is a commit `main` has: one of main's commits, or a
+    submodule pin main's tree records. Ids are abbreviations, so a prefix match."""
+
+    def __init__(self, repo: Path = REPO, main: str = "main"):
+        ref = main if git("rev-parse", "--verify", "-q", main, repo=repo).returncode == 0 \
+            else "HEAD"
+        self.shas = git("rev-list", ref, repo=repo).stdout.split()
+        self.shas += [ln.split()[2] for ln in git("ls-tree", "-r", ref, repo=repo
+                                                  ).stdout.splitlines()
+                      if ln.split()[1:2] == ["commit"]]
+        self._seen: dict[str, bool] = {}
+
+    def has(self, cid: str) -> bool:
+        if cid not in self._seen:
+            self._seen[cid] = any(s.startswith(cid) for s in self.shas)
+        return self._seen[cid]
+
+    def unresolved(self, text: str) -> list[str]:
+        """The ids `text` cites that main does not have, other repositories' aside."""
+        out, prev, foreign = [], 0, False
+        for m in COMMIT.finditer(text):
+            before, prev = text[prev:m.start()][-80:], m.end()
+            # `a2df1a42` / `52768c97`: a list of ids carries the name before its first.
+            foreign = bool(FOREIGN.search(before)) or (
+                foreign and before.strip(" */,") in ("", "and", "or"))
+            if not foreign and not self.has(m.group(1)):
+                out.append(m.group(1))
+        return out
+
+
+def gate(base: str, repo: Path = REPO, main: str = "main") -> list[str]:
+    """Added lines in a gated report that state a measured figure with no citation,
+    or cite a commit main does not have."""
     diff = git("diff", "-U0", f"{base}", "HEAD", "--", *GATED, repo=repo).stdout
     hits, path, in_region = [], "", False
     regions = _generated_lines(repo)
+    commits = Commits(repo, main)
     for line in diff.splitlines():
         if line.startswith("+++ "):
             path = line[6:] if line.startswith("+++ b/") else ""
@@ -637,6 +681,11 @@ def gate(base: str, repo: Path = REPO) -> list[str]:
         text = line[1:]
         in_region = lineno in regions.get(path, set())
         lineno += 1
+        bad = commits.unresolved(text)
+        if bad:
+            hits.append(f"{path}:{lineno - 1}: cites {', '.join(bad)}, which main does not "
+                        f"have — {text.strip()[:100]}")
+            continue
         if in_region or not MEASURE.search(text) or CITED.search(text):
             continue
         hits.append(f"{path}:{lineno - 1}: {text.strip()[:120]}")
@@ -657,12 +706,20 @@ def _generated_lines(repo: Path) -> dict[str, set[int]]:
     return out
 
 
-def audit(paths: list[Path], repo: Path = REPO) -> list[tuple[str, int, str, str]]:
+VERDICTS = ("unresolved", "uncited", "section", "cited", "generated")
+
+
+def audit(paths: list[Path], repo: Path = REPO,
+          main: str = "main") -> list[tuple[str, int, str, str]]:
     """(file, line, text, verdict) for every line of `paths` stating a measured
     figure: `generated` (inside a results region), `cited` (the line names a
     commit or a ledger), `section` (its Markdown section does, as a log that
-    states its commit once per entry does) or `uncited`."""
+    states its commit once per entry does) or `uncited` — and for every line,
+    figure or not, that cites a commit main does not have: `unresolved` (a
+    branch commit `land` rebased away, or one a history rewrite renamed; another
+    repository's id, named as such, is not one)."""
     regions = _generated_lines(repo)
+    commits = Commits(repo, main)
     out = []
     for path in paths:
         try:
@@ -683,9 +740,12 @@ def audit(paths: list[Path], repo: Path = REPO) -> list[tuple[str, int, str, str
             if not fence and HEADING.match(text):
                 sec += 1
             section.append(sec)
-            if CITED.search(text):
+            if CITED.search(text) and not commits.unresolved(text):
                 cited_sections.add(sec)
         for n, text in enumerate(lines, 1):
+            if commits.unresolved(text):
+                out.append((rel, n, text.strip(), "unresolved"))
+                continue
             if not MEASURE.search(text):
                 continue
             verdict = ("generated" if n in regions.get(rel, set())
@@ -760,7 +820,7 @@ def main(argv: list[str] | None = None) -> int:
         if a.summary:
             per: dict[str, dict[str, int]] = {}
             for f, _, _, v in rows:
-                per.setdefault(f, dict.fromkeys(("uncited", "section", "cited", "generated"), 0))[v] += 1
+                per.setdefault(f, dict.fromkeys(VERDICTS, 0))[v] += 1
             for f, c in per.items():
                 print(f + "".join(f"\t{n} {k}" for k, n in c.items()))
         else:
@@ -770,11 +830,13 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "gate":
         hits = gate(a.base)
         for h in hits:
-            print(f"results: an uncited figure — {h}", file=sys.stderr)
+            what = "a citation main cannot resolve" if ": cites " in h else "an uncited figure"
+            print(f"results: {what} — {h}", file=sys.stderr)
         if hits:
-            print("results: cite the commit it was measured at (`abc1234`), link the "
-                  "design's RESULTS.tsv, or mark a non-measurement `<!-- target -->`",
-                  file=sys.stderr)
+            print("results: cite the commit on main it was measured at (`abc1234`), link "
+                  "the design's RESULTS.tsv, or mark a non-measurement `<!-- target -->`; "
+                  "another repository's id is named as such (`pyCircuit <id>`, a "
+                  "submodule's pin)", file=sys.stderr)
         return 1 if hits else 0
     return 2
 
