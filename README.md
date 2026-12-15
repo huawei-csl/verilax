@@ -203,7 +203,7 @@ co-simulation top, so nothing here has yet *run* that elaboration.
 <!-- /designs -->
 
 The last column counts against the stages that apply to the design, not
-against all 37. A stage the design is owed and nothing here can serve yet
+against all 38. A stage the design is owed and nothing here can serve yet
 (`unserved`) counts against it; a stage the design has no need of (`n/a` —
 `fir` has no programs to compile and no performance model, for instance) does
 not. `scripts/design.py stages <name>` lists every stage and why.
@@ -231,10 +231,10 @@ name — cannot be published here.
 
 ## The flow
 
-`scripts/flow.sh --design <name>` runs **37 stages** in order — 14 of them carry
-the design forward, and the other 23 are `tier: verification`: they check what
+`scripts/flow.sh --design <name>` runs **38 stages** in order — 14 of them carry
+the design forward, and the other 24 are `tier: verification`: they check what
 the stage above them just produced, and `flow.sh --list` indents them under it.
-Seven of the 37 have no implementation here: `cdc`, `upf`, `dft`, `sta-si`,
+Seven of the 38 have no implementation here: `cdc`, `upf`, `dft`, `sta-si`,
 `eco`, `dfm-fill` and `tapeout` are tasks of the industrial front-end and
 back-end flow that nothing in this repository does yet. Each one is a row so that
 every design has to answer for it, `unserved` or `n/a` with a reason, and the gap
@@ -251,7 +251,7 @@ flow onto these stages.
 | --- | --- | --- |
 | `deps` | submodules and `pycc` present, before anything is attempted; prints the run's tool table — the version, path and pin of every tool a stage runs | `spec`, `params`, `unit` |
 | `impl` | a pyCircuit implementation of the NDF | `impl-gate` |
-| `rtl` | Python DSL → MLIR → Verilog | `cdc`, `upf` |
+| `rtl` | Python DSL → MLIR → Verilog | `diff-equiv`, `cdc`, `upf` |
 | `backends` | one MLIR, lowered to Verilog and to a generated cycle-accurate C++ model | `check-pycc` |
 | `soc` | the SoC's register blocks and memory map, generated | — |
 | `fw` | the design's test programs, compiled | — |
@@ -364,7 +364,7 @@ fail policy; its `artifacts:` block is every file the flow writes, what it was
 made `from` and the stage that wrote it `by` — which is also what the report's
 figure and the `--freshness` check are derived from. `flow.sh` reads all of it
 through one `harness.py stage-env` eval. Only 4 stages keep a bash body in the
-driver, because their logic is not a command; the other 33 have none, and seven
+driver, because their logic is not a command; the other 34 have none, and seven
 of those have no command either, because nothing here implements them yet.
 
 So a request to add, remove or change a stage is a change to `harness.yaml` and

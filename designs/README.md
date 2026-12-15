@@ -251,7 +251,7 @@ discovering it as a file-not-found.
 
 *Stages run / applicable* leaves out the stages a design marks `n/a` — it has
 no need of them — and keeps those it marks `unserved`, which it is owed and
-nothing here serves yet; `scripts/design.py stages <name>` lists all 37. Every
+nothing here serves yet; `scripts/design.py stages <name>` lists all 38. Every
 design that is owed a layout also counts the five industrial stages nothing here
 implements (`dft`, `sta-si`, `eco`, `dfm-fill`, `tapeout`), and one with a second
 clock or reset counts `cdc` as well

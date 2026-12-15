@@ -198,11 +198,11 @@ def test_the_policy_lists_are_the_ones_the_driver_used_to_hold():
     soft = [n for n, s in STAGES.items() if s.get("on-fail") == "soft"]
     partial = [n for n, s in STAGES.items() if s.get("on-exit-2") == "partial"]
     assert set(soft) == {"spec", "lec", "isa", "impl-gate", "coverage",
-                         "ir-em", "antenna", "esl", "perf", "drift"}
+                         "ir-em", "antenna", "esl", "perf", "drift", "diff-equiv"}
     # `unit`: a suite in which every test skipped is a gap, not a pass.
     # `perf` and `drift`: an estimate outside its limit, report-only (D-0041).
     assert set(partial) == {"spec", "lec", "isa", "pnr", "signoff", "ir-em", "sweep",
-                            "unit", "perf", "drift"}
+                            "unit", "perf", "drift", "diff-equiv"}
     # Soft-fail is about a FAIL not stopping the run and partial is about exit 2
     # not being a FAIL at all. The two sets used to nest, and `impl-gate` is
     # what separated them: it is soft because its five gates re-run what `rtl`
@@ -232,7 +232,13 @@ def test_the_policy_lists_are_the_ones_the_driver_used_to_hold():
     # check other things about the same layout. `ir-em` is also partial, because
     # with no dynamic IR or EM analysis a layout within the static limit has
     # answered only part of the question.
-    assert set(soft) & set(partial) == {"spec", "lec", "isa", "ir-em", "perf", "drift"}
+    #
+    # `diff-equiv` (TODO #211) is both, for `lec`'s reason: it is `lec` across a
+    # change rather than across synthesis. A counterexample is FAIL and does not
+    # stop the run; an induction that did not close is exit 2, neither accepted
+    # nor refused.
+    assert set(soft) & set(partial) == {"spec", "lec", "isa", "ir-em", "perf", "drift",
+                                        "diff-equiv"}
 
 
 # ---------------------------------------------------------------- the artifacts
@@ -274,8 +280,9 @@ def test_a_collected_artifact_says_which_stage_wrote_it():
     # 2026-10-23: conform/pnr/run.log, the routed netlist's firmware log on the
     # vendored path (TODO #122). 30 since 2026-10-29: `perf`'s table and tally
     # (TODO #131b). 32 since 2026-12-09: `ir-em`'s and `antenna`'s records
-    # (TODO #178). 34 since 2026-12-10: `drift`'s table and tally (D-0041).
-    assert len(collected) == 34
+    # (TODO #178). 34 since 2026-12-10: `drift`'s table and tally (D-0041). 35
+    # since 2026-12-15: `diff-equiv`'s per-check verdicts (TODO #211).
+    assert len(collected) == 35
     for name, art in collected:
         assert art["by"] in STAGES, name
         assert art["collect"] in ("keep", "stamp"), name

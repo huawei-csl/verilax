@@ -547,6 +547,28 @@ artifacts:
       when `synth.sh` did not do the mapping itself.
 ```
 
+## Artifact `diffequiv` {#MAN-ART-048}
+<!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=STG-ART-001 derived-from=harness.yaml -->
+
+```text ndf:normative
+
+  diffequiv:
+    title: diff-equiv/diff-equiv.tsv
+    path: <build>/diff-equiv/diff-equiv.tsv
+    kind: report
+    note: now vs base, per check
+    from: src
+    by: diff-equiv
+    collect: keep
+    why: |
+      One row per declared check: the module, the base commit resolved to its full
+      id, the cut-points, the partitions proved, failed and left unknown, and the
+      verdict. Drawn from `src` alone: both sides of the pair are built from the
+      source by the stage itself, the reference from the base commit's tree, so the
+      emitted `<top>.v` is not an input. The base commit is not a file and draws no
+      arrow; it is in the row.
+```
+
 ## Artifact `lecrep` {#MAN-ART-018}
 <!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=STG-ART-001 derived-from=harness.yaml -->
 

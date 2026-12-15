@@ -323,6 +323,51 @@ stages:
       result, which is why it has a row of its own in the stage map.
 ```
 
+## Stage `diff-equiv` {#MAN-STAGE-038}
+<!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=STG-STAGE-001 derived-from=harness.yaml -->
+
+```text ndf:normative
+
+  diff-equiv:
+    title: a transformed module's RTL == its RTL at a base commit, at declared cut-points
+    map: scripts/diff_equiv.py
+    default:
+      verdict: n/a
+      why: >-
+        the design declares no transformation held to an earlier commit's RTL (no
+        diff-equiv.yaml), so there is no pair for a differential gate to compare
+    tier: verification
+    needs-impl: required
+    run: python
+    owner: scripts/diff_equiv.py --design <name> --out <build>/diff-equiv
+    requires: <repo>/designs/<name>/diff-equiv.yaml
+    missing: |
+      the design's diff-equiv.yaml, which declares the checks this stage runs
+      a design answers `run` for this stage only once it declares, per check, the module, its source, the base commit and the cut-points
+    on-fail: soft
+    on-exit-2: partial
+    why: |
+      The differential gate (TODO #211, the proposal's bridgehead): a design that
+      transformed part of its implementation and claims the function is unchanged
+      names, in `designs/<name>/diff-equiv.yaml`, the module, the commit whose RTL is
+      the reference, and the cut-points. Both sides are built by the pinned pyCircuit
+      from source, read by yosys's slang front end as emitted (no sv2v), and compared
+      by eqy, which proves each partition between cut-points by temporal induction.
+
+      It is `lec` across time rather than across a synthesis step: `lec` holds a
+      netlist to the RTL it was mapped from, this holds the RTL to the RTL it was
+      before a change. The cut-points are declared, never guessed: pyCircuit numbers
+      its internal nets, so a name both sides share says nothing about what drives it,
+      and only the ports and the registers pyCircuit names may be paired.
+
+      `on-fail: soft` and `on-exit-2: partial` for `lec`'s reason. FAIL is a
+      counterexample (the change is refused); PARTIAL is an induction that did not
+      close within the declared depth, which neither accepts nor refuses it. A
+      re-encoding of state is the usual PARTIAL: its unreachable states break plain
+      induction until an invariant is declared. `n/a` by default for every class: a
+      design opts in with a `flow:` row once it has a check to declare.
+```
+
 ## Stage `cdc` {#MAN-STAGE-028}
 <!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=STG-STAGE-001 derived-from=harness.yaml -->
 
