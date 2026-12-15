@@ -146,6 +146,11 @@ status board, `design.py stages` (which marks an inherited `run` too) and
      derived-from=harness.yaml -->
 
 Each key of a design's `harness:` block MUST be a role under `roles:`, and a
-role that the design's class requires or admits. The block records where a hand-written
+role that the design's class requires or admits. A key MUST match
+`[a-z][a-z0-9-]*`, because `env` makes it part of a shell variable's name that
+`flow.sh` evaluates ([[CLI-ENV-001]]). `design.py check` MUST report a malformed
+key and one that names no role ([[CLI-MSG-001]]), and `design.py env` MUST
+refuse such a design, printing nothing to standard output and `design:
+<name>: refusing to emit env — <problems>` to standard error. The block records where a hand-written
 part actually lives, so that a gate can find it. It does not make the role
 `generated`. That role's NDF silence still shows, through its provenance.

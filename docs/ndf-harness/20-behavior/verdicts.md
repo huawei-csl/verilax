@@ -68,3 +68,31 @@ not a gap ([[HAR-PROV-005]]), and it does not come out of a new NDF either
 ```
 
 `survive` counts the roles marked `generated` or `agentic`.
+
+## A result nothing vouches for is never ok {#HAR-VRD-004}
+<!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-GOAL-002
+     depends-on=STG-STAGE-004 derived-from=hdl/scripts/verdict.sh -->
+
+A stage script that answers in anything but 0 and 1 MUST answer through
+`hdl/scripts/verdict.sh` (shell, sourced) or `scripts/verdict.py` (Python),
+and the two MUST give the same verdict for the same case ([[VER-VRD-001]],
+[[D-0048]]). `flow.sh` MUST read every stage's exit code through the first
+(`verdict_of_rc`, [[STG-STAGE-005]]) and its own exit through `verdict_run_rc`
+([[CLI-FLOW-001]]). Exit codes are 0 `ok`, 1 `FAIL`, 2 `PARTIAL`, 42 `MISSING`.
+Four readings, each keeping one rule — a result that cannot be vouched for is
+never `ok`:
+
+```text ndf:normative
+reading     input                                  verdict
+of_rc       rc, speaks-2, speaks-42                0 ok; 2 PARTIAL only if speaks-2; 42 MISSING only if speaks-42; else FAIL
+of_counts   passed, failed, unanswered             any failed FAIL; nothing passed or any unanswered PARTIAL; else ok
+of_record   child rc, its record, when it started  rc not 0 or 2: died; no record: none; record older than the start: reused if rc 0, else stale; else fresh
+worst       the legs' verdicts                     any FAIL FAIL; every leg MISSING MISSING; any PARTIAL or MISSING PARTIAL; no legs PARTIAL; else ok
+run_rc      failed, missing, unserved, partial     1 any failed; 2 any missing or unserved unless --allow-missing; 3 any partial; else 0
+```
+
+Only `fresh` and `reused` records are a child's answer. The shell names are
+`verdict_code`, `verdict_exit`, `verdict_of_rc`, `verdict_of_counts`,
+`verdict_of_record`, `verdict_worst`, `verdict_run_rc` and `VERDICT_OK`,
+`VERDICT_FAIL`, `VERDICT_PARTIAL`, `VERDICT_MISSING`; the Python names are
+[[CLI-API-007]]'s.

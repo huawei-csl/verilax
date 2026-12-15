@@ -15,8 +15,9 @@ names, and the flags `flow.sh --help` prints.
 <!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=STG-MAP-001
      derived-from=scripts/harness.py -->
 
-`scripts/harness.py` MUST be a single stdlib-only Python file that reads
-`harness.yaml` with its own reader and never imports a YAML library. It MUST
+`scripts/harness.py` MUST be a single Python file that reads `harness.yaml`
+through `scripts/manifest.py`, the one reader of both manifests
+([[CLI-API-006]], [[D-0046]]); it needs PyYAML, as `manifest.py` does. It MUST
 offer exactly these subcommands:
 
 ```text ndf:normative
@@ -42,11 +43,12 @@ the form `<kind> <name>: <what is wrong>`.
 <!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=STG-MAP-002
      derived-from=scripts/design.py -->
 
-`scripts/design.py` MUST be a single stdlib-only Python file that imports
-nothing from this repository. It reads the stage list out of `harness.yaml`'s
-`stages:` block itself, and `harness.py check` MUST confirm that its reading and
-`harness.py`'s agree. The dependency runs the other way: `harness.py` imports
-`design.py` to resolve a design. It MUST offer exactly these subcommands:
+`scripts/design.py` MUST be a single Python file that reads both manifests
+through `scripts/manifest.py` ([[CLI-API-006]], [[D-0046]]) and imports nothing
+else from this repository; there is one reader, so there is no second reading
+of the stage list for `harness.py check` to compare. `harness.py` imports
+`design.py` to resolve a design, never the reverse. It MUST offer exactly these
+subcommands:
 
 ```text ndf:normative
 subcommand  arguments    prints; exit status
@@ -56,6 +58,21 @@ env         <design>     one eval-able KEY=value line per variable of CLI-ENV-00
 stages      <design>     one line per stage: name, verdict and reason, then a count (CLI-OUT-008)
 check       [<design>]   each problem on its own line; exit 1 on any (DES-MAN-001, DES-FLOW-001)
 ```
+
+## A list of designs is the designs git tracks {#CLI-DES-002}
+<!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=STG-MAP-002
+     derived-from=scripts/design.py -->
+
+Every list of designs MUST come from `tracked_paths(root, pattern)`
+([[CLI-API-002]]): the `designs/*/<pattern>` files `git ls-files` lists at
+`root`, `*` one path component, a tracked file missing from the working tree
+dropped; outside any repository, the directory is the list. That covers
+`design.py list` and `check` with no design, `harness.py report`, `check` and
+`classes` with no design, `ndf.py designs`, the `build:` uniqueness check of
+[[DES-MAN-001]], and every generator or checker that loops over the designs.
+So the user's checkout and every worktree see one set, whatever untracked trees
+lie on disk ([[D-0048]]). A design on disk but untracked MUST still be accepted
+by name (`--design`, `load`), and MUST NOT be listed.
 
 ## The design's shell variables {#CLI-ENV-001}
 <!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=DES-MAN-001
@@ -116,6 +133,7 @@ variable            from
 FLOW_STAGES         every stage, in order, space-separated
 FLOW_SOFT_FAIL      the stages with on-fail: soft
 FLOW_PARTIAL        the stages with on-exit-2: partial
+FLOW_MISSING_42     the stages with on-exit-42: missing
 FLOW_BODY_SHELL     the stages with body: shell
 FLOW_CMD_<s>        owner:, one command per line, run:'s runner prefixed, each <key> written as its shell variable
 FLOW_GAP_<s>        gap:, else the command
@@ -131,7 +149,8 @@ FLOW_COLLECT_STAMP  likewise for collect: stamp
 FLOW_SDC            with a <design>: the path the constraints role resolves to
 ```
 
-Every value MUST be single-quoted, so that a `${...}` inside it expands where
+`FLOW_MISSING_42` is one variable, not `FLOW_MISSING_<s>` for a stage named
+`42`. Every value MUST be single-quoted, so that a `${...}` inside it expands where
 the stage uses it, not where `flow.sh` assigns it (STG-STAGE-003). With a
 `<design>` argument, the collect lists MUST leave out an artifact whose `when:`
 excludes that design, or whose `hdl:` names another front end than the design's
@@ -155,7 +174,7 @@ option             effect
 --freshness        print harness.py freshness for the design and exit
 --artifacts        with --freshness: one row per file
 --reuse            skip the stages freshness calls current; record them reused
---dry-run          print each stage's command, run nothing
+--dry-run          print each stage's command; run nothing but deps's probe (STG-BODY-001)
 -k, --keep-going   do not stop at a FAIL
 --allow-missing    exit 0 although stages are MISSING or unserved
 --clock-ns <ns>    route at this period instead of the SDC's, as the variant clk<ps>ps; excludes --relax-clock
@@ -185,8 +204,25 @@ its root: the stages, lock, record and report live there, and the design's own
 status board is not touched. The run's name carries `_<name>` after the design
 ([[CLI-RUN-001]]).
 
+The run MUST export its root as `FLOW_BUILD_ROOT`, relative to the repository
+root (`..`-led when it lies outside), and every stage MUST read and write under
+it: a shell stage through `DESIGN_BUILD` ([[CLI-ENV-001]]), a Python stage that
+loads the design itself through `design.run_build()`, which is
+`FLOW_BUILD_ROOT`, else the manifest's `build:` ([[CLI-API-002]]). `check` and
+`load` keep the manifest's `build:`, what the design declares.
+
+`flow.sh` MUST `eval` only the standard output of `design.py env`, `harness.py
+stage-env` and `harness.py freshness --shell`, and each of the three MUST print
+nothing but assignments there; their diagnostics go to standard error, which
+reaches the terminal unevaluated.
+
 `--clock-ns` measures a clock; it does not retarget the design. The value MUST
 be a plain decimal number of nanoseconds, and it MUST round to at least 1 ps.
+Nanoseconds become picoseconds as `ns × 1000` rounded to the nearest whole ps,
+half away from zero, never truncated, by one function
+(`hdl/scripts/clock.sh`'s `ns_to_ps`) that `flow.sh`, `pnr.sh --clock-ns` and
+`synth.sh`'s fallback to the manifest's `clock-ns:` all use, so `--clock-ns
+2.01` is 2010 ps everywhere.
 The run MUST refuse to start unless the design's SDC exists and states
 `set clk_period`. The SDC is `FLOW_SDC`, else `designs/<name>/pnr/constraint.sdc`.
 `PNR_VARIANT` becomes `clk<ps>ps`, so `pnr.sh` writes under that variant and
@@ -206,6 +242,9 @@ ORFS_DIR        ${OPENROAD_ROOT}/flow
 GEN_DIR         <build>/backends
 MLIR_PREFIX     none; building pyCircuit reads LLVM/MLIR from it
 PNR_CORES       --cores, else every core
+SPIRE_ROOT      toolchains/spire, with the same main-checkout fallback
+SPIRE_VENV      ${XDG_DATA_HOME:-$HOME/.local/share}/verilax/spire-venv
+SPIRE_PYTHON    ${SPIRE_VENV}/bin/python, run with PYTHONPATH=${SPIRE_ROOT}/src
 ```
 
 A run MUST exit with the first code that applies, in this order:
@@ -241,9 +280,17 @@ A run of `scripts/flow.sh --design <name>` MUST:
 - **read a frozen copy of the tree** for every stage, as [[CLI-RUN-001]] states;
 - **write each stage's log** under `<build>/flow-logs/<run>/`, together with
   `meta.tsv`, `key<TAB>value` rows appended so that the last row for a key
-  wins. The keys are those of the table below. Beside it, `tools.tsv`: every
-  tool the stages run, as `hdl/scripts/tool-versions.sh` resolves it, one row
-  per binary;
+  wins. The keys are those of the table below. Beside it, for every run,
+  `tools.tsv`: every tool the stages run, as `hdl/scripts/tool-versions.sh`
+  resolves it, one row per binary. It has no header; each row is
+  `tool<TAB>version<TAB>path<TAB>rev<TAB>pin<TAB>stages`, `-` for an empty
+  cell. A tool MUST be resolved as the stage script that runs it resolves it
+  (`${YOSYS_EXE:-yosys}`, `OPENROAD_EXE`, `klayout-capped.sh --resolve`), so a
+  binary two stages resolve differently is two rows; a tool the host lacks is a
+  row whose version is `not found`, never a failure of the run. `stages` is
+  space-separated, `*` for every stage and `report` for the board's renderer,
+  and agrees with each stage's `needs:`. The file is copied into the run's
+  record (`logs/runs/<run>/`, [[CLI-REP-001]]);
 - **record every stage's verdict**: `ok`, `FAIL`, `KILLED`, `MISSING`,
   `PARTIAL`, `n/a`, `unserved`, `reused` or `not-run`. A stage that the
   design's `flow:` row skips MUST be recorded with that row's verdict, `n/a` or
@@ -339,7 +386,7 @@ after each stage, and once more at the end. A board is therefore up to date
 while a run is in progress. A failure to render
 MUST NOT fail the run.
 
-It reads the run's `meta.tsv`, `run.tsv`, each `<stage>.log`, and the stage
+It reads the run's `meta.tsv`, `run.tsv`, `tools.tsv`, each `<stage>.log`, and the stage
 artifacts the figure names, and writes:
 
 ```text ndf:normative
@@ -347,7 +394,7 @@ path                                       what
 status<tag>.md, status<tag>.html           the board; <tag> is "" for base, -<variant> otherwise
 logs/stages<tag>.tsv                       the state: stage verdict secs why ran_at run commit patchid host cpu_s rss_kib
 logs/<stage><tag>.log                      the latest log of the row that won
-logs/runs/<run>/                           each run's meta.tsv, run.tsv and manifest
+logs/runs/<run>/                           each run's meta.tsv, run.tsv, tools.tsv, the flow.sh it ran, its stage logs and manifest
 logs/patches/<id>.patch                    the diff a dirty run measured
 ```
 
@@ -468,5 +515,36 @@ this order, and read its standard output as a stream of JSON lines:
 --model <model>                only when one was given
 ```
 
+`scripts/ndf2rtl.py` MUST take `--deny <rule>`, repeatable, passed as the
+round's `--disallowedTools` entries, which win over the allowlist; and `--note
+<file>`, whose stripped text is appended to every round's brief, the one
+`--dry-run` prints included. Together they let one run carry a clean room's
+rules without editing the script.
+
 Which tool answers to `AGENT_CMD` does not change a gate's verdict: the gate
 decides an `agentic` role ([[HAR-PROV-003]]), not the agent's report.
+
+## What `ndf2constraints` reads, and how it exits {#CLI-GEN-002}
+<!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=MAN-GEN-004
+     derived-from=scripts/ndf2constraints.py -->
+
+`scripts/ndf2constraints.py` MUST read only rows of `text ndf:normative`
+blocks, never prose ([[D-0043]]):
+
+```text ndf:normative
+area              row
+40-constraints    clock period <p> ps — the one clause whose block has it
+40-constraints    input delay <d> ps <n> % of the period, on every non-clock input
+40-constraints    output delay <d> ps <n> % of the period, on every output
+40-constraints    reference clock ... source latency <e> ps (early) to <l> ps (late)
+30-interfaces     <port> in 1 rising-edge clock — the clock port
+30-interfaces     timing ... the <port> port is an N-cycle path, paired with a row N <k> cycles
+design.yaml       the top module, for current_design
+```
+
+A delay whose picoseconds and percentage disagree is an error. It MUST exit 3
+when the tree states no SDC (no `clock period` row, or its clause at
+`level=tbd`), saying which clause, and MUST NOT fall back to a period found in
+prose, `clock-ns:` or the bound SDC; 2 on a row it cannot read, or under
+`--gate` with neither Python's Tcl nor a `tclsh` to evaluate an SDC; under
+`--gate`, 1 when any design is `stale` or `error` ([[MAN-GEN-004]]); else 0.

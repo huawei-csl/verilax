@@ -62,6 +62,27 @@ regex | "^\\s*head1 \"\\$s\"\\s*$" | test_live_report.py
 regex | "^rc_word\\(\\) \\{.*?^    exit \"\\$\\{worst\\}\"\\n\\}$" | test_design_sequence.py
 regex | "^snapshot_tree\\(\\) \\{.*?^\\}" | test_moved_paths.py
 regex | "^stage_([a-z_]+)\\(\\)" | test_stage_manifest.py
+literal | "\nexit \"$(verdict_run_rc " | test_unserved_verdict.py
+literal | "\n}\n" | test_relax_gate.py, test_stage_manifest.py
+literal | "\"$s\" \"${skip}\" \"0\" \"$(na_reason \"$s\")\" >> \"${RUN_DIR}/run.tsv\"" | test_unserved_verdict.py
+literal | "\"${root}/.flow-stamps/$1.tsv\"" | test_freshness.py
+literal | ". hdl/scripts/verdict.sh" | test_stage_verdict.py
+literal | "if [ -n \"${STOPPED}\" ]; then\n    case \"${STOPPED}\"" | test_unserved_verdict.py
+literal | "meta yosys_flow " | test_report_tech_tools.py
+literal | "no tools.tsv')\"\n" | test_report_tech_tools.py
+literal | "ns_to_ps " | test_clock_ns_to_ps.py
+literal | "pnr_relax() {" | test_relax_gate.py
+literal | "run_stage \"$s\"" | test_freshness.py
+literal | "run_stage() {" | test_stage_manifest.py
+literal | "skip=\"unserved\"" | test_unserved_verdict.py
+literal | "unserved_stage() { case \" ${DESIGN_UNSERVED:-} \"" | test_unserved_verdict.py
+literal | "unstamp_stage \"$s\"" | test_freshness.py
+literal | "unstamp_stage() {" | test_freshness.py
+regex | "(?<![\\w-])meta ([a-z_]+) " | test_harness_ndf_cli.py
+regex | "^\\. .*clock\\.sh" | test_clock_ns_to_ps.py
+regex | "^cost_cols\\(\\) {[^\\n]*\\n.*?^}\\n" | test_stage_cost.py
+regex | "^cost_rusage_exec\\(\\) {[^\\n]*\\n.*?^}\\n" | test_stage_cost.py
+regex | "^cost_say\\(\\) {[^\\n]*\\n.*?^}\\n" | test_stage_cost.py
 ```
 
 ## `scripts/flow_report.py` {#CLI-SRC-002}

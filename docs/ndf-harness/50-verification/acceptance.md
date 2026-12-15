@@ -94,8 +94,9 @@ The rules that sit beside the tables are checked by the scripts of
 What it does not check is the behaviour each row describes, such as what
 `freshness` prints or why `flow.sh` exits 3. That is what the rest of
 `scripts/tests` checks. A rebuilt script is accepted when this file and those
-tests pass against it. The exit order of [[CLI-FLOW-001]] and the run record of
-[[CLI-FLOW-002]] are checked by no test yet.
+tests pass against it. The exit order of [[CLI-FLOW-001]] is checked by
+[[VER-VRD-001]]'s `run_rc` cases and by `scripts/tests/test_unserved_verdict.py`;
+the run record of [[CLI-FLOW-002]] is checked by no test yet.
 
 ## A generated role reproduces {#VER-GEN-001}
 <!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1
@@ -123,7 +124,7 @@ that the script reads the design's NDF tree.
      model=scripts/tests/test_harness_ndf_api.py -->
 
 `scripts/tests/test_harness_ndf_api.py` MUST pass on every commit that lands on
-`main`. For each row of [[CLI-API-001]] to [[CLI-API-004]], it checks that the
+`main`. For each row of [[CLI-API-001]] to [[CLI-API-007]], it checks that the
 module defines the name with the listed kind, that a function's parameter names
 match the listed signature, and that a string constant has the listed value.
 
@@ -140,8 +141,9 @@ re-running the trace in `python-api.md` after the suite changes.
      verifies=FMT-TREE-001,FMT-LADDER-001,FMT-HOLE-001 model=scripts/ndf.py -->
 
 `scripts/ndf.py --design <tree> check` MUST report no error for a tree that a
-change touches. `scripts/wt.sh verify` runs it for every design tree and for
-this one, and `scripts/tests/test_ndf_lint.py` holds each rule against fixtures.
+change touches. `scripts/wt.sh verify` runs it for each tree a branch touches,
+and for every tracked tree, this one included, when the branch changes
+`scripts/ndf.py` or `30-interfaces/ndf-format.md`; and `scripts/tests/test_ndf_lint.py` holds each rule against fixtures.
 The rules are the mechanism of [[FMT-CLAUSE-001]] through [[FMT-LOG-001]]:
 `duplicate-id`, `dangling-ref`, `id-prefix`, `metadata-schema`,
 `keyword-discipline`, `ban-words`, `layer-refines`, `author-required`,
@@ -285,3 +287,22 @@ fir10ghz's own clause to the format.
 It cannot check that a tree's rates are the right ones: only that a run is
 scored by the rates the tree states.
 
+
+## One table of verdict cases runs through both halves {#VER-VRD-001}
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1
+     verifies=HAR-VRD-004 model=scripts/tests/test_stage_verdict.py -->
+
+`scripts/tests/test_stage_verdict.py` MUST pass on every commit that lands on
+`main`. One table of cases runs through `scripts/verdict.py` and through
+`hdl/scripts/verdict.sh`, and both halves MUST give each case's verdict
+([[HAR-VRD-004]]); the five silent-green fixes of 2026-12-02 are cases of it. It
+also scans the stage scripts: none that a stage's owner or map names may end in
+a bare `exit 42`/`return 42`, nor a bare `exit 2` where its stage is
+`on-exit-2: partial` (a usage error exiting 2 there would read as PARTIAL);
+every script that calls a `verdict_*` function MUST source
+`verdict.sh`; and `flow.sh` MUST read each stage's exit through
+`verdict_of_rc` and the run's through `verdict_run_rc`.
+
+It does not check that a stage asks the right question of the library — that
+`lec.sh` counts a top not proven transitively as unanswered, say. Those are the
+stage clauses ([[STG-BODY-009]] to [[STG-BODY-011]]) and each stage's own tests.

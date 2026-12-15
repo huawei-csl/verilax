@@ -27,12 +27,12 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 API = REPO_ROOT / "docs" / "ndf-harness" / "30-interfaces" / "python-api.md"
 CLAUSES = {"CLI-API-001": "harness.py", "CLI-API-002": "design.py",
            "CLI-API-003": "ndf2manifest.py", "CLI-API-004": "flow_report.py",
-           "CLI-API-006": "manifest.py"}
+           "CLI-API-006": "manifest.py", "CLI-API-007": "verdict.py"}
 KINDS = {"function": inspect.isfunction, "class": inspect.isclass, "module": inspect.ismodule,
          "str": lambda o: isinstance(o, str), "int": lambda o: isinstance(o, int),
          "float": lambda o: isinstance(o, float), "dict": lambda o: isinstance(o, dict),
          "list": lambda o: isinstance(o, list), "tuple": lambda o: isinstance(o, tuple),
-         "Path": lambda o: isinstance(o, Path)}
+         "Path": lambda o: isinstance(o, Path), "Pattern": lambda o: isinstance(o, re.Pattern)}
 
 
 def load(script: str):
@@ -231,7 +231,7 @@ def message_table(clause_id: str) -> list[str]:
 
 def test_design_py_messages_are_cli_msg_001():
     want = emitted("design.py", {"problems", "gaps", "_check_signoff_drc", "_check_alt_rtl",
-                                 "_scalar", "_block"}, "append") \
+                                 "_scalar", "_block", "harness_key_problems"}, "append") \
         + emitted("manifest.py", {"parse_row", "resolve_flow"}, "append")
     assert sorted(message_table("CLI-MSG-001")) == sorted(want)
 

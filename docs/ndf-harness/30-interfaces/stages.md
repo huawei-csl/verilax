@@ -144,6 +144,10 @@ decides its exit:
                           except that 42 becomes 1 unless the stage has on-exit-42: missing
 ```
 
+When step 6 turns a 42 into 1, `flow.sh` MUST say so, in red: `[flow] <stage>:
+its command exited 42, which this stage does not use for MISSING — a failure`.
+The stages that speak the protocol are `FLOW_MISSING_42` ([[CLI-STG-001]]).
+
 A stage with no `needs-impl:` skips step 3. A value other than `rtl` MUST be
 treated as `required`, the stricter of the two. A missing tool is a FAIL, never a skip, because a
 verification stage that skips reports green over a hole.

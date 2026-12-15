@@ -1081,8 +1081,10 @@ stages:
     owner: scripts/pytest_or_gap.py <tests> -q -rN -m "not needs_sim and not needs_rtl"
     on-exit-2: partial
     why: |
-      `scripts/pytest_or_gap.py` is pytest with one difference: a run in which every
-      collected test skipped (or xfailed) exits 2, PARTIAL, instead of 0. A suite whose
+      `scripts/pytest_or_gap.py` is pytest with two differences: a run in which every
+      collected test skipped (or xfailed) exits 2, PARTIAL, instead of 0; and pytest's
+      own exit 2 (interrupted) becomes 1, so an interrupted suite is FAIL, never
+      PARTIAL. Every other exit code is pytest's. A suite whose
       tests skip because verilator, a C compiler or the cross toolchain is absent on
       this host has checked nothing, and must not read as a green row. The tools a
       design's suite reaches for differ per design, so they are not a `needs:` here.
@@ -1656,8 +1658,10 @@ stages:
       each module's children taken from the RTL so no parent re-derives them (#65).
       `on-fail: soft` for `spec`'s reason: an unconverged proof is an unanswered
       question, not a finding, so halting here would discard everything downstream to
-      report a SAT budget. Exit 2 is that case and lands as PARTIAL; exit 1 means a
-      module was disproven and lands as FAIL. `lec.tsv` names each module's verdict,
+      report a SAT budget. Exit 2 is that case and lands as PARTIAL, and so is a top
+      not proven across its whole subtree (not checked, skipped, left out of a module
+      list, or a child never run); exit 1 means a module was disproven and lands as
+      FAIL. `lec.tsv` names each module's verdict,
       which rows stand alone and which are conditional on a child's; nothing is
       averaged.
 

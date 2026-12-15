@@ -11,6 +11,62 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-15 — The tree catches up with two weeks of code: stage verdict rules, flow contracts, the API tables
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `20-behavior/flow-stages.md`, `20-behavior/verdicts.md`,
+  `30-interfaces/cli.md`, `stages.md`, `design-manifest.md`, `messages.md`,
+  `outputs.md`, `python-api.md`, `source-anchors.md`,
+  `50-verification/acceptance.md`, the `unit` and `lec` stage entries ·
+  prefixes `STG` `HAR` `CLI` `DES` `VER` `MAN` `D` · baseline `spec-v0.1`
+- **Kind:** added, refined
+- **Source:** the weekly walk of the 105 commits from e9da6d33 to 10c489f3 that
+  touched `harness.yaml`, `scripts/`, `hdl/`, `toolchains/` or `Makefile`. 29
+  edited this tree themselves; of the other 76, those out of scope by
+  [[CHR-SCOPE-001]] (a design's own files, worktrees, TODO, hooks, skills,
+  clean-room and cluster tooling) or with no behaviour change were left. The rest
+  are recorded here, with the why in [[D-0048]]. The commits are 684b7b98,
+  6665cda8 and 65b231c9 (pnr gate); 1d88997c, b072f571, 088a29ef and d4b28b61
+  (lec); 676956c9 (split DRC); 65b231c9 and 1b8ad364 (verdict library);
+  b47e31e8 and fdda9dad (exit 42 and unserved); bad59607 (unit); 02e2fc40
+  (rounding); e8907a37 (power `--driver`); 276d26c0 (`FLOW_BUILD_ROOT`);
+  77793e5e (dry-run `deps`); 025fe11e (`eval` of stdout); 575181cf (tracked
+  designs); a402f55a (`harness:` keys); 60a13d46 (ndf2rtl `--note`/`--deny`);
+  f0002072 (ndf2constraints); a4cf5838 (surface `expr`); 6d68c800, 14a546f0,
+  3d70e024 and 05505036 (Spire); 90d4a53a (pyCircuit pin); ec8f7c96, 06915bf6
+  and feb2d6b9 (`tools.tsv`, tech rows, `vt_from`); 19668b83 (flow_report's
+  names); 4bba5971 (the stdlib-only sentences D-0046 made false).
+- **Clauses added:** `STG-BODY-009` (pnr.sh's six-axis gate), `STG-BODY-010`
+  (lec.sh's rows, ABC after-reset check, exit), `STG-BODY-011` (a split DRC
+  deck's record), `STG-BODY-012` (rtl's pyCircuit pin check), `STG-BODY-013`
+  (the Spire route of `rtl`), `STG-BODY-014` (the technology rows),
+  `STG-BODY-015` (a surface map's `expr`), `HAR-VRD-004` (the verdict library),
+  `CLI-DES-002` (designs listed from git), `CLI-GEN-002` (ndf2constraints),
+  `CLI-API-007` (`scripts/verdict.py`), `VER-VRD-001`
+  (`test_stage_verdict.py`), `D-0048`.
+- **Clauses modified:** `STG-BODY-001` (Spire check details, the tool table,
+  the dry-run probe); `STG-BODY-005` (pnr.sh reads `--clock-ns` back by the
+  same rounding); `STG-BODY-008` (`--driver`, `activity_driver`);
+  `STG-STAGE-005` (the red line for a 42 that is a failure); `CLI-HAR-001`
+  and `CLI-DES-001` (read through `manifest.py`, no longer stdlib-only, no
+  cross-check of two readers: [[D-0046]]); `CLI-STG-001` (`FLOW_MISSING_42`);
+  `CLI-FLOW-001` (`--dry-run` row, ns-to-ps rounding, `FLOW_BUILD_ROOT` and
+  `run_build`, `eval` of stdout only, the Spire variables); `CLI-FLOW-002`
+  (`tools.tsv`'s format); `CLI-REP-001` (reads `tools.tsv`; what a run's
+  record holds); `CLI-GEN-001` (ndf2rtl `--deny`, `--note`); `CLI-OUT-007`
+  (tracked designs); `CLI-MSG-001` (`harness_key_problems`'s two messages, and
+  the test now scans that function); `DES-HAR-001` (key form, `env` refuses);
+  `CLI-API-001` to `CLI-API-004` (48 traced names added; `known_designs`'
+  meaning); `CLI-SRC-001` (21 traced flow.sh anchors); `VER-CLI-001` (the exit
+  order is now tested); `VER-API-001` (through `CLI-API-007`); `VER-FMT-001`
+  (what `wt.sh verify` lints); `MAN-STAGE-004` and `MAN-STAGE-019` via
+  `harness.yaml`'s `why:` and `ndf2manifest --absorb` (pytest's interrupt is
+  FAIL; a top not proven transitively is PARTIAL). `scripts/tests/apitrace.py`
+  now also traces `scripts/verdict.py`, and `test_harness_ndf_api.py` knows the
+  `Pattern` kind and the new table. No `since=` or baseline change.
+- **Invalidates:** nothing counted. Every clause states what `main` already
+  does; no verdict, figure or manifest row moves.
+
 ### 2026-12-15 — `gate=`: a verif clause's strength, in the ladder's rungs
 
 - **Author:** agent · **Commit:** this entry's

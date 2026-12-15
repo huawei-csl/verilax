@@ -4,7 +4,7 @@ The tests under `scripts/tests` load the harness scripts as modules and call int
 them. A rebuilt script is accepted when those tests pass ([[VER-CLI-001]]), so the
 names they use are as much an interface as the command line. These tables list
 every module-level name that any test reads from outside the module, traced on
-2026-10-26 by running the suite with `scripts/tests/apitrace.py`, together with its
+2026-10-26 and again on 2026-12-15 by running the suite with `scripts/tests/apitrace.py`, together with its
 kind and signature, or its value for a string constant. Columns are separated
 by ` | `; a signature may itself contain one, so it is whatever lies between
 the kind and the last column. `scripts/tests/test_harness_ndf_api.py` holds each table to
@@ -93,6 +93,33 @@ todo_tally | function | (items: list[dict]) -> dict[str, int] | governance: item
 worktree_facts | function | (primary: Path) -> list[dict] | governance: Every worktree of the clone at `primary`, measured — nothing judged yet.
 worktree_verdict | function | (f: dict, item: dict | governance: None, named: bool = False) -> tuple[str, str] | One word for the tree's state, and the sentence that says what to do.
 write_stamp | function | (design, stage: str, io: dict[str, list[str]], meta: dict, build: str = '') -> Path | What this stage read and wrote, fingerprinted, for the next run to read.
+ARCHIVE_SUBS | str | 'Sub-items of items still in TODO.md' | governance: the archive section that holds a closed sub-item of an open item
+ITEM_COLUMNS | int | — | governance: the width todo's item column is cut to
+PROBLEMS | Path | — | governance: the path <repo>/PROBLEMS.md
+README | Path | — | the path <repo>/README.md, whose quoted headline report keeps true (HAR-VRD-003)
+README_REGION | Pattern | — | the README's region between its harness-report markers
+REMAINING | tuple | — | governance: the TODO states that count as still open
+REPO_ROOT | Path | — | the repository root
+TODO | Path | — | governance: the path <repo>/TODO.md
+_ID | str | 'R?\\d+(?:[a-z]\\d*)?' | governance: the regex of a TODO id
+_dt | module | — | the datetime module, which tests replace to fix today's date
+archive_plan | function | (text: str, archived: dict[str, dict]) -> tuple[str, dict, dict] | governance: what todo-archive would do to the list
+archive_text | function | (old: str, month: str, gained: list[tuple[str, str, str]]) -> str | governance: a month's archive file with the moved items filed
+close_commit_problems | function | (data: dict, on_main=_on_main) -> list[str] | governance: every recent close names a commit main has
+days_overdue | function | (item: dict, today: _dt.date | None = None) -> int | None | governance: days a recurring item is past its cadence
+decision_problems | function | (data: dict) -> list[str] | governance: what waits on the user is one list
+decision_since | function | (d: dict) -> _dt.datetime | None | governance: when a decision line started waiting
+headline | function | (manifest: dict) -> tuple[str, str] | the two numbers of HAR-VRD-003, as the two lines report ends with
+load_problems | function | (path: Path = PROBLEMS) -> list[dict] | governance: PROBLEMS.md's entries
+print_decisions | function | (data: dict, now: _dt.datetime | None = None) -> None | governance: what waits on the user, oldest first
+problem_entries | function | (text: str) -> list[dict] | governance: PROBLEMS.md's entries from its text
+problem_owner_problems | function | (problems: list[dict], data: dict) -> list[str] | governance: every open problem cites an open item
+readme_region | function | (lines: tuple[str, ...]) -> str | what the README holds between its harness-report markers
+ref_state | function | (data: dict, ref: str) -> str | None | governance: an id's state, from the list or its archive
+stamp_path | function | (design, stage: str, build: str = '') -> Path | where a stage's fingerprint stamp lives (STG-FRESH-004)
+sync_readme | function | (lines: tuple[str, ...], path: Path = README) -> str | rewrite the README's quoted headline when it is not lines
+todo_warnings | function | (data: dict) -> list[str] | governance: what the list should not be, without failing
+waiting_problems | function | (data: dict) -> list[str] | governance: every waiting field is one the dispatcher can read
 ```
 
 ## `scripts/design.py` {#CLI-API-002}
@@ -119,12 +146,18 @@ _HARNESS | dict | — | harness.yaml, parsed once by M.harness
 _check_alt_rtl | function | (design: Design, hdl: str, block: dict[str, str], base: Path) -> list[str] | problems with one rtl-<hdl>: block
 _check_signoff_drc | function | (design: Design) -> list[str] | problems with a signoff-drc: split (a deck/engine list that is the whole deck)
 gaps | function | (design: Design, root: Path | None = None) -> list[str] | Declared but not yet on disk — a work item, not a defect in the manifest.
-known_designs | function | (root: Path | None = None) -> list[str] | Every `designs/*/design.yaml` — what `--design` accepts.
+known_designs | function | (root: Path | None = None) -> list[str] | Every tracked `designs/*/design.yaml` — what a loop over the designs visits; `--design` accepts any on disk (CLI-DES-002).
 load | function | (name: str, root: Path | None = None, *, hdl: str | None = None) -> Design | read designs/<name>/design.yaml (under root), exiting with the list of designs when absent; viewed in the front end hdl names, or FLOW_HDL's when hdl is None and the design declares it; hdl='' is the manifest as declared
 parse_reset | function | (text: str) -> tuple[str, bool, str] | None | a reset: value as (kind, active_low, port), or None when it is not sync|async [active-low] [port=<name>]
 problems | function | (design: Design, root: Path | None = None) -> list[str] | What the manifest claims that the tree does not bear out.
 read_manifest | function | (text: str, name: str) -> Design | Read `design.yaml` — YAML, through `scripts/manifest.py`.
 select_hdl | function | (design: Design, hdl: str) -> Design | the design as its rtl-<hdl>: block writes it; '' and 'pycircuit' return it unchanged; exits when no such block is declared
+SIGNOFF_DRC_ENGINES | dict | — | deck -> the engines signoff.sh runs it on (DES-MAN-001's signoff-drc:)
+SIGNOFF_DRC_SPLITS | tuple | — | the deck splits signoff-drc: may name, each a set of decks
+main | function | (argv=None) -> int | the CLI
+run_build | function | (design: Design) -> str | where this run builds: FLOW_BUILD_ROOT, else the manifest's build: (CLI-FLOW-001)
+tracked_designs | function | (root: Path | None = None, marker: str = 'design.yaml') -> list[str] | the names of the designs whose <marker> is tracked (CLI-DES-002)
+tracked_paths | function | (root: Path | None = None, pattern: str = 'design.yaml') -> list[Path] | every tracked designs/*/<pattern>, absolute and sorted; the disk outside a repository (CLI-DES-002)
 ```
 
 ## `scripts/manifest.py` {#CLI-API-006}
@@ -166,6 +199,8 @@ signature given:
 
 ```text ndf:normative
 name | kind | signature or value | meaning
+Chunk | class | — | one harness.yaml chunk: section, key, text
+Clause | class | — | one catalogue clause: id, title, meta, text, file
 MANIFEST | Path | — | the path <repo>/harness.yaml
 SECTIONS | dict | — | section -> (file, area, noun, refines, layer) for the catalogue
 TOP_FILE | str | '00-top.md' | the catalogue file that holds the top-level scalars, which belong to no section
@@ -212,6 +247,42 @@ signoff_block | function | (path: Path) -> tuple[str, list[str]] | (headline, ma
 spec_block | function | (path: Path) -> tuple[str, list[str]] | (headline, markdown lines) for the `spec` stage, from ndf-lint.txt.
 synth_block | function | (area: Path, noise: str = '') -> tuple[str, list[str]] | (headline, markdown lines) for the `synth` stage, from area.txt; `noise` is the table's Noise floor row ([[HAR-NOISE-003]]).
 thin | function | (n: int) -> str | A grouped integer, thin-space separated.
+TOOL_COLS | tuple | — | tools.tsv's column names (CLI-FLOW-002)
+bound_rows | function | (rows: dict[str, dict], broken: dict[str, list]) -> bool | fail each row whose stage wrote a figure outside its physical bound
+corner_said | function | (corner: str, voltage: str = '', temperature: str = '', orfs: bool = True) -> str | the liberty's corner, ORFS's, and the conditions, as one phrase
+derive | function | (ld) -> SimpleNamespace | what the board says, computed from a load; reads no file
+fmax_note | function | (s: dict, p: dict) -> str | a note when the mapped and routed fmax differ by 1.5x or more
+library_row | function | (t: dict) -> str | a stage table's Library cell: cells, Vt, corner
+load | function | (run_dir: Path, out_dir: Path | None = None, repo: Path | None = None) | everything a board is made of, read from disk
+noise_row | function | (noise: dict, stage: str, design: str) -> str | the Noise floor row of a stage's table (HAR-NOISE-003)
+render | function | (ld, dv) -> tuple[list[str], dict[str, str]] | the board's Markdown lines and the files beside it
+tech_mismatch | function | (tech: dict) -> str | a loud line when synth, P&R and power did not use one library
+tech_of | function | (facts: dict, notes: list[str] | None = None) -> dict | the technology a stage record states (STG-BODY-014), normalised
+tech_short | function | (t: dict) -> str | the technology in one line
+tech_tag | function | (t: dict) -> str | corner/Vt, the short form a row of numbers carries
+write_board | function | (out_dir: Path, status_name: str, lines: list[str], assets: dict[str, str], build_html: bool = True) -> int | write what render made: its files, the Markdown, the HTML
+```
+
+## `scripts/verdict.py` {#CLI-API-007}
+<!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=HAR-VRD-004
+     derived-from=scripts/verdict.py -->
+
+`scripts/verdict.py`, the Python half of [[HAR-VRD-004]], MUST define each of
+these module-level names, with the kind and signature given:
+
+```text ndf:normative
+name | kind | signature or value | meaning
+FAIL | int | — | 1
+MISSING | int | — | 42
+OK | int | — | 0
+PARTIAL | int | — | 2
+code | function | (verdict: str) -> int | the exit code for a verdict
+exit | function | (verdict: str) -> None | end the stage with that verdict's exit code
+of_counts | function | (passed: int, failed: int, unanswered: int = 0) -> str | HAR-VRD-004's counts reading
+of_rc | function | (rc: int, speaks_2: bool = False, speaks_42: bool = False) -> str | HAR-VRD-004's exit-code reading
+of_record | function | (rc: int, record: Path, started: float) -> str | HAR-VRD-004's record reading: fresh, reused, died, stale or none
+run_rc | function | (failed: int, missing: int, unserved: int, partial: int, allow_missing: bool = False) -> int | a flow run's own exit code from its counts
+worst | function | (*verdicts: str) -> str | one verdict for a stage made of several legs
 ```
 
 ## The shapes the functions return {#CLI-API-005}

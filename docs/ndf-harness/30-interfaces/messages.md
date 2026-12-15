@@ -27,8 +27,8 @@ folded to one space. A template is listed once, however many calls emit it.
 <!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=DES-MAN-001
      derived-from=scripts/design.py -->
 
-`problems()`, `_check_signoff_drc()` and `_check_alt_rtl()` MUST return these
-messages; `problems()` returns the reader's and the `flow:` table's too. `gaps()` MUST return the `gap` rows, for paths that are declared but
+`problems()`, `_check_signoff_drc()`, `_check_alt_rtl()` and
+`harness_key_problems()` MUST return these messages; `problems()` returns the reader's and the `flow:` table's too. `gaps()` MUST return the `gap` rows, for paths that are declared but
 not yet on disk. `stage_verdict()` MUST give the two `derived` reasons for a
 `params` or `unit` row that its field decides, and the `derived-hdl` reasons
 for a pyCircuit-only stage of a view in another front end ([[DES-SYN-001]]),
@@ -40,6 +40,8 @@ _check_signoff_drc | signoff-drc: {' '.join(decks)} is not the whole deck — ei
 _check_signoff_drc | signoff-drc: is set but the signoff row does not say run
 _check_signoff_drc | signoff-drc: {spec!r} is not <deck>/<engine> with a deck of {', '.join(SIGNOFF_DRC_ENGINES)}
 _check_signoff_drc | signoff-drc: {deck} runs on {'/'.join(sorted(SIGNOFF_DRC_ENGINES[deck]))}, not {engine!r} (hdl/scripts/signoff.sh says why)
+harness_key_problems | harness: key {role!r} is malformed — a role is lower-case letters, digits and '-'
+harness_key_problems | harness: {role!r} is not a role in harness.yaml
 problems | no build: root — the design has nowhere to write
 problems | no ndf: tree
 problems | {', '.join(design.legacy)} — the flow is one `flow:` table now, a row per stage saying run, n/a or unserved (TODO #91)

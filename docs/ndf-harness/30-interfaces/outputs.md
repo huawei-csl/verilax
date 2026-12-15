@@ -165,7 +165,7 @@ answer for a build root that does not exist yet.
 ## `design.py list` {#CLI-OUT-007}
 <!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=CLI-OUT-001 -->
 
-One table, one row per design with a `design.yaml`, sorted by name:
+One table, one row per design with a tracked `design.yaml` ([[CLI-DES-002]]), sorted by name:
 
 ```text ndf:normative
 header  design  top  rtl root  build root  impl  stages

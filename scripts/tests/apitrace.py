@@ -1,6 +1,7 @@
-"""Log every attribute read from outside on harness.py, design.py, flow_report.py."""
+"""Log every attribute read from outside on the scripts python-api.md tables."""
 import atexit, importlib.util, json, os, sys, types
-TARGETS = ("scripts/harness.py", "scripts/design.py", "scripts/flow_report.py", "scripts/ndf2manifest.py")
+TARGETS = ("scripts/harness.py", "scripts/design.py", "scripts/flow_report.py", "scripts/ndf2manifest.py",
+           "scripts/verdict.py")
 USED = {}
 OUT = os.environ["APITRACE_OUT"]
 
