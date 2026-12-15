@@ -258,7 +258,7 @@ same price per sample, and one that crosses them upward bought it cheaply.
 
 ![Throughput (one sample per cycle) against area, every step that closed its target at TT](figures/throughput.svg)
 
-| step | commit | verdict | target ps | throughput GS/s | area µm² | GS/s per 1000 µm² | L | energy pJ |
+| step | commit | verdict | target ps | throughput GS/s | area µm² | GS/s per 10³ µm² | L | energy pJ |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | F9 | `b7d7fcc` | kept | 600 | 1.67 | 358 | 4.66 | 1 | 1.27 |
 | F11 | `2b5ff53` | kept | 400 | 2.50 | 327 | 7.65 | 1 | 1.18 |

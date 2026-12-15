@@ -428,7 +428,7 @@ def figure_throughput(pts: list[dict], meta: dict, out: Path, png: bool = False)
 
 def table_throughput(pts: list[dict], meta: dict) -> str:
     head = ["step", "commit", "verdict", "target ps", "throughput GS/s", "area µm²",
-            "GS/s per 1000 µm²", "L", "energy pJ"]
+            "GS/s per 10³ µm²", "L", "energy pJ"]
     out = ["| " + " | ".join(head) + " |",
            "| --- | --- | --- | " + " | ".join(["---:"] * (len(head) - 3)) + " |"]
     for p in throughput_points(pts, meta["ff"]):
