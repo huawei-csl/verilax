@@ -11,6 +11,19 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-15 — `todo` prints what waits on the user first, and names unowned problems
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `30-interfaces/python-api.md` · prefixes `CLI` · baseline `spec-v0.1`
+- **Kind:** modified
+- **Source:** the weekly review's proposal on what waits on the user, accepted by
+  the user 2026-12-14: one list of waiting decisions, and every open problem owned.
+- **Clauses added:** none
+- **Clauses modified:** `CLI-API-001` (`print_todo` takes PROBLEMS.md's entries as
+  `problems`, defaulting to none, and prints the NEEDS USER INPUT list before the
+  burn-down). No `since=` or baseline change.
+- **Invalidates:** nothing counted. `harness.py report`'s figures are unchanged.
+
 ### 2026-12-15 — `harness.py` gains `todo-archive`, a governance subcommand
 
 - **Author:** agent · **Commit:** this entry's
