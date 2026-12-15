@@ -572,7 +572,19 @@ if [ "${coherent}" = 1 ]; then
     # convert once here so pnr.txt and synth/area.txt carry the same unit.
     wns_ps=$(sed -nE 's/^worst slack max +(-?[0-9.]+).*/\1/p' "${finish_rpt}" | head -1)
     tns_ps=$(sed -nE 's/^tns max +(-?[0-9.]+).*/\1/p' "${finish_rpt}" | head -1)
-    fmax=$(sed -nE 's/.*period_min = [0-9.]+ fmax = ([0-9.]+).*/\1/p' "${finish_rpt}" | head -1)
+    # ORFS prints one `<clock> period_min = P fmax = F` line per clock, and the
+    # first line is not the one the worst slack belongs to: serial-link's first
+    # clock, clk, read 2333.9 MHz while its -205 ps worst slack was clk_sl's
+    # (705 ps = its 500 ps target + 205). The figure is the clock with the
+    # longest period_min -- the one that limits the design -- and pnr.txt names
+    # it; every clock's figure is kept beside it.
+    fmax_line=$(awk '$2 == "period_min" && $3 == "=" && $5 == "fmax" && $4 + 0 > 0 \
+        { if ($4 + 0 > best) { best = $4 + 0; line = $1 " " $7 } } END { print line }' \
+        "${finish_rpt}")
+    fmax=${fmax_line#* }
+    fmax_clock=${fmax_line%% *}
+    fmax_clocks=$(awk '$2 == "period_min" && $3 == "=" && $5 == "fmax" && $4 + 0 > 0 \
+        { printf "%s%s=%s", sep, $1, $7; sep = " " }' "${finish_rpt}")
     area_util=$(sed -nE 's/^Design area ([0-9.]+) um\^2 ([0-9.]+)% utilization\.?$/\1 \2/p' \
         "${LOG_DIR}/6_report.log" 2>/dev/null | tail -1 || true)
     period=$(sed -nE 's/^set[[:space:]]+clk_period[[:space:]]+([0-9.]+).*/\1/p' "${SDC_EFF}" | head -1)
@@ -704,7 +716,16 @@ if [ "${coherent}" = 1 ]; then
         # To compare designs or runs, compare `arrival` on a register-to-register path
         # with the I/O budget fixed in absolute picoseconds. Comparing fmax_mhz across
         # targets measures the SDC, not the silicon.
-        [ -n "${fmax}" ]   && printf 'fmax_mhz\t%s\n' "${fmax}"
+        # So it is labelled as what it is: fmax_basis says it is the target minus
+        # the slack, not a maximum anything searched for, and fmax_clock which
+        # clock it is; the corner is `corner` above.
+        if [ -n "${fmax}" ]; then
+            printf 'fmax_mhz\t%s\n' "${fmax}"
+            printf 'fmax_clock\t%s\n' "${fmax_clock}"
+            printf 'fmax_basis\ttarget-minus-slack\n'
+            [ "${fmax_clocks}" != "${fmax_clock}=${fmax}" ] \
+                && printf 'fmax_clocks\t%s\n' "${fmax_clocks}"
+        fi
         [ -n "${drc}" ] && printf 'drc_violations\t%s\n' "${drc}"
         for k in setup hold; do
             v=$(sed -nE "s/^${k} violation count +([0-9]+).*/\1/p" "${finish_rpt}" | head -1)

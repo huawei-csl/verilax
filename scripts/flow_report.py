@@ -520,6 +520,9 @@ COLOUR = {"ok": "#1f8a3b", "MISSING": "#b8860b", "FAIL": "#C7000B",
           # not-run because neither has a result; the table and the bottom line
           # are where the difference is stated.
           "pending": "#9aa0a6", "running": "#1a73e8",
+          # A stage the manifest says applies and no run has recorded: no
+          # result, so the grey of the other stages without one.
+          "never-ran": "#9aa0a6",
           # A signalled run records KILLED, and the arrow used to ask for
           # `url(#a-KILLED)` — a marker nothing had generated, so it lost its
           # head. Grey for `not-run`'s reason: the stage did not answer.
@@ -1539,7 +1542,7 @@ def synth_block(area: Path, noise: str = "") -> tuple[str, list[str]]:
     if wns and wns != "—":
         met = "MET" if not wns.startswith("-") else "**VIOLATED**"
         L.append(f"| **Worst slack** | {wns} ns ({met}), TNS {facts.get('tns_ns', '—')} ns |")
-        L.append(f"| **fmax** | {facts.get('fmax_mhz', '—')} MHz |")
+        L.append(f"| **fmax** | {facts.get('fmax_mhz', '—')} MHz — {fmax_said(facts, 'synth')} |")
         L.append(f"| **Critical path** | `{facts.get('critical_path', '—')}` |")
         # What the slack is made of, not just what it is (TODO #94). Nothing in
         # this stage buffers, so a single hop can carry almost the whole path and
@@ -1562,7 +1565,8 @@ def synth_block(area: Path, noise: str = "") -> tuple[str, list[str]]:
                      f"`{facts['worst_fanout_pin']}` — nothing in this stage buffers{cap} |")
         headline = (f"{facts.get('cells', '?')} cells, "
                     f"{num('area_um2', ' µm²', ',.0f')}, "
-                    f"WNS {wns} ns, fmax {facts.get('fmax_mhz', '?')} MHz")
+                    f"WNS {wns} ns, fmax {facts.get('fmax_mhz', '?')} MHz "
+                    f"({facts.get('fmax_clock') or 'clk'}, target − slack)")
         if limited_by == "fanout":
             headline += (f" — fanout, not depth: {facts.get('critical_hop_share', '?')} of the "
                          f"path is one hop driving {facts.get('critical_hop_fanout', '?')} loads")
@@ -1825,7 +1829,9 @@ def pnr_block(pnr: Path, noise: str = "") -> tuple[str, list[str]]:
     if facts.get("hold_slack_ns"):
         L.append(f"| **Hold slack** | {facts['hold_slack_ns']} ns |")
     if facts.get("fmax_mhz"):
-        L.append(f"| **fmax** | {facts['fmax_mhz']} MHz |")
+        L.append(f"| **fmax** | {facts['fmax_mhz']} MHz — {fmax_said(facts, 'pnr')} |")
+        if facts.get("fmax_clocks"):
+            L.append(f"| **fmax per clock** | {facts['fmax_clocks'].replace(' ', ', ')} (MHz) |")
     checks = [(k[:-len("_violations")].replace("_", " "), v)
               for k, v in facts.items() if k.endswith("_violations")]
     if checks:
@@ -1907,7 +1913,8 @@ def pnr_block(pnr: Path, noise: str = "") -> tuple[str, list[str]]:
     if wns:
         head.append(f"setup {wns} ns")
     if facts.get("fmax_mhz"):
-        head.append(f"fmax {facts['fmax_mhz']} MHz")
+        head.append(f"fmax {facts['fmax_mhz']} MHz ({facts.get('fmax_clock') or 'clock not recorded'}, "
+                    "target − slack)")
     if facts.get("design_area_um2"):
         head.append(f"{facts['design_area_um2']} µm²")
     return " · ".join(head), L
@@ -2269,6 +2276,34 @@ def source_cell(src: str, state: dict, out_of_sync: dict, tech: dict, run_name: 
     if src in out_of_sync:
         parts.append("**⚠ out of sync**")
     return " · ".join(parts)
+
+
+def fmax_said(facts: dict, stage: str) -> str:
+    """What an fmax figure is, in a few words: its clock, its corner, its basis.
+
+    No stage here searches for a maximum frequency. synth computes 1/(period -
+    WNS) on its one clock, `clk`; pnr reads ORFS's report_clock_min_period,
+    which is the same arithmetic per clock. So every fmax is the target minus
+    the slack, inverted, and says so. A pnr.txt written before pnr.sh named
+    the clock (`fmax_clock`) is checked against its own period and slack: on a
+    multi-clock design the first clock ORFS printed was taken, and serial-link
+    reported 2 333.9 MHz beside a -205 ps slack at a 500 ps target.
+    """
+    clock = facts.get("fmax_clock") or ("clk" if stage == "synth" else "")
+    corner = facts.get("corner", "")
+    said = [clock or "clock not recorded"] + ([corner] if corner else []) \
+        + ["1/(target − slack), not a searched maximum"]
+    if not facts.get("fmax_clock") and stage == "pnr":
+        try:
+            period = float(facts["clock_period_ps"])
+            implied = period - 1000.0 * float(facts["setup_slack_ns"])
+            claimed = 1e6 / float(facts["fmax_mhz"])
+            if implied > 0 and abs(claimed - implied) > 1.0:
+                said.append(f"**not the clock the worst slack is on**: 1/({period:g} ps − "
+                            f"slack) = {1e6 / implied:,.1f} MHz".replace(",", " "))
+        except (KeyError, ValueError, ZeroDivisionError):
+            pass
+    return ", ".join(said)
 
 
 def fmax_note(s: dict, p: dict) -> str:
@@ -2770,7 +2805,7 @@ MARK = {"ok": "✅ ok", "MISSING": "⚠️ MISSING", "FAIL": "❌ FAIL",
         # the word is that this one did not.
         "reused": "♻ reused",
         "KILLED": "⛔ KILLED", "not-run": "· not-run",
-        "running": "▶ running", "pending": "· pending"}
+        "running": "▶ running", "pending": "· pending", "never-ran": "· never ran"}
 
 
 def _hm(stamp: str) -> str:
@@ -2883,6 +2918,28 @@ def unserved_of(design: str) -> dict[str, str]:
         return {s: " ".join(w.split()) for s, w in HM.DM.load(design).unserved.items()}
     except (SystemExit, Exception):
         return {}
+
+
+def manifest_rows(design: str, order: list[str]) -> dict[str, tuple[str, str]]:
+    """{stage: (run|n/a|unserved, reason)} for every stage, from the manifest NOW.
+
+    The board is the rows runs have written, and a stage the manifest gained
+    since -- a new stage in harness.yaml, or one a design moved from `n/a` to
+    `run` -- has none. Read without this, the bottom line's "of N applicable"
+    counted only the stages some run had recorded, and four boards stated fewer
+    than `design.py stages` and the README did (cva6-ara 17 against 19).
+    """
+    try:
+        d = HM.DM.load(design)
+    except (SystemExit, Exception):
+        return {}
+    out = {}
+    for stage in order:
+        verdict, why = d.stage_verdict(stage)
+        if stage in d.unserved:
+            verdict = "unserved"
+        out[stage] = (verdict, " ".join(why.split()))
+    return out
 
 
 def relabel_unserved(state: dict[str, dict], unserved: dict[str, str]) -> dict[str, dict]:
@@ -3245,6 +3302,7 @@ def load(run_dir: Path, out_dir: Path | None = None, repo: Path | None = None):
         order = list(HM.stages(HM.load()))
     except SystemExit:
         order = []
+    manifest = manifest_rows(meta.get("design", ""), order)
     state = sync_state(out_dir, run_dir, meta, order)
     # Before anything counts the board: a figure outside its physical bound fails
     # the stage that wrote it, here and in the state file (HAR-BND-001).
@@ -3367,7 +3425,7 @@ def load(run_dir: Path, out_dir: Path | None = None, repo: Path | None = None):
 
     return SimpleNamespace(
         run_dir=run_dir, out_dir=out_dir, meta=meta, rows=rows_, unserved_why=unserved_why,
-        order=order, state=state, bounds=bounds, fresh=fresh, sync=sync, name=name, tag=tag,
+        manifest=manifest, order=order, state=state, bounds=bounds, fresh=fresh, sync=sync, name=name, tag=tag,
         build=build, variant=variant, pnr_txt=pnr_txt, signoff_txt=signoff_txt, power_txt=power_txt,
         spec_head=spec_head, spec_rows=spec_rows, synth_head=synth_head, synth_rows=synth_rows,
         pnr_head=pnr_head, pnr_rows=pnr_rows, lec_head=lec_head, lec_rows=lec_rows,
@@ -3428,6 +3486,19 @@ def derive(ld) -> SimpleNamespace:
                    if r_["verdict"] in ("n/a", "unserved") and r_["why"]})
     no_verdict_why.update({s_: r_["why"] for s_, r_ in state.items()
                            if r_["verdict"] in ("KILLED", "not-run") and r_["why"]})
+    # Every stage the manifest has and no run has recorded, so that the bottom
+    # line counts what applies to the design and not what has a row. Derived,
+    # like pending, and never written to stages.tsv: an n/a or unserved one is
+    # the manifest's own claim, and an applicable one says only that nothing
+    # has run it -- it becomes a real row the first time a run does.
+    _never = {s_: v_ for s_, v_ in getattr(ld, "manifest", {}).items() if s_ not in state}
+    if _never:
+        for s_, (v_, why_) in _never.items():
+            if v_ in ("n/a", "unserved") and why_:
+                na_why.setdefault(s_, why_)
+        stages = sorted(stages + [(s_, v_ if v_ in ("n/a", "unserved") else "never-ran", "0")
+                                  for s_, (v_, _) in _never.items()],
+                        key=lambda t: _pos.get(t[0], 1 << 30))
     reuse_why.update({s_: r_["why"] for s_, r_ in state.items()
                       if r_["verdict"] == "reused" and r_["why"] and s_ not in reuse_why})
 
@@ -3443,6 +3514,7 @@ def derive(ld) -> SimpleNamespace:
     na = [s for s, st, _ in stages if st == "n/a"]
     unserved = [s for s, st, _ in stages if st == "unserved"]
     partial = [s for s, st, _ in stages if st == "PARTIAL"]
+    never = [s for s, st, _ in stages if st == "never-ran"]
     killed = [s for s, st, _ in run_stages if st == "KILLED"]
     notrun = [s for s, st, _ in run_stages if st == "not-run"]
     # Set by flow.sh before each stage starts and cleared when the loop ends, so
@@ -3501,7 +3573,7 @@ def derive(ld) -> SimpleNamespace:
         rows=rows_, run_stages=run_stages, run_status=run_status, pos=_pos, stages=stages,
         na_why=na_why, no_verdict_why=no_verdict_why, reuse_why=reuse_why,
         out_of_sync=out_of_sync, ok=ok, reused=reused, miss=miss, fail=fail, na=na,
-        unserved=unserved, partial=partial, killed=killed, notrun=notrun, running=running,
+        unserved=unserved, partial=partial, never=never, killed=killed, notrun=notrun, running=running,
         pending=pending, stopped=stopped, stopped_stage=stopped_stage, design=design,
         reached=reached, dirty=dirty, moved_cell=moved_cell, status_name=status_name,
         total=total, conform_head=conform_head, stimulus_rows=stimulus_rows,
@@ -3533,6 +3605,7 @@ def render(ld, dv) -> tuple[list[str], dict[str, str]]:
         dv.killed, dv.notrun, dv.running, dv.pending, dv.stopped, dv.stopped_stage, dv.design,
         dv.reached, dv.dirty, dv.moved_cell, dv.total, dv.conform_head, dv.stimulus_rows,
         dv.stimulus_by_stage)
+    never = dv.never
     L: list[str] = []
     assets: dict[str, str] = {}
     A = L.append
@@ -3600,6 +3673,8 @@ def render(ld, dv) -> tuple[list[str], dict[str, str]]:
     _rest = [f"{len(partial)} PARTIAL ({_ticks(partial)})" if partial else "",
              f"**{len(fail)} failed** ({_ticks(fail)})" if fail else "none failed",
              f"**{len(miss)} unimplemented** ({_ticks(miss)})" if miss else "",
+             f"**{len(never)} never run** — applicable, and no run has recorded them: "
+             f"{_ticks(never)}" if never else "",
              f"**{len(unserved)} unserved** — owed and not served, a gap: {_ticks(unserved)}"
              if unserved else ""]
     B.append(f"**Stages:** {len(ok)} ok of {_applicable} applicable — "
@@ -3800,6 +3875,9 @@ def render(ld, dv) -> tuple[list[str], dict[str, str]]:
             hl = "running now — this report was written as it started"
         elif st == "pending":
             hl = "not reached yet; this run is still going"
+        elif st == "never-ran":
+            hl = (f"applies to this design and no run has recorded it — "
+                  f"`scripts/flow.sh --design {design} {s}`")
         elif s == "deps" and tools_head(record_meta("deps")[1]):
             hl = tools_head(record_meta("deps")[1])
         elif s == "spec" and spec_head:
@@ -3824,12 +3902,12 @@ def render(ld, dv) -> tuple[list[str], dict[str, str]]:
                 _t = stimulus_by_stage[s]
                 _add = stimulus_said(_t)
                 hl = _add if hl == "—" else f"{hl} · {_add}"
-        if s in out_of_sync and st not in ("running", "pending"):
+        if s in out_of_sync and st not in ("running", "pending", "never-ran"):
             mark += " ⚠ out of sync"
             hl = f"**out of sync** — {out_of_sync[s]} · {hl}"
         # The verdict is the link to the log it rests on.
         _log = ld.log_link(s)
-        if _log and st not in ("running", "pending"):
+        if _log and st not in ("running", "pending", "never-ran"):
             mark = f"[{mark}](logs/{_log})"
         hl = hl.replace("|", "\\|")           # keep a pipe in tool output inside its table cell
         # The cost of the run that wrote this row, which for a running or
@@ -3907,10 +3985,12 @@ def render(ld, dv) -> tuple[list[str], dict[str, str]]:
             _tim.append((f"{_wns} ns setup slack",
                          f"{'MET' if not _wns.startswith('-') else '**VIOLATED**'}, post-route", "pnr"))
         if _p_facts.get("fmax_mhz"):
-            _tim.append((f"{_p_facts['fmax_mhz']} MHz", "fmax, post-route", "pnr"))
+            _tim.append((f"{_p_facts['fmax_mhz']} MHz",
+                         f"fmax, post-route — {fmax_said(_p_facts, 'pnr')}", "pnr"))
         if _s_facts.get("fmax_mhz") and _s_facts.get("wns_ns") not in (None, "", "—"):
             _tim.append((f"{_s_facts['fmax_mhz']} MHz",
-                         "fmax, mapped, pre-layout — nothing buffered", "synth"))
+                         "fmax, mapped, pre-layout — nothing buffered; "
+                         + fmax_said(_s_facts, "synth"), "synth"))
         for i_, (v_, n_, src_) in enumerate(_tim):
             rows.append(("**Timing**" if i_ == 0 else "", v_, n_, src_))
         # Latency, from whichever artifact measured it last — the routed netlist
@@ -4088,7 +4168,7 @@ def render(ld, dv) -> tuple[list[str], dict[str, str]]:
               f", {_cpu_cell(_row.get('cpu_s', ''))} CPU, peak RSS {_rss_cell(_row.get('rss_kib', ''))}")
         A(f"## `{s}` — {st} ({sec} s{_c}{_by})")
         A("")
-        if s in out_of_sync and st not in ("running", "pending"):
+        if s in out_of_sync and st not in ("running", "pending", "never-ran"):
             A(f"**Out of sync:** {out_of_sync[s]}. What follows describes the inputs this "
               "stage had when it last ran, not the ones on disk now.")
             A("")
@@ -4104,6 +4184,12 @@ def render(ld, dv) -> tuple[list[str], dict[str, str]]:
         if st == "not-run":
             A(f"Never ran: {no_verdict_why.get(s) or stopped or 'the run was stopped before this stage'}. "
               "This report makes no claim about it in either direction.")
+            A("")
+            continue
+        if st == "never-ran":
+            A(f"The manifest says this stage applies to `{design}`, and no run has "
+              "recorded it. This report makes no claim about it in either direction. "
+              f"To run it: `scripts/flow.sh --design {design} {s}`.")
             A("")
             continue
         # A stage this run skipped because what it writes was already current.

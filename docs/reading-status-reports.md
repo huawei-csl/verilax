@@ -199,6 +199,23 @@ red arrow** is an input that changed after the stage reading it ran (out of sync
 Stages that are `n/a` are absent rather than dashed; so are `unserved` ones, for
 the opposite reason: the design is owed what they do and nothing here writes it.
 
+**What an fmax is.** No stage here searches for a maximum frequency. `synth`
+computes 1/(period − WNS) on the one clock its timing run creates, `clk`; `pnr`
+reads ORFS's `report_clock_min_period`, the same arithmetic per clock, and takes
+the clock with the longest minimum period — the one that limits the design —
+naming it in `pnr.txt` (`fmax_clock`, every clock's figure in `fmax_clocks`).
+So every fmax on a board is the target minus the slack, inverted, at the corner
+the row names, and moves with the target: a design that meets a slack target is
+not made faster by a tighter one unless it closes there. The board says so beside
+each figure. A `pnr.txt` written before the clock was named is checked against
+its own period and slack, and flagged when the two disagree.
+
+**Never ran** is a stage the design's manifest says applies and no run has
+recorded — typically one added to the flow after the design's last run. It is
+counted among the applicable stages, so the bottom line's "of N applicable"
+is the count `scripts/design.py stages <name>` and the README state, and it
+claims nothing about the stage either way.
+
 What particular boxes carry:
 
 - **The IR box** (`<top>.ir`, the MLIR or linked design): everything the

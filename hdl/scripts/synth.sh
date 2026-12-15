@@ -725,6 +725,10 @@ PER_MODULE=$(awk '/^=== design hierarchy ===/ {seen++} seen==1' "${LOG}" \
         printf 'tns_ns\t%s\n' "${TNS:-0}"
         printf 'fmax_mhz\t%s\n' "$(awk -v p="${period}" -v w="${WNS}" \
             'BEGIN{d=p/1000.0-w; if (d>0) printf "%.1f", 1000.0/d; else printf "?"}')"
+        # What the figure is: 1/(period - WNS) on the one clock sta.tcl creates,
+        # not a maximum anything searched for. The corner is `corner` above.
+        printf 'fmax_clock\tclk\n'
+        printf 'fmax_basis\ttarget-minus-slack\n'
         printf 'critical_path\t%s\n' "${STA_PATH:-—}"
         if [ -n "${HOP_PIN}" ]; then
             printf 'critical_hop\t%s %s\n' "${HOP_PIN}" "${HOP_CELL}"
