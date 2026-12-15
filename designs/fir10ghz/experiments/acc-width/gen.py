@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""fir6_top's RTL at accumulator width W = 32, derived from `hw/` (TODO #212).
+"""fir6_top's RTL at accumulator width W = 32, derived from `hw/`.
 
     gen.py --out <dir>        # write <dir>/mac_cell.py and <dir>/fir6_top.py at W = 32
     gen.py --check            # only check that every substitution still applies

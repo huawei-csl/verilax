@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # PRM-ACCW-001 swept: fir6_top at W = 18 and W = 32, each through the flow to a
-# routed layout and its power, scored on CON-OBJ-001 (TODO #212).
+# routed layout and its power, scored on CON-OBJ-001.
 #
 #   scripts/experiment.py run fir10ghz/acc-width                       # both points
 #   scripts/experiment.py run fir10ghz/acc-width -- --points 32        # one point

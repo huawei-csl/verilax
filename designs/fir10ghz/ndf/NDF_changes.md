@@ -21,7 +21,7 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 - **Scope:** `40-constraints/constraints.md`, `decisions/D-0034.md` · prefixes
   `PRM`, `D` · baseline `spec-v0.1`
 - **Kind:** decision
-- **Source:** TODO #212 (the proposal's N5); the sweep
+- **Source:** the proposal's N5 (r2); the sweep
   `../experiments/acc-width/`, both points routed at 113 ps on 2026-12-15 and
   scored with `scripts/noise.py objective` on [[CON-OBJ-001]].
 - **Clauses added:** none · **Decisions:** [[D-0034]]

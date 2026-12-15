@@ -4,7 +4,7 @@
 left the accumulator width open between its default `W = 18` and one explore
 point, `W = 32`. Scored on the tree's objective
 ([`CON-OBJ-001`](../../ndf/40-constraints/constraints.md)), which is better
-for the block? (TODO #212.)
+for the block? (The proposal's N5, revision r2.)
 
 **The answer: 18 bits.** `W = 32` breaks the 113 ps cap
 ([`CON-TIME-001`](../../ndf/40-constraints/constraints.md)) by 30 ps, and the
