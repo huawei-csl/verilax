@@ -5,6 +5,26 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-15 — the slice-header sequencer stated
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `10-architecture/structure.md` · prefixes `ARCH` · baseline `spec-v0.1`
+- **Kind:** added
+- **Source:** this tree's `DEC-SH-001`, `DEC-ERR-002`, `DEC-NALT-001` and
+  `ARCH-PS-002`; the module written from it (`hw-spire/sh.py`) and held to the
+  golden model's `read_slice_header`.
+- **Clauses added:** `ARCH-SH-001` — `h264_sh`: one read a cycle, the PPS and
+  its SPS looked up a cycle each, what refuses with which class, what is
+  discarded, the discarding state and the active SPS it holds, the loops'
+  entries as tokens on a valid/ready stream, and the header held at its end.
+- **Clauses modified:** `ARCH-PARSE-001` (its last sentence names
+  `ARCH-SH-001` for the slice header; the slice data, macroblock layer and
+  residual sequencers stay with `Q-005`). No `since=` moved. No clause of
+  `20-behavior/` changed: the golden model's two header loops were found one
+  off `DEC-SH-001`'s bounds (one modification too many allowed, one marking
+  operation too few) and the model was corrected to the clause.
+- **Invalidates:** nothing measured.
+
 ### 2026-12-15 — the parameter-set sequencer stated
 
 - **Author:** agent · **Commit:** this entry's

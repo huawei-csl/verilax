@@ -174,8 +174,9 @@ h264_run_before  11-bit window, zerosLeft -> value, length, a code or none
 
 The decoders are combinational: one syntax element is decoded and consumed in
 a cycle, whatever its length. The parameter sets are read by [[ARCH-PS-002]]'s
-sequencer; those that walk the syntax of [[DEC-SH-001]] to [[DEC-BLK-001]] on
-these blocks are still to be stated ([[Q-005]]).
+sequencer and the slice header by [[ARCH-SH-001]]'s; those that walk the syntax
+of [[DEC-SD-001]] to [[DEC-BLK-001]] on these blocks are still to be stated
+([[Q-005]]).
 
 ## Parameter sets {#ARCH-PS-001}
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=DEC-SPS-001,DEC-PPS-001 -->
@@ -224,6 +225,45 @@ The unit is dropped as the entry is written, whatever follows in it. The
 memories are one entry a word, 32 of the SPS fields and 256 of the PPS fields,
 with one read port each that answers in the same cycle; the usable bits are
 flip-flops that reset clears ([[ARCH-RESET-001]]).
+
+## The slice-header sequencer {#ARCH-SH-001}
+<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=ARCH-PARSE-001,ARCH-PS-002,DEC-SH-001,DEC-ERR-002,DEC-NALT-001,ARCH-RESET-001 -->
+
+A slice's header MUST be read by one module, `h264_sh`, the way
+[[ARCH-PS-002]] reads a parameter set: one read a cycle on the window and on
+`parse`'s one `h264_expg`, waiting while a read is longer than the window holds
+and the unit's last byte is not in. It reads [[DEC-SH-001]] in its order, and
+holds what the slices of a picture share:
+
+```text ndf:normative
+a read         one ue(v) or se(v), one u(n), or no bits: the PPS the slice names,
+               then that PPS's SPS, each looked up on h264_ps's read port in a
+               cycle of its own; no_output_of_prior_pics_flag with
+               long_term_reference_flag as u(2)
+it refuses     at the first read that runs past the stop bit (class 10), has more
+               than 31 leading zeros (class 3), or breaks a row of DEC-SH-001 or
+               of DEC-ERR-002; the unit is dropped, err_valid pulses once with the
+               class, and refusal's state follows (below)
+it discards    while discarding: a type 1 unit, and a type 5 unit whose
+               first_mb_in_slice is unreadable or not 0, dropped with no error
+types 2 to 4   dropped while discarding, refused (class 2) otherwise (DEC-NALT-001)
+it holds       whether slices are discarded, and the active SPS (its id and its
+               word, ARCH-PS-001): taken at the first slice of an IDR picture,
+               compared with the stored one at every other slice
+the loops      each modification and each marking operation goes out as one token
+               on op_valid / op_ready in the cycle of the read that completes it:
+               the code, its first argument, and long_term_frame_idx of an
+               operation 3; the read waits for op_ready
+at its end     hdr_valid; the header's fields, its PPS and the active SPS held
+               until the next slice's first read; discarding ends; the unit is
+               left to the slice-data sequencer
+```
+
+A refusal, its own or one `parse` is told of between units (`restart`), MUST
+leave slices discarded and no SPS active ([[DEC-ERR-002]]); reset does the
+same ([[ARCH-RESET-001]]). The picture in progress — whether one is open, its
+macroblocks decoded so far, whether it is IDR — is an input, held by the units
+that read slice data.
 
 ## Neighbour context {#ARCH-CTX-001}
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=DEC-NC-001,DEC-I4MODE-001,DEC-PART-001,DEC-BS-001,ARCH-MEM-002 -->

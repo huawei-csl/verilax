@@ -12,9 +12,12 @@ installed at its pin:
 - ps_sim.py holds the parameter-set sequencer, behind the front and
   h264_expg, to the model's parse_sps / parse_pps on generated units that end
   at every read, usable, unusable or skipped (ARCH-PS-002);
+- sh_sim.py holds the slice-header sequencer to the model's
+  read_slice_header on generated headers refused at every read, and on corpus
+  streams decoded by the model alongside (ARCH-SH-001);
 - spire_hier_eq.sh proves the parser as written (h264_parse: the front, with
-  h264_nal and h264_bitreader, h264_expg and h264_ps) equal to its flat
-  emission from reset (VER-HIER-001).
+  h264_nal and h264_bitreader, h264_expg, h264_ps and h264_sh) equal to its
+  flat emission from reset (VER-HIER-001).
 """
 
 from __future__ import annotations
@@ -77,6 +80,12 @@ def test_the_parameter_set_sequencer_against_the_model():
     assert "0 errors, 0 outcomes not reached" in done.stdout
 
 
+def test_the_slice_header_sequencer_against_the_model():
+    done = _run(HERE / "sh_sim.py", 2, 3000, "refs-3x2", "column-1x6", "slices-4x3")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "0 errors, 0 outcomes not reached" in done.stdout
+
+
 def test_the_parsers_hierarchy_equals_its_flat_emission(tmp_path):
     done = subprocess.run([str(REPO / "hdl" / "scripts" / "spire_hier_eq.sh"),
                            "--root", str(HERE.parent / "hw-spire"),
@@ -84,4 +93,4 @@ def test_the_parsers_hierarchy_equals_its_flat_emission(tmp_path):
                            "--module", "Parse", "--top", "h264_parse", "--reset", "sync",
                            "--out", str(tmp_path)], capture_output=True, text=True, timeout=1800)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "(6 modules) is equivalent to the flat one" in done.stdout
+    assert "(7 modules) is equivalent to the flat one" in done.stdout
