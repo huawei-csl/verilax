@@ -85,6 +85,7 @@ class Bench(Component):
         fr.io.n <<= n
         fr.io.drop <<= io.drop
         io.took <<= mux(take, n, Const(0, UInt(7)))
+        bk.io.abort <<= Const(0, Bool())
         for k in ("start", "nc", "dc", "ac", "c_ready"):
             port = getattr(bk.io, k)
             port <<= getattr(io, k)

@@ -1,14 +1,18 @@
-"""The `parse` unit as far as it is written (ARCH-TOP-002, ARCH-PARSE-001, ARCH-PS-002,
-ARCH-SH-001).
+"""The `parse` unit (ARCH-TOP-002, ARCH-PARSE-001, ARCH-PS-002, ARCH-SH-001, ARCH-SD-001).
 
 Bytes in (IO-IN-001). The front (NAL stage and bit reader), parse's one
-Exp-Golomb decoder on the window, the parameter-set sequencer and the
-slice-header sequencer, each a module of its own (spire_hier). A slice is
-dropped once its header is read: the slice-data sequencer is not written yet,
-so the picture in progress (`pic_*`) and `restart` are inputs. The
-parameter-set memories' read ports are outputs, the slice-header sequencer's
-while it reads a header; so are its header fields, its token stream and its
-refusals.
+Exp-Golomb decoder on the window, the parameter-set sequencer, the
+slice-header sequencer and the slice-data sequencer with its block reader,
+each a module of its own (spire_hier). The parameter-set memories' read ports
+are outputs, the slice-header sequencer's while it reads a header; so are its
+header fields and its token stream of list modifications and marking
+operations, the slice-data sequencer's token stream of what each macroblock
+holds, its nC requests, the picture in progress and every refusal. `restart`
+is a refusal made elsewhere (DEC-ERR-002).
+
+`Parse(slice_data=False)` is the unit as it stood before the slice-data
+sequencer, for sh_sim.py: a slice is dropped once its header is read, and the
+picture in progress (`pic_*`) is an input.
 """
 
 from __future__ import annotations
@@ -19,18 +23,25 @@ from spire.expr import mux
 from codes import ExpGolomb
 from front import Front
 from ps import PPS_WORD, SPS_WORD, ParamSets, width
+from sd import SliceData
 from sh import SliceHeader
 from spire_hier import block
 
 
 class Parse(Component):
-    def __init__(self):
-        self.io = IORecord(
+    def __init__(self, slice_data: bool = True):
+        self.slice_data = slice_data
+        pic = (dict(pic_open=Output(Bool()), pic_done=Output(UInt(13)), pic_idr=Output(Bool()),
+                    nc_req=Output(Bool()), nc_blk=Output(UInt(5)), nc_valid=Input(Bool()), nc=Input(UInt(5)),
+                    t_valid=Output(Bool()), t_ready=Input(Bool()), t_kind=Output(UInt(4)),
+                    t_a=Output(UInt(14)), t_b=Output(UInt(17)))
+               if slice_data else
+               dict(pic_open=Input(Bool()), pic_done=Input(UInt(13)), pic_idr=Input(Bool())))
+        self.io = IORecord(**pic,
             in_valid=Input(Bool()), in_ready=Output(Bool()), in_data=Input(UInt(8)), in_last=Input(Bool()),
             sps_rd=Input(UInt(5)), sps_word=Output(UInt(width(SPS_WORD))), sps_usable=Output(Bool()),
             pps_rd=Input(UInt(8)), pps_word=Output(UInt(width(PPS_WORD))), pps_usable=Output(Bool()),
-            busy=Output(Bool()),
-            pic_open=Input(Bool()), pic_done=Input(UInt(13)), pic_idr=Input(Bool()), restart=Input(Bool()),
+            busy=Output(Bool()), restart=Input(Bool()),
             err_valid=Output(Bool()), err_code=Output(UInt(4)),
             op_valid=Output(Bool()), op_ready=Input(Bool()), op_mmco=Output(Bool()),
             op_code=Output(UInt(3)), op_a=Output(UInt(32)), op_b=Output(UInt(32)),
@@ -64,9 +75,45 @@ class Parse(Component):
             q.io.ue_value <<= eg.io.value
             q.io.ue_length <<= eg.io.length
             q.io.ue_too_long <<= eg.io.too_long
-        fr.io.take <<= ps.io.take | sh.io.take
-        fr.io.n <<= mux(sh.io.mine, sh.io.n, ps.io.n)
-        fr.io.drop <<= ps.io.drop | sh.io.drop | (fr.io.unit & ~ps.io.mine & ~sh.io.mine)
+        if self.slice_data:
+            sd = block(SliceData, "h264_sd")
+            for k in ("unit", "win", "avail", "ended", "left", "aligned"):
+                port = getattr(sd.io, k)
+                port <<= getattr(fr.io, k)
+            sd.io.ue_value <<= eg.io.value
+            sd.io.ue_length <<= eg.io.length
+            sd.io.ue_too_long <<= eg.io.too_long
+            for k in ("hdr_valid", "h_first_mb", "h_p", "h_idr", "h_nref", "h_qp", "h_sps"):
+                port = getattr(sd.io, k)
+                port <<= getattr(sh.io, k)
+            sd.io.restart <<= io.restart | sh.io.err_valid
+            sh.io.restart <<= io.restart | sd.io.err_valid
+            for k in ("pic_open", "pic_done", "pic_idr"):
+                port = getattr(sh.io, k)
+                port <<= getattr(sd.io, k)
+                port = getattr(io, k)
+                port <<= getattr(sd.io, k)
+            sd.io.nc_valid <<= io.nc_valid
+            sd.io.nc <<= io.nc
+            sd.io.t_ready <<= io.t_ready
+            for k in ("nc_req", "nc_blk", "t_valid", "t_kind", "t_a", "t_b"):
+                port = getattr(io, k)
+                port <<= getattr(sd.io, k)
+            fr.io.take <<= ps.io.take | sh.io.take | sd.io.take
+            fr.io.n <<= mux(sd.io.mine, sd.io.n, mux(sh.io.mine, sh.io.n, ps.io.n))
+            fr.io.drop <<= (ps.io.drop | sh.io.drop | sd.io.drop
+                            | (fr.io.unit & ~ps.io.mine & ~sh.io.mine & ~sd.io.mine))
+            io.err_valid <<= sh.io.err_valid | sd.io.err_valid
+            io.err_code <<= mux(sd.io.err_valid, sd.io.err_code, sh.io.err_code)
+        else:
+            for name in ("pic_open", "pic_done", "pic_idr", "restart"):
+                port = getattr(sh.io, name)
+                port <<= getattr(io, name)
+            fr.io.take <<= ps.io.take | sh.io.take
+            fr.io.n <<= mux(sh.io.mine, sh.io.n, ps.io.n)
+            fr.io.drop <<= ps.io.drop | sh.io.drop | (fr.io.unit & ~ps.io.mine & ~sh.io.mine)
+            io.err_valid <<= sh.io.err_valid
+            io.err_code <<= sh.io.err_code
         ps.io.sps_rd <<= mux(sh.io.mine, sh.io.sps_rd, io.sps_rd)
         ps.io.pps_rd <<= mux(sh.io.mine, sh.io.pps_rd, io.pps_rd)
         sh.io.sps_word <<= ps.io.sps_word
@@ -78,10 +125,8 @@ class Parse(Component):
         io.pps_word <<= ps.io.pps_word
         io.pps_usable <<= ps.io.pps_usable
         io.busy <<= fr.io.unit
-        for name in ("pic_open", "pic_done", "pic_idr", "restart", "op_ready"):
-            port = getattr(sh.io, name)
-            port <<= getattr(io, name)
-        for name in ("err_valid", "err_code", "op_valid", "op_mmco", "op_code", "op_a", "op_b",
+        sh.io.op_ready <<= io.op_ready
+        for name in ("op_valid", "op_mmco", "op_code", "op_a", "op_b",
                      "hdr_valid", "h_first_mb", "h_p", "h_idr", "h_ref", "h_fn", "h_lsb", "h_dbot",
                      "h_nref", "h_mark", "h_ltrf", "h_qp", "h_dbf", "h_aoff", "h_boff", "h_pps", "h_sps",
                      "discarding", "active", "active_id"):

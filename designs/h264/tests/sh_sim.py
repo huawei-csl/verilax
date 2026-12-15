@@ -452,7 +452,7 @@ def run_stream(rig: Rig, name: str, cover: Counter, world: dict) -> list[str]:
 def main(argv):
     seed, n = int(argv[1]), int(argv[2])
     rnd = random.Random(seed)
-    rig = Rig(Simulator(Parse(), with_reset=Reset.sync()), rnd)
+    rig = Rig(Simulator(Parse(slice_data=False), with_reset=Reset.sync()), rnd)
     cover: Counter = Counter()
     world = {"sps": {}, "pps": {}}
     errors = run_generated(rig, rnd, n, cover, world)

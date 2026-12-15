@@ -5,6 +5,27 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-15 — the slice-data sequencer stated
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `10-architecture/structure.md` · prefixes `ARCH` · baseline `spec-v0.1`
+- **Kind:** added
+- **Source:** this tree's `DEC-SD-001`, `DEC-MBL-001`, `DEC-MBT-001`,
+  `DEC-CBP-001`, `DEC-CAVLC-001`, `DEC-ERR-002`, `IO-ERR-001` and
+  `ARCH-SH-001`; the module written from it (`hw-spire/sd.py`) and held to
+  what the golden model reads of each slice's data as it decodes.
+- **Clauses added:** `ARCH-SD-001` — `h264_sd`: the slice data, each
+  macroblock's layer and its residual's walk on `h264_blk`, one read a cycle;
+  what goes out as tokens on one valid/ready stream; nC asked for before each
+  coded block; the refusals parse makes in slice data with their class; the
+  picture in progress it holds for `h264_sh`; and the refusals made by the
+  units that hold what parse does not, which reach it as `restart`.
+- **Clauses modified:** `ARCH-PARSE-001` (its last sentence names
+  `ARCH-SD-001`; no syntax sequencer of `parse` is left to `Q-005`);
+  `ARCH-BLK-001` (an `abort` that makes the reader idle when its parent drops
+  the unit). No `since=` moved.
+- **Invalidates:** nothing measured.
+
 ### 2026-12-15 — the residual block reader stated
 
 - **Author:** agent · **Commit:** this entry's

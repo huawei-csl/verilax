@@ -174,9 +174,9 @@ h264_run_before  11-bit window, zerosLeft -> value, length, a code or none
 
 The decoders are combinational: one syntax element is decoded and consumed in
 a cycle, whatever its length. The parameter sets are read by [[ARCH-PS-002]]'s
-sequencer, the slice header by [[ARCH-SH-001]]'s and one block of coefficients
-by [[ARCH-BLK-001]]'s reader; those that walk the syntax of [[DEC-SD-001]] to
-[[DEC-CAVLC-001]] on these blocks are still to be stated ([[Q-005]]).
+sequencer, the slice header by [[ARCH-SH-001]]'s, the slice data, each
+macroblock's layer and its residual's walk by [[ARCH-SD-001]]'s, and one block
+of coefficients by [[ARCH-BLK-001]]'s reader.
 
 ## Parameter sets {#ARCH-PS-001}
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=DEC-SPS-001,DEC-PPS-001 -->
@@ -295,7 +295,57 @@ the golden model reads of one before it refuses: one that meets the stop bit
 within those 16 is refused with class 10, the model's class for it
 ([[IO-ERR-001]]). Every position of the
 block that no token names is 0. What becomes of the unit after a refusal is
-the parent's to decide.
+the parent's to decide; `abort` makes the reader idle at once, whatever it is
+reading, when the parent drops the unit for a refusal made elsewhere.
+
+## The slice-data sequencer {#ARCH-SD-001}
+<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-PARSE-001 depends-on=DEC-SD-001,DEC-MBL-001,DEC-MBT-001,DEC-CBP-001,DEC-CAVLC-001,ARCH-SH-001,ARCH-BLK-001,IO-ERR-001,DEC-ERR-002 -->
+
+A slice's data MUST be read by one module, `h264_sd`, which takes the unit
+from [[ARCH-SH-001]]'s sequencer at `hdr_valid` and reads [[DEC-SD-001]] and
+each macroblock's layer of [[DEC-MBL-001]] in their order, one read a cycle on
+the window and on `parse`'s one `h264_expg`, each read waiting while it is
+longer than the window holds and the unit's last byte is not in. A
+macroblock's residual is walked in [[DEC-CAVLC-001]]'s order, each coded
+block read by [[ARCH-BLK-001]]'s reader, a module of its own inside it:
+
+```text ndf:normative
+a read         one ue(v), se(v) or te(v); an Intra_4x4 block's mode as one read
+               of 1 bit (prev_intra4x4_pred_mode_flag set) or 4; one
+               pcm_alignment_zero_bit; one I_PCM sample, u(8)
+more data      more_rbsp_data() waits until the window holds a bit or the unit's
+               last byte is in
+the tokens     on one valid/ready stream, one in the cycle of the read that
+               completes it and the read waits for it: the slice's first
+               macroblock and whether it opens a picture; each P_Skip
+               macroblock's address; mb_type with the address; each Intra_4x4
+               mode; intra_chroma_pred_mode; each sub_mb_type, ref_idx_l0 that
+               is read and mvd_l0 component (saturated to -65536 .. 65535);
+               the coded_block_pattern codeNum maps to; QPY, for every
+               macroblock but P_Skip; each block's coefficients as h264_blk
+               sends them, then its TotalCoeff; each I_PCM sample; the
+               macroblock's end; the slice's end with the macroblocks of the
+               picture decoded so far and whether that is all of it
+nC             asked for each coded block but a chroma DC one before it is
+               read, naming the block; the read waits for the answer
+it refuses     at the first read that runs past the stop bit (class 10), has more
+               than 31 leading zeros, breaks a range of DEC-MBL-001 or reads a
+               pcm_alignment_zero_bit of 1 (class 3),
+               a macroblock address at or past W H or an mb_skip_run running
+               past it (class 9), or that h264_blk refuses (its class); the unit
+               is dropped, err_valid pulses once with the class
+it holds       the picture in progress, ARCH-SH-001's input: opened by a slice
+               when none is open, its macroblocks decoded so far set at each
+               slice's end, closed when they reach W H
+```
+
+A refusal, its own or one `parse` is told of (`restart`), MUST drop the unit
+if this module holds it and leave no picture open ([[DEC-ERR-002]]); `parse`
+tells each of its two sequencers of the other's refusals. The refusals that
+need what `parse` does not hold — a reference index naming no picture, a
+motion vector out of range, an intra prediction reading a sample that is not
+available, a frame_num gap, a marking or list operation naming no frame —
+are made by the units that hold it and reach this module as `restart`.
 
 ## Neighbour context {#ARCH-CTX-001}
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=DEC-NC-001,DEC-I4MODE-001,DEC-PART-001,DEC-BS-001,ARCH-MEM-002 -->

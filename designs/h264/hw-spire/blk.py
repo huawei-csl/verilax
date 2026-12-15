@@ -28,7 +28,8 @@ before. Every position no token names is 0.
 At the end `done` pulses with TotalCoeff (`tc`), and the reader is idle
 again. A read that runs past the stop bit pulses `err_valid` with class 10,
 one no code matches or out of its bound with class 4 (IO-ERR-001), and the
-reader is idle: what becomes of the unit is its parent's to decide.
+reader is idle: what becomes of the unit is its parent's to decide. `abort`
+makes it idle at once, whatever it is reading (the parent dropped the unit).
 """
 
 from __future__ import annotations
@@ -58,7 +59,8 @@ class Block(Component):
         self.io = IORecord(
             win=Input(UInt(64)), avail=Input(UInt(7)), ended=Input(Bool()), left=Input(UInt(16)),
             take=Output(Bool()), n=Output(UInt(7)),
-            idle=Output(Bool()), start=Input(Bool()), nc=Input(UInt(5)), dc=Input(Bool()), ac=Input(Bool()),
+            idle=Output(Bool()), start=Input(Bool()), abort=Input(Bool()),
+            nc=Input(UInt(5)), dc=Input(Bool()), ac=Input(Bool()),
             c_valid=Output(Bool()), c_ready=Input(Bool()), c_pos=Output(UInt(4)), c_level=Output(UInt(17)),
             done=Output(Bool()), tc=Output(UInt(5)),
             err_valid=Output(Bool()), err_code=Output(UInt(4)),
@@ -157,8 +159,6 @@ class Block(Component):
             nmax <<= mux(io.dc, _U(4, 5), mux(io.ac, _U(15, 5), _U(16, 5)))
             col <<= mux(io.dc, _U(4, 3),
                         mux(io.nc < 2, _U(0, 3), mux(io.nc < 4, _U(1, 3), mux(io.nc < 8, _U(2, 3), _U(3, 3)))))
-        with if_(fail):
-            state <<= _U(IDLE, 3)
         with if_(go):
             state <<= nxt
             with if_(at[CT] | at[LVL] | at[RUN] | into_run):
@@ -185,3 +185,5 @@ class Block(Component):
             with if_(at[RUN]):
                 pos <<= (pos - _zx(run, 4) - 1)[0:4]
                 zl <<= (zl - run)[0:4]
+        with if_(fail | io.abort):
+            state <<= _U(IDLE, 3)

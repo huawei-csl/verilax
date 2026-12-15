@@ -19,9 +19,14 @@ installed at its pin:
   generated blocks, corrupted and cut short among them, and on the blocks of
   corpus slices; spire_hier_eq.sh proves its hierarchy (h264_blk and its four
   decoders) equal to its flat emission (ARCH-BLK-001);
+- sd_sim.py holds the slice-data sequencer, inside the parser, to what the
+  model reads of each slice's data as it decodes random streams (slices
+  corrupted among them) and corpus streams; spire_hier_eq.sh proves its
+  hierarchy (h264_sd, h264_blk and its four decoders) equal to its flat
+  emission (ARCH-SD-001);
 - spire_hier_eq.sh proves the parser as written (h264_parse: the front, with
-  h264_nal and h264_bitreader, h264_expg, h264_ps and h264_sh) equal to its
-  flat emission from reset (VER-HIER-001).
+  h264_nal and h264_bitreader, h264_expg, h264_ps, h264_sh and h264_sd with
+  its block reader) equal to its flat emission from reset (VER-HIER-001).
 """
 
 from __future__ import annotations
@@ -106,6 +111,24 @@ def test_the_block_readers_hierarchy_equals_its_flat_emission(tmp_path):
     assert "(5 modules) is equivalent to the flat one" in done.stdout
 
 
+def test_the_slice_data_sequencer_against_the_model():
+    # seed 3's 40 random streams aim every fault at its read (sd_sim.py); the two
+    # corpus streams add whole P pictures with intra macroblocks among them
+    done = _run(HERE / "sd_sim.py", 3, 40, "tiny-1x1", "wrap-2x2", timeout=3600)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "0 errors, 0 outcomes not reached" in done.stdout
+
+
+def test_the_slice_data_sequencers_hierarchy_equals_its_flat_emission(tmp_path):
+    done = subprocess.run([str(REPO / "hdl" / "scripts" / "spire_hier_eq.sh"),
+                           "--root", str(HERE.parent / "hw-spire"),
+                           "--entry", str(HERE.parent / "hw-spire" / "sd.py"),
+                           "--module", "SliceData", "--top", "h264_sd", "--reset", "sync",
+                           "--out", str(tmp_path)], capture_output=True, text=True, timeout=1800)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "(6 modules) is equivalent to the flat one" in done.stdout
+
+
 def test_the_parsers_hierarchy_equals_its_flat_emission(tmp_path):
     done = subprocess.run([str(REPO / "hdl" / "scripts" / "spire_hier_eq.sh"),
                            "--root", str(HERE.parent / "hw-spire"),
@@ -113,4 +136,4 @@ def test_the_parsers_hierarchy_equals_its_flat_emission(tmp_path):
                            "--module", "Parse", "--top", "h264_parse", "--reset", "sync",
                            "--out", str(tmp_path)], capture_output=True, text=True, timeout=1800)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "(7 modules) is equivalent to the flat one" in done.stdout
+    assert "(13 modules) is equivalent to the flat one" in done.stdout
