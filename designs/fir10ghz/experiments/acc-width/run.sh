@@ -18,7 +18,8 @@
 # design's own build root: its board, its pnr.txt and its power.txt are as the
 # run found them.
 #
-# Stages: rtl synth pnr power, then conform-rtl and conform-pnr as a second
+# Stages: rtl synth pnr, then hdl/scripts/power.sh on the routed layout
+# (below, at run_point: why not the flow's power stage), then conform-rtl and conform-pnr as a second
 # flow call into the same root. The conform stages are there because a cheaper
 # wrong answer is not a point: the W = 32 copy is held to the same oracle as the
 # design, at the emitted RTL and at the routed netlist. They run second, and
@@ -53,15 +54,16 @@ die()  { printf '\033[31m[accw]\033[0m %s\n' "$*" >&2; exit 1; }
 HERE="designs/fir10ghz/experiments/acc-width"
 PY="${PYTHON:-python3}"
 POINTS="18,32"
-STAGES="rtl synth pnr power"
+STAGES="rtl synth pnr"
 CONFORM="conform-rtl conform-pnr"
 CORES=8
 SCORE_ONLY=0
+STAGES_GIVEN=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --points)     POINTS="$2"; shift 2 ;;
-        --stages)     STAGES="$2"; CONFORM=""; shift 2 ;;
+        --stages)     STAGES="$2"; CONFORM=""; STAGES_GIVEN=1; shift 2 ;;
         --cores)      CORES="$2"; shift 2 ;;
         --score-only) SCORE_ONLY=1; shift ;;
         -h|--help)    awk 'NR>1 && /^#/ { sub(/^# ?/, ""); print; next } NR>1 { exit }' "$0"; exit 0 ;;
@@ -96,6 +98,16 @@ run_point() {
     ( cd "${tree}" && PNR_CORES="${CORES}" scripts/flow.sh --design fir10ghz \
         --build "${OUT}/w${w}" --no-report ${STAGES} ) >>"${log}" 2>&1 </dev/null
     local rc=$?
+    # A layout that routed but misses 113 ps is PARTIAL, and the flow's power
+    # stage will not act on it. The objective still scores it -- at its achieved
+    # period -- so its power is measured here, by the stage's own script and at
+    # the stage's own period (the SDC's), the convention CON-OBJ-001's energy
+    # reference was taken under.
+    if [ -f "${OUT}/w${w}/pnr/pnr.txt" ] && [ -z "${STAGES_GIVEN}" ]; then
+        ( cd "${tree}" && FLOW_BUILD_ROOT="${OUT}/w${w}" bash hdl/scripts/power.sh \
+            --design fir10ghz ) >>"${log}" 2>&1 </dev/null
+        rc=$?
+    fi
     if [ "${rc}" -eq 0 ] && [ -n "${CONFORM}" ]; then
         # shellcheck disable=SC2086
         ( cd "${tree}" && scripts/flow.sh --design fir10ghz --build "${OUT}/w${w}" \
