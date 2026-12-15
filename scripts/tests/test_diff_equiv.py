@@ -117,3 +117,13 @@ def test_a_check_takes_its_worst_partition(tmp_path, monkeypatch, statuses, verd
     row = de.check_one("rs", de.load_checks(d)["rs"], d, tmp_path / "out", 1)
     assert row["verdict"] == verdict and row["base"] == "c0ffee" and row["gate"] == "beef+dirty"
     assert row["partitions"] == len(statuses)
+
+
+def test_an_unexpected_failure_is_an_error_row_not_a_traceback(tmp_path, monkeypatch):
+    d = write(tmp_path, GOOD)
+
+    def boom(*a):
+        raise ValueError("not in the subpath")
+    monkeypatch.setattr(de, "gold_tree", boom)
+    row = de.check_one("rs", de.load_checks(d)["rs"], d, tmp_path / "out", 1)
+    assert row["verdict"] == "ERROR" and "ValueError: not in the subpath" in row["why"]

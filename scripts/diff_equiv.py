@@ -194,6 +194,9 @@ def emit(source: Path, module: str, out: Path) -> list[Path]:
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     log = out / "build.log"
+    # pyc_export.py's closure answers in resolved paths; the source and its root must be
+    # too, or a relative --out (the flow passes one) cannot be matched against them
+    source = source.resolve()
     root = source.parent
     r = subprocess.run([sys.executable, str(HDL / "pyc_export.py"), "closure", str(root), str(source)],
                        capture_output=True, text=True)
@@ -317,6 +320,8 @@ def check_one(name: str, c: dict, design_dir: Path, outdir: Path, jobs: int) -> 
             row["verdict"] = "PASS"
     except Refused as e:
         row["why"] = str(e)
+    except Exception as e:  # noqa: BLE001 — any other failure is ERROR with its cause, never a traceback's FAIL
+        row["why"] = f"{type(e).__name__}: {e}"
     row["wall_s"] = round(time.monotonic() - t0)
     return row
 
@@ -348,6 +353,9 @@ def main(argv: list[str] | None = None) -> int:
             ap.error(f"no such check: {', '.join(sorted(unknown))}")
         checks = {n: c for n, c in checks.items() if n in a.check}
     jobs = int(os.environ.get("DIFF_EQUIV_JOBS") or os.environ.get("PNR_CORES") or 8)
+    # absolute, not resolved: the flow passes a relative path through the build root's link,
+    # and eqy runs in the check's own directory
+    a.out = a.out.absolute()
     a.out.mkdir(parents=True, exist_ok=True)
     rows = []
     for n, c in checks.items():
