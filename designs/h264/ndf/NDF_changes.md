@@ -5,6 +5,25 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-15 — the residual block reader stated
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `10-architecture/structure.md` · prefixes `ARCH` · baseline `spec-v0.1`
+- **Kind:** added
+- **Source:** this tree's `DEC-BLK-001`, `DEC-CT-001`, `DEC-LVL-001`,
+  `DEC-TZ-001`, `DEC-RB-001` and `IO-ERR-001`; the module written from it
+  (`hw-spire/blk.py`) and held to the golden model's `read_block`.
+- **Clauses added:** `ARCH-BLK-001` — `h264_blk`: one block of coefficients
+  read one syntax element a cycle on the four CAVLC decoders, the trailing
+  ones' signs as one read, the coefficients sent as (position, level) tokens
+  on a valid/ready stream while the runs are read, TotalCoeff at the end, the
+  refusals with their class, and a bit string that is no code counted as 16
+  bits long, as the model reads it.
+- **Clauses modified:** `ARCH-PARSE-001` (its last sentence names
+  `ARCH-BLK-001` for one block; the slice data, macroblock layer and a
+  macroblock's residual stay with `Q-005`). No `since=` moved.
+- **Invalidates:** nothing measured.
+
 ### 2026-12-15 — the slice-header sequencer stated
 
 - **Author:** agent · **Commit:** this entry's

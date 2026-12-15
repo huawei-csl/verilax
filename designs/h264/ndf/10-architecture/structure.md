@@ -174,9 +174,9 @@ h264_run_before  11-bit window, zerosLeft -> value, length, a code or none
 
 The decoders are combinational: one syntax element is decoded and consumed in
 a cycle, whatever its length. The parameter sets are read by [[ARCH-PS-002]]'s
-sequencer and the slice header by [[ARCH-SH-001]]'s; those that walk the syntax
-of [[DEC-SD-001]] to [[DEC-BLK-001]] on these blocks are still to be stated
-([[Q-005]]).
+sequencer, the slice header by [[ARCH-SH-001]]'s and one block of coefficients
+by [[ARCH-BLK-001]]'s reader; those that walk the syntax of [[DEC-SD-001]] to
+[[DEC-CAVLC-001]] on these blocks are still to be stated ([[Q-005]]).
 
 ## Parameter sets {#ARCH-PS-001}
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=DEC-SPS-001,DEC-PPS-001 -->
@@ -264,6 +264,38 @@ leave slices discarded and no SPS active ([[DEC-ERR-002]]); reset does the
 same ([[ARCH-RESET-001]]). The picture in progress — whether one is open, its
 macroblocks decoded so far, whether it is IDR — is an input, held by the units
 that read slice data.
+
+## The residual block reader {#ARCH-BLK-001}
+<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-PARSE-001 depends-on=DEC-BLK-001,DEC-CT-001,DEC-LVL-001,DEC-TZ-001,DEC-RB-001,IO-ERR-001 -->
+
+One block of coefficients MUST be read by one module, `h264_blk`, built on
+`h264_coeff_token`, `h264_level`, `h264_total_zeros` and `h264_run_before`,
+one read a cycle on the bit reader's window, each read waiting while it is
+longer than the window holds and the unit's last byte is not in. Started
+while idle with the block's `nC` (0 to 16) or as a chroma DC block, and its
+count (4, 15 or 16), it reads [[DEC-BLK-001]] in its order:
+
+```text ndf:normative
+a read         coeff_token; the trailing ones' signs as one u(TrailingOnes); one
+               level; total_zeros; one run_before
+the tokens     in each cycle after total_zeros, one coefficient out on
+               c_valid / c_ready: its position in the block's list and its level,
+               the highest position first, the first at TotalCoeff + total_zeros - 1
+               and each next run_before + 1 below; the read waits for c_ready
+it ends        with done and TotalCoeff, in the cycle of its last coefficient,
+               or of a coeff_token with TotalCoeff 0
+it refuses     at the first read that runs past the stop bit (class 10), whose
+               code is none of its table's, a level_prefix above 15, or a
+               TotalCoeff, total_zeros or run_before beyond the clause's bound
+               (class 4); err_valid pulses once and it is idle again
+```
+
+A bit string that is no code of its table counts as 16 bits long, the most
+the golden model reads of one before it refuses: one that meets the stop bit
+within those 16 is refused with class 10, the model's class for it
+([[IO-ERR-001]]). Every position of the
+block that no token names is 0. What becomes of the unit after a refusal is
+the parent's to decide.
 
 ## Neighbour context {#ARCH-CTX-001}
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=DEC-NC-001,DEC-I4MODE-001,DEC-PART-001,DEC-BS-001,ARCH-MEM-002 -->
