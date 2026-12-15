@@ -19,9 +19,10 @@ ctx      neighbour context: nC, intra 4x4 modes, motion vectors and P_Skip; hold
          lb_info and the left macroblock's context                     ARCH-CTX-001
 resid    dequantisation, the DC transforms, the 4x4 inverse
          transform                                                     ARCH-RESID-001
-intra    intra prediction from lb_intra and the left column
+intra    intra prediction from lb_intra and the left column; holds both
+         and writes them with recon's samples                          ARCH-INTRA-001
 inter    reference reads on the memory port, luma and chroma interpolation
-recon    prediction plus residual; writes lb_intra and the left column
+recon    prediction plus residual                                      ARCH-RECON-001
 dbf      boundary strengths and edge filters; holds lb_dbf and the
          macroblock to the left; writes the frame on the memory port   ARCH-DBF-001
 dpb      frame stores, POC, frame_num, marking, RefPicList0 and the
@@ -31,11 +32,16 @@ mem      the one memory port, shared by inter's reads and dbf's writes
 nal -> parse        tokens: a unit's header byte, its RBSP bytes, the last marked
 parse <-> ctx       per macroblock: its type, modes, ref_idx and mvd; nC requests and
                     TotalCoeff results
-parse -> resid      coefficient levels per block, QPY and chroma_qp_index_offset
+parse -> resid      coefficient levels per block, QPY and chroma_qp_index_offset;
+                    an I_PCM macroblock's samples
 parse <-> dpb       slice header fields; RefPicList0 by store; marking after a picture
-ctx -> intra        Intra_4x4 modes;  ctx -> inter   vectors and stores per partition
+ctx -> intra        per macroblock: its kind, its Intra_16x16 and chroma modes, which
+                    neighbours' samples are available; Intra_4x4 modes
+ctx -> inter        vectors and stores per partition
 ctx -> dbf          per 4x4 block: intra, TotalCoeff > 0, vector, store; QPY
-resid -> recon      residual samples;  intra -> recon, inter -> recon   predictions
+resid -> recon      residual samples (an I_PCM macroblock's samples)
+intra -> recon      per row of four samples: its prediction, or that inter's is used
+inter -> recon      predictions
 recon -> intra      reconstructed samples of the macroblock so far
 recon -> dbf        the reconstructed macroblock
 inter <-> mem, dbf -> mem, dpb -> pic_*, every unit -> err_*
@@ -373,7 +379,7 @@ kept because the filter takes `qPp = 0` across an I_PCM macroblock's edge
 ([[DEC-BS-001]]'s neighbour), which QPY alone does not say.
 
 ## The neighbour-context unit {#ARCH-CTX-002}
-<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-CTX-001 depends-on=ARCH-SD-001,DEC-NC-001,DEC-I4MODE-001,DEC-PART-001,DEC-MVP-001,DEC-SKIP-001,DEC-RPL-001,ARCH-FS-001,IO-ERR-001,DEC-ERR-002 -->
+<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-CTX-001 depends-on=ARCH-SD-001,DEC-NC-001,DEC-I4MODE-001,DEC-IAVAIL-001,DEC-PART-001,DEC-MVP-001,DEC-SKIP-001,DEC-RPL-001,ARCH-FS-001,IO-ERR-001,DEC-ERR-002 -->
 
 `ctx` MUST be one module, `h264_ctx`, that takes [[ARCH-SD-001]]'s token
 stream as it is sent and keeps the context of [[ARCH-CTX-001]] from it, in
@@ -387,6 +393,13 @@ lb_info        at a macroblock's first token, column x + 1 read (kept as the nex
 nC             answered in the cycle h264_sd asks, once the macroblock's neighbours
                are in: DEC-NC-001 on the TotalCoeff tokens so far and the neighbours
 modes          each Intra_4x4 block's mode (DEC-I4MODE-001), out with its I4 token
+for intra      per macroblock, before its residual: its kind (Intra_4x4,
+               Intra_16x16, I_PCM, P, P_Skip), address and column, its
+               Intra_16x16 and intra_chroma_pred_mode, and whether the samples of
+               the macroblocks A, B, C and D are available to intra prediction
+               (DEC-IAVAIL-001): out with the CHROMA token of an intra
+               macroblock, the MB token of a P or I_PCM one, after the
+               macroblock's end for P_Skip (ARCH-INTRA-001)
 vectors        each partition's and sub-partition's vector (DEC-PART-001,
                DEC-MVP-001), out with the token of its vertical mvd; P_Skip's
                (DEC-SKIP-001), out with its SKIP token; each with its reference store
@@ -398,7 +411,9 @@ for dbf        after a macroblock's last token, per 4x4 block its vector, store,
                of the macroblock and of those two
 it refuses     a vector outside DEC-SCOPE-002's range (class 8) or a reference
                index naming no picture (class 6), the first of a macroblock's
-               partitions to break either: in the cycle it takes the macroblock's
+               partitions to break either; an intra macroblock whose Intra_4x4,
+               Intra_16x16 or chroma mode reads a sample not available
+               (DEC-IAVAIL-001, class 5): in the cycle it takes the macroblock's
                last token (MBEND, or SKIP for P_Skip), so a refusal of parse's
                within the residual comes first, as in the golden model
 ```
@@ -435,6 +450,9 @@ what goes out  for each such macroblock its 24 blocks, the 16 luma by
                four samples a beat on one valid/ready stream, with the
                macroblock's address, the block and the row; a block DEC-RECON-001
                leaves at zero goes out all zero
+I_PCM          its samples, in the order they are read, four a beat on the same
+               stream: a luma row of 16 as four beats, then Cb's and Cr's rows of
+               8 as two, each with its block and row (ARCH-INTRA-001's order)
 widths         16 bits for each level, dequantised value, DC transform result and
                row pass result, the bound DEC-IT-001 states; the column pass 18
                bits, its (h + 32) >> 6 not wrapping, each sample 11 bits
@@ -446,6 +464,64 @@ refuses nothing. A refusal anywhere, told to it as `restart`, MUST drop the
 macroblock it holds ([[DEC-ERR-002]]). A macroblock costs it 5 cycles a
 4x4 block and 2 more for the luma DC, 122 at most, besides the cycles its
 tokens arrive in.
+
+## The intra-prediction unit {#ARCH-INTRA-001}
+<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=ARCH-CTX-002,ARCH-MEM-002,DEC-RECON-001,DEC-IAVAIL-001,DEC-I4-001,DEC-I16-001,DEC-ICH-001,DEC-ERR-002 -->
+
+`intra` MUST be one module, `h264_intra`, that takes [[ARCH-CTX-002]]'s
+tokens for it and, for every macroblock in address order, sends `recon` one
+beat per row of four samples, 96 a macroblock, and takes back in the same cycle
+the row `recon` made of it ([[ARCH-RECON-001]]); the 4x4 prediction and the
+plane constants are modules of their own, `h264_i4pred` and `h264_iplane`:
+
+```text ndf:normative
+the beats      the 16 luma 4x4 blocks by luma4x4BlkIdx, then Cb's 4 and Cr's 4 by
+               chroma4x4BlkIdx, four rows each, with the macroblock's address, the
+               block and the row; an I_PCM macroblock's in the order its samples
+               are read (ARCH-RESID-001)
+a beat says    its row's prediction (DEC-I4-001, DEC-I16-001, DEC-ICH-001; 0 for
+               I_PCM), or that inter's is used (P, P_Skip); and whether a row of
+               resid's comes with it (every kind but P_Skip)
+lb_intra       column x read when macroblock x starts, then column x + 1 (four luma
+               samples kept, above right); column x written when it ends: its
+               bottom row, 16 luma, 8 Cb, 8 Cr samples
+the corner     column x - 1's entry as it was before x - 1 wrote it, kept from the
+               macroblock before
+the left       the right column of the macroblock to the left, 16 + 8 + 8 samples,
+               in flip-flops
+Intra_4x4      each block's prediction from the rows recon returned for the blocks
+               before it: the latest bottom row and right column of 4x4 blocks
+               and the bottom-right sample of each of the first nine; a block's
+               right column taken in when its last row is
+plane, DC      a, b and c of DEC-I16-001's or DEC-ICH-001's plane, and
+               Intra_16x16's DC, in one cycle before the luma and before each
+               chroma plane
+availability   per neighbour as ctx says it; a sample that is not available never
+               enters a prediction (DC's cases and the copy of p[3, -1] go by it)
+```
+
+A macroblock costs it the beats, two reads, a write and four cycles more; it
+takes the next macroblock's tokens once it has written `lb_intra`. It refuses
+nothing: a prediction that reads a sample not available is `ctx`'s refusal. A
+refusal anywhere, told to it as `restart`, MUST drop the macroblock it holds
+([[DEC-ERR-002]]).
+
+## The reconstruction unit {#ARCH-RECON-001}
+<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=ARCH-INTRA-001,ARCH-RESID-001,DEC-RECON-001 -->
+
+`recon` MUST be one module, `h264_recon`, holding no state, that joins
+`intra`'s beats with `resid`'s rows and `inter`'s predictions, one beat a
+cycle:
+
+```text ndf:normative
+a beat goes    when intra's beat, the row of resid's it says comes with it, the
+               prediction of inter's it says is used, and dbf's room for the row
+               are all there; it takes each of them in that cycle
+each sample    Clip1( prediction + residual ), DEC-RECON-001: the prediction
+               intra's or inter's, the residual resid's 11-bit value or 0
+the row        to dbf, with the macroblock's address, the block and the row; and to
+               intra in the same cycle
+```
 
 ## Reset {#ARCH-RESET-001}
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=IO-SIG-002 -->

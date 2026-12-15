@@ -5,6 +5,35 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-16 — the intra-prediction and reconstruction units stated
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `10-architecture/structure.md`, `decisions/D-0011.md` · prefixes `ARCH`, `D` · baseline `spec-v0.1`
+- **Kind:** added, refined, decision
+- **Source:** this tree's `ARCH-TOP-002`, `ARCH-MEM-002`, `ARCH-CTX-002`,
+  `ARCH-RESID-001`, `DEC-RECON-001`, `DEC-IAVAIL-001`, `DEC-I4-001`,
+  `DEC-I16-001`, `DEC-ICH-001` and `DEC-ERR-002`; the golden model's
+  prediction functions; the modules written from them (`hw-spire/intra.py`,
+  `hw-spire/recon.py`) and held to the macroblocks the model reconstructs.
+- **Clauses added:** `ARCH-INTRA-001` — `h264_intra` with `h264_i4pred` and
+  `h264_iplane`: 96 beats a macroblock in block order (I_PCM's in read
+  order), `lb_intra` read at columns x and x + 1 and written at x, the corner
+  kept, the left column in flip-flops, Intra_4x4 from the rows returned by
+  `recon`, the plane constants in a cycle; refuses nothing.
+  `ARCH-RECON-001` — `h264_recon`: no state, one beat a cycle, Clip1 of
+  prediction plus residual, the row to `dbf` and back to `intra`.
+  `D-0011` — class 5 is `ctx`'s, `ctx` tells `intra` each macroblock,
+  I_PCM's samples come through `resid`.
+- **Clauses modified:** `ARCH-TOP-002` (the `intra` and `recon` rows name
+  their clauses; `intra` holds `lb_intra` and the left column; `ctx -> intra`
+  carries each macroblock's kind, modes and availability; `parse -> resid`
+  and `resid -> recon` carry I_PCM's samples; `intra -> recon` stated).
+  `ARCH-CTX-002` (the per-macroblock token for `intra`; class 5 refused at
+  the macroblock's last token). `ARCH-RESID-001` (I_PCM's samples out in read
+  order). No `since=` moved.
+- **Invalidates:** nothing measured. `h264_ctx` and `h264_resid` as written
+  owe the `ARCH-CTX-002` and `ARCH-RESID-001` changes.
+
 ### 2026-12-16 — the residual unit stated
 
 - **Author:** agent · **Commit:** this entry's
