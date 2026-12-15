@@ -55,9 +55,9 @@ USES_LINE = re.compile(r"^Uses:.*$", re.M)
 CLEARED = re.compile(r"^Cleared-by:\s*(?P<stages>.+?)\s*$", re.M)
 DECISION = re.compile(r"\bD-(\d{4})\b")
 DESIGN_PATH = re.compile(r"^designs/([^/]+)/")
-LADDER_CLAUSE = "HAR-FREE-002"
-HARNESS_TREE = "docs/ndf-harness"
-NO_STAGE = "—"
+LADDER_CLAUSE = ndf.LADDER_CLAUSE
+HARNESS_TREE = ndf.LADDER_TREE
+NO_STAGE = ndf.NO_STAGE
 
 
 def git(*args: str, check: bool = True) -> str:
@@ -258,25 +258,14 @@ def cmd_check(a) -> int:
 # ── the strength ladder, out of the clause ──────────────────────────────────
 
 def ladder(repo: Path) -> list[tuple[str, list[str], str]]:
-    """[(rung, the stages that provide it, the note)], strongest first, from HAR-FREE-002."""
-    tree = repo / HARNESS_TREE
-    for path in sorted(tree.rglob("*.md")):
-        rel = str(path.relative_to(repo))
-        for c in ndf._parse_file(rel, path.read_text(encoding="utf-8"))[0]:
-            if c.id != LADDER_CLAUSE:
-                continue
-            out = []
-            for line in c.blocks[0].splitlines():
-                if not line.strip():
-                    continue
-                rung, _, rest = line.strip().partition(" ")
-                rest = rest.strip()
-                if rest.startswith(NO_STAGE):
-                    out.append((rung, [], rest[len(NO_STAGE):].strip()))
-                else:
-                    out.append((rung, rest.split(), ""))
-            return out
-    raise SystemExit(f"freedoms: {LADDER_CLAUSE} not found under {HARNESS_TREE}")
+    """[(rung, the stages that provide it, the note)], strongest first, from HAR-FREE-002.
+
+    `ndf.ladder` is the one reader: the same rungs value a verif clause's `gate=`.
+    """
+    rungs = ndf.ladder(repo)
+    if not rungs:
+        raise SystemExit(f"freedoms: {LADDER_CLAUSE} not found under {HARNESS_TREE}")
+    return rungs
 
 
 def rung_of(stages: list[str], rungs) -> str:

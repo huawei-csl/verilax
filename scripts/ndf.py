@@ -5,7 +5,7 @@
                                             # 2 when the tree only OWES clauses
     scripts/ndf.py check --strict           # warnings fail too
     scripts/ndf.py check --propose-stubs    # paste-ready clauses for the dangling refs
-    scripts/ndf.py coverage                 # what VER-COV-001 asks for
+    scripts/ndf.py coverage                 # what VER-COV-001 asks for, split by gate= rung
     scripts/ndf.py trace PET-001            # the refinement subtree under one clause
     scripts/ndf.py status                    # open questions, grouped by blocked clause
     scripts/ndf.py options                   # kind=option clauses, defaults and ranges
@@ -247,6 +247,9 @@ META_KEYS = {
     "origin", "origin-status", "authority", "unit", "default", "explore",
     # on kind=objective: the exchange rates and the run they are scored from
     "rates", "reference",
+    # on kind=verif: the rung of the strongest check that discharges it today,
+    # one of the strength ladder's rungs (see `ladder`)
+    "gate",
     # edge keys — validated as ID lists by edge-target
     "refines", "depends-on", "conflicts-with", "verifies", "derived-from",
     "affects", "blocks", "couples-with",
@@ -698,6 +701,60 @@ def load(root: Path | None = None, rev: str = "") -> Tree:
                 root=base, rev=rev, tombstones=tombstones, untracked=untracked)
 
 
+# ---------------------------------------------------------------- the strength ladder
+
+# `gate=` on a verif clause is valued from one scale, and the scale is a clause:
+# the harness tree's strength ladder, which also ranks the stages that clear a
+# freedom (`scripts/freedoms.py`). It is read out of that clause each time, by
+# this one reader, so no script carries a second copy of the rungs.
+LADDER_TREE = "docs/ndf-harness"
+LADDER_CLAUSE = "HAR-FREE-002"
+NO_STAGE = "—"
+_LADDERS: dict[tuple[str, str], list[tuple[str, list[str], str]]] = {}
+
+
+def ladder(root: Path | None = None, rev: str = "") -> list[tuple[str, list[str], str]]:
+    """[(rung, the stages that provide it, the note)], strongest first, from HAR-FREE-002.
+
+    Read from the working copy under `root`, or at `rev`, the same way `load`
+    reads a tree. Empty when the clause is not there, which is the case for this
+    file handed to a repository without the harness tree: `gate=` values are
+    then reported as unchecked rather than wrong.
+    """
+    key = (str(root or REPO_ROOT), rev)
+    if key in _LADDERS:
+        return _LADDERS[key]
+    if rev:
+        listing = _git("ls-tree", "-r", "--name-only", rev, "--", LADDER_TREE)
+        files = sorted(p for p in listing.split("\n") if p.endswith(".md"))
+        read = lambda path: _git("show", f"{rev}:{path}")  # noqa: E731
+    else:
+        base = (root or REPO_ROOT).resolve()
+        where = base / LADDER_TREE
+        files = (sorted(str(p.relative_to(base)) for p in where.rglob("*.md"))
+                 if where.is_dir() else [])
+        read = lambda path: (base / path).read_text(encoding="utf-8", errors="replace")  # noqa: E731
+    rungs: list[tuple[str, list[str], str]] = []
+    for path in files:
+        for clause in _parse_file(path, read(path))[0]:
+            if clause.id != LADDER_CLAUSE or not clause.blocks:
+                continue
+            for line in clause.blocks[0].splitlines():
+                if not line.strip():
+                    continue
+                rung, _, rest = line.strip().partition(" ")
+                rest = rest.strip()
+                if rest.startswith(NO_STAGE):
+                    rungs.append((rung, [], rest[len(NO_STAGE):].strip()))
+                else:
+                    rungs.append((rung, rest.split(), ""))
+            break
+        if rungs:
+            break
+    _LADDERS[key] = rungs
+    return rungs
+
+
 def _untracked_markdown(base: Path) -> list[str]:
     """The `.md` files under `NDF_REL` that git does not track, working copy only.
 
@@ -1032,6 +1089,27 @@ def rule_metadata_schema(tree: Tree) -> list[Finding]:
                     "authority=architecture with origin-status=interpretation: "
                     "a fact the architecture does not state is not the "
                     "architecture's",
+                    clause.path, clause.line, clause.id))
+        gate = clause.meta.get("gate")
+        if gate is not None:
+            rungs = [rung for rung, _, _ in ladder(tree.root, tree.rev)]
+            if kind != "verif":
+                out.append(Finding(
+                    "metadata-schema", ERROR,
+                    f"gate= on kind={kind}: only a verif clause is discharged "
+                    "by a check",
+                    clause.path, clause.line, clause.id))
+            elif not rungs:
+                out.append(Finding(
+                    "metadata-schema", WARNING,
+                    f"gate={gate} is unchecked: no {LADDER_CLAUSE} under "
+                    f"{LADDER_TREE} to read the rungs from",
+                    clause.path, clause.line, clause.id))
+            elif gate not in rungs:
+                out.append(Finding(
+                    "metadata-schema", ERROR,
+                    f"gate={gate} is not a rung of {LADDER_CLAUSE} "
+                    f"({', '.join(rungs)})",
                     clause.path, clause.line, clause.id))
         layer = clause.meta.get("layer")
         if layer is not None and layer not in layers:
@@ -1732,13 +1810,45 @@ def cmd_coverage(tree: Tree, args) -> int:
     verifs = [c for c in tree.clauses if c.kind == "verif"]
     draft_verifs = [c for c in verifs if c.meta.get("status") == "draft"]
 
+    # The per-rung split (FMT-META-001's `gate=`): every rung of the ladder is
+    # printed, an empty one as 0, so a reader sees the rungs nothing reaches.
+    # A verified contract is counted on the strongest rung among the verif
+    # clauses that verify it; one whose verifiers carry no gate= is `ungated`.
+    rungs = [rung for rung, _, _ in ladder(tree.root, tree.rev)]
+    strength = {rung: i for i, rung in enumerate(rungs)}
+    by_gate = {rung: 0 for rung in rungs}
+    for clause in verifs:
+        gate = clause.meta.get("gate")
+        if gate in by_gate:
+            by_gate[gate] += 1
+    gated = sum(by_gate.values())
+    verifiers: dict[str, list[Clause]] = defaultdict(list)
+    for clause in verifs:
+        for target in clause.edge("verifies"):
+            verifiers[target].append(clause)
+    contract_rung = {rung: 0 for rung in rungs}
+    ungated_contracts = 0
+    for clause in l1_musts:
+        if clause.id not in verified:
+            continue
+        found = [strength[g] for v in verifiers[clause.id]
+                 if (g := v.meta.get("gate")) in strength]
+        if found:
+            contract_rung[rungs[min(found)]] += 1
+        else:
+            ungated_contracts += 1
+
     rows = [
         ("L1 must-level contracts", len(l1_musts)),
         ("  verified by an L3 verif clause", len(l1_musts) - len(uncovered)),
+        *[(f"    strongest gate={rung}", n) for rung, n in contract_rung.items()],
+        *([("    ungated (no verifier carries gate=)", ungated_contracts)] if rungs else []),
         ("  not verified", len(uncovered)),
         ("must-level clauses, all layers", len(musts)),
         ("  not verified", len(uncovered_any_layer)),
         ("L3 verif clauses", len(verifs)),
+        *[(f"  gate={rung}", n) for rung, n in by_gate.items()],
+        *([("  no gate= (or one off the ladder)", len(verifs) - gated)] if rungs else []),
         ("  still status=draft", len(draft_verifs)),
         ("level=tbd clauses", len(tbd_level)),
         ("⟨TBD⟩ markers in bodies", tbd),
@@ -1751,6 +1861,11 @@ def cmd_coverage(tree: Tree, args) -> int:
     if args.format == "json":
         print(json.dumps({
             "counts": {name.strip(): value for name, value in rows},
+            "gates": {
+                "ladder": rungs,
+                "verif_clauses": {**by_gate, "none-declared": len(verifs) - gated},
+                "verified_l1_musts": {**contract_rung, "ungated": ungated_contracts},
+            },
             "unverified_l1_musts": [c.id for c in uncovered],
             "declared_gaps": {cid: ("verified" if ok else "open")
                               for cid, ok in declared_gaps},

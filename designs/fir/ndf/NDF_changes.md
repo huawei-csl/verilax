@@ -12,6 +12,27 @@ bump as needing explicit human approval.
 
 ---
 
+### 2026-12-15 — the verif clauses say how strongly they are checked: `gate=`
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `50-verification/acceptance.md`, `50-verification/model.md` ·
+  prefixes `VER` · baseline `spec-v0.1`
+- **Kind:** refined
+- **Source:** the format's new `gate=` key (`docs/ndf-harness` FMT-META-001,
+  decision D-0047 there), valued from the strength ladder HAR-FREE-002. Each
+  value is the rung of the strongest stage that runs the clause's tests today,
+  read off `designs/fir/tests` and `hdl/scripts/conform.sh`.
+- **Clauses added:** none
+- **Clauses modified:** `VER-GOLD-001`, `VER-BULK-001`, `VER-RANGE-001`,
+  `VER-STREAM-001`, `VER-IDLE-001`, `VER-RESET-001`, `VER-COEF-001`,
+  `VER-COEF-002` (`gate=simulation`: their tests need a simulated artifact and
+  run in the `conform-rtl`, `conform-synth` and `conform-pnr` legs);
+  `VER-SELF-001` (`gate=unit`: the oracle's self-check needs no artifact and
+  runs in the `unit` stage). Metadata only; no body, `since=` or baseline
+  change.
+- **Invalidates:** nothing measured. `scripts/ndf.py coverage` now splits this
+  tree's verif clauses and the L1 contracts they verify by rung.
+
 ### 2026-12-09 — the power grid's IR-drop limit: CON-IR-001
 
 - **Author:** andri · **Commit:** this entry's

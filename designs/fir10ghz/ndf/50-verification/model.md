@@ -342,7 +342,7 @@ different streams from the same seed, and [[VER-PIN-001]]'s comparison would
 then fail for a reason that is not a defect in either.
 
 ## The model checks itself {#VER-SELF-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=VER-MODEL-001,VER-MODEL-002,VER-MODEL-003,VER-STIM-001,VER-STIM-002,VER-PIN-001,VER-DUT-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=unit verifies=VER-MODEL-001,VER-MODEL-002,VER-MODEL-003,VER-STIM-001,VER-STIM-002,VER-PIN-001,VER-DUT-001 -->
 
 A test MUST establish the seven contracts above, and MUST do so without the
 device under test wherever the property is one of the model alone:

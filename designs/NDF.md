@@ -63,6 +63,7 @@ whitespace, wrapping onto continuation lines as needed.
 | `unit=` `default=` `explore=` | — | on `kind=option` clauses: the design-space parameter's units, its default, and the range worth exploring |
 | `rates=` `reference=` | `metric:number,…` over `area` `energy` `period` | on the one `kind=objective` clause: what a percent of each figure is worth in percent of area, and the figures where the score is 0 (see [The objective](#the-objective)) |
 | `model=` | path | binds a verification clause to the executable that does the checking |
+| `gate=` | a rung of the strength ladder (`docs/ndf-harness`'s `HAR-FREE-002`, strongest first, from `proof` down to `none`) | on `kind=verif`: how strongly the clause is discharged today, the rung of the strongest check that runs it. `scripts/ndf.py` reads the rungs out of that clause; `ndf.py coverage` splits the verif clauses, and the contracts they verify, by rung |
 | `perf-model=` | path | names the design's performance model (`harness.yaml`'s `perf-model` role); kept apart from `model=` so neither is read as the other |
 | `date=` `author=` | — | on `decisions/D-*` and `open/Q-*` |
 

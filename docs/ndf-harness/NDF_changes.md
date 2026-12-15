@@ -11,6 +11,23 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-15 — `gate=`: a verif clause's strength, in the ladder's rungs
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `30-interfaces/ndf-format.md`, `decisions/` · prefixes `FMT` `D` ·
+  baseline `spec-v0.1`
+- **Kind:** refined
+- **Source:** the user's choice of 2026-12-14 to put a gate-strength key on
+  verif clauses, valued from [[HAR-FREE-002]]; recorded in [[D-0047]].
+- **Clauses added:** `D-0047`
+- **Clauses modified:** `FMT-META-001` (the `gate` row: on `kind=verif` only, a
+  rung of `HAR-FREE-002`; the paragraph saying it describes today's check and
+  that an absent key is not a finding). No `since=` or baseline change.
+- **Invalidates:** nothing counted. `scripts/ndf.py` accepts the key, refuses a
+  value off the ladder or on another kind, and `coverage` prints the per-rung
+  split; `scripts/freedoms.py` reads the ladder through the same reader.
+  `fir` and `fir10ghz` carry it on every verif clause.
+
 ### 2026-12-15 — The manifests are YAML with one reader, and stages default per class
 
 - **Author:** agent · **Commit:** this entry's

@@ -17,7 +17,7 @@ cycle-accurate reference that predicts the traces a golden model cannot express
 green over nothing, and no test of the block can catch that ([[VER-SELF-001]]).
 
 ## Golden-model equivalence {#VER-GOLD-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=FIR-TF-001,FIR-EXACT-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=FIR-TF-001,FIR-EXACT-001 -->
 
 A test MUST compare the block against the golden model of [[VER-MODEL-001]] —
 [[FIR-TF-001]]'s six-term convolution in unbounded integer arithmetic, with
@@ -39,7 +39,7 @@ claim behind it — that the chain's recurrence is that convolution — is
 corollary while leaving the base case unchecked.
 
 ## What one bulk stream simulates {#VER-BULK-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=FIR-RESET-001,IO-COEF-001,FIR-LAT-001,IO-RES-001 depends-on=VER-GOLD-001,VER-STIM-001,VER-PIN-001,ARCH-RESET-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=FIR-RESET-001,IO-COEF-001,FIR-LAT-001,IO-RES-001 depends-on=VER-GOLD-001,VER-STIM-001,VER-PIN-001,ARCH-RESET-001 -->
 
 [[VER-GOLD-001]] states a count of streams, and a count of streams is not a
 count of cycles. Each of its streams MUST be simulated as a self-contained trace
@@ -99,7 +99,7 @@ implementation at all — and why the ~14.5 million cycles rather than the ~6.5
 million results is the figure that decides it — is [[D-0006]].
 
 ## Overflow freedom {#VER-RANGE-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=FIR-RANGE-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=FIR-RANGE-001 -->
 
 A test MUST drive the extremal cases [[FIR-RANGE-001]] names and confirm the
 exact values: all six coefficients `-128` with six samples of `-128` MUST give
@@ -116,7 +116,7 @@ catches the one-bit sizing error that clause warns about, on the single input
 pair `c[5] = x[n] = -128`.
 
 ## Full rate and fixed latency {#VER-STREAM-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=FIR-RATE-001,FIR-LAT-001,IO-RES-001,IO-NOBP-001,CON-RATE-001,ARCH-BLOCK-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=FIR-RATE-001,FIR-LAT-001,IO-RES-001,IO-NOBP-001,CON-RATE-001,ARCH-BLOCK-001 -->
 
 With `x_valid` held high for 10⁶ consecutive cycles, a test MUST confirm that
 every cycle accepts a sample, that `y_valid` is high in every cycle from cycle
@@ -151,7 +151,7 @@ which would be a defect in a tool, not in this tree — is visible as a
 disagreement between the three legs.
 
 ## Idle cycles do not advance the chain {#VER-IDLE-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=FIR-ADV-001,IO-SAMP-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=FIR-ADV-001,IO-SAMP-001 -->
 
 A test MUST run one random sample stream twice — once back-to-back, once with
 `x_valid` gaps of random length inserted at random positions and random garbage
@@ -175,7 +175,7 @@ advanced only on `x_valid` and would hold a result in flight until the next
 sample pushed it out ([[FIR-ADV-001]], [[D-0015]]).
 
 ## Reset state and the first outputs {#VER-RESET-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=FIR-RESET-001,IO-SIG-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=FIR-RESET-001,IO-SIG-001 -->
 
 A test MUST confirm that one cycle of `rst` leaves all six coefficients and all
 six accumulators at zero, from any reachable prior state ([[ARCH-RESET-001]]),
@@ -190,7 +190,7 @@ implementation whose accumulators come out of reset with arbitrary values, and
 would therefore verify nothing about [[FIR-RESET-001]].
 
 ## Coefficient shift chain {#VER-COEF-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=IO-COEF-001,IO-COEF-003 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=IO-COEF-001,IO-COEF-003 -->
 
 A test MUST confirm that six `c_shift` cycles presenting `c[0] … c[5]` in that
 order place `c[k]` in cell `k`, observed through the filter's response to an
@@ -206,7 +206,7 @@ response MUST show exactly that mixture. Asserting `c_shift` together with
 interface assertion rather than given a defined result.
 
 ## The coefficient-change window {#VER-COEF-002}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=IO-COEF-002 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=IO-COEF-002 -->
 
 A test MUST stream samples continuously, interrupt them for a six-shift
 coefficient load at a random index `n0`, resume, and confirm that the five

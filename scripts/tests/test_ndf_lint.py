@@ -258,6 +258,73 @@ def test_authority_names_a_rung_and_reference_binds_nothing():
     assert "is not one of" in messages["CUBE-N-001"]
 
 
+def test_gate_is_a_rung_of_the_ladder_and_only_on_a_verif_clause():
+    """FMT-META-001's `gate=`: valued from HAR-FREE-002, read out of the clause."""
+    rungs = [rung for rung, _, _ in NDF.ladder()]
+    assert "simulation" in rungs and rungs[-1] == "none", rungs
+    tree = tree_of(
+        "## Run {#CUBE-V-001}\n"
+        "<!-- ndf: kind=verif level=must layer=L3 gate=simulation verifies=CUBE-R-001 -->\n\n"
+        "A test MUST run.\n\n"
+        "## Wished {#CUBE-V-002}\n"
+        "<!-- ndf: kind=verif level=must layer=L3 gate=proved verifies=CUBE-R-001 -->\n\n"
+        "A test MUST prove.\n\n"
+        "## Contract {#CUBE-R-001}\n"
+        "<!-- ndf: kind=req level=must layer=L1 gate=unit -->\n\nMUST a.\n"
+    )
+    messages = {f.clause: f.message for f in NDF.rule_metadata_schema(tree)}
+    assert "CUBE-V-001" not in messages
+    assert "is not a rung of HAR-FREE-002" in messages["CUBE-V-002"]
+    assert "only a verif clause" in messages["CUBE-R-001"]
+
+
+def test_gate_with_no_ladder_is_unchecked_not_wrong(monkeypatch):
+    monkeypatch.setitem(NDF._LADDERS, (str(NDF.REPO_ROOT), ""), [])
+    tree = tree_of(
+        "## Run {#CUBE-V-001}\n"
+        "<!-- ndf: kind=verif level=must layer=L3 gate=anything verifies=CUBE-V-001 -->\n\n"
+        "A test MUST run.\n")
+    [finding] = [f for f in NDF.rule_metadata_schema(tree) if f.clause == "CUBE-V-001"]
+    assert finding.severity == NDF.WARNING and "unchecked" in finding.message
+
+
+def test_coverage_splits_by_rung_strongest_verifier_wins(capsys):
+    """Every rung printed, an empty one as 0; a contract counts once, on its strongest."""
+    tree = tree_of(
+        "## A {#CUBE-R-001}\n<!-- ndf: kind=req level=must layer=L1 -->\n\nMUST a.\n\n"
+        "## B {#CUBE-R-002}\n<!-- ndf: kind=req level=must layer=L1 -->\n\nMUST b.\n\n"
+        "## Sim {#CUBE-V-001}\n"
+        "<!-- ndf: kind=verif level=must layer=L3 gate=simulation verifies=CUBE-R-001 -->\n\n"
+        "A test MUST run.\n\n"
+        "## Unit {#CUBE-V-002}\n"
+        "<!-- ndf: kind=verif level=must layer=L3 gate=unit verifies=CUBE-R-001,CUBE-R-002 -->\n\n"
+        "A test MUST run.\n\n"
+        "## Bare {#CUBE-V-003}\n"
+        "<!-- ndf: kind=verif level=must layer=L3 verifies=CUBE-R-002 -->\n\nA test MUST run.\n")
+    args = NDF.build_parser().parse_args(["--format", "json", "coverage"])
+    assert NDF.cmd_coverage(tree, args) == 0
+    import json
+    gates = json.loads(capsys.readouterr().out)["gates"]
+    assert list(gates["verif_clauses"])[:-1] == gates["ladder"]
+    assert gates["verif_clauses"]["simulation"] == 1
+    assert gates["verif_clauses"]["unit"] == 1
+    assert gates["verif_clauses"]["none-declared"] == 1
+    assert gates["verified_l1_musts"]["simulation"] == 1     # R-001: sim beats unit
+    assert gates["verified_l1_musts"]["unit"] == 1           # R-002: the bare one is ignored
+    assert gates["verified_l1_musts"]["ungated"] == 0
+    assert gates["verified_l1_musts"]["proof"] == 0
+
+
+def test_fir_coverage_prints_a_per_rung_split(capsys):
+    """N1's falsifier: `ndf.py coverage --design fir` with no per-rung split."""
+    tree = tree_for("fir")
+    assert NDF.cmd_coverage(tree, NDF.build_parser().parse_args(["coverage"])) == 0
+    out = capsys.readouterr().out
+    for rung, _, _ in NDF.ladder():
+        assert re.search(rf"^\s+gate={rung}\s+\d+$", out, re.M), rung
+    assert re.search(r"no gate= \(or one off the ladder\)\s+0$", out, re.M), out
+
+
 def test_duplicate_id_points_at_the_first_definition():
     tree = tree_of(
         "## First {#CUBE-ACC-001}\n<!-- ndf: kind=req level=must layer=L1 -->\n\nMUST a.\n\n"

@@ -104,6 +104,7 @@ onto continuation lines as needed. The vocabulary `ndf.py` enforces:
 | `authority=` | `architecture` `microarchitecture` `reference` — the rung of `NDF.md` § Authority that owns the fact. Optional; `reference` only on `kind=info`, and `architecture` never with `origin-status=interpretation` |
 | `kind=option` | `unit=` `default=` `explore=` |
 | `kind=objective` | `rates=` `reference=` — one per tree: exchange rates against area over `area` `energy` `period`, and the figures where the score is 0 (`FMT-OBJ-001`); see `ndf.py objective` |
+| `kind=verif` | `gate=` — how strongly it is discharged today: the rung of the strongest stage that runs its tests, on `docs/ndf-harness` `HAR-FREE-002`'s ladder (read at run time; `coverage` splits by it). Never the rung the text wishes for, and absent is not a finding (`FMT-META-001`, harness `D-0047`) |
 | other | `model=` (a verif clause's executable), `date=` `author=` (on D-\* and Q-\*) |
 
 Anything else is an `unknown metadata key` error. `status=superseded-by=ID` must

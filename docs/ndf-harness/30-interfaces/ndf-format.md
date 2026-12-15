@@ -113,6 +113,7 @@ explore         on kind=option
 rates           on kind=objective only: metric:rate list (FMT-OBJ-001)
 reference       on kind=objective only: metric:value list (FMT-OBJ-001)
 model           the executable a verif clause is checked by
+gate            on kind=verif only: a rung of HAR-FREE-002
 perf-model      the design's performance model, never its golden one (D-0014)
 date            on kind=decision and kind=question
 author          on kind=decision and kind=question
@@ -121,6 +122,16 @@ author          on kind=decision and kind=question
 `level=tbd` is a hole, not a weak requirement ([[FMT-HOLE-001]]).
 `status=superseded-by=ID` MUST name a clause that exists. A `decision` and a
 `question` MUST carry `author=`.
+
+`gate=` says how strongly a `verif` clause is discharged today: the rung, on the
+strength ladder of [[HAR-FREE-002]], of the strongest check that runs it. Its
+value MUST be one of that clause's rungs, read out of it at run time, and it
+MUST NOT appear on a clause of another kind. It describes the check that exists,
+never the one the clause would like: a clause whose test runs in the
+simulation stages carries `gate=simulation` even when its text calls the
+property provable. A `verif` clause with no `gate=` is not a finding;
+`scripts/ndf.py coverage` counts it apart, and splits the clauses and the
+contracts they verify by rung ([[D-0047]]).
 
 ## Two spellings, one per tree {#FMT-SPELL-001}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=FMT-META-001
