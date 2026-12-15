@@ -98,3 +98,34 @@ the build after it, each with its own emitted RTL — and compared by
 noise on every metric SHOULD NOT be taken to the long run as a gain. A module's
 slack measured alone budgets its boundary at zero and is compared against the
 same module only.
+
+## A routed run closes only outside the floor, at the corner that decides it {#HAR-NOISE-006}
+<!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=HAR-NOISE-004
+     depends-on=HAR-VRD-004 derived-from=scripts/noise.py -->
+
+A routed run's setup slack is the worst over every corner its configuration
+declares, and the corner it belongs to is the *deciding corner*. A design's
+configuration MUST declare the library's slow corner beside the typical and the
+fast one, so the slow corner decides setup, unless the design reads a hard macro
+with no timing view at that corner; the typical corner's slack MUST be reported
+beside the deciding one's ([[D-0049]]).
+
+A routed run whose deciding slack is not negative MUST be judged against the
+design's `pnr` floor of `setup_slack_ns` measured at that same corner:
+
+```text ndf:normative
+slack < 0                   violated          not closed
+0 <= slack <= floor         inside-noise      not closed: the margin has measured the tool
+slack > floor               closes
+no floor at that corner     floor-unmeasured  closes, and says the floor is unmeasured
+```
+
+A floor records the corner its samples' slack was read at; a floor recorded
+before it did is the typical corner's. A floor of another corner MUST NOT be
+used: the verdict is then `floor-unmeasured`, naming the corner the floor was
+measured at. The verdict, the floor and the sentence that states them MUST be
+written into the run's own record (`closure`, `slack_floor_ns`,
+`slack_floor_from`, `closure_said`), so the stage, the board and the ledger
+read one judgement. A noise sample MUST NOT be judged against the floor it is
+measuring.
+

@@ -11,6 +11,25 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-15 — The slow corner decides setup; a closure clears the noise floor at that corner
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `20-behavior/noise.md`, `20-behavior/flow-stages.md`,
+  `30-interfaces/python-api.md`, `decisions/` · prefixes `HAR` `STG` `CLI` `D` ·
+  baseline `spec-v0.1`
+- **Kind:** added, modified
+- **Source:** the weekly review W1 (W1-P6), accepted by the user 2026-12-14;
+  [[D-0049]]
+- **Clauses added:** `HAR-NOISE-006`; `D-0049`
+- **Clauses modified:** `STG-BODY-009` (a slack inside the noise floor at the
+  deciding corner is an unmet `setup`; the per-corner rows `corner-sta.tcl`
+  adds to `pnr.txt`); `CLI-API-004` (the row `corner_row`). No `since=` or
+  baseline change.
+- **Invalidates:** every routed figure of the nine designs that now declare
+  `wc` (`aes`, `cv32e40p`, `cvfpu-fma`, `fir`, `fir10ghz`, `ibex`, `jpegdec`,
+  `rv32i`, `serial-link`). Their `pnr` is stale until re-run, and their periods
+  are expected to rise. fir10ghz's 113 ps closure is inside its floor.
+
 ### 2026-12-15 — `todo` marks the items meridian has an agent on
 
 - **Author:** agent · **Commit:** this entry's

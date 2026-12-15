@@ -251,6 +251,7 @@ thin | function | (n: int) -> str | A grouped integer, thin-space separated.
 TOOL_COLS | tuple | — | tools.tsv's column names (CLI-FLOW-002)
 bound_rows | function | (rows: dict[str, dict], broken: dict[str, list]) -> bool | fail each row whose stage wrote a figure outside its physical bound
 corner_said | function | (corner: str, voltage: str = '', temperature: str = '', orfs: bool = True) -> str | the liberty's corner, ORFS's, and the conditions, as one phrase
+corner_row | function | (facts: dict) -> str | the pnr table's Per corner row: each corner's setup slack, TNS and hold, the deciding one marked ([[HAR-NOISE-006]])
 derive | function | (ld) -> SimpleNamespace | what the board says, computed from a load; reads no file
 fmax_note | function | (s: dict, p: dict) -> str | a note when the mapped and routed fmax differ by 1.5x or more
 library_row | function | (t: dict) -> str | a stage table's Library cell: cells, Vt, corner

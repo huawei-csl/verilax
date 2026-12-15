@@ -241,6 +241,16 @@ six axes from `pnr.txt`: `setup`, `hold`, `drc`, `max_slew`, `max_fanout` and
 - `drc_violations` is the number of `violation type:` lines in
   `5_route_drc.rpt`, and MUST be absent, not 0, when that report is absent (a
   clean route writes it empty).
+- `setup` is also unmet when its slack is inside the design's noise floor at
+  the deciding corner ([[HAR-NOISE-006]]); `scripts/noise.py closure` judges
+  it and its rows are appended to `pnr.txt`. Not judged for a noise sample.
+- Before the record is written, `hdl/scripts/corner-sta.tcl` reads the
+  finished layout through ORFS's `run` target with the run's own variables and
+  prints each declared corner's setup and hold worst slack and TNS. `pnr.txt`
+  carries them as `setup_slack_ns_<c>`, `tns_ns_<c>`, `hold_slack_ns_<c>` and
+  `hold_tns_ns_<c>` (`c` the liberty's spelling, lower case), with
+  `deciding_corner` and `corners_measured`; a figure it could not give has no
+  row, and when it does not finish no per-corner row is written.
 - Any unmet axis is PARTIAL (exit 2), with a warning naming each. None is `ok`,
   with `closed   every constraint ORFS measured is met at <p> ps (setup, hold,
   DRC, slew, fanout, cap)`. `<p>`, in this line and in the not-closed warning,
