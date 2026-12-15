@@ -11,6 +11,10 @@ stop on the new ring (station.py's `route`), from the destination in its header.
 It holds no reserve, detects no deadlock and swaps nothing (RBR-L1-001, D-0006):
 a die stays out of the Fig. 9 cycle by IO-OUT-001's limit on outstanding
 requests, which the agents keep.
+
+Written for `scripts/ndf2rtl.py`'s gate from `designs/ringnoc/ndf/`. Committed
+source, not a build artifact: nothing in the flow regenerates this file, and
+`scripts/flow.sh --design ringnoc impl-gate` is the stage that re-measures it.
 """
 
 import pycircuit as ac

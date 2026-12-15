@@ -16,6 +16,10 @@ and `rst`); element 0 is the most significant.
 
 No agent and no carried protocol is in the network (CHR-SCOPE-001): IO-NI-001's
 drain bound and IO-OUT-001's `Kout = 5` are the agents' to keep.
+
+Written for `scripts/ndf2rtl.py`'s gate from `designs/ringnoc/ndf/`. Committed
+source, not a build artifact: nothing in the flow regenerates this file, and
+`scripts/flow.sh --design ringnoc impl-gate` is the stage that re-measures it.
 """
 
 import pycircuit as ac

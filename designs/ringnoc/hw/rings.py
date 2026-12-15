@@ -4,6 +4,10 @@ ARCH-RING-001 / ARCH-HOP-001: station `i`'s clockwise hop register feeds station
 `i+1`, its counter-clockwise one station `i-1`, both wrapping, with `H = 1`. A
 station's place is the constant `StationCfg` it is given; which stations carry
 agents and which bridges is ringnoc_top.py's wiring.
+
+Written for `scripts/ndf2rtl.py`'s gate from `designs/ringnoc/ndf/`. Committed
+source, not a build artifact: nothing in the flow regenerates this file, and
+`scripts/flow.sh --design ringnoc impl-gate` is the stage that re-measures it.
 """
 
 import pycircuit as ac

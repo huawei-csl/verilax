@@ -32,6 +32,10 @@ model (designs/ringnoc/model/), whose traces the RTL is held to cycle for cycle
 
 Every number is a [[PRM-*]] default; `ringnoc_params.py` cites each, and the
 readings the tree leaves open are D-0007's.
+
+Written for `scripts/ndf2rtl.py`'s gate from `designs/ringnoc/ndf/`. Committed
+source, not a build artifact: nothing in the flow regenerates this file, and
+`scripts/flow.sh --design ringnoc impl-gate` is the stage that re-measures it.
 """
 
 import pycircuit as ac

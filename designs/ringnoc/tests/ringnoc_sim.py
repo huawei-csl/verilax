@@ -59,7 +59,10 @@ def model() -> rtlsim.Model:
         sources=(VERILOG, *EXTRA_V, SIM_SRC),
         out=SIM_DIR,
         exe=SIM_EXE.name,
-        args=("-Wno-WIDTH", "-Wno-UNOPTFLAT", "-Wno-fatal", *EXTRA_ARGS),
+        # the node interfaces are two 12 624-bit ports, past verilator's default
+        # 256-bit limit on a traced signal: `coverage` reads them from the dump
+        args=("-Wno-WIDTH", "-Wno-UNOPTFLAT", "-Wno-fatal", "--trace-max-width", "16384",
+              *EXTRA_ARGS),
         jobs=16,
         hint="the tests drive the generated Verilog:\n"
              "    bash hdl/scripts/gen-rtl.sh --design ringnoc",

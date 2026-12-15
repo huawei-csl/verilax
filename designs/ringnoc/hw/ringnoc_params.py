@@ -9,6 +9,10 @@ Host Python, never captured: pyCircuit admits only literal constants in a
 captured file, so station.py and bridge.py repeat the few they need with the same
 citation, and `designs/ringnoc/tests/test_ringnoc_structure.py` holds the copies
 to the numbers here.
+
+Written for `scripts/ndf2rtl.py`'s gate from `designs/ringnoc/ndf/`. Committed
+source, not a build artifact: nothing in the flow regenerates this file, and
+`scripts/flow.sh --design ringnoc impl-gate` is the stage that re-measures it.
 """
 
 from __future__ import annotations
