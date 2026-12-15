@@ -1846,6 +1846,8 @@ CLOSED_RE = re.compile(rf"— (?:done|decided|not taken|dropped) ({_DATE})")
 # the item changed no tracked file. Checked for items closed on or after
 # CLOSE_COMMIT_SINCE; earlier closes stay as they were written.
 CLOSE_COMMIT_SINCE = "2026-12-03"
+# The one line written at the close: what the item did, after `— done <date>, <sha>:`.
+CLOSE_NOTE_RE = re.compile(rf"— (?:done|decided|not taken|dropped) {_DATE}[^:\n]*?: (?P<note>.+)")
 CLOSE_COMMIT_RE = re.compile(rf"— (?:done|decided) {_DATE}[^:\n]*?"
                              r"(?:\b(?P<sha>[0-9a-f]{7,40})\b|(?P<none>no commit))")
 # `— ~ <who>, session <id>[ (…)], <date>`, TODO.md's form, or meridian's
@@ -2010,10 +2012,12 @@ def _finish_item(item: dict, by_id: dict[str, dict]) -> None:
                           if by_id.get(ref, {}).get("state") in REMAINING]
     item["waiting"] = [w.strip() for w in WAITING_RE.findall(body)]
     item["cadences"] = [(m["every"].strip(), m["last"]) for m in CADENCE_RE.finditer(body)]
-    item["date"] = item["who"] = item["session"] = item["commit"] = ""
+    item["date"] = item["who"] = item["session"] = item["commit"] = item["note"] = ""
     if item["state"] in ("done", "dropped"):
         closed = CLOSED_RE.search(body)
         item["date"] = closed.group(1) if closed else ""
+        note = CLOSE_NOTE_RE.search(body)
+        item["note"] = note["note"].strip() if note else ""
         named = CLOSE_COMMIT_RE.search(body)
         if named:
             item["commit"] = named["sha"] or "no commit"
@@ -2463,8 +2467,8 @@ def todo_warnings(data: dict) -> list[str]:
     """What the list should not be, without failing anything: an open item
     grown past ITEM_CAP lines."""
     return [f"#{i['id']} (line {i['line']}) is about {i['size']} lines; an open item is capped "
-            f"at about {ITEM_CAP} — its spec and last status line stay, the run log moves to the "
-            f"archive or the design's ITERATIONS"
+            f"at about {ITEM_CAP} — its spec, a short `So far:` summary of what left and the last "
+            f"status line stay; the run log moves to the archive or the design's ITERATIONS"
             for i in data["items"]
             if i["indent"] == 0 and i["state"] in REMAINING and i["size"] > ITEM_CAP]
 
@@ -2624,8 +2628,19 @@ def print_todo(data: dict, problems: list[dict] | None = None) -> None:
                      if i["date"] and i["state"] in ("done", "dropped")),
                     key=lambda i: i["date"], reverse=True)[:5]
     if closed:
-        print(f"\n  {c.grey}last closed: "
-              + ", ".join(f"#{i['id']} {i['date']}" for i in closed) + c.reset)
+        # What each one asked and what it did -- a bare id says nothing without the file.
+        # The title is the item's first bold phrase; one written after the close
+        # marker is a phrase of the close note, not a title, and is left out.
+        print(f"\n{c.bold}Last closed{c.reset}\n")
+        for i in closed:
+            note = i.get("note", "")
+            title = i.get("title", "")
+            if title and note and title in note:
+                title = ""
+            head = title or note
+            print(f"  {c.grey}{MARK[i['state']]} {'#' + i['id']:<6} {i['date']}{c.reset}  {clip(head, 90)}")
+            if title and note:
+                print(f"  {' ' * 23}{c.grey}→ {clip(note, 88)}{c.reset}")
     for problem in todo_problems(data) + problem_owner_problems(problems or [], data):
         print(f"  {c.red}!{c.reset} {problem}")
     for warning in todo_warnings(data):

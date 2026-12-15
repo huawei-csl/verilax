@@ -75,10 +75,16 @@ one per month items closed in.
   Goals citation found nowhere, an id allocated twice, or an archived item still listed as
   *still required* is a problem. A need on an item that left is rewritten in place to
   `(needed #N — met)`, because meridian holds an item whose need is not in the file.
-- **An open item is about 40 lines** of 100 columns: spec, sub-items, the **last** status
-  line. Write a new status line in place of the last, not after it; older runs go to the
-  archive's *Run logs moved out of open items* or the design's ITERATIONS. `harness.py todo`
-  warns (`~`) past the cap, never fails. #141 (clean-room) and #R3 (the user's) are left as
+- **An open item is about 40 lines** of 100 columns: spec, sub-items, a **So far:**
+  paragraph, and the **last** status line. Write a new status line in place of the last, not
+  after it; older runs go to the archive's *Run logs moved out of open items* or the design's
+  ITERATIONS. `harness.py todo` warns (`~`) past the cap, never fails.
+- **What leaves is summarised, not just cut.** A trim, or a status line you replace that
+  recorded something achieved, folds into one `So far:` paragraph of 3–5 lines above the last
+  status line: which sub-items and runs closed (ids and shas), the numbers that still hold, what
+  was tried and abandoned and why, and where the full log went (`TODO-archive/YYYY-MM.md`, or
+  the design's ITERATIONS). Rewrite the paragraph rather than appending to it. A reader of the
+  item alone must learn what it has done, not only where it stands. #141 (clean-room) and #R3 (the user's) are left as
   they are.
 
 ## Keeping the Goals in step

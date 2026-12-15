@@ -188,6 +188,32 @@ def test_a_close_names_its_commit():
     assert len(HM.close_commit_problems(data, on_main=lambda sha: None)) == 1
 
 
+def test_last_closed_says_what_each_item_asked_and_did(capsys):
+    """`Last closed` prints each item's title and its close note, not a bare id.
+
+    A close note written before the title (`- [x] #3 — done …: … **bold** …`) has
+    no title of its own: its first bold phrase belongs to the note, so the note
+    stands alone rather than a fragment of it posing as the title.
+    """
+    text = ("Next free id: **#4**\n\n## Items\n\n"
+            "- [x] #1 **Titled.** — done 2026-12-03, 4c97b616: what it did\n"
+            "- [x] #2 **No note.** — done 2026-12-04, commits deadbeef0 and 4c97b616\n"
+            "- [x] #3 — done 2026-12-05, no commit: the note first, then **a phrase** of it\n")
+    data = HM.todo_items(text)
+    by = data["by_id"]
+    assert [by[i]["note"] for i in "123"] == \
+        ["what it did", "", "the note first, then **a phrase** of it"]
+    data["archived"] = {}
+    HM.print_todo(data)
+    out = capsys.readouterr().out
+    last = out[out.index("Last closed"):].splitlines()
+    rows = [line.strip() for line in last if line.strip()]
+    assert rows[1:5] == ["[x] #3     2026-12-05  the note first, then **a phrase** of it",
+                         "[x] #2     2026-12-04  No note",
+                         "[x] #1     2026-12-03  Titled",
+                         "→ what it did"]
+
+
 def test_waiting_fields_and_cadences_the_dispatcher_can_read():
     """A `(waiting: …)` field is one meridian can watch, one per item, and every
     open recurring chore carries one cadence; a late chore is OVERDUE."""
@@ -250,7 +276,7 @@ def test_print_todo_runs_over_the_real_list(capsys):
     HM.print_todo(HM.load_todo())
     out = capsys.readouterr().out
     assert out.startswith("Waiting on the user — ") and "TODO.md — " in out
-    assert "Remaining — " in out and "last closed:" in out
+    assert "Remaining — " in out and "Last closed" in out
 
 
 # ---------------------------------------------------------------- the worktrees
