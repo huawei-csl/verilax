@@ -447,3 +447,109 @@ def test_goals_cite_every_open_item_and_nothing_closed_as_required():
 
 def test_no_goals_section_no_goal_problems(data):
     assert data["goals"] == [] and HM.goals_problems(data) == []
+
+
+# ---------------------------------------------------------------- the archive
+
+ARCHIVE_FIXTURE = """\
+# x — TODO
+
+- `- [ ]` open; the convention's own example: `(needs #1, #2)` on the dependent item
+
+Next free id: **#12**
+
+## 🛠 Tooling
+
+- [x] #1 **Closed and whole.** — done 2026-11-03, abc1234: by hand.
+  Its prose line.
+  - [x] #1a **Its closed step.** — done 2026-11-02, abc1234.
+
+- [~] #2 **Open, with a closed step.** — ~ ada, session 0123abcd, 2026-12-01 (needs #1)
+  - [x] #2a **A closed step.** — done 2026-12-02, abc1234.
+    Its own line.
+  - [ ] #2b **An open step.** (needs #2a, #3) (needs #1 and the cluster's #3)
+
+- [x] #3 **Closed, but a step is open.** — done 2026-12-03, abc1234
+  - [ ] #3a **Still open.**
+
+- [-] #4 **Dropped, undated, last seen 2026-10-09.**
+
+## 🌱 Designs
+
+- [ ] #141 **The clean tree.**
+  - [x] #141a **Closed, but inside the clean block.** — done 2026-11-01, abc1234 (needs #1)
+"""
+
+
+def test_archive_plan_moves_whole_closed_blocks_and_marks_needs_met():
+    new, months, report = HM.archive_plan(ARCHIVE_FIXTURE, {})
+    assert sorted(report["ids"]) == ["1", "1a", "2a", "4"]
+    assert sorted(months) == ["2026-10", "2026-11", "2026-12"]
+    left = HM.todo_items(new)["by_id"]
+    assert set(left) == {"2", "2b", "3", "3a", "141", "141a"}
+    # a need on an id that left is met; a plain list keeps its open half
+    assert "(needed #1 — met)" in new
+    assert "(needs #3) (needed #2a — met)" in new
+    # prose with an open id is left for a person, and named
+    assert "(needs #1 and the cluster's #3)" in new
+    assert report["by_hand"] == ["(needs #1 and the cluster's #3)"]
+    # the convention block is not an item, and the clean tree's block is not touched
+    assert "`(needs #1, #2)` on the dependent item" in new
+    assert "- [x] #141a **Closed, but inside the clean block.** — done 2026-11-01, abc1234 (needs #1)" in new
+    assert "\n\n\n" not in new
+    emptied, _, _ = HM.archive_plan("## A\n\n- [x] #1 **Gone.** — done 2026-12-01, no commit\n\n---\n\n"
+                                    "---\n\n## B\n\n- [ ] #2 **Stays.**\n", {})
+    assert emptied == "## A\n\n---\n\n## B\n\n- [ ] #2 **Stays.**\n"
+    # a closed step leaves under its item's id, dedented to its own level
+    (section, group, block), = months["2026-12"]
+    assert group == "#2 Open, with a closed step" and block.startswith("- [x] #2a ")
+    assert block.splitlines()[1] == "  Its own line."
+    assert months["2026-10"][0][2].startswith("- [-] #4 ")
+
+
+def test_archive_text_files_blocks_by_section_and_again_on_the_next_run():
+    _, months, _ = HM.archive_plan(ARCHIVE_FIXTURE, {})
+    text = HM.archive_text("", "2026-12", months["2026-12"])
+    assert text.startswith("# TODO archive — 2026-12\n")
+    assert f"## {HM.ARCHIVE_SUBS}\n\n### #2 Open, with a closed step\n\n- [x] #2a " in text
+    again = HM.archive_text(text, "2026-12", [("🛠 Tooling", "", "- [x] #9 **Later.** — done 2026-12-20, abc1234"),
+                                             ("", "#2 Open, with a closed step", "- [x] #2c **Also.**")])
+    items = HM.todo_items(again)["by_id"]
+    assert set(items) == {"2a", "2c", "9"}
+    assert items["9"]["section"] == "🛠 Tooling"
+    assert again.index("#2c") > again.index("#2a") and again.count("### #2 ") == 1
+
+
+def test_the_archive_resolves_ids_and_keeps_them_allocated(tmp_path):
+    new, months, _ = HM.archive_plan(ARCHIVE_FIXTURE, {})
+    goals = ("## 🎯 Goals\n\n### G1 — A goal\n\n- **Achieved:** #1, #2a.\n"
+             "- **Still required:** #2, #3a, #141 and #4, also #77.\n\n")
+    todo = tmp_path / "TODO.md"
+    todo.write_text(new.replace("## 🛠 Tooling", goals + "## 🛠 Tooling", 1)
+                    + "\n## More\n\n- [ ] #1 **Allocated again.**\n")
+    (tmp_path / "TODO-archive").mkdir()
+    for month, gained in months.items():
+        (tmp_path / "TODO-archive" / f"{month}.md").write_text(HM.archive_text("", month, gained))
+    data = HM.load_todo(todo)
+    assert set(data["archived"]) == {"1", "1a", "2a", "4"}
+    problems = HM.todo_problems(data)
+    assert any("#1 is allocated twice" in p and "archive's 2026-11.md" in p for p in problems)
+    assert any(p.startswith("Goals (line") and "#77" in p for p in problems)
+    assert any(p.startswith("#4 is dropped") for p in problems)
+    assert not any("#2a" in p for p in problems)
+    # a later run knows what the archive already holds: #1 is met there
+    again, _, report = HM.archive_plan("## T\n\n- [ ] #5 **Late.** (needs #1)\n", data["archived"])
+    assert "(needed #1 — met)" in again and report["items"] == 0
+
+
+def test_an_open_item_over_the_cap_is_a_warning_not_a_problem():
+    long_line = "x" * (HM.ITEM_COLUMNS * 30 - 2)      # with its indent, 30 rows
+    text = ("## T\n\n- [ ] #1 **Long.**\n  " + long_line + "\n" + "  more\n" * 15
+            + "- [x] #2 **Long, but closed.** — done 2026-12-01, no commit\n  " + long_line + "\n"
+            + "- [ ] #3 **Short.**\n  - [ ] #3a **A step.**\n    " + "y" * 150 + "\n")
+    data = HM.todo_items(text)
+    by = data["by_id"]
+    assert by["1"]["size"] == 1 + 30 + 15 and by["3"]["size"] == 4
+    warnings = HM.todo_warnings(data)
+    assert len(warnings) == 1 and warnings[0].startswith("#1 (line 3) is about 46 lines")
+    assert HM.todo_problems(data) == []

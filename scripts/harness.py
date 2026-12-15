@@ -6,6 +6,7 @@
     scripts/harness.py show fir           # one design, every role of its class resolved
     scripts/harness.py report             # the project: every design × every role, then TODO.md and the worktrees
     scripts/harness.py todo               # TODO.md alone: done, in progress, open, and what is left
+    scripts/harness.py todo-archive [-n]  # move closed items to TODO-archive/YYYY-MM.md beside it
     scripts/harness.py worktrees          # .agents/worktrees alone: landed, unlanded, in progress, empty
     scripts/harness.py stages             # the stage map: order, owner, and what each stage writes
     scripts/harness.py freshness fir      # per stage: is what it last wrote still current?
@@ -1923,6 +1924,17 @@ _CADENCE_UNIT = re.compile(r"(?:(\d+)\s*)?(hour|day|week|month|quarter|year)s?",
 # `last` is a date, so a cadence shorter than a day is due every day.
 _UNIT_DAYS = {"hour": 0, "day": 1, "week": 7, "month": 30, "quarter": 91, "year": 365}
 GOALS_RE = re.compile(r"^\W*Goals\b")       # `## 🎯 Goals — …`
+# An open item is a plan, not a log: about this many lines of 100 columns
+# (a longer physical line counts as several). Over it, `todo` warns — never
+# fails — and the run log belongs in the archive or the design's ITERATIONS.
+ITEM_CAP = 40
+ITEM_COLUMNS = 100
+# A dependency clause, in every spelling the dispatcher reads (meridian's
+# todo.py), so the archiver can mark one met once the item it names has left.
+DEP_CLAUSE_RE = re.compile(r"\((?P<kw>needs|depends on|after|requires)\s+(?P<refs>[^)]+)\)", re.I)
+DEP_MET = {"needs": "needed", "depends on": "depended on", "after": "came after",
+           "requires": "required"}
+REF_LIST_RE = re.compile(rf"(?:#{_ID}[\s,]*(?:and\s+)?)+")
 
 
 def todo_items(text: str) -> dict:
@@ -1977,13 +1989,14 @@ def todo_items(text: str) -> dict:
             body = m["text"].strip()
             found = ID_RE.match(body)
             item = {"id": found.group(1) if found else "", "state": STATE[m["state"]],
-                    "section": section, "line": n, "indent": indent,
+                    "section": section, "line": n, "end": n, "indent": indent,
                     "parent": "", "lines": [body], "subs": []}
             if indent == 0:
                 parent = item
             elif parent is not None:
                 item["parent"] = parent["id"]
                 parent["subs"].append(item)
+                parent["end"] = n
             items.append(item)
             current = item
             continue
@@ -1993,10 +2006,16 @@ def todo_items(text: str) -> dict:
             current = None                 # section prose; the item is over
             continue
         current["lines"].append(line.strip())
+        current["end"] = n
+        if parent is not None and current is not parent:
+            parent["end"] = n
 
     by_id = {i["id"]: i for i in items if i["id"]}
+    rows = text.splitlines()
     for item in items:
         _finish_item(item, by_id)
+        item["size"] = sum(max(1, -(-len(row.rstrip()) // ITEM_COLUMNS))
+                           for row in rows[item["line"] - 1:item["end"]])
     return {"items": items, "next": counters, "by_id": by_id, "goals": goals}
 
 
@@ -2039,7 +2058,239 @@ def load_todo(path: Path = TODO) -> dict:
     if not path.is_file():
         raise SystemExit(f"harness: no TODO list at {_rel(path)} -- it is kept in the private half "
                          "(a link into verilax-private/), which this clone does not have")
-    return todo_items(path.read_text())
+    data = todo_items(path.read_text())
+    data["archived"] = load_archive(archive_dir(path))
+    return data
+
+
+# The archive ------------------------------------------------------------------
+#
+# Closed items leave TODO.md for `TODO-archive/YYYY-MM.md` beside the list's own
+# file (the directory the link resolves into), by the month they closed. Their
+# ids stay allocated and resolvable: Goals go on citing them, a need on one is
+# met, and `todo` reads the directory so no citation dangles. `todo-archive`
+# moves them; the weekly cleanup runs it once a month.
+
+ARCHIVE_SUBS = "Sub-items of items still in TODO.md"
+# The clean tree's item: a session that has read another design may not edit
+# its block (.agents/hooks/clean-room.py), and the archiver cannot know which
+# session runs it, so it leaves that block whole — sub-items and needs alike.
+CLEAN_ROOM_ITEMS = ("141",)
+
+
+def archive_dir(todo: Path = TODO) -> Path:
+    return todo.resolve().parent / "TODO-archive"
+
+
+def load_archive(directory: Path) -> dict[str, dict]:
+    """Every archived item with an id → its parsed item, plus `file`."""
+    out: dict[str, dict] = {}
+    if not directory.is_dir():
+        return out
+    for f in sorted(directory.glob("*.md")):
+        for item in todo_items(f.read_text())["items"]:
+            if item["id"]:
+                item["file"] = f.name
+                out.setdefault(item["id"], item)
+    return out
+
+
+def _indent(row: str) -> int:
+    return len(row) - len(row.lstrip())
+
+
+def item_blocks(rows: list[str], data: dict) -> dict[int, int]:
+    """Each item's line → the last line of its block: the item, every deeper
+    line under it (its prose and its own sub-items), and blank lines between
+    them, up to the next line at its indent or shallower, or a heading."""
+    out = {}
+    for item in data["items"]:
+        start = item["line"]
+        last = start
+        k = start                          # 0-based index of the line after `start`
+        while k < len(rows):
+            row = rows[k]
+            if row.startswith("#") or NEXT_RE.match(row):
+                break
+            if row.strip():
+                if _indent(row.expandtabs(4)) <= item["indent"]:
+                    break
+                last = k + 1
+            k += 1
+        out[start] = last
+    return out
+
+
+def _close_month(item: dict, block: str) -> str:
+    if item["date"]:
+        return item["date"][:7]
+    dates = re.findall(_DATE, block)
+    return max(dates)[:7] if dates else "undated"
+
+
+def archive_plan(text: str, archived: dict[str, dict]) -> tuple[str, dict, dict]:
+    """What `todo-archive` would do to `text`: the list left behind, the blocks
+    each month's file gains, and a report.
+
+    A closed item leaves with its whole block when nothing inside it is still
+    open — a top-level item under its section, a sub-item of an item that stays
+    under that item's id. A dependency clause whose every id has left is
+    marked met (`(needs #5)` → `(needed #5 — met)`), because the dispatcher
+    holds an item whose need it cannot find in the file; a clause that is a
+    plain list loses only its met ids to a second, met clause; a prose clause
+    with an id still open is left and named in the report.
+    """
+    data = todo_items(text)
+    rows = text.splitlines()
+    blocks = item_blocks(rows, data)
+    by_line = {i["line"]: i for i in data["items"]}
+    top_of = {}                            # sub-item line → its top-level item
+    for item in data["items"]:
+        for sub in item["subs"]:
+            top_of[sub["line"]] = item
+    remaining = {i["line"] for i in data["items"] if i["state"] in REMAINING}
+    clean = {k for i in data["items"] if i["indent"] == 0 and i["id"] in CLEAN_ROOM_ITEMS
+             for k in range(i["line"], blocks[i["line"]] + 1)}
+
+    take: list[tuple[int, int]] = []
+    for item in data["items"]:
+        start, end = item["line"], blocks[item["line"]]
+        if item["state"] not in ("done", "dropped") or start in clean:
+            continue
+        if any(start < s[0] <= end for s in take) or any(a <= start <= b for a, b in take):
+            continue                       # inside a block already taken
+        if any(start < r <= end for r in remaining):
+            continue                       # something under it is still open
+        take.append((start, end))
+
+    months: dict[str, list[tuple[str, str, str]]] = {}   # month → (section, group, block)
+    moved: dict[str, str] = {}
+    gone = set()
+    for start, end in take:
+        item = by_line[start]
+        block = "\n".join(r[min(item["indent"], _indent(r)):] if r.strip() else ""
+                          for r in rows[start - 1:end])
+        top = top_of.get(start)
+        group = f"#{top['id']} {top['title']}" if item["indent"] and top else ""
+        month = _close_month(item, block)
+        months.setdefault(month, []).append((item["section"], group, block))
+        for k in range(start, end + 1):
+            gone.add(k)
+            if k in by_line and by_line[k]["id"]:
+                moved[by_line[k]["id"]] = month
+        # a blank line on both sides of the block would leave two in a row
+        if start - 2 >= 0 and not rows[start - 2].strip() and end < len(rows) \
+                and not rows[end].strip():
+            gone.add(end + 1)
+
+    in_items = {k for i in data["items"] for k in range(i["line"], blocks[i["line"]] + 1)} - clean
+    left_ids = {i["id"] for n, i in by_line.items() if n not in gone and i["id"]}
+    closed = (set(moved) | {i for i, a in archived.items()
+                            if a["state"] in ("done", "dropped")}) - left_ids
+    hand: list[str] = []
+    met_clauses = 0
+
+    def mark_met(m: re.Match) -> str:
+        nonlocal met_clauses
+        kw, refs = m["kw"], m["refs"]
+        ids = REF_RE.findall(refs)
+        met = [i for i in ids if i in closed]
+        if not met:
+            return m.group(0)
+        word = DEP_MET[kw.lower()]
+        met_clauses += 1
+        if len(met) == len(ids):
+            return f"({word} {refs.rstrip()} — met)"
+        if REF_LIST_RE.fullmatch(refs.strip()):
+            still = ", ".join("#" + i for i in ids if i not in met)
+            return (f"({kw} {still}) ({word} {', '.join('#' + i for i in met)} — met)")
+        met_clauses -= 1
+        hand.append(m.group(0))
+        return m.group(0)
+
+    new = "\n".join(DEP_CLAUSE_RE.sub(mark_met, r) if n in in_items else r
+                    for n, r in enumerate(rows, 1) if n not in gone)
+    if text.endswith("\n"):
+        new += "\n"
+    # a section emptied leaves its rules and blank lines stacked: one of each
+    new = re.sub(r"\n{3,}", "\n\n", new)
+    new = re.sub(r"(?m)^---\n\n(?:---\n\n)+", "---\n\n", new)
+    report = {"items": len(take), "ids": moved, "lines": len(gone),
+              "met": met_clauses, "by_hand": hand}
+    return new, months, report
+
+
+def archive_text(old: str, month: str, gained: list[tuple[str, str, str]]) -> str:
+    """A month's archive file with `gained` filed under its sections."""
+    if not old.strip():
+        old = (f"# TODO archive — {month}\n\n"
+               "Items moved out of `TODO.md` when they closed, filed by the month they closed in.\n"
+               "Their ids stay allocated: Goals cite them, a need on one is met, and\n"
+               "`scripts/harness.py todo` reads this directory to resolve them.\n")
+    rows = old.rstrip("\n").split("\n")
+
+    def find(heading: str, level: str, start: int = 0, stop: int | None = None) -> int:
+        stop = len(rows) if stop is None else stop
+        for k in range(start, stop):
+            if rows[k] == f"{level} {heading}":
+                return k
+        return -1
+
+    def section_end(k: int, levels: tuple[str, ...]) -> int:
+        j = k + 1
+        while j < len(rows) and not rows[j].startswith(levels):
+            j += 1
+        return j
+
+    def insert(at: int, block: str) -> None:
+        while at > 0 and not rows[at - 1].strip():
+            at -= 1
+        rows[at:at] = ["", *block.split("\n")]
+
+    for section, group, block in gained:
+        h2 = ARCHIVE_SUBS if group else section
+        k = find(h2, "##")
+        if k < 0:
+            rows.extend(["", f"## {h2}"])
+            k = len(rows) - 1
+        end2 = section_end(k, ("## ",))
+        if not group:
+            insert(end2, block)
+            continue
+        g = find(group, "###", k, end2)
+        if g < 0:
+            insert(end2, f"### {group}")
+            end2 = section_end(k, ("## ",))
+            g = end2 - 1
+        insert(section_end(g, ("## ", "### ")), block)
+    return "\n".join(rows) + "\n"
+
+
+def cmd_todo_archive(args) -> int:
+    path = TODO
+    if not path.is_file():
+        load_todo(path)                    # says where the list lives, and exits
+    text = path.read_text()
+    directory = archive_dir(path)
+    new, months, report = archive_plan(text, load_archive(directory))
+    print(f"todo-archive: {report['items']} closed item(s), {len(report['ids'])} id(s), "
+          f"{report['lines']} line(s) out of {_rel(path)}; {report['met']} need clause(s) marked met")
+    for month in sorted(months):
+        print(f"  {month}.md  +{len(months[month])}")
+    for clause in report["by_hand"]:
+        print(f"  {c.yellow}by hand:{c.reset} {clause} names an id that left and one still open, in prose")
+    if args.dry_run or not report["items"]:
+        return 0
+    if path.read_text() != text:
+        print("todo-archive: TODO.md changed while it was being read; nothing written, run it again")
+        return 1
+    directory.mkdir(exist_ok=True)
+    for month, gained in months.items():
+        f = directory / f"{month}.md"
+        f.write_text(archive_text(f.read_text() if f.is_file() else "", month, gained))
+    path.write_text(new)                   # through the link: never a rename
+    print(f"todo-archive: written; commit {_rel(path)} and {directory.name}/ in the private half")
+    return 0
 
 
 def cadence_days(every: str) -> int | None:
@@ -2111,6 +2362,11 @@ def todo_problems(data: dict) -> list[str]:
             seen.setdefault(item["id"], item["line"])
         if item["state"] == "in progress" and not item["who"]:
             out.append(f"#{item['id'] or '?'} (line {item['line']}) is in progress with no claim line")
+    for ident, item in data.get("archived", {}).items():
+        if ident in seen:
+            out.append(f"#{ident} is allocated twice (line {seen[ident]} and the archive's "
+                       f"{item['file']})")
+        seen.setdefault(ident, 0)
     out += close_commit_problems(data)
     out += waiting_problems(data)
     out += goals_problems(data)
@@ -2168,16 +2424,30 @@ def goals_problems(data: dict) -> list[str]:
             out.append(f"#{item['id']} (line {item['line']}) is {item['state']} but no goal "
                        f"in TODO.md's Goals section cites it")
     flagged = set()
+    archived = data.get("archived")
     for n, half, text in goals:
-        if half != "required":
-            continue
         for ref in REF_RE.findall(text):
-            item = data["by_id"].get(ref)
-            if item and item["state"] in ("done", "dropped") and ref not in flagged:
+            item = data["by_id"].get(ref) or (archived or {}).get(ref)
+            if item is None and archived and ref not in flagged:
+                flagged.add(ref)
+                out.append(f"Goals (line {n}) cite #{ref}, which is in neither TODO.md nor "
+                           f"its archive")
+            if half == "required" and item and item["state"] in ("done", "dropped") \
+                    and ref not in flagged:
                 flagged.add(ref)
                 out.append(f"#{ref} is {item['state']} but Goals (line {n}) still lists it "
                            f"as still required — move it to Achieved")
     return out
+
+
+def todo_warnings(data: dict) -> list[str]:
+    """What the list should not be, without failing anything: an open item
+    grown past ITEM_CAP lines."""
+    return [f"#{i['id']} (line {i['line']}) is about {i['size']} lines; an open item is capped "
+            f"at about {ITEM_CAP} — its spec and last status line stay, the run log moves to the "
+            f"archive or the design's ITERATIONS"
+            for i in data["items"]
+            if i["indent"] == 0 and i["state"] in REMAINING and i["size"] > ITEM_CAP]
 
 
 def print_todo(data: dict) -> None:
@@ -2192,7 +2462,13 @@ def print_todo(data: dict) -> None:
     nxt = data["next"]
     print(f"  sub-items: {s['done']} done · {s['in progress']} in progress · {s['open']} open · "
           f"{s['dropped']} dropped; next free id #{nxt.get('free', '?')}, "
-          f"next recurring #{nxt.get('recurring', '?')}\n")
+          f"next recurring #{nxt.get('recurring', '?')}")
+    archived = data.get("archived") or {}
+    if archived:
+        a = todo_tally(list(archived.values()))
+        print(f"  archive: {len(archived)} closed ids ({a['done']} done · {a['dropped']} dropped) "
+              f"in {len({i['file'] for i in archived.values()})} month file(s)")
+    print()
 
     rows, plain = [], []
     for section in dict.fromkeys(i["section"] for i in top):
@@ -2236,13 +2512,16 @@ def print_todo(data: dict) -> None:
         mark = f"{c.yellow if item['state'] == 'in progress' else ''}{MARK[item['state']]}{c.reset}"
         print(f"  {mark} {'#' + item['id']:<6} {clip(item['title'], 70):<70}  {' · '.join(tail)}")
 
-    closed = sorted((i for i in top if i["date"] and i["state"] in ("done", "dropped")),
+    closed = sorted((i for i in [*top, *(a for a in archived.values() if not a["indent"])]
+                     if i["date"] and i["state"] in ("done", "dropped")),
                     key=lambda i: i["date"], reverse=True)[:5]
     if closed:
         print(f"\n  {c.grey}last closed: "
               + ", ".join(f"#{i['id']} {i['date']}" for i in closed) + c.reset)
     for problem in todo_problems(data):
         print(f"  {c.red}!{c.reset} {problem}")
+    for warning in todo_warnings(data):
+        print(f"  {c.yellow}~{c.reset} {warning}")
 
 
 # the worktrees -----------------------------------------------------------------
@@ -2522,6 +2801,9 @@ def main(argv=None) -> int:
         p = sub.add_parser(cmd, help=helptext)
         p.add_argument("design", nargs="?")
     sub.add_parser("todo", help="TODO.md: done, in progress, open, and what is left")
+    p = sub.add_parser("todo-archive",
+                       help="move closed items out of TODO.md into TODO-archive/YYYY-MM.md")
+    p.add_argument("-n", "--dry-run", action="store_true", help="say what would move, write nothing")
     sub.add_parser("worktrees", help=f"every worktree under {WT_DIR}: landed, unlanded, in progress, empty")
 
     args = ap.parse_args(argv)
@@ -2531,7 +2813,8 @@ def main(argv=None) -> int:
     return {"classes": cmd_classes, "roles": cmd_roles, "show": cmd_show,
             "report": cmd_report, "check": cmd_check, "stages": cmd_stages,
             "stage-env": cmd_stage_env, "freshness": cmd_freshness,
-            "stamp": cmd_stamp, "todo": cmd_todo, "worktrees": cmd_worktrees}[args.cmd](args)
+            "stamp": cmd_stamp, "todo": cmd_todo, "todo-archive": cmd_todo_archive,
+            "worktrees": cmd_worktrees}[args.cmd](args)
 
 
 if __name__ == "__main__":

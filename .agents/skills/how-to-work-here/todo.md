@@ -21,7 +21,8 @@ about it lands.
   was read: that is a lost race, never something to force. Status lines of items
   you do not own are never yours to change.
 - **Commit with `verilax-private/link-private.sh commit -m …`** after every status
-  change. It commits only the list files, under a lock — but the **whole** file, so
+  change. It commits only the list files and the archive (`TODO-archive/`), under a lock —
+  but the **whole** file, so
   a peer's uncommitted hunk rides along. When `git -C verilax-private diff TODO.md`
   shows hunks that are not yours, commit your hunk alone: under `flock
   .git/link-private.lock`, a private `GIT_INDEX_FILE`, `read-tree HEAD`, `git apply
@@ -55,6 +56,26 @@ about it lands.
 - **Dangling relative links in TODO.md are deliberate** — markers for trees not yet
   carried into this repository. Never "fix" them; a link gate is scoped to
   `designs/ scripts/ hdl/ toolchains/`.
+
+## The archive, and the cap on an open item
+
+`TODO.md` is the plan; the history is `TODO-archive/YYYY-MM.md` beside the private file,
+one per month items closed in.
+
+- **Closed items leave once a month** (#R8's fourth task): `scripts/harness.py
+  todo-archive -n` says what would move, without `-n` it moves every `[x]`/`[-]` item whose
+  block holds nothing open — a closed sub-item of an item that stays is filed under that
+  item's id. It never touches #141's block (the clean-room hook bars most sessions from it).
+  Do not archive by hand between runs; close in place as before.
+- **An archived id stays allocated and resolves.** `harness.py todo` reads the archive: a
+  Goals citation found nowhere, an id allocated twice, or an archived item still listed as
+  *still required* is a problem. A need on an item that left is rewritten in place to
+  `(needed #N — met)`, because meridian holds an item whose need is not in the file.
+- **An open item is about 40 lines** of 100 columns: spec, sub-items, the **last** status
+  line. Write a new status line in place of the last, not after it; older runs go to the
+  archive's *Run logs moved out of open items* or the design's ITERATIONS. `harness.py todo`
+  warns (`~`) past the cap, never fails. #141 (clean-room) and #R3 (the user's) are left as
+  they are.
 
 ## Keeping the Goals in step
 
