@@ -80,6 +80,12 @@ run_point() {
     local w="$1" tree="${OUT}/tree-w$1" log="${OUT}/w$1.log"
     git worktree remove --force "${tree}" 2>/dev/null; rm -rf "${tree}"
     git worktree add --detach "${tree}" HEAD >/dev/null 2>&1 || { echo "worktree add failed" >"${log}"; return 1; }
+    # The host-local, gitignored files a fresh tree lacks (scripts/wt.sh's LINKS
+    # the flow reads): the toolchain paths and the Python environment.
+    local p
+    for p in .venv hdl/scripts/local.env; do
+        [ -e "${REPO_DIR}/${p}" ] && ln -s "$(readlink -f "${REPO_DIR}/${p}")" "${tree}/${p}"
+    done
     case "${w}" in
         18) ;;
         32) "${PY}" "${tree}/${HERE}/gen.py" --out "${tree}/designs/fir10ghz/hw" >"${log}" 2>&1 || return 1 ;;
