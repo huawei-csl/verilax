@@ -70,7 +70,7 @@ Read the item's checkbox and prerequisites first. Exactly one case applies:
 |---|---|
 | **(a)** a prerequisite is open, **not running and owned by nobody** | claim it, do it, then the item. Still stop at any gate the item names (a user approval). |
 | **(b)** a prerequisite **is running** — a job (slurm, a detached run, files to appear) or another item | commit your work, put one `(waiting: …)` field in the item's text (forms below), commit that TODO edit, exit. Never ask, never stay alive to watch. Dispatched anyway with the wait already recorded and nothing changed: a **no-op** — no edit, no commit, `meridian report --state done "no-op: <what it waits on>"`. When the job has **ended**, that is a change: read its result, act on it, record it. |
-| **(c)** it needs **the user's decision** | `(waiting: user)` in the item and a line under NEEDS USER INPUT in `TODO.md`, `- ⏳ YYYY-MM-DD HH:MM · #<id> · <what is asked>` — then `meridian report --state needs-input "<question>"`, ask once, and end. A question that already has a line is not asked again. `scripts/notify_user.py` messages the user on Telegram once after 30 min unanswered, weekdays 08–18 only; never message them yourself. |
+| **(c)** it needs **the user's decision** | `(waiting: user)` in the item and a line under NEEDS USER INPUT in `TODO.md`, `- ⏳ YYYY-MM-DD HH:MM · #<id> · <what is asked>`; commit your work and that TODO edit, then `meridian report --state needs-input "<question>"`, ask the question in this session and **stay alive for the answer**. Never `report --state done` for it: meridian never closes a session whose item says `(waiting: user)`, and `meridian answer` attaches to it. When the answer comes, record it (remove the line, write the decision into the item, delete the field) and go on. A question that already has a line gets no second one. `scripts/notify_user.py` messages the user on Telegram once after 30 min unanswered, weekdays 08–18 only; never message them yourself. |
 | **(d)** the item is `[-]` or says **do not dispatch** | exit without touching it: no edit, no commit, `meridian report --state done "no-op: suspended"`. |
 
 The waiting field, in the item's own text:
@@ -86,7 +86,8 @@ picks it up deletes the field first. `harness.py todo` checks the form.
 
 Each new claim commit resets meridian's back-off and causes the next dispatch, so a
 case-(b) or (d) session that edits `TODO.md` is churn. Meridian closes a session soon
-after its turn ends on a clean tree: never end a turn expecting to come back.
+after its turn ends on a clean tree: never end a turn expecting to come back. The one
+exception is case (c): a session waiting for the user's answer is kept.
 
 ## TODO.md: claim, close, problems
 
