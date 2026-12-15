@@ -353,9 +353,11 @@ def main(argv: list[str] | None = None) -> int:
             ap.error(f"no such check: {', '.join(sorted(unknown))}")
         checks = {n: c for n, c in checks.items() if n in a.check}
     jobs = int(os.environ.get("DIFF_EQUIV_JOBS") or os.environ.get("PNR_CORES") or 8)
-    # absolute, not resolved: the flow passes a relative path through the build root's link,
-    # and eqy runs in the check's own directory
-    a.out = a.out.absolute()
+    # resolved: the flow passes a relative path through its frozen copy, where a design kept
+    # in its own clone is a link, and pyCircuit refuses to publish a unit through a link
+    # ("publication path traverses symlink"); eqy also runs in the check's own directory.
+    # Only written to, never taken relative to the repository root.
+    a.out = a.out.resolve()
     a.out.mkdir(parents=True, exist_ok=True)
     rows = []
     for n, c in checks.items():
