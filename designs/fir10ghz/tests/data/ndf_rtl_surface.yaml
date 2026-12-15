@@ -40,7 +40,9 @@ facts:
   #    2026-09-18, when PRM-ACCW-001 left `level=tbd` and its default moved from
   #    uniform to tapered (Q-005, D-0009); it moved again on 2026-10-05, to one
   #    18-bit width for every cell (D-0014). The code takes each clause's stated
-  #    default, which is what `default=` in a normative block means. ──
+  #    default, which is what `default=` in a normative block means.
+  #    PRM-ACCW-001 is `level=must status=stable` since 2026-12-15, closed by
+  #    a sweep on CON-OBJ-001 at the default 18 (D-0034). ──
 
   - id: tap-count
     fact: Tap count N

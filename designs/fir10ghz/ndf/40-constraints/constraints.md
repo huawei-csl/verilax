@@ -807,7 +807,7 @@ too. An explore point beyond `N * 2^(Wc+Wx-2) < 2^31` is a change to
 [[IO-SIG-001]], not only to this clause.
 
 ## Accumulator width: tapered or uniform {#PRM-ACCW-001}
-<!-- ndf: kind=option level=should layer=L2 status=draft since=0.1 refines=FIR-RANGE-001 unit=bits default=18 explore=32 couples-with=PRM-TAPS-001,PRM-WIDTH-001 -->
+<!-- ndf: kind=option level=must layer=L2 status=stable since=0.1 refines=FIR-RANGE-001 unit=bits default=18 explore=32 couples-with=PRM-TAPS-001,PRM-WIDTH-001 -->
 
 ```text ndf:normative
 accumulator width W : default=18   explore=32   unit=bits
@@ -869,6 +869,20 @@ flip-flop count from 241 to 153, the mapped area from 449.9 µm² to 355.6 µm²
 the block no longer has; they stay true of that cell and are not a statement
 about this one. The shorter carry chain tapering bought is what [[D-0014]]
 removed from the path altogether.
+
+**Closed by a sweep, 2026-12-15** ([[D-0034]]). Both points were built from
+one commit and routed at 113 ps: `W = 18` at 861 µm², 3.887 pJ and 112.1 ps,
+the reference [[CON-OBJ-001]] scores from, and `W = 32` at 898 µm², 4.102 pJ
+and 142.9 ps, which breaks [[CON-TIME-001]] by 30 ps. The objective ranks only
+what the caps admit, so `W = 32` is not scored and `W = 18` is the width; at
+the objective's rates the explore point would have cost +82 % of area even
+with the cap waived. Since then the clause is `level=must status=stable`:
+`explore=32` stays as the point that was measured and rejected, and a change
+of width at the defaults is a change to this clause with a decision behind it.
+At other values of [[PRM-TAPS-001]] or [[PRM-WIDTH-001]], which are still
+open, the width is `W(0)` of the formula above, the narrowest that holds every
+sum; the sweep was made at their defaults and is not a measurement of any
+other point.
 
 Note that every width this clause has admitted satisfies [[FIR-RANGE-001]]
 exactly: each holds every `r[k]`, so none changes a result. That is not only an

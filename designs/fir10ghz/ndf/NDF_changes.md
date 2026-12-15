@@ -15,6 +15,23 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ---
 
+### 2026-12-15 — PRM-ACCW-001 closed by a sweep: 18 bits, `stable`
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `40-constraints/constraints.md`, `decisions/D-0034.md` · prefixes
+  `PRM`, `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** TODO #212 (the proposal's N5); the sweep
+  `../experiments/acc-width/`, both points routed at 113 ps on 2026-12-15 and
+  scored with `scripts/noise.py objective` on [[CON-OBJ-001]].
+- **Clauses added:** none · **Decisions:** [[D-0034]]
+- **Clauses modified:** [[PRM-ACCW-001]] (`level=should` → `must`,
+  `status=draft` → `stable`, `default=18 explore=32` unchanged; a paragraph
+  saying what the sweep measured and what it did not. `since=` not bumped.)
+- **What it invalidates:** nothing the tree states as a number; no option value
+  moves, so no `Uses:` trailer is owed. `W = 32` broke [[CON-TIME-001]] by
+  30 ps and is not scored; `W = 18` reproduced the objective's reference.
+
 ### 2026-12-15 — every commit the tree cites is one `main` has
 
 - **Author:** agent · **Commit:** this entry's
