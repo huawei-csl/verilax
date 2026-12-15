@@ -8,7 +8,7 @@ scoreboard that decides what "delivered correctly" means when order is not part
 of it ([[FLT-ORD-001]]).
 
 ## The oracle {#VER-MODEL-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=RTE-DEL-001,FLT-ORD-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=RTE-DEL-001,FLT-ORD-001 model=designs/ringnoc/model/ringnoc_model.py -->
 
 Every test MUST judge delivery with a scoreboard that, for each destination node
 interface, holds the multiset of flits accepted for it and not yet delivered. A

@@ -26,15 +26,13 @@ vt: RVT
 # the clause that owns it, every clause of the tree bucketed (the `params` stage).
 surface: designs/ringnoc/tests/data/ndf_rtl_surface.yaml
 
-# The model the RTL is held to (D-0007): written from the clauses before any RTL,
-# importing nothing from it. It is the oracle and the cycle reference at once —
-# the cycle-for-cycle comparison is with it — and its traffic patterns are the
-# stimulus vocabulary; ringnoc_trace.py turns a pattern into the per-cycle trace
-# the harness drives; ringnoc_sim.py builds the Verilator model and drives it.
+# VER-MODEL-001's `model=` binds the model roles (oracle, cycle reference,
+# stimulus vocabulary) to the cycle-level model the RTL is held to (D-0007),
+# written from the clauses before any RTL and importing nothing from it; its
+# traffic patterns are in ringnoc_traffic.py beside it. ringnoc_trace.py turns a
+# pattern into the per-cycle trace the harness drives; ringnoc_sim.py builds the
+# Verilator model and drives it.
 harness:
-  oracle: designs/ringnoc/model/ringnoc_model.py
-  cycle-reference: designs/ringnoc/model/ringnoc_model.py
-  stimulus-vocabulary: designs/ringnoc/model/ringnoc_traffic.py
   stimulus-generator: designs/ringnoc/tests/ringnoc_trace.py
   sim-harness: designs/ringnoc/tests/ringnoc_sim.py
 

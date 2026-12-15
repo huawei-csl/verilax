@@ -30,8 +30,9 @@ bump as needing explicit human approval.
   stage holds a routed layout to; `since=0.1` tentative); `D-0008` (the flow
   builds against 1.0 ns until a layout measures the implementation;
   `CON-TIME-001` stays `level=tbd`).
-- **Clauses modified:** none in substance; the README and the acceptance file's
-  openings no longer say that no implementation exists. `since=` not changed.
+- **Clauses modified:** `VER-MODEL-001` gains `model=` naming the cycle-level
+  model as the executable oracle (its text unchanged); the README and the
+  acceptance file's openings no longer say that no implementation exists. `since=` not changed.
 - **Invalidates:** nothing measured before. From here an edit to a reading in
   either the model or the RTL is a lockstep mismatch until both move.
 

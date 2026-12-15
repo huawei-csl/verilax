@@ -40,6 +40,7 @@ EXPECTED = {
     "mempool": "unstated",      # "about 60 gate delays", prose
     "mempool-pulp": "unstated",  # no 40-constraints at all
     "xiangshan": "unstated",
+    "ringnoc": "unstated",      # CON-TIME-001 is level=tbd (Q-007); 1000 ps is a starting point (D-0008)
     "cv32e40p": "unread",       # the PULP suite's `clk on clk_i 1000 ps`, sourced verbatim
     "ibex": "unread",
     "cvfpu-fma": "unread",
