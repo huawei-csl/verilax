@@ -1,0 +1,53 @@
+# The measured noise floor of jpegdec's figures: the same logic with every
+# non-port name permuted (yosys rename -scramble-name + sort), one run per seed.
+# A delta between two runs no larger than a metric's `floor` is within noise
+# (docs/ndf-harness/20-behavior/noise.md). `floor` is the spread over the seeds,
+# and at least one unit of the last printed digit; N seeds' spread is a lower
+# bound on the noise, not its whole range.
+#
+# Written by `scripts/noise.py record --design jpegdec` from the seeded runs'
+# records; re-measure with `scripts/noise.py measure`, never edit by hand.
+design: jpegdec
+synth:
+  measured: 2026-12-15
+  commit: c079f935
+  seeds: [1, 2, 3, 4, 5, 6, 7, 8]
+  tool: "Yosys 0.63 (d3e297fcd)"
+  area_um2:
+    samples: [9788.41422, 9814.78944, 9771.99714, 9773.36766, 9796.8123, 9785.2941, 9786.05226, 9784.84212]
+    median: 9785.67318
+    floor: 42.7923
+    floor_pct: 0.437
+  arrival_ns:
+    samples: [39.4164, 39.4726, 39.4535, 39.3254, 39.1797, 38.7541, 38.3522, 39.4102]
+    median: 39.3678
+    floor: 1.1204
+    floor_pct: 2.846
+  cells:
+    samples: [108039, 108194, 107867, 107842, 107977, 108080, 107708, 107870]
+    median: 107923.5
+    floor: 486
+    floor_pct: 0.450
+pnr:
+  measured: 2026-12-15
+  commit: c079f935
+  seeds: [1, 2, 3, 4]
+  corner: TT
+  design_area_um2:
+    samples: [9165, 9139, 9182, 9217]
+    median: 9173.5
+    floor: 78
+    floor_pct: 0.850
+  setup_slack_ns:
+    samples: [0.221, 0.158, 0.227, 0.255]
+    median: 0.224
+    floor: 0.097
+  fmax_mhz:
+    samples: [438.87, 426.97, 439.91, 445.52]
+    median: 439.39
+    floor: 18.55
+    floor_pct: 4.222
+  setup_slack_ns_ss:
+    samples: [-1.017, -1.115, -1.032, -0.994]
+    median: -1.0245
+    floor: 0.121
