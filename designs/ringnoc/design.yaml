@@ -1,0 +1,23 @@
+# Implementation manifest for ringnoc, the bufferless multi-ring network.
+# Schema: scripts/design.py. Every path is repo-relative.
+#
+# The pyCircuit 6 source under designs/ringnoc/hw/ implements ARCH-REF-001's
+# one-die reference instance, written from the tree (D-0007).
+design: ringnoc
+title: Bufferless multi-ring network-on-chip — ARCH-REF-001's one-die reference instance
+
+ndf: designs/ringnoc/ndf
+
+class: dataflow
+
+rtl:
+  root: designs/ringnoc/hw
+  top: ringnoc_top
+  entry: designs/ringnoc/hw/ringnoc_top.py
+  module: RingnocTop
+  pycircuit: 6
+
+build: designs/ringnoc/build
+tests: designs/ringnoc/tests
+
+vt: RVT
