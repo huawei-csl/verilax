@@ -627,9 +627,10 @@ CITED = re.compile(r"`[0-9a-f]{7,40}`|RESULTS\.tsv|<!-- (?:target|not measured) 
 COMMIT = re.compile(r"`([0-9a-f]{7,40})`")
 # A commit of another repository, named as such in the words before the id (since
 # the previous id on the line): a submodule's or a vendored tree's pin, pyCircuit's
-# or Spire's own history. Such an id is not this repository's to resolve.
-FOREIGN = re.compile(r"pyCircuit|Spire|submodule|upstream|Nested|Bender|\bpin(?:s|ned)?\b",
-                     re.I)
+# or Spire's own history, or a clone's "own repository" (a PDK that is not a
+# submodule yet). Such an id is not this repository's to resolve.
+FOREIGN = re.compile(r"pyCircuit|Spire|submodule|upstream|Nested|Bender|\bpin(?:s|ned)?\b"
+                     r"|\bown repositor", re.I)
 
 
 class Commits:

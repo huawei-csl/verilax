@@ -149,7 +149,7 @@ Changing it after seeing a result is the move #169 and #170 exist to stop.
 ## RESULT — Firn, 2026-12-14, at `c2fb43bd`
 
 `run.sh --platforms firn7p5t --seeds 1,…,12` at 135 ps (24 layouts, 1534 s on a
-shared, loaded host), Firn at `1e40b86`, on this repository's ORFS (26Q2). Every
+shared, loaded host), Firn at its own repository's `1e40b86`, on this repository's ORFS (26Q2). Every
 layout routed with 0 router DRC. The arm took effect in every one: 393
 full-/half-adder cells (`FAx1_firn`, `HAx1_firn`) in each `fa` netlist, none in
 any `nofa` one. Hold met in 23 of 24; `fa` seed 12 misses by 2.89 ps at Firn's

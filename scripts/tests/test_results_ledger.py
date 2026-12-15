@@ -358,6 +358,7 @@ def test_audit_names_a_citation_main_cannot_resolve(repo: Path):
                    f"## I2 — at `{on_main}`, pyCircuit `1afc298a`\n"   # 3: another repository's id
                    "the pair closes by 1 ps.\n"                 # 4
                    "Nested, at `a2df1a42` / `52768c97`.\n"      # 5: a submodule's pins, no figure
-                   f"cites `{branch}` and nothing else\n")      # 6: unresolved, figure or not
+                   f"cites `{branch}` and nothing else\n"       # 6: unresolved, figure or not
+                   "the PDK at its own repository's `1e40b86`\n")  # 7: a clone's own id
     verdicts = {n: v for _, n, _, v in RL.audit([log], repo)}
     assert verdicts == {1: "unresolved", 2: "uncited", 4: "section", 6: "unresolved"}

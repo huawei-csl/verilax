@@ -15,6 +15,28 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ---
 
+### 2026-12-15 — every commit the tree cites is one `main` has
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `40-constraints/constraints.md`, `decisions/D-0027.md`,
+  `decisions/D-0028.md`, `decisions/D-0032.md` · prefixes `CON`, `D` · baseline
+  `spec-v0.1`
+- **Kind:** refined
+- **Source:** `../ITERATIONS.md`'s rows I10a/I10b, I10 and I15, which already
+  cite these runs by the commit their change landed as, "measured on its branch"
+  (the convention its preamble states). The tree cited four branch commits that
+  no history on `main` holds (the run ids still carry them); each is now the
+  commit its change landed as: `d57ee14` for the probes and the pre-route
+  checks, `03f37f93` for the 153.8 ps run (`--reuse` at `d295db2c` found that
+  layout current), `b1c6e7b0` for the clock sweep, `0c8a99ac` for the 113 ps
+  pyCircuit 6 run, which the run at `1b8ad364` reproduces (`../RESULTS.tsv`).
+  `D-0028`'s two toolchain ids are pyCircuit's own commits and are now named as
+  such on their line.
+- **Clauses added:** none
+- **Clauses modified:** `CON-TIME-001` (the measured paragraph's commit), `D-0027`,
+  `D-0028`, `D-0032` (provenance only). No figure, level or `since=` changes.
+- **Invalidates:** nothing; every figure is the one the same run recorded.
+
 ### 2026-12-15 — the verif clauses say how strongly they are checked: `gate=`
 
 - **Author:** agent · **Commit:** this entry's

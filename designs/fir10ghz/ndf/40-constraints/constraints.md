@@ -168,8 +168,9 @@ the period with it, on the evidence of a probe of that structure (`s2o@250`,
 [[D-0031]] written in pyCircuit 6 (TODO #159b) and the coefficient ports
 registered ([[D-0032]]), placement density 0.85, otherwise the settings below;
 the I/O delays at 20 % of 113 ps against [[D-0020]]'s reference, setup read at
-TT and hold at FF (`flow.sh --design fir10ghz` at `506a3ef`, run
-`status_fir10ghz_506a3ef`):
+TT and hold at FF (`flow.sh --design fir10ghz` at `0c8a99ac`, measured on its
+branch, run `status_fir10ghz_506a3ef`; the run at `1b8ad364` reproduces it,
+`../../RESULTS.tsv`):
 
 ```text ndf:normative
 setup   TT   +0.86 ps worst slack, TNS 0 ps, 0 violating endpoints      MET
