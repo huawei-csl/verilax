@@ -87,12 +87,12 @@ Baseline `spec-v0.1`, `status=draft` throughout, written in one pass on
 
 What is genuinely unsettled, in the order it matters:
 
-- **Deadlock inside a die** ([[Q-004]], [[DLK-L1-001]] at `level=tbd`). The
-  paper resolves cross-ring deadlock only at RBRG-L2, and its own mesh has
-  bridges carrying both turns. A cycle-level model of the reference instance
-  ([`../model/`](../model/README.md)) runs [[VER-DLK-001]]'s one-die test, and it
-  deadlocks at one RBRG-L1; closed-loop traffic deadlocks too, above a bound on
-  outstanding requests. Which reading follows is the user's.
+- **Deadlock inside a die** ([[DLK-L1-001]], [[D-0006]]). The paper resolves
+  cross-ring deadlock only at RBRG-L2, and a cycle-level model of the reference
+  instance ([`../model/`](../model/README.md)) deadlocks at one RBRG-L1. The user
+  chose a limit on outstanding requests per requester ([[IO-OUT-001]], `Kout = 5`
+  at the defaults) over SWAP at every RBRG-L1; the argument for it is a count, and
+  [[VER-FORMAL-001]]'s proof under the limit is still owed.
 - **The tags' missing rules** ([[Q-002]], [[Q-010]]). Their contracts are stated
   ([[TAG-LIVE-001]]), but not their bounds. The paper's one-lap claim is a
   `should`, by the user's choice of one reservation per queue ([[D-0004]]), and

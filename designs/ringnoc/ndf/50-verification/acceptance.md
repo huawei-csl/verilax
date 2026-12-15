@@ -95,9 +95,23 @@ unreserved Tx entry is full — and MUST then show that the station enters
 resolution mode, that flits are delivered while it lasts, that it leaves the mode
 by [[DLK-EXIT-001]]'s rule, and that the scoreboard ends empty.
 
-The same traffic on one die between horizontal and vertical rings is the test
-that [[Q-004]] asks for: it either deadlocks, which settles that RBRG-L1 needs a
-resolution, or runs a long random campaign without one.
+The same traffic on one die between horizontal and vertical rings, with no limit
+on outstanding requests, MUST deadlock at an RBRG-L1 on the reference instance,
+and the test MUST report the cycle it proves: it is the state [[DLK-L1-001]]
+exists to keep a die out of ([[Q-004]], [[D-0006]]).
+
+## Outstanding-request limit {#VER-OUT-001}
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=IO-OUT-001,DLK-FREE-001 -->
+
+On the reference instance, closed-loop request/response traffic — every requester
+keeping exactly `Kout` requests outstanding ([[IO-OUT-001]]), every responder
+answering each request, every agent draining within `Tdrain` ([[IO-NI-001]]) —
+MUST run a random campaign of at least 8 runs of 10⁷ cycles, at `Tdrain = 0` and
+at `Tdrain = 16`, with no deadlock, under [[VER-MODEL-001]]'s scoreboard. The
+same campaign at 12 outstanding and `Tdrain = 0` is the control: it SHOULD
+deadlock, as every such run of the model in [[D-0006]] did, which shows the
+campaign can find the cycle it is looking for. A campaign is evidence,
+not a proof; the proof is [[VER-FORMAL-001]]'s.
 
 ## Formal proof on a small instance {#VER-FORMAL-001}
 <!-- ndf: kind=verif level=should layer=L3 status=draft since=0.1 verifies=XS-NOBUF-001,TAG-LIVE-001,DLK-FREE-001 -->
@@ -105,5 +119,6 @@ resolution, or runs a long random campaign without one.
 The no-stall property, the injection bound and deadlock freedom SHOULD be proven
 by model checking on an instance small enough to close — one full ring of four
 stations; two rings of four joined by one bridge — with the agents' drain bound
-as an assumption. The network has little state and no arithmetic, which is what
-makes it a good target for a proof where a datapath is not.
+and [[IO-OUT-001]]'s limit, at that instance's `Kout`, as assumptions. The network has
+little state and no arithmetic, which is what makes it a good target for a proof
+where a datapath is not.

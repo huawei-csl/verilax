@@ -28,6 +28,32 @@ taking flits until it can send one creates a dependency the network cannot see,
 and none of [[TAG-LIVE-001]], [[TAG-LAP-001]] or [[DLK-FREE-001]] then holds.
 `Tdrain` is a property of the agents an instance attaches, not of the network.
 
+## Outstanding requests {#IO-OUT-001}
+<!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 origin-status=interpretation refines=CHR-SCOPE-001 depends-on=ARCH-PLACE-001 -->
+
+A requester's **outstanding requests** are the flits it has injected that oblige
+a responder to send a flit back, and whose answer it has not yet ejected. Every
+requester MUST keep at most `Kout` requests outstanding, and on a die with
+RBRG-L1s [[DLK-FREE-001]] rests on it ([[D-0006]]):
+
+```text ndf:normative
+reference instance (ARCH-REF-001)   Kout = 5
+any other instance                  the largest Kout with
+                                      Rq·Rv·Kout < (Nv·H + S)·Rv + (Nh·H + S)
+                                    S  = Qi + Qe + Bb        one bridge turn's queues
+                                    Rq = the most requesters on one vertical ring
+```
+
+At the reference instance's defaults the right side is `18·4 + 20 = 92` against
+`16·Kout`, so `Kout = 5` ([[DLK-L1-001]] says where the inequality comes from).
+The network does not read the payload ([[IO-PROT-001]]), so it neither counts
+nor enforces this: the limit is kept by the agents or by the protocol they carry
+— credits, a tracker of `Kout` entries — as [[IO-NI-001]]'s drain bound is. A
+responder answers every request it ejects; since its answers are bounded by the
+requests outstanding to it, it can meet [[IO-NI-001]] with finite storage. A
+responder that must itself send a request before it can answer is a
+message-class dependency this clause does not cover ([[Q-005]]).
+
 ## Flit fields {#IO-FLIT-001}
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 origin-status=interpretation refines=IO-NI-001 depends-on=PRM-TOPO-001,PRM-FLIT-001 -->
 

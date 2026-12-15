@@ -17,6 +17,10 @@ free entry, and waits where it is otherwise. Before the flit enters the inject
 queue, the bridge MUST compute its leaving stop on the new ring
 ([[RTE-XY-001]]).
 
+An RBRG-L1 MUST NOT hold a reserve, detect deadlock or swap: it has no resolution
+mode, and a die stays out of the cross-ring cycle by [[DLK-L1-001]]'s limit on
+outstanding requests instead ([[D-0006]]).
+
 A bridge's queues are node-interface queues, so a flit waiting in one is not on
 a ring and [[XS-NOBUF-001]] is not involved. The paper also names "potential
 asynchronous processing" as a duty of the bridge, which would mean rings in

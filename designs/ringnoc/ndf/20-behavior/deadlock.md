@@ -3,13 +3,14 @@
 A single bufferless ring cannot deadlock; two rings joined by bridges can. This
 file states the contract, the paper's argument for one ring, the cross-ring
 deadlock of its Fig. 9, and the SWAP resolution the paper builds into RBRG-L2.
-Whether the bridges inside one die need the same resolution is the largest open
-question in the tree ([[Q-004]]).
+The bridges inside one die do not resolve it: a die is kept out of the cycle by a
+limit on outstanding requests ([[DLK-L1-001]], [[D-0006]]).
 
 ## No deadlock {#DLK-FREE-001}
-<!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 origin=hpca22#3.4.3 origin-status=paraphrase refines=CHR-INTENT-001 depends-on=IO-NI-001 -->
+<!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 origin=hpca22#3.4.3 origin-status=paraphrase refines=CHR-INTENT-001 depends-on=IO-NI-001,IO-OUT-001 -->
 
-Provided every agent drains its eject queue as [[IO-NI-001]] requires, the
+Provided every agent drains its eject queue as [[IO-NI-001]] requires, and every
+requester keeps within [[IO-OUT-001]]'s limit on outstanding requests, the
 network MUST have no reachable state from which some accepted flit is never
 delivered. The bound on delivery time is [[TAG-LIVE-001]]'s; this clause is the
 weaker property that rules out a cycle of waits which no bound could cover.
@@ -75,10 +76,34 @@ mode is next entered. Flits already in a reserved entry drain to the link in
 order with the others.
 
 ## Bridges inside one die {#DLK-L1-001}
-<!-- ndf: kind=arch level=tbd layer=L2 status=draft since=0.1 refines=DLK-FREE-001 -->
+<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 origin-status=interpretation refines=DLK-FREE-001 depends-on=IO-OUT-001,IO-NI-001,ARCH-PLACE-001 -->
 
-⟨TBD⟩ What makes a die's multi-ring mesh deadlock-free. Its RBRG-L1s carry turns
-in both directions — requests vertical to horizontal, responses horizontal to
-vertical — so the cycle of Fig. 9 can form between one horizontal and one
-vertical ring with no die boundary involved. The paper places detection and
-SWAP only in RBRG-L2 and says nothing about RBRG-L1. Held by [[Q-004]].
+A die's RBRG-L1s carry turns in both directions — requests vertical to
+horizontal, responses horizontal to vertical — so the cycle of Fig. 9 can form
+between one horizontal and one vertical ring with no die boundary involved, and
+it does: under unlimited traffic the reference instance deadlocks at one RBRG-L1
+([[VER-DLK-001]]). The paper places detection and SWAP only in RBRG-L2, and this
+tree adds none at RBRG-L1 ([[D-0006]]). A die MUST instead be kept out of the
+cycle by [[IO-OUT-001]]'s limit on outstanding requests, with every agent
+draining as [[IO-NI-001]] requires.
+
+**Why the limit suffices.** A flit on a ring never waits ([[XS-NOBUF-001]]), so
+a cycle of waits on a die is a set of ring directions in which every slot holds a
+flit bound for a bridge whose eject queue is full, whose turn's transfer buffer
+and inject queue on the other ring are full, and whose inject-queue head wants a
+direction in the set ([[DLK-DET-001]]'s condition, at a bridge with no reserve).
+Such a set holds `a ≥ 1` vertical and `b ≥ 1` horizontal directions, and fills
+every slot of each and the three queues (`S = Qi + Qe + Bb`) of at least `a + b`
+bridge turns: at least `(Nv·H + S)·a + (Nh·H + S)·b` flits. Under
+[[ARCH-PLACE-001]] every flit that turns is a request from, or an answer to, a
+requester on one of the at most `min(a, Rv)` vertical rings involved, and each
+such requester accounts for at most `Kout` of them; flits between two responders
+of one horizontal ring never turn and are never in the set. The cycle needs more
+flits than exist when `Rq·Kout·min(a, Rv) < (Nv·H + S)·a + (Nh·H + S)·b` for
+every `a` and `b`, and the tightest case, `a = Rv` and `b = 1`, is
+[[IO-OUT-001]]'s inequality.
+
+This is a counting argument over the deadlock shape a die can form under the
+rules above, not a proof that no other shape exists; [[VER-FORMAL-001]]'s
+two-ring proof under the limit would make it one. The argument covers one die.
+Between dies, [[DLK-DET-001]] and [[DLK-SWAP-001]] still hold at RBRG-L2.

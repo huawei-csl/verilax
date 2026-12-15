@@ -52,7 +52,7 @@ this repository generates rather than a person; read it with
 | [`xiangshan/`](xiangshan/ndf/README.md) | XiangShan Kunminghu at `MinimalConfig` — an 8-wide out-of-order RV64GCVH core, 48-entry reorder buffer, L1I 16 KB / L1D 32 KB / L2 128 KB behind a 4 MB LLC | External RISC-V specifications for architecture; **the OpenXiangShan Chisel configuration at pin `a355c552`** for microarchitecture. Not vendored here — [`D-0003`](xiangshan/ndf/decisions/D-0003.md) |
 | [`mempool/`](mempool/ndf/README.md) | MemPool — 256 RV32IMA + Xpulpimg cores sharing one 1 MiB software-managed L1 of 1024 banks, every bank within five cycles of every core | The RISC-V unprivileged ISA for architecture; **the TC 2023 paper alone** for everything else — a clean room ([`D-0001`](mempool/ndf/decisions/D-0001.md)), so what the paper leaves out is a `Q-*`, not a recollection |
 | [`mempool-pulp/`](mempool-pulp/ndf/README.md) | `mempool`, re-read with the sources its paper cites admitted — the Snitch paper, the DMA engine paper, the CV32E40P extension manual — so the price of the clean room can be measured. Deltas only; its implementation is `mempool`'s, forked and changed where a clause here replaces one there (TODO #148) | The RISC-V ISA; the TC 2023 paper first, then the three admitted sources (papers and documentation, no repository — [`D-0001`](mempool-pulp/ndf/decisions/D-0001.md)); `mempool`'s tree for every clause not replaced. Nothing flows back into `mempool` |
-| [`ringnoc/`](ringnoc/ndf/README.md) | A bufferless multi-ring network-on-chip — rings of cross stations with no buffer on the ring path, ring bridges inside a die and between dies, I-/E-tags against starvation and livelock, SWAP against cross-ring deadlock. A specification only: no `design.yaml` and no implementation yet; a cycle-level model ([`model/`](ringnoc/model/README.md)) holds the evidence for its open questions | **The HPCA 2022 paper** (Wang et al., doi:10.1109/HPCA53966.2022.00091), cited and not copied ([`D-0001`](ringnoc/ndf/decisions/D-0001.md)); **this tree** for every width, depth, threshold and tie rule the paper does not give, each marked where it stands |
+| [`ringnoc/`](ringnoc/ndf/README.md) | A bufferless multi-ring network-on-chip — rings of cross stations with no buffer on the ring path, ring bridges inside a die and between dies, I-/E-tags against starvation and livelock, SWAP against cross-ring deadlock between dies and a limit on outstanding requests inside one. A specification only: no `design.yaml` and no implementation yet; a cycle-level model ([`model/`](ringnoc/model/README.md)) holds the evidence for its open questions | **The HPCA 2022 paper** (Wang et al., doi:10.1109/HPCA53966.2022.00091), cited and not copied ([`D-0001`](ringnoc/ndf/decisions/D-0001.md)); **this tree** for every width, depth, threshold and tie rule the paper does not give, each marked where it stands |
 
 ### Scale
 
@@ -74,7 +74,7 @@ each tree's contracts have a check is the coverage table further down.
 | `jpegdec` | 51 | 181 | 3.5 | 12 | 1 | clean |
 | `mempool` | 205 | 1202 | 5.9 | 46 | 15 | clean, 1 warning |
 | `mempool-pulp` | 22 | 108 | 4.9 | 13 | 1 | clean |
-| `ringnoc` | 87 | 310 | 3.6 | 5 | 10 | clean |
+| `ringnoc` | 90 | 372 | 4.1 | 6 | 10 | clean |
 | `rv32i` | 94 | 569 | 6.1 | 8 | 9 | clean |
 | `serial-link` | 37 | 62 | 1.7 | 2 | 4 | clean, 3 warnings |
 | `xiangshan` | 117 | 698 | 6.0 | 14 | 7 | clean, 1 warning |
@@ -157,7 +157,7 @@ is checked.
 | `jpegdec` | ITU-T T.81 | 22 | 17 | 77 % |
 | `h264` | ITU-T H.264 | 61 | 51 | 84 % |
 | `mempool` | a paper | 65 | 40 | 62 % |
-| `ringnoc` | a paper | 24 | 9 | 38 % |
+| `ringnoc` | a paper | 25 | 10 | 40 % |
 | `cva6-ara` | existing RTL | 71 | 13 | 18 % |
 | `xiangshan` | existing RTL | 51 | 4 | 8 % |
 | `serial-link` | existing RTL | 11 | 6 | 55 % |

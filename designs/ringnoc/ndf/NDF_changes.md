@@ -12,6 +12,31 @@ bump as needing explicit human approval.
 
 ---
 
+### 2026-12-15 — Q-004 closed by the user: a limit on outstanding requests
+
+- **Author:** andri · **Commit:** this entry's
+- **Scope:** `20-behavior/deadlock.md`, `20-behavior/bridges.md`,
+  `30-interfaces/node.md`, `50-verification/acceptance.md`, `decisions/`,
+  `open/Q-004.md`, `README.md` (Status) · prefixes `DLK` `RBR` `IO` `VER` `D` `Q`
+  · baseline `spec-v0.1`
+- **Kind:** decision, refined, added
+- **Source:** the user's choice of 2026-12-15 among `Q-004`'s readings, from the
+  model at `c1b411a9` (`designs/ringnoc/model/`).
+- **Clauses added:** `D-0006` (reading 1′: no SWAP at RBRG-L1; requesters keep at
+  most `Kout` requests outstanding); `IO-OUT-001` (the limit: `Kout = 5` on the
+  reference instance, an inequality on any other); `VER-OUT-001` (the
+  closed-loop campaign at `Kout`, with a control at 12).
+- **Clauses modified:** `DLK-L1-001` (`level=tbd` → `must`, the counting argument;
+  `origin-status=interpretation`); `DLK-FREE-001` (its proviso adds
+  `IO-OUT-001`; `depends-on=` too); `RBR-L1-001` (no reserve, detection or SWAP);
+  `VER-DLK-001` (the one-die traffic deadlocks, no longer an open test);
+  `VER-FORMAL-001` (assumes the limit); `Q-004` closed. `since=` not changed.
+- **Invalidates:** nothing measured; no implementation exists. Any agent model or
+  traffic generator for this tree must now keep `Kout` (the model's closed-loop
+  runs above 5 are outside the contract and stay as the evidence for it).
+
+---
+
 ### 2026-12-15 — Q-004 and Q-010 get the model's evidence
 
 - **Author:** agent · **Commit:** this entry's
