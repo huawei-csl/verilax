@@ -4,6 +4,19 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-12-15 — the group placed at a fixed density of 0.35
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `decisions/D-0047.md`; `pnr/group/config.mk` (`PLACE_DENSITY = 0.35` in place of
+  `PLACE_DENSITY_LB_ADDON`) · prefix `D` · baseline `spec-v0.1`
+- **Kind:** decision, added
+- **Source:** five density probes (`pnr/group/density-probe.sh` at 0.209, 0.35, 0.5, 0.65 and 0.8
+  from job 6606049's pin placement): total GRT overflow 2.27 M at the addon's 0.209, 96 k at 0.35,
+  0.24–0.62 M above; the user's decision of 2026-12-15 (a fixed density, probed first).
+- **Clauses added:** [[D-0047]].
+- **Invalidates:** the group results of job 6606049 (cancelled): the group is re-run from
+  synthesis.
+
 ### 2026-12-09 — the tile stops at M5, so the group routes over it on M6–M9
 
 - **Author:** agent · **Commit:** this entry's

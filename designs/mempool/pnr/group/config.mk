@@ -111,7 +111,12 @@ export PDN_TCL = $(abspath $(GROUP_DIR)/pdn.tcl)
 # well, detailed placement failed (job 6189769).
 export GPL_ROUTABILITY_DRIVEN = 0
 
-export PLACE_DENSITY_LB_ADDON = 0.10
+# D-0047: a fixed global-placement density, not the platform's utilisation
+# plus an addon. The addon's 0.209 spread the glue thin over the whole die
+# and flooded the left strip (2.27 M GRT overflow in the probe); 0.5 and above
+# pack it into the channels' central crossing (0.24-0.62 M); 0.35 left 96 k.
+# pnr/group/density-probe.sh measures a value.
+export PLACE_DENSITY          = 0.35
 export TNS_END_PERCENT        = 100
 export SLEW_MARGIN = 20
 export CAP_MARGIN  = 20
