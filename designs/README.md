@@ -71,10 +71,10 @@ each tree's contracts have a check is the coverage table further down.
 | `fir10ghz` | 107 | 1519 | 14.2 | 33 | 14 | clean |
 | `h264` | 105 | 212 | 2.0 | 10 | 5 | clean |
 | `ibex` | 33 | 56 | 1.7 | 3 | 2 | clean, 2 warnings |
-| `jpegdec` | 51 | 171 | 3.4 | 12 | 1 | clean |
+| `jpegdec` | 51 | 181 | 3.5 | 12 | 1 | clean |
 | `mempool` | 205 | 1202 | 5.9 | 46 | 15 | clean, 1 warning |
 | `mempool-pulp` | 21 | 104 | 5.0 | 12 | 1 | clean |
-| `ringnoc` | 84 | 254 | 3.0 | 3 | 9 | clean |
+| `ringnoc` | 87 | 308 | 3.5 | 5 | 10 | clean |
 | `rv32i` | 93 | 554 | 6.0 | 7 | 9 | clean |
 | `serial-link` | 37 | 62 | 1.7 | 2 | 4 | clean, 3 warnings |
 | `xiangshan` | 117 | 698 | 6.0 | 14 | 7 | clean, 1 warning |
