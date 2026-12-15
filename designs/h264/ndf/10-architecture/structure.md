@@ -354,20 +354,58 @@ are made by the units that hold it and reach this module as `restart`.
 and the one above left, what later macroblocks read of them:
 
 ```text ndf:normative
-per macroblock     intra; Intra_4x4; QPY                                     1 + 1 + 6
+per macroblock     intra; Intra_4x4; I_PCM; QPY                          1 + 1 + 1 + 6
 per bottom-row     Intra_4x4 mode                                     4 x 4 bits
   4x4 block        nN of DEC-NC-001 (luma)                            4 x 5 bits
                    motion vector, horizontal and vertical             4 x 26 bits
 per bottom 8x8     reference index                                    2 x 5 bits
                    reference store                                    2 x 3 bits
 chroma             nN of the bottom two blocks of Cb and of Cr        4 x 5 bits
-                                                         184 bits, in 192
+                                                         185 bits, in 192
 ```
 
 The macroblock above left is the entry of column `x - 1` as it was before the
 macroblock to the left overwrote it, so `ctx` keeps that entry when it reads it
 for the macroblock to the left; the same holds for `lb_intra`'s corner sample.
-The left macroblock's right column of context is held in flip-flops.
+The left macroblock's right column of context is held in flip-flops. I_PCM is
+kept because the filter takes `qPp = 0` across an I_PCM macroblock's edge
+([[DEC-BS-001]]'s neighbour), which QPY alone does not say.
+
+## The neighbour-context unit {#ARCH-CTX-002}
+<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-CTX-001 depends-on=ARCH-SD-001,DEC-NC-001,DEC-I4MODE-001,DEC-PART-001,DEC-MVP-001,DEC-SKIP-001,DEC-RPL-001,ARCH-FS-001,IO-ERR-001,DEC-ERR-002 -->
+
+`ctx` MUST be one module, `h264_ctx`, that takes [[ARCH-SD-001]]'s token
+stream as it is sent and keeps the context of [[ARCH-CTX-001]] from it, in
+macroblock address order:
+
+```text ndf:normative
+lb_info        at a macroblock's first token, column x + 1 read (kept as the next
+               macroblock's above); column x as well at the start of a row or a
+               slice; column x - 1's entry kept from the macroblock before as above
+               left; column x written once, after the macroblock's last token
+nC             answered in the cycle h264_sd asks, once the macroblock's neighbours
+               are in: DEC-NC-001 on the TotalCoeff tokens so far and the neighbours
+modes          each Intra_4x4 block's mode (DEC-I4MODE-001), out with its I4 token
+vectors        each partition's and sub-partition's vector (DEC-PART-001,
+               DEC-MVP-001), out with the token of its vertical mvd; P_Skip's
+               (DEC-SKIP-001), out with its SKIP token; each with its reference store
+RefPicList0    an input held by dpb for the slice: per index, whether it names a
+               picture and the store that holds it (ARCH-FS-001)
+for dbf        after a macroblock's last token, per 4x4 block its vector, store,
+               TotalCoeff > 0 and intra; the same for the bottom row above and the
+               right column to the left where they are in the picture; QPY and I_PCM
+               of the macroblock and of those two
+it refuses     a vector outside DEC-SCOPE-002's range (class 8) or a reference
+               index naming no picture (class 6), the first of a macroblock's
+               partitions to break either: in the cycle it takes the macroblock's
+               last token (MBEND, or SKIP for P_Skip), so a refusal of parse's
+               within the residual comes first, as in the golden model
+```
+
+A token whose output is taken waits for it; no other token waits for anything
+but a macroblock's first, which waits for `lb_info`. A refusal, its own or
+one it is told of (`restart`), MUST drop the macroblock it holds; the next
+slice it takes opens a picture ([[DEC-ERR-002]]).
 
 ## Reset {#ARCH-RESET-001}
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=IO-SIG-002 -->

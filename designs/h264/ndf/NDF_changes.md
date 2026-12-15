@@ -5,6 +5,29 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-15 — the neighbour-context unit stated
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `10-architecture/structure.md` · prefixes `ARCH` · baseline `spec-v0.1`
+- **Kind:** added, refined
+- **Source:** this tree's `ARCH-CTX-001`, `ARCH-SD-001`, `DEC-NC-001`,
+  `DEC-I4MODE-001`, `DEC-PART-001`, `DEC-MVP-001`, `DEC-SKIP-001`,
+  `DEC-BS-001`, `ARCH-FS-001` and `IO-ERR-001`; the module written from it
+  (`hw-spire/ctx.py`) and held to what the golden model derives of each
+  macroblock.
+- **Clauses added:** `ARCH-CTX-002` — `h264_ctx`: takes `h264_sd`'s token
+  stream; when `lb_info` is read and written; nC answered in the cycle asked;
+  the Intra_4x4 modes and each partition's vector and store out with the
+  token that completes them; RefPicList0 by store an input held by `dpb`; the
+  context the filter needs, per 4x4 block, for the macroblock and its
+  neighbours above and to the left; classes 6 and 8 refused in the cycle the
+  macroblock's last token is taken, after any refusal of `parse`'s in its
+  residual, as the model orders them.
+- **Clauses modified:** `ARCH-CTX-001` (an I_PCM bit per macroblock in the
+  `lb_info` entry, 185 bits in 192: the filter takes `qPp = 0` across an
+  I_PCM macroblock's edge, which QPY does not say). No `since=` moved.
+- **Invalidates:** nothing measured.
+
 ### 2026-12-15 — the slice-data sequencer stated
 
 - **Author:** agent · **Commit:** this entry's
