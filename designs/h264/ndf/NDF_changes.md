@@ -5,6 +5,27 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-16 — the residual unit stated
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `10-architecture/structure.md` · prefixes `ARCH` · baseline `spec-v0.1`
+- **Kind:** added, refined
+- **Source:** this tree's `ARCH-SD-001`, `DEC-CAVLC-001`, `DEC-QP-001`,
+  `DEC-DQ-001`, `DEC-IT-001`, `DEC-RECON-001` and `DEC-ERR-002`; the module
+  written from it (`hw-spire/resid.py`) and held to the residual the golden
+  model computes for each macroblock.
+- **Clauses added:** `ARCH-RESID-001` — `h264_resid` and its pass module
+  `h264_it4`: takes `h264_sd`'s token stream; walks each macroblock's blocks
+  from its QP token, P_Skip and I_PCM excepted; levels dequantised as they
+  are taken; the DC transforms after their blocks; a 4x4 block's row pass in
+  one cycle and its rows out one a cycle; 24 blocks out per macroblock, a row
+  a beat; 16-bit values throughout, as DEC-IT-001 bounds them, and a rounding
+  that does not wrap; at most 122 cycles a macroblock besides its tokens.
+- **Clauses modified:** `ARCH-TOP-002` (the `resid` row names
+  `ARCH-RESID-001`; `parse -> resid` carries `chroma_qp_index_offset` in
+  place of QPC, which `resid` derives). No `since=` moved.
+- **Invalidates:** nothing measured.
+
 ### 2026-12-15 — the neighbour-context unit stated
 
 - **Author:** agent · **Commit:** this entry's

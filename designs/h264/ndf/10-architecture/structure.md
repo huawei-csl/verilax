@@ -17,7 +17,8 @@ parse    parameter sets, slice headers, the macroblock layer and the CAVLC
          residual; holds the parameter sets                            ARCH-PS-001
 ctx      neighbour context: nC, intra 4x4 modes, motion vectors and P_Skip; holds
          lb_info and the left macroblock's context                     ARCH-CTX-001
-resid    dequantisation, the DC transforms, the 4x4 inverse transform
+resid    dequantisation, the DC transforms, the 4x4 inverse
+         transform                                                     ARCH-RESID-001
 intra    intra prediction from lb_intra and the left column
 inter    reference reads on the memory port, luma and chroma interpolation
 recon    prediction plus residual; writes lb_intra and the left column
@@ -30,7 +31,7 @@ mem      the one memory port, shared by inter's reads and dbf's writes
 nal -> parse        tokens: a unit's header byte, its RBSP bytes, the last marked
 parse <-> ctx       per macroblock: its type, modes, ref_idx and mvd; nC requests and
                     TotalCoeff results
-parse -> resid      coefficient levels per block, QPY and QPC
+parse -> resid      coefficient levels per block, QPY and chroma_qp_index_offset
 parse <-> dpb       slice header fields; RefPicList0 by store; marking after a picture
 ctx -> intra        Intra_4x4 modes;  ctx -> inter   vectors and stores per partition
 ctx -> dbf          per 4x4 block: intra, TotalCoeff > 0, vector, store; QPY
@@ -406,6 +407,45 @@ A token whose output is taken waits for it; no other token waits for anything
 but a macroblock's first, which waits for `lb_info`. A refusal, its own or
 one it is told of (`restart`), MUST drop the macroblock it holds; the next
 slice it takes opens a picture ([[DEC-ERR-002]]).
+
+## The residual unit {#ARCH-RESID-001}
+<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=ARCH-SD-001,DEC-CAVLC-001,DEC-QP-001,DEC-DQ-001,DEC-IT-001,DEC-RECON-001,DEC-ERR-002 -->
+
+`resid` MUST be one module, `h264_resid`, that takes [[ARCH-SD-001]]'s token
+stream as it is sent, with the slice's `chroma_qp_index_offset` taken with its
+SLICE token, and computes each macroblock's residual ([[DEC-QP-001]],
+[[DEC-DQ-001]], [[DEC-IT-001]]); each pass of the 4x4 inverse transform over
+four values is a module of its own, `h264_it4`:
+
+```text ndf:normative
+the walk       for every macroblock but P_Skip and I_PCM, from its QP token:
+               DEC-CAVLC-001's blocks in order, which of them are coded known
+               from mb_type and coded_block_pattern
+a coded block  its COEF tokens taken one a cycle, each level dequantised as it
+               is taken and placed by the zig-zag order (a DC block's as read),
+               its TC token ending it
+DC blocks      the luma DC block's f in two cycles after its TC, each chroma DC
+               block's in the cycle of its TC; scaled when their 4x4 block is
+               transformed
+a 4x4 block    coded or not, one cycle for the row pass with its DC in place,
+               then out a row a cycle, the column pass and its rounding computed
+               on the way out
+what goes out  for each such macroblock its 24 blocks, the 16 luma by
+               luma4x4BlkIdx, then Cb's 4 and Cr's 4 by chroma4x4BlkIdx: a row of
+               four samples a beat on one valid/ready stream, with the
+               macroblock's address, the block and the row; a block DEC-RECON-001
+               leaves at zero goes out all zero
+widths         16 bits for each level, dequantised value, DC transform result and
+               row pass result, the bound DEC-IT-001 states; the column pass 18
+               bits, its (h + 32) >> 6 not wrapping, each sample 11 bits
+```
+
+While it walks, the unit takes only the COEF and TC tokens of the block it is
+at; every other token waits until the walk ends, and none waits otherwise. It
+refuses nothing. A refusal anywhere, told to it as `restart`, MUST drop the
+macroblock it holds ([[DEC-ERR-002]]). A macroblock costs it 5 cycles a
+4x4 block and 2 more for the luma DC, 122 at most, besides the cycles its
+tokens arrive in.
 
 ## Reset {#ARCH-RESET-001}
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=IO-SIG-002 -->
