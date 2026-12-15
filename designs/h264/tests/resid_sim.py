@@ -9,7 +9,8 @@ unit is held to the model:
 - for every macroblock whose residual the model computes (`_residual`), its 24
   blocks out in order, every row of every block equal to the model's residual
   (DEC-DQ-001, DEC-IT-001; a block the model leaves out is all zero);
-- nothing out for P_Skip and I_PCM;
+- nothing out for P_Skip; an I_PCM macroblock's samples, four a beat in the
+  order they are read (intra.py's PCM), each with its block and row;
 - a slice the model refuses: the macroblocks whose residual it finished as
   above, then at most part of the one it was reading; the bench pulses
   `restart` once the tokens are in, as parse would.
@@ -41,6 +42,7 @@ import h264_corpus as C                      # noqa: E402
 import h264_gen as G                         # noqa: E402
 import h264_model as M                       # noqa: E402
 import resid as RS                           # noqa: E402
+from intra import PCM                        # noqa: E402
 import sd as SD                              # noqa: E402
 import sd_sim as SDS                         # noqa: E402
 from ps import PPS_WORD                      # noqa: E402
@@ -75,7 +77,7 @@ class capture:
     NAMES = ("itrans", "luma_dc", "chroma_dc")
 
     def __enter__(self):
-        self.meth = {k: getattr(M.Model, k) for k in ("_slice_data", "_residual")}
+        self.meth = {k: getattr(M.Model, k) for k in ("_slice_data", "_residual", "_mb")}
         self.fn = {k: getattr(M, k) for k in self.NAMES}
         meth, fn = self.meth, self.fn
 
@@ -89,6 +91,11 @@ class capture:
             SEEN.res.append((mby * pic.W + mbx, res, m.kind, SEEN.outside, (cbp_l, cbp_c), m.qp,
                              M.QPC[M.clip3(0, 51, m.qp + sl.cqo)]))
             return res
+
+        def mb(model, b, pic, sl, a):
+            meth["_mb"](model, b, pic, sl, a)
+            if pic.mbs[a].kind == "PCM":
+                SEEN.res.append((a, pcm_rows(pic, a), "PCM", False, None, None, None))
 
         def itrans(d):
             _check(*(v for r in d for v in r))
@@ -114,7 +121,7 @@ class capture:
             _check(c0 + c1 + c2 + c3, c0 - c1 + c2 - c3, c0 + c1 - c2 - c3, c0 - c1 - c2 + c3)
             return fn["chroma_dc"](lst, qpc)
 
-        M.Model._slice_data, M.Model._residual = slice_data, residual
+        M.Model._slice_data, M.Model._residual, M.Model._mb = slice_data, residual, mb
         M.itrans, M.luma_dc, M.chroma_dc = itrans, luma_dc, chroma_dc
         return self
 
@@ -127,6 +134,23 @@ class capture:
 
 def _row(vals) -> int:
     return sum((v & 0x7FF) << 11 * x for x, v in enumerate(vals))
+
+
+def pcm_rows(pic, a: int) -> list:
+    """The 96 rows an I_PCM macroblock's samples go out as, in the order they
+    are read (intra.py's PCM): (a, blk, row, samples)."""
+    mbx, mby = a % pic.W, a // pic.W
+    out = []
+    for y in range(16):
+        for j in range(4):
+            r = (16 * mby + y) * 16 * pic.W + 16 * mbx + 4 * j
+            out.append(pic.y[r:r + 4])
+    for plane in (pic.cb, pic.cr):
+        for y in range(8):
+            for j in range(2):
+                r = (8 * mby + y) * 8 * pic.W + 8 * mbx + 4 * j
+                out.append(plane[r:r + 4])
+    return [(a, blk, row, _row(s)) for (blk, row), s in zip(PCM, out)]
 
 
 def rows_of(a: int, res) -> list:
@@ -238,7 +262,7 @@ def _run_units(rig: Rig, name: str, units: list, cover: Counter) -> list[str]:
         errors += errs
         # macroblock by macroblock, 96 rows each
         for j, (a, res, kind, outside, cbp, qp, qpc) in enumerate(SEEN.res):
-            want = rows_of(a, res)
+            want = res if kind == "PCM" else rows_of(a, res)
             have = got[96 * j:96 * j + 96]
             if outside:
                 cover["outside the boundary"] += 1
@@ -249,6 +273,8 @@ def _run_units(rig: Rig, name: str, units: list, cover: Counter) -> list[str]:
                               f"{_show(have[n]) if n < len(have) else None}, want {_show(want[n])}")
                 break
             cover["mb", kind] += 1
+            if kind == "PCM":
+                continue
             cover["QPY / 6", qp // 6] += 1
             cover["QPC / 6", qpc // 6] += 1
             cover["mb", kind, "cbp luma", "none" if cbp[0] == 0 else "all" if cbp[0] == 15 else "some"] += 1
@@ -292,7 +318,7 @@ def main(argv):
     print("what the slices reached:")
     for key, count in sorted(cover.items(), key=str):
         print(f"  {key} {count}")
-    want = {("mb", k) for k in ("I4", "I16", "P")}
+    want = {("mb", k) for k in ("I4", "I16", "P", "PCM")}
     want |= {("mb", k, "cbp chroma", c) for k in ("I4", "I16", "P") for c in range(3)}
     want |= {("mb", k, "cbp luma", w) for k in ("I4", "P") for w in ("none", "some", "all")}
     want |= {("mb", "I16", "cbp luma", w) for w in ("none", "all")}

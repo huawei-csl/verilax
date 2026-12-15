@@ -27,7 +27,7 @@ def spire():
 
 
 def test_the_neighbour_context_against_the_model():
-    # seed 4's 30 random streams reach both refusals, every macroblock kind and
+    # seed 4's 30 random streams reach its three refusals, every macroblock kind and
     # every P mb_type; the corpus streams add P_Skip runs, many references, a
     # row of one macroblock and slices that start inside a row
     done = subprocess.run([str(TOOL), "python", str(HERE / "ctx_sim.py"), "4", "30",

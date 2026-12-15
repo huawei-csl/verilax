@@ -11,9 +11,13 @@ macroblock is intra, Intra_4x4 or I_PCM, and its QPY. From them it
   the cycle asked once the macroblock's neighbours are in;
 - derives each Intra_4x4 block's mode, each partition's motion vector and
   P_Skip's, and sends them out (below);
+- tells intra what each macroblock is and which neighbours' samples it may
+  read (MBINFO below);
 - refuses a vector out of DEC-SCOPE-002's range (class 8) or a reference index
   naming no picture (class 6), the first of a macroblock's partitions to break
-  either, as the golden model does: after the macroblock's residual is read, in
+  either, and an intra macroblock whose Intra_4x4, Intra_16x16 or chroma mode
+  reads a sample not available (DEC-IAVAIL-001, class 5), as the golden model
+  does: after the macroblock's residual is read, in
   the cycle it takes MBEND (a P_Skip's in the cycle it takes SKIP), so that a
   refusal of parse's own in that residual comes first.
 
@@ -34,6 +38,9 @@ been read.
 What goes out, on one valid / ready stream (`o_kind`, `o_a`, `o_b`):
 
     MODE  a luma4x4BlkIdx   b the block's Intra_4x4 mode           (to intra)
+    MODE  a 16              b MBINFO (intra.py): address, column, kind,
+                              Intra_16x16 and chroma modes, A..D available
+                                                                   (to intra)
     PART  a x | y << 2 | (w - 1) << 4 | (h - 1) << 6, in 4x4 blocks
           b mvx (14) | mvy (12) << 14 | store << 26                (to inter)
           one per partition or sub-partition in decoding order, one for P_Skip
@@ -48,7 +55,8 @@ What goes out, on one valid / ready stream (`o_kind`, `o_a`, `o_b`):
             | left's QPY << 15 | left I_PCM << 21                 (to dbf)
 
 A token that sends one is taken in the cycle its output is; MODE goes out with
-the I4 token, PART with the token that completes a partition (MVD of its
+the I4 token, MBINFO with the CHROMA token of an intra macroblock and the MB
+token of a P or I_PCM one (P_Skip's first after the SKIP token), PART with the token that completes a partition (MVD of its
 vertical component, or SKIP); BLK and MB after the macroblock's end, while no
 token is taken. `restart` (a refusal anywhere, its own included through parse)
 makes the unit drop the macroblock it holds; the next slice it reads opens a
@@ -69,7 +77,8 @@ from sd import T_CBP, T_CHROMA, T_COEF, T_I4, T_MB, T_MBEND, T_MVD, T_PCM, T_QP,
 _B = lambda v: Const(v, Bool())
 _U = lambda v, w: Const(v, UInt(w))
 
-E_REF, E_MV = 6, 8
+E_INTRA, E_REF, E_MV = 5, 6, 8
+K_I4, K_I16, K_PCM, K_P, K_SKIP = range(5)      # MBINFO's kinds (intra.py)
 O_MODE, O_PART, O_BLK, O_MB = range(4)
 OKINDS = "MODE PART BLK MB".split()
 
@@ -258,6 +267,40 @@ class Ctx(Component):
         rem = tb[0:3]
         i4_mode = mux(tb[3], pred, mux(_zx(rem, 4) < pred, _zx(rem, 4), (_zx(rem, 4) + 1)[0:4]))
 
+        # ------------------------------------- samples for intra (DEC-IAVAIL-001), class 5
+        ok_for_intra = lambda av, word: av & (~cip | lb(word, "intra")[0])
+        ia, ib = ok_for_intra(avail_a, lft), ok_for_intra(avail_b, abv)
+        ic, id_ = ok_for_intra(avail_c, abr), ok_for_intra(avail_d, abl)
+        bad_i4 = _B(0)
+        for k, (cx, cy) in enumerate(LUMA):
+            ht = _B(1) if cy > 0 else ib
+            hl = _B(1) if cx > 0 else ia
+            hq = _B(1) if cx > 0 and cy > 0 else ia if cx == 0 and cy > 0 else ib if cy == 0 and cx > 0 else id_
+            mk = mode[k]
+            need_t = (mk == 0) | (mk == 3) | (mk == 7)
+            need_l = (mk == 1) | (mk == 8)
+            need_all = (mk == 4) | (mk == 5) | (mk == 6)
+            bad_i4 = bad_i4 | (need_t & ~ht) | (need_l & ~hl) | (need_all & ~(ht & hl & hq))
+        itype_r = mux(p, (mbt - 5)[0:5], mbt)
+        m16 = (itype_r - 1)[0:2]
+        cmode = tb[0:2]
+        all3 = ia & ib & id_
+        bad_16 = ((m16 == 0) & ~ib) | ((m16 == 1) & ~ia) | ((m16 == 3) & ~all3)
+        bad_ch = ((cmode == 1) & ~ia) | ((cmode == 2) & ~ib) | ((cmode == 3) & ~all3)
+        intra_bad = mux(i4, bad_i4, bad_16) | bad_ch
+
+        # MBINFO, intra's token for each macroblock
+        inter_now = p & (tb[0:5] < 5)
+        itype_now = mux(p, (tb[0:5] - 5)[0:5], tb[0:5])
+        pcm_now = ~inter_now & (itype_now == 25)
+
+        def mbinfo(kind, mc):
+            return cat(a, mbx, kind, m16, mc, ia, ib, ic, id_, _U(0, 1))
+
+        info_chroma = mbinfo(mux(i4, _U(K_I4, 3), _U(K_I16, 3)), cmode)
+        info_mb = mbinfo(mux(inter_now, _U(K_P, 3), _U(K_PCM, 3)), _U(0, 2))
+        info_skip = mbinfo(_U(K_SKIP, 3), _U(0, 2))
+
         # --------------------------------------------- motion vectors (DEC-PART-001, MVP, SKIP)
         def nb_word(cx, cy):
             """The partition neighbour covering 4x4 block (cx, cy) as
@@ -366,7 +409,8 @@ class Ctx(Component):
 
         # ------------------------------------------------------------- the stream in
         mvd_y = tk[T_MVD] & ta[0]
-        emits = tk[T_I4] | mvd_y | is_skip
+        mb_info = tk[T_MB] & (inter_now | pcm_now)
+        emits = tk[T_I4] | mvd_y | is_skip | tk[T_CHROMA] | mb_info
         needs_nb = tk[T_MB] | is_skip
         run_ok = at[RUN] & io.t_valid & (~needs_nb | loaded) & (~emits | io.o_ready)
         take = run_ok
@@ -426,14 +470,17 @@ class Ctx(Component):
                                     lb(src, f"nn{i}") != 0, lb(src, "intra")[0]))
         mb_b = _zx(cat(qp, pcm, intra, lb(abv, "qp"), lb(abv, "pcm"), lb(lft, "qp"), lb(lft, "pcm")), 32)
         end_blk = e < 24
-        okind = mux(tk[T_I4], _U(O_MODE, 2), _U(O_PART, 2))
-        okind = mux(at[END], mux(end_blk, _U(O_BLK, 2), _U(O_MB, 2)), okind)
+        end_info = e == 25                                      # P_Skip's MBINFO, first
+        to_intra = tk[T_I4] | tk[T_CHROMA] | mb_info
+        okind = mux(to_intra, _U(O_MODE, 2), _U(O_PART, 2))
+        okind = mux(at[END], mux(end_info, _U(O_MODE, 2), mux(end_blk, _U(O_BLK, 2), _U(O_MB, 2))), okind)
         io.o_kind <<= okind
-        oa = mux(tk[T_I4], _zx(ta[0:4], 13), _zx(part_a, 13))
-        oa = mux(at[END], mux(end_blk, _zx(e, 13), a), oa)
+        oa = mux(tk[T_I4], _zx(ta[0:4], 13), mux(to_intra, _U(16, 13), _zx(part_a, 13)))
+        oa = mux(at[END], mux(end_info, _U(16, 13), mux(end_blk, _zx(e, 13), a)), oa)
         io.o_a <<= oa
-        ob = mux(tk[T_I4], _zx(i4_mode, 32), _zx(part_b, 32))
-        ob = mux(at[END], mux(end_blk, pick(e, blk_bs, 32), mb_b), ob)
+        ob = mux(tk[T_I4], _zx(i4_mode, 32),
+                 mux(tk[T_CHROMA], info_chroma, mux(mb_info, info_mb, _zx(part_b, 32))))
+        ob = mux(at[END], mux(end_info, info_skip, mux(end_blk, pick(e, blk_bs, 32), mb_b)), ob)
         io.o_b <<= ob
         io.o_valid <<= (at[RUN] & io.t_valid & emits & (~needs_nb | loaded)) | at[END]
         out_go = at[END] & io.o_ready
@@ -442,6 +489,7 @@ class Ctx(Component):
         e1 = (e + 1)[0:5]
         e_next = mux((e1 == 16) & (mby == 0), _U(20, 5), e1)
         e_next = mux((e_next == 20) & (mbx == 0), _U(24, 5), e_next)
+        e_next = mux(end_info, _U(0, 5), e_next)
 
         # --------------------------------------------------------------- the updates
         with if_(start_load):
@@ -529,7 +577,10 @@ class Ctx(Component):
                     st[k] <<= nst
                     dec[k] <<= _B(1)
                 state <<= _U(END, 3)
-                e <<= _U(0, 5)
+                e <<= _U(25, 5)
+            with if_(tk[T_CHROMA] & intra_bad & ~epend):
+                epend <<= _B(1)
+                ecode <<= _U(E_INTRA, 4)
             with if_(tk[T_QP]):
                 qp <<= tb[0:6]
             with if_(tk[T_TC]):
@@ -544,7 +595,7 @@ class Ctx(Component):
                 e <<= _U(0, 5)
         with if_(out_go):
             e <<= e_next
-            with if_(~end_blk):
+            with if_(e == 24):
                 state <<= _U(RUN, 3)
                 loaded <<= _B(0)
                 lft <<= right

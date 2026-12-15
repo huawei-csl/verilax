@@ -10,21 +10,25 @@ ARCH-FS-001). The unit is held to the model:
 
 - every nC answered equal to the nC the model read the block with;
 - for every macroblock the model decodes, its outputs equal to what the model
-  derived: each Intra_4x4 mode (MODE), each partition's place, vector and
+  derived: each Intra_4x4 mode (MODE), what intra is told of it (MBINFO:
+  kind, Intra_16x16 and chroma modes, which neighbours' samples are available
+  to intra prediction), each partition's place, vector and
   store, P_Skip's among them (PART), each 4x4 block's vector, store,
   TotalCoeff > 0 and intra, and the bottom row above and right column to the
   left (BLK), its QPY and I_PCM and its neighbours' (MB);
-- a slice the model refuses for a vector out of range (class 8) or a
-  reference index naming no picture (class 6): one pulse on `err_valid` with
+- a slice the model refuses for a vector out of range (class 8), a
+  reference index naming no picture (class 6) or an intra mode reading a
+  sample not available (class 5): one pulse on `err_valid` with
   that class, in the cycle the macroblock's last token (MBEND, or SKIP) is
   taken, and nothing of that macroblock's end; any other refusal: none of its
   own, and the bench pulses `restart` once the tokens are in.
 
 The streams are random configurations (sd_sim's, at most 4 x 3 macroblocks,
 so every row and column edge is met often), half of their slices given one
-fault aimed at the unit: an mvd that puts the vector out of range, or a
+fault aimed at the unit: an mvd that puts the vector out of range, a
 ref_idx_l0 changed to another value the slice allows (often one naming no
-picture); and the corpus streams named on the command line, whole.
+picture), or an Intra_4x4, Intra_16x16 or chroma mode changed to another
+(often one reading samples not available); and the corpus streams named on the command line, whole.
 
     ctx_sim.py <seed> <random streams> [<corpus stream name> ...]   exit 1 on a mismatch
 """
@@ -54,7 +58,8 @@ from spire import Reset                      # noqa: E402
 from spire.simulator import Simulator        # noqa: E402
 
 LUMA = CX.LUMA
-OWN = (M.E_MV, M.E_REF)
+OWN = (M.E_INTRA, M.E_MV, M.E_REF)
+KIND = {"I4": CX.K_I4, "I16": CX.K_I16, "PCM": CX.K_PCM, "P": CX.K_P, "SKIP": CX.K_SKIP}
 
 
 # ------------------------------------------------------------------ what the model derives
@@ -88,7 +93,7 @@ class capture:
             W = pic.W
             above = pic.mbs[a - W] if a >= W else None
             left = pic.mbs[a - 1] if a % W else None
-            SEEN.mbs[a] = (copy.copy(m), above, left)
+            SEEN.mbs[a] = (copy.copy(m), above, left, intra_avail(pic, SEEN.sl, a))
 
         def mb(model, b, pic, sl, a):
             meth["_mb"](model, b, pic, sl, a)
@@ -143,15 +148,51 @@ def _geometry(mb_type: int, subs: list) -> list:
     return out
 
 
+def intra_avail(pic, sl, a: int) -> int:
+    """A, B, C, D's samples available to intra prediction (DEC-IAVAIL-001), bits 0..3."""
+    W = pic.W
+    x, y = a % W, a // W
+    bits = 0
+    for i, (dx, dy) in enumerate(((-1, 0), (0, -1), (1, -1), (-1, -1))):
+        nx, ny = x + dx, y + dy
+        if 0 <= nx < W and ny >= 0:
+            n = ny * W + nx
+            nm = pic.mbs[n]
+            if n >= sl.first_mb and nm is not None and (not sl.cip or nm.intra):
+                bits |= 1 << i
+    return bits
+
+
+def mbinfo(a: int, W: int, m, toks_mb: list, av: int):
+    """intra's MBINFO token for the macroblock, (b, mask) over the fields the
+    kind decides."""
+    kind = KIND[m.kind]
+    b = a | (a % W) << 13 | kind << 20 | av << 27
+    mask = (1 << 31) - 1 & ~(3 << 23 | 3 << 25)
+    if m.kind in ("I4", "I16"):
+        b |= next(t[2] for t in toks_mb if t[0] == SD.T_CHROMA) << 25
+        mask |= 3 << 25
+    if m.kind == "I16":
+        mbt = next(t[2] for t in toks_mb if t[0] == SD.T_MB)
+        itype = mbt - 5 if SEEN.sl.p else mbt
+        b |= ((itype - 1) % 4) << 23
+        mask |= 3 << 23
+    return (CX.O_MODE, 16, (b, mask))
+
+
 def outputs(a: int, W: int, seen, toks_mb: list, store) -> list:
     """The outputs the unit owes for macroblock `a`: (kind, a, b) with None for
     a field the model does not decide."""
-    m, above, left = seen
+    m, above, left, av = seen
     out = []
+    info = mbinfo(a, W, m, toks_mb, av)
     if m.kind == "I4":
         out += [(CX.O_MODE, k, m.modes[k]) for k in range(16)]
+    if m.kind != "SKIP":
+        out.append(info)
     if m.kind == "SKIP":
         out.append((CX.O_PART, 0 | 0 << 2 | 3 << 4 | 3 << 6, _mv(m.mv[0]) | store(m.refpic[0]) << 26))
+        out.append(info)
     elif m.kind == "P":
         mbt = next(t[2] for t in toks_mb if t[0] == SD.T_MB)
         subs = [t[2] for t in toks_mb if t[0] == SD.T_SUB]
@@ -193,7 +234,47 @@ def _same(got, want) -> bool:
 
 # ------------------------------------------------------------------ the streams
 
-FAULTS = [("big", "MVD"), ("refx", "REF")]
+FAULTS = [("big", "MVD"), ("refx", "REF"), ("imode", "I4"), ("imode", "CHR"), ("imode", "MBT")]
+
+
+def _ifault(r, u, recs, tags, state):
+    """An intra prediction mode changed to another the syntax allows (often one
+    reading samples not available, class 5): an Intra_4x4 rem_intra4x4_pred_mode
+    (or a prev flag of 1 made 0 with a rem after it), intra_chroma_pred_mode,
+    or the Intra_16x16 mode inside mb_type."""
+    rb = M.rbsp(u)
+    bits = SDS._bits(rb)[:M.Bits(rb).stop]
+    if not recs or recs[0][0] != "slice":
+        return None
+    p = recs[0][3]
+    hits = []
+    for i, (st, _) in tags.items():
+        if st != state or i not in SDS.TR_SPANS:
+            continue
+        rec = recs[i]
+        if state == "I4" and rec[:2] in (("u", 3),) or state == "I4" and rec[:2] == ("u", 1) and rec[-1] == 1:
+            hits.append(i)
+        elif state == "CHR" and rec[0] == "ue":
+            hits.append(i)
+        elif state == "MBT" and rec[0] == "ue" and 1 <= rec[-1] - (5 if p else 0) <= 24:
+            hits.append(i)
+    if not hits:
+        return None
+    i = r.choice(hits)
+    start, end = SDS.TR_SPANS[i]
+    rec = recs[i]
+    w = BitWriter()
+    if state == "I4" and rec[1] == 1:
+        w.bits = [0] + [r.getrandbits(1) for _ in range(3)]
+    elif state == "I4":
+        w.bits = [int(c) for c in format(r.choice([v for v in range(8) if v != rec[-1]]), "03b")]
+    elif state == "CHR":
+        w.ue(r.choice([v for v in range(4) if v != rec[-1]]))
+    else:
+        itype = rec[-1] - (5 if p else 0)
+        new = itype - (itype - 1) % 4 + r.choice([m for m in range(4) if m != (itype - 1) % 4])
+        w.ue(new + (5 if p else 0))
+    return SDS._rebuild(u, bits[:start] + w.bits + bits[end:])
 
 
 def _fault(r, u, recs, tags, kind, state):
@@ -253,7 +334,7 @@ def stream_units(r: random.Random, k: int, used: Counter):
             SDS.expected(recs, Counter(), tags)
             if recs:
                 for f in sorted(FAULTS, key=lambda f: (used[f], r.random())):
-                    bad = _fault(r, u, recs, tags, *f)
+                    bad = _ifault(r, u, recs, tags, f[1]) if f[0] == "imode" else _fault(r, u, recs, tags, *f)
                     if bad is not None:
                         used[f] += 1
                         break
@@ -472,7 +553,7 @@ def main(argv):
     print("what the slices reached:")
     for key, count in sorted(cover.items(), key=str):
         print(f"  {key} {count}")
-    want = {("refused", M.E_MV, "MBEND"), ("refused", M.E_REF, "MBEND")}
+    want = {("refused", M.E_MV, "MBEND"), ("refused", M.E_REF, "MBEND"), ("refused", M.E_INTRA, "MBEND")}
     want |= {("mb", k) for k in ("I4", "I16", "PCM", "P", "SKIP")}
     want |= {("P mb_type", t) for t in range(5)} | {("out", k) for k in CX.OKINDS}
     want |= {("slice", "read")}

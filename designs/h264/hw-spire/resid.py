@@ -26,7 +26,9 @@ blocks of 4 x 4 samples, a row a beat (`r_a` the macroblock's address, `r_blk`
 0..15 the luma blocks by luma4x4BlkIdx, 16..19 Cb and 20..23 Cr by
 chroma4x4BlkIdx, `r_row` 0..3, `r_s` the row's four samples, sample x in bits
 11x .. 11x + 10, each an 11-bit two's complement value). A block that is all
-zero goes out all zero.
+zero goes out all zero. An I_PCM macroblock's samples go out on the same
+stream in the order they are read, four a beat, each beat in the cycle its
+last sample's PCM token is taken, with its block and row (intra.py's PCM).
 
 Every value is held in 16 bits, the range DEC-IT-001 and the standard bound
 inside the boundary (the levels, the dequantised values, the DC transforms'
@@ -44,7 +46,8 @@ from spire.control_structures import if_
 from spire.expr import Const, Register, cat, mux
 
 from ps import PPS_WORD, field
-from sd import T_CBP, T_COEF, T_MB, T_QP, T_SLICE, T_TC
+from intra import PCM
+from sd import T_CBP, T_COEF, T_MB, T_PCM, T_QP, T_SLICE, T_TC
 from spire_hier import block
 from tables import ndf
 
@@ -149,9 +152,10 @@ class Resid(Component):
         row = R(2, "resid_row")
         buf = [R(16, f"resid_buf{k}") for k in range(16)]        # 4r + c
         dcs = [R(16, f"resid_dc{k}") for k in range(16)]
+        held = [R(8, f"resid_pcm_held{k}") for k in range(3)]     # I_PCM's samples before a row's last
 
         at = {s: state == s for s in range(6)}
-        tk = {k: io.t_kind == k for k in (T_SLICE, T_MB, T_CBP, T_QP, T_COEF, T_TC)}
+        tk = {k: io.t_kind == k for k in (T_SLICE, T_MB, T_CBP, T_QP, T_COEF, T_TC, T_PCM)}
         ta, tb = io.t_a, io.t_b
 
         # ------------------------------------------------------------- the walk
@@ -226,16 +230,23 @@ class Resid(Component):
         for c in range(4):
             h = pick(row, ys[c], 18)
             samples.append(((h + 32)[0:18])[6:17])
-        io.r_valid <<= at[OUT]
+        # I_PCM: a row of four samples out with the token of its last, its block and
+        # row by the order the samples are read (intra.py's PCM)
+        pcm_last = at[IDLE] & io.t_valid & tk[T_PCM] & (ta[0:2] == 3)
+        beat = ta[2:9]
+        pcm_s = cat(*(_zx(h, 11) for h in held), _zx(tb[0:8], 11))
+        io.r_valid <<= at[OUT] | pcm_last
         io.r_a <<= a
-        io.r_blk <<= mux(luma, (pos - 1)[0:5], (pos - 3)[0:5])
-        io.r_row <<= row
-        io.r_s <<= cat(*samples)
+        io.r_blk <<= mux(pcm_last, pick(beat, [_U(b, 5) for b, _ in PCM], 5),
+                         mux(luma, (pos - 1)[0:5], (pos - 3)[0:5]))
+        io.r_row <<= mux(pcm_last, pick(beat, [_U(r, 2) for _, r in PCM], 2), row)
+        io.r_s <<= mux(pcm_last, pcm_s, cat(*samples))
 
         # ------------------------------------------------------------- the stream in
         in_blk = tk[T_COEF] | tk[T_TC]
-        io.t_ready <<= at[IDLE] | (at[COL] & in_blk)
-        take = io.t_valid & (at[IDLE] | (at[COL] & in_blk))
+        idle_ok = ~(tk[T_PCM] & (ta[0:2] == 3)) | io.r_ready
+        io.t_ready <<= (at[IDLE] & idle_ok) | (at[COL] & in_blk)
+        take = io.t_valid & ((at[IDLE] & idle_ok) | (at[COL] & in_blk))
 
         # QP: QPY, QPC and their m, k (DEC-QP-001)
         qpy = tb[0:6]
@@ -257,6 +268,10 @@ class Resid(Component):
                 with if_(is16):
                     cbpl <<= mux(itype >= 13, _U(15, 4), _U(0, 4))
                     cbpc <<= _const_pick((itype - 1)[0:5], [((t // 4) % 3) for t in range(24)], 2)
+            with if_(tk[T_PCM]):
+                for k in range(3):
+                    with if_(ta[0:2] == k):
+                        held[k] <<= tb[0:8]
             with if_(tk[T_CBP]):
                 cbpl <<= tb[0:4]
                 cbpc <<= tb[4:6]
