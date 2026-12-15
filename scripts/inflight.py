@@ -634,8 +634,8 @@ def rows_for_reader(raw: list[dict], linker: Linker, agents: dict[str, dict] | N
                 latest = flow_latest(flows[0])
                 if r.get("last") and not flows[0].get("stage_last"):
                     latest += " · " + r["last"]
-                if not tag and flows[0].get("item"):
-                    item_how = (linker.from_tag(flows[0]["item"]) or item_how[0], "tag")
+                if not tag and linker.from_tag(flows[0].get("item", "")):
+                    item_how = (linker.from_tag(flows[0]["item"]), "tag")
             add(f"cluster {r['job']}", f"{r['name']} ({r['partition']})", item_how,
                 r.get("started", 0.0), latest, live=r["state"] == "RUNNING")
         elif kind == "tmux":
@@ -644,8 +644,8 @@ def rows_for_reader(raw: list[dict], linker: Linker, agents: dict[str, dict] | N
             latest = (f"{r['runs']}: " if r.get("runs") else "") + r.get("last", "")
             for f in r.get("flows") or []:
                 latest = flow_latest(f)
-                if f.get("item"):
-                    item_how = (linker.from_tag(f["item"]) or item_how[0], "tag")
+                if linker.from_tag(f.get("item", "")):
+                    item_how = (linker.from_tag(f["item"]), "tag")
             add(f"{src} tmux", r["session"] + ("" if r.get("busy") else " (idle)"), item_how,
                 r.get("started", 0.0), latest, live=bool(r.get("busy")))
     for item, a in sorted((agents or {}).items()):
