@@ -241,7 +241,7 @@ The values plotted, as the log writes them (the table view of both figures):
 | I14 | `bc0b691e` | kept | TT | 113 | 112.34 | yes | — | 833 | 1528 | 16 | 35.1 | 3.97 | −22.73 ps, +264 µm² |
 | I15 | `0c8a99ac` | kept | TT | 113 | 112.14 | yes | — | 861 | 1542 | 16 | 34.4 | 3.89 | −0.2 ps (within noise), +28 µm² |
 
-The last column is each step's change against the step before it, marked *within noise* where it is no larger than this design's measured floor: ±5 ps of setup slack and ±4 µm² of routed area, the spread over 4 name permutations of identical logic at `967c1aa6` (2026-12-09, [`noise.yaml`](../noise.yaml)). The floor was measured on the RTL of that commit; for the earlier structures it stands for the same tools' motion, not a measurement of theirs, and a spread of a few samples is a lower bound on the noise.
+The last column is each step's change against the step before it, marked *within noise* where it is no larger than this design's measured floor: ±5 ps of setup slack and ±4 µm² of routed area, the spread over 4 name permutations of identical logic at `408c495f` (2026-12-15, [`noise.yaml`](../noise.yaml)). The floor was measured on the RTL of that commit; for the earlier structures it stands for the same tools' motion, not a measurement of theirs, and a spread of a few samples is a lower bound on the noise.
 
 ### Throughput against area
 
