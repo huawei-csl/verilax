@@ -25,7 +25,7 @@ a stage in your worktree only to test a change you have not landed.
 ```sh
 scripts/wt.sh new <slug>      # prints the path; then EnterWorktree path=<it>, or cd there for every command
 #   edit, commit on wt/<slug> as often as you like — hooks run; never --no-verify
-scripts/wt.sh verify          # every gate but the design suites, < 1 min; stamps the commit that passed
+scripts/wt.sh verify          # every gate but the design suites, in parallel, ~15 s; stamps the commit that passed
 scripts/wt.sh land            # rebase onto main, re-verify if it moved, fast-forward main, remove the worktree
 ```
 

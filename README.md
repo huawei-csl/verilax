@@ -383,22 +383,50 @@ carries the whole edit, in the order to do it in.
 
 ## Gates
 
+`scripts/wt.sh verify` runs these, every one at once, each into its own log
+(`wt-gate-<name>.log` in the worktree's git dir) and each reported with its wall
+time; `land` runs them again when the rebase moved the tree. This list is what
+runs, and [`scripts/tests/test_wt_gates.py`](scripts/tests/test_wt_gates.py)
+fails when the two differ:
+
 ```sh
-scripts/ndf.py --design <name> check        # the NDF lint rules, against a per-tree budget
+.githooks/scan-forbidden.sh --all           # every tracked file, against the forbidden-term list
+.githooks/scan-forbidden.sh --file <msgs>   # the branch's commit messages
+.githooks/scan-forbidden.sh --range main..HEAD  # what each of the branch's commits added
+.githooks/public_checks.py range HEAD ^main # the same commits: leaks, notices, secrets
 scripts/harness.py check                    # the manifest against the flow it drives
 scripts/design.py check                     # every design's manifest against the tree
 scripts/design-consistency.py check         # the designs against each other, 18 checks
-scripts/measure_guard.py                    # a branch that drops counters, tests or corpus files
+scripts/clean-room-audit.py --range main..HEAD  # nothing reaches the clean-room tree from its reference
+scripts/measure_guard.py --base main        # a branch that drops counters, tests or corpus files
                                             #   needs a decision naming each path
-scripts/freedoms.py check                   # a branch that moves an option value needs a
+scripts/freedoms.py check --base main       # a branch that moves an option value needs a
                                             #   `Uses:` trailer naming the clause
+scripts/results_ledger.py check             # the tracked results ledgers, and the commits they cite
+scripts/results_ledger.py gate --base main  # a figure a report gains names its commit
+scripts/ndf.py --design <name> check        # the NDF lint rules, on each tree the branch touches,
+                                            #   and on every tree when it touches the linter
+                                            #   (scripts/ndf.py) or the format it implements
+python -m pytest -n auto scripts/tests      # the repository's own tooling, on every core
+```
+
+On this 32-thread desktop at `441d1041` the pytest gate took 83 s in one process
+and 13 s at `-n auto` (pytest-xdist; without it the gate runs in one process and
+says so); the other gates took 4 s together. `land`'s second pytest run is
+skipped, and says so, when the rebase brought in nothing the branch touches,
+nothing a test on either side names and no pytest configuration: a cross-file
+interaction with a peer's change that no test names can slip past that, a trade
+taken for a shorter land.
+
+Not gates — reports, and the checks a fresh worktree cannot run:
+
+```sh
+python -m pytest                            # scripts/tests plus every design's own suite: they
+                                            #   need the design's build/, so run where one exists
 scripts/freedoms.py ledger                  # each freedom used on main, the check that cleared it,
                                             #   and that check's rung (proof … none)
 scripts/noise.py show                       # each design's measured noise floor, or unmeasured
 scripts/ndf.py --design <name> objective    # the tree's exchange rates, or that it states none
-python -m pytest scripts/tests              # the repository's own tooling
-python -m pytest                            # that, plus every design's own suite
-.githooks/scan-forbidden.sh --all           # every tracked file, before going public
 .githooks/scan-forbidden.sh --range main    # every commit of the history that gets published
 .githooks/public_checks.py range main       # the same history: leaks, notices, secrets
 ```
@@ -479,7 +507,7 @@ Every change is made in a worktree of its own, and
 scripts/wt.sh new fir-hold-corner   # .agents/worktrees/fir-hold-corner, on branch wt/fir-hold-corner
 cd .agents/worktrees/fir-hold-corner
 #   ...edit, and commit as often as you like; the index is this worktree's alone
-scripts/wt.sh verify                # the gates above, on the committed tree (under a minute)
+scripts/wt.sh verify                # the gates above, on the committed tree (about 15 s)
 scripts/wt.sh land                  # rebase onto main, re-verify if it moved, fast-forward main,
                                     #   then remove the worktree (--keep: leave it)
 ```
