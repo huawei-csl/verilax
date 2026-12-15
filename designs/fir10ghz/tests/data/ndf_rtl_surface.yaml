@@ -748,6 +748,7 @@ clauses:
   D-0030: meta                  # the target 140 -> 137 ps, the fastest the D-0029 RTL closes at; no RTL change
   D-0032: meta                  # c_in and c_shift registered at the boundary, c_shift once a cell; its facts are CON-RES-001's rows
   D-0033: meta                  # the user's exchange rates: period 3, area 1, energy 1 (CON-OBJ-001)
+  D-0034: meta                  # PRM-ACCW-001 closed by a sweep at W = 18; its fact is the acc-width rows above
   D-0031: meta                  # the chain retimed one cycle a cell, one 3:2 layer a stage, L = 16; its facts are the clauses' rows
   D-0026: meta                  # rst is a two-cycle path under IO-RST-001's protocol: the user's reading of the reset
   D-0020: meta                  # the I/O delays against a virtual clock carrying the insertion (50-77 ps), Q-012 option 2
