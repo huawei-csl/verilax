@@ -4,6 +4,21 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-12-15 — the group assembled from four quads of 2×2 tiles (D-0013)
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `decisions/`, `pnr/group/grt-allow-congestion.tcl` (new) · prefixes `D` ·
+  baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** the flat group's `5_1_grt` log and congestion reports on the
+  big-memory host (seven unconverged passes, read 2026-12-15); OpenROAD's
+  soft-NDR loop in `FastRoute.cpp`; the user's choices of 2026-12-15.
+- **Clauses added:** [[D-0013]] (a quad level, the crossbars split by target
+  with the function unchanged, the quad's DMA backend inside it; global route
+  allowed to end with overflow).
+- **Clauses modified:** none.
+- **Invalidates:** nothing published. The group had no abstract yet.
+
 ### 2026-12-08 — the group's glue placed at density 0.35 (D-0012)
 
 - **Author:** agent · **Commit:** e2d9d5b7
