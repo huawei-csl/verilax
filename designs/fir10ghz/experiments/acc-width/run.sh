@@ -104,7 +104,9 @@ run_point() {
     # the stage's own period (the SDC's), the convention CON-OBJ-001's energy
     # reference was taken under.
     if [ -f "${OUT}/w${w}/pnr/pnr.txt" ] && [ -z "${STAGES_GIVEN}" ]; then
-        ( cd "${tree}" && FLOW_BUILD_ROOT="${OUT}/w${w}" bash hdl/scripts/power.sh \
+        # Relative: power.sh joins the root to its repository path, so an
+        # absolute FLOW_BUILD_ROOT does not resolve there; the tree is a sibling.
+        ( cd "${tree}" && FLOW_BUILD_ROOT="../w${w}" bash hdl/scripts/power.sh \
             --design fir10ghz ) >>"${log}" 2>&1 </dev/null
         rc=$?
     fi
