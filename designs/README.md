@@ -440,12 +440,17 @@ A design that places and routes adds `designs/<name>/pnr/config.mk`, and that
 file **must** say `export CORNER = TC`. The vendored asap7 platform defaults to
 `CORNER ?= BC`, the FF liberty, so a config that says nothing synthesises,
 places and repairs setup against the fast corner and reports optimistic timing.
-FF is the right corner for hold and nothing else. Declare it as a second corner
-next to TT (`export CORNERS = tc bc`, plus `TC_LIB_FILES` and `BC_LIB_FILES`
-aliases, as [`fir/pnr/config.mk`](fir/pnr/config.mk) does) so OpenSTA reads
-setup at TT and hold at FF. `hdl/scripts/pnr.sh` refuses a run that maps at
-anything but TC or that bounds setup at FF, and
-`scripts/tests/test_pnr_corner.py` checks every config before a run.
+FF is the right corner for hold and nothing else, and SS is the corner that
+decides setup. Declare both next to TT (`export CORNERS = tc bc wc`, plus
+`TC_LIB_FILES`, `BC_LIB_FILES` and `WC_LIB_FILES` aliases, as
+[`fir/pnr/config.mk`](fir/pnr/config.mk) does). OpenSTA then reads setup at SS
+and hold at FF, and `pnr.sh` records each corner's slack, TT's beside SS's. A
+design whose hard macros have no SS view keeps `tc bc` until they do, and
+`scripts/tests/test_pnr_corner.py` lists it. `hdl/scripts/pnr.sh` refuses a
+run that maps at anything but TC or that bounds setup at FF, and the test
+checks every config before a run. A run closes only when the deciding corner's
+slack clears the design's measured noise floor at that corner
+(`scripts/noise.py closure`).
 
 The threshold flavour is stated the same way, never left to a default. ASAP7
 and `hdl/scripts/synth.sh` both fall back to RVT, so a design that says nothing

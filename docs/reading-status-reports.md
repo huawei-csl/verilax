@@ -210,6 +210,16 @@ not made faster by a tighter one unless it closes there. The board says so besid
 each figure. A `pnr.txt` written before the clock was named is checked against
 its own period and slack, and flagged when the two disagree.
 
+**Which corner decides, and what "closed" needs.** A design that declares the
+slow corner (`CORNERS = tc bc wc`) has its setup slack, TNS and fmax read at SS,
+the worst of the three. The `pnr` table's *Per corner* row gives each corner's
+own setup and hold, TT's beside SS's, and marks the deciding one. A record
+without that row says what its figures are the worst over. A slack that meets
+the clock is a closure only when it clears the design's measured noise floor at
+the deciding corner. Inside the floor the row reads **ROUTED, INSIDE NOISE** and
+the stage is PARTIAL. With no floor at that corner the run closes, and the row
+says the floor is unmeasured.
+
 **Never ran** is a stage the design's manifest says applies and no run has
 recorded — typically one added to the flow after the design's last run. It is
 counted among the applicable stages, so the bottom line's "of N applicable"
