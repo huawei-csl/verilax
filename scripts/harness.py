@@ -5,7 +5,7 @@
     scripts/harness.py roles              # every role, its binding and its generator
     scripts/harness.py show fir           # one design, every role of its class resolved
     scripts/harness.py report             # the project: every design × every role, then TODO.md and the worktrees
-    scripts/harness.py todo               # TODO.md alone: done, in progress, open, and what is left
+    scripts/harness.py todo               # TODO.md alone: what waits on the user, then done, in progress, open
     scripts/harness.py todo-archive [-n]  # move closed items to TODO-archive/YYYY-MM.md beside it
     scripts/harness.py worktrees          # .agents/worktrees alone: landed, unlanded, in progress, empty
     scripts/harness.py stages             # the stage map: order, owner, and what each stage writes
@@ -1631,7 +1631,7 @@ def cmd_report(args) -> int:
     todo = load_todo() if TODO.is_file() else None
     print()
     if todo is not None:
-        print_todo(todo)
+        print_todo(todo, load_problems())
     else:
         print(f"{c.grey}No TODO.md here: the list is kept in the private half.{c.reset}")
     primary = main_checkout()
@@ -1878,6 +1878,7 @@ def cmd_check(args) -> int:
 # than keeping a record that git would eventually disagree with.
 
 TODO = REPO_ROOT / "TODO.md"
+PROBLEMS = REPO_ROOT / "PROBLEMS.md"
 WT_DIR = Path(".agents") / "worktrees"
 MAIN_BRANCH = "main"
 
@@ -1935,6 +1936,18 @@ DEP_CLAUSE_RE = re.compile(r"\((?P<kw>needs|depends on|after|requires)\s+(?P<ref
 DEP_MET = {"needs": "needed", "depends on": "depended on", "after": "came after",
            "requires": "required"}
 REF_LIST_RE = re.compile(rf"(?:#{_ID}[\s,]*(?:and\s+)?)+")
+# What waits on the user: one dated line per decision under `## 🚧 NEEDS USER
+# INPUT`, not a checkbox, so no dispatcher reads it as work —
+#     - ⏳ 2026-12-15 09:40 · #200 · <what is asked, ending in a question mark>
+# since when (local date and time), which item(s) it holds (`no item` for a
+# decision no item exists for yet, such as whether to open one), what is asked. The
+# agent that stops for the user adds it; whoever records the answer removes it.
+# `todo` prints these first; scripts/notify_user.py messages the user about one
+# left unanswered for 30 minutes (inside working hours).
+USER_INPUT_RE = re.compile(r"NEEDS USER INPUT")
+DECISION_MARK = "- ⏳"
+DECISION_RE = re.compile(rf"^- ⏳ (?P<date>{_DATE})(?: (?P<time>\d{{1,2}}:\d{{2}}))? · "
+                         rf"(?P<refs>#{_ID}(?:,? #{_ID})*|no item) · (?P<ask>\S.*)$")
 
 
 def todo_items(text: str) -> dict:
@@ -1952,6 +1965,7 @@ def todo_items(text: str) -> dict:
     items: list[dict] = []
     counters: dict[str, str] = {}
     goals: list[tuple[int, str, str]] = []  # (line, which half, text) of the Goals section
+    decisions: list[dict] = []              # the `- ⏳` lines under NEEDS USER INPUT
     half = ""                               # "achieved" / "required" while inside a goal
     section = ""
     current: dict | None = None            # the item still collecting lines
@@ -1982,6 +1996,19 @@ def todo_items(text: str) -> dict:
         if m:
             counters[m["kind"]] = m["id"]
             current = None
+            continue
+        if line.startswith(DECISION_MARK) and USER_INPUT_RE.search(section):
+            current = None
+            m = DECISION_RE.match(line)
+            decisions.append({"line": n, "last": n, "raw": line, "ok": bool(m),
+                              "date": m["date"] if m else "", "time": (m["time"] or "") if m else "",
+                              "refs": REF_RE.findall(m["refs"]) if m else [],
+                              "ask": m["ask"].strip() if m else ""})
+            continue
+        if decisions and decisions[-1]["last"] == n - 1 and line.startswith("  ") \
+                and not ITEM_RE.match(line):
+            decisions[-1]["last"] = n           # a decision's continuation line
+            decisions[-1]["ask"] += " " + line.strip()
             continue
         m = ITEM_RE.match(line)
         if m:
@@ -2016,7 +2043,8 @@ def todo_items(text: str) -> dict:
         _finish_item(item, by_id)
         item["size"] = sum(max(1, -(-len(row.rstrip()) // ITEM_COLUMNS))
                            for row in rows[item["line"] - 1:item["end"]])
-    return {"items": items, "next": counters, "by_id": by_id, "goals": goals}
+    return {"items": items, "next": counters, "by_id": by_id, "goals": goals,
+            "decisions": decisions}
 
 
 def _finish_item(item: dict, by_id: dict[str, dict]) -> None:
@@ -2345,6 +2373,49 @@ def waiting_problems(data: dict) -> list[str]:
     return out
 
 
+def ref_state(data: dict, ref: str) -> str | None:
+    """An id's state: TODO.md's, else the closed-items archive's, else None."""
+    item = data["by_id"].get(ref) or (data.get("archived") or {}).get(ref)
+    return item.get("state") if item else None
+
+
+def decision_since(d: dict) -> _dt.datetime | None:
+    """When a decision line started waiting (local time); a bare date is its midnight."""
+    if not d["ok"]:
+        return None
+    return _dt.datetime.fromisoformat(f"{d['date']} {d['time'] or '00:00'}")
+
+
+def decision_problems(data: dict) -> list[str]:
+    """NEEDS USER INPUT is the one list of what waits on the user.
+
+    Every `- ⏳` line reads (date, time, the item, the question); an item that
+    waits on the user has a line there; and a line whose items have all closed
+    was answered and is still listed.
+    """
+    out = []
+    decisions = data.get("decisions") or []
+    asked = {ref for d in decisions for ref in d["refs"]}
+    for d in decisions:
+        where = f"NEEDS USER INPUT line {d['line']}"
+        if not d["ok"]:
+            out.append(f"{where} is not `- ⏳ YYYY-MM-DD HH:MM · #<id> · <what is asked>` "
+                       f"(or `· no item ·`)")
+            continue
+        if not d["time"]:
+            out.append(f"{where} gives a date but no time — since when is `YYYY-MM-DD HH:MM`")
+        states = {ref: ref_state(data, ref) for ref in d["refs"]}
+        if states and not any(s in REMAINING for s in states.values()):
+            gone = ", ".join(f"#{ref} {s or 'unknown'}" for ref, s in states.items())
+            out.append(f"{where} still asks for {gone} — answered? remove the line")
+    for item in data["items"]:
+        if item["state"] in REMAINING and any(w.lower() == "user" for w in item["waiting"]) \
+                and item["id"] not in asked:
+            out.append(f"#{item['id'] or '?'} (line {item['line']}) is waiting on the user but "
+                       f"no NEEDS USER INPUT line says what is asked — add one")
+    return out
+
+
 def todo_tally(items: list[dict]) -> dict[str, int]:
     return {state: sum(1 for i in items if i["state"] == state) for state in STATE_ORDER}
 
@@ -2369,6 +2440,7 @@ def todo_problems(data: dict) -> list[str]:
         seen.setdefault(ident, 0)
     out += close_commit_problems(data)
     out += waiting_problems(data)
+    out += decision_problems(data)
     out += goals_problems(data)
     numeric = [int(re.match(r"\d+", i).group()) for i in seen if not i.startswith("R")]
     free = data["next"].get("free", "")
@@ -2450,12 +2522,101 @@ def todo_warnings(data: dict) -> list[str]:
             if i["indent"] == 0 and i["state"] in REMAINING and i["size"] > ITEM_CAP]
 
 
-def print_todo(data: dict) -> None:
+# PROBLEMS.md: every open problem is someone's ------------------------------------
+
+PROBLEM_HEAD_RE = re.compile(r"^### (?P<id>P-\d{4}) — (?P<title>.*)$")
+PROBLEM_FIELD_RE = re.compile(r"^- \*\*(?P<key>Status|Related):\*\*\s*(?P<value>.*)$")
+
+
+def problem_entries(text: str) -> list[dict]:
+    """PROBLEMS.md's entries: id, title, `Status:`, the section filed under, `Related:` refs.
+
+    The section is `## Open` or `## Resolved`; the template's `### P-NNNN`
+    has no number and is not an entry.
+    """
+    out: list[dict] = []
+    filed = ""
+    for n, line in enumerate(text.splitlines(), 1):
+        if line.startswith("## "):
+            filed = line[3:].strip().lower()
+            continue
+        m = PROBLEM_HEAD_RE.match(line)
+        if m:
+            out.append({"id": m["id"], "title": m["title"], "line": n, "filed": filed,
+                        "status": "", "refs": []})
+            continue
+        m = PROBLEM_FIELD_RE.match(line)
+        if m and out and filed in ("open", "resolved"):
+            if m["key"] == "Status" and not out[-1]["status"]:
+                out[-1]["status"] = m["value"].strip()
+            elif m["key"] == "Related":
+                out[-1]["refs"] += REF_RE.findall(m["value"])
+    return out
+
+
+def load_problems(path: Path = PROBLEMS) -> list[dict]:
+    return problem_entries(path.read_text()) if path.is_file() else []
+
+
+def problem_is_open(entry: dict) -> bool:
+    """`open`, `open — reopened …`; `resolved` and `won't fix` are closed."""
+    return entry["status"].lower().startswith("open")
+
+
+def problem_owner_problems(problems: list[dict], data: dict) -> list[str]:
+    """Every open problem cites, under `Related:`, an open or in-progress item —
+    the one that will fix it — and every entry is filed where its status says.
+
+    A problem whose item closed without fixing it is an orphan: give it a new
+    owner (an item, or a sub-item of one) or resolve it.
+    """
+    out = []
+    for e in problems:
+        where = f"{e['id']} (PROBLEMS.md line {e['line']})"
+        if not e["status"]:
+            out.append(f"{where} has no `Status:` line")
+            continue
+        live = problem_is_open(e)
+        if live and e["filed"] != "open":
+            out.append(f"{where} is open but filed under {e['filed'] or 'no section'} — "
+                       f"move it to Open")
+        elif not live and e["filed"] != "resolved":
+            out.append(f"{where} is `{e['status'][:20]}` but filed under Open — "
+                       f"move it to Resolved")
+        if live:
+            states = [(ref, ref_state(data, ref)) for ref in e["refs"]]
+            if not any(s in REMAINING for _, s in states):
+                cited = ", ".join(f"#{ref} {s or 'unknown'}" for ref, s in states) \
+                    or "no item"
+                out.append(f"{where} is open and owned by no open item (Related: {cited}) — "
+                           f"cite the item that will fix it, or resolve it")
+    return out
+
+
+def print_decisions(data: dict, now: _dt.datetime | None = None) -> None:
+    """What waits on the user, oldest first — the first thing `todo` prints."""
+    decisions = [d for d in data.get("decisions") or [] if d["ok"]]
+    now = now or _dt.datetime.now()
+    print(f"{c.bold}Waiting on the user — {len(decisions)}{c.reset}"
+          f"{'' if decisions else f'  {c.grey}(NEEDS USER INPUT is empty){c.reset}'}")
+    for d in sorted(decisions, key=decision_since):
+        age = now - decision_since(d)
+        hours = age.total_seconds() / 3600
+        span = (f"{int(age.total_seconds() // 60)} min" if hours < 1 else
+                f"{hours:.0f} h" if hours < 48 else f"{age.days} d")
+        refs = " ".join("#" + r for r in d["refs"]) or "no item"
+        print(f"  {c.red}⏳{c.reset} {d['date']} {d['time'] or '--:--'} ({span:>6})  "
+              f"{refs:<8} {clip(d['ask'], 90)}")
+    print()
+
+
+def print_todo(data: dict, problems: list[dict] | None = None) -> None:
     items = data["items"]
     top = [i for i in items if i["indent"] == 0]
     subs = [i for i in items if i["indent"]]
     t, s = todo_tally(top), todo_tally(subs)
     remaining = [i for i in top if i["state"] in REMAINING]
+    print_decisions(data)
     print(f"{c.bold}TODO.md — {len(top)} items: {c.green}{t['done']} done{c.reset}{c.bold} · "
           f"{c.yellow}{t['in progress']} in progress{c.reset}{c.bold} · "
           f"{t['open']} open · {c.grey}{t['dropped']} dropped{c.reset}")
@@ -2518,7 +2679,7 @@ def print_todo(data: dict) -> None:
     if closed:
         print(f"\n  {c.grey}last closed: "
               + ", ".join(f"#{i['id']} {i['date']}" for i in closed) + c.reset)
-    for problem in todo_problems(data):
+    for problem in todo_problems(data) + problem_owner_problems(problems or [], data):
         print(f"  {c.red}!{c.reset} {problem}")
     for warning in todo_warnings(data):
         print(f"  {c.yellow}~{c.reset} {warning}")
@@ -2756,7 +2917,7 @@ def print_worktrees(primary: Path, by_id: dict[str, dict]) -> None:
 
 
 def cmd_todo(args) -> int:
-    print_todo(load_todo())
+    print_todo(load_todo(), load_problems())
     return 0
 
 

@@ -41,10 +41,14 @@ about it lands.
   first.
 - **Recurring items** keep one cadence, `— every <hour|day|week|month>; last
   <date>`, updated by each run; `harness.py todo` prints a late one **OVERDUE**.
-- **Waiting on the user:** a dated line under **🚧 NEEDS USER INPUT** — what is
-  asked, which item it blocks, since when (date and time). Add it when you stop for
-  the user, remove it when answered. A non-checkbox line there is not parsed as an
-  item.
+- **Waiting on the user:** one line under **🚧 NEEDS USER INPUT** —
+  `- ⏳ YYYY-MM-DD HH:MM · #<id> · <what is asked>` (since when, local; the item it
+  holds, or `no item`; the question). Add it when you stop for the user, remove it and
+  write the decision into the item when answered. `harness.py todo` prints the list
+  first; `verify` fails on an item `(waiting: user)` with no line, or a line whose
+  items have all closed. A timer (`scripts/notify_user.py --install-timer`) messages
+  the user once per line after 30 min, 08:00–18:00 Mon–Fri — agents never message
+  the user themselves.
 - **Close after you land:** `— done YYYY-MM-DD, <sha>: <one line>`, with the sha
   from `land`'s `landed:` line (main's, never your branch's). Several commits:
   name the last or list them. No tracked file changed: `no commit` in the sha's
@@ -102,7 +106,11 @@ A substantial problem you will not fix inside your item — a wrong result, a fl
 tool defect, a broken assumption, a gate that passed when it should not have, a
 blocker — becomes a `P-NNNN` entry in `PROBLEMS.md` (same link rules), written for
 a reader with no transcript, with the time and commit it was seen at (the file's
-template has the fields). Not a sentence in your final report, not a note in an
+template has the fields). **Every open entry is owned:** its `Related:`
+cites an open or in-progress item that will fix it, and `verify` fails otherwise.
+Closing an item that owns an open problem means handing the problem to another item
+(or opening one) in the same edit, or resolving it; an entry sits under the section
+its `Status:` says. Not a sentence in your final report, not a note in an
 item. A major blocker (outlives the session, or needs the user's decision) also
 gets a GitHub issue through `scripts/problem-issue.sh P-NNNN`, run from the main
 checkout once the entry is committed — never `gh issue create`; for public text,

@@ -249,7 +249,8 @@ def test_the_real_list_keeps_its_own_rules():
 def test_print_todo_runs_over_the_real_list(capsys):
     HM.print_todo(HM.load_todo())
     out = capsys.readouterr().out
-    assert out.startswith("TODO.md — ") and "Remaining — " in out and "last closed:" in out
+    assert out.startswith("Waiting on the user — ") and "TODO.md — " in out
+    assert "Remaining — " in out and "last closed:" in out
 
 
 # ---------------------------------------------------------------- the worktrees
