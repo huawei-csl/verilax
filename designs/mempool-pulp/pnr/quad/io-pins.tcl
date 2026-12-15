@@ -37,17 +37,17 @@ set die   [$block getDieArea]
 set W     [expr { double([$die xMax]) / $dbu }]
 set H     [expr { double([$die yMax]) / $dbu }]
 
-# the bits of a port, in index order; a scalar port is itself
+# the bits of a port, in index order; a scalar port is itself. get_ports of a
+# bus's name returns its bits (a pattern "name[*]" on a scalar port throws)
 proc qp_bits { name } {
+  set ports [get_ports -quiet $name]
+  if { [llength $ports] == 0 } { error "io-pins.tcl: no port $name" }
   set bits {}
-  foreach p [get_ports -quiet "${name}\[*\]"] {
+  foreach p $ports {
     set n [get_full_name $p]
-    regexp {\[(\d+)\]$} $n -> i
+    if { $n eq $name } { return [list $name] }
+    if { ![regexp {\[(\d+)\]$} $n -> i] } { error "io-pins.tcl: $n is not a bit of $name" }
     lappend bits [list $i $n]
-  }
-  if { [llength $bits] == 0 } {
-    if { [llength [get_ports -quiet $name]] != 1 } { error "io-pins.tcl: no port $name" }
-    return [list $name]
   }
   set out {}
   foreach b [lsort -integer -index 0 $bits] { lappend out [lindex $b 1] }
@@ -92,9 +92,11 @@ proc qp_edge { edge slots from to } {
   set t1 [expr { int(floor(($to - $OFFSET) / $PITCH)) }]
   set tracks [expr { $t1 - $t0 + 1 }]
   if { $tracks < $n } { error "io-pins.tcl: $n pins on $tracks tracks of the $edge edge ($from-$to um)" }
-  set step [expr { $tracks / $n }]
-  set t $t0
+  # pin i on track t0 + floor(i * tracks / n): spread over the whole span
+  set i 0
   foreach p $slots {
+    set t [expr { $t0 + ($i * $tracks) / $n }]
+    incr i
     if { [dict exists $placed $p] } { error "io-pins.tcl: $p placed twice" }
     dict set placed $p 1
     set c [expr { $OFFSET + $t * $PITCH }]
@@ -103,9 +105,8 @@ proc qp_edge { edge slots from to } {
     } else {
       place_pin -pin_name $p -layer M5 -location [list $c $H] -pin_size {0.024 0.084}
     }
-    incr t $step
   }
-  puts "io-pins.tcl: $n pins on the $edge edge, $from-$to um, every $step track(s)"
+  puts [format "io-pins.tcl: %d pins on the %s edge, %.1f-%.1f um, every %.2f tracks" $n $edge $from $to [expr { double($tracks) / $n }]]
 }
 
 # neighbour 3's pairs, split between the edges: the half nearest the corner on each
