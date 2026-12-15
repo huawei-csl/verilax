@@ -43,5 +43,5 @@ destination, each delivery found and removed, the board empty at the end.
 | VER-LAP-001 | the model's histogram; the implementation exposes no lap count, and the replays make its deliveries the model's |
 | VER-ROUTE-001 | every pair one at a time: each latency is the model's, so each ring change, crossing and direction is |
 | VER-DLK-001 | the one-die half: the full-rate Fig. 9 replays, which deadlock in the model, deadlock identically in the implementation. The two-die half: not implemented (D-0007) |
-| VER-OUT-001 | `test_ver_out.py`'s short runs; the clause's full campaign is [`../experiments/ver-out-001/`](../experiments/ver-out-001/README.md) |
+| VER-OUT-001 | `test_ver_out.py`'s short runs; the clause's full campaign, met on the RTL at `567fa89a`, is [`../experiments/ver-out-001/`](../experiments/ver-out-001/README.md) |
 | VER-FORMAL-001 | not done |
