@@ -7,6 +7,7 @@
 # D-* and clause references are the mempool tree's.
 #
 #   designs/mempool-pulp/pnr/harden.sh tile                  # the routed tile's abstract (LEF + lib)
+#   designs/mempool-pulp/pnr/harden.sh quad                  # four tiles and their share of the group (D-0013), to its abstract
 #   designs/mempool-pulp/pnr/harden.sh group                 # the group over sixteen tiles, to its abstract
 #   designs/mempool-pulp/pnr/harden.sh cluster               # the cluster over four groups, to its final GDS
 #   designs/mempool-pulp/pnr/harden.sh group --to floorplan  # stop early (ORFS targets, comma separated)
@@ -71,6 +72,17 @@ case "$LEVEL" in
         # do-: from the routed result as it is, never a rebuild of the tile
         # over a newer config.mk or source mtime (verilax-worktree-build-copy-resynths).
         TO=${TO:-do-generate_abstract} ;;
+    quad)
+        # D-0013 (a delta from mempool's copy): mp_quad.sv over four tile
+        # abstracts, its sources mp_tile.files.f with pnr/quad/mp_quad.sv after it
+        CONFIG="$HERE/quad/config.mk"
+        for f in mp_tile.lef mp_tile_tc.lib mp_tile_bc.lib 6_final.gds 6_final.v; do
+            [ -s "$TILE_RES/$f" ] || die "no $TILE_RES/$f -- run $0 tile first"
+        done
+        MACRO=(mp_tile "$TILE_RES/6_final.v")
+        SRC_EXTRA=("$HERE/quad/mp_quad.sv")
+        SRC_OUT="$WORK/macro-src-quad"
+        TO=${TO:-generate_abstract} ;;
     group)
         CONFIG="$HERE/group/config.mk"
         for f in mp_tile.lef mp_tile_tc.lib mp_tile_bc.lib 6_final.gds 6_final.v; do
@@ -87,7 +99,7 @@ case "$LEVEL" in
         MACRO=(mp_group "$GROUP_RES/6_final.v")
         TO=${TO:-finish} ;;
     "") usage; exit 2 ;;
-    *)  die "unknown level $LEVEL (tile, group or cluster)" ;;
+    *)  die "unknown level $LEVEL (tile, quad, group or cluster)" ;;
 esac
 
 [ -f "$REPO_DIR/hdl/scripts/local.env" ] && . "$REPO_DIR/hdl/scripts/local.env"
@@ -101,9 +113,17 @@ ORFS="$ORFS_DIR"
 mkdir -p "$WORK"
 # A level over a macro synthesises a port-only stub of it, not its RTL: see
 # macro-sources.py (yosys-slang's blackbox carries parameters its liberty lacks).
+# A level whose RTL is outside hw/rtl (SRC_EXTRA) lists it after mp_tile.files.f,
+# and gets a directory of its own (SRC_OUT), since the list's name is the macro's.
 if [ -n "${MACRO[*]:-}" ]; then
-    src=$(python3 "$HERE/macro-sources.py" "$DESIGN_DIR/build/syn/mp_tile.files.f" \
-        "${MACRO[0]}" "${MACRO[1]}" "$WORK/macro-src") || die "macro-sources.py failed"
+    list="$DESIGN_DIR/build/syn/mp_tile.files.f"
+    if [ -n "${SRC_EXTRA[*]:-}" ]; then
+        mkdir -p "$SRC_OUT"
+        { cat "$list"; printf '%s\n' "${SRC_EXTRA[@]}"; } > "$SRC_OUT/$LEVEL.in.f"
+        list="$SRC_OUT/$LEVEL.in.f"
+    fi
+    src=$(python3 "$HERE/macro-sources.py" "$list" \
+        "${MACRO[0]}" "${MACRO[1]}" "${SRC_OUT:-$WORK/macro-src}") || die "macro-sources.py failed"
     step "sources  $src"
 fi
 TSV="$WORK/harden-$LEVEL.tsv"
