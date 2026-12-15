@@ -11,6 +11,22 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-15 — `inflight`: the work running anywhere, each with the item it serves
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `30-interfaces/cli.md`, `30-interfaces/python-api.md` · prefixes `CLI` ·
+  baseline `spec-v0.1`
+- **Kind:** modified
+- **Source:** the user, 2026-12-15: a mechanism to track the work going on in
+  other workflows, its goal and its intermediate results; the shape (one
+  `harness.py inflight` table; work linked by a launch tag, TODO text as the
+  fallback) confirmed the same day.
+- **Clauses added:** none
+- **Clauses modified:** `CLI-HAR-001` (the governance subcommand `inflight`);
+  `CLI-FLOW-002` (the `meta.tsv` key `item`); `CLI-API-001` (`print_todo` takes
+  `inflight`; the governance row `inflight_brief`). No `since=` or baseline change.
+- **Invalidates:** nothing counted. `harness.py report`'s figures are unchanged.
+
 ### 2026-12-15 — TT decides setup again; the slow corner is reported beside it
 
 - **Author:** agent · **Commit:** this entry's

@@ -34,6 +34,7 @@ check       [<design>]                                     each refusal on its o
 todo        -                                              governance, out of scope (CHR-SCOPE-001)
 todo-archive  [-n]                                         governance, out of scope (CHR-SCOPE-001)
 worktrees   -                                              governance, out of scope (CHR-SCOPE-001)
+inflight    [--local] [--json]                             governance, out of scope (CHR-SCOPE-001)
 ```
 
 A refusal that `check` prints MUST name the entry and the field it is about, in
@@ -332,6 +333,7 @@ patchid           with dirty=yes: the start snapshot's patch id
 patch             with dirty=yes: where the patch is kept under the status board
 date              YYYY-MM-DD HH:MM UTC
 invocation        scripts/flow.sh <the arguments as given>
+item              the work item the run serves: FLOW_ITEM, else the id of MERIDIAN_AGENT_ID=<project>-<id>; absent when neither is set
 flow_copy         yes when the run reads its own copy of flow.sh
 stages_selected   the selected stages, space-separated
 reuse             yes or no
