@@ -237,7 +237,7 @@ module cva6ara_soc import axi_pkg::*; import ara_pkg::*; #(
     .tl_i      (csr_tl_d2h               )
   );
 
-  logic        exit_valid;
+  (* vlx_anchor *) logic exit_valid;  // an EC cut-point; read back by scripts/lint.py
   logic [31:0] exit_code;
 
   cva6ara_csr i_csr (

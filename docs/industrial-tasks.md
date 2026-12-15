@@ -41,7 +41,7 @@ design's status board lists the gap, and a run exits 2 for it unless
 | F08 | IP integration: adapters, register map, DFT and UPF hooks | — | — | Not a stage. Vendored IP is pinned and projected by its NDF tree. There are no DFT or UPF hooks to add (`dft`, `upf`). |
 | F09 | Low-power RTL: clock gating, power gating, isolation, retention | `upf` | no | No design uses power gating or retention. Clock gating, where a design has it, is part of its RTL. |
 | F10 | RTL review and baseline | `impl-gate` | part | `impl-gate` holds a generated implementation against its NDF. Review and the baseline are commits and their gates, not a stage. |
-| F11 | Lint: widths, latches, FSMs, combinational loops | `rtl` | part | `rtl`'s gate runs a single-driver check and `yosys hierarchy -check`. There is no full lint rule set. |
+| F11 | Lint: widths, latches, FSMs, combinational loops | `lint` | yes | `lint` reads every design's RTL through slang as synthesis reads it and counts per rule: slang's width and sign conversions, latches, combinational loops, multiple and missing drivers; the FSMs it finds are listed beside them. The counts are held to a per-design budget (`lint-budget.tsv`). `rtl`'s gate still runs its single-driver check on what pyCircuit emits. |
 | F12 | CDC and RDC: synchronisers, asynchronous FIFOs, reset sequencing | `cdc` | no | `n/a` for designs with one clock and one reset. `unserved` for designs with a second clock or reset, and for designs whose tree does not say. |
 | F13 | DFT rule check: scan-ready, clock and reset control in test mode | `dft` | no | |
 | F14 | UPF lint | `upf` | no | |

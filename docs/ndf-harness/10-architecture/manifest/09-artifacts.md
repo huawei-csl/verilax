@@ -569,6 +569,29 @@ artifacts:
       arrow; it is in the row.
 ```
 
+## Artifact `rtllint` {#MAN-ART-049}
+<!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=STG-ART-001 derived-from=harness.yaml -->
+
+```text ndf:normative
+
+  rtllint:
+    title: lint/lint.tsv
+    path: <build>/lint/lint.tsv
+    kind: report
+    note: findings per rule vs budget
+    from: verilog
+    by: lint
+    collect: keep
+    why: |
+      One row per rule: the count this run found, the design's budget for it and
+      whether the count is over, at or under it; then the two inventories, the
+      FSMs and the `vlx_` attributes read back. The findings themselves, one per
+      line with where each is, are `findings.tsv` beside it, and the attributes,
+      each with its instance and source line, `vlx.tsv`. Drawn from `verilog`: for
+      a design whose RTL is its own SystemVerilog the read is the one ORFS makes,
+      which is not a file of the build.
+```
+
 ## Artifact `lecrep` {#MAN-ART-018}
 <!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=STG-ART-001 derived-from=harness.yaml -->
 

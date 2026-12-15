@@ -75,6 +75,9 @@ HEADLINE = {
     "unit": r"\d+ passed",
     "impl": r"source ",
     "rtl": r"elaboration ok",
+    # The counts behind the verdict, the `vlx_` attributes read back last:
+    # "22 slang (3 rules) · 1 latch · 0 loop · 0 multi-drv · 0 undriven · 4 FSM · 0 vlx_".
+    "lint": r"^\[lint\] \d+ slang \(",
     "backends": r"multi-driven nets",
     "check-pycc": r"^(PASS|FAIL)",
     "check-backends": r"(PASS|FAIL) —",

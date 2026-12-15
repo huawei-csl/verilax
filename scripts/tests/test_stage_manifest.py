@@ -198,11 +198,11 @@ def test_the_policy_lists_are_the_ones_the_driver_used_to_hold():
     soft = [n for n, s in STAGES.items() if s.get("on-fail") == "soft"]
     partial = [n for n, s in STAGES.items() if s.get("on-exit-2") == "partial"]
     assert set(soft) == {"spec", "lec", "isa", "impl-gate", "coverage",
-                         "ir-em", "antenna", "esl", "perf", "drift", "diff-equiv"}
+                         "ir-em", "antenna", "esl", "perf", "drift", "diff-equiv", "lint"}
     # `unit`: a suite in which every test skipped is a gap, not a pass.
     # `perf` and `drift`: an estimate outside its limit, report-only (D-0041).
     assert set(partial) == {"spec", "lec", "isa", "pnr", "signoff", "ir-em", "sweep",
-                            "unit", "perf", "drift", "diff-equiv"}
+                            "unit", "perf", "drift", "diff-equiv", "lint"}
     # Soft-fail is about a FAIL not stopping the run and partial is about exit 2
     # not being a FAIL at all. The two sets used to nest, and `impl-gate` is
     # what separated them: it is soft because its five gates re-run what `rtl`
@@ -237,8 +237,12 @@ def test_the_policy_lists_are_the_ones_the_driver_used_to_hold():
     # change rather than across synthesis. A counterexample is FAIL and does not
     # stop the run; an induction that did not close is exit 2, neither accepted
     # nor refused.
+    #
+    # `lint` is both, for `spec`'s reason: a finding over its budget is FAIL and
+    # does not stop synthesis; a design with no budget yet is exit 2, counted and
+    # not held.
     assert set(soft) & set(partial) == {"spec", "lec", "isa", "ir-em", "perf", "drift",
-                                        "diff-equiv"}
+                                        "diff-equiv", "lint"}
 
 
 # ---------------------------------------------------------------- the artifacts
@@ -281,8 +285,9 @@ def test_a_collected_artifact_says_which_stage_wrote_it():
     # vendored path (TODO #122). 30 since 2026-10-29: `perf`'s table and tally
     # (TODO #131b). 32 since 2026-12-09: `ir-em`'s and `antenna`'s records
     # (TODO #178). 34 since 2026-12-10: `drift`'s table and tally (D-0041). 35
-    # since 2026-12-15: `diff-equiv`'s per-check verdicts (TODO #211).
-    assert len(collected) == 35
+    # since 2026-12-15: `diff-equiv`'s per-check verdicts (TODO #211). 36 since
+    # 2026-12-15: `lint`'s per-rule counts against the budget.
+    assert len(collected) == 36
     for name, art in collected:
         assert art["by"] in STAGES, name
         assert art["collect"] in ("keep", "stamp"), name

@@ -510,6 +510,50 @@ stages:
       missing include rather than a flow that said which stage had not run.
 ```
 
+## Stage `lint` {#MAN-STAGE-039}
+<!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=STG-STAGE-001 derived-from=harness.yaml -->
+
+```text ndf:normative
+
+  lint:
+    title: static findings on the RTL, read by slang, held to a budget
+    map: scripts/lint.py
+    default: run
+    gap: scripts/lint.py --design <name> --out <build>/lint
+    tier: verification
+    needs-impl: rtl
+    run: python
+    owner: scripts/lint.py --design <name> --out <build>/lint
+    on-fail: soft
+    on-exit-2: partial
+    on-exit-42: missing
+    why: |
+      THE INDUSTRIAL FLOW'S F11 (lint: widths, latches, FSMs, combinational loops),
+      and the proposal's Stage 0: static findings on RTL nobody has annotated.
+      `scripts/lint.py` reads the RTL the way `synth` reads it — a design's own
+      SystemVerilog with the files, defines, include directories and slang
+      arguments ORFS resolves for its synthesis, a generated design from
+      `<top>.f` — through yosys's slang front end, and counts per rule: slang's
+      warnings with `-Wconversion` on (widths, signs), latches after `proc`,
+      combinational loops, multiple and missing drivers from `check`. The FSMs
+      `fsm_detect` recognises are listed beside them, as an inventory.
+
+      It also reads back every `vlx_` attribute, the contract layer's carrier:
+      legal SystemVerilog every other tool ignores, which yosys-slang keeps on
+      the module, wire or instance it was written on. A word outside the
+      vocabulary is a finding, and so is a `vlx_anchor` that names a signal the
+      elaborated module does not have; the rest are listed, unchecked.
+
+      Held to a budget, `designs/<name>/lint-budget.tsv`, for the reason the spec
+      is: RTL that is not this repository's carries findings it will never fix, so
+      the stage holds the count where it is and fails on a new one. `on-fail:
+      soft`: a finding does not stop synthesis. Exit 2 is a design with no budget
+      yet (counted, not held), exit 42 a source set that cannot be assembled, and
+      an elaboration error is FAIL, because nothing was checked. After `soc`, not
+      under `rtl`: a SoC's generated register blocks and memory-map package are
+      part of the RTL it reads.
+```
+
 ## Stage `fw` {#MAN-STAGE-011}
 <!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=STG-STAGE-001 derived-from=harness.yaml -->
 

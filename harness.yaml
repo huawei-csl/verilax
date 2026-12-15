@@ -1327,6 +1327,44 @@ stages:
       a script by hand, and forgetting it produced a compiler error about a
       missing include rather than a flow that said which stage had not run.
 
+  lint:
+    title: static findings on the RTL, read by slang, held to a budget
+    map: scripts/lint.py
+    default: run
+    gap: scripts/lint.py --design <name> --out <build>/lint
+    tier: verification
+    needs-impl: rtl
+    run: python
+    owner: scripts/lint.py --design <name> --out <build>/lint
+    on-fail: soft
+    on-exit-2: partial
+    on-exit-42: missing
+    why: |
+      THE INDUSTRIAL FLOW'S F11 (lint: widths, latches, FSMs, combinational loops),
+      and the proposal's Stage 0: static findings on RTL nobody has annotated.
+      `scripts/lint.py` reads the RTL the way `synth` reads it — a design's own
+      SystemVerilog with the files, defines, include directories and slang
+      arguments ORFS resolves for its synthesis, a generated design from
+      `<top>.f` — through yosys's slang front end, and counts per rule: slang's
+      warnings with `-Wconversion` on (widths, signs), latches after `proc`,
+      combinational loops, multiple and missing drivers from `check`. The FSMs
+      `fsm_detect` recognises are listed beside them, as an inventory.
+
+      It also reads back every `vlx_` attribute, the contract layer's carrier:
+      legal SystemVerilog every other tool ignores, which yosys-slang keeps on
+      the module, wire or instance it was written on. A word outside the
+      vocabulary is a finding, and so is a `vlx_anchor` that names a signal the
+      elaborated module does not have; the rest are listed, unchecked.
+
+      Held to a budget, `designs/<name>/lint-budget.tsv`, for the reason the spec
+      is: RTL that is not this repository's carries findings it will never fix, so
+      the stage holds the count where it is and fails on a new one. `on-fail:
+      soft`: a finding does not stop synthesis. Exit 2 is a design with no budget
+      yet (counted, not held), exit 42 a source set that cannot be assembled, and
+      an elaboration error is FAIL, because nothing was checked. After `soc`, not
+      under `rtl`: a SoC's generated register blocks and memory-map package are
+      part of the RTL it reads.
+
   fw:
     title: the design's test programs, compiled
     map: scripts/fw.sh
@@ -2705,6 +2743,23 @@ artifacts:
       source by the stage itself, the reference from the base commit's tree, so the
       emitted `<top>.v` is not an input. The base commit is not a file and draws no
       arrow; it is in the row.
+
+  rtllint:
+    title: lint/lint.tsv
+    path: <build>/lint/lint.tsv
+    kind: report
+    note: findings per rule vs budget
+    from: verilog
+    by: lint
+    collect: keep
+    why: |
+      One row per rule: the count this run found, the design's budget for it and
+      whether the count is over, at or under it; then the two inventories, the
+      FSMs and the `vlx_` attributes read back. The findings themselves, one per
+      line with where each is, are `findings.tsv` beside it, and the attributes,
+      each with its instance and source line, `vlx.tsv`. Drawn from `verilog`: for
+      a design whose RTL is its own SystemVerilog the read is the one ORFS makes,
+      which is not a file of the build.
 
   lecrep:
     title: lec/lec.tsv
