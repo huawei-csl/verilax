@@ -1795,6 +1795,41 @@ def signoff_block(path: Path) -> tuple[str, list[str]]:
     return head, L
 
 
+CORNER_ORDER = ("ss", "tt", "ff")
+
+
+def _deciding(facts: dict) -> str:
+    """The corner setup was decided at: `deciding_corner`, else the record's `corner`."""
+    return facts.get("deciding_corner") or facts.get("corner", "")
+
+
+def corner_row(facts: dict) -> str:
+    """The `Per corner` row: each corner's setup slack and TNS, and hold, as pnr.sh
+    measured them on the finished layout (hdl/scripts/corner-sta.tcl), with the
+    deciding corner marked. A record without them says what it has instead."""
+    cells = []
+    for c in CORNER_ORDER:
+        s = facts.get(f"setup_slack_ns_{c}")
+        h = facts.get(f"hold_slack_ns_{c}")
+        if s is None and h is None:
+            continue
+        bits = []
+        if s is not None:
+            bits.append(f"setup {s} ns (TNS {facts.get(f'tns_ns_{c}', '—')})")
+        if h is not None:
+            bits.append(f"hold {h} ns")
+        mark = " **deciding**" if c.upper() == facts.get("deciding_corner") else ""
+        cells.append(f"{c.upper()}{mark}: {', '.join(bits)}")
+    if cells:
+        return "| **Per corner** | " + " · ".join(cells) + " |"
+    corners = facts.get("orfs_corners", "")
+    slow = "wc" in corners.split()
+    return ("| **Per corner** | not measured — the figures above are the worst over "
+            f"`{corners or facts.get('corner', '?')}`"
+            + ("" if slow else "; no slow corner is declared, so setup is read at "
+               f"{facts.get('corner', '?')} only") + " |")
+
+
 def pnr_block(pnr: Path, noise: str = "") -> tuple[str, list[str]]:
     """(headline, markdown lines) for the `pnr` stage, from pnr.txt.
 
@@ -1825,7 +1860,9 @@ def pnr_block(pnr: Path, noise: str = "") -> tuple[str, list[str]]:
     if facts.get("setup_slack_ns"):
         wns = facts["setup_slack_ns"]
         met = "MET" if not wns.startswith("-") else "**VIOLATED**"
-        L.append(f"| **Setup slack** | {wns} ns ({met}), TNS {facts.get('tns_ns', '—')} ns |")
+        L.append(f"| **Setup slack** | {wns} ns ({met}), TNS {facts.get('tns_ns', '—')} ns"
+                 f"{' at ' + _deciding(facts) if _deciding(facts) else ''} |")
+        L.append(corner_row(facts))
     if facts.get("hold_slack_ns"):
         L.append(f"| **Hold slack** | {facts['hold_slack_ns']} ns |")
     if facts.get("fmax_mhz"):
@@ -1859,7 +1896,10 @@ def pnr_block(pnr: Path, noise: str = "") -> tuple[str, list[str]]:
     # status column are two renderings of one fact, not two opinions about it.
     _unmet = [(n, v) for n, v in checks if v not in ("0", "")]
     _wns = facts.get("setup_slack_ns", "")
-    _closed = not _unmet and not _wns.startswith("-")
+    # Inside the noise floor is not closed (pnr.sh's gate, scripts/noise.py closure):
+    # the record carries the verdict, and this renders it rather than re-judging.
+    _inside = facts.get("closure") == "inside-noise"
+    _closed = not _unmet and not _wns.startswith("-") and not _inside
     # An exploration says so in its own header, so this is read out of the file
     # rather than passed in: the paragraph and the caveat then rest on the same
     # bytes, and a pnr-<variant>.txt cannot be rendered as if it were the target.
@@ -1870,7 +1910,12 @@ def pnr_block(pnr: Path, noise: str = "") -> tuple[str, list[str]]:
     if facts.get("gds"):
         if _closed:
             L.append(f"**Routed and closed** at {_period_ns(period)}: every constraint ORFS "
-                     f"measured — {', '.join(n for n, _ in checks)} — is met."
+                     f"measured — {', '.join(n for n, _ in checks)} — is met"
+                     + (f", setup at {_deciding(facts)}" if _deciding(facts) else "") + ". "
+                     + (f"{facts['closure_said'][0].upper()}{facts['closure_said'][1:]}."
+                        if facts.get("closure_said") else
+                        "Whether the setup margin is outside the noise floor was not judged "
+                        "(a record from before that check).")
                      + (" That is a clock this run CHOSE, not the one the design is for — "
                         "closing at it says where the design stands, not that it meets its "
                         "target. " if _explore else " ")
@@ -1886,6 +1931,8 @@ def pnr_block(pnr: Path, noise: str = "") -> tuple[str, list[str]]:
                      + (f"Worst setup slack {_wns} ns against a "
                         f"{_period_ns(period)} target — arrival is "
                         f"{_late_factor(_wns, period)}. " if _wns.startswith("-") else "")
+                     + (f"It meets the clock only inside noise: {facts.get('closure_said', '')}. "
+                        if _inside else "")
                      + "`pnr` therefore records **PARTIAL**, not `ok`: the stage delivered "
                        "a GDS and a measurement, and cannot say this is the design at "
                      + _this_clock + ".")
@@ -1908,10 +1955,15 @@ def pnr_block(pnr: Path, noise: str = "") -> tuple[str, list[str]]:
     if facts.get("gds"):
         if unmet:
             head.append("ROUTED, NOT CLOSED — " + ", ".join(unmet) + " unmet")
+        elif _inside:
+            head.append(f"ROUTED, INSIDE NOISE — setup within the ±{facts.get('slack_floor_ns', '?')} ns "
+                        "floor, not a closure")
+        elif facts.get("closure") == "floor-unmeasured":
+            head.append("closed on every axis ORFS measured, noise floor unmeasured")
         else:
             head.append("closed on every axis ORFS measured")
     if wns:
-        head.append(f"setup {wns} ns")
+        head.append(f"setup {wns} ns" + (f" at {_deciding(facts)}" if _deciding(facts) else ""))
     if facts.get("fmax_mhz"):
         head.append(f"fmax {facts['fmax_mhz']} MHz ({facts.get('fmax_clock') or 'clock not recorded'}, "
                     "target − slack)")

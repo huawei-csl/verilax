@@ -127,3 +127,41 @@ def test_typical_mapping_runs(corner: str, corners: str) -> None:
 def test_non_typical_is_refused(corner: str, corners: str) -> None:
     r = _run(corner, corners)
     assert r.returncode != 0 and "DIE" in r.stdout, r.stdout + r.stderr
+
+
+# ── the slow corner decides setup ──────────────────────────────────────────
+# Every config declares ASAP7's slow corner (`wc`, the SS liberty) beside tc and
+# bc, so OpenSTA's max analysis and repair_timing read setup where the silicon
+# is slowest. Those listed here cannot yet: each reads hard macros whose timing
+# views exist at TT and FF only, and a corner with no view of a macro would time
+# its paths against nothing. A design leaves this list when its SS views exist.
+NO_SLOW_VIEW_YET = {
+    "cva6-ara": "SRAM macro views at TT (and a derated FF) only",
+    "mempool": "SRAM and hardened-block views at TT and FF only",
+    "mempool-pulp": "SRAM and hardened-block views at TT and FF only",
+    "xiangshan": "SRAM and hardened-block views at TT and FF only",
+}
+
+
+@pytest.mark.parametrize("config", CONFIGS,
+                         ids=[c.parent.parent.name[:3] for c in CONFIGS])
+def test_config_declares_the_slow_corner(config: Path) -> None:
+    design = config.relative_to(REPO_ROOT).parts[1]
+    corners = (_var(config.read_text(), "CORNERS") or "").lower().split()
+    if design in NO_SLOW_VIEW_YET:
+        assert "wc" not in corners, (
+            f"{design} now declares wc: take it off NO_SLOW_VIEW_YET")
+        return
+    assert "wc" in corners, (
+        f"{config.relative_to(REPO_ROOT)}: CORNERS = {' '.join(corners) or '(none)'} has no "
+        "wc, so setup is never read at the slow corner")
+
+
+def test_the_slow_corner_bounds_setup_and_the_fast_one_hold() -> None:
+    script = "\n".join([
+        'die()  { printf "DIE %s\\n" "$*"; exit 1; }', 'warn() { :; }', 'step() { :; }',
+        'REPO_DIR=/r CONFIG=/r/designs/x/pnr/config.mk',
+        "CORNER_EFF=TC CORNER_V=0.7 CORNERS_EFF='tc bc wc'",
+        CORNER_LIB, CLASSIFY, 'echo "SETUP=${SETUP_CORNER} HOLD=${HOLD_CORNER}"'])
+    r = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+    assert "SETUP=SS HOLD=FF" in r.stdout, r.stdout + r.stderr

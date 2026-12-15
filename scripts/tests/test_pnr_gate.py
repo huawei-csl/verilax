@@ -94,7 +94,7 @@ def write_pnr_txt(tmp_path: Path, facts: dict[str, str], name: str = "pnr.txt") 
 
 
 def run_gate(pnr_txt: Path | None, *, coherent: int = 1, to: str = "",
-             rc: int = 0) -> tuple[int, str]:
+             rc: int = 0, noise: Path | None = None, seed: str = "") -> tuple[int, str]:
     """Execute pnr.sh's gate block against a synthetic pnr.txt.
 
     Everything after the `gate_verdict=ok` anchor is the gate, and it reads only the
@@ -118,6 +118,11 @@ def run_gate(pnr_txt: Path | None, *, coherent: int = 1, to: str = "",
         f"TO={shlex.quote(to)}",
         f"rc={rc}",
         f"coherent={coherent}",
+        "DESIGN=probe",
+        f"SCRAMBLE_SEED={shlex.quote(seed)}",
+        # No floor unless a test names one: an empty noise.yaml, never the live
+        # design's, so a re-measured floor cannot move these verdicts.
+        f"PNR_NOISE_FILE={shlex.quote(str(noise) if noise else '/dev/null')}",
         f"PNR_TXT={shlex.quote(str(pnr_txt) if pnr_txt else '/nonexistent')}",
         "gate_verdict=ok",
         "",
@@ -225,6 +230,115 @@ def test_incoherent_reports_on_a_full_run_are_not_green() -> None:
     code, out = run_gate(None, coherent=0, to="")
     assert code == 2, out
     assert "cannot say whether" in out
+
+
+# ------------------------------------------------- closes outside the noise floor
+
+FLOOR_AT_SS = """\
+design: probe
+pnr:
+  measured: 2026-12-15
+  commit: 0123abcd
+  seeds: [1, 2, 3, 4]
+  corner: SS
+  setup_slack_ns:
+    samples: [-0.004, 0, 0, -0.005]
+    median: -0.002
+    floor: 0.005
+"""
+
+
+def _floor(tmp_path: Path, text: str = FLOOR_AT_SS) -> Path:
+    path = tmp_path / "noise.yaml"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_a_slack_inside_the_floor_is_not_a_closure(tmp_path: Path) -> None:
+    """+1 ps against a ±5 ps floor at the same corner has measured the tool:
+    every axis met, and still PARTIAL, saying why."""
+    facts = dict(FIR, setup_slack_ns="0.001", corner="SS", deciding_corner="SS")
+    pnr = write_pnr_txt(tmp_path, facts)
+    code, out = run_gate(pnr, noise=_floor(tmp_path))
+    assert code == 2, out
+    assert "inside the ±0.005 ns noise floor" in out
+    rows = pnr.read_text()
+    assert "closure\tinside-noise\n" in rows and "slack_floor_ns\t0.005\n" in rows
+
+
+def test_a_slack_outside_the_floor_closes(tmp_path: Path) -> None:
+    facts = dict(FIR, setup_slack_ns="0.012", corner="SS", deciding_corner="SS")
+    pnr = write_pnr_txt(tmp_path, facts)
+    code, out = run_gate(pnr, noise=_floor(tmp_path))
+    assert code == 0, out
+    assert "clears the ±0.005 ns noise floor" in out
+    assert "closure\tcloses\n" in pnr.read_text()
+
+
+def test_a_floor_of_another_corner_is_no_floor(tmp_path: Path) -> None:
+    """A floor measured on TT-decided runs does not bound SS's slack: the run
+    closes, and the record says the floor at its corner is unmeasured."""
+    facts = dict(FIR, setup_slack_ns="0.001", corner="TT", deciding_corner="TT")
+    pnr = write_pnr_txt(tmp_path, facts)
+    code, out = run_gate(pnr, noise=_floor(tmp_path))
+    assert code == 0, out
+    assert "measured at SS, not at TT" in out
+    assert "closure\tfloor-unmeasured\n" in pnr.read_text()
+
+
+def test_a_floor_recorded_without_a_corner_is_tts(tmp_path: Path) -> None:
+    """Every floor recorded before the corner was is a TT-decided run's."""
+    legacy = FLOOR_AT_SS.replace("  corner: SS\n", "")
+    facts = dict(FIR, setup_slack_ns="0.001", corner="TT")
+    code, out = run_gate(write_pnr_txt(tmp_path, facts), noise=_floor(tmp_path, legacy))
+    assert code == 2, out
+    facts = dict(FIR, setup_slack_ns="0.001", corner="SS", deciding_corner="SS")
+    code, out = run_gate(write_pnr_txt(tmp_path, facts), noise=_floor(tmp_path, legacy))
+    assert code == 0, out
+
+
+def test_no_floor_closes_and_says_it_is_unmeasured(tmp_path: Path) -> None:
+    pnr = write_pnr_txt(tmp_path, dict(FIR, corner="SS"))
+    code, out = run_gate(pnr)
+    assert code == 0, out
+    assert "no slack floor is measured" in out
+
+
+def test_a_noise_sample_is_not_judged_against_its_own_floor(tmp_path: Path) -> None:
+    facts = dict(FIR, setup_slack_ns="0.001", corner="SS", deciding_corner="SS")
+    pnr = write_pnr_txt(tmp_path, facts)
+    code, out = run_gate(pnr, noise=_floor(tmp_path), seed="3")
+    assert code == 0, out
+    assert "closure" not in pnr.read_text()
+
+
+def test_the_report_renders_inside_noise_as_not_closed(tmp_path: Path) -> None:
+    facts = dict(FIR, setup_slack_ns="0.001", corner="SS", deciding_corner="SS",
+                 closure="inside-noise", slack_floor_ns="0.005",
+                 closure_said="setup +0.001 ns at SS is inside the ±0.005 ns noise floor")
+    head, body = REPORT.pnr_block(write_pnr_txt(tmp_path, facts))
+    assert head.startswith("ROUTED, INSIDE NOISE"), head
+    assert "Routed and closed" not in "\n".join(body)
+
+
+def test_the_report_shows_every_corner_and_marks_the_deciding_one(tmp_path: Path) -> None:
+    facts = dict(FIR, setup_slack_ns="-0.091", tns_ns="-3.545", corner="SS",
+                 deciding_corner="SS", orfs_corners="tc bc wc",
+                 setup_slack_ns_tt="0.013", tns_ns_tt="0.000", hold_slack_ns_tt="0.009",
+                 setup_slack_ns_ff="0.069", hold_slack_ns_ff="0.017",
+                 setup_slack_ns_ss="-0.091", tns_ns_ss="-3.545")
+    head, body = REPORT.pnr_block(write_pnr_txt(tmp_path, facts))
+    row = next(l for l in body if l.startswith("| **Per corner**"))
+    assert row.index("SS **deciding**") < row.index("TT:") < row.index("FF:"), row
+    assert "setup 0.013 ns (TNS 0.000)" in row
+    assert "setup -0.091 ns at SS" in head
+
+
+def test_a_record_without_corners_says_so(tmp_path: Path) -> None:
+    _, body = REPORT.pnr_block(write_pnr_txt(tmp_path, dict(FIR, corner="TT",
+                                                            orfs_corners="tc bc")))
+    row = next(l for l in body if l.startswith("| **Per corner**"))
+    assert "not measured" in row and "no slow corner is declared" in row
 
 
 # ------------------------------------------------------- the driver wiring

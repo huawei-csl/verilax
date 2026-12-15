@@ -27,9 +27,14 @@ export CORNER                 = TC
 
 # Setup is read at TT and hold at the fast corner: ORFS's own multi-corner
 # mechanism, as designs/fir/pnr/config.mk explains in full.
-export CORNERS                = tc bc
+#
+# The slow corner (SS, 0.63 V, 100 C) decides setup: OpenSTA's max analysis
+# reports the worst over every corner here, repair_timing repairs against it,
+# and pnr.sh records each corner's slack beside it (TT, FF) in pnr.txt.
+export CORNERS                = tc bc wc
 export TC_LIB_FILES           = $(TC_NLDM_LIB_FILES)
 export BC_LIB_FILES           = $(BC_NLDM_LIB_FILES)
+export WC_LIB_FILES           = $(WC_NLDM_LIB_FILES)
 
 # Floorplan: a starting point, not a result. The design is mostly flip-flops
 # and their read multiplexers, with one 33-bit pass unit.

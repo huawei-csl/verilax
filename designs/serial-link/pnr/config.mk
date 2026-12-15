@@ -11,9 +11,13 @@ export PLATFORM        = asap7
 # setup at TT, hold at FF.
 export CORNER          = TC
 export ASAP7_USE_VT    = RVT
-export CORNERS         = tc bc
+# The slow corner (SS, 0.63 V, 100 C) decides setup: OpenSTA's max analysis
+# reports the worst over every corner here, repair_timing repairs against it,
+# and pnr.sh records each corner's slack beside it (TT, FF) in pnr.txt.
+export CORNERS         = tc bc wc
 export TC_LIB_FILES    = $(TC_NLDM_LIB_FILES)
 export BC_LIB_FILES    = $(BC_NLDM_LIB_FILES)
+export WC_LIB_FILES    = $(WC_NLDM_LIB_FILES)
 
 export DESIGN_NAME     = serial_link_synth
 export DESIGN_NICKNAME = serial_link_synth

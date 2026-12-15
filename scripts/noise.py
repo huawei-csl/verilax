@@ -6,6 +6,7 @@
     scripts/noise.py record  --design fir10ghz                       # -> designs/fir10ghz/noise.yaml
     scripts/noise.py show    [--design fir10ghz]                     # every design's floor, or "unmeasured"
     scripts/noise.py compare --design fir10ghz --stage pnr --metric fmax_mhz 8917.12 8950.0
+    scripts/noise.py closure --design fir10ghz --record <build>/pnr/pnr.txt  # closes outside the floor?
     scripts/noise.py ab --design fir10ghz --a <build A> --b <build B> [--block mac_cell] [--n 4]
     scripts/noise.py objective --design fir10ghz --a <build A> --b <build B>  # two routed runs, scored
 
@@ -401,6 +402,14 @@ def build_section(stage: str, samples: list[Sample], commit: str, when: str) -> 
     tool = _tool_line(stage, samples[0].path) if samples else ""
     if tool:
         sec["tool"] = f'"{tool}"'
+    if stage == "pnr":
+        # The corner the samples' setup slack belongs to: a floor is a floor of
+        # one corner's slack, and a closure is judged against its own (closure()).
+        corners = {read_record(s.path).get("deciding_corner")
+                   or read_record(s.path).get("corner", "") for s in samples}
+        corners.discard("")
+        if len(corners) == 1:
+            sec["corner"] = corners.pop()
     for metric, f in fl.items():
         m = {"samples": [_fmt(v) for v in f.samples], "median": _fmt(f.median),
              "floor": _fmt(f.floor)}
@@ -539,6 +548,87 @@ def infeasible(pnr: dict[str, str]) -> str:
     if slack < 0:
         return f"setup slack {pnr['setup_slack_ns']} ns: the clock target is not met"
     return ""
+
+
+# A pnr floor recorded before its corner was (2026-12-15) was measured on runs
+# whose CORNERS were `tc bc`, so its setup slack is TT's.
+FLOOR_CORNER_BEFORE_RECORDED = "TT"
+
+CLOSES, INSIDE, VIOLATED, UNMEASURED = "closes", "inside-noise", "violated", "floor-unmeasured"
+
+
+@dataclass
+class Closure:
+    verdict: str            # CLOSES | INSIDE | VIOLATED | UNMEASURED, or "" when no slack
+    slack_ns: float | None
+    corner: str             # the corner the slack was read at (pnr.txt deciding_corner/corner)
+    floor_ns: float | None  # the floor it was judged against, at that corner
+    floor_from: str         # "<commit> <date>, N seeds at <corner>" or why there is none
+    said: str               # one sentence for the gate, the board and the ledger
+
+
+def closure(pnr: dict[str, str], noise: dict) -> Closure:
+    """Does a routed run close OUTSIDE its design's measured noise floor?
+
+    The setup slack is the deciding corner's (pnr.txt `setup_slack_ns`, the worst
+    over every corner, and `deciding_corner` names it). A slack is a closure only
+    when it exceeds the floor of that slack measured at THAT corner: a margin no
+    larger than how far the slack moves when only the names move has measured the
+    tool, not the design. A floor measured at another corner is not this one's;
+    the verdict is then `floor-unmeasured`, which still closes, and says so.
+    """
+    corner = pnr.get("deciding_corner") or pnr.get("corner", "") or "?"
+    try:
+        slack = float(pnr.get("setup_slack_ns", ""))
+    except ValueError:
+        return Closure("", None, corner, None, "", "no setup slack in the record")
+    sec = noise.get("pnr") if isinstance(noise, dict) else None
+    floor = stage_floor(noise, "pnr", "setup_slack_ns")
+    f_corner = (sec.get("corner") if isinstance(sec, dict) else None) or FLOOR_CORNER_BEFORE_RECORDED
+    if floor is not None and f_corner != corner:
+        where = (f"the slack floor (±{_fmt(floor)} ns) was measured at {f_corner}, "
+                 f"not at {corner}")
+        floor = None
+    elif floor is None:
+        where = "no slack floor is measured for this design"
+    else:
+        seeds = sec.get("seeds", []) if isinstance(sec, dict) else []
+        where = (f"{sec.get('commit', '?')} {sec.get('measured', '?')}, "
+                 f"{len(seeds) if isinstance(seeds, list) else '?'} seeds at {f_corner}")
+    s = f"{slack:+.3f} ns at {corner}"
+    if slack < 0:
+        return Closure(VIOLATED, slack, corner, floor, where,
+                       f"setup {s}: the clock is not met")
+    if floor is None:
+        return Closure(UNMEASURED, slack, corner, None, where,
+                       f"setup {s} meets the clock; whether it is outside the tool's noise "
+                       f"is not known — {where}")
+    if slack <= floor + 1e-12:
+        return Closure(INSIDE, slack, corner, floor, where,
+                       f"setup {s} is inside the ±{_fmt(floor)} ns noise floor ({where}): "
+                       f"not a closure")
+    return Closure(CLOSES, slack, corner, floor, where,
+                   f"setup {s} clears the ±{_fmt(floor)} ns noise floor ({where})")
+
+
+def cmd_closure(args) -> int:
+    """The closure rows for a pnr record: printed for pnr.sh to append, exit 0
+    closes (outside the floor, or no floor), 2 inside noise or violated, 3 no slack."""
+    if args.noise:
+        noise = load_yaml(Path(args.noise).read_text(encoding="utf-8"))
+    else:
+        design_dir, _, _ = _paths(args.design, None)
+        noise = load_noise(design_dir)
+    c = closure(read_record(Path(args.record)), noise)
+    if not c.verdict:
+        print(f"# {c.said}")
+        return 3
+    print(f"closure\t{c.verdict}")
+    if c.floor_ns is not None:
+        print(f"slack_floor_ns\t{_fmt(c.floor_ns)}")
+    print(f"slack_floor_from\t{c.floor_from}")
+    print(f"closure_said\t{c.said}")
+    return 0 if c.verdict in (CLOSES, UNMEASURED) else 2
 
 
 def objective_floor(noise: dict, rates: dict[str, float]) -> tuple[float, list[str]]:
@@ -763,6 +853,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("a", type=float)
     p.add_argument("b", type=float)
     p.set_defaults(func=cmd_compare)
+
+    p = sub.add_parser("closure",
+                       help="does a pnr record close outside the design's noise floor?")
+    p.add_argument("--design", required=True)
+    p.add_argument("--record", required=True, help="a pnr.txt (or pnr-<variant>.txt)")
+    p.add_argument("--noise", help="a noise.yaml other than the design's own")
+    p.set_defaults(func=cmd_closure)
 
     p = sub.add_parser("objective",
                        help="score two finished builds on the tree's kind=objective")

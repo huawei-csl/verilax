@@ -85,9 +85,14 @@ export CORNER                 = TC
 # platform's setRC.tcl states one set of layer RC, so both timing corners are
 # read against the same wire model. That is a real remaining approximation and
 # Q-010 holds it.
-export CORNERS                = tc bc
+#
+# The slow corner (SS, 0.63 V, 100 C) decides setup: OpenSTA's max analysis
+# reports the worst over every corner here, repair_timing repairs against it,
+# and pnr.sh records each corner's slack beside it (TT, FF) in pnr.txt.
+export CORNERS                = tc bc wc
 export TC_LIB_FILES           = $(TC_NLDM_LIB_FILES)
 export BC_LIB_FILES           = $(BC_NLDM_LIB_FILES)
+export WC_LIB_FILES           = $(WC_NLDM_LIB_FILES)
 
 # Floorplan. 45 % is a starting point, not a result: the right utilisation is
 # whatever routes, and finding it is part of the first run rather than something to

@@ -567,6 +567,30 @@ did_work=0
 orfs_total=$("${PYTHON:-python3}" "${ORFS}/util/genElapsedTime.py" -d "${LOG_DIR}" 2>/dev/null \
     | sed -nE 's/^Total[[:space:]]+([0-9]+)[[:space:]]+.*/\1/p' | head -1 || true)
 
+# ---- setup and hold PER CORNER, not only the worst of them -----------------
+#
+# 6_finish.rpt's `worst slack max` and `tns max` are each the worst over every
+# corner in CORNERS. With the slow corner declared that is SS's figure, and the
+# setup corner decides whether the design closes; the typical figure a reader
+# still wants beside it is printed nowhere. corner-sta.tcl reads the finished
+# layout once more, through ORFS's own `run` target and this run's own make
+# variables, and prints each corner's setup and hold worst slack and TNS.
+# Absent rows, never guessed ones, when it cannot: the report then says the
+# per-corner split was not measured.
+CORNER_STA=""
+if [ "${coherent}" = 1 ] && [ -n "${CORNERS_EFF}" ]; then
+    sta_log="${LOG_DIR}/corners.log"
+    rm -f "${sta_log}"
+    if make "${make_vars[@]}" RUN_SCRIPT="${HERE}/corner-sta.tcl" RUN_LOG_NAME_STEM=corners run \
+           > "${WORK}/corners-${VARIANT}.make.log" 2>&1 \
+       && grep -q '^corner_sta_done' "${sta_log}" 2>/dev/null; then
+        CORNER_STA=$(grep -E $'^corner_sta\t' "${sta_log}" || true)
+        step "corners  $(printf '%s\n' "${CORNER_STA}" | awk -F'\t' '{ printf "%s%s setup %s ps", s, $2, $3; s = " · " }')"
+    else
+        warn "per-corner STA did not finish (${sta_log#"${REPO_DIR}/"}); pnr.txt states only the worst corner"
+    fi
+fi
+
 if [ "${coherent}" = 1 ]; then
     # ASAP7's liberty is in picoseconds, so every slack ORFS prints is ps;
     # convert once here so pnr.txt and synth/area.txt carry the same unit.
@@ -700,6 +724,26 @@ if [ "${coherent}" = 1 ]; then
             "$(awk -v v="${wns_ps}" 'BEGIN{printf "%.3f", v/1000.0}')"
         [ -n "${tns_ps}" ] && printf 'tns_ns\t%s\n' \
             "$(awk -v v="${tns_ps}" 'BEGIN{printf "%.3f", v/1000.0}')"
+        # Each corner's own figures beside the worst-of-all above, keyed by the
+        # liberty's spelling (`setup_slack_ns_tt`, `_ss`, `hold_slack_ns_ff`), and
+        # `deciding_corner`: the corner whose setup slack is the worst, which is
+        # the one setup_slack_ns/tns_ns/fmax_mhz already belong to. A figure the
+        # STA could not give (`?`, or `inf` for an unconstrained check) has no row.
+        if [ -n "${CORNER_STA}" ]; then
+            while IFS=$'\t' read -r _ c sws stns hws htns; do
+                l=$(corner_lib "${c}" | tr '[:upper:]' '[:lower:]')
+                for kv in "setup_slack_ns:${sws}" "tns_ns:${stns}" "hold_slack_ns:${hws}" "hold_tns_ns:${htns}"; do
+                    case "${kv#*:}" in ''|'?'|inf) continue ;; esac
+                    printf '%s_%s\t%s\n' "${kv%%:*}" "${l}" \
+                        "$(awk -v v="${kv#*:}" 'BEGIN{printf "%.3f", v/1000.0}')"
+                done
+            done <<< "${CORNER_STA}"
+            deciding=$(printf '%s\n' "${CORNER_STA}" | awk -F'\t' '$3 != "?" && $3 != "inf" {
+                    if (best == "" || $3 + 0 < best + 0) { best = $3; c = $2 } } END { print c }')
+            [ -n "${deciding}" ] && printf 'deciding_corner\t%s\n' "$(corner_lib "${deciding}")"
+            printf 'corners_measured\t%s\n' "$(printf '%s\n' "${CORNER_STA}" | cut -f2 \
+                | while read -r c; do corner_lib "${c}"; printf ' '; done | sed 's/ $//')"
+        fi
         # fmax_mhz is ORFS's report_clock_min_period, and that is EXACTLY
         # 1/(clock_period - worst_slack) -- verified on four runs across two designs.
         # So it inherits the target twice over and is NOT comparable between two runs
@@ -814,6 +858,32 @@ if [ "${coherent}" = 1 ]; then
     # --clock-ns exploration announced at it names a period that did not run
     # (P-0021). No row is `?`, not the target.
     gate_period=$(sed -nE 's/^clock_period_ps\t([0-9.]+).*/\1/p' "${PNR_TXT}" | head -1)
+
+    # A non-negative slack CLOSES only outside the design's measured noise floor
+    # of that slack, at the corner it was read at (scripts/noise.py closure): a
+    # margin no larger than how far the slack moves when only the names move has
+    # measured the tool. Inside it is unmet, like a negative slack; no floor is
+    # met, and the record says the floor is unmeasured. The rows go into pnr.txt
+    # so the board and the ledger read this verdict rather than re-deriving it.
+    # A noise sample is not judged against the floor it is measuring.
+    # PNR_NOISE_FILE names a floor other than the design's noise.yaml (the tests).
+    if [ -z "${SCRAMBLE_SEED}" ]; then
+        crc=0
+        closure_rows=$("${PYTHON:-python3}" "${REPO_DIR}/scripts/noise.py" closure \
+                           --design "${DESIGN}" --record "${PNR_TXT}" \
+                           ${PNR_NOISE_FILE:+--noise "${PNR_NOISE_FILE}"} 2>/dev/null) || crc=$?
+        if [ "${crc}" = 0 ] || [ "${crc}" = 2 ]; then
+            printf '%s\n' "${closure_rows}" >> "${PNR_TXT}"
+            said=$(printf '%s\n' "${closure_rows}" | sed -nE 's/^closure_said\t//p')
+            case "$(printf '%s\n' "${closure_rows}" | sed -nE 's/^closure\t//p')" in
+                inside-noise)     unmet+=("setup: ${said}") ;;
+                floor-unmeasured) warn "${said}" ;;
+            esac
+        else
+            warn "scripts/noise.py closure could not judge ${PNR_TXT#"${REPO_DIR}/"} (exit ${crc})"
+        fi
+    fi
+
     if [ "${#unmet[@]}" -gt 0 ]; then
         warn "${TOP} ROUTED but did not CLOSE at ${gate_period:-?} ps — ${#unmet[@]} constraint axis(es) unmet:"
         for u in "${unmet[@]}"; do warn "  ${u}"; done
@@ -822,6 +892,9 @@ if [ "${coherent}" = 1 ]; then
         gate_verdict=PARTIAL
     else
         step "closed   every constraint ORFS measured is met at ${gate_period:-?} ps (setup, hold, DRC, slew, fanout, cap)"
+        gate_corner=$(awk -F'\t' '$1 == "deciding_corner" { d = $2 } $1 == "corner" && c == "" { c = $2 }
+                         END { print (d != "" ? d : c) }' "${PNR_TXT}")
+        [ -n "${gate_corner}" ] && step "         setup decided at ${gate_corner}; ${said:-the noise floor was not judged}"
         step "         still NOT signoff — no LVS, no independent DRC, no gate-level sim (TODO #28)"
     fi
 elif [ -z "${TO}" ]; then
