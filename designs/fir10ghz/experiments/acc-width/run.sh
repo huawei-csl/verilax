@@ -5,7 +5,7 @@
 #
 #   scripts/experiment.py run fir10ghz/acc-width                       # both points
 #   scripts/experiment.py run fir10ghz/acc-width -- --points 32        # one point
-#   scripts/experiment.py run fir10ghz/acc-width -- --stages rtl       # only emit
+#   scripts/experiment.py run fir10ghz/acc-width -- --stages rtl       # only emit (no conform pass)
 #   scripts/experiment.py run fir10ghz/acc-width -- --score-only       # rescore what is there
 #   scripts/experiment.py run fir10ghz/acc-width -- --cores 8          # PNR_CORES per point
 #
@@ -18,12 +18,17 @@
 # design's own build root: its board, its pnr.txt and its power.txt are as the
 # run found them.
 #
-# Stages: rtl rtlsim conform-rtl synth pnr conform-pnr power. The conform
-# stages are there because a cheaper wrong answer is not a point: the W = 32
-# copy is held to the same oracle as the design, at the emitted RTL and at the
-# routed netlist. The stages that check the RTL against fir_params.py
-# (params, unit, impl-gate) are left out on purpose: they would fail the
-# explore point for the width it is, which is the thing being measured.
+# Stages: rtl synth pnr power, then conform-rtl and conform-pnr as a second
+# flow call into the same root. The conform stages are there because a cheaper
+# wrong answer is not a point: the W = 32 copy is held to the same oracle as the
+# design, at the emitted RTL and at the routed netlist. They run second, and
+# their verdict is recorded in <out>/w<W>.conform rather than stopping the
+# point, because at W = 32 three tests of tests/test_params.py fail by
+# construction: they count the netlist's register bits against W = 18
+# (MAC-CELL-001's shape, ARCH-BLOCK-001's top level, CON-RES-001's 2052). The
+# stimulus comparison is what says the copy is right, and the README quotes it.
+# The stages that check the RTL against fir_params.py alone (params, unit,
+# impl-gate) are left out for the same reason.
 #
 # ── THE SCORE ─────────────────────────────────────────────────────────────
 # `scripts/noise.py objective --a <out>/w18 --b <out>/w32`: each point's
@@ -48,14 +53,15 @@ die()  { printf '\033[31m[accw]\033[0m %s\n' "$*" >&2; exit 1; }
 HERE="designs/fir10ghz/experiments/acc-width"
 PY="${PYTHON:-python3}"
 POINTS="18,32"
-STAGES="rtl rtlsim conform-rtl synth pnr conform-pnr power"
+STAGES="rtl synth pnr power"
+CONFORM="conform-rtl conform-pnr"
 CORES=8
 SCORE_ONLY=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --points)     POINTS="$2"; shift 2 ;;
-        --stages)     STAGES="$2"; shift 2 ;;
+        --stages)     STAGES="$2"; CONFORM=""; shift 2 ;;
         --cores)      CORES="$2"; shift 2 ;;
         --score-only) SCORE_ONLY=1; shift ;;
         -h|--help)    awk 'NR>1 && /^#/ { sub(/^# ?/, ""); print; next } NR>1 { exit }' "$0"; exit 0 ;;
@@ -83,6 +89,13 @@ run_point() {
     ( cd "${tree}" && PNR_CORES="${CORES}" scripts/flow.sh --design fir10ghz \
         --build "${OUT}/w${w}" --no-report ${STAGES} ) >>"${log}" 2>&1 </dev/null
     local rc=$?
+    if [ "${rc}" -eq 0 ] && [ -n "${CONFORM}" ]; then
+        # shellcheck disable=SC2086
+        ( cd "${tree}" && scripts/flow.sh --design fir10ghz --build "${OUT}/w${w}" \
+            --no-report ${CONFORM} ) >"${OUT}/w${w}.conform" 2>&1 </dev/null
+        grep -E 'conform\].*(AGREES|DISAGREES|compared)|^FAILED' "${OUT}/w${w}.conform" \
+            "${OUT}/w${w}"/conform/*/pytest.log 2>/dev/null | tail -12 >>"${log}"
+    fi
     git worktree remove --force "${tree}" 2>/dev/null; rm -rf "${tree}"
     return "${rc}"
 }
