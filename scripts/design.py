@@ -35,8 +35,9 @@ A skipped stage is one of two different claims, and the manifest states which
 does not need what the stage does — fir has no program to run. `unserved` means
 it does and the repository cannot provide it, because no stage here does what
 that design is owed — rv32i is owed a program runner and this repository has
-none. Every stage `harness.yaml` declares has a row, so a stage nobody answered
-for fails `check` rather than being skipped in silence (TODO #91).
+none. Every stage `harness.yaml` declares is answered for: by the design's own
+row, or by its class's `default:` in `harness.yaml`, which the row overrides and
+which is marked inherited wherever its reason is printed (TODO #91, #197).
 The flow skips both the same way; `scripts/harness.py` reads them apart, so an
 unserved stage never excuses a missing harness role.
 
@@ -44,9 +45,8 @@ unserved stage never excuses a missing harness role.
 invariant `--design` exists to hold; `check` verifies the manifests declare
 distinct roots, because two designs sharing one is the bug this file prevents.
 
-Stdlib only, single file, no repository imports — the same contract
-`scripts/ndf.py` keeps, and for the same reason: the shell stages call it
-before anything has been installed.
+Both manifests are YAML read by `scripts/manifest.py`, the one reader, which
+needs PyYAML (TODO #197); nothing else here goes beyond the standard library.
 """
 from __future__ import annotations
 
@@ -66,60 +66,22 @@ MANIFEST = "design.yaml"
 HARNESS = REPO_ROOT / "harness.yaml"
 
 
-def _stages() -> list[str]:
-    """The flow's stages, in order, read from `harness.yaml`'s `stages:` block.
+# Both manifests are read by `scripts/manifest.py`, the one reader (TODO #197).
+# This file used to scan `harness.yaml`'s `stages:` and `roles:` blocks with ten
+# lines apiece, to avoid importing `scripts/harness.py`, which imports this file;
+# the shared reader removes the cycle rather than dodging it.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import manifest as M  # noqa: E402
 
-    A second copy of this list used to live here, and a third in
-    `scripts/flow.sh` — twenty-three names in three places with nothing
-    checking them against each other (TODO #91). `harness.yaml` owns them now,
-    and its key order IS the run order.
+_HARNESS = M.harness(HARNESS)
 
-    Read with ten lines rather than by importing `scripts/harness.py`, which
-    imports THIS file to resolve a design: the cycle is the reason, not
-    duplication. `harness.py check` asserts the two readings agree, so a block
-    this scan mis-parses fails a gate instead of quietly shortening the flow.
-    """
-    if not HARNESS.is_file():                    # pragma: no cover - install error
-        raise SystemExit(f"design: no harness manifest at {HARNESS}")
-    out, inside = [], False
-    for line in HARNESS.read_text().splitlines():
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        if not line[:1].isspace():               # a top-level key ends the block
-            if inside:
-                break
-            inside = line.rstrip() == "stages:"
-        elif inside and line.startswith("  ") and not line.startswith("   "):
-            out.append(line.strip().rstrip(":"))
-    return out
+# The stage list, in the order the flow runs it: `stages:`'s key order.
+STAGES = M.stages(_HARNESS)
 
-
-# The stage list, in the order the flow runs it.
-STAGES = _stages()
-
-
-def _roles() -> frozenset[str]:
-    """The role names `harness.yaml`'s `roles:` block declares, read like `_stages`.
-
-    A `harness:` key becomes a shell variable name in `env`'s output, which
-    `flow.sh` evaluates, so a key is checked against this set before it is
-    ever printed. `harness.py check` reads the block fully and still owns the
-    role/class rules; this only needs the names.
-    """
-    out, inside = set(), False
-    for line in HARNESS.read_text().splitlines():
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        if not line[:1].isspace():
-            if inside:
-                break
-            inside = line.rstrip() == "roles:"
-        elif inside and line.startswith("  ") and not line.startswith("   "):
-            out.add(line.strip().split(":", 1)[0])
-    return frozenset(out)
-
-
-ROLES = _roles()
+# The role names `harness.yaml`'s `roles:` block declares. A `harness:` key
+# becomes a shell variable name in `env`'s output, which `flow.sh` evaluates, so
+# a key is checked against this set before it is ever printed.
+ROLES = M.roles(_HARNESS)
 
 # What a `harness:` key may look like: a lower-case role name, as harness.yaml
 # spells them. Anything else would not be a safe shell variable suffix.
@@ -137,9 +99,7 @@ def harness_key_problems(design: "Design") -> list[str]:
             out.append(f"harness: {role!r} is not a role in harness.yaml")
     return out
 
-RUN = "run"
-NA = "n/a"
-UNSERVED = "unserved"
+RUN, NA, UNSERVED = M.RUN, M.NA, M.UNSERVED
 
 # The front ends a design may be written in besides pyCircuit, each declared as
 # a `rtl-<hdl>:` block beside `rtl:` and selected for one run by FLOW_HDL
@@ -168,7 +128,7 @@ PYCIRCUIT_ONLY = {
 
 # What a `flow:` row may say. `run` needs no reason; the other two are claims
 # about why the flow skips the stage and are useless without one.
-VERDICTS = (RUN, NA, UNSERVED)
+VERDICTS = M.VERDICTS
 
 
 @dataclass
@@ -208,11 +168,17 @@ class Design:
     ir_limit: str = ""
     harness_class: str = ""
     harness: dict[str, str] = field(default_factory=dict)
-    # The manifest's `flow:` table, stage -> verdict, in the manifest's order.
-    # The two dicts under it are that table split by verdict, which is the shape
-    # every reader here and in `harness.py` already asked for.
+    # Every stage's verdict, stage -> verdict in stage order: the manifest's
+    # `flow:` rows over its class's defaults from `harness.yaml` (TODO #197).
+    # The two dicts under it are the skips split by verdict, each reason as it
+    # is printed (an inherited one marked), which is the shape every reader here
+    # and in `harness.py` asks for. `declared` is the stages the manifest itself
+    # lists; `rows` keeps each stage's full answer.
     flow: dict[str, str] = field(default_factory=dict)
+    rows: dict = field(default_factory=dict)
+    declared: set = field(default_factory=set)
     legacy: list[str] = field(default_factory=list)     # pre-#91 block names found
+    shape: list[str] = field(default_factory=list)      # what the YAML got wrong
     not_applicable: dict[str, str] = field(default_factory=dict)
     unserved: dict[str, str] = field(default_factory=dict)
     path: Path | None = None
@@ -316,110 +282,77 @@ class Design:
 
 # ---------------------------------------------------------------- the manifest
 
-def read_manifest(text: str, name: str) -> Design:
-    """Read `design.yaml`.
+# The top-level scalars `read_manifest` keeps, key -> Design field. A design's
+# own stages read further keys through `env`; an unrecognised key is ignored.
+SCALARS = {"title": "title", "ndf": "ndf", "build": "build", "tests": "tests",
+           "surface": "surface", "clock-ns": "clock_ns", "vt": "vt",
+           "lec-timeout-s": "lec_timeout_s", "ir-limit": "ir_limit",
+           "signoff-drc": "signoff_drc", "class": "harness_class"}
+RTL_KEYS = {"root": "rtl_root", "top": "top", "entry": "entry", "module": "module",
+            "pycircuit": "pycircuit", "in-reset": "in_reset"}
+# Folded to single spaces: lists of words a person may wrap.
+FOLDED = ("signoff_drc", "in_reset")
 
-    A reader for this file's shape, not a YAML implementation: two-space
-    nesting, `key: value` scalars, one nested `rtl:` block, any `rtl-<hdl>:`
-    blocks beside it, the `flow:` table and the `harness:` block. Values are taken
-    verbatim after the FIRST colon — a skip reason is an English sentence and
-    may contain colons of its own. In the two skip blocks a line indented
-    DEEPER than the block's entries continues the previous reason, folded with
-    a space the way a YAML plain scalar folds — the indent decides, so a
-    wrapped line that happens to contain a colon is still prose and never a
-    phantom stage entry. An unrecognised key is ignored rather than guessed at.
+
+def _scalar(design: Design, value, where: str) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value.strip()
+    design.shape.append(f"{where} is a {'map' if isinstance(value, dict) else 'list'}, "
+                        f"where one value belongs")
+    return ""
+
+
+def _block(design: Design, value, where: str) -> dict:
+    if value in (None, ""):
+        return {}
+    if isinstance(value, dict):
+        return value
+    design.shape.append(f"{where} is not a block of `key: value` lines")
+    return {}
+
+
+def read_manifest(text: str, name: str) -> Design:
+    """Read `design.yaml` — YAML, through `scripts/manifest.py`.
+
+    Top-level scalars, an `rtl:` block, any `rtl-<hdl>:` blocks beside it, the
+    `harness:` block and the `flow:` table. The table lists only the stages
+    where the design differs from its class's defaults in `harness.yaml`; every
+    other stage takes the default and is marked inherited (TODO #197). What the
+    YAML gets wrong — a row in the old one-line form, a block where a value
+    belongs — is collected for `problems()` rather than raised, so `check` can
+    report every design.
     """
     design = Design(name=name)
-    section: str | None = None
-    entry_indent: int | None = None      # the skip blocks' entry indent
-    last_skip: str | None = None         # the entry a deeper line continues
+    data = M.read(text, f"{DESIGNS_REL}/{name}/{MANIFEST}")
+    for key in ("not-applicable", "unserved"):
+        if key in data:
+            design.legacy.append(f"`{key}:` is the old two-block form")
+    design.name = _scalar(design, data.get("design"), "design:") or name
+    for key, attr in SCALARS.items():
+        setattr(design, attr, _scalar(design, data.get(key), f"{key}:"))
+    for key, attr in RTL_KEYS.items():
+        setattr(design, attr, _scalar(design, _block(design, data.get("rtl"), "rtl:").get(key),
+                                      f"rtl.{key}"))
+    for attr in FOLDED:
+        setattr(design, attr, " ".join(getattr(design, attr).split()))
+    for key, value in data.items():
+        if key.startswith("rtl-"):
+            block = _block(design, value, f"{key}:")
+            design.alt_rtl[key[len("rtl-"):]] = {
+                k: " ".join(_scalar(design, v, f"{key}.{k}").split()) for k, v in block.items()}
+    design.harness = {k: _scalar(design, v, f"harness.{k}")
+                      for k, v in _block(design, data.get("harness"), "harness:").items()}
 
-    for raw in text.splitlines():
-        if not raw.strip() or raw.lstrip().startswith("#"):
-            continue
-        indent = len(raw) - len(raw.lstrip())
-        key, _, value = raw.strip().partition(":")
-        key, value = key.strip(), value.strip()
-        # A trailing `# comment` is not part of a path or a name. Reasons under
-        # `flow:` are prose and keep theirs, so this only runs above.
-        if indent == 0:
-            section = key if not value else None
-            entry_indent, last_skip = None, None
-            if key in ("not-applicable", "unserved") and not value:
-                design.legacy.append(f"`{key}:` is the old two-block form")
-            if key == "design":
-                design.name = value or name
-            elif key == "title":
-                design.title = value
-            elif key == "ndf":
-                design.ndf = _strip_comment(value)
-            elif key == "build":
-                design.build = _strip_comment(value)
-            elif key == "tests":
-                design.tests = _strip_comment(value)
-            elif key == "surface":
-                design.surface = _strip_comment(value)
-            elif key == "clock-ns":
-                design.clock_ns = _strip_comment(value)
-            elif key == "vt":
-                design.vt = _strip_comment(value)
-            elif key == "lec-timeout-s":
-                design.lec_timeout_s = _strip_comment(value)
-            elif key == "ir-limit":
-                design.ir_limit = _strip_comment(value)
-            elif key == "signoff-drc":
-                design.signoff_drc = " ".join(_strip_comment(value).split())
-            elif key == "class":
-                design.harness_class = _strip_comment(value)
-            continue
-
-        if section == "rtl":
-            if key == "root":
-                design.rtl_root = _strip_comment(value)
-            elif key == "top":
-                design.top = _strip_comment(value)
-            elif key == "entry":
-                design.entry = _strip_comment(value)
-            elif key == "module":
-                design.module = _strip_comment(value)
-            elif key == "pycircuit":
-                design.pycircuit = _strip_comment(value)
-            elif key == "in-reset":
-                design.in_reset = " ".join(_strip_comment(value).split())
-        elif section and section.startswith("rtl-") and value:
-            design.alt_rtl.setdefault(section[len("rtl-"):], {})[key] = (
-                " ".join(_strip_comment(value).split()))
-        elif section == "harness" and value:
-            design.harness[key] = _strip_comment(value)
-        elif section == "flow":
-            # One row per stage: the verdict, then the reason for anything that
-            # is not `run`. A reason may wrap, like the blocks this replaced.
-            if entry_indent is None:
-                entry_indent = indent
-            if indent > entry_indent and last_skip is not None:
-                _extend_reason(design, last_skip, raw.strip())
-            elif value:
-                verdict, _, reason = value.partition(" ")
-                design.flow[key] = verdict.strip()
-                if verdict.strip() == NA:
-                    design.not_applicable[key] = reason.strip()
-                elif verdict.strip() == UNSERVED:
-                    design.unserved[key] = reason.strip()
-                last_skip = key
-
+    rows, declared, flow_problems = M.resolve_flow(
+        _HARNESS, design.harness_class, _block(design, data.get("flow"), "flow:"))
+    design.shape.extend(flow_problems)
+    design.rows, design.declared = rows, declared
+    design.flow = {stage: row.verdict for stage, row in rows.items()}
+    design.not_applicable = {s: r.reason() for s, r in rows.items() if r.verdict == NA}
+    design.unserved = {s: r.reason() for s, r in rows.items() if r.verdict == UNSERVED}
     return design
-
-
-def _extend_reason(design: Design, stage: str, text: str) -> None:
-    """A wrapped reason, appended to whichever half of the table holds it."""
-    for block in (design.not_applicable, design.unserved):
-        if stage in block:
-            block[stage] = (block[stage] + " " + text).strip()
-            return
-
-
-def _strip_comment(value: str) -> str:
-    return value.split("#", 1)[0].strip() if "#" in value else value.strip()
 
 
 def tracked_paths(root: Path | None = None, pattern: str = MANIFEST) -> list[Path]:
@@ -649,42 +582,35 @@ def problems(design: Design, root: Path | None = None) -> list[str]:
     elif not (base / design.ndf).is_dir():
         out.append(f"ndf: {design.ndf} does not exist")
 
-    # The `flow:` table, against the stage list it answers for. Complete, because
-    # a stage added to `harness.yaml` is a question every design has to answer
-    # and silence would answer it by skipping; and every row a real verdict with
-    # a reason, because `n/a` and `unserved` are claims and a claim with no
-    # grounds is a suppression.
+    # The `flow:` table, over its class's defaults. Every stage has an answer —
+    # the design's own row or its class's default from `harness.yaml` — so a
+    # stage added to the flow is answered for every design at once; what is
+    # checked here is that each row the design does write is a real verdict, with
+    # a reason for a skip (a claim with no grounds is a suppression), for a stage
+    # that exists, and is a deviation rather than the default written twice.
     if design.legacy:
         out.append(f"{', '.join(design.legacy)} — the flow is one `flow:` table now, "
                    f"a row per stage saying run, n/a or unserved (TODO #91)")
-    elif not design.flow:
-        out.append("no flow: table — nothing says which stages this design runs")
-    else:
-        for stage in STAGES:
-            if stage not in design.flow:
-                out.append(f"flow: no row for {stage!r} — every stage needs an answer")
-        for stage, verdict in design.flow.items():
-            if stage not in STAGES:
-                out.append(f"flow: {stage!r} is not a stage (see scripts/flow.sh --list)")
-            if verdict not in VERDICTS:
-                out.append(f"flow: {stage} says {verdict!r}, which is not one of "
-                           f"{', '.join(VERDICTS)}")
-            elif verdict != RUN and not design.stage_verdict(stage)[1]:
-                out.append(f"flow: {stage} is {verdict} with no reason — an unexplained "
-                           f"skip is a suppression")
+    if not design.harness_class:
+        out.append("no class: — nothing says which defaults from harness.yaml apply")
+    elif design.harness_class not in M.classes(_HARNESS):
+        out.append(f"class: {design.harness_class!r} is not a class harness.yaml declares "
+                   f"({', '.join(M.classes(_HARNESS))})")
+    out.extend(design.shape)
 
-        # Two stages are decided by a field this manifest already has, so their
-        # row is checked against it rather than trusted: stating the same fact
-        # twice is how the two copies come to disagree.
-        for stage, field_name, value in (("params", "surface:", design.surface),
-                                         ("unit", "tests:", design.tests)):
-            said = design.flow.get(stage)
-            if said == RUN and not value:
-                out.append(f"flow: {stage} says run and {field_name} is empty — "
-                           f"the stage has nothing to act on")
-            elif said == NA and value:
-                out.append(f"flow: {stage} says n/a and {field_name} names "
-                           f"{value} — one of the two is wrong")
+    # Two stages are decided by a field this manifest already has, so a row the
+    # design writes for them is checked against it rather than trusted: stating
+    # the same fact twice is how the two copies come to disagree. An inherited
+    # `run` is not a claim of the design's, and `stage_verdict` derives n/a.
+    for stage, field_name, value in (("params", "surface:", design.surface),
+                                     ("unit", "tests:", design.tests)):
+        said = design.flow.get(stage) if stage in design.declared else None
+        if said == RUN and not value:
+            out.append(f"flow: {stage} says run and {field_name} is empty — "
+                       f"the stage has nothing to act on")
+        elif said == NA and value:
+            out.append(f"flow: {stage} says n/a and {field_name} names "
+                       f"{value} — one of the two is wrong")
 
     out.extend(harness_key_problems(design))
     out.extend(_check_signoff_drc(design))
@@ -721,7 +647,10 @@ def problems(design: Design, root: Path | None = None) -> list[str]:
     for other in known_designs(base):
         if other == design.name:
             continue
-        theirs = load(other, base, hdl="")
+        try:
+            theirs = load(other, base, hdl="")
+        except M.ManifestError:
+            continue                   # its own `check` reports it
         if theirs.build and theirs.build == design.build:
             out.append(f"build: {design.build} is also {other}'s build root — "
                        "two designs would overwrite each other's artifacts")
@@ -922,7 +851,9 @@ def cmd_stages(args) -> int:
         verdict, reason = d.stage_verdict(stage)
         if verdict == RUN:
             run += 1
-            print(f"  {stage:<12} run")
+            inherited = stage not in d.declared and d.rows.get(stage) is not None \
+                and d.rows[stage].inherited
+            print(f"  {stage:<12} run{'   ' + M.INHERITED if inherited else ''}")
         elif stage in d.unserved:
             # Skipped like any n/a stage, but a different claim: the design is
             # owed what the stage does and the repository's stage cannot
@@ -1010,7 +941,12 @@ def cmd_check(args) -> int:
     names = [args.design] if args.design else known_designs()
     bad = 0
     for name in names:
-        d = load(name, hdl="")         # what the manifest declares, every front end
+        try:
+            d = load(name, hdl="")     # what the manifest declares, every front end
+        except M.ManifestError as err:
+            bad += 1
+            print(f"{name}: 1 problem(s)\n  - {err}")
+            continue
         errs = problems(d)
         todo = gaps(d)
         if errs:

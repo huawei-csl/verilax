@@ -11,6 +11,37 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-15 — The manifests are YAML with one reader, and stages default per class
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `30-interfaces/design-manifest.md`, `30-interfaces/stages.md`,
+  `30-interfaces/messages.md`, `30-interfaces/python-api.md`, the
+  `10-architecture/manifest/` catalogue · prefixes `DES` `STG` `CLI` `D` ·
+  baseline `spec-v0.1`
+- **Kind:** modified
+- **Source:** the weekly review of 2026-12-14 (manifests that are YAML, one
+  reader, stage defaults per design class), accepted by the user, and the
+  user's choices of 2026-12-15 recorded in [[D-0046]].
+- **Clauses added:** `DES-FLOW-002` (each stage has a default per class; a
+  design lists only its deviations; an inherited reason is marked);
+  `CLI-API-006` (`scripts/manifest.py`'s names); `D-0046`.
+- **Clauses modified:** `DES-MAN-001` (`flow:` optional, `class:` chooses the
+  defaults, an inherited `run` is not a claim); `DES-SYN-001` (YAML through
+  `scripts/manifest.py`, every scalar a string, a repeated key refused);
+  `DES-FLOW-001` (a skip row is a `verdict:`/`why:` map, the one-line form
+  refused by name, a row repeating its default refused); `STG-STAGE-001` (the
+  `default` field); `CLI-MSG-001` and `CLI-MSG-002` (the reader's and the
+  defaults' messages; the stage-list cross-check between two readers is gone
+  with the second reader); `CLI-API-002` (`M`, `_HARNESS`); `CLI-API-005`
+  (`Design.rows`, `declared`, `shape`); every stage clause of
+  `07-stages.md`, regenerated with its `default:`; `STG-MAP-002` (a design
+  answers by its own row or its class's default, so a new stage edits
+  `harness.yaml`); `VER-DES-001` (what `check` refuses now). No `since=` or
+  baseline change.
+- **Invalidates:** nothing counted. Every design resolves to the same verdict
+  for every stage as before; one reason (a design's `rtlsim`) regains the
+  sentence the old reader dropped.
+
 ### 2026-12-15 — every run writes a candidate results ledger
 
 - **Author:** agent · **Commit:** this entry's

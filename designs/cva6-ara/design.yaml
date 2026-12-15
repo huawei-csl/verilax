@@ -67,10 +67,11 @@ vt: RVT
 # the clause's `static IR drop` and `dynamic IR drop` rows when it runs.
 ir-limit: CON-IR-001
 
-# What the flow does for this design, stage by stage, in the order it runs them.
-# Every stage `harness.yaml` declares has a row here and `scripts/design.py
-# check` refuses a manifest that is missing one: a stage added to the flow is a
-# question every design has to answer, and silence would answer it by skipping.
+# Where the flow does something else for this design than its class's default.
+# Every stage `harness.yaml` declares has a `default:` for each class
+# (`scripts/manifest.py defaults <class>`); a stage not listed here takes it, and
+# is marked inherited wherever its reason is printed. So every stage is still
+# answered for, and a stage added to the flow edits `harness.yaml` alone.
 #
 #   run        the flow runs it. Whether it SUCCEEDS is a question for the run
 #   n/a        this design has no need of what the stage does, with the reason
@@ -78,59 +79,65 @@ ir-limit: CON-IR-001
 #              it — the flow skips it either way, and `scripts/harness.py` reads
 #              the two apart, so an unserved stage never excuses a harness role
 flow:
-  deps:          run
-  spec:          run
-  params:        n/a       no clause-to-code surface map is declared for this design
-  unit:          n/a       no test root is declared for this design
-  impl:          n/a       the implementation is the SoC workspace's vendored SystemVerilog; this tree
-    projects it (D-0004), it does not generate it. The RTL is vendored at designs/cva6-ara/hw/ —
-    Ara pinned at ab4158ae plus the patch set under hw/ara-patches/, which reproduces the SoC workspace's
-    simulation RTL; see hw/README.md for what is still upstream's and what the measured delta is
-  impl-gate:     n/a       this gate is pyCircuit's own (scripts/ndf2rtl.py drives a DSL
-    through pycc); this design's implementation is hand-crafted SystemVerilog, so what it is
-    owed is a gate that holds RTL against the NDF, and that is a different stage from this one
-  rtl:           n/a       same — there is no pyCircuit source to lower, and emitting one would fork
-    upstream Ara
-  cdc:           n/a       one clk_i and one asynchronous rst_ni, and no clock domain crossing
-    inside the complex (ARCH-CLK-001), so there is no crossing to check
-  upf:           n/a       one supply and no power intent: the tree declares no power domain,
-    isolation, level shifting, retention or power switch, so there is no UPF to write or check
-  backends:      n/a       same as rtl — there is no pyCircuit source to lower
-  check-pycc:    n/a       same as rtl — there is no pyCircuit source to lower
-  soc:           run
-  fw:            run
-  rtlsim:        run
-  conform-rtl:   run
-  check-backends: n/a       same as rtl — there is no pyCircuit source, so there are no two
-    lowerings to compare. What this design is still not given here is an INDEPENDENT reference:
-    its conform-* oracle is its own self-checking programs (oracle level `self`), so nothing yet
-    compares it against something that is not itself. D-0004 puts tape-out verification
-    upstream; that gap is about what THIS repository can establish
-  sweep:         n/a       same boundary (D-0004)
-  coverage:      n/a       same boundary (D-0004)
-  isa:           n/a       the conformance target is the RISC-V unprivileged and vector
-    specifications, which are not in this repository
-  synth:         run
-  lec:           n/a       needs a netlist this repository does not produce
-  conform-synth: run
-  dft:           unserved  no stage here checks DFT rules, inserts scan or memory BIST, or generates
-    test patterns, and a manufactured part is owed all of it (docs/industrial-tasks.md)
-  pnr:           run
-  drift:         run
-  conform-pnr:   run
-  signoff:       run
-  power:         n/a       the SoC workspace owns this design's physical implementation, so there is
-    no layout here whose power this repository could measure
-  sta-si:        unserved  pnr times the final layout on its extracted SPEF across ASAP7's corners,
-    in one functional mode; nothing here analyses crosstalk or times a test mode
-  ir-em:         run
-  antenna:       run
-  eco:           unserved  a change here re-runs the flow from its first stale stage, a
-    re-implementation; nothing applies a verified change to the routed layout
-  dfm-fill:      unserved  ASAP7 as vendored in ORFS defines no fill, so the fill step copies the
-    routed database; nothing here checks density, CMP or lithography rules
-  tapeout:       unserved  ASAP7 is a predictive PDK with no foundry behind it: no seal ring,
-    scribe, PCM, layer map or job deck exists to finish a die against
-  esl:           n/a       no performance model in this repository models this design
-  model:         n/a       model/tests exercises that performance model
-  perf:          n/a       there is no performance model here to compare against the RTL
+  impl:
+    verdict: n/a
+    why: >-
+      the implementation is the SoC workspace's vendored SystemVerilog; this tree projects
+      it (D-0004), it does not generate it. The RTL is vendored at designs/cva6-ara/hw/ —
+      Ara pinned at ab4158ae plus the patch set under hw/ara-patches/, which reproduces
+      the SoC workspace's simulation RTL; see hw/README.md for what is still upstream's
+      and what the measured delta is
+  impl-gate:
+    verdict: n/a
+    why: >-
+      this gate is pyCircuit's own (scripts/ndf2rtl.py drives a DSL through pycc); this
+      design's implementation is hand-crafted SystemVerilog, so what it is owed is a gate
+      that holds RTL against the NDF, and that is a different stage from this one
+  rtl:
+    verdict: n/a
+    why: >-
+      same — there is no pyCircuit source to lower, and emitting one would fork upstream
+      Ara
+  cdc:
+    verdict: n/a
+    why: >-
+      one clk_i and one asynchronous rst_ni, and no clock domain crossing inside the
+      complex (ARCH-CLK-001), so there is no crossing to check
+  backends:
+    verdict: n/a
+    why: >-
+      same as rtl — there is no pyCircuit source to lower
+  check-pycc:
+    verdict: n/a
+    why: >-
+      same as rtl — there is no pyCircuit source to lower
+  check-backends:
+    verdict: n/a
+    why: >-
+      same as rtl — there is no pyCircuit source, so there are no two lowerings to
+      compare. What this design is still not given here is an INDEPENDENT reference: its
+      conform-* oracle is its own self-checking programs (oracle level `self`), so nothing
+      yet compares it against something that is not itself. D-0004 puts tape-out
+      verification upstream; that gap is about what THIS repository can establish
+  sweep:
+    verdict: n/a
+    why: >-
+      same boundary (D-0004)
+  coverage:
+    verdict: n/a
+    why: >-
+      same boundary (D-0004)
+  isa:
+    verdict: n/a
+    why: >-
+      the conformance target is the RISC-V unprivileged and vector specifications, which
+      are not in this repository
+  lec:
+    verdict: n/a
+    why: >-
+      needs a netlist this repository does not produce
+  power:
+    verdict: n/a
+    why: >-
+      the SoC workspace owns this design's physical implementation, so there is no layout
+      here whose power this repository could measure

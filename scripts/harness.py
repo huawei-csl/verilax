@@ -50,9 +50,9 @@ live run, and so which of them `scripts/wt.sh rm` may remove. `todo` and
 `worktrees` print each alone. Both are read, never recorded: `TODO.md` is the
 one list and git is the one record of what landed.
 
-Stdlib only, single file, no repository imports beyond `design.py` itself — the
-contract `scripts/design.py`, `scripts/ndf.py` and
-`scripts/design-consistency.py` keep, and for the same reason.
+Both manifests are read by `scripts/manifest.py`, the one reader (TODO #197),
+which needs PyYAML; beyond it and `design.py` this file imports nothing of the
+repository's, and nothing outside the standard library.
 """
 from __future__ import annotations
 
@@ -128,64 +128,14 @@ def table(head: tuple[str, ...], rows: list[tuple], plain: list[tuple] | None = 
 # ---------------------------------------------------------------- the manifest
 
 def read_yaml(text: str) -> dict:
-    """`harness.yaml` — a reader for this file's shape, not a YAML implementation.
-
-    Two-space nesting, `key: value` scalars, nested maps, `[a, b]` flow lists and
-    `|` block scalars. That is the whole subset the manifest uses, and keeping it
-    to one this file can read in forty lines is what lets the shell stages call
-    it before anything has been installed. Anything richer belongs in prose
-    inside a block scalar, where it is read by people rather than parsed.
-    """
-    root: dict = {}
-    stack: list[tuple[int, dict]] = [(-1, root)]
-    lines = text.splitlines()
-    i = 0
-
-    while i < len(lines):
-        raw = lines[i]
-        i += 1
-        if not raw.strip() or raw.lstrip().startswith("#"):
-            continue
-        indent = len(raw) - len(raw.lstrip())
-        key, sep, value = raw.strip().partition(":")
-        if not sep:
-            raise SystemExit(f"harness.yaml:{i}: not a key: {raw.strip()!r}")
-        key, value = key.strip(), value.strip()
-
-        while stack and indent <= stack[-1][0]:
-            stack.pop()
-        parent = stack[-1][1]
-
-        if value == "|":                                   # block scalar
-            block: list[str] = []
-            while i < len(lines):
-                nxt = lines[i]
-                if nxt.strip() and (len(nxt) - len(nxt.lstrip())) <= indent:
-                    break
-                block.append(nxt)
-                i += 1
-            pad = min((len(b) - len(b.lstrip()) for b in block if b.strip()), default=0)
-            parent[key] = "\n".join(b[pad:] for b in block).strip("\n")
-        elif not value:                                    # a nested map opens
-            child: dict = {}
-            parent[key] = child
-            stack.append((indent, child))
-        elif value.startswith("[") and value.endswith("]"):
-            inner = value[1:-1].strip()
-            parent[key] = [one.strip() for one in inner.split(",") if one.strip()]
-        else:
-            parent[key] = _strip_comment(value)
-    return root
-
-
-def _strip_comment(value: str) -> str:
-    return value.split(" #", 1)[0].strip() if " #" in value else value.strip()
+    """`harness.yaml`'s text, parsed by `scripts/manifest.py` (TODO #197)."""
+    return DM.M.read(text, "harness.yaml")
 
 
 def load() -> dict:
     if not MANIFEST.is_file():
         raise SystemExit(f"harness: no manifest at {MANIFEST.relative_to(REPO_ROOT)}")
-    return read_yaml(MANIFEST.read_text())
+    return DM.M.harness(MANIFEST)
 
 
 # ---------------------------------------------------------------- resolution
@@ -802,13 +752,14 @@ def make_text(text: str) -> list[str]:
 
 
 def top_level_value(text: str, key: str) -> str:
-    """`key:`'s value at the top level of a `design.yaml`, comment stripped as
-    `scripts/design.py` strips it, or "" when the key is not there."""
-    for line in text.splitlines():
-        if line.startswith(f"{key}:"):
-            value = line[len(key) + 1:]
-            return value.split("#", 1)[0].strip()
-    return ""
+    """`key:`'s value at the top level of a `design.yaml`, read by
+    `scripts/manifest.py`, or "" when the key is not there or the text is not
+    a manifest (then only mtime can answer, as for an unreadable file)."""
+    try:
+        value = DM.M.read(text).get(key, "")
+    except DM.M.ManifestError:
+        return ""
+    return value.strip() if isinstance(value, str) else ""
 
 
 def input_digest(io: dict, where: str) -> str:
@@ -1669,17 +1620,13 @@ def cmd_check(args) -> int:
             print(f"role {name}: provenance {role.get('provenance')!r} is not declared")
             bad += 1
 
-    # ---- the stage map, against the flow it describes -----------------------
+    # ---- the stage map: every stage answers for every class -----------------
+    # `design.py` takes its stage list from the same reader (scripts/manifest.py),
+    # so the two can no longer disagree; what can go wrong is a stage with no
+    # default, or one that leaves a class unanswered (TODO #197).
     every = stages(manifest)
-    if list(every) != list(DM.STAGES):
-        extra = [s for s in every if s not in DM.STAGES]
-        absent = [s for s in DM.STAGES if s not in every]
-        if extra or absent:
-            print(f"stages: {extra or absent} is in one of stages: and "
-                  f"scripts/design.py STAGES and not the other")
-        else:
-            print("stages: the same names in a different ORDER from "
-                  "scripts/design.py STAGES — the order IS the flow")
+    for problem in DM.M.default_problems(manifest):
+        print(problem)
         bad += 1
 
     for name, stage in every.items():

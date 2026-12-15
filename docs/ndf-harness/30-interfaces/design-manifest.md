@@ -1,7 +1,8 @@
 # `design.yaml` — what a design brings to the harness
 
 The design's own manifest, `designs/<name>/design.yaml`, as far as the harness
-reads it. `scripts/design.py` is its reader. The fields a design's own flow
+reads it. It is YAML, and `scripts/manifest.py` is its one reader, used by
+`scripts/design.py` and `scripts/harness.py` alike ([[D-0046]]). The fields a design's own flow
 stages read, such as clock targets and tool caps, belong to those stages and are
 not listed here.
 
@@ -16,9 +17,9 @@ relative to the design's own directory. The harness reads these fields:
 design       optional   the design's name; without it, its directory under designs/
 title        optional   one line
 ndf          required   its NDF tree, a directory that exists
-class        required   dataflow | compute (HAR-CLASS-001)
+class        required   dataflow | compute (HAR-CLASS-001); it chooses the stage defaults (DES-FLOW-002)
 build        required   its build root; no two designs may share one
-flow         required   one row per declared stage (DES-FLOW-001)
+flow         optional   a row for each stage where the design differs from its class's default (DES-FLOW-001)
 harness      optional   role -> path, for a role bound by manifest:harness.<role>
 tests        optional   its test root
 surface      optional   its NDF-to-code surface map
@@ -29,10 +30,12 @@ rtl-<hdl>    optional   the same design in another front end (spire): source roo
 A design MUST write under its `build:` root and nowhere else. A run of a
 `rtl-<hdl>:` view writes under `<build>/<hdl>`, which lies inside it.
 
-Two stages are decided by a field this manifest already has, so their rows are
-checked against it rather than trusted. `params` MUST NOT say `run` while
-`surface:` is empty, and MUST NOT say `n/a` while `surface:` names a map. The
-same two rules hold between `unit` and `tests:`.
+Two stages are decided by a field this manifest already has, so a row the
+design writes for them is checked against it rather than trusted. `params` MUST
+NOT say `run` while `surface:` is empty, and MUST NOT say `n/a` while
+`surface:` names a map. The same two rules hold between `unit` and `tests:`. A
+`run` the design inherits is not its claim: with the field empty,
+`stage_verdict` derives `n/a` ([[CLI-MSG-001]]).
 
 Unlike the `harness.yaml` tables, this table is not a closed list. A design's
 own stages read further keys, such as `clock-ns:` and `signoff-drc:`. The schema
@@ -42,13 +45,19 @@ test therefore checks only the `required` rows here.
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=DES-MAN-001
      derived-from=scripts/design.py -->
 
-`scripts/design.py` reads `design.yaml` with its own reader, which MUST follow
+`design.yaml` MUST be YAML that `yaml.safe_load` accepts. `scripts/manifest.py`
+reads it, and `scripts/design.py` builds the design from what it returns, by
 these rules:
 
-- **Blank and comment lines** are skipped.
-- **A line at indent 0** is `key: value`. An empty value opens a section:
-  `rtl`, `rtl-<hdl>`, `harness` or `flow`. A non-empty value sets a scalar, and a trailing
-  ` # comment` is stripped from it. `signoff-drc:` is also whitespace-folded.
+- **Every scalar is a string**, the text as written: the reader resolves no
+  implicit type, so `0.25`, `6` and `true` arrive as `"0.25"`, `"6"` and
+  `"true"`. Comments are YAML's. A key written twice in one mapping MUST be
+  refused, where PyYAML alone would keep the second.
+- **A top-level key** with a scalar value sets that field. `signoff-drc:` is
+  whitespace-folded. `rtl`, `rtl-<hdl>`, `harness` and `flow` are mappings; a
+  mapping where a value belongs, or a value where a mapping belongs, is a
+  problem `check` reports (the `_scalar` and `_block` rows of
+  [[CLI-MSG-001]]).
 - **Under `rtl:`**, the keys are `root`, `top`, `entry`, `module`,
   `pycircuit` and `in-reset`. `entry` is the pyCircuit source file whose existence sets
   `DESIGN_HAS_IMPL`. `module` is the root `@ac.module` in `entry`, which a
@@ -78,13 +87,10 @@ these rules:
   declare leaves that design's view alone, so a loop over every design inside
   such a run still reads the others, and `check` reads every manifest as
   declared. `env` is the exception, and refuses ([[CLI-ENV-001]]).
-- **Under `harness:`**, each `role: path` line is one entry.
-- **Under `flow:`**, the first entry's indent is the block's indent. A line at
-  that indent is `<stage>: <verdict> <reason>`. The value is split at its
-  first space into verdict and reason, and everything after the first colon is
-  the value, so a reason may contain colons. A line indented deeper continues
-  the previous row's reason, joined with one space. The indent decides this, so
-  a wrapped line containing a colon is still prose.
+- **Under `harness:`**, each `role: path` key is one entry.
+- **Under `flow:`**, each key is a stage and its value a row ([[DES-FLOW-001]]).
+  A reason's runs of whitespace fold to one space, so a folded `>-` scalar
+  wrapped over several lines reads as one sentence, colons and all.
 - **Unknown keys** are ignored.
 - **The old two-block form**, `not-applicable:` or `unserved:` as top-level
   sections, MUST be refused by name by `check`. `read_manifest` appends
@@ -99,14 +105,41 @@ Each row of `flow:` MUST be one of these:
 
 ```text ndf:normative
 <stage>: run
-<stage>: n/a       <reason>
-<stage>: unserved  <reason>
+<stage>:
+  verdict: n/a | unserved | run
+  why: <reason>
 ```
 
-A reason MAY continue onto further lines, indented deeper than the row. A skip
-with no reason MUST be refused, because it is a suppression and not a claim. A
-row for a stage that `stages:` does not declare MUST be refused, and so MUST a
-verdict other than these three.
+`why` MAY be a folded block scalar (`why: >-`) wrapped over several lines. A
+skip with no `why` MUST be refused, because it is a suppression and not a
+claim; `run` takes one optionally. A row for a stage that `stages:` does not
+declare MUST be refused, and so MUST a verdict other than these three, a key
+other than `verdict` and `why`, and the one-line form this table had before
+[[D-0046]], a verdict followed by prose in one scalar, which is refused by name.
+
+A design lists only where it differs from its class ([[DES-FLOW-002]]). A row
+whose verdict and `why` both equal its class's default MUST be refused: it
+states one fact twice, and the copies would drift.
+
+## Each stage has a default per class {#DES-FLOW-002}
+<!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=DES-FLOW-001
+     derived-from=harness.yaml -->
+
+Each entry under `stages:` MUST carry `default:` ([[STG-STAGE-001]]): `run`, a
+`{verdict, why}` row for every class, or one such answer per class, keyed by
+the class names of [[HAR-CLASS-001]], naming every class. A stage a design's
+`flow:` does not list MUST take its class's default, so a stage added to
+`harness.yaml` is answered for every design without an edit to any of them.
+
+A default MUST be `run` unless the class makes the stage pointless (`n/a`) or
+nothing here serves any design (`unserved`), so a default never hides a gap that
+running the stage would show. `harness.py check` MUST refuse a stage with no
+default and a default that leaves a class unanswered ([[CLI-MSG-002]]).
+
+Every design still visibly answers for every stage. Wherever a reason is
+printed, an inherited one MUST be marked by leading it with `[inherited] `: the
+status board, `design.py stages` (which marks an inherited `run` too) and
+`harness.py report`.
 
 ## The `harness:` block names roles of its class {#DES-HAR-001}
 <!-- ndf: kind=req level=must layer=L2 status=draft since=0.1 refines=HAR-BIND-001

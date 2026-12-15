@@ -1,6 +1,6 @@
 ---
 name: flow-stage
-description: Change what the flow IS — add, remove or change a stage, declare an artifact a stage writes, answer for a stage in a design's `flow:` table, add a design, or edit `harness.yaml`, `design.yaml` or a stage's script. Adding a stage means editing `harness.yaml` and every `design.yaml` and the README's stage table — never `flow.sh` alone. For running the flow and reading its board, the `flow` skill.
+description: Change what the flow IS — add, remove or change a stage, declare an artifact a stage writes, answer for a stage in a design's `flow:` table, add a design, or edit `harness.yaml`, `design.yaml` or a stage's script. Adding a stage means editing `harness.yaml` (with its `default:` per design class) and the README's stage table — never `flow.sh` alone; a `design.yaml` changes only where a design differs from its class. For running the flow and reading its board, the `flow` skill.
 ---
 
 # Changing the flow: stages, manifests, designs
@@ -12,10 +12,10 @@ comes from its own `design.yaml`. Four stages keep a bash body in `flow.sh`
 because their logic is not a command; everything else about the flow is data
 (TODO #91, #92).
 
-**So a request to add, remove or change a stage is a change to `harness.yaml` and
-to every `designs/*/design.yaml`.** Editing `flow.sh` is the exception, not the
-starting point, and `scripts/design.py check` refuses the tree until every design
-has answered for the new stage. Every chunk of `harness.yaml` is also a clause of
+**So a request to add, remove or change a stage is a change to `harness.yaml`**,
+whose `default:` answers for every design of each class (TODO #197); a
+`designs/*/design.yaml` changes only where a design is the exception. Editing
+`flow.sh` is the exception, not the starting point. Every chunk of `harness.yaml` is also a clause of
 `docs/ndf-harness/`, so after any edit to it run `scripts/ndf2manifest.py
 --absorb` and commit the catalogue it rewrites; `test_ndf2manifest.py` fails until
 you do.
@@ -38,11 +38,12 @@ never a write in place.
 | File | Question it answers | Read it with |
 | --- | --- | --- |
 | `designs/<name>/ndf/ndf.yaml` | what the design **is** — normatively | `scripts/ndf.py` |
-| `designs/<name>/design.yaml` | where its things **live**, and which stages it **runs** | `scripts/design.py` |
-| `harness.yaml` | what a design of each class is **owed**, and what the flow **does** | `scripts/harness.py` |
+| `designs/<name>/design.yaml` | where its things **live**, and where it differs from its class's stage defaults | `scripts/design.py` (parsed by `scripts/manifest.py`) |
+| `harness.yaml` | what a design of each class is **owed**, what the flow **does**, and each stage's default per class | `scripts/harness.py` (parsed by `scripts/manifest.py`) |
 
-Never parse any of them a second time — each has one reader, and the readers are
-stdlib-only so the shell stages can call them before anything is installed.
+Never parse any of them a second time. `ndf.yaml` has `scripts/ndf.py`
+(stdlib-only); the other two have one reader between them, `scripts/manifest.py`,
+on PyYAML.
 
 ```sh
 scripts/harness.py stages          # the stage map: order, what each stage is, who owns it
@@ -144,23 +145,48 @@ gave it `at: 7 1`. `scripts/tests/test_pnr_gate.py`'s
 again and names the box to place, so this is a gate rather than a thing to
 remember.
 
-**3. Every `designs/*/design.yaml`, `flow:` — a row for the new stage.** The
-table answers for *every* stage, in the flow's order, and `design.py check`
-refuses a manifest with a row missing. That is deliberate: a new stage is a
-question each design has to answer, and an inclusion list would let silence
-answer it by skipping.
+**3. The stage's `default:`, and a `flow:` row only where a design differs.**
+Both manifests are YAML that `yaml.safe_load` reads, through
+`scripts/manifest.py` alone. Each `stages:` entry carries `default:`, what a
+design that does not list the stage answers — so a new stage is answered for
+every design at once, and `scripts/manifest.py defaults <class>` prints them:
+
+```yaml
+  <name>:
+    title: ...
+    map: ...
+    default: run                       # the same for every class
+    default:                           # or one answer for every class
+      verdict: unserved
+      why: >-
+        <why the repository cannot serve it, though every design is owed it>
+    default:                           # or one per class, naming each
+      dataflow:
+        verdict: n/a
+        why: >-
+          <why a block of this class has no need of what the stage does>
+      compute: run
+```
+
+A default is `run` unless the class makes the stage pointless (`n/a`) or
+nothing here serves any design (`unserved`), so it never hides a gap a run
+would show. Then, in each `designs/*/design.yaml` where the design is the
+exception, a row in its `flow:` table:
 
 ```yaml
 flow:
-  ...
-  <name>:        run
-  <name>:        n/a       <why this design has no need of what the stage does>
-  <name>:        unserved  <why the repository cannot serve it, though it is owed>
+  <name>: run
+  <name>:
+    verdict: n/a                       # or unserved
+    why: >-
+      <why THIS design differs from its class>
 ```
 
 Pick the verdict honestly. `n/a` and `unserved` are different claims and
 `harness.py` reads them apart — an `unserved` stage never lets a harness role
-report `n/a`. A skip with no reason fails `check`.
+report `n/a`. A skip with no `why` fails `check`, and so does a row that only
+repeats its class's default. An inherited reason prints as `[inherited] …` on
+the board, in `design.py stages` and in `harness.py report`.
 
 **4. `README.md` — the stage table and the counts.** The root README's stage
 table is the flow's shape restated for a reader who has not opened
@@ -221,20 +247,18 @@ checkable order; [`designs/README.md`](../../../designs/README.md) has the
 declares nothing about what a stage *is*. A design that needs a stage nobody has
 written yet is the one case that also adds to `harness.yaml`.
 
-## The manifest's YAML subset — three traps
+## The manifests' YAML — three traps
 
-`harness.py:read_yaml` is a reader for this file's shape, not a YAML
-implementation, and `scripts/tests/test_harness_manifest.py` asserts it agrees
-with a real parser over the whole file. So, in `harness.yaml`:
+`scripts/manifest.py` reads both files with PyYAML's `BaseLoader`: every scalar
+stays the string written, and a key written twice is refused. So:
 
-- **No `yes`/`no`/`true`/`false`.** PyYAML coerces them to booleans and this
-  reader keeps strings. Use a value that says something: `tier: verification`,
-  `needs-impl: required`, `on-exit-2: partial`.
-- **No bare integers in lists.** `at: 5 0`, not `at: [5, 0]`.
-- **No `: ` or ` #` inside a plain scalar**, and no quoting to escape it — the
-  quotes survive this reader and not the other. Prose goes in a `|` block, which
-  is what `why:`, `note:` and `missing:` are for.
-- No sequences of maps (`- key: v`); both blocks are maps keyed by name.
+- **A plain scalar cannot hold `: ` or ` #`.** Prose goes in a block scalar —
+  `|` in `harness.yaml`'s `why:`, `note:` and `missing:`, `>-` for a row's
+  `why:` in a `design.yaml` — or in quotes.
+- **No `yes`/`no`/`true`/`false` meant as words.** This reader keeps them as
+  strings, but anything else that reads the file with `safe_load` gets a bool.
+  Use a value that says something: `tier: verification`, `on-exit-2: partial`.
+- No sequences of maps (`- key: v`); the blocks are maps keyed by name.
 
 ## Before calling it done
 

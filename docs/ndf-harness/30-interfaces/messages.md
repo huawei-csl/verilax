@@ -1,7 +1,7 @@
 # Messages — the words the checks print
 
 The suite asserts on what `design.py check` and `harness.py check` say, not only
-on whether they refuse, for example "soc is n/a with no reason" or "is not one
+on whether they refuse, for example "soc: n/a with no why" or "is not one
 of". These tables give every message each check can emit, as a template:
 `{…}` holds the expression interpolated there, and `!r` means its `repr`.
 `scripts/tests/test_harness_ndf_api.py` re-renders the messages from each
@@ -13,9 +13,12 @@ there are any ([[CLI-DES-001]], [[CLI-HAR-001]]).
 The test reads each template from the source, so where it is written matters
 as much as its words. A `design.py` row MUST be the first argument of an
 `.append(...)` call written in the body of the function its `from` column
-names: `problems`, `gaps` (the `gap` rows) or `_check_signoff_drc`. A
-`harness.py` row MUST be the first argument of a `print(...)` call written in
-the body of `cmd_check` itself, not in a helper it calls. That argument is a
+names: `problems`, `gaps` (the `gap` rows), `_check_signoff_drc`,
+`_check_alt_rtl`, or the reader's `_scalar` and `_block`. A row whose `from` is
+`parse_row`, `resolve_flow`, `stage_default` or `default_problems` is the same,
+in that function of `scripts/manifest.py`, the one reader of both manifests
+([[D-0046]]). A `harness.py` row MUST be the first argument of a `print(...)`
+call written in the body of `cmd_check` itself, not in a helper it calls. That argument is a
 string or an f-string, possibly `+`-joined or split across adjacent literals.
 Each `{…}` holds the f-string's expression verbatim, with runs of whitespace
 folded to one space. A template is listed once, however many calls emit it.
@@ -25,7 +28,7 @@ folded to one space. A template is listed once, however many calls emit it.
      derived-from=scripts/design.py -->
 
 `problems()`, `_check_signoff_drc()` and `_check_alt_rtl()` MUST return these
-messages. `gaps()` MUST return the `gap` rows, for paths that are declared but
+messages; `problems()` returns the reader's and the `flow:` table's too. `gaps()` MUST return the `gap` rows, for paths that are declared but
 not yet on disk. `stage_verdict()` MUST give the two `derived` reasons for a
 `params` or `unit` row that its field decides, and the `derived-hdl` reasons
 for a pyCircuit-only stage of a view in another front end ([[DES-SYN-001]]),
@@ -41,7 +44,10 @@ problems | no build: root — the design has nowhere to write
 problems | no ndf: tree
 problems | {', '.join(design.legacy)} — the flow is one `flow:` table now, a row per stage saying run, n/a or unserved (TODO #91)
 problems | ndf: {design.ndf} does not exist
-problems | no flow: table — nothing says which stages this design runs
+problems | no class: — nothing says which defaults from harness.yaml apply
+problems | class: {design.harness_class!r} is not a class harness.yaml declares ({', '.join(M.classes(_HARNESS))})
+_scalar | {where} is a {'map' if isinstance(value, dict) else 'list'}, where one value belongs
+_block | {where} is not a block of `key: value` lines
 problems | rtl.root is set but rtl.top is not — nothing names the top module
 problems | rtl.root is set but rtl.entry is not — nothing names the file to run
 problems | rtl.pycircuit is {design.pycircuit!r} — the flow knows pyCircuit 6 (toolchains/pycircuit6) only; pyCircuit 4 is retired (its last pin is the tag legacy/pyc4-pnr on huawei-csl/pyCircuit)
@@ -49,11 +55,15 @@ problems | rtl.in-reset is set but rtl.module is not — only the pyCircuit wrap
 problems | rtl.in-reset entry {item!r} is not <port>=<non-negative integer>
 problems | rtl.pycircuit is 6 but rtl.module is not set — nothing names the pyCircuit root module in rtl.entry
 problems | build: {design.build} is also {other}'s build root — two designs would overwrite each other's artifacts
-problems | flow: no row for {stage!r} — every stage needs an answer
-problems | flow: {stage!r} is not a stage (see scripts/flow.sh --list)
-problems | flow: {stage} says {verdict!r}, which is not one of {', '.join(VERDICTS)}
+resolve_flow | flow: {stage!r} is not a stage (see scripts/flow.sh --list)
+resolve_flow | flow: {stage} repeats the {klass} class's default from harness.yaml — delete the row
+parse_row | {where}: {value.split(' ', 1)[0]!r} followed by prose is the old one-line form — write it as verdict: and why:
+parse_row | {where}: {value!r} is not one of {', '.join(VERDICTS)}
+parse_row | {where}: a row is `run`, or a map with verdict: and why:
+parse_row | {where}: {key!r} is not a key a row takes (verdict, why)
+parse_row | {where}: verdict {verdict!r} is not one of {', '.join(VERDICTS)}
+parse_row | {where}: {verdict} with no why — an unexplained skip is a suppression
 problems | flow: {stage} says run and {field_name} is empty — the stage has nothing to act on
-problems | flow: {stage} is {verdict} with no reason — an unexplained skip is a suppression
 problems | flow: {stage} says n/a and {field_name} names {value} — one of the two is wrong
 _check_alt_rtl | {where} {hdl!r} is not a front end the flow knows ({', '.join(HDLS)})
 _check_alt_rtl | {where} declares a second front end for a design with no rtl: root and top — it would have nothing to be a variant of
@@ -76,6 +86,11 @@ derived-hdl | check-pycc: a check of the pyCircuit toolchain, which a {hdl} buil
 
 In the `_check_alt_rtl` rows, `where` is the block's key as the manifest spells
 it, `rtl-<hdl>:`.
+
+In the `parse_row` rows, `where` is `flow: <stage>` for a design's row and
+`harness.yaml: stages.<stage>.default[.<class>]` for a stage's default, which
+`harness.py check` prints. In the `_scalar` and `_block` rows it is the key as
+the manifest spells it, `rtl.top` or `flow:`.
 
 In the two `flow:` rows that name a field, `field_name` is the key as the
 manifest spells it, colon included: `surface:` for `params`, `tests:` for
@@ -101,14 +116,17 @@ are `front` in two: `far` is its two rules that reach 1 mm, `near` the rest.
      derived-from=scripts/harness.py -->
 
 `harness.py check` MUST print these messages, one per problem, then `ok: 0
-problem(s)` or `FAIL: <n> problem(s)`:
+problem(s)` or `FAIL: <n> problem(s)`. For a stage's `default:` it prints the
+`stage_default` and `default_problems` rows, and a malformed default's
+`parse_row` rows from [[CLI-MSG-001]]:
 
 ```text ndf:normative
 from | template
 cmd_check | role {name}: generator {gen!r} is not declared under generators:
 cmd_check | role {name}: provenance {role.get('provenance')!r} is not declared
-cmd_check | stages: {extra or absent} is in one of stages: and scripts/design.py STAGES and not the other
-cmd_check | stages: the same names in a different ORDER from scripts/design.py STAGES — the order IS the flow
+stage_default | {where} is missing — every stage answers for a design that does not list it
+stage_default | {where} gives no answer for the {klass!r} class
+default_problems | harness.yaml: stages.{stage}.default.{key} is not a class ({', '.join(classes(h))})
 cmd_check | stage {name}: no map: — the stage table has a column for who owns it
 cmd_check | stage {name}: reuse: {stage['reuse']} and no reuse-why: — --freshness prints that line as the verdict's reason
 cmd_check | stage {name}: reuse-why: with no reuse: — it explains nothing

@@ -20,6 +20,7 @@ field. `reuse-why` is an example: it is required beside `reuse`.
 ```text ndf:normative
 title        required   what the stage does
 map          required   who owns it, in the short form the stage table prints
+default      required   what a design that does not list the stage answers: run, a verdict and why, or one per class (DES-FLOW-002)
 why          optional   why the stage is shaped as it is
 tier         optional   verification: it checks the stage above it
 run          optional   bash | python | direct: how owner is invoked

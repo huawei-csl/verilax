@@ -928,11 +928,12 @@ generators:
 # to the shell in one eval, the way `scripts/design.py env` already does for a
 # design's paths (TODO #91).
 #
-# Which stages a given design RUNS is still its own manifest's business, not this
-# one's: the `flow:` table in `designs/<name>/design.yaml` answers for every
-# stage below with `run`, `n/a` or `unserved`, and `design.py:stage_verdict()`
-# reads the last two apart. This block says what a stage IS; that table says
-# whether this design has it.
+# Which stages a given design RUNS is still its own manifest's business: each
+# stage's `default:` below answers for a design of each class, and the `flow:`
+# table in `designs/<name>/design.yaml` lists where that design differs, with
+# `run`, `n/a` or `unserved`; `design.py:stage_verdict()` reads the last two
+# apart. This block says what a stage IS and what a class usually needs of it;
+# that table says where this design is the exception.
 #
 # Fields, and every one of them was a hand-written line in `flow.sh` before:
 #
@@ -983,11 +984,19 @@ generators:
 #   reuse         never — the stage is outside the freshness model both ways
 #   reuse-why     why, and required beside `reuse`
 #   why           why the stage is shaped as it is
+#   default       what a design that does not list the stage in its `flow:` table
+#                 answers for it: `run`, one `{verdict, why}` for every class, or one
+#                 answer per class (`dataflow:`, `compute:`). `run` unless the class
+#                 makes the stage pointless (`n/a`) or nothing here serves any design
+#                 (`unserved`), so a default never hides a gap a run would show.
+#                 A design lists only where it differs, and an inherited reason is
+#                 printed marked `[inherited]` (TODO #197, `scripts/manifest.py`)
 stages:
 
   deps:
     title: submodules + the design's pyCircuit compiler present
     map: (this script)
+    default: run
     body: shell
     why: |
       Probes the pin of pyCircuit (`pycircuit` and sv2v) for a design that names an
@@ -1000,6 +1009,7 @@ stages:
     title: |
       NDF lint: zero errors + coverage
     map: scripts/ndf-check.sh --strict
+    default: run
     tier: verification
     run: bash
     owner: scripts/ndf-check.sh --strict --design <name>
@@ -1036,6 +1046,7 @@ stages:
   params:
     title: parameters.py vs the NDF clauses
     map: the design's surface map
+    default: run
     tier: verification
     run: python
     owner: |
@@ -1059,6 +1070,7 @@ stages:
   unit:
     title: Python unit + integration tests
     map: pytest <the design's tests>
+    default: run
     tier: verification
     run: python
     requires: <repo>/<tests>
@@ -1093,6 +1105,7 @@ stages:
   impl:
     title: a pyCircuit implementation of the NDF
     map: scripts/ndf2rtl.py
+    default: run
     body: shell
     reuse: never
     reuse-why: |
@@ -1116,6 +1129,7 @@ stages:
   impl-gate:
     title: the implementation against the NDF's own gate
     map: scripts/ndf2rtl.py --gate-only
+    default: run
     tier: verification
     run: python
     needs-impl: required
@@ -1149,6 +1163,7 @@ stages:
   rtl:
     title: Python -> IR -> Verilog
     map: hdl/scripts/gen-rtl.sh
+    default: run
     gate-title: single-driver check + yosys elaboration
     gate-map: hdl/scripts/gen-rtl.sh --check
     needs-impl: required
@@ -1162,6 +1177,11 @@ stages:
   cdc:
     title: clock- and reset-domain crossings checked in the RTL
     map: no CDC/RDC check here
+    default:
+      verdict: unserved
+      why: >-
+        the tree states no clock-domain clause, so a crossing check is owed until it
+        does, and nothing here runs one
     tier: verification
     missing: |
       a clock- and reset-domain crossing check of the RTL (F12)
@@ -1178,6 +1198,11 @@ stages:
   upf:
     title: power intent (UPF) against the RTL
     map: no power-intent check here
+    default:
+      verdict: n/a
+      why: >-
+        one supply and no power intent: the tree declares no power domain, isolation,
+        level shifting, retention or power switch, so there is no UPF to write or check
     tier: verification
     missing: |
       a power-intent file and its checks (F04, F09, F14, F21, B22)
@@ -1194,6 +1219,7 @@ stages:
   backends:
     title: one IR -> C++ and Verilog
     map: hdl/scripts/gen-backends.sh
+    default: run
     gap: hdl/scripts/gen-backends.sh --design <name>
     needs-impl: required
     owner: hdl/scripts/gen-backends.sh --design <name> --out <gen>
@@ -1204,6 +1230,7 @@ stages:
   check-pycc:
     title: pyCircuit against a Python reference, on a fixed repro circuit
     map: hdl/verif/verify_rtl.py
+    default: run
     tier: verification
     needs:
       verilator: it verilates the emitted netlist to run it
@@ -1229,6 +1256,12 @@ stages:
   soc:
     title: the SoC's register blocks and memory map, generated
     map: designs/<name>/hw/tools/gen-soc.sh
+    default:
+      dataflow:
+        verdict: n/a
+        why: >-
+          no SoC and no register map are generated for this design
+      compute: run
     on-exit-42: missing
     run: bash
     owner: designs/<name>/hw/tools/gen-soc.sh
@@ -1256,6 +1289,12 @@ stages:
   fw:
     title: the design's test programs, compiled
     map: scripts/fw.sh
+    default:
+      dataflow:
+        verdict: n/a
+        why: >-
+          this block executes no programs, so there are none to build
+      compute: run
     run: bash
     owner: scripts/fw.sh --design <name>
     gap: scripts/fw.sh --design <name>
@@ -1284,6 +1323,7 @@ stages:
   rtlsim:
     title: an RTL simulator of the design (Verilator)
     map: hdl/scripts/rtlsim.sh
+    default: run
     on-exit-42: missing
     run: bash
     owner: hdl/scripts/rtlsim.sh --design <name> --build
@@ -1332,6 +1372,7 @@ stages:
   conform-rtl:
     title: the design's oracle vs the emitted Verilog
     map: hdl/scripts/conform.sh
+    default: run
     on-exit-42: missing
     gap: hdl/scripts/conform.sh --design <name> --against rtl
     tier: verification
@@ -1373,6 +1414,13 @@ stages:
   check-backends:
     title: pyCircuit's C++ vs the emitted Verilog, per cycle, on a program
     map: designs/<name>/sim/verif/verify_system.sh
+    default:
+      dataflow:
+        verdict: n/a
+        why: >-
+          system verification replays program traces against an interface this block
+          does not have
+      compute: run
     on-exit-42: missing
     tier: verification
     needs:
@@ -1418,6 +1466,12 @@ stages:
   sweep:
     title: the same across a program corpus
     map: designs/<name>/sim/verif/sweep_traces.sh
+    default:
+      dataflow:
+        verdict: n/a
+        why: >-
+          there is no program corpus to sweep
+      compute: run
     on-exit-42: missing
     tier: verification
     run: bash
@@ -1451,6 +1505,7 @@ stages:
   coverage:
     title: how much of the interface that exercised
     map: hdl/scripts/port_coverage.py
+    default: run
     on-exit-42: missing
     tier: verification
     run: python
@@ -1482,6 +1537,13 @@ stages:
   isa:
     title: retire stream vs an architecture model
     map: designs/<name>/sim/verif/verify_isa.sh
+    default:
+      dataflow:
+        verdict: n/a
+        why: >-
+          this block has no programmer-visible architecture, so there is nothing to
+          conform to
+      compute: run
     on-exit-42: missing
     tier: verification
     run: bash
@@ -1544,6 +1606,7 @@ stages:
   synth:
     title: Verilog -> ASAP7 gate netlist + area
     map: hdl/scripts/synth.sh
+    default: run
     gap: hdl/scripts/synth.sh --design <name>
     needs-impl: rtl
     needs:
@@ -1578,6 +1641,7 @@ stages:
   lec:
     title: netlist == RTL, module by module
     map: hdl/scripts/lec.sh
+    default: run
     gap: hdl/scripts/lec.sh --design <name>
     tier: verification
     needs-impl: required
@@ -1600,6 +1664,7 @@ stages:
   conform-synth:
     title: the same oracle vs the MAPPED netlist
     map: hdl/scripts/conform.sh
+    default: run
     on-exit-42: missing
     gap: hdl/scripts/conform.sh --design <name> --against synth
     tier: verification
@@ -1612,6 +1677,11 @@ stages:
   dft:
     title: scan insertion and test patterns (ATPG)
     map: no DFT here
+    default:
+      verdict: unserved
+      why: >-
+        no stage here checks DFT rules, inserts scan or memory BIST, or generates test
+        patterns, and a manufactured part is owed all of it (docs/industrial-tasks.md)
     missing: |
       scan insertion and automatic test-pattern generation (F05, F13, F25, F28)
       nothing here checks DFT rules, stitches scan chains, inserts compression, memory BIST or boundary scan, or generates and grades stuck-at and transition patterns
@@ -1626,6 +1696,7 @@ stages:
   pnr:
     title: RTL -> ORFS synth, placed, routed, GDS
     map: hdl/scripts/pnr.sh + ORFS
+    default: run
     body: shell
     needs-impl: rtl
     on-exit-2: partial
@@ -1655,6 +1726,7 @@ stages:
   drift:
     title: synthesis's area and fmax vs the routed result, as an error with a limit
     map: scripts/drift.py
+    default: run
     tier: verification
     run: python
     owner: scripts/drift.py --build <build> --variant <variant> --top <top>
@@ -1684,6 +1756,7 @@ stages:
   conform-pnr:
     title: the same oracle vs the ROUTED netlist
     map: hdl/scripts/conform.sh
+    default: run
     on-exit-42: missing
     gap: hdl/scripts/conform.sh --design <name> --against pnr
     tier: verification
@@ -1696,6 +1769,7 @@ stages:
   signoff:
     title: DRC + LVS + gate-level sim of the GDS
     map: hdl/scripts/signoff.sh
+    default: run
     tier: verification
     body: shell
     needs-impl: rtl
@@ -1739,6 +1813,7 @@ stages:
   power:
     title: post-layout power from simulated activity
     map: hdl/scripts/power.sh
+    default: run
     on-exit-42: missing
     tier: verification
     needs-stage: pnr
@@ -1814,6 +1889,11 @@ stages:
   sta-si:
     title: signoff STA on extracted parasitics, with signal integrity
     map: no signoff STA here
+    default:
+      verdict: unserved
+      why: >-
+        pnr times the final layout on its extracted SPEF across ASAP7's corners, in one
+        functional mode; nothing here analyses crosstalk or times a test mode
     tier: verification
     missing: |
       signoff timing with signal integrity, in every mode (B13, B15)
@@ -1831,6 +1911,7 @@ stages:
   ir-em:
     title: IR drop of the power grid, held to the NDF's limit
     map: hdl/scripts/orfs_checks.py ir-em
+    default: run
     tier: verification
     needs-stage: pnr
     admits-partial: by-block
@@ -1885,6 +1966,7 @@ stages:
   antenna:
     title: antenna check of the routed layout
     map: hdl/scripts/orfs_checks.py antenna
+    default: run
     tier: verification
     needs-stage: pnr
     admits-partial: by-block
@@ -1917,6 +1999,11 @@ stages:
   eco:
     title: an engineering change order applied to the routed layout
     map: no ECO here
+    default:
+      verdict: unserved
+      why: >-
+        a change here re-runs the flow from its first stale stage, a re-implementation;
+        nothing applies a verified change to the routed layout
     missing: |
       an incremental, verified change to a finished layout (functional, timing or metal-only ECO)
       a change here re-runs the flow from its first stale stage (--reuse), which is a re-implementation and not an ECO
@@ -1931,6 +2018,11 @@ stages:
   dfm-fill:
     title: metal fill, density and DFM rules
     map: no fill/DFM here
+    default:
+      verdict: unserved
+      why: >-
+        ASAP7 as vendored in ORFS defines no fill, so the fill step copies the routed
+        database; nothing here checks density, CMP or lithography rules
     missing: |
       metal, poly and diffusion fill and the DFM checks (B19, B20)
       ASAP7 as vendored in ORFS defines no fill, so ORFS's fill step copies the routed database unchanged
@@ -1943,6 +2035,11 @@ stages:
   tapeout:
     title: chip finishing and the tapeout package
     map: no tapeout here
+    default:
+      verdict: unserved
+      why: >-
+        ASAP7 is a predictive PDK with no foundry behind it: no seal ring, scribe, PCM,
+        layer map or job deck exists to finish a die against
     missing: |
       chip finishing and the tapeout package (B21, B24)
       ASAP7 is a predictive PDK with no foundry behind it, so there is no seal ring, scribe line, PCM, layer map or job deck to finish a die or write a tapeout package against
@@ -1955,6 +2052,10 @@ stages:
   esl:
     title: an ESL performance model (side path)
     map: designs/<name>/model/scripts/cycle_model.py
+    default:
+      verdict: n/a
+      why: >-
+        no performance model in this repository models this design
     on-exit-42: missing
     run: python
     needs:
@@ -2013,6 +2114,11 @@ stages:
   model:
     title: the performance model's own tests
     map: pytest designs/<name>/model/tests
+    default:
+      verdict: n/a
+      why: >-
+        no performance model in this repository models this design, so model/tests
+        has none to exercise
     on-exit-42: missing
     tier: verification
     run: python
@@ -2061,6 +2167,10 @@ stages:
   perf:
     title: the ESL model's cycle counts vs the RTL's
     map: hdl/scripts/perf_compare.py
+    default:
+      verdict: n/a
+      why: >-
+        there is no performance model here to compare against the RTL
     on-exit-42: missing
     tier: verification
     run: python

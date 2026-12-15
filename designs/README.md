@@ -351,7 +351,7 @@ experiment whose README says only what it *would* do has not been run.
 
 **It is not a stage**, and the difference is the one this file draws everywhere
 else. A stage is a question every design must answer for, with a row in
-[`harness.yaml`](../harness.yaml) and a row in every `design.yaml`; an
+[`harness.yaml`](../harness.yaml) that answers it for each class by default; an
 experiment is a question one person had once. So a design with no experiments
 owes no reason for that — `scripts/design-consistency.py` reports `n/a` and not
 `pending`, the only member of the canonical shape that works that way. What it
@@ -383,6 +383,7 @@ To make it runnable by the flow as well, add `designs/<name>/design.yaml`:
 design: <name>
 title: <one line>
 ndf: designs/<name>/ndf
+class: dataflow                     # or compute: it chooses the stage defaults
 rtl:
   root: designs/<name>/hw           # omit the whole block for a specification
   top: <top_module>
@@ -391,11 +392,16 @@ build: designs/<name>/build         # this design's, exclusively
 tests: designs/<name>/tests
 surface:                            # a clause-to-code map, when there is one
 vt: RVT                             # ASAP7 threshold flavour: RVT, LVT or SLVT
-flow:                               # every stage, in the order the flow runs them
-  deps: run
-  spec: run
-  <stage>: n/a       <why this design has no need of what the stage does>
-  <stage>: unserved  <why the repository cannot serve it, though it is owed one>
+flow:                               # only where it differs from its class's defaults
+  <stage>: run
+  <stage>:
+    verdict: n/a                    # this design has no need of what the stage does
+    why: >-
+      <why, folded over as many lines as it takes>
+  <stage>:
+    verdict: unserved               # it is owed what the stage does, and nothing here serves it
+    why: >-
+      <why>
 ```
 
 A design written in a second HDL as well adds a `rtl-<hdl>:` block beside `rtl:`
@@ -405,12 +411,16 @@ builds that variant through the same flow into `<build>/spire/`. fir and
 fir10ghz have one, [`fir/hw-spire/`](fir/hw-spire/README.md) and
 [`fir10ghz/hw-spire/`](fir10ghz/hw-spire/README.md).
 
-The `flow:` table is the only thing a design says about the flow, and it says it
-for **every** stage: `scripts/design.py check` refuses a manifest with a row
-missing, because a stage added to the flow is a question every design has to
-answer and silence would answer it by skipping. Two rows are cross-checked
-rather than trusted — `params` against `surface:` and `unit` against `tests:`,
-since the fact that decides them is already in the manifest.
+The `flow:` table is the only thing a design says about the flow, and it says
+only where the design differs from its class. Every stage in `harness.yaml`
+carries a `default:` per class (`scripts/manifest.py defaults <class>` prints
+them); a stage the table does not list takes it, and its reason is printed
+marked `[inherited]`, so every design still visibly answers for every stage and
+a stage added to the flow edits `harness.yaml` alone. A row is `<stage>: run` or
+a `verdict:`/`why:` map, and `check` refuses one that only repeats the default.
+Two rows are cross-checked rather than trusted — `params` against `surface:` and
+`unit` against `tests:`, since the fact that decides them is already in the
+manifest. Both manifests are YAML, read by `scripts/manifest.py` alone.
 
 Which stages exist, what each one runs and what each one writes are
 [`harness.yaml`](../harness.yaml)'s `stages:` and `artifacts:` blocks, one copy
@@ -497,7 +507,7 @@ the difference, and neither of them names anything:
   reaches `report`'s Markdown and from there `TODO.md`, which is scanned.
 
 Everything else already held: one build root per design, the canonical shape as
-a function of the name, `flow:` answering for every stage. A clone gets no
+a function of the name, every stage answered for by `flow:` or its class's default. A clone gets no
 exemption from any of it — `design.py check <name>` and
 `design-consistency.py check <name>` run over it unchanged, and its
 `ndf/` lints under the same rules (`ndf.py --design <name> check`); it is only

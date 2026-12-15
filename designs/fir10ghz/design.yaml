@@ -150,10 +150,11 @@ lec-timeout-s: 100
 # the clause's `static IR drop` and `dynamic IR drop` rows when it runs.
 ir-limit: CON-IR-001
 
-# What the flow does for this design, stage by stage, in the order it runs them.
-# Every stage `harness.yaml` declares has a row here and `scripts/design.py
-# check` refuses a manifest that is missing one: a stage added to the flow is a
-# question every design has to answer, and silence would answer it by skipping.
+# Where the flow does something else for this design than its class's default.
+# Every stage `harness.yaml` declares has a `default:` for each class
+# (`scripts/manifest.py defaults <class>`); a stage not listed here takes it, and
+# is marked inherited wherever its reason is printed. So every stage is still
+# answered for, and a stage added to the flow edits `harness.yaml` alone.
 #
 #   run        the flow runs it. Whether it SUCCEEDS is a question for the run
 #   n/a        this design has no need of what the stage does, with the reason
@@ -161,51 +162,21 @@ ir-limit: CON-IR-001
 #              it — the flow skips it either way, and `scripts/harness.py` reads
 #              the two apart, so an unserved stage never excuses a harness role
 flow:
-  deps:          run
-  spec:          run
-  params:        run
-  unit:          run
-  impl:          run
-  impl-gate:     run
-  rtl:           run
-  cdc:           n/a       one clock domain with one reset (the charter), so there is no crossing to
-    check
-  upf:           n/a       one supply and no power intent: the tree declares no power domain,
-    isolation, level shifting, retention or power switch, so there is no UPF to write or check
-  backends:      run
-  check-pycc:    run
-  soc:           n/a       no SoC and no register map — this block is a datapath with a
-    streaming interface, and CHR-SCOPE-002 says it has no programmer-visible architecture
-  fw:            n/a       CHR-SCOPE-002 — this block executes no programs, so there are none
-    to build
-  rtlsim:        run
-  conform-rtl:   run
-  check-backends: n/a       same — system verification replays program traces against an interface
-    this block does not have
-  sweep:         n/a       same — there is no program corpus to sweep
-  coverage:      run
-  isa:           n/a       CHR-SCOPE-002 — this block has no programmer-visible architecture, so
-    there is nothing to conform to
-  synth:         run
-  lec:           run
-  conform-synth: run
-  dft:           unserved  no stage here checks DFT rules, inserts scan or memory BIST, or generates
-    test patterns, and a manufactured part is owed all of it (docs/industrial-tasks.md)
-  pnr:           run
-  drift:         run
-  conform-pnr:   run
-  signoff:       run
-  power:         run
-  sta-si:        unserved  pnr times the final layout on its extracted SPEF across ASAP7's corners,
-    in one functional mode; nothing here analyses crosstalk or times a test mode
-  ir-em:         run
-  antenna:       run
-  eco:           unserved  a change here re-runs the flow from its first stale stage, a
-    re-implementation; nothing applies a verified change to the routed layout
-  dfm-fill:      unserved  ASAP7 as vendored in ORFS defines no fill, so the fill step copies the
-    routed database; nothing here checks density, CMP or lithography rules
-  tapeout:       unserved  ASAP7 is a predictive PDK with no foundry behind it: no seal ring,
-    scribe, PCM, layer map or job deck exists to finish a die against
-  esl:           n/a       no performance model in this repository models this design
-  model:         n/a       model/tests exercises that performance model
-  perf:          n/a       there is no performance model here to compare against the RTL
+  cdc:
+    verdict: n/a
+    why: >-
+      one clock domain with one reset (the charter), so there is no crossing to check
+  soc:
+    verdict: n/a
+    why: >-
+      no SoC and no register map — this block is a datapath with a streaming interface,
+      and CHR-SCOPE-002 says it has no programmer-visible architecture
+  fw:
+    verdict: n/a
+    why: >-
+      CHR-SCOPE-002 — this block executes no programs, so there are none to build
+  isa:
+    verdict: n/a
+    why: >-
+      CHR-SCOPE-002 — this block has no programmer-visible architecture, so there is
+      nothing to conform to

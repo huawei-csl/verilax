@@ -26,7 +26,8 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 API = REPO_ROOT / "docs" / "ndf-harness" / "30-interfaces" / "python-api.md"
 CLAUSES = {"CLI-API-001": "harness.py", "CLI-API-002": "design.py",
-           "CLI-API-003": "ndf2manifest.py", "CLI-API-004": "flow_report.py"}
+           "CLI-API-003": "ndf2manifest.py", "CLI-API-004": "flow_report.py",
+           "CLI-API-006": "manifest.py"}
 KINDS = {"function": inspect.isfunction, "class": inspect.isclass, "module": inspect.ismodule,
          "str": lambda o: isinstance(o, str), "int": lambda o: isinstance(o, int),
          "float": lambda o: isinstance(o, float), "dict": lambda o: isinstance(o, dict),
@@ -229,8 +230,9 @@ def message_table(clause_id: str) -> list[str]:
 
 
 def test_design_py_messages_are_cli_msg_001():
-    want = emitted("design.py", {"problems", "gaps", "_check_signoff_drc", "_check_alt_rtl"},
-                   "append")
+    want = emitted("design.py", {"problems", "gaps", "_check_signoff_drc", "_check_alt_rtl",
+                                 "_scalar", "_block"}, "append") \
+        + emitted("manifest.py", {"parse_row", "resolve_flow"}, "append")
     assert sorted(message_table("CLI-MSG-001")) == sorted(want)
 
 
@@ -246,7 +248,8 @@ def test_the_pycircuit_only_reasons_are_cli_msg_001s_derived_hdl_rows():
 
 def test_harness_check_messages_are_cli_msg_002():
     want = [m for m in emitted("harness.py", {"cmd_check"}, "print")
-            if not m.startswith("\n") and "problem(s)" not in m]
+            if not m.startswith("\n") and "problem(s)" not in m] \
+        + emitted("manifest.py", {"stage_default", "default_problems"}, "append")
     assert sorted(message_table("CLI-MSG-002")) == sorted(want)
 
 

@@ -13,9 +13,10 @@ Where a task has no stage, the flow now has a row for it anyway. The seven stage
 `cdc`, `upf`, `dft`, `sta-si`, `eco`, `dfm-fill` and `tapeout` are in
 [`harness.yaml`](../harness.yaml) with no command, only a `missing:` text.
 `ir-em` and `antenna` began the same way and now read what ORFS measures on every
-`pnr` (`hdl/scripts/orfs_checks.py`). Every `designs/*/design.yaml` answers for them: `unserved` when
-the design is owed the task and nothing here does it, `n/a` with a reason when
-it has no need of it (one clock and one reset need no crossing check). So every
+`pnr` (`hdl/scripts/orfs_checks.py`). Every design answers for them, by its
+class's default in `harness.yaml` or a row of its own `design.yaml`: `unserved`
+when the design is owed the task and nothing here does it, `n/a` with a reason
+when it has no need of it (one clock and one reset need no crossing check). So every
 design's status board lists the gap, and a run exits 2 for it unless
 `--allow-missing` is given. That is the same claim a MISSING stage makes.
 

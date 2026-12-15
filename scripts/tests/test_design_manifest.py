@@ -9,23 +9,22 @@ must not get wrong are structural rather than cosmetic:
   nothing saying so. `problems()` is the check and this is the test that it fires.
 * **`n/a` is derived where the fact is already in the manifest.** `params` needs
   a surface map and `unit` needs a test root; declaring "not applicable" a second
-  time is how two copies of one fact come to disagree. The `flow:` table states
-  those two rows anyway, so `problems()` checks the row against the field rather
-  than trusting either — a disagreement is a defect, not a preference.
+  time is how two copies of one fact come to disagree. A row a design writes for
+  either is checked against the field rather than trusted.
 * **a declared path that does not exist yet is a gap, not a defect.** A design
   under construction names where its implementation *will* live before it does,
   and failing `check` over that would block the only workflow that fixes it.
-* **the reader is a reader for this file's shape, not YAML.** A skip reason is an
-  English sentence and may contain a colon; taking the value after the first
-  colon rather than the last is what keeps it whole, and a wrapped line is
-  decided by its indent so that a colon inside one never becomes a phantom stage.
+* **the manifest is YAML, and a stage it does not list takes its class's
+  default** (TODO #197). `yaml.safe_load` reads every manifest; a skip is a map
+  with a verdict and the reason for it, so a reason may hold any colon; and a
+  stage the table leaves out is answered by `harness.yaml`'s `default:` and
+  marked inherited, so a stage added to the flow edits one file.
 
 Ported from the tree the flow was built in, where it was one design's test of a
 repository-wide script. Rewritten onto the `flow:` table TODO #91 replaced the
-two `not-applicable:`/`unserved:` blocks with, and onto build roots and lint
-budgets that are a function of the design's name with no exception (TODO #85) —
-the two assertions that pinned those exceptions are gone because the exceptions
-are.
+two `not-applicable:`/`unserved:` blocks with, onto build roots and lint
+budgets that are a function of the design's name with no exception (TODO #85),
+and onto YAML rows over class defaults (TODO #197).
 """
 from __future__ import annotations
 
@@ -34,6 +33,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "design.py"
@@ -45,23 +45,22 @@ sys.modules[SPEC.name] = DM               # dataclasses resolve through sys.modu
 SPEC.loader.exec_module(DM)
 
 
-def _flow(**overrides: str) -> str:
-    """A complete `flow:` table — every stage answered, as `problems()` demands.
+def _row(stage: str, verdict: str, why: str = "") -> str:
+    """One `flow:` row as a manifest writes it."""
+    if verdict == DM.RUN and not why:
+        return f"  {stage}: run\n"
+    return f"  {stage}:\n    verdict: {verdict}\n    why: >-\n      {why}\n"
 
-    Built from `DM.STAGES` rather than typed out, so a stage added to
-    `harness.yaml` extends the fixture instead of failing every test in this
-    file for a reason that has nothing to do with what it asserts.
-    """
-    rows = []
-    for stage in DM.STAGES:
-        rows.append(f"  {stage}: {overrides.get(stage, DM.RUN)}")
-    return "flow:\n" + "\n".join(rows) + "\n"
+
+def _default(stage: str, klass: str = "dataflow"):
+    return DM.M.stage_default(DM._HARNESS, stage, klass)[0]
 
 
 MINIMAL = (
     "design: widget\n"
     "title: A Widget\n"
     "ndf: designs/widget/ndf\n"
+    "class: dataflow\n"
     "rtl:\n"
     "  root: designs/widget/rtl\n"
     "  top: widget_top\n"
@@ -69,9 +68,10 @@ MINIMAL = (
     "build: designs/widget/build\n"
     "tests: designs/widget/tests\n"
     "surface: designs/widget/surface.yaml\n"
-    + _flow(isa="n/a it has no ISA: nothing outside this tree is normative for it",
-            # `ir-em: run` wants an `ir-limit:` clause the widget has no tree for.
-            **{"ir-em": "unserved the widget's tree states no IR-drop limit"})
+    "flow:\n"
+    + _row("isa", "n/a", "it has no ISA: nothing outside this tree is normative for it")
+    # `ir-em: run` wants an `ir-limit:` clause the widget has no tree for.
+    + _row("ir-em", "unserved", "the widget's tree states no IR-drop limit")
 )
 
 
@@ -97,6 +97,22 @@ def test_unknown_keys_are_ignored_rather_than_guessed_at():
     assert d.build == "designs/widget/build"
 
 
+def test_every_scalar_is_read_as_the_text_written():
+    """No implicit types: `0.25` and `6` arrive as the strings a shell gets."""
+    d = DM.read_manifest(MINIMAL + "clock-ns: 0.250\nvt: SLVT\n", "widget")
+    assert d.clock_ns == "0.250" and d.vt == "SLVT"
+
+
+def test_a_key_written_twice_is_refused():
+    """PyYAML would keep the second silently; a duplicated row is two answers."""
+    with pytest.raises(DM.M.ManifestError, match="written twice"):
+        DM.read_manifest(MINIMAL + _row("isa", "run"), "widget")
+
+
+def test_the_manifest_is_yaml_safe_load_reads():
+    assert yaml.safe_load(MINIMAL)["flow"]["isa"]["verdict"] == "n/a"
+
+
 # ---------------------------------------------------------------- verdicts
 
 def test_declared_not_applicable_carries_its_reason():
@@ -104,6 +120,20 @@ def test_declared_not_applicable_carries_its_reason():
     verdict, reason = d.stage_verdict("isa")
     assert verdict == DM.NA
     assert "nothing outside this tree" in reason
+
+
+def test_a_stage_the_table_leaves_out_takes_its_class_default_marked_inherited():
+    """TODO #197: a design lists its deviations; the rest is harness.yaml's."""
+    d = DM.read_manifest(MINIMAL, "widget")
+    assert set(d.flow) == set(DM.STAGES)
+    assert d.declared == {"isa", "ir-em"}
+    upf = _default("upf")
+    assert d.flow["upf"] == upf.verdict
+    assert d.stage_verdict("upf")[1] == f"{DM.M.INHERITED} {upf.why}"
+    # A class answers differently: `fw` is n/a for dataflow and run for compute.
+    assert d.flow["fw"] == DM.NA
+    compute = DM.read_manifest(MINIMAL.replace("class: dataflow", "class: compute"), "widget")
+    assert compute.flow["fw"] == DM.RUN
 
 
 def test_params_and_unit_are_derived_from_the_fields_they_need():
@@ -122,8 +152,7 @@ def test_unserved_is_skipped_by_the_flow_but_kept_apart_from_not_applicable():
     cannot provide it. The flow skips both; `harness.py` reads them apart.
     """
     d = DM.read_manifest(
-        MINIMAL.replace("  rtlsim: run\n",
-                        "  rtlsim: unserved that simulator is another design's harness\n"),
+        MINIMAL + _row("rtlsim", "unserved", "that simulator is another design's harness"),
         "widget")
     verdict, reason = d.stage_verdict("rtlsim")
     assert verdict == DM.NA                      # flow.sh must still skip it
@@ -133,18 +162,16 @@ def test_unserved_is_skipped_by_the_flow_but_kept_apart_from_not_applicable():
 
 
 def test_a_wrapped_skip_reason_folds_and_never_becomes_a_stage():
-    """A reason indented deeper than its row continues it, folded with a space —
-    even when the wrapped line contains a colon, which used to be the trap:
-    parsed as a key, it became a phantom stage that failed `check`."""
+    """A folded reason joins its lines with a space, and a colon inside one is
+    prose: it used to be the trap, parsed as a key into a phantom stage."""
     d = DM.read_manifest(MINIMAL.replace(
-        "  isa: n/a it has no ISA: nothing outside this tree is normative for it\n",
-        "  isa: n/a it has no ISA: nothing outside this tree is normative\n"
-        "    for it, and the source: none exists\n"), "widget")
+        "      it has no ISA: nothing outside this tree is normative for it\n",
+        "      it has no ISA: nothing outside this tree is normative\n"
+        "      for it, and the source: none exists\n"), "widget")
     assert d.not_applicable["isa"] == ("it has no ISA: nothing outside this "
                                        "tree is normative for it, and the "
                                        "source: none exists")
-    assert set(d.not_applicable) == {"isa"}      # and no phantom "for it" stage
-    assert set(d.flow) == set(DM.STAGES)
+    assert set(d.flow) == set(DM.STAGES)         # and no phantom "for it" stage
     # The real trees rely on it: rv32i's unserved reasons wrap, and the
     # load-bearing half of the sentence must survive into the printed claim.
     rv = DM.load("rv32i")
@@ -152,11 +179,13 @@ def test_a_wrapped_skip_reason_folds_and_never_becomes_a_stage():
 
 
 def test_a_design_with_everything_runs_every_stage():
+    runs = "".join(_row(s, "run") for s in DM.STAGES
+                   if s != "isa" and _default(s).verdict != DM.RUN)
     d = DM.read_manifest(MINIMAL.replace(
-        "  isa: n/a it has no ISA: nothing outside this tree is normative for it\n",
-        "  isa: run\n").replace(
-        "  ir-em: unserved the widget's tree states no IR-drop limit\n",
-        "  ir-em: run\n"), "widget")
+        _row("isa", "n/a", "it has no ISA: nothing outside this tree is normative for it"),
+        _row("isa", "run")).replace(
+        _row("ir-em", "unserved", "the widget's tree states no IR-drop limit"),
+        "") + runs, "widget")
     assert d.applicable() == DM.STAGES
 
 
@@ -183,7 +212,7 @@ def test_a_design_with_no_surface_map_has_no_surface_test_to_run():
     """Empty, not a path that does not exist: `params` is `n/a` for this design."""
     d = DM.read_manifest(
         MINIMAL.replace("surface: designs/widget/surface.yaml", "surface:")
-               .replace("  params: run\n", "  params: n/a no surface map\n"), "widget")
+        + _row("params", "n/a", "no surface map"), "widget")
     assert d.surface_test == ""
     assert d.stage_verdict("params")[0] == DM.NA
     assert DM.load("rv32i").surface_test == ""
@@ -207,26 +236,42 @@ def test_two_designs_may_not_share_a_build_root(tmp_path):
 
 
 def test_an_unknown_stage_name_in_the_flow_table_is_a_defect(tmp_path):
-    _write(tmp_path, "widget", MINIMAL + "  sinthesis: n/a typo\n")
+    _write(tmp_path, "widget", MINIMAL + _row("sinthesis", "n/a", "typo"))
     errs = DM.problems(DM.load("widget", tmp_path), tmp_path)
     assert any("'sinthesis' is not a stage" in e for e in errs), errs
 
 
-def test_a_stage_with_no_row_is_a_defect(tmp_path):
-    """Silence would answer the question by skipping — TODO #91."""
-    _write(tmp_path, "widget", MINIMAL.replace(f"  {DM.STAGES[-1]}: run\n", ""))
+def test_a_row_that_repeats_its_class_default_is_a_defect(tmp_path):
+    """A design lists its deviations (TODO #197): a copy of the default is a
+    second statement of one fact, and the two would drift."""
+    upf = _default("upf")
+    _write(tmp_path, "widget", MINIMAL + _row("upf", upf.verdict, upf.why) + _row("pnr", "run"))
     errs = DM.problems(DM.load("widget", tmp_path), tmp_path)
-    assert any(f"no row for {DM.STAGES[-1]!r}" in e for e in errs), errs
+    assert any("upf repeats the dataflow class's default" in e for e in errs), errs
+    assert any("pnr repeats the dataflow class's default" in e for e in errs), errs
+
+
+def test_a_design_with_no_class_has_no_defaults_to_take(tmp_path):
+    _write(tmp_path, "widget", MINIMAL.replace("class: dataflow\n", ""))
+    errs = DM.problems(DM.load("widget", tmp_path), tmp_path)
+    assert any("no class:" in e for e in errs), errs
+
+
+def test_the_old_one_line_row_is_refused_by_name(tmp_path):
+    """`stage: n/a <prose>` is what `yaml.safe_load` could not read (TODO #197)."""
+    _write(tmp_path, "widget", MINIMAL + "  soc: n/a it has none\n")
+    errs = DM.problems(DM.load("widget", tmp_path), tmp_path)
+    assert any("old one-line form" in e for e in errs), errs
 
 
 def test_a_skip_with_no_reason_is_a_suppression(tmp_path):
-    _write(tmp_path, "widget", MINIMAL.replace("  soc: run\n", "  soc: n/a\n"))
+    _write(tmp_path, "widget", MINIMAL + "  soc:\n    verdict: n/a\n")
     errs = DM.problems(DM.load("widget", tmp_path), tmp_path)
-    assert any("soc is n/a with no reason" in e for e in errs), errs
+    assert any("soc: n/a with no why" in e for e in errs), errs
 
 
 def test_a_verdict_outside_the_three_is_a_defect(tmp_path):
-    _write(tmp_path, "widget", MINIMAL.replace("  soc: run\n", "  soc: maybe later\n"))
+    _write(tmp_path, "widget", MINIMAL + "  soc: maybe later\n")
     errs = DM.problems(DM.load("widget", tmp_path), tmp_path)
     assert any("is not one of" in e for e in errs), errs
 
@@ -243,7 +288,8 @@ def test_a_row_that_contradicts_the_field_it_is_derived_from_is_a_defect(tmp_pat
     """`params: run` with no `surface:` gives the stage nothing to act on, and
     `params: n/a` beside one says the map is both there and not needed."""
     _write(tmp_path, "widget",
-           MINIMAL.replace("surface: designs/widget/surface.yaml", "surface:"))
+           MINIMAL.replace("surface: designs/widget/surface.yaml", "surface:")
+           + _row("params", "run", "a row the design writes itself"))
     errs = DM.problems(DM.load("widget", tmp_path), tmp_path)
     assert any("params says run and surface: is empty" in e for e in errs), errs
 
@@ -251,7 +297,7 @@ def test_a_row_that_contradicts_the_field_it_is_derived_from_is_a_defect(tmp_pat
            MINIMAL.replace("design: widget", "design: gadget")
                   .replace("designs/widget/ndf", "designs/gadget/ndf")
                   .replace("designs/widget/build", "designs/gadget/build")
-                  .replace("  params: run\n", "  params: n/a it has no map\n"))
+           + _row("params", "n/a", "it has no map"))
     errs = DM.problems(DM.load("gadget", tmp_path), tmp_path)
     assert any("params says n/a and surface: names" in e for e in errs), errs
 
@@ -284,8 +330,8 @@ def test_every_design_owns_a_distinct_build_root():
 
 
 def test_every_design_answers_for_every_stage():
-    """The completeness `problems()` enforces, asserted over the real tree: a
-    stage added to `harness.yaml` is a question every manifest has to answer."""
+    """Every manifest answers for every stage — by its own row or by its class's
+    default — so a stage added to `harness.yaml` is answered for everywhere."""
     for name in DM.known_designs():
         assert set(DM.load(name).flow) == set(DM.STAGES), name
 

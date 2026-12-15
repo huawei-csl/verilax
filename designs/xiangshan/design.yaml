@@ -69,10 +69,11 @@ surface: designs/xiangshan/tests/data/ndf_rtl_surface.yaml
 # is the platform default, so stating it changes no result.
 vt: RVT
 
-# What the flow does for this design, stage by stage, in the order it runs them.
-# Every stage `harness.yaml` declares has a row here and `scripts/design.py
-# check` refuses a manifest that is missing one: a stage added to the flow is a
-# question every design has to answer, and silence would answer it by skipping.
+# Where the flow does something else for this design than its class's default.
+# Every stage `harness.yaml` declares has a `default:` for each class
+# (`scripts/manifest.py defaults <class>`); a stage not listed here takes it, and
+# is marked inherited wherever its reason is printed. So every stage is still
+# answered for, and a stage added to the flow edits `harness.yaml` alone.
 #
 #   run        the flow runs it. Whether it SUCCEEDS is a question for the run
 #   n/a        this design has no need of what the stage does, with the reason
@@ -88,85 +89,120 @@ vt: RVT
 # signoff, power — D-0007), and `unserved` when it needs a simulator or a
 # DiffTest/NEMU oracle this repository does not yet build (Q-006).
 flow:
-  deps:          run
-  spec:          run
-  params:        run
-  unit:          run
-  impl:          n/a       the implementation is OpenXiangShan's Chisel, vendored at
-    designs/xiangshan/hw/xiangshan at pin a355c552; this tree projects it (D-0002), it does not
-    generate it. Emitting a pyCircuit description from these clauses would fork upstream's
-    generator, which is the trade cva6-ara's D-0004 refuses for Ara
-  impl-gate:     n/a       this gate is pyCircuit's own (scripts/ndf2rtl.py drives a DSL
-    through pycc), and there is no DSL source for this design to gate — same reason as impl
-  rtl:           n/a       this stage lowers pyCircuit, and this design has none to lower:
-    its RTL is the ELABORATION of the vendored Chisel (hw/elaborate.sh, D-0007), which synth's
-    source step runs when build/rtl holds no elaboration of the pin — the same hook cva6-ara's
-    source list uses. Emitting pyCircuit from these clauses would fork the Chisel this design is
-  cdc:           unserved  JTAG TCK and the RTC tick are asynchronous clocks of their own beside the
-    core clock (D-0009), so crossing checks are owed and nothing here runs one
-  upf:           n/a       one supply and no power intent: the tree declares no power domain,
-    isolation, level shifting, retention or power switch, so there is no UPF to write or check
-  backends:      n/a       same as rtl — there is no pyCircuit source to lower
-  check-pycc:    n/a       same as rtl — there is no pyCircuit source to lower
-  soc:           n/a       no register blocks and no memory map are generated for this
-    design here, and none need to be: the SoC is IN the vendored Chisel — XSTop for tapeout,
-    SimTop for the simulator the measurement ran on (ARCH-TOP-001, SOC-SIM-001)
-  fw:            run
-  rtlsim:        unserved  a Verilator model of this design is what the measurement was
-    made on, and the driver that builds it is here: hw/sim/emu.sh build elaborates SimTop
-    with DiffTest and verilates upstream's emu, in CON-HOST-001's 48 GiB at -O1 -j3 (TODO
-    #120i). It is not run yet, by the user's choice of 2026-10-06: the 45 GiB build waits
-    until after GDS (#120h) so it never shares the host with synth and pnr. Binding it also
-    needs the stage to reach it, and hdl/scripts/rtlsim.sh requires a hw/soc this design does
-    not have (TODO #120m)
-  conform-rtl:   unserved  it is owed an oracle run against this design's emitted Verilog.
-    The Verilog is elaborated here now (D-0007), but the only independent oracle this design has is the
-    DiffTest/NEMU pair — vendored at hw/xiangshan/{difftest,ready-to-run}, driven by
-    hw/sim/emu.sh and not yet run here (VER-DIFF-001, Q-006, TODO #120m)
-  check-backends: n/a       this stage replays a program through BOTH pycc backends of one
-    .mlir and diffs them — backend equivalence — and this design has no pyCircuit source and
-    so no pair to compare (impl above). The comparison against an independent model it was
-    once listed for is isa's question, and isa below is where this design answers it (user,
-    2026-10-06, TODO #120i)
-  sweep:         n/a       check-backends across a corpus — same reason as check-backends
-  coverage:      n/a       interface coverage of the check-backends pair — same reason
-  isa:           unserved  the retire stream against an architecture model is exactly what
-    DiffTest does for this design, and the comparator is here: sim/verif/verify_isa.sh runs
-    the corpus (fw's CoreMark, upstream's microbench and two-iteration CoreMark) on the emu
-    with NEMU co-simulating — difftest at 45638f51, NEMU the prebuilt object in ready-to-run
-    at e884041b (VER-DIFF-001, VER-MODEL-001, Q-006). It waits on the model rtlsim builds,
-    after GDS, and on the stage's needs-impl gate, which refuses a design without pyCircuit
-    (TODO #120m)
-  synth:         run
-  lec:           unserved  needs the RTL the netlist was mapped from in a form lec.sh reads,
-    and it reads pyCircuit's <top>.v; this design's RTL is 1,805 elaborated SystemVerilog files
-    with its memories swapped for macros (D-0008), which no equivalence flow here handles yet
-  conform-synth: unserved  same oracle problem as conform-rtl, one artifact later
-  dft:           unserved  no stage here checks DFT rules, inserts scan or memory BIST, or generates
-    test patterns, and a manufactured part is owed all of it (docs/industrial-tasks.md)
-  pnr:           run
-  drift:         unserved  owed synthesis's error against the routed chip, but the blocks are hardened
-    one by one outside this flow and the assembled top writes no flat pnr.txt to compare against
-  conform-pnr:   unserved  same as conform-synth, one artifact later
-  signoff:       unserved  owed a DRC and LVS of the chip's GDS, which does not exist yet: the
-    blocks are hardened one by one and the top is being assembled over them (pnr's row, and
-    TODO item 120o). The KLayout deck for a layout this size needs the big-memory host, not
-    this one nor the cluster, whose userland has no KLayout (TODO #120p); signoff.sh runs
-    locally only
-  power:         unserved  owed post-layout power of the routed chip from simulated activity;
-    there is no routed chip yet (pnr's row) and no emu to simulate it with (rtlsim's row,
-    TODO #120m). The blocks' finish reports carry OpenROAD's default-activity power, which
-    this stage exists not to quote
-  sta-si:        unserved  pnr times the final layout on its extracted SPEF across ASAP7's corners,
-    in one functional mode; nothing here analyses crosstalk or times a test mode
-  ir-em:         run
-  antenna:       run
-  eco:           unserved  a change here re-runs the flow from its first stale stage, a
-    re-implementation; nothing applies a verified change to the routed layout
-  dfm-fill:      unserved  ASAP7 as vendored in ORFS defines no fill, so the fill step copies the
-    routed database; nothing here checks density, CMP or lithography rules
-  tapeout:       unserved  ASAP7 is a predictive PDK with no foundry behind it: no seal ring,
-    scribe, PCM, layer map or job deck exists to finish a die against
-  esl:           n/a       no performance model in this repository models this design
-  model:         n/a       model/tests exercises that performance model
-  perf:          n/a       there is no performance model here to compare against the RTL
+  impl:
+    verdict: n/a
+    why: >-
+      the implementation is OpenXiangShan's Chisel, vendored at
+      designs/xiangshan/hw/xiangshan at pin a355c552; this tree projects it (D-0002), it
+      does not generate it. Emitting a pyCircuit description from these clauses would fork
+      upstream's generator, which is the trade cva6-ara's D-0004 refuses for Ara
+  impl-gate:
+    verdict: n/a
+    why: >-
+      this gate is pyCircuit's own (scripts/ndf2rtl.py drives a DSL through pycc), and
+      there is no DSL source for this design to gate — same reason as impl
+  rtl:
+    verdict: n/a
+    why: >-
+      this stage lowers pyCircuit, and this design has none to lower: its RTL is the
+      ELABORATION of the vendored Chisel (hw/elaborate.sh, D-0007), which synth's source
+      step runs when build/rtl holds no elaboration of the pin — the same hook cva6-ara's
+      source list uses. Emitting pyCircuit from these clauses would fork the Chisel this
+      design is
+  cdc:
+    verdict: unserved
+    why: >-
+      JTAG TCK and the RTC tick are asynchronous clocks of their own beside the core clock
+      (D-0009), so crossing checks are owed and nothing here runs one
+  backends:
+    verdict: n/a
+    why: >-
+      same as rtl — there is no pyCircuit source to lower
+  check-pycc:
+    verdict: n/a
+    why: >-
+      same as rtl — there is no pyCircuit source to lower
+  soc:
+    verdict: n/a
+    why: >-
+      no register blocks and no memory map are generated for this design here, and none
+      need to be: the SoC is IN the vendored Chisel — XSTop for tapeout, SimTop for the
+      simulator the measurement ran on (ARCH-TOP-001, SOC-SIM-001)
+  rtlsim:
+    verdict: unserved
+    why: >-
+      a Verilator model of this design is what the measurement was made on, and the driver
+      that builds it is here: hw/sim/emu.sh build elaborates SimTop with DiffTest and
+      verilates upstream's emu, in CON-HOST-001's 48 GiB at -O1 -j3 (TODO #120i). It is
+      not run yet, by the user's choice of 2026-10-06: the 45 GiB build waits until after
+      GDS (#120h) so it never shares the host with synth and pnr. Binding it also needs
+      the stage to reach it, and hdl/scripts/rtlsim.sh requires a hw/soc this design does
+      not have (TODO #120m)
+  conform-rtl:
+    verdict: unserved
+    why: >-
+      it is owed an oracle run against this design's emitted Verilog. The Verilog is
+      elaborated here now (D-0007), but the only independent oracle this design has is the
+      DiffTest/NEMU pair — vendored at hw/xiangshan/{difftest,ready-to-run}, driven by
+      hw/sim/emu.sh and not yet run here (VER-DIFF-001, Q-006, TODO #120m)
+  check-backends:
+    verdict: n/a
+    why: >-
+      this stage replays a program through BOTH pycc backends of one .mlir and diffs them
+      — backend equivalence — and this design has no pyCircuit source and so no pair to
+      compare (impl above). The comparison against an independent model it was once listed
+      for is isa's question, and isa below is where this design answers it (user,
+      2026-10-06, TODO #120i)
+  sweep:
+    verdict: n/a
+    why: >-
+      check-backends across a corpus — same reason as check-backends
+  coverage:
+    verdict: n/a
+    why: >-
+      interface coverage of the check-backends pair — same reason
+  isa:
+    verdict: unserved
+    why: >-
+      the retire stream against an architecture model is exactly what DiffTest does for
+      this design, and the comparator is here: sim/verif/verify_isa.sh runs the corpus
+      (fw's CoreMark, upstream's microbench and two-iteration CoreMark) on the emu with
+      NEMU co-simulating — difftest at 45638f51, NEMU the prebuilt object in ready-to-run
+      at e884041b (VER-DIFF-001, VER-MODEL-001, Q-006). It waits on the model rtlsim
+      builds, after GDS, and on the stage's needs-impl gate, which refuses a design
+      without pyCircuit (TODO #120m)
+  lec:
+    verdict: unserved
+    why: >-
+      needs the RTL the netlist was mapped from in a form lec.sh reads, and it reads
+      pyCircuit's <top>.v; this design's RTL is 1,805 elaborated SystemVerilog files with
+      its memories swapped for macros (D-0008), which no equivalence flow here handles yet
+  conform-synth:
+    verdict: unserved
+    why: >-
+      same oracle problem as conform-rtl, one artifact later
+  drift:
+    verdict: unserved
+    why: >-
+      owed synthesis's error against the routed chip, but the blocks are hardened one by
+      one outside this flow and the assembled top writes no flat pnr.txt to compare
+      against
+  conform-pnr:
+    verdict: unserved
+    why: >-
+      same as conform-synth, one artifact later
+  signoff:
+    verdict: unserved
+    why: >-
+      owed a DRC and LVS of the chip's GDS, which does not exist yet: the blocks are
+      hardened one by one and the top is being assembled over them (pnr's row, and TODO
+      item 120o). The KLayout deck for a layout this size needs the big-memory host, not
+      this one nor the cluster, whose userland has no KLayout (TODO #120p); signoff.sh
+      runs locally only
+  power:
+    verdict: unserved
+    why: >-
+      owed post-layout power of the routed chip from simulated activity; there is no
+      routed chip yet (pnr's row) and no emu to simulate it with (rtlsim's row, TODO
+      #120m). The blocks' finish reports carry OpenROAD's default-activity power, which
+      this stage exists not to quote

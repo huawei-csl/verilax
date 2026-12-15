@@ -73,14 +73,14 @@ is_optional | function | (role: dict) -> bool | `optional: true` — admissible 
 item_for | function | (fact: dict, by_id: dict[str, dict]) -> tuple[dict | governance: None, bool] | The TODO item a worktree is for, and whether the worktree is NAMED for it.
 lines_of | function | (spec: dict, field: str) -> list[str] | A `|` block as the lines it holds, blank ones dropped.
 listed | function | (spec: dict, field: str) -> list[str] | A field that may be one name or a list of them — `from`, `owed`, `classes`.
-load | function | () -> dict | read_yaml(MANIFEST), exiting with a message when the file is absent
+load | function | () -> dict | harness.yaml through scripts/manifest.py, exiting with a message when the file is absent
 load_todo | function | (path: Path = <repo>/TODO.md) -> dict | governance: TODO.md as data
 ndf_feed | function | (manifest: dict, role: dict) -> str | How a role comes out of a design's NDF, or "" when nothing ties it to one.
 ndf_feeds | function | (manifest: dict) -> dict[str, list[tuple[str, str]]] | stage -> [(how, what)], in stage order, for the stage map.
 print_todo | function | (data: dict, problems: list[dict] | None = None) -> None | governance: the burn-down report prints, after what waits on the user and with every unowned problem
 print_worktrees | function | (primary: Path, by_id: dict[str, dict]) -> None | governance: the worktree list report prints
 read_stamp | function | (path: Path) -> dict | A stage's own record of what it read and wrote, as `{meta, in, out}`.
-read_yaml | function | (text: str) -> dict | `harness.yaml` — a reader for this file's shape, not a YAML implementation.
+read_yaml | function | (text: str) -> dict | `harness.yaml`'s text, parsed by `scripts/manifest.py` (TODO #197).
 resolve | function | (design, name: str, role: dict) -> dict | One role of one design: verdict, path, and which binding produced it.
 role_classes | function | (role: dict) -> list[str] | a role's classes: as a list, a single name becoming a one-item list
 shell | function | (text: str) -> str | `<...>` to the shell variable it names. An unknown key is left alone so
@@ -106,6 +106,7 @@ signature given:
 name | kind | signature or value | meaning
 ALT_RTL_KEYS | tuple | ('root', 'entry', 'module', 'reset') | the keys a rtl-<hdl>: block may set (DES-SYN-001)
 Design | class | — | One `design.yaml`, resolved. Every path field is repo-relative.
+M | module | — | scripts/manifest.py, the one reader of both manifests (CLI-API-006)
 HDLS | dict | — | front end -> its name in a reason: the rtl-<hdl>: blocks a design may declare ({'spire': 'Spire HDL'})
 MANIFEST | str | 'design.yaml' | the file name 'design.yaml'
 NA | str | 'n/a' | verdict string 'n/a'
@@ -114,6 +115,7 @@ RUN | str | 'run' | verdict string 'run'
 STAGES | list | — | the stage names in manifest order, read from harness.yaml's stages: block
 UNSERVED | str | 'unserved' | verdict string 'unserved'
 VERDICTS | tuple | (run, n/a, unserved) | ('run', 'n/a', 'unserved') in that order
+_HARNESS | dict | — | harness.yaml, parsed once by M.harness
 _check_alt_rtl | function | (design: Design, hdl: str, block: dict[str, str], base: Path) -> list[str] | problems with one rtl-<hdl>: block
 _check_signoff_drc | function | (design: Design) -> list[str] | problems with a signoff-drc: split (a deck/engine list that is the whole deck)
 gaps | function | (design: Design, root: Path | None = None) -> list[str] | Declared but not yet on disk — a work item, not a defect in the manifest.
@@ -121,8 +123,38 @@ known_designs | function | (root: Path | None = None) -> list[str] | Every `desi
 load | function | (name: str, root: Path | None = None, *, hdl: str | None = None) -> Design | read designs/<name>/design.yaml (under root), exiting with the list of designs when absent; viewed in the front end hdl names, or FLOW_HDL's when hdl is None and the design declares it; hdl='' is the manifest as declared
 parse_reset | function | (text: str) -> tuple[str, bool, str] | None | a reset: value as (kind, active_low, port), or None when it is not sync|async [active-low] [port=<name>]
 problems | function | (design: Design, root: Path | None = None) -> list[str] | What the manifest claims that the tree does not bear out.
-read_manifest | function | (text: str, name: str) -> Design | Read `design.yaml`.
+read_manifest | function | (text: str, name: str) -> Design | Read `design.yaml` — YAML, through `scripts/manifest.py`.
 select_hdl | function | (design: Design, hdl: str) -> Design | the design as its rtl-<hdl>: block writes it; '' and 'pycircuit' return it unchanged; exits when no such block is declared
+```
+
+## `scripts/manifest.py` {#CLI-API-006}
+<!-- ndf: kind=req level=must layer=L3 status=draft since=0.1 refines=DES-SYN-001
+     derived-from=scripts/manifest.py -->
+
+`scripts/manifest.py`, the one reader of `harness.yaml` and every `design.yaml`
+([[D-0046]]), MUST define each of these module-level names, with the kind and
+signature given. `design.py` imports it as `M` and holds the parsed
+`harness.yaml` as `_HARNESS`:
+
+```text ndf:normative
+name | kind | signature or value | meaning
+INHERITED | str | '[inherited]' | what an inherited reason is printed with
+ManifestError | class | — | a manifest that is not the YAML this module reads (a SystemExit)
+RUN | str | 'run' | verdict string 'run'
+NA | str | 'n/a' | verdict string 'n/a'
+UNSERVED | str | 'unserved' | verdict string 'unserved'
+VERDICTS | tuple | ('run', 'n/a', 'unserved') | what a row or a default may say
+Row | class | — | one stage's answer for one design: verdict, why, inherited
+classes | function | (h: dict) -> list[str] | the classes harness.yaml declares, in order
+default_problems | function | (h: dict) -> list[str] | every stage has a default, and it answers for every class
+harness | function | (path: Path | None = None) -> dict | harness.yaml, parsed, cached per file and modification time
+parse_row | function | (value, where: str) -> tuple[Row | None, list[str]] | a flow: row, or a default for one class, as a Row, or its problems
+read | function | (text: str, where: str = '<manifest>') -> dict | one manifest's text as nested dicts, lists and strings
+read_file | function | (path: Path) -> dict | read() over a file, named by its repository-relative path
+resolve_flow | function | (h: dict, klass: str, table: dict) -> tuple[dict[str, Row], set[str], list[str]] | a design's flow: table over its class's defaults: every stage's Row, the stages it lists, its problems
+roles | function | (h: dict) -> frozenset[str] | the role names under roles:
+stage_default | function | (h: dict, stage: str, klass: str) -> tuple[Row | None, list[str]] | a stage's default for one class, marked inherited
+stages | function | (h: dict) -> list[str] | the stages, in run order
 ```
 
 ## `scripts/ndf2manifest.py` {#CLI-API-003}
@@ -191,7 +223,7 @@ exactly these shapes. Each `shape` row gives a name, then its keys or fields in
 order:
 
 ```text ndf:normative
-shape | Design | name title ndf rtl_root top entry module pycircuit in_reset hdl reset alt_rtl build tests surface clock_ns vt lec_timeout_s signoff_drc ir_limit harness_class harness flow legacy not_applicable unserved path
+shape | Design | name title ndf rtl_root top entry module pycircuit in_reset hdl reset alt_rtl build tests surface clock_ns vt lec_timeout_s signoff_drc ir_limit harness_class harness flow rows declared legacy shape not_applicable unserved path
 shape | Design properties | dir budget experiments surface_test
 shape | resolve() | role verdict path via detail conflicts
 shape | freshness() row | stage outputs inputs out_time in_time witness stamp verdict why
@@ -207,7 +239,13 @@ The value types follow from the code's own reading of each file:
 
 - **`Design`** is a dataclass. Its string fields default to `""`. `harness`,
   `flow`, `not_applicable` and `unserved` are `dict[str, str]`: role to
-  path, stage to verdict, and stage to reason for the last two. `hdl` is `""`
+  path, stage to verdict, and stage to reason for the last two. `flow` holds
+  every stage, the design's own row or its class's default ([[DES-FLOW-001]]);
+  a reason in the last two is as printed, an inherited one led by
+  `[inherited] `. `rows` maps every stage to its `manifest.Row` (`verdict`,
+  `why`, `inherited`), and `declared` is the `set` of stages the manifest
+  lists itself. `shape` is `list[str]`, what the reader found wrong in the
+  YAML's shape, reported by `problems()`. `hdl` is `""`
   for the `rtl:` block's view and the front end's name for a selected one;
   `reset` is that block's `reset:`; `alt_rtl` is `dict[str, dict[str, str]]`,
   every declared `rtl-<hdl>:` block, front end to its keys. `legacy` is
@@ -249,11 +287,12 @@ The value types follow from the code's own reading of each file:
 - **`read_stamp()`** returns `{}` for a stamp that is missing or malformed.
   Otherwise `meta` maps key to value, and `in` and `out` map each path to
   `{mtime, bytes, sha256}`, all strings as written.
-- **`read_yaml()`** returns nested `dict`s. Every scalar is a `str`, a flow list
-  is a `list[str]`, and a `|` block is one `str`, dedented by its smallest
-  indent, with leading and trailing newlines stripped.
+- **`read_yaml()`** returns nested `dict`s, through `scripts/manifest.py`
+  ([[DES-SYN-001]]). Every scalar is a `str`, a flow list is a `list[str]`,
+  and a block scalar is one `str` with leading and trailing newlines stripped.
+  Text that is not YAML exits with its line.
 - **`stage_verdict(stage)`** checks, in order: a `n/a` row, an `unserved` row
-  (`n/a` with its reason), `params` with no `surface:`, and `unit` with no
+  (`n/a` with its reason), either one the design's own or its class's default, `params` with no `surface:`, and `unit` with no
   `tests:` (each `n/a` with the derived reason of [[CLI-MSG-001]]). Otherwise
   it returns `("run", "")`.
 - **`Chunk`** and **`Clause`** are dataclasses. A `Chunk`'s `section` is `""`

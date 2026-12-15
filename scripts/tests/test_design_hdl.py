@@ -37,7 +37,10 @@ DESIGN_PY = REPO_ROOT / "scripts" / "design.py"
 
 
 def _flow() -> str:
-    return "flow:\n" + "".join(f"  {s}: run\n" for s in DM.STAGES)
+    """Every stage `run`: a row for each one whose class default is not."""
+    return "flow:\n" + "".join(
+        f"  {s}: run\n" for s in DM.STAGES
+        if DM.M.stage_default(DM._HARNESS, s, "dataflow")[0].verdict != DM.RUN)
 
 
 BASE = """design: demo
@@ -107,7 +110,7 @@ def test_the_pycircuit_only_stages_are_derived_na_in_the_other_view_only():
 
 
 def test_a_stage_the_design_already_skips_keeps_its_own_reason():
-    text = BASE + SPIRE + _flow().replace("  backends: run", "  backends: n/a  no model wanted")
+    text = BASE + SPIRE + _flow() + "  backends:\n    verdict: n/a\n    why: no model wanted\n"
     v = DM.select_hdl(DM.read_manifest(text, "demo"), "spire")
     assert v.stage_verdict("backends") == (DM.NA, "no model wanted")
 

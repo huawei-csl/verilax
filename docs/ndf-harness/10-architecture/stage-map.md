@@ -57,11 +57,13 @@ word, so the first would be text that nobody reads.
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-GOAL-002
      depends-on=STG-MAP-001 derived-from=harness.yaml -->
 
-Every design's `design.yaml` MUST give a verdict for every stage the manifest
-declares, `run` or one of the two skips of [[HAR-VRD-002]]. A stage added to the
-manifest MUST make the tree fail its check until every design has answered for
-it. A new stage is a change to `harness.yaml` and to every `design.yaml`, never
-to `flow.sh` alone.
+Every design MUST answer for every stage the manifest declares, `run` or one of
+the two skips of [[HAR-VRD-002]]: by a row of its own `design.yaml`, or by its
+class's default for the stage ([[DES-FLOW-002]]). A stage added to the manifest
+MUST carry a default for every class, or the tree fails its check, so every
+design has answered for it. A new stage is a change to `harness.yaml`, and to a
+`design.yaml` only where that design is the exception, never to `flow.sh`
+alone.
 
 ## Roles and stages name each other {#STG-MAP-003}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=STG-MAP-001

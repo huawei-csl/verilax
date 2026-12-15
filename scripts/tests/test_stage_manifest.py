@@ -528,14 +528,34 @@ def test_the_two_derived_rows_agree_with_the_field_that_decides_them():
     trusted, because stating one fact twice is how the copies come to differ."""
     for name in DM.known_designs():
         design = DM.load(name)
-        assert bool(design.surface) == (design.flow["params"] == DM.RUN), name
-        assert bool(design.tests) == (design.flow["unit"] == DM.RUN), name
+        assert bool(design.surface) == (design.stage_verdict("params")[0] == DM.RUN), name
+        assert bool(design.tests) == (design.stage_verdict("unit")[0] == DM.RUN), name
 
 
 def test_a_manifest_that_answers_for_nothing_fails_its_own_check():
-    """The gate, not just the convention."""
+    """The gate, not just the convention: with no class there are no defaults
+    to answer for the stages it does not list (TODO #197)."""
     bare = DM.read_manifest("design: x\nndf: designs/fir/ndf\nbuild: designs/x/build\n", "x")
-    assert any("flow" in one for one in DM.problems(bare))
+    assert any("no class:" in one for one in DM.problems(bare))
+
+
+def test_a_stage_added_to_harness_yaml_alone_is_answered_for_every_design(tmp_path):
+    """The point of class defaults: a new stage edits `harness.yaml` and nothing
+    else, and every design in the tree answers for it, marked inherited."""
+    h = DM.M.read((REPO_ROOT / "harness.yaml").read_text())
+    h["stages"]["probe"] = {"title": "a stage added in a scratch copy", "map": "nothing",
+                            "missing": "not implemented",
+                            "default": {"dataflow": {"verdict": "n/a", "why": "no need"},
+                                        "compute": {"verdict": "unserved", "why": "owed"}}}
+    assert DM.M.default_problems(h) == []
+    for name in DM.known_designs():
+        design = DM.load(name)
+        table = DM.M.read(design.path.read_text()).get("flow") or {}
+        rows, declared, problems = DM.M.resolve_flow(h, design.harness_class, table)
+        assert problems == [], (name, problems)
+        assert rows["probe"].inherited and "probe" not in declared, name
+        assert rows["probe"].verdict == ("n/a" if design.harness_class == "dataflow"
+                                         else "unserved"), name
 
 
 # ---------------------------------------------------------------- the driver

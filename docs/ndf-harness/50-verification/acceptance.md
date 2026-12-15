@@ -28,9 +28,10 @@ way the manifest states it.
      verifies=STG-MAP-002,HAR-VRD-002 model=scripts/design.py -->
 
 `scripts/design.py check` MUST exit 0 on every commit that lands on `main`. It
-refuses a design whose `flow:` table lacks a row for a declared stage, names an
-undeclared one, uses a verdict other than `run`, `n/a` and `unserved`, or skips a
-stage without a reason. `scripts/tests/test_design_manifest.py` holds the same
+refuses a design whose manifest is not YAML, whose `flow:` table names an
+undeclared stage, uses a verdict other than `run`, `n/a` and `unserved`, skips a
+stage without a reason, or repeats its class's default; and `harness.py check`
+refuses a stage whose default leaves a class unanswered ([[DES-FLOW-002]]). `scripts/tests/test_design_manifest.py` holds the same
 properties as tests.
 
 ## The report's verdicts and numbers {#VER-REP-001}

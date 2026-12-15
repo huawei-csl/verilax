@@ -110,7 +110,7 @@ def _fake_repo(tmp_path: Path, *, body: str) -> tuple[Path, Path]:
     """A repository `experiment.py` believes in: its own copy of both readers."""
     repo = tmp_path / "repo"
     (repo / "scripts").mkdir(parents=True)
-    for one in ("experiment.py", "design.py"):
+    for one in ("experiment.py", "design.py", "manifest.py"):
         shutil.copy2(REPO_ROOT / "scripts" / one, repo / "scripts" / one)
     # `design.py` reads the stage list out of it, and a symlink is enough: it
     # opens the path and never resolves it.

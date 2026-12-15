@@ -63,10 +63,11 @@ ir-limit: CON-IR-001
 # reads the two verdicts apart — an unserved stage never excuses a harness role,
 # so the compute roles those stages consume report `unbound`/MISSING, which is
 # the state of the gap.
-# What the flow does for this design, stage by stage, in the order it runs them.
-# Every stage `harness.yaml` declares has a row here and `scripts/design.py
-# check` refuses a manifest that is missing one: a stage added to the flow is a
-# question every design has to answer, and silence would answer it by skipping.
+# Where the flow does something else for this design than its class's default.
+# Every stage `harness.yaml` declares has a `default:` for each class
+# (`scripts/manifest.py defaults <class>`); a stage not listed here takes it, and
+# is marked inherited wherever its reason is printed. So every stage is still
+# answered for, and a stage added to the flow edits `harness.yaml` alone.
 #
 #   run        the flow runs it. Whether it SUCCEEDS is a question for the run
 #   n/a        this design has no need of what the stage does, with the reason
@@ -74,54 +75,35 @@ ir-limit: CON-IR-001
 #              it — the flow skips it either way, and `scripts/harness.py` reads
 #              the two apart, so an unserved stage never excuses a harness role
 flow:
-  deps:          run
-  spec:          run
-  params:        n/a       no clause-to-code surface map is declared for this design
-  unit:          run
-  impl:          run
-  impl-gate:     run
-  rtl:           run
-  cdc:           n/a       one clock and one reset port, so there is no crossing to check
-  upf:           n/a       one supply and no power intent: the tree declares no power domain,
-    isolation, level shifting, retention or power switch, so there is no UPF to write or check
-  backends:      run
-  check-pycc:    run
-  soc:           n/a       this design is a core, not a system: no hw/spec, no register
-    blocks, and its memory interface is the NDF's to state rather than a map to generate
-  fw:            n/a       its corpus is emitted by tests/rv32i_corpus.py as instruction words,
-    not compiled from C — VER-CORPUS-001 owns it and the unit stage runs it
-  rtlsim:        run
-  conform-rtl:   run
-  check-backends: unserved  the stage reaches a harness the DESIGN provides
-    (designs/<name>/sim/verif/verify_system.sh). Since TODO #135 the core has ports a driver
-    can bind, and that harness is what is owed; it is not written yet
-  sweep:         unserved  the corpus (tests/rv32i_corpus.py, 594 programs) runs, every port every
-    cycle, in the conform-* legs (tests/test_rv32i_conform.py); this stage's own runner over the
-    pycc backends does not exist for this design
-  coverage:      run
-  isa:           run
-  synth:         run
-  lec:           run
-  conform-synth: run
-  dft:           unserved  no stage here checks DFT rules, inserts scan or memory BIST, or generates
-    test patterns, and a manufactured part is owed all of it (docs/industrial-tasks.md)
-  pnr:           run
-  drift:         run
-  conform-pnr:   run
-  signoff:       run
-  power:         unserved  this design is placed and routed here, so it is owed a power
-    number — but nothing drives its routed netlist to record switching activity, and a
-    figure from the tool's default toggle rate is the guess the stage exists to replace
-  sta-si:        unserved  pnr times the final layout on its extracted SPEF across ASAP7's corners,
-    in one functional mode; nothing here analyses crosstalk or times a test mode
-  ir-em:         run
-  antenna:       run
-  eco:           unserved  a change here re-runs the flow from its first stale stage, a
-    re-implementation; nothing applies a verified change to the routed layout
-  dfm-fill:      unserved  ASAP7 as vendored in ORFS defines no fill, so the fill step copies the
-    routed database; nothing here checks density, CMP or lithography rules
-  tapeout:       unserved  ASAP7 is a predictive PDK with no foundry behind it: no seal ring,
-    scribe, PCM, layer map or job deck exists to finish a die against
-  esl:           n/a       no performance model in this repository models this design
-  model:         n/a       model/tests exercises that performance model
-  perf:          n/a       there is no performance model here to compare against the RTL
+  cdc:
+    verdict: n/a
+    why: >-
+      one clock and one reset port, so there is no crossing to check
+  soc:
+    verdict: n/a
+    why: >-
+      this design is a core, not a system: no hw/spec, no register blocks, and its memory
+      interface is the NDF's to state rather than a map to generate
+  fw:
+    verdict: n/a
+    why: >-
+      its corpus is emitted by tests/rv32i_corpus.py as instruction words, not compiled
+      from C — VER-CORPUS-001 owns it and the unit stage runs it
+  check-backends:
+    verdict: unserved
+    why: >-
+      the stage reaches a harness the DESIGN provides
+      (designs/<name>/sim/verif/verify_system.sh). Since TODO #135 the core has ports a
+      driver can bind, and that harness is what is owed; it is not written yet
+  sweep:
+    verdict: unserved
+    why: >-
+      the corpus (tests/rv32i_corpus.py, 594 programs) runs, every port every cycle, in
+      the conform-* legs (tests/test_rv32i_conform.py); this stage's own runner over the
+      pycc backends does not exist for this design
+  power:
+    verdict: unserved
+    why: >-
+      this design is placed and routed here, so it is owed a power number — but nothing
+      drives its routed netlist to record switching activity, and a figure from the tool's
+      default toggle rate is the guess the stage exists to replace

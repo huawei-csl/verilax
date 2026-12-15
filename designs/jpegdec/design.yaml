@@ -67,50 +67,12 @@ ir-limit: CON-IR-001
 signoff-drc: metal/tiled front/deep lup/deep
 
 flow:
-  deps:          run
-  spec:          run
-  params:        run
-  unit:          run
-  impl:          run
-  impl-gate:     run
-  rtl:           run
-  cdc:           n/a       one clock and one synchronous reset, every port synchronous to clk (its
-    stream ports clause), so there is no crossing to check
-  upf:           n/a       one supply and no power intent: the tree declares no power domain,
-    isolation, level shifting, retention or power switch, so there is no UPF to write or check
-  backends:      run
-  check-pycc:    run
-  soc:           n/a       no SoC and no register map — CHR-SCOPE-001: a byte stream in and
-    samples out, no bus
-  fw:            n/a       this block executes no programs, so there are none to build
-  rtlsim:        run
-  conform-rtl:   run
-  check-backends: n/a       system verification replays program traces against an interface
-    this block does not have
-  sweep:         n/a       same — there is no program corpus to sweep
-  coverage:      run
-  isa:           n/a       this block has no programmer-visible architecture, so there is
-    nothing to conform to
-  synth:         run
-  lec:           run
-  conform-synth: run
-  dft:           unserved  no stage here checks DFT rules, inserts scan or memory BIST, or generates
-    test patterns, and a manufactured part is owed all of it (docs/industrial-tasks.md)
-  pnr:           run
-  drift:         run
-  conform-pnr:   run
-  signoff:       run
-  power:         run
-  sta-si:        unserved  pnr times the final layout on its extracted SPEF across ASAP7's corners,
-    in one functional mode; nothing here analyses crosstalk or times a test mode
-  ir-em:         run
-  antenna:       run
-  eco:           unserved  a change here re-runs the flow from its first stale stage, a
-    re-implementation; nothing applies a verified change to the routed layout
-  dfm-fill:      unserved  ASAP7 as vendored in ORFS defines no fill, so the fill step copies the
-    routed database; nothing here checks density, CMP or lithography rules
-  tapeout:       unserved  ASAP7 is a predictive PDK with no foundry behind it: no seal ring,
-    scribe, PCM, layer map or job deck exists to finish a die against
-  esl:           n/a       no performance model in this repository models this design
-  model:         n/a       model/tests exercises that performance model
-  perf:          n/a       there is no performance model here to compare against the RTL
+  cdc:
+    verdict: n/a
+    why: >-
+      one clock and one synchronous reset, every port synchronous to clk (its stream ports
+      clause), so there is no crossing to check
+  soc:
+    verdict: n/a
+    why: >-
+      no SoC and no register map — CHR-SCOPE-001: a byte stream in and samples out, no bus

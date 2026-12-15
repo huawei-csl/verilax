@@ -75,7 +75,7 @@ roles:
     classes: [dataflow, compute]
     bound-by: [ndf-meta:model, manifest:harness.oracle]
     stages: [unit]
-trailing: a value: with a colon in it
+trailing: "a value: with a colon in it"
 """
 
 
@@ -88,8 +88,10 @@ def test_reader_handles_the_whole_subset():
     # A block scalar keeps its relative indentation and loses its common prefix.
     assert got["classes"]["dataflow"]["what"] == (
         "Two lines, the second indented further\n  and kept that way.")
-    # Everything after the FIRST colon is the value — design.py's rule.
+    # YAML's rule, since TODO #197: a value holding `: ` is quoted.
     assert got["trailing"] == "a value: with a colon in it"
+    with pytest.raises(SystemExit, match="not YAML"):
+        HM.read_yaml("trailing: a value: with a colon in it\n")
 
 
 def test_reader_agrees_with_a_real_yaml_parser_over_the_real_manifest():
