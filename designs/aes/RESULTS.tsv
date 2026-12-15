@@ -4,17 +4,20 @@
 # docstring. To reproduce a row: check out `commit`, run `command`.
 figure	variant	corner	value	unit	commit	measured_at	patch	trace	run	command	record	date
 clock_period	base	-	660	ps	9cdf08a4	-	-	main	status_aes_9cdf08a4	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/pnr/pnr.txt:clock_period_ps	2026-12-10 15:26 UTC
-setup_slack	base	TT	0.020	ns	9cdf08a4	-	-	main	status_aes_9cdf08a4	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/pnr/pnr.txt:setup_slack_ns	2026-12-10 15:26 UTC
+setup_slack	base	TT	0.038	ns	09542dca	-	-	main	status_aes_09542dca	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/pnr/pnr.txt:setup_slack_ns	2026-12-15 19:02 UTC
 setup_tns	base	TT	0.000	ns	9cdf08a4	-	-	main	status_aes_9cdf08a4	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/pnr/pnr.txt:tns_ns	2026-12-10 15:26 UTC
 setup_violations	base	TT	0	count	9cdf08a4	-	-	main	status_aes_9cdf08a4	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/pnr/pnr.txt:setup_violations	2026-12-10 15:26 UTC
+closure	base	TT	floor-unmeasured	verdict	09542dca	-	-	main	status_aes_09542dca	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/pnr/pnr.txt:closure	2026-12-15 19:02 UTC
+setup_slack_ss	base	SS	-0.272	ns	09542dca	-	-	main	status_aes_09542dca	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/pnr/pnr.txt:setup_slack_ns_ss	2026-12-15 19:02 UTC
+setup_tns_ss	base	SS	-49.371	ns	09542dca	-	-	main	status_aes_09542dca	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/pnr/pnr.txt:tns_ns_ss	2026-12-15 19:02 UTC
 hold_violations	base	FF	0	count	9cdf08a4	-	-	main	status_aes_9cdf08a4	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/pnr/pnr.txt:hold_violations	2026-12-10 15:26 UTC
-area	base	-	1753	um2	9cdf08a4	-	-	main	status_aes_9cdf08a4	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/pnr/pnr.txt:design_area_um2	2026-12-10 15:26 UTC
-utilization	base	-	49	%	9cdf08a4	-	-	main	status_aes_9cdf08a4	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/pnr/pnr.txt:utilization_pct	2026-12-10 15:26 UTC
+area	base	-	1766	um2	09542dca	-	-	main	status_aes_09542dca	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/pnr/pnr.txt:design_area_um2	2026-12-15 19:02 UTC
+utilization	base	-	50	%	09542dca	-	-	main	status_aes_09542dca	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/pnr/pnr.txt:utilization_pct	2026-12-15 19:02 UTC
 drc_router	base	-	0	count	9cdf08a4	-	-	main	status_aes_9cdf08a4	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/pnr/pnr.txt:drc_violations	2026-12-10 15:26 UTC
-power_total	base	TT	1.19e-02	W	9cdf08a4	-	-	main	status_aes_9cdf08a4	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/power/power.txt:total_w	2026-12-10 15:26 UTC
-power_leakage	base	TT	1.46e-06	W	9cdf08a4	-	-	main	status_aes_9cdf08a4	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/power/power.txt:leakage_w	2026-12-10 15:26 UTC
+power_total	base	TT	1.20e-02	W	09542dca	-	-	main	status_aes_09542dca	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/power/power.txt:total_w	2026-12-15 19:02 UTC
+power_leakage	base	TT	1.47e-06	W	09542dca	-	-	main	status_aes_09542dca	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/power/power.txt:leakage_w	2026-12-15 19:02 UTC
 power_activity	base	-	simulated	-	9cdf08a4	-	-	main	status_aes_9cdf08a4	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/power/power.txt:activity	2026-12-10 15:26 UTC
-drc_own	base	-	1190	count	9cdf08a4	-	-	main	status_aes_9cdf08a4	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/signoff/signoff.txt:drc_violations_design	2026-12-10 15:26 UTC
+drc_own	base	-	0	count	09542dca	-	-	main	status_aes_09542dca	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/signoff/signoff.txt:drc_violations_design	2026-12-15 19:02 UTC
 drc_library	base	-	20	count	9cdf08a4	-	-	main	status_aes_9cdf08a4	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/signoff/signoff.txt:drc_violations_library	2026-12-10 15:26 UTC
 lvs	base	-	unsupported	verdict	9cdf08a4	-	-	main	status_aes_9cdf08a4	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/signoff/signoff.txt:lvs	2026-12-10 15:26 UTC
 glsim	base	-	pass	verdict	9cdf08a4	-	-	main	status_aes_9cdf08a4	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/signoff/signoff.txt:glsim	2026-12-10 15:26 UTC

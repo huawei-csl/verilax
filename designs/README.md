@@ -198,11 +198,11 @@ disagree.
 <!-- results -->
 | Design | Clock period | Setup slack | Area | Power | DRC own / library | Signoff | Measured at |
 | --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| [`aes`](aes/RESULTS.tsv) | 660 ps | +20 ps (TT) | 1753 µm² | 11.9 mW | 1190 / 20 | PARTIAL (drc violations, lvs unsupported, glsim pass) | `9cdf08a4` |
+| [`aes`](aes/RESULTS.tsv) | 660 ps | +38 ps (TT) | 1766 µm² | 12 mW | 0 / 20 | PARTIAL (drc violations, lvs unsupported, glsim pass) | `09542dca`, `9cdf08a4` |
 | [`cv32e40p`](cv32e40p/RESULTS.tsv) | 1000 ps | -302 ps (TT) | 3462 µm² | — | — | — | `55be0aca` |
 | [`cva6-ara`](cva6-ara/RESULTS.tsv) | withheld | withheld | withheld | — | — | withheld | — |
 | [`cvfpu-fma`](cvfpu-fma/RESULTS.tsv) | 1500 ps | -1875 ps (TT) | 975 µm² | — | — | — | `dfa19795` |
-| [`fir`](fir/RESULTS.tsv) | 250 ps | +13 ps (TT) | 453 µm² | 7.11 mW | 0 / 11 | PARTIAL (drc violations, lvs unsupported, glsim pass) | `65a4482e` |
+| [`fir`](fir/RESULTS.tsv) | 250 ps | +15 ps (TT) | 453 µm² | 7.11 mW | 0 / 11 | PARTIAL (drc violations, lvs unsupported, glsim pass) | `09542dca`, `65a4482e` |
 | [`fir10ghz`](fir10ghz/RESULTS.tsv) | 113 ps | 0 ps (TT, inside noise) | 861 µm² | 34.4 mW | 48 / 23 | PARTIAL (drc violations, lvs unsupported, glsim pass) | `1b8ad364`, `c7749ba3`, `d591eaef` |
 | [`ibex`](ibex/RESULTS.tsv) | 1000 ps | -486 ps (TT) | 2748 µm² | — | — | — | `55be0aca` |
 | [`jpegdec`](jpegdec/RESULTS.tsv) | 2500 ps | +151 ps (TT) | 9145 µm² | 10.3 mW | — | PARTIAL (drc violations, lvs unsupported, glsim pass) | `7039d4e0`, `c384ec9b` |
