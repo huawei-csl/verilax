@@ -186,7 +186,11 @@ existing prefix fits.
    clause or in the constant the surface map binds to it, is a freedom used:
    the commit says `Uses: <design>:<ID>=<value>` (and `Cleared-by: <stage>`),
    or `wt.sh verify` refuses it (`docs/ndf-harness` HAR-FREE-003).
-5. **Re-run the gate**, and the surface test if the design has one.
+5. **Re-run the gate**, and the surface test if the design has one. A new
+   clause or `D-*` in a tree with a surface map needs a bucket row there
+   (`D-00NN: meta  # …` for a decision). `wt.sh verify` does not check it, so
+   the `params` stage FAILs in main afterwards with "UNTRIAGED clauses": run
+   `scripts/flow.sh --design <d> spec params` in the worktree before landing.
 
 ## Open questions — `open/Q-NNN.md`
 

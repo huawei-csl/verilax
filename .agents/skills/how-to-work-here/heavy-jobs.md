@@ -24,8 +24,10 @@ by `klayout-capped.sh`; OpenROAD is not — `--cores` and the floor are all it h
    `build/pnr/harden-*.tsv` or the route log, never from a KLayout `peak_bytes`.
 2. **≤ 48 GiB: run it here only if the design is a flagship**, through the host
    lease and under a cap below the slice's `memory.high` (`cat
-   /sys/fs/cgroup/user.slice/user-$(id -u).slice/memory.high`). 48 GiB is what is
-   left under 72G once the desktop and the agent fleet are paid for. A free lease
+   /sys/fs/cgroup/user.slice/user-$(id -u).slice/memory.high`; 80G, `memory.max`
+   86G, `memory.swap.max` 4G as read on 2026-12-15 — 72G with unlimited swap when
+   the rule was set). 48 GiB is what is left once the desktop and the agent fleet
+   are paid for. A free lease
    means nothing else heavy is running, not that the job fits. `TODO.md`'s G3 names
    one flagship per starting point; their stages get this host and go first. Any
    other design's heavy stage is offloaded even when it would fit. Re-check

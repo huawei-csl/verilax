@@ -48,10 +48,10 @@ roll-up (#122). `design.py check` refuses a split that is not the whole deck.
 and the deck's own expression never finished. `SIGNOFF_DRC_REUSE=1` keeps a
 deck's record when the generated deck is byte-identical and the report is newer
 than the GDS. The cap itself exists for the reason the floor is
-not enough: this host's user slice is capped at 80 GiB of RAM with unlimited
-swap, so a process that outgrows the slice is paged rather than killed and
-`MemAvailable` never falls below the floor — a full-deck DRC reached 260 GB that
-way over 24 h on 2026-10-13 (#123). OpenROAD has no such cap yet; `--cores` and
+not enough: crossing the user slice's `memory.high` throttles and pages rather
+than kills, so `MemAvailable` never falls below the floor — a full-deck DRC
+reached 260 GB that way over 24 h on 2026-10-13 (#123), when swap was
+unlimited. The slice's current limits are in `how-to-work-here`'s heavy-jobs.md. OpenROAD has no such cap yet; `--cores` and
 the floor are still all it has.
 
 For a stage that ran out at the cap, the levers are the deck's — a split, a tiled

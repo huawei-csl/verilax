@@ -75,6 +75,23 @@ change to a stage is proven by running the stage, not by these gates.
   `--keep`.
 - **Your own detached run writes records mid-session:** stage by path, not
   `add -A`, while it is live.
+- **Generated output you will not commit from this worktree** (a campaign's
+  `results/`) is copied into the main checkout as untracked files, and a later
+  land that commits newer files at those paths then exits 5. Move such output to
+  the scratchpad before landing, or write it there from the start.
+- **`land` kept the worktree because of `designs/cva6-ara/hw/ara`:** anything
+  that reads cva6-ara's sources runs `hw/syn/gen-sources.sh`, which applies
+  `hw/ara-patches` to that submodule in place. Check the diff is only the
+  patches, `git -C <wt>/designs/cva6-ara/hw/ara checkout -- .`, then `wt.sh rm`.
+
+## After a land that changes what a board says
+
+User rule, 2026-12-14: a land touching `designs/<d>/design.yaml` or
+`designs/<d>/ndf/` leaves the design's main board as it was, because `land` folds
+only run records. Run `scripts/flow.sh --design <d> --reuse -k --allow-missing` in
+the main checkout afterwards so rows the change made invalid (a closed `Q-*` still
+cited) do not stay up. It takes seconds when no heavy stage is stale; if heavy
+stages are stale, `--reuse` would rerun them, so ask first.
 - **A backgrounded `cd <worktree> && scripts/flow.sh …` once ran in the main
   checkout.** Launch as `W=<abs>; cd "$W" && git rev-parse --show-toplevel &&
   exec "$W/scripts/flow.sh" …`, and within a minute check the run header names

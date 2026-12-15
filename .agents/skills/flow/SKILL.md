@@ -79,8 +79,9 @@ stage, the verdicts so far, this run's candidate ledger figures). Launch a run w
 stages it never ran: read the board, not the exit code.
 
 **Host prerequisites**, none in the repository: `hdl/scripts/local.env` (sourced
-first; real environment variables win) sets `PYTHON` (with `click`, `pyyaml`,
-`pytest`), `PYCIRCUIT_ROOT`, `MLIR_PREFIX` and the tool binaries. Without it `deps`
+first; real environment variables win) sets `PYTHON` (the gitignored `.venv` at
+the repository root, with `click`, `pyyaml`, `pytest`, and `matplotlib` for
+experiments' `plot.py`), `PYCIRCUIT_ROOT`, `MLIR_PREFIX` and the tool binaries. Without it `deps`
 says what is missing. A stage dying for a missing module, tool or a `pycc` that will
 not start: check `local.env` before debugging the stage.
 
