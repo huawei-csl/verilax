@@ -30,7 +30,7 @@
   **119 ps (8.40 GHz) is the period that closes outside the floor**, by +0.007 ns, at 837 µm² (at `c7749ba3`).
   The slow corner, reported beside TT and deciding nothing, reads −0.043 ns there (at `c7749ba3`).
   Its static IR drop is 5.40 % of VDD, over CON-IR-001's 5 %, as 113 ps's 5.11 % is (at `c7749ba3`).
-  The target stays 113 ps; signoff and power wait for a layout that closes it
+  The target stays 113 ps; signoff and power wait for a layout that closes it <!-- target -->
   outside the floor.
   Before it, the block closed its **137 ps (7.30 GHz)** target by **+1.93 ps** (cell 4's first product stage,
   register to register; Fmax 7403.54 MHz), latency **L = 6**, 569 µm², 773 routed
