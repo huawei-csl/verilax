@@ -3739,6 +3739,8 @@ def render(ld, dv) -> tuple[list[str], dict[str, str]]:
     if _st_signoff in ("ok", "PARTIAL", "FAIL") and signoff_head:
         _sign = (f"{signoff_head}" + (f" ({_st_signoff})" if _st_signoff != "ok" else "")
                  + (f"; {_sign}" if _sign else "."))
+    elif _st_signoff == "never-ran" and not _sign:
+        _sign = "`signoff` has never run."
     elif _st_signoff and not _sign:
         _sign = f"`signoff` is {_st_signoff}."
     if _sign:
@@ -4106,7 +4108,9 @@ def render(ld, dv) -> tuple[list[str], dict[str, str]]:
               f"| {r_.said} |")
         A("")
 
-    statuses = {s: st for s, st, _ in stages}
+    # A stage no run has recorded draws no box: the figure is of files, and it
+    # wrote none.
+    statuses = {s: st for s, st, _ in stages if st != "never-ran"}
     A("## What each stage reads and writes")
     A("")
     # The figure is written as its own `.svg` and referenced, not pasted into the

@@ -78,8 +78,12 @@ def _check_apart(md: str, state: str) -> None:
     assert f"- `esl` — {_reason('esl')}" in md
     bottom = _bottom_line(md)
     # ...and the bottom line names `power` as unserved, a gap, and counts it.
-    assert re.search(r"\*\*1 unserved\*\* — owed and not served, a gap: `power`", bottom)
-    assert "1 n/a" in bottom
+    # (with every other stage rv32i's manifest leaves unserved, since the board
+    # counts the manifest's stages and not only the rows a run wrote)
+    assert re.search(r"\*\*\d+ unserved\*\* — owed and not served, a gap: [^;]*`power`", bottom)
+    n_na = sum(1 for st in DM.STAGES if DM.load(DESIGN).stage_verdict(st)[0] == DM.NA
+               and st not in DM.load(DESIGN).unserved)
+    assert f"; {n_na} n/a" in bottom
     assert "## `power` — unserved" in md
     assert "Owed by `rv32i` and not served by this repository" in md
 
