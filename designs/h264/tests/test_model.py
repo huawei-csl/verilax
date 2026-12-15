@@ -182,6 +182,35 @@ def test_a_picture_cut_short_is_class_9_at_the_end_of_the_stream():
     assert _codes(sps + S.nal(3, 5, w.trailing())) == [M.E_ADDR]
 
 
+def _p_header(mods: list[int], ops: list[int], nrl0: int = 1):
+    """read_slice_header on a non-IDR P slice after an IDR picture: `mods` the
+    modification codes before the closing 3, `ops` the marking operations (each
+    with one argument, 0 for op 5) before the closing 0."""
+    sid, sps_f = M.parse_sps(M.Bits(M.rbsp(M.nal_units(S.sps(2, 2))[0])))
+    pid, pps_f = M.parse_pps(M.Bits(M.rbsp(M.nal_units(S.pps(nrl0=nrl0))[0])))
+    w = S.BitWriter().ue(0).ue(5).ue(0).u(4, 1).u(1, 0).u(1, 1)
+    for idc in mods:
+        w.ue(idc).ue(0)
+    w.ue(3).u(1, 1)
+    for op in ops:
+        w.ue(op)
+        if op != 5:
+            w.ue(0)
+    w.ue(0).se(0).ue(1)
+    return M.read_slice_header(M.Bits(w.trailing()), False, 2, {sid: sps_f}, {pid: pps_f},
+                               None, (sid, sps_f), False)
+
+
+def test_the_header_loops_end_within_their_bounds():
+    # DEC-SH-001: num_ref_idx_l0_active_minus1 + 1 modifications, 16 operations
+    h = _p_header([0, 1], [1] * 16)
+    assert h.n_ref == 2 and len(h.mods) == 2 and len(h.marking[1]) == 16
+    for mods, ops in (([0, 1, 0], []), ([], [1] * 17)):
+        with pytest.raises(M.Refused) as e:
+            _p_header(mods, ops)
+        assert e.value.code == M.E_SYNTAX
+
+
 def test_a_frame_num_gap_is_class_7():
     stream, _ = _stream(skip_after=1)
     w = S.BitWriter()

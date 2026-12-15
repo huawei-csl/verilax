@@ -411,12 +411,12 @@ def read_slice_header(b: Bits, idr: bool, ref_idc: int, sps_tab: dict, pps_tab: 
         if b.u(1):
             n_ref = _rng(b.ue(), 0, 15, "num_ref_idx_l0_active_minus1") + 1
         if b.u(1):
-            while True:
-                if len(mods) >= n_ref + 1:
-                    raise Refused(E_SYNTAX, "the list modification loop is too long")
+            while True:                          # at most n_ref modifications, then the 3
                 idc = _rng(b.ue(), 0, 3, "modification_of_pic_nums_idc")
                 if idc == 3:
                     break
+                if len(mods) >= n_ref:
+                    raise Refused(E_SYNTAX, "the list modification loop is too long")
                 if idc < 2:
                     v = _rng(b.ue(), 0, (1 << sps["log2_mfn"]) - 1, "abs_diff_pic_num_minus1")
                 else:
@@ -429,12 +429,12 @@ def read_slice_header(b: Bits, idr: bool, ref_idc: int, sps_tab: dict, pps_tab: 
             marking = ("idr", b.u(1))
         elif b.u(1):
             ops = []
-            while True:
-                if len(ops) >= 16:
-                    raise Refused(E_SYNTAX, "the marking loop is too long")
+            while True:                          # at most 16 operations, then the 0
                 op = _rng(b.ue(), 0, 6, "memory_management_control_operation")
                 if op == 0:
                     break
+                if len(ops) >= 16:
+                    raise Refused(E_SYNTAX, "the marking loop is too long")
                 a = {"op": op}
                 if op in (1, 3):
                     a["diff"] = b.ue()
