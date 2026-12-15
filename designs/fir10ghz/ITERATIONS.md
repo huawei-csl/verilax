@@ -543,8 +543,8 @@ must reproduce (I0).
 - **Signoff DRC counts.** They are sparse. 51 (40 design-side) before 2026-09-18 and 29
   (20) after, in NDF_changes at `c1aa0ca`. 51 at the 600 ps target and 27 (13 + 14) at
   250 ps, as F14 quotes them beside its run at `c7719da`. CON-TIME-001 once also stated
-  "29 … 20 … 9" on the structure before the 250 ps target, with no date and no run; it
-  is not a figure this log can trace, and is not used.
+  "29 … 20 … 9" on the structure before D-0015, with no date and no run; it is not a
+  figure this log can trace, and is not used.
 
 
 ## I0 — the fork reproduces `fir`
@@ -1435,8 +1435,7 @@ whole flow at 137 ps, synthesis included (run
 `status_fir10ghz_b0301f1_dirty1242bc6454bb` in the worktree; the same `flow.sh` on main
 at `824375c`, run `status_fir10ghz_c9440b8`, routed the identical layout: the same
 synthesised netlist and the same routed and filled databases, byte for byte):
-**+1.93 ps at TT** (register to
-register, cell 4's first product stage: an enabled register, an inverter, the
+**+1.93 ps at TT** at `824375c` (register to register, cell 4's first product stage: an enabled register, an inverter, the
 digit select `AO22` and two XOR levels; Fmax 7403.54 MHz = 135.07 ps), 0 hold
 violations at FF, 0 router DRC (signoff 51: 36 in `fir6_top`, 15 in cells; the
 families `gcd` shares plus M4.S.3/M4.S.4, as #142 explained for rv32i; LVS
@@ -1547,12 +1546,11 @@ three kept copies, one driving at most five extension ports (I14d, 116.08, one
 endpoint −1.08). The sweep (I14e): 118, 116 and 113 ps close; 112, 111 and
 110 ps miss by one to four picoseconds.
 
-**Measurement.** The whole flow at 113 ps (`flow.sh --design fir10ghz -k --cores 8`, run
+**Measurement.** The whole flow (`flow.sh --design fir10ghz -k --cores 8`, run
 `status_fir10ghz_26772ab` in the worktree; `--reuse` on main at `87e6ebf8`, run
 `status_fir10ghz_8064007`, re-ran synth and pnr to the identical layout: every ORFS
 database from synthesis's netlist to the filled route, byte for byte):
-**+0.66 ps at TT** (register to
-register, into a Booth row register: a coefficient register, a buffer, the
+**+0.66 ps at TT** at `87e6ebf8` and 113 ps (register to register, into a Booth row register: a coefficient register, a buffer, the
 digit select `AO21` and the sign's `XNOR2`; Fmax 8901.54 MHz = 112.34 ps), hold
 met at FF, 0 router DRC (signoff 38: 25 in `fir6_top`, 13 in cells; LVS
 unsupported on asap7), gate-level simulation passes, **833 µm²** at 50 %, 1528
