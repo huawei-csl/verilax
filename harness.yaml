@@ -2749,7 +2749,7 @@ artifacts:
     path: <build>/lint/lint.tsv
     kind: report
     note: findings per rule vs budget
-    from: verilog
+    from: [verilog, pnrcfg, lintbudget]
     by: lint
     collect: keep
     why: |
@@ -2758,8 +2758,19 @@ artifacts:
       FSMs and the `vlx_` attributes read back. The findings themselves, one per
       line with where each is, are `findings.tsv` beside it, and the attributes,
       each with its instance and source line, `vlx.tsv`. Drawn from `verilog`: for
-      a design whose RTL is its own SystemVerilog the read is the one ORFS makes,
-      which is not a file of the build.
+      a design whose RTL is its own SystemVerilog the read is the one ORFS makes
+      from `pnrcfg`, which is why that is an input too, and the budget the counts
+      are held to is the third.
+
+  lintbudget:
+    path: designs/<name>/lint-budget.tsv
+    vouches: never
+    why: |
+      The counts `lint` holds a design's findings to, as a flow INPUT, for `sdc`'s
+      reason: written by hand (or by `scripts/lint.py --update`), no `by:`, no box.
+      Named so that a raised or lowered budget leaves `lint` stale and `--reuse`
+      re-runs it, rather than keeping a verdict given against the old numbers.
+      `vouches: never`: an unchanged budget says nothing about the RTL.
 
   lecrep:
     title: lec/lec.tsv
