@@ -62,6 +62,12 @@ VENDORED = HM.DM.load("cva6-ara")         # the other path: the RTL is vendored
 OLD = time.time() - 30 * 24 * 3600
 NEW = time.time()
 
+# One worker for the whole module. A test below moves the real `fir` tree's
+# newest NDF file a minute into the future and back; under `-n auto` a test on
+# another worker that reads `fir`'s inputs in that window sees a changed input
+# and fails (`has no stamp` became `... changed since ...`). ~7 s serially.
+pytestmark = pytest.mark.xdist_group("fir-tree-mtimes")
+
 
 def _touch(path: Path, mtime: float, body: bytes = b"x") -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
