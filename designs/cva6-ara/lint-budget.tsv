@@ -1,0 +1,25 @@
+# Per-rule finding budget for scripts/lint.py (the lint stage).
+# rule<TAB>max<TAB>note
+# What the design's RTL carries today: a count above its row fails the stage,
+# a count below it is a finding fixed (lower the row with --update). A rule
+# with no row has a budget of 0. slang/<code> is slang's -W name.
+# Written by --update for design: cva6-ara
+check-other	0	
+comb-loop	22	
+latch	2	
+multi-driver	0	
+slang/case-type	144	
+slang/constant-conversion	2	
+slang/int-bool-conv	14	
+slang/other	30	
+slang/packed-array-conv	86	
+slang/range-width-oob	2	
+slang/sign-conversion	278	
+slang/unsized-concat	3	
+slang/width-expand	245	
+slang/width-trunc	209	
+undriven	34	
+undriven-internal	2126	
+vlx-anchor-duplicate	0	
+vlx-anchor-unresolved	0	
+vlx-unknown	0	
