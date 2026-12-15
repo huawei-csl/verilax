@@ -300,6 +300,16 @@ def test_a_withheld_figure_is_not_quoted():
     assert "13 ps" not in table
 
 
+def test_the_summary_says_a_slack_inside_the_noise_floor_is_no_closure():
+    slack = dict(_row("0.001"), figure="setup_slack", unit="ns", corner="TT")
+    inside = dict(_row("inside-noise", commit="bbbbbbbb"), figure="closure", unit="verdict",
+                  corner="TT")
+    row = RL.summary_table({"d": [slack, inside]}).splitlines()[-1]
+    assert "+1 ps (TT, inside noise)" in row and "`bbbbbbbb`" in row
+    closes = dict(inside, value="closes")
+    assert "+1 ps (TT) |" in RL.summary_table({"d": [slack, closes]})
+
+
 def test_a_stale_region_is_rewritten():
     text = "a\n<!-- results: d -->\nold\n<!-- /results -->\nb\n"
     new = RL.render(text, {"d": [_row("453")]})

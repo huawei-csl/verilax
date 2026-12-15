@@ -568,7 +568,13 @@ def summary_table(ledgers: dict[str, list[dict[str, str]]]) -> str:
         drc = (f"{cell('drc_own')} / {cell('drc_library')}" if own else "—")
         slack = cell("setup_slack")
         if "setup_slack" in by and slack != "withheld":
-            slack += f" ({by['setup_slack']['corner']})"
+            # A slack inside the design's noise floor is no closure
+            # (HAR-NOISE-006), and the cell says so rather than leave +1 ps to
+            # read as one.
+            inside = cell("closure") == "inside-noise"
+            slack += f" ({by['setup_slack']['corner']}{', inside noise' if inside else ''})"
+            if inside:
+                commits = sorted(set(commits) | {by["closure"]["commit"]})
         lines.append(f"| [`{design}`]({design}/RESULTS.tsv) | {cell('clock_period')} | {slack} | "
                      f"{cell('area')} | {cell('power_total')} | {drc} | {cell('signoff')} | "
                      f"{', '.join(f'`{c}`' for c in commits) or '—'} |")

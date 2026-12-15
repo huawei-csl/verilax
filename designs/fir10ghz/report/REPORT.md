@@ -1,6 +1,6 @@
 # fir10ghz — from a 2.0 ns probe to 113 ps: the architectural history of a six-tap FIR
 
-> **Generated** from [`ITERATIONS.md`](../ITERATIONS.md) (its rows as of 2026-11-13) by
+> **Generated** from [`ITERATIONS.md`](../ITERATIONS.md) (its rows as of 2026-12-15) by
 > `designs/fir10ghz/report/build.py`; the prose is `report.template`. Do not edit the
 > generated file: change the log or the prose and rebuild. Every figure is quoted from
 > the log or from the record it names; a cell the log leaves blank is blank here. The
@@ -21,6 +21,16 @@
   cell, so the sample and the enable travel down it and a partial sum's hop takes
   two registers, and one 3:2 layer a stage. That is 21 % more samples a second than
   137 ps for 46 % more area and 73 % more energy per sample; 112 to 110 ps miss.
+- **Judged against its noise floor, 113 ps is not a closure.** Since 2026-12-15 a
+  routed slack closes only when it clears the spread the same logic shows when
+  only its names move, at the corner that decides (TT; [D-0050](../../../docs/ndf-harness/decisions/D-0050.md)).
+  At 113 ps the slack is +0.001 ns against a ±0.005 ns floor (4 permutations at
+  `408c495f`), and 117 ps's +0.003 ns is inside it too. **119 ps (8.40 GHz) is the
+  period that closes outside the floor**, by +0.007 ns, at 837 µm² (step I15r at
+  `c7749ba3`). The slow corner, reported beside TT and deciding nothing, reads
+  −0.043 ns there. Its static IR drop is 5.40 % of VDD, over CON-IR-001's 5 %, as
+  113 ps's 5.11 % is. The target stays 113 ps; signoff and power wait for a layout
+  that closes it outside the floor.
   Before it, the block closed its **137 ps (7.30 GHz)** target by **+1.93 ps** (cell 4's first product stage,
   register to register; Fmax 7403.54 MHz), latency **L = 6**, 569 µm², 773 routed
   flip-flops, 16.8 mW = 2.30 pJ per sample, 0 router DRC
@@ -182,6 +192,7 @@ whatever its record calls it. From F7 on, setup is at TT and hold at FF.
 | I14e | `a383bb47` | probe: the same, swept | 118, 116, 113, 112, 111, 110 | +0.002, +0.002, +0.001, −0.002, −0.004, −0.001 ns (0, 0, 0, 7, 5, 5 endpoints) | 813, 819, 833, 834, 832, 840 | not recorded | 16 | not run | probe-only | `flow.sh --clock-ns 0.<p> --from synth --to pnr` |
 | **I14** | `bc0b691e` | D-0031: **the chain retimed one cycle a cell** (no broadcast; the sample and the enable travel down it; the accumulate 4:2 cut over two stages), **one 3:2 layer a stage**, four pair enables a cell, the output's sign in three kept copies, the output adder in six chunks over four stages; **L 6 → 16**; a coefficient load waits five cycles after the last sample (IO-COEF-003); **target 137 → 113 ps** | 113 (SDC) | **112.34 (+0.66 ps, a Booth row register), closes**; reg → reg Fmax 8901.54 MHz | 833 | 1528 routed (2341 synthesis) | 16 | 35.1 / 3.97 | kept | [D-0031](../ndf/decisions/D-0031.md), the whole flow at 113 ps in worktree `todo-146` |
 | **I15** | `0c8a99ac` | D-0032: I14's design in pyCircuit 6 (#159b; −2.72 ps on `c_shift` → coefficient enable, 25 settings at margin 10 failing), with `c_in` and `c_shift` registered at the boundary, `c_shift` once a cell (+14 flip-flops); placement density 0.60 → 0.85 (probes 0.60–0.80 at −0.8 to −4.5 ps) | 113 (SDC) | **112.14 (+0.86 ps, a Booth row register), closes**; reg → reg Fmax 8917.12 MHz | 861 | 1542 routed (2355 synthesis) | 16 | 34.4 / 3.89 | kept | [D-0032](../ndf/decisions/D-0032.md), run `status_fir10ghz_506a3ef`; lec 16/16, conformance 19 497 077 compared, 100 % |
+| I15r | `c7749ba3` | re-judged, not re-designed: a closure must clear the measured noise floor at TT, the corner that decides ([HAR-NOISE-006](../../../docs/ndf-harness/20-behavior/noise.md), [D-0050](../../../docs/ndf-harness/decisions/D-0050.md)), with the slow corner (SS) reported beside it | 113, 117, 119 | +0.001, +0.003 ns: **inside the ±0.005 ns floor, not closures**; **+0.007 ns at 119 ps (8.40 GHz), closes outside it** (Fmax 8920.37 MHz); SS, reported: −0.047, −0.043, −0.043 ns | 861, 846, 837 | not recorded | 16 | not run | 113 ps inside noise; closes outside it at 119 ps; static IR drop VDD 5.11, 4.78, 5.40 % against CON-IR-001's 5 % (problem P-0023) | `scripts/flow.sh --design fir10ghz --from pnr --relax-clock` on main at `c7749ba3`; floor ±0.005 ns over 4 permutations at `408c495f` ([noise.yaml](../noise.yaml)) |
 
 ## The curves
 

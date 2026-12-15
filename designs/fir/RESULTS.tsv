@@ -7,6 +7,9 @@ clock_period	base	-	250	ps	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh
 setup_slack	base	TT	0.013	ns	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/pnr/pnr.txt:setup_slack_ns	2026-12-15 08:19 UTC
 setup_tns	base	TT	0.000	ns	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/pnr/pnr.txt:tns_ns	2026-12-15 08:19 UTC
 setup_violations	base	TT	0	count	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/pnr/pnr.txt:setup_violations	2026-12-15 08:19 UTC
+closure	base	TT	closes	verdict	32329371	-	66f92034f183:outside-inputs	main	status_fir_32329371_dirty66f92034f183	scripts/flow.sh --design fir --from pnr -k --allow-missing --cores 8	designs/fir/build/pnr/pnr.txt:closure	2026-12-15 13:25 UTC
+setup_slack_ss	base	SS	-0.091	ns	32329371	-	66f92034f183:outside-inputs	main	status_fir_32329371_dirty66f92034f183	scripts/flow.sh --design fir --from pnr -k --allow-missing --cores 8	designs/fir/build/pnr/pnr.txt:setup_slack_ns_ss	2026-12-15 13:25 UTC
+setup_tns_ss	base	SS	-3.545	ns	32329371	-	66f92034f183:outside-inputs	main	status_fir_32329371_dirty66f92034f183	scripts/flow.sh --design fir --from pnr -k --allow-missing --cores 8	designs/fir/build/pnr/pnr.txt:tns_ns_ss	2026-12-15 13:25 UTC
 hold_violations	base	FF	0	count	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/pnr/pnr.txt:hold_violations	2026-12-15 08:19 UTC
 area	base	-	453	um2	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/pnr/pnr.txt:design_area_um2	2026-12-15 08:19 UTC
 utilization	base	-	48	%	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/pnr/pnr.txt:utilization_pct	2026-12-15 08:19 UTC

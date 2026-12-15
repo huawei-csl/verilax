@@ -7,6 +7,9 @@ clock_period	base	-	113	ps	1b8ad364	-	-	main	status_fir10ghz_1b8ad364	scripts/fl
 setup_slack	base	TT	0.001	ns	1b8ad364	-	-	main	status_fir10ghz_1b8ad364	scripts/flow.sh --design fir10ghz	designs/fir10ghz/build/pnr/pnr.txt:setup_slack_ns	2026-12-15 08:33 UTC
 setup_tns	base	TT	0.000	ns	1b8ad364	-	-	main	status_fir10ghz_1b8ad364	scripts/flow.sh --design fir10ghz	designs/fir10ghz/build/pnr/pnr.txt:tns_ns	2026-12-15 08:33 UTC
 setup_violations	base	TT	0	count	1b8ad364	-	-	main	status_fir10ghz_1b8ad364	scripts/flow.sh --design fir10ghz	designs/fir10ghz/build/pnr/pnr.txt:setup_violations	2026-12-15 08:33 UTC
+closure	base	TT	inside-noise	verdict	c7749ba3	-	66f92034f183:outside-inputs	main	status_fir10ghz_c7749ba3_dirty66f92034f183	scripts/flow.sh --design fir10ghz --from pnr --relax-clock -k --allow-missing --cores 8	designs/fir10ghz/build/pnr/pnr.txt:closure	2026-12-15 13:15 UTC
+setup_slack_ss	base	SS	-0.047	ns	c7749ba3	-	66f92034f183:outside-inputs	main	status_fir10ghz_c7749ba3_dirty66f92034f183	scripts/flow.sh --design fir10ghz --from pnr --relax-clock -k --allow-missing --cores 8	designs/fir10ghz/build/pnr/pnr.txt:setup_slack_ns_ss	2026-12-15 13:15 UTC
+setup_tns_ss	base	SS	-20.315	ns	c7749ba3	-	66f92034f183:outside-inputs	main	status_fir10ghz_c7749ba3_dirty66f92034f183	scripts/flow.sh --design fir10ghz --from pnr --relax-clock -k --allow-missing --cores 8	designs/fir10ghz/build/pnr/pnr.txt:tns_ns_ss	2026-12-15 13:15 UTC
 hold_violations	base	FF	0	count	1b8ad364	-	-	main	status_fir10ghz_1b8ad364	scripts/flow.sh --design fir10ghz	designs/fir10ghz/build/pnr/pnr.txt:hold_violations	2026-12-15 08:33 UTC
 area	base	-	861	um2	1b8ad364	-	-	main	status_fir10ghz_1b8ad364	scripts/flow.sh --design fir10ghz	designs/fir10ghz/build/pnr/pnr.txt:design_area_um2	2026-12-15 08:33 UTC
 utilization	base	-	51	%	1b8ad364	-	-	main	status_fir10ghz_1b8ad364	scripts/flow.sh --design fir10ghz	designs/fir10ghz/build/pnr/pnr.txt:utilization_pct	2026-12-15 08:33 UTC
