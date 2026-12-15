@@ -2,9 +2,11 @@
 
 H.264 specifies its decoding process in exact integer arithmetic, so every
 conforming decoder produces the same frames from a conforming stream. (`ffmpeg`
-6.1.1 falls short at one edge: it adds the 4x4 inverse transform's rounding
+6.1.1 falls short at two edges: it adds the 4x4 inverse transform's rounding
 term in 16 bits, so an output of 32736 .. 32767, inside the standard's range,
-comes out wrong; the generated corpus stays below it, h264_gen.block_fits.) The
+comes out wrong; and it gives a non-reference picture straight after marking
+operation 5 the POC from before the reset, so it outputs it late. The generated
+corpus has neither: h264_gen.) The
 oracle is the golden model written from the tree (VER-MODEL-002); this file is
 the driver for VER-XDEC-001's second opinion on it: any conforming decoder,
 independent of the tree and of the vendored design, returning its frames in a

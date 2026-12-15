@@ -16,7 +16,9 @@ the standard requires of the inverse transforms' inputs and intermediates for
 8-bit video, so a decoder that keeps them in 16 bits decodes the same frames —
 less 32 at the top for the 4x4 transform, where ffmpeg adds its rounding term
 in 16 bits: a stream with an output of 32744 is conforming and ffmpeg decodes
-it wrong (block_fits).
+it wrong (block_fits). For the same reason it writes no non-reference picture
+straight after one with marking operation 5 under POC type 0, and puts
+operation 6 last in a marking list (Gen.picture, Gen.choose_marking).
 It does not track motion vectors: their differences are small, with rare large
 jumps, and a stream whose vectors leave DEC-SCOPE-002's range is refused by the
 model and fails the corpus check rather than passing unseen.
@@ -267,6 +269,7 @@ class Gen:
         self.idr_id = 0
         self.poc = 0
         self.prev_nonref = False
+        self.prev_mmco5 = False
         self.ref_age: dict[int, int] = {}
         self.meta: list[dict] = []
 
@@ -290,7 +293,12 @@ class Gen:
 
     def picture(self, idr: bool) -> bytes:
         c, r = self.c, self.r
-        nonref = (not idr and r.random() < c.p_nonref and not self.prev_nonref)
+        # Never two non-reference pictures in a row (type 2 would give them one
+        # POC), and none straight after operation 5 with type 0: ffmpeg then takes
+        # prevPicOrderCntLsb from before the reset, so its POC and output order
+        # differ from the standard's although every sample is the same.
+        nonref = (not idr and r.random() < c.p_nonref and not self.prev_nonref
+                  and not (self.prev_mmco5 and c.poc_type == 0))
         ref_idc = 0 if nonref else 3 if idr else r.choice((1, 2, 3))
         fn = 0 if idr else (self.prev_ref_fn + 1) % self.max_fn
         if idr:
@@ -325,6 +333,7 @@ class Gen:
         if mmco5:
             self.poc = 0
         self.prev_nonref = nonref
+        self.prev_mmco5 = mmco5
         return bytes(out)
 
     # ------------------------------------------------- reference marking

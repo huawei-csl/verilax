@@ -29,7 +29,10 @@ closed).
 
 **What the corpus leaves out.** Inverse-transform values of 32736 .. 32767:
 conforming, but `ffmpeg` adds its rounding term in 16 bits and decodes them
-wrong, so the generator stays below. Operation 3 or 4 after operation 6 in one
+wrong, so the generator stays below. A non-reference picture straight after
+one with marking operation 5 under POC type 0: `ffmpeg` gives it the POC from
+before the reset and outputs it late, so the generator writes none. Operation 3
+or 4 after operation 6 in one
 picture's marking: the model and `ffmpeg` read it differently
 ([Q-006](../ndf/open/Q-006.md)), so the generator puts operation 6 last.
 
