@@ -107,6 +107,14 @@ identity, from the transferred patch and from the clean, so the three can never
 disagree and a `git clean -x` — which honours `-e` and nothing else — would still
 leave the reports alone.
 
+## Which work item a job serves
+
+`submit.sh --item <id>` puts `item=#<id>` in the job's SLURM comment and
+`FLOW_ITEM=#<id>` in its environment (`chroot.sh` carries it in), which a flow run
+records in its `meta.tsv`. `scripts/harness.py inflight` reads both: it lists every
+job of yours in the queue beside the item and goal it serves, with its log's last
+line and, for a flow run, the stage running and the verdicts so far.
+
 ## Getting results back
 
 Nothing returns automatically. `submit.sh` returns when the job is *queued*, so

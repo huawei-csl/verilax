@@ -282,6 +282,10 @@
 #   SV2V            sv2v binary                      (default: sv2v on PATH)
 #   DESIGN          design under designs/            (default: fir)
 #   GEN_DIR         gen-backends.sh output           (default: <build>/backends)
+#   FLOW_ITEM       the work item this run serves, e.g. `#192`: recorded in
+#                   meta.tsv as `item`, which `harness.py inflight` reads
+#                   (default: the id of MERIDIAN_AGENT_ID=<project>-<id>, which
+#                   meridian sets for the agent it dispatches on an item)
 
 set -uo pipefail
 
@@ -2141,6 +2145,12 @@ if [ "${DIRTY}" = yes ] && [ "${WRITE_REPORT}" = 1 ] && [ "${DRY_RUN}" = 0 ]; th
 fi
 meta date           "$(date -u '+%Y-%m-%d %H:%M UTC')"
 meta invocation     "scripts/flow.sh ${FLOW_ARGS:-}"
+# What the run is for, as its launcher said: `harness.py inflight` names it beside
+# the run while it goes. The record only, never the report.
+if [ -z "${FLOW_ITEM:-}" ] && [[ "${MERIDIAN_AGENT_ID:-}" =~ -(R?[0-9]+[a-z0-9]*)$ ]]; then
+    FLOW_ITEM="#${BASH_REMATCH[1]}"
+fi
+[ -n "${FLOW_ITEM:-}" ] && meta item "${FLOW_ITEM}"
 # Whether this run read a copy of flow.sh or the tree's own file (TODO #101).
 # `no` is the run a mid-run edit can still corrupt, and it is the run whose
 # record holds no flow.sh to compare against.

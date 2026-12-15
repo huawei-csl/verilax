@@ -69,6 +69,12 @@ a DMTCP prefix, `pnr.sh` runs each step under `hdl/scripts/longrun.sh` (`ls`,
 the cluster: `submit.sh --chroot --longrun`, resume with `--nodelist` (the cluster
 skill).
 
+**What is running anywhere** — flow runs here and in worktrees, cluster jobs,
+big-memory-host tmux sessions, meridian's agents — is `scripts/harness.py inflight`:
+each with its item and goal, how long it has run and its latest result (the running
+stage, the verdicts so far, this run's candidate ledger figures). Launch a run with
+`FLOW_ITEM=#<id>` so it names its item (recorded in `meta.tsv`).
+
 **A wrapped background run reports the wrapper's exit**, and `--reuse` exits 0 over
 stages it never ran: read the board, not the exit code.
 

@@ -8,6 +8,7 @@
     scripts/harness.py todo               # TODO.md alone: what waits on the user, then done, in progress, open
     scripts/harness.py todo-archive [-n]  # move closed items to TODO-archive/YYYY-MM.md beside it
     scripts/harness.py worktrees          # .agents/worktrees alone: landed, unlanded, in progress, empty
+    scripts/harness.py inflight [--local] # work in flight anywhere: flow runs, cluster jobs, tmux, agents
     scripts/harness.py stages             # the stage map: order, owner, and what each stage writes
     scripts/harness.py freshness fir      # per stage: is what it last wrote still current?
     scripts/harness.py check              # exit non-zero if a manifest lies
@@ -50,9 +51,13 @@ live run, and so which of them `scripts/wt.sh rm` may remove. `todo` and
 `worktrees` print each alone. Both are read, never recorded: `TODO.md` is the
 one list and git is the one record of what landed.
 
+`inflight` reads what runs right now — flow runs, cluster jobs, tmux sessions on
+the big-memory hosts, meridian's agents — through `scripts/inflight.py`, and
+names the item and goal each serves; `todo` opens with its short form.
+
 Both manifests are read by `scripts/manifest.py`, the one reader (TODO #197),
-which needs PyYAML; beyond it and `design.py` this file imports nothing of the
-repository's, and nothing outside the standard library.
+which needs PyYAML; beyond it, `design.py` and `inflight.py` this file imports
+nothing of the repository's, and nothing outside the standard library.
 """
 from __future__ import annotations
 
@@ -73,10 +78,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = REPO_ROOT / "harness.yaml"
 
 
-def _load_design_module():
+def _load_design_module(name: str = "design.py", as_name: str = "design_manifest"):
     """`scripts/design.py` as a module — the manifest reader, not a second copy."""
-    script = REPO_ROOT / "scripts" / "design.py"
-    spec = importlib.util.spec_from_file_location("design_manifest", script)
+    script = REPO_ROOT / "scripts" / name
+    spec = importlib.util.spec_from_file_location(as_name, script)
     if spec is None or spec.loader is None:          # pragma: no cover - install error
         raise SystemExit(f"harness: cannot load {script}")
     module = importlib.util.module_from_spec(spec)
@@ -2641,8 +2646,10 @@ def agent_tag(agent: dict) -> str:
 
 
 def print_todo(data: dict, problems: list[dict] | None = None,
-               agents: dict[str, dict] | None = None) -> None:
-    """The list as a reader wants it. `agents` is meridian_agents() unless given."""
+               agents: dict[str, dict] | None = None,
+               inflight: tuple[list[dict], float] | None = None) -> None:
+    """The list as a reader wants it. `agents` is meridian_agents() unless given;
+    `inflight` is inflight_brief()'s (rows, cache time), printed after the decisions."""
     agents = meridian_agents() if agents is None else agents
     items = data["items"]
     top = [i for i in items if i["indent"] == 0]
@@ -2650,6 +2657,8 @@ def print_todo(data: dict, problems: list[dict] | None = None,
     t, s = todo_tally(top), todo_tally(subs)
     remaining = [i for i in top if i["state"] in REMAINING]
     print_decisions(data)
+    if inflight is not None:
+        print_inflight_brief(*inflight)
     print(f"{c.bold}TODO.md — {len(top)} items: {c.green}{t['done']} done{c.reset}{c.bold} · "
           f"{c.yellow}{t['in progress']} in progress{c.reset}{c.bold} · "
           f"{t['open']} open · {c.grey}{t['dropped']} dropped{c.reset}")
@@ -2971,7 +2980,81 @@ def print_worktrees(primary: Path, by_id: dict[str, dict]) -> None:
 
 
 def cmd_todo(args) -> int:
-    print_todo(load_todo(), load_problems())
+    print_todo(load_todo(), load_problems(), inflight=inflight_brief())
+    return 0
+
+
+# Work in flight ---------------------------------------------------------------
+#
+# `scripts/inflight.py` probes; this links what it finds to TODO.md's items and
+# goals. `inflight` asks every source (ssh included) and caches the remote rows;
+# `todo` shows this host's live runs and that cache, and never waits on ssh.
+
+def _inflight_module():
+    return _load_design_module("inflight.py", "inflight_probe")
+
+
+def _inflight_rows(raw: list[dict], agents: dict[str, dict] | None) -> list[dict]:
+    IF = _inflight_module()
+    if TODO.is_file():
+        text = TODO.read_text()
+        items = todo_items(text)["items"]
+    else:
+        text, items = "", []
+    return IF.rows_for_reader(raw, IF.Linker(text, items), agents)
+
+
+def inflight_brief() -> tuple[list[dict], float]:
+    """This host's live flow runs, and the cached rows of the last `inflight`."""
+    IF = _inflight_module()
+    top = main_checkout() or REPO_ROOT
+    raw = [dict(r, source="here") for r in IF.probe_local_checkouts(top)]
+    at, cached = IF.read_cache(top)
+    rows = _inflight_rows(raw + cached, agents={})
+    return [r for r in rows if r["live"]], at
+
+
+def print_inflight_brief(rows: list[dict], at: float) -> None:
+    IF = _inflight_module()
+    asof = (f"cluster and tmux as of {time.strftime('%H:%M', time.localtime(at))}"
+            + (f", {IF._age(time.time() - at)} ago" if time.time() - at > 3600 else "")
+            if at else "cluster and tmux not read yet")
+    print(f"{c.bold}In flight — {len(rows)}{c.reset}  {c.grey}({asof}; "
+          f"scripts/harness.py inflight for all of it){c.reset}")
+    for r in rows[:10]:
+        item = (f"#{r['item']}{'*' if r['how'] == 'text' else ''}"
+                + (f" · {r['goal']}" if r["goal"] else "")) if r["item"] else "?"
+        print(f"  {c.cyan}▸{c.reset} {clip(r['where'], 22):<22} {clip(r['what'], 34):<34} "
+              f"{item:<13} {r['for']:>9}  {clip(r['latest'], 60)}")
+    if len(rows) > 10:
+        print(f"  … and {len(rows) - 10} more")
+    print()
+
+
+def cmd_inflight(args) -> int:
+    IF = _inflight_module()
+    top = main_checkout() or REPO_ROOT
+    raw = IF.collect(top, local_only=args.local)
+    if not args.local:
+        IF.write_cache(top, raw)
+    rows = _inflight_rows(raw, meridian_agents())
+    if args.json:
+        print(json.dumps(rows, indent=1))
+        return 0
+    conf = IF.settings(top)
+    read = ["this host"] + ([] if args.local else
+                            ([f"the cluster ({conf['slurm_host']})"] if conf["slurm_host"] else [])
+                            + [f"tmux on {h}" for h in conf["tmux_hosts"].split()])
+    print(f"{c.bold}In flight — {sum(r['live'] for r in rows)} live{c.reset}  "
+          f"{c.grey}read: {', '.join(read)}{c.reset}\n")
+    if rows:
+        IF.print_rows(rows, width=max(100, os.get_terminal_size().columns
+                                      if sys.stdout.isatty() else 160), color=C.on)
+    else:
+        print("  nothing")
+    if not args.local and not conf["tmux_hosts"]:
+        print(f"\n{c.grey}no tmux hosts read: set INFLIGHT_TMUX_HOSTS (ssh aliases, `local` "
+              f"for this host) in hdl/scripts/local.env{c.reset}")
     return 0
 
 
@@ -3020,6 +3103,10 @@ def main(argv=None) -> int:
                        help="move closed items out of TODO.md into TODO-archive/YYYY-MM.md")
     p.add_argument("-n", "--dry-run", action="store_true", help="say what would move, write nothing")
     sub.add_parser("worktrees", help=f"every worktree under {WT_DIR}: landed, unlanded, in progress, empty")
+    p = sub.add_parser("inflight", help="work in flight: flow runs, cluster jobs, tmux sessions, "
+                                        "agents — each with its item, goal and latest result")
+    p.add_argument("--local", action="store_true", help="this host only; no ssh")
+    p.add_argument("--json", action="store_true", help="the rows as JSON")
 
     args = ap.parse_args(argv)
     if not args.cmd:
@@ -3029,7 +3116,7 @@ def main(argv=None) -> int:
             "report": cmd_report, "check": cmd_check, "stages": cmd_stages,
             "stage-env": cmd_stage_env, "freshness": cmd_freshness,
             "stamp": cmd_stamp, "todo": cmd_todo, "todo-archive": cmd_todo_archive,
-            "worktrees": cmd_worktrees}[args.cmd](args)
+            "worktrees": cmd_worktrees, "inflight": cmd_inflight}[args.cmd](args)
 
 
 if __name__ == "__main__":

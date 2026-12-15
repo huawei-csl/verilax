@@ -29,6 +29,10 @@
 #   --nodelist N   sbatch -w N: the node a stopped job's image was taken on, for
 #                  the job that resumes it (an image restores only on the same
 #                  CPU features)
+#   --item N       the work item the job serves (`206`, `#141f`): the job's
+#                  comment `item=#N`, and FLOW_ITEM in its environment, so that
+#                  `harness.py inflight` names the item beside the job (default:
+#                  $FLOW_ITEM, else the id of meridian's MERIDIAN_AGENT_ID)
 #   --dry-run      print the sbatch line, submit nothing
 #
 # WHY sbatch AND NOT salloc + ssh, WHICH IS THE OBVIOUS FIRST DESIGN
@@ -82,6 +86,7 @@ DRY=no
 CHROOT=no
 LONGRUN=no
 NODELIST=""
+ITEM=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --time)      SLURM_TIME=${2:?};      shift 2 ;;
@@ -96,6 +101,7 @@ while [ $# -gt 0 ]; do
         --chroot)    CHROOT=yes; shift ;;
         --longrun)   LONGRUN=yes; shift ;;
         --nodelist)  NODELIST=${2:?};        shift 2 ;;
+        --item)      ITEM="#${2#\#}";       shift 2 ;;
         -h|--help)   usage; exit 0 ;;
         --)          shift; break ;;
         -*)          die "unknown option: $1 (see --help)" ;;
@@ -112,6 +118,19 @@ if [ "${LONGRUN}" = yes ]; then
     [ -n "${SLURM_LONGRUN_DMTCP:-}" ] || die "--longrun: cluster.env sets no SLURM_LONGRUN_DMTCP (a DMTCP install on shared storage)"
     JOBENV=(env "LONGRUN_DMTCP=${SLURM_LONGRUN_DMTCP}")
     [ -n "${SLURM_LONGRUN_INTERVAL:-}" ] && JOBENV+=("LONGRUN_INTERVAL=${SLURM_LONGRUN_INTERVAL}")
+fi
+
+if [ -z "${ITEM}" ]; then
+    if [ -n "${FLOW_ITEM:-}" ]; then ITEM="#${FLOW_ITEM#\#}"
+    elif [[ "${MERIDIAN_AGENT_ID:-}" =~ -(R?[0-9]+[a-z0-9]*)$ ]]; then ITEM="#${BASH_REMATCH[1]}"
+    fi
+fi
+# --item: the job's comment, and FLOW_ITEM for a flow run inside it (chroot.sh
+# carries it in). An id only — no spaces, nothing a shell would read twice.
+if [ -n "${ITEM}" ]; then
+    [[ "${ITEM}" =~ ^#R?[0-9]+[a-z0-9]*$ ]] || die "--item takes an item id such as 206 or 141f, not '${ITEM#\#}'"
+    [ ${#JOBENV[@]} -gt 0 ] || JOBENV=(env)
+    JOBENV+=("FLOW_ITEM=${ITEM}")
 fi
 
 # Default job name: the command's basename, minus its extension, so a log is
@@ -138,6 +157,7 @@ LOG="${SLURM_LOGDIR}/${NAME}-%A.out"
 SBATCH=("${JOBENV[@]}" sbatch
     ${NODELIST:+-w "${NODELIST}"}
     -J "${NAME}"
+    ${ITEM:+--comment "item=${ITEM}"}
     -o "${LOG}"
     -t "${SLURM_TIME}"
     -p "${SLURM_PARTITION}"

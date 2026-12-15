@@ -119,7 +119,8 @@ for e in ${SLURM_CHROOT_ENV:-}; do envs+=("${e}"); done
 # DMTCP checkpoint/restart (hdl/scripts/longrun.sh, TODO #157e): submit.sh
 # --longrun exports LONGRUN_DMTCP (and LONGRUN_INTERVAL) into the job. Named
 # here, after SLURM_CHROOT_ENV, so a job's own choice wins over a default.
-for v in LONGRUN_DMTCP LONGRUN_LDPATH LONGRUN_INTERVAL LONGRUN_GZIP LONGRUN_KEEP; do
+# FLOW_ITEM (submit.sh --item) is what the run is for, recorded in its meta.tsv.
+for v in LONGRUN_DMTCP LONGRUN_LDPATH LONGRUN_INTERVAL LONGRUN_GZIP LONGRUN_KEEP FLOW_ITEM; do
     [ -n "${!v:-}" ] && envs+=("${v}=${!v}")
 done
 unset VERILAX_CHROOT_STAGE

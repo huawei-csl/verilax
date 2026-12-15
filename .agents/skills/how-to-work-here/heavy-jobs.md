@@ -41,6 +41,12 @@ by `klayout-capped.sh`; OpenROAD is not — `--cores` and the floor are all it h
    subset — the `signoff` skill). Never fall back to a local run over 48 GiB;
    otherwise stop and ask the user.
 
+5. **Say what it is for when you launch it**, so `scripts/harness.py inflight` (every
+   flow run, cluster job, big-memory-host tmux session and agent, with its item, goal
+   and latest result) can name it: `FLOW_ITEM=#<id> scripts/flow.sh …`,
+   `scripts/slurm/submit.sh --item <id> …`, a tmux session named `verilax-<id>-<what>`.
+   Untagged work is matched only by its job id or session name in `TODO.md`'s text.
+
 A stage that ran locally reports its measured peak, so the next estimate is a
 number. If the auto-mode classifier refuses a cluster sync or submit, do not run
 the job locally instead: hand the user the exact commands.
