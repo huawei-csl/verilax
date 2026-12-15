@@ -56,44 +56,44 @@ this repository generates rather than a person; read it with
 
 ### Scale
 
-Measured by `scripts/ndf.py --design <name> check` and `coverage`, 2026-09-22:
+What `scripts/ndf.py --design <name> check` counts in each tree, and the `D-*`
+and `Q-*` files beside it, for every tree `ndf.py designs` lists. How many of
+each tree's contracts have a check is the coverage table further down.
 
-| Design | Clauses | Refs | `D-*` | `Q-*` | L1 `must` contracts verified | `ndf check` |
+<!-- scale: held to scripts/ndf.py by scripts/tests/test_coverage_table.py -->
+| Design | Clauses | Refs | Refs per clause | `D-*` | `Q-*` | `ndf check` |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| `cva6-ara` | 149 | 583 | 9 | 12 | 13 / 71 (18 %) | clean, 2 warnings |
-| `xiangshan` | 108 | 559 | 6 | 7 | 4 / 50 (8 %) | clean, 1 warning |
-| `rv32i` | 90 | 529 | 7 | 8 | 28 / 41 (68 %) | clean |
-| `fir` | 79 | 690 | 11 | 11 | 23 / 29 (79 %) | clean |
-| `fir10ghz` | 84 | 928 | 16 | 11 | 23 / 29 (79 %) | clean — measured at the fork, 2026-10-20, when `fir` read 83 / 909 / 15 |
-| `ringnoc` | 84 | 254 | 3 | 9 | 9 / 24 (38 %) | clean — measured when the tree was written, 2026-12-07 |
+| `aes` | 58 | 197 | 3.4 | 5 | 7 | clean, 2 warnings |
+| `cv32e40p` | 27 | 43 | 1.6 | 2 | 2 | clean, 2 warnings |
+| `cva6-ara` | 151 | 592 | 3.9 | 10 | 12 | clean, 3 warnings |
+| `cvfpu-fma` | 31 | 68 | 2.2 | 2 | 2 | clean, 3 warnings |
+| `fir` | 84 | 909 | 10.8 | 15 | 11 | clean |
+| `fir10ghz` | 107 | 1519 | 14.2 | 33 | 14 | clean |
+| `h264` | 105 | 212 | 2.0 | 10 | 5 | clean |
+| `ibex` | 33 | 56 | 1.7 | 3 | 2 | clean, 2 warnings |
+| `jpegdec` | 51 | 171 | 3.4 | 12 | 1 | clean |
+| `mempool` | 205 | 1202 | 5.9 | 46 | 15 | clean, 1 warning |
+| `mempool-pulp` | 21 | 104 | 5.0 | 12 | 1 | clean |
+| `ringnoc` | 84 | 254 | 3.0 | 3 | 9 | clean |
+| `rv32i` | 93 | 554 | 6.0 | 7 | 9 | clean |
+| `serial-link` | 37 | 62 | 1.7 | 2 | 4 | clean, 3 warnings |
+| `xiangshan` | 117 | 698 | 6.0 | 14 | 7 | clean, 1 warning |
+<!-- /scale -->
 
-Two columns are worth reading against each other. **Refs per clause** rises as
-the trees get smaller — 3.9 on `cva6-ara`, 4.5 on `xiangshan`, 5.9 and 8.7 on the
-two small ones — because a tree written in one pass can afford to be connected,
-while one grown over several baselines accumulates clauses nobody linked back
-into. And the **verified fraction** is not a quality ranking: it is close to a
-measure of how much hardware exists, and of how much of it is reachable from
-here. `fir` and `rv32i` verify most of their contracts because their contracts
-are small and nothing has been built yet to contradict them; `cva6-ara` sits at
-18 % because the SoC workspace's verification is directed simulation with no ISA
-co-simulation ([`Q-006`](cva6-ara/ndf/open/Q-006.md)).
+**Refs per clause** follows how long a tree has been worked on more than how big
+it is. `fir` and `fir10ghz`, revised through every logged iteration, are the most
+connected; the four PULP suite projections, each written in one pass against a
+fetched package, the least.
 
-`xiangshan`'s 8 % is the lowest and is the most informative number in the
-column. Its design *has* been co-simulated against a golden model, over 663,689
-instructions, with no divergence — and that happened in another repository, on a
-toolchain this one does not carry, so four of its six acceptance criteria are
-still marked met **elsewhere** ([`Q-003`](xiangshan/ndf/open/Q-003.md)). The
-fraction is measuring what this repository can establish, which is the honest
-thing for it to measure — and it is what moves when the two that *can* run here
-are added to.
-
-All four trees lint clean. The three residual warnings are `CoreMark` and `RISC`
-(from the hyphen in "RISC-V"), neither of which wants a glossary entry.
+Every tree checks with no error. The warnings are of three kinds: terms of art
+with no glossary entry (`CoreMark`, and `RISC` from the hyphen in "RISC-V"),
+`verifies=` edges that point at an L2 clause, and a tree that caps area and
+states a power figure with no `kind=objective` clause relating the two.
 
 ## Two modes of authority, and why the spread matters
 
-The four trees are not four instances of the same activity, and the difference
-is the most useful thing about having them side by side:
+The trees are not instances of one activity, and the difference is the most
+useful thing about having them side by side:
 
 - **`cva6-ara` projects RTL another repository owns.** There is no prose to
   project — or rather there is, and it is wrong in at least one load-bearing place
@@ -104,14 +104,16 @@ is the most useful thing about having them side by side:
   ([`D-0004`](cva6-ara/ndf/decisions/D-0004.md)).
 - **`xiangshan` projects a *configuration* rather than RTL**, and it is the case
   that shows where the first mode's comfort came from. `cva6-ara` vendors
-  SystemVerilog it could in principle simulate. This one vendors Chisel it
-  cannot build: elaborating it needs a toolchain three years newer than the one
-  this project's family already carries, and vendoring the sources did not change
-  that ([`D-0006`](xiangshan/ndf/decisions/D-0006.md),
-  [`Q-003`](xiangshan/ndf/open/Q-003.md)). So the tree projects the *elaborated
-  parameter surface* at a named configuration and states in its charter that
-  nothing here has ever elaborated the design.
-  What it does instead is **gate**: `designs/xiangshan/hw/xs_params.py` parses
+  SystemVerilog it could in principle simulate. This one vendors Chisel, which
+  needed a toolchain three years newer than the one this project's family
+  already carried; vendoring the sources did not change that
+  ([`D-0006`](xiangshan/ndf/decisions/D-0006.md)), and the tree was written
+  projecting the *elaborated parameter surface* at a named configuration with
+  nothing here able to elaborate it. The toolchain came here later
+  ([`D-0007`](xiangshan/ndf/decisions/D-0007.md), closing
+  [`Q-003`](xiangshan/ndf/open/Q-003.md)), and the physical stages now run on
+  that elaboration; its simulator stages still wait for the co-simulation top.
+  What it does throughout is **gate**: `designs/xiangshan/hw/xs_params.py` parses
   the vendored Chisel at import and the `params` stage holds all 41 parameter
   facts against the clauses that state them, so a pin move turns rows red
   rather than going unnoticed. Neither side of that comparison is written down
@@ -119,9 +121,13 @@ is the most useful thing about having them side by side:
   The awkwardness is the finding: the same sources elaborate two very different
   machines, and [`CFG-DIVERGE-001`](xiangshan/ndf/10-architecture/configuration.md)
   is the clause that exists only because of it.
-- **`rv32i` and `fir` project nothing.** There is no source and no
-  implementation; the clauses *are* the design. A disagreement between a clause
-  and any future RTL is a defect in the RTL.
+- **`fir`, `fir10ghz`, `rv32i`, `aes`, `jpegdec` and `h264` project nothing.**
+  The clauses *are* the design, and the implementation is written from them:
+  `fir`'s, `rv32i`'s and `aes`'s from their clauses alone against
+  [`ndf2rtl.py`](../scripts/ndf2rtl.py)'s gates (`aes` regenerated that way at
+  `05090775`), `fir10ghz`'s forked from `fir`'s one logged step at a time,
+  `jpegdec`'s in pyCircuit from its clauses, `h264`'s in Spire one unit at a
+  time. A disagreement between a clause and the RTL is a defect in the RTL.
 
 A third mode — projecting a prose design document this repository owns, where
 the tie-breaker is the source document until the clause is corrected — is what
@@ -228,7 +234,7 @@ discovering it as a file-not-found.
 | --- | --- | --- | ---: | --- |
 | `fir` | [`design.yaml`](fir/design.yaml) | `designs/fir/hw/` → `fir6_top` | 22 / 27 | in this repository, written **from** its NDF ([`scripts/ndf2rtl.py`](../scripts/ndf2rtl.py)) |
 | `fir10ghz` | [`design.yaml`](fir10ghz/design.yaml) | `designs/fir10ghz/hw/` → `fir6_top` | 22 / 27 | in this repository, copied from `fir`'s at `605c58a` and changed from there one logged step at a time (TODO #130) |
-| `rv32i` | [`design.yaml`](rv32i/design.yaml) | — | 21 / 29 | nothing implements it yet; `impl` reports the gap — but its golden model and program corpus exist ([`tests/`](rv32i/tests/)), so the gate a future `ndf2rtl` run needs is already standing (TODO #87) |
+| `rv32i` | [`design.yaml`](rv32i/design.yaml) | `designs/rv32i/hw/` → `rv32i_core` | 21 / 29 | pyCircuit 6, written from the clauses alone against `ndf2rtl.py`'s gates; its suite ([`tests/`](rv32i/tests/)) runs the 594-program corpus on the RTL and on the mapped and routed netlists and compares every port every cycle with a cycle reference over the golden model, and `lec` proves the mapped netlist. Routed to GDS at 1300 ps (figures in [`RESULTS.tsv`](rv32i/RESULTS.tsv)); signoff is PARTIAL — KLayout DRC finds violations, ASAP7 has no LVS deck, the gate-level simulation passes |
 | `aes` | [`design.yaml`](aes/design.yaml) | `designs/aes/hw/` → `aes128_top` | 22 / 27 | written from the tree in pyCircuit 6 ([`hw/`](aes/hw/README.md)); its suite ([`tests/`](aes/tests/)) drives the RTL with the known-answer vectors, VER-GOLD-001's set and the stream programs and compares every port every cycle with a cycle reference over the golden model, on the RTL and on the mapped and routed netlists; a surface map holds `aes_params.py` to the clauses. Routed to GDS at 660 ps in RVT ([`D-0005`](aes/ndf/decisions/D-0005.md); figures in [`RESULTS.tsv`](aes/RESULTS.tsv)); signoff is PARTIAL — KLayout DRC finds violations, ASAP7 has no LVS deck, the gate-level simulation passes |
 | `jpegdec` | [`design.yaml`](jpegdec/design.yaml) | `designs/jpegdec/hw/` → `jpegdec_top` | 22 / 27 | pyCircuit 6, written from the clauses: a front end and a transform; its Verilog matches the golden model sample for sample on 227 streams at `conform-rtl` and `conform-synth`, and `lec` proves the mapped netlist; a surface map holds `jpegdec_params.py` to the clauses and the hardware source to it |
 | `h264` | [`design.yaml`](h264/design.yaml) | — | 21 / 26 | being written in Spire HDL ([`h264/hw-spire/`](h264/hw-spire/README.md), `--hdl spire`), one unit at a time against the golden model; no top module yet, so `impl` reports the gap. MIT CSAIL's Bluespec decoder is vendored at [`h264/hw/upstream/`](h264/hw/README.md) as the baseline, not yet compiled |
@@ -258,14 +264,14 @@ read ORFS's own measurements; they `run` for every design that routes through
 only, and `scripts/design-consistency.py` reports it under `manifest-coverage`
 until an implementation is opened.
 
-Three things follow from the last column that are worth stating plainly. `fir` is
-the only design here whose RTL was written from a normative description rather
-than the other way round, which is the only configuration in which "the clause
-wins" is testable rather than aspirational. `cva6-ara`'s missing stages are not
-work owed: generating pyCircuit for it would fork upstream Ara, so its manifest
+Three things follow from the last column that are worth stating plainly. `fir`,
+`rv32i`, `aes` and `jpegdec` have RTL written from a normative description rather
+than the other way round (and `fir10ghz` by forking `fir`'s), which is the only
+configuration in which "the clause wins" is testable rather than aspirational.
+`cva6-ara`'s missing stages are not work owed: generating pyCircuit for it would fork upstream Ara, so its manifest
 marks them `n/a` with that reason and the flow prints it.
 
-And `xiangshan`'s **9 of 28** is still the lowest count here, which is exactly
+And `xiangshan`'s **9 of 24** is among the lowest counts here, which is exactly
 why its manifest is worth reading rather than skipping. Its rows split along a
 line the other designs never had to draw: a *generator* stage is `n/a` because
 emitting pyCircuit for it would fork the Chisel the design already is, while a
@@ -362,7 +368,7 @@ does gate is the shape of the ones that exist, because a directory
 | --- | --- |
 | [`fir/`](fir/experiments/README.md) | [`clock-sweep/`](fir/experiments/clock-sweep/README.md) — area, power and energy per sample across nine target periods |
 | [`fir10ghz/`](fir10ghz/experiments/README.md) | `fir`'s three experiment scripts, carried without their runs; none run on this design yet |
-| [`rv32i/`](rv32i/experiments/README.md) | none — it is a specification, so there is nothing yet to measure |
+| [`rv32i/`](rv32i/experiments/README.md) | none yet — the experiments it wants first are listed there |
 | [`cva6-ara/`](cva6-ara/experiments/README.md) | none — what it would measure is upstream's design, against upstream's pin |
 | `xiangshan/` | none, and none is possible here yet — an experiment runs something, and nothing in this repository can run this design ([`Q-003`](xiangshan/ndf/open/Q-003.md)) |
 

@@ -184,9 +184,9 @@ co-simulation top, so nothing here has yet *run* that elaboration.
 
 | Design | What it is | Class | Stages run / applicable |
 | --- | --- | --- | ---: |
-| [`fir`](designs/fir/ndf/README.md) | a 6-tap fixed-point systolic FIR — one `int8` sample per clock, `int32` exact result, no processor. The smallest tree, and the only design here whose RTL was written *from* its normative description | `dataflow` | 22 / 27 |
+| [`fir`](designs/fir/ndf/README.md) | a 6-tap fixed-point systolic FIR — one `int8` sample per clock, `int32` exact result, no processor. The smallest tree, and the first design here whose RTL was written *from* its normative description | `dataflow` | 22 / 27 |
 | [`fir10ghz`](designs/fir10ghz/ndf/README.md) | `fir`, forked to be driven from 250 ps to a 100 ps period with latency up to 25 cycles, one measured architectural step at a time — each logged in [`ITERATIONS.md`](designs/fir10ghz/ITERATIONS.md), `fir`'s own history included | `dataflow` | 22 / 27 |
-| [`rv32i`](designs/rv32i/ndf/README.md) | a minimal RV32I core — single-cycle, Harvard, no CSRs, no traps, no privilege modes. A specification with a golden model and a program corpus, and no implementation yet | `compute` | 21 / 29 |
+| [`rv32i`](designs/rv32i/ndf/README.md) | a minimal RV32I core — single-cycle, Harvard, no CSRs, no traps, no privilege modes. Written in pyCircuit 6 from its clauses against a golden model and a 594-program corpus, compared every port every cycle on the RTL and on the mapped and routed netlists, `lec`-proven, and placed and routed to GDS with signoff PARTIAL ([`RESULTS.tsv`](designs/rv32i/RESULTS.tsv)) | `compute` | 21 / 29 |
 | [`aes`](designs/aes/ndf/README.md) | an AES-128 encryption accelerator — FIPS-197's cipher for a 128-bit key, one round per clock, the ciphertext eleven cycles after the request. Written in pyCircuit 6 from its clauses and equal to a golden model on the standard's examples, NIST's known-answer vectors and 10 000 random requests, through the routed netlist; placed and routed to GDS in ASAP7 RVT at 660 ps, the nearest period it closes at (the reference benchmark's 380 ps does not close; [`RESULTS.tsv`](designs/aes/RESULTS.tsv)), with KLayout DRC violations still open; to be measured beside the AES core the place-and-route toolchain carries as a benchmark | `dataflow` | 22 / 27 |
 | [`jpegdec`](designs/jpegdec/ndf/README.md) | a baseline JPEG decoder (ITU-T T.81, sequential DCT, Huffman) — Motion-JPEG as the intra-only video case. The standard fixes no bit-exact inverse DCT, so the tree fixes one in integers — the one libjpeg computes — and its golden model agrees sample for sample with a libjpeg-based decoder. The decoding and the hardware — ports, structure, timing — are specified, and a pyCircuit 6 implementation written from them matches the model sample for sample | `dataflow` | 22 / 27 |
 | [`h264`](designs/h264/ndf/README.md) | an H.264 Constrained Baseline decoder — the inter-frame video case: I and P pictures, CAVLC, up to four reference frames, 1080p30 at 400 MHz, its frames in an external memory and its line buffers in macros. The decoding process is specified to the bit and the hardware beside it; the golden model written from it equals ffmpeg frame for frame on every sample stream tried, QCIF to 1080p. The implementation is being written in Spire HDL, its NAL stage first. MIT CSAIL's Bluespec decoder is vendored as the baseline | `dataflow` | 21 / 26 |
@@ -292,8 +292,8 @@ the RTL checks the lowering, not the design:
 
 | Oracle level | The reference claims | Compared at | Where it runs |
 | --- | --- | --- | --- |
-| `func` | what is computed | architectural events, exact | `conform-*` (fir, rv32i); `isa` (against the generated model) |
-| `ca` | every port, every cycle — and it must agree with `func` first | per cycle, exact, with declared don't-cares | `conform-*` (fir); rv32i's is written and checked against `func`, and waits for RTL |
+| `func` | what is computed | architectural events, exact | `conform-*` (fir); `isa` (against the generated model) |
+| `ca` | every port, every cycle — and it must agree with `func` first | per cycle, exact, with declared don't-cares | `conform-*` (fir, rv32i) |
 | `perf` | roughly when — an ESL model | cycles per trace, within a stated band | `perf` — every drained trace within [0.25, 4] (`HAR-DRIFT-004`); a trace outside is PARTIAL, report-only (D-0041) |
 | `self` | the program checks itself | per program | `conform-*` (cva6-ara's firmware) — the weakest, and reported as such |
 
@@ -311,7 +311,7 @@ The verification stages, read through that table:
 | Design | `func` | `ca` | `perf` | `self` | generated CA |
 | --- | --- | --- | --- | --- | --- |
 | `fir` | golden model | per-cycle reference | — | — | ✓ |
-| `rv32i` | `rv32i_model.py` | `rv32i_cycle.py` — agrees with `func` over the corpus; nothing to compare it against until there is RTL | — | — | once implemented |
+| `rv32i` | `rv32i_model.py` | `rv32i_cycle.py` — agrees with `func` over the corpus, and `conform-*` holds the RTL and both netlists to it | — | — | emitted by `backends`; nothing compares it yet (`check-backends` is `unserved`) |
 | `cva6-ara` | owed (none here) | — | — | firmware | — |
 | `xiangshan` | NEMU, through DiffTest (TODO #120m) | — | — | CoreMark, microbench | — |
 
