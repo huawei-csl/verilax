@@ -1,0 +1,53 @@
+# The measured noise floor of aes's figures: the same logic with every
+# non-port name permuted (yosys rename -scramble-name + sort), one run per seed.
+# A delta between two runs no larger than a metric's `floor` is within noise
+# (docs/ndf-harness/20-behavior/noise.md). `floor` is the spread over the seeds,
+# and at least one unit of the last printed digit; N seeds' spread is a lower
+# bound on the noise, not its whole range.
+#
+# Written by `scripts/noise.py record --design aes` from the seeded runs'
+# records; re-measure with `scripts/noise.py measure`, never edit by hand.
+design: aes
+synth:
+  measured: 2026-12-16
+  commit: 16780c61
+  seeds: [1, 2, 3, 4, 5, 6, 7, 8]
+  tool: "Yosys 0.63 (d3e297fcd)"
+  area_um2:
+    samples: [936.2547, 936.66294, 936.66294, 930.48102, 936.21096, 930.51018, 936.66294, 936.2547]
+    median: 936.2547
+    floor: 6.18192
+    floor_pct: 0.660
+  arrival_ns:
+    samples: [3.6678, 3.4692, 3.6818, 3.6845, 3.6791, 3.504, 3.6818, 3.6678]
+    median: 3.67345
+    floor: 0.2153
+    floor_pct: 5.861
+  cells:
+    samples: [10628, 10636, 10636, 10557, 10628, 10559, 10636, 10628]
+    median: 10628
+    floor: 79
+    floor_pct: 0.743
+pnr:
+  measured: 2026-12-16
+  commit: 16780c61
+  seeds: [1, 2, 3, 4]
+  corner: TT
+  design_area_um2:
+    samples: [1669, 1738, 1746, 1736]
+    median: 1737
+    floor: 77
+    floor_pct: 4.433
+  setup_slack_ns:
+    samples: [-0.009, 0.015, 0.033, 0.023]
+    median: 0.019
+    floor: 0.042
+  fmax_mhz:
+    samples: [1495.85, 1551.29, 1595.07, 1571.02]
+    median: 1561.155
+    floor: 99.22
+    floor_pct: 6.356
+  setup_slack_ns_ss:
+    samples: [-0.321, -0.279, -0.272, -0.278]
+    median: -0.2785
+    floor: 0.049
