@@ -138,7 +138,7 @@ if [ "${DESIGN_HDL}" = spire ]; then
 # block, and design.py hands back its source root, entry, root class and reset
 # style in place of the pyCircuit ones. Spire elaborates by running Python and
 # emits one flat Verilog-2005 module itself, so the route is one step: no IR on
-# disk, no wrapper, no sv2v. Everything after it — the file list, the
+# disk, no sv2v, and no wrapper unless the design names `rtl.in-reset`. Everything after it — the file list, the
 # multi-driver gate, the elaboration check — is the same as pyCircuit's.
 #
 #   spire-toolchain.sh check   the pinned checkout, its venv, a counter smoke
@@ -173,9 +173,14 @@ if ! "${HERE}/spire-toolchain.sh" check >"${TOOLCHAIN_LOG}" 2>&1; then
 fi
 
 step "2/2 emitting ${TOP} from ${DESIGN_ENTRY} (${DESIGN_MODULE}, reset: ${DESIGN_RESET})"
+# rtl.in-reset is the design's, not the front end's (EXEC-RESET-001 on rv32i):
+# a Spire source cannot read the reset Spire attaches, so the same holds the
+# pyCircuit wrapper applies are applied by a wrapper here (spire_export.py).
+SPIRE_IN_RESET=()
+[ -n "${DESIGN_IN_RESET:-}" ] && SPIRE_IN_RESET=(--in-reset "${DESIGN_IN_RESET}")
 PYTHONPATH="${SPIRE_ROOT}/src" "${SPIRE_PYTHON}" "${HERE}/spire_export.py" \
     --root "${SRC_ROOT}" --entry "${TOP_PY}" --module "${DESIGN_MODULE}" \
-    --top "${TOP}" --reset "${DESIGN_RESET}" -o "${VERILOG}" \
+    --top "${TOP}" --reset "${DESIGN_RESET}" "${SPIRE_IN_RESET[@]}" -o "${VERILOG}" \
     || die "Spire could not emit ${DESIGN_MODULE}"
 [ -s "${VERILOG}" ] || die "spire_export reported success but ${VERILOG} is empty"
 

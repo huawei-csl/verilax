@@ -25,6 +25,23 @@ rtl:
   # fault_o show the state the reset interrupts, so they are held at 0 / 000.
   in-reset: imem_rdata_i=0x00000013 halt_o=0 fault_o=0
 
+# The same core in a second HDL: `scripts/flow.sh --design rv32i --hdl spire`
+# builds it in Spire (toolchains/spire) instead of pyCircuit, into
+# designs/rv32i/build/spire/, and runs every stage on it that does not exist
+# only for a pyCircuit source (scripts/design.py, PYCIRCUIT_ONLY). It has this
+# design's top, ports, tests, constraints and flow: table; only the source and
+# how it is emitted differ. `reset` is pyCircuit's style, like for like
+# (decided 2026-12-16, TODO #168h): synchronous, active-high `rst`, not the
+# spec's `rst_ni` (Q-009 stays open for both). `rtl.in-reset` above applies
+# to this view too: a Spire source cannot read its reset, so
+# hdl/scripts/spire_export.py holds the same ports in a wrapper. The register
+# file is Spire's `reset=False` (CORE-RF-003).
+rtl-spire:
+  root: designs/rv32i/hw-spire
+  entry: designs/rv32i/hw-spire/rv32i_core.py
+  module: Rv32iCore
+  reset: sync
+
 # harness.yaml's design class. `compute`: VER-CONF-001 asks for a differential
 # test against "an independent golden RV32I model" over 40 instructions and their
 # boundary operands. The model, the corpus generator and the model's self-checks

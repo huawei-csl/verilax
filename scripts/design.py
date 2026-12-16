@@ -147,7 +147,8 @@ class Design:
     # is optional and says nothing unset does; "4" is refused.
     pycircuit: str = ""
     # rtl.in-reset: `<port>=<value> ...`, what each named port reads while rst is
-    # high — the pyCircuit 6 wrapper's one piece of logic (TODO #159a).
+    # high — the pyCircuit 6 wrapper's one piece of logic (TODO #159a), and the
+    # Spire route's wrapper's too: a `rtl-<hdl>:` view keeps it (TODO #168h).
     in_reset: str = ""
     # The front end this view of the design is written in: "" is the `rtl:`
     # block's own, pyCircuit; anything else is a `rtl-<hdl>:` block selected
@@ -424,7 +425,10 @@ def select_hdl(design: Design, hdl: str) -> Design:
         design, hdl=hdl,
         rtl_root=block.get("root", ""), entry=block.get("entry", ""),
         module=block.get("module", ""), reset=block.get("reset", ""),
-        pycircuit="", in_reset="",
+        # in_reset stays: what the ports read while reset is asserted is the
+        # design's (EXEC-RESET-001), and spire_export.py applies it as the
+        # pyCircuit wrapper does (TODO #168h).
+        pycircuit="",
         build=f"{design.build}/{hdl}" if design.build else "",
     )
 
@@ -626,8 +630,8 @@ def problems(design: Design, root: Path | None = None) -> list[str]:
                        "(toolchains/pycircuit6) only; pyCircuit 4 is retired (its last pin is "
                        "the tag legacy/pyc4-pnr on huawei-csl/pyCircuit)")
         if design.in_reset and not design.module:
-            out.append("rtl.in-reset is set but rtl.module is not — only the pyCircuit "
-                       "wrapper applies it")
+            out.append("rtl.in-reset is set but rtl.module is not — only a generated "
+                       "wrapper (pyCircuit's, or spire_export.py's) applies it")
         for item in design.in_reset.split():
             port, eq, value = item.partition("=")
             try:
