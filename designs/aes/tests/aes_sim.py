@@ -34,7 +34,13 @@ import rtlsim  # noqa: E402  the shared RTL-simulator builder (TODO #131c)
 from aes_cycle import Inputs, Outputs  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[3]
-BUILD = Path(__file__).resolve().parents[1] / "build"
+# The build root `design.yaml` names, unless the flow moved it: `scripts/flow.sh
+# --hdl spire` builds the Spire variant in designs/aes/build/spire/ and exports
+# FLOW_BUILD_ROOT (repository-relative), and a suite that kept reading
+# designs/aes/build/ would simulate the pyCircuit Verilog and report it as the
+# variant's (rv32i's and fir's suites follow the same rule).
+BUILD = ((REPO / os.environ["FLOW_BUILD_ROOT"]) if os.environ.get("FLOW_BUILD_ROOT")
+         else Path(__file__).resolve().parents[1] / "build").resolve()
 SIM_SRC = Path(__file__).resolve().parent / "sim" / "aes_sim.cpp"
 TOP = "aes128_top"
 

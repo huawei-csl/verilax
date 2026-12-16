@@ -22,6 +22,15 @@ rtl:
   module: Aes128Top
   pycircuit: 6
 
+# The same block in Spire HDL, selected by `scripts/flow.sh --design aes --hdl
+# spire` and built in designs/aes/build/spire/ (hw-spire/README.md). pyCircuit's
+# reset, like for like: synchronous, active high, `rst`.
+rtl-spire:
+  root: designs/aes/hw-spire
+  entry: designs/aes/hw-spire/aes128_top.py
+  module: Aes128Top
+  reset: sync
+
 build: designs/aes/build
 tests: designs/aes/tests
 

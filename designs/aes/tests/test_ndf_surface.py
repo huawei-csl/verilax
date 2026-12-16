@@ -40,6 +40,14 @@ SPEC.loader.exec_module(SURFACE)
 
 MAP_PATH = HERE / "data" / "ndf_rtl_surface.yaml"
 MAP = SURFACE.load_map(MAP_PATH)
+
+# The map compares the clauses with one parameter module. A suite judging an
+# implementation that has no such file (`designs/aes/hw/regen/`, P-0026) skips
+# this file with that reason rather than failing its whole session at collection.
+CODE = REPO_ROOT / MAP["code"]["root"] / f"{MAP['code']['module']}.py"
+if not CODE.is_file():
+    pytest.skip(f"{CODE.relative_to(REPO_ROOT)} is absent: the surface map reads its "
+                "constants from it", allow_module_level=True)
 CLAUSES = SURFACE.load_clauses(DESIGN / "ndf")
 FACTS = {row["id"]: row for row in MAP["facts"]}
 ROWS = [pytest.param(row["id"], id=row["id"]) for row in MAP["facts"]]
