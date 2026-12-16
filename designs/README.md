@@ -410,9 +410,12 @@ flow:                               # only where it differs from its class's def
 A design written in a second HDL as well adds a `rtl-<hdl>:` block beside `rtl:`
 (only `spire` so far) naming that source's `root`, `entry`, root class
 (`module`) and `reset` style; `scripts/flow.sh --design <name> --hdl spire` then
-builds that variant through the same flow into `<build>/spire/`. fir and
-fir10ghz have one, [`fir/hw-spire/`](fir/hw-spire/README.md) and
-[`fir10ghz/hw-spire/`](fir10ghz/hw-spire/README.md).
+builds that variant through the same flow into `<build>/spire/`. fir,
+fir10ghz and rv32i have one, [`fir/hw-spire/`](fir/hw-spire/README.md),
+[`fir10ghz/hw-spire/`](fir10ghz/hw-spire/README.md) and
+[`rv32i/hw-spire/`](rv32i/hw-spire/README.md). A design's `rtl.in-reset`
+applies to every variant: a Spire source cannot read its reset, so
+`hdl/scripts/spire_export.py` holds those ports in a generated wrapper.
 
 The `flow:` table is the only thing a design says about the flow, and it says
 only where the design differs from its class. Every stage in `harness.yaml`
