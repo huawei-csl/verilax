@@ -1528,6 +1528,12 @@ def synth_block(area: Path, noise: str = "") -> tuple[str, list[str]]:
          f"({num('sequential_cells')} sequential, {facts.get('sequential_share', '—')}) |",
          f"| **Area** | {num('area_um2', ' µm²', ',.2f')} "
          f"— {num('sequential_area_um2', ' µm²', ',.2f')} of it sequential |"]
+    # P-0017: the same RTL mapped flattened first, the figure front ends are
+    # compared on (a hierarchical pyCircuit netlist keeps constant flops).
+    if facts.get("flat_area_um2"):
+        L.append(f"| **Area, flat-mapped** | {num('flat_area_um2', ' µm²', ',.2f')} — "
+                 f"{num('flat_cells')} cells, {num('flat_sequential_cells')} sequential; "
+                 f"the RTL flattened before mapping, for comparing front ends |")
     if library_row(tech_of(facts, notes)):
         L.append(library_row(tech_of(facts, notes)))
 

@@ -319,3 +319,15 @@ def test_the_figures_netlist_box_carries_the_verdict(tmp_path):
     notes = fr.graph_notes(tmp_path, {"synth": "ok"},
                            {"repo": str(tmp_path), "design_build": "build"})
     assert "fanout" not in notes["mapped"]
+
+
+def test_flat_mapped_row_only_when_synth_measured_it(tmp_path):
+    """P-0017: the flat-mapped figure is what front ends are compared on; an
+    area.txt from before it has no such row and must not get an empty one."""
+    flat = LOGIC_AREA + "flat_cells\t3445\nflat_sequential_cells\t526\nflat_area_um2\t393.805800\n"
+    _, lines = _block(tmp_path, flat)
+    row = [l for l in lines if "**Area, flat-mapped**" in l]
+    assert row == ["| **Area, flat-mapped** | 393.81 µm² — 3445 cells, 526 sequential; "
+                   "the RTL flattened before mapping, for comparing front ends |"]
+    _, lines = _block(tmp_path, LOGIC_AREA)
+    assert not any("flat-mapped" in l for l in lines)
