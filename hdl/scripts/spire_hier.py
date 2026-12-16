@@ -27,6 +27,14 @@ What `block` returns depends on who is building the design:
   emission. Proving the flattened hierarchical emission equal to the flat one
   shows the black boxes changed nothing (designs/h264/tests/test_spire_hier.py).
 
+A **technology macro** — a memory the flow binds to a generated macro — is
+`macro(module, model)`: `model()` in simulation, and when emitting (flat or
+hierarchical alike) an instance of `module` that the design never defines,
+clocked by `clk` and with no reset. Its ports are `model()`'s IO, so the model
+must have exactly the macro's pins. Every macro instantiated is in `MACROS`;
+the exporter lists them for the flow, which supplies the views (design.yaml's
+`macros:`).
+
 Every module is emitted with a clock and the design's reset whether it uses
 them or not, so an instance line never depends on what the module holds. A
 sub-block's IO must be leaf ports, and one module name must always mean one
@@ -47,6 +55,7 @@ from spire.expr import _SharedCache, reset_shared_cache
 from spire.ir import emitting_netlist
 
 REGISTRY: dict[str, Callable[[], Component]] = {}
+MACROS: dict[str, list] = {}         # module -> [(port, kind, type)], every macro instantiated
 _KEYS: dict[str, object] = {}
 _SHAPES: dict[str, list] = {}
 _SERIAL = itertools.count()
@@ -115,6 +124,41 @@ class _Block(CustomVerilogComponent):
             conns.append(f".clk({net.clk.name})")
         if net is not None and net.rst is not None:
             conns.append(f".{net.reset_style.port_name}({net.rst.name})")
+        conns += [f".{port}({sig.name})" for port, sig in self._ports]
+        body = ",\n    ".join(conns)
+        return f"  {self._module} {self._inst} (\n    {body}\n  );\n"
+
+
+def macro(module: str, model: Callable[[], Component], clock: str = "clk") -> Component:
+    """A technology macro: `model()` in simulation, else a black-box instance of
+    `module` (see the module docstring). One module name is one pin list."""
+    if not _EMITTING:
+        return model()
+    shape = _shape(model, module)
+    if MACROS.setdefault(module, shape) != shape:
+        raise ValueError(f"spire_hier: macro {module!r} used with two different pin lists")
+    return _Macro(module, shape, clock)
+
+
+class _Macro(CustomVerilogComponent):
+    """An instance of a macro the design does not define: its clock pin tied to
+    the parent's clock, no reset, every other pin wired as the model's IO."""
+
+    def __init__(self, module: str, shape: list, clock: str):
+        self._module, self._clock = module, clock
+        self.io = IORecord(**{n: (Input if k == "input" else Output)(t) for n, k, t in shape})
+        self._ports = [(n, getattr(self.io, n)) for n, _, _ in shape]
+        self._inst = f"u_{module}_{next(_SERIAL)}"
+        self.elaborate()
+
+    def elaborate(self):
+        pass
+
+    def custom_verilog(self) -> str:
+        net = emitting_netlist()
+        if net is None or net.clk is None:
+            raise ValueError(f"spire_hier: macro {self._module} in a module with no clock")
+        conns = [f".{self._clock}({net.clk.name})"]
         conns += [f".{port}({sig.name})" for port, sig in self._ports]
         body = ",\n    ".join(conns)
         return f"  {self._module} {self._inst} (\n    {body}\n  );\n"

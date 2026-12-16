@@ -221,6 +221,32 @@ libs=$(ls "${LIB_DIR}"/*.lib 2>/dev/null || true)
 [ -n "${libs}" ] || die "no decompressed liberty in ${LIB_DIR#"${REPO_DIR}/"} — run hdl/scripts/synth.sh first"
 
 INCDIR="${PYCIRCUIT_ROOT}/include/verilog"   # pyCircuit's primitives (the RTL is sv2v-flattened)
+
+# ── technology macros (TODO #167g) ───────────────────────────────────────────
+# A memory macro (gen-rtl.sh's <top>.macros) is defined on neither side: both
+# read its liberty view with -lib, so it is a black box, and once a side is
+# flattened `expose -evert` removes every instance and turns its pins into
+# ports named after it -- `u_fakeram7_128x256_65.addr_in` an output,
+# `...rd_out` an input. The instance names survive synthesis, so the two sides
+# grow the same ports and equiv_make pairs them: what the logic drives INTO a
+# macro is proven equal, what comes OUT is a shared free input. That proves the
+# logic around the macro and nothing about the macro, which is its own views'
+# claim (gen-srams.sh).
+MACRO_READ=""; MACRO_EVERT=""
+MACRO_LIST="${OUT_DIR}/${TOP}.macros"
+if [ -s "${MACRO_LIST}" ]; then
+    [ -n "${DESIGN_MACRO_VIEWS:-}" ] || die "${MACRO_LIST#"${REPO_DIR}/"} lists macros and design.yaml names no macro-views:"
+    sel=""
+    while read -r mm; do
+        [ -n "${mm}" ] || continue
+        l="${REPO_DIR}/${DESIGN_MACRO_VIEWS}/lib/${mm}.lib"
+        [ -f "${l}" ] || die "macro ${mm}: no ${DESIGN_MACRO_VIEWS}/lib/${mm}.lib"
+        MACRO_READ="${MACRO_READ}read_liberty -lib ${l}"$'\n'
+        sel="${sel} t:${mm}"
+    done < "${MACRO_LIST}"
+    MACRO_EVERT="expose -evert${sel}"$'\n'
+    step "macros   black boxes, cut at their pins: $(tr '\n' ' ' < "${MACRO_LIST}")"
+fi
 LEC_DIR="${OUT_DIR}/lec"
 mkdir -p "${LEC_DIR}"
 
@@ -334,6 +360,7 @@ for m in ${targets}; do
             printf '# a parameterised submodule its real width, and a child flattened without it\n'
             printf '# arrives carrying default-width registers. Measured: 176 of 546 points\n'
             printf '# proven that way, against 754 of 754 with the elaboration in place.\n'
+            printf '%s' "${MACRO_READ}"
             printf 'read_verilog -sv -I %s %s\n' "${INCDIR}" "${RTL}"
             printf 'hierarchy -top %s\n' "${m}"
             printf 'proc\n'
@@ -351,6 +378,7 @@ for m in ${targets}; do
             printf 'design -reset\n'
         fi
         printf '# gate first: the ASAP7 cells must become logic BEFORE the stash.\n'
+        printf '%s' "${MACRO_READ}"
         for l in ${libs}; do printf 'read_liberty -ignore_miss_func %s\n' "${l}"; done
         printf 'read_verilog %s\n' "${MAPPED}"
         if [ "${method}" = hier ]; then
@@ -361,14 +389,17 @@ for m in ${targets}; do
         fi
         printf 'hierarchy -top %s\n' "${m}"
         printf 'flatten\n'
+        printf '%s' "${MACRO_EVERT}"
         # P-0016: name each flop's true-polarity state after its register bit.
         [ -n "${gate_regs}" ] && printf '%s\n' "${gate_regs}"
         printf 'opt_clean\n'
         printf 'stat -top %s\n' "${m}"
         printf 'design -stash gate\n'
         printf 'design -reset\n'
+        printf '%s' "${MACRO_READ}"
         printf 'read_verilog -sv -I %s %s\n' "${INCDIR}" "${RTL}"
         printf 'prep -top %s -flatten\n' "${m}"
+        printf '%s' "${MACRO_EVERT}"
         if [ -n "${gate_regs}" ]; then
             # One wire per bit of THIS module's registers, the names its flops now
             # carry on the gate side. Only these: a flattened child's registers
@@ -443,6 +474,7 @@ EOF
             printf '# that forces rst in cycle 0 and checks from cycle 1, and an AIGER export\n'
             printf '# for `%s -c "read_aiger ...; zero; strash; dprove"`.\n' "$(basename "${ABC}")"
             if [ "${method}" = hier ]; then
+                printf '%s' "${MACRO_READ}"
                 printf 'read_verilog -sv -I %s %s\n' "${INCDIR}" "${RTL}"
                 printf 'hierarchy -top %s\n' "${m}"
                 printf 'proc\n'
@@ -451,6 +483,7 @@ EOF
                 printf 'design -stash rtl\n'
                 printf 'design -reset\n'
             fi
+            printf '%s' "${MACRO_READ}"
             for l in ${libs}; do printf 'read_liberty -ignore_miss_func %s\n' "${l}"; done
             printf 'read_verilog %s\n' "${MAPPED}"
             if [ "${method}" = hier ]; then
@@ -460,11 +493,15 @@ EOF
                 done
             fi
             printf 'hierarchy -top %s\n' "${m}"
-            printf 'flatten\nopt_clean\n'
+            printf 'flatten\n'
+            printf '%s' "${MACRO_EVERT}"
+            printf 'opt_clean\n'
             printf 'design -stash gate\n'
             printf 'design -reset\n'
+            printf '%s' "${MACRO_READ}"
             printf 'read_verilog -sv -I %s %s\n' "${INCDIR}" "${RTL}"
             printf 'prep -top %s -flatten\n' "${m}"
+            printf '%s' "${MACRO_EVERT}"
             printf 'design -stash gold\n'
             printf 'design -reset\n'
             printf 'design -copy-from gold -as gold %s\n' "${m}"

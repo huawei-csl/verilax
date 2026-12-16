@@ -11,6 +11,23 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-16 — `macro-views:`: a design's memory macros, bound from `rtl` to `lec`
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `30-interfaces/cli.md`, `30-interfaces/python-api.md` · prefix `CLI` ·
+  baseline `spec-v0.1`
+- **Kind:** modified
+- **Source:** the user, 2026-12-16 (h264's Q-004, reading 1, as a route any
+  design can take): `design.yaml`'s new `macro-views:`, read by
+  `scripts/design.py`; h264's D-0017
+- **Clauses added:** none.
+- **Clauses modified:** `CLI-ENV-001` (`DESIGN_MACRO_VIEWS`) and `CLI-API-005`
+  (`Design.macro_views`). No `since=` or baseline change.
+- **Invalidates:** nothing counted; no stage was added (`gen-rtl.sh`,
+  `lint.py`, `synth.sh` and `lec.sh` read the views when a design has them).
+
+---
+
 ### 2026-12-15 — `diff-equiv`: a differential gate, ranked, and the ledger reads a design's own history
 
 - **Author:** agent · **Commit:** this entry's

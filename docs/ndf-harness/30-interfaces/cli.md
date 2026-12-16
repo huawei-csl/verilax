@@ -110,6 +110,7 @@ DESIGN_VT             vt:
 DESIGN_LEC_TIMEOUT_S  lec-timeout-s:
 DESIGN_SIGNOFF_DRC    signoff-drc:
 DESIGN_IR_LIMIT       ir-limit: (the NDF clause stating the IR-drop limit; no number)
+DESIGN_MACRO_VIEWS    macro-views: (the directory of the design's memory macros' lef/, lib/, verilog/)
 DESIGN_NA             every stage the flow skips, space-separated, in stage order: rows saying n/a or
                       unserved, params or unit when surface: or tests: is empty, and under FLOW_HDL
                       the pyCircuit-only stages (DES-SYN-001)

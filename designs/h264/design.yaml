@@ -59,6 +59,12 @@ vt: RVT
 # The NDF clause that states this design's power-grid IR-drop limit.
 ir-limit: CON-IR-001
 
+# ARCH-MEM-002's line buffers are FakeRAM macros (D-0017, Q-004 reading 1):
+# pnr/srams.cfg, and the views hdl/scripts/gen-srams.sh generated from it,
+# committed. The Spire source instantiates them (hw-spire/lbuf.py), and every
+# stage from rtl on reads their Verilog model, liberty or LEF from here.
+macro-views: designs/h264/pnr
+
 flow:
   cdc:
     verdict: n/a

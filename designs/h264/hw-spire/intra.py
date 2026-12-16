@@ -45,7 +45,7 @@ from __future__ import annotations
 from spire import Bool, Component, IORecord, Input, Output, UInt
 from spire.control_structures import if_
 from spire.expr import Const, Register, cat, mux
-from spire.primitives.primitive_ram import RamPrimitive
+from lbuf import LineBuffer
 
 from spire_hier import block
 from tables import ndf
@@ -455,8 +455,8 @@ class Intra(Component):
         s = [io.w_s[8 * x:8 * x + 8] for x in range(4)]
 
         # ---------------------------------------------------------- lb_intra
-        mem = RamPrimitive(UInt(LB_WIDTH), depth=LB_DEPTH, num_read_ports=1, num_write_ports=1,
-                           registered_read=True, name="lb_intra")
+        mem = block(lambda: LineBuffer(LB_DEPTH, LB_WIDTH), "h264_lb_intra",
+                    key=("lbuf", LB_DEPTH, LB_WIDTH))     # single-port macros (lbuf.py)
         nxt_col = (_zx(mbx, 8) + 1)[0:7]
         mem.io.r0_addr <<= mux(at[LDA], mbx, nxt_col)
         mem.io.r0_en <<= at[LDA] | at[LDB]

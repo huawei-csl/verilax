@@ -47,6 +47,7 @@ def test_the_deblocking_units_hierarchy_equals_its_flat_emission(tmp_path):
                            "--root", str(HERE.parent / "hw-spire"),
                            "--entry", str(HERE.parent / "hw-spire" / "dbf.py"),
                            "--module", "Dbf", "--top", "h264_dbf", "--reset", "sync",
-                           "--out", str(tmp_path)], capture_output=True, text=True, timeout=3600)
+                           "--out", str(tmp_path),
+                           "--macro-views", str(REPO / "designs" / "h264" / "pnr")], capture_output=True, text=True, timeout=3600)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "(3 modules) is equivalent to the flat one" in done.stdout
+    assert "(4 modules) is equivalent to the flat one" in done.stdout

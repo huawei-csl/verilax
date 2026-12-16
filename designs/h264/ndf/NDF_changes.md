@@ -5,6 +5,20 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-16 — D-0017: the line buffers as FakeRAM macros
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `decisions/D-0017.md`, `open/Q-004.md` · prefixes `D`, `Q` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** the user's call of 2026-12-16 on [[Q-004]] (reading 1, as a
+  route through the flow any design can take); `hdl/scripts/gen-srams.sh`.
+- **Clauses added:** `D-0017`.
+- **Clauses modified:** none. `Q-004` stays open, with where reading 1 stands:
+  macros generated and bound from `rtl` to `lec`, the layout and a gate-level
+  run still to come.
+- **Invalidates:** the `synth` figures quoted per unit in `hw-spire/README.md`
+  with a line buffer "mapped to flip-flops"; the line buffers are macros now.
+
 ### 2026-12-16 — Q-002: the baseline's sub-8x8 fault is upstream's; six fixes
 
 - **Author:** agent · **Commit:** this entry's

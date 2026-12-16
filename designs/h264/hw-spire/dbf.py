@@ -46,7 +46,7 @@ from __future__ import annotations
 from spire import Bool, Component, IORecord, Input, Output, UInt
 from spire.control_structures import if_
 from spire.expr import Const, Register, cat, mux
-from spire.primitives.primitive_ram import RamPrimitive
+from lbuf import LineBuffer
 
 from ctx import O_MB
 from spire_hier import block
@@ -276,8 +276,8 @@ class Dbf(Component):
         rs = [io.r_s[8 * i:8 * i + 8] for i in range(4)]
 
         # ------------------------------------------------------------------ lb_dbf
-        mem = RamPrimitive(UInt(LB_WIDTH), depth=LB_DEPTH, num_read_ports=1, num_write_ports=1,
-                           registered_read=True, name="lb_dbf")
+        mem = block(lambda: LineBuffer(LB_DEPTH, LB_WIDTH), "h264_lb_dbf",
+                    key=("lbuf", LB_DEPTH, LB_WIDTH))     # single-port macros (lbuf.py)
         mem.io.r0_addr <<= mbx
         mem.io.r0_en <<= at[RD]
         dout = mem.io.r0_data

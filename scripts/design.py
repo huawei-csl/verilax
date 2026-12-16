@@ -167,6 +167,11 @@ class Design:
     lec_timeout_s: str = ""
     signoff_drc: str = ""
     ir_limit: str = ""
+    # Where the design's technology macros' views are (TODO #167g): a directory
+    # with lef/, lib/ and verilog/ holding one `<macro>.{lef,lib,v}` each, as
+    # hdl/scripts/gen-srams.sh writes them beside the design's srams.cfg. Every
+    # module the emitted RTL instantiates and does not define must be there.
+    macro_views: str = ""
     harness_class: str = ""
     harness: dict[str, str] = field(default_factory=dict)
     # Every stage's verdict, stage -> verdict in stage order: the manifest's
@@ -288,6 +293,7 @@ class Design:
 SCALARS = {"title": "title", "ndf": "ndf", "build": "build", "tests": "tests",
            "surface": "surface", "clock-ns": "clock_ns", "vt": "vt",
            "lec-timeout-s": "lec_timeout_s", "ir-limit": "ir_limit",
+           "macro-views": "macro_views",
            "signoff-drc": "signoff_drc", "class": "harness_class"}
 RTL_KEYS = {"root": "rtl_root", "top": "top", "entry": "entry", "module": "module",
             "pycircuit": "pycircuit", "in-reset": "in_reset"}
@@ -569,6 +575,25 @@ def _check_signoff_drc(design: Design) -> list[str]:
     return out
 
 
+def _check_macro_views(design: Design, base: Path) -> list[str]:
+    """`macro-views:` names a directory with lib/ and verilog/ views that pair up."""
+    if not design.macro_views:
+        return []
+    d = base / design.macro_views
+    if not d.is_dir():
+        return [f"macro-views: {design.macro_views} is not a directory"]
+    out = []
+    libs = {p.stem for p in (d / "lib").glob("*.lib")}
+    models = {p.stem for p in (d / "verilog").glob("*.v")}
+    lefs = {p.stem for p in (d / "lef").glob("*.lef")}
+    if not libs:
+        out.append(f"macro-views: {design.macro_views}/lib holds no .lib")
+    for kind, have in (("verilog model", models), ("LEF", lefs)):
+        for m in sorted(libs - have):
+            out.append(f"macro-views: {m} has a liberty view and no {kind}")
+    return out
+
+
 def problems(design: Design, root: Path | None = None) -> list[str]:
     """What the manifest claims that the tree does not bear out.
 
@@ -619,6 +644,7 @@ def problems(design: Design, root: Path | None = None) -> list[str]:
     out.extend(harness_key_problems(design))
     out.extend(_check_signoff_drc(design))
     out.extend(_check_ir_limit(design, base))
+    out.extend(_check_macro_views(design, base))
 
     if design.rtl_root:
         if not design.top:
@@ -916,6 +942,7 @@ def cmd_env(args) -> int:
         ("DESIGN_LEC_TIMEOUT_S", d.lec_timeout_s),
         ("DESIGN_SIGNOFF_DRC", d.signoff_drc),
         ("DESIGN_IR_LIMIT", d.ir_limit),
+        ("DESIGN_MACRO_VIEWS", d.macro_views),
         ("DESIGN_NA", na),
         ("DESIGN_UNSERVED", " ".join(s for s in STAGES if s in d.unserved)),
         ("DESIGN_HAS_IMPL", "1" if has_impl(d) else "0"),

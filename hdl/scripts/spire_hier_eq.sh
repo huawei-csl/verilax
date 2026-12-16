@@ -17,6 +17,13 @@
 # wiring of every block are right — that the black boxes changed nothing.
 # It says nothing about whether the design is right; its tests do that.
 #
+# A design with technology macros (spire_hier.macro) passes --macro-views, the
+# directory design.yaml's `macro-views:` names: both emissions instantiate the
+# macros, under different instance names (the flat one has no parent path), so
+# rather than cut them both copies read the macros' Verilog models from
+# <views>/verilog/ (simplified for a two-valued proof, see below) and each
+# macro is a memory in the proof like any other.
+#
 # A memory array (Spire's MemoryPrimitive) is mapped to flip-flops for the
 # proof (`memory`), and ABC's `zero` starts every flop at 0, so the two copies'
 # arrays start equal; reset clears none of an array, and what the design reads
@@ -33,12 +40,13 @@ YOSYS="${YOSYS_EXE:-yosys}"
 case "${YOSYS}" in */*) ABC="${YOSYS%/*}/yosys-abc" ;; *) ABC=yosys-abc ;; esac
 ABC="${ABC_EXE:-${ABC}}"
 
-root= entry= module= top= reset= out=
+root= entry= module= top= reset= out= views=
 while [ $# -gt 0 ]; do
     case "$1" in
         --root) root=$2; shift 2 ;; --entry) entry=$2; shift 2 ;;
         --module) module=$2; shift 2 ;; --top) top=$2; shift 2 ;;
         --reset) reset=$2; shift 2 ;; --out) out=$2; shift 2 ;;
+        --macro-views) views=$2; shift 2 ;;
         *) echo "spire_hier_eq: unknown argument $1" >&2; exit 2 ;;
     esac
 done
@@ -51,6 +59,26 @@ exp=("${HERE}/spire-toolchain.sh" python "${HERE}/spire_export.py" --root "${roo
 "${exp[@]}" -o "${out}/hier.v" 2>"${out}/export.log"
 SPIRE_HIER=flat "${exp[@]}" -o "${out}/flat.v" 2>>"${out}/export.log"
 [ "$(grep -c '^module' "${out}/flat.v")" = 1 ] || { echo "spire_hier_eq: the flat emission is not one module" >&2; exit 1; }
+models=""
+if [ -s "${out}/hier.macros" ]; then
+    [ -n "${views}" ] || { echo "spire_hier_eq: the design instantiates macros ($(tr '\n' ' ' < "${out}/hier.macros")) — pass --macro-views" >&2; exit 2; }
+    while read -r m; do
+        [ -n "${m}" ] || continue
+        [ -f "${views}/verilog/${m}.v" ] || { echo "spire_hier_eq: no ${views}/verilog/${m}.v" >&2; exit 2; }
+        # A copy for the proof: no specify block (timing-check placeholders,
+        # which yosys's reader refuses), no X-corruption branch (it fires on an
+        # X input, which a two-valued proof never has, and its loop over every
+        # word gives the memory a write port each), and 0 for the X a read
+        # without ce_in returns -- the same model on both sides either way.
+        mkdir -p "${out}/models"
+        sed '/^[[:space:]]*specify/,/^[[:space:]]*endspecify/d' "${views}/verilog/${m}.v" \
+            | perl -0pe "s/if \(corrupt_mem_on_X_p &&.*?end\s*else if \(we_in\)/if (we_in)/s; s/rd_out <= 'x;/rd_out <= {BITS{1'b0}};/" \
+            > "${out}/models/${m}.v"
+        grep -q corrupt_mem_on_X_p "${out}/models/${m}.v" && ! grep -q "if (corrupt" "${out}/models/${m}.v" \
+            || { echo "spire_hier_eq: could not simplify ${m}'s model (FakeRAM2.0's text changed?)" >&2; exit 2; }
+        models="${models}read_verilog ${out}/models/${m}.v"$'\n'
+    done < "${out}/hier.macros"
+fi
 
 cat > "${out}/sec_wrap.v" <<'V'
 module sec_top(input clk, input rst, output bad);
@@ -62,14 +90,14 @@ module sec_top(input clk, input rst, output bad);
 endmodule
 V
 cat > "${out}/eq.ys" <<Y
-read_verilog ${out}/hier.v
+${models}read_verilog ${out}/hier.v
 hierarchy -check -top ${top}
 proc
 flatten
 opt_clean
 rename ${top} gate
 design -stash gate
-read_verilog ${out}/flat.v
+${models}read_verilog ${out}/flat.v
 proc
 opt_clean
 rename ${top} gold

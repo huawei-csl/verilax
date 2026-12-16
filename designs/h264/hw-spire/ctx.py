@@ -76,7 +76,8 @@ from __future__ import annotations
 from spire import Bool, Component, IORecord, Input, Output, UInt
 from spire.control_structures import if_
 from spire.expr import Const, Register, cat, mux
-from spire.primitives.primitive_ram import RamPrimitive
+from lbuf import LineBuffer
+from spire_hier import block
 
 from ps import PPS_WORD, SPS_WORD, field, width
 from sd import T_CBP, T_CHROMA, T_COEF, T_I4, T_MB, T_MBEND, T_MVD, T_PCM, T_QP, T_REF, T_SEND, \
@@ -441,8 +442,8 @@ class Ctx(Component):
         # -------------------------------------------------------------- lb_info
         # one read or one write a cycle, the read's word out of the memory's own
         # register the cycle after (a single-port synchronous memory, ARCH-MEM-002)
-        mem = RamPrimitive(UInt(LB_WIDTH), depth=LB_DEPTH, num_read_ports=1, num_write_ports=1,
-                           registered_read=True, name="lb_info")
+        mem = block(lambda: LineBuffer(LB_DEPTH, LB_WIDTH), "h264_lb_info",
+                    key=("lbuf", LB_DEPTH, LB_WIDTH))     # single-port macros (lbuf.py)
 
         def edge_word(blocks, chroma):
             """This macroblock's bottom row (or right column) in LB_WORD's layout."""

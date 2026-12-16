@@ -30,6 +30,8 @@ sub-blocks are `spire_hier.block`s comes out hierarchical: each such module
 first, with a clock and the same reset, then the top (`spire_hier.py`); one
 with none is the one module `--top`, as Spire inlines it. A module that is
 neither `--top` nor registered is refused here rather than handed downstream,
+except a technology macro (`spire_hier.macro`), which is instantiated and never
+defined: those are listed in `<out>.macros`, one a line, for the flow to bind,
 and so is a design that emits no register at all, which for a clocked design
 means the reset style named nothing.
 """
@@ -199,6 +201,14 @@ def main(argv=None) -> int:
     tmp = args.out.with_suffix(args.out.suffix + ".tmp")
     tmp.write_text(text)
     tmp.replace(args.out)
+    # The technology macros it instantiates and does not define, one a line
+    # (spire_hier.macro): the flow binds each to the design's macro-views.
+    # Written every time, empty for none, so a stale list never survives.
+    macros = args.out.with_suffix(".macros")
+    macros.write_text("".join(f"{m}\n" for m in sorted(spire_hier.MACROS)))
+    for m in sorted(spire_hier.MACROS):
+        n = len(re.findall(r"^\s*" + m + r"\s+u_", text, re.M))
+        print(f"spire_export: macro {m}: {n} instance(s)", file=sys.stderr)
     print(f"spire_export: {args.module} -> {args.out} as {args.top}, reset "
           f"{'async' if reset.is_async else 'sync'} {'active-low' if reset.active_low else 'active-high'} "
           f"{reset.port_name}, in {time.monotonic() - t0:.1f} s "

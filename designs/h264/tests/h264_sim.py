@@ -45,6 +45,13 @@ BUILD = ((REPO / os.environ["FLOW_BUILD_ROOT"]) if os.environ.get("FLOW_BUILD_RO
 SIM_SRC = HERE / "sim" / "h264_sim.cpp"
 VERILOG = Path(os.environ.get("FIR6_VERILOG") or (BUILD / "h264_top.v")).resolve()
 EXTRA_V = [Path(p).resolve() for p in os.environ.get("FIR6_EXTRA_V", "").split()]
+# The line buffers' memory macros (D-0017): gen-rtl.sh lists their Verilog
+# models in <top>.macros.f, and every build — the RTL's and a netlist's, which
+# keeps the macros as instances — simulates them from there.
+_MACROS_F = BUILD / "h264_top.macros.f"
+MACRO_V = [Path(l.strip()).resolve() for l in
+           (_MACROS_F.read_text().splitlines() if _MACROS_F.is_file() else [])
+           if l.strip() and not l.strip().startswith("//")]
 SIM_DIR = Path(os.environ.get("FIR6_SIM_DIR") or (BUILD / "sim")).resolve()
 EXTRA_ARGS = os.environ.get("FIR6_VERILATOR_ARGS", "").split()
 SIM_EXE = SIM_DIR / "h264_sim"
@@ -73,10 +80,11 @@ def model() -> rtlsim.Model:
     of the model, so a gate-level run never reuses the RTL's binary."""
     return rtlsim.Model(
         top="h264_top",
-        sources=(VERILOG, *EXTRA_V, SIM_SRC),
+        sources=(VERILOG, *EXTRA_V, *MACRO_V, SIM_SRC),
         out=SIM_DIR,
         exe=SIM_EXE.name,
-        args=("-Wno-WIDTH", "-Wno-UNOPTFLAT", "-Wno-fatal", *EXTRA_ARGS),
+        args=("-Wno-WIDTH", "-Wno-UNOPTFLAT", "-Wno-fatal",
+              *(("-Wno-SPECIFYIGN",) if MACRO_V else ()), *EXTRA_ARGS),
         opt="-O2",
         jobs=8,
         hint="the tests drive the generated Verilog, so it has to be generated first:\n"

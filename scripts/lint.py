@@ -240,8 +240,17 @@ def generated_read(design: D.Design, build: Path) -> Read:
             incdirs += [d for d in s[len("+incdir+"):].split("+") if d]
         else:
             files.append(s)
-    return Read(top=design.top, files=files, incdirs=incdirs,
-                origin=f"{flist.name}, the rtl stage's file list")
+    # The technology macros the RTL instantiates (gen-rtl.sh's <top>.macros):
+    # their models are read and each is a black box, as synthesis takes it.
+    macros = build / f"{design.top}.macros"
+    names = macros.read_text().split() if macros.is_file() else []
+    models = build / f"{design.top}.macros.f"
+    if names and models.is_file():
+        files += [l.strip() for l in models.read_text().splitlines()
+                  if l.strip() and not l.strip().startswith("//")]
+    return Read(top=design.top, files=files, incdirs=incdirs, blackboxes=names,
+                origin=f"{flist.name}, the rtl stage's file list"
+                       + (f", and {len(names)} macro model(s)" if names else ""))
 
 
 def resolve(design: D.Design, build: Path) -> Read:

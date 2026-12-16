@@ -69,7 +69,7 @@ each tree's contracts have a check is the coverage table further down.
 | `cvfpu-fma` | 31 | 68 | 2.2 | 2 | 2 | clean, 3 warnings |
 | `fir` | 84 | 909 | 10.8 | 15 | 11 | clean |
 | `fir10ghz` | 109 | 1545 | 14.2 | 35 | 14 | clean |
-| `h264` | 125 | 349 | 2.8 | 16 | 6 | clean |
+| `h264` | 126 | 357 | 2.8 | 17 | 6 | clean |
 | `ibex` | 33 | 56 | 1.7 | 3 | 2 | clean, 2 warnings |
 | `jpegdec` | 51 | 181 | 3.5 | 12 | 1 | clean |
 | `mempool` | 206 | 1207 | 5.9 | 47 | 15 | clean, 1 warning |
@@ -237,7 +237,7 @@ discovering it as a file-not-found.
 | `rv32i` | [`design.yaml`](rv32i/design.yaml) | `designs/rv32i/hw/` → `rv32i_core` | 22 / 30 | pyCircuit 6, written from the clauses alone against `ndf2rtl.py`'s gates; its suite ([`tests/`](rv32i/tests/)) runs the 594-program corpus on the RTL and on the mapped and routed netlists and compares every port every cycle with a cycle reference over the golden model, and `lec` proves the mapped netlist. Routed to GDS at 1300 ps (figures in [`RESULTS.tsv`](rv32i/RESULTS.tsv)); signoff is PARTIAL — KLayout DRC finds violations, ASAP7 has no LVS deck, the gate-level simulation passes |
 | `aes` | [`design.yaml`](aes/design.yaml) | `designs/aes/hw/` → `aes128_top` | 23 / 28 | written from the tree in pyCircuit 6 ([`hw/`](aes/hw/README.md)); its suite ([`tests/`](aes/tests/)) drives the RTL with the known-answer vectors, VER-GOLD-001's set and the stream programs and compares every port every cycle with a cycle reference over the golden model, on the RTL and on the mapped and routed netlists; a surface map holds `aes_params.py` to the clauses. Routed to GDS at 660 ps in RVT ([`D-0005`](aes/ndf/decisions/D-0005.md); figures in [`RESULTS.tsv`](aes/RESULTS.tsv)); signoff is PARTIAL — KLayout DRC finds violations, ASAP7 has no LVS deck, the gate-level simulation passes |
 | `jpegdec` | [`design.yaml`](jpegdec/design.yaml) | `designs/jpegdec/hw/` → `jpegdec_top` | 23 / 28 | pyCircuit 6, written from the clauses: a front end and a transform; its Verilog matches the golden model sample for sample on 227 streams at `conform-rtl` and `conform-synth`, and `lec` proves the mapped netlist; a surface map holds `jpegdec_params.py` to the clauses and the hardware source to it |
-| `h264` | [`design.yaml`](h264/design.yaml) | — | 23 / 28 | written in Spire HDL ([`h264/hw-spire/`](h264/hw-spire/README.md), `--hdl spire`), one unit at a time against the golden model, and joined in the top `h264_top`, held whole to the model's decoded frames and refusals; a surface map holds the Spire source's widths and memories to the clauses; not yet through the flow. MIT CSAIL's Bluespec decoder is vendored at [`h264/hw/upstream/`](h264/hw/README.md) as the baseline, not yet compiled |
+| `h264` | [`design.yaml`](h264/design.yaml) | — | 23 / 28 | written in Spire HDL ([`h264/hw-spire/`](h264/hw-spire/README.md), `--hdl spire`), one unit at a time against the golden model, and joined in the top `h264_top`, held whole to the model's decoded frames and refusals; a surface map holds the Spire source's widths and memories to the clauses; not yet through the flow. MIT CSAIL's Bluespec decoder is vendored at [`h264/hw/upstream/`](h264/hw/README.md) as the baseline, compiled with the open-source `bsc` and six upstream faults fixed ([`h264/hw/baseline/`](h264/hw/baseline/README.md)); its line buffers are FakeRAM macros from `rtl` to `lec` (D-0017) |
 | `ringnoc` | [`design.yaml`](ringnoc/design.yaml) | `designs/ringnoc/hw/` → `ringnoc_top` | 23 / 28 | pyCircuit 6, written from the clauses ([`hw/`](ringnoc/hw/README.md), [`D-0007`](ringnoc/ndf/decisions/D-0007.md)): ARCH-REF-001's one-die instance, 6 rings, 8 bridges, 24 node interfaces. Its suite ([`tests/`](ringnoc/tests/README.md)) replays traces of the cycle-level model and requires every node interface to accept and deliver what the model did, cycle for cycle and bit for bit, and runs VER-OUT-001's closed-loop traffic under a multiset scoreboard; a surface map holds `ringnoc_params.py` to the clauses. The two-die network is not implemented |
 | `serial-link` | [`design.yaml`](serial-link/design.yaml) | — | 9 / 21 | upstream's SystemVerilog with the suite's patches, fetched at a pin outside the repository and elaborated by its tests; `deps`, `spec` and `unit` run, and `synth` and `pnr` read the suite's file list through ORFS's slang front end; the upstream testbench runs gated by `PULP_SUITE_TESTBENCH=1`, outside the flow's `rtlsim`; the generator stages are `n/a` and the gate-level stages and `signoff` are `unserved` |
 | `cvfpu-fma` | [`design.yaml`](cvfpu-fma/design.yaml) | — | 9 / 20 | upstream's SystemVerilog with the suite's patches, fetched at a pin outside the repository; `deps`, `spec` and `unit` run — `unit` compiles the wrapper and checks it against an exact reference — and `synth` and `pnr` read the suite's file list through ORFS's slang front end; the suite's UVM regression runs by hand ([`VER-TB-001`](cvfpu-fma/ndf/50-verification/acceptance.md)); the gate-level stages and `signoff` are `unserved` |
@@ -395,6 +395,7 @@ build: designs/<name>/build         # this design's, exclusively
 tests: designs/<name>/tests
 surface:                            # a clause-to-code map, when there is one
 vt: RVT                             # ASAP7 threshold flavour: RVT, LVT or SLVT
+macro-views: designs/<name>/pnr     # only with memory macros: their lef/, lib/, verilog/
 flow:                               # only where it differs from its class's defaults
   <stage>: run
   <stage>:
@@ -416,6 +417,17 @@ fir10ghz and rv32i have one, [`fir/hw-spire/`](fir/hw-spire/README.md),
 [`rv32i/hw-spire/`](rv32i/hw-spire/README.md). A design's `rtl.in-reset`
 applies to every variant: a Spire source cannot read its reset, so
 `hdl/scripts/spire_export.py` holds those ports in a generated wrapper.
+
+A design whose RTL instantiates **memory macros** (a Spire source through
+`spire_hier.macro`, e.g. [`hdl/scripts/spire_fakeram.py`](../hdl/scripts/spire_fakeram.py))
+commits their views beside the generator's config — `hdl/scripts/gen-srams.sh
+<srams.cfg> <views> <work>` writes `lef/`, `lib/` and `verilog/` — and names the
+directory as `macro-views:`. From `rtl` on each stage takes them from there:
+`gen-rtl.sh` lists the macros in `<top>.macros` and their models in
+`<top>.macros.f` (simulation and lint read those), `synth.sh` keeps each
+instance as a black box from its liberty view and counts its area and arcs, and
+`lec.sh` cuts each instance into ports on both sides, so the logic around a
+macro is proven. `h264` is the first ([`h264/ndf/decisions/D-0017.md`](h264/ndf/decisions/D-0017.md)).
 
 The `flow:` table is the only thing a design says about the flow, and it says
 only where the design differs from its class. Every stage in `harness.yaml`

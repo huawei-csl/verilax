@@ -58,7 +58,8 @@ def ports(name: str, cls: str) -> dict[str, int]:
 
 
 def memory(name: str, mem: str) -> tuple[int, int]:
-    """(depth, word width) of the memory primitive `mem` that module `name` builds."""
+    """(depth, word width) of the memory primitive `mem` that module `name` builds,
+    or of its line buffer `h264_<mem>` on macros."""
     env = _constants(name)
     for call in ast.walk(_tree(name)):
         if not (isinstance(call, ast.Call)
@@ -73,6 +74,14 @@ def memory(name: str, mem: str) -> tuple[int, int]:
             except Exception:                  # UInt(width(SPS_WORD)): a helper's sum
                 width = -1
             return int(depth), width
+    # a line buffer on macros (lbuf.py): block(lambda: LineBuffer(DEPTH, WIDTH), "h264_<mem>")
+    for call in ast.walk(_tree(name)):
+        if (isinstance(call, ast.Call) and getattr(call.func, "id", "") == "block"
+                and len(call.args) >= 2 and isinstance(call.args[1], ast.Constant)
+                and call.args[1].value == f"h264_{mem}" and isinstance(call.args[0], ast.Lambda)):
+            lb = call.args[0].body
+            if isinstance(lb, ast.Call) and getattr(lb.func, "id", "") == "LineBuffer":
+                return (int(_evaluate(lb.args[0], env, name)), int(_evaluate(lb.args[1], env, name)))
     raise LookupError(f"{name}: no memory named {mem!r}")
 
 

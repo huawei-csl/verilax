@@ -46,6 +46,7 @@ def test_the_intra_units_hierarchy_equals_its_flat_emission(tmp_path):
                            "--root", str(HERE.parent / "hw-spire"),
                            "--entry", str(HERE.parent / "hw-spire" / "intra.py"),
                            "--module", "Intra", "--top", "h264_intra", "--reset", "sync",
-                           "--out", str(tmp_path)], capture_output=True, text=True, timeout=1800)
+                           "--out", str(tmp_path),
+                           "--macro-views", str(REPO / "designs" / "h264" / "pnr")], capture_output=True, text=True, timeout=1800)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "(3 modules) is equivalent to the flat one" in done.stdout
+    assert "(4 modules) is equivalent to the flat one" in done.stdout
