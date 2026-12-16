@@ -102,10 +102,11 @@ significant.
 - **The hierarchical `synth` gap is the hierarchy, not the logic.** pyCircuit 6
   keeps a primitive module per register, which `synth`'s hierarchical map
   cannot optimise across (P-0017). Flattened first, the two netlists map to
-  within 0.3 % of each other, with the same 1 026 flip-flops: 32 bits of
+  within 0.3 % of each other, with the same 1 026 flip-flops: the 30-bit
   `pc_q`, `halt_q`, three `fault_q` bits and the 31 × 32 register file.
 - **DRC is the platform's, as on main.** Both layouts carry the KLayout
   violations every rv32i layout has (`RESULTS.tsv`'s `drc_own`); the router
   reports none, and the 22 inside vendored cells are the same 22.
-- **Not run for the variant:** `power` (the flow does not run it on a
-  `signoff` PARTIAL), `backends`, `check-pycc` and `impl-gate` (pyCircuit only).
+- **Not run for either:** `power`, `unserved` for rv32i (nothing records
+  switching activity on its routed netlist); and for the variant `backends`,
+  `check-pycc` and `impl-gate`, which exist only for a pyCircuit source.
