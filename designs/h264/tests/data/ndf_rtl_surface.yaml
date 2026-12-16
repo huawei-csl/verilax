@@ -1,0 +1,636 @@
+# The h264 NDF <-> RTL surface: every clause fact against the hardware that states it.
+#
+# Read by scripts/ndf_surface.py and asserted by ../test_ndf_surface.py, which
+# scripts/flow.sh runs as this design's `params` stage. The format is fir's
+# (designs/fir/tests/data/README.md): facts, clauses, code_symbols.
+#
+# NO NDF VALUE IS WRITTEN DOWN HERE. Every row names an extraction, and the value
+# is read out of the clause when the test runs. Nor is a hardware value: the
+# code side is ../h264_params.py, which reads each one out of the Spire source in
+# designs/h264/hw-spire/ (a port's width, a memory's depth and word, a module's
+# constant) and the clock out of design.yaml, so a row compares a clause with
+# the hardware itself.
+#
+# The hardware was written from these clauses, so the map starts green. What it
+# is for is that the two sides move independently afterwards. What a unit DOES
+# is not here: that is the VER-* clauses' (each unit's bench against the golden
+# model, the top's top_sim), which is why most clauses are `behavioral`.
+
+version: 1
+
+code:
+  root: designs/h264/tests
+  module: h264_params
+
+facts:
+  - id: port-in-valid
+    fact: the width of `in_valid`
+    unit: bits
+    clause: IO-SIG-002
+    ndf: {block: {row: 'in_valid ', nth: 0}}
+    code: {symbol: TOP_IN_VALID_W}
+    relation: eq
+    verdict: agrees
+  - id: port-in-ready
+    fact: the width of `in_ready`
+    unit: bits
+    clause: IO-SIG-002
+    ndf: {block: {row: 'in_ready ', nth: 0}}
+    code: {symbol: TOP_IN_READY_W}
+    relation: eq
+    verdict: agrees
+  - id: port-in-data
+    fact: the width of `in_data`
+    unit: bits
+    clause: IO-SIG-002
+    ndf: {block: {row: 'in_data ', nth: 0}}
+    code: {symbol: TOP_IN_DATA_W}
+    relation: eq
+    verdict: agrees
+  - id: port-in-last
+    fact: the width of `in_last`
+    unit: bits
+    clause: IO-SIG-002
+    ndf: {block: {row: 'in_last ', nth: 0}}
+    code: {symbol: TOP_IN_LAST_W}
+    relation: eq
+    verdict: agrees
+  - id: port-mem-req-valid
+    fact: the width of `mem_req_valid`
+    unit: bits
+    clause: IO-SIG-002
+    ndf: {block: {row: 'mem_req_valid ', nth: 0}}
+    code: {symbol: TOP_MEM_REQ_VALID_W}
+    relation: eq
+    verdict: agrees
+  - id: port-mem-req-ready
+    fact: the width of `mem_req_ready`
+    unit: bits
+    clause: IO-SIG-002
+    ndf: {block: {row: 'mem_req_ready ', nth: 0}}
+    code: {symbol: TOP_MEM_REQ_READY_W}
+    relation: eq
+    verdict: agrees
+  - id: port-mem-req-we
+    fact: the width of `mem_req_we`
+    unit: bits
+    clause: IO-SIG-002
+    ndf: {block: {row: 'mem_req_we ', nth: 0}}
+    code: {symbol: TOP_MEM_REQ_WE_W}
+    relation: eq
+    verdict: agrees
+  - id: port-mem-req-addr
+    fact: the width of `mem_req_addr`
+    unit: bits
+    clause: IO-SIG-002
+    ndf: {block: {row: 'mem_req_addr ', nth: 0}}
+    code: {symbol: TOP_MEM_REQ_ADDR_W}
+    relation: eq
+    verdict: agrees
+  - id: port-mem-req-wdata
+    fact: the width of `mem_req_wdata`
+    unit: bits
+    clause: IO-SIG-002
+    ndf: {block: {row: 'mem_req_wdata ', nth: 0}}
+    code: {symbol: TOP_MEM_REQ_WDATA_W}
+    relation: eq
+    verdict: agrees
+  - id: port-mem-req-wmask
+    fact: the width of `mem_req_wmask`
+    unit: bits
+    clause: IO-SIG-002
+    ndf: {block: {row: 'mem_req_wmask ', nth: 0}}
+    code: {symbol: TOP_MEM_REQ_WMASK_W}
+    relation: eq
+    verdict: agrees
+  - id: port-mem-rsp-valid
+    fact: the width of `mem_rsp_valid`
+    unit: bits
+    clause: IO-SIG-002
+    ndf: {block: {row: 'mem_rsp_valid ', nth: 0}}
+    code: {symbol: TOP_MEM_RSP_VALID_W}
+    relation: eq
+    verdict: agrees
+  - id: port-mem-rsp-data
+    fact: the width of `mem_rsp_data`
+    unit: bits
+    clause: IO-SIG-002
+    ndf: {block: {row: 'mem_rsp_data ', nth: 0}}
+    code: {symbol: TOP_MEM_RSP_DATA_W}
+    relation: eq
+    verdict: agrees
+  - id: port-pic-valid
+    fact: the width of `pic_valid`
+    unit: bits
+    clause: IO-SIG-002
+    ndf: {block: {row: 'pic_valid ', nth: 0}}
+    code: {symbol: TOP_PIC_VALID_W}
+    relation: eq
+    verdict: agrees
+  - id: port-pic-ready
+    fact: the width of `pic_ready`
+    unit: bits
+    clause: IO-SIG-002
+    ndf: {block: {row: 'pic_ready ', nth: 0}}
+    code: {symbol: TOP_PIC_READY_W}
+    relation: eq
+    verdict: agrees
+  - id: port-pic-store
+    fact: the width of `pic_store`
+    unit: bits
+    clause: IO-SIG-002
+    ndf: {block: {row: 'pic_store ', nth: 0}}
+    code: {symbol: TOP_PIC_STORE_W}
+    relation: eq
+    verdict: agrees
+  - id: port-pic-width
+    fact: the width of `pic_width`
+    unit: bits
+    clause: IO-SIG-002
+    ndf: {block: {row: 'pic_width ', nth: 0}}
+    code: {symbol: TOP_PIC_WIDTH_W}
+    relation: eq
+    verdict: agrees
+  - id: port-pic-height
+    fact: the width of `pic_height`
+    unit: bits
+    clause: IO-SIG-002
+    ndf: {block: {row: 'pic_height ', nth: 0}}
+    code: {symbol: TOP_PIC_HEIGHT_W}
+    relation: eq
+    verdict: agrees
+  - id: port-pic-crop-left
+    fact: the width of `pic_crop_left`
+    unit: bits
+    clause: IO-SIG-002
+    ndf: {block: {row: 'pic_crop_left ', nth: 0}}
+    code: {symbol: TOP_PIC_CROP_LEFT_W}
+    relation: eq
+    verdict: agrees
+  - id: port-pic-crop-right
+    fact: the width of `pic_crop_right`
+    unit: bits
+    clause: IO-SIG-002
+    ndf: {block: {row: 'pic_crop_right ', nth: 0}}
+    code: {symbol: TOP_PIC_CROP_RIGHT_W}
+    relation: eq
+    verdict: agrees
+  - id: port-pic-crop-top
+    fact: the width of `pic_crop_top`
+    unit: bits
+    clause: IO-SIG-002
+    ndf: {block: {row: 'pic_crop_top ', nth: 0}}
+    code: {symbol: TOP_PIC_CROP_TOP_W}
+    relation: eq
+    verdict: agrees
+  - id: port-pic-crop-bottom
+    fact: the width of `pic_crop_bottom`
+    unit: bits
+    clause: IO-SIG-002
+    ndf: {block: {row: 'pic_crop_bottom ', nth: 0}}
+    code: {symbol: TOP_PIC_CROP_BOTTOM_W}
+    relation: eq
+    verdict: agrees
+  - id: port-pic-poc
+    fact: the width of `pic_poc`
+    unit: bits
+    clause: IO-SIG-002
+    ndf: {block: {row: 'pic_poc ', nth: 0}}
+    code: {symbol: TOP_PIC_POC_W}
+    relation: eq
+    verdict: agrees
+  - id: port-pic-idr
+    fact: the width of `pic_idr`
+    unit: bits
+    clause: IO-SIG-002
+    ndf: {block: {row: 'pic_idr ', nth: 0}}
+    code: {symbol: TOP_PIC_IDR_W}
+    relation: eq
+    verdict: agrees
+  - id: port-err-valid
+    fact: the width of `err_valid`
+    unit: bits
+    clause: IO-SIG-002
+    ndf: {block: {row: 'err_valid ', nth: 0}}
+    code: {symbol: TOP_ERR_VALID_W}
+    relation: eq
+    verdict: agrees
+  - id: port-err-code
+    fact: the width of `err_code`
+    unit: bits
+    clause: IO-SIG-002
+    ndf: {block: {row: 'err_code ', nth: 0}}
+    code: {symbol: TOP_ERR_CODE_W}
+    relation: eq
+    verdict: agrees
+  - id: port-bits
+    fact: the signals' total width, clk and rst included
+    unit: bits
+    clause: IO-SIG-002
+    ndf: {regex: '(\d+) bits\.'}
+    code: {symbol: TOP_PORT_BITS}
+    relation: eq
+    verdict: agrees
+  - id: lb-intra-depth
+    fact: lb_intra depth, one entry per macroblock column
+    unit: entries
+    clause: ARCH-MEM-002
+    ndf: {block: {row: lb_intra, nth: 0}}
+    code: {symbol: LB_INTRA_DEPTH}
+    relation: eq
+    verdict: agrees
+  - id: lb-intra-width
+    fact: lb_intra word
+    unit: bits
+    clause: ARCH-MEM-002
+    ndf: {block: {row: lb_intra, nth: 1}}
+    code: {symbol: LB_INTRA_WIDTH}
+    relation: eq
+    verdict: agrees
+  - id: lb-dbf-depth
+    fact: lb_dbf depth, one entry per macroblock column
+    unit: entries
+    clause: ARCH-MEM-002
+    ndf: {block: {row: lb_dbf, nth: 0}}
+    code: {symbol: LB_DBF_DEPTH}
+    relation: eq
+    verdict: agrees
+  - id: lb-dbf-width
+    fact: lb_dbf word
+    unit: bits
+    clause: ARCH-MEM-002
+    ndf: {block: {row: lb_dbf, nth: 1}}
+    code: {symbol: LB_DBF_WIDTH}
+    relation: eq
+    verdict: agrees
+  - id: lb-info-depth
+    fact: lb_info depth, one entry per macroblock column
+    unit: entries
+    clause: ARCH-MEM-002
+    ndf: {block: {row: lb_info, nth: 0}}
+    code: {symbol: LB_INFO_DEPTH}
+    relation: eq
+    verdict: agrees
+  - id: lb-info-width
+    fact: lb_info word
+    unit: bits
+    clause: ARCH-MEM-002
+    ndf: {block: {row: lb_info, nth: 1}}
+    code: {symbol: LB_INFO_WIDTH}
+    relation: eq
+    verdict: agrees
+  - id: ctx-entry-bits
+    fact: the fields of one lb_info entry
+    unit: bits
+    clause: ARCH-CTX-001
+    ndf: {regex: '(\d+) bits, in \d+'}
+    code: {symbol: CTX_LB_BITS}
+    relation: eq
+    verdict: agrees
+  - id: ctx-entry-word
+    fact: the word they are padded to
+    unit: bits
+    clause: ARCH-CTX-001
+    ndf: {regex: '\d+ bits, in (\d+)'}
+    code: {symbol: LB_INFO_WIDTH}
+    relation: eq
+    verdict: agrees
+  - id: ctx-vector-bits
+    fact: a kept motion vector, both components
+    unit: bits
+    clause: ARCH-CTX-001
+    ndf: {block: {row: motion vector, nth: 1}}
+    code: {expr: CTX_MVX_W + CTX_MVY_W}
+    relation: eq
+    verdict: agrees
+  - id: sps-entries
+    fact: the SPS entries parse holds
+    unit: entries
+    clause: ARCH-PS-001
+    ndf: {regex: 'hold (\d+) SPS entries'}
+    code: {symbol: SPS_ENTRIES}
+    relation: eq
+    verdict: agrees
+  - id: pps-entries
+    fact: the PPS entries parse holds
+    unit: entries
+    clause: ARCH-PS-001
+    ndf: {regex: '(\d+) PPS entries'}
+    code: {symbol: PPS_ENTRIES}
+    relation: eq
+    verdict: agrees
+  - id: dpb-marking-ops
+    fact: the marking operations dpb keeps
+    unit: entries
+    clause: ARCH-DPB-001
+    ndf: {regex: 'marking operation kept \((\d+) at most\)'}
+    code: {symbol: DPB_MARK_ENTRIES}
+    relation: eq
+    verdict: agrees
+  - id: dpb-modifications
+    fact: the list modifications dpb keeps
+    unit: entries
+    clause: ARCH-DPB-001
+    ndf: {regex: 'modification kept \((\d+) at most\)'}
+    code: {symbol: DPB_MOD_ENTRIES}
+    relation: eq
+    verdict: agrees
+  - id: frame-stores
+    fact: the last frame store's number
+    unit: store
+    clause: ARCH-FS-001
+    ndf: {regex: 's = 0 \.\. (\d+)'}
+    code: {expr: DPB_STORES - 1}
+    relation: eq
+    verdict: agrees
+  - id: frame-store-size
+    fact: a frame store's size, against what the address port reaches per store
+    unit: MiB
+    clause: ARCH-FS-001
+    ndf: {regex: 'each\s+(\d+) MiB'}
+    code: {expr: 2 ** (TOP_MEM_REQ_ADDR_W + 3) / DPB_STORES / 2 ** 20}
+    relation: ge
+    verdict: agrees
+  - id: bitreader-window
+    fact: h264_bitreader's window
+    unit: bits
+    clause: ARCH-PARSE-001
+    ndf: {block: {row: 'h264_bitreader ', nth: 0}}
+    code: {symbol: BITREADER_WIN_W}
+    relation: eq
+    verdict: agrees
+  - id: expg-window
+    fact: h264_expg's window
+    unit: bits
+    clause: ARCH-PARSE-001
+    ndf: {block: {row: 'h264_expg ', nth: 0}}
+    code: {symbol: EXPG_WIN_W}
+    relation: eq
+    verdict: agrees
+  - id: coeff-token-window
+    fact: h264_coeff_token's window
+    unit: bits
+    clause: ARCH-PARSE-001
+    ndf: {block: {row: 'h264_coeff_token ', nth: 0}}
+    code: {symbol: COEFF_TOKEN_WIN_W}
+    relation: eq
+    verdict: agrees
+  - id: level-window
+    fact: h264_level's window
+    unit: bits
+    clause: ARCH-PARSE-001
+    ndf: {block: {row: 'h264_level ', nth: 0}}
+    code: {symbol: LEVEL_WIN_W}
+    relation: eq
+    verdict: agrees
+  - id: total-zeros-window
+    fact: h264_total_zeros's window
+    unit: bits
+    clause: ARCH-PARSE-001
+    ndf: {block: {row: 'h264_total_zeros ', nth: 0}}
+    code: {symbol: TOTAL_ZEROS_WIN_W}
+    relation: eq
+    verdict: agrees
+  - id: run-before-window
+    fact: h264_run_before's window
+    unit: bits
+    clause: ARCH-PARSE-001
+    ndf: {block: {row: 'h264_run_before ', nth: 0}}
+    code: {symbol: RUN_BEFORE_WIN_W}
+    relation: eq
+    verdict: agrees
+  - id: max-ref-frames
+    fact: the reference frames kept
+    unit: frames
+    clause: DEC-SCOPE-002
+    ndf: {block: {row: max_num_ref_frames, nth: 1}}
+    code: {symbol: DPB_SLOTS}
+    relation: eq
+    verdict: agrees
+  - id: mv-horizontal
+    fact: the horizontal vector's magnitude, against the bits ctx keeps
+    unit: quarter samples
+    clause: DEC-SCOPE-002
+    ndf: {regex: 'horizontal -(\d+)'}
+    code: {expr: 2 ** (CTX_MVX_W - 1)}
+    relation: eq
+    verdict: agrees
+  - id: mv-vertical
+    fact: the vertical vector's magnitude, against the bits ctx keeps
+    unit: quarter samples
+    clause: DEC-SCOPE-002
+    ndf: {regex: 'vertical -(\d+)'}
+    code: {expr: 2 ** (CTX_MVY_W - 1)}
+    relation: eq
+    verdict: agrees
+  - id: frame-width
+    fact: the widest frame, against the line buffers' depth
+    unit: macroblocks
+    clause: DEC-SCOPE-002
+    ndf: {regex: 'W <= (\d+)'}
+    code: {symbol: LB_INTRA_DEPTH}
+    relation: eq
+    verdict: agrees
+  - id: clock
+    fact: the clock period
+    unit: ps
+    clause: CON-TIME-001
+    ndf: {block: {row: clock period, nth: 0}}
+    code: {symbol: CLOCK_PS}
+    relation: eq
+    verdict: agrees
+
+clauses:
+
+  # 00-charter/charter.md
+  CHR-INTENT-002: behavioral
+  CHR-SCOPE-003: behavioral
+  CHR-SCOPE-004: behavioral
+  CHR-INTENT-001: meta  # superseded by CHR-INTENT-002
+  CHR-SCOPE-001: meta  # superseded by CHR-SCOPE-003
+  CHR-SCOPE-002: meta  # superseded by CHR-SCOPE-004
+  DEF-NAL-001: meta
+  DEF-DESC-001: meta
+  DEF-MB-001: meta
+  DEF-NB-001: meta
+  DEF-PIC-001: meta
+  DEF-ABBR-001: meta
+
+  # 10-architecture/structure.md
+  ARCH-TOP-002: behavioral
+  ARCH-HIER-001: behavioral  # VER-HIER-001: spire_hier_eq, each module against its flat netlist
+  ARCH-MEM-002: fact
+  ARCH-FS-001: fact
+  ARCH-DBF-001: behavioral
+  ARCH-NAL-001: behavioral
+  ARCH-PARSE-001: fact
+  ARCH-PS-001: fact
+  ARCH-PS-002: behavioral
+  ARCH-SH-001: behavioral
+  ARCH-BLK-001: behavioral
+  ARCH-SD-001: behavioral
+  ARCH-CTX-001: fact
+  ARCH-CTX-002: behavioral
+  ARCH-RESID-001: behavioral
+  ARCH-INTRA-001: behavioral
+  ARCH-RECON-001: behavioral
+  ARCH-INTER-001: behavioral
+  ARCH-DBF-002: behavioral
+  ARCH-DPB-001: fact
+  ARCH-TOP-003: behavioral
+  ARCH-PORT-001: behavioral
+  ARCH-RESET-001: behavioral
+  ARCH-TOP-001: meta  # superseded by ARCH-TOP-002
+  ARCH-MEM-001: meta  # superseded by ARCH-MEM-002
+
+  # 20-behavior/cavlc.md
+  DEC-CAVLC-001: behavioral
+  DEC-BLK-001: behavioral
+  DEC-NC-001: behavioral
+  DEC-CT-001: behavioral
+  DEC-LVL-001: behavioral
+  DEC-TZ-001: behavioral
+  DEC-RB-001: behavioral
+  DEC-DBF-001: behavioral
+  DEC-BS-001: behavioral
+  DEC-DBT-001: behavioral
+  DEC-DBFL-001: behavioral
+  DEC-PROC-001: meta  # superseded by DEC-PROC-002
+  DEC-POC-001: behavioral
+  DEC-FN-001: behavioral
+  DEC-REF-001: behavioral
+  DEC-RPL-001: behavioral
+  DEC-OUT-002: behavioral
+  DEC-ERR-002: behavioral  # VER-ERR-001
+  DEC-RECON-001: behavioral
+  DEC-QP-001: behavioral
+  DEC-DQ-001: behavioral
+  DEC-IT-001: behavioral
+  DEC-I4MODE-001: behavioral
+  DEC-IAVAIL-001: behavioral
+  DEC-I4-001: behavioral
+  DEC-I16-001: behavioral
+  DEC-ICH-001: behavioral
+  DEC-PART-001: behavioral
+  DEC-MVP-001: behavioral
+  DEC-SKIP-001: behavioral
+  DEC-MC-001: behavioral
+  DEC-SCOPE-002: fact
+  DEC-PROC-002: behavioral
+  DEC-NALT-001: behavioral
+  DEC-SPS-001: behavioral
+  DEC-PPS-001: behavioral
+  DEC-SH-001: behavioral
+  DEC-SD-001: behavioral
+  DEC-MBL-001: behavioral
+  DEC-MBT-001: behavioral
+  DEC-CBP-001: behavioral
+
+  # 30-interfaces/streams.md
+  IO-SIG-002: fact  # every port's width; the names are VER-SIG-001's, against the Verilog
+  IO-IN-001: behavioral
+  IO-MEM-001: behavioral
+  IO-PIC-001: behavioral
+  IO-ERR-001: behavioral
+  IO-SIG-001: meta  # superseded by IO-SIG-002
+
+  # 40-constraints/constraints.md
+  CON-TECH-001: meta  # how a figure is measured; the flow's, not the code's
+  CON-TIME-001: fact
+  CON-RATE-001: behavioral  # VER-RATE-001's bound
+  CON-SIZE-001: behavioral  # DEC-SCOPE-002's limits, rows frame-width and lb-*-depth; the rest is VER-GOLD-001's
+  CON-IR-001: behavioral  # the `ir-em` stage's
+
+  # 50-verification/acceptance.md
+  VER-XDEC-001: behavioral
+  VER-TAB-001: behavioral
+  VER-PIN-001: behavioral
+  VER-STREAM-001: behavioral
+  VER-GOLD-001: behavioral
+  VER-ERR-001: behavioral
+  VER-FUZZ-001: behavioral
+  VER-RATE-001: behavioral
+  VER-SIG-001: behavioral
+  VER-TIME-001: behavioral
+  VER-CODES-001: behavioral
+  VER-HIER-001: behavioral
+  VER-MODEL-002: behavioral  # binds the golden model (tests/h264_model.py)
+  VER-MODEL-001: meta  # superseded by VER-MODEL-002
+
+  # decisions/
+  D-0001: meta  # superseded by D-0002
+  D-0002: meta
+  D-0003: meta
+  D-0004: meta
+  D-0005: meta
+  D-0006: meta
+  D-0007: meta
+  D-0008: meta
+  D-0009: meta
+  D-0010: meta
+  D-0011: meta
+  D-0012: meta
+  D-0013: meta
+  D-0014: meta
+  D-0015: meta
+  D-0016: meta
+
+  # open/
+  Q-001: hole  # closed
+  Q-002: hole  # open
+  Q-003: hole  # closed
+  Q-004: hole  # open
+  Q-005: hole  # open
+  Q-006: hole  # open
+
+code_symbols:
+
+  h264_params:
+    TOP_IN_VALID_W: fact
+    TOP_IN_READY_W: fact
+    TOP_IN_DATA_W: fact
+    TOP_IN_LAST_W: fact
+    TOP_MEM_REQ_VALID_W: fact
+    TOP_MEM_REQ_READY_W: fact
+    TOP_MEM_REQ_WE_W: fact
+    TOP_MEM_REQ_ADDR_W: fact
+    TOP_MEM_REQ_WDATA_W: fact
+    TOP_MEM_REQ_WMASK_W: fact
+    TOP_MEM_RSP_VALID_W: fact
+    TOP_MEM_RSP_DATA_W: fact
+    TOP_PIC_VALID_W: fact
+    TOP_PIC_READY_W: fact
+    TOP_PIC_STORE_W: fact
+    TOP_PIC_WIDTH_W: fact
+    TOP_PIC_HEIGHT_W: fact
+    TOP_PIC_CROP_LEFT_W: fact
+    TOP_PIC_CROP_RIGHT_W: fact
+    TOP_PIC_CROP_TOP_W: fact
+    TOP_PIC_CROP_BOTTOM_W: fact
+    TOP_PIC_POC_W: fact
+    TOP_PIC_IDR_W: fact
+    TOP_ERR_VALID_W: fact
+    TOP_ERR_CODE_W: fact
+    TOP_PORT_BITS: fact
+    LB_INTRA_DEPTH: fact
+    LB_INTRA_WIDTH: fact
+    LB_DBF_DEPTH: fact
+    LB_DBF_WIDTH: fact
+    LB_INFO_DEPTH: fact
+    LB_INFO_WIDTH: fact
+    CTX_LB_BITS: fact
+    CTX_MVX_W: fact
+    CTX_MVY_W: fact
+    SPS_ENTRIES: fact
+    PPS_ENTRIES: fact
+    DPB_SLOTS: fact
+    DPB_STORES: fact
+    DPB_MARK_ENTRIES: fact
+    DPB_MOD_ENTRIES: fact
+    BITREADER_WIN_W: fact
+    EXPG_WIN_W: fact
+    COEFF_TOKEN_WIN_W: fact
+    LEVEL_WIN_W: fact
+    TOTAL_ZEROS_WIN_W: fact
+    RUN_BEFORE_WIN_W: fact
+    CLOCK_PS: fact
