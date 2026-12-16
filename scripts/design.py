@@ -630,8 +630,8 @@ def problems(design: Design, root: Path | None = None) -> list[str]:
                        "(toolchains/pycircuit6) only; pyCircuit 4 is retired (its last pin is "
                        "the tag legacy/pyc4-pnr on huawei-csl/pyCircuit)")
         if design.in_reset and not design.module:
-            out.append("rtl.in-reset is set but rtl.module is not — only a generated "
-                       "wrapper (pyCircuit's, or spire_export.py's) applies it")
+            out.append("rtl.in-reset is set but rtl.module is not — only the pyCircuit "
+                       "wrapper applies it")
         for item in design.in_reset.split():
             port, eq, value = item.partition("=")
             try:

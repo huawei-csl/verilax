@@ -53,6 +53,7 @@ rtl:
   entry: designs/demo/hw/demo_top.py
   module: DemoTop
   pycircuit: 6
+  in-reset: din=0
 """
 
 SPIRE = """rtl-spire:
@@ -87,7 +88,9 @@ def test_select_moves_the_source_and_the_build_root_and_nothing_else():
     v = DM.select_hdl(d, "spire")
     assert (v.hdl, v.rtl_root, v.entry, v.module, v.reset) == (
         "spire", "designs/demo/hw-spire", "designs/demo/hw-spire/demo_top.py", "DemoTop", "sync")
-    assert (v.pycircuit, v.in_reset) == ("", "")
+    # in-reset stays: what the ports read in reset is the design's, and the Spire
+    # route applies it too (TODO #168h); pycircuit is the pyCircuit block's alone.
+    assert (v.pycircuit, v.in_reset) == ("", "din=0")
     assert v.build == "designs/demo/build/spire"
     assert (v.top, v.ndf, v.flow, v.tests) == (d.top, d.ndf, d.flow, d.tests)
     assert DM.select_hdl(d, "") is d and DM.select_hdl(d, "pycircuit") is d
@@ -118,7 +121,7 @@ def test_a_stage_the_design_already_skips_keeps_its_own_reason():
 def test_flow_hdl_selects_fir_and_leaves_a_design_without_the_block_alone(monkeypatch):
     monkeypatch.setenv("FLOW_HDL", "spire")
     assert DM.load("fir").hdl == "spire"
-    assert DM.load("rv32i").hdl == ""                # declares no rtl-spire:
+    assert DM.load("aes").hdl == ""                  # declares no rtl-spire:
     assert DM.load("fir", hdl="").hdl == ""          # the manifest as declared
 
 
@@ -173,7 +176,7 @@ def test_env_prints_the_view_and_refuses_an_undeclared_one():
         assert line in spire.stdout.splitlines(), line
     assert "backends" in next(ln for ln in spire.stdout.splitlines()
                               if ln.startswith("DESIGN_NA="))
-    refused = _run(sys.executable, str(DESIGN_PY), "env", "rv32i", env={"FLOW_HDL": "spire"})
+    refused = _run(sys.executable, str(DESIGN_PY), "env", "aes", env={"FLOW_HDL": "spire"})
     assert refused.returncode != 0 and "declares no rtl-spire: block" in refused.stderr
 
 
@@ -192,7 +195,7 @@ def test_a_name_that_is_no_front_end_is_refused(name):
 
 
 def test_a_design_without_the_block_is_refused():
-    r = _run("bash", str(FLOW_SH), "--design", "rv32i", "--hdl", "spire", "--dry-run")
+    r = _run("bash", str(FLOW_SH), "--design", "aes", "--hdl", "spire", "--dry-run")
     assert r.returncode != 0 and "declares no rtl-spire: block" in r.stderr
 
 
