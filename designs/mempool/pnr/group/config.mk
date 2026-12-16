@@ -120,3 +120,10 @@ export PLACE_DENSITY          = 0.35
 export TNS_END_PERCENT        = 100
 export SLEW_MARGIN = 20
 export CAP_MARGIN  = 20
+
+# D-0048: a small residual global-route overflow goes on to detailed routing.
+# Job 6626483 (D-0047's density) ended 5_1_grt's 30 iterations at a total
+# overflow of 93 (86 gcells, one track each, the channels' central crossing)
+# and ORFS stopped on GRT-0116. The hook passes -allow_congestion to every
+# global_route and repair_antennas call; detailed routing's DRC count judges.
+export PRE_GLOBAL_ROUTE_TCL = $(abspath $(GROUP_DIR)/grt-overflow-to-drt.tcl)

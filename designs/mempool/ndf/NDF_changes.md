@@ -4,6 +4,18 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-12-16 — the group's residual global-route overflow goes on to detailed routing
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `decisions/D-0048.md`; new `pnr/group/grt-overflow-to-drt.tcl`, `pnr/group/config.mk`
+  (`PRE_GLOBAL_ROUTE_TCL`) · prefix `D` · baseline `spec-v0.1`
+- **Kind:** decision, added
+- **Source:** cluster job 6626483 (D-0047's density): `5_1_grt` ended its 30 iterations at a total
+  overflow of 93 (86 gcells, one track each) and stopped on GRT-0116; the pinned OpenROAD's
+  `global_route` and `repair_antennas` procs, read from the binary.
+- **Clauses added:** [[D-0048]].
+- **Invalidates:** nothing measured: the group is resumed from job 6626483's `4_cts.odb`.
+
 ### 2026-12-15 — the group placed at a fixed density of 0.35
 
 - **Author:** agent · **Commit:** this entry's
