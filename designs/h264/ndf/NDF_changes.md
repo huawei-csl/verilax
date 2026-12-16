@@ -17,7 +17,8 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 - **Clauses modified:** none. `Q-002` stays open, with where reading 1 stands:
   compiled, equal to the model except where an 8 x 4, 4 x 8 or 4 x 4
   sub-macroblock partition occurs, and the cause (upstream or compiler) not
-  known.
+  known; on the corpus, equal on none (a second PPS, I_PCM, a QP
+  overflow, and the 1 x 1 stream).
 - **Invalidates:** nothing.
 
 ### 2026-12-16 — a slice waiting for `go` is dropped on a refusal

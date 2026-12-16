@@ -63,6 +63,21 @@ from today's compiler is open: it warns of rule conflicts in `mkPrediction`,
 writes one rule shadows in another's cycle (G0117), and upstream's readme says
 later compilers may not build a working design ([`Q-002`](../../ndf/open/Q-002.md)).
 
+On [`VER-STREAM-001`](../../ndf/50-verification/acceptance.md)'s corpus
+(`sim.py corpus`, 16 minutes) it equals the model on **none** of the twelve
+streams, and says why in its own messages before the first wrong sample:
+
+| What it prints | Streams |
+| --- | --- |
+| `ERROR EntropyDec: pic_parameter_set_id don't match` — a second PPS | strip-5x1, slices-4x3, intra-6x4, lowqp-5x4, motion-8x6, wrap-2x2, qcif-11x9 |
+| `ERROR Prediction: I_PCM not implemented yet` | column-1x6, refs-3x2, 1080-120x68 |
+| `ERROR InverseTrans: scaling index overflow` | dense-4x4 |
+| `ERROR EntropyDec: not enough bits in buffer` (frame 3 on, after three equal) | tiny-1x1 |
+
+So the baseline decodes a narrower Baseline subset than the tree states: one
+PPS, no I_PCM, and not every QP, besides the sub-8x8 fault above. A
+comparison of area and energy against it compares against that subset.
+
 The harness's `$display` traces print several lines a cycle — 14 GB in a
 minute of simulation. `sim.py` reads them from a pipe; never send them to a
 file whole.
