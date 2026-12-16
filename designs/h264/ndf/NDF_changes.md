@@ -5,6 +5,31 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-16 — the picture unit stated
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `10-architecture/structure.md`, `decisions/D-0014.md` · prefixes `ARCH`, `D` · baseline `spec-v0.1`
+- **Kind:** added, refined, decision
+- **Source:** this tree's `ARCH-TOP-002`, `ARCH-SH-001`, `ARCH-FS-001`,
+  `ARCH-DBF-002`, `DEC-POC-001`, `DEC-FN-001`, `DEC-REF-001`, `DEC-RPL-001`,
+  `DEC-OUT-002`, `DEC-ERR-002`, `IO-PIC-001` and `IO-ERR-001`; the golden
+  model's `_begin`, `_reflist`, `_finish`, `_mark` and `_refuse`; the module
+  written from them (`hw-spire/dpb.py`) and held to them.
+- **Clauses added:** `ARCH-DPB-001` — `h264_dpb`: the tokens kept as they
+  come (a first slice's marking operations, each P slice's modifications);
+  a header taken once, a picture's first slice only after the picture before
+  it is announced; frame_num, the store and POC in a cycle; the initial list
+  in a cycle and a modification a cycle; `go`; the marking at `pic_end`, an
+  operation a cycle; one announcement register; a refusal drops only the
+  picture being decoded. `D-0014` — why the marking is at the picture's end,
+  why one announcement register, why the tokens are kept and the slice's data
+  waits for `go`, and what the top must do.
+- **Clauses modified:** `ARCH-TOP-002` (the `dpb` row names `ARCH-DPB-001`;
+  `parse <-> dpb` carries the tokens, the picture's end and `go`; `dpb -> ctx`,
+  RefPicList0 by store, added; `dpb <-> dbf` carries the picture dropped). No
+  `since=` moved.
+- **Invalidates:** nothing measured.
+
 ### 2026-12-16 — the deblocking unit stated
 
 - **Author:** agent · **Commit:** this entry's

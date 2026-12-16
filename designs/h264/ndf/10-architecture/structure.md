@@ -26,7 +26,7 @@ recon    prediction plus residual                                      ARCH-RECO
 dbf      boundary strengths and edge filters; holds lb_dbf and the
          macroblock to the left; writes the frame on the memory port   ARCH-DBF-002
 dpb      frame stores, POC, frame_num, marking, RefPicList0 and the
-         announcements                                                 ARCH-FS-001
+         announcements                                    ARCH-FS-001, ARCH-DPB-001
 mem      the one memory port, shared by inter's reads and dbf's writes
 
 nal -> parse        tokens: a unit's header byte, its RBSP bytes, the last marked
@@ -34,7 +34,9 @@ parse <-> ctx       per macroblock: its type, modes, ref_idx and mvd; nC request
                     TotalCoeff results; per slice its header fields
 parse -> resid      coefficient levels per block, QPY and chroma_qp_index_offset;
                     an I_PCM macroblock's samples
-parse <-> dpb       slice header fields; RefPicList0 by store; marking after a picture
+parse <-> dpb       slice header fields, list modifications and marking operations;
+                    the picture's end, as ctx takes it; go, the slice's data may be read
+dpb -> ctx          RefPicList0 by store
 ctx -> intra        per macroblock: its kind, its Intra_16x16 and chroma modes, which
                     neighbours' samples are available; Intra_4x4 modes
 ctx -> inter        vectors and stores per partition, with the macroblock's column
@@ -43,7 +45,7 @@ parse -> inter      the frame's size
 ctx -> dbf          per 4x4 block: intra, TotalCoeff > 0, vector, store; per
                     macroblock its column and row, its qP and its neighbours', and
                     the slice's filter fields
-dpb <-> dbf         the picture's store; the picture written
+dpb <-> dbf         the picture's store; the picture written; the picture dropped
 resid -> recon      residual samples (an I_PCM macroblock's samples)
 intra -> recon      per row of four samples: its prediction, or that inter's is used
 inter -> recon      predictions
@@ -628,6 +630,53 @@ of one picture: the next picture's slice data is not decoded until `done`
 ([[D-0013]]). It refuses nothing. A refusal, told to it as `restart`, MUST
 drop the macroblock it holds and the one to the left; a write offered and not
 yet taken stays on the port until it is.
+
+## The picture unit {#ARCH-DPB-001}
+<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=ARCH-SH-001,ARCH-FS-001,ARCH-DBF-002,DEC-POC-001,DEC-FN-001,DEC-REF-001,DEC-RPL-001,DEC-OUT-002,DEC-ERR-002,IO-PIC-001,IO-ERR-001,ARCH-RESET-001 -->
+
+`dpb` MUST be one module, `h264_dpb`, that holds what lies between pictures
+— the reference frames, each with its store, `frame_num`, whether it is
+long-term and its LongTermFrameIdx, kept in the order the frames became
+references; MaxLongTermFrameIdx; the previous pictures' values of
+[[DEC-POC-001]] and [[DEC-FN-001]]; the picture being decoded; the one
+announced — and acts on [[ARCH-SH-001]]'s header fields and tokens
+([[D-0014]]):
+
+```text ndf:normative
+the tokens     taken as they come, op_ready low only while a marking runs: a
+               marking operation kept (16 at most) when no picture is being
+               decoded, so only a picture's first slice's are; each list
+               modification kept (16 at most) until its slice's list is built
+a header       taken once while hdr_valid is high: for a picture's first slice,
+               not before the picture before it is announced (so after its
+               done, D-0013); then in a cycle frame_num against DEC-FN-001
+               (class 7), the lowest store holding no reference frame and no
+               announcement not yet taken, and the picture's order count
+the list       for a P slice, the initial RefPicList0 in a cycle, the short-term
+               frames by descending PicNum and the long-term ones by ascending
+               index, ties in the order they became references; then each
+               modification in a cycle (DEC-RPL-001; class 6); out on rpl, held
+               until the next P slice's is built
+go             high from then until hdr_valid falls: the slice's data may be read
+the end        pic_end, when the picture's last macroblock has left parse and
+               ctx: the marking of DEC-REF-001 by the first slice's fields, an
+               operation, the sliding window or an IDR picture's a cycle (class
+               6), the picture appended in a cycle, the previous values set
+the store      the picture's, on store, from its first slice until the next
+               picture's
+announced      once the picture's last write is taken (done) and the announcement
+               before it has been: pic_* held until taken (IO-PIC-001)
+```
+
+The stores the rule names are never all taken: at most four reference frames,
+the picture announced and the one being decoded. A refusal, its own
+(`err_valid`) or one it is told of (`restart`), MUST leave no reference frame,
+MaxLongTermFrameIdx "none" and the previous values 0 ([[DEC-ERR-002]]), and
+drops the picture being decoded (`drop`, to `dbf`); a picture whose last
+macroblock has left `ctx` without a refusal is not dropped and is announced, as
+the golden model announces it before any refusal that follows. A `restart`
+while the marking runs takes effect when the marking ends. Values wider than
+the fields hold — POC and the previous offsets — wrap at 32 bits.
 
 ## Reset {#ARCH-RESET-001}
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=IO-SIG-002 -->
