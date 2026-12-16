@@ -5,6 +5,23 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-16 — the memory unit stated
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `10-architecture/structure.md`, `decisions/D-0015.md` · prefixes `ARCH`, `D` · baseline `spec-v0.1`
+- **Kind:** added, refined, decision
+- **Source:** this tree's `ARCH-TOP-002`, `IO-MEM-001`, `ARCH-INTER-001`,
+  `ARCH-DBF-002` and `D-0013`; the module written from them
+  (`hw-spire/mem.py`) and held to `IO-MEM-001`.
+- **Clauses added:** `ARCH-PORT-001` — `h264_mem`: the chosen source's
+  request on the port in the cycle it is offered, kept there until taken;
+  when both offer, the one not taken last; a write with every byte, a read
+  with wdata and wmask 0; every response to `inter`. `D-0015` — why in turn,
+  why no register between the sources and the port.
+- **Clauses modified:** `ARCH-TOP-002` (the `mem` row names
+  `ARCH-PORT-001`). No `since=` moved.
+- **Invalidates:** nothing measured.
+
 ### 2026-12-16 — the picture unit stated
 
 - **Author:** agent · **Commit:** this entry's

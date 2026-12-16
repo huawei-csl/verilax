@@ -27,7 +27,7 @@ dbf      boundary strengths and edge filters; holds lb_dbf and the
          macroblock to the left; writes the frame on the memory port   ARCH-DBF-002
 dpb      frame stores, POC, frame_num, marking, RefPicList0 and the
          announcements                                    ARCH-FS-001, ARCH-DPB-001
-mem      the one memory port, shared by inter's reads and dbf's writes
+mem      the one memory port, shared by inter's reads and dbf's writes   ARCH-PORT-001
 
 nal -> parse        tokens: a unit's header byte, its RBSP bytes, the last marked
 parse <-> ctx       per macroblock: its type, modes, ref_idx and mvd; nC requests and
@@ -677,6 +677,34 @@ macroblock has left `ctx` without a refusal is not dropped and is announced, as
 the golden model announces it before any refusal that follows. A `restart`
 while the marking runs takes effect when the marking ends. Values wider than
 the fields hold — POC and the previous offsets — wrap at 32 bits.
+
+## The memory unit {#ARCH-PORT-001}
+<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=IO-MEM-001,ARCH-INTER-001,ARCH-DBF-002,ARCH-RESET-001 -->
+
+`mem` MUST be one module, `h264_mem`, that puts [[ARCH-INTER-001]]'s reads and
+[[ARCH-DBF-002]]'s writes on the one memory port of [[IO-MEM-001]] and adds
+nothing to either: no request is delayed by a cycle, reordered within its
+source, or held anywhere but at its source ([[D-0015]]):
+
+```text ndf:normative
+the choice     a request offered on the port stays there until it is taken; when
+               none is, a source with a request offered is chosen, and when both
+               have one, the one not taken last: each waits at most one request
+               of the other
+the request    the chosen source's, in the same cycle: a read with we 0 and
+               wdata and wmask 0; a write with we 1 and every byte of its word
+               (wmask all ones); the source's ready is the port's when chosen,
+               low otherwise
+the responses  every mem_rsp_valid cycle to inter, with its data
+```
+
+Each source holds an offered request unchanged until it is taken, through a
+refusal too, so the port's request does as [[IO-MEM-001]] requires, and its
+`mem_req_valid` depends on no `mem_req_ready`. Only `inter` reads, so every
+response is its own and in its order; `inter` keeps no more reads outstanding
+than it has room for. A read never meets a write of its own store: `inter`
+reads only reference frames, and the next picture's slice data waits for the
+last write of the picture before it ([[D-0013]]).
 
 ## Reset {#ARCH-RESET-001}
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=IO-SIG-002 -->
