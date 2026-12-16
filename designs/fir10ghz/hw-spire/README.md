@@ -115,16 +115,13 @@ measures the floor with):
   and sliced back), and yosys and ABC map that to a smaller netlist with less
   slack. Which of those costs the picoseconds is the next question, not this
   item's.
-- **`lec` FAILs, for a reason of its own.** A flat netlist pairs no registers
-  by name, so `lec.sh` falls back to its after-reset SEC (P-0016, #168e). Here
-  that SEC finds a mismatch rather than timing out: `y_valid` is proven equal,
-  and `y_data` differs only where the reset leaves the design undefined. That
-  is in frame 1, while `y_valid` is low, and in frame 17, a valid result
-  computed from coefficients and pair contents never loaded after the reset
-  (D-0028, D-0029, FIR-RESET-001). A miter of the mapped netlist with
-  `y_data` compared only under `y_valid` still fails at frame 17. An
-  after-reset SEC of this design needs the load protocol as an assumption,
-  whichever front end wrote it. `conform-synth` passes the same netlist.
+- **`lec` FAILed then, and proves now.** At `35b1f63a` a flat netlist paired no
+  registers by name, so `lec.sh` fell back to its after-reset SEC, which found
+  `y_data` different where the reset leaves the design undefined (D-0028,
+  D-0029, FIR-RESET-001). Since `0d276c7d` synthesis writes a register map and
+  `lec` pairs every flop by it (P-0016, #168e): 2338 of 2338 points PROVEN by
+  any-state induction, so the registers without a reset need no assumption
+  (run `status_fir10ghz_spire_0d276c7d`). `conform-synth` passes the same netlist.
 - **No power figure for Spire.** The flow does not run `power`, `signoff`,
   `ir-em` or `antenna` on a `pnr` that did not close.
 

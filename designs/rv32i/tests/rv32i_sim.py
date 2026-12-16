@@ -30,7 +30,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "hdl" / "scripts"))
 import rtlsim  # noqa: E402  the shared RTL-simulator builder (TODO #131c)
 
 REPO = Path(__file__).resolve().parents[3]
-BUILD = Path(__file__).resolve().parents[1] / "build"
+# The build root `design.yaml` names, unless the flow moved it: `scripts/flow.sh
+# --hdl spire` builds the Spire variant in designs/rv32i/build/spire/ and exports
+# FLOW_BUILD_ROOT (repository-relative), and a suite that kept reading
+# designs/rv32i/build/ would simulate the pyCircuit Verilog and report it as the
+# variant's (TODO #168h; fir's tests/fir6_build.py is the same rule).
+BUILD = ((REPO / os.environ["FLOW_BUILD_ROOT"]) if os.environ.get("FLOW_BUILD_ROOT")
+         else Path(__file__).resolve().parents[1] / "build").resolve()
 SIM_SRC = Path(__file__).resolve().parent / "sim" / "rv32i_sim.cpp"
 TOP = "rv32i_core"
 

@@ -147,13 +147,14 @@ DEVIATION = {"clk": ("input", 1), "rst": ("input", 1)}
 @pytest.mark.needs_rtl
 def test_ports_are_arch_port_001():
     text = (rv32i_sim.BUILD / f"{rv32i_sim.TOP}.v").read_text()
-    # sv2v writes a non-ANSI header: the names in `module rv32i_core (...)`,
-    # each one's direction and width declared in the body.
+    # A non-ANSI header: the names in `module rv32i_core (...)`, each one's
+    # direction and width declared in the body -- `input wire [31:0] x;` from
+    # sv2v (pyCircuit), `input [31:0] x;` from spire_export.py's wrapper.
     head = re.search(r"^module\s+rv32i_core\s*\((.*?)\);(.*?)^endmodule", text, re.S | re.M)
     assert head, "no rv32i_core module in the emitted Verilog"
     names = re.findall(r"\w+", head.group(1))
     decl = {m.group(3): (m.group(1), int(m.group(2)) + 1 if m.group(2) else 1)
-            for m in re.finditer(r"^\s*(input|output)\s+wire\s*(?:\[(\d+):0\])?\s*(\w+)\s*;",
+            for m in re.finditer(r"^\s*(input|output)\s+(?:wire\s*)?(?:\[(\d+):0\])?\s*(\w+)\s*;",
                                  head.group(2), re.M)}
     assert set(names) == set(decl), f"header {names} vs declarations {sorted(decl)}"
     got = {name: decl[name] for name in names}
