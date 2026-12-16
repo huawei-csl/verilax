@@ -8,7 +8,11 @@ are outputs, the slice-header sequencer's while it reads a header; so are its
 header fields and its token stream of list modifications and marking
 operations, the slice-data sequencer's token stream of what each macroblock
 holds, its nC requests, the picture in progress and every refusal. `restart`
-is a refusal made elsewhere (DEC-ERR-002).
+is a refusal made elsewhere (DEC-ERR-002). The stream's end (`in_last`) is
+`h264_eos`'s: class 9 when it comes inside a picture, and slices discarded up
+to the next IDR picture's either way. `go` is dpb's: a slice's data is
+read only once it is high with `hdr_valid`, and the slice's unit is kept
+meanwhile (D-0014); a bench with no dpb holds it high.
 
 `Parse(slice_data=False)` is the unit as it stood before the slice-data
 sequencer, for sh_sim.py: a slice is dropped once its header is read, and the
@@ -18,9 +22,10 @@ picture in progress (`pic_*`) is an input.
 from __future__ import annotations
 
 from spire import Bool, Component, IORecord, Input, Output, UInt
-from spire.expr import mux
+from spire.expr import Const, mux
 
 from codes import ExpGolomb
+from eos import Eos
 from front import Front
 from ps import PPS_WORD, SPS_WORD, ParamSets, width
 from sd import SliceData
@@ -34,7 +39,7 @@ class Parse(Component):
         pic = (dict(pic_open=Output(Bool()), pic_done=Output(UInt(13)), pic_idr=Output(Bool()),
                     nc_req=Output(Bool()), nc_blk=Output(UInt(5)), nc_valid=Input(Bool()), nc=Input(UInt(5)),
                     t_valid=Output(Bool()), t_ready=Input(Bool()), t_kind=Output(UInt(4)),
-                    t_a=Output(UInt(14)), t_b=Output(UInt(17)))
+                    t_a=Output(UInt(14)), t_b=Output(UInt(17)), go=Input(Bool()))
                if slice_data else
                dict(pic_open=Input(Bool()), pic_done=Input(UInt(13)), pic_idr=Input(Bool())))
         self.io = IORecord(**pic,
@@ -65,6 +70,11 @@ class Parse(Component):
         io.in_ready <<= fr.io.in_ready
         eg.io.win <<= fr.io.win
         sh = block(SliceHeader, "h264_sh")
+        eo = block(Eos, "h264_eos")
+        eo.io.eos <<= fr.io.eos
+        fr.io.eos_ack <<= eo.io.ack
+        eo.io.discarding <<= sh.io.discarding
+        sh.io.eos <<= eo.io.discard
         for q in (ps, sh):
             q.io.unit <<= fr.io.unit
             q.io.hdr <<= fr.io.hdr
@@ -83,11 +93,15 @@ class Parse(Component):
             sd.io.ue_value <<= eg.io.value
             sd.io.ue_length <<= eg.io.length
             sd.io.ue_too_long <<= eg.io.too_long
-            for k in ("hdr_valid", "h_first_mb", "h_p", "h_idr", "h_nref", "h_qp", "h_sps"):
+            # dpb's go: the slice's data is read only once dpb has taken its header (D-0014)
+            sd.io.hdr_valid <<= sh.io.hdr_valid & io.go
+            for k in ("h_first_mb", "h_p", "h_idr", "h_nref", "h_qp", "h_sps"):
                 port = getattr(sd.io, k)
                 port <<= getattr(sh.io, k)
-            sd.io.restart <<= io.restart | sh.io.err_valid
-            sh.io.restart <<= io.restart | sd.io.err_valid
+            sd.io.restart <<= io.restart | sh.io.err_valid | eo.io.err_valid
+            sh.io.restart <<= io.restart | sd.io.err_valid | eo.io.err_valid
+            eo.io.t_valid <<= sd.io.t_valid
+            eo.io.pic_open <<= sd.io.pic_open
             for k in ("pic_open", "pic_done", "pic_idr"):
                 port = getattr(sh.io, k)
                 port <<= getattr(sd.io, k)
@@ -101,19 +115,26 @@ class Parse(Component):
                 port <<= getattr(sd.io, k)
             fr.io.take <<= ps.io.take | sh.io.take | sd.io.take
             fr.io.n <<= mux(sd.io.mine, sd.io.n, mux(sh.io.mine, sh.io.n, ps.io.n))
+            # a slice whose header is read stays while dpb decides (hdr_valid without go)
             fr.io.drop <<= (ps.io.drop | sh.io.drop | sd.io.drop
-                            | (fr.io.unit & ~ps.io.mine & ~sh.io.mine & ~sd.io.mine))
-            io.err_valid <<= sh.io.err_valid | sd.io.err_valid
-            io.err_code <<= mux(sd.io.err_valid, sd.io.err_code, sh.io.err_code)
+                            | (fr.io.unit & ~ps.io.mine & ~sh.io.mine & ~sd.io.mine & ~sh.io.hdr_valid))
+            io.err_valid <<= sh.io.err_valid | sd.io.err_valid | eo.io.err_valid
+            io.err_code <<= mux(sd.io.err_valid, sd.io.err_code,
+                                mux(sh.io.err_valid, sh.io.err_code, eo.io.err_code))
         else:
-            for name in ("pic_open", "pic_done", "pic_idr", "restart"):
+            for name in ("pic_open", "pic_done", "pic_idr"):
                 port = getattr(sh.io, name)
                 port <<= getattr(io, name)
+            sh.io.restart <<= io.restart | eo.io.err_valid
+            # with no slice data read here, the picture's state is the bench's: the
+            # stream's end only sets discarding (its class 9 is held by the top)
+            eo.io.t_valid <<= Const(0, Bool())
+            eo.io.pic_open <<= Const(0, Bool())
             fr.io.take <<= ps.io.take | sh.io.take
             fr.io.n <<= mux(sh.io.mine, sh.io.n, ps.io.n)
             fr.io.drop <<= ps.io.drop | sh.io.drop | (fr.io.unit & ~ps.io.mine & ~sh.io.mine)
-            io.err_valid <<= sh.io.err_valid
-            io.err_code <<= sh.io.err_code
+            io.err_valid <<= sh.io.err_valid | eo.io.err_valid
+            io.err_code <<= mux(sh.io.err_valid, sh.io.err_code, eo.io.err_code)
         ps.io.sps_rd <<= mux(sh.io.mine, sh.io.sps_rd, io.sps_rd)
         ps.io.pps_rd <<= mux(sh.io.mine, sh.io.pps_rd, io.pps_rd)
         sh.io.sps_word <<= ps.io.sps_word

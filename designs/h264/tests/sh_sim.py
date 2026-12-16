@@ -438,6 +438,8 @@ def run_stream(rig: Rig, name: str, cover: Counter, world: dict) -> list[str]:
         except M.Refused as r:
             model._refuse(r)
         refused_later = e.header is not None and any(isinstance(x, M.Refusal) for x in model.events[before:])
+        if k + 1 == len(units):
+            e.discard = True                     # the stream's end (in_last): discarded up to an IDR (IO-IN-001)
         seen = rig.unit(b"\0\0\0\1" + u, k + 1 < len(units), pic)
         if (u[0] & 31) in (1, 5):
             cover["stream", outcome(e)] += 1

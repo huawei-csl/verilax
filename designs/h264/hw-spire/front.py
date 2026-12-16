@@ -21,6 +21,7 @@ class Front(Component):
             unit=Output(Bool()), hdr=Output(UInt(8)), win=Output(UInt(64)), avail=Output(UInt(7)),
             ended=Output(Bool()), left=Output(UInt(16)), aligned=Output(Bool()),
             take=Input(Bool()), n=Input(UInt(7)), drop=Input(Bool()),
+            eos=Output(Bool()), eos_ack=Input(Bool()),
         )
         self.elaborate()
 
@@ -47,3 +48,6 @@ class Front(Component):
         rd.io.take <<= io.take
         rd.io.n <<= io.n
         rd.io.drop <<= io.drop
+        # the stream's end, once its last token has left the NAL stage and its last unit the reader
+        io.eos <<= nal.io.eos & rd.io.idle
+        nal.io.eos_ack <<= io.eos_ack

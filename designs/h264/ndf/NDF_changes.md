@@ -5,6 +5,30 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-16 — the top stated, and the stream's end
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `10-architecture/structure.md`, `decisions/D-0016.md` · prefixes `ARCH`, `D` · baseline `spec-v0.1`
+- **Kind:** added, refined, decision
+- **Source:** this tree's `ARCH-TOP-002`, `ARCH-SD-001`, `ARCH-CTX-002`,
+  `ARCH-RESID-001`, `ARCH-DPB-001`, `ARCH-DBF-002`, `ARCH-PORT-001`,
+  `IO-IN-001`, `IO-ERR-001`, `DEC-ERR-002` and `D-0014`; the golden model's
+  `decode`; the top written from them (`hw-spire/h264_top.py`, `tee.py`,
+  `eos.py`) and held to the model's frames and refusals.
+- **Clauses added:** `ARCH-TOP-003` — `h264_top`: the units joined as
+  `ARCH-TOP-002` draws, `h264_sd`'s tokens forked to `ctx` and `resid` by
+  `h264_tee`, `ctx`'s split by kind, `go` and `pic_end`, the refusals routed,
+  the units after `ctx` told only of `dpb`'s `drop`. `D-0016` — why the tee,
+  why only `drop` reaches the units after `ctx`, how the stream's end is
+  closed, which class wins in one cycle.
+- **Clauses modified:** `ARCH-NAL-001` (after `in_last`, no byte until the
+  stream is closed). `ARCH-PARSE-001` (the block `h264_eos`: class 9 for a
+  stream ending inside a picture, discarding set either way; depends on
+  `IO-IN-001` and `DEC-ERR-002`). No `since=` moved.
+- **Invalidates:** nothing measured. `h264_nal` (308 generic cells, was 299),
+  `h264_bitreader` (an `idle` output), `h264_sh` (an `eos` input) and
+  `h264_parse` (`go`; 14 modules) change with it.
+
 ### 2026-12-16 — the memory unit stated
 
 - **Author:** agent · **Commit:** this entry's

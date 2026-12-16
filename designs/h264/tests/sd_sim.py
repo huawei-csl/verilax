@@ -487,6 +487,7 @@ class Rig:
         sim.reset(True); sim.step(); sim.reset(False)
         for k in ("in_valid", "in_last", "sps_rd", "pps_rd", "restart", "op_ready", "nc_valid", "nc", "t_ready"):
             sim.set(k, 0)
+        sim.set("go", 1)                         # no dpb here: every header taken at once
         self.cycles = 0
 
     def restart(self):

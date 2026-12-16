@@ -14,6 +14,10 @@ third zero or `in_last` ends the unit, and the held byte goes out as `last`.
 A release emits up to three tokens for one byte, so `in_ready` is low while a
 release drains (`ez`, `e_v`, `fin`); it depends only on this state.
 
+The stream's end (IO-IN-001): once a byte with `in_last` is taken, `in_ready`
+stays low until `eos_ack`; `eos` is high from when the last token has left
+until then, so the parser can close the stream before the next one begins.
+
 Every register clears at reset: the stage then searches for a start code
 (ARCH-RESET-001).
 """
@@ -38,6 +42,7 @@ class NalStage(Component):
             in_data=Input(UInt(8)), in_last=Input(Bool()),
             out_valid=Output(Bool()), out_ready=Input(Bool()),
             out_data=Output(UInt(8)), out_first=Output(Bool()), out_last=Output(Bool()),
+            eos=Output(Bool()), eos_ack=Input(Bool()),
         )
         self.elaborate()
 
@@ -60,9 +65,11 @@ class NalStage(Component):
         od = _reg(b8, "od")
         ofirst = _reg(Bool(), "ofirst")
         olast = _reg(Bool(), "olast")
+        eos = _reg(Bool(), "stream_end")             # in_last taken: no byte until the end is acknowledged
 
         busy = e_v | (ez != 0) | fin
-        io.in_ready <<= ~busy
+        io.in_ready <<= ~busy & ~eos
+        io.eos <<= eos & ~busy & ~ov
         io.out_valid <<= ov
         io.out_data <<= od
         io.out_first <<= ofirst
@@ -96,7 +103,11 @@ class NalStage(Component):
 
         # ---- an accepted byte
         b = io.in_data
-        take = io.in_valid & ~busy
+        take = io.in_valid & ~busy & ~eos
+        with if_(take & io.in_last):
+            eos <<= Const(1, Bool())
+        with if_(io.eos_ack):
+            eos <<= Const(0, Bool())
         is0 = b == 0
         start = (b == 1) & (zc == 2)            # 00 00 01, the zeros already counted
         typ = b[0:5]

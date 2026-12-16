@@ -72,6 +72,7 @@ class Bench(Component):
         fr.io.in_data <<= io.in_data
         fr.io.in_last <<= io.in_last
         io.in_ready <<= fr.io.in_ready
+        fr.io.eos_ack <<= Const(0, Bool())         # no stream ends here: in_last is never set
         io.unit <<= fr.io.unit
         io.avail <<= fr.io.avail
         io.ended <<= fr.io.ended

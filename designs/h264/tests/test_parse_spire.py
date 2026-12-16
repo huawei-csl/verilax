@@ -136,4 +136,4 @@ def test_the_parsers_hierarchy_equals_its_flat_emission(tmp_path):
                            "--module", "Parse", "--top", "h264_parse", "--reset", "sync",
                            "--out", str(tmp_path)], capture_output=True, text=True, timeout=1800)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "(13 modules) is equivalent to the flat one" in done.stdout
+    assert "(14 modules) is equivalent to the flat one" in done.stdout

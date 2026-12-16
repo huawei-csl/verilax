@@ -21,6 +21,7 @@ one entry a token (`op_valid` / `op_ready`):
 A refusal pulses `err_valid` with its class (IO-ERR-001) as the unit is
 dropped, and ends discarding's opposite: slices are discarded again and no SPS
 is active. `restart` does the same for a refusal elsewhere, between units.
+`eos`, the stream's end, sets discarding and leaves the active SPS.
 Once the header is read the state is DONE: `hdr_valid` is high, the fields
 below hold until the next slice's header starts, and the unit is no longer
 this module's (`mine` low), so slice data is read by whatever follows.
@@ -77,7 +78,7 @@ class SliceHeader(Component):
             sps_rd=Output(UInt(5)), sps_word=Input(UInt(width(SPS_WORD))), sps_usable=Input(Bool()),
             pps_rd=Output(UInt(8)), pps_word=Input(UInt(width(PPS_WORD))), pps_usable=Input(Bool()),
             pic_open=Input(Bool()), pic_done=Input(UInt(13)), pic_idr=Input(Bool()),
-            restart=Input(Bool()),
+            restart=Input(Bool()), eos=Input(Bool()),
             err_valid=Output(Bool()), err_code=Output(UInt(4)),
             op_valid=Output(Bool()), op_ready=Input(Bool()), op_mmco=Output(Bool()),
             op_code=Output(UInt(3)), op_a=Output(UInt(32)), op_b=Output(UInt(32)),
@@ -330,6 +331,8 @@ class SliceHeader(Component):
                 boff <<= off_v
         with if_(accept):
             discard <<= _B(0)
+        with if_(io.eos):
+            discard <<= _B(1)
         with if_((go & fail) | io.restart):
             discard <<= _B(1)
             act <<= _B(0)

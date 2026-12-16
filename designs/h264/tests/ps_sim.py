@@ -187,6 +187,7 @@ def check(sim, sps: dict, pps: dict, sids, pids) -> list[str]:
 def run(sim, units: list[bytes], rnd: random.Random):
     sim.reset(True); sim.step(); sim.reset(False)
     sim.set("in_valid", 0); sim.set("in_last", 0); sim.set("sps_rd", 0); sim.set("pps_rd", 0)
+    sim.set("go", 1)                             # no dpb here: every header taken at once
     sps: dict = {}
     pps: dict = {}
     errors, cycles = [], 0

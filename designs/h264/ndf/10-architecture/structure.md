@@ -163,10 +163,13 @@ then the zeros — and is held in turn; a start code, a third zero or `in_last`
 ends the unit, and the held byte goes out as last. A release sends up to three
 tokens for one byte, and `in_ready` is low while it drains. A unit that ends in
 `00 00 03` (only CABAC streams have one) ends with no token marked last; the
-header token of the next unit is what tells `parse` it ended.
+header token of the next unit is what tells `parse` it ended. Once a byte with
+`in_last` is taken, `in_ready` MUST stay low until `parse` has closed the
+stream (`h264_eos`, [[ARCH-PARSE-001]]), so no byte of the next stream is taken
+before the last one's units are read ([[IO-IN-001]]).
 
 ## The parser's blocks {#ARCH-PARSE-001}
-<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=ARCH-NAL-001,ARCH-HIER-001,DEF-DESC-001,DEC-BLK-001 -->
+<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=ARCH-NAL-001,ARCH-HIER-001,DEF-DESC-001,DEC-BLK-001,IO-IN-001,DEC-ERR-002 -->
 
 `parse` MUST be built from these blocks, each a module ([[ARCH-HIER-001]]):
 
@@ -184,6 +187,12 @@ h264_total_zeros 9-bit window, TotalCoeff, chroma DC -> value, length, a code or
                  none                                                DEC-TZ-001
 h264_run_before  11-bit window, zerosLeft -> value, length, a code or none
                                                                      DEC-RB-001
+h264_eos         the stream's end, once its last token has left nal and its last
+                 unit the bit reader, and h264_sd has offered no token for two
+                 cycles: class 9 when a picture is open and slices are not being
+                 discarded (DEC-ERR-002); either way h264_sh discards slices up
+                 to the next IDR picture's, its active SPS kept; then nal takes
+                 bytes again                                         IO-IN-001
 ```
 
 The decoders are combinational: one syntax element is decoded and consumed in
@@ -677,6 +686,37 @@ macroblock has left `ctx` without a refusal is not dropped and is announced, as
 the golden model announces it before any refusal that follows. A `restart`
 while the marking runs takes effect when the marking ends. Values wider than
 the fields hold — POC and the previous offsets — wrap at 32 bits.
+
+## The top {#ARCH-TOP-003}
+<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=ARCH-SD-001,ARCH-CTX-002,ARCH-RESID-001,ARCH-DPB-001,ARCH-DBF-002,ARCH-PORT-001,IO-SIG-002,IO-ERR-001,DEC-ERR-002 -->
+
+The top module MUST be `h264_top`, with [[IO-SIG-002]]'s ports, instancing
+`h264_parse` (`h264_front`, `h264_expg`, `h264_ps`, `h264_sh`, `h264_sd`,
+`h264_eos`),
+`h264_tee`, `h264_ctx`, `h264_resid`, `h264_intra`, `h264_inter`,
+`h264_recon`, `h264_dbf`, `h264_dpb` and `h264_mem`, and joining them as
+[[ARCH-TOP-002]] draws, with these and no other gates of its own ([[D-0016]]):
+
+```text ndf:normative
+the tee        h264_sd's token stream to ctx and resid: offered to each until it
+               has taken it, gone once both have; a bit per consumer, cleared
+               when the token goes or is withdrawn
+ctx's out      by kind: MODE to intra, PART to inter, BLK and MB to dbf; ready
+               the one destination's
+go             h264_sd takes the header at hdr_valid and dpb's go; the slice's
+               unit is kept while hdr_valid is high without it
+pic_end        ctx takes the slice-end token whose b says the picture is whole
+refusals       err_valid any of parse's, ctx's and dpb's, err_code the one
+               refusing (dpb's, then ctx's, then parse's); parse told of ctx's
+               and dpb's, dpb of parse's and ctx's, ctx of every one; resid,
+               intra, inter and dbf of none but dpb's drop
+```
+
+A refusal between pictures — a header refused while the picture before it is
+still on its way through `resid`, `intra`, `inter`, `recon` and `dbf` — leaves
+that picture to finish and be announced, as the golden model announced it
+before refusing; only a refusal that drops the picture being decoded reaches
+the units after `ctx`.
 
 ## The memory unit {#ARCH-PORT-001}
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=IO-MEM-001,ARCH-INTER-001,ARCH-DBF-002,ARCH-RESET-001 -->

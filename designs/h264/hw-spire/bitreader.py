@@ -37,7 +37,7 @@ class BitReader(Component):
         self.io = IORecord(
             in_valid=Input(Bool()), in_ready=Output(Bool()), in_data=Input(UInt(8)),
             in_first=Input(Bool()), in_last=Input(Bool()),
-            unit=Output(Bool()), hdr=Output(UInt(8)), win=Output(UInt(64)), avail=Output(UInt(7)),
+            idle=Output(Bool()), unit=Output(Bool()), hdr=Output(UInt(8)), win=Output(UInt(64)), avail=Output(UInt(7)),
             ended=Output(Bool()), left=Output(UInt(16)), aligned=Output(Bool()),
             take=Input(Bool()), n=Input(UInt(7)), drop=Input(Bool()),
         )
@@ -55,6 +55,7 @@ class BitReader(Component):
         skip = Register(Bool(), init=0, name="skip")     # discarding a dropped unit's tokens
 
         io.unit <<= unit
+        io.idle <<= ~unit & ~skip
         io.hdr <<= hdr
         io.win <<= buf[32:96]
         io.avail <<= mux(cnt > 64, _U(64, 7), cnt)
