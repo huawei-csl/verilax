@@ -121,7 +121,7 @@ def test_a_stage_the_design_already_skips_keeps_its_own_reason():
 def test_flow_hdl_selects_fir_and_leaves_a_design_without_the_block_alone(monkeypatch):
     monkeypatch.setenv("FLOW_HDL", "spire")
     assert DM.load("fir").hdl == "spire"
-    assert DM.load("aes").hdl == ""                  # declares no rtl-spire:
+    assert DM.load("ibex").hdl == ""                 # declares no rtl-spire:
     assert DM.load("fir", hdl="").hdl == ""          # the manifest as declared
 
 
@@ -176,7 +176,7 @@ def test_env_prints_the_view_and_refuses_an_undeclared_one():
         assert line in spire.stdout.splitlines(), line
     assert "backends" in next(ln for ln in spire.stdout.splitlines()
                               if ln.startswith("DESIGN_NA="))
-    refused = _run(sys.executable, str(DESIGN_PY), "env", "aes", env={"FLOW_HDL": "spire"})
+    refused = _run(sys.executable, str(DESIGN_PY), "env", "ibex", env={"FLOW_HDL": "spire"})
     assert refused.returncode != 0 and "declares no rtl-spire: block" in refused.stderr
 
 
@@ -195,7 +195,7 @@ def test_a_name_that_is_no_front_end_is_refused(name):
 
 
 def test_a_design_without_the_block_is_refused():
-    r = _run("bash", str(FLOW_SH), "--design", "aes", "--hdl", "spire", "--dry-run")
+    r = _run("bash", str(FLOW_SH), "--design", "ibex", "--hdl", "spire", "--dry-run")
     assert r.returncode != 0 and "declares no rtl-spire: block" in r.stderr
 
 
