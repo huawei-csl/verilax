@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""MIT's decoder (Bluesim, `build.sh bluesim`) held to the golden model, frame for frame.
+
+    designs/h264/hw/baseline/sim.py matrix [--seeds N]     # the partition table below
+    designs/h264/hw/baseline/sim.py corpus [name ...]      # VER-STREAM-001's corpus streams
+    designs/h264/hw/baseline/sim.py one '<Config kwargs>' <seed>
+
+Each stream is generated (tests/h264_gen.py), decoded by the model
+(tests/h264_model.py) and written as upstream's harness `mkTH` reads it
+(`input.hex`, `input_size.hex`); `mkTH`'s `OUT <hex>` lines are the decoded
+samples, every frame whole (Y, Cb, Cr, uncropped) in decoding order, which is
+what the model's announcements hold. A stream matches when every sample does.
+
+`matrix` runs small frames (3 x 2 macroblocks, 3 pictures, one slice, one
+reference, no marking operations) with P macroblock types restricted one class
+at a time, so a mismatch names the class that causes it. The harness prints
+several trace lines a cycle; this reads them from a pipe and keeps none.
+
+Needs the Bluesim executable (`build.sh bluesim`, under the build root or
+H264_BASELINE_OUT) and the bsc toolchain. Stdlib only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[3]
+TESTS = REPO / "designs" / "h264" / "tests"
+sys.path.insert(0, str(TESTS))
+
+import h264_gen as G      # noqa: E402
+import h264_model as M    # noqa: E402
+
+OUT = Path(os.environ.get("H264_BASELINE_OUT", REPO / "designs" / "h264" / "build" / "baseline"))
+TH = OUT / "bluesim" / "th"
+TC = REPO / "hdl" / "scripts" / "bsc-toolchain.sh"
+CYCLES = 50_000_000
+
+SMALL = dict(W=3, H=2, frames=3, max_refs=1, p_idr=0, p_nonref=0, p_mmco=0, p_lt_idr=0,
+             max_slices=1, p_islice=0, p_pcm=0, p_override=0, p_mods=0, poc_type=2, intra_in_p=0)
+MATRIX = [
+    ("P_L0_16x16", dict(mb_types=(0,))),
+    ("P_L0_L0_16x8", dict(mb_types=(1,))),
+    ("P_L0_L0_8x16", dict(mb_types=(2,))),
+    ("P_8x8 / P_8x8ref0, sub 8x8", dict(mb_types=(3, 4), sub_types=(0,))),
+    ("P_8x8 / P_8x8ref0, sub 8x4", dict(mb_types=(3, 4), sub_types=(1,))),
+    ("P_8x8 / P_8x8ref0, sub 4x8", dict(mb_types=(3, 4), sub_types=(2,))),
+    ("P_8x8 / P_8x8ref0, sub 4x4", dict(mb_types=(3, 4), sub_types=(3,))),
+    ("all P types, I in P, P_Skip", dict(intra_in_p=0.15)),
+]
+
+
+def run(stream: bytes, want_bytes: int) -> tuple[bytes, list[str]]:
+    """mkTH on `stream`: the samples it printed (at most `want_bytes` + 1) and its
+    first ERROR lines."""
+    if not TH.exists():
+        raise SystemExit(f"sim.py: no {TH} — run designs/h264/hw/baseline/build.sh bluesim")
+    with tempfile.TemporaryDirectory(prefix="h264-baseline-") as wd:
+        Path(wd, "input.hex").write_text("".join(f"{b:02x}\n" for b in stream))
+        Path(wd, "input_size.hex").write_text(f"{len(stream):08x}\n")
+        p = subprocess.Popen([str(TC), "run", str(TH), "-m", str(CYCLES)], cwd=wd,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=1 << 20)
+        out, errs = bytearray(), []
+        assert p.stdout is not None
+        for line in p.stdout:
+            if line.startswith(b"OUT "):
+                out.append(int(line[4:6], 16))
+                if len(out) > want_bytes:
+                    break
+            elif line.startswith(b"ERROR") and len(errs) < 5:
+                errs.append(line.decode(errors="replace").strip())
+        p.kill()
+        p.wait()
+    return bytes(out), errs
+
+
+def check(cfg: G.Config, seed: int) -> tuple[bool, str]:
+    stream, _ = G.generate(cfg, seed)
+    return check_stream(stream)
+
+
+def check_stream(stream: bytes) -> tuple[bool, str]:
+    frames = [e for e in M.Model().decode(stream) if isinstance(e, M.Announce)]
+    want = b"".join(f.y + f.cb + f.cr for f in frames)
+    got, errs = run(stream, len(want))
+    if got[:len(want)] == want and len(got) == len(want):
+        return True, f"{len(frames)} frames equal"
+    n = min(len(got), len(want))
+    first = next((i for i in range(n) if got[i] != want[i]), n)
+    size = len(want) // max(len(frames), 1)
+    return False, (f"{len(got)} of {len(want)} samples; first difference in frame {first // size}, "
+                   f"sample {first % size}" + (f"; {errs[0]}" if errs else ""))
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    m = sub.add_parser("matrix")
+    m.add_argument("--seeds", type=int, default=8)
+    c = sub.add_parser("corpus")
+    c.add_argument("names", nargs="*")
+    o = sub.add_parser("one")
+    o.add_argument("kwargs")
+    o.add_argument("seed", type=int)
+    a = ap.parse_args(argv)
+
+    if a.cmd == "matrix":
+        bad = 0
+        print(f"{'P macroblocks':32s} {'streams equal':>14s}")
+        for name, extra in MATRIX:
+            ok = sum(check(G.Config(**{**SMALL, **extra}), s)[0] for s in range(1, a.seeds + 1))
+            bad += ok < a.seeds
+            print(f"{name:32s} {ok:>7d} of {a.seeds}", flush=True)
+        return 1 if bad else 0
+    if a.cmd == "corpus":
+        import h264_corpus as C
+        names = a.names or list(C.STREAMS)
+        bad = 0
+        for n in names:
+            cfg, seed = C.STREAMS[n]
+            ok, why = check(cfg, seed)
+            bad += not ok
+            print(f"{n:14s} {'equal' if ok else 'DIFFER'}  {why}", flush=True)
+        return 1 if bad else 0
+    call = ast.parse(f"f({a.kwargs})", mode="eval").body
+    kw = {k.arg: ast.literal_eval(k.value) for k in call.keywords}     # literals only
+    ok, why = check(G.Config(**{**SMALL, **kw}), a.seed)
+    print("equal" if ok else "DIFFER", why)
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

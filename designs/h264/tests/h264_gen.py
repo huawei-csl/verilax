@@ -91,6 +91,12 @@ class Config:
     p_override: float = 0.5     # num_ref_idx_active_override_flag
     p_mods: float = 0.4         # ref_pic_list_modification_flag_l0
     p_dfc_off: float = 0.5      # with dfc, offsets at the extremes
+    # Restrictions, all off by default (and drawing nothing from the random
+    # sequence when off, so every stream the defaults give is unchanged): the P
+    # mb_types and sub_mb_types drawn from, and a fixed disable_deblocking_filter_idc.
+    mb_types: tuple = ()
+    sub_types: tuple = ()
+    idc: int = -1
 
 
 @dataclass(eq=False)
@@ -495,7 +501,7 @@ class Gen:
         qp = r.randint(*c.qp) if r.random() > c.p_lowqp else r.randint(0, 8)
         w.se(qp - 26 - pp["init_qp"])
         if pp["dfc"]:
-            idc = r.randrange(3)
+            idc = c.idc if c.idc >= 0 else r.randrange(3)
             w.ue(idc)
             if idc != 1:
                 for _ in range(2):
@@ -637,7 +643,7 @@ class Gen:
     def inter_mb(self, w, sl, a):
         c, r = self.c, self.r
         m = self.mbs[a] = _Mb("P", False)
-        mb_type = r.randrange(5)
+        mb_type = r.choice(c.mb_types) if c.mb_types else r.randrange(5)
         w.ue(mb_type)
         cmax = sl["n_ref"] - 1
 
@@ -662,7 +668,7 @@ class Gen:
             for _ in range(n):
                 mvd()
         else:
-            subs = [r.randrange(4) for _ in range(4)]
+            subs = [r.choice(c.sub_types) if c.sub_types else r.randrange(4) for _ in range(4)]
             for s in subs:
                 w.ue(s)
             if mb_type == 3:

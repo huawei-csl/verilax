@@ -33,10 +33,36 @@ outside it, behind client ports: upstream's `mkTH` instantiates them
 (`mkMemED`, `mkFrameBuffer`) with an input generator that reads `input.hex`
 and an output that prints each decoded sample as `OUT <hex>`.
 
-**What is not known yet:** whether it decodes. The compiler warns that it
-resolved conflicts between rules of `mkPrediction` by urgency (G0010, G0117);
-whether the 2007 compiler resolved them the same way is not recorded anywhere
-upstream left. A first Bluesim run on a corpus stream stopped decoding in the
-deblocking filter, so this is not yet a working baseline ([`Q-002`](../../ndf/open/Q-002.md)).
-Its `$display` traces print several lines a cycle; filter the output before it
-reaches a disk.
+**Does it decode?** Partly. [`sim.py`](sim.py) generates streams, decodes
+each with the golden model (`tests/h264_model.py`) and runs `mkTH` on it under
+Bluesim, frame for frame:
+
+```sh
+designs/h264/hw/baseline/build.sh bluesim
+designs/h264/hw/baseline/sim.py matrix        # 3 x 2 macroblocks, 3 pictures, 8 seeds a row
+designs/h264/hw/baseline/sim.py corpus        # VER-STREAM-001's twelve corpus streams
+```
+
+| P macroblocks in the stream | streams equal to the model |
+| --- | ---: |
+| P_L0_16x16 | 8 of 8 |
+| P_L0_L0_16x8 | 8 of 8 |
+| P_L0_L0_8x16 | 8 of 8 |
+| P_8x8 / P_8x8ref0, sub-macroblocks 8 x 8 | 8 of 8 |
+| P_8x8 / P_8x8ref0, sub-macroblocks 8 x 4 | 0 of 8 |
+| P_8x8 / P_8x8ref0, sub-macroblocks 4 x 8 | 0 of 8 |
+| P_8x8 / P_8x8ref0, sub-macroblocks 4 x 4 | 0 of 8 |
+| every P type, intra macroblocks and P_Skip among them | 0 of 8 |
+
+I pictures, residuals, motion vectors and the loop filter are right wherever
+no 8 x 4, 4 x 8 or 4 x 4 sub-macroblock occurs; with one, some blocks are
+predicted from the macroblock before (the residual and the vectors it prints
+are the model's). Whether that is upstream's fault or a different schedule
+from today's compiler is open: it warns of rule conflicts in `mkPrediction`,
+`mkInterpolator` and `mkBufferControl` resolved by urgency (G0010) and of
+writes one rule shadows in another's cycle (G0117), and upstream's readme says
+later compilers may not build a working design ([`Q-002`](../../ndf/open/Q-002.md)).
+
+The harness's `$display` traces print several lines a cycle — 14 GB in a
+minute of simulation. `sim.py` reads them from a pipe; never send them to a
+file whole.

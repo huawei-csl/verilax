@@ -5,6 +5,21 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-16 — Q-002: the baseline compiles, and decodes all but sub-8x8 partitions
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `open/Q-002.md` · prefix `Q` · baseline `spec-v0.1`
+- **Kind:** question
+- **Source:** `hw/baseline/build.sh` (the open-source `bsc` 2026.07.1 and four
+  patch classes) and `hw/baseline/sim.py matrix` (MIT's `mkTH` under Bluesim
+  held to [[VER-MODEL-002]] on generated streams).
+- **Clauses added:** none.
+- **Clauses modified:** none. `Q-002` stays open, with where reading 1 stands:
+  compiled, equal to the model except where an 8 x 4, 4 x 8 or 4 x 4
+  sub-macroblock partition occurs, and the cause (upstream or compiler) not
+  known.
+- **Invalidates:** nothing.
+
 ### 2026-12-16 — a slice waiting for `go` is dropped on a refusal
 
 - **Author:** agent · **Commit:** this entry's
