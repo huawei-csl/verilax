@@ -20,7 +20,27 @@ designs/h264/hw/baseline/build.sh all        # and Bluesim: designs/h264/build/b
 
 None changes a value: a keyword added, an extension dropped from a shift amount
 or an index (whose value is the same unsigned number either way), an unused
-binding removed. Each patch states its reasoning at its head. Only the 32 files
+binding removed. Each patch states its reasoning at its head.
+
+**Faults in upstream's source**, found by holding the decoder to the golden
+model (below), are a second set, [`fixes/`](fixes/), applied after
+`patches/`. These do change what the decoder computes. `build.sh` applies
+them unless `H264_BASELINE_FIXES=0`, which builds upstream's decoder as
+written; `sim.py` says which build it ran.
+
+| Fix | Rule | The fault |
+| --- | --- | --- |
+| [`0005-interpolator-full-sample-rows`](fixes/0005-interpolator-full-sample-rows.patch) | `mkInterpolator.work2Luma` | with no vertical fraction it copied the whole 8x8 and marked it ready, though only the (sub-)partition's rows were computed: the rest of the 8x8 went out unwritten |
+| [`0006-interpolator-vertical-4-wide`](fixes/0006-interpolator-vertical-4-wide.patch) | `mkInterpolator.work2Luma` | the vertical branch processed two columns for a 4-wide block; the stale one lands on the neighbouring sub-partition and is marked ready before it is computed |
+| [`0007-interpolator-chroma-one-load-rows`](fixes/0007-interpolator-chroma-one-load-rows.patch) | `mkInterpolator.work1Chroma` | a 2-wide chroma sub-partition in a word's upper half with no horizontal fraction was never stored |
+| [`0008-interpolator-chroma-row-slot`](fixes/0008-interpolator-chroma-row-slot.patch) | `mkInterpolator.work1Chroma` | a pair of 2-wide chroma sub-partitions, one with a vertical fraction and one without, paired rows off by one |
+| [`0009-interpolator-chroma-last-load`](fixes/0009-interpolator-chroma-last-load.patch) | `mkInterpolator.work1Chroma` | the second of such a pair, needing two loads a row, overwrote the first's row with a partial result |
+| [`0010-prediction-neighbour-c`](fixes/0010-prediction-neighbour-c.patch) | `mkPrediction.interProcessStep` | the vector predictor took neighbour C from the above-right macroblock for three sub-partitions below the macroblock's top row, where C is the next, undecoded macroblock and not available |
+
+All six concern sub-macroblock partitions (8 x 4, 4 x 8, 4 x 4), which a
+Baseline stream may use anywhere. None depends on how the compiler scheduled
+the rules: `mkInterpolator` has no rule conflict resolved by urgency, and each
+fault is a wrong address, count or condition in one rule. Only the 32 files
 `mkH264` and upstream's harness `mkTH` import are patched; the alternative
 versions beside them (`mkDeblockFilter_orig.bsv`, `mkPrediction_intra8.bsv`, …)
 are not compiled.
@@ -33,9 +53,9 @@ outside it, behind client ports: upstream's `mkTH` instantiates them
 (`mkMemED`, `mkFrameBuffer`) with an input generator that reads `input.hex`
 and an output that prints each decoded sample as `OUT <hex>`.
 
-**Does it decode?** Partly. [`sim.py`](sim.py) generates streams, decodes
-each with the golden model (`tests/h264_model.py`) and runs `mkTH` on it under
-Bluesim, frame for frame:
+**Does it decode?** [`sim.py`](sim.py) generates streams, decodes each with
+the golden model (`tests/h264_model.py`) and runs `mkTH` on it under Bluesim,
+frame for frame:
 
 ```sh
 designs/h264/hw/baseline/build.sh bluesim
@@ -43,28 +63,27 @@ designs/h264/hw/baseline/sim.py matrix        # 3 x 2 macroblocks, 3 pictures, 8
 designs/h264/hw/baseline/sim.py corpus        # VER-STREAM-001's twelve corpus streams
 ```
 
-| P macroblocks in the stream | streams equal to the model |
-| --- | ---: |
-| P_L0_16x16 | 8 of 8 |
-| P_L0_L0_16x8 | 8 of 8 |
-| P_L0_L0_8x16 | 8 of 8 |
-| P_8x8 / P_8x8ref0, sub-macroblocks 8 x 8 | 8 of 8 |
-| P_8x8 / P_8x8ref0, sub-macroblocks 8 x 4 | 0 of 8 |
-| P_8x8 / P_8x8ref0, sub-macroblocks 4 x 8 | 0 of 8 |
-| P_8x8 / P_8x8ref0, sub-macroblocks 4 x 4 | 0 of 8 |
-| every P type, intra macroblocks and P_Skip among them | 0 of 8 |
+| P macroblocks in the stream | equal, upstream as written | equal, with `fixes/` |
+| --- | ---: | ---: |
+| P_L0_16x16 | 8 of 8 | 8 of 8 |
+| P_L0_L0_16x8 | 8 of 8 | 8 of 8 |
+| P_L0_L0_8x16 | 8 of 8 | 8 of 8 |
+| P_8x8 / P_8x8ref0, sub-macroblocks 8 x 8 | 8 of 8 | 8 of 8 |
+| P_8x8 / P_8x8ref0, sub-macroblocks 8 x 4 | 0 of 8 | 8 of 8 |
+| P_8x8 / P_8x8ref0, sub-macroblocks 4 x 8 | 0 of 8 | 8 of 8 |
+| P_8x8 / P_8x8ref0, sub-macroblocks 4 x 4 | 0 of 8 | 8 of 8 |
+| every P type, intra macroblocks and P_Skip among them | 0 of 8 | 8 of 8 |
 
-I pictures, residuals, motion vectors and the loop filter are right wherever
-no 8 x 4, 4 x 8 or 4 x 4 sub-macroblock occurs; with one, some blocks are
-predicted from the macroblock before (the residual and the vectors it prints
-are the model's). Whether that is upstream's fault or a different schedule
-from today's compiler is open: it warns of rule conflicts in `mkPrediction`,
-`mkInterpolator` and `mkBufferControl` resolved by urgency (G0010) and of
-writes one rule shadows in another's cycle (G0117), and upstream's readme says
-later compilers may not build a working design ([`Q-002`](../../ndf/open/Q-002.md)).
+With `fixes/` the same eight rows at 30 seeds each are 240 of 240. Upstream
+as written decodes I pictures, residuals, vectors and the loop filter right
+wherever no sub-macroblock partition occurs.
+
+**A picture one macroblock wide** is still decoded wrong, the I picture
+included (1 x 2 macroblocks; a 1 x 1 picture decodes). Not investigated:
+upstream's smallest stated size is QCIF.
 
 On [`VER-STREAM-001`](../../ndf/50-verification/acceptance.md)'s corpus
-(`sim.py corpus`, 16 minutes) it equals the model on **none** of the twelve
+(`sim.py corpus`, 16 minutes), upstream as written equals the model on **none** of the twelve
 streams, and says why in its own messages before the first wrong sample:
 
 | What it prints | Streams |
@@ -74,9 +93,15 @@ streams, and says why in its own messages before the first wrong sample:
 | `ERROR InverseTrans: scaling index overflow` | dense-4x4 |
 | `ERROR EntropyDec: not enough bits in buffer` (frame 3 on, after three equal) | tiny-1x1 |
 
+With `fixes/` the corpus gives the same twelve verdicts and the same messages
+(`sim.py corpus` on the fixed build); only dense-4x4 gets further, its first
+wrong sample moving from sample 29 to sample 3088 of frame 1 before the same
+QP overflow. The faults that stop the corpus are not the sub-partition
+faults: they are what the baseline does not implement.
+
 So the baseline decodes a narrower Baseline subset than the tree states: one
-PPS, no I_PCM, and not every QP, besides the sub-8x8 fault above. A
-comparison of area and energy against it compares against that subset.
+PPS, no I_PCM, not every QP, and no picture one macroblock wide. A comparison
+of area and energy against it compares against that subset.
 
 The harness's `$display` traces print several lines a cycle — 14 GB in a
 minute of simulation. `sim.py` reads them from a pipe; never send them to a

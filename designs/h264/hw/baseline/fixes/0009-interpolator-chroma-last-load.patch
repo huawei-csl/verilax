@@ -1,0 +1,26 @@
+0009-interpolator-chroma-last-load: a fault in upstream's source, fixed (it changes what the decoder computes).
+
+mkInterpolator, work1Chroma, 2-wide chroma sub-partitions: when the second
+of a pair needs two loads a row (offset in a word's upper half with a
+horizontal fraction, or offset 3), its first, partial load wrote its own
+result into the slot holding the first sub-partition's row, which its second
+load then read back. The slot is now written on a row's last load only.
+
+Found by hw/baseline/sim.py matrix against the golden model.
+
+--- a/mkInterpolator.bsv
++++ b/mkInterpolator.bsv
+@@ -713,8 +713,11 @@
+ 		  if(blockT==IP4x8 || blockT==IP4x4)
+ 		     begin
+ 			Bit#(5) tempIndex = 10 + zeroExtend((yfracc==0 ? work1VerNum : work1VerNum-1)<<1);
+-			work1Vector8Next[tempIndex] = tempResult8[0];
+-			work1Vector8Next[tempIndex+1] = tempResult8[1];
++			if(work1HorNum>0 || offset[1]==0 || (xfracc==0&&offset!=3))   // the row's last load
++			   begin
++			      work1Vector8Next[tempIndex] = tempResult8[0];
++			      work1Vector8Next[tempIndex+1] = tempResult8[1];
++			   end
+ 			tempResult8[2] = tempResult8[0];
+ 			tempResult8[3] = tempResult8[1];
+ 			tempResult8[0] = work1Vector8[tempIndex];

@@ -1,0 +1,22 @@
+0008-interpolator-chroma-row-slot: a fault in upstream's source, fixed (it changes what the decoder computes).
+
+mkInterpolator, work1Chroma, 2-wide chroma sub-partitions: the first of a
+pair keeps its rows in work1Vector8 at 10 + 2 * work1VerNum and the second
+reads them back at its own 10 + 2 * work1VerNum. With a vertical fraction the
+count starts a row early (row 0 loads the line above), so when the two
+sub-partitions differ in having one, the rows pair off by one. The slot is
+now the output row, as storeFile's address already is.
+
+Found by hw/baseline/sim.py matrix against the golden model.
+
+--- a/mkInterpolator.bsv
++++ b/mkInterpolator.bsv
+@@ -712,7 +712,7 @@
+ 	       begin
+ 		  if(blockT==IP4x8 || blockT==IP4x4)
+ 		     begin
+-			Bit#(5) tempIndex = 10 + zeroExtend(work1VerNum<<1);
++			Bit#(5) tempIndex = 10 + zeroExtend((yfracc==0 ? work1VerNum : work1VerNum-1)<<1);
+ 			work1Vector8Next[tempIndex] = tempResult8[0];
+ 			work1Vector8Next[tempIndex+1] = tempResult8[1];
+ 			tempResult8[2] = tempResult8[0];

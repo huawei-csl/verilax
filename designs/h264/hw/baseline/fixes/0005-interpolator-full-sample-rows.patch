@@ -1,0 +1,45 @@
+0005-interpolator-full-sample-rows: a fault in upstream's source, fixed (it changes what the decoder computes).
+
+mkInterpolator, work2Luma, the full-sample-vertical branch (yFracL 0): it
+copied all 16 rows-halves of the 8x8 into resultFile and marked them ready,
+whatever the block. work1Luma writes only the (sub-)partition's own rows,
+from row 0 and column half 0, so for an 8x4, 4x8 or 4x4 sub-partition the
+copy published samples nobody wrote (Bluesim's 0xAA fill) for the rest of
+the 8x8, outputing sent them, and the later sub-partitions' samples arrived
+after. The vertical and diagonal branches beside it already size the copy to
+the block and add the sub-partition's offset; this branch now does the same.
+
+Found by hw/baseline/sim.py matrix against the golden model.
+
+--- a/mkInterpolator.bsv
++++ b/mkInterpolator.bsv
+@@ -470,15 +470,23 @@
+       Vector#(4,Bit#(15)) readdata = replicate(0);
+       if(yfracl==0)
+ 	 begin
+-	    readdata = workFile.sub({(1-workFileFlag),1'b0,work2VerNum[1],work2HorNum,work2VerNum[0]});
++	    // work1Luma wrote this (sub-)partition's rows from row 0, column half 0;
++	    // copy only those, to the sub-partition's own place in the 8x8
++	    Bit#(3) row = truncate(work2VerNum);
++	    Bit#(1) half = truncate(work2HorNum);
++	    Bit#(3) rowMax = (blockT==IP8x8||blockT==IP4x8 ? 7 : 3);
++	    Bit#(1) halfMax = (blockT==IP8x8||blockT==IP8x4 ? 1 : 0);
++	    readdata = workFile.sub({(1-workFileFlag),1'b0,row,half});
+ 	    for(Integer ii=0; ii<4; ii=ii+1)
+ 	       tempResult8[ii] = (readdata[ii])[12:5];
+-	    resultFile.upd({work2VerNum[1],work2HorNum,work2VerNum[0]},tempResult8);
+-	    resultReadyNext[{work2VerNum[1],work2HorNum,work2VerNum[0]}] = 1;
+-	    work2HorNum <= work2HorNum+1;
+-	    if(work2HorNum == 3)
++	    Bit#(1) horAddr = half + ((blockT==IP4x8&&work2SubMbPart==1)||(blockT==IP4x4&&work2SubMbPart[0]==1) ? 1 : 0);
++	    Bit#(3) verAddr = row + ((blockT==IP8x4&&work2SubMbPart==1)||(blockT==IP4x4&&work2SubMbPart[1]==1) ? 4 : 0);
++	    resultFile.upd({verAddr,horAddr},tempResult8);
++	    resultReadyNext[{verAddr,horAddr}] = 1;
++	    work2HorNum <= (half == halfMax ? 0 : work2HorNum+1);
++	    if(half == halfMax)
+ 	       begin
+-		  if(work2VerNum == 3)
++		  if(row == rowMax)
+ 		     begin
+ 			work2VerNum <= 0;
+ 			work2Done <= True;

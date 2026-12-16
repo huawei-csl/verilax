@@ -1,0 +1,26 @@
+0010-prediction-neighbour-c: a fault in upstream's source, fixed (it changes what the decoder computes).
+
+mkPrediction, interProcessStep, the motion vector predictor's neighbour C:
+read as interTopVal[blockHor + partWidth], which past the macroblock's right
+edge is the above-right macroblock's vector. That is C only for a partition
+on the macroblock's top row; below it, C is in the next macroblock of the
+same row, not yet decoded, so not available, and D is used (H.264 6.4.11.7,
+the tree's DEC-MVP-001). noBlockC listed some of these partitions (P_16x8's
+second, P_8x8's last 8x8, the last 8x4 and 4x4 sub-partitions), not the first
+8x4, the second 4x8 and the second 4x4 of the bottom-right 8x8.
+
+Found by hw/baseline/sim.py matrix against the golden model.
+
+--- a/mkPrediction.bsv
++++ b/mkPrediction.bsv
+@@ -1071,7 +1071,9 @@
+           else
+ 	     blockABC[1] = interTopVal[blockHor];
+           blockABC[2] = interTopVal[{1'b0,blockHor}+partWidth];
+-          if(noBlockC || blockABC[2]==(tagged NotInter 0))
++          // C right of this macroblock and below its top row is in the next
++          // macroblock, not yet decoded: not available, as noBlockC
++          if(noBlockC || blockABC[2]==(tagged NotInter 0) || ({1'b0,blockHor}+partWidth > 3 && blockVer != 0))
+ 	     blockABC[2] = interTopLeftVal[blockVer];
+ 	  partWidthR <= partWidth;
+ 	  partHeightR <= partHeight;

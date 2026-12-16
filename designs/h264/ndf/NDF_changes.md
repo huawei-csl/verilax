@@ -5,6 +5,23 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-16 — Q-002: the baseline's sub-8x8 fault is upstream's; six fixes
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `open/Q-002.md` · prefix `Q` · baseline `spec-v0.1`
+- **Kind:** question
+- **Source:** `hw/baseline/sim.py` against [[VER-MODEL-002]], and reading
+  `mkInterpolator.bsv` and `mkPrediction.bsv` where it pointed; H.264
+  6.4.11.7 for neighbour C ([[DEC-MVP-001]]).
+- **Clauses added:** none.
+- **Clauses modified:** none. `Q-002` stays open: the cause of the sub-8x8
+  fault is answered (six faults in upstream's source, fixed in
+  `hw/baseline/fixes/`; the matrix equal throughout), what remains is the
+  narrower subset the baseline decodes and running it through the flow.
+- **Invalidates:** the matrix figures recorded for the baseline before
+  `fixes/` describe upstream as written, which `H264_BASELINE_FIXES=0` still
+  builds.
+
 ### 2026-12-16 — Q-002: the baseline compiles, and decodes all but sub-8x8 partitions
 
 - **Author:** agent · **Commit:** this entry's

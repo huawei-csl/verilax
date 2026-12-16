@@ -1,0 +1,21 @@
+0007-interpolator-chroma-one-load-rows: a fault in upstream's source, fixed (it changes what the decoder computes).
+
+mkInterpolator, work1Chroma, 2-wide chroma sub-partitions (luma 4x8 and
+4x4): with no horizontal fraction and the samples in the upper half of a
+word (offset 2), a row needs one load, and workHorNumMax takes that
+shortcut; the condition that stores the paired result did not, so it never
+held and storeFile kept stale samples for every second sub-partition.
+
+Found by hw/baseline/sim.py matrix against the golden model.
+
+--- a/mkInterpolator.bsv
++++ b/mkInterpolator.bsv
+@@ -719,7 +719,7 @@
+ 			tempResult8[3] = tempResult8[1];
+ 			tempResult8[0] = work1Vector8[tempIndex];
+ 			tempResult8[1] = work1Vector8[tempIndex+1];
+-			if((work1HorNum>0 || offset[1]==0) && work1SubMbPart[0]==1)
++			if((work1HorNum>0 || offset[1]==0 || (xfracc==0&&offset!=3)) && work1SubMbPart[0]==1)
+ 			   resultReadyFlag = True;
+ 		     end
+ 		  else

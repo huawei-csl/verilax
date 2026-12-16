@@ -7,7 +7,8 @@
 #
 # Writes under the design's build root, designs/h264/build/baseline/:
 #
-#   src/        a copy of upstream/release/ with patches/*.patch applied, in order
+#   src/        a copy of upstream/release/ with patches/*.patch applied, in order,
+#               then fixes/*.patch unless H264_BASELINE_FIXES=0
 #   verilog/    `bsc -verilog` of mkH264 (the decoder, every (* synthesize *)
 #               module a file) and mkTH (upstream's harness: the decoder with its
 #               five line-buffer memories, the frame buffer, the input and output)
@@ -16,7 +17,10 @@
 #   build.log   both compilers' output
 #
 # The vendored files are never edited: every change the 2007 sources need is a
-# patch here, with its reason at its head (README.md). The compiler is
+# patch here, with its reason at its head (README.md). Two sets: patches/ for
+# today's compiler, changing no value; fixes/ for faults in upstream's source,
+# which change what the decoder computes. H264_BASELINE_FIXES=0 builds without
+# fixes/, upstream's decoder as written. The compiler is
 # hdl/scripts/bsc-toolchain.sh's pinned release, installed on first use.
 {   # Bash parses this whole group before it runs a line of it, and `}; exit` at
     # the bottom is the last thing it reads from this file, so an edit saved while
@@ -44,10 +48,16 @@ step "patching a copy of upstream/release into ${OUT#"${REPO}/"}/src"
 rm -rf "${OUT}/src" "${OUT}/src.tmp"
 mkdir -p "${OUT}"
 cp -r "${UP}" "${OUT}/src.tmp"
-for p in "${HERE}"/patches/*.patch; do
+FIXES="${H264_BASELINE_FIXES:-1}"
+case "${FIXES}" in 0|1) ;; *) die "H264_BASELINE_FIXES must be 0 or 1" ;; esac
+sets=("${HERE}"/patches/*.patch)
+[ "${FIXES}" = 1 ] && sets+=("${HERE}"/fixes/*.patch)
+for p in "${sets[@]}"; do
     patch -s -p1 -d "${OUT}/src.tmp" --no-backup-if-mismatch < "${p}" \
         || die "$(basename "${p}") does not apply to upstream/release"
 done
+[ "${FIXES}" = 1 ] && step "with fixes/ (upstream's faults fixed)" || step "WITHOUT fixes/ — upstream's decoder as written"
+printf "%s\n" "${FIXES}" > "${OUT}/src.tmp/.fixes"
 mv "${OUT}/src.tmp" "${OUT}/src"
 
 LOG="${OUT}/build.log"

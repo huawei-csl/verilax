@@ -17,7 +17,8 @@ at a time, so a mismatch names the class that causes it. The harness prints
 several trace lines a cycle; this reads them from a pipe and keeps none.
 
 Needs the Bluesim executable (`build.sh bluesim`, under the build root or
-H264_BASELINE_OUT) and the bsc toolchain. Stdlib only.
+H264_BASELINE_OUT) and the bsc toolchain; it says first whether that build
+has fixes/ (`H264_BASELINE_FIXES`). Stdlib only.
 """
 
 from __future__ import annotations
@@ -110,6 +111,10 @@ def main(argv=None) -> int:
     o.add_argument("kwargs")
     o.add_argument("seed", type=int)
     a = ap.parse_args(argv)
+    fx = OUT / "src" / ".fixes"
+    state = fx.read_text().strip() if fx.exists() else "?"
+    print({"1": "build: with fixes/", "0": "build: WITHOUT fixes/ (upstream as written)"}.get(
+        state, "build: fixes/ state not recorded"), flush=True)
 
     if a.cmd == "matrix":
         bad = 0

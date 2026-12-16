@@ -1,0 +1,24 @@
+0006-interpolator-vertical-4-wide: a fault in upstream's source, fixed (it changes what the decoder computes).
+
+mkInterpolator, work2Luma, the vertical branch: workHorNumMax was 1 for
+every block, so a 4-wide sub-partition also processed a second column
+work1Luma never wrote. For the right-hand sub-partition its +1 column offset
+wraps that column onto the left half; for the left one the stale column
+lands on the right sub-partition's place and is marked ready before that
+sub-partition is computed, so the output depends on which rule runs first.
+The diagonal branch below it sizes the column count by block width; so
+does this one now.
+
+Found by hw/baseline/sim.py matrix against the golden model.
+
+--- a/mkInterpolator.bsv
++++ b/mkInterpolator.bsv
+@@ -517,7 +517,7 @@
+ 	       work2Vector15Next[ii] = work2Vector15[ii+4];
+ 	    for(Integer ii=0; ii<4; ii=ii+1)
+ 	       work2Vector15Next[ii+16] = readdata[ii];
+-	    Bit#(2) workHorNumMax = 1;
++	    Bit#(2) workHorNumMax = (blockT==IP8x8||blockT==IP8x4 ? 1 : 0);
+ 	    Bit#(4) workVerNumMax = (blockT==IP8x8||blockT==IP4x8 ? 7 : 3) + 5;
+ 	    if(work2VerNum > 4)				  
+ 	       begin
