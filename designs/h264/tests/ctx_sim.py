@@ -15,7 +15,8 @@ ARCH-FS-001). The unit is held to the model:
   to intra prediction), each partition's place, vector and
   store, P_Skip's among them (PART), each 4x4 block's vector, store,
   TotalCoeff > 0 and intra, and the bottom row above and right column to the
-  left (BLK), its QPY and I_PCM and its neighbours' (MB);
+  left (BLK), its place, its qP and its neighbours' and the slice's filter
+  fields (MB);
 - a slice the model refuses for a vector out of range (class 8), a
   reference index naming no picture (class 6) or an intra mode reading a
   sample not available (class 5): one pulse on `err_valid` with
@@ -180,10 +181,33 @@ def mbinfo(a: int, W: int, m, toks_mb: list, av: int):
     return (CX.O_MODE, 16, (b, mask))
 
 
-def outputs(a: int, W: int, seen, toks_mb: list, store) -> list:
+def mb_token(a: int, pic, sl, m, above, left) -> tuple:
+    """dbf's MB token for the macroblock: (kind, a, (b, mask)), the neighbours'
+    qP checked only where they are in the picture."""
+    W, H = pic.W, pic.H
+    x, y = a % W, a // W
+    idc = sl.dbf_idc
+    f_left = x > 0 and idc != 1 and (idc != 2 or a - 1 >= sl.first_mb)
+    f_top = y > 0 and idc != 1 and (idc != 2 or a - W >= sl.first_mb)
+    ta = (x | y << 7 | int(x == W - 1) << 14 | int(y == H - 1) << 15 | int(f_left) << 16
+          | int(f_top) << 17 | int(idc != 1) << 18)
+    qp_of = lambda mm: 0 if mm.kind == "PCM" else mm.qp
+    b = qp_of(m) | ((sl.alpha_off // 2) & 15) << 18 | ((sl.beta_off // 2) & 15) << 22 | (sl.cqo & 31) << 26
+    mask = 0x3F | 0xFFFF << 18
+    if above is not None:
+        b |= qp_of(above) << 6
+        mask |= 0x3F << 6
+    if left is not None:
+        b |= qp_of(left) << 12
+        mask |= 0x3F << 12
+    return (CX.O_MB, ta, (b, mask))
+
+
+def outputs(a: int, pic, sl, seen, toks_mb: list, store) -> list:
     """The outputs the unit owes for macroblock `a`: (kind, a, b) with None for
     a field the model does not decide."""
     m, above, left, av = seen
+    W = pic.W
     out = []
     info = mbinfo(a, W, m, toks_mb, av)
     at = (a % W) << 8 | (a // W) << 15              # PART's macroblock column and row
@@ -211,16 +235,7 @@ def outputs(a: int, W: int, seen, toks_mb: list, store) -> list:
         out += [(CX.O_BLK, 16 + c, blk(above, CX.BOTTOM[c])) for c in range(4)]
     if a % W:
         out += [(CX.O_BLK, 20 + r, blk(left, CX.RIGHT[r])) for r in range(4)]
-    qp_of = lambda mm: (mm.qp, int(mm.kind == "PCM"))
-    b = qp_of(m)[0] | qp_of(m)[1] << 6 | int(m.intra) << 7
-    mask = 0xFF
-    if above is not None:
-        b |= qp_of(above)[0] << 8 | qp_of(above)[1] << 14
-        mask |= 0x7F << 8
-    if left is not None:
-        b |= qp_of(left)[0] << 15 | qp_of(left)[1] << 21
-        mask |= 0x7F << 15
-    out.append((CX.O_MB, a, (b, mask)))
+    out.append(mb_token(a, pic, SEEN.sl, m, above, left))
     return out
 
 
@@ -369,7 +384,8 @@ class Rig:
     def __init__(self, sim, rnd: random.Random):
         self.sim, self.rnd = sim, rnd
         sim.reset(True); sim.step(); sim.reset(False)
-        for k in ("t_valid", "nc_req", "restart", "o_ready", "rpl", "h_p", "h_qp", "h_sps", "h_pps"):
+        for k in ("t_valid", "nc_req", "restart", "o_ready", "rpl", "h_p", "h_qp", "h_sps", "h_pps",
+                  "h_dbf", "h_aoff", "h_boff"):
             sim.set(k, 0)
         self.cycles = 0
 
@@ -478,7 +494,9 @@ def _run_units(rig: Rig, name: str, units: list, cover: Counter) -> list[str]:
         sim = rig.sim
         sim.set("h_p", int(sl.p)); sim.set("h_qp", sl.qp)
         sim.set("h_sps", _word(SPS_WORD, wm1=pic.W - 1, hm1=pic.H - 1))
-        sim.set("h_pps", _word(PPS_WORD, cip=sl.cip))
+        sim.set("h_pps", _word(PPS_WORD, cip=sl.cip, cqo=sl.cqo))
+        sim.set("h_dbf", sl.dbf_idc)
+        sim.set("h_aoff", (sl.alpha_off // 2) & 15); sim.set("h_boff", (sl.beta_off // 2) & 15)
         sim.set("rpl", sum((8 | stores(f)) << 4 * i for i, f in enumerate(sl.reflist[:16]) if f is not None))
         events = events_of(toks, ncs)
         got, errs, got_ncs, errs_run = rig.slice(events, later, cover, tag)
@@ -507,7 +525,12 @@ def _run_units(rig: Rig, name: str, units: list, cover: Counter) -> list[str]:
             else:
                 cur.append(t)
             if t[0] in (SD.T_MBEND, SD.T_SKIP) and t[1] in SEEN.mbs:
-                want += outputs(t[1], pic.W, SEEN.mbs[t[1]], cur, stores)
+                want += outputs(t[1], pic, sl, SEEN.mbs[t[1]], cur, stores)
+                mt, x, y = want[-1][1], t[1] % pic.W, t[1] // pic.W
+                for name, there, bit in (("left", x > 0, 16), ("top", y > 0, 17)):
+                    if there:
+                        cover["MB edge", name, f"idc {sl.dbf_idc}",
+                              "filtered" if mt >> bit & 1 else "not filtered"] += 1
                 m = SEEN.mbs[t[1]][0]
                 cover["mb", m.kind] += 1
                 if m.kind == "P":
@@ -558,6 +581,9 @@ def main(argv):
     want |= {("mb", k) for k in ("I4", "I16", "PCM", "P", "SKIP")}
     want |= {("P mb_type", t) for t in range(5)} | {("out", k) for k in CX.OKINDS}
     want |= {("slice", "read")}
+    want |= {("MB edge", e, "idc 0", "filtered") for e in ("left", "top")}
+    want |= {("MB edge", e, "idc 1", "not filtered") for e in ("left", "top")}
+    want |= {("MB edge", e, "idc 2", f) for e in ("left", "top") for f in ("filtered", "not filtered")}
     missed = sorted(want - set(cover), key=str)
     print(f"{n} random streams{', corpus ' + ' '.join(argv[3:]) if argv[3:] else ''}, {rig.cycles} cycles: "
           f"{len(errors)} errors, {len(missed)} outcomes not reached", *errors[:6], *missed, sep="\n  ")

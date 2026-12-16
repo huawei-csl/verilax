@@ -24,14 +24,14 @@ intra    intra prediction from lb_intra and the left column; holds both
 inter    reference reads on the memory port, luma and chroma interpolation   ARCH-INTER-001
 recon    prediction plus residual                                      ARCH-RECON-001
 dbf      boundary strengths and edge filters; holds lb_dbf and the
-         macroblock to the left; writes the frame on the memory port   ARCH-DBF-001
+         macroblock to the left; writes the frame on the memory port   ARCH-DBF-002
 dpb      frame stores, POC, frame_num, marking, RefPicList0 and the
          announcements                                                 ARCH-FS-001
 mem      the one memory port, shared by inter's reads and dbf's writes
 
 nal -> parse        tokens: a unit's header byte, its RBSP bytes, the last marked
 parse <-> ctx       per macroblock: its type, modes, ref_idx and mvd; nC requests and
-                    TotalCoeff results
+                    TotalCoeff results; per slice its header fields
 parse -> resid      coefficient levels per block, QPY and chroma_qp_index_offset;
                     an I_PCM macroblock's samples
 parse <-> dpb       slice header fields; RefPicList0 by store; marking after a picture
@@ -40,7 +40,10 @@ ctx -> intra        per macroblock: its kind, its Intra_16x16 and chroma modes, 
 ctx -> inter        vectors and stores per partition, with the macroblock's column
                     and row
 parse -> inter      the frame's size
-ctx -> dbf          per 4x4 block: intra, TotalCoeff > 0, vector, store; QPY
+ctx -> dbf          per 4x4 block: intra, TotalCoeff > 0, vector, store; per
+                    macroblock its column and row, its qP and its neighbours', and
+                    the slice's filter fields
+dpb <-> dbf         the picture's store; the picture written
 resid -> recon      residual samples (an I_PCM macroblock's samples)
 intra -> recon      per row of four samples: its prediction, or that inter's is used
 inter -> recon      predictions
@@ -410,8 +413,12 @@ RefPicList0    an input held by dpb for the slice: per index, whether it names a
                picture and the store that holds it (ARCH-FS-001)
 for dbf        after a macroblock's last token, per 4x4 block its vector, store,
                TotalCoeff > 0 and intra; the same for the bottom row above and the
-               right column to the left where they are in the picture; QPY and I_PCM
-               of the macroblock and of those two
+               right column to the left where they are in the picture; then the
+               macroblock's column and row, whether it is the last of either, qP
+               of DEC-DBT-001 (QPY, 0 for I_PCM) of the macroblock and of those
+               two, whether the macroblock and its edges 0 are filtered
+               (DEC-DBF-001, availability as DEF-NB-001 has it), and the slice's
+               offsets and chroma_qp_index_offset (ARCH-DBF-002)
 it refuses     a vector outside DEC-SCOPE-002's range (class 8) or a reference
                index naming no picture (class 6), the first of a macroblock's
                partitions to break either; an intra macroblock whose Intra_4x4,
@@ -576,6 +583,51 @@ until it is. With every handshake ready and every read answered in 32 cycles
 ([[CON-RATE-001]]'s memory), its macroblocks MUST follow one another at most 800
 cycles apart; a macroblock takes at most 384 reads, 18 a luma job and 6 a
 chroma one.
+
+## The deblocking unit {#ARCH-DBF-002}
+<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-DBF-001 depends-on=ARCH-CTX-002,ARCH-RECON-001,ARCH-MEM-002,ARCH-FS-001,IO-MEM-001,DEC-DBF-001,DEC-BS-001,DEC-DBT-001,DEC-DBFL-001,DEC-ERR-002 -->
+
+`dbf` MUST be one module, `h264_dbf`, that takes [[ARCH-CTX-002]]'s tokens
+for it and [[ARCH-RECON-001]]'s rows, filters each macroblock's edges in the
+order of [[DEC-DBF-001]] and writes the picture to its store as
+[[ARCH-DBF-001]] says, one 64-bit word a request ([[IO-MEM-001]]); the filter
+of a luma line and of a chroma line are modules of their own, `h264_dbfl` and
+`h264_dbfc` ([[D-0013]]):
+
+```text ndf:normative
+a macroblock   taken whole before it is filtered: its BLK and MB tokens and its 96
+               rows, each row placed by its block and row; the picture's store,
+               an input held by dpb, read with its MB token
+the samples    the macroblock in flip-flops, 16 x 16 luma and 8 x 8 of each chroma
+               component; the macroblock to the left kept whole in the same
+               layout; the one above's luma rows 12..15 and chroma rows 6..7 read
+               from lb_dbf (column x) once the macroblock is in
+an edge        its 16 lines (8 for chroma) one a cycle: the macroblock rotates by
+               a row for a vertical edge, by a column for a horizontal one, the
+               line at its head through the filter into its tail; the left
+               macroblock's last four (two) columns rotate with edge 0's rows,
+               above's rows with edge 0's columns; Cb's and Cr's lines together
+bS             per line from the BLK tokens (DEC-BS-001); alpha, beta and the
+               row of tC0 (DEC-DBT-001) in a cycle before each edge
+edges 0        filtered when ctx says so; none of the macroblock's when its slice
+               has disable_deblocking_filter_idc 1
+the writes     after the macroblock's edges: the rows of above that are final
+               (luma 13..15, chroma 7), then the left macroblock's rows 0..12 and
+               chroma rows 0..6 (every row in the frame's last row) and its rows
+               12..15 and chroma rows 6..7 into lb_dbf column x - 1 (but in the
+               last row); then the macroblock becomes the left one, and in the
+               frame's last column it is written at once as a left one is
+done           a pulse to dpb in the cycle the memory takes the picture's last
+               write
+```
+
+A request offered stays unchanged until it is taken. With every handshake
+ready and every write taken in the cycle it is offered, a macroblock costs at
+most 282 cycles besides the 96 its rows take. The unit holds the macroblocks
+of one picture: the next picture's slice data is not decoded until `done`
+([[D-0013]]). It refuses nothing. A refusal, told to it as `restart`, MUST
+drop the macroblock it holds and the one to the left; a write offered and not
+yet taken stays on the port until it is.
 
 ## Reset {#ARCH-RESET-001}
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=IO-SIG-002 -->

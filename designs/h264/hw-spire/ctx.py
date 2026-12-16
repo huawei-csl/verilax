@@ -31,7 +31,8 @@ the same layout (LB_WORD) with "column" read as "row".
 
 RefPicList0 is an input (`rpl`), held by dpb for the slice: entry i in bits
 4i .. 4i + 3, bit 3 set when the index names a picture, bits 0..2 its store
-(ARCH-FS-001). The slice's header fields (`h_p`, `h_qp`, `h_sps`, `h_pps`)
+(ARCH-FS-001). The slice's header fields (`h_p`, `h_qp`, `h_dbf`, `h_aoff`,
+`h_boff`, `h_sps`, `h_pps`)
 are taken with the SLICE token; h264_sh holds them until the slice's data has
 been read.
 
@@ -51,9 +52,15 @@ What goes out, on one valid / ready stream (`o_kind`, `o_a`, `o_b`):
             is a column to the left)
           b mvx | mvy << 14 | store << 26 | (TotalCoeff > 0) << 29 | intra << 30
                                                                    (to dbf)
-    MB    a the macroblock's address
-          b QPY | I_PCM << 6 | intra << 7 | above's QPY << 8 | above I_PCM << 14
-            | left's QPY << 15 | left I_PCM << 21                 (to dbf)
+    MB    a mbx | mby << 7 | (mbx = W - 1) << 14 | (mby = H - 1) << 15
+            | left edge filtered << 16 | top edge filtered << 17
+            | the macroblock filtered (disable_deblocking_filter_idc != 1) << 18
+          b qP | above's qP << 6 | left's qP << 12 | slice_alpha_c0_offset_div2 << 18
+            | slice_beta_offset_div2 << 22 (4-bit two's complement each)
+            | chroma_qp_index_offset << 26 (5-bit)                 (to dbf)
+          qP being QPY, 0 for I_PCM (DEC-DBT-001); an edge 0 filtered when the
+          neighbour is in the picture and, for disable_deblocking_filter_idc 2,
+          in the slice (DEC-DBF-001)
 
 A token that sends one is taken in the cycle its output is; MODE goes out with
 the I4 token, MBINFO with the CHROMA token of an intra macroblock and the MB
@@ -161,6 +168,7 @@ class Ctx(Component):
             nc_req=Input(Bool()), nc_blk=Input(UInt(5)), nc_valid=Output(Bool()), nc=Output(UInt(5)),
             h_p=Input(Bool()), h_qp=Input(UInt(6)), h_sps=Input(UInt(width(SPS_WORD))),
             h_pps=Input(UInt(width(PPS_WORD))), rpl=Input(UInt(64)),
+            h_dbf=Input(UInt(2)), h_aoff=Input(UInt(4)), h_boff=Input(UInt(4)),
             restart=Input(Bool()),
             o_valid=Output(Bool()), o_ready=Input(Bool()), o_kind=Output(UInt(2)),
             o_a=Output(UInt(22)), o_b=Output(UInt(32)),
@@ -179,6 +187,11 @@ class Ctx(Component):
         mby = R(7, "ctx_mby")
         first = R(13, "ctx_first")
         wmb = R(8, "ctx_w", 1)
+        hm1 = R(7, "ctx_hm1")
+        idc = R(2, "ctx_dbf_idc")
+        aoff = R(4, "ctx_aoff")
+        boff = R(4, "ctx_boff")
+        cqo = R(5, "ctx_cqo")
         cip = Register(Bool(), init=0, name="ctx_cip")
         p = Register(Bool(), init=0, name="ctx_p")
         qp = R(6, "ctx_qp")
@@ -469,7 +482,13 @@ class Ctx(Component):
             for i in idxs:
                 blk_bs.append(blk_b(lb(src, f"mvx{i}"), lb(src, f"mvy{i}"), lb(src, f"st{i // 2}"),
                                     lb(src, f"nn{i}") != 0, lb(src, "intra")[0]))
-        mb_b = _zx(cat(qp, pcm, intra, lb(abv, "qp"), lb(abv, "pcm"), lb(lft, "qp"), lb(lft, "pcm")), 32)
+        qp_eff = lambda q, is_pcm: mux(is_pcm, _U(0, 6), q)          # qP of DEC-DBT-001
+        on = idc != 1
+        f_left = (mbx != 0) & on & ((idc != 2) | avail_a)
+        f_top = (mby != 0) & on & ((idc != 2) | avail_b)
+        mb_a = _zx(cat(mbx, mby, ~has_right, mby == hm1, f_left, f_top, on), 22)
+        mb_b = _zx(cat(qp_eff(qp, pcm), qp_eff(lb(abv, "qp"), lb(abv, "pcm")[0]),
+                       qp_eff(lb(lft, "qp"), lb(lft, "pcm")[0]), aoff, boff, cqo), 32)
         end_blk = e < 24
         end_info = e == 25                                      # P_Skip's MBINFO, first
         to_intra = tk[T_I4] | tk[T_CHROMA] | mb_info
@@ -477,7 +496,7 @@ class Ctx(Component):
         okind = mux(at[END], mux(end_info, _U(O_MODE, 2), mux(end_blk, _U(O_BLK, 2), _U(O_MB, 2))), okind)
         io.o_kind <<= okind
         oa = mux(tk[T_I4], _zx(ta[0:4], 22), mux(to_intra, _U(16, 22), part_a))
-        oa = mux(at[END], mux(end_info, _U(16, 22), mux(end_blk, _zx(e, 22), _zx(a, 22))), oa)
+        oa = mux(at[END], mux(end_info, _U(16, 22), mux(end_blk, _zx(e, 22), mb_a)), oa)
         io.o_a <<= oa
         ob = mux(tk[T_I4], _zx(i4_mode, 32),
                  mux(tk[T_CHROMA], info_chroma, mux(mb_info, info_mb, _zx(part_b, 32))))
@@ -533,6 +552,11 @@ class Ctx(Component):
                 fresh <<= _B(1)
                 loaded <<= _B(0)
                 wmb <<= (_zx(field(io.h_sps, SPS_WORD, "wm1"), 8) + 1)[0:8]
+                hm1 <<= field(io.h_sps, SPS_WORD, "hm1")
+                idc <<= io.h_dbf
+                aoff <<= io.h_aoff
+                boff <<= io.h_boff
+                cqo <<= field(io.h_pps, PPS_WORD, "cqo")
                 cip <<= field(io.h_pps, PPS_WORD, "cip")[0]
                 p <<= io.h_p
                 qp <<= io.h_qp

@@ -5,6 +5,34 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-16 — the deblocking unit stated
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `10-architecture/structure.md`, `decisions/D-0013.md` · prefixes `ARCH`, `D` · baseline `spec-v0.1`
+- **Kind:** added, refined, decision
+- **Source:** this tree's `ARCH-TOP-002`, `ARCH-DBF-001`, `ARCH-CTX-002`,
+  `ARCH-RECON-001`, `ARCH-MEM-002`, `ARCH-FS-001`, `IO-MEM-001`,
+  `DEC-DBF-001`, `DEC-BS-001`, `DEC-DBT-001`, `DEC-DBFL-001` and
+  `DEC-ERR-002`; the golden model's `deblock`, `_bs` and `_filter`; the
+  module written from them (`hw-spire/dbf.py`) and held to the model's
+  deblocked frames.
+- **Clauses added:** `ARCH-DBF-002` — `h264_dbf` with `h264_dbfl` and
+  `h264_dbfc`: a macroblock taken whole into flip-flops, each edge filtered a
+  line a cycle by rotating the macroblock past the filters, the left
+  macroblock kept whole, `lb_dbf` read once a macroblock and written once,
+  the writes as `ARCH-DBF-001` orders them, `done` to dpb; at most 282 cycles
+  a macroblock besides its rows. `D-0013` — why the rotation, why `ctx` tells
+  `dbf` the slice's filter fields, and that the next picture waits for `done`.
+- **Clauses modified:** `ARCH-TOP-002` (the `dbf` row names `ARCH-DBF-002`;
+  `parse <-> ctx` carries the slice's header fields; `ctx -> dbf` carries the
+  macroblock's place, qP and the slice's filter fields; `dpb <-> dbf`, the
+  picture's store and the picture written, added). `ARCH-CTX-002` (what goes
+  to `dbf` after a macroblock: its place, qP for it and its neighbours,
+  whether it and its edges 0 are filtered, the slice's offsets and
+  `chroma_qp_index_offset`). No `since=` moved.
+- **Invalidates:** nothing measured. `h264_ctx` changes with it (its MB token,
+  three header fields more as inputs).
+
 ### 2026-12-16 — the inter-prediction unit stated
 
 - **Author:** agent · **Commit:** this entry's
