@@ -1,0 +1,142 @@
+0002-shift-amount-widths: for the open-source bsc 2026.07.1 (hdl/scripts/bsc-toolchain.sh).
+
+A shift amount written `zeroExtend(n)` leaves the extension's width to inference,
+which today's bsc refuses (T0035, bit vector of unknown size). The shift amount is
+the unsigned value of n either way, so the extension is dropped. Two shift amounts
+written `16 - zeroExtend(x)` and one `12 - zeroExtend(x)` become `(16 - x)` and
+`(12 - x)` in x's own width (5 and 4 bits), which holds 16 and 12 and every
+difference the decoder forms (x is 4..16 and 0..12).
+
+--- a/ExpGolomb.bsv
++++ b/ExpGolomb.bsv
+@@ -49,7 +49,7 @@
+    function Bit#(33) expgolomb_codenum32( Buffer inbuffer, Bufcount egnumbits );//exp-golomb codenum calculation
+       Bit#(33) tempbuffer = inbuffer[buffersize-1:buffersize-33];
+       Bufcount shiftamount = 33-egnumbits;
+-      return (tempbuffer >> zeroExtend(shiftamount))-1;
++      return (tempbuffer >> shiftamount)-1;
+    endfunction
+ 
+    (* noinline *)
+@@ -82,10 +82,10 @@
+    (* noinline *)
+    function Bit#(17) expgolomb_codenum( Buffer inbuffer );//exp-golomb codenum calculation
+       Bufcount egnumbits = expgolomb_numbits( inbuffer ) >> 1;
+-      Bit#(33) tempbuffer = inbuffer[buffersize-1:buffersize-33] << zeroExtend(egnumbits);
++      Bit#(33) tempbuffer = inbuffer[buffersize-1:buffersize-33] << egnumbits;
+       Bit#(17) tempout = tempbuffer[32:16];
+       Bufcount shiftamount = 17-egnumbits-1;
+-      return (tempout >> zeroExtend(shiftamount))-1;
++      return (tempout >> shiftamount)-1;
+    endfunction
+    
+    (* noinline *)
+--- a/mkEntropyDec.bsv
++++ b/mkEntropyDec.bsv
+@@ -264,7 +264,7 @@
+ 		    && endnalflag == 0);//predicate not sure
+       Buffer temp = zeroExtend(extrabuffer);
+       Bufcount temp2 = truncate(buffersize)-bufcount-32;
+-      buffer <= (buffer | (temp << zeroExtend(temp2)));
++      buffer <= (buffer | (temp << temp2));
+       case ( extrabufcount )
+ 	 4: bufcount <= bufcount+32;
+ 	 3: bufcount <= bufcount+24;
+@@ -276,7 +276,7 @@
+       extrabufcount <= 0;
+       if(infifo.first()==NewUnit || infifo.first()==EndOfFile)
+ 	 endnalflag <= 1;
+-      //$display( "TRACE EntropyDec: fillbuffer RbspByte %h %h %h %h %h %h %h %h", extrabufcount, bufcount, extrabuffer, temp, temp2, (temp << zeroExtend(temp2)), buffer, (buffer | (temp << zeroExtend(temp2))));
++      //$display( "TRACE EntropyDec: fillbuffer RbspByte %h %h %h %h %h %h %h %h", extrabufcount, bufcount, extrabuffer, temp, temp2, (temp << temp2), buffer, (buffer | (temp << temp2)));
+    endrule
+ 
+ 
+@@ -322,7 +322,7 @@
+ 		  3:
+ 		  begin
+ 		     Bit#(16) tttt = buffer[buffersize-1:buffersize-16];
+-		     tttt = tttt >> 16 - zeroExtend(spslog2_max_frame_num);
++		     tttt = tttt >> (16 - spslog2_max_frame_num);
+ 		     $display( "ccl2SHframe_num %0d", tttt );
+ 		     outfifo.enq(tagged SHframe_num tttt);
+ 		     numbitsused = zeroExtend(spslog2_max_frame_num);
+@@ -343,7 +343,7 @@
+ 		     if(spspic_order_cnt_type == 0)
+ 			begin
+ 			   Bit#(16) tttt = buffer[buffersize-1:buffersize-16];
+-			   tttt = tttt >> 16 - zeroExtend(spslog2_max_pic_order_cnt_lsb);
++			   tttt = tttt >> (16 - spslog2_max_pic_order_cnt_lsb);
+ 			   $display( "ccl2SHpic_order_cnt_lsb %0d", tttt );
+ 			   outfifo.enq(tagged SHpic_order_cnt_lsb tttt);
+ 			   numbitsused = zeroExtend(spslog2_max_pic_order_cnt_lsb);
+@@ -1453,7 +1453,7 @@
+ 			tempreg <= zeroExtend(6'b111111);
+ 		     if(mbPartPredMode(sdmmbtype,0)==Intra_16x16 && maxNumCoeff==16)
+ 			nextstate = tagged ResidualBlock 1;
+-		     else if(residualChroma==0 && (sdmcodedBlockPatternLuma & (1 << zeroExtend(temp5bit[3:2])))==0)
++		     else if(residualChroma==0 && (sdmcodedBlockPatternLuma & (1 << temp5bit[3:2]))==0)
+ 			begin
+ 			   calcnc.nNupdate_luma(truncate(temp5bit),0);
+ 			   outfifo_ITB.enq(tagged SDMRcoeffLevelZeros maxNumCoeff);
+@@ -1515,20 +1515,20 @@
+ 				 Bit#(4) levelSuffixSize = zeroExtend(suffixLength);
+ 				 Bit#(4) level_prefix = cavlc_level_prefix( buffer );
+ 				 Bit#(5) temp_level_prefix = zeroExtend(level_prefix);
+-				 Bit#(28) tempbuffer = buffer[buffersize-1:buffersize-28] << zeroExtend(temp_level_prefix+1);
+-				 Bit#(14) levelCode = zeroExtend(level_prefix) << zeroExtend(suffixLength);
++				 Bit#(28) tempbuffer = buffer[buffersize-1:buffersize-28] << (temp_level_prefix+1);
++				 Bit#(14) levelCode = zeroExtend(level_prefix) << suffixLength;
+ 				 if(level_prefix == 14 && suffixLength == 0)
+ 				    levelSuffixSize = 4;
+ 				 else if(level_prefix == 15)
+ 				    levelSuffixSize = 12;
+-				 levelCode = levelCode + zeroExtend(tempbuffer[27:16] >> (12-zeroExtend(levelSuffixSize)));//level_suffix
++				 levelCode = levelCode + zeroExtend(tempbuffer[27:16] >> (12-levelSuffixSize));//level_suffix
+ 				 if(level_prefix == 15 && suffixLength == 0)
+ 				    levelCode = levelCode + 15;
+ 				 if(temp5bit2 == zeroExtend(temp3bit0) && temp3bit0 < 3)
+ 				    levelCode = levelCode + 2;
+ 				 if(suffixLength == 0)
+ 				    suffixLength = 1;
+-				 if( suffixLength < 6 && ((levelCode+2) >> 1) > (3 << zeroExtend(suffixLength-1)) )
++				 if( suffixLength < 6 && ((levelCode+2) >> 1) > (3 << (suffixLength-1)) )
+ 				    suffixLength = suffixLength+1;
+ 				 if(levelCode[0] == 0)
+ 				    cavlcFIFO.enq(truncate((levelCode+2) >> 1));
+@@ -1659,7 +1659,7 @@
+ 	    $display( "ERROR EntropyDec: not enough bits in buffer" );
+ 	    nextstate = Start;
+ 	 end
+-      buffer <= buffer << zeroExtend(numbitsused);
++      buffer <= buffer << numbitsused;
+       bufcount <= bufcount-numbitsused;
+       state <= nextstate;
+       
+--- a/mkInverseTrans.bsv
++++ b/mkInverseTrans.bsv
+@@ -479,13 +479,13 @@
+       endcase
+       storeValueTemp = zeroExtend(levelScaleValue)*signExtend(workValue);
+       if(state==ChromaDC)
+-	 storeValue = truncate( (storeValueTemp << zeroExtend(qpdiv6)) >> 1 );
++	 storeValue = truncate( (storeValueTemp << qpdiv6) >> 1 );
+       else
+ 	 begin
+ 	    if(qp >= 36)
+-	       storeValue = truncate( storeValueTemp << zeroExtend(qpdiv6 - 2) );
++	       storeValue = truncate( storeValueTemp << (qpdiv6 - 2) );
+ 	    else
+-	       storeValue = truncate( ((storeValueTemp << 4) + zeroExtend(workOne << zeroExtend(5-qpdiv6))) >> zeroExtend(6 - qpdiv6) );
++	       storeValue = truncate( ((storeValueTemp << 4) + zeroExtend(workOne << (5-qpdiv6))) >> (6 - qpdiv6) );
+ 	 end
+       storeVector <= update(storeVectorTemp, pixelNum, storeValue);
+       if((state==ChromaDC && pixelNum==7) || pixelNum==15)
+@@ -641,7 +641,7 @@
+ 		  end
+ 	       Bit#(16) workValueTemp = zeroExtend(levelScaleValue)*signExtend(xdata.level);
+ 	       Bit#(16) workValue;
+-	       workValue = workValueTemp << zeroExtend(qpdiv6);
++	       workValue = workValueTemp << qpdiv6;
+ 	       workVector <= update(workVectorTemp, reverseInverseZigZagScan(pixelNum), workValue);
+ 	       if(zeroExtend(pixelNum)+1+xdata.zeros==16 || (zeroExtend(pixelNum)+1+xdata.zeros==15 && (state==Chroma || state==Intra16x16)))
+ 		  begin

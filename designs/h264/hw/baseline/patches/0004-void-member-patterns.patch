@@ -1,0 +1,26 @@
+0004-void-member-patterns: for the open-source bsc 2026.07.1 (hdl/scripts/bsc-toolchain.sh).
+
+Two case arms bind a payload, `tagged SEI .step` and `tagged AUD .step`, of
+members declared `void`; today's bsc refuses the binding (T0142). Neither arm
+reads `step`.
+
+--- a/mkEntropyDec.bsv
++++ b/mkEntropyDec.bsv
+@@ -629,7 +629,7 @@
+ 		  default: $display( "ERROR EntropyDec: CodedSlice default step" );
+ 	       endcase	       
+ 	    end
+-	 tagged SEI .step : 
++	 tagged SEI : 
+ 	    begin
+ 	       nextstate = Start;
+ 	       $display( "INFO EntropyDec: SEI data thrown away" );
+@@ -968,7 +968,7 @@
+ 		  default: $display( "ERROR EntropyDec: PPS default step" );
+ 	       endcase
+ 	    end
+-	 tagged AUD .step : 
++	 tagged AUD : 
+ 	    begin
+ 	       outfifo.enq(tagged AUDPrimaryPicType buffer[buffersize-1:buffersize-3]);
+ 	       numbitsused = 3;

@@ -1,9 +1,10 @@
 # `designs/h264/hw/` — the implementation, and the baseline beside it
 
-**The implementation** is to be pyCircuit 6 source written from
-[`../ndf/`](../ndf/README.md) alone ([`D-0002`](../ndf/decisions/D-0002.md)),
-rooted at `h264_top.py` (`H264Top`, `design.yaml`'s `rtl:`). None of it is
-written yet, so every flow stage that compiles or measures it reports MISSING.
+**The implementation** is written from [`../ndf/`](../ndf/README.md) alone
+([`D-0002`](../ndf/decisions/D-0002.md)) in Spire HDL, under
+[`../hw-spire/`](../hw-spire/README.md) ([`D-0009`](../ndf/decisions/D-0009.md)).
+The pyCircuit `rtl:` block `design.yaml` still declares, rooted here at
+`h264_top.py`, is not written.
 
 **The baseline** is the H.264 baseline decoder published by the Computation
 Structures Group at MIT CSAIL, in Bluespec SystemVerilog, vendored unmodified.
@@ -15,6 +16,7 @@ tree is checked against ([`VER-TAB-001`](../ndf/50-verification/acceptance.md)).
 | --- | --- |
 | [`upstream/release/`](upstream/release/) | the 53 `.bsv` files of the archive's `release` directory, unmodified, each under the MIT licence it carries. `mkH264.bsv` is its top module |
 | [`upstream/readme.txt`](upstream/readme.txt) | upstream's own readme: what is and is not implemented, how it was built, and its warning about the reference model |
+| [`baseline/`](baseline/README.md) | the patches today's open-source `bsc` needs, and `build.sh`, which applies them to a copy and compiles it to Verilog and Bluesim |
 | [`fetch-upstream.sh`](fetch-upstream.sh) | fetches the published archive, checks it against the pinned SHA-256 and unpacks it under the build root — for the parts that are **not** vendored |
 
 **The pin** is the archive `h264.tgz` with SHA-256
@@ -26,6 +28,9 @@ video streams whose terms of redistribution are not stated, and a copy of a
 standards body's reference decoder that is not under the MIT licence. One editor
 backup file in `release/` is also left out.
 
-**Not here yet:** a Bluespec compiler. Upstream built with the 2007 commercial
-release and says later ones "may or may not build a functional version"; nothing
-in this repository has compiled these sources ([`Q-002`](../ndf/open/Q-002.md)).
+**Compiled** with the open-source `bsc` 2026.07.1
+([`hdl/scripts/bsc-toolchain.sh`](../../../hdl/scripts/bsc-toolchain.sh)) after
+four classes of patch, none of which changes a value
+([`baseline/`](baseline/README.md)). Upstream built with the 2007 commercial
+release and says later ones "may or may not build a functional version": that it
+compiles says nothing yet about whether it decodes ([`Q-002`](../ndf/open/Q-002.md)).

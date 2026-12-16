@@ -1,0 +1,303 @@
+0001-tagged-union-constructors: for the open-source bsc 2026.07.1 (hdl/scripts/bsc-toolchain.sh).
+
+The 2007 compiler accepted a tagged-union member whose payload is an anonymous
+struct written as `Member {field: value, ...}`; today's bsc wants `tagged Member
+{...}` (T0007, unbound type constructor). The keyword only; no value changes.
+
+--- a/mkBufferControl.bsv
++++ b/mkBufferControl.bsv
+@@ -747,7 +747,7 @@
+ 	       infifo.deq();
+ 	       //$display( "TRACE Buffer Control: input Luma %0d %h %h", indata.mb, indata.pixel, indata.data);
+ 	       Bit#(TAdd#(PicAreaSz,6)) addr = {(zeroExtend(indata.ver)*zeroExtend(picWidth)),2'b00}+zeroExtend(indata.hor);
+-	       storeReqQ.enq(FBStoreReq {addr:inAddrBase+zeroExtend(addr),data:indata.data});
++	       storeReqQ.enq(tagged FBStoreReq {addr:inAddrBase+zeroExtend(addr),data:indata.data});
+ 	    end
+ 	 tagged DFBChroma .indata :
+ 	    begin
+@@ -757,7 +757,7 @@
+ 	       Bit#(TAdd#(PicAreaSz,4)) vOffset = 0;
+ 	       if(indata.uv == 1)
+ 		  vOffset = {frameinmb,4'b0000};
+-	       storeReqQ.enq(FBStoreReq {addr:(inAddrBase+zeroExtend(chromaOffset)+zeroExtend(vOffset)+zeroExtend(addr)),data:indata.data});
++	       storeReqQ.enq(tagged FBStoreReq {addr:(inAddrBase+zeroExtend(chromaOffset)+zeroExtend(vOffset)+zeroExtend(addr)),data:indata.data});
+ 	       //$display( "TRACE Buffer Control: input Chroma %0d %0h %h %h %h %h", indata.uv, indata.ver, indata.hor, indata.data, addr, (inAddrBase+zeroExtend(chromaOffset)+zeroExtend(vOffset)+zeroExtend(addr)));
+ 	    end
+ 	 tagged EndOfFrame :
+--- a/mkCalc_nC.bsv
++++ b/mkCalc_nC.bsv
+@@ -104,7 +104,7 @@
+ 	    currMbHor <= currMbHor+1;
+ 	    Bit#(PicWidthSz)          temp2 = truncate(currMbHor);
+ 	    Bit#(TAdd#(PicWidthSz,1)) temp  = {bit1,temp2};
+-	    memReqQ.enq(StoreReq {addr:temp,data:20'b00000000000000000000} );
++	    memReqQ.enq(tagged StoreReq {addr:temp,data:20'b00000000000000000000} );
+ 	    if(pskipCount == 1)
+ 	       waiting <= 0;
+ 	 end
+@@ -112,7 +112,7 @@
+ 	 begin
+ 	    Bit#(PicWidthSz)          temp2 = truncate(currMbHor);
+ 	    Bit#(TAdd#(PicWidthSz,1)) temp  = {bit0,temp2};
+-	    memReqQ.enq(StoreReq {addr:temp,data:20'b00000000000000000000} );
++	    memReqQ.enq(tagged StoreReq {addr:temp,data:20'b00000000000000000000} );
+ 	 end
+       pskipCount <= pskipCount - 1;
+    endrule
+@@ -247,7 +247,7 @@
+ 	 begin
+ 	    Bit#(PicWidthSz)          temp2 = truncate(currMbHor);
+ 	    Bit#(TAdd#(PicWidthSz,1)) temp  = {bit0,temp2};
+-	    memReqQ.enq(StoreReq {addr:temp,data:topValTemp} );
++	    memReqQ.enq(tagged StoreReq {addr:temp,data:topValTemp} );
+ 	 end
+       //$display( "TRACE nNupdate_luma old leftVal %b", leftVal );
+       //$display( "TRACE nNupdate_luma old topVal %b", topVal );
+@@ -288,7 +288,7 @@
+ 	    currMbHor <= currMbHor+1;
+ 	    Bit#(PicWidthSz)          temp2 = truncate(currMbHor);
+ 	    Bit#(TAdd#(PicWidthSz,1)) temp  = {bit1,temp2};
+-	    memReqQ.enq(StoreReq {addr:temp,data:{topValChroma1Temp,topValChroma0Temp}} );
++	    memReqQ.enq(tagged StoreReq {addr:temp,data:{topValChroma1Temp,topValChroma0Temp}} );
+ 	 end
+    endmethod
+ 
+@@ -301,7 +301,7 @@
+ 	    pskipCount <= (inmb_skip_run << 1)-1;
+ 	    Bit#(PicWidthSz)          temp2 = truncate(currMbHor);
+ 	    Bit#(TAdd#(PicWidthSz,1)) temp  = {bit0,temp2};
+-	    memReqQ.enq(StoreReq {addr:temp,data:20'b00000000000000000000} );
++	    memReqQ.enq(tagged StoreReq {addr:temp,data:20'b00000000000000000000} );
+ 	    leftVal <= 0;
+ 	    leftValChroma0 <= 10'b0000000000;
+ 	    leftValChroma1 <= 10'b0000000000;
+@@ -318,7 +318,7 @@
+       ipcmCount <= 1;
+       Bit#(PicWidthSz)          temp2 = truncate(currMbHor);
+       Bit#(TAdd#(PicWidthSz,1)) temp  = {bit0,temp2};
+-      memReqQ.enq(StoreReq {addr:temp,data:20'b10000100001000010000} );
++      memReqQ.enq(tagged StoreReq {addr:temp,data:20'b10000100001000010000} );
+    endmethod
+ 
+    interface Client mem_client;
+--- a/mkDeblockFilter.bsv
++++ b/mkDeblockFilter.bsv
+@@ -629,11 +629,11 @@
+          // The block hor calculation may be questionable... between U and V.
+          if(chromaFlag == 0)
+            begin
+-             memReqRowToColumnConversion.enq(StoreReq {addr:{adjustedMbHor,chromaFlag,2'b11,rowToColumnState},data:data_out});
++             memReqRowToColumnConversion.enq(tagged StoreReq {addr:{adjustedMbHor,chromaFlag,2'b11,rowToColumnState},data:data_out});
+            end
+          else
+            begin  //differentiate between u and v
+-             memReqRowToColumnConversion.enq(StoreReq {addr:{adjustedMbHor,chromaFlag,blockHor[1],1'b1,rowToColumnState},data:data_out});
++             memReqRowToColumnConversion.enq(tagged StoreReq {addr:{adjustedMbHor,chromaFlag,blockHor[1],1'b1,rowToColumnState},data:data_out});
+            end
+                
+        end
+@@ -689,14 +689,14 @@
+          if(chromaFlag==0)
+            begin
+              $display("TRACE mkDeblockFilter: Outputting Luma ver{mbVer, blockVer(2), state}: %h, hor{mbHor, blockHor(2)}: %b, data: %h", {currMbVer,blockVer}, {currMbHorT,blockHor}, data_out); 
+-             outfifo.enq(DFBLuma {ver:{currMbVer,blockVer,columnToRowState},
++             outfifo.enq(tagged DFBLuma {ver:{currMbVer,blockVer,columnToRowState},
+                                   hor:{currMbHorT,blockHor},
+                                   data:data_out});
+            end
+          else
+            begin
+  $display("TRACE mkDeblockFilter: Outputting Chroma %d ver{mbVer, blockVer(1), state(2)}: %b, hor{mbHor, blockHor(1)}: %b, data: %h",blockHor[1],{currMbVer,blockVer[0],columnToRowState},{currMbHorT,blockHor[0]},data_out); 
+-             outfifo.enq(DFBChroma {uv:blockHor[1],
++             outfifo.enq(tagged DFBChroma {uv:blockHor[1],
+                                     ver:{currMbVer,blockVer[0],columnToRowState},
+                                     hor:{currMbHorT,blockHor[0]},
+                                     data:data_out});
+@@ -710,14 +710,14 @@
+          if(chromaFlag==0)
+            begin 
+              $display("TRACE mkDeblockFilter: (Top Value) Outputting Luma ver{mbVer, blockVer(2), state(2)}: %b, hor{mbHor, blockHor(2)}: %h, data: %h",{currMbVer-1,2'b11,columnToRowState}, {currMbHorT,blockHor}, data_out); 
+-             outfifo.enq(DFBLuma {ver:{currMbVer-1,2'b11,columnToRowState},
++             outfifo.enq(tagged DFBLuma {ver:{currMbVer-1,2'b11,columnToRowState},
+                                   hor:{currMbHorT,blockHor},
+                                   data:data_out});
+            end
+          else
+            begin                
+              $display("TRACE mkDeblockFilter: (Top Value) Outputting Chroma %d ver{mbVer, blockVer(1), state(2)}: %b, hor{mbHor, blockHor(1)}: %b, data: %h",blockHor[1],{currMbVer-1,1'b1,columnToRowState},{currMbHorT,blockHor[0]},data_out);              
+-             outfifo.enq(DFBChroma {uv:blockHor[1],
++             outfifo.enq(tagged DFBChroma {uv:blockHor[1],
+                                     ver:{currMbVer-1,1'b1,columnToRowState},
+                                     hor:{currMbHorT,blockHor[0]},
+                                     data:data_out});
+@@ -883,14 +883,14 @@
+                    else if(chromaFlag==0)
+                      begin
+                        $display("TRACE mkDeblockFilter: (Left Vector) Outputting Luma ver{mbVer, blockVer(2), state(2)}: %b, hor{mbHor, blockHor(2)}: %b, data: %h",{adjustedMbVer,blockVer,pixelNum},{adjustedMbHor,2'b11} ,result[31:0] ); 
+-                       outfifoVertical.enq(DFBLuma {ver:{adjustedMbVer,blockVer,pixelVer},
++                       outfifoVertical.enq(tagged DFBLuma {ver:{adjustedMbVer,blockVer,pixelVer},
+                                             hor:{adjustedMbHor,2'b11},
+                                             data:result[31:0]});
+                      end
+                    else
+                      begin
+                        $display("TRACE mkDeblockFilter: (Left Vector) Outputting Chroma %d ver{mbVer, blockVer(2), state(2)}: %b, hor{mbHor, blockHor(2)}: %b, data: %h",blockHor[1],{adjustedMbVer,blockVer[0],pixelNum},{adjustedMbHor,1'b1}  ,result[31:0]);
+-                       outfifoVertical.enq(DFBChroma {uv:blockHor[1],
++                       outfifoVertical.enq(tagged DFBChroma {uv:blockHor[1],
+                                               ver:{adjustedMbVer,blockVer[0],pixelVer},
+                                               hor:{adjustedMbHor,1'b1},
+                                               data:result[31:0]});
+@@ -1076,7 +1076,7 @@
+                     blockHorVerticalCleanup <= blockHor;
+                     verticalState <= VerticalCleanup;
+                   end                 
+-                memReqVertical.enq(StoreReq {addr:{currMbHorT,chromaFlag,blockHor,columnNumber},data:resultV[63:32]});
++                memReqVertical.enq(tagged StoreReq {addr:{currMbHorT,chromaFlag,blockHor,columnNumber},data:resultV[63:32]});
+               end
+             columnToRowStore[columnNumber].enq(resultV[31:0]);
+             if(columnNumber == 0)
+@@ -1141,7 +1141,7 @@
+         chromaFlag <= 0;
+         process <= Passing;
+         Bit#(PicWidthSz) temp = truncate(currMbHor);
+-        parameterMemReqQ.enq(StoreReq {addr:temp,data:{curr_intra,curr_qpc,curr_qpy}});
++        parameterMemReqQ.enq(tagged StoreReq {addr:temp,data:{curr_intra,curr_qpc,curr_qpy}});
+         left_intra <= curr_intra;
+         left_qpc <= curr_qpc;
+         left_qpy <= curr_qpy;
+--- a/mkEntropyDec.bsv
++++ b/mkEntropyDec.bsv
+@@ -98,7 +98,7 @@
+ 	       tempv3 = 1;
+ 	       tempv2 = tempmb16x16[3:2]+1;
+ 	    end
+-	 return I_16x16{intra16x16PredMode:tempv1, codedBlockPatternChroma:tempv2, codedBlockPatternLuma:tempv3};
++	 return tagged I_16x16{intra16x16PredMode:tempv1, codedBlockPatternChroma:tempv2, codedBlockPatternLuma:tempv3};
+       end
+    endcase
+ endfunction
+--- a/mkInterpolator.bsv
++++ b/mkInterpolator.bsv
+@@ -169,7 +169,7 @@
+ 	    else
+ 	       verAddr = truncate(verTemp);
+ 	 end
+-      memReqQ.enq(IPLoadLuma {refIdx:reqdata.refIdx,horOutOfBounds:horOut,hor:horAddr,ver:verAddr});
++      memReqQ.enq(tagged IPLoadLuma {refIdx:reqdata.refIdx,horOutOfBounds:horOut,hor:horAddr,ver:verAddr});
+       Bool verFirst = twoStage || (yfracl==2&&(xfracl==1||xfracl==3));
+       Bit#(2) loadHorNumMax = (reqdata.bt==IP8x8||reqdata.bt==IP8x4 ? 1 : 0) + (horInter ? 2 : (offset2==0 ? 0 : 1));
+       Bit#(4) loadVerNumMax = (reqdata.bt==IP8x8||reqdata.bt==IP4x8 ? 7 : 3) + (verInter ? 5 : 0);
+@@ -274,7 +274,7 @@
+ 	    else
+ 	       verAddr = truncate(verTemp);
+ 	 end
+-      memReqQ.enq(IPLoadChroma {refIdx:reqdata.refIdx,uv:reqdata.uv,horOutOfBounds:horOut,hor:horAddr,ver:verAddr});
++      memReqQ.enq(tagged IPLoadChroma {refIdx:reqdata.refIdx,uv:reqdata.uv,horOutOfBounds:horOut,hor:horAddr,ver:verAddr});
+       Bit#(2) loadHorNumMax = (reqdata.bt==IP4x8||reqdata.bt==IP4x4 ? (offset[1]==0||(xfracc==0&&offset!=3) ? 0 : 1) : ((reqdata.bt==IP16x16||reqdata.bt==IP16x8 ? 1 : 0) + (xfracc==0&&offset==0 ? 0 : 1)));
+       Bit#(4) loadVerNumMax = (reqdata.bt==IP16x16||reqdata.bt==IP8x16 ? 7 : (reqdata.bt==IP16x8||reqdata.bt==IP8x8||reqdata.bt==IP4x8 ? 3 : 1)) + (yfracc==0 ? 0 : 1);
+       if(loadHorNum < loadHorNumMax)
+@@ -835,9 +835,9 @@
+    method Action request( InterpolatorIT inputdata );
+       reqfifoLoad.enq(inputdata);
+       if(inputdata matches tagged IPLuma .indata)
+-	 reqfifoWork1.enq(IPWLuma {xFracL:indata.mvhor[1:0],yFracL:indata.mvver[1:0],offset:indata.mvhor[3:2],bt:indata.bt});
++	 reqfifoWork1.enq(tagged IPWLuma {xFracL:indata.mvhor[1:0],yFracL:indata.mvver[1:0],offset:indata.mvhor[3:2],bt:indata.bt});
+       else if(inputdata matches tagged IPChroma .indata)
+-	 reqfifoWork1.enq(IPWChroma {xFracC:indata.mvhor[2:0],yFracC:indata.mvver[2:0],offset:indata.mvhor[4:3]+{indata.hor[0],1'b0},bt:indata.bt});
++	 reqfifoWork1.enq(tagged IPWChroma {xFracC:indata.mvhor[2:0],yFracC:indata.mvver[2:0],offset:indata.mvhor[4:3]+{indata.hor[0],1'b0},bt:indata.bt});
+    endmethod
+ 
+    method Vector#(4,Bit#(8)) first();
+--- a/mkInverseTrans.bsv
++++ b/mkInverseTrans.bsv
+@@ -245,7 +245,7 @@
+ 	       else
+ 		  qpi = truncate(qpitemp-12);
+ 	       qpc <= qpi_to_qpc(qpi);
+-	       outfifo.enq(IBTmb_qp {qpy:qpynext,qpc:qpi_to_qpc(qpi)});
++	       outfifo.enq(tagged IBTmb_qp {qpy:qpynext,qpc:qpi_to_qpc(qpi)});
+ 	    end
+ 	 tagged SDMmb_qp_delta .xdata :
+ 	    begin
+@@ -277,7 +277,7 @@
+ 	       else
+ 		  qpi = truncate(qpitemp-12);
+ 	       qpc <= qpi_to_qpc(qpi);
+-	       outfifo.enq(IBTmb_qp {qpy:qpynext,qpc:qpi_to_qpc(qpi)});
++	       outfifo.enq(tagged IBTmb_qp {qpy:qpynext,qpc:qpi_to_qpc(qpi)});
+ 	    end
+ 	 tagged PPSchroma_qp_index_offset .xdata :
+ 	    begin
+--- a/mkPrediction.bsv
++++ b/mkPrediction.bsv
+@@ -567,7 +567,7 @@
+ 	    if(infifo_ITB.first() matches tagged IBTmb_qp .xdata)
+ 	       begin
+ 		  infifo_ITB.deq();
+-		  outfifo.enq(IBTmb_qp {qpy:xdata.qpy,qpc:xdata.qpc});
++		  outfifo.enq(tagged IBTmb_qp {qpy:xdata.qpy,qpc:xdata.qpc});
+ 		  outFirstQPFlag <= False;
+ 		  $display( "Trace Prediction: outputing outFirstQP %h %h %h", outBlockNum, outPixelNum, xdata);
+ 	       end
+@@ -584,7 +584,7 @@
+ 		  Bit#(2) tempVerBS = tpl_2(interBSfifo.first());
+ 		  Bit#(3) horBS = (tempHorBS==3 ? 4 : (interLeftNonZeroTransCoeff[blockVer] ? 2 : zeroExtend(tempHorBS)));
+ 		  Bit#(3) verBS = (tempVerBS==3 ? 4 : (interTopNonZeroTransCoeff[blockHor]&&blockVer!=0 ? 2 : zeroExtend(tempVerBS)));
+-		  outfifo.enq(PBbS {bShor:horBS,bSver:verBS});
++		  outfifo.enq(tagged PBbS {bShor:horBS,bSver:verBS});
+ 		  interLeftNonZeroTransCoeff <= update(interLeftNonZeroTransCoeff, blockVer, False);
+ 		  interTopNonZeroTransCoeff <= update(interTopNonZeroTransCoeff, blockHor, False);
+ 		  $display( "Trace Prediction: outputing SkipMB bS %h %h %h %h", outBlockNum, outPixelNum, currMbHor, currMbVer);
+@@ -773,13 +773,13 @@
+ 		  InterBlockMv outBlockMv = interOutBlockMvfifo.first();
+ 		  if(outBlockMv matches tagged BlockMv .bdata)
+ 		     begin
+-			outBlockMv = (BlockMv {refIdx:bdata.refIdx,mvhor:bdata.mvhor,mvver:bdata.mvver,nonZeroTransCoeff:(interTopNonZeroTransCoeff[pixelVer]?1:0)});
++			outBlockMv = (tagged BlockMv {refIdx:bdata.refIdx,mvhor:bdata.mvhor,mvver:bdata.mvver,nonZeroTransCoeff:(interTopNonZeroTransCoeff[pixelVer]?1:0)});
+ 			interOutBlockMvfifo.deq();
+ 		     end
+ 		  else if(pixelVer==3)
+ 		     interOutBlockMvfifo.deq();
+ 		  if(pixelVer==3 && picWidth>1)
+-		     interMemReqQdelay <= StoreReq {addr:{tempStoreAddr,pixelVer},data:pack(outBlockMv)};
++		     interMemReqQdelay <= tagged StoreReq {addr:{tempStoreAddr,pixelVer},data:pack(outBlockMv)};
+ 		  else
+ 		     interMemReqQ.enq(tagged StoreReq {addr:{tempStoreAddr,pixelVer},data:pack(outBlockMv)});
+ 		  if(pixelVer>0)
+@@ -797,7 +797,7 @@
+ 			      intraTopValChroma0Store = intraTopValChroma0[3];
+ 			      intraTopValChroma1Store = {outputVector[3],outputVector[2]};
+ 			      intraStore = {intra4x4typeTopStore,intraTopValChroma1Store,intraTopValChroma0Store,intraTopValStore};
+-			      intraMemReqQdelay <= StoreReq {addr:{tempStoreAddr,2'b11},data:intraStore};
++			      intraMemReqQdelay <= tagged StoreReq {addr:{tempStoreAddr,2'b11},data:intraStore};
+ 			   end
+ 		     end
+ 	       end
+@@ -1265,8 +1265,8 @@
+             Vector#(5,InterBlockMv) interTopValNext = interTopVal;//update inter*Val
+             Vector#(4,InterBlockMv) interLeftValNext = interLeftVal;
+             Vector#(4,InterBlockMv) interTopLeftValNext = interTopLeftVal;
+-            interLeftValNext[blockVer] = (BlockMv {refIdx:refIndex,mvhor:mvhorfinal,mvver:mvverfinal,nonZeroTransCoeff:0});
+-            interTopValNext[blockHor] = (BlockMv {refIdx:refIndex,mvhor:mvhorfinal,mvver:mvverfinal,nonZeroTransCoeff:0});
++            interLeftValNext[blockVer] = (tagged BlockMv {refIdx:refIndex,mvhor:mvhorfinal,mvver:mvverfinal,nonZeroTransCoeff:0});
++            interTopValNext[blockHor] = (tagged BlockMv {refIdx:refIndex,mvhor:mvhorfinal,mvver:mvverfinal,nonZeroTransCoeff:0});
+             interTopLeftValNext[blockVer] = interTopVal[blockHor];
+             interTopVal <= interTopValNext;
+             interLeftVal <= interLeftValNext;
+@@ -1368,13 +1368,13 @@
+ 		  btTemp = IP8x8;
+ 		  mvhorTemp = tpl_1(interMvFile.sub({interIPMbPartNumTemp,2'b00}));
+ 		  mvverTemp = tpl_2(interMvFile.sub({interIPMbPartNumTemp,2'b00}));
+-		  interpolator.request(IPLuma {refIdx:refIndex,hor:horTemp,ver:verTemp,mvhor:mvhorTemp,mvver:mvverTemp,bt:btTemp});
++		  interpolator.request(tagged IPLuma {refIdx:refIndex,hor:horTemp,ver:verTemp,mvhor:mvhorTemp,mvver:mvverTemp,bt:btTemp});
+ 	       end
+ 	    else
+-	       interpolator.request(IPLuma {refIdx:refIndex,hor:horTemp,ver:verTemp,mvhor:mvhorTemp,mvver:mvverTemp,bt:btTemp});
++	       interpolator.request(tagged IPLuma {refIdx:refIndex,hor:horTemp,ver:verTemp,mvhor:mvhorTemp,mvver:mvverTemp,bt:btTemp});
+ 	 end
+       else
+-	 interpolator.request(IPChroma {refIdx:refIndex,uv:interIPStepCount[0],hor:horTemp,ver:truncate(verTemp>>1),mvhor:mvhorTemp,mvver:mvverTemp,bt:btTemp});
++	 interpolator.request(tagged IPChroma {refIdx:refIndex,uv:interIPStepCount[0],hor:horTemp,ver:truncate(verTemp>>1),mvhor:mvhorTemp,mvver:mvverTemp,bt:btTemp});
+       if(interIPSubMbPartNum >= truncate(numSubPart-1))
+ 	 begin
+ 	    interIPSubMbPartNum <= 0;

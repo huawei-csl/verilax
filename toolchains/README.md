@@ -13,6 +13,7 @@ area over time.
 | `spire/` | Git submodule for Spire HDL: a Python RTL DSL with ABC/mockturtle logic optimisation built in, the second front end beside pyCircuit (TODO #168; the toolchain so far, no design yet) — see below |
 | *(none)* — eqy | Not a submodule: YosysHQ's equivalence checker, built host-locally against ORFS's yosys for the `diff-equiv` stage — see below |
 | *(none)* — Chisel | Not a submodule: JDK, Mill and firtool at pinned versions, installed host-locally by [`hdl/scripts/chisel-toolchain.sh`](../hdl/scripts/chisel-toolchain.sh) — see below |
+| *(none)* — Bluespec | Not a submodule: B-Lang-org's open-source `bsc` at a pinned release, installed host-locally by [`hdl/scripts/bsc-toolchain.sh`](../hdl/scripts/bsc-toolchain.sh), for the `h264` baseline — see below |
 
 The submodules are not populated by a plain `git clone`. Fetch them with:
 
@@ -474,6 +475,27 @@ refuses a firtool whose `--version` is not exactly 1.149.0 — this host has a
 that resolves any Scala or Chisel other than the pinned ones, or a Chisel whose
 own `BuildInfo` names another firtool. `env` prints the `JAVA_HOME` / `PATH` /
 `COURSIER_CACHE` an elaboration runs under, with this prefix first.
+
+## Bluespec — for the `h264` baseline (MIT's decoder)
+
+`designs/h264/hw/upstream/` is MIT CSAIL's H.264 decoder in Bluespec
+SystemVerilog, the baseline `h264` is measured beside. It compiles with
+B-Lang-org's open-source compiler (BSD-3-Clause), release 2026.07.1, taken as
+the prebuilt tarball for the host's distribution and checked against the
+SHA-256 GitHub records for it — a source build would need GHC and a Haskell
+package set nothing here carries:
+
+```sh
+hdl/scripts/bsc-toolchain.sh install      # ~27 MB download, sha-pinned (ubuntu-24.04, ubuntu-22.04, rockylinux-9.8)
+hdl/scripts/bsc-toolchain.sh check        # `bsc -v` must report 2026.07.1
+hdl/scripts/bsc-toolchain.sh run bsc ...  # with BLUESPECDIR and PATH set
+designs/h264/hw/baseline/build.sh all     # the patched sources -> Verilog and Bluesim
+```
+
+It installs under `${XDG_DATA_HOME:-~/.local/share}/verilax/bsc` (`BSC_PREFIX`
+overrides). The 2007 sources needed four classes of change for today's compiler,
+each a patch in [`designs/h264/hw/baseline/patches/`](../designs/h264/hw/baseline/patches/)
+with its reason at its head; the vendored files are not edited.
 
 ## eqy — the differential gate's prover
 
