@@ -284,8 +284,8 @@ class Inter(Component):
             twm <<= field(io.h_sps, SPS_WORD, "wm1")
             thm <<= field(io.h_sps, SPS_WORD, "hm1")
             for k, (bx, by) in enumerate(LUMA4):
-                inside = (px <= bx) & (_U(bx, 3) <= px1) & (py <= by) & (_U(by, 3) <= py1)
-                with if_(inside):
+                covers = (px <= bx) & (_U(bx, 3) <= px1) & (py <= by) & (_U(by, 3) <= py1)
+                with if_(covers):          # not `inside`: a SystemVerilog keyword
                     cov[k] <<= _B(1)
                     tmx[k] <<= tb[0:14]
                     tmy[k] <<= tb[14:26]

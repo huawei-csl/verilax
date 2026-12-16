@@ -267,8 +267,8 @@ class Dpb(Component):
                 tie = j < i
                 ss = _lt(pn[i], pn[j], 18) | ((pn[i] == pn[j]) & _B(int(tie)))
                 ll = (s_lt[j] < s_lt[i]) | ((s_lt[j] == s_lt[i]) & _B(int(tie)))
-                before = mux(s_lg[i], ~s_lg[j] | ll, ~s_lg[j] & ss)
-                r = (r + mux(valid[j] & before, _U(1, 3), _U(0, 3)))[0:3]
+                ahead = mux(s_lg[i], ~s_lg[j] | ll, ~s_lg[j] & ss)   # not `before`: a SystemVerilog keyword
+                r = (r + mux(valid[j] & ahead, _U(1, 3), _U(0, 3)))[0:3]
             rank.append(r)
         nlist = _zx(io.h_nref, 5) + 1
         init = []
