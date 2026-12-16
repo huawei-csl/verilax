@@ -374,6 +374,11 @@ for m in ${targets}; do
             # RTL. With it: 46 781 proven, 0 unproven. RTL to RTL, -keepdc:
             # the claim about the mapped module is unchanged.
             printf 'opt_expr\nopt -noff -keepdc\nopt_clean\n'
+            # An RTL array is a $mem cell after `proc`, and equiv_make refuses a
+            # module that still holds one ("Gate module contains memories").
+            # synth.sh maps every array to flip-flops with `memory`; the RTL
+            # children are mapped the same way here, and the gold side below.
+            printf 'memory\nopt_clean\n'
             printf 'design -stash rtl\n'
             printf 'design -reset\n'
         fi
@@ -399,6 +404,12 @@ for m in ${targets}; do
         printf '%s' "${MACRO_READ}"
         printf 'read_verilog -sv -I %s %s\n' "${INCDIR}" "${RTL}"
         printf 'prep -top %s -flatten\n' "${m}"
+        # `prep` stops at `memory -nomap`: an RTL array would reach equiv_make
+        # as a $mem_v2 cell, for which SAT has no model ("No SAT model available
+        # for cell ..."). Mapped to flip-flops as synth.sh maps it, its words
+        # are wires `mem[i]` and splitnets below makes each bit `mem[i][k]`,
+        # the name synthesis gave the flop that holds it. No array, no change.
+        printf 'memory_map\nopt_clean\n'
         printf '%s' "${MACRO_EVERT}"
         if [ -n "${gate_regs}" ]; then
             # One wire per bit of THIS module's registers, the names its flops now
@@ -480,6 +491,7 @@ EOF
                 printf 'proc\n'
                 printf 'flatten %s\n' "${kids}"
                 printf 'opt_expr\nopt -noff -keepdc\nopt_clean\n'
+                printf 'memory\nopt_clean\n'
                 printf 'design -stash rtl\n'
                 printf 'design -reset\n'
             fi
@@ -501,6 +513,7 @@ EOF
             printf '%s' "${MACRO_READ}"
             printf 'read_verilog -sv -I %s %s\n' "${INCDIR}" "${RTL}"
             printf 'prep -top %s -flatten\n' "${m}"
+            printf 'memory_map\nopt_clean\n'
             printf '%s' "${MACRO_EVERT}"
             printf 'design -stash gold\n'
             printf 'design -reset\n'

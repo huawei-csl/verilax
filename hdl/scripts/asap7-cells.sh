@@ -69,12 +69,35 @@ asap7_cell_models() {
                 return 1 ;;
     esac
 
+    # ── the positive-Q flop ORFS's dff.v leaves out ─────────────────────────
+    # dff.v re-implements the DFFHQN flops alone, because the upstream models
+    # are 1995 UDP tables verilator cannot read (dff.v's own header), and the
+    # yosys ORFS pins never maps to anything else. Yosys 0.69's `dfflibmap`
+    # does: it takes DFFHQx4 (true Q, no inverter) for every positive-edge
+    # flop, and verilator then fails at elaboration with MODMISSING (h264's
+    # conform-synth, 25 661 of them). The model is the liberty's own function,
+    # `ff (IQ, IQN) { next_state : "D"; clocked_on : "CLK"; }`, Q = IQ, written
+    # as dff.v writes its three, and it lands in the caller's derive dir.
+    mkdir -p "${derive}"
+    local dffq="${derive}/dffq_${ASAP7_VT_TAG}.v" text
+    text=$(printf '%s\n' \
+        '// WRITTEN by hdl/scripts/asap7-cells.sh: DFFHQx4, which ORFS'"'"'s dff.v does not' \
+        '// re-implement, as dff.v re-implements DFFHQNx*. Do not edit; do not commit.' \
+        "module DFFHQx4_ASAP7_75t_${ASAP7_VT_TAG} (Q, D, CLK);" \
+        '    output reg Q;' \
+        '    input D, CLK;' \
+        '' \
+        '    always @(posedge CLK) begin' \
+        '        Q <= D;' \
+        '    end' \
+        'endmodule')
+    [ -f "${dffq}" ] && [ "$(cat "${dffq}")" = "${text}" ] || printf '%s\n' "${text}" > "${dffq}"
+
     if [ "${ASAP7_VT_TAG}" = R ]; then
-        ASAP7_CELL_V=("${base[@]}")
+        ASAP7_CELL_V=("${base[@]}" "${dffq}")
         return 0
     fi
 
-    mkdir -p "${derive}"
     local out
     ASAP7_CELL_V=()
     for v in "${base[@]}"; do
@@ -92,5 +115,6 @@ asap7_cell_models() {
         fi
         ASAP7_CELL_V+=("${out}")
     done
+    ASAP7_CELL_V+=("${dffq}")
     return 0
 }
