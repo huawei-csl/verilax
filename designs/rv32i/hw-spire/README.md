@@ -67,3 +67,45 @@ the write enable. Two things needed saying differently:
   streams agree; the retire points it does not reach are the same).
 - **`lec`** proves the mapped netlist flat: 1095 of 1095 points (P-0016's
   register map, #168e).
+
+## Result at 1.3 ns (2026-12-16)
+
+Both layouts come from one commit (`983ee22f`, Spire `393b434`, pyCircuit 6
+`3cb1e43`), each from its own Verilog (md5 `0e0c263e…` pyCircuit,
+`ff2fcb0d…` Spire). Command: `scripts/flow.sh --design rv32i [--hdl spire] pnr
+conform-pnr signoff ir-em antenna -k --cores 16`. Runs:
+`status_rv32i_983ee22` and `status_rv32i_spire_983ee22`. The synthesis rows
+come from `8f14b1ed`, which emits the same two files byte for byte (`flow.sh
+--design rv32i [--hdl spire] rtl synth --cores 8`, runs `status_rv32i_8f14b1ed`
+and `status_rv32i_spire_8f14b1ed`). Each figure is from **a single run**.
+rv32i has no measured noise floor, so none of the gaps below is claimed as
+significant.
+
+| 1.3 ns, ASAP7 RVT | pyCircuit 6 | Spire |
+| --- | --- | --- |
+| `synth`, hierarchical: area µm² / cells | 962.95 / 10 608 | 718.50 / 6 458 |
+| `synth`, flat-mapped: area µm² / cells | 721.72 / 6 418 | 723.88 / 6 332 |
+| flip-flops (`synth`, either map, and the routed netlist) | 1 026 | 1 026 |
+| ORFS's synthesis, area µm² | 1 011.6 | 1 003.0 |
+| routed area µm² (utilisation) | 1 054 (47 %) | 1 047 (47 %) |
+| setup slack TT ps / Fmax MHz | +10 / 774.9 | +13 / 777.0 |
+| hold slack TT / FF ps | +57 / +38 | +61 / +41 |
+| setup slack SS ps (TNS ns), reported only | −468 (−352.1) | −411 (−326.7) |
+| router DRC / KLayout DRC, own cells + library | 0 / 794 + 22 | 0 / 698 + 22 |
+| `conform-pnr`, `glsim` | ok, pass | ok, pass |
+| `signoff` | PARTIAL (DRC, no LVS deck) | PARTIAL (DRC, no LVS deck) |
+
+- **The same core, to within a single run.** Both layouts close 1.3 ns at TT
+  with every setup and hold endpoint met; the routed area differs by 7 µm²
+  (0.7 %), the TT slack by 3 ps. The ordering runs Spire's way on every row,
+  but one run each cannot separate that from placement noise.
+- **The hierarchical `synth` gap is the hierarchy, not the logic.** pyCircuit 6
+  keeps a primitive module per register, which `synth`'s hierarchical map
+  cannot optimise across (P-0017). Flattened first, the two netlists map to
+  within 0.3 % of each other, with the same 1 026 flip-flops: 32 bits of
+  `pc_q`, `halt_q`, three `fault_q` bits and the 31 × 32 register file.
+- **DRC is the platform's, as on main.** Both layouts carry the KLayout
+  violations every rv32i layout has (`RESULTS.tsv`'s `drc_own`); the router
+  reports none, and the 22 inside vendored cells are the same 22.
+- **Not run for the variant:** `power` (the flow does not run it on a
+  `signoff` PARTIAL), `backends`, `check-pycc` and `impl-gate` (pyCircuit only).

@@ -206,7 +206,7 @@ disagree.
 | [`fir10ghz`](fir10ghz/RESULTS.tsv) | 113 ps | 0 ps (TT, inside noise) | 861 µm² | 34.4 mW | 48 / 23 | PARTIAL (drc violations, lvs unsupported, glsim pass) | `1b8ad364`, `c7749ba3`, `d591eaef` |
 | [`ibex`](ibex/RESULTS.tsv) | 1000 ps | -486 ps (TT) | 2748 µm² | — | — | — | `55be0aca` |
 | [`jpegdec`](jpegdec/RESULTS.tsv) | 2500 ps | +151 ps (TT) | 9145 µm² | 10.3 mW | — | PARTIAL (drc violations, lvs unsupported, glsim pass) | `7039d4e0`, `c384ec9b` |
-| [`rv32i`](rv32i/RESULTS.tsv) | 1300 ps | +13 ps (TT) | 1066 µm² | — | 917 / 22 | PARTIAL (drc violations, lvs unsupported, glsim pass) | `55be0aca` |
+| [`rv32i`](rv32i/RESULTS.tsv) | 1300 ps | +10 ps (TT) | 1054 µm² | — | 794 / 22 | PARTIAL (drc violations, lvs unsupported, glsim pass) | `55be0aca`, `983ee22f` |
 | [`serial-link`](serial-link/RESULTS.tsv) | 500 ps | -205 ps (TT) | 1907 µm² | — | — | — | `5f25c213` |
 <!-- /results -->
 

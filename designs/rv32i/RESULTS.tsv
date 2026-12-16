@@ -4,14 +4,17 @@
 # docstring. To reproduce a row: check out `commit`, run `command`.
 figure	variant	corner	value	unit	commit	measured_at	patch	trace	run	command	record	date
 clock_period	base	-	1300	ps	55be0aca	-	-	main	status_rv32i_55be0aca	scripts/flow.sh --design rv32i --reuse -k --allow-missing --cores 8	designs/rv32i/build/pnr/pnr.txt:clock_period_ps	2026-12-10 14:49 UTC
-setup_slack	base	TT	0.013	ns	55be0aca	-	-	main	status_rv32i_55be0aca	scripts/flow.sh --design rv32i --reuse -k --allow-missing --cores 8	designs/rv32i/build/pnr/pnr.txt:setup_slack_ns	2026-12-10 14:49 UTC
+setup_slack	base	TT	0.010	ns	983ee22f	-	-	main	status_rv32i_983ee22	scripts/flow.sh --design rv32i pnr conform-pnr signoff ir-em antenna -k --cores 16	designs/rv32i/build/pnr/pnr.txt:setup_slack_ns	2026-12-16 10:17 UTC
 setup_tns	base	TT	0.000	ns	55be0aca	-	-	main	status_rv32i_55be0aca	scripts/flow.sh --design rv32i --reuse -k --allow-missing --cores 8	designs/rv32i/build/pnr/pnr.txt:tns_ns	2026-12-10 14:49 UTC
 setup_violations	base	TT	0	count	55be0aca	-	-	main	status_rv32i_55be0aca	scripts/flow.sh --design rv32i --reuse -k --allow-missing --cores 8	designs/rv32i/build/pnr/pnr.txt:setup_violations	2026-12-10 14:49 UTC
+closure	base	TT	floor-unmeasured	verdict	983ee22f	-	-	main	status_rv32i_983ee22	scripts/flow.sh --design rv32i pnr conform-pnr signoff ir-em antenna -k --cores 16	designs/rv32i/build/pnr/pnr.txt:closure	2026-12-16 10:17 UTC
+setup_slack_ss	base	SS	-0.468	ns	983ee22f	-	-	main	status_rv32i_983ee22	scripts/flow.sh --design rv32i pnr conform-pnr signoff ir-em antenna -k --cores 16	designs/rv32i/build/pnr/pnr.txt:setup_slack_ns_ss	2026-12-16 10:17 UTC
+setup_tns_ss	base	SS	-352.060	ns	983ee22f	-	-	main	status_rv32i_983ee22	scripts/flow.sh --design rv32i pnr conform-pnr signoff ir-em antenna -k --cores 16	designs/rv32i/build/pnr/pnr.txt:tns_ns_ss	2026-12-16 10:17 UTC
 hold_violations	base	FF	0	count	55be0aca	-	-	main	status_rv32i_55be0aca	scripts/flow.sh --design rv32i --reuse -k --allow-missing --cores 8	designs/rv32i/build/pnr/pnr.txt:hold_violations	2026-12-10 14:49 UTC
-area	base	-	1066	um2	55be0aca	-	-	main	status_rv32i_55be0aca	scripts/flow.sh --design rv32i --reuse -k --allow-missing --cores 8	designs/rv32i/build/pnr/pnr.txt:design_area_um2	2026-12-10 14:49 UTC
-utilization	base	-	48	%	55be0aca	-	-	main	status_rv32i_55be0aca	scripts/flow.sh --design rv32i --reuse -k --allow-missing --cores 8	designs/rv32i/build/pnr/pnr.txt:utilization_pct	2026-12-10 14:49 UTC
+area	base	-	1054	um2	983ee22f	-	-	main	status_rv32i_983ee22	scripts/flow.sh --design rv32i pnr conform-pnr signoff ir-em antenna -k --cores 16	designs/rv32i/build/pnr/pnr.txt:design_area_um2	2026-12-16 10:17 UTC
+utilization	base	-	47	%	983ee22f	-	-	main	status_rv32i_983ee22	scripts/flow.sh --design rv32i pnr conform-pnr signoff ir-em antenna -k --cores 16	designs/rv32i/build/pnr/pnr.txt:utilization_pct	2026-12-16 10:17 UTC
 drc_router	base	-	0	count	55be0aca	-	-	main	status_rv32i_55be0aca	scripts/flow.sh --design rv32i --reuse -k --allow-missing --cores 8	designs/rv32i/build/pnr/pnr.txt:drc_violations	2026-12-10 14:49 UTC
-drc_own	base	-	917	count	55be0aca	-	-	main	status_rv32i_55be0aca	scripts/flow.sh --design rv32i --reuse -k --allow-missing --cores 8	designs/rv32i/build/signoff/signoff.txt:drc_violations_design	2026-12-10 14:49 UTC
+drc_own	base	-	794	count	983ee22f	-	-	main	status_rv32i_983ee22	scripts/flow.sh --design rv32i pnr conform-pnr signoff ir-em antenna -k --cores 16	designs/rv32i/build/signoff/signoff.txt:drc_violations_design	2026-12-16 10:17 UTC
 drc_library	base	-	22	count	55be0aca	-	-	main	status_rv32i_55be0aca	scripts/flow.sh --design rv32i --reuse -k --allow-missing --cores 8	designs/rv32i/build/signoff/signoff.txt:drc_violations_library	2026-12-10 14:49 UTC
 lvs	base	-	unsupported	verdict	55be0aca	-	-	main	status_rv32i_55be0aca	scripts/flow.sh --design rv32i --reuse -k --allow-missing --cores 8	designs/rv32i/build/signoff/signoff.txt:lvs	2026-12-10 14:49 UTC
 glsim	base	-	pass	verdict	55be0aca	-	-	main	status_rv32i_55be0aca	scripts/flow.sh --design rv32i --reuse -k --allow-missing --cores 8	designs/rv32i/build/signoff/signoff.txt:glsim	2026-12-10 14:49 UTC
