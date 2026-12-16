@@ -704,7 +704,8 @@ the tee        h264_sd's token stream to ctx and resid: offered to each until it
 ctx's out      by kind: MODE to intra, PART to inter, BLK and MB to dbf; ready
                the one destination's
 go             h264_sd takes the header at hdr_valid and dpb's go; the slice's
-               unit is kept while hdr_valid is high without it
+               unit is kept while hdr_valid is high without it, and dropped if
+               parse is told of a refusal meanwhile (ARCH-SD-001's unit)
 pic_end        ctx takes the slice-end token whose b says the picture is whole
 refusals       err_valid any of parse's, ctx's and dpb's, err_code the one
                refusing (dpb's, then ctx's, then parse's); parse told of ctx's

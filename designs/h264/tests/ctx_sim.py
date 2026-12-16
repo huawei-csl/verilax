@@ -47,16 +47,26 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "hw-spire"))
 sys.path.insert(0, str(HERE.parents[2] / "hdl" / "scripts"))      # spire_hier
 
-import ctx as CX                             # noqa: E402
 import h264_corpus as C                      # noqa: E402
 import h264_gen as G                         # noqa: E402
 import h264_model as M                       # noqa: E402
-import sd as SD                              # noqa: E402
 import sd_sim as SDS                         # noqa: E402
 from h264_stream import BitWriter            # noqa: E402
-from ps import PPS_WORD, SPS_WORD            # noqa: E402
-from spire import Reset                      # noqa: E402
-from spire.simulator import Simulator        # noqa: E402
+
+try:
+    import ctx as CX                         # noqa: E402
+    import sd as SD                          # noqa: E402
+    from ps import PPS_WORD, SPS_WORD        # noqa: E402
+    from spire import Reset                  # noqa: E402
+    from spire.simulator import Simulator    # noqa: E402
+except ModuleNotFoundError as _e:
+    # Without Spire (h264_sim.py's Verilator tests) the random streams below
+    # are still made, from the constants of hw-spire/'s sources; the rig is not.
+    if (_e.name or "").split(".")[0] not in ("spire", "pyosys", "aigverse"):
+        raise
+    import spire_source
+    CX, SD = spire_source.namespace("ctx.py"), spire_source.namespace("sd.py")
+    PPS_WORD, SPS_WORD = (spire_source.constants("ps.py")[k] for k in ("PPS_WORD", "SPS_WORD"))
 
 LUMA = CX.LUMA
 OWN = (M.E_INTRA, M.E_MV, M.E_REF)

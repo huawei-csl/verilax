@@ -28,35 +28,9 @@ from pathlib import Path
 
 import yaml
 
+from spire_source import constants as _constants, evaluate as _evaluate, tree as _tree
+
 DESIGN = Path(__file__).resolve().parents[1]
-HW = DESIGN / "hw-spire"
-
-_SAFE = {"__builtins__": {"sum": sum, "range": range, "len": len}}
-
-
-def _tree(name: str) -> ast.Module:
-    return ast.parse((HW / name).read_text(encoding="utf-8"))
-
-
-def _constants(name: str) -> dict[str, object]:
-    """A module's top-level assignments that evaluate from literals and each other."""
-    env: dict[str, object] = {}
-    for node in _tree(name).body:
-        if not isinstance(node, ast.Assign) or len(node.targets) != 1:
-            continue
-        target = node.targets[0]
-        try:
-            value = eval(compile(ast.Expression(node.value), name, "eval"), _SAFE, dict(env))
-        except Exception:                      # a call into Spire, an import: not a constant
-            continue
-        if isinstance(target, ast.Name):
-            env[target.id] = value
-        elif isinstance(target, ast.Tuple) and isinstance(value, tuple) \
-                and len(target.elts) == len(value):
-            for elt, v in zip(target.elts, value):
-                if isinstance(elt, ast.Name):
-                    env[elt.id] = v
-    return env
 
 
 def _width(call: ast.AST, env: dict[str, object]) -> int:
@@ -68,7 +42,7 @@ def _width(call: ast.AST, env: dict[str, object]) -> int:
     if kind == "Bool":
         return 1
     if kind in ("UInt", "SInt"):
-        return int(eval(compile(ast.Expression(call.args[0]), "<width>", "eval"), _SAFE, dict(env)))
+        return int(_evaluate(call.args[0], env))
     raise ValueError(f"not a width: {ast.dump(call)}")
 
 
@@ -93,7 +67,7 @@ def memory(name: str, mem: str) -> tuple[int, int]:
         kws = {kw.arg: kw.value for kw in call.keywords}
         if isinstance(kws.get("name"), ast.Constant) and kws["name"].value == mem:
             word = call.args[0]
-            depth = eval(compile(ast.Expression(kws["depth"]), name, "eval"), _SAFE, dict(env))
+            depth = _evaluate(kws["depth"], env, name)
             try:
                 width = _width(word, env)
             except Exception:                  # UInt(width(SPS_WORD)): a helper's sum

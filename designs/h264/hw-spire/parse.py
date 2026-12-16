@@ -115,8 +115,13 @@ class Parse(Component):
                 port <<= getattr(sd.io, k)
             fr.io.take <<= ps.io.take | sh.io.take | sd.io.take
             fr.io.n <<= mux(sd.io.mine, sd.io.n, mux(sh.io.mine, sh.io.n, ps.io.n))
-            # a slice whose header is read stays while dpb decides (hdr_valid without go)
-            fr.io.drop <<= (ps.io.drop | sh.io.drop | sd.io.drop
+            # a slice whose header is read stays while dpb decides (hdr_valid without go);
+            # told of a refusal meanwhile — dpb's own at that header (class 7, or 6 in
+            # its list), or ctx's in the picture it belongs to — it is dropped, as
+            # h264_sd drops a unit it holds (ARCH-SD-001): h264_sd sees no hdr_valid
+            # without go, so it cannot
+            held = io.restart & fr.io.unit & sh.io.hdr_valid & ~sd.io.mine
+            fr.io.drop <<= (ps.io.drop | sh.io.drop | sd.io.drop | held
                             | (fr.io.unit & ~ps.io.mine & ~sh.io.mine & ~sd.io.mine & ~sh.io.hdr_valid))
             io.err_valid <<= sh.io.err_valid | sd.io.err_valid | eo.io.err_valid
             io.err_code <<= mux(sd.io.err_valid, sd.io.err_code,

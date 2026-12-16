@@ -41,6 +41,13 @@ tests: designs/h264/tests
 # the Spire hardware itself.
 surface: designs/h264/tests/data/ndf_rtl_surface.yaml
 
+# Where this design's harness lives, role by role (harness.yaml's `dataflow`
+# roles). The oracle is VER-MODEL-002's golden model, tests/h264_model.py; the
+# simulator drives the emitted Verilog (or a netlist, for conform-synth and
+# conform-pnr) through tests/sim/h264_sim.cpp, and builds once into <build>/sim/.
+harness:
+  sim-harness: designs/h264/tests/h264_sim.py
+
 # CON-TIME-001: 2500 ps at ASAP7 TT, RVT (D-0004). A designs/h264/pnr/
 # constraint.sdc, once written, states the same and takes precedence; this is
 # the fallback synth.sh reads for a design with no SDC.

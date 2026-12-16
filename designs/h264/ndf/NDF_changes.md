@@ -5,6 +5,36 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-16 — a slice waiting for `go` is dropped on a refusal
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `10-architecture/structure.md`, `decisions/D-0016.md` · prefixes `ARCH`, `D` · baseline `spec-v0.1`
+- **Kind:** refined, decision
+- **Source:** `ARCH-SD-001` (the unit is `h264_sd`'s once its header is
+  read, and dropped on `restart`), `ARCH-DPB-001` (classes 7 and 6 at the
+  header, before `go`), and the emitted Verilog stopping after a class-7
+  refusal under the Verilator harness.
+- **Clauses added:** none.
+- **Clauses modified:** `ARCH-TOP-003` — the `go` row: the kept unit is
+  dropped if `parse` is told of a refusal while it waits. `D-0016` — point 7,
+  why. No `since=` moved.
+- **Invalidates:** nothing measured. `h264_parse` gains one term in the
+  front's drop.
+
+### 2026-12-16 — the signal list's count corrected
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `30-interfaces/streams.md` · prefix `IO` · baseline `spec-v0.1`
+- **Kind:** refined
+- **Source:** `IO-SIG-002`'s own block, which lists 27 signals, and the
+  emitted top module, whose ports are those 27 (`tests/test_rtl_ports.py`,
+  VER-SIG-001).
+- **Clauses added:** none.
+- **Clauses modified:** `IO-SIG-002` — the sentence after the block said
+  twenty-six signals; the block has twenty-seven (277 bits was right). No
+  signal, width or `since=` changed.
+- **Invalidates:** nothing.
+
 ### 2026-12-16 — the top stated, and the stream's end
 
 - **Author:** agent · **Commit:** this entry's

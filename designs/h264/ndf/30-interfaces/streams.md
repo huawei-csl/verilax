@@ -43,7 +43,7 @@ err_valid       out    1   a one-cycle pulse: the stream is refused       IO-ERR
 err_code        out    4   the class of refusal, in an err_valid cycle
 ```
 
-Twenty-six signals, 277 bits.
+Twenty-seven signals, 277 bits.
 
 ## The byte stream {#IO-IN-001}
 <!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=CHR-SCOPE-003 depends-on=IO-SIG-002,DEF-NAL-001 -->

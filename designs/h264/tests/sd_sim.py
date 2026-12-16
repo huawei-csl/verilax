@@ -49,11 +49,22 @@ sys.path.insert(0, str(HERE.parents[2] / "hdl" / "scripts"))      # spire_hier
 import h264_corpus as C                      # noqa: E402
 import h264_gen as G                         # noqa: E402
 import h264_model as M                       # noqa: E402
-import sd as SD                              # noqa: E402
 from h264_stream import BitWriter, nal       # noqa: E402
-from parse import Parse                      # noqa: E402
-from spire import Reset                      # noqa: E402
-from spire.simulator import Simulator        # noqa: E402
+
+try:
+    import sd as SD                          # noqa: E402
+    from parse import Parse                  # noqa: E402
+    from spire import Reset                  # noqa: E402
+    from spire.simulator import Simulator    # noqa: E402
+except ModuleNotFoundError as _e:
+    # Without Spire (the Verilator harness, h264_sim.py, runs in the plain
+    # environment) the random streams below are still made: they need only
+    # h264_sd's token numbers, read out of hw-spire/sd.py's source. The rig
+    # needs Spire and is not built.
+    if (_e.name or "").split(".")[0] not in ("spire", "pyosys", "aigverse"):
+        raise
+    import spire_source
+    SD = spire_source.namespace("sd.py")
 
 PARSE_CLASSES = (M.E_PARAM, M.E_UNSUP, M.E_SYNTAX, M.E_CAVLC, M.E_ADDR, M.E_RBSP)
 
