@@ -21,7 +21,7 @@ resid    dequantisation, the DC transforms, the 4x4 inverse
          transform                                                     ARCH-RESID-001
 intra    intra prediction from lb_intra and the left column; holds both
          and writes them with recon's samples                          ARCH-INTRA-001
-inter    reference reads on the memory port, luma and chroma interpolation
+inter    reference reads on the memory port, luma and chroma interpolation   ARCH-INTER-001
 recon    prediction plus residual                                      ARCH-RECON-001
 dbf      boundary strengths and edge filters; holds lb_dbf and the
          macroblock to the left; writes the frame on the memory port   ARCH-DBF-001
@@ -37,7 +37,9 @@ parse -> resid      coefficient levels per block, QPY and chroma_qp_index_offset
 parse <-> dpb       slice header fields; RefPicList0 by store; marking after a picture
 ctx -> intra        per macroblock: its kind, its Intra_16x16 and chroma modes, which
                     neighbours' samples are available; Intra_4x4 modes
-ctx -> inter        vectors and stores per partition
+ctx -> inter        vectors and stores per partition, with the macroblock's column
+                    and row
+parse -> inter      the frame's size
 ctx -> dbf          per 4x4 block: intra, TotalCoeff > 0, vector, store; QPY
 resid -> recon      residual samples (an I_PCM macroblock's samples)
 intra -> recon      per row of four samples: its prediction, or that inter's is used
@@ -402,7 +404,8 @@ for intra      per macroblock, before its residual: its kind (Intra_4x4,
                macroblock's end for P_Skip (ARCH-INTRA-001)
 vectors        each partition's and sub-partition's vector (DEC-PART-001,
                DEC-MVP-001), out with the token of its vertical mvd; P_Skip's
-               (DEC-SKIP-001), out with its SKIP token; each with its reference store
+               (DEC-SKIP-001), out with its SKIP token; each with its reference
+               store and the macroblock's column and row (ARCH-INTER-001)
 RefPicList0    an input held by dpb for the slice: per index, whether it names a
                picture and the store that holds it (ARCH-FS-001)
 for dbf        after a macroblock's last token, per 4x4 block its vector, store,
@@ -522,6 +525,57 @@ each sample    Clip1( prediction + residual ), DEC-RECON-001: the prediction
 the row        to dbf, with the macroblock's address, the block and the row; and to
                intra in the same cycle
 ```
+
+## The inter-prediction unit {#ARCH-INTER-001}
+<!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=ARCH-CTX-002,ARCH-INTRA-001,ARCH-FS-001,IO-MEM-001,DEC-MC-001,DEC-ERR-002 -->
+
+`inter` MUST be one module, `h264_inter`, that takes [[ARCH-CTX-002]]'s PART
+tokens — each partition's vector and store, with its macroblock's column and
+row — and the frame's size, and for every P and P_Skip macroblock in address
+order sends `recon` 96 beats, a row of four predicted samples each
+([[DEC-MC-001]]), in the order of [[ARCH-INTRA-001]]'s beats; the
+interpolation of a luma row and of a chroma 2x2 piece are modules of their
+own, `h264_qpel` and `h264_epel` ([[D-0012]]):
+
+```text ndf:normative
+the frame      W and H from the SPS h264_sh holds for the slice, read with each
+               PART token
+the jobs       32 a macroblock: its 16 luma 4x4 blocks by luma4x4BlkIdx, then the
+               Cb and Cr 2x2 piece each of them covers, in the same order; each
+               with its block's vector and store, started once that block's
+               partition is in
+the window     a job reads what its prediction needs and no more, a row of the
+               store at a time, one word a request and a second when the row's
+               columns straddle a word boundary:
+                 luma    rows Y-2 .. Y+6, only Y .. Y+3 when my & 3 = 0; columns
+                         X-2 .. X+6, only X .. X+3 when mx & 3 = 0
+                 chroma  rows Y .. Y+2, only Y .. Y+1 when my & 7 = 0; columns
+                         X .. X+2, only X .. X+1 when mx & 7 = 0; Cb and Cr from
+                         the same words
+               every row and column clipped to the frame as DEC-MC-001 clips
+               them, so that no read names a byte outside it (ARCH-FS-001)
+the windows    two, in flip-flops; a job's reads go out only once one is free for
+               it, so each response has its place when it comes and none is
+               refused (IO-MEM-001); at most 36 reads outstanding
+luma           a job's four rows out one a cycle once its window is in, each
+               through h264_qpel: the six-tap sums, their rounding and the
+               averages of DEC-MC-001's table, for a row of four
+chroma         a job in one cycle once its window is in, through two h264_epel;
+               Cb's 2x2 into a block of 16 samples that goes out, a row a beat,
+               when the block's fourth piece is in; Cr's into four such blocks
+               that go out after Cb's last
+```
+
+A macroblock's vectors are held until its last job has started; the next
+macroblock's PART tokens wait until then, and no token waits otherwise. It
+refuses nothing: a vector out of range or a reference index naming no picture
+is `ctx`'s refusal. A refusal anywhere, told to it as `restart`, MUST drop the
+macroblock it holds; a read already taken is received and dropped when it
+comes, and a request offered and not yet taken stays on the port, unchanged,
+until it is. With every handshake ready and every read answered in 32 cycles
+([[CON-RATE-001]]'s memory), its macroblocks MUST follow one another at most 800
+cycles apart; a macroblock takes at most 384 reads, 18 a luma job and 6 a
+chroma one.
 
 ## Reset {#ARCH-RESET-001}
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=IO-SIG-002 -->

@@ -186,19 +186,20 @@ def outputs(a: int, W: int, seen, toks_mb: list, store) -> list:
     m, above, left, av = seen
     out = []
     info = mbinfo(a, W, m, toks_mb, av)
+    at = (a % W) << 8 | (a // W) << 15              # PART's macroblock column and row
     if m.kind == "I4":
         out += [(CX.O_MODE, k, m.modes[k]) for k in range(16)]
     if m.kind != "SKIP":
         out.append(info)
     if m.kind == "SKIP":
-        out.append((CX.O_PART, 0 | 0 << 2 | 3 << 4 | 3 << 6, _mv(m.mv[0]) | store(m.refpic[0]) << 26))
+        out.append((CX.O_PART, 0 | 0 << 2 | 3 << 4 | 3 << 6 | at, _mv(m.mv[0]) | store(m.refpic[0]) << 26))
         out.append(info)
     elif m.kind == "P":
         mbt = next(t[2] for t in toks_mb if t[0] == SD.T_MB)
         subs = [t[2] for t in toks_mb if t[0] == SD.T_SUB]
         for (x, y, w, h) in _geometry(mbt, subs):
             k = CX.AT[(x, y)]
-            out.append((CX.O_PART, x | y << 2 | (w - 1) << 4 | (h - 1) << 6,
+            out.append((CX.O_PART, x | y << 2 | (w - 1) << 4 | (h - 1) << 6 | at,
                         _mv(m.mv[k]) | store(m.refpic[k]) << 26))
 
     def blk(mm, k):

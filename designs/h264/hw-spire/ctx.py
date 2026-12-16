@@ -41,7 +41,8 @@ What goes out, on one valid / ready stream (`o_kind`, `o_a`, `o_b`):
     MODE  a 16              b MBINFO (intra.py): address, column, kind,
                               Intra_16x16 and chroma modes, A..D available
                                                                    (to intra)
-    PART  a x | y << 2 | (w - 1) << 4 | (h - 1) << 6, in 4x4 blocks
+    PART  a x | y << 2 | (w - 1) << 4 | (h - 1) << 6, in 4x4 blocks,
+            | mbx << 8 | mby << 15, the macroblock's column and row
           b mvx (14) | mvy (12) << 14 | store << 26                (to inter)
           one per partition or sub-partition in decoding order, one for P_Skip
     BLK   a 0..15 the macroblock's 4x4 blocks by luma4x4BlkIdx; 16..19 the
@@ -162,7 +163,7 @@ class Ctx(Component):
             h_pps=Input(UInt(width(PPS_WORD))), rpl=Input(UInt(64)),
             restart=Input(Bool()),
             o_valid=Output(Bool()), o_ready=Input(Bool()), o_kind=Output(UInt(2)),
-            o_a=Output(UInt(13)), o_b=Output(UInt(32)),
+            o_a=Output(UInt(22)), o_b=Output(UInt(32)),
             err_valid=Output(Bool()), err_code=Output(UInt(4)),
         )
         self.elaborate()
@@ -404,7 +405,7 @@ class Ctx(Component):
         for k, (kx, ky) in enumerate(LUMA):
             covers.append((bx <= kx) & (_zx(kx, 4) < _zx(bx, 4) + _zx(bw, 4))
                           & (by <= ky) & (_zx(ky, 4) < _zx(by, 4) + _zx(bh, 4)))
-        part_a = cat(bx[0:2], by[0:2], (bw - 1)[0:2], (bh - 1)[0:2])
+        part_a = cat(bx[0:2], by[0:2], (bw - 1)[0:2], (bh - 1)[0:2], mbx, mby)
         part_b = cat(nx, ny, nst)
 
         # ------------------------------------------------------------- the stream in
@@ -475,8 +476,8 @@ class Ctx(Component):
         okind = mux(to_intra, _U(O_MODE, 2), _U(O_PART, 2))
         okind = mux(at[END], mux(end_info, _U(O_MODE, 2), mux(end_blk, _U(O_BLK, 2), _U(O_MB, 2))), okind)
         io.o_kind <<= okind
-        oa = mux(tk[T_I4], _zx(ta[0:4], 13), mux(to_intra, _U(16, 13), _zx(part_a, 13)))
-        oa = mux(at[END], mux(end_info, _U(16, 13), mux(end_blk, _zx(e, 13), a)), oa)
+        oa = mux(tk[T_I4], _zx(ta[0:4], 22), mux(to_intra, _U(16, 22), part_a))
+        oa = mux(at[END], mux(end_info, _U(16, 22), mux(end_blk, _zx(e, 22), _zx(a, 22))), oa)
         io.o_a <<= oa
         ob = mux(tk[T_I4], _zx(i4_mode, 32),
                  mux(tk[T_CHROMA], info_chroma, mux(mb_info, info_mb, _zx(part_b, 32))))

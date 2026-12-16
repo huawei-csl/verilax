@@ -69,7 +69,7 @@ each tree's contracts have a check is the coverage table further down.
 | `cvfpu-fma` | 31 | 68 | 2.2 | 2 | 2 | clean, 3 warnings |
 | `fir` | 84 | 909 | 10.8 | 15 | 11 | clean |
 | `fir10ghz` | 109 | 1545 | 14.2 | 35 | 14 | clean |
-| `h264` | 115 | 259 | 2.3 | 11 | 6 | clean |
+| `h264` | 117 | 270 | 2.3 | 12 | 6 | clean |
 | `ibex` | 33 | 56 | 1.7 | 3 | 2 | clean, 2 warnings |
 | `jpegdec` | 51 | 181 | 3.5 | 12 | 1 | clean |
 | `mempool` | 206 | 1207 | 5.9 | 47 | 15 | clean, 1 warning |

@@ -5,6 +5,33 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-16 — the inter-prediction unit stated
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `10-architecture/structure.md`, `decisions/D-0012.md` · prefixes `ARCH`, `D` · baseline `spec-v0.1`
+- **Kind:** added, refined, decision
+- **Source:** this tree's `ARCH-TOP-002`, `ARCH-CTX-002`, `ARCH-INTRA-001`,
+  `ARCH-FS-001`, `IO-MEM-001`, `DEC-MC-001`, `CON-RATE-001` and
+  `DEC-ERR-002`; the golden model's `_inter_pred`, `luma_sample` and
+  `chroma_sample`; the module written from them (`hw-spire/inter.py`) and
+  held to the prediction the model forms for every P and P_Skip macroblock.
+- **Clauses added:** `ARCH-INTER-001` — `h264_inter` with `h264_qpel` and
+  `h264_epel`: 32 jobs a macroblock (each 4x4 luma block with its own vector,
+  then the Cb and Cr 2x2 piece it covers), each reading only the window its
+  fractions need, clipped to the frame, a row of the store a request or two;
+  two windows in flip-flops, reads issued only into a free one; a luma row a
+  cycle, a chroma piece a cycle, Cb out a block at a time and Cr after it;
+  96 beats a macroblock in intra's order; a restart drops the macroblock,
+  discards the reads still to come and keeps an offered request on the port
+  until it is taken. `D-0012` — why block by block, why two windows, and why
+  the PART token carries the macroblock's place.
+- **Clauses modified:** `ARCH-TOP-002` (the `inter` row names
+  `ARCH-INTER-001`; `ctx -> inter` carries the macroblock's column and row;
+  `parse -> inter`, the frame's size, added). `ARCH-CTX-002` (each vector goes
+  out with the macroblock's column and row). No `since=` moved.
+- **Invalidates:** nothing measured. `h264_ctx` changes with it (its PART
+  token's `a` field, 22 bits).
+
 ### 2026-12-16 — the intra-prediction and reconstruction units stated
 
 - **Author:** agent · **Commit:** this entry's
