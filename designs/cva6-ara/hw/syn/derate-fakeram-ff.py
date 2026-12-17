@@ -26,6 +26,8 @@ multi-corner STA.
 
 Usage: hw/syn/derate-fakeram-ff.py            # pnr/lib/*.lib -> pnr/lib_ff/*.lib
        hw/syn/derate-fakeram-ff.py --check    # exit 1 if pnr/lib_ff/ is not what this writes
+       hw/syn/derate-fakeram-ff.py --pnr designs/h264/pnr [--check]
+                                              # another design's fakeram views, the same derivation
 """
 import pathlib
 import re
@@ -50,7 +52,7 @@ def scale_numbers(line):
     return re.sub(r'"([^"]*)"', in_quotes, line)
 
 
-def derate(text, name):
+def derate(text, name, by="hw/syn/derate-fakeram-ff.py"):
     out = []
     timing_type = None   # of the timing() group the line is in
     table = None         # the table group the line is in
@@ -84,19 +86,27 @@ def derate(text, name):
     text = re.sub(r"(operating_conditions\(ff_1\.0_0\.0\) \{.*?temperature : )[\d.]+;"
                   r"(.*?voltage : )[\d.]+;",
                   r"\g<1>0.000;\g<2>0.77;", text, flags=re.S)
-    header = (f"/* FF view DERIVED from pnr/lib/{name}.lib by hw/syn/derate-fakeram-ff.py:\n"
+    header = (f"/* FF view DERIVED from pnr/lib/{name}.lib by {by}:\n"
               f"   clk->q, output transition and setup x{FF_OVER_TT}, hold unchanged.\n"
               f"   Not characterised. Do not edit; re-run the script. */\n")
     return header + text
 
 
 def main():
-    check = "--check" in sys.argv[1:]
-    DST.mkdir(exist_ok=True)
+    args = sys.argv[1:]
+    check = "--check" in args
+    src_dir, dst_dir, by = SRC, DST, "hw/syn/derate-fakeram-ff.py"
+    if "--pnr" in args:
+        repo = HERE.parents[3]
+        pnr = (pathlib.Path.cwd() / args[args.index("--pnr") + 1]).resolve()
+        src_dir, dst_dir = pnr / "lib", pnr / "lib_ff"
+        by = (f"{HERE.relative_to(repo) / pathlib.Path(__file__).name} "
+              f"--pnr {pnr.relative_to(repo)}")
+    dst_dir.mkdir(exist_ok=True)
     stale = []
-    for src in sorted(SRC.glob("fakeram7_*.lib")):
-        want = derate(src.read_text(), src.stem)
-        dst = DST / src.name
+    for src in sorted(src_dir.glob("fakeram7_*.lib")):
+        want = derate(src.read_text(), src.stem, by)
+        dst = dst_dir / src.name
         if check:
             if not dst.exists() or dst.read_text() != want:
                 stale.append(dst.name)
