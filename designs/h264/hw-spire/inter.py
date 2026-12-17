@@ -91,7 +91,7 @@ def _clamp(v, hi, w, wh=11):
     return mux(v[w - 1], _U(0, wh), mux(v > _zx(hi, w), hi, v[0:wh]))
 
 
-def tap(v, w):
+def tap_sum(v, w):
     """a - 5b + 20c + 20d - 5e + f of six w-bit two's complement values."""
     a, b, c, d, e, f = v
     s1 = (a + f)[0:w]
@@ -99,6 +99,34 @@ def tap(v, w):
     s20 = (c + d)[0:w]
     t = (s1 - ((s5 << 2)[0:w] + s5)[0:w])[0:w]
     return (t + ((s20 << 4)[0:w] + (s20 << 2)[0:w])[0:w])[0:w]
+
+
+class Tap(Component):
+    """The six-tap filter of DEC-MC-001 on w-bit two's complement values, a module
+    of its own (D-0018): mapped, a filter's adders are one carry-save tree that lec
+    proves in under a minute alone, and that no engine decides inside h264_qpel's
+    33 of them."""
+
+    def __init__(self, w: int):
+        self.w = w
+        self.io = IORecord(**{n: Input(UInt(w)) for n in "abcdef"}, y=Output(UInt(w)))
+        self.elaborate()
+
+    def elaborate(self):
+        io = self.io
+        io.y <<= tap_sum([io.a, io.b, io.c, io.d, io.e, io.f], self.w)
+
+
+def tap(v, w):
+    """tap_sum(v, w) through an instance of h264_tap<w>."""
+    t = block(lambda: Tap(w), f"h264_tap{w}", key=("Tap", w))
+    t.io.a <<= v[0]
+    t.io.b <<= v[1]
+    t.io.c <<= v[2]
+    t.io.d <<= v[3]
+    t.io.e <<= v[4]
+    t.io.f <<= v[5]
+    return t.io.y
 
 
 def avg(u, v):

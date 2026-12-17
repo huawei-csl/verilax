@@ -553,7 +553,9 @@ row — and the frame's size, and for every P and P_Skip macroblock in address
 order sends `recon` 96 beats, a row of four predicted samples each
 ([[DEC-MC-001]]), in the order of [[ARCH-INTRA-001]]'s beats; the
 interpolation of a luma row and of a chroma 2x2 piece are modules of their
-own, `h264_qpel` and `h264_epel` ([[D-0012]]):
+own, `h264_qpel` and `h264_epel` ([[D-0012]]), and so is `h264_qpel`'s
+six-tap filter, `h264_tap16` on samples and `h264_tap21` on the centre's
+first-stage sums ([[D-0018]]):
 
 ```text ndf:normative
 the frame      W and H from the SPS h264_sh holds for the slice, read with each

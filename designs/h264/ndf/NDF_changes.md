@@ -5,6 +5,16 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-17 — D-0018: h264_qpel's six-tap filter as a module of its own
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `decisions/D-0018.md`, `10-architecture/structure.md` · prefixes `D`, `ARCH` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** the user's call of 2026-12-17, after `lec` left `h264_qpel` undecided under every engine tried.
+- **Clauses added:** `D-0018`.
+- **Clauses modified:** `ARCH-INTER-001` (names `h264_tap16` and `h264_tap21`; the normative block unchanged; `since=` not bumped).
+- **Invalidates:** `synth`'s per-module figures for `h264_qpel` and `h264_inter`, and every `lec` row of `h264_qpel`.
+
 ### 2026-12-16 — D-0017: the line buffers as FakeRAM macros
 
 - **Author:** agent · **Commit:** this entry's
