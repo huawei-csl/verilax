@@ -20,6 +20,18 @@ rtl:
   module: JpegdecTop
   pycircuit: 6
 
+# The same decoder in a second HDL: `scripts/flow.sh --design jpegdec --hdl
+# spire` builds it in Spire (toolchains/spire) instead of pyCircuit, into
+# designs/jpegdec/build/spire/, and runs every stage on it that does not exist
+# only for a pyCircuit source. The reset is pyCircuit's, like for like:
+# synchronous, active high, `rst`. Each part is a module of its own when
+# emitted (hdl/scripts/spire_hier.py), as in hw/. designs/jpegdec/hw-spire/README.md.
+rtl-spire:
+  root: designs/jpegdec/hw-spire
+  entry: designs/jpegdec/hw-spire/jpegdec_top.py
+  module: JpegdecTop
+  reset: sync
+
 build: designs/jpegdec/build
 tests: designs/jpegdec/tests
 # The clause-to-code surface map: 32 rows, every clause bucketed and every
