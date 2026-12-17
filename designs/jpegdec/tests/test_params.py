@@ -72,3 +72,29 @@ def test_the_port_widths():
 def test_the_sdc_states_the_clock():
     m = re.search(r"^set\s+clk_period\s+(\d+)", SDC.read_text(), re.M)
     assert m and int(m.group(1)) == P.CLOCK_PS
+
+
+# ── the Spire source (hw-spire/, the `rtl-spire:` variant) ─────────────────
+# Read as text too: its constants are top-level names, each held to the same
+# number of jpegdec_params.py as hw/'s literal is.
+HW_SPIRE = Path(__file__).resolve().parents[1] / "hw-spire"
+SPIRE_NAMES = {
+    "transform.py": ("PASS_BITS", "COEF_BITS", "G_BITS", "PASS1_SHIFT", "PASS2_SHIFT"),
+    "frontend.py": ("CODE_END_BITS", "CODE_OFF_BITS", "SYMBOL_STORE", "DC_SYMBOLS_MAX",
+                    "AC_SYMBOLS_MAX", "COEF_NEG", "COEF_MAX"),
+}
+
+
+@pytest.mark.parametrize("name", [n for n in dir(P) if n.startswith("K_")])
+def test_the_spire_multipliers_are_the_transforms(name):
+    assert top_level_ints((HW_SPIRE / "transform.py").read_text())[name] == getattr(P, name)
+
+
+@pytest.mark.parametrize("file,name", [(f, n) for f, ns in SPIRE_NAMES.items() for n in ns])
+def test_the_spire_widths_and_bounds(file, name):
+    assert top_level_ints((HW_SPIRE / file).read_text())[name] == getattr(P, name)
+
+
+def test_the_spire_p_bits():
+    assert "P_BITS = PASS_BITS - PASS2_SHIFT" in (HW_SPIRE / "transform.py").read_text()
+    assert P.PASS_BITS - P.PASS2_SHIFT == P.P_BITS

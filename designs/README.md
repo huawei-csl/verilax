@@ -412,10 +412,11 @@ A design written in a second HDL as well adds a `rtl-<hdl>:` block beside `rtl:`
 (only `spire` so far) naming that source's `root`, `entry`, root class
 (`module`) and `reset` style; `scripts/flow.sh --design <name> --hdl spire` then
 builds that variant through the same flow into `<build>/spire/`. fir,
-fir10ghz, rv32i and aes have one, [`fir/hw-spire/`](fir/hw-spire/README.md),
+fir10ghz, rv32i, aes and jpegdec have one, [`fir/hw-spire/`](fir/hw-spire/README.md),
 [`fir10ghz/hw-spire/`](fir10ghz/hw-spire/README.md),
-[`rv32i/hw-spire/`](rv32i/hw-spire/README.md) and
-[`aes/hw-spire/`](aes/hw-spire/README.md);
+[`rv32i/hw-spire/`](rv32i/hw-spire/README.md),
+[`aes/hw-spire/`](aes/hw-spire/README.md) and
+[`jpegdec/hw-spire/`](jpegdec/hw-spire/README.md);
 [`hdl/scripts/frontend_eq.sh`](../hdl/scripts/frontend_eq.sh) proves a
 variant's Verilog equal to the pyCircuit Verilog from reset. A design's `rtl.in-reset`
 applies to every variant: a Spire source cannot read its reset, so
