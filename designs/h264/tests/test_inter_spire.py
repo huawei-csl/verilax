@@ -6,8 +6,9 @@ the frame stores and recon around the unit from what the golden model does
 with each P and P_Skip macroblock (sd_sim's random streams, half of their
 slices corrupted, and corpus streams), and holds every row out to the model's
 prediction and every read to the frame and the port's rules. spire_hier_eq.sh
-proves the unit's hierarchy (h264_inter, h264_qpel, h264_epel) equal to its
-flat emission (VER-HIER-001).
+proves the unit's hierarchy (h264_inter, h264_qpel with its h264_tap16 and
+h264_tap21 filters (D-0018), h264_epel) equal to its flat emission
+(VER-HIER-001).
 """
 
 from __future__ import annotations
@@ -56,4 +57,4 @@ def test_the_inter_units_hierarchy_equals_its_flat_emission(tmp_path):
                            "--module", "Inter", "--top", "h264_inter", "--reset", "sync",
                            "--out", str(tmp_path)], capture_output=True, text=True, timeout=1800)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "(3 modules) is equivalent to the flat one" in done.stdout
+    assert "(5 modules) is equivalent to the flat one" in done.stdout
