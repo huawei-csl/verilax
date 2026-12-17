@@ -56,6 +56,29 @@ to the left, the rows above) all reset, which they need not
 (ARCH-RESET-001). `h264_ctx`'s figure with `lb_info` mapped to flip-flops is
 from before its PART token carried the macroblock's column and row.
 
+## Through the flow to `conform-synth`
+
+At `b44ba4b9` (TODO #167g), the Spire source reaches `conform-synth`. Its
+Verilog satisfies the acceptance suite at `conform-rtl`, 100 % matched (run
+`status_h264_spire_b44ba4b9`, this host). Cluster job 6633706 then ran
+`-k synth lec conform-synth` on the same tree (identity
+`b44ba4b9 8cc5d172…`, yosys 0.69, verilator 5.044) and gave these results:
+
+- **`synth`**: ASAP7 TT/RVT, hierarchy kept, macros outside the count. 176 352
+  cells and 26 777 µm², 34.9 % of it sequential. Flattened before mapping,
+  166 482 cells and 25 831 µm². No timing: the job had no OpenSTA.
+- **`lec`**: PARTIAL. 35 of 36 modules are proven. `h264_iplane` is TIMEOUT
+  after 7 214 s ([P-0029](../../../PROBLEMS.md), the user's call of
+  2026-12-17), so `h264_top` is proven but not transitively. Six rows are
+  `-sec`: ABC decided equivalence after reset rather than any-state
+  induction. They are `h264_mem`, `h264_tap16`, `h264_tap21`, `h264_epel`,
+  `h264_intra` and `h264_dpb`. The qpel split ([D-0018](../ndf/decisions/D-0018.md))
+  proves in 19 s, with `h264_tap16`/`h264_tap21` beneath it.
+- **`conform-synth`**: the mapped netlist satisfies the acceptance suite.
+  80 tests passed, and 2 585 of 2 585 results matched the golden model. That
+  covers 67 streams, 1 493 frames, 16 224 768 samples and 71 refusals in
+  classes 1–10, over 28 176 267 cycles.
+
 Running a unit by hand:
 
 ```sh
