@@ -59,6 +59,11 @@ vt: RVT
 # The NDF clause that states this design's power-grid IR-drop limit.
 ir-limit: CON-IR-001
 
+# lec's per-module cap (hdl/scripts/lec.sh). h264_dbf's row is 9 617 points
+# that SAT and induction prove in 1 819 s (yosys 0.63, measured on the netlist
+# of a10a33e0); the default 600 s left it a TIMEOUT that no engine had lost.
+lec-timeout-s: 3600
+
 # ARCH-MEM-002's line buffers are FakeRAM macros (D-0017, Q-004 reading 1):
 # pnr/srams.cfg, and the views hdl/scripts/gen-srams.sh generated from it,
 # committed. The Spire source instantiates them (hw-spire/lbuf.py), and every
