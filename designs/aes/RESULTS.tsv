@@ -7,7 +7,7 @@ clock_period	base	-	660	ps	9cdf08a4	-	-	main	status_aes_9cdf08a4	scripts/flow.sh
 setup_slack	base	TT	0.038	ns	09542dca	-	-	main	status_aes_09542dca	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/pnr/pnr.txt:setup_slack_ns	2026-12-15 19:02 UTC
 setup_tns	base	TT	0.000	ns	9cdf08a4	-	-	main	status_aes_9cdf08a4	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/pnr/pnr.txt:tns_ns	2026-12-10 15:26 UTC
 setup_violations	base	TT	0	count	9cdf08a4	-	-	main	status_aes_9cdf08a4	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/pnr/pnr.txt:setup_violations	2026-12-10 15:26 UTC
-closure	base	TT	floor-unmeasured	verdict	09542dca	-	-	main	status_aes_09542dca	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/pnr/pnr.txt:closure	2026-12-15 19:02 UTC
+closure	base	TT	inside-noise	verdict	539bbf42	-	-	main	status_aes_539bbf42	scripts/flow.sh --design aes -k --cores 8	designs/aes/build/pnr/pnr.txt:closure	2026-12-16 16:45 UTC
 setup_slack_ss	base	SS	-0.272	ns	09542dca	-	-	main	status_aes_09542dca	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/pnr/pnr.txt:setup_slack_ns_ss	2026-12-15 19:02 UTC
 setup_tns_ss	base	SS	-49.371	ns	09542dca	-	-	main	status_aes_09542dca	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/pnr/pnr.txt:tns_ns_ss	2026-12-15 19:02 UTC
 hold_violations	base	FF	0	count	9cdf08a4	-	-	main	status_aes_9cdf08a4	scripts/flow.sh --design aes --reuse -k --allow-missing --cores 8	designs/aes/build/pnr/pnr.txt:hold_violations	2026-12-10 15:26 UTC

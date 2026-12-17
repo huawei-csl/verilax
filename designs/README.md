@@ -198,7 +198,7 @@ disagree.
 <!-- results -->
 | Design | Clock period | Setup slack | Area | Power | DRC own / library | Signoff | Measured at |
 | --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| [`aes`](aes/RESULTS.tsv) | 660 ps | +38 ps (TT) | 1766 µm² | 12 mW | 0 / 20 | PARTIAL (drc violations, lvs unsupported, glsim pass) | `09542dca`, `9cdf08a4` |
+| [`aes`](aes/RESULTS.tsv) | 660 ps | +38 ps (TT, inside noise) | 1766 µm² | 12 mW | 0 / 20 | PARTIAL (drc violations, lvs unsupported, glsim pass) | `09542dca`, `539bbf42`, `9cdf08a4` |
 | [`cv32e40p`](cv32e40p/RESULTS.tsv) | 1000 ps | -302 ps (TT) | 3462 µm² | — | — | — | `55be0aca` |
 | [`cva6-ara`](cva6-ara/RESULTS.tsv) | withheld | withheld | withheld | — | — | withheld | — |
 | [`cvfpu-fma`](cvfpu-fma/RESULTS.tsv) | 1500 ps | -1875 ps (TT) | 975 µm² | — | — | — | `dfa19795` |
