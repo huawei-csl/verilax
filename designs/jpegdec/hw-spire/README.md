@@ -61,3 +61,27 @@ differently:
   which keep the width the pyCircuit source declares. DEC-ZZ-001's column
   selection is a table (`ZZ_COLUMNS`) and a loop, where `../hw/` writes it out
   position by position.
+
+## What holds the two together
+
+- **jpegdec's tests**, run on the Spire Verilog: `conform-rtl` compares every
+  output port in every cycle against the cycle reference over the golden model:
+  227 streams, 763 973 comparisons, all matched. The streams include those the
+  model refuses, so every refusal class is compared too.
+- **Module by module, equal to pyCircuit's from reset.** Each Spire module was
+  proven equal to pyCircuit's module of the same part, with
+  [`hdl/scripts/frontend_eq.sh`](../../../hdl/scripts/frontend_eq.sh)'s recipe:
+  `miter -equiv` of the two, `rst` forced in cycle 0 and outputs compared from
+  cycle 1, every latch from zero, ABC `dprove`. pyCircuit's side is wrapped so
+  its packed struct ports read as the Spire module's ports. `jpegdec_dequant`,
+  `jpegdec_pass_first` and `jpegdec_pass_second` are proven equal as
+  combinational blocks, and `jpegdec_transform` from reset in 88 s. Two
+  controls fail as they must. One of the twelve IDCT constants changed in
+  `jpegdec_pass_first` (4433 to 4434) is caught at frame 1. Pass 1's last column
+  moved from 7 to 6 in `jpegdec_transform` is caught at frame 10.
+  `jpegdec_frontend` (13 904 latches in the miter, its tables among them) was
+  not decided by `dprove` in 20 minutes. Both sides' table selections leave
+  undefined values that the miter turns into 23 224 free inputs. The top joins
+  the same modules in the same way, so module equality from reset carries to
+  the whole decoder. The proof of the whole design at once was likewise not
+  decided in 20 minutes.
