@@ -48,9 +48,9 @@ surface: designs/h264/tests/data/ndf_rtl_surface.yaml
 harness:
   sim-harness: designs/h264/tests/h264_sim.py
 
-# CON-TIME-001: 2500 ps at ASAP7 TT, RVT (D-0004). A designs/h264/pnr/
-# constraint.sdc, once written, states the same and takes precedence; this is
-# the fallback synth.sh reads for a design with no SDC.
+# CON-TIME-001: 2500 ps at ASAP7 TT, RVT (D-0004). designs/h264/pnr/
+# constraint.sdc, generated from the clause, states the same and takes
+# precedence; tests/h264_params.py holds the two equal.
 clock-ns: 2.5
 
 # ASAP7's threshold flavour, read by hdl/scripts/synth.sh (CON-TECH-001).

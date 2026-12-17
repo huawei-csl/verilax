@@ -24,6 +24,7 @@ A source edited so that one of these is no longer found raises here, and the
 from __future__ import annotations
 
 import ast
+import re
 from pathlib import Path
 
 import yaml
@@ -125,7 +126,10 @@ TOTAL_ZEROS_WIN_W = ports("codes.py", "TotalZeros")["win"]
 RUN_BEFORE_WIN_W = ports("codes.py", "RunBefore")["win"]
 
 # ------------------------------------------------------------------ CON-TIME-001
-# No designs/h264/pnr/constraint.sdc yet: synth.sh reads design.yaml's clock-ns.
-CLOCK_PS = round(1000 * float(yaml.safe_load((DESIGN / "design.yaml").read_text())["clock-ns"]))
+# The period designs/h264/pnr/constraint.sdc binds (ndf2constraints.py's output),
+# which every stage from synth on reads; design.yaml's clock-ns is held to it.
+CLOCK_PS = round(float(re.search(r"^set\s+clk_period\s+([0-9.]+)",
+                                 (DESIGN / "pnr" / "constraint.sdc").read_text(), re.M).group(1)))
+assert CLOCK_PS == round(1000 * float(yaml.safe_load((DESIGN / "design.yaml").read_text())["clock-ns"]))
 
 del _port, _w
