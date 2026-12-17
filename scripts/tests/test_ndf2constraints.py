@@ -33,6 +33,7 @@ SPEC.loader.exec_module(N2C)
 # (2026-12-14). A design missing here fails `test_every_design_is_pinned`.
 EXPECTED = {
     "fir": "current",           # the generator's output since TODO #186
+    "h264": "current",          # the generator's output from its first SDC (TODO #167h)
     "jpegdec": "agrees",        # CON-TIME-001 and the hand SDC, constraint for constraint
     "fir10ghz": "differs",      # the 70 ps pre-CTS latency (Q-014); its fan-out limit is a design rule
     "aes": "unstated",          # CON-TIME-001 is level=tbd (Q-001); 660 ps is a measurement

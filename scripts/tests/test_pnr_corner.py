@@ -139,6 +139,7 @@ def test_non_typical_is_refused(corner: str, corners: str) -> None:
 # this list when its SS views exist.
 NO_SLOW_VIEW_YET = {
     "cva6-ara": "SRAM macro views at TT (and a derated FF) only",
+    "h264": "line-buffer macro views at TT (and a derated FF) only",
     "mempool": "SRAM and hardened-block views at TT and FF only",
     "mempool-pulp": "SRAM and hardened-block views at TT and FF only",
     "xiangshan": "SRAM and hardened-block views at TT and FF only",
