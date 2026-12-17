@@ -2605,7 +2605,10 @@ collect_run() {
             local kept=no
             case " ${keep[*]} " in *" ${entry} "*) kept=yes ;; esac
             case "${STATUS[$st]:-not-run}" in
-                ok|FAIL) ;;
+                # Every verdict of a stage that ran: a PARTIAL `lec` wrote the
+                # table that says which part it answered, and a KILLED stage's
+                # leftovers are named so they cannot pass for a later run's.
+                ok|FAIL|PARTIAL|KILLED) ;;
                 # Not written by this run, and named by it anyway: --reuse
                 # looked at this exact file, found it current against
                 # everything the manifest says it was made from, and the report

@@ -3,6 +3,7 @@
 netlist's flops with the RTL's registers.
 
     lec_regs.py gate   --mapped <top>.mapped.v --module M --lib a.lib [--lib b.lib ...]
+                       [--regmap <top>.regs.json]
     lec_regs.py lemmas --regmap <top>.regs.json --module M
 
 Why (P-0016). `equiv_make` pairs gold and gate signals by NAME, and a flat
@@ -23,13 +24,25 @@ TRUE-polarity state wire, and a `rename` of it to the register bit's name, so
 `equiv_make` pairs it with the gold side's `y_q[3]` (lec.sh `splitnets` the
 gold registers). Which of the two state variables is true is read from the
 liberty `ff (A, B)` group: A is next_state, so B is true when next_state
-inverts D. A rename whose target already exists in the module is skipped.
+inverts D. A rename whose target is a port is skipped; one whose target is a
+net the netlist already names (a true-Q flop drives it directly) moves that
+net to `<name>_netlist` first.
 
-`lemmas` prints, for module M, one `equiv_add -try` per register bit that
-synthesis did NOT keep as its own flop: one it folded to a constant, or one
-it merged into another register's flop. Without them those RTL flops have no
+With `--regmap`, `gate` also gives every register bit synthesis FOLDED to a
+constant a gate-side wire of its own name, driven by that constant, so
+`equiv_make` pairs it with the gold register like any kept flop. `lemmas`
+prints, for module M, one `equiv_add -try` per register bit synthesis MERGED
+into another register's flop. Without either, those RTL flops have no
 partner, are free in `equiv_induct`, and every cone that reads them stays
 unproven (fir's Spire netlist: 207 such flops, 33 unproven register pairs).
+
+A folded bit is never an `equiv_add` against a constant. `equiv_add`
+substitutes its new `$equiv` output for BOTH signals at every cell input in
+the module, so `equiv_add -try r_gold 1'b0` turned every `1'b0` of the
+equivalence module into that one cut point: reset values, comparison
+constants, and the folded flop's own D input, which then held its value
+forever. h264's `h264_inter` row (TODO #167g) failed every register its
+reset or a constant reaches, 2 758 of them, until the constant became a wire.
 
 These are HINTS, not assumptions. Every `$equiv` a lemma adds is a proof
 obligation like any other: a wrong map cannot make lec pass, only fail.
@@ -107,7 +120,7 @@ def module_body(path, module):
 def gate(args):
     pins = lib_true_pins(args.lib)
     body = module_body(args.mapped, args.module)
-    names = set()
+    names, ports = set(), set()
     flops = []
     for line in body:
         m = re.match(r'\s*(wire|input|output|inout|reg)\b(?:\s*\[[^\]]*\])?\s*(.*);', line)
@@ -116,29 +129,50 @@ def gate(args):
                 n = n.strip()
                 if n:
                     names.add(n.lstrip('\\').strip())
+                    if m.group(1) in ('input', 'output', 'inout'):
+                        ports.add(n.lstrip('\\').strip())
             continue
         m = re.match(r'\s*' + ID + r'\s+' + ID + r'\s*\(', line)
         if m:
             ctype, inst = m.group(1), m.group(2).lstrip('\\').strip()
             if ctype in pins and inst.endswith('_reg'):
                 flops.append((ctype, inst))
-    if not flops:
-        return 0
     used = set()
     lines = []
     for ctype, inst in flops:
         base = inst[:-len('_reg')]
-        if not base or base in names or base in used:
+        if not base or base in ports or base in used:
             continue
+        if base in names:
+            # The netlist already names a net after this register bit: a flop
+            # with a true Q output (DFFHQx4) drives it directly. Pairing by that
+            # name does not work: the flop's readers read its state wire, which
+            # `keep` makes the net's canonical name, and equiv_make rewires
+            # only readers of the name it paired -- so the gate side's hold path
+            # kept a state of its own, free beside gold's, and every register
+            # with a hold failed (h264_inter, TODO #167g). Move the alias aside.
+            alias = f'{base}_netlist'
+            if alias in names:
+                continue
+            lines.append(f'rename {base} {alias}')
         used.add(base)
         lines.append(f'rename {inst}.{pins[ctype]} {base}')
+    consts = []
+    for nm, bit in folded_bits(args.regmap, args.module) if args.regmap else []:
+        if nm in names or nm in used:
+            continue
+        used.add(nm)
+        consts += [f'add -wire {nm} 1', f"connect -set {nm} 1'b{bit}"]
+    if not lines and not consts:
+        return 0
     for pin in sorted({pins[c] for c, _ in flops}):
         print(f'setattr -set keep 1 w:*_reg.{pin}')
     print(f'cd {args.module}')
-    print('\n'.join(lines))
+    print('\n'.join(lines + consts))
     print('cd ..')
-    print(f'# lec_regs: {len(lines)} of {len(flops)} flops named after their register',
-          file=sys.stderr)
+    n_named = sum(1 for ln in lines if '_reg.' in ln)
+    print(f'# lec_regs: {n_named} of {len(flops)} flops named after their register, '
+          f'{len(consts) // 2} folded register bits given their constant', file=sys.stderr)
     return 0
 
 
@@ -152,14 +186,32 @@ def bit_names(name, net):
     return [f'{name}[{(off + n - 1 - i) if upto else off + i}]' for i in range(n)]
 
 
-def lemmas(args):
+def regmap_module(path, module):
+    """Module `module` of synth.sh's register map, or None."""
     try:
-        with open(args.regmap) as fh:
+        with open(path) as fh:
             doc = json.load(fh)
     except (OSError, ValueError) as exc:
         print(f'# lec_regs: no register map ({exc})', file=sys.stderr)
-        return 0
-    mod = doc.get('modules', {}).get(args.module)
+        return None
+    return doc.get('modules', {}).get(module) or None
+
+
+def register_bits(mod):
+    """(bit name, netlist bit) for every bit of every register in `mod`."""
+    for name, net in mod.get('netnames', {}).items():
+        if 'vlx_reg' in net.get('attributes', {}):
+            yield from ((nm, bit) for bit, nm in zip(net['bits'], bit_names(name, net)))
+
+
+def folded_bits(path, module):
+    """(bit name, '0' or '1') for each register bit synthesis folded to a constant."""
+    mod = regmap_module(path, module)
+    return [(nm, bit) for nm, bit in register_bits(mod) if bit in ('0', '1')] if mod else []
+
+
+def lemmas(args):
+    mod = regmap_module(args.regmap, args.module)
     if not mod:
         return 0
     holder = {}
@@ -167,19 +219,12 @@ def lemmas(args):
         q = cell.get('connections', {}).get('Q', [])
         if len(q) == 1 and isinstance(q[0], int) and cname.endswith('_reg'):
             holder[q[0]] = cname[:-len('_reg')]
-    n_const = n_moved = 0
-    for name, net in mod.get('netnames', {}).items():
-        if 'vlx_reg' not in net.get('attributes', {}):
-            continue
-        for bit, nm in zip(net['bits'], bit_names(name, net)):
-            if bit in ('0', '1'):
-                print(f"equiv_add -try {nm}_gold 1'b{bit}")
-                n_const += 1
-            elif isinstance(bit, int) and bit in holder and holder[bit] != nm:
-                print(f'equiv_add -try {nm}_gold {holder[bit]}_gate')
-                n_moved += 1
-    print(f'# lec_regs: {n_const} register bits folded to constants, '
-          f'{n_moved} merged into another flop', file=sys.stderr)
+    n_moved = 0
+    for nm, bit in register_bits(mod):
+        if isinstance(bit, int) and bit in holder and holder[bit] != nm:
+            print(f'equiv_add -try {nm}_gold {holder[bit]}_gate')
+            n_moved += 1
+    print(f'# lec_regs: {n_moved} register bits merged into another flop', file=sys.stderr)
     return 0
 
 
@@ -190,6 +235,7 @@ def main():
     g.add_argument('--mapped', required=True)
     g.add_argument('--module', required=True)
     g.add_argument('--lib', action='append', default=[])
+    g.add_argument('--regmap', help="synth.sh's <top>.regs.json: give folded bits their constant")
     l_ = sub.add_parser('lemmas')
     l_.add_argument('--regmap', required=True)
     l_.add_argument('--module', required=True)

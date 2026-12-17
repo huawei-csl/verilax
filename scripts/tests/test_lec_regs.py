@@ -4,8 +4,10 @@ A flat netlist loses its register names in mapping, so synth.sh names each flop
 after the register bit it holds and writes a register map; this helper turns the
 two into yosys commands. What is pinned here is the part a wrong guess would
 silently weaken: which liberty state variable is the true-polarity one, how a
-register bit is spelled (it must match `splitnets` on the gold side), and that
-only folded or merged bits become lemmas.
+register bit is spelled (it must match `splitnets` on the gold side), that
+only merged bits become lemmas, and that a folded bit becomes a gate-side
+wire driven by its constant -- never an `equiv_add` against the constant,
+which rewires every use of that constant in the equivalence module.
 """
 from __future__ import annotations
 
@@ -53,6 +55,7 @@ NETLIST = r"""module top(clk, y);
   DFFHQNx1_ASAP7_75t_SL \acc[0]_reg  (.CLK(clk), .D(_0_), .QN(y[0]));
   DFFHQx4_ASAP7_75t_SL v1_reg (.CLK(clk), .D(_0_), .QN(y[1]));
   DFFHQNx1_ASAP7_75t_SL \taken_reg  (.CLK(clk), .D(_0_), .QN(_0_));
+  DFFHQNx1_ASAP7_75t_SL y_reg (.CLK(clk), .D(_0_), .QN(_0_));
   INVx1_ASAP7_75t_SL _1_ (.A(_0_), .Y(y[1]));
 endmodule
 module other(a);
@@ -95,34 +98,60 @@ def test_gate_renames_this_module_only_and_skips_taken_names(tmp_path):
     assert lines[lines.index("cd top") + 1:lines.index("cd ..")] == [
         "rename acc[0]_reg.IQNN acc[0]",
         "rename v1_reg.IQ v1",
-    ]                                       # `taken` exists already: not renamed
+        "rename taken taken_netlist",       # a net named after the register: moved aside
+        "rename taken_reg.IQNN taken",
+    ]                                       # y is a port: never a rename target
     assert "z_reg" not in out
 
 
-def test_lemmas_only_for_folded_or_merged_bits(tmp_path):
-    regmap = {"modules": {"top": {
-        "cells": {
-            "acc[1]_reg": {"connections": {"Q": [7]}},
-            "acc[2]_reg": {"connections": {"Q": [8]}},
-        },
-        "netnames": {
-            "acc": {"bits": ["0", 7, 8, 7], "attributes": {"vlx_reg": "1"}},
-            "flag": {"bits": ["1"], "attributes": {"vlx_reg": "1"}},
-            "w": {"bits": ["0"], "attributes": {}},
-            "dn": {"bits": [7, 8], "offset": 4, "upto": 1,
-                   "attributes": {"vlx_reg": "1"}},
-        },
-    }}}
+REGMAP = {"modules": {"top": {
+    "cells": {
+        "acc[1]_reg": {"connections": {"Q": [7]}},
+        "acc[2]_reg": {"connections": {"Q": [8]}},
+    },
+    "netnames": {
+        "acc": {"bits": ["0", 7, 8, 7], "attributes": {"vlx_reg": "1"}},
+        "flag": {"bits": ["1"], "attributes": {"vlx_reg": "1"}},
+        "w": {"bits": ["0"], "attributes": {}},
+        "dn": {"bits": [7, 8], "offset": 4, "upto": 1,
+               "attributes": {"vlx_reg": "1"}},
+    },
+}}}
+
+
+def test_lemmas_only_for_merged_bits(tmp_path):
     path = tmp_path / "top.regs.json"
-    path.write_text(json.dumps(regmap))
+    path.write_text(json.dumps(REGMAP))
     lines = _run("lemmas", "--regmap", str(path), "--module", "top").stdout.splitlines()
     assert lines == [
-        "equiv_add -try acc[0]_gold 1'b0",      # folded
         "equiv_add -try acc[3]_gold acc[1]_gate",  # merged into acc[1]'s flop
-        "equiv_add -try flag_gold 1'b1",        # a one-bit register: no index
         "equiv_add -try dn[5]_gold acc[1]_gate",  # [4:5] upto: bits run upward
         "equiv_add -try dn[4]_gold acc[2]_gate",
-    ]                                           # acc[1], acc[2] hold themselves; w is no register
+    ]       # acc[0] and flag are folded (gate's job); acc[1], acc[2] hold themselves; w is no register
+    assert not any("1'b" in ln for ln in lines)
+
+
+def test_gate_gives_folded_bits_their_constant(tmp_path):
+    lib = tmp_path / "seq.lib"
+    lib.write_text(LIB)
+    net = tmp_path / "m.v"
+    net.write_text(NETLIST)
+    path = tmp_path / "top.regs.json"
+    path.write_text(json.dumps(REGMAP))
+    out = _run("gate", "--mapped", str(net), "--module", "top", "--lib", str(lib),
+               "--regmap", str(path)).stdout
+    lines = out.splitlines()
+    body = lines[lines.index("cd top") + 1:lines.index("cd ..")]
+    # acc[0] has a flop in this netlist, so it is renamed, not given a constant;
+    # flag was folded to 1 and gets a wire of its own name driven by it.
+    assert body == [
+        "rename acc[0]_reg.IQNN acc[0]",
+        "rename v1_reg.IQ v1",
+        "rename taken taken_netlist",
+        "rename taken_reg.IQNN taken",
+        "add -wire flag 1",
+        "connect -set flag 1'b1",
+    ]
 
 
 def test_no_map_no_lemmas(tmp_path):

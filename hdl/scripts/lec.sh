@@ -343,8 +343,9 @@ for m in ${targets}; do
     # from before synth.sh wrote one) only the names that survived pair, as before.
     lib_args=(); for l in ${libs}; do lib_args+=(--lib "${l}"); done
     regs_log="${LEC_DIR}/${m}.regs.log"
+    regmap_args=(); [ -f "${REGMAP}" ] && regmap_args=(--regmap "${REGMAP}")
     gate_regs=$("${PYTHON}" "${HERE}/lec_regs.py" gate --mapped "${MAPPED}" --module "${m}" \
-        "${lib_args[@]}" 2>"${regs_log}") || { warn "${m}: lec_regs.py gate failed (${regs_log#"${REPO_DIR}/"})"; gate_regs=""; }
+        "${lib_args[@]}" "${regmap_args[@]}" 2>"${regs_log}") || { warn "${m}: lec_regs.py gate failed (${regs_log#"${REPO_DIR}/"})"; gate_regs=""; }
     lemmas=""
     if [ -f "${REGMAP}" ]; then
         lemmas=$("${PYTHON}" "${HERE}/lec_regs.py" lemmas --regmap "${REGMAP}" --module "${m}" \
@@ -403,7 +404,21 @@ for m in ${targets}; do
         printf 'design -reset\n'
         printf '%s' "${MACRO_READ}"
         printf 'read_verilog -sv -I %s %s\n' "${INCDIR}" "${RTL}"
-        printf 'prep -top %s -flatten\n' "${m}"
+        if [ "${method}" = hier ]; then
+            # `prep -flatten` without its `wreduce`. The children are RTL on
+            # both sides, and their internal nets pair by name; `wreduce` here,
+            # and not in the stash, turns a child net's unused bits into x, so
+            # `{3'x, n[13:0]}` paired with 16 driven bits -- a point no engine
+            # can prove, and every cone behind it failed with it (h264_inter:
+            # 0 of 5 405 points in the first pass with it, 3 428 without,
+            # TODO #167g). Hiding the children's nets instead cost rv32i_core
+            # the cut points SAT proves it by (2 s -> ABC's 603 s).
+            printf 'hierarchy -check -top %s\nproc\nflatten\nfuture\n' "${m}"
+            printf 'opt_expr -keepdc\nopt_clean\ncheck\nopt -noff -keepdc\n'
+            printf 'opt_clean\nmemory_collect\nopt -noff -keepdc -fast\nsort\n'
+        else
+            printf 'prep -top %s -flatten\n' "${m}"
+        fi
         # `prep` stops at `memory -nomap`: an RTL array would reach equiv_make
         # as a $mem_v2 cell, for which SAT has no model ("No SAT model available
         # for cell ..."). Mapped to flip-flops as synth.sh maps it, its words
