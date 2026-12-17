@@ -3,14 +3,15 @@
 # changes only when its figure changes. Columns and trace values: the script's
 # docstring. To reproduce a row: check out `commit`, run `command`.
 figure	variant	corner	value	unit	commit	measured_at	patch	trace	run	command	record	date
-clock_period	base	-	10000	ps	-	-	-	untraceable	-	-	designs/cva6-ara/build/pnr/pnr.txt:clock_period_ps	-
-setup_slack	base	TT	0.255	ns	-	-	-	untraceable	-	-	designs/cva6-ara/build/pnr/pnr.txt:setup_slack_ns	-
-setup_tns	base	TT	0.000	ns	-	-	-	untraceable	-	-	designs/cva6-ara/build/pnr/pnr.txt:tns_ns	-
-setup_violations	base	TT	0	count	-	-	-	untraceable	-	-	designs/cva6-ara/build/pnr/pnr.txt:setup_violations	-
-hold_violations	base	FF	0	count	-	-	-	untraceable	-	-	designs/cva6-ara/build/pnr/pnr.txt:hold_violations	-
-area	base	-	208918	um2	-	-	-	untraceable	-	-	designs/cva6-ara/build/pnr/pnr.txt:design_area_um2	-
-utilization	base	-	32	%	-	-	-	untraceable	-	-	designs/cva6-ara/build/pnr/pnr.txt:utilization_pct	-
-drc_router	base	-	0	count	-	-	-	untraceable	-	-	designs/cva6-ara/build/pnr/pnr.txt:drc_violations	-
+clock_period	base	-	10000	ps	fd025358	-	-	main	status_cva6-ara_fd02535_job6624349	scripts/flow.sh --design cva6-ara deps spec soc fw synth pnr drift	designs/cva6-ara/build/pnr/pnr.txt:clock_period_ps	2026-12-15 10:05 UTC
+setup_slack	base	TT	0.255	ns	fd025358	-	-	main	status_cva6-ara_fd02535_job6624349	scripts/flow.sh --design cva6-ara deps spec soc fw synth pnr drift	designs/cva6-ara/build/pnr/pnr.txt:setup_slack_ns	2026-12-15 10:05 UTC
+setup_tns	base	TT	0.000	ns	fd025358	-	-	main	status_cva6-ara_fd02535_job6624349	scripts/flow.sh --design cva6-ara deps spec soc fw synth pnr drift	designs/cva6-ara/build/pnr/pnr.txt:tns_ns	2026-12-15 10:05 UTC
+setup_violations	base	TT	0	count	fd025358	-	-	main	status_cva6-ara_fd02535_job6624349	scripts/flow.sh --design cva6-ara deps spec soc fw synth pnr drift	designs/cva6-ara/build/pnr/pnr.txt:setup_violations	2026-12-15 10:05 UTC
+closure	base	TT	floor-unmeasured	verdict	fd025358	-	-	main	status_cva6-ara_fd02535_job6624349	scripts/flow.sh --design cva6-ara deps spec soc fw synth pnr drift	designs/cva6-ara/build/pnr/pnr.txt:closure	2026-12-15 10:05 UTC
+hold_violations	base	FF	0	count	fd025358	-	-	main	status_cva6-ara_fd02535_job6624349	scripts/flow.sh --design cva6-ara deps spec soc fw synth pnr drift	designs/cva6-ara/build/pnr/pnr.txt:hold_violations	2026-12-15 10:05 UTC
+area	base	-	208918	um2	fd025358	-	-	main	status_cva6-ara_fd02535_job6624349	scripts/flow.sh --design cva6-ara deps spec soc fw synth pnr drift	designs/cva6-ara/build/pnr/pnr.txt:design_area_um2	2026-12-15 10:05 UTC
+utilization	base	-	32	%	fd025358	-	-	main	status_cva6-ara_fd02535_job6624349	scripts/flow.sh --design cva6-ara deps spec soc fw synth pnr drift	designs/cva6-ara/build/pnr/pnr.txt:utilization_pct	2026-12-15 10:05 UTC
+drc_router	base	-	0	count	fd025358	-	-	main	status_cva6-ara_fd02535_job6624349	scripts/flow.sh --design cva6-ara deps spec soc fw synth pnr drift	designs/cva6-ara/build/pnr/pnr.txt:drc_violations	2026-12-15 10:05 UTC
 lvs	base	-	unsupported	verdict	-	eaa2cc0d	-	untraceable	status_cva6-ara_eaa2cc0	scripts/flow.sh --design cva6-ara signoff --cores 8	designs/cva6-ara/build/signoff/signoff.txt:lvs	2026-11-03 15:37 UTC
 glsim	base	-	pass	verdict	-	eaa2cc0d	-	untraceable	status_cva6-ara_eaa2cc0	scripts/flow.sh --design cva6-ara signoff --cores 8	designs/cva6-ara/build/signoff/signoff.txt:glsim	2026-11-03 15:37 UTC
 signoff	base	-	PARTIAL (drc violations, lvs unsupported, glsim pass)	verdict	-	eaa2cc0d	-	untraceable	status_cva6-ara_eaa2cc0	scripts/flow.sh --design cva6-ara signoff --cores 8	designs/cva6-ara/build/signoff/signoff.txt	2026-11-03 15:37 UTC
