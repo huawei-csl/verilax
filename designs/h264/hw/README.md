@@ -16,7 +16,7 @@ tree is checked against ([`VER-TAB-001`](../ndf/50-verification/acceptance.md)).
 | --- | --- |
 | [`upstream/release/`](upstream/release/) | the 53 `.bsv` files of the archive's `release` directory, unmodified, each under the MIT licence it carries. `mkH264.bsv` is its top module |
 | [`upstream/readme.txt`](upstream/readme.txt) | upstream's own readme: what is and is not implemented, how it was built, and its warning about the reference model |
-| [`baseline/`](baseline/README.md) | the patches today's open-source `bsc` needs, and `build.sh`, which applies them to a copy and compiles it to Verilog and Bluesim |
+| [`baseline/`](baseline/README.md) | the patches today's open-source `bsc` needs, the fixes to upstream's faults, `build.sh`, which applies them to a copy and compiles it to Verilog, Bluesim and (the Verilog) Verilator, and `sim.py`, which holds it to the golden model and states the subset it decodes |
 | [`fetch-upstream.sh`](fetch-upstream.sh) | fetches the published archive, checks it against the pinned SHA-256 and unpacks it under the build root — for the parts that are **not** vendored |
 
 **The pin** is the archive `h264.tgz` with SHA-256

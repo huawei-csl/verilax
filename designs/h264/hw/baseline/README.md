@@ -8,7 +8,9 @@ vendored files are never edited.
 
 ```sh
 designs/h264/hw/baseline/build.sh            # Verilog: designs/h264/build/baseline/verilog/
-designs/h264/hw/baseline/build.sh all        # and Bluesim: designs/h264/build/baseline/bluesim/th
+designs/h264/hw/baseline/build.sh bluesim    # Bluesim: designs/h264/build/baseline/bluesim/th
+designs/h264/hw/baseline/build.sh verilator  # the Verilog of mkTH under Verilator: .../verilator/th
+designs/h264/hw/baseline/build.sh all        # all three
 ```
 
 | Patch | Hunks | What the 2007 compiler accepted and today's refuses |
@@ -54,13 +56,16 @@ outside it, behind client ports: upstream's `mkTH` instantiates them
 and an output that prints each decoded sample as `OUT <hex>`.
 
 **Does it decode?** [`sim.py`](sim.py) generates streams, decodes each with
-the golden model (`tests/h264_model.py`) and runs `mkTH` on it under Bluesim,
-frame for frame:
+the golden model (`tests/h264_model.py`) and runs `mkTH` on it, frame for
+frame, under Bluesim or, with `--engine verilog`, as the Verilog the compiler
+emitted, under Verilator:
 
 ```sh
-designs/h264/hw/baseline/build.sh bluesim
+designs/h264/hw/baseline/build.sh all
 designs/h264/hw/baseline/sim.py matrix        # 3 x 2 macroblocks, 3 pictures, 8 seeds a row
 designs/h264/hw/baseline/sim.py corpus        # VER-STREAM-001's twelve corpus streams
+designs/h264/hw/baseline/sim.py subset        # the same twelve, within the baseline's subset
+designs/h264/hw/baseline/sim.py --engine verilog matrix   # any of them on the Verilog
 ```
 
 | P macroblocks in the stream | equal, upstream as written | equal, with `fixes/` |
@@ -99,9 +104,52 @@ wrong sample moving from sample 29 to sample 3088 of frame 1 before the same
 QP overflow. The faults that stop the corpus are not the sub-partition
 faults: they are what the baseline does not implement.
 
-So the baseline decodes a narrower Baseline subset than the tree states: one
-PPS, no I_PCM, not every QP, and no picture one macroblock wide. A comparison
-of area and energy against it compares against that subset.
+**The subset it decodes.** `sim.py subset` generates each corpus stream again
+from its own configuration and seed with what the baseline does not decode
+switched off (`SUBSET` and `subset()` in `sim.py`), and equals the model on
+**all twelve**, the 1920 x 1088 stream included, under both engines:
+
+| Off in the subset | What upstream does with it |
+| --- | --- |
+| a second picture parameter set | `pic_parameter_set_id don't match` (the first is kept, whatever it holds) |
+| I_PCM | `I_PCM not implemented yet` |
+| more than one active reference index (`num_ref_idx_l0_active_minus1` > 0, by the PPS default or a slice's override) | a wrong sample from the first picture with two references to choose from, no message; several reference frames held in the DPB are fine |
+| reference picture list modification | `ShortTermPicList searching not found` |
+| memory management control operations, and an IDR picture marked long-term | `ShortTermPicList removing not found`, `LongTermPicList removing not found`, wrong samples |
+| more than one slice a picture | wrong samples from the second picture on, no message |
+| a picture one macroblock wide (and more than one high) | wrong samples in the first picture; such a stream is widened to two macroblocks |
+
+Each row was found the same way: with every row off the twelve streams are
+equal; switched back on alone (the rest kept off), it breaks the streams
+listed against it. Single seeds, one per corpus stream; the dequantisation
+overflow and the `not enough bits` stall of `corpus` appear only with one of
+these on, never inside the subset. `chroma_qp_index_offset` 12, which
+the subset's corpus no longer reaches because it sat in a second PPS, decodes
+equal as the only PPS. Of [`VER-STREAM-001`](../../ndf/50-verification/acceptance.md)'s
+rows the subset keeps every entropy code, intra mode, QP, quarter-sample
+position and deblocking strength, and loses I_PCM (`mb_type` I 25, and P 30, I_PCM in a P slice), every marking
+operation, list modification and active reference count above one, and
+several slices a picture; one Intra_16x16 type in a P slice (P 21) is merely
+not drawn by the regenerated streams.
+
+Without `fixes/` the subset is equal on none of the eleven small streams
+(nine differ from their second picture, two a few pictures later); the
+two-picture 1920 x 1088 stream is equal without them too. The six fixes are
+what the baseline needs inside the subset as well.
+
+So the baseline decodes a narrower Baseline subset than the tree states: the
+one above. A comparison of area and energy against it compares against that
+subset.
+
+**The Verilog decodes as Bluesim does.** `build.sh verilator` compiles the
+Verilog the compiler emitted for `mkTH` (`verilog/`, the decoder's 27
+modules with the harness, the compiler's primitives and its `main.v`) with
+Verilator 5.044; `sim.py --engine verilog` runs it the same way and stops a
+stalled run at the same cycle (50 M) as Bluesim's `-m`. On the matrix it
+gives Bluesim's table row for row, with `fixes/` (240 of 240 at 30 seeds) and
+without (the same four rows 0 of 8); on the corpus the same twelve verdicts
+and messages, dense-4x4's first wrong sample again sample 3088 of frame 1;
+on the subset the same twelve of twelve.
 
 The harness's `$display` traces print several lines a cycle — 14 GB in a
 minute of simulation. `sim.py` reads them from a pipe; never send them to a

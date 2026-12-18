@@ -3,6 +3,7 @@
 
     designs/h264/hw/baseline/sim.py [--engine E] matrix [--seeds N]   # the partition table below
     designs/h264/hw/baseline/sim.py [--engine E] corpus [name ...]    # VER-STREAM-001's corpus streams
+    designs/h264/hw/baseline/sim.py [--engine E] subset [name ...]    # the same, within the baseline's subset
     designs/h264/hw/baseline/sim.py [--engine E] one '<Config kwargs>' <seed>
 
 `--engine bluesim` (the default) runs `build.sh bluesim`'s executable;
@@ -19,7 +20,9 @@ what the model's announcements hold. A stream matches when every sample does.
 
 `matrix` runs small frames (3 x 2 macroblocks, 3 pictures, one slice, one
 reference, no marking operations) with P macroblock types restricted one class
-at a time, so a mismatch names the class that causes it. The harness prints
+at a time, so a mismatch names the class that causes it. `subset` runs each
+corpus stream generated again with the features the baseline does not decode
+switched off (SUBSET below), the rest of its configuration and its seed kept. The harness prints
 several trace lines a cycle; this reads them from a pipe and keeps none.
 
 Needs that engine's executable (under the build root or H264_BASELINE_OUT)
@@ -31,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import dataclasses
 import os
 import subprocess
 import sys
@@ -63,6 +67,24 @@ MATRIX = [
     ("P_8x8 / P_8x8ref0, sub 4x4", dict(mb_types=(3, 4), sub_types=(3,))),
     ("all P types, I in P, P_Skip", dict(intra_in_p=0.15)),
 ]
+
+# What the baseline does not decode, each found by switching it back on alone
+# in the corpus with the rest of SUBSET kept (hw/baseline/README.md): with all
+# of these off, every corpus stream equals the model. A second PPS is dropped
+# and the first kept with one active reference index (num_ref_idx_l0_default_
+# active_minus1 0; the override is off, so every slice has one); several
+# reference frames in the DPB are fine. A picture one macroblock wide and more
+# than one high is widened to two, its cropping dropped.
+SUBSET = dict(p_pcm=0, max_slices=1, p_mmco=0, p_lt_idr=0, p_mods=0, p_override=0)
+
+
+def subset(cfg: G.Config) -> G.Config:
+    """`cfg` within the baseline's subset (SUBSET, one PPS with one active reference
+    index, not one macroblock wide)."""
+    kw = dict(SUBSET, pps=[{**cfg.pps[0], "nrl0": 0}])
+    if cfg.W == 1 and cfg.H > 1:
+        kw.update(W=2, crop=(0, 0, 0, 0))
+    return dataclasses.replace(cfg, **kw)
 
 
 def run(stream: bytes, want_bytes: int) -> tuple[bytes, list[str]]:
@@ -124,6 +146,8 @@ def main(argv=None) -> int:
     m.add_argument("--seeds", type=int, default=8)
     c = sub.add_parser("corpus")
     c.add_argument("names", nargs="*")
+    c = sub.add_parser("subset")
+    c.add_argument("names", nargs="*")
     o = sub.add_parser("one")
     o.add_argument("kwargs")
     o.add_argument("seed", type=int)
@@ -142,13 +166,13 @@ def main(argv=None) -> int:
             bad += ok < a.seeds
             print(f"{name:32s} {ok:>7d} of {a.seeds}", flush=True)
         return 1 if bad else 0
-    if a.cmd == "corpus":
+    if a.cmd in ("corpus", "subset"):
         import h264_corpus as C
         names = a.names or list(C.STREAMS)
         bad = 0
         for n in names:
             cfg, seed = C.STREAMS[n]
-            ok, why = check(cfg, seed)
+            ok, why = check(subset(cfg) if a.cmd == "subset" else cfg, seed)
             bad += not ok
             print(f"{n:14s} {'equal' if ok else 'DIFFER'}  {why}", flush=True)
         return 1 if bad else 0

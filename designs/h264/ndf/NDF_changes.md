@@ -5,6 +5,20 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-18 — Q-002: the subset the baseline decodes, and its Verilog simulated
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `open/Q-002.md` · prefix `Q` · baseline `spec-v0.1`
+- **Kind:** question
+- **Source:** `hw/baseline/sim.py subset` (the corpus regenerated within the
+  subset, under Bluesim and Verilator) and `sim.py --engine verilog` (the
+  emitted Verilog of `mkTH` under Verilator) against [[VER-MODEL-002]].
+- **Clauses added:** none.
+- **Clauses modified:** none. `Q-002` stays open: the subset is stated and
+  every corpus stream within it equals the model; the vendored sources are
+  simulated as Verilog; `synth` → `pnr` of the baseline remains.
+- **Invalidates:** nothing.
+
 ### 2026-12-17 — D-0018: h264_qpel's six-tap filter as a module of its own
 
 - **Author:** agent · **Commit:** this entry's
