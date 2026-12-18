@@ -39,7 +39,7 @@ pytest-xdist	verify	py:xdist=pytest-xdist	-	>=3.5	wt.sh verify runs scripts/test
 flock	verify	bin:flock	--version	-	wt.sh land cannot lock main
 Verilator	tests	bin:verilator	--version	=5.044	the simulation suites skip (fir, fir10ghz, ibex, cv32e40p, mempool, mempool-pulp, rtlsim's tests); the rtlsim and conform stages fail
 Yosys (on PATH)	tests	bin:yosys	-V	>=0.51	lint's and diff_equiv's tests skip; gen-rtl.sh --check and ndf2rtl.py's gate stop
-yosys-slang plugin	tests	run:"${YOSYS_EXE:-yosys}" -q -p 'plugin -i slang' && echo loads	out	-	test_lint's whole-read test skips (it reads YOSYS_EXE from the environment, which pytest does not take from local.env); the lint stage fails
+yosys-slang plugin	tests	run:for y in "${YOSYS_EXE:-}" "$(. hdl/scripts/local.env >/dev/null 2>&1; printf %s "${YOSYS_EXE:-}")" yosys; do [ -n "$y" ] && "$y" -q -p 'plugin -i slang' >/dev/null 2>&1 && { echo "loads: $y"; exit 0; }; done; echo "error: no yosys loads slang (YOSYS_EXE, local.env's, PATH)"; exit 1	out	-	test_lint's whole-read test skips (it tries YOSYS_EXE, then local.env's, then yosys on PATH, as this probe does); the lint stage fails
 tclsh	tests	run:echo 'puts [info patchlevel]' | tclsh	out	>=8.6	test_ndf2constraints' Tcl fallback test skips
 pandoc	tests	bin:pandoc	--version	>=3.1	test_build_report's render test skips; status reports render no HTML
 clang	tests	bin:clang-18|clang	--version	>=18	the app and kernel suites of mempool and mempool-pulp, and ibex's program test, skip

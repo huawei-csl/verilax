@@ -3,7 +3,9 @@
 
 The parsing is tested on text in the shape the tools print it. One test runs the
 whole read on a small SystemVerilog file when a yosys that loads the slang
-plugin is at hand (YOSYS_EXE, ORFS's), and is skipped otherwise: that is the test
+plugin is at hand -- YOSYS_EXE from the environment, else from
+hdl/scripts/local.env as the lint stage (flow.sh sources it) takes it, else
+`yosys` on PATH -- and is skipped otherwise: that is the test
 that says an attribute written in the source comes back off the elaborated
 design, and a latch, a loop, a truncation and an FSM are each seen.
 """
@@ -195,15 +197,41 @@ endmodule
 """
 
 
+LOCAL_ENV = Path(__file__).resolve().parents[2] / "hdl" / "scripts" / "local.env"
+
+
+def local_env_yosys() -> str:
+    """local.env's YOSYS_EXE, read by sourcing it as flow.sh does; "" without one.
+    pytest does not read local.env, and on the desktop the only yosys that loads
+    slang (ORFS's) is named there (P-0032)."""
+    if not LOCAL_ENV.is_file():
+        return ""
+    r = subprocess.run(["bash", "-c", '. "$1" >/dev/null 2>&1; printf %s "${YOSYS_EXE:-}"',
+                        "local.env", str(LOCAL_ENV)],
+                       capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
+    return r.stdout.strip()
+
+
 def slang_yosys() -> str | None:
-    y = os.environ.get("YOSYS_EXE") or shutil.which("yosys")
-    if not y:
-        return None
-    r = subprocess.run([y, "-q", "-p", "plugin -i slang"], capture_output=True, text=True)
-    return y if r.returncode == 0 else None
+    """The first of YOSYS_EXE, local.env's YOSYS_EXE and `yosys` on PATH that loads
+    the slang plugin, else None."""
+    seen = set()
+    for y in (os.environ.get("YOSYS_EXE"), local_env_yosys(), shutil.which("yosys")):
+        if not y or y in seen:
+            continue
+        seen.add(y)
+        try:
+            r = subprocess.run([y, "-q", "-p", "plugin -i slang"], capture_output=True, text=True,
+                               stdin=subprocess.DEVNULL, timeout=120)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if r.returncode == 0:
+            return y
+    return None
 
 
-@pytest.mark.skipif(slang_yosys() is None, reason="no yosys that loads the slang plugin (set YOSYS_EXE)")
+@pytest.mark.skipif(slang_yosys() is None, reason="no yosys that loads the slang plugin "
+                    "(set YOSYS_EXE, or name it in hdl/scripts/local.env)")
 def test_the_whole_read_finds_each_kind_and_brings_the_attributes_back(tmp_path, monkeypatch):
     monkeypatch.setenv("YOSYS_EXE", slang_yosys())
     src = tmp_path / "toy.sv"
