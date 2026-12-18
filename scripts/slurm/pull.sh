@@ -81,7 +81,8 @@ if [ "${LIST}" = yes ]; then
     step "on ${REMOTE}:${RDIR}"
     ssh -o BatchMode=yes "${REMOTE}" "cd ${RDIR}; \
         echo '-- job logs --'; ls -1t ${SLURM_LOGDIR}/*.out 2>/dev/null | head -20; \
-        echo '-- run records --'; ls -1dt designs/*/reports/status/logs/runs/*/ 2>/dev/null | head -10; \
+        echo '-- run records --'; ls -1dt designs/*/reports/status/logs/runs/*/ \
+            designs/*/build/*/reports/status/logs/runs/*/ 2>/dev/null | head -10; \
         echo '-- build trees --'; du -sh designs/*/build/ 2>/dev/null" | sed 's/^/  /'
     exit 0
 fi
@@ -186,12 +187,23 @@ pull_one "${SLURM_LOGDIR}/*.out" "${REPO_DIR}/${SLURM_LOGDIR}" "job logs"
 # 5833046's pnr record, TODO #140). So a run.tsv newer than its marker is new
 # too: rsync keeps the cluster's mtimes, and the marker is written here after.
 # Folding is order-independent besides: a row is never replaced by an older one.
+#
+# A VARIANT'S RUN (--hdl spire, a --build inside the design's build root) keeps
+# its record and its board under that root, designs/<d>/build/<variant>/
+# reports/status/, so those records are pulled too and each is folded into the
+# board under its own root, never the design's own: before, a cluster's Spire
+# record never came back and the variant board here was folded by hand
+# (P-0031; wt.sh's fold had the same gap, P-0027). Only the records and patches
+# under a variant root come back, not the rest of that build root (--build).
 PY="${REPO_DIR}/.venv/bin/python"; [ -x "${PY}" ] || PY=python3
 RSYNC+=(--exclude .folded)
 pull_rel "designs/*/reports/status/logs/runs" "run records"
 pull_rel "designs/*/reports/status/logs/patches" "patches"
+pull_rel "designs/*/build/*/reports/status/logs/runs" "variant run records"
+pull_rel "designs/*/build/*/reports/status/logs/patches" "variant patches"
 NEW_RUNS=()
-for r in "${REPO_DIR}"/designs/*/reports/status/logs/runs/*/; do
+for r in "${REPO_DIR}"/designs/*/reports/status/logs/runs/*/ \
+         "${REPO_DIR}"/designs/*/build/*/reports/status/logs/runs/*/; do
     [ -d "${r}" ] || continue
     [ ! -e "${r}.folded" ] || [ "${r}run.tsv" -nt "${r}.folded" ] && NEW_RUNS+=("$(r="${r%/}"; echo "${r#"${REPO_DIR}/"}")")
 done
@@ -217,6 +229,8 @@ else
                 || warn "${r##*/}: some created files could not be pulled"
             report_transfers "${out}" "${r##*/}: created files"
         fi
+        # The directory that owns the board: designs/<d>, or a variant's root
+        # designs/<d>/build/<variant>.
         design_dir="${r%%/reports/status/*}"
         if "${PY}" "${REPO_DIR}/scripts/flow_report.py" --run-dir "${REPO_DIR}/${r}" \
                --repo "${REPO_DIR}" --out-dir "${REPO_DIR}/${design_dir}/reports/status" \

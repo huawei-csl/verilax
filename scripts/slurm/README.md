@@ -7,7 +7,7 @@ whether it is running the code you think it is.
 |--------|--------------|
 | [`submit.sh`](submit.sh) | Sync, then queue a job. The entry point — everything else is called by it. |
 | [`sync.sh`](sync.sh) | Make the cluster checkout identical to this working tree, and prove it with a tree hash. Pushes only. |
-| [`pull.sh`](pull.sh) | Bring results back: job logs, run records and the files their MANIFEST created, optionally the whole build tree; then rebuild each design's status board locally from those records. Pulls only. |
+| [`pull.sh`](pull.sh) | Bring results back: job logs, run records and the files their MANIFEST created, optionally the whole build tree; then rebuild each design's status board, and each variant's (`--hdl spire`), locally from those records. Pulls only. |
 | [`pushback.sh`](pushback.sh) | Runs **on the cluster**, at the end of a job: delivers what the run wrote back to the developer host, so nobody has to remember to fetch it. |
 | [`setup.sh`](setup.sh) | Build the cluster side from nothing: repo, submodules, conda env, pyCircuit, `local.env`. Idempotent, so it is also the repair tool. |
 | [`batch.sh`](batch.sh) | The job script itself. Runs on the compute node; activates the environment and records provenance in the log. |
