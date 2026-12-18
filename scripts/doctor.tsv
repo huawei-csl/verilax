@@ -1,0 +1,68 @@
+# What a host needs for this repository's hooks, gates, tests and stages: read by
+# scripts/doctor.sh, which says what this host has against it. One row per tool.
+#
+#   tool     the name a skip or a stage's error uses for it
+#   need     hooks   a commit or push is refused without it (the hooks fail closed)
+#            verify  scripts/wt.sh verify cannot run, or runs differently
+#            tests   a test skips without it, so a green run here claims less
+#            flow    a stage stops, or measures with another tool than the reference
+#            hooks, verify and tests are probed in the environment pytest sees, which
+#            does not source hdl/scripts/local.env; flow after sourcing it, as
+#            flow.sh does.
+#   find     bin:<name>[|<name>...]   the first executable; a name with a / is a path
+#            py:<module>[=<dist>]     importable by the context's Python
+#            path:<path>              exists
+#            run:<shell>              exits 0; its first line of output is what was found
+#            ${VAR} and ${VAR:-default} are expanded; PY is the context's Python.
+#            Run from the checkout's root, with hdl/scripts/toolchains.sh sourced.
+#   version  bin: the arguments that print the version; run: `out` (its output is the
+#            version) or the arguments that make the path it printed say it; `-` none
+#   expect   =<v> the reference host's version, >=<v> a floor, `-` any. The reference
+#            host is the one these were last measured on; a host that differs is not
+#            wrong, but its green is not the same green.
+#   without  what is skipped or refused without it
+#
+# A test that skips for a missing tool names it as this file does, and every binary
+# a test looks up with shutil.which is a row here (scripts/tests/test_doctor.py).
+tool	need	find	version	expect	without
+git	hooks	bin:git	--version	>=2.31	wt.sh and the hooks stop: they read `rev-parse --path-format`, which needs 2.31
+Python (hooks)	hooks	bin:python3	--version	>=3.10	public_checks.py cannot run, so pre-commit, commit-msg and pre-push refuse everything
+gitleaks	hooks	bin:gitleaks	version	>=8.30.1	the secret scan fails closed: every commit and push is refused (.githooks/README.md installs it)
+trufflehog	hooks	bin:trufflehog	--version	>=3.100.1	the push-time secret scan fails closed: every push is refused
+hooks path	hooks	run:[ "$(git config core.hooksPath)" = .githooks ] && echo .githooks	out	-	commits run no hook at all, so nothing is checked: `git config core.hooksPath .githooks`
+forbidden-term list	hooks	path:.githooks/forbidden-terms.local.txt	-	-	the term scan fails closed and refuses every commit: copy .githooks/forbidden-terms.example.txt
+repo .venv	verify	path:.venv/bin/python	-	-	wt.sh verify and pytest fall back to python3, which may lack pyyaml and pytest
+Python (tests)	verify	bin:${PY}	--version	>=3.10	nothing in scripts/ runs (pyproject.toml: requires-python >=3.10)
+pyyaml	verify	py:yaml=pyyaml	-	>=6.0	the harness, design and ledger gates and the params stage cannot read their YAML
+pytest	verify	py:pytest	-	>=8.0	wt.sh verify cannot run scripts/tests, and no design suite runs
+pytest-xdist	verify	py:xdist=pytest-xdist	-	>=3.5	wt.sh verify runs scripts/tests in one process: ~80 s instead of ~15 s
+flock	verify	bin:flock	--version	-	wt.sh land cannot lock main
+Verilator	tests	bin:verilator	--version	=5.044	the simulation suites skip (fir, fir10ghz, ibex, cv32e40p, mempool, mempool-pulp, rtlsim's tests); the rtlsim and conform stages fail
+Yosys (on PATH)	tests	bin:yosys	-V	>=0.51	lint's and diff_equiv's tests skip; gen-rtl.sh --check and ndf2rtl.py's gate stop
+yosys-slang plugin	tests	run:"${YOSYS_EXE:-yosys}" -q -p 'plugin -i slang' && echo loads	out	-	test_lint's whole-read test skips (it reads YOSYS_EXE from the environment, which pytest does not take from local.env); the lint stage fails
+tclsh	tests	run:echo 'puts [info patchlevel]' | tclsh	out	>=8.6	test_ndf2constraints' Tcl fallback test skips
+pandoc	tests	bin:pandoc	--version	>=3.1	test_build_report's render test skips; status reports render no HTML
+clang	tests	bin:clang-18|clang	--version	>=18	the app and kernel suites of mempool and mempool-pulp, and ibex's program test, skip
+llvm-objcopy	tests	bin:llvm-objcopy-18|llvm-objcopy	--version	>=18	ibex's program test skips
+RISC-V GNU toolchain	tests	bin:${RISCV_PREFIX:-riscv-none-elf-}gcc	--version	>=15.2	the RTL-sim, app and kernel suites of mempool and mempool-pulp skip; the fw stage fails
+ffmpeg	tests	bin:${H264_ORACLE_FFMPEG:-ffmpeg}	-version	>=6.1	h264's oracle has no decoder, so its conformance tests skip
+KLayout	tests	run:hdl/scripts/klayout-capped.sh --resolve	-v	=0.28.12	test_drc_subset's vendored-deck test skips; pnr's GDS merge and signoff's DRC stop
+systemd-run scope	tests	run:systemd-run --user --scope --quiet -p MemoryMax=64M -p MemorySwapMax=0 -- true && echo scope	out	-	test_klayout_capped's cap tests skip, and KLayout runs with no memory cap
+ORFS platform (asap7)	tests	path:${ORFS_DIR}/platforms/asap7	-	-	the platform tests of test_noise and test_report_tech_tools skip; synth, pnr and signoff stop (populate toolchains/openroad)
+PULP suite	tests	run:hdl/scripts/pulp-suite.sh check	out	-	ibex's and cv32e40p's suites skip (hdl/scripts/pulp-suite.sh fetch)
+pycryptodome	tests	py:Crypto=pycryptodome	-	>=3.20	the regenerated AES suite's known-answer test skips
+Python (flow)	flow	bin:${PYTHON:-python3}	--version	>=3.10	no stage runs: local.env's PYTHON is the interpreter every stage uses
+click	flow	py:click	-	-	the rtl stage's pyCircuit front end cannot start
+matplotlib	flow	py:matplotlib	-	>=3.7	experiments' plot.py and report/build.py stop, saying so
+Yosys (YOSYS_EXE)	flow	bin:${YOSYS_EXE:-yosys}	-V	=0.63	synth, lec and ORFS run another Yosys, so their netlists and verdicts are not the reference host's
+OpenROAD	flow	bin:${OPENROAD_EXE:-openroad}	-version	=26Q1-2938-g0e2d771c5e	pnr, signoff and power stop; another build gives another layout
+OpenSTA	flow	bin:${OPENSTA_EXE:-sta}	-version	=3.1.0	the timing reports of synth, pnr and signoff stop
+eqy	flow	bin:${EQY:-eqy}	--version	=0.63	the diff-equiv stage refuses: no eqy (toolchains/README.md builds it)
+sv2v	flow	bin:${SV2V:-sv2v}	--version	>=0.0.13	the rtl stage cannot lower SystemVerilog for the designs that need it
+g++	flow	bin:g++	--version	>=13	rtlsim and check-pycc cannot build their models
+cmake	flow	bin:cmake	--version	>=3.20	the esl and model stages cannot build
+pyCircuit compiler	flow	path:${PYCIRCUIT_ROOT}/.pycircuit_out/toolchain/install/bin/pycircuit	-	-	a pyCircuit design's rtl, backends and check-pycc stages stop (toolchains/README.md builds it)
+Spire	flow	run:hdl/scripts/spire-toolchain.sh check	out	-	a Spire design's rtl stage stops (hdl/scripts/spire-toolchain.sh install)
+bsc	flow	run:hdl/scripts/bsc-toolchain.sh check	out	-	a Bluespec design's rtl stage stops (hdl/scripts/bsc-toolchain.sh install)
+Chisel (mill, firtool)	flow	run:hdl/scripts/chisel-toolchain.sh check	out	-	a Chisel design's rtl stage stops (hdl/scripts/chisel-toolchain.sh install)
+DMTCP	flow	bin:${LONGRUN_DMTCP:+${LONGRUN_DMTCP}/bin/}dmtcp_launch	--version	-	a long OpenROAD step cannot be checkpointed (optional: LONGRUN_DMTCP)

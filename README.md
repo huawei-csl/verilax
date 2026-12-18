@@ -142,6 +142,15 @@ the git-ignored `hdl/scripts/local.env` is where a host's paths go. The `deps`
 stage names whichever one is absent, up front, instead of letting a later stage
 die on it.
 
+What a host has against all of it — the hooks' secret scanners, the gates'
+Python packages, every binary a test skips without, and the flow's tools — is
+one command, `scripts/doctor.sh`. It reads the declarations in
+[`scripts/doctor.tsv`](scripts/doctor.tsv), prints each tool's version against
+the one expected and what is skipped or refused without it, and exits non-zero
+when the host cannot commit or run `scripts/wt.sh verify`. A green suite on a
+host where it lists a test's tool as missing claims less than one where it
+does not, so run it on a new host first, and again when a tool is upgraded.
+
 ```sh
 scripts/flow.sh --design fir              # every stage in order, gaps reported
 scripts/flow.sh --design fir --to rtl     # stop after a stage
