@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
-"""MIT's decoder (Bluesim, `build.sh bluesim`) held to the golden model, frame for frame.
+"""MIT's decoder (Bluesim or its Verilog) held to the golden model, frame for frame.
 
-    designs/h264/hw/baseline/sim.py matrix [--seeds N]     # the partition table below
-    designs/h264/hw/baseline/sim.py corpus [name ...]      # VER-STREAM-001's corpus streams
-    designs/h264/hw/baseline/sim.py one '<Config kwargs>' <seed>
+    designs/h264/hw/baseline/sim.py [--engine E] matrix [--seeds N]   # the partition table below
+    designs/h264/hw/baseline/sim.py [--engine E] corpus [name ...]    # VER-STREAM-001's corpus streams
+    designs/h264/hw/baseline/sim.py [--engine E] one '<Config kwargs>' <seed>
+
+`--engine bluesim` (the default) runs `build.sh bluesim`'s executable;
+`--engine verilog` runs `build.sh verilator`'s, the Verilog the compiler
+emitted for `mkTH` (the decoder `mkH264` and the harness around it) under
+Verilator. Both are the same harness, read the same files and print the same
+lines.
 
 Each stream is generated (tests/h264_gen.py), decoded by the model
 (tests/h264_model.py) and written as upstream's harness `mkTH` reads it
@@ -16,9 +22,9 @@ reference, no marking operations) with P macroblock types restricted one class
 at a time, so a mismatch names the class that causes it. The harness prints
 several trace lines a cycle; this reads them from a pipe and keeps none.
 
-Needs the Bluesim executable (`build.sh bluesim`, under the build root or
-H264_BASELINE_OUT) and the bsc toolchain; it says first whether that build
-has fixes/ (`H264_BASELINE_FIXES`). Stdlib only.
+Needs that engine's executable (under the build root or H264_BASELINE_OUT)
+and the bsc toolchain; it says first which engine and whether the build has
+fixes/ (`H264_BASELINE_FIXES`). Stdlib only.
 """
 
 from __future__ import annotations
@@ -40,7 +46,8 @@ import h264_gen as G      # noqa: E402
 import h264_model as M    # noqa: E402
 
 OUT = Path(os.environ.get("H264_BASELINE_OUT", REPO / "designs" / "h264" / "build" / "baseline"))
-TH = OUT / "bluesim" / "th"
+ENGINES = {"bluesim": OUT / "bluesim" / "th", "verilog": OUT / "verilator" / "th"}
+TH = ENGINES["bluesim"]
 TC = REPO / "hdl" / "scripts" / "bsc-toolchain.sh"
 CYCLES = 50_000_000
 
@@ -62,11 +69,17 @@ def run(stream: bytes, want_bytes: int) -> tuple[bytes, list[str]]:
     """mkTH on `stream`: the samples it printed (at most `want_bytes` + 1) and its
     first ERROR lines."""
     if not TH.exists():
-        raise SystemExit(f"sim.py: no {TH} — run designs/h264/hw/baseline/build.sh bluesim")
+        what = "verilator" if TH == ENGINES["verilog"] else "bluesim"
+        raise SystemExit(f"sim.py: no {TH} — run designs/h264/hw/baseline/build.sh {what}")
+    # Bluesim stops itself at CYCLES. The Verilog has no such switch (mkTH's own
+    # time-out is 600 M cycles), so for both the run is also ended here at the
+    # first `CCLCycleCount` line (mkTH prints one every 32 cycles) past CYCLES:
+    # a decoder that stalls is stopped at the same cycle under either engine.
+    cmd = [str(TC), "run", str(TH), "-m", str(CYCLES)] if TH == ENGINES["bluesim"] else [str(TH)]
     with tempfile.TemporaryDirectory(prefix="h264-baseline-") as wd:
         Path(wd, "input.hex").write_text("".join(f"{b:02x}\n" for b in stream))
         Path(wd, "input_size.hex").write_text(f"{len(stream):08x}\n")
-        p = subprocess.Popen([str(TC), "run", str(TH), "-m", str(CYCLES)], cwd=wd,
+        p = subprocess.Popen(cmd, cwd=wd,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=1 << 20)
         out, errs = bytearray(), []
         assert p.stdout is not None
@@ -77,6 +90,8 @@ def run(stream: bytes, want_bytes: int) -> tuple[bytes, list[str]]:
                     break
             elif line.startswith(b"ERROR") and len(errs) < 5:
                 errs.append(line.decode(errors="replace").strip())
+            elif line.startswith(b"CCLCycleCount ") and int(line[14:]) > CYCLES:
+                break
         p.kill()
         p.wait()
     return bytes(out), errs
@@ -101,7 +116,9 @@ def check_stream(stream: bytes) -> tuple[bool, str]:
 
 
 def main(argv=None) -> int:
+    global TH
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--engine", choices=sorted(ENGINES), default="bluesim")
     sub = ap.add_subparsers(dest="cmd", required=True)
     m = sub.add_parser("matrix")
     m.add_argument("--seeds", type=int, default=8)
@@ -111,9 +128,10 @@ def main(argv=None) -> int:
     o.add_argument("kwargs")
     o.add_argument("seed", type=int)
     a = ap.parse_args(argv)
+    TH = ENGINES[a.engine]
     fx = OUT / "src" / ".fixes"
     state = fx.read_text().strip() if fx.exists() else "?"
-    print({"1": "build: with fixes/", "0": "build: WITHOUT fixes/ (upstream as written)"}.get(
+    print(f"engine: {a.engine}; " + {"1": "build: with fixes/", "0": "build: WITHOUT fixes/ (upstream as written)"}.get(
         state, "build: fixes/ state not recorded"), flush=True)
 
     if a.cmd == "matrix":

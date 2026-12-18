@@ -3,7 +3,7 @@
 # MIT's Bluespec H.264 decoder (../upstream/release/), patched for today's
 # compiler and compiled: Verilog for the flow, Bluesim for a quick run.
 #
-#   designs/h264/hw/baseline/build.sh [verilog|bluesim|all]   # default: verilog
+#   designs/h264/hw/baseline/build.sh [verilog|bluesim|verilator|all]   # default: verilog
 #
 # Writes under the design's build root, designs/h264/build/baseline/:
 #
@@ -14,7 +14,10 @@
 #               five line-buffer memories, the frame buffer, the input and output)
 #   bluesim/th  `bsc -sim` of mkTH, run as `bsc-toolchain.sh run .../th`; it
 #               reads input.hex / input_size.hex from its working directory
-#   build.log   both compilers' output
+#   verilator/th  mkTH's emitted Verilog (verilog/ plus the compiler's own
+#               primitives and main.v) compiled by Verilator: the same harness
+#               at the Verilog level, run the same way from its working directory
+#   build.log   the compilers' output
 #
 # The vendored files are never edited: every change the 2007 sources need is a
 # patch here, with its reason at its head (README.md). Two sets: patches/ for
@@ -37,7 +40,7 @@ WHAT="${1:-verilog}"
 die()  { printf '\033[31m[baseline] error:\033[0m %s\n' "$*" >&2; exit 1; }
 step() { printf '\033[36m[baseline]\033[0m %s\n' "$*" >&2; }
 
-case "${WHAT}" in verilog|bluesim|all) ;; *) die "usage: $0 [verilog|bluesim|all]" ;; esac
+case "${WHAT}" in verilog|bluesim|verilator|all) ;; *) die "usage: $0 [verilog|bluesim|verilator|all]" ;; esac
 case "${OUT}" in /*) ;; *) die "H264_BASELINE_OUT must be absolute" ;; esac
 case "${OUT}" in *..*) die "H264_BASELINE_OUT must not contain .." ;; esac
 
@@ -65,7 +68,7 @@ LOG="${OUT}/build.log"
 bsc() { (cd "${OUT}/src" && "${BSC_TC}" run bsc "$@") >> "${LOG}" 2>&1 \
             || { tail -30 "${LOG}" >&2; die "bsc $* failed — ${LOG#"${REPO}/"}"; }; }
 
-if [ "${WHAT}" != bluesim ]; then
+if [ "${WHAT}" = verilog ] || [ "${WHAT}" = all ] || [ "${WHAT}" = verilator ]; then
     step "bsc -verilog mkH264, mkTH -> ${OUT#"${REPO}/"}/verilog"
     rm -rf "${OUT}/verilog" "${OUT}/bdir-v"; mkdir -p "${OUT}/verilog" "${OUT}/bdir-v"
     for top in mkH264 mkTH; do
@@ -75,12 +78,28 @@ if [ "${WHAT}" != bluesim ]; then
     step "$(ls "${OUT}/verilog" | wc -l) Verilog modules"
 fi
 
-if [ "${WHAT}" != verilog ]; then
+if [ "${WHAT}" = bluesim ] || [ "${WHAT}" = all ]; then
     step "bsc -sim mkTH -> ${OUT#"${REPO}/"}/bluesim/th"
     rm -rf "${OUT}/bluesim"; mkdir -p "${OUT}/bluesim"
     bsc -u -sim -bdir "${OUT}/bluesim" -simdir "${OUT}/bluesim" -p '.:%/Libraries' -g mkTH mkTH.bsv
     bsc -sim -e mkTH -bdir "${OUT}/bluesim" -simdir "${OUT}/bluesim" -o "${OUT}/bluesim/th"
     [ -x "${OUT}/bluesim/th" ] || die "no Bluesim executable written"
+fi
+
+if [ "${WHAT}" = verilator ] || [ "${WHAT}" = all ]; then
+    command -v verilator >/dev/null || die "verilator is not on PATH"
+    step "verilator mkTH -> ${OUT#"${REPO}/"}/verilator/th"
+    rm -rf "${OUT}/verilator"; mkdir -p "${OUT}/verilator"
+    BSVLIB=$("${BSC_TC}" run sh -c 'printf %s "$BLUESPECDIR"')/Verilog
+    [ -f "${BSVLIB}/main.v" ] || die "no main.v in the compiler's Verilog library ${BSVLIB}"
+    # main.v (the compiler's) drives CLK and RST_N of `TOP; every other module is
+    # found by name in verilog/ first, then the compiler's library.
+    verilator --binary --timing -O3 -j "$(nproc)" -Wno-fatal -Wno-lint -Wno-style \
+        --top-module main -DTOP=mkTH -y "${OUT}/verilog" -y "${BSVLIB}" +libext+.v \
+        "${BSVLIB}/main.v" --Mdir "${OUT}/verilator/obj" -o ../th >> "${LOG}" 2>&1 \
+        || { tail -30 "${LOG}" >&2; die "verilator failed — ${LOG#"${REPO}/"}"; }
+    [ -x "${OUT}/verilator/th" ] || die "no Verilator executable written"
+    printf "%s\n" "$(verilator --version)" > "${OUT}/verilator/.version"
 fi
 step "done — ${LOG#"${REPO}/"}"
 }; exit
