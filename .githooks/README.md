@@ -25,6 +25,12 @@ all of them. A remote named in `git config --add verilax.privateRemote <name>`
 published passes with `PUBLIC_CHECKS_SKIP=<check>[,<check>]`; `--no-verify` is
 never the way, since it skips the secret scan and the term list as well.
 
+`commit-msg` also runs `subject-length.sh`, which **warns and never refuses**
+when the subject — the first line that is not a comment or blank — is over 100
+characters (`SUBJECT_MAX` changes the limit). A subject is what `git log
+--oneline` shows: say what changed there, and put the measurements, the
+reasons and the evidence in the body.
+
 ### The scanners
 
 gitleaks and trufflehog must be on `PATH`; without them the hooks fail closed.

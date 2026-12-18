@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
 dir=$(dirname "$0")
+"$dir/subject-length.sh" "$1"
 "$dir/scan-forbidden.sh" --file "$1" || exit 1
 exec python3 "$dir/public_checks.py" message "$1"

@@ -177,3 +177,28 @@ def test_the_published_history_has_no_secrets_or_leaks_beyond_session_ids():
     r = run(ROOT, "python3", str(CHECKS), "range", "HEAD",
             env={"PUBLIC_CHECKS_SKIP": "secrets,session-id"})
     assert r.returncode == 0, r.stderr
+
+
+# ── the subject's soft limit: a warning, never a refusal ─────────────────────
+
+SUBJECT = ROOT / ".githooks" / "subject-length.sh"
+
+
+@pytest.mark.parametrize("subject,warns", [
+    ("x" * 99 + "\u2014", False),         # 100 characters, 102 bytes: at the limit
+    ("x" * 100 + "\u2014", True),
+    ("short", False),
+])
+def test_long_subject_warns_and_passes(tmp_path, subject, warns):
+    msg = tmp_path / "msg"
+    msg.write_text(f"# a comment git strips\n\n{subject}\n\n{'body ' * 40}\n")
+    for args, stdin in (([str(msg)], None), (["-"], msg.read_text())):
+        r = subprocess.run([str(SUBJECT), *args], input=stdin, capture_output=True, text=True,
+                           env={**os.environ, "LC_ALL": "C"})
+        assert r.returncode == 0
+        assert ("101 characters" in r.stderr) == warns, r.stderr
+
+
+def test_commit_msg_hook_runs_the_subject_check():
+    hook = (ROOT / ".githooks" / "commit-msg").read_text()
+    assert '"$dir/subject-length.sh" "$1"' in hook
