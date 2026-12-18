@@ -79,6 +79,32 @@ Verilog satisfies the acceptance suite at `conform-rtl`, 100 % matched (run
   covers 67 streams, 1 493 frames, 16 224 768 samples and 71 refusals in
   classes 1–10, over 28 176 267 cycles.
 
+## Place and route at 2.5 ns (2026-12-18)
+
+At `4e4264dc` (Spire at the same pin), the command
+`scripts/flow.sh --design h264 --hdl spire -k pnr drift conform-pnr signoff
+power ir-em antenna` ran on the cluster (run `status_h264_spire_4e4264d`,
+yosys 0.69, OpenROAD 26Q1, line buffers as FakeRAM macros). Every figure comes
+from **a single run**. No noise floor has been measured for this design.
+
+- **`pnr`**: PARTIAL. The layout **routes, but it misses the clock**. Routed
+  area is 32 399 µm² at 42 % utilisation, with 0 DRC violations in
+  `5_route_drc.rpt`. Setup slack at TT is −1 060 ps, TNS −2 073 ns, with
+  4 850 violating endpoints. That is an Fmax of 280.9 MHz, against the
+  400 MHz [CON-TIME-001](../ndf/40-constraints/constraints.md) states.
+  FF setup is −187 ps. Hold is met at TT (+43 ps) and FF (+21 ps). There are
+  71 max-slew violations. Peak memory was 55.9 GiB, and the run took 3.2 hours.
+  The worst path starts at a register in `h264_sd` and runs through about 100
+  cells, with no register in between, to the output `err_code`, which carries
+  a 500 ps output delay. Timing repair already reported −994 ps before
+  placement, so the depth is in the logic, not in the layout.
+- **`drift`**: routed area is 1.21 times `synth`'s, within its [0.5, 1.5]
+  limit.
+- **`conform-pnr`**: the routed netlist satisfies the acceptance suite. 80
+  tests passed, and 2 585 of 2 585 results matched over 67 streams.
+- `signoff`, `power`, `ir-em` and `antenna` did not run. They do not act on a
+  `pnr` that its own stage returned as PARTIAL.
+
 Running a unit by hand:
 
 ```sh
