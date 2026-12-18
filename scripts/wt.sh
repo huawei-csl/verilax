@@ -158,10 +158,12 @@ init_subs() {
 # Live flow runs and experiments in a tree. Moving its HEAD no longer touches
 # them -- each reads a frozen copy (scripts/src_copy.sh, TODO #156) -- but its
 # build roots are theirs: a design with a live run is not folded into, and a
-# worktree with one is not removed.
+# worktree with one is not removed. A variant's run (--hdl spire) holds its lock
+# in the variant's own root, designs/<d>/build/<variant>/ (P-0027).
 live_runs() {
   local top=$1 f pid
   for f in "$top"/designs/*/build*/.flow.pid "$top"/designs/*/build*/.experiment.pid \
+           "$top"/designs/*/build/*/.flow.pid "$top"/designs/*/build/*/.experiment.pid \
            "$top"/build/*/.flow.pid "$top"/build/*/.experiment.pid; do
     [ -f "$f" ] || continue
     pid=$(cat "$f" 2>/dev/null) || continue
@@ -618,9 +620,16 @@ carry_untracked() {
 # and its patch, its design's build root (never over a newer file), then
 # flow_report.py rebuilds the board over the main checkout's files. Oldest
 # first; a row is never replaced by an older one.
+#
+# A variant's run (--hdl spire, a run at another --build inside the design's
+# build root) keeps its board and records under that root,
+# designs/<d>/build/<variant>/reports/status/, and is folded the same way into
+# that board, never the design's own: the glob once saw only the first, and
+# `rm` removed run-168e-spire's two Spire records unfolded and silently (P-0027).
 unfolded_runs() {
   local top=$1 r d
-  for r in "$top"/designs/*/reports/status/logs/runs/*/; do
+  for r in "$top"/designs/*/reports/status/logs/runs/*/ \
+           "$top"/designs/*/build/*/reports/status/logs/runs/*/; do
     [ -f "$r/meta.tsv" ] || continue
     r=${r%/}; r=${r#"$top/"}
     [ -e "$PRIMARY/$r/.folded" ] && continue
@@ -636,6 +645,10 @@ fold_runs() {
   [ ${#runs[@]} -gt 0 ] || return 0
   py=python3; [ -x "$PRIMARY/.venv/bin/python" ] && py=$PRIMARY/.venv/bin/python
   for r in "${runs[@]}"; do
+    # The directory that owns the board: designs/<d>, or a variant's root
+    # designs/<d>/build/<variant>. A live variant run is under the first too,
+    # so the design's own records wait for it; a live run of the design's own
+    # does not hold up its variant's.
     design=${r%%/reports/status/*}
     # A design whose run is live in the main checkout is writing that board
     # and that build root now; its records wait for the next land or rm.
@@ -674,6 +687,20 @@ fold_runs() {
          grep -rlI --include='*.d' --include='*.mk' -F "$top/" "$PRIMARY/$build" 2>/dev/null |
            xargs -r -n1 dirname | sort -u | while IFS= read -r dir; do
              find "$dir" -maxdepth 1 -type f \( -name '*.d' -o -name '*.mk' -o -name '*.o' -o -name '*.a' \) -delete
+           done
+         # gen-rtl's filelist names its sources by absolute path, and so do the
+         # scripts synth and lec write: carried as they are, they name the
+         # removed worktree, and the next synth in main FAILed on fir6_top.f
+         # (aes-drc's land, 2026-12-16; P-0027). They name the files carried
+         # beside them (build roots are under designs/), so the worktree's path
+         # there becomes the main checkout's; the mtime stays, so --freshness
+         # reads the stage as it was.
+         grep -rlI --include='*.f' --include='*.ys' --include='*.tcl' -F "$top/designs/" "$PRIMARY/$build" 2>/dev/null |
+           while IFS= read -r f; do
+             ref=$(mktemp) && touch -r "$f" "$ref" &&
+               FROM="$top/designs/" TO="$PRIMARY/designs/" perl -pi -e 's/\Q$ENV{FROM}\E/$ENV{TO}/g' "$f" &&
+               touch -r "$ref" "$f"
+             rm -f "$ref"
            done ;;
     esac
     if "$py" "$PRIMARY/scripts/flow_report.py" --run-dir "$PRIMARY/$r" --repo "$PRIMARY" \

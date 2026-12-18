@@ -10,9 +10,11 @@ re-run, which matters when the interesting runs are the slow ones.
 
 Output is `<out-dir>/status_<design>_<sha>[_dirty<patchid>].md` plus the same
 file built through `scripts/build_report.py`, so every report in this
-repository shares one theme and one build path. `<out-dir>` defaults to
-`designs/<design>/reports/status/`, which is gitignored: a run's record is an
-artifact of the tree, not a change to it.
+repository shares one theme and one build path. `<out-dir>` defaults to the
+board flow.sh wrote the run into: `designs/<design>/reports/status/`, or for a
+run built under another root (`--hdl spire`, `--build`) that root's own
+`reports/status/` -- both gitignored: a run's record is an artifact of the tree,
+not a change to it.
 
 The run record names its design (`meta.tsv`), and every path in the figure is a
 template resolved against that design's build root and top module — nineteen
@@ -3337,6 +3339,29 @@ def run_grid(hist: list[dict], order: list[str]) -> list[str]:
     return out
 
 
+def default_out_dir(meta: dict, repo: Path | None = None) -> Path:
+    """The board a record belongs to when no --out-dir names one: where flow.sh put it.
+
+    flow.sh writes a run built under its design's own `build:` root into
+    `designs/<design>/reports/status/`, and a run built under any other root --
+    a variant's (`--hdl spire`: `designs/<d>/build/spire`) or `--build`'s -- into
+    `<that root>/reports/status/`, and records the root as `design_build`. So
+    the record answers the question itself. Defaulting to the design's own board
+    regardless once folded aes's Spire run over 20 of its pyCircuit rows
+    (2026-12-17, P-0027). Relative to `repo` when given, else to the cwd.
+    """
+    base = repo or Path(".")
+    design = meta.get("design", "unknown")
+    build = meta.get("design_build", "").rstrip("/")
+    try:
+        own = HM.DM.load(design, hdl="").build.rstrip("/")
+    except SystemExit:           # a design this tree no longer has
+        own = ""
+    if build and build != (own or f"designs/{design}/build"):
+        return base / build / "reports" / "status"
+    return base / "designs" / design / "reports" / "status"
+
+
 def load(run_dir: Path, out_dir: Path | None = None, repo: Path | None = None):
     """Everything a board is made of, read from disk, as a namespace.
 
@@ -3354,8 +3379,8 @@ def load(run_dir: Path, out_dir: Path | None = None, repo: Path | None = None):
         meta["repo"] = str(repo.resolve())
     # Derived from the run rather than defaulted to a fixed path: a report
     # belongs beside the design it measured, and the run record is the only
-    # thing here that knows which design that was.
-    out_dir = out_dir or Path("designs") / meta.get("design", "unknown") / "reports" / "status"
+    # thing here that knows which design that was, and which build root.
+    out_dir = out_dir or default_out_dir(meta, repo)
     out_dir.mkdir(parents=True, exist_ok=True)
     rows_ = read_tsv(run_dir / "run.tsv")
     if not rows_ and not meta.get("running"):
@@ -4594,7 +4619,9 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--run-dir", type=Path, required=True)
     ap.add_argument("--out-dir", type=Path, default=None,
-                    help="default: designs/<design>/reports/status, from the run's own meta.tsv")
+                    help="default: the board flow.sh wrote the run into, from its meta.tsv -- "
+                         "designs/<design>/reports/status, or <design_build>/reports/status "
+                         "for a run built under another root (--hdl, --build)")
     ap.add_argument("--no-html", action="store_true")
     ap.add_argument("--repo", type=Path, default=None,
                     help="the checkout whose build root the files are in, when it is not "

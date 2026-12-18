@@ -91,6 +91,21 @@ def test_load_returns_none_when_there_is_nothing_to_render(tmp_path):
     assert FR.load(run_dir2, tmp_path / "out2", tmp_path) is not None
 
 
+def test_load_without_an_out_dir_renders_into_the_board_the_record_names(tmp_path):
+    """P-0027: a variant's record defaulted to the design's own board, and on
+    2026-12-17 folded aes's Spire run over 20 of its pyCircuit rows."""
+    for build, board in (("designs/fir/build/spire", "designs/fir/build/spire/reports/status"),
+                         ("designs/fir/build", "designs/fir/reports/status")):
+        run_dir = _run(tmp_path / build.replace("/", "_"), [("deps", "ok", "3")])
+        meta = run_dir / "meta.tsv"
+        meta.write_text(meta.read_text().replace("design_build\tbuild\n", f"design_build\t{build}\n"))
+        ld = FR.load(run_dir, None, tmp_path)
+        assert ld.out_dir == tmp_path / board
+        assert "status_t1" in (tmp_path / board / "logs" / "stages.tsv").read_text()
+        if "spire" in build:     # the variant's record never touched the design's own board
+            assert not (tmp_path / "designs/fir/reports/status").exists()
+
+
 # ------------------------------------------------------------------- derive
 
 def _ld(rows, state, **over) -> SimpleNamespace:

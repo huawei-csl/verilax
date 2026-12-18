@@ -56,7 +56,11 @@ change to a stage is proven by running the stage, not by these gates.
    into the main checkout first. A flow run's ignored board and records are
    **folded**: each record the main checkout lacks is copied with its build root
    (hardlinked, never over a newer file) and `flow_report.py` rebuilds the board.
-   A design with a live run in the main checkout is not folded, and that, a board
+   A variant's record (`--hdl spire`, under `designs/<d>/build/<variant>/`) is
+   folded into the variant's own board, never the design's, and the filelists
+   and synth/lec scripts carried with a build root are rewritten to name the main
+   checkout. Folding by hand: `flow_report.py --run-dir <record>` already renders
+   into the board its `meta.tsv`'s `design_build` names. A design with a live run in the main checkout is not folded, and that, a board
    that will not rebuild, or a path holding something different keeps the
    worktree; the next `land` or `rm` folds it. `land --keep` skips the removal
    (folding still happens).

@@ -412,3 +412,78 @@ def test_a_symlink_never_replaces_a_file_in_main(flow_repo: Path) -> None:
     wt(t, "land")
     assert not gds.is_symlink() and gds.read_text() == "main's layout\n"
     assert not (flow_repo / "designs/d/build/pnr/new.lnk").is_symlink()
+
+
+# A variant's run (--hdl spire) keeps its board and records under its own root,
+# designs/<d>/build/<variant>/reports/status/. The fold saw only the design's own
+# board, so `rm` removed run-168e-spire's two Spire records unfolded and said
+# nothing (P-0027). It folds them into the variant's board, never the design's.
+VRUNS = "designs/d/build/spire/reports/status/logs/runs"
+
+
+def variant_run(tree: Path, name: str, date: str, out: str) -> None:
+    rec = tree / VRUNS / name
+    rec.mkdir(parents=True)
+    (rec / "meta.tsv").write_text(f"name\t{name}\ndesign\td\ndesign_build\tdesigns/d/build/spire\n"
+                                  f"design_hdl\tspire\ndate\t{date}\n")
+    (rec / ".folded").write_text("")
+    (tree / "designs/d/build/spire/out.txt").write_text(out)
+
+
+def test_land_folds_a_variant_run_into_the_variants_board(flow_repo: Path) -> None:
+    t = new(flow_repo, "job")
+    commit_in(t, "b.txt", "b\n")
+    variant_run(t, "run_v", "2026-12-15 12:00 UTC", "spire\n")
+    stamp(t)
+    r = wt(t, "land")
+    assert "folded run_v into designs/d/build/spire/reports/status" in r.stderr and not t.exists()
+    assert (flow_repo / VRUNS / "run_v/.folded").exists()
+    assert (flow_repo / "designs/d/build/spire/reports/status/status.md").read_text() == f"run_v {flow_repo}\n"
+    assert (flow_repo / "designs/d/build/spire/out.txt").read_text() == "spire\n"
+    assert not (flow_repo / "designs/d/reports/status").exists()       # the design's own board untouched
+
+
+def test_rm_refuses_a_variant_run_it_cannot_fold(flow_repo: Path) -> None:
+    t = new(flow_repo, "job")
+    variant_run(t, "run_v", "2026-12-15 12:00 UTC", "spire\n")
+    (flow_repo / "report-fails").write_text("")
+    r = wt(flow_repo, "rm", "job", ok=False)
+    assert r.returncode != 0 and "status board lacks" in r.stderr and t.exists()
+    (flow_repo / "report-fails").unlink()
+    wt(flow_repo, "rm", "job")
+    assert not t.exists() and (flow_repo / VRUNS / "run_v/.folded").exists()
+
+
+def test_rm_refuses_a_live_variant_run(flow_repo: Path) -> None:
+    t = new(flow_repo, "job")
+    proc = subprocess.Popen(["bash", "-c", "exec -a flow.sh sleep 300"])
+    try:
+        pid = t / "designs/d/build/spire/.flow.pid"
+        pid.parent.mkdir(parents=True)
+        pid.write_text(f"{proc.pid}\n")
+        r = wt(flow_repo, "rm", "job", ok=False)
+        assert r.returncode != 0 and "live run" in r.stderr and t.exists()
+    finally:
+        proc.kill()
+        proc.wait()
+
+
+def test_a_carried_filelist_names_the_main_checkout(flow_repo: Path) -> None:
+    """aes-drc's land, 2026-12-16: main's fir6_top.f named the removed worktree
+    and synth FAILed there. Logs, a record of what ran, keep the path they ran at."""
+    t = new(flow_repo, "job")
+    commit_in(t, "b.txt", "b\n")
+    flow_run(t, "run_b", "2026-10-14 12:00 UTC", "x\n")
+    build = t / "designs/d/build"
+    (build / "d.f").write_text(f"// generated\n{build}/d.v\n")
+    (build / "synth").mkdir()
+    (build / "synth/synth.ys").write_text(f"read_verilog -f {build}/d.f\n")
+    (build / "synth/synth.log").write_text(f"reading {build}/d.f\n")
+    os.utime(build / "d.f", (1_700_000_000, 1_700_000_000))
+    stamp(t)
+    wt(t, "land")
+    main = flow_repo / "designs/d/build"
+    assert (main / "d.f").read_text() == f"// generated\n{main}/d.v\n"
+    assert (main / "d.f").stat().st_mtime == 1_700_000_000          # --freshness sees the same stage
+    assert (main / "synth/synth.ys").read_text() == f"read_verilog -f {main}/d.f\n"
+    assert (main / "synth/synth.log").read_text() == f"reading {build}/d.f\n"
