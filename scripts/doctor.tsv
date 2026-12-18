@@ -29,7 +29,7 @@ git	hooks	bin:git	--version	>=2.31	wt.sh and the hooks stop: they read `rev-pars
 Python (hooks)	hooks	bin:python3	--version	>=3.10	public_checks.py cannot run, so pre-commit, commit-msg and pre-push refuse everything
 gitleaks	hooks	bin:gitleaks	version	>=8.30.1	the secret scan fails closed: every commit and push is refused (.githooks/README.md installs it)
 trufflehog	hooks	bin:trufflehog	--version	>=3.100.1	the push-time secret scan fails closed: every push is refused
-hooks path	hooks	run:[ "$(git config core.hooksPath)" = .githooks ] && echo .githooks	out	-	commits run no hook at all, so nothing is checked: `git config core.hooksPath .githooks`
+hooks path	hooks	run:h=$(git config core.hooksPath); [ "$h" = .githooks ] && echo .githooks || { echo "core.hooksPath is '${h:-unset}'"; exit 1; }	out	-	commits run no hook at all, so nothing is checked: `git config core.hooksPath .githooks`
 forbidden-term list	hooks	path:.githooks/forbidden-terms.local.txt	-	-	the term scan fails closed and refuses every commit: copy .githooks/forbidden-terms.example.txt
 repo .venv	verify	path:.venv/bin/python	-	-	wt.sh verify and pytest fall back to python3, which may lack pyyaml and pytest
 Python (tests)	verify	bin:${PY}	--version	>=3.10	nothing in scripts/ runs (pyproject.toml: requires-python >=3.10)

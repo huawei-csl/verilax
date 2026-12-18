@@ -9,6 +9,7 @@
 #   scripts/doctor.sh --slurm-job   # as a cluster job sees the host: scripts/slurm/
 #                                   # cluster.env's conda env and PATH_EXTRA first,
 #                                   # the way scripts/slurm/batch.sh sets them
+#                                   # (a --chroot job brings its own tools: not this)
 #
 # DOCTOR_TABLE and DOCTOR_LOCAL_ENV replace scripts/doctor.tsv and hdl/scripts/local.env
 # (its tests use them).
@@ -88,13 +89,16 @@ load_env() {
 
 expand() { local __v; set +u; eval "__v=\"$1\""; set -u; printf '%s' "${__v}"; }
 
-# first_line <cmd...> — the first line it prints that carries a digit (llvm-objcopy
-# leads with a banner that does not), else its first non-blank one; bounded in time.
+# first_line <cmd...> — the first line it prints that carries a dotted number, else
+# the first with a digit, else the first non-blank one; bounded in time. Not simply
+# the first line: llvm-objcopy leads with a banner, and Verilator's perl with a
+# locale warning when the host lacks the user's locale.
 first_line() {
     local all
     all=$({ timeout 30 "$@" </dev/null 2>&1 || true; } | tr -d '\r' \
         | sed -n '/[^[:space:]]/{s/^[[:space:]]*//;s/[[:space:]]*$//;p;}' | head -20)
-    { grep -m1 '[0-9]' <<<"${all}" || head -1 <<<"${all}"; } 2>/dev/null
+    { grep -m1 -E '[0-9]+\.[0-9]+' <<<"${all}" || grep -m1 '[0-9]' <<<"${all}" \
+        || head -1 <<<"${all}"; } 2>/dev/null
 }
 
 strip_ansi() { sed 's/\x1b\[[0-9;]*m//g'; }
@@ -146,7 +150,9 @@ except Exception:
             out=$(printf '%s\n' "${out}" | strip_ansi | tr -d '\r' \
                 | sed -n '/[^[:space:]]/{s/^[[:space:]]*//;s/[[:space:]]*$//;p;}')
             if [ "${rc}" -ne 0 ]; then
-                printf 'fails\x1f\x1f%s\n' "$(printf '%s\n' "${out}" | tail -1 | cut -c1-160)"; return
+                # why: its first line that says error, else its last
+                c=$(printf '%s\n' "${out}" | grep -m1 -i error || printf '%s\n' "${out}" | tail -1)
+                printf 'fails\x1f\x1f%s\n' "$(printf '%s' "${c}" | cut -c1-160)"; return
             fi
             line=$(printf '%s\n' "${out}" | head -1)
             if [ ${#va[@]} -gt 0 ]; then
@@ -248,7 +254,8 @@ else
             [ -n "${w}" ] && printf '      %s\n' "${w}"
         else
             sep=", "; [ "${w#(}" != "${w}" ] && sep=" "
-            printf '      found: %s\n' "${T_VER[$i]:+${T_VER[$i]}${w:+${sep}}}${w}"
+            ver="${T_VER[$i]}"; [ ${#ver} -gt 80 ] && ver="${ver:0:79}…"
+            printf '      found: %s\n' "${ver:+${ver}${w:+${sep}}}${w}"
         fi
     done
 fi
