@@ -46,8 +46,10 @@ export IO_CONSTRAINTS    = $(abspath $(BLOCK_DIR)/io-pins.tcl)
 # Spread each station's 1 052 pins over its stretch of edge. Packed at the
 # placer's default (about 0.1 um apart, a hundred microns of edge per station),
 # VRing's global route overflowed in the gcells behind its north and south pins
-# (4 134 overflow, job 6653879). 0.2 um fills about 210 um.
-export PLACE_PINS_ARGS   = -min_distance 0.2
+# (4 134 overflow, job 6653879). The distance snaps to whole M5 tracks (48 nm):
+# 0.2 um became five, 1 044 slots per quarter for 1 052 pins (PPL-0111, job
+# 6659583). 0.192 um, four tracks, fills about 200 um of each 251 um quarter.
+export PLACE_PINS_ARGS   = -min_distance 0.192
 
 # The node interfaces are timed against the tree they meet (constraint.sdc).
 export PRE_CTS_TCL       = $(abspath $(BLOCK_DIR)/../io-latency.tcl)
