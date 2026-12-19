@@ -246,7 +246,11 @@ RTL_V="${BUILD}/${TOP}.v"
 if [ "${DESIGN_HAS_IMPL:-0}" != 1 ]; then
     RTL_V=$(grep -rlE --include='*.sv' --include='*.v' --exclude-dir=build \
                 "^[[:space:]]*module[[:space:]]+${DESIGN_TOP}([^A-Za-z0-9_$]|$)" \
-                "${REPO_DIR}/${DESIGN_DIR}" 2>/dev/null | head -1)
+                "${REPO_DIR}/${DESIGN_DIR}" 2>/dev/null | head -1 || true)
+    # `|| true`: under pipefail a grep that finds nothing ended the whole script
+    # here, silently and with exit 1, before any leg ran -- h264's DRC of a
+    # routed variant with no pyCircuit source written. The line below is the
+    # answer for that case, and only glsim reads it.
     RTL_V="${RTL_V:-${REPO_DIR}/${DESIGN_DIR}/<no file declares module ${DESIGN_TOP}>}"
 fi
 CELLS="${ORFS_DIR}/platforms/asap7/verilog/stdcell"
