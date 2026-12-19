@@ -12,6 +12,26 @@ bump as needing explicit human approval.
 
 ---
 
+### 2026-12-18 — The reference instance laid out hierarchically (D-0009)
+
+- **Author:** andri, with an agent · **Commit:** this entry's
+- **Scope:** `decisions/D-0009.md` · prefix `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** the flat run at `95bbbca` (record `status_ringnoc_95bbbca`), which
+  stopped in clock-tree synthesis with 128 016 endpoints violating hold over a tree
+  24 buffers deep; the user's instruction of 2026-12-18.
+- **Clauses added:** `D-0009`. The layout is two hardened blocks, `ac_rings_VRing`
+  placed four times and `ac_rings_HRing` placed twice, and a top that holds the
+  eight bridges and reads the blocks' abstracts. The floorplan follows
+  `ARCH-MESH-001`: horizontal rings as strips at the top and bottom, the vertical
+  rings between them. Each block's node interfaces sit on the edge that faces
+  their neighbour. `ring` stays a port, and D-0008's 1.0 ns holds for the first
+  hardening.
+- **Clauses modified:** none. `since=` not changed.
+- **Invalidates:** nothing measured. The flat run left no layout.
+
+---
+
 ### 2026-12-15 — The reference instance implemented, held to the model (D-0007, D-0008)
 
 - **Author:** agent · **Commit:** this entry's

@@ -32,3 +32,15 @@ model's and is written out in `ringnoc_top.py`'s docstring.
 **How it was checked.** `pytest designs/ringnoc/tests` — the surface map, the
 source's structure, every lockstep replay of the model and the short VER-OUT-001
 campaigns ([`../tests/README.md`](../tests/README.md)).
+
+**The layout.** The instance does not place and route flat. Its clock tree over
+every flip-flop came out 24 buffers deep, and hold could not be repaired
+([`D-0009`](../ndf/decisions/D-0009.md)). So it is laid out hierarchically. Each
+ring kind is a hardened block with its own clock tree: `ac_rings_VRing`, placed
+four times, and `ac_rings_HRing`, placed twice. A top holds the eight bridges and
+reads the blocks' abstracts. [`pnr/harden.sh`](pnr/harden.sh) `VRing|HRing` takes
+one block from the generated netlist to its abstract. Its configuration, SDC and
+pin regions are in [`../pnr/VRing/`](../pnr/VRing/) and
+[`../pnr/HRing/`](../pnr/HRing/). Each block's node interfaces sit on the edge
+that faces their neighbour in the mesh. [`../pnr/config.mk`](../pnr/config.mk) is
+the flat layout, which the flow's `pnr` stage still reads.

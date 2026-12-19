@@ -267,6 +267,7 @@ clauses:
   D-0006: meta
   D-0007: meta                  # the route and the readings the RTL shares with the model
   D-0008: meta                  # the flow's 1.0 ns; CON-TIME-001 keeps no number
+  D-0009: meta                  # the layout: hardened ring blocks and a top with the bridges
 
   # open/
   Q-001: hole
