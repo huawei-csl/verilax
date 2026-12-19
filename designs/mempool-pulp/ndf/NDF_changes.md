@@ -8,7 +8,8 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 - **Author:** agent · **Commit:** this entry's
 - **Scope:** `decisions/` (D-0014 new, D-0013 superseded), `pnr/group/config.mk`
-  (the route settings, IR drop skipped), `pnr/harden.sh` (usage comments) ·
+  (the route settings, IR drop skipped), `pnr/cluster/config.mk` (IR drop
+  skipped, a second commit), `pnr/harden.sh` (usage comments) ·
   prefixes `D` · baseline `spec-v0.1`
 - **Kind:** decision
 - **Source:** cluster job 6626360's global- and detailed-route logs (the quad);

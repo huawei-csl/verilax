@@ -1,6 +1,6 @@
 # COPIED from designs/mempool/pnr/ at 3adf0e1 (TODO #148e), paths renamed and
-# nothing else changed but the per-corner abstract libs (_tc/_bc, not _typ)
-# and ASAP7_USE_VT stated;
+# nothing else changed but the per-corner abstract libs (_tc/_bc, not _typ),
+# ASAP7_USE_VT stated and IR drop skipped (D-0014);
 # D-* and clause references are the mempool tree's.
 #
 # MemPool's cluster, assembled over four hardened groups (TODO #141f, D-0031).
@@ -97,6 +97,11 @@ export MAX_ROUTING_LAYER = M9
 
 # The standard-cell grid without macro grids, as the group's (pdn.tcl).
 export PDN_TCL = $(abspath $(CLUSTER_DIR)/pdn.tcl)
+# D-0014 item 3 (a delta from mempool's copy, TODO #148e): the groups' grids
+# are not tied to this one, as the tiles' are not tied to the group's, so the
+# final report skips IR drop rather than stop on PSM-0069. Empty, not unset.
+export PWR_NETS_VOLTAGES =
+export GND_NETS_VOLTAGES =
 
 export PLACE_DENSITY_LB_ADDON = 0.10
 export TNS_END_PERCENT        = 100
