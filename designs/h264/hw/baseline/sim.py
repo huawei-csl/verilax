@@ -5,6 +5,7 @@
     designs/h264/hw/baseline/sim.py [--engine E] corpus [name ...]    # VER-STREAM-001's corpus streams
     designs/h264/hw/baseline/sim.py [--engine E] subset [name ...]    # the same, within the baseline's subset
     designs/h264/hw/baseline/sim.py [--engine E] one '<Config kwargs>' <seed>
+    designs/h264/hw/baseline/sim.py --th <exe> matrix                  # another Verilog harness (mkTHMit)
 
 `--engine bluesim` (the default) runs `build.sh bluesim`'s executable;
 `--engine verilog` runs `build.sh verilator`'s, the Verilog the compiler
@@ -141,6 +142,8 @@ def main(argv=None) -> int:
     global TH
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--engine", choices=sorted(ENGINES), default="bluesim")
+    ap.add_argument("--th", type=Path, help="run this Verilog harness executable instead of the "
+                    "engine's (it is run as --engine verilog's is): experiments/mit-baseline's mkTHMit")
     sub = ap.add_subparsers(dest="cmd", required=True)
     m = sub.add_parser("matrix")
     m.add_argument("--seeds", type=int, default=8)
@@ -154,6 +157,10 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     TH = ENGINES[a.engine]
     fx = OUT / "src" / ".fixes"
+    if a.th:
+        TH = ENGINES["verilog"] = a.th.resolve()
+        fx = TH.parents[1] / "bsc" / "src" / ".fixes"
+        a.engine = f"verilog ({a.th})"
     state = fx.read_text().strip() if fx.exists() else "?"
     print(f"engine: {a.engine}; " + {"1": "build: with fixes/", "0": "build: WITHOUT fixes/ (upstream as written)"}.get(
         state, "build: fixes/ state not recorded"), flush=True)
