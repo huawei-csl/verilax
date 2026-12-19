@@ -43,6 +43,14 @@ export PLACE_DENSITY     ?= 0.55
 
 # Each station's node interface on the edge facing its neighbour (D-0009).
 export IO_CONSTRAINTS    = $(abspath $(BLOCK_DIR)/io-pins.tcl)
+# Spread each station's 1 052 pins over its stretch of edge. Packed at the
+# placer's default (about 0.1 um apart, a hundred microns of edge per station),
+# VRing's global route overflowed in the gcells behind its north and south pins
+# (4 134 overflow, job 6653879). 0.2 um fills about 210 um.
+export PLACE_PINS_ARGS   = -min_distance 0.2
+
+# The node interfaces are timed against the tree they meet (constraint.sdc).
+export PRE_CTS_TCL       = $(abspath $(BLOCK_DIR)/../io-latency.tcl)
 
 export SETUP_SLACK_MARGIN = 50
 export TNS_END_PERCENT    = 100
