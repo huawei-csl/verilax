@@ -105,6 +105,30 @@ from **a single run**. No noise floor has been measured for this design.
 - `signoff`, `power`, `ir-em` and `antenna` did not run. They do not act on a
   `pnr` that its own stage returned as PARTIAL.
 
+## Place and route at 3.6 ns, an exploration (2026-12-18)
+
+At `dea68610`, `scripts/flow.sh --design h264 --hdl spire --clock-ns 3.6 -k
+pnr drift conform-pnr signoff power ir-em antenna` ran on the cluster (run
+`status_h264_spire_clk3600ps_dea6861`, variant `clk3600ps`; 2.5 ns stays the
+target). A single run.
+
+- **`pnr`**: PARTIAL again. Routed area is 31 342 µm² at 41 %, 0 DRC
+  violations. Setup at TT is −179.76 ps (an Fmax of 264.6 MHz, below the
+  2.5 ns run's), FF +692 ps; 5 setup, 47 hold and 4 max-slew violations.
+  Peak memory 57.1 GiB. The worst path is the 2.5 ns run's: `h264_sd`'s
+  state to the port `err_code[3]`, arriving at 3 060 ps against 2 880 ps
+  required, the output delay being 20 % of the period. The worst internal
+  path, `h264_dbf` into `lb_dbf`'s macro, is −9.49 ps (at 2.5 ns the worst
+  internal one is `h264_inter` into `h264_dbf`, −552 ps).
+- **`conform-pnr`**: 2 585 of 2 585 results matched.
+- `signoff`, `power`, `ir-em` and `antenna` did not run.
+
+**Since then `err_valid` and `err_code` leave `h264_top` through a register**
+(the user's call of 2026-12-19): IO-ERR-001 sets no latency for the error
+report, and the units still hear each other's refusals in the cycle they
+happen. `conform-rtl` matches 2 585 of 2 585 with it, over two cycles more in
+all (28 176 269).
+
 Running a unit by hand:
 
 ```sh
