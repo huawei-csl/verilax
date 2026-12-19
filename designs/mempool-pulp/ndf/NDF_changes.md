@@ -4,6 +4,24 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-12-19 — the group stays flat; the quads set aside (D-0014)
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `decisions/` (D-0014 new, D-0013 superseded), `pnr/group/config.mk`
+  (the route settings, IR drop skipped), `pnr/harden.sh` (usage comments) ·
+  prefixes `D` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** cluster job 6626360's global- and detailed-route logs (the quad);
+  the flat group's route, final report and abstract on the big-memory host;
+  the user's choice of 2026-12-19.
+- **Clauses added:** [[D-0014]] (the group built flat over sixteen tiles; its
+  route settings in its `config.mk`; IR drop skipped while the tiles' grids are
+  untied).
+- **Clauses modified:** [[D-0013]] `status=superseded-by=D-0014`, confirmed by
+  the user's choice (2026-12-19). Its item 6 is carried into D-0014.
+- **Invalidates:** nothing published. The quad's job left no abstract; the
+  group's abstract is the first.
+
 ### 2026-12-15 — the group assembled from four quads of 2×2 tiles (D-0013)
 
 - **Author:** agent · **Commit:** this entry's

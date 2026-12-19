@@ -7,8 +7,8 @@
 # D-* and clause references are the mempool tree's.
 #
 #   designs/mempool-pulp/pnr/harden.sh tile                  # the routed tile's abstract (LEF + lib)
-#   designs/mempool-pulp/pnr/harden.sh quad                  # four tiles and their share of the group (D-0013), to its abstract
-#   designs/mempool-pulp/pnr/harden.sh groupq                # the group over four quads (D-0013), to its abstract
+#   designs/mempool-pulp/pnr/harden.sh quad                  # four tiles and their share of the group (D-0013, set aside by D-0014), to its abstract
+#   designs/mempool-pulp/pnr/harden.sh groupq                # the group over four quads (D-0013, set aside by D-0014), to its abstract
 #   designs/mempool-pulp/pnr/harden.sh group                 # the group over sixteen tiles, to its abstract
 #   designs/mempool-pulp/pnr/harden.sh cluster               # the cluster over four groups, to its final GDS
 #   designs/mempool-pulp/pnr/harden.sh group --to floorplan  # stop early (ORFS targets, comma separated)

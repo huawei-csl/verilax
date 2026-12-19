@@ -1,8 +1,8 @@
 # COPIED from designs/mempool/pnr/ at 3adf0e1 (TODO #148e), paths renamed and
 # nothing else changed but the per-corner abstract libs (_tc/_bc, not _typ),
 # the RO cache's SRAM (D-0007), the wider channels (D-0009, then D-0011),
-# placement without routability mode (D-0010), at a fixed density (D-0012)
-# and ASAP7_USE_VT stated;
+# placement without routability mode (D-0010), at a fixed density (D-0012),
+# ASAP7_USE_VT stated, and the route settings and IR-drop skip of D-0014;
 # D-* and clause references are the mempool tree's.
 #
 # MemPool's group, assembled over sixteen hardened tiles (TODO #141f, D-0031).
@@ -118,6 +118,12 @@ export MAX_ROUTING_LAYER = M9
 # tied to the group's here; power analysis reads activity, not IR drop, and
 # the gap is #141f's to close before the group is signed off.
 export PDN_TCL = $(abspath $(GROUP_DIR)/pdn.tcl)
+# D-0014 item 3 (a delta from mempool's copy, TODO #148e): that gap makes
+# PSM's connectivity check fail on every tile (PSM-0069), so the final report
+# skips IR drop instead of stopping there. Empty, not unset: the platform's
+# `?=` default would otherwise fill them in.
+export PWR_NETS_VOLTAGES =
+export GND_NETS_VOLTAGES =
 
 # D-0012 (a delta from mempool's copy, TODO #148e): a fixed density, not the
 # lower bound plus an addon. The addon gave 0.19 over a die that is 92 % free,
@@ -135,3 +141,14 @@ export GPL_ROUTABILITY_DRIVEN = 0
 export TNS_END_PERCENT        = 100
 export SLEW_MARGIN = 20
 export CAP_MARGIN  = 20
+
+# D-0014 item 2 (a delta from mempool's copy, TODO #148e): the settings the
+# group routed with (DRT 0 violations, 2026-12-17), kept here so that
+# harden.sh group repeats that run, not only its command line. No repair
+# after global route (D-0009); global route may end with overflow, left to
+# detailed route, and the clock nets lose their non-default rule first, so
+# FastRoute's relax-one-net-and-restart loop cannot hold it for days (D-0013
+# item 6: the flat route spent seven days in it).
+export SKIP_INCREMENTAL_REPAIR = 1
+export GLOBAL_ROUTE_ARGS    = -congestion_iterations 30 -congestion_report_iter_step 5 -verbose -allow_congestion
+export PRE_GLOBAL_ROUTE_TCL = $(abspath $(GROUP_DIR)/grt-allow-congestion.tcl)
