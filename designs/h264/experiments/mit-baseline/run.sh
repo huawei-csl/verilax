@@ -85,7 +85,7 @@ if [ -z "${EXPERIMENT_OUT:-}" ]; then
     eval "$("${PY}" scripts/design.py env h264)" || die "no manifest for h264"
     EXPERIMENT_OUT="${REPO_DIR}/${DESIGN_BUILD}/experiments/mit-baseline"
 fi
-: "${DESIGN_BUILD:?the design's build root}"
+: "${DESIGN_BUILD:?the h264 build root}"
 : "${OPENROAD_EXE:?OPENROAD_EXE is unset — hdl/scripts/local.env}"
 : "${YOSYS_EXE:?YOSYS_EXE is unset — hdl/scripts/local.env}"
 
