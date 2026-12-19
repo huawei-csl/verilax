@@ -15,12 +15,17 @@ here is wiring and the few gates ARCH-TOP-003 names:
   dpb's, ctx and dpb of each other's and parse's; the units after ctx (and
   ctx) drop what they hold only when dpb drops the picture being decoded,
   since a refusal between pictures leaves the one before to finish.
+
+`err_valid` and `err_code` leave through a register, a cycle after the
+refusal (IO-ERR-001 sets no latency): combinational, the path from
+h264_sd's state to the port was the layout's worst at every clock tried.
+The units are told of each other's refusals in the cycle it happens.
 """
 
 from __future__ import annotations
 
 from spire import Bool, Component, IORecord, Input, Output, UInt
-from spire.expr import Const, mux
+from spire.expr import Const, Register, mux
 
 from ctx import O_BLK, O_MB, O_MODE, O_PART, Ctx
 from dbf import Dbf
@@ -182,6 +187,10 @@ class H264Top(Component):
         cx.io.restart <<= drop | pa.io.err_valid | dp.io.err_valid | cx.io.err_valid
         for u in (rs, ip, it, db):
             u.io.restart <<= drop
-        io.err_valid <<= pa.io.err_valid | cx.io.err_valid | dp.io.err_valid
-        io.err_code <<= mux(dp.io.err_valid, dp.io.err_code,
-                            mux(cx.io.err_valid, cx.io.err_code, pa.io.err_code))
+        err_valid = Register(Bool(), init=0, name="top_err_valid")
+        err_code = Register(UInt(4), init=0, name="top_err_code")
+        err_valid <<= pa.io.err_valid | cx.io.err_valid | dp.io.err_valid
+        err_code <<= mux(dp.io.err_valid, dp.io.err_code,
+                         mux(cx.io.err_valid, cx.io.err_code, pa.io.err_code))
+        io.err_valid <<= err_valid
+        io.err_code <<= err_code
