@@ -5,7 +5,7 @@ library(fakeram7_256x20_ff) {
     technology (cmos);
     delay_model : table_lookup;
     revision : 1.0;
-    date : "2026-12-19 15:10:19Z";
+    date : "2026-12-19 15:38:01Z";
     comment : "SRAM";
     time_unit : "1ns";
     voltage_unit : "1V";

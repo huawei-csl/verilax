@@ -32,9 +32,11 @@ The five buffers hold 194 304 bits (`h264_top`'s three hold 155 648), at
 upstream's sizes (`PicWidthSz` 7: pictures up to 128 macroblocks wide, which
 covers 1920). The macros come from the generator and process block
 `h264_top`'s do ([`pnr/srams.cfg`](pnr/srams.cfg); views beside it, the fast
-corner derived the same way). The four deeper ones are column-muxed so each is
-about as tall as `h264_top`'s macros (33.6 µm) instead of a strip up to 1 mm
-long.
+corner derived the same way). Each is column-muxed: the deep ones so they are
+not strips up to 1 mm long, and the narrow ones so each spans the platform's
+M5 power stripes (5.4 µm apart), without which the macro power grid has
+nothing to connect (a 1.7 µm wide 128 x 13 failed PDN-0233). Every macro is
+over 10 µm wide.
 
 A macro reads synchronously, and `mkMemED` read its register file in the
 cycle of the request. [`bsv/MemFakeRam.bsv`](bsv/MemFakeRam.bsv) serves the
