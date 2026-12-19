@@ -73,7 +73,7 @@ each tree's contracts have a check is the coverage table further down.
 | `ibex` | 33 | 56 | 1.7 | 3 | 2 | clean, 2 warnings |
 | `jpegdec` | 51 | 181 | 3.5 | 12 | 1 | clean |
 | `mempool` | 207 | 1212 | 5.9 | 48 | 15 | clean, 1 warning |
-| `mempool-pulp` | 22 | 108 | 4.9 | 13 | 1 | clean |
+| `mempool-pulp` | 23 | 117 | 5.1 | 14 | 1 | clean |
 | `ringnoc` | 94 | 400 | 4.3 | 9 | 10 | clean |
 | `rv32i` | 94 | 569 | 6.1 | 8 | 9 | clean |
 | `serial-link` | 37 | 62 | 1.7 | 2 | 4 | clean, 3 warnings |
