@@ -23,7 +23,7 @@ the netlist, and no power figure is printed for it.
 pictures (an IDR and three P), every one of the 99 macroblocks of every
 picture decoded and checked, traced from the first cycle after reset to the
 harness's own end (`CYCLES`). The last line names the scope power.sh reads the
-VCD under: `scope=TOP/mit_tb/th/h264 ... cycles=<n>`.
+VCD under: `scope=mit_tb/th/h264 ... cycles=<n>`.
 """
 from __future__ import annotations
 
@@ -171,7 +171,9 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("mit_driver: the netlist's pictures are not the model's; "
                          "no figure for a block that decodes something else")
     frames = sum(isinstance(e, M.Announce) for e in M.Model().decode(stream))
-    print(f"scope=TOP/mit_tb/th/h264 workload={POWER_STREAM} frames={frames} bytes={len(stream)} "
+    # mit_tb dumps its own VCD ($dumpvars), so the hierarchy starts at mit_tb:
+    # there is no TOP above it as in a Verilator C++ trace. TOP/... annotated 0 pins.
+    print(f"scope=mit_tb/th/h264 workload={POWER_STREAM} frames={frames} bytes={len(stream)} "
           f"cycles={cycles} of=netlist")
     return 0
 
