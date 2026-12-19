@@ -70,5 +70,12 @@ export MACRO_PLACE_HALO       = 5 5
 # jpegdec's measured reason (its config.mk): repair_design fixes slew to the
 # limit exactly and routing then pushes pins past it; repairing to 20 % inside
 # the slew and capacitance limits leaves that much for routing to spend.
-export SLEW_MARGIN            = 20
+# 20 was not enough at 3.6 ns (7bfbd92f, run status_h264_spire_clk3600ps_7bfbd92):
+# routed with setup and hold met, it left 46 pins over the 320 ps max-slew limit
+# (worst 374 ps, 17 % over), every one a load of one net -- a BUFx10 that
+# placement's repair_design put on h264_inter's crow half adder, driving 146 of
+# its ~190 loads. Detailed route lengthened it past the margin, as it did
+# cva6-ara's buffered trunks (its config.mk: 40 closed them there). The limit itself is
+# untouched: a violation still reports against 320 ps.
+export SLEW_MARGIN            = 40
 export CAP_MARGIN             = 20
