@@ -70,6 +70,14 @@ lec-timeout-s: 3600
 # stage from rtl on reads their Verilog model, liberty or LEF from here.
 macro-views: designs/h264/pnr
 
+# Which DRC decks `signoff` runs over the layout: jpegdec's and mempool's split
+# (see cva6-ara's design.yaml for each deck). ASAP7's full deck in one run never
+# finished on jpegdec's 84 MB GDS (4 h in ACTIVE.LUP.1, killed at its 80G cap);
+# h264_top's is about 266 MB. The split runs that rule alone, grown stepwise, and
+# the rest on the engines they finish on; together they are every rule once
+# (scripts/design.py check).
+signoff-drc: metal/tiled front/deep lup/deep
+
 flow:
   cdc:
     verdict: n/a
