@@ -36,10 +36,20 @@ export ASAP7_USE_VT    = RVT
 # (D-0009), so the block is a wide strip: its four bridge stations' 4 208 pins
 # take the edge facing the vertical rings, one above each column, and its four
 # responder stations' 4 208 pins take the outer edge.
-export CORE_UTILIZATION  = 40
-export CORE_ASPECT_RATIO = 0.15
+#
+# The width is the mesh's (four vertical rings side by side, ~1 000 um); the
+# height is what the horizontal layers need. At 40 % and an aspect of 0.15 the
+# strip was 1 004 x 154 um and its global route ended with 26 202 overflow, all
+# on M2/M4/M6, the horizontal layers (82/75/63 % used; job 6659889, fc7e6920):
+# every station's links and the ring's wraparound from station 7 back to 0 cross
+# each vertical cut, and a 154 um cut has too few horizontal tracks for them.
+# VRing, whose ring crosses a 240 um cut, routed with no overflow at 44 % used.
+# 25 % and 0.24 keep the width (~1 000 um) and give a ~240 um cut; the placer's
+# target density drops with it so the cells spread over the added height.
+export CORE_UTILIZATION  = 25
+export CORE_ASPECT_RATIO = 0.24
 export CORE_MARGIN       = 2
-export PLACE_DENSITY     ?= 0.55
+export PLACE_DENSITY     ?= 0.35
 
 # Each station's node interface on the edge facing its neighbour (D-0009).
 export IO_CONSTRAINTS    = $(abspath $(BLOCK_DIR)/io-pins.tcl)
