@@ -87,8 +87,10 @@ traced from reset to the harness's own end, and every sample is checked.
 Energy per frame is power × period × traced cycles / 4.
 
 Evidence lands in `designs/h264/build/experiments/mit-baseline/`: `rtl/` (the
-compiled block and its file list), the gate logs, one ORFS log per point,
-`power-<variant>.log`, and `points.tsv` ([`table.py`](table.py)).
+compiled block and its file list), the RTL gate's logs (`gate-rtl-*.log`),
+one ORFS log per point, the gate-level gate's (`gate-<variant>.log`; a
+netlist that does not pass gets no power), `power-<variant>.log`, and
+`points.tsv` ([`table.py`](table.py), its `glsim` column read from those logs).
 
 **Where it runs.** The block is about `h264_top`'s size in cells, and
 `h264_top`'s detailed route needs more memory than this host gives a
@@ -98,4 +100,69 @@ table run here over the layouts with `--reuse`.
 
 ## RESULT
 
-Pending: the routes, the gate-level gate, power and signoff.
+MIT's decoder places, routes and decodes at both points, at gate level too.
+It closes setup at h264's 2.5 ns target, which `h264_top` has not yet done.
+Hold at the fast (BC) corner misses by a few picoseconds, and the drawn-shape DRC
+has the ASAP7 background jpegdec's layout carries too. Each figure is from
+**a single run**: no noise floor has been measured for this design.
+
+**Provenance.** Layouts: `experiment.py run h264/mit-baseline -- --skip-gate
+--skip-power` at `4c644fd5`, on the cluster (identity `4c644fd5`, OpenROAD
+26Q1 in the cluster's chroot, ORFS's yosys 0.63), fetched here. Gate, power and table:
+`scripts/experiment.py run h264/mit-baseline -- --reuse` in the main checkout,
+power at `19e43fc4` and the gate-level gate at `0ac1d768` (2026-12-20). Drawn-shape DRC:
+`hdl/scripts/signoff.sh --design h264 --variant mit_clk<ps>ps --only drc` at
+`9a6e298c`, on the cluster. Records:
+`designs/h264/build/experiments/mit-baseline/` (`points.tsv`, `run.log`,
+`gate-*.log`, `power-*.log`), `designs/h264/build/power/mit_clk<ps>ps/power.txt`
+and `designs/h264/build/signoff/mit_clk<ps>ps/signoff.txt`.
+
+| | mit@2500 | mit@3600 |
+| --- | ---: | ---: |
+| TT setup worst slack | +53.8 ps (TNS 0) | +869.2 ps |
+| achieved period | 2 446 ps (408.8 MHz) | 2 731 ps |
+| hold worst slack, BC (fast) corner | −4.3 ps (6 pins) | −7.2 ps (20 pins) |
+| instance area: the five macros 6 450.2 µm² + standard cells | 28 075.8 µm² (21 625.6 cells) | 28 047.0 µm² |
+| instances / flip-flops | 178 383 / 21 018 | 178 131 / 21 018 |
+| router DRC (`5_route_drc.rpt`) | 0 | 0 |
+| RTL gate (`mkTHMit`, Verilator, `gate-rtl-*.log`) | matrix 8 of 8 rows (8 seeds each), subset 12 of 12 streams, 1920 x 1088 included | the same RTL |
+| gate-level gate (`mit_driver.py`, `gate-mit_clk<ps>ps.log`) | 19 of 19: matrix 8 rows at one seed, subset 11 streams | 19 of 19 |
+| power, TT/RVT, VCD-annotated, `qcif-11x9` | 22.30 mW at 2 500 ps | 15.50 mW at 3 600 ps |
+| of which internal / switching / leakage | 16.7 / 5.52 / 0.019 mW | 11.6 / 3.85 / 0.019 mW |
+| traced cycles (4 pictures, 176 x 144) | 112 160 | 112 160 |
+| energy per frame | 1.563 µJ | 1.565 µJ |
+| drawn-shape DRC, split deck (266 rules) | metal 171 837 (tiled, per instance), front 20, lup 0 | metal 171 597, front 20, lup 0 |
+
+- **Timing.** At 2.5 ns the worst setup path is inside the inter
+  prediction's interpolator, from `work8x8Done` to its result register file.
+  At 3.6 ns it is in the same block. Setup holds at TT. Hold at the BC corner misses after
+  ORFS's own repair, by at most 4.3 ps on 6 pins at 2.5 ns, and by 7.2 ps on
+  20 pins at 3.6 ns. Nothing further was tried.
+- **Power and energy.** Power is annotated from 100 % of the netlist's pins.
+  Energy per frame is the same at both periods (1.56 µJ), as it should be for
+  the same work. Leakage is under 0.1 % at TT/RVT.
+- **DRC.** The router reports none. KLayout's deck finds the same metal rules
+  jpegdec's does (`designs/jpegdec/build/signoff/`). They are the power-grid via arrays (`V2.M3.AUX.2`,
+  `V4.M5.AUX.2`, `V5.M6.AUX.2`; 144 803 of the 2.5 ns layout's 171 837),
+  plus V1.S.4, M1.S.2, M4.S.5 and M1.S.6 from routing. The tech-LEF
+  rules of [`hdl/README.md`](../../../../hdl/README.md) would let the router
+  check those routing rules, but neither this config nor `h264_top`'s opts in.
+  The 20 front-end items are all inside vendored ASAP7 cells (flip-flops,
+  tie cells, `AO211x2`).
+  So the layout is **not signed off**, for the same reasons as jpegdec. LVS
+  is unsupported on ASAP7, an accepted gap ([`hdl/README.md`](../../../../hdl/README.md)).
+- **Settings.** `pnr/config.mk` still has `SLEW_MARGIN` 20, while
+  `h264_top`'s moved to 40 (`e5df1f17`) for one buffer net of its own. MIT's
+  layouts have no slew or capacitance violations at 20, so the copy was left
+  as it was routed.
+
+**Beside `h264_top`.** The two do not decode the same thing. The baseline
+decodes a narrower Baseline subset ([`hw/baseline/README.md`](../../hw/baseline/README.md):
+no second PPS, no I_PCM, …), and `h264_top` decodes the tree's whole
+Constrained Baseline. Their memory budgets also differ (194 304 bits of line
+buffer here against 155 648). With that said, from
+[`hw-spire/README.md`](../../hw-spire/README.md): `h264_top` at 2.5 ns routes
+to 32 399 µm² and misses the clock by 1 060 ps, its worst path ending at the
+unregistered error output. That output has since been registered, and its
+3.6 ns rerun has not finished. Power and energy for `h264_top`
+are not measured yet, so no energy comparison is made here.
