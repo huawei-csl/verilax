@@ -30,7 +30,9 @@ nobody else can see. This keeps a tracked ledger per design instead:
 Columns of a ledger row:
 
     figure      what is measured (FIGURES below)
-    variant     the P&R variant (`base`, or the one --clock-ns/--relax-clock named)
+    variant     the P&R variant (`base`, or the one --clock-ns/--relax-clock named);
+                a layout built from a second front end (`flow.sh --hdl <h>`, into
+                designs/<d>/build/<h>/) is `<h>:<variant>`, e.g. `spire:clk3600ps`
     corner      the PVT corner it is measured at, `-` where none applies
     value       exactly as the record holds it
     unit
@@ -39,7 +41,8 @@ Columns of a ledger row:
     patch       the run's patch id when it ran dirty (`:outside-inputs` when the
                 patch touched none of the design's inputs)
     trace       main | mapped | dirty | untraceable (TRACES below)
-    run         the run id, under designs/<d>/reports/status/logs/runs/
+    run         the run id, under designs/<d>/reports/status/logs/runs/ (for an
+                `<h>:` variant, under designs/<d>/build/<h>/reports/status/…)
     command     the flow.sh line, with every option it was given
     record      the file and key the value was read from
     date        when the run started (UTC)
@@ -76,7 +79,8 @@ TRACES = {
 PUBLISHABLE = ("main", "mapped")
 
 # (figure, record, key, unit, stage, corner key in that record or "")
-# `record` is relative to the build root, with {v} for a variant's own file.
+# `record` is relative to the build root, with {pnr}, {power} and {signoff} for a
+# variant's own file.
 FIGURES = (
     ("clock_period", "pnr/{pnr}", "clock_period_ps", "ps", "pnr", ""),
     ("setup_slack", "pnr/{pnr}", "setup_slack_ns", "ns", "pnr", "corner"),
@@ -93,9 +97,9 @@ FIGURES = (
     ("area", "pnr/{pnr}", "design_area_um2", "um2", "pnr", ""),
     ("utilization", "pnr/{pnr}", "utilization_pct", "%", "pnr", ""),
     ("drc_router", "pnr/{pnr}", "drc_violations", "count", "pnr", ""),
-    ("power_total", "power/power.txt", "total_w", "W", "power", "corner"),
-    ("power_leakage", "power/power.txt", "leakage_w", "W", "power", "corner"),
-    ("power_activity", "power/power.txt", "activity", "-", "power", ""),
+    ("power_total", "{power}", "total_w", "W", "power", "corner"),
+    ("power_leakage", "{power}", "leakage_w", "W", "power", "corner"),
+    ("power_activity", "{power}", "activity", "-", "power", ""),
     ("drc_own", "{signoff}", "drc_violations_design", "count", "signoff", ""),
     ("drc_library", "{signoff}", "drc_violations_library", "count", "signoff", ""),
     ("lvs", "{signoff}", "lvs", "verdict", "signoff", ""),
@@ -225,24 +229,62 @@ def signoff_verdict(kv: dict[str, list[str]], stage_status: str) -> str:
     return f"{stage_status or '?'} ({', '.join(legs)})" if legs else (stage_status or "")
 
 
-def collect(design: str, root: Path) -> list[dict[str, str]]:
-    """Candidate rows for `design` from the board and build root under `root`."""
+def hdls(design: str, root: Path) -> list[str]:
+    """The second front ends `design.yaml` declares (`rtl-<h>:`), each built by
+    `flow.sh --hdl <h>` into a build root of its own, designs/<d>/build/<h>/."""
+    try:
+        text = (root / "designs" / design / "design.yaml").read_text()
+    except OSError:
+        return []
+    return sorted(set(re.findall(r"^rtl-([\w-]+):", text, re.M)))
+
+
+def build_roots(design: str, root: Path) -> list[tuple[str, Path, Path]]:
+    """(prefix, build root, its board) for the design's own front end and for each
+    second one: an `--hdl` run keeps its records and its board under its own root."""
     build = root / "designs" / design / "build"
-    board = root / "designs" / design / "reports" / "status"
+    out = [("", build, root / "designs" / design / "reports" / "status")]
+    for h in hdls(design, root):
+        out.append((f"{h}:", build / h, build / h / "reports" / "status"))
+    return out
+
+
+def run_dir(source: Path, design: str, row: dict[str, str]) -> Path:
+    """The board directory that holds `row`'s run."""
+    hdl = row["variant"].split(":", 1)[0] if ":" in row["variant"] else ""
+    board = (source / "designs" / design / "build" / hdl / "reports" / "status") if hdl \
+        else (source / "designs" / design / "reports" / "status")
+    return board / "logs" / "runs" / row["run"]
+
+
+def collect(design: str, root: Path) -> list[dict[str, str]]:
+    """Candidate rows for `design` from the board and build root under `root`, and
+    from each `--hdl` build root's own (P-0034)."""
+    rows: list[dict[str, str]] = []
+    for prefix, build, board in build_roots(design, root):
+        rows += _collect(design, root, prefix, build, board)
+    return rows
+
+
+def _collect(design: str, root: Path, prefix: str, build: Path,
+             board: Path) -> list[dict[str, str]]:
     runs = load_runs(board, design)
+    rel = build.relative_to(root).as_posix()
     rows: list[dict[str, str]] = []
     for variant in variants(build):
         pnr = "pnr.txt" if variant == "base" else f"pnr-{variant}.txt"
         sign = "signoff/signoff.txt" if variant == "base" else f"signoff/{variant}/signoff.txt"
+        # power.sh writes an exploration's record under power/<variant>/.
+        pwr = "power/power.txt" if variant == "base" else f"power/{variant}/power.txt"
         pnr_kv = read_kv(build / "pnr" / pnr)
         for fig, rec, key, unit, stage, ckey in FIGURES:
-            relrec = rec.format(pnr=pnr, signoff=sign)
+            relrec = rec.format(pnr=pnr, signoff=sign, power=pwr)
             path = build / relrec
             kv = pnr_kv if relrec.startswith("pnr/") else read_kv(path)
             if not kv:
                 continue
             if stage == "power":
-                # One power record per design: it says which variant it measured.
+                # A power record says which variant it measured.
                 if (first(kv, "variant", "base") or "base") != variant:
                     continue
             run = producing_run(runs, stage, variant, path)
@@ -263,7 +305,7 @@ def collect(design: str, root: Path) -> list[dict[str, str]]:
                 corner = first(pnr_kv, "hold_corner")
             dirty = run is not None and first(run.meta, "dirty") == "yes"
             rows.append({
-                "figure": fig, "variant": variant, "corner": corner or "-",
+                "figure": fig, "variant": prefix + variant, "corner": corner or "-",
                 "value": value, "unit": unit,
                 "commit": first(run.meta, "commit", "-") if run else "-",
                 "measured_at": "-",
@@ -271,7 +313,7 @@ def collect(design: str, root: Path) -> list[dict[str, str]]:
                 "trace": "dirty" if dirty else ("unmapped" if run else "untraceable"),
                 "run": run.name if run else "-",
                 "command": public_command(run) if run else "-",
-                "record": f"designs/{design}/build/{where}",
+                "record": f"{rel}/{where}",
                 "date": run.date if run else "-",
             })
     return rows
@@ -413,8 +455,7 @@ def resolve(rows: list[dict[str, str]], design: str, source: Path, repo: Path = 
         if r["run"] == "-":
             r.update(commit="-", trace="untraceable")
             continue
-        meta = read_kv(source / "designs" / design / "reports" / "status" / "logs" / "runs"
-                       / r["run"] / "meta.tsv")
+        meta = read_kv(run_dir(source, design, r) / "meta.tsv")
         specs = inputs(design, first(meta, "design_hdl", "pycircuit"))
         key = r["commit"]
         if key not in cache:

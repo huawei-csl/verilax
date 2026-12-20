@@ -173,6 +173,30 @@ def test_a_figure_with_no_run_is_untraceable(tree: Path):
     assert rows[("area", "base")]["run"] == "-"
 
 
+def test_collect_reads_a_second_front_ends_build_root(tree: Path):
+    # P-0034: `flow.sh --hdl spire` keeps its records and its board under
+    # designs/<d>/build/spire/; its figures are the design's too, as `spire:<v>`.
+    (tree / "designs" / "d" / "design.yaml").write_text("design: d\nrtl-spire:\n  root: x\n")
+    sb = tree / "designs" / "d" / "build" / "spire"
+    (sb / "pnr").mkdir(parents=True)
+    (sb / "power" / "clk900ps").mkdir(parents=True)
+    (sb / "pnr" / "pnr-clk900ps.txt").write_text(PNR)
+    (sb / "power" / "clk900ps" / "power.txt").write_text(POWER.replace("base", "clk900ps"))
+    for p in ("pnr/pnr-clk900ps.txt", "power/clk900ps/power.txt"):
+        _stamp(sb / p, "2026-12-14 10:30")
+    _run(sb / "reports" / "status", "r_spire", "2026-12-14 10:00", {"pnr": "ok", "power": "ok"},
+         commit="5917e00", variant="clk900ps")
+    rows = _by(RL.collect("d", tree))
+    row = rows[("setup_slack", "spire:clk900ps")]
+    assert row["run"] == "r_spire" and row["commit"] == "5917e00"
+    assert row["record"] == "designs/d/build/spire/pnr/pnr-clk900ps.txt:setup_slack_ns"
+    # An exploration's power record is its own, under power/<variant>/.
+    assert rows[("power_total", "spire:clk900ps")]["value"] == "7.11e-03"
+    # The design's own front end is untouched by the second one.
+    assert ("setup_slack", "base") in rows and ("setup_slack", "spire:base") not in rows
+    assert RL.run_dir(tree, "d", row) == sb / "reports" / "status" / "logs" / "runs" / "r_spire"
+
+
 # ── which commit to cite ─────────────────────────────────────────────────────
 
 def _git(repo: Path, *args: str) -> str:
