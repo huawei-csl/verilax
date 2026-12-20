@@ -35,6 +35,7 @@
 # Power is power.sh's with mit_driver.py as --driver, VCD-annotated with the
 # routed SPEF at TT/RVT over the power workload mit_driver.py names, at the
 # target period when the layout closes and at the achieved one when not.
+# Its macros' liberty is this experiment's pnr/lib (--macros-from), not h264's.
 #
 # ── WHAT IT IS NOT ────────────────────────────────────────────────────────
 # Not a change to the design: designs/h264/hw-spire/ and pnr/ are untouched and
@@ -207,7 +208,7 @@ if [ "${POWER}" = 1 ]; then
         ws=$("${PY}" -c "import json,sys; r=json.load(open(sys.argv[1])); print(next(r[k] for k in r if k.endswith('timing__setup__ws')))" "${rep}")
         at=$("${PY}" -c "import sys; p=int(sys.argv[1]); w=float(sys.argv[2]); print(p if w >= 0 else round(p - w))" "${ps}" "${ws}")
         MIT_RTL="${RTL}" bash hdl/scripts/power.sh --design h264 --variant "${v}" --period-ps "${at}" \
-            --driver "${HERE}/mit_driver.py" > "${OUT}/power-${v}.log" 2>&1 \
+            --driver "${HERE}/mit_driver.py" --macros-from "${HERE}/pnr" > "${OUT}/power-${v}.log" 2>&1 \
             && good "${v}: power at ${at} ps" || warn "${v}: power.sh failed — ${OUT#"${REPO_DIR}/"}/power-${v}.log"
     done
 fi

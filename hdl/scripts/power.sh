@@ -13,6 +13,7 @@
 #   hdl/scripts/power.sh --dry-run            # print what it would run
 #   hdl/scripts/power.sh --design mempool --workload matmul   # a driver's workload
 #   hdl/scripts/power.sh --design aes --variant orfs_clk660ps --driver <py>  # another netlist's driver
+#   hdl/scripts/power.sh --design h264 --variant mit_clk2500ps --macros-from <pnr dir>  # its macros' liberty
 #
 # Outputs, under <build>/power/ for the design's own layout and under
 # <build>/power/<variant>/ for an exploration's:
@@ -177,6 +178,7 @@ CORNER="${POWER_CORNER:-TT}"
 PERIOD_OVERRIDE=""
 WORKLOAD=""
 DRIVER_SCRIPT=""
+MACROS_FROM=""
 # The fraction of the netlist's pins the trace has to seed before the figure is
 # reported without a caveat. 95 and not 100 because a pin the tool declines to
 # count (a tie cell, an unconnected spare) is not a hole in the trace.
@@ -198,6 +200,7 @@ while [ $# -gt 0 ]; do
         --corner)  CORNER="$2"; shift 2 ;;
         --workload) WORKLOAD="$2"; shift 2 ;;
         --driver)  DRIVER_SCRIPT="$2"; shift 2 ;;
+        --macros-from) MACROS_FROM="$2"; shift 2 ;;
         --default-activity) DEFAULT_ACTIVITY=1; shift ;;
         --min-coverage) MIN_COVERAGE="$2"; shift 2 ;;
         --dry-run) DRY=1; shift ;;
@@ -371,10 +374,22 @@ done
 # (D-0026): this reads it in place of pnr/lib/'s, and synthesis and P&R never
 # see it, so a better energy model does not make a layout stale. mempool's
 # replace FakeRAM's flat per-edge energy with CACTI's per access (its D-0043).
+#
+# --macros-from names the pnr directory whose lib/ (and lib-power/) to read
+# instead, for a layout that another config routed: h264's MIT baseline
+# (experiments/mit-baseline/pnr) has five macros of its own and none of
+# h264's two. Read from designs/h264/pnr, its macros had no liberty, and its
+# first power figures left them out at 0 W. The gate after the report refuses
+# that now, whichever directory was read.
+MACRO_DIR="${REPO_DIR}/${DESIGN_DIR}/pnr"
+if [ -n "${MACROS_FROM}" ]; then
+    case "${MACROS_FROM}" in /*) MACRO_DIR="${MACROS_FROM}" ;; *) MACRO_DIR="${REPO_DIR}/${MACROS_FROM}" ;; esac
+    [ -d "${MACRO_DIR}/lib" ] || die "--macros-from ${MACROS_FROM}: no lib/ there"
+fi
 MACRO_LIBS=()
-for l in "${REPO_DIR}/${DESIGN_DIR}"/pnr/lib/*.lib; do
+for l in "${MACRO_DIR}"/lib/*.lib; do
     [ -f "${l}" ] || continue
-    p="${REPO_DIR}/${DESIGN_DIR}/pnr/lib-power/$(basename "${l}")"
+    p="${MACRO_DIR}/lib-power/$(basename "${l}")"
     [ -f "${p}" ] && l="${p}"
     LIBS+=("${l}"); MACRO_LIBS+=("${l#"${REPO_DIR}/"}")
 done
@@ -443,6 +458,17 @@ fi
     printf '# %s, variant %s, %s/%s, clock %s ps.\n' "${DESIGN}" "${VARIANT}" "${CORNER}" "${VT}" "${PERIOD_PS}"
     for l in "${LIBS[@]}"; do printf 'read_liberty %s\n' "${l}"; done
     printf 'read_db %s\n' "${ODB}"
+    # Every block (macro) the layout instantiates must have a liberty cell, or
+    # report_power leaves it out and its group reads 0 with no warning. One
+    # line per master missing; the shell refuses the run below.
+    printf '%s\n' 'set nolib {}' \
+        'foreach inst [[ord::get_db_block] getInsts] {' \
+        '    set m [$inst getMaster]' \
+        '    if {[string match BLOCK* [$m getType]] && [llength [get_lib_cells -quiet */[$m getName]]] == 0} {' \
+        '        dict incr nolib [$m getName]' \
+        '    }' \
+        '}' \
+        'dict for {n c} $nolib { puts "POWER-NOLIB $n $c" }'
     printf 'read_sdc %s\n' "${SDC}"
     [ -z "${SPEF}" ] || printf 'read_spef %s\n' "${SPEF}"
     if [ "${DEFAULT_ACTIVITY}" = 0 ]; then
@@ -476,6 +502,14 @@ if grep -q "STA-1452" "${LOG}"; then
     grep -m 1 "STA-1452" "${LOG}" >&2
     bad "  every toggle rate is scaled by the ratio, so the power below is not this design's."
     bad "  the driver is told ${PERIOD_PS} ps — check --timescale and the driver's tick."
+    exit 1
+fi
+
+# ── The gate: a macro with no liberty is power left out, silently ────────
+if grep -q "^POWER-NOLIB " "${LOG}"; then
+    bad "macros with no liberty — report_power counts them as 0 W:"
+    grep "^POWER-NOLIB " "${LOG}" | sed 's/^POWER-NOLIB /  /; s/ \([0-9]*\)$/ (\1 instances)/' >&2
+    bad "  read: ${MACRO_DIR#"${REPO_DIR}/"}/lib — pass --macros-from <the pnr dir that routed it>"
     exit 1
 fi
 

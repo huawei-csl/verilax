@@ -369,3 +369,48 @@ def test_the_script_explains_the_underscore(tmp_path: Path):
             f"power.sh's header no longer mentions {owed!r} — the reason the "
             "flag is on the verilator line is then nowhere"
         )
+
+
+# ── a macro with no liberty ───────────────────────────────────────────────
+# h264's MIT baseline (TODO #167e) was routed with five macros of its own and
+# measured with h264's two macro libraries: report_power's Macro row read 0 W
+# with no warning, and its energy per frame left the macros out. The check
+# lives in the generated Tcl, and the gate in the shell reads what it prints.
+
+MACRO_GATE_START = "# ── The gate: a macro with no liberty"
+
+
+def test_tcl_names_every_macro_without_a_liberty_cell():
+    tcl = power_sh().split("} > \"${TCL}\"", 1)[0]
+    assert "POWER-NOLIB" in tcl and "get_lib_cells -quiet" in tcl, (
+        "power.sh's Tcl no longer lists the routed macros with no liberty cell"
+    )
+    assert tcl.index("read_db") < tcl.index("POWER-NOLIB") < tcl.rindex("report_power"), (
+        "the macro check has to run on the loaded database, before the report"
+    )
+
+
+def _macro_gate(log_body: str, tmp_path: Path) -> subprocess.CompletedProcess:
+    text = power_sh()
+    assert text.count(MACRO_GATE_START) == 1, "the macro gate cannot be lifted out"
+    block = MACRO_GATE_START + text.split(MACRO_GATE_START, 1)[1].split("\nANNOTATED=", 1)[0]
+    log = tmp_path / "openroad.log"
+    log.write_text(log_body, encoding="utf-8")
+    script = "\n".join([
+        f"LOG={log!s}", f"REPO_DIR={tmp_path!s}", f"MACRO_DIR={tmp_path!s}/pnr",
+        r"""bad() { printf 'BAD %s\n' "$*" >&2; }""",
+        block, "echo passed",
+    ])
+    return subprocess.run(["bash", "-c", script], text=True, capture_output=True)
+
+
+def test_a_macro_without_liberty_refuses_the_run(tmp_path: Path):
+    proc = _macro_gate("POWER-NOLIB fakeram7_512x68 1\nTotal 1 2 3 4\n", tmp_path)
+    assert proc.returncode == 1 and "passed" not in proc.stdout
+    assert "fakeram7_512x68 (1 instances)" in proc.stderr
+    assert "--macros-from" in proc.stderr
+
+
+def test_every_macro_with_liberty_passes(tmp_path: Path):
+    proc = _macro_gate("Total 1 2 3 4\n", tmp_path)
+    assert proc.returncode == 0 and "passed" in proc.stdout, proc.stderr
