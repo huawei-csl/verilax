@@ -175,12 +175,34 @@ done
 while [ "${running}" -gt 0 ]; do wait -n || fails=$((fails + 1)); running=$((running - 1)); done
 [ "${TO}" = finish ] || { [ "${fails}" = 0 ] && good "stopped after ${TO}" && exit 0; die "${fails} point(s) failed"; }
 
+# ── the gate at gate level, one netlist at a time ─────────────────────────
+# mit_driver.py without --vcd: the routed netlist under the same judgement as
+# the RTL gate (matrix at one seed a row, the subset without 1920 x 1088). Its
+# log ends "mit_driver: gate passed"; a netlist that does not pass gets no power.
+glsim_passed() { grep -qx 'mit_driver: gate passed' "${OUT}/gate-$1.log" 2>/dev/null; }
+if [ "${GATE}" = 1 ]; then
+    for pt in "${POINTS[@]}"; do
+        v=$(variant_of "${pt}")
+        net="${WORK}/results/asap7/${NICK}/${v}/6_final.v"
+        [ -f "${net}" ] || continue
+        if [ "${REUSE}" = 1 ] && glsim_passed "${v}" && [ "${OUT}/gate-${v}.log" -nt "${net}" ]; then
+            step "${v}: gate-level gate reused"; continue
+        fi
+        step "gate     ${v}: the routed netlist, mit_driver.py, against the golden model"
+        MIT_RTL="${RTL}" "${PY}" "${HERE}/mit_driver.py" --netlist "${net}" --out "${OUT}/glsim-${v}" \
+            > "${OUT}/gate-${v}.log" 2>&1
+        glsim_passed "${v}" && good "gate     ${v}: $(grep -cE '^(matrix|subset) .* equal ' "${OUT}/gate-${v}.log") streams equal at gate level" \
+            || warn "${v}: the routed netlist disagrees with the model — ${OUT#"${REPO_DIR}/"}/gate-${v}.log"
+    done
+fi
+
 # ── power, one at a time (power.sh shares its liberty under <build>/power) ──
 if [ "${POWER}" = 1 ]; then
     for pt in "${POINTS[@]}"; do
         ps=${pt#*@}; v=$(variant_of "${pt}")
         rep="${WORK}/logs/asap7/${NICK}/${v}/6_report.json"
         [ -f "${rep}" ] || continue
+        glsim_passed "${v}" || { warn "${v}: no power — the gate-level gate did not pass"; continue; }
         if [ "${REUSE}" = 1 ] && [ -f "${BUILD}/power/${v}/power.txt" ]; then continue; fi
         ws=$("${PY}" -c "import json,sys; r=json.load(open(sys.argv[1])); print(next(r[k] for k in r if k.endswith('timing__setup__ws')))" "${rep}")
         at=$("${PY}" -c "import sys; p=int(sys.argv[1]); w=float(sys.argv[2]); print(p if w >= 0 else round(p - w))" "${ps}" "${ws}")
@@ -192,6 +214,6 @@ fi
 
 # ── the table ─────────────────────────────────────────────────────────────
 "${PY}" "${HERE}/table.py" "${WORK}" "${BUILD}/power" "${NICK}" "$(IFS=,; echo "${POINTS[*]}")" \
-    "$(git describe --always --dirty 2>/dev/null || echo '?')" > "${OUT}/points.tsv" || die "table.py failed"
+    "$(git describe --always --dirty 2>/dev/null || echo '?')" "${OUT}" > "${OUT}/points.tsv" || die "table.py failed"
 column -t -s$'\t' < <(grep -v '^#' "${OUT}/points.tsv")
 good "table    ${OUT#"${REPO_DIR}/"}/points.tsv"
