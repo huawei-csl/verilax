@@ -163,6 +163,7 @@ Constrained Baseline. Their memory budgets also differ (194 304 bits of line
 buffer here against 155 648). With that said, from
 [`hw-spire/README.md`](../../hw-spire/README.md): `h264_top` at 2.5 ns routes
 to 32 399 µm² and misses the clock by 1 060 ps, its worst path ending at the
-unregistered error output. That output has since been registered, and its
-3.6 ns rerun has not finished. Power and energy for `h264_top`
+unregistered error output. That output has since been registered. At 3.6 ns,
+`h264_top` now closes at TT with +39.35 ps on 31 432 µm² (`21afc360`), against
+mit@3600's +869.2 ps on 28 047 µm². Power and energy for `h264_top`
 are not measured yet, so no energy comparison is made here.

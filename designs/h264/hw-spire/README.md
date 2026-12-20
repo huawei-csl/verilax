@@ -129,6 +129,62 @@ report, and the units still hear each other's refusals in the cycle they
 happen. `conform-rtl` matches 2 585 of 2 585 with it, over two cycles more in
 all (28 176 269).
 
+## 3.6 ns with the error outputs registered: closed, not signed off (2026-12-20)
+
+The first rerun at `7bfbd92f` (registered outputs) met setup at TT (+59 ps) and
+hold. It stayed PARTIAL on 46 max-slew pins, worst 374 ps against 320 ps. All
+46 were loads of one BUFx10 that placement put on `h264_inter`'s half adder.
+`SLEW_MARGIN` went from 20 to 40 (`e5df1f17`, as cva6-ara's). Signoff DRC
+became jpegdec's split deck (`21afc360`), because the full deck does not
+finish on a GDS this size.
+
+At `21afc360`, `scripts/flow.sh --design h264 --hdl spire --clock-ns 3.6 -k
+pnr drift conform-pnr signoff power ir-em antenna` ran on the cluster (run
+`status_h264_spire_clk3600ps_21afc36`, OpenROAD 26Q1 and ORFS's yosys 0.63 in
+the cluster's chroot). The RTL was the same Verilog as `7bfbd92f`'s (md5
+`27fad1fe…`). This is a single run, and 2.5 ns stays the target.
+
+- **`pnr`**: ok. **Every constraint ORFS measures is met at 3 600 ps.** TT
+  setup is +39.35 ps with TNS 0, so the achieved period is 3 561 ps
+  (280.8 MHz). FF setup is +1 093 ps. Hold is +22.4 ps at FF. There are no
+  setup, hold, max-slew, max-fanout or max-capacitance violations, and 0 router
+  DRC (`5_route_drc.rpt`). Area is 31 432 µm² at 41 % utilisation, 198 640
+  instances in `6_final.v` with five macros. Route peak was 58.1 GB and the
+  stage took 2.6 h. The worst setup path starts at `h264_bitreader`'s
+  `pending` register in the parser and ends at a register of `h264_dbf`.
+  No slack floor is measured, so whether +39 ps is outside the tool's noise
+  is not known.
+- **`drift`**: routed area is 1.17 times `synth`'s, inside [0.5, 1.5].
+  PARTIAL only because `synth` states no fmax to compare against.
+- **`conform-pnr`**: the routed netlist satisfies the acceptance suite. 80
+  tests passed, and 2 585 of 2 585 results matched over 67 streams,
+  16 224 768 samples and 28 176 269 cycles.
+- **`signoff`**: PARTIAL, **not signed off**.
+  - Gate-level sim passes. It is `conform-pnr`'s run, with the netlist's 27
+    ports equal to the RTL's.
+  - LVS is unsupported on ASAP7, an accepted gap
+    ([`hdl/README.md`](../../../hdl/README.md)).
+  - DRC on the split deck (266 of 266 rules) finds the background that
+    jpegdec's and MIT's layouts carry
+    ([`../experiments/mit-baseline/README.md`](../experiments/mit-baseline/README.md)).
+    The metal deck (tiled, counted per instance) has 203 361. Of those,
+    167 342 are the power grid's via arrays (`V4.M5.AUX.2` 102 946,
+    `V2.M3.AUX.2` 48 921, `V5.M6.AUX.2` 15 475). The other 36 019 come from
+    routing, mostly `V1.S.4` (26 460), `M4.S.5` (4 664), `M1.S.2` (2 812)
+    and `M1.S.6` (1 382). The router does not check these rules, because the
+    config does not opt into the tech-LEF rules.
+  - The front-end deck has 24, **all inside vendored ASAP7 cells** (tie
+    cells, `AO211x2`, three flip-flops), and none in `h264_top`'s own
+    shapes. The latch-up deck has 0.
+- **`ir-em`**: FAIL by 1 mV. The worst static, vectorless drop on VDD is
+  36.0 mV (5.14 % of 0.70 V) against
+  [CON-IR-001](../ndf/40-constraints/constraints.md)'s 5 %. VSS is 4.40 %.
+  The analysis uses ORFS's default activity, not a simulated one
+  ([P-0033](../../../PROBLEMS.md)).
+- **`antenna`**: ok, no violation after the final repair.
+- **`power`**: MISSING in this run, because the design had no activity
+  driver yet. It has one now, [`../tests/power_driver.py`](../tests/power_driver.py).
+
 Running a unit by hand:
 
 ```sh
