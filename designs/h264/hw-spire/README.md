@@ -185,6 +185,32 @@ the cluster's chroot). The RTL was the same Verilog as `7bfbd92f`'s (md5
 - **`power`**: MISSING in this run, because the design had no activity
   driver yet. It has one now, [`../tests/power_driver.py`](../tests/power_driver.py).
 
+## Power at 3.6 ns, beside MIT's baseline (2026-12-20)
+
+At `a541c6f2`, on the cluster over the layout above, `scripts/flow.sh --design
+h264 --hdl spire --clock-ns 3.6 power` ran (run
+`status_h264_spire_clk3600ps_a541c6f`), then `FLOW_BUILD_ROOT=designs/h264/build/spire
+hdl/scripts/power.sh --design h264 --variant clk3600ps --workload qcif-11x9`.
+Both run [`../tests/power_driver.py`](../tests/power_driver.py) on the routed
+netlist with its SPEF, at TT/RVT and 3 600 ps. The driver checks every frame
+against the golden model before it reports, and the trace seeds 99.7 % of the
+netlist's pins. Records: `designs/h264/build/spire/power/clk3600ps/power.txt`
+and `.../clk3600ps/qcif-11x9/power.txt`. These are single runs.
+
+| workload | power | internal / switching / leakage | traced cycles | energy per frame |
+| --- | ---: | --- | ---: | ---: |
+| `qcif-11x9-subset` (the flow's default: the bytes MIT's power run traces) | 22.3 mW | 17.7 / 3.96 / 0.671 mW | 170 367 | 3.42 µJ |
+| `qcif-11x9` (the corpus stream) | 22.4 mW | 17.7 / 4.02 / 0.670 mW | 170 535 | 3.44 µJ |
+
+Energy per frame is power × period × traced cycles / 4, as in
+[`../experiments/mit-baseline/README.md`](../experiments/mit-baseline/README.md).
+On the same bytes, MIT's decoder at 3.6 ns spends 2.01 µJ a frame, so
+`h264_top` spends **1.70 times as much**. It takes 1.52 times the cycles
+(170 367 against 112 160) and draws 1.12 times the power (22.3 against
+19.9 mW). Of the 22.3 mW, the clock tree is 8.72, flip-flops 8.41, the five
+macros 4.38 (FakeRAM's flat per-edge model, the same as MIT's five) and
+combinational logic 0.80.
+
 Running a unit by hand:
 
 ```sh

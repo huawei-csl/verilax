@@ -84,7 +84,8 @@ TT/RVT with the routed SPEF. It is measured at the target period when the
 layout closes and at the achieved one when it does not. The workload is
 `qcif-11x9` within the subset: 176 x 144, an IDR and three P pictures. It is
 traced from reset to the harness's own end, and every sample is checked.
-Energy per frame is power × period × traced cycles / 4.
+Energy per frame is power × period × traced cycles / 4. The five macros'
+liberty is this experiment's [`pnr/lib`](pnr/lib) (`power.sh --macros-from`).
 
 Evidence lands in `designs/h264/build/experiments/mit-baseline/`: `rtl/` (the
 compiled block and its file list), the RTL gate's logs (`gate-rtl-*.log`),
@@ -110,7 +111,8 @@ has the ASAP7 background jpegdec's layout carries too. Each figure is from
 --skip-power` at `4c644fd5`, on the cluster (identity `4c644fd5`, OpenROAD
 26Q1 in the cluster's chroot, ORFS's yosys 0.63), fetched here. Gate, power and table:
 `scripts/experiment.py run h264/mit-baseline -- --reuse` in the main checkout,
-power at `19e43fc4` and the gate-level gate at `0ac1d768` (2026-12-20). Drawn-shape DRC:
+the gate-level gate at `0ac1d768` and power at `0193ebc0` (`-- --reuse
+--skip-build`, 2026-12-20). Drawn-shape DRC:
 `hdl/scripts/signoff.sh --design h264 --variant mit_clk<ps>ps --only drc` at
 `9a6e298c`, on the cluster. Records:
 `designs/h264/build/experiments/mit-baseline/` (`points.tsv`, `run.log`,
@@ -127,10 +129,11 @@ and `designs/h264/build/signoff/mit_clk<ps>ps/signoff.txt`.
 | router DRC (`5_route_drc.rpt`) | 0 | 0 |
 | RTL gate (`mkTHMit`, Verilator, `gate-rtl-*.log`) | matrix 8 of 8 rows (8 seeds each), subset 12 of 12 streams, 1920 x 1088 included | the same RTL |
 | gate-level gate (`mit_driver.py`, `gate-mit_clk<ps>ps.log`) | 19 of 19: matrix 8 rows at one seed, subset 11 streams | 19 of 19 |
-| power, TT/RVT, VCD-annotated, `qcif-11x9` | 22.30 mW at 2 500 ps | 15.50 mW at 3 600 ps |
-| of which internal / switching / leakage | 16.7 / 5.52 / 0.019 mW | 11.6 / 3.85 / 0.019 mW |
+| power, TT/RVT, VCD-annotated, `qcif-11x9` | 28.30 mW at 2 500 ps | 19.90 mW at 3 600 ps |
+| of which internal / switching / leakage | 22.1 / 5.55 / 0.663 mW | 15.4 / 3.87 / 0.663 mW |
+| of which the five macros | 6.03 mW | 4.38 mW |
 | traced cycles (4 pictures, 176 x 144) | 112 160 | 112 160 |
-| energy per frame | 1.563 µJ | 1.565 µJ |
+| energy per frame | 1.984 µJ | 2.009 µJ |
 | drawn-shape DRC, split deck (266 rules) | metal 171 837 (tiled, per instance), front 20, lup 0 | metal 171 597, front 20, lup 0 |
 
 - **Timing.** At 2.5 ns the worst setup path is inside the inter
@@ -139,8 +142,18 @@ and `designs/h264/build/signoff/mit_clk<ps>ps/signoff.txt`.
   ORFS's own repair, by at most 4.3 ps on 6 pins at 2.5 ns, and by 7.2 ps on
   20 pins at 3.6 ns. Nothing further was tried.
 - **Power and energy.** Power is annotated from 100 % of the netlist's pins.
-  Energy per frame is the same at both periods (1.56 µJ), as it should be for
-  the same work. Leakage is under 0.1 % at TT/RVT.
+  Energy per frame is nearly the same at both periods (1.98 and 2.01 µJ), as
+  it should be for the same work. Leakage is 2.3 % at 2.5 ns, nearly all of
+  it in the macros.
+- **The first power figures left the macros out.** Until `0193ebc0`,
+  `power.sh` read the macros' liberty only from `designs/h264/pnr/lib`, which
+  has h264's two macros and none of these five. OpenROAD counted the five
+  as 0 W with no warning, so the figures at `19e43fc4` (22.30 and 15.50 mW,
+  1.563 and 1.565 µJ per frame) are withdrawn. `power.sh` now refuses a
+  layout with a macro that has no liberty. The macros' row comes from
+  FakeRAM's model, a flat energy per clock edge that does not depend on the
+  macro's size or on whether it is accessed. So five macros cost the same
+  here as `h264_top`'s five do at the same period.
 - **DRC.** The router reports none. KLayout's deck finds the same metal rules
   jpegdec's does (`designs/jpegdec/build/signoff/`). They are the power-grid via arrays (`V2.M3.AUX.2`,
   `V4.M5.AUX.2`, `V5.M6.AUX.2`; 144 803 of the 2.5 ns layout's 171 837),
@@ -165,5 +178,11 @@ buffer here against 155 648). With that said, from
 to 32 399 µm² and misses the clock by 1 060 ps, its worst path ending at the
 unregistered error output. That output has since been registered. At 3.6 ns,
 `h264_top` now closes at TT with +39.35 ps on 31 432 µm² (`21afc360`), against
-mit@3600's +869.2 ps on 28 047 µm². Power and energy for `h264_top`
-are not measured yet, so no energy comparison is made here.
+mit@3600's +869.2 ps on 28 047 µm². On this experiment's power workload
+(the same bytes, traced by `h264_top`'s own driver at `a541c6f2`), `h264_top` at
+3.6 ns draws 22.3 mW over 170 367 cycles: **3.42 µJ per frame, 1.70 times
+mit@3600's 2.01 µJ**. Most of that is cycles, 1.52 times the baseline's
+112 160. The rest is power, 1.12 times at the same period: more in
+flip-flops (8.41 against 6.71 mW) and the clock tree (8.72 against 7.20 mW),
+less in combinational logic (0.80 against 1.60 mW), the same in the macros
+(4.38 mW).
