@@ -63,21 +63,21 @@ each tree's contracts have a check is the coverage table further down.
 <!-- scale: held to scripts/ndf.py by scripts/tests/test_coverage_table.py -->
 | Design | Clauses | Refs | Refs per clause | `D-*` | `Q-*` | `ndf check` |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| `aes` | 58 | 197 | 3.4 | 5 | 7 | clean, 2 warnings |
+| `aes` | 60 | 208 | 3.5 | 6 | 7 | clean, 2 warnings |
 | `cv32e40p` | 27 | 43 | 1.6 | 2 | 2 | clean, 2 warnings |
 | `cva6-ara` | 151 | 592 | 3.9 | 10 | 12 | clean, 3 warnings |
 | `cvfpu-fma` | 31 | 68 | 2.2 | 2 | 2 | clean, 3 warnings |
 | `fir` | 84 | 909 | 10.8 | 15 | 11 | clean |
-| `fir10ghz` | 109 | 1545 | 14.2 | 35 | 14 | clean |
+| `fir10ghz` | 110 | 1556 | 14.1 | 36 | 14 | clean |
 | `h264` | 129 | 387 | 3.0 | 20 | 6 | clean |
 | `ibex` | 33 | 56 | 1.7 | 3 | 2 | clean, 2 warnings |
 | `jpegdec` | 51 | 181 | 3.5 | 12 | 1 | clean |
 | `mempool` | 207 | 1212 | 5.9 | 48 | 15 | clean, 1 warning |
 | `mempool-pulp` | 23 | 117 | 5.1 | 14 | 1 | clean |
-| `ringnoc` | 94 | 400 | 4.3 | 9 | 10 | clean |
-| `rv32i` | 94 | 569 | 6.1 | 8 | 9 | clean |
+| `ringnoc` | 96 | 411 | 4.3 | 10 | 10 | clean |
+| `rv32i` | 96 | 579 | 6.0 | 9 | 9 | clean |
 | `serial-link` | 37 | 62 | 1.7 | 2 | 4 | clean, 3 warnings |
-| `xiangshan` | 117 | 698 | 6.0 | 14 | 7 | clean, 1 warning |
+| `xiangshan` | 119 | 707 | 5.9 | 15 | 7 | clean, 1 warning |
 <!-- /scale -->
 
 **Refs per clause** follows how long a tree has been worked on more than how big
