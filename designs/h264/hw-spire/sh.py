@@ -249,7 +249,9 @@ class SliceHeader(Component):
         accept = go & ~skip & ~fail & (nxt == DONE)
         drop = go & (skip | fail)
         io.drop <<= drop
-        io.take <<= go & ~drop & (need != 0)
+        # bits are taken whatever the read's outcome: a dropped unit is dropped
+        # before the bit reader takes (D-0019)
+        io.take <<= can & (~emit | io.op_ready) & (need != 0)
         io.n <<= need
         io.err_valid <<= go & fail
         io.err_code <<= code

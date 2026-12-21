@@ -213,6 +213,14 @@ class Ctx(Component):
         subs = [R(2, f"ctx_sub{k}") for k in range(4)]
         mvdx = R(17, "ctx_mvdx")
         epend = Register(Bool(), init=0, name="ctx_err_pending")
+        # a partition's predicted vector and reference entry, held a cycle before its
+        # vector is taken (D-0019): P_Skip's and each mvd_l0 y's
+        vh = Register(Bool(), init=0, name="ctx_mvp_held")
+        hpx = R(14, "ctx_mvp_x")
+        hpy = R(12, "ctx_mvp_y")
+        hent = R(4, "ctx_mvp_ref")
+        hzero = Register(Bool(), init=0, name="ctx_mvp_skip_zero")
+        hsbad = Register(Bool(), init=0, name="ctx_skip_bad")    # a P_Skip's verdict, held too
         ecode = R(4, "ctx_err_code")
         e = R(5, "ctx_out")                                     # END: the token going out
         # the neighbours: above left, above, above right, left
@@ -404,14 +412,18 @@ class Ctx(Component):
         px, py = mvp_of(A, B, C)
         skip_zero = (~avail_a | ~avail_b | ((A[1] == 0) & (A[2] == 0) & (A[3] == 0))
                      | ((B[1] == 0) & (B[2] == 0) & (B[3] == 0)))
-        sx = (_sx(px, 14, 18) + mux(is_skip, _U(0, 18), _sx(mvdx, 17, 18)))[0:18]
-        sy = (_sx(py, 12, 18) + mux(is_skip, _U(0, 18), _sx(tb, 17, 18)))[0:18]
-        sx = mux(is_skip & skip_zero, _U(0, 18), sx)
-        sy = mux(is_skip & skip_zero, _U(0, 18), sy)
+        ent_now = pick(r, [io.rpl[4 * i:4 * i + 4] for i in range(16)], 4)
+        # the vector itself, from the prediction held the cycle before
+        sx = (_sx(hpx, 14, 18) + mux(is_skip, _U(0, 18), _sx(mvdx, 17, 18)))[0:18]
+        sy = (_sx(hpy, 12, 18) + mux(is_skip, _U(0, 18), _sx(tb, 17, 18)))[0:18]
+        sx = mux(is_skip & hzero, _U(0, 18), sx)
+        sy = mux(is_skip & hzero, _U(0, 18), sy)
         top_x, top_y = sx[13:18], sy[11:18]
         mv_bad = ~((top_x == 0) | (top_x == 31)) | ~((top_y == 0) | (top_y == 127))
-        ent = pick(r, [io.rpl[4 * i:4 * i + 4] for i in range(16)], 4)
+        ent = hent
         ref_bad = ~ent[3]
+        # a P_Skip's vector is its prediction (or zero), which is always in range:
+        # its one refusal is its reference, known before the token is taken
         nx, ny, nst = sx[0:14], sy[0:12], ent[0:3]
         bad = mv_bad | ref_bad
         bad_code = mux(mv_bad, _U(E_MV, 4), _U(E_REF, 4))
@@ -427,17 +439,20 @@ class Ctx(Component):
         mb_info = tk[T_MB] & (inter_now | pcm_now)
         emits = tk[T_I4] | mvd_y | is_skip | tk[T_CHROMA] | mb_info
         needs_nb = tk[T_MB] | is_skip
-        run_ok = at[RUN] & io.t_valid & (~needs_nb | loaded) & (~emits | io.o_ready)
+        vec = mvd_y | is_skip
+        held = ~vec | vh                                        # a vector waits a cycle
+        run_ok = at[RUN] & io.t_valid & (~needs_nb | loaded) & (~emits | io.o_ready) & held
         take = run_ok
-        io.t_ready <<= at[RUN] & (~needs_nb | loaded) & (~emits | io.o_ready)
+        io.t_ready <<= at[RUN] & (~needs_nb | loaded) & (~emits | io.o_ready) & held
         start_load = at[RUN] & io.t_valid & needs_nb & ~loaded
+        hold_vec = at[RUN] & io.t_valid & vec & (~needs_nb | loaded) & ~vh
 
         # this macroblock's refusal, if any, in the cycle it ends
-        skip_fail = take & is_skip & bad
+        skip_fail = take & is_skip & hsbad
         end_fail = take & tk[T_MBEND] & epend
         fail = skip_fail | end_fail
         io.err_valid <<= fail
-        io.err_code <<= mux(skip_fail, bad_code, ecode)
+        io.err_code <<= mux(skip_fail, _U(E_REF, 4), ecode)
 
         # -------------------------------------------------------------- lb_info
         # one read or one write a cycle, the read's word out of the memory's own
@@ -503,7 +518,7 @@ class Ctx(Component):
                  mux(tk[T_CHROMA], info_chroma, mux(mb_info, info_mb, _zx(part_b, 32))))
         ob = mux(at[END], mux(end_info, info_skip, mux(end_blk, pick(e, blk_bs, 32), mb_b)), ob)
         io.o_b <<= ob
-        io.o_valid <<= (at[RUN] & io.t_valid & emits & (~needs_nb | loaded)) | at[END]
+        io.o_valid <<= (at[RUN] & io.t_valid & emits & (~needs_nb | loaded) & held) | at[END]
         out_go = at[END] & io.o_ready
         # the next token out after e: above's row only below the first row, left's column
         # only right of the first column
@@ -547,7 +562,15 @@ class Ctx(Component):
             for k in range(4):
                 pr[k] <<= _U(0, 4)
 
+        with if_(hold_vec):
+            vh <<= _B(1)
+            hpx <<= px
+            hpy <<= py
+            hent <<= ent_now
+            hzero <<= skip_zero
+            hsbad <<= ~ent_now[3]
         with if_(take):
+            vh <<= _B(0)
             with if_(tk[T_SLICE]):
                 first <<= ta[0:13]
                 fresh <<= _B(1)
@@ -635,6 +658,7 @@ class Ctx(Component):
                 with if_(nxt_col != wmb):
                     mbx <<= nxt_col[0:7]
         with if_(fail | io.restart):
+            vh <<= _B(0)
             state <<= _U(RUN, 3)
             loaded <<= _B(0)
             epend <<= _B(0)

@@ -111,7 +111,8 @@ class Block(Component):
         need = mux(run_read, mux(rb.io.valid, _zx(rb.io.length, 7), _U(16, 7)), need)
         busy = ~at[IDLE]
         past_end = io.ended & (_zx(need, 16) > io.left)
-        can = busy & (past_end | (need <= io.avail))
+        # every read, and so every refusal, waits for c_ready (h264_sd's, D-0019)
+        can = busy & (past_end | (need <= io.avail)) & io.c_ready
 
         bad = (at[CT] & (~ct.io.valid | (_zx(ct.io.tc, 5) > nmax))
                | at[LVL] & lvl.io.too_long

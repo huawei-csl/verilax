@@ -150,7 +150,9 @@ class ParamSets(Component):
         pps_done = fire & ~skip & ~fail & at[TAIL]
         drop = skip | fail | sps_done | pps_done
         io.drop <<= drop
-        io.take <<= fire & ~drop
+        # bits are taken whatever the read's outcome: a dropped unit is dropped
+        # before the bit reader takes (D-0019)
+        io.take <<= fire
         io.n <<= need
 
         # where this unit's entry goes: the id being read, or the one read already

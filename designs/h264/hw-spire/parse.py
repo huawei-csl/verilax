@@ -27,8 +27,9 @@ from spire.expr import Const, mux
 from codes import ExpGolomb
 from eos import Eos
 from front import Front
+from pipe import pipe
 from ps import PPS_WORD, SPS_WORD, ParamSets, width
-from sd import SliceData
+from sd import T_SEND, SliceData
 from sh import SliceHeader
 from spire_hier import block
 
@@ -100,19 +101,35 @@ class Parse(Component):
                 port <<= getattr(sh.io, k)
             sd.io.restart <<= io.restart | sh.io.err_valid | eo.io.err_valid
             sh.io.restart <<= io.restart | sd.io.err_valid | eo.io.err_valid
-            eo.io.t_valid <<= sd.io.t_valid
             eo.io.pic_open <<= sd.io.pic_open
             for k in ("pic_open", "pic_done", "pic_idr"):
                 port = getattr(sh.io, k)
                 port <<= getattr(sd.io, k)
                 port = getattr(io, k)
                 port <<= getattr(sd.io, k)
-            sd.io.nc_valid <<= io.nc_valid
             sd.io.nc <<= io.nc
-            sd.io.t_ready <<= io.t_ready
-            for k in ("nc_req", "nc_blk", "t_valid", "t_kind", "t_a", "t_b"):
-                port = getattr(io, k)
-                port <<= getattr(sd.io, k)
+            io.nc_blk <<= sd.io.nc_blk
+            # h264_sd's tokens leave through a register (ARCH-PARSE-001, D-0019), but
+            # the slice-end token passes on its own, once the register is empty: a
+            # slice is not done until all of its tokens are taken, so the register
+            # only ever holds tokens of the slice h264_sd is reading, and a refusal
+            # (parse's own, or one it is told of) empties it
+            flush = io.restart | sh.io.err_valid | sd.io.err_valid | eo.io.err_valid
+            p_ready, p_valid, (p_kind, p_a, p_b) = pipe(
+                "parse_tok", sd.io.t_valid & ~sd.io.send, [sd.io.t_kind, sd.io.t_a, sd.io.t_b],
+                [4, 14, 17], io.t_ready, flush)
+            sd.io.t_ready <<= mux(sd.io.send, ~p_valid & io.t_ready, p_ready)
+            io.t_valid <<= p_valid | sd.io.send
+            io.t_kind <<= mux(p_valid, p_kind, Const(T_SEND, UInt(4)))
+            io.t_a <<= mux(p_valid, p_a, sd.io.send_a)
+            io.t_b <<= mux(p_valid, p_b, sd.io.send_b)
+            # the stream's end waits until no token is in flight here: h264_sd holds no
+            # unit and the register is empty (h264_sd's own t_valid is a read's outcome)
+            eo.io.t_valid <<= p_valid | sd.io.mine
+            # ctx answers nC from the tokens it has taken: the question goes out only
+            # once none is waiting here (a block's TotalCoeff is what the next nC reads)
+            io.nc_req <<= sd.io.nc_req & ~p_valid
+            sd.io.nc_valid <<= io.nc_valid & ~p_valid
             fr.io.take <<= ps.io.take | sh.io.take | sd.io.take
             fr.io.n <<= mux(sd.io.mine, sd.io.n, mux(sh.io.mine, sh.io.n, ps.io.n))
             # a slice whose header is read stays while dpb decides (hdr_valid without go);

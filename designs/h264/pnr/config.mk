@@ -79,3 +79,27 @@ export MACRO_PLACE_HALO       = 5 5
 # untouched: a violation still reports against 320 ps.
 export SLEW_MARGIN            = 40
 export CAP_MARGIN             = 20
+
+# ── THE ROUTER IS TOLD THE RULES THE SIGNOFF DECK CHECKS ───────────────
+# The 3.6 ns layout at 21afc360 routed with 0 TritonRoute violations and the
+# split deck's metal half found 36 019 outside the power grid, mostly V1.S.4
+# (26 460), M4.S.5 (4 664) and M1.S.2 (2 812): rules the vendored tech LEF does
+# not state. hdl/scripts/asap7-drc-lef.py derives a copy that states V1.S.4,
+# M1.S.2 and M4/M5.S.5 in a form the router checks, as fir's config.mk does (its
+# block says what each rule costs); `override` because the platform assigns
+# TECH_LEF after this file. Written under WORK_HOME, the platform untouched.
+ASAP7_DRC_LEF_SRC := $(or $(FLOW_HOME),$(abspath $(dir $(firstword $(MAKEFILE_LIST)))))/platforms/asap7/lef/asap7_tech_1x_201209.lef
+ASAP7_DRC_LEF := $(shell python3 $(dir $(DESIGN_CONFIG))../../../hdl/scripts/asap7-drc-lef.py \
+                   $(ASAP7_DRC_LEF_SRC) $(or $(WORK_HOME),.)/asap7_tech_drc.lef)
+ifeq ($(ASAP7_DRC_LEF),)
+  $(error hdl/scripts/asap7-drc-lef.py could not derive the tech LEF from $(ASAP7_DRC_LEF_SRC))
+endif
+override export TECH_LEF = $(ASAP7_DRC_LEF)
+
+# ── THE POWER GRID: M5/M6 STRAPS AT 3.6 um ─────────────────────────────
+# On the platform's grid (straps at 5.4 um) the 3.6 ns layout's static IR drop
+# was 5.14 % of VDD, over CON-IR-001's 5 % (P-0033), and 2.5 ns draws more.
+# pnr/pdn.tcl is the platform's grid with the M5/M6 pitch at 3.6 um and nothing
+# else changed, fir10ghz's fix for the same miss (its D-0035: 5.11 % -> 2.93 %,
+# slack and area unchanged within its floor).
+export PDN_TCL                = $(dir $(DESIGN_CONFIG))pdn.tcl

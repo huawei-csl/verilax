@@ -40,6 +40,7 @@ proves a composition's hierarchical emission equal to its flat one.
 | [`tee.py`](tee.py) | `h264_tee` | `h264_sd`'s token stream to `ctx` and `resid`, each taking it at its own pace, gone once both have | ARCH-TOP-003 | [`top_sim.py`](../tests/top_sim.py), with the top | 12, 2 of them flip-flops |
 | [`h264_top.py`](h264_top.py) | `h264_top` | the decoder: IO-SIG-002's ports; parse, the tee, ctx, resid, intra, inter, recon, dbf, dpb and mem joined; ctx's tokens split by kind; dpb's `go` and `pic_end`; refusals out on `err_*`, and to the units after ctx only as dpb's `drop` | ARCH-TOP-002, ARCH-TOP-003, D-0016 | [`top_sim.py`](../tests/top_sim.py): every announcement and the frame read from its store, and every refusal, equal to the model's `decode`, bytes, memory and consumer at random rates | — |
 | [`tables.py`](tables.py) | — | the tree's tables for the generators, through the same reader as the model | — | — | — |
+| [`pipe.py`](pipe.py) | — | register stages on a valid/ready stream, inline in the module that owns it: a two-entry skid buffer (both directions from registers) and a one-entry stage; what `parse`, `resid` and `inter` use to start and end their deep paths at a register ([`D-0019`](../ndf/decisions/D-0019.md)) | D-0019 | the benches of the modules that use them | — |
 
 The line buffers were Spire memories until D-0017; the counts below that mention
 one "kept as one memory" or "mapped to flip-flops" are from then. Now each is
@@ -55,6 +56,23 @@ and the sample arrays' load decoding; its flip-flops (the macroblock, the one
 to the left, the rows above) all reset, which they need not
 (ARCH-RESET-001). `h264_ctx`'s figure with `lb_info` mapped to flip-flops is
 from before its PART token carried the macroblock's column and row.
+
+## Registers between the units, for 2.5 ns (2026-12-21)
+
+Timed again at TT with its own parasitics, the 2.5 ns layout of `4e4264dc`
+fails only by paths that cross units, aside from its error outputs. The worst
+are `h264_inter` into `h264_dbf` (−552 ps), the parser into every unit
+downstream (−485 to −313 ps), and the parse loop (−389 ps). Inside one unit,
+nothing fails by more than 62 ps. [`D-0019`](../ndf/decisions/D-0019.md)
+starts or ends each crossing at a register: `parse`'s tokens go through
+`pipe.py`'s one-entry stage, with every read of `h264_sd` and `h264_blk`
+waiting on it; `ctx` holds a vector token for a cycle; `resid`'s rows leave
+through a skid buffer, and `inter`'s through a register before `h264_qpel`
+and a skid buffer after it. `h264_expg` keeps each count's value side by
+side. The deepest path over the mapped hierarchy, counted in cells, falls
+from 102 to 55. The decoder still matches the golden model: `conform-rtl`
+compares 2 585 of 2 585 results over 67 streams, in 28 226 862 cycles
+(+0.18 %). The layout at 2.5 ns is not measured yet.
 
 ## Through the flow to `conform-synth`
 

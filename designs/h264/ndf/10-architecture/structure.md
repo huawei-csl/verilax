@@ -188,15 +188,24 @@ h264_total_zeros 9-bit window, TotalCoeff, chroma DC -> value, length, a code or
 h264_run_before  11-bit window, zerosLeft -> value, length, a code or none
                                                                      DEC-RB-001
 h264_eos         the stream's end, once its last token has left nal and its last
-                 unit the bit reader, and h264_sd has offered no token for two
-                 cycles: class 9 when a picture is open and slices are not being
+                 unit the bit reader, and for two cycles no token has waited in
+                 parse's token register and h264_sd has held no unit: class 9
+                 when a picture is open and slices are not being
                  discarded (DEC-ERR-002); either way h264_sh discards slices up
                  to the next IDR picture's, its active SPS kept; then nal takes
                  bytes again                                         IO-IN-001
 ```
 
 The decoders are combinational: one syntax element is decoded and consumed in
-a cycle, whatever its length. The parameter sets are read by [[ARCH-PS-002]]'s
+a cycle, whatever its length. `parse` sends [[ARCH-SD-001]]'s tokens on
+through one register ([[D-0019]]): a token waits in it until `ctx` and `resid`
+have both taken it, and `h264_sd`'s next read waits while it is full and not
+being emptied, so no read, and no refusal, runs ahead of a token not yet
+taken. The slice's end token does not enter it: it goes on directly once the
+register is empty, so a slice is not done until all its tokens are taken. nC
+is asked, and its answer taken, only while the register is empty, since `ctx`
+answers from the tokens it has taken; a refusal empties the register.
+The parameter sets are read by [[ARCH-PS-002]]'s
 sequencer, the slice header by [[ARCH-SH-001]]'s, the slice data, each
 macroblock's layer and its residual's walk by [[ARCH-SD-001]]'s, and one block
 of coefficients by [[ARCH-BLK-001]]'s reader.
@@ -316,7 +325,8 @@ it refuses     at the first read that runs past the stop bit (class 10), whose
 A bit string that is no code of its table counts as 16 bits long, the most
 the golden model reads of one before it refuses: one that meets the stop bit
 within those 16 is refused with class 10, the model's class for it
-([[IO-ERR-001]]). Every position of the
+([[IO-ERR-001]]). Every read, and so every refusal, waits for `c_ready`, as
+[[ARCH-SD-001]]'s do ([[D-0019]]). Every position of the
 block that no token names is 0. What becomes of the unit after a refusal is
 the parent's to decide; `abort` makes the reader idle at once, whatever it is
 reading, when the parent drops the unit for a refusal made elsewhere.
@@ -362,6 +372,9 @@ it holds       the picture in progress, ARCH-SH-001's input: opened by a slice
                slice's end, closed when they reach W H
 ```
 
+Every read but nC's wait, whether it completes a token or not, waits for
+`t_ready`, so that behind `parse`'s token register ([[ARCH-PARSE-001]]) a read
+and its refusal never run ahead of a token not yet taken ([[D-0019]]).
 A refusal, its own or one `parse` is told of (`restart`), MUST drop the unit
 if this module holds it and leave no picture open ([[DEC-ERR-002]]); `parse`
 tells each of its two sequencers of the other's refusals. The refusals that
@@ -440,7 +453,10 @@ it refuses     a vector outside DEC-SCOPE-002's range (class 8) or a reference
 ```
 
 A token whose output is taken waits for it; no other token waits for anything
-but a macroblock's first, which waits for `lb_info`. A refusal, its own or
+but a macroblock's first, which waits for `lb_info`, and a token that carries
+a vector (a vertical mvd, SKIP), which waits one cycle while its prediction
+and, for P_Skip, its reference's verdict are held in registers ([[D-0019]]).
+A refusal, its own or
 one it is told of (`restart`), MUST drop the macroblock it holds; the next
 slice it takes opens a picture ([[DEC-ERR-002]]).
 
@@ -484,7 +500,9 @@ at; every other token waits until the walk ends, and none waits otherwise. It
 refuses nothing. A refusal anywhere, told to it as `restart`, MUST drop the
 macroblock it holds ([[DEC-ERR-002]]). A macroblock costs it 5 cycles a
 4x4 block and 2 more for the luma DC, 122 at most, besides the cycles its
-tokens arrive in.
+tokens arrive in. Its rows leave through a two-entry skid buffer, so neither
+the column pass nor an I_PCM token reaches `recon` in the cycle it is made,
+and `recon`'s ready reaches it from a register ([[D-0019]]).
 
 ## The intra-prediction unit {#ARCH-INTRA-001}
 <!-- ndf: kind=arch level=must layer=L2 status=draft since=0.1 refines=ARCH-TOP-002 depends-on=ARCH-CTX-002,ARCH-MEM-002,DEC-RECON-001,DEC-IAVAIL-001,DEC-I4-001,DEC-I16-001,DEC-ICH-001,DEC-ERR-002 -->
@@ -579,7 +597,9 @@ the windows    two, in flip-flops; a job's reads go out only once one is free fo
                refused (IO-MEM-001); at most 36 reads outstanding
 luma           a job's four rows out one a cycle once its window is in, each
                through h264_qpel: the six-tap sums, their rounding and the
-               averages of DEC-MC-001's table, for a row of four
+               averages of DEC-MC-001's table, for a row of four; what
+               h264_qpel filters is held in a register before it, and every row
+               out in a two-entry skid buffer after it (D-0019)
 chroma         a job in one cycle once its window is in, through two h264_epel;
                Cb's 2x2 into a block of 16 samples that goes out, a row a beat,
                when the block's fourth piece is in; Cr's into four such blocks

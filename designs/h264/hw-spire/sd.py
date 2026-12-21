@@ -106,6 +106,7 @@ class SliceData(Component):
             nc_req=Output(Bool()), nc_blk=Output(UInt(5)), nc_valid=Input(Bool()), nc=Input(UInt(5)),
             t_valid=Output(Bool()), t_ready=Input(Bool()), t_kind=Output(UInt(4)),
             t_a=Output(UInt(14)), t_b=Output(UInt(17)),
+            send=Output(Bool()), send_a=Output(UInt(14)), send_b=Output(UInt(17)),
             err_valid=Output(Bool()), err_code=Output(UInt(4)),
             pic_open=Output(Bool()), pic_done=Output(UInt(13)), pic_idr=Output(Bool()),
         )
@@ -165,8 +166,10 @@ class SliceData(Component):
         waits_more = any_of((SMORE, MBEND))
         dc_next = (bi == 18) | (bi == 19)                       # a chroma DC block needs no nC
         ncq_ok = dc_next | io.nc_valid
+        # every read, and so every refusal, waits for t_ready: behind parse's token
+        # register a read never runs ahead of a token not yet taken (D-0019)
         can = (busy & io.unit & (past_end | (need <= io.avail)) & (~waits_more | known)
-               & (~at[NCQ] | ncq_ok))
+               & (~at[NCQ] | ncq_ok) & (io.t_ready | at[NCQ]))     # nC's wait reads nothing
         bad_read = past_end | (is_ue & io.ue_too_long)
 
         # (refuse, its class) of a read that is not a read error, first match wins
@@ -268,6 +271,12 @@ class SliceData(Component):
         tb = mux(at[TCT], _zx(tch, 17), tb)
         tb = mux(at[PCM], _zx(w[56:64], 17), tb)
         tb = mux(at[SEND], _zx(a == total, 17), tb)
+        # the slice-end token on its own, from registers only, for parse's
+        # token stage to pass on without holding it (D-0019); offered exactly
+        # when t_valid is in SEND
+        io.send <<= at[SEND] & io.unit
+        io.send_a <<= _zx(a, 14)
+        io.send_b <<= _zx(a == total, 17)
         tb = mux(in_blk, bk.io.c_level, tb)
         io.t_b <<= tb
 
@@ -309,7 +318,9 @@ class SliceData(Component):
         done = go & at[SEND]
         io.mine <<= io.unit & (~at[IDLE] | io.hdr_valid)
         io.drop <<= done | fail | abort
-        io.take <<= mux(in_blk, bk.io.take, go & (need != 0))
+        # bits are taken whether or not the read is refused: a refusal drops the
+        # unit, and the bit reader drops before it takes (D-0019)
+        io.take <<= mux(in_blk, bk.io.take, can & (~emits | io.t_ready) & (need != 0))
         io.n <<= mux(in_blk, bk.io.n, need)
         io.pic_open <<= popen
         io.pic_done <<= pdone[0:13]

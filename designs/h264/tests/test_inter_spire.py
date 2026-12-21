@@ -31,11 +31,12 @@ def spire():
 
 
 def test_the_prediction_against_the_model():
-    # seed 2's 40 random streams reach P and P_Skip macroblocks over every edge
+    # seed 2's 60 random streams reach P and P_Skip macroblocks over every edge
     # of their frames, refusals inside a P macroblock and restarts with reads
-    # outstanding and a request on the port; motion-8x6 adds every partition
-    # shape and every luma fraction
-    done = subprocess.run([str(TOOL), "python", str(HERE / "inter_sim.py"), "2", "40", "motion-8x6"],
+    # outstanding and a request on the port (40 did until the rows went out
+    # through registers, D-0019, and then missed the last); motion-8x6 adds
+    # every partition shape and every luma fraction
+    done = subprocess.run([str(TOOL), "python", str(HERE / "inter_sim.py"), "2", "60", "motion-8x6"],
                           capture_output=True, text=True, timeout=3600)
     assert done.returncode == 0, done.stdout + done.stderr
     assert "0 errors, 0 outcomes not reached" in done.stdout

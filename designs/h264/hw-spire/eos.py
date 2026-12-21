@@ -3,7 +3,8 @@
 The front says `eos` once a stream's last byte (`in_last`) has been taken, its
 last token has left the NAL stage and its last unit the bit reader; no byte of
 the next stream is taken until `ack`. The end is acted on once, and only when
-h264_sd has offered no token for two cycles, so that every refusal the stream's
+no token has been in flight in parse for two cycles (`t_valid`: h264_sd holds
+a unit or parse's token register is full, D-0019), so that every refusal the stream's
 own slices make (ctx's at the macroblock's end among them) comes first:
 
 - a picture still open and slices not being discarded: a refusal, class 9

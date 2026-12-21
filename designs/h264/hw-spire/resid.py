@@ -48,6 +48,7 @@ from spire.expr import Const, Register, cat, mux
 from ps import PPS_WORD, field
 from intra import PCM
 from sd import T_CBP, T_COEF, T_MB, T_PCM, T_QP, T_SLICE, T_TC
+from pipe import skid
 from spire_hier import block
 from tables import ndf
 
@@ -235,16 +236,24 @@ class Resid(Component):
         pcm_last = at[IDLE] & io.t_valid & tk[T_PCM] & (ta[0:2] == 3)
         beat = ta[2:9]
         pcm_s = cat(*(_zx(h, 11) for h in held), _zx(tb[0:8], 11))
-        io.r_valid <<= at[OUT] | pcm_last
-        io.r_a <<= a
-        io.r_blk <<= mux(pcm_last, pick(beat, [_U(b, 5) for b, _ in PCM], 5),
-                         mux(luma, (pos - 1)[0:5], (pos - 3)[0:5]))
-        io.r_row <<= mux(pcm_last, pick(beat, [_U(r, 2) for _, r in PCM], 2), row)
-        io.r_s <<= mux(pcm_last, pcm_s, cat(*samples))
+        # the rows leave through a skid buffer (ARCH-RESID-001, D-0019): neither the
+        # column pass nor an I_PCM token reaches recon in the cycle it is made
+        r_blk = mux(pcm_last, pick(beat, [_U(b, 5) for b, _ in PCM], 5),
+                    mux(luma, (pos - 1)[0:5], (pos - 3)[0:5]))
+        r_row = mux(pcm_last, pick(beat, [_U(r, 2) for _, r in PCM], 2), row)
+        r_s = mux(pcm_last, pcm_s, cat(*samples))
+        r_ready, o_valid, (o_a, o_blk, o_row, o_s) = skid(
+            "resid_out", at[OUT] | pcm_last, [a, r_blk, r_row, r_s], [13, 5, 2, 44],
+            io.r_ready, io.restart)
+        io.r_valid <<= o_valid
+        io.r_a <<= o_a
+        io.r_blk <<= o_blk
+        io.r_row <<= o_row
+        io.r_s <<= o_s
 
         # ------------------------------------------------------------- the stream in
         in_blk = tk[T_COEF] | tk[T_TC]
-        idle_ok = ~(tk[T_PCM] & (ta[0:2] == 3)) | io.r_ready
+        idle_ok = ~(tk[T_PCM] & (ta[0:2] == 3)) | r_ready
         io.t_ready <<= (at[IDLE] & idle_ok) | (at[COL] & in_blk)
         take = io.t_valid & ((at[IDLE] & idle_ok) | (at[COL] & in_blk))
 
@@ -331,7 +340,7 @@ class Resid(Component):
                     buf[4 * r + c] <<= ys[r][c][0:16]
             row <<= _U(0, 2)
             state <<= _U(OUT, 3)
-        with if_(at[OUT] & io.r_ready):
+        with if_(at[OUT] & r_ready):
             row <<= (row + 1)[0:2]
             with if_(row == 3):
                 clear()

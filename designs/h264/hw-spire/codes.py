@@ -62,10 +62,16 @@ class ExpGolomb(Component):
         for k in range(31, -1, -1):                   # the first 1 from the top wins
             z = mux(w[63 - k], _U(k, 6), z)
         self.io.too_long <<= z == 32
-        plus1 = _U(0, 33)
+        # the value for each count, side by side, then the one whose 1 is first
+        # (D-0019: no subtraction behind the count)
+        seen = Const(0, Bool())
+        value = _U(0, 32)
         for k in range(32):
-            plus1 = mux(z == k, w[63 - 2 * k:64 - k], plus1)
-        self.io.value <<= (plus1 - 1)[0:32]
+            first = w[63 - k] & ~seen
+            seen = seen | w[63 - k]
+            v_k = _U(0, 32) | (w[63 - 2 * k:64 - k] - 1)[0:k + 1] if k else _U(0, 32)
+            value = value | mux(first, v_k, _U(0, 32))
+        self.io.value <<= mux(seen, value, _U(0xFFFFFFFF, 32))   # no 1: as 0 - 1 was
         self.io.length <<= ((z << 1) + 1)[0:7]
 
 

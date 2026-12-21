@@ -5,6 +5,16 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-21 — D-0019: registers between the units, for 2.5 ns
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `decisions/D-0019.md`, `10-architecture/structure.md` · prefixes `D`, `ARCH` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** the user's call of 2026-12-21 to keep [[CON-TIME-001]]'s 2 500 ps and pipeline; the 2.5 ns layout of `4e4264dc` timed again at TT.
+- **Clauses added:** `D-0019`.
+- **Clauses modified:** `ARCH-PARSE-001` (parse's token register; `h264_eos` waits on it), `ARCH-SD-001` and `ARCH-BLK-001` (every read waits for `t_ready` / `c_ready`), `ARCH-CTX-002` (a vector token waits a cycle), `ARCH-RESID-001` (rows through a skid buffer), `ARCH-INTER-001` (a register before `h264_qpel`, a skid buffer after it). Normative blocks otherwise unchanged; `since=` not bumped.
+- **Invalidates:** every `synth`, `lec`, `pnr`, `signoff` and `power` figure of the Spire implementation, and `conform-rtl`'s cycle count (28 176 269 → 28 226 862).
+
 ### 2026-12-18 — Q-002: the subset the baseline decodes, and its Verilog simulated
 
 - **Author:** agent · **Commit:** this entry's

@@ -48,6 +48,7 @@ from spire import Bool, Component, IORecord, Input, Output, UInt
 from spire.control_structures import if_
 from spire.expr import Const, Register, cat, mux
 
+from pipe import Skid, pipe
 from ps import SPS_WORD, field, width
 from spire_hier import block
 from tables import ndf
@@ -457,9 +458,6 @@ class Inter(Component):
             per_slot = [pick(crow, [cat(*win[s][r + j]) for r in range(4)], 72) for s in range(2)]
             rows6.append(mux(cs, per_slot[1], per_slot[0]))
         qp = block(Qpel, "h264_qpel")
-        qp.io.w <<= cat(*rows6)
-        qp.io.fx <<= pick(cs, s_fx, 3)[0:2]
-        qp.io.fy <<= pick(cs, s_fy, 3)[0:2]
         # chroma: rows 0..2 of the window, Cb in columns 0..2, Cr in 3..5
         ew = [mux(cs, cat(*win[1][j]), cat(*win[0][j])) for j in range(3)]
         e_cb = block(Epel, "h264_epel")
@@ -474,9 +472,24 @@ class Inter(Component):
         chroma_in = at_job & full & cch
         cb_row = pick(ccnt[0:2], [cat(*cb[4 * r:4 * r + 4]) for r in range(4)], 32)
         cr_row = pick(ccnt, [cat(*cr[4 * i:4 * i + 4]) for i in range(16)], 32)
-        io.o_valid <<= luma_out | at_cb | at_cr
-        io.o_s <<= mux(at_cb, cb_row, mux(at_cr, cr_row, qp.io.pred))
-        go = io.o_ready & (luma_out | at_cb | at_cr)
+        # a row goes out through two registers (ARCH-INTER-001, D-0019): what
+        # h264_qpel filters is held in one, and its result in a skid buffer behind
+        # it, so the filter starts and ends at a register and recon's ready comes
+        # back from one
+        row_valid = luma_out | at_cb | at_cr
+        out = Skid("inter_out", [32])
+        q_ready, q_valid, (q_w, q_fx, q_fy, q_cb, q_cr, q_cbrow, q_crrow) = pipe(
+            "inter_qin", row_valid,
+            [cat(*rows6), pick(cs, s_fx, 3)[0:2], pick(cs, s_fy, 3)[0:2], at_cb, at_cr, cb_row, cr_row],
+            [432, 2, 2, 1, 1, 32, 32], out.in_ready, io.restart)
+        qp.io.w <<= q_w
+        qp.io.fx <<= q_fx
+        qp.io.fy <<= q_fy
+        row = mux(q_cb, q_cbrow, mux(q_cr, q_crrow, qp.io.pred))
+        o_valid, (o_s,) = out.connect(q_valid, [row], io.o_ready, io.restart)
+        io.o_valid <<= o_valid
+        io.o_s <<= o_s
+        go = q_ready & row_valid
 
         def free_slot():
             nonlocal cs
