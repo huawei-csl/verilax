@@ -1377,6 +1377,13 @@ def graph_notes(run_dir: Path, statuses: dict | None = None,
                 # Not a missing answer — a wrong one. It outranks the other two
                 # legs because nothing downstream of it is worth reading.
                 out["signoff"] = "DISPROVEN — the routed netlist disagrees"
+            elif facts.get("verdict", "").startswith("SIGNED OFF ("):
+                # The user's bar (2026-12-14, hdl/README.md), as the gate judged it
+                # and wrote it down: the vendored count rides along, because a
+                # signoff that hides what it excused is not one.
+                lib = facts.get("drc_violations_library", "")
+                out["signoff"] = ("SIGNED OFF — own cells, bar 2026-12-14"
+                                  + (f"; {lib} DRC in vendored cells" if lib not in ("", "0") else ""))
             elif len(legs) == 3 and all(v == "pass" for v, _ in legs.values()):
                 out["signoff"] = "SIGNED OFF — drc, lvs, glsim"
             else:
@@ -1736,12 +1743,24 @@ def signoff_block(path: Path) -> tuple[str, list[str]]:
     L.append("")
 
     passed = [k for k, (v, _) in legs.items() if v == "pass"]
+    # The gate's own verdict row, where the record has one (signoff.sh writes it
+    # since the user's bar, 2026-12-14): this block renders it, never re-judges it.
+    bar_met = facts.get("verdict", "").startswith("SIGNED OFF (")
     if legs.get("glsim", ("", ""))[0] == "disagrees":
         L.append("**The routed netlist does not compute what the model says.** Nothing "
                  "downstream of this is worth reading; every other number on this page "
                  "describes a design that has been disproven.")
     elif len(passed) == 3:
         L.append("**Signed off.** All three checks were made and all three passed.")
+    elif bar_met:
+        lvs_note = legs.get("lvs", ("", ""))[1]
+        L.append("**Signed off by the user's bar of 2026-12-14** (`hdl/README.md`): zero KLayout "
+                 "DRC violations in this design's own cells, the ones inside vendored ASAP7 "
+                 "cells listed below; LVS stated n/a — " + lvs_note.replace("|", "\\|")
+                 + "; the routed netlist passes gate-level simulation; and `pnr` closes outside "
+                 "its noise floor (" + facts.get("pnr_closure_said", "closes") + "). It is not "
+                 "the three-leg signoff: with no LVS deck, **the connectivity in this GDS is "
+                 "taken on trust from the tool that wrote it** (`hdl/README.md`).")
     else:
         # The LVS leg is pulled out of `notmade` because it is not the same
         # kind of fact. The other two are "this run did not answer it"; this one
@@ -1763,9 +1782,15 @@ def signoff_block(path: Path) -> tuple[str, list[str]]:
                     "no LVS deck and no cell CDL, so **the connectivity in this GDS is "
                     "taken on trust from the tool that wrote it**. That gap is accepted "
                     "rather than open — `hdl/README.md` says what it costs and what would "
-                    "close it — and it caps every signoff on this platform at PARTIAL. ")
-        say += ("A GDS with two of three answers is not a signed-off GDS, which is why "
-                "this stage records **PARTIAL** however clean the answers it did get.")
+                    "close it — so the three legs never all pass on this platform, and "
+                    "the user's bar of 2026-12-14 (`hdl/README.md`) is what signs a design off "
+                    "here. ")
+        if facts.get("verdict") == "NOT SIGNED OFF" and facts.get("verdict_said"):
+            say += ("It is not signed off " + facts["verdict_said"].rstrip(".")
+                    + ", so this stage records **PARTIAL**.")
+        else:
+            say += ("A GDS with two of three answers is not a signed-off GDS, which is why "
+                    "this stage records **PARTIAL** however clean the answers it did get.")
         L.append(say)
     L.append("")
     if facts.get("drc_violations_total"):
@@ -1802,6 +1827,7 @@ def signoff_block(path: Path) -> tuple[str, list[str]]:
 
     made = ", ".join(f"{k} {v}" for k, (v, _) in legs.items())
     head = ("SIGNED OFF — all three checks made and passed" if len(passed) == 3
+            else f"{facts['verdict']} — {facts.get('verdict_said', made)}" if bar_met
             else f"NOT SIGNED OFF — {made}")
     return head, L
 

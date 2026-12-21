@@ -2516,7 +2516,8 @@ SIGNOFF_GOAL = "G3"
 NOTHING_LEFT = {"—", "–", "-", ""}
 # The bar G3 states (user, 2026-12-14): signed off means zero KLayout DRC
 # violations in the design's own cells, the vendored library's listed apart; ASAP7
-# ships no LVS deck, so LVS is `n/a`. The routed netlist must still agree.
+# ships no LVS deck, so LVS is `n/a`. The routed netlist must still agree, and the
+# layout close outside its noise floor. `signoff.sh` judges the same bar (#228).
 # A stage whose PARTIAL is the best verdict it can give in this repository does
 # not contradict a `—`; every other PARTIAL does.
 BOARD_CEILING = {
@@ -2577,6 +2578,11 @@ def signoff_bar(board: dict) -> str:
         return f"{own} KLayout DRC violations in its own cells"
     if glsim != "pass":
         return f"gate-level sim is {glsim or 'not recorded'}"
+    # The bar also asks for a layout that closes outside its noise floor, as
+    # `signoff.sh`'s gate does (#228): a slack inside the floor is not a closure.
+    closure = board["figures"].get("closure", "")
+    if closure != "closes":
+        return f"`pnr` closure is {closure or 'not recorded'}, not outside its noise floor"
     return ""
 
 

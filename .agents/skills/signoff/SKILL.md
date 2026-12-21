@@ -27,6 +27,16 @@ DRC on a layout whose timing nothing vouches for answer nothing. A relaxed-clock
 winner is PARTIAL and is not signed off either: only a layout that closes at the
 target is (D-0022). `--cores` caps OpenROAD's threads here as in `pnr`.
 
+**What signs a design off on ASAP7** is the user's bar of 2026-12-14
+(`hdl/README.md`, "The signoff bar"), applied by the gate itself: zero KLayout DRC
+violations in the design's own cells over the full deck in one deep run, the
+vendored ones listed; LVS `unsupported` (n/a); `glsim` pass; and `pnr`'s `closure`
+row `closes` (outside its noise floor; `inside-noise` and `floor-unmeasured` do
+not count). It writes `verdict  SIGNED OFF (own cells; bar 2026-12-14)` and exits
+0; anything short is `NOT SIGNED OFF`, exit 2, with `verdict_said` naming what is
+missing. A split deck's `pass` meets it; a split deck with violations cannot, as
+its tiled parts attribute nothing to a cell.
+
 ## KLayout's cap, and splitting a deck
 
 **KLayout is capped by itself, and the floor cannot see swap.** Every KLayout

@@ -1884,12 +1884,17 @@ stages:
       path it looked for. A `requires` line could express the test but not the
       four-line answer.
 
-      PARTIAL IS THIS STAGE'S CEILING ON ASAP7, not a symptom (TODO #75). One of
-      its three legs cannot be made by anything: the platform as vendored in ORFS
-      ships no LVS deck and no cell CDL, and this repository accepts that gap
-      rather than writing one — `hdl/README.md` argues it once and says what it
-      costs. So a run in which everything checkable passes still exits 2, and
-      `on-exit-2: partial` is what keeps that from reading as a failure.
+      ON ASAP7 THE THREE LEGS NEVER ALL PASS (TODO #75). One of them cannot be
+      made by anything: the platform as vendored in ORFS ships no LVS deck and no
+      cell CDL, and this repository accepts that gap rather than writing one —
+      `hdl/README.md` argues it once and says what it costs. Until 2026-12-14
+      that made PARTIAL this stage's ceiling. Since then the user's bar
+      (`hdl/README.md`, "The signoff bar") is what signs a design off here:
+      zero KLayout DRC violations in its own cells, the vendored ones listed,
+      LVS stated n/a, the routed netlist passing, and `pnr` closing outside its
+      noise floor. A layout that meets it exits 0 and reads `SIGNED OFF (own
+      cells; bar 2026-12-14)`; one that does not exits 2, `on-exit-2: partial`,
+      with what it lacks named in `signoff.txt`'s `verdict_said` row.
 
   power:
     title: post-layout power from simulated activity
@@ -2023,7 +2028,7 @@ stages:
       static limit as a fraction of VDD, the highest supply PSM reports. VSS is
       reported at 0 V, and its rise is held to the same fraction.
 
-      PARTIAL IS ITS CEILING TODAY, as it is `signoff`'s on ASAP7. A layout within
+      PARTIAL IS ITS CEILING TODAY, as it was `signoff`'s on ASAP7. A layout within
       the static limit exits 2: nothing here analyses dynamic IR drop (it needs
       the activity `power` records, and a vector-driven PSM run) or
       electromigration. The clause's dynamic row is recorded as stated and not

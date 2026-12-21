@@ -222,6 +222,13 @@ def variants(build: Path) -> list[str]:
 
 
 def signoff_verdict(kv: dict[str, list[str]], stage_status: str) -> str:
+    """The ledger's signoff cell. A record that meets the user's bar (2026-12-14,
+    hdl/README.md) carries the gate's own `verdict` row, and that is the cell, with
+    what it rests on beside it; otherwise the stage verdict and the three legs."""
+    verdict = first(kv, "verdict")
+    if verdict.startswith("SIGNED OFF"):
+        said = first(kv, "verdict_said")
+        return f"{verdict} ({said})" if said else verdict
     legs = []
     for leg in ("drc", "lvs", "glsim"):
         if leg in kv and kv[leg]:

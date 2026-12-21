@@ -81,15 +81,32 @@
 # and refuses rather than guessing.
 #
 # EXIT CODES, and the split is lec.sh's:
-#   0  every leg that could run, ran, and passed
-#   2  PARTIAL -- ran and could not sign the design off: DRC violations, LVS
-#      unsupported, glsim blocked by a stale netlist. The stage produced real
-#      measurements; it cannot conclude "signed off" from them.
-#      ON ASAP7 THIS IS THE CEILING, not a symptom: with no LVS deck on the
-#      platform, a run in which everything checkable passes still exits 2, and
-#      that is the BEST outcome available here. The exit code cannot tell that
-#      apart from a DRC violation or a --skip; the last line of the console and
-#      the lvs row in signoff.txt both can, and say which it was.
+#   0  every leg that could run, ran, and passed -- or the design meets THE
+#      USER'S BAR (below), which is what "signed off" means on ASAP7
+#   2  PARTIAL -- ran and could not sign the design off: DRC violations in its
+#      own cells, glsim blocked by a stale netlist, a --skip, a layout that does
+#      not close outside its noise floor. The stage produced real measurements;
+#      it cannot conclude "signed off" from them. The last line of the console
+#      and the `verdict` row in signoff.txt say which it was.
+#
+# THE USER'S BAR (user, 2026-12-14; hdl/README.md, "The signoff bar"). ASAP7 as vendored
+# has no LVS deck, so three passing legs cannot happen here, and until that
+# date a run in which everything checkable passed still exited 2. The bar is
+# what "signed off" means on this platform instead, and the gate applies it to
+# the record it just wrote:
+#   - zero KLayout DRC violations in the design's OWN cells, over the full deck
+#     in one deep run (the only record that attributes a violation to a cell);
+#     the ones inside vendored ASAP7 cells are listed beside it, not excused
+#     silently: they are in the console line, the `verdict_said` row and drc.tsv;
+#   - LVS stated n/a with its reason -- the accepted `unsupported` (TODO #75);
+#   - the routed netlist passes gate-level simulation;
+#   - the layout closes OUTSIDE its noise floor: pnr's own `closure` row reads
+#     `closes` (scripts/noise.py closure). `inside-noise` and `floor-unmeasured`
+#     do not meet it -- a slack nobody can tell from the tool's noise is not a
+#     closure to sign off.
+# A run that meets it exits 0 and writes `verdict  SIGNED OFF (own cells; bar
+# 2026-12-14)`. It is not the three-leg signoff: nothing checks that the GDS's
+# connectivity is the netlist's, and the console says so every time.
 #   1  FAIL -- the gate-level simulation DISAGREES with the model. That is a
 #      disproof, not an unanswered question: the thing on the mask computes
 #      something else, and every number after it is meaningless.
@@ -1135,6 +1152,16 @@ fi
     for row in "${EXTRA_ROWS[@]:-}"; do
         if [ -n "${row}" ]; then printf '%s\n' "${row}"; fi
     done
+    # The layout's closure verdict, copied out of the pnr record written beside
+    # this GDS (pnr.sh, scripts/noise.py closure): the bar below asks that the
+    # layout closes outside its noise floor, and copying it here keeps what the
+    # gate judged in the record it judged. A record without one says so.
+    pnr_rec="${WORK}/pnr.txt"
+    [ "${VARIANT}" = base ] || pnr_rec="${WORK}/pnr-${VARIANT}.txt"
+    closure=$(awk -F'\t' '$1 == "closure" { print $2; exit }' "${pnr_rec}" 2>/dev/null || true)
+    closure_said=$(awk -F'\t' '$1 == "closure_said" { print $2; exit }' "${pnr_rec}" 2>/dev/null || true)
+    printf 'pnr_closure\t%s\n' "${closure:--}"
+    printf 'pnr_closure_said\t%s\n' "${closure_said:-${pnr_rec#"${REPO_DIR}/"} has no closure verdict}"
 } > "${SIGNOFF_TXT}"
 step "numbers  ${SIGNOFF_TXT#"${REPO_DIR}/"}"
 
@@ -1184,50 +1211,124 @@ for leg in "${ALL_LEGS[@]}"; do
 done
 
 # A leg the platform cannot make, a leg nobody has decided about, and a leg this
-# invocation did not ask for are all reasons the design is not signed off --
-# three legs and fewer than three answers. They are kept in three arrays because
-# they are three different facts: `--skip drc` is the operator's choice and says
-# nothing about the design; `glsim n/a` is a hole in what this repository can
-# check; and ASAP7 having no LVS deck is permanent, decided, and written down
-# (TODO #75). All three cost the run its exit 0, and only the last of them is
-# the ceiling rather than a shortfall.
+# invocation did not ask for are all reasons the three legs are not all made --
+# fewer than three answers. They are kept in three arrays because they are
+# three different facts: `--skip drc` is the operator's choice and says nothing
+# about the design; `glsim n/a` is a hole in what this repository can check;
+# and ASAP7 having no LVS deck is permanent, decided, and written down (TODO
+# #75). The first two cost the run its exit 0 outright; the last one is what
+# the user's bar below answers.
 rc=$(verdict_code "$(verdict_worst "${legv[@]}")")
 
+# ------------------------------------------------------ the user's bar -------
+#
+# The header says what it is and why (user, 2026-12-14; hdl/README.md). Judged from
+# the same record, row by row, and every way it is not met is named: `short`
+# holds them, and an empty `short` is the bar met.
+sorow() { awk -F'\t' -v k="$1" -v f="${2:-2}" '$1 == k { print $f; exit }' "${SIGNOFF_TXT}"; }
+BAR="own cells; bar 2026-12-14"
+declare -a short=()
+drc_v=$(sorow drc); own=$(sorow drc_violations_design); lib=$(sorow drc_violations_library)
+case "${drc_v}" in
+    # A pass is written only for the full deck, or for a split deck that covered
+    # every rule: zero anywhere is zero in the design's own cells.
+    pass) own=0; lib=0 ;;
+    violations)
+        case "$(sorow drc_deck)" in
+            *"the platform's full deck"*)
+                case "${own}" in
+                    0) ;;
+                    ''|*[!0-9]*) short+=("drc: the record attributes no count to ${TOP}'s own cells") ;;
+                    *) short+=("drc: ${own} KLayout DRC violations in ${TOP}'s own cells") ;;
+                esac ;;
+            # A subset deck did not run every rule, and a split deck's tiled
+            # parts count per instance with no cell attribution: neither can
+            # say the design's own cells are clean.
+            *) short+=("drc: not the full deck in one deep run, so no own-cell count covers every rule") ;;
+        esac ;;
+    *) short+=("drc: ${drc_v:-no row}") ;;
+esac
+lvs_v=$(sorow lvs)
+case "${lvs_v}" in
+    pass|unsupported) ;;
+    *) short+=("lvs: ${lvs_v:-no row}") ;;
+esac
+glsim_v=$(sorow glsim)
+[ "${glsim_v}" = pass ] || short+=("glsim: ${glsim_v:-no row}")
+closure=$(sorow pnr_closure); closure_said=$(sorow pnr_closure_said)
+[ "${closure}" = closes ] \
+    || short+=("pnr: closure ${closure:-not recorded}, not \`closes\`${closure_said:+ — ${closure_said}}")
+[ "${rc}" = 1 ] && short+=("glsim: the routed netlist disagrees with the model")
+
+full=0
+if [ "${rc}" = 0 ] && [ "${#unmet[@]}" = 0 ] && [ "${#notrun[@]}" = 0 ] \
+        && [ "${#unavailable[@]}" = 0 ] && [ "${#accepted[@]}" = 0 ]; then
+    full=1
+fi
+bar_said() { local s; s=$(printf '%s; ' "${short[@]}"); printf 'by the 2026-12-14 bar: %s' "${s%; }"; }
+
 if [ "${rc}" = 1 ]; then
+    verdict="DISPROVEN"; said="the routed netlist disagrees with the model"
     bad "NOT SIGNED OFF — the routed netlist disagrees with the model."
     for u in "${unmet[@]}"; do bad "  ${u}"; done
     bad "Everything downstream of a netlist that computes the wrong answer is void."
-elif [ "${#unmet[@]}" -gt 0 ]; then
-    warn "NOT SIGNED OFF — ${#unmet[@]} check(s) ran and did not pass:"
-    for u in "${unmet[@]}"; do warn "  ${u}"; done
-    for u in "${unavailable[@]:-}" "${accepted[@]:-}" "${notrun[@]:-}"; do
-        if [ -n "${u}" ]; then warn "  (and ${u})"; fi
-    done
-    warn "the numbers are in ${SIGNOFF_TXT#"${REPO_DIR}/"}"
-elif [ "${#notrun[@]}" -gt 0 ]; then
-    warn "NOT SIGNED OFF — this run did not make every check:"
-    for u in "${notrun[@]}"; do warn "  ${u}"; done
-    for u in "${unavailable[@]:-}" "${accepted[@]:-}"; do
-        if [ -n "${u}" ]; then warn "  ${u}"; fi
-    done
-elif [ "${#unavailable[@]}" -gt 0 ]; then
-    good "every signoff check this platform CAN make, ${TOP}/${VARIANT} passes."
-    warn "it is still NOT signed off — ${#unavailable[@]} of the three cannot be made here:"
-    for u in "${unavailable[@]}"; do warn "  ${u}"; done
-    for u in "${accepted[@]:-}"; do if [ -n "${u}" ]; then warn "  ${u}"; fi; done
-elif [ "${#accepted[@]}" -gt 0 ]; then
-    # The best outcome ASAP7 allows, and it must not read as a run that went
-    # wrong: everything checkable was checked and passed, and the one leg left
-    # is a gap this repository decided to carry. PARTIAL is the ceiling, not a
-    # shortfall -- but it is still not a signoff, and the second half of that
-    # sentence is the half a reader skimming a green line would drop.
-    good "every signoff check ASAP7 CAN make, ${TOP}/${VARIANT} passes — PARTIAL is the ceiling here."
-    warn "still NOT signed off, and it never will be on this platform:"
-    for u in "${accepted[@]}"; do warn "  ${u}"; done
-    warn "  nothing checks that the GDS's connectivity is the netlist's — hdl/README.md"
-else
+elif [ "${full}" = 1 ]; then
+    verdict="SIGNED OFF"; said="drc pass, lvs pass, glsim pass"
     good "SIGNED OFF — ${TOP}/${VARIANT}: DRC clean over the drawn shapes, LVS clean,"
     good "             and the routed netlist does what the model says."
+elif [ "${#short[@]}" = 0 ]; then
+    rc=0
+    lvs_said="lvs n/a"; [ "${lvs_v}" = pass ] && lvs_said="lvs pass"
+    verdict="SIGNED OFF (${BAR})"
+    said="drc ${own} own + ${lib:-0} vendored, ${lvs_said}, glsim pass, pnr closes outside its noise floor"
+    good "SIGNED OFF (${BAR}) — ${TOP}/${VARIANT}, by the user's bar (hdl/README.md):"
+    good "  drc    0 KLayout DRC violations in ${TOP}'s own cells; ${lib:-0} inside vendored ASAP7 cells (drc.tsv lists them)"
+    if [ "${lvs_v}" = pass ]; then
+        good "  lvs    pass — $(sorow lvs 4)"
+    else
+        good "  lvs    n/a — $(sorow lvs 4)"
+    fi
+    good "  glsim  pass — $(sorow glsim 4)"
+    good "  pnr    ${closure_said:-closes}"
+    [ "${lvs_v}" = pass ] \
+        || warn "not the three-leg signoff: nothing checks that the GDS's connectivity is the netlist's — hdl/README.md"
+else
+    verdict="NOT SIGNED OFF"; said=$(bar_said)
+    if [ "${#unmet[@]}" -gt 0 ]; then
+        warn "NOT SIGNED OFF — ${#unmet[@]} check(s) ran and did not pass:"
+        for u in "${unmet[@]}"; do warn "  ${u}"; done
+        for u in "${unavailable[@]:-}" "${accepted[@]:-}" "${notrun[@]:-}"; do
+            if [ -n "${u}" ]; then warn "  (and ${u})"; fi
+        done
+        warn "the numbers are in ${SIGNOFF_TXT#"${REPO_DIR}/"}"
+    elif [ "${#notrun[@]}" -gt 0 ]; then
+        warn "NOT SIGNED OFF — this run did not make every check:"
+        for u in "${notrun[@]}"; do warn "  ${u}"; done
+        for u in "${unavailable[@]:-}" "${accepted[@]:-}"; do
+            if [ -n "${u}" ]; then warn "  ${u}"; fi
+        done
+    elif [ "${#unavailable[@]}" -gt 0 ]; then
+        good "every signoff check this platform CAN make, ${TOP}/${VARIANT} passes."
+        warn "it is still NOT signed off — ${#unavailable[@]} of the three cannot be made here:"
+        for u in "${unavailable[@]}"; do warn "  ${u}"; done
+        for u in "${accepted[@]:-}"; do if [ -n "${u}" ]; then warn "  ${u}"; fi; done
+    else
+        # Every leg ASAP7 can make passed, and LVS is the accepted gap: what is
+        # left is in `short`, which the bar's line below names.
+        good "every signoff check ASAP7 CAN make, ${TOP}/${VARIANT} passes; LVS is the accepted gap."
+        warn "still NOT signed off:"
+        for u in "${accepted[@]}"; do warn "  ${u}"; done
+    fi
+    warn "not signed off by the user's bar (hdl/README.md), either:"
+    for u in "${short[@]}"; do warn "  ${u}"; done
 fi
+
+# The verdict joins the record it was read from, so the board and the ledger
+# read one opinion and not three. Any earlier verdict row goes first: the gate
+# re-run over the same record says the same thing once.
+{ grep -vE '^verdict(_said)?	' "${SIGNOFF_TXT}" || true
+  printf 'verdict\t%s\n' "${verdict}"
+  printf 'verdict_said\t%s\n' "${said}"
+} > "${SIGNOFF_TXT}.tmp" && mv "${SIGNOFF_TXT}.tmp" "${SIGNOFF_TXT}"
 exit ${rc}
 }; exit

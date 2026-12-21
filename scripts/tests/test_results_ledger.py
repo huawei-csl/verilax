@@ -396,3 +396,20 @@ def test_audit_names_a_citation_main_cannot_resolve(repo: Path):
                    "the PDK at its own repository's `1e40b86`\n")  # 7: a clone's own id
     verdicts = {n: v for _, n, _, v in RL.audit([log], repo)}
     assert verdicts == {1: "unresolved", 2: "uncited", 4: "section", 6: "unresolved"}
+
+
+def test_the_signoff_cell_is_the_gates_verdict_where_the_bar_is_met():
+    """A record that meets the 2026-12-14 bar carries `signoff.sh`'s own verdict, and
+    the ledger quotes it with what it rests on; a record without one keeps the stage
+    verdict and the three legs, so a design that does not meet it never reads SIGNED
+    OFF (#228)."""
+    met = {"drc": ["violations", "267"], "lvs": ["unsupported", "1"], "glsim": ["pass", "0"],
+           "verdict": ["SIGNED OFF (own cells; bar 2026-12-14)"],
+           "verdict_said": ["drc 0 own + 11 vendored, lvs n/a, glsim pass, "
+                            "pnr closes outside its noise floor"]}
+    assert RL.signoff_verdict(met, "ok") == (
+        "SIGNED OFF (own cells; bar 2026-12-14) (drc 0 own + 11 vendored, lvs n/a, "
+        "glsim pass, pnr closes outside its noise floor)")
+    short = dict(met, verdict=["NOT SIGNED OFF"], verdict_said=["by the 2026-12-14 bar: drc: 48"])
+    assert RL.signoff_verdict(short, "PARTIAL") == \
+        "PARTIAL (drc violations, lvs unsupported, glsim pass)"

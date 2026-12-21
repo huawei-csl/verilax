@@ -573,13 +573,15 @@ STAGES_TSV = "# stage\tverdict\tsecs\n" + "".join(
         ("power", "ok"), ("ir-em", "PARTIAL"), ("dft", "unserved")))
 
 
-def board(root, design, stages=STAGES_TSV, drc_own="0", glsim="pass", unserved=()):
+def board(root, design, stages=STAGES_TSV, drc_own="0", glsim="pass", unserved=(),
+          closure="closes"):
     status = root / "designs" / design / "reports" / "status"
     (status / "logs").mkdir(parents=True)
     (status / "logs" / "stages.tsv").write_text(stages)
     (status / "RESULTS.tsv").write_text(
         "# candidate\nfigure\tvariant\tcorner\tvalue\n"
-        f"drc_own\tbase\t-\t{drc_own}\ndrc_own\tclk200ps\t-\t7\nglsim\tbase\t-\t{glsim}\n")
+        f"drc_own\tbase\t-\t{drc_own}\ndrc_own\tclk200ps\t-\t7\nglsim\tbase\t-\t{glsim}\n"
+        f"closure\tbase\tTT\t{closure}\n")
     (root / "designs" / design / "design.yaml").write_text(
         "flow:\n" + "".join(f"  {s}:\n    verdict: unserved\n    why: owed\n" for s in unserved)
         if unserved else "name: x\n")
@@ -621,6 +623,11 @@ def test_the_signoff_bar_is_own_cells_and_the_netlist(tmp_path):
     assert "gate-level sim is disagrees" in HM.signoff_bar(HM.read_board(tmp_path, "b"))
     board(tmp_path, "c", stages=STAGES_TSV.replace("signoff\tPARTIAL", "signoff\tFAIL"))
     assert HM.signoff_bar(HM.read_board(tmp_path, "c")) == "`signoff` is FAIL"
+    # a slack inside the noise floor, or one nobody measured a floor for, is not
+    # the closure the bar asks for (#228)
+    for verdict in ("inside-noise", "floor-unmeasured"):
+        board(tmp_path, f"e-{verdict}", closure=verdict)
+        assert f"closure is {verdict}" in HM.signoff_bar(HM.read_board(tmp_path, f"e-{verdict}"))
     status = tmp_path / "designs" / "d" / "reports" / "status" / "logs"
     status.mkdir(parents=True)
     (status / "stages.tsv").write_text(STAGES_TSV)

@@ -58,10 +58,10 @@ step and not before.
 
 What it costs, stated plainly so no run has to imply it:
 
-- **`signoff` can never exit 0 on ASAP7.** Two of three legs passing is PARTIAL,
-  permanently, and PARTIAL is the *best* outcome available here — not a run that
-  went wrong. The `lvs` row stays in every `signoff.txt` because a record that
-  omitted it would read as though the check had been made.
+- **The three legs never all pass on ASAP7.** Until 2026-12-14 that capped
+  `signoff` at PARTIAL; since then the bar below is what signs a design off here.
+  The `lvs` row stays in every `signoff.txt` because a record that omitted it
+  would read as though the check had been made.
 - **Nothing checks that the routed GDS's connectivity is the netlist's.** The
   gate-level `glsim` leg simulates `6_final.v`, which is what OpenROAD says it
   routed; if the shapes and that netlist disagree, no check here would notice.
@@ -69,6 +69,27 @@ What it costs, stated plainly so no run has to imply it:
 It closes the day a later ORFS tag ships an ASAP7 LVS deck. `signoff.sh` asks
 `make` for the deck on every run rather than caching the answer, so the leg
 starts running by itself when one appears.
+
+## The signoff bar on ASAP7
+
+**Signed off, here, means DRC-clean in the design's own cells** (the user's
+decision of 2026-12-14). `signoff.sh` applies it to the record it writes and
+signs a design off — `verdict  SIGNED OFF (own cells; bar 2026-12-14)` in
+`signoff.txt`, exit 0, the stage `ok` — only when all four hold:
+
+- **zero KLayout DRC violations in the design's own cells**, over the full deck in
+  one deep run, the only record that attributes a violation to a cell. The ones
+  inside vendored ASAP7 cells are listed beside the verdict (`verdict_said`, the
+  console, `drc.tsv`), never dropped;
+- **LVS stated n/a** with its reason: the accepted gap above;
+- **the routed netlist passes** gate-level simulation;
+- **`pnr` closes outside its noise floor**: its record's `closure` reads `closes`
+  (`scripts/noise.py closure`). A slack inside the floor, or one with no floor
+  measured, is not a closure to sign off.
+
+Anything short of that is `NOT SIGNED OFF`, PARTIAL, with each unmet condition
+named in `verdict_said`. It is not the three-leg signoff, and every run says so:
+nothing checks the GDS's connectivity against the netlist.
 
 ## DRC: rule families the gcd control does not show
 

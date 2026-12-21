@@ -177,10 +177,12 @@ def test_an_unsupported_leg_alone_still_blocks_the_signoff(tmp_path: Path) -> No
     assert rc == 2
     assert "NOT signed off" in out
     assert "asap7 defines no KLAYOUT_LVS_FILE" in out
-    # And it is the CEILING rather than a shortfall: the gate splits an accepted
-    # gap (TODO #75 decided this one) from an open one, and says which it has.
-    assert "PARTIAL is the ceiling" in out
+    # And it is an accepted gap rather than a shortfall: the gate splits it (TODO
+    # #75 decided this one) from an open one, and says which it has. What is
+    # still short is the user's bar (#228), and the gate names that too.
+    assert "LVS is the accepted gap" in out
     assert "did not pass" not in out
+    assert "not signed off by the user's bar" in out and "closure not recorded" in out
 
 
 def test_a_disagreeing_netlist_is_exit_one(tmp_path: Path) -> None:
@@ -246,7 +248,130 @@ def test_an_undecided_gap_is_not_the_accepted_one(tmp_path: Path) -> None:
     assert rc == 2
     assert "cannot be made here" in out
     assert "no gate-level oracle" in out
-    assert "PARTIAL is the ceiling" not in out
+    assert "LVS is the accepted gap" not in out
+
+
+# ------------------------------------------------ the user's bar (#228)
+#
+# Signed off on ASAP7 means (user, 2026-12-14; TODO.md G3): zero KLayout DRC
+# violations in the design's own cells, the vendored ones listed; LVS n/a; the
+# routed netlist passes; and `pnr` closes outside its noise floor. The records
+# below are fir's, fir10ghz's and aes's as signoff.sh wrote them in December.
+
+FULL_DECK = "toolchains/openroad/flow/platforms/asap7/drc/asap7.lydrc — the platform's full deck"
+FIR_DEC = {
+    "drc": ("violations", "11 violations (0 in fir6_top, 11 inside vendored cells)"),
+    "lvs": ("unsupported", "ORFS defines no KLAYOUT_LVS_FILE for asap7 — accepted gap"),
+    "glsim": ("pass", "99 passed, 158 deselected"),
+}
+FIR_DEC_FACTS = {
+    "drc_deck": FULL_DECK, "drc_violations_total": "11",
+    "drc_violations_design": "0", "drc_violations_library": "11",
+    "pnr_closure": "closes",
+    "pnr_closure_said": "setup +0.015 ns at TT clears the ±0.004 ns noise floor",
+}
+BAR = "SIGNED OFF (own cells; bar 2026-12-14)"
+
+
+def rows_of(path: Path) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {}
+    for line in path.read_text().splitlines():
+        if not line.startswith("#") and "\t" in line:
+            k, v = line.split("\t", 1)
+            out.setdefault(k, []).append(v)
+    return out
+
+
+def test_fir_in_its_own_cells_meets_the_bar(tmp_path: Path) -> None:
+    path = write_signoff_txt(tmp_path, FIR_DEC, FIR_DEC_FACTS)
+    rc, out = run_gate(path)
+    assert rc == 0, out
+    assert BAR in out and "NOT SIGNED OFF" not in out
+    # the vendored count is said beside the verdict, never dropped
+    assert "11 inside vendored" in out and "n/a — ORFS defines no KLAYOUT_LVS_FILE" in out
+    assert "clears the ±0.004 ns noise floor" in out
+    assert "not the three-leg signoff" in out
+    rows = rows_of(path)
+    assert rows["verdict"] == [BAR]
+    assert rows["verdict_said"][0].startswith("drc 0 own + 11 vendored, lvs n/a, glsim pass")
+
+
+@pytest.mark.parametrize("change, said", [
+    ({"drc_violations_design": "48", "drc_violations_library": "23"},
+     "48 KLayout DRC violations in probe_top's own cells"),              # fir10ghz
+    ({"pnr_closure": "inside-noise",
+      "pnr_closure_said": "setup +0.038 ns at TT is inside the ±0.042 ns noise floor"},
+     "closure inside-noise"),                                            # aes at 660 ps
+    ({"pnr_closure": "floor-unmeasured"}, "closure floor-unmeasured"),   # rv32i
+    ({"drc_deck": "asap7-metal.lydrc — 165 of 266 rules (metal)"},
+     "not the full deck"),                                               # a subset deck
+    ({"drc_violations_design": "-"}, "attributes no count"),            # tiled engine
+])
+def test_the_bar_is_not_met(tmp_path: Path, change: dict, said: str) -> None:
+    path = write_signoff_txt(tmp_path, FIR_DEC, dict(FIR_DEC_FACTS, **change))
+    rc, out = run_gate(path)
+    assert rc == 2, out
+    assert "NOT SIGNED OFF" in out and BAR not in out and said in out
+    rows = rows_of(path)
+    assert rows["verdict"] == ["NOT SIGNED OFF"] and said in rows["verdict_said"][0]
+
+
+@pytest.mark.parametrize("leg, verdict", [
+    ("glsim", "stale"), ("glsim", "n/a"), ("glsim", "skipped"), ("lvs", "error"),
+    ("drc", "skipped"), ("drc", "error"),
+])
+def test_every_leg_still_has_to_answer(tmp_path: Path, leg: str, verdict: str) -> None:
+    path = write_signoff_txt(tmp_path, dict(FIR_DEC, **{leg: (verdict, "x")}), FIR_DEC_FACTS)
+    rc, out = run_gate(path)
+    assert rc == 2 and BAR not in out, out
+
+
+def test_a_disproof_is_never_signed_off_by_the_bar(tmp_path: Path) -> None:
+    path = write_signoff_txt(tmp_path, dict(FIR_DEC, glsim=("disagrees", "x")), FIR_DEC_FACTS)
+    rc, _ = run_gate(path)
+    assert rc == 1 and rows_of(path)["verdict"] == ["DISPROVEN"]
+
+
+def test_a_clean_split_deck_meets_the_bar(tmp_path: Path) -> None:
+    """A `pass` is written only when every rule ran: zero there is zero in its own cells."""
+    facts = dict(FIR_DEC_FACTS, drc_deck="split: metal/tiled front/deep lup/deep — 266 of 266 rules")
+    for k in ("drc_violations_total", "drc_violations_design", "drc_violations_library"):
+        facts.pop(k)
+    path = write_signoff_txt(tmp_path, dict(FIR_DEC, drc=("pass", "0 violations from all 266 rules")), facts)
+    rc, out = run_gate(path)
+    assert rc == 0 and BAR in out, out
+
+
+def test_the_gate_twice_over_one_record_says_it_once(tmp_path: Path) -> None:
+    path = write_signoff_txt(tmp_path, FIR_DEC, FIR_DEC_FACTS)
+    run_gate(path)
+    run_gate(path)
+    assert rows_of(path)["verdict"] == [BAR]
+
+
+def test_the_report_renders_the_bar_the_gate_judged(tmp_path: Path) -> None:
+    path = write_signoff_txt(tmp_path, FIR_DEC, FIR_DEC_FACTS)
+    rc, _ = run_gate(path)
+    head, rows = REPORT.signoff_block(path)
+    body = "\n".join(rows)
+    assert rc == 0 and head.startswith(BAR), head
+    assert "**Signed off by the user's bar of 2026-12-14**" in body
+    assert "**0** in this design's own routing and 11 inside vendored" in body
+    assert "Not signed off" not in body
+    # and where it is not met, the board says by what
+    path = write_signoff_txt(tmp_path, FIR_DEC, dict(FIR_DEC_FACTS, drc_violations_design="48"))
+    run_gate(path)
+    head, rows = REPORT.signoff_block(path)
+    assert head.startswith("NOT SIGNED OFF")
+    assert "It is not signed off by the 2026-12-14 bar: drc: 48" in "\n".join(rows)
+
+
+def test_report_and_gate_agree_on_the_bar(tmp_path: Path) -> None:
+    for facts in (FIR_DEC_FACTS, dict(FIR_DEC_FACTS, pnr_closure="inside-noise")):
+        path = write_signoff_txt(tmp_path, FIR_DEC, facts)
+        rc, _ = run_gate(path)
+        head, _ = REPORT.signoff_block(path)
+        assert (rc == 0) == head.startswith("SIGNED OFF"), (facts, rc, head)
 
 
 # ------------------------------------------------------- the driver
