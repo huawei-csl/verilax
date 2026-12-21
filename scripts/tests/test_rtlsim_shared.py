@@ -160,6 +160,32 @@ def test_one_model_built_once_and_its_ports_measured(tmp_path):
     assert exe.stat().st_mtime_ns != built                                # a changed source rebuilds
 
 
+@needs_verilator
+def test_concurrent_builders_of_one_model_build_it_once(tmp_path):
+    """Every xdist worker of a whole-repository run builds its own session's
+    model; four processes asking at once must all get it, and verilate once."""
+    (tmp_path / "ctr.sv").write_text(COUNTER)
+    (tmp_path / "drv.cpp").write_text(DRIVER)
+    script = tmp_path / "b.py"
+    script.write_text(
+        "import sys; from pathlib import Path\n"
+        f"sys.path.insert(0, {str(REPO / 'hdl' / 'scripts')!r})\n"
+        "import rtlsim\n"
+        f"t = Path({str(tmp_path)!r})\n"
+        "m = rtlsim.Model(top='ctr', sources=(t / 'ctr.sv', t / 'drv.cpp'), out=t / 'sim',\n"
+        "                 exe='ctr_sim', args=('-Wno-fatal',))\n"
+        "calls = []\n"
+        "run = rtlsim.subprocess.run\n"
+        "rtlsim.subprocess.run = lambda cmd, **kw: (calls.append(cmd[1:2]), run(cmd, **kw))[1]\n"
+        "rtlsim.build(m)\n"
+        "print(sum(c != ['--version'] for c in calls))\n")
+    procs = [subprocess.Popen([sys.executable, str(script)], stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, text=True) for _ in range(4)]
+    outs = [p.communicate(timeout=600) for p in procs]
+    assert [p.returncode for p in procs] == [0] * 4, [e[-2000:] for _, e in outs]
+    assert sorted(int(o) for o, _ in outs) == [0, 0, 0, 1]        # one verilator build
+
+
 def test_a_design_with_nothing_to_verilate_is_missing():
     proc = subprocess.run([sys.executable, str(REPO / "hdl/scripts/rtlsim.py"),
                            "--design", "xiangshan", "--build"], capture_output=True, text=True)

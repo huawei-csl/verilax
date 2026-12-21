@@ -45,6 +45,8 @@ so the stage keeps one command. A design that brings neither an SoC nor a
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import hashlib
 import importlib.util
 import json
@@ -148,9 +150,34 @@ def _check_sources(m: Model) -> None:
             raise RtlsimError(f"{src} does not exist" + (f" — {m.hint}" if m.hint else ""))
 
 
+@contextlib.contextmanager
+def _locked(m: Model):
+    """Hold `m.out`'s lock: one builder at a time per model directory.
+
+    Each xdist worker of a whole-repository `pytest -n auto` opens its own
+    session, and so its own `sim` fixture: up to 32 processes reach `build`
+    for one model at once. Unlocked, they removed and filled one `obj_dir`
+    together and most failed (`Vfir6_top__ALL.d: No such file or directory`,
+    `FileNotFoundError` on h264's `obj_dir`). Locked, the first builds and the
+    rest find its stamp and reuse the binary.
+    """
+    m.out.mkdir(parents=True, exist_ok=True)
+    with open(m.out / ".rtlsim.lock", "w") as fd:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+
+
 def build(m: Model) -> Path:
     """Verilate `m` into `m.out`, unless the model there is already this one."""
     _check_sources(m)
+    with _locked(m):
+        return _build(m)
+
+
+def _build(m: Model) -> Path:
     marker = m.out / "rtlsim.stamp"
     want = stamp(m)
     have = marker.read_text().splitlines() if marker.is_file() else []
@@ -185,6 +212,11 @@ def ports(m: Model) -> list[tuple[str, str]]:
     the model under the same stamp.
     """
     _check_sources(m)
+    with _locked(m):
+        return _ports(m)
+
+
+def _ports(m: Model) -> list[tuple[str, str]]:
     cache = m.out / "ports.json"
     want = stamp(m)
     if cache.is_file():
