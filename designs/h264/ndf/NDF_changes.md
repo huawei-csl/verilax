@@ -5,6 +5,16 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-21 — D-0020: h264_iplane stays whole, its netlist resting on simulation
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `decisions/D-0020.md`, `10-architecture/structure.md` · prefixes `D`, `ARCH` · baseline `spec-v0.1`
+- **Kind:** decision
+- **Source:** the user's call of 2026-12-17 on `lec`'s undecided `h264_iplane`, recorded.
+- **Clauses added:** `D-0020`.
+- **Clauses modified:** `ARCH-HIER-001` (names the one module not split; normative block unchanged; `since=` not bumped).
+- **Invalidates:** nothing.
+
 ### 2026-12-21 — D-0019: registers between the units, for 2.5 ns
 
 - **Author:** agent · **Commit:** this entry's

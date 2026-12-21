@@ -65,7 +65,9 @@ The emitted RTL MUST keep its hierarchy: each unit of [[ARCH-TOP-002]], and
 each sub-block a unit is built from, is a Verilog module of its own, instanced
 by its parent, so that equivalence is proven module by module and no proof has
 to take a whole unit at once ([[D-0010]]). A module SHOULD be small enough for
-its own proof to finish; one that is not is split. Every module MUST be:
+its own proof to finish; one that is not is split, but for `h264_iplane`,
+which stays whole and rests on gate-level simulation ([[D-0020]]). Every
+module MUST be:
 
 ```text ndf:normative
 emitted       as a module of its own (hdl/scripts/spire_hier.py), its parent's
