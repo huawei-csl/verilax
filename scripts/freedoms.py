@@ -15,12 +15,25 @@ requiring. A change that takes such a freedom says so in its commit message
     Uses: fir:PRM-TAPS-001=8           # <design>:<clause>=<the value taken>
     Uses: PRM-TAPS-001=8               # the design may be left out when the commit touches one
     Cleared-by: conform-rtl, lec       # optional: the stages whose verdict clears it
+    Proposed-by: agent                 # optional: who chose the value, `agent` or `user`
 
 There is no ledger file. `ledger` builds the record from the trailers on main
 (HAR-FREE-001): one row per use, with the stage that cleared it, that stage's
 rung on the strength ladder (HAR-FREE-002, read out of the clause at run time),
 the evidence the main checkout's board holds for these exact design sources,
 and the decisions the commit cites.
+
+A use an agent chose (`Proposed-by: agent`) is a proposal (HAR-FREE-004): the
+decision it cites lists the candidates the agent weighed, each with what it
+predicted, in a commit before the one that takes the value, then the one it
+chose and, once the run is read, the prediction scored:
+
+    - candidate 2: predicted (2026-12-21): area_um2 870, arrival_ns 0.70
+    - candidate 4: predicted (2026-12-21): area_um2 850, arrival_ns 0.65
+    - chosen 4
+    - scored (status_fir_1a2b3c4d): area_um2 850 vs 861 (+1.3 %), arrival_ns 0.65 vs 0.66 (+1.5 %)
+
+The ledger's `proposal` column says whether the record is complete, and what it lacks.
 
 `check` is the gate (HAR-FREE-003). Two uses can be seen in a diff without
 being declared: a `kind=option` clause whose `default=` moves, and a constant
@@ -53,6 +66,15 @@ USES = re.compile(rf"^Uses:\s*(?:(?P<design>[A-Za-z0-9_.-]+):)?(?P<clause>{CLAUS
                   rf"\s*=\s*(?P<value>\S.*?)\s*$", re.M)
 USES_LINE = re.compile(r"^Uses:.*$", re.M)
 CLEARED = re.compile(r"^Cleared-by:\s*(?P<stages>.+?)\s*$", re.M)
+PROPOSED = re.compile(r"^Proposed-by:[ \t]*(?P<who>agent|user)[ \t]*$", re.M)
+PROPOSED_LINE = re.compile(r"^Proposed-by:.*$", re.M)
+# HAR-FREE-004: the lines of a proposal, in the decision a `Proposed-by: agent` use cites.
+BULLET = r"^[ \t]*[-*][ \t]+"
+CANDIDATE = re.compile(BULLET + r"candidate\s+`?(?P<value>[^`:\s]+)`?\s*:\s*predicted\s*"
+                       r"\((?P<date>\d{4}-\d{2}-\d{2})\)\s*:\s*(?P<terms>.+?)\s*$", re.M)
+CHOSEN = re.compile(BULLET + r"chosen\s+`?(?P<value>[^`\s]+)`?", re.M)
+SCORED = re.compile(BULLET + r"scored\s*\((?P<record>[^)]+)\)\s*:\s*(?P<terms>.+?)\s*$", re.M)
+TERM = re.compile(r"^[a-z_0-9]+\s+[-+]?[0-9]*\.?[0-9]+(?:[eE][-+]?\d+)?$")
 DECISION = re.compile(r"\bD-(\d{4})\b")
 DESIGN_PATH = re.compile(r"^designs/([^/]+)/")
 LADDER_CLAUSE = ndf.LADDER_CLAUSE
@@ -91,6 +113,7 @@ class Use:
     decisions: list[str] = field(default_factory=list)
     repo: Path | None = None   # the design's own repository, when this one does not track it
     prefix: str = ""           # the design's directory inside `repo` ("" at its root, else "<dir>/")
+    proposed_by: str = ""      # `agent` or `user`, when the commit says who chose the value
 
 
 def designs_touched(commit: str) -> list[str]:
@@ -113,6 +136,8 @@ def declared(rng: str, repo: Path | None = None, owned: str = ""
         cleared = [s for m in CLEARED.finditer(msg)
                    for s in re.split(r"[,\s]+", m.group("stages")) if s]
         decisions = sorted({f"D-{d}" for d in DECISION.findall(msg)})
+        who = {m.group("who") for m in PROPOSED.finditer(msg)}
+        proposed = who.pop() if len(who) == 1 else ""
         good = set()
         touched = None
         for m in USES.finditer(msg):
@@ -122,8 +147,13 @@ def declared(rng: str, repo: Path | None = None, owned: str = ""
                 touched = designs_touched(sha) if touched is None else touched
                 design = touched[0] if len(touched) == 1 else ""
             uses.append(Use(sha, design, m.group("clause"), m.group("value"), cleared, decisions,
-                            repo))
+                            repo, proposed_by=proposed))
         malformed += [(sha, line) for line in USES_LINE.findall(msg) if line not in good]
+        plain = {m.group(0) for m in PROPOSED.finditer(msg)}
+        lines = PROPOSED_LINE.findall(msg)
+        malformed += [(sha, line) for line in lines if line not in plain]
+        if len(plain) > 1:
+            malformed += [(sha, "Proposed-by: given twice, " + " and ".join(sorted(plain)))]
     return uses, malformed
 
 
@@ -245,10 +275,13 @@ def cmd_check(a) -> int:
     bad = 0
     for sha, line in malformed:
         bad += 1
-        print(f"MALFORMED {sha[:8]}  {line!r} — write `Uses: <design>:<CLAUSE-ID>=<value>`")
+        hint = ("`Proposed-by: agent` or `Proposed-by: user`, once" if line.startswith("Proposed-by")
+                else "`Uses: <design>:<CLAUSE-ID>=<value>`")
+        print(f"MALFORMED {sha[:8]}  {line!r} — write {hint}")
     for u in uses:
         print(f"declared  {u.commit[:8]}  {u.design or '?'}:{u.clause}={u.value}"
-              + (f"  cleared-by {', '.join(u.cleared_by)}" if u.cleared_by else ""))
+              + (f"  cleared-by {', '.join(u.cleared_by)}" if u.cleared_by else "")
+              + (f"  proposed-by {u.proposed_by}" if u.proposed_by else ""))
     for f in detect(base, a.head):
         if (f.design, f.clause) in named or ("", f.clause) in named:
             print(f"used      {f.design}:{f.clause}  {f.where}: {f.before} → {f.after}")
@@ -423,6 +456,46 @@ def evidence_foreign(main: Path, use: Use, stages: list[str]) -> str:
     return "; ".join(said)
 
 
+def proposal(use: Use, tree: str, ledger_rev: str) -> str:
+    """HAR-FREE-004: what the decisions a `Proposed-by: agent` use cites hold of its proposal.
+
+    The candidates count only as the decision stood in the commit BEFORE the one that took
+    the value, so each prediction was written before the change existed and before any run
+    of it; the choice and the score are read as the decision stands at `ledger_rev`, since
+    a score is written after the run. `complete` when all of that is there."""
+    if use.proposed_by != "agent":
+        return NO_STAGE
+    mine = [d for d in use.decisions
+            if blob(ledger_rev, f"{tree}ndf/decisions/{d}.md", repo=use.repo)]
+    if not mine:
+        return f"no decision of the tree cited ({tree}ndf/decisions/)"
+    parent = f"{use.commit}^"
+    for d in mine:
+        path = f"{tree}ndf/decisions/{d}.md"
+        before = blob(parent, path, repo=use.repo)
+        now = blob(ledger_rev, path, repo=use.repo)
+        cands = [m for m in CANDIDATE.finditer(before)
+                 if all(TERM.match(t.strip()) for t in m.group("terms").split(","))]
+        if not cands:
+            continue
+        lacks = []
+        if len(cands) < 2:
+            lacks.append("one candidate (a choice needs two)")
+        values = [c.group("value") for c in cands]
+        chosen = [m.group("value") for m in CHOSEN.finditer(now)]
+        if len(chosen) != 1:
+            lacks.append("no `chosen` line" if not chosen else "more than one `chosen` line")
+        elif chosen[0] not in values:
+            lacks.append(f"chosen {chosen[0]} is not a candidate")
+        elif chosen[0] != use.value:
+            lacks.append(f"chosen {chosen[0]}, the commit took {use.value}")
+        if not SCORED.search(now):
+            lacks.append("not scored")
+        said = f"{d}: {len(cands)} candidates ({', '.join(values)})"
+        return f"{said}, " + ("; ".join(lacks) if lacks else "complete")
+    return (f"{', '.join(mine)}: no candidates predicted before {use.commit[:8]}")
+
+
 def undeclared(rng: str, known: set[tuple[str, str, str]]) -> list[tuple[str, Detected]]:
     """Option moves in `rng` that no trailer of their own commit names."""
     paths = ["designs/*/ndf/*", "designs/*/hw/*", "designs/*/tests/*"]
@@ -470,7 +543,8 @@ def cmd_ledger(a) -> int:
                              .get(u.clause)) if u.design else "?")
         rows.append((u.commit[:8], u.design or "?", u.clause, kind, u.value,
                      ", ".join(u.cleared_by) or NO_STAGE, rung, ev or NO_STAGE,
-                     ", ".join(u.decisions) or NO_STAGE))
+                     ", ".join(u.decisions) or NO_STAGE, u.proposed_by or NO_STAGE,
+                     proposal(u, tree, a.foreign_rev if u.repo else a.main)))
     known = {(u.commit, u.design, u.clause) for u in uses}
     recent = a.main  # all of it, when it is shorter than --detect-last
     if git("rev-parse", "-q", "--verify", f"{a.main}~{a.detect_last}", check=False).strip():
@@ -480,10 +554,11 @@ def cmd_ledger(a) -> int:
     for sha, f in late:
         cited = sorted({f"D-{d}" for d in DECISION.findall(git("log", "-1", "--format=%B", sha))})
         rows.append((sha[:8], f.design, f.clause, "option", f"{f.before} → {f.after}",
-                     NO_STAGE, "undeclared", NO_STAGE, ", ".join(cited) or NO_STAGE))
+                     NO_STAGE, "undeclared", NO_STAGE, ", ".join(cited) or NO_STAGE,
+                     NO_STAGE, NO_STAGE))
 
     head = ("commit", "design", "clause", "kind", "value", "cleared by", "rung", "evidence",
-            "decisions")
+            "decisions", "proposed by", "proposal")
     if a.format == "tsv":
         print("\t".join(head))
         for r in rows:
@@ -503,6 +578,11 @@ def cmd_ledger(a) -> int:
     for extra in ("unranked", "undeclared"):
         if tally.get(extra):
             print(f"| {extra} | {tally[extra]} | — |")
+    agent = [r for r in rows if r[9] == "agent"]
+    done = [r for r in agent if r[10].endswith(", complete")]
+    print(f"\nProposed-by: agent — {len(agent)} rows on {len({r[1] for r in agent})} designs, "
+          f"{len(done)} with a complete proposal (HAR-FREE-004); "
+          f"Proposed-by: user — {sum(r[9] == 'user' for r in rows)} rows")
     for sha, line in malformed:
         print(f"\nmalformed trailer in {sha[:8]}: {line}")
     return 0

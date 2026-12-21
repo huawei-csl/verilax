@@ -47,7 +47,8 @@ docs/ndf-harness/
     noise.md            HAR-NOISE-*  each design's measured noise floor; a delta
                                      within it is reported as noise
     freedoms.md         HAR-FREE-*   each freedom a change used (`Uses:` trailers), the
-                                     strength ladder, the gate on a moved option value
+                                     strength ladder, the gate on a moved option value,
+                                     an agent's proposal predicted before the change
     drift.md            HAR-DRIFT-*  each early estimate held to the figure that
                                      replaced it, as a ratio with a limit
     objective.md        HAR-OBJ-*    one score per run on the tree's exchange rates;

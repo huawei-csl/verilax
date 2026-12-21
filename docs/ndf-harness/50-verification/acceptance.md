@@ -247,7 +247,7 @@ the floor recorded is the one the samples show.
 
 ## The freedom record and its gate {#VER-FREE-001}
 <!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1
-     verifies=HAR-FREE-001,HAR-FREE-003
+     verifies=HAR-FREE-001,HAR-FREE-003,HAR-FREE-004
      model=scripts/tests/test_freedoms.py -->
 
 `scripts/tests/test_freedoms.py` MUST pass on every commit that lands on
@@ -259,7 +259,11 @@ the design; a must clause's constant moved, and a new option clause, pass; a
 malformed trailer fails. It shows the ledger reading a trailer back with its
 stage, rung, decisions and the board's counts, refusing evidence from other
 design sources or a dirty tree, ranking a use with no stage `review` or `none`,
-listing an undeclared move, and printing every rung even when it is empty. It
+listing an undeclared move, and printing every rung even when it is empty. For
+[[HAR-FREE-004]] it shows a proposal complete only with its candidates written
+before the change, one `chosen` line naming the value taken, and a `scored`
+line; candidates written with the change are no prediction; a user's pick owes
+no proposal; a `Proposed-by:` naming neither, or both, fails the gate. It
 holds the ladder of [[HAR-FREE-002]] to `harness.yaml`: every stage it names
 is a verification stage, named once.
 

@@ -11,6 +11,24 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-21 — who chose a freedom, and an agent's choice predicted first (D-0054)
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `20-behavior/freedoms.md`, `50-verification/acceptance.md`,
+  `decisions/D-0054.md` (new), `README.md` · prefixes `HAR`, `VER`, `D` ·
+  baseline `spec-v0.1`
+- **Kind:** added, refined, decision
+- **Source:** the proposal's alignment r3, milestone N11, agreed by the user
+  2026-12-21; `scripts/freedoms.py`'s `Proposed-by:` trailer and `proposal` column
+- **Clauses added:** `HAR-FREE-004`, [`D-0054`](decisions/D-0054.md)
+- **Clauses modified:** `HAR-FREE-001` (the `Proposed-by:` trailer, and the two
+  columns it adds to the ledger); `VER-FREE-001` (verifies `HAR-FREE-004` too,
+  and says what the test shows of it). No `since=` or baseline change.
+- **Invalidates:** nothing. Every row ledgered so far reads `—` in both new
+  columns; a malformed `Proposed-by:` line now fails `freedoms.py check`.
+
+---
+
 ### 2026-12-21 — the `constraints` role is `generated` (D-0053)
 
 - **Author:** agent · **Commit:** this entry's

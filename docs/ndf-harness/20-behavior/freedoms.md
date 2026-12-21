@@ -20,6 +20,8 @@ A commit that takes a freedom a design's tree leaves (a value of a
 Uses: <design>:<CLAUSE-ID>=<value>    the freedom and the value taken; the design
                                       may be left out when the commit touches one
 Cleared-by: <stage>[, <stage>…]       optional: the stages whose verdict clears it
+Proposed-by: agent | user             optional: who chose the value taken; an
+                                      agent's choice is a proposal (HAR-FREE-004)
 ```
 
 The record of uses is generated from these trailers and is never a tracked
@@ -28,9 +30,10 @@ in the history of each design under `designs/` that another repository tracks
 (read there, since none of its commits is on `main`; [[D-0051]]), with the
 commit, the design, the clause and its kind, the value, the stages named, the
 rung of the strongest of them on the ladder of [[HAR-FREE-002]], the evidence
-the main checkout's board holds for those stages, and the decisions the commit
-cites. Evidence counts only when the board's run of a stage was made on the
-same design sources as the commit (the `designs/<d>` tree object is equal, and
+the main checkout's board holds for those stages, the decisions the commit
+cites, who chose the value when the commit says, and, for a proposal, what its
+record holds ([[HAR-FREE-004]]). Evidence counts only when the board's run of a
+stage was made on the same design sources as the commit (the `designs/<d>` tree object is equal, and
 the run was not of a dirty tree); otherwise the row says that no run on these
 sources is on the board. For a design another repository tracks, the board
 records no commit of its sources; only a stage whose own record names the
@@ -87,3 +90,34 @@ refused; they are left to review, and the ledger shows the declared ones. The
 ledger also runs the same detection over `main`'s recent history and prints
 every move that its own commit did not declare as `undeclared`, so a move made
 before the gate existed is reported, not hidden.
+
+## A value an agent chose is a proposal, predicted before the change {#HAR-FREE-004}
+<!-- ndf: kind=req level=must layer=L1 status=draft since=0.1 refines=HAR-FREE-001 -->
+
+A use whose commit says `Proposed-by: agent` MUST cite a decision of the
+clause's own tree that records the proposal: every candidate the agent weighed,
+each with the figures it predicted, written in a commit before the one that
+takes the value; the candidate it chose; and, once a run of the chosen value is
+read, the prediction scored against it. One line each, as a list item:
+
+```text ndf:normative
+candidate <value>: predicted (<YYYY-MM-DD>): <figure> <number>[, <figure> <number>…]
+chosen <value>                        one, naming a candidate: the value the commit took
+scored (<record>): <figure> <predicted> vs <measured> (<error>)[, …]
+```
+
+The candidates count as the decision stood in the parent of the commit that
+takes the value, so a prediction cannot have been written after the change, or
+after a run of it; two candidates at least, since one is not a choice. The
+choice and the score are read as the decision stands now, because a score is
+written after its run. The ledger prints, per such row, the decision, its
+candidates and either `complete` or what it lacks, and below its rows how many
+`agent` rows there are, on how many designs, and how many are complete.
+`Proposed-by: user` records a value the user picked and owes no proposal. A
+`Proposed-by:` line that names neither, or two different ones in one message,
+is malformed and fails the gate of [[HAR-FREE-003]].
+
+A proposal's predictions need not be right; they must be written first, so the
+error between them and the run measures the proposer ([[D-0054]]). Whether the
+measured effect is outside the design's noise floor is said in the decision's
+prose with the floor it was read against; the ledger does not judge it.

@@ -179,7 +179,8 @@ def test_the_ledger_reads_the_trailers_with_the_rung_and_the_evidence(repo):
     board(repo, "conform-rtl", later)
     rows = ledger(repo)
     assert len(rows) == 1
-    sha, design, clause, kind, value, by, rung, ev, decisions = rows[0]
+    sha, design, clause, kind, value, by, rung, ev, decisions, who, prop = rows[0]
+    assert (who, prop) == ("—", "—")
     assert (sha, design, clause, kind, value) == (used[:8], "d", "PRM-TAPS-001", "option", "8")
     assert (by, rung, decisions) == ("conform-rtl", "simulation", "D-0001")
     assert ev == f"conform-rtl: ok at {later[:8]}, 1000/1000 compared, independent"
@@ -209,6 +210,65 @@ def test_the_ledger_lists_an_undeclared_move(repo):
     commit(repo, "eight taps, quietly", taps(8))
     rows = ledger(repo, "--range", "main..wt/x")
     assert [(r[2], r[6]) for r in rows] == [("PRM-TAPS-001", "undeclared")]
+
+
+CANDIDATES = """# D-0001: eight taps {#D-0001}
+
+## Candidates
+
+- candidate 4: predicted (2026-12-21): area_um2 600, arrival_ns 0.5
+- candidate 8: predicted (2026-12-21): area_um2 900, arrival_ns 0.7
+"""
+CHOSEN = "- chosen 8\n"
+SCORED = "- scored (status_d_1a2b3c4d): area_um2 900 vs 910 (+1.1 %)\n"
+DEC = "designs/d/ndf/decisions/D-0001.md"
+
+
+def proposal_column(repo: Path) -> tuple[str, str]:
+    row = ledger(repo, "--no-detect")[-1]
+    return row[9], row[10]
+
+
+def test_a_proposal_is_complete_with_candidates_before_the_change_a_choice_and_a_score(repo):
+    commit(repo, "predict", {DEC: CANDIDATES})
+    commit(repo, "eight taps (D-0001)\n\nUses: d:PRM-TAPS-001=8\nProposed-by: agent\n", taps(8))
+    assert proposal_column(repo) == ("agent", "D-0001: 2 candidates (4, 8), no `chosen` line; "
+                                              "not scored")
+    commit(repo, "chosen", {DEC: CANDIDATES + CHOSEN})
+    assert proposal_column(repo)[1] == "D-0001: 2 candidates (4, 8), not scored"
+    commit(repo, "scored", {DEC: CANDIDATES + CHOSEN + SCORED})
+    assert proposal_column(repo)[1] == "D-0001: 2 candidates (4, 8), complete"
+    rc, out = run(repo, "ledger", "--main", "wt/x", "--no-detect")
+    assert "Proposed-by: agent — 1 rows on 1 designs, 1 with a complete proposal" in out
+
+
+def test_candidates_written_with_the_change_are_not_a_prediction(repo):
+    commit(repo, "eight taps (D-0001)\n\nUses: d:PRM-TAPS-001=8\nProposed-by: agent\n",
+           {**taps(8), DEC: CANDIDATES + CHOSEN + SCORED})
+    assert proposal_column(repo)[1].startswith("D-0001: no candidates predicted before")
+
+
+def test_a_proposal_must_choose_what_the_commit_took(repo):
+    commit(repo, "predict", {DEC: CANDIDATES})
+    commit(repo, "four (D-0001)\n\nUses: d:PRM-TAPS-001=4\nProposed-by: agent\n", taps(4))
+    commit(repo, "scored", {DEC: CANDIDATES + CHOSEN + SCORED})
+    assert proposal_column(repo)[1].endswith("chosen 8, the commit took 4")
+
+
+def test_a_user_pick_is_ledgered_and_owes_no_proposal(repo):
+    commit(repo, "eight taps\n\nUses: d:PRM-TAPS-001=8\nProposed-by: user\n", taps(8))
+    assert proposal_column(repo) == ("user", "—")
+
+
+def test_a_malformed_or_doubled_proposed_by_fails_the_gate(repo):
+    commit(repo, "eight\n\nUses: d:PRM-TAPS-001=8\nProposed-by: me\n", taps(8))
+    rc, out = run(repo, "check")
+    assert rc == 1 and "MALFORMED" in out and "Proposed-by: agent" in out
+    sh(repo, "git", "reset", "-q", "--hard", "main")
+    commit(repo, "eight\n\nUses: d:PRM-TAPS-001=8\nProposed-by: agent\nProposed-by: user\n",
+           taps(8))
+    rc, out = run(repo, "check")
+    assert rc == 1 and "given twice" in out
 
 
 def test_every_rung_is_printed_even_when_empty(repo):
@@ -272,7 +332,8 @@ def test_a_design_with_its_own_repository_is_ledgered_from_its_own_history(repo,
     diff_equiv_record(repo, "n", used)
     rows = [r for r in ledger(repo, "--no-detect") if r[1] == "n"]
     assert len(rows) == 1
-    sha, design, clause, kind, value, by, rung, ev, decisions = rows[0]
+    sha, design, clause, kind, value, by, rung, ev, decisions, who, prop = rows[0]
+    assert (who, prop) == ("—", "—")
     assert (sha, design, clause, kind, value) == (used[:8], "n", "PRM-TAPS-001", "option", "8")
     assert (by, rung, decisions) == ("diff-equiv", "equivalence", "D-0001")
     assert ev == f"diff-equiv: ok at {used[:8]}, 1/1 checks PASS"
