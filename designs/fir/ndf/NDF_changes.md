@@ -12,6 +12,23 @@ bump as needing explicit human approval.
 
 ---
 
+### 2026-12-21 — the output adder's carry network is a freedom (PRM-CPA-001, D-0016)
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `40-constraints/constraints.md`, `decisions/D-0016.md` (new) ·
+  prefixes `PRM`, `D` · baseline `spec-v0.1`
+- **Kind:** added, decision
+- **Source:** the routed layout's per-endpoint slacks at `09542dca`: the output
+  adder holds the five worst endpoints at 250 ps.
+- **Clauses added:** `PRM-CPA-001` (`kind=option level=may`, default
+  `operator`); `D-0016`, an agent's proposal for it with four candidates, each
+  predicted before the change.
+- **Clauses modified:** none; the constraints file's opening names the new
+  freedom. No `since=` or baseline change.
+- **Invalidates:** nothing. The default is what the source already builds.
+
+---
+
 ### 2026-12-15 — the verif clauses say how strongly they are checked: `gate=`
 
 - **Author:** agent · **Commit:** this entry's

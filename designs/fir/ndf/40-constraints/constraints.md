@@ -1,10 +1,10 @@
 # Constraints and Design-Space Parameters
 
 Rate, timing and resource constraints, then the three `kind=option` parameters
-that define the design space. The frequency and area figures here were ⟨TBD⟩
-markers until [[Q-005]] closed on 2026-09-18: a technology is now named
-([[CON-TECH-001]]), both accumulator options have been built against it, and
-[[CON-TIME-001]] and [[CON-RES-001]] state measurements rather than placeholders.
+that define the design space and one implementation freedom ([[PRM-CPA-001]]).
+The frequency and area figures here were ⟨TBD⟩ markers until [[Q-005]] closed
+on 2026-09-18: a technology is now named ([[CON-TECH-001]]), both accumulator
+options have been built against it, and [[CON-TIME-001]] and [[CON-RES-001]] state measurements rather than placeholders.
 Every number they state is a measurement at that technology and at no other; a
 different library re-opens them.
 
@@ -477,6 +477,35 @@ argument — it is measured. The tapered netlist was run against the oracle over
 [[VER-GOLD-001]]'s full stimulus and matched on 6 499 015 of 6 499 015 results
 with no mismatch, and the carry-save one is held to the same oracle by the same
 tests.
+
+## The output adder's carry network {#PRM-CPA-001}
+<!-- ndf: kind=option level=may layer=L3 status=draft since=0.1 refines=ARCH-BLOCK-001 unit=network default=operator explore=kogge-stone-or,brent-kung-or,kogge-stone-xor -->
+
+```text ndf:normative
+carry network of s[0] + k[0] : default=operator
+                               explore=kogge-stone-or,brent-kung-or,kogge-stone-xor
+                               unit=network
+```
+
+[[ARCH-BLOCK-001]]'s output adder is `W` bits, combinational, between cell 0's
+pair and the output register; it says what the adder computes and not how its
+carries are formed. The implementation MAY form them by any network, because
+every one of them computes `s[0] + k[0]` modulo `2^W` and the output register
+holds the same value whichever is built. The values:
+
+```text ndf:normative
+operator         the `+` of the source; synthesis chooses the network
+kogge-stone-or   a Kogge-Stone prefix over (g = a & b, t = a | b); the sum
+                 bits are (a ^ b) ^ carry
+brent-kung-or    a Brent-Kung prefix over the same (g, t)
+kogge-stone-xor  a Kogge-Stone prefix over (g = a & b, p = a ^ b), the
+                 textbook form
+```
+
+The adder is the block's critical path at 250 ps ([[CON-TIME-001]]), so the
+network is a timing freedom, not a functional one: no output, latency or
+register of the block changes with it. A value other than the default is held
+to the default by the `diff-equiv` stage at the block's ports and registers.
 
 ## Power-grid IR drop {#CON-IR-001}
 <!-- ndf: kind=constraint level=must layer=L2 status=draft since=0.1 refines=CON-TECH-001 -->
