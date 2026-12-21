@@ -58,6 +58,32 @@ The paper's deepest logic path is 35 gates, in the IPU, and is not the
 limiting one. The IPU's pipelining ([[CORE-IPU-001]]) SHOULD keep it within
 the period of [[CON-TIME-001]].
 
+## Build constraints {#CON-BUILD-001}
+<!-- ndf: kind=constraint level=must layer=L2 status=draft since=0.1 refines=CON-TIME-001 depends-on=D-0049 -->
+
+[[CON-TIME-001]] states its target in gate delays, not as a period, so the
+numbers the flow builds the hardened tile against are stated here, apart from
+it ([[D-0049]]). They are the flow's targets, not a requirement on the block:
+the block meets [[CON-TIME-001]] or it does not, whatever these rows say.
+Every implementation MUST be built and timed against exactly these
+constraints:
+
+```text ndf:normative
+clock period      3000 ps   on clk_i
+input delay       300 ps    10 % of the period, on every input but the clock port
+output delay      300 ps    10 % of the period, on every output
+reference pin     the clock pin of the first edge-triggered register
+false path        from rst_ni
+```
+
+The period is [[D-0006]]'s reading of the 60 gate delays in ASAP7 RVT
+through this flow. The I/O share is a budget for the neighbouring tile's
+part of each remote port's path, not a measurement of it, and the reference
+pin times the ports against a clock pin of this tile, which stands in for
+the neighbour's register on the same clock tree. `pnr/constraint.sdc` is the
+SDC the flow runs, written by hand; `scripts/ndf2constraints.py --gate`
+holds it to these rows.
+
 ## Area {#CON-AREA-001}
 <!-- ndf: kind=constraint level=must layer=L1 status=draft since=0.1 origin=tc23#VI-B origin-status=verbatim refines=CON-TECH-001 -->
 

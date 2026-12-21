@@ -4,6 +4,20 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-12-21 — the constraints the flow builds against, stated as a clause of their own
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `40-constraints/constraints.md`, `decisions/D-0049.md` · prefixes `CON`, `D` ·
+  baseline `spec-v0.1`
+- **Kind:** added, decision
+- **Source:** the user's decision of 2026-12-21 (a tree whose requirement is stated otherwise
+  states its build constraints apart from it); `pnr/constraint.sdc` (its period, I/O share,
+  reference pin and false path); `scripts/ndf2constraints.py`'s row forms.
+- **Clauses added:** [[CON-BUILD-001]] (`since=0.1`, tentative, as a new clause), [[D-0049]]
+- **Clauses modified:** none; [[CON-TIME-001]] and the hand SDC are unchanged.
+- **Invalidates:** nothing measured. `ndf2constraints.py --gate --design mempool` moves from
+  `unstated` to `agrees`.
+
 ### 2026-12-16 — the group's residual global-route overflow goes on to detailed routing
 
 - **Author:** agent · **Commit:** this entry's
