@@ -93,7 +93,11 @@ first — one cut in every cell's tree and an output register, latency three —
 the period with it, on the evidence of a probe of that structure (`s2o@250`,
 +27 ps at 430 µm²).
 
-**This clause is met by the current build, by 10 ps.** Place-and-route on
+**This clause is met by the current build, by 39 ps** (`e9e78813`, TT; -50 ps
+at SS; [`RESULTS.tsv`](../../RESULTS.tsv)), outside the 20 ps floor its seeds
+spread over, since the output adder's carry network became a prefix over
+`a | b` ([[PRM-CPA-001]], [[D-0016]]). It was met by 10 ps when the structure
+of [[D-0015]] was first built, the measurement below. Place-and-route on
 2026-10-14 at [[CON-TECH-001]]'s technology with the pipeline of [[D-0015]] and
 [[PRM-ACCW-001]]'s 18-bit pairs, setup read at TT and hold at FF:
 

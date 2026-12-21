@@ -202,7 +202,7 @@ disagree.
 | [`cv32e40p`](cv32e40p/RESULTS.tsv) | 1000 ps | -302 ps (TT) | 3462 µm² | — | — | — | `55be0aca` |
 | [`cva6-ara`](cva6-ara/RESULTS.tsv) | 10000 ps | +255 ps (TT, floor unmeasured) | 208918 µm² | — | — | withheld | `fd025358` |
 | [`cvfpu-fma`](cvfpu-fma/RESULTS.tsv) | 1500 ps | -1875 ps (TT) | 975 µm² | — | — | — | `dfa19795` |
-| [`fir`](fir/RESULTS.tsv) | 250 ps | +15 ps (TT, outside noise) | 453 µm² | 7.11 mW | 0 / 11 | SIGNED OFF (own cells; bar 2026-12-14) (drc 0 own + 11 vendored, lvs n/a, glsim pass, pnr closes outside its noise floor) | `015e0ef5`, `09542dca`, `32329371`, `65a4482e` |
+| [`fir`](fir/RESULTS.tsv) | 250 ps | +39 ps (TT, outside noise) | 456 µm² | 7.16 mW | 0 / 11 | SIGNED OFF (own cells; bar 2026-12-14) (drc 0 own + 11 vendored, lvs n/a, glsim pass, pnr closes outside its noise floor) | `015e0ef5`, `32329371`, `65a4482e`, `e9e78813` |
 | [`fir10ghz`](fir10ghz/RESULTS.tsv) | 113 ps | 0 ps (TT, inside noise) | 861 µm² | 34.4 mW | 48 / 23 | PARTIAL (drc violations, lvs unsupported, glsim pass) | `1b8ad364`, `c7749ba3`, `d591eaef` |
 | [`ibex`](ibex/RESULTS.tsv) | 1000 ps | -486 ps (TT) | 2748 µm² | — | — | — | `55be0aca` |
 | [`jpegdec`](jpegdec/RESULTS.tsv) | 2500 ps | +151 ps (TT, outside noise) | 9145 µm² | 10.3 mW | — | PARTIAL (drc violations, lvs unsupported, glsim pass) | `7039d4e0`, `729d9461`, `c384ec9b` |

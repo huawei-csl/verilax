@@ -9,45 +9,46 @@
 # records; re-measure with `scripts/noise.py measure`, never edit by hand.
 design: fir
 synth:
-  measured: 2026-12-15
-  commit: 408c495f
+  measured: 2026-12-21
+  commit: e9e78813
   seeds: [1, 2, 3, 4, 5, 6, 7, 8]
   tool: "Yosys 0.63 (d3e297fcd)"
   area_um2:
-    samples: [785.92032, 793.18116, 785.92032, 785.92032, 785.92032, 785.92032, 793.18116, 785.92032]
-    median: 785.92032
+    samples: [794.04138, 794.04138, 794.04138, 786.78054, 786.78054, 794.04138, 794.04138, 786.78054]
+    median: 794.04138
     floor: 7.26084
-    floor_pct: 0.924
+    floor_pct: 0.914
   arrival_ns:
-    samples: [0.7456, 0.615, 0.7456, 0.7456, 0.7456, 0.7456, 0.615, 0.7456]
-    median: 0.7456
+    samples: [0.615, 0.615, 0.615, 0.7456, 0.7456, 0.615, 0.615, 0.7456]
+    median: 0.615
     floor: 0.1306
-    floor_pct: 17.516
+    floor_pct: 21.236
   cells:
-    samples: [8314, 8584, 8314, 8314, 8314, 8314, 8584, 8314]
-    median: 8314
+    samples: [8598, 8598, 8598, 8328, 8328, 8598, 8598, 8328]
+    median: 8598
     floor: 270
-    floor_pct: 3.248
+    floor_pct: 3.140
 pnr:
-  measured: 2026-12-15
-  commit: 408c495f
+  measured: 2026-12-21
+  commit: e9e78813
   seeds: [1, 2, 3, 4]
   corner: TT
+  clock_ps: 250
   design_area_um2:
-    samples: [452, 451, 453, 453]
-    median: 452.5
-    floor: 2
-    floor_pct: 0.442
+    samples: [455, 455, 454, 455]
+    median: 455
+    floor: 1
+    floor_pct: 0.220
   setup_slack_ns:
-    samples: [0.012, 0.012, 0.016, 0.012]
-    median: 0.012
-    floor: 0.004
+    samples: [0.017, 0.022, 0.037, 0.037]
+    median: 0.0295
+    floor: 0.02
   fmax_mhz:
-    samples: [4195.4, 4196.43, 4271.66, 4202.96]
-    median: 4199.695
-    floor: 76.26
-    floor_pct: 1.816
+    samples: [4292.32, 4382.96, 4705.81, 4693.21]
+    median: 4538.085
+    floor: 413.49
+    floor_pct: 9.112
   setup_slack_ns_ss:
-    samples: [-0.093, -0.091, -0.082, -0.084]
-    median: -0.0875
-    floor: 0.011
+    samples: [-0.077, -0.072, -0.05, -0.053]
+    median: -0.0625
+    floor: 0.027

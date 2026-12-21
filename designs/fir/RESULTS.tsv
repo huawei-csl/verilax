@@ -4,17 +4,17 @@
 # docstring. To reproduce a row: check out `commit`, run `command`.
 figure	variant	corner	value	unit	commit	measured_at	patch	trace	run	command	record	date
 clock_period	base	-	250	ps	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/pnr/pnr.txt:clock_period_ps	2026-12-15 08:19 UTC
-setup_slack	base	TT	0.015	ns	09542dca	-	-	main	status_fir_09542dca	scripts/flow.sh --design fir --from pnr -k --allow-missing --cores 4	designs/fir/build/pnr/pnr.txt:setup_slack_ns	2026-12-15 19:02 UTC
+setup_slack	base	TT	0.039	ns	e9e78813	-	-	main	status_fir_e9e78813	scripts/flow.sh --design fir --reuse -k	designs/fir/build/pnr/pnr.txt:setup_slack_ns	2026-12-21 11:30 UTC
 setup_tns	base	TT	0.000	ns	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/pnr/pnr.txt:tns_ns	2026-12-15 08:19 UTC
 setup_violations	base	TT	0	count	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/pnr/pnr.txt:setup_violations	2026-12-15 08:19 UTC
 closure	base	TT	closes	verdict	32329371	-	66f92034f183:outside-inputs	main	status_fir_32329371_dirty66f92034f183	scripts/flow.sh --design fir --from pnr -k --allow-missing --cores 8	designs/fir/build/pnr/pnr.txt:closure	2026-12-15 13:25 UTC
-setup_slack_ss	base	SS	-0.089	ns	09542dca	-	-	main	status_fir_09542dca	scripts/flow.sh --design fir --from pnr -k --allow-missing --cores 4	designs/fir/build/pnr/pnr.txt:setup_slack_ns_ss	2026-12-15 19:02 UTC
-setup_tns_ss	base	SS	-3.566	ns	09542dca	-	-	main	status_fir_09542dca	scripts/flow.sh --design fir --from pnr -k --allow-missing --cores 4	designs/fir/build/pnr/pnr.txt:tns_ns_ss	2026-12-15 19:02 UTC
+setup_slack_ss	base	SS	-0.050	ns	e9e78813	-	-	main	status_fir_e9e78813	scripts/flow.sh --design fir --reuse -k	designs/fir/build/pnr/pnr.txt:setup_slack_ns_ss	2026-12-21 11:30 UTC
+setup_tns_ss	base	SS	-2.412	ns	e9e78813	-	-	main	status_fir_e9e78813	scripts/flow.sh --design fir --reuse -k	designs/fir/build/pnr/pnr.txt:tns_ns_ss	2026-12-21 11:30 UTC
 hold_violations	base	FF	0	count	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/pnr/pnr.txt:hold_violations	2026-12-15 08:19 UTC
-area	base	-	453	um2	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/pnr/pnr.txt:design_area_um2	2026-12-15 08:19 UTC
+area	base	-	456	um2	e9e78813	-	-	main	status_fir_e9e78813	scripts/flow.sh --design fir --reuse -k	designs/fir/build/pnr/pnr.txt:design_area_um2	2026-12-21 11:30 UTC
 utilization	base	-	48	%	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/pnr/pnr.txt:utilization_pct	2026-12-15 08:19 UTC
 drc_router	base	-	0	count	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/pnr/pnr.txt:drc_violations	2026-12-15 08:19 UTC
-power_total	base	TT	7.11e-03	W	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/power/power.txt:total_w	2026-12-15 08:19 UTC
+power_total	base	TT	7.16e-03	W	e9e78813	-	-	main	status_fir_e9e78813	scripts/flow.sh --design fir --reuse -k	designs/fir/build/power/power.txt:total_w	2026-12-21 11:30 UTC
 power_leakage	base	TT	3.46e-05	W	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/power/power.txt:leakage_w	2026-12-15 08:19 UTC
 power_activity	base	-	simulated	-	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/power/power.txt:activity	2026-12-15 08:19 UTC
 drc_own	base	-	0	count	65a4482e	-	-	main	status_fir_65a4482e	scripts/flow.sh --design fir	designs/fir/build/signoff/signoff.txt:drc_violations_design	2026-12-15 08:19 UTC

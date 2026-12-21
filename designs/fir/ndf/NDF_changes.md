@@ -12,6 +12,23 @@ bump as needing explicit human approval.
 
 ---
 
+### 2026-12-21 — the proposal scored, and the margin the clause states (D-0016)
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `40-constraints/constraints.md`, `decisions/D-0016.md` · prefixes `CON`, `D` ·
+  baseline `spec-v0.1`
+- **Kind:** refined, decision
+- **Source:** the gate's verdict and four seeded layouts of `kogge-stone-or`; the flow at
+  `e9e78813` (`status_fir_e9e78813`); `noise.yaml` re-measured there.
+- **Clauses modified:** `CON-TIME-001` (the current build meets 250 ps by 39 ps, with the
+  floor it is read against; the 2026-10-14 measurement kept as such); `D-0016` (scored, the
+  gate's verdict, the effect against the floor, and where the prediction went wrong).
+- **Invalidates:** fir's setup slack, SS slack and TNS, area and power rows in
+  `RESULTS.tsv` and the README tables (re-recorded at `e9e78813`); the floor in
+  `noise.yaml` (setup slack 4 ps → 20 ps).
+
+---
+
 ### 2026-12-21 — the output adder's carry network is a freedom (PRM-CPA-001, D-0016)
 
 - **Author:** agent · **Commit:** this entry's
