@@ -27,6 +27,8 @@ and any baseline bump as needing explicit human approval.
   its item). No `since=` or baseline change.
 - **Invalidates:** nothing. No stage, role or verdict reads either.
 
+---
+
 ### 2026-12-16 — `macro-views:`: a design's memory macros, bound from `rtl` to `lec`
 
 - **Author:** agent · **Commit:** this entry's
