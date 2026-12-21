@@ -95,8 +95,40 @@ def test_the_pnr_sample_permutes_after_proc_and_hands_orfs_the_result() -> None:
     assert 'make_args+=(VERILOG_FILES="${SCRAMBLE_V}")' in src
     assert 'VARIANT_TAGS+=("noise-s' in src
     # ORFS's canonicalize hook runs before proc, where a permutation was measured
-    # to reach nothing (two seeds, byte-identical netlists): it must not come back.
-    assert "SYNTH_CANONICALIZE_TCL=" not in src
+    # to reach nothing (two seeds, byte-identical netlists): the pyCircuit path
+    # must not use it. Only the slang path does, with its own `proc` first (below).
+    assert src.count("SYNTH_CANONICALIZE_TCL=") == 1
+    assert 'make_args+=(SYNTH_CANONICALIZE_TCL="${SCRAMBLE_TCL}")' in src
+
+
+def test_a_slang_designs_sample_is_permuted_inside_orfss_own_read() -> None:
+    """The PULP four (#245): no emitted netlist, so the hook permutes slang's read."""
+    src = PNR_SH.read_text()
+    m = re.search(r'printf \'%s\\n\' \\\n(.*?)> "\$\{SCRAMBLE_TCL\}"', src, re.S)
+    assert m, "pnr.sh's canonicalize hook for a slang design moved or changed"
+    cmds = re.findall(r'"(yosys [^"]*)"', m.group(1))
+    assert cmds[0] == "yosys proc", "the permutation must come after proc"
+    i = next(k for k, c in enumerate(cmds) if "-scramble-name" in c)
+    assert "-seed ${SCRAMBLE_SEED}" in cmds[i] and "a:port_id %d" in cmds[i]
+    assert cmds[i + 1] == "yosys sort", "the sort is the half that perturbs"
+    # Public names stay public: marked before, re-named public after, mark removed.
+    assert "setattr -set vlx_noise_pub" in cmds[i - 1]
+    assert "rename -enumerate" in cmds[i + 2] and "a:vlx_noise_pub" in cmds[i + 2]
+    assert cmds[-1] == "yosys sort"
+    # Only for a design that reads its SystemVerilog through slang, and never over
+    # a hook the design's own config.mk already sets.
+    assert "SYNTH_HDL_FRONTEND" in src and "already sets one" in src
+
+
+def test_a_slang_designs_synth_sample_is_orfss_and_recorded_where_noise_reads() -> None:
+    src = SYNTH_SH.read_text()
+    assert '--to synth-report \\\n        --scramble-seed "${SCRAMBLE_SEED}"' in src
+    assert 'SDIR="${OUT_DIR}/noise/synth/s${SCRAMBLE_SEED}"' in src
+    for key in ("cells", "area_um2", "arrival_ns"):
+        assert f"printf '{key}\\t%s\\n'" in src, key
+    # The unseeded synth stage is still exactly ORFS's, unchanged.
+    assert ('[ -z "${SCRAMBLE_SEED}" ] && exec bash "${REPO_DIR}/hdl/scripts/pnr.sh" '
+            '--design "${DESIGN}" --to synth') in src
 
 
 # ---------------------------------------------------------------- the floor

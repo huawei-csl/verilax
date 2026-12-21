@@ -11,6 +11,24 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-21 — a noise sample for a design that reads its own SystemVerilog
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `20-behavior/noise.md`, `decisions/D-0055.md` · prefix `HAR` ·
+  baseline `spec-v0.1`
+- **Kind:** refined, decision
+- **Source:** `hdl/scripts/pnr.sh` and `hdl/scripts/synth.sh` at this commit, and
+  the cvfpu-fma runs [[D-0055]] records.
+- **Clauses added:** `D-0055`
+- **Clauses modified:** `HAR-NOISE-002` (a design whose sources ORFS reads
+  through slang is permuted inside that read, after `proc`, public names kept
+  public, instead of being refused; other designs without an emitted netlist are
+  still refused). No `since=` or baseline change.
+- **Invalidates:** nothing recorded. No `noise.yaml` existed for the four
+  designs it opens to sampling.
+
+---
+
 ### 2026-12-21 — who chose a freedom, and an agent's choice predicted first (D-0054)
 
 - **Author:** agent · **Commit:** this entry's

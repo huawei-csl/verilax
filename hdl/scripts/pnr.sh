@@ -238,44 +238,85 @@ fi
 # Verilog for ORFS to read in place of <top>.v. After `proc`, not before it: a
 # permutation made at ORFS's own canonicalize hook (which runs before `proc`)
 # was measured to reach nothing -- seeds 1 and 2 synthesised to byte-identical
-# netlists -- exactly as it reaches nothing before `proc` in synth.sh. Only the
-# pyCircuit path has one netlist to permute; a design whose config.mk reads its
-# own SystemVerilog is refused rather than sampled some other way.
+# netlists -- exactly as it reaches nothing before `proc` in synth.sh.
+#
+# A design whose config.mk reads its own SystemVerilog through slang (the PULP
+# four, TODO #245) has no one netlist to permute and write back: ORFS elaborates
+# its hundreds of files itself. Its sample is taken INSIDE that read instead, at
+# the same canonicalize hook, but with `proc` first: the hook runs after
+# read_slang and `hierarchy -check`, so the design it sees is the base run's own,
+# read with the base run's own defines, include path, clock-gate map and slang
+# arguments, and the permutation is the last thing that touches it before ORFS
+# writes 1_1_yosys_canonicalize.rtlil. A Verilog round trip would have read the
+# sample through a different front end from the base run it is a sample of.
+# Seeds 1 and 2 must give different netlists; hdl/scripts/synth.sh's slang branch
+# records each sample, and scripts/tests/test_noise.py pins the hook's commands.
 SCRAMBLE_V=""
+SCRAMBLE_TCL=""
 if [ -n "${SCRAMBLE_SEED}" ]; then
     case "${SCRAMBLE_SEED}" in
         ''|*[!0-9]*|0) die "--scramble-seed needs a positive integer, got '${SCRAMBLE_SEED}'" ;;
     esac
-    [ "${DESIGN_HAS_IMPL:-0}" = 1 ] && [ -f "${BUILD}/${TOP}.v" ] || die "--scramble-seed \
+    if [ "${DESIGN_HAS_IMPL:-0}" != 1 ] && grep -qE '^export SYNTH_HDL_FRONTEND[[:space:]]*\??=[[:space:]]*slang' "${CONFIG}"; then
+        grep -q 'SYNTH_CANONICALIZE_TCL' "${CONFIG}" && die "--scramble-seed puts its \
+permutation in SYNTH_CANONICALIZE_TCL, and ${DESIGN_DIR}/pnr/config.mk already sets one"
+        VARIANT_TAGS+=("noise-s${SCRAMBLE_SEED}")
+        mkdir -p "${WORK}/noise"
+        SCRAMBLE_TCL="${WORK}/noise/${TOP}-s${SCRAMBLE_SEED}.tcl"
+        # `yosys proc`, not `proc`: in ORFS's Tcl a bare `proc` is Tcl's own.
+        #
+        # PUBLIC STAYS PUBLIC. `rename -scramble-name` gives every name a PRIVATE one
+        # ($_<n>_), and yosys treats the two kinds differently (what opt may drop,
+        # what `rename -wire` names a cell after); the pyCircuit path is spared by
+        # its Verilog round trip, which reads every written name back as public. So
+        # the names that were public are marked first and, after the scramble and
+        # sort, given public names again in the scrambled order (`rename
+        # -enumerate`); private names stay private, and only the order differs from
+        # the base run. Measured on cvfpu-fma (docs/ndf-harness D-0055): the base
+        # run is NOT a typical order -- 773 µm², where `sort` alone gives 720 and
+        # four permuted samples, public names kept or not, 703-739.
+        printf '%s\n' \
+            "# hdl/scripts/pnr.sh --scramble-seed ${SCRAMBLE_SEED}: a noise sample (TODO #170, #245)" \
+            "yosys proc" \
+            "yosys setattr -set vlx_noise_pub 1 w:* c:* %u a:port_id %d {n:\$*} %d" \
+            "yosys rename -scramble-name -seed ${SCRAMBLE_SEED} w:* c:* %u a:port_id %d" \
+            "yosys sort" \
+            "yosys rename -enumerate -pattern vlx_n%_ a:vlx_noise_pub" \
+            "yosys setattr -unset vlx_noise_pub a:vlx_noise_pub" \
+            "yosys sort" > "${SCRAMBLE_TCL}"
+        step "noise    seed ${SCRAMBLE_SEED}: every non-port name permuted after slang's read — ${SCRAMBLE_TCL#"${REPO_DIR}/"}"
+    else
+        [ "${DESIGN_HAS_IMPL:-0}" = 1 ] && [ -f "${BUILD}/${TOP}.v" ] || die "--scramble-seed \
 permutes the emitted ${TOP}.v, and ${DESIGN} has none — its config.mk reads its own sources"
-    VARIANT_TAGS+=("noise-s${SCRAMBLE_SEED}")
-    mkdir -p "${WORK}/noise"
-    SCRAMBLE_V="${WORK}/noise/${TOP}-s${SCRAMBLE_SEED}.v"
-    # Memory macros the RTL instantiates (gen-rtl.sh's <top>.macros) are read as
-    # black boxes from their liberty views, as synth.sh reads them, so the
-    # elaboration's -check finds them and write_verilog leaves them out (ORFS
-    # reads them from ADDITIONAL_LEFS/LIBS). `memory_collect` after `proc` turns
-    # an inferred memory into a cell write_verilog writes: without it the module
-    # holding one is skipped, and the permuted netlist silently loses it (h264's
-    # dpb and ps). A design with neither reads exactly as before.
-    SCRAMBLE_LIBS=""
-    if [ -s "${BUILD}/${TOP}.macros" ]; then
-        [ -n "${DESIGN_MACRO_VIEWS:-}" ] || die "${DESIGN_BUILD}/${TOP}.macros lists macros and design.yaml names no macro-views:"
-        while read -r m; do
-            [ -n "${m}" ] || continue
-            l="${REPO_DIR}/${DESIGN_MACRO_VIEWS}/lib/${m}.lib"
-            [ -f "${l}" ] || die "macro ${m}: no ${DESIGN_MACRO_VIEWS}/lib/${m}.lib"
-            SCRAMBLE_LIBS="${SCRAMBLE_LIBS}read_liberty -lib ${l}; "
-        done < "${BUILD}/${TOP}.macros"
-    fi
-    if [ "${DRY}" != 1 ]; then
-        "${YOSYS_EXE}" -q -l "${WORK}/noise/${TOP}-s${SCRAMBLE_SEED}.log" -p \
-            "${SCRAMBLE_LIBS}read_verilog -sv ${BUILD}/${TOP}.v; hierarchy -top ${TOP} -check; proc; \
+        VARIANT_TAGS+=("noise-s${SCRAMBLE_SEED}")
+        mkdir -p "${WORK}/noise"
+        SCRAMBLE_V="${WORK}/noise/${TOP}-s${SCRAMBLE_SEED}.v"
+        # Memory macros the RTL instantiates (gen-rtl.sh's <top>.macros) are read as
+        # black boxes from their liberty views, as synth.sh reads them, so the
+        # elaboration's -check finds them and write_verilog leaves them out (ORFS
+        # reads them from ADDITIONAL_LEFS/LIBS). `memory_collect` after `proc` turns
+        # an inferred memory into a cell write_verilog writes: without it the module
+        # holding one is skipped, and the permuted netlist silently loses it (h264's
+        # dpb and ps). A design with neither reads exactly as before.
+        SCRAMBLE_LIBS=""
+        if [ -s "${BUILD}/${TOP}.macros" ]; then
+            [ -n "${DESIGN_MACRO_VIEWS:-}" ] || die "${DESIGN_BUILD}/${TOP}.macros lists macros and design.yaml names no macro-views:"
+            while read -r m; do
+                [ -n "${m}" ] || continue
+                l="${REPO_DIR}/${DESIGN_MACRO_VIEWS}/lib/${m}.lib"
+                [ -f "${l}" ] || die "macro ${m}: no ${DESIGN_MACRO_VIEWS}/lib/${m}.lib"
+                SCRAMBLE_LIBS="${SCRAMBLE_LIBS}read_liberty -lib ${l}; "
+            done < "${BUILD}/${TOP}.macros"
+        fi
+        if [ "${DRY}" != 1 ]; then
+            "${YOSYS_EXE}" -q -l "${WORK}/noise/${TOP}-s${SCRAMBLE_SEED}.log" -p \
+                "${SCRAMBLE_LIBS}read_verilog -sv ${BUILD}/${TOP}.v; hierarchy -top ${TOP} -check; proc; \
 memory_collect; rename -scramble-name -seed ${SCRAMBLE_SEED} w:* c:* a:port_id %d; sort; \
 write_verilog -noattr ${SCRAMBLE_V}" >/dev/null 2>&1 \
-            || die "the permuted netlist could not be written — see ${WORK#"${REPO_DIR}/"}/noise/${TOP}-s${SCRAMBLE_SEED}.log"
+                || die "the permuted netlist could not be written — see ${WORK#"${REPO_DIR}/"}/noise/${TOP}-s${SCRAMBLE_SEED}.log"
+        fi
+        step "noise    seed ${SCRAMBLE_SEED}: every non-port name permuted — ORFS reads ${SCRAMBLE_V#"${REPO_DIR}/"}"
     fi
-    step "noise    seed ${SCRAMBLE_SEED}: every non-port name permuted — ORFS reads ${SCRAMBLE_V#"${REPO_DIR}/"}"
 fi
 
 VARIANT=base
@@ -361,6 +402,7 @@ if [ "${VARIANT}" != base ]; then
     make_args+=(SDC_FILE="${SDC_EFF}" FLOW_VARIANT="${VARIANT}")
 fi
 [ -n "${SCRAMBLE_V}" ] && make_args+=(VERILOG_FILES="${SCRAMBLE_V}")
+[ -n "${SCRAMBLE_TCL}" ] && make_args+=(SYNTH_CANONICALIZE_TCL="${SCRAMBLE_TCL}")
 # Everything above is a variable or an option; the goal goes on last, and only on
 # the build's own command line. A query that asks make for a variable reuses
 # make_vars, never make_args: given `--to synth` (which is how synth.sh calls this

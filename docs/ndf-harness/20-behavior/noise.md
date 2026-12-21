@@ -52,8 +52,12 @@ design's own run. In `synth` this happens after the first `check` and before any
 optimisation; in `pnr`, on the design's emitted RTL elaborated through `proc`,
 written back as Verilog and handed to ORFS as its source. A permutation before
 `proc` MUST NOT stand for a sample: it was measured to reach nothing. A design
-with no single emitted netlist to permute MUST be refused a `pnr` sample rather
-than sampled some other way.
+with no single emitted netlist to permute, whose sources ORFS reads itself
+through slang, MUST be permuted inside that read instead, after `proc`, and
+MUST keep public the names that were public ([[D-0055]]); its `synth` sample is
+ORFS's own synthesis, and its record MUST say which files its figures were read
+from. Any other design without an emitted netlist MUST be refused a sample
+rather than sampled some other way.
 
 A sample MUST be written beside the design's own run and never over it: `synth`
 under `<build>/noise/synth/s<seed>/`, `pnr` as the ORFS variant

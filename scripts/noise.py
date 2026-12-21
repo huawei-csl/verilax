@@ -25,7 +25,10 @@ by the new names (`yosys sort`). No cell, connection or port changes; only the
 order abc, the optimiser, the placer and the router walk the design in. A seeded
 run writes beside the design's own run and never over it: `synth.sh` under
 `<build>/noise/synth/s<k>/`, `pnr.sh` as ORFS variant `noise-s<k>` with its
-record in `<build>/pnr/pnr-noise-s<k>.txt`.
+record in `<build>/pnr/pnr-noise-s<k>.txt`. A design whose sources ORFS reads
+itself through slang (the PULP four) is permuted inside that read, at ORFS's
+canonicalize hook, and its `synth` sample is ORFS's own synthesis, recorded
+under the same `noise/synth/s<k>/` (docs/ndf-harness D-0055).
 
 **The floor.** For each metric, the spread (max − min) over the seeds, and never
 less than one unit of the last digit the record prints: a figure printed to two

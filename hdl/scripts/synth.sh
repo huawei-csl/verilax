@@ -214,7 +214,69 @@ if [ "${GENERATES_RTL}" = 0 ] && [ -f "${REPO_DIR}/${DESIGN_DIR}/pnr/config.mk" 
         bash "${GEN}" "${REPO_DIR}/${DESIGN_BUILD}/syn" >/dev/null || \
             die "the source set could not be assembled — run ${GEN#"${REPO_DIR}/"} to see why"
     fi
-    exec bash "${REPO_DIR}/hdl/scripts/pnr.sh" --design "${DESIGN}" --to synth
+    [ -z "${SCRAMBLE_SEED}" ] && exec bash "${REPO_DIR}/hdl/scripts/pnr.sh" --design "${DESIGN}" --to synth
+
+    # A NOISE SAMPLE OF ORFS'S SYNTHESIS (TODO #245). The design's synth stage IS
+    # ORFS's, so its floor is measured there too: pnr.sh permutes every non-port
+    # name right after slang's read (its header says where and why) and runs ORFS
+    # to `synth-report` as variant noise-s<k>, which adds ORFS's own pre-layout STA
+    # of the mapped netlist (synth_metrics.tcl). The record is the three figures
+    # scripts/noise.py reads, under the path it reads them from, with the files
+    # they came from named: cells and area from ORFS's synth_stat.txt, the
+    # critical path's arrival from 1_Post_synthesis.rpt. They are ORFS's figures,
+    # not this script's mapping below, and are compared only with each other.
+    [ "${OUT_DIR}" = "${REPO_DIR}/${DESIGN_BUILD}" ] || die "--out-dir: ORFS writes \
+a slang design's samples into its own build root (pnr.sh has no --out-dir)"
+    case "${SCRAMBLE_SEED}" in
+        ''|*[!0-9]*|0) die "--scramble-seed needs a positive integer, got '${SCRAMBLE_SEED}'" ;;
+    esac
+    [ -z "${BLOCK}" ] || die "--block maps one module with this script's own yosys; ${DESIGN} \
+synthesises through ORFS, which hardens the whole design"
+    bash "${REPO_DIR}/hdl/scripts/pnr.sh" --design "${DESIGN}" --to synth-report \
+        --scramble-seed "${SCRAMBLE_SEED}" || die "ORFS's synthesis of noise seed ${SCRAMBLE_SEED} failed"
+    V="noise-s${SCRAMBLE_SEED}"
+    RPT="${REPO_DIR}/${DESIGN_BUILD}/pnr/reports/asap7/${DESIGN_TOP}/${V}"
+    STAT="${RPT}/synth_stat.txt"
+    STA_RPT="${RPT}/1_Post_synthesis.rpt"
+    [ -f "${STAT}" ] || die "no ${STAT#"${REPO_DIR}/"} — ORFS's synthesis wrote no statistics"
+    [ -f "${STA_RPT}" ] || die "no ${STA_RPT#"${REPO_DIR}/"} — ORFS's synth-report did not run"
+    s_cells=$(awk '$NF == "cells" && $1 ~ /^[0-9]+$/ { c = $1 } END { print c }' "${STAT}")
+    s_area=$(awk '/Chip area for (top )?module/ { a = $NF } END { print a }' "${STAT}")
+    # The max-delay section only: report_metrics prints the min path first.
+    s_arr=$(awk '/report_checks -path_delay max$/ { inmax = 1; next }
+                 /report_checks -/                { inmax = 0 }
+                 inmax && $2 == "data" && $3 == "arrival" && $4 == "time" { a = $1; exit }
+                 END { print a }' "${STA_RPT}")
+    s_slack=$(awk '/report_checks -path_delay max$/ { inmax = 1; next }
+                   /report_checks -/                { inmax = 0 }
+                   inmax && $2 == "slack" { s = $1; exit }
+                   END { print s }' "${STA_RPT}")
+    [ -n "${s_cells}" ] && [ -n "${s_area}" ] || die "no cell count or area in ${STAT#"${REPO_DIR}/"}"
+    [ -n "${s_arr}" ] || die "no max-delay path in ${STA_RPT#"${REPO_DIR}/"}"
+    # ASAP7's liberties time in ps, and so does every ORFS report; the record is in
+    # ns like synth.sh's own, at the report's own resolution (0.01 ps).
+    s_arr=$(awk -v v="${s_arr}" 'BEGIN { printf "%.5f", v / 1000.0 }')
+    [ -n "${s_slack}" ] && s_slack=$(awk -v v="${s_slack}" 'BEGIN { printf "%.5f", v / 1000.0 }')
+    SDIR="${OUT_DIR}/noise/synth/s${SCRAMBLE_SEED}"
+    mkdir -p "${SDIR}"
+    {
+        printf '# %s synthesised by ORFS (slang front end), ASAP7, via hdl/scripts/pnr.sh --to synth-report\n' "${DESIGN_TOP}"
+        printf '# yosys: %s\n' "$("${YOSYS_EXE:-yosys}" -V 2>/dev/null | head -1)"
+        printf '#\n# A NOISE SAMPLE (--scramble-seed %s, TODO #170, #245) -- not the design result.\n' "${SCRAMBLE_SEED}"
+        printf '# The same logic with every non-port name permuted after slang read it; its\n'
+        printf '# spread over seeds is the floor scripts/noise.py records, not a figure to quote.\n'
+        printf '# cells, area_um2: %s\n' "${STAT#"${REPO_DIR}/"}"
+        printf '# arrival_ns, slack_ns: the max-delay path of %s, pre-layout,\n' "${STA_RPT#"${REPO_DIR}/"}"
+        printf '# converted from its ps\n#\n'
+        printf 'scramble_seed\t%s\n' "${SCRAMBLE_SEED}"
+        printf 'cells\t%s\n' "${s_cells}"
+        printf 'area_um2\t%s\n' "${s_area}"
+        printf 'arrival_ns\t%s\n' "${s_arr}"
+        printf 'slack_ns\t%s\n' "${s_slack:-—}"
+        printf 'orfs_variant\t%s\n' "${V}"
+    } > "${SDIR}/area.txt"
+    step "noise    seed ${SCRAMBLE_SEED}: ${s_cells} cells, ${s_area} µm², arrival ${s_arr} ns — ${SDIR#"${REPO_DIR}/"}/area.txt"
+    exit 0
 fi
 [ -n "${TOP}" ] || die "design '${DESIGN}' declares no top module — it is a specification, \
 not a generator. scripts/design.py show ${DESIGN}"
