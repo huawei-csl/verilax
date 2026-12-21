@@ -14,7 +14,7 @@ and any baseline bump as needing explicit human approval.
 ### 2026-12-21 — "out of sync" asks the stamp; a generated directory's docs are no input
 
 - **Author:** agent · **Commit:** this entry's
-- **Scope:** `20-behavior/freshness.md`, `30-interfaces/stages.md`,
+- **Scope:** `20-behavior/freshness.md`, `30-interfaces/stages.md`, `10-architecture/manifest/09-artifacts.md`,
   `30-interfaces/messages.md`, `decisions/D-0056.md` · prefixes `STG` `D` ·
   baseline `spec-v0.1`
 - **Kind:** refined, decision
@@ -1251,7 +1251,7 @@ and any baseline bump as needing explicit human approval.
 ### 2026-10-27 — The SDC is an input of `synth` and `pnr`, and cannot vouch alone
 
 - **Author:** andri · **Commit:** 0bf5f6bf
-- **Scope:** `20-behavior/freshness.md`, `30-interfaces/stages.md`,
+- **Scope:** `20-behavior/freshness.md`, `30-interfaces/stages.md`, `10-architecture/manifest/09-artifacts.md`,
   `30-interfaces/messages.md`, the catalogue (through `harness.yaml`'s
   `artifacts:` block and its header) · prefixes `STG` `CLI` `MAN` · baseline
   `spec-v0.1`

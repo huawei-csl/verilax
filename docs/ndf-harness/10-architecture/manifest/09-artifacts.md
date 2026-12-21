@@ -60,13 +60,16 @@ a block is not kept.
 #            than the outputs, and ignores it when asking whether anything on disk
 #            can answer at all. `sdc` carries it: a constraint the stage is run
 #            against, not the source it is made from
-#   fingerprint  `make` | `keys <key>...` — for a hand-written input, the part
-#            of it a stage reads, which is what its digest is taken over in the
+#   fingerprint  `make` | `keys <key>...` | `except <glob>...` — the part of
+#            an input a stage reads, which is what its digest is taken over in the
 #            stamp and the check (`harness.py fingerprint`). `make`: the make text
 #            without its comments, blank lines and whitespace layout; `keys`: the
-#            values of those top-level keys. Absent means the whole file's bytes.
+#            values of those top-level keys; `except`: a directory without the
+#            files the globs match. Absent means the whole file's bytes.
 #            `pnrcfg` and `vt` carry it, so a reworded comment leaves a stage
-#            current and a changed value stales it (TODO #174)
+#            current and a changed value stales it (TODO #174). `make` and `keys`
+#            are for a hand-written input; `except` may be on a generated
+#            directory (`socpkg`, whose `doc/` no reader opens)
 #   when     pycircuit | vendored — which KIND of design writes this file. Absent
 #            means every design does, which is the common case and the one to
 #            prefer. It exists because `synth` is one stage over two paths: a
@@ -291,7 +294,13 @@ artifacts:
     note: generated from hw/spec
     by: soc
     collect: stamp
+    fingerprint: except doc/*
     why: |
+      `fingerprint: except doc/*`: `gen-soc.sh` writes the register blocks'
+      documentation into `doc/` beside the package, and no stage that reads this
+      directory -- `synth`, `rtlsim`, `fw` -- opens it. A reworded `doc/uart.md`
+      left `cva6-ara`'s synthesis stale on its board.
+
       The head of the SoC chain, and it has no `from:` because what it is
       generated from — `designs/<name>/hw/spec/` — is hand-written source, and
       the only hand-written source this figure has a node for is the NDF. Drawing
