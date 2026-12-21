@@ -109,5 +109,14 @@ def test_a_faulted_stream_is_refused_as_the_model_refuses_it(sim, k, name, data)
 
 
 def test_every_class_is_reached(sim):
-    """Runs last in this file: every class of IO-ERR-001 among the refusals compared."""
-    assert CLASSES == set(range(1, 11)), f"classes reached: {sorted(CLASSES)}"
+    """Every class of IO-ERR-001 among the refusals of the streams this file compares.
+
+    Read from the model over the file's own streams, each compared by its own
+    test above, and not from what the tests run before this one left in
+    CLASSES: `pytest -n auto` spreads the file over workers, and this test's
+    worker saw only its share (3-6 and 8-10 at 46428679).
+    """
+    streams = [data for _, data, _ in BUILT] + [data for _, data in RANDOM]
+    reached = {e.code for data in streams for e in M.Model().decode(data)
+               if isinstance(e, M.Refusal)}
+    assert reached == set(range(1, 11)), f"classes reached: {sorted(reached)}"
