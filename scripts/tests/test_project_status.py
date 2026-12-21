@@ -635,6 +635,29 @@ def test_a_goal_row_that_claims_nothing_left_is_held_to_its_board(tmp_path):
     assert HM.goal_board_findings(data)[1] == [w for w in HM.todo_warnings(data) if "Goals" in w]
 
 
+def test_every_form_of_closes_is_held_to_the_closure_verdict(tmp_path):
+    """W2-P6: the check read only "closed", so "closes at 3.6 ns" over a floor
+    nobody measured stood. Every form is held to the board's `pnr` and to its
+    closure verdict; a denial claims nothing."""
+    rows = {"a": "closes at 3.6 ns (#1)", "b": "closing the probe (#1)",
+            "c": "close to GDS (#1)", "d": "to GDS and closed (#1)",
+            "e": "routed, none closes (#1)", "f": "routed, not closed (#1)"}
+    verdicts = {"a": "floor-unmeasured", "b": "inside-noise", "c": "violated",
+                "d": "closes", "e": "violated", "f": "violated"}
+    for name, verdict in verdicts.items():
+        board(tmp_path, name, closure=verdict)
+    table = ("## 🎯 Goals — what the items add up to\n\n### G3 — Every design through signoff\n\n"
+             "| design | achieved | still required |\n| --- | --- | --- |\n"
+             + "".join(f"| `{n}` | {said} | more (#2) |\n" for n, said in rows.items()) + "\n")
+    data = HM.todo_items(FIXTURE.replace("## 🛠 Tooling", table + "## 🛠 Tooling", 1))
+    data["boards"] = tmp_path
+    warnings = HM.goal_board_findings(data)[1]
+    for name, word in (("a", "closes"), ("b", "closing"), ("c", "close")):
+        assert any(f"`{name}`" in w and f"\"{word}\"" in w and verdicts[name] in w
+                   for w in warnings), name
+    assert not any(f"`{n}`" in w for w in warnings for n in "def")
+
+
 def test_the_signoff_bar_is_own_cells_and_the_netlist(tmp_path):
     board(tmp_path, "a")
     assert HM.signoff_bar(HM.read_board(tmp_path, "a")) == ""

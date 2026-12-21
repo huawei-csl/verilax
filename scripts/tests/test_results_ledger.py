@@ -331,7 +331,24 @@ def test_the_summary_says_a_slack_inside_the_noise_floor_is_no_closure():
     row = RL.summary_table({"d": [slack, inside]}).splitlines()[-1]
     assert "+1 ps (TT, inside noise)" in row and "`bbbbbbbb`" in row
     closes = dict(inside, value="closes")
-    assert "+1 ps (TT) |" in RL.summary_table({"d": [slack, closes]})
+    assert "+1 ps (TT, outside noise) |" in RL.summary_table({"d": [slack, closes]})
+
+
+def test_the_summary_always_prints_the_closure_verdict():
+    """W2-P6: `rv32i`'s "+10 ps (TT)" dropped its `floor-unmeasured`, and read as
+    a closure. Every slack that meets the clock says which of the three it is."""
+    slack = dict(_row("0.010"), figure="setup_slack", unit="ns", corner="TT")
+    verdict = dict(_row("floor-unmeasured", commit="cccccccc"), figure="closure",
+                   unit="verdict", corner="TT")
+    row = RL.summary_table({"d": [slack, verdict]}).splitlines()[-1]
+    assert "+10 ps (TT, floor unmeasured)" in row and "`cccccccc`" in row
+    # no verdict in the ledger is said, never left to read as a closure
+    assert "+10 ps (TT, no closure verdict)" in RL.summary_table({"d": [slack]})
+    withheld = dict(verdict, trace="untraceable")
+    assert "+10 ps (TT, closure withheld)" in RL.summary_table({"d": [slack, withheld]})
+    # a slack that misses the clock says so by its sign, and claims nothing more
+    late = dict(slack, value="-0.302")
+    assert "-302 ps (TT) |" in RL.summary_table({"d": [late, dict(verdict, value="violated")]})
 
 
 def test_a_stale_region_is_rewritten():

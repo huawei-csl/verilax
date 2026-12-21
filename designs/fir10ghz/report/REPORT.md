@@ -13,8 +13,9 @@
 
 ## Executive summary
 
-- **Where it ends.** `fir10ghz` closes its **113 ps (8.85 GHz)** target at ASAP7,
-  SLVT, TT setup with hold at FF, by **+0.66 ps** (a Booth row register, register
+- **Where it ends.** `fir10ghz` meets its **113 ps (8.85 GHz)** target at ASAP7,
+  SLVT, TT setup with hold at FF, by **+0.66 ps** — inside the noise floor measured
+  since, so not a closure (the next point) (a Booth row register, register
   to register; Fmax 8901.54 MHz), latency **L = 16**, 833 µm², 1528 routed
   flip-flops, 35.1 mW = 3.97 pJ per sample, 0 router DRC
   ([D-0031](../ndf/decisions/D-0031.md), step I14 at `bc0b691e`): the chain retimed one cycle a

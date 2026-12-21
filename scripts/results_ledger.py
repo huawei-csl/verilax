@@ -594,6 +594,26 @@ def design_table(design: str, rows: list[dict[str, str]]) -> str:
     return "\n".join(lines) + "\n" + note
 
 
+# What the summary prints beside a slack for each closure verdict
+# (scripts/noise.py closure). `violated` needs no word: the slack's sign says it.
+CLOSURE_WORDS = {"closes": "outside noise", "inside-noise": "inside noise",
+                 "floor-unmeasured": "floor unmeasured"}
+
+
+def closure_word(verdict: str, slack: str) -> str:
+    """The closure word for a summary cell: the ledger's verdict, or, for a slack
+    that meets the clock with no verdict recorded (or one withheld), that none is."""
+    if verdict in CLOSURE_WORDS:
+        return CLOSURE_WORDS[verdict]
+    try:
+        met = float(slack) >= 0
+    except ValueError:
+        met = False
+    if not met:
+        return ""
+    return "closure withheld" if verdict == "withheld" else "no closure verdict"
+
+
 def summary_table(ledgers: dict[str, list[dict[str, str]]]) -> str:
     cols = ("clock_period", "setup_slack", "area", "power_total", "drc_own", "drc_library",
             "signoff")
@@ -616,12 +636,14 @@ def summary_table(ledgers: dict[str, list[dict[str, str]]]) -> str:
         drc = (f"{cell('drc_own')} / {cell('drc_library')}" if own else "—")
         slack = cell("setup_slack")
         if "setup_slack" in by and slack != "withheld":
-            # A slack inside the design's noise floor is no closure
-            # (HAR-NOISE-006), and the cell says so rather than leave +1 ps to
-            # read as one.
-            inside = cell("closure") == "inside-noise"
-            slack += f" ({by['setup_slack']['corner']}{', inside noise' if inside else ''})"
-            if inside:
+            # A slack that meets the clock always says whether it is a closure
+            # (HAR-NOISE-006): outside the design's noise floor, inside it, or
+            # with no floor measured. A cell that prints only +10 ps lets it
+            # read as one either way. A violated slack says so by its sign.
+            verdict = cell("closure")
+            said = closure_word(verdict, by["setup_slack"]["value"])
+            slack += f" ({by['setup_slack']['corner']}{', ' + said if said else ''})"
+            if verdict in CLOSURE_WORDS:
                 commits = sorted(set(commits) | {by["closure"]["commit"]})
         lines.append(f"| [`{design}`]({design}/RESULTS.tsv) | {cell('clock_period')} | {slack} | "
                      f"{cell('area')} | {cell('power_total')} | {drc} | {cell('signoff')} | "

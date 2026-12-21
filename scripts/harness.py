@@ -2618,13 +2618,20 @@ def board_contradictions(board: dict, unserved: set[str] = frozenset()) -> list[
     return out
 
 
+# A claim of timing closure, in any of its forms: close, closes, closed, closing.
+# A denial ("not closed", "none closes", "never closes") claims nothing.
+CLOSES_RE = re.compile(r"(?<!\bnot )(?<!\bnone )(?<!\bnever )\bclos(?:e|es|ed|ing)\b", re.I)
+
+
 def goal_board_findings(data: dict) -> tuple[list[str], list[str]]:
     """(problems, warnings) from holding G3's rows to the boards.
 
     A problem: a row whose *still required* is `—` while its design's board
     names something left. A warning: a board that is not there to read (a fresh
     clone, the cluster), or an *achieved* cell that says "signed off",
-    "DRC-clean" or "closed" over a board that does not.
+    "DRC-clean" or "closes" (any form) over a board that does not -- for a
+    closure, a `pnr` that is not ok or a closure verdict that is not outside the
+    design's noise floor.
     """
     root = data.get("boards")
     if root is None:
@@ -2657,10 +2664,17 @@ def goal_board_findings(data: dict) -> tuple[list[str], list[str]]:
             if bar and claim:
                 warnings.append(f"{where} says achieved \"signed off\" or \"DRC-clean\", but its "
                                 f"board is not by G3's bar: {bar}")
+            # Every form of the word (W2-P6): "closes at 3.6 ns" claimed no less
+            # than "closed" did, and slipped past a check that read only the one.
+            said = CLOSES_RE.search(achieved)
             pnr = board["stages"].get("pnr", "")
-            if pnr not in ("ok", "") and re.search(r"\bclosed\b", achieved, re.I):
-                warnings.append(f"{where} says achieved \"closed\", but its board's `pnr` is "
-                                f"{pnr}")
+            if said and pnr not in ("ok", ""):
+                warnings.append(f"{where} says achieved \"{said.group(0)}\", but its board's "
+                                f"`pnr` is {pnr}")
+            elif said and board["figures"].get("closure", "") != "closes":
+                verdict = board["figures"].get("closure", "") or "not recorded"
+                warnings.append(f"{where} says achieved \"{said.group(0)}\", but its board's "
+                                f"closure is {verdict}, not outside its noise floor")
     return problems, warnings
 
 

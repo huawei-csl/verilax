@@ -82,7 +82,8 @@ handshake on the result. One thing is not settled, and it is an open question
 rather than a number written with more confidence than it has:
 
 - **the clock period** is `level=tbd` ([[CON-TIME-001]], [[Q-001]]). The
-  implementation closes at 660 ps in RVT and not at the reference's 380 ps,
+  implementation meets 660 ps in RVT, inside its noise floor ([`noise.yaml`](../noise.yaml)),
+  and not the reference's 380 ps,
   and the flow builds against 660 ps ([[D-0005]]); the requirement waits for
   the reference measured the same way, and a choice of threshold flavour.
 
