@@ -105,10 +105,19 @@ prune() {
 # a plain directory of the copy, and what a stage writes there would never
 # reach the checkout. A path the copy holds as real content is refused — that
 # would be a build root inside tracked sources.
+#
+# Two runs of one tree share one copy, so two can link into it at once: every
+# run links `build`, and parallel tests start several flow runs in a fresh
+# worktree. Checking for the link and then making it is two steps, and between
+# them the other run makes it: `ln -s` then fails (the run dies) or, finding a
+# link to a directory, follows it and writes a link to itself INTO the checkout
+# (P-0036). So linking holds a lock on the copy, and `ln -T` never follows one.
 link_outputs() {
     local repo copy p
     repo=$(cd "$1" && pwd); copy=$(cd "$2" && pwd); shift 2
     [ -f "${copy}/.flow-src-complete" ] || die "${copy} is not a frozen copy"
+    exec 8>"${copy}/.flow-src-link.lock"
+    flock 8
     for p in "$@"; do
         p=${p%/}; p=${p#./}
         [ -n "${p}" ] || continue
@@ -131,7 +140,7 @@ link_outputs() {
         fi
         [ -e "${copy}/${p}" ] && die "--link ${p}: the copy holds it as content, not output"
         mkdir -p "${repo}/${p}" "$(dirname "${copy}/${p}")"
-        ln -s "${repo}/${p}" "${copy}/${p}"
+        ln -sT "${repo}/${p}" "${copy}/${p}"
         grep -qxF "/${p}" "${copy}/.git/info/exclude" 2>/dev/null \
             || printf '/%s\n' "${p}" >> "${copy}/.git/info/exclude"
     done

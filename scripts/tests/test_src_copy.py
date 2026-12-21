@@ -159,6 +159,26 @@ def test_a_deeper_link_first_does_not_block_the_root(repo: Path) -> None:
     assert (repo / "designs/d/build/spire").is_dir()
 
 
+def test_runs_linking_into_one_copy_at_once_all_succeed(repo: Path) -> None:
+    """Two runs of one tree share its copy, and every run links `build`. Checked
+    then made, the link raced: of 16 at once 14 died on `ln: File exists`, and a
+    second `ln -s` that found the first one's link followed it and left a link to
+    itself inside the checkout's `build/` (P-0036, a `wt.sh verify` that went red
+    in a fresh worktree). Several rounds, because a race lost once is luck."""
+    src = copy(repo)
+    for rnd in range(5):
+        root = f"out{rnd}"
+        procs = [subprocess.Popen(["bash", str(SRC_COPY), "--link", str(repo), str(src),
+                                   root, f"designs/r{rnd}/build"],
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                 for _ in range(16)]
+        errs = [p.communicate()[1] for p in procs]
+        assert [p.returncode for p in procs] == [0] * 16, errs
+        for p in (root, f"designs/r{rnd}/build"):
+            assert (src / p).is_symlink() and (repo / p).is_dir()
+            assert list((repo / p).iterdir()) == [], f"a link was written through into {p}"
+
+
 def test_real_content_is_still_refused(repo: Path) -> None:
     src = copy(repo)
     (src / "designs/d/build").unlink()
