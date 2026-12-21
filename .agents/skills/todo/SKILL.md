@@ -33,6 +33,8 @@ its claim and `waiting:` field, the last closed items, and lint notes.
 - **Closed and gone from TODO.md:** `grep -n '#<id>\b' verilax-private/TODO-archive/*.md`.
 - **Is something running for it:** `./scripts/harness.py inflight` (the whole
   picture, `todo` prints only a summary) — job ids, hosts, latest log line.
+  `todo`'s cluster and tmux rows are a cache `inflight` wrote; over 6 h old it
+  says STALE, so quote them only after `inflight` has read them again.
 - **A goal (G1–G7):** its section under "🎯 Goals" in `TODO.md`.
 - **Waiting on the user:** the "🚧 NEEDS USER INPUT" section; `todo` lists it first.
 

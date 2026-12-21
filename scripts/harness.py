@@ -1628,7 +1628,7 @@ def cmd_report(args) -> int:
     todo = load_todo() if TODO.is_file() else None
     print()
     if todo is not None:
-        print_todo(todo, load_problems())
+        print_todo(todo, load_problems(), touched=problem_touched())
     else:
         print(f"{c.grey}No TODO.md here: the list is kept in the private half.{c.reset}")
     primary = main_checkout()
@@ -1904,14 +1904,17 @@ RECLAIM_RE = re.compile(rf"re-claimed ({_DATE})")
 NEXT_RE = re.compile(r"^Next (?P<kind>free|recurring) id: \*\*#(?P<id>R?\d+)\*\*")
 SLUG_ITEM_RE = re.compile(rf"^todo-({_ID})$")
 # What an item waits on, in a form the dispatcher reads (meridian's waiting.py):
-# `(waiting: user)`, `(waiting: #120o)`, `(waiting: slurm <jobid> …)`, or
-# `(waiting: file [host:]<path or glob> …)`. Meridian never dispatches the item
-# while it holds and re-checks it every round; the agent it sends once the
-# wait has ended deletes the field. One per item, in the item's own text.
+# `(waiting: user)`, `(waiting: #120o)`, `(waiting: slurm <jobid> … [check-by
+# YYYY-MM-DD])`, or `(waiting: file [host:]<path or glob> …)`. Meridian never
+# dispatches the item while it holds and re-checks it every round; the agent it
+# sends once the wait has ended deletes the field. One per item, in the item's
+# own text. A slurm wait's `check-by` is when meridian sends a read-only
+# progress check while the job still runs (48 h after the field's line was last
+# committed when it has none); that check writes the status line and a new date.
 WAITING_RE = re.compile(r"\(waiting:\s*([^)\n]+?)\s*\)", re.I)
 _WAIT_PATH = r"(?:[A-Za-z0-9][\w.-]*:(?=[/~]))?[\w./*?\[\]~+@=,-]+"
 WAITING_FORM_RE = re.compile(rf"user|(?:#{_ID}[\s,]*(?:and\s+)?)+|slurm(?:\s+\d+(?:_\d+)?,?)+"
-                             rf"|file(?:\s+{_WAIT_PATH})+", re.I)
+                             rf"(?:\s+check-by\s+{_DATE})?|file(?:\s+{_WAIT_PATH})+", re.I)
 # A recurring item's cadence, at the end of its header: `— every week; last
 # 2026-12-14`. Meridian dispatches the item when last + cadence is due, and
 # first when it is past that; `todo` prints it OVERDUE.
@@ -2383,7 +2386,8 @@ def waiting_problems(data: dict) -> list[str]:
         for raw in item["waiting"]:
             if not WAITING_FORM_RE.fullmatch(raw):
                 out.append(f"{where}: `(waiting: {raw})` is not `user`, `#<id>`, "
-                           f"`slurm <jobid>…` or `file [host:]<path>…` — meridian holds it forever")
+                           f"`slurm <jobid>… [check-by YYYY-MM-DD]` or `file [host:]<path>…` — "
+                           f"meridian holds it forever")
             elif raw.lstrip().startswith("#"):
                 own = [r for r in re.findall(rf"#({_ID})", raw) if is_own_id(r, item["id"])]
                 if own:
@@ -2908,6 +2912,10 @@ def problem_owner_problems(problems: list[dict], data: dict) -> list[str]:
 
     A problem whose item closed without fixing it is an orphan: give it a new
     owner (an item, or a sub-item of one) or resolve it.
+
+    A recurring chore (`#R*`) never owns one. Chores such as #R7 find problems,
+    and they never close, so a problem cited only by one looked owned forever
+    while nobody was going to fix it (P-0013, P-0025 and P-0028 cited only #R7).
     """
     out = []
     for e in problems:
@@ -2924,11 +2932,65 @@ def problem_owner_problems(problems: list[dict], data: dict) -> list[str]:
                        f"move it to Resolved (`harness.py problems-file`)")
         if live:
             states = [(ref, ref_state(data, ref)) for ref in e["refs"]]
-            if not any(s in REMAINING for _, s in states):
-                cited = ", ".join(f"#{ref} {s or 'unknown'}" for ref, s in states) \
-                    or "no item"
+            if not any(s in REMAINING and not ref.startswith("R") for ref, s in states):
+                cited = ", ".join(f"#{ref} {'recurring' if ref.startswith('R') else s or 'unknown'}"
+                                  for ref, s in states) or "no item"
                 out.append(f"{where} is open and owned by no open item (Related: {cited}) — "
-                           f"cite the item that will fix it, or resolve it")
+                           f"cite the item that will fix it, or resolve it; a recurring chore "
+                           f"finds problems but owns none")
+    return out
+
+
+# A problem nobody has touched in this long is flagged: is it still true, and is
+# anyone on it? Touched = any line of its entry changed (blame of PROBLEMS.md).
+PROBLEM_STALE_DAYS = 21
+
+
+def problem_touched(path: Path = PROBLEMS) -> dict[str, _dt.date]:
+    """When each entry of PROBLEMS.md last changed: the newest author date among
+    its lines (`git blame` in the repository that tracks the file, the private
+    half's for the link). An uncommitted line counts as today. {} when git
+    cannot answer — then nothing is flagged."""
+    real = path.resolve()
+    if not real.is_file():
+        return {}
+    try:
+        r = subprocess.run(["git", "-C", str(real.parent), "blame", "--line-porcelain",
+                            "--", real.name], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return {}
+    if r.returncode != 0:
+        return {}
+    dates: list[_dt.date] = []
+    when = None
+    for line in r.stdout.splitlines():
+        if line.startswith("author-time "):
+            when = _dt.date.fromtimestamp(int(line.split()[1]))
+        elif line.startswith("\t"):
+            dates.append(when or _dt.date.today())
+    head = re.compile(r"^(?:### (P-\d{4}) — |## )")
+    out: dict[str, _dt.date] = {}
+    current = None
+    for n, line in enumerate(real.read_text().splitlines()):
+        m = head.match(line)
+        if m:
+            current = m[1]
+        if current and n < len(dates):
+            out[current] = max(out.get(current, dates[n]), dates[n])
+    return out
+
+
+def problem_stale_warnings(problems: list[dict], touched: dict[str, _dt.date],
+                           today: _dt.date | None = None) -> list[str]:
+    """Open problems no line of which changed in PROBLEM_STALE_DAYS: a warning, not a failure."""
+    today = today or _dt.date.today()
+    out = []
+    for e in problems:
+        last = touched.get(e["id"])
+        if problem_is_open(e) and last and (today - last).days > PROBLEM_STALE_DAYS:
+            out.append(f"{e['id']} (PROBLEMS.md line {e['line']}) is open and untouched for "
+                       f"{(today - last).days} days (since {last}) — still true? its owner "
+                       f"writes what is known now, or it is resolved")
     return out
 
 
@@ -3061,9 +3123,11 @@ def agent_tag(agent: dict) -> str:
 
 def print_todo(data: dict, problems: list[dict] | None = None,
                agents: dict[str, dict] | None = None,
-               inflight: tuple[list[dict], float] | None = None) -> None:
+               inflight: tuple[list[dict], float] | None = None,
+               touched: dict[str, _dt.date] | None = None) -> None:
     """The list as a reader wants it. `agents` is meridian_agents() unless given;
-    `inflight` is inflight_brief()'s (rows, cache time), printed after the decisions."""
+    `inflight` is inflight_brief()'s (rows, cache time, idle sessions), printed after the decisions;
+    `touched` is problem_touched()'s, for the open problems nobody has touched."""
     agents = meridian_agents() if agents is None else agents
     items = data["items"]
     top = [i for i in items if i["indent"] == 0]
@@ -3158,7 +3222,7 @@ def print_todo(data: dict, problems: list[dict] | None = None,
                 print(f"  {' ' * 23}{c.grey}→ {clip(note, 88)}{c.reset}")
     for problem in todo_problems(data) + problem_owner_problems(problems or [], data):
         print(f"  {c.red}!{c.reset} {problem}")
-    for warning in todo_warnings(data):
+    for warning in todo_warnings(data) + problem_stale_warnings(problems or [], touched or {}):
         print(f"  {c.yellow}~{c.reset} {warning}")
 
 
@@ -3394,7 +3458,7 @@ def print_worktrees(primary: Path, by_id: dict[str, dict]) -> None:
 
 
 def cmd_todo(args) -> int:
-    print_todo(load_todo(), load_problems(), inflight=inflight_brief())
+    print_todo(load_todo(), load_problems(), inflight=inflight_brief(), touched=problem_touched())
     return 0
 
 
@@ -3418,23 +3482,36 @@ def _inflight_rows(raw: list[dict], agents: dict[str, dict] | None) -> list[dict
     return IF.rows_for_reader(raw, IF.Linker(text, items), agents)
 
 
-def inflight_brief() -> tuple[list[dict], float]:
-    """This host's live flow runs, and the cached rows of the last `inflight`."""
+def inflight_brief() -> tuple[list[dict], float, list[dict]]:
+    """This host's live flow runs, the cached rows of the last `inflight`, and the
+    interactive sessions here idle over a day."""
     IF = _inflight_module()
     top = main_checkout() or REPO_ROOT
     raw = [dict(r, source="here") for r in IF.probe_local_checkouts(top)]
     at, cached = IF.read_cache(top)
     rows = _inflight_rows(raw + cached, agents={})
-    return [r for r in rows if r["live"]], at
+    return [r for r in rows if r["live"]], at, IF.probe_sessions(top)
 
 
-def print_inflight_brief(rows: list[dict], at: float) -> None:
+# `todo` reads the cluster and tmux rows from the cache `inflight` last wrote and
+# never uses ssh itself; a cache older than this is said to be STALE, because its
+# rows may name jobs that have ended (W2: one 14 h 53 old was printed as current).
+INFLIGHT_STALE_HOURS = 6
+
+
+def print_inflight_brief(rows: list[dict], at: float, idle: list[dict] | None = None,
+                         now: float | None = None) -> None:
     IF = _inflight_module()
+    age = (now or time.time()) - at
     asof = (f"cluster and tmux as of {time.strftime('%H:%M', time.localtime(at))}"
-            + (f", {IF._age(time.time() - at)} ago" if time.time() - at > 3600 else "")
+            + (f", {IF._age(age)} ago" if age > 3600 else "")
             if at else "cluster and tmux not read yet")
+    stale = bool(at) and age > INFLIGHT_STALE_HOURS * 3600
     print(f"{c.bold}In flight — {len(rows)}{c.reset}  {c.grey}({asof}; "
-          f"scripts/harness.py inflight for all of it){c.reset}")
+          f"scripts/harness.py inflight for all of it){c.reset}"
+          + (f"\n  {c.yellow}STALE: the cluster and tmux rows are over {INFLIGHT_STALE_HOURS} h "
+             f"old and may name work that has ended — `scripts/harness.py inflight` reads "
+             f"them again{c.reset}" if stale else ""))
     for r in rows[:10]:
         item = (f"#{r['item']}{'*' if r['how'] == 'text' else ''}"
                 + (f" · {r['goal']}" if r["goal"] else "")) if r["item"] else "?"
@@ -3442,6 +3519,11 @@ def print_inflight_brief(rows: list[dict], at: float) -> None:
               f"{item:<13} {r['for']:>9}  {clip(r['latest'], 60)}")
     if len(rows) > 10:
         print(f"  … and {len(rows) - 10} more")
+    if idle:
+        gib = sum(s.get("rss_kib", 0) for s in idle) / 1048576
+        print(f"  {c.yellow}~ {len(idle)} interactive session{'s' if len(idle) > 1 else ''} here "
+              f"idle over {IF.IDLE_HOURS:g} h ({gib:.1f} GB) — `scripts/harness.py inflight` "
+              f"names them; close the ones that are done{c.reset}")
     print()
 
 

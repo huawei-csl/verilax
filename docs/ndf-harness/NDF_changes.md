@@ -11,6 +11,24 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-21 — the governance API: problems a chore cannot own, problems left untouched, a stale snapshot
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `30-interfaces/python-api.md` · prefix `CLI` · baseline `spec-v0.1`
+- **Kind:** refined
+- **Source:** `scripts/harness.py` and `scripts/inflight.py` at this commit.
+- **Clauses added:** —
+- **Clauses modified:** `CLI-API-001`: `problem_owner_problems` no longer takes a
+  recurring item for an open problem's owner; `problem_touched`,
+  `problem_stale_warnings`, `PROBLEM_STALE_DAYS` and `INFLIGHT_STALE_HOURS` listed;
+  `print_todo` takes `touched` and says when its cached cluster and tmux rows are
+  stale; `inflight_brief` also returns the idle interactive sessions. All
+  governance, outside the flow's behaviour (CHR-SCOPE-001), so no behaviour clause
+  moves. No `since=` or baseline change.
+- **Invalidates:** nothing.
+
+---
+
 ### 2026-12-21 — `problems-file`: a resolved problem files itself
 
 - **Author:** agent · **Commit:** this entry's

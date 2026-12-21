@@ -22,6 +22,10 @@ it has run, and its latest intermediate result:
   host's default server): the pane's last line, whether anything still runs
   under it, and a flow run in the checkout it sits in.
 * **meridian's agents** — what each says it is doing (`meridian report`).
+* **idle interactive sessions** — an agent session open in this checkout or a
+  worktree, outside meridian, that has said nothing for `INFLIGHT_IDLE_HOURS`
+  (24): its pid, memory and how long it has been silent, for its owner to
+  close. Listed greyed; `harness.py todo` counts them.
 
 The remote probes are this file, piped to `python3 -` over ssh, so one reader
 serves every host; each runs in parallel under a timeout and a host that does not
@@ -241,6 +245,110 @@ def probe_local_checkouts(main: Path) -> list[dict]:
     return rows
 
 
+# ---------------------------------------------------------------- idle sessions
+#
+# An interactive agent session left open holds memory (about 0.2 GB each) and,
+# while it lives, its claims; W2 found 15 alive 3–18 days with nothing running.
+# The agent CLI keeps one small file per live process under `<home>/sessions/`
+# (`<pid>.json`: `cwd`, `sessionId`, `startedAt`, `status`, a `tmux` pane for a
+# session started in one) and its transcript under `<home>/projects/<cwd with
+# every non-alphanumeric as '-'>/<sessionId>.jsonl`. `<home>` is `$AGENT_HOME`,
+# else `~/.agents` (as `chat_sync.py`). Meridian's own sessions (a tmux session
+# named `mer-…`) are its to reap and are left out.
+
+IDLE_HOURS = float(os.environ.get("INFLIGHT_IDLE_HOURS", "24"))
+
+
+def agent_home() -> Path:
+    return Path(os.environ.get("AGENT_HOME") or Path.home() / ".agents").expanduser()
+
+
+def _proc_start(pid: int) -> str:
+    """Field 22 of /proc/<pid>/stat (start time in clock ticks), "" when gone."""
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text()
+        return stat.rsplit(")", 1)[1].split()[19]
+    except (OSError, IndexError):
+        return ""
+
+
+def _rss_kib(pid: int) -> int:
+    try:
+        for line in Path(f"/proc/{pid}/status").read_text().splitlines():
+            if line.startswith("VmRSS:"):
+                return int(line.split()[1])
+    except (OSError, ValueError, IndexError):
+        pass
+    return 0
+
+
+def last_said(transcript: Path, chunk: int = 1 << 18) -> float:
+    """Epoch of a transcript's newest `user` or `assistant` record, 0 when none.
+
+    Read from the end: an idle process keeps appending bookkeeping records
+    without a timestamp, so neither the mtime nor the last line says when the
+    session last did anything.
+    """
+    try:
+        size = transcript.stat().st_size
+        with open(transcript, "rb") as fh:
+            end = size
+            while end > 0:
+                start = max(0, end - chunk)
+                fh.seek(start)
+                lines = fh.read(end - start).splitlines()
+                for line in reversed(lines[1:] if start else lines):
+                    if b'"timestamp"' not in line or not (b'"type":"user"' in line
+                                                          or b'"type":"assistant"' in line):
+                        continue
+                    try:
+                        rec = json.loads(line)
+                        stamp = rec["timestamp"].replace("Z", "+00:00")
+                        from datetime import datetime
+                        return datetime.fromisoformat(stamp).timestamp()
+                    except (ValueError, KeyError, TypeError, AttributeError):
+                        continue
+                end = start
+    except OSError:
+        pass
+    return 0.0
+
+
+def probe_sessions(main: Path, home: Path | None = None, now: float | None = None,
+                   idle_hours: float = IDLE_HOURS) -> list[dict]:
+    """Interactive agent sessions alive in this checkout or its worktrees and silent
+    for over `idle_hours`: one `session` row each, never stopped here."""
+    home = home or agent_home()
+    now = time.time() if now is None else now
+    root = str(main.resolve())
+    rows = []
+    for f in sorted((home / "sessions").glob("*.json")) if (home / "sessions").is_dir() else []:
+        try:
+            s = json.loads(f.read_text())
+            pid = int(s.get("pid") or f.stem)
+        except (OSError, ValueError, TypeError):
+            continue
+        cwd = str(s.get("cwd") or "")
+        if not (cwd == root or cwd.startswith(root + os.sep)):
+            continue
+        if str(s.get("tmux") or "").startswith("mer-"):
+            continue
+        started = _proc_start(pid)
+        if not started or (s.get("procStart") and str(s["procStart"]) != started):
+            continue                                  # gone, or its pid reused
+        sid = str(s.get("sessionId") or "")
+        said = last_said(home / "projects" / re.sub(r"[^A-Za-z0-9]", "-", cwd) / f"{sid}.jsonl")
+        said = said or float(s.get("updatedAt") or 0) / 1000
+        if not said or now - said < idle_hours * 3600:
+            continue
+        rows.append({"kind": "session", "pid": pid, "session": sid[:8],
+                     "name": str(s.get("name") or ""), "cwd": cwd,
+                     "status": str(s.get("status") or ""),
+                     "started": float(s.get("startedAt") or 0) / 1000, "said": said,
+                     "rss_kib": _rss_kib(pid)})
+    return rows
+
+
 def parse_squeue(text: str) -> list[dict]:
     """`squeue -h -o '%i|%j|%T|%M|%P|%Z|%k|%S'` rows."""
     jobs = []
@@ -446,6 +554,7 @@ def collect(main: Path, local_only: bool = False) -> list[dict]:
     jobs: list[tuple[str, object]] = []
     with ThreadPoolExecutor(max_workers=8) as pool:
         jobs.append(("here", pool.submit(probe_local_checkouts, main)))
+        jobs.append(("here", pool.submit(probe_sessions, main)))
         if not local_only:
             if conf["slurm_host"]:
                 jobs.append(("cluster", pool.submit(remote, conf["slurm_host"], ["slurm"])))
@@ -648,6 +757,14 @@ def rows_for_reader(raw: list[dict], linker: Linker, agents: dict[str, dict] | N
                     item_how = (linker.from_tag(f["item"]), "tag")
             add(f"{src} tmux", r["session"] + ("" if r.get("busy") else " (idle)"), item_how,
                 r.get("started", 0.0), latest, live=bool(r.get("busy")))
+        elif kind == "session":
+            where = "here · session" + (f" · wt {Path(r['cwd']).name}"
+                                        if "/.agents/worktrees/" in r["cwd"] else "")
+            rss = f" · {r['rss_kib'] / 1048576:.1f} GB" if r.get("rss_kib") else ""
+            add(where, f"{r['name'] or r['session']} ({r['status'] or '?'})",
+                linker.link("", [r["name"], Path(r["cwd"]).name], []), r.get("started", 0.0),
+                f"idle {_age(now - r['said'])} · pid {r['pid']}{rss} · session {r['session']}",
+                live=False)
     for item, a in sorted((agents or {}).items()):
         add("here · agent", f"agent {a.get('state') or 'working'}",
             (item, "tag") if item in linker.by_id else ("", ""), a.get("since", 0.0),

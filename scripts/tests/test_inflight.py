@@ -240,3 +240,63 @@ def test_the_cache_keeps_only_remote_rows(tmp_path):
     at, rows = IF.read_cache(tmp_path)
     assert at > 0 and rows == [{"source": "cluster", "kind": "slurm"}]
     assert IF.read_cache(tmp_path / "nowhere") == (0.0, [])
+
+
+# ---------------------------------------------------------------- idle sessions, stale cache (#237)
+
+def _session(home: Path, pid: int, cwd: Path, said: float, **extra) -> str:
+    sid = f"{pid:08x}-0000-4000-8000-000000000000"
+    (home / "sessions").mkdir(parents=True, exist_ok=True)
+    rec = {"pid": pid, "cwd": str(cwd), "sessionId": sid, "status": "idle",
+           "startedAt": (said - 3600) * 1000, "updatedAt": said * 1000, "name": f"s{pid}",
+           "procStart": IF._proc_start(pid) or "1", **extra}
+    (home / "sessions" / f"{pid}.json").write_text(json.dumps(rec))
+    log = home / "projects" / __import__("re").sub(r"[^A-Za-z0-9]", "-", str(cwd))
+    log.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(said))
+    (log / f"{sid}.jsonl").write_text(
+        json.dumps({"type": "user", "timestamp": stamp}) + "\n"
+        + json.dumps({"type": "mode", "mode": "x"}) + "\n")   # bookkeeping, no timestamp
+    return sid
+
+
+def test_an_interactive_session_silent_for_a_day_is_listed(tmp_path):
+    """W2-F13: 15 sessions alive 3–18 days with nothing running. Only a live pid
+    (same start time), in this checkout, outside meridian, silent over a day."""
+    main, home, now = tmp_path / "repo", tmp_path / "home", time.time()
+    (main / ".agents" / "worktrees" / "wt-a").mkdir(parents=True)
+    me = os.getpid()
+    _session(home, me, main / ".agents" / "worktrees" / "wt-a", now - 3 * 86400)
+    rows = IF.probe_sessions(main, home=home, now=now)
+    assert [(r["pid"], r["status"]) for r in rows] == [(me, "idle")]
+    assert now - rows[0]["said"] == pytest.approx(3 * 86400, abs=2)
+    _session(home, me, main, now - 3600)                           # spoke an hour ago
+    assert IF.probe_sessions(main, home=home, now=now) == []
+    _session(home, me, main, now - 3 * 86400, tmux="mer-repo-7:@1.%1")  # meridian's own
+    assert IF.probe_sessions(main, home=home, now=now) == []
+    _session(home, me, main, now - 3 * 86400, procStart="12")     # its pid was reused
+    assert IF.probe_sessions(main, home=home, now=now) == []
+    _session(home, me, tmp_path / "elsewhere", now - 3 * 86400)   # another checkout
+    assert IF.probe_sessions(main, home=home, now=now) == []
+    assert IF.probe_sessions(main, home=tmp_path / "none", now=now) == []
+
+
+def test_an_idle_session_reads_as_a_greyed_row():
+    linker = IF.Linker(TODO, HM.todo_items(TODO)["items"])
+    now = time.time()
+    raw = [{"source": "here", "kind": "session", "pid": 42, "session": "abcd1234",
+            "name": "verilax-57", "cwd": "/r/.agents/worktrees/todo-57", "status": "idle",
+            "started": now - 5 * 86400, "said": now - 4 * 86400, "rss_kib": 2097152}]
+    (row,) = IF.rows_for_reader(raw, linker, now=now)
+    assert row["where"] == "here · session · wt todo-57" and not row["live"]
+    assert row["item"] == "57" and row["latest"].startswith("idle 4 d 0 h · pid 42 · 2.0 GB")
+
+
+def test_the_brief_says_when_its_cache_is_stale_and_counts_idle_sessions(capsys):
+    now = time.time()
+    HM.print_inflight_brief([], now - 15 * 3600, idle=[{"rss_kib": 1048576}] * 2, now=now)
+    out = capsys.readouterr().out
+    assert "STALE" in out and "2 interactive sessions here idle over 24 h (2.0 GB)" in out
+    HM.print_inflight_brief([], now - 2 * 3600, now=now)
+    out = capsys.readouterr().out
+    assert "STALE" not in out and "2 h 00 ago" in out and "idle over" not in out

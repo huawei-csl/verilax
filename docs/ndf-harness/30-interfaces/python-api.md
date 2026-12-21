@@ -75,11 +75,11 @@ lines_of | function | (spec: dict, field: str) -> list[str] | A `|` block as the
 listed | function | (spec: dict, field: str) -> list[str] | A field that may be one name or a list of them — `from`, `owed`, `classes`.
 load | function | () -> dict | harness.yaml through scripts/manifest.py, exiting with a message when the file is absent
 load_todo | function | (path: Path = <repo>/TODO.md) -> dict | governance: TODO.md as data
-inflight_brief | function | () -> tuple[list[dict], float] | governance: the work in flight `todo` opens with: this host's live flow runs, and the remote rows `inflight` last cached, with the time it cached them
+inflight_brief | function | () -> tuple[list[dict], float, list[dict]] | governance: the work in flight `todo` opens with: this host's live flow runs, the remote rows `inflight` last cached, with the time it cached them, and the interactive agent sessions here silent for over a day
 meridian_agents | function | (checkout: Path | None = None, sessions: dict[str, float] | None = None, now: float | None = None, read_socket: bool = True) -> dict[str, dict] | governance: the items meridian has an agent on, from its `mer-<project>-<id>` tmux sessions and the agents' beacons, and the items whose claim in `.meridian/claims/` has a live holder
 ndf_feed | function | (manifest: dict, role: dict) -> str | How a role comes out of a design's NDF, or "" when nothing ties it to one.
 ndf_feeds | function | (manifest: dict) -> dict[str, list[tuple[str, str]]] | stage -> [(how, what)], in stage order, for the stage map.
-print_todo | function | (data: dict, problems: list[dict] | None = None, agents: dict[str, dict] | None = None, inflight: tuple[list[dict], float] | None = None) -> None | governance: the burn-down report prints, after what waits on the user and with every unowned problem; a row meridian has an agent on is marked ▶ (`agents`, `meridian_agents()` unless given); `inflight`, when given, is printed after what waits on the user as the short list of work in flight
+print_todo | function | (data: dict, problems: list[dict] | None = None, agents: dict[str, dict] | None = None, inflight: tuple[list[dict], float] | None = None, touched: dict[str, _dt.date] | None = None) -> None | governance: the burn-down report prints, after what waits on the user and with every unowned problem; a row meridian has an agent on is marked ▶ (`agents`, `meridian_agents()` unless given); `inflight`, when given, is printed after what waits on the user as the short list of work in flight, marked STALE when its cluster and tmux rows are over `INFLIGHT_STALE_HOURS` old and followed by a count of the idle sessions; `touched` (`problem_touched()`) flags `~` an open problem untouched for `PROBLEM_STALE_DAYS`
 print_worktrees | function | (primary: Path, by_id: dict[str, dict]) -> None | governance: the worktree list report prints
 read_stamp | function | (path: Path) -> dict | A stage's own record of what it read and wrote, as `{meta, in, out}`.
 stamp_input | function | (stamp: dict, where: str) -> dict | What a stamp recorded for one input, however either side spells its path (STG-FRESH-004).
@@ -117,7 +117,11 @@ headline | function | (manifest: dict) -> tuple[str, str] | the two numbers of H
 load_problems | function | (path: Path = PROBLEMS) -> list[dict] | governance: PROBLEMS.md's entries
 print_decisions | function | (data: dict, now: _dt.datetime | None = None) -> None | governance: what waits on the user, oldest first
 problem_entries | function | (text: str) -> list[dict] | governance: PROBLEMS.md's entries from its text
-problem_owner_problems | function | (problems: list[dict], data: dict) -> list[str] | governance: every open problem cites an open item
+problem_owner_problems | function | (problems: list[dict], data: dict) -> list[str] | governance: every open problem cites an open item, and a recurring chore (`#R*`) is never that item
+problem_touched | function | (path: Path = PROBLEMS) -> dict[str, _dt.date] | governance: when each PROBLEMS.md entry last changed, the newest blame date among its lines
+problem_stale_warnings | function | (problems: list[dict], touched: dict[str, _dt.date], today: _dt.date | None = None) -> list[str] | governance: the open problems untouched for `PROBLEM_STALE_DAYS`, as warnings
+PROBLEM_STALE_DAYS | int | 21 | governance: how long an open problem may sit untouched before `todo` flags it
+INFLIGHT_STALE_HOURS | int | 6 | governance: how old `todo`'s cached cluster and tmux rows may be before it calls them STALE
 readme_region | function | (lines: tuple[str, ...]) -> str | what the README holds between its harness-report markers
 ref_state | function | (data: dict, ref: str) -> str | None | governance: an id's state, from the list or its archive
 stamp_path | function | (design, stage: str, build: str = '') -> Path | where a stage's fingerprint stamp lives (STG-FRESH-004)

@@ -45,7 +45,9 @@ about it lands.
   already in the file still counts as a claim; do not write new ones.
 - **Waiting:** an item that can only wait carries one `(waiting: slurm|file|#id|user …)`
   field in its text (the skill's blocked-item rule); whoever picks it up deletes it
-  first. Never on a parent naming its own sub-items: an open sub-item already holds its
+  first. A slurm field may end in `check-by YYYY-MM-DD`: from then (without one, 48 h
+  after the line holding it was last committed) meridian dispatches a read-only progress
+  check while the job runs, which rewrites the status line and moves the date (#237). Never on a parent naming its own sub-items: an open sub-item already holds its
   parent, and a lettered sub-item goes out only through its parent, so that wait holds
   them all (`verify` and meridian refuse it).
 - **Recurring items** keep one cadence, `— every <hour|day|week|month>; last
@@ -143,7 +145,11 @@ tool defect, a broken assumption, a gate that passed when it should not have, a
 blocker — becomes a `P-NNNN` entry in `PROBLEMS.md` (same link rules), written for
 a reader with no transcript, with the time and commit it was seen at (the file's
 template has the fields). **Every open entry is owned:** its `Related:`
-cites an open or in-progress item that will fix it, and `verify` fails otherwise.
+cites an open or in-progress item that will fix it, and `verify` fails otherwise. A
+recurring chore (`#R*`) finds problems but never owns one: it never closes, so a problem
+it alone cited looked owned forever. An open entry no line of which changed in 21 days
+(blame of the private file) is flagged `~` by `todo`: its owner writes what is known now,
+or resolves it.
 Closing an item that owns an open problem means handing the problem to another item
 (or opening one) in the same edit, or resolving it; an entry sits under the section
 its `Status:` says. Not a sentence in your final report, not a note in an

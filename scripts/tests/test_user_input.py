@@ -303,3 +303,69 @@ def test_the_send_snippet_keeps_the_token_in_the_bot_interpreter(tmp_path):
     fake.chmod(0o755)
     out = NU.send("hello", str(fake), str(tmp_path / "bot.py"))
     assert out["ok"] is False and out["description"] == "Unauthorized"
+
+
+# ---------------------------------------------------------------- owners that are real (#237)
+
+CHORE_LIST = """\
+# x — TODO
+
+## Items
+
+- [ ] #4 **Open.**
+- [ ] #R7 **A chore that finds problems.** — every day; last 2026-12-20
+"""
+
+CHORE_PROBLEMS = """\
+## Open
+
+### P-0003 — found by a chore, owned by nobody
+
+- **Status:** open
+- **Related:** TODO #R7
+
+### P-0002 — found by a chore, owned by an item
+
+- **Status:** open
+- **Related:** TODO #4 (found by #R7)
+"""
+
+
+def test_a_recurring_chore_owns_no_problem():
+    """W2-F11: P-0013, P-0025 and P-0028 cited only #R7, which never closes, so
+    they read as owned while nobody was going to fix them."""
+    data = HM.todo_items(CHORE_LIST)
+    problems = HM.problem_owner_problems(HM.problem_entries(CHORE_PROBLEMS), data)
+    assert len(problems) == 1, problems
+    assert problems[0].startswith("P-0003") and "#R7 recurring" in problems[0]
+    assert "owns none" in problems[0]
+
+
+def test_an_open_problem_untouched_for_three_weeks_is_flagged():
+    entries = HM.problem_entries(CHORE_PROBLEMS + "\n## Resolved\n\n### P-0001 — old, closed\n\n"
+                                 "- **Status:** resolved\n- **Related:** TODO #4\n")
+    today = dt.date(2026, 12, 21)
+    touched = {"P-0003": dt.date(2026, 11, 26), "P-0002": dt.date(2026, 12, 1),
+               "P-0001": dt.date(2026, 10, 1)}
+    warnings = HM.problem_stale_warnings(entries, touched, today=today)
+    assert len(warnings) == 1 and warnings[0].startswith("P-0003")
+    assert "25 days (since 2026-11-26)" in warnings[0]
+    assert HM.problem_stale_warnings(entries, {}, today=today) == []
+
+
+def test_touched_is_the_newest_blame_date_of_an_entrys_lines(tmp_path):
+    import subprocess
+    f = tmp_path / "PROBLEMS.md"
+    f.write_text("# x\n\n## Open\n\n" + CHORE_PROBLEMS.split("## Open\n\n", 1)[1])
+    env = {"GIT_AUTHOR_DATE": "2026-11-26T12:00:00", "GIT_COMMITTER_DATE": "2026-11-26T12:00:00",
+           "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid",
+           "PATH": __import__("os").environ["PATH"], "HOME": str(tmp_path)}
+    for cmd in (["init", "-q"], ["add", "PROBLEMS.md"], ["commit", "-q", "-m", "x"]):
+        subprocess.run(["git", "-C", str(tmp_path), *cmd], check=True, env=env)
+    # an uncommitted edit to P-0002 counts as today; P-0003 keeps its commit's date
+    f.write_text(f.read_text().replace("owned by an item", "owned by an item, re-checked"))
+    touched = HM.problem_touched(f)
+    assert touched["P-0003"] == dt.date(2026, 11, 26)
+    assert touched["P-0002"] == dt.date.today()
+    assert HM.problem_touched(tmp_path / "absent.md") == {}

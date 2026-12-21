@@ -76,14 +76,17 @@ Read the item's checkbox and prerequisites first. Exactly one case applies:
 
 The waiting field, in the item's own text:
 
-    (waiting: slurm <jobid> …)           a cluster job leaving the queue
+    (waiting: slurm <jobid> … [check-by YYYY-MM-DD])   a cluster job leaving the queue
     (waiting: file [host:]<path|glob> …) every pattern matching (ssh for host:)
     (waiting: #<id>)                     another item closing
     (waiting: user)                      the user's answer (removed when it comes)
 
 Meridian never dispatches the item while the field holds and re-checks it every
 round, so it goes out again once the job ends or the files appear; the agent that
-picks it up deletes the field first. `harness.py todo` checks the form.
+picks it up deletes the field first. `harness.py todo` checks the form. A slurm wait
+is watched too: from its `check-by` date, or 48 h after its line was last committed,
+meridian sends a read-only **progress check** — read the job, rewrite the status line,
+set a new `check-by` at most 2 days ahead, commit, `report --state done "progress: …"`.
 
 Each `TODO.md` commit that touches an item resets meridian's back-off and causes the
 next dispatch, so a case-(b) or (d) session that edits `TODO.md` is churn. Meridian closes a session soon
