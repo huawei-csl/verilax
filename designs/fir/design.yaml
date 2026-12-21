@@ -143,6 +143,8 @@ ir-limit: CON-IR-001
 #              it — the flow skips it either way, and `scripts/harness.py` reads
 #              the two apart, so an unserved stage never excuses a harness role
 flow:
+  # the transformations this design holds to its RTL at an earlier commit: diff-equiv.yaml
+  diff-equiv: run
   cdc:
     verdict: n/a
     why: >-

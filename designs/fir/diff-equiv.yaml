@@ -1,0 +1,16 @@
+# The checks the `diff-equiv` stage runs on this design (scripts/diff_equiv.py): each a
+# module whose RTL now is held equivalent to its RTL at `base`, at the cut-points
+# `match` names. Read with PyYAML's BaseLoader: every value a string.
+checks:
+  output_cpa:
+    source: hw/fir6_top.py
+    module: Fir6Top
+    base: 207f5101
+    match: ports registers
+    depth: '5'
+    why: |
+      PRM-CPA-001 taken at kogge-stone-or (D-0016): the output adder s[0] + k[0]
+      written as a Kogge-Stone prefix over (a & b, a | b) instead of `+`. The base is
+      a commit whose hw/ is the `+` the option's default names. No register is added,
+      removed or renamed, so the ports and every register are the cut-points and the
+      proof is over the adder between cell 0's pair and the output register.

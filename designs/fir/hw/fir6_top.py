@@ -20,7 +20,8 @@ file is those five:
      delaying `x_valid` by three cycles; `v1` is every cell's accumulator
      enable;
   4. the one carry-propagate adder in the block, `s[0] + k[0]`, which resolves
-     cell 0's pair — the only place a carry runs the width of a word;
+     cell 0's pair — the only place a carry runs the width of a word; its
+     carry network is a Kogge-Stone prefix (PRM-CPA-001, D-0016);
   5. the `W`-bit output register behind it, which is `y_data`, sign-extended.
 
 Cycle by cycle, a sample accepted in cycle `t`: its product is formed and half
@@ -82,6 +83,31 @@ def sext_result(value: ac.bits[ACC_W]) -> ac.bits[RESULT_W]:
     return ac.concat(s, s, s, s, s, s, s, s, s, s, s, s, s, s, value)
 
 
+def cpa_kogge_stone_or(a: ac.bits[ACC_W], b: ac.bits[ACC_W]) -> ac.bits[ACC_W]:
+    """`a + b` modulo 2^W through a Kogge-Stone prefix over (g, t), PRM-CPA-001.
+
+    The network runs on the transmit `t = a | b`, not on the propagate `a ^ b`:
+    ORFS's `extract_fa` folds each `a ^ b` with its `a & b` into a half-adder
+    cell, ASAP7 has one weak half adder, and on `+` that cell's output drove the
+    whole prefix network (D-0016). Here the propagate feeds only the final XOR
+    of its own bit. Five levels span 32 bits, enough for W = 18; a shift brings
+    in zeros, which is a carry-in of 0. Written level by level: capture admits
+    no loop over a list.
+    """
+    g0 = a & b
+    t0 = a | b
+    g1 = g0 | (t0 & (g0 << 1))
+    t1 = t0 & (t0 << 1)
+    g2 = g1 | (t1 & (g1 << 2))
+    t2 = t1 & (t1 << 2)
+    g4 = g2 | (t2 & (g2 << 4))
+    t4 = t2 & (t2 << 4)
+    g8 = g4 | (t4 & (g4 << 8))
+    t8 = t4 & (t4 << 8)
+    g16 = g8 | (t8 & (g8 << 16))
+    return (a ^ b) ^ (g16 << 1)
+
+
 @ac.module
 def Fir6Top(x_valid: ac.u1, x_data: ac.u8, c_shift: ac.u1, c_in: ac.u8) -> FirResult:
     # ── 3, the valid pipeline: v1 -> v2 -> y_valid ───────────────────
@@ -134,8 +160,10 @@ def Fir6Top(x_valid: ac.u1, x_data: ac.u8, c_shift: ac.u1, c_in: ac.u8) -> FirRe
     # loads every cycle — a pipeline stage, not a buffer (IO-NOBP-001). The add
     # is modulo 2^W and exact, because r[0] fits W signed bits (FIR-RANGE-001,
     # PRM-ACCW-001); y_data is the register sign-extended, combinationally.
+    # The carry network is PRM-CPA-001's `kogge-stone-or` (D-0016), not the
+    # `+` the synthesis tool would choose a network for.
     @ac.rule
     def resolve() -> None:
-        y_q = s0 + k0
+        y_q = cpa_kogge_stone_or(s0, k0)
 
     return FirResult(y_valid=y_valid, y_data=sext_result(y_q))

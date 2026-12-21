@@ -624,6 +624,7 @@ clauses:
   PRM-TAPS-001: fact
   PRM-WIDTH-001: fact
   PRM-ACCW-001: fact
+  PRM-CPA-001: behavioral       # a permission on the adder's form; diff-equiv holds the value taken
 
   # 50-verification/acceptance.md
   VER-GOLD-001: fact
@@ -667,6 +668,7 @@ clauses:
   D-0013: meta                  # the target moved 500 -> 600 ps, the fastest period it closes at
   D-0014: meta                  # carry-save accumulators, and the target moved 600 -> 400 ps
   D-0015: meta                  # one tree cut and an output register: latency 3, for 250 ps
+  D-0016: meta                  # the output adder's carry network, an agent's proposal
 
   # open/ — every one of these is a hole by construction
   Q-001: hole                   # should the hardware discharge the coefficient-change obligation

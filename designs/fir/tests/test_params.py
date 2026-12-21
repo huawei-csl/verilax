@@ -39,6 +39,8 @@ from fir_params import (
     ACC_W_DEFAULT,
     ACC_W_MIN,
     COEF_W,
+    CPA_NETWORK,
+    CPA_OPERATOR,
     N_TAPS,
     RESULT_W,
     SAMPLE_W,
@@ -136,8 +138,18 @@ def test_the_block_is_six_cells_a_valid_pipeline_and_an_output_register():
     # cell 0's carry-save pair, combinational, in the top level. Spire's
     # netlist is flat, so there it is one adder in the whole block — the same
     # claim and no weaker: no cell may hold one either.
-    assert len(re.findall(r" \+ ", top_body())) == 1, (
-        "the top level holds exactly one adder, the output adder — ARCH-BLOCK-001")
+    # PRM-CPA-001 lets the adder's carries be formed by any network: under
+    # `operator` it is the one `+`; under a prefix network written out (D-0016)
+    # there is no `+` at all, and the network's widest level, the carry span
+    # shifted up by 16, is in the top level and nowhere else.
+    body = top_body()
+    if CPA_NETWORK[emitter()] == CPA_OPERATOR:
+        assert len(re.findall(r" \+ ", body)) == 1, (
+            "the top level holds exactly one adder, the output adder — ARCH-BLOCK-001")
+    else:
+        assert not re.findall(r" \+ ", body) and re.search(r"<< \S*16\b|18'd16\b", body), (
+            "the top level holds the output adder as a prefix network and no `+` "
+            "— ARCH-BLOCK-001, PRM-CPA-001")
 
 
 def test_the_cells_are_identical_in_composition():

@@ -40,6 +40,13 @@ LATENCY = 3
 # proves sufficient — the surplus bits are sign extension, not information.
 RESULT_W = 32
 
+# PRM-CPA-001: the output adder's carry network, default=operator — the `+` whose
+# network synthesis chooses. The pyCircuit source takes `kogge-stone-or` (D-0016);
+# the Spire variant (../hw-spire/) keeps the default. Every value computes the same
+# sum, and `diff-equiv` holds the one taken to the default's RTL.
+CPA_OPERATOR = "operator"
+CPA_NETWORK = {"pycircuit": "kogge-stone-or", "spire": CPA_OPERATOR}
+
 # PRM-ACCW-001: accumulator width W, default=18, explore=32.
 #
 # Three eras. Uniform 32 until 2026-09-18; tapered per stage (18,18,18,17,17,16)
