@@ -628,6 +628,8 @@ def test_the_signoff_bar_is_own_cells_and_the_netlist(tmp_path):
     for verdict in ("inside-noise", "floor-unmeasured"):
         board(tmp_path, f"e-{verdict}", closure=verdict)
         assert f"closure is {verdict}" in HM.signoff_bar(HM.read_board(tmp_path, f"e-{verdict}"))
+        # ...and a "DRC-clean" claim does not rest on it
+        assert HM.signoff_bar(HM.read_board(tmp_path, f"e-{verdict}"), closure=False) == ""
     status = tmp_path / "designs" / "d" / "reports" / "status" / "logs"
     status.mkdir(parents=True)
     (status / "stages.tsv").write_text(STAGES_TSV)

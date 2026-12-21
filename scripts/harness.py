@@ -2566,8 +2566,9 @@ def read_board(root: Path, design: str) -> dict | None:
     return {"stages": stages, "figures": figures, "path": board}
 
 
-def signoff_bar(board: dict) -> str:
-    """Why `board` is not signed off by G3's bar, or "" when it is."""
+def signoff_bar(board: dict, closure: bool = True) -> str:
+    """Why `board` is not signed off by G3's bar, or "" when it is. `closure=False`
+    asks only what a "DRC-clean" claim rests on, which the noise floor is no part of."""
     verdict = board["stages"].get("signoff", "")
     if verdict not in ("ok", "PARTIAL"):
         return f"`signoff` is {verdict or 'absent'}"
@@ -2580,9 +2581,9 @@ def signoff_bar(board: dict) -> str:
         return f"gate-level sim is {glsim or 'not recorded'}"
     # The bar also asks for a layout that closes outside its noise floor, as
     # `signoff.sh`'s gate does (#228): a slack inside the floor is not a closure.
-    closure = board["figures"].get("closure", "")
-    if closure != "closes":
-        return f"`pnr` closure is {closure or 'not recorded'}, not outside its noise floor"
+    said = board["figures"].get("closure", "")
+    if closure and said != "closes":
+        return f"`pnr` closure is {said or 'not recorded'}, not outside its noise floor"
     return ""
 
 
@@ -2646,8 +2647,9 @@ def goal_board_findings(data: dict) -> tuple[list[str], list[str]]:
                                     f"{'; '.join(said)} — name what is left, or bring the "
                                     f"board up to it")
             achieved = row["achieved"]
-            bar = signoff_bar(board)
-            if bar and re.search(r"\bsigned off\b|\bDRC[- ]clean\b", achieved, re.I):
+            claim = re.search(r"\bsigned off\b|\bDRC[- ]clean\b", achieved, re.I)
+            bar = signoff_bar(board, closure=bool(re.search(r"\bsigned off\b", achieved, re.I)))
+            if bar and claim:
                 warnings.append(f"{where} says achieved \"signed off\" or \"DRC-clean\", but its "
                                 f"board is not by G3's bar: {bar}")
             pnr = board["stages"].get("pnr", "")
