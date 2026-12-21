@@ -167,6 +167,55 @@ arbitrary 32-bit word in instruction memory: the encodings [[VER-ENC-001]]'s
 field sweeps and [[VER-HALT-001]]'s illegal cases need are exactly the words an
 assembler refuses to produce.
 
+The floor, as the rows a corpus is measured against ([[D-0010]]). Each `floor`
+row holds for every instruction of its groups and every value it lists: at
+least one event of the corpus's expected streams, retired or halted, executes
+that instruction with that operand. An operand is read off the event's
+instruction word by [[VER-MODEL-001]]'s own decode — `rs1`, `rs2` and `rd` are
+register numbers, `x[rs1]` and `x[rs2]` the register's value before the
+instruction, `imm` the immediate [[ENC-IMM-001]] assembles, `[h:l]` a bit
+slice — and `a~b` is a pair, `sign-split` where the signed and unsigned
+readings of `a < b` disagree:
+
+```text ndf:normative
+corpus  (program, initial state, expected stream)        model VER-MODEL-001         VER-CORPUS-001
+group   r-alu       ADD SUB SLL SLT SLTU XOR SRL SRA OR AND
+group   i-alu       ADDI SLTI SLTIU XORI ORI ANDI
+group   i-shift     SLLI SRLI SRAI
+group   r-shift     SLL SRL SRA
+group   r-compare   SLT SLTU
+group   i-compare   SLTI SLTIU
+group   branch      BEQ BNE BLT BGE BLTU BGEU
+group   load        LB LH LW LBU LHU
+group   store       SB SH SW
+group   upper       LUI AUIPC
+group   jal         JAL
+group   jalr        JALR
+group   system      FENCE ECALL EBREAK
+floor   every                                    executed      any                                      ISA-SET-001
+floor   r-alu                                    x[rs1]        0 0x7fffffff 0x80000000 0xffffffff       VER-CONF-001
+floor   r-alu                                    x[rs2]        0 0x7fffffff 0x80000000 0xffffffff       VER-CONF-001
+floor   i-alu                                    x[rs1]        0 0x7fffffff 0x80000000 0xffffffff       VER-CONF-001
+floor   i-alu                                    imm           0 2047 -2048 -1                          VER-CONF-001
+floor   r-shift                                  x[rs2][4:0]   0 31                                     VER-CONF-001
+floor   i-shift                                  imm[4:0]      0 31                                     VER-CONF-001
+floor   i-shift                                  x[rs1][31]    0 1                                      VER-CONF-001
+floor   r-compare branch                         x[rs1]~x[rs2]  sign-split equal                        VER-CONF-001
+floor   i-compare                                x[rs1]~imm    sign-split equal                         VER-CONF-001
+floor   upper                                    imm           0 0x7ffff000 0x80000000 0xfffff000       VER-CONF-001
+floor   r-alu i-alu i-shift load store branch jalr  rs1        0                                        VER-CONF-001
+floor   r-alu store branch                       rs2           0                                        VER-CONF-001
+floor   r-alu i-alu i-shift load upper jal jalr  rd            0                                        VER-CONF-001
+floor   undecoded                                executed      any                                      VER-CORPUS-001
+```
+
+`every` is the union of the groups, and `undecoded` the words the model's
+decode refuses, which only a corpus that places arbitrary words can reach.
+`FENCE`, `ECALL` and `EBREAK` name no register: [[ENC-FENCE-001]]'s `rs1` and
+`rd` are ignored, and the two `SYSTEM` words are fixed whole. Loads, stores,
+branches and jumps take their boundary cases from [[VER-MEM-001]],
+[[VER-ALIGN-001]] and [[VER-HALT-001]], which this floor does not restate.
+
 Two disciplines follow from clauses elsewhere in this tree:
 
 - **No read before write.** [[CORE-RF-003]] leaves `x1`–`x31` undefined at

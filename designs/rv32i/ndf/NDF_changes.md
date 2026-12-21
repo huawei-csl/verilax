@@ -12,6 +12,26 @@ bump as needing explicit human approval.
 
 ---
 
+## 2026-12-21 — the corpus floor as a table: VER-CORPUS-001, D-0010
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `50-verification/model.md`, `decisions/D-0010.md` (new) ·
+  prefixes `VER` `D` · baseline `spec-v0.1`
+- **Kind:** modified, decision
+- **Source:** [[VER-CONF-001]]'s coverage paragraph and [[VER-CORPUS-001]]'s
+  restatement of it, read as [[D-0010]] says. The table form is the harness
+  tree's D-0052 (`docs/ndf-harness/`), chosen by the user on 2026-12-21.
+- **Clauses added:** `D-0010`
+- **Clauses modified:** `VER-CORPUS-001` gains a normative table, the floor a
+  corpus is measured against (13 groups, 15 rows, 296 obligations), with a
+  paragraph before it and one after saying how it is read. The prose it restates is unchanged. No
+  `since=` or baseline change.
+- **Invalidates:** the corpus's count. The hand-written corpus met 284 of the
+  296 obligations, and twelve programs appended to `tests/rv32i_corpus.py`
+  (594 → 606) close the gap. The `conform-*` legs and the `isa` stage last ran
+  over 594 and are re-run over 606 after this lands. Every earlier entry keeps
+  its registers.
+
 ## 2026-12-21 — the flow's build constraints, stated as a clause
 
 - **Author:** agent · **Commit:** this entry's

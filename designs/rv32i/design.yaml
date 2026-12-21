@@ -115,7 +115,7 @@ flow:
   sweep:
     verdict: unserved
     why: >-
-      the corpus (tests/rv32i_corpus.py, 594 programs) runs, every port every cycle, in
+      the corpus (tests/rv32i_corpus.py, 606 programs) runs, every port every cycle, in
       the conform-* legs (tests/test_rv32i_conform.py); this stage's own runner over the
       pycc backends does not exist for this design
   power:

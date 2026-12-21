@@ -89,21 +89,35 @@ generators:
 
 ```text ndf:normative
   ndf2programs:
-    script: none
-    provenance: hand
-    reads: [designs/<name>/ndf/50-verification]
+    script: scripts/ndf2programs.py
+    provenance: agentic
+    reads: [designs/<name>/ndf, designs/<name>/design.yaml]
     writes: [program-corpus]
-    gate: none
-    evidence: none
+    gate: bound → corpus → independent → attached → floor → undefined → reproduce → suite
+    evidence: designs/<name>/build/ndf2programs/gates.tsv
     note: |
-      The compute-class counterpart: emit the programs a conformance criterion
-      names, run them on the architecture model, and keep the resulting event
-      stream as the expected response. `rv32i`'s corpus now exists and has exactly
-      this
-      shape — `rv32i_corpus.py` emits VER-CONF-001's 40 × boundary-operand
-      programs and its golden model supplies each one's stream (TODO #87) — but
-      it is HAND-written against one tree; this generator is what would read the
-      corpus description out of any NDF, and it still does not exist.
+      The compute-class counterpart of `ndf2harness` (D-0052): a loop around a
+      gate that writes the programs a conformance criterion names, each with its
+      full initial state and the stream the tree's architecture model produces
+      over it. An agent writes the corpus, because directed programs chosen
+      against an ISA's semantics are not a table any script expands; the gate
+      that ends the loop is deterministic, and it measures, rather than asks.
+      The tree states the floor as an `ndf:normative` table opening with a
+      `corpus` row — `group` rows naming instructions, `floor` rows naming an
+      operand and the values every instruction of a group must be run with —
+      and the gate reads each event's operands with the MODEL's decode, never
+      the corpus's. `attached` runs the model itself over every entry; a
+      corpus whose streams are not the model's is stimulus.
+
+      The first run (2026-12-21): `rv32i` states its floor in VER-CORPUS-001,
+      296 obligations. Its hand-written corpus met 284: x0 as the base or
+      shifted register of the shift-immediates, the loads, the stores and
+      `JALR` was never run, though VER-CONF-001 asks for x0 as the source of
+      every instruction that can name it. Twelve programs appended close it;
+      every gate is green over 606 entries. `cv32e40p`, `ibex`, `xiangshan`,
+      `mempool` and `mempool-pulp` are `unstated` (no floor table; the first
+      two run a vendored compliance suite, the third upstream's image);
+      `cva6-ara`'s VER-CORPUS-001 binds nothing here (its D-0004).
 ```
 
 ## Generator `ndf2comparator` {#MAN-GEN-007}

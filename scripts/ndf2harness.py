@@ -223,21 +223,18 @@ def _docstring_nodes(tree: ast.Module) -> set[int]:
     return ids
 
 
-def _gate_independent(gate: Gate, d) -> None:
-    manifest = harness_mod.load()
-    path = role_path(manifest, d, "oracle")
-    file = REPO / path if path else None
-    if not (file and file.is_file()):
-        gate.status = "fail"
-        gate.output = "no model module to check — the gates before this one say why"
-        return
-    src = file.read_text()
+def independence_problems(file: Path, d) -> list[str]:
+    """What in a harness module reads the implementation: an import that resolves
+    under the design's rtl root, or a non-docstring string naming the rtl root or
+    the build tree. Shared with `scripts/ndf2programs.py`, whose corpus answers
+    the same question."""
+    path = str(file.relative_to(REPO)) if file.is_relative_to(REPO) else str(file)
+    if not file.is_file():
+        return [f"{path}: no module to check — the gates before this one say why"]
     try:
-        tree = ast.parse(src)
+        tree = ast.parse(file.read_text())
     except SyntaxError as err:
-        gate.status = "fail"
-        gate.output = f"{path} does not parse: {err}"
-        return
+        return [f"{path} does not parse: {err}"]
 
     problems: list[str] = []
     rtl_root = REPO / d.rtl_root if d.rtl_root else None
@@ -270,7 +267,17 @@ def _gate_independent(gate: Gate, d) -> None:
                 if needle and needle in node.value:
                     problems.append(f"line {node.lineno}: the string {node.value!r} names "
                                     f"{what}")
+    return problems
 
+
+def _gate_independent(gate: Gate, d) -> None:
+    manifest = harness_mod.load()
+    path = role_path(manifest, d, "oracle")
+    if not path:
+        gate.status = "fail"
+        gate.output = "no model module to check — the gates before this one say why"
+        return
+    problems = independence_problems(REPO / path, d)
     gate.output = "\n".join(problems) if problems else (
         f"{path}: no import resolves under {d.rtl_root or '—'}/, and no non-docstring "
         f"string names {d.rtl_root or '—'} or {d.build}")

@@ -11,6 +11,24 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-21 — the program corpus written by a loop: `ndf2programs` exists
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `10-architecture/manifest/06-generators.md`, `05-roles.md`
+  (absorbed from `harness.yaml`), `decisions/D-0052.md` (new) · prefixes `MAN`
+  `D` · baseline `spec-v0.1`
+- **Kind:** manifest, decision
+- **Source:** [[D-0052]], the user's choice of 2026-12-21;
+  `scripts/ndf2programs.py` and its first run over `rv32i`.
+- **Clauses added:** `D-0052`
+- **Clauses modified:** `MAN-GEN-003` (`script: scripts/ndf2programs.py`,
+  `provenance: agentic`, its gate and evidence; the note says what the tree
+  states and what the first run found), `MAN-ROLE-015` (606 programs; the role
+  stays `hand` and says why). No `since=` or baseline change.
+- **Invalidates:** `harness.py report`'s generator count, 6 of 7 → 7 of 7, and
+  the roles they own, 12 → 13 of 21. The roles that survive a new NDF are
+  unchanged: `program-corpus` stays `hand`.
+
 ### 2026-12-21 — `todo-cap`, and claims that live outside the list
 
 - **Author:** agent · **Commit:** this entry's

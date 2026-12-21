@@ -17,7 +17,7 @@ That is the claim. The repository measures it rather than asserting it:
 <!-- harness-report: written by scripts/harness.py report on every run; checked by scripts/tests/test_readme_headline.py -->
 ```console
 $ scripts/harness.py report
-  6 of 7 named generators exist; they own 12 of 21 roles.
+  7 of 7 named generators exist; they own 13 of 21 roles.
   9 of 20 roles survive a new NDF; the other 11 arrive with a human; 1 is vendored.
 ```
 <!-- /harness-report -->

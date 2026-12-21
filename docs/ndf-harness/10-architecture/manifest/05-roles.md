@@ -404,10 +404,14 @@ roles:
       A corpus of captured traces does not qualify however large it is: where
       operand values, shapes and dtypes are discarded on the way in, what is left
       is stimulus with no expected response, and no differential test can be
-      built on it. rv32i's is `designs/rv32i/tests/rv32i_corpus.py` (TODO #87): 594 programs
+      built on it. rv32i's is `designs/rv32i/tests/rv32i_corpus.py` (TODO #87): 606 programs
       — every instruction at its boundary operands, x0 as source and
       destination, every halt path — each handed over WITH the stream its golden
       model requires of it, which is the shape this role's sentence asks for.
+
+      `ndf2programs` measures a corpus against the floor its tree states, and
+      the role stays `hand`: rv32i's corpus is hand-written and meets its floor,
+      and no other tree that owes the role states one yet.
 ```
 
 ## Role `program-runner` {#MAN-ROLE-016}

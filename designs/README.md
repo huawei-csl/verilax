@@ -75,7 +75,7 @@ each tree's contracts have a check is the coverage table further down.
 | `mempool` | 207 | 1212 | 5.9 | 48 | 15 | clean, 1 warning |
 | `mempool-pulp` | 23 | 117 | 5.1 | 14 | 1 | clean |
 | `ringnoc` | 96 | 411 | 4.3 | 10 | 10 | clean |
-| `rv32i` | 96 | 579 | 6.0 | 9 | 9 | clean |
+| `rv32i` | 97 | 599 | 6.2 | 10 | 9 | clean |
 | `serial-link` | 37 | 62 | 1.7 | 2 | 4 | clean, 3 warnings |
 | `xiangshan` | 119 | 707 | 5.9 | 15 | 7 | clean, 1 warning |
 <!-- /scale -->

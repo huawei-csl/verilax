@@ -25,6 +25,7 @@ reads a design's surface map with `pyyaml`.
 | [`design-consistency.py`](design-consistency.py) | Every design against **one** canonical shape, every path derived from the design's name. `check`, `report`, `rules`, `scaffold <name>`. `design.py` reads one manifest; this asks whether the manifests agree with each other, and greps the reader itself for a per-design `if`. Also holds the threshold flavour to one value per design: `vt:` in the manifest and `ASAP7_USE_VT` in every `pnr/config.mk`. |
 | [`ndf2rtl.py`](ndf2rtl.py) | The `impl` stage's generator: drive a design's NDF to a pyCircuit implementation, agentically, until a gate says it is done — source → mlir → verilog → elab → golden, re-run by this script after each round rather than reported by the agent. `--gate-only` measures and spawns nothing; `--dry-run` prints the brief. |
 | [`ndf2harness.py`](ndf2harness.py) | The same loop for a `dataflow` design's verification harness — the oracle, its satellites and its self-check, from `50-verification/` alone. Its gate is bound → model → independent → selfcheck → dut, and `independent` is measured on the model module's own AST: an oracle that reads the implementation cannot disagree with it. |
+| [`ndf2programs.py`](ndf2programs.py) | The same loop for a `compute` design's program corpus: programs, each with its full initial state and the stream the tree's model produces over it. The tree states the floor as a table (`corpus`, `group` and `floor` rows); the gate is bound → corpus → independent → attached → floor → undefined → reproduce → suite, and reads every operand with the model's decode, never the corpus's. `--gate-only` with no design gives one verdict per compute design. |
 | [`ndf2constraints.py`](ndf2constraints.py) | The `constraints` role's generator: a design's SDC from the rows of its constraint clauses. `--gate` evaluates the generated and the bound SDC in a recording Tcl interpreter and compares constraints, not text. |
 | [`ndf2comparator.py`](ndf2comparator.py) | The `stream-comparator` role's generator: a compute design's `sim/verif/verify_isa.py` from the observation table its tree states, the stream clause that table names and the event types of the model the tree names. `--gate` says per design whether the bound comparator is current, unwritten, hand-written or unstated. |
 | [`stream_join.py`](stream_join.py) | The join a generated comparator calls: a design's event stream against its model's, event for event, with every obligation its interface cannot reach reported as not established and the verdict capped at PARTIAL. |
@@ -102,19 +103,11 @@ a key makes every verdict under it a fiction; and `ndf2harness.py`'s
 gate the worked example fails is measuring something other than what
 `50-verification/model.md` specifies.
 
-## Not here yet
+## Every named generator exists
 
-Named by [`../harness.yaml`](../harness.yaml)'s `generators:` block and not in
-this repository:
-
-| Script | What it would be |
-|--------|------------------|
-| `ndf2programs.py` | The `compute` counterpart of `ndf2harness.py`: emit the programs a conformance criterion names, run them on the architecture model, keep the ordered event stream as the expected response. `rv32i`'s corpus already has this shape and is hand-written against that one tree. |
-
-It carries `script: none` in the manifest rather than a path: that is the
-finding, not an oversight, and it is the difference between it and the
-generators above, which have a gate and an evidence file as well as a
-script. `harness.py report` prints the count and which design is owed what.
+Every generator [`../harness.yaml`](../harness.yaml)'s `generators:` block names
+now has a script, a gate and an evidence file; `harness.py report` prints the
+count and which design is owed what.
 
 `flow.sh` reaches none of the four generators — it names `ndf2rtl.py` in the
 `impl` and `unit` MISSING messages and in `needs_impl`, which every

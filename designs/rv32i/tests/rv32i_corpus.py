@@ -332,6 +332,22 @@ def corpus() -> list:
         programs.append(Program(f"illegal-{label}-halts-001", [word],
                                 _regs(rng), {}))
 
+    # -- x0 as the base or shifted source: VER-CONF-001's "x0 as source of every
+    # instruction that can name it", which the floor table in VER-CORPUS-001
+    # measured short on 2026-12-21. Appended here so every entry above keeps its
+    # registers: the PRNG is drawn in program order.
+    for op in I_SHIFT:
+        add(f"{op}-rs1-x0", [enc(op, 5, 0, imm=3)])
+    low = {0x10: 0x80, 0x11: 0xFF, 0x12: 0x7F, 0x13: 0x81}   # x0-relative, MEM-LS-001
+    for op in LOADS:
+        add(f"{op}-rs1-x0-absolute", [enc(op, 5, 0, imm=0x10)], low)
+    for op in STORES:
+        add(f"{op}-rs1-x0-absolute",
+            [enc(op, 0, 0, 2, imm=0x20), enc("LW", 5, 0, imm=0x20)], x2=0x80FF7E01)
+    add("JALR-rs1-x0-absolute",                      # target = imm, link = CODE + 4
+        [enc("JALR", 5, 0, imm=0x40), enc("ADDI", 6, 0, imm=1)],
+        {0x40 + j: (ECALL >> (8 * j)) & 0xFF for j in range(4)})
+
     names = [p.name for p in programs]
     assert len(names) == len(set(names)), "program names must stay unique"
     return programs
