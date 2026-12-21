@@ -33,6 +33,7 @@ report      [<design>]                                     per design the role v
 check       [<design>]                                     each refusal on its own line, then ok or FAIL; exit 1 on any refusal
 todo        -                                              governance, out of scope (CHR-SCOPE-001)
 todo-archive  [-n]                                         governance, out of scope (CHR-SCOPE-001)
+todo-cap    <old> <new>                                    governance, out of scope (CHR-SCOPE-001)
 worktrees   -                                              governance, out of scope (CHR-SCOPE-001)
 inflight    [--local] [--json]                             governance, out of scope (CHR-SCOPE-001)
 ```

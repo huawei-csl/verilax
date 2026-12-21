@@ -11,6 +11,22 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-21 — `todo-cap`, and claims that live outside the list
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `30-interfaces/cli.md`, `30-interfaces/python-api.md` · prefix `CLI` ·
+  baseline `spec-v0.1`
+- **Kind:** refined
+- **Source:** the weekly review's W2-P10, accepted by the user 2026-12-21:
+  `scripts/harness.py`'s new `todo-cap <old> <new>`, which refuses a list edit that
+  grows an open item over 80 lines, and `meridian_agents()` reading the claims
+  meridian now keeps in `.meridian/claims/` instead of the list.
+- **Clauses added:** none
+- **Clauses modified:** `CLI-HAR-001` (a `todo-cap` row, out of scope like `todo`
+  under `CHR-SCOPE-001`); `CLI-API-001`'s `meridian_agents` row (a live claim marks
+  its item). No `since=` or baseline change.
+- **Invalidates:** nothing. No stage, role or verdict reads either.
+
 ### 2026-12-16 — `macro-views:`: a design's memory macros, bound from `rtl` to `lec`
 
 - **Author:** agent · **Commit:** this entry's
