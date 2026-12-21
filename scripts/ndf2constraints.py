@@ -38,6 +38,8 @@ WHAT IT READS. Rows of ```` ```text ndf:normative ```` blocks, never prose:
                      timing          the <port> port is an N-cycle path: setup N, hold N - 1
                    with a row `N   <k> cycles` (fir10ghz's IO-RST-001)
   design.yaml      the top module, for `current_design`
+  ndf.yaml         a deltas-only tree's source trees: a clause it does not
+                   replace is read where it is stated (`with_inherited`)
 
 A clause at `level=tbd`, or a tree with no `clock period` row, states no SDC:
 the script says which clause and stops (exit 3). It does not fall back to a
@@ -188,6 +190,13 @@ class Spec:
     max_transition: float | None = None
     suite: str = ""                      # by reference: the PULP suite SDC the clause quotes verbatim
     suite_rows: list[Row] = field(default_factory=list)
+    tree: str = ""                       # where the clauses are stated, when it is not the design's own
+
+
+def _tree_of(clause: NS.Clause, design: str) -> str:
+    """`designs/<t>/ndf` of an inherited clause; "" for the design's own tree."""
+    m = re.search(r"designs/([\w-]+)/ndf/", "/" + clause.path)
+    return f"designs/{m.group(1)}/ndf" if m and m.group(1) != design else ""
 
 
 def _num(x: float) -> str:
@@ -266,10 +275,44 @@ def _suite_spec(design: str, top: str, clause: NS.Clause) -> Spec:
                 suite=suite, suite_rows=rows)
 
 
+def source_trees(ndf: Path) -> list[Path]:
+    """The trees a deltas-only tree's `ndf.yaml` lists under `sources:` as paths."""
+    manifest = ndf / "ndf.yaml"
+    if not manifest.is_file():
+        return []
+    out = []
+    for m in re.finditer(r"^\s*-\s*(\S+)", manifest.read_text(errors="replace"), re.M):
+        tree = (ndf / m.group(1)).resolve()
+        if m.group(1).startswith(".") and (tree / "ndf.yaml").is_file() and tree != ndf.resolve():
+            out.append(tree)
+    return out
+
+
+def with_inherited(ndf: Path) -> dict[str, NS.Clause]:
+    """The tree's clauses, over every clause it inherits unchanged.
+
+    A deltas-only tree (mempool-pulp's: "every clause this tree does not replace"
+    from the tree its `ndf.yaml` lists) states only what it changes. A clause it
+    does not replace is read where it is stated, never copied (as `ir-limit:`
+    reads one, `scripts/design.py`): an own clause replaces the inherited one of
+    the same ID, or the one its `tracks=ndf://<project>/<ID>` names.
+    """
+    own = NS.load_clauses(ndf)
+    merged: dict[str, NS.Clause] = {}
+    for tree in source_trees(ndf):
+        merged.update(NS.load_clauses(tree))
+    for c in own.values():
+        tracked = re.match(r"ndf://[\w-]+/(\S+)", c.meta.get("tracks", ""))
+        if tracked:
+            merged.pop(tracked.group(1), None)
+    merged.update(own)
+    return merged
+
+
 def read_spec(design: str, root: Path = REPO_ROOT) -> Spec:
     d = DM.load(design, root, hdl="")
     ndf = root / (d.ndf or f"designs/{design}/ndf")
-    clauses = NS.load_clauses(ndf)
+    clauses = with_inherited(ndf)
 
     def in_dir(c: NS.Clause, prefix: str) -> bool:
         return f"/ndf/{prefix}" in "/" + c.path
@@ -341,7 +384,7 @@ def read_spec(design: str, root: Path = REPO_ROOT) -> Spec:
         raise TreeError(f"{design}: design.yaml names no rtl.top, so `current_design` has no name")
 
     spec = Spec(design=design, top=top, clock_port=ports[0][0], clock_from=ports[0][1],
-                period_ps=period, period_from=clause.id)
+                period_ps=period, period_from=clause.id, tree=_tree_of(clause, design))
     for b in clause.blocks:
         for r in rows_of(b):
             if r.key == "input delay":
@@ -413,7 +456,7 @@ def render(spec: Spec) -> str:
     """The SDC, deterministic: the same tree gives the same bytes."""
     if spec.suite:
         return render_suite(spec)
-    rel_ndf = f"designs/{spec.design}/ndf"
+    rel_ndf = spec.tree or f"designs/{spec.design}/ndf"
     used = sorted({spec.period_from, spec.delays_from, spec.clock_from}
                   | {c for _, _, c in spec.multicycle})
     o = []

@@ -161,7 +161,8 @@ generators:
   ndf2constraints:
     script: scripts/ndf2constraints.py
     provenance: generated
-    reads: [designs/<name>/ndf/40-constraints, designs/<name>/ndf/30-interfaces, designs/<name>/design.yaml]
+    reads: [designs/<name>/ndf/40-constraints, designs/<name>/ndf/30-interfaces, designs/<name>/design.yaml,
+            designs/<name>/ndf/ndf.yaml]
     writes: [constraints]
     gate: current | agrees | differs | unstated | unread
     evidence: designs/<name>/build/ndf2constraints/gates.tsv
@@ -188,6 +189,15 @@ generators:
       unstated, each held by its Q-001; five PULP-suite and cva6-ara trees state
       their clock in a form the generator does not read. The role stays `hand`
       until those do (D-0043).
+
+      Since 2026-12-21 it also reads the rest of what the hand SDCs state: a
+      port on the `clock period` row, inputs but the clock port, a reference
+      pin, a pre-CTS latency, other clocks and their asynchronous groups, false
+      paths and a transition limit. A tree that quotes the PULP suite's SDC
+      verbatim is written BY REFERENCE: the SDC states the period ORFS scrapes
+      and sources the suite's file, and `--gate` checks each row of the clause
+      against that file. A deltas-only tree reads the clauses it inherits where
+      they are stated, through the source trees its `ndf.yaml` lists.
 ```
 
 ## Generator `ndf2model` {#MAN-GEN-005}

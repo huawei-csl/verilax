@@ -324,3 +324,26 @@ def test_rows_that_match_the_suite_pass():
 def test_a_suite_that_moved_is_a_finding(edit):
     bad, _ = N2C.suite_findings(ROWS, "CON-CLK-001", N2C.tcl_records(SUITE.replace(*edit)))
     assert bad, f"{edit} went unnoticed"
+
+
+# ------------------------------------------------------------ a deltas-only tree
+
+def test_a_deltas_only_tree_reads_the_clauses_it_inherits():
+    """The pulp tree states only what it replaces; its constraints are read where they are stated."""
+    pulp = REPO_ROOT / "designs" / "mempool-pulp" / "ndf"
+    sources = N2C.source_trees(pulp)
+    assert len(sources) == 1
+    merged = N2C.with_inherited(pulp)
+    assert any(c.path.startswith(str(sources[0].relative_to(REPO_ROOT)) + "/40-constraints/")
+               for c in merged.values())
+    for c in N2C.NS.load_clauses(pulp).values():
+        assert merged[c.id].path == c.path
+        tracked = c.meta.get("tracks", "").rsplit("/", 1)[-1]
+        if tracked and tracked != c.id:
+            assert tracked not in merged, f"{c.id} replaces {tracked}, which is still read"
+
+
+def test_a_tree_with_no_sources_is_its_own_clauses():
+    fir = REPO_ROOT / "designs" / "fir" / "ndf"
+    assert N2C.source_trees(fir) == []
+    assert N2C.with_inherited(fir).keys() == N2C.NS.load_clauses(fir).keys()
