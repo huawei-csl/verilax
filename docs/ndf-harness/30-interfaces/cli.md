@@ -103,6 +103,7 @@ DESIGN_RESET          the selected rtl-<hdl>: block's reset:, else empty
 DESIGN_BUILD          $FLOW_BUILD_ROOT when set (flow.sh --build), else build:, or <build>/<hdl> under FLOW_HDL
 DESIGN_CLASS          class:
 DESIGN_TESTS          tests:
+DESIGN_ORACLE         differential, golden, firmware or none: the conform oracle's kind (STG-ART-001)
 DESIGN_SURFACE        surface:
 DESIGN_SURFACE_TEST   <tests>/test_ndf_surface.py when surface: is set, else empty
 DESIGN_BUDGET         designs/<name>/ndf-lint-budget.tsv
@@ -322,6 +323,7 @@ design_rtl        its rtl.root
 design_hdl        its front end: DESIGN_HDL
 design_reset      under --hdl spire: the rtl-spire: block's reset:
 design_top        its rtl.top
+design_oracle     its conform oracle's kind: DESIGN_ORACLE
 design_build      --build's root, absolute when it lies outside the repository and repository-relative inside it; else the manifest's build:
 pnr_variant       base, or the variant pnr measures; --relax-clock rewrites it to the winner
 clock_target_ps   the SDC's period, when one was read

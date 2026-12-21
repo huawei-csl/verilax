@@ -253,6 +253,29 @@ class Design:
             return ""
         return f"{self.tests}/test_ndf_surface.py"
 
+    @property
+    def oracle(self) -> str:
+        """What this design's `conform-*` legs compare an artifact against.
+
+        `differential` (it brings `sim/verif/conform_gate.sh`), `golden` (an
+        acceptance suite under its test root), `firmware` (no suite, but an RTL
+        model its own self-checking programs run on), or `none`. Derived, in
+        that order, from what the design carries: `hdl/scripts/conform.sh`
+        reads it as `DESIGN_ORACLE` and `harness.yaml`'s `oracle:` key splits
+        the legs' artifacts by it, so the two can never name different logs.
+
+        It is not the pyCircuit/vendored split `when:` makes. A design with
+        hand-written RTL can still have a golden suite (`mempool`), and its
+        legs write `pytest.log`, never a firmware `run.log` (P-0025).
+        """
+        if (REPO_ROOT / self.dir / "sim" / "verif" / "conform_gate.sh").is_file():
+            return "differential"
+        if self.tests:
+            return "golden"
+        if self.stage_verdict("rtlsim")[0] == RUN:
+            return "firmware"
+        return "none"
+
     def stage_verdict(self, stage: str) -> tuple[str, str]:
         """`(run|n/a, reason)` for one stage.
 
@@ -933,6 +956,7 @@ def cmd_env(args) -> int:
         ("DESIGN_BUILD", build),
         ("DESIGN_CLASS", d.harness_class),
         ("DESIGN_TESTS", d.tests),
+        ("DESIGN_ORACLE", d.oracle),
         ("DESIGN_SURFACE", d.surface),
         ("DESIGN_SURFACE_TEST", d.surface_test),
         ("DESIGN_BUDGET", d.budget),

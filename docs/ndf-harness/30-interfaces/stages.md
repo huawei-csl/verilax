@@ -212,6 +212,7 @@ vouches      optional   never: as an input it can make a stage stale, never by i
 fingerprint  optional   make | keys <key>... | except <glob>...: digest an input over what a stage reads of it
 when         optional   pycircuit | vendored: the kind of design that writes this file
 hdl          optional   pycircuit | spire: the front end that writes this file, among designs whose rtl runs
+oracle       optional   golden | firmware | differential: the kind of conform oracle that writes this file
 why          optional   why the row is shaped as it is
 ```
 
@@ -221,7 +222,11 @@ with `collect` MUST have `by`. An artifact with `presence: optional` MUST have
 `fingerprint` MUST NOT have `by`; `keys` MUST name at least one key and
 `except` at least one glob ([[STG-FRESH-003]], [[D-0033]], [[D-0056]]). An artifact with `hdl` applies only
 to a design whose view ([[DES-SYN-001]]) is in that front end, where the `rtl:`
-block's view is `pycircuit`. `when` MUST NOT be used as a general per-design override, and neither MUST `hdl`. A stage that a
+block's view is `pycircuit`. An artifact with `oracle` applies only to a design
+whose `conform-*` oracle is of that kind, derived from what the design carries:
+`differential` when it has `sim/verif/conform_gate.sh`, else `golden` when it
+declares a test root, else `firmware` when its `rtlsim` runs; `conform.sh` MUST
+run on the same answer ([[D-0057]]). `when` MUST NOT be used as a general per-design override, and neither MUST `hdl` or `oracle`. A stage that a
 design does not run is answered by that design's `flow:` row
 ([[DES-FLOW-001]]).
 

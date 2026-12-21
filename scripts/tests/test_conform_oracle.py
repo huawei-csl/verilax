@@ -32,8 +32,10 @@ design with no oracle still lands on 42 rather than on a pass.
 """
 from __future__ import annotations
 
+import inspect
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -64,30 +66,46 @@ def test_no_design_name_decides_anything(text: str) -> None:
         "for why at least one design cannot be added to such a list")
 
 
-def test_each_kind_is_derived_from_something_the_design_carries(text: str) -> None:
+@pytest.fixture(scope="module")
+def chooser() -> str:
+    """The rule itself, which lives in `scripts/design.py` since P-0025: the
+    freshness check and the figure split the legs' declared logs by the same
+    answer (`harness.yaml`'s `oracle:`), so a second copy in this script could
+    let the flow look for a firmware `run.log` after a golden suite ran."""
+    sys.path.insert(0, str(REPO / "scripts"))
+    import design as DM
+    return inspect.getsource(DM.Design.oracle.fget)
+
+
+def test_the_script_reads_the_kind_the_manifest_reader_derives(text: str) -> None:
+    assert 'ORACLE="${DESIGN_ORACLE' in text, (
+        "conform.sh decides the oracle kind itself again, apart from design.py")
+    assert "if [ -f \"${GATE_LEG}\" ]" not in text, (
+        "conform.sh carries a second copy of the oracle rule")
+
+
+def test_each_kind_is_derived_from_something_the_design_carries(text: str, chooser: str) -> None:
     """Not declared twice. A manifest field, a manifest row, or a file at a
     path that is a function of the design's name."""
-    block = text.split("if [ -f \"${GATE_LEG}\" ]", 1)
-    assert len(block) == 2, "the oracle kind is no longer chosen by what the design carries"
-    chooser = "if [ -f \"${GATE_LEG}\" ]" + block[1].split("fi\n", 1)[0]
-    assert "${DESIGN_TESTS}" in chooser, "the golden kind no longer comes from the manifest"
-    assert "rtlsim" in chooser, "the firmware kind no longer comes from the manifest's rows"
-    assert 'GATE_LEG="${REPO_DIR}/designs/${DESIGN}/' in text, (
+    assert "self.tests" in chooser, "the golden kind no longer comes from the manifest"
+    assert '"rtlsim"' in chooser, "the firmware kind no longer comes from the manifest's rows"
+    assert 'self.dir / "sim" / "verif" / "conform_gate.sh"' in chooser, (
         "the differential kind's leg is no longer at a path derived from the name")
+    assert 'GATE_LEG="${REPO_DIR}/designs/${DESIGN}/sim/verif/conform_gate.sh"' in text, (
+        "the leg conform.sh runs is not the one the rule looks for")
 
 
-def test_the_gate_leg_is_asked_before_the_test_root(text: str) -> None:
+def test_the_gate_leg_is_asked_before_the_test_root(chooser: str) -> None:
     """Order is load-bearing and it is not obvious.
 
     A differential design has a pytest tree too — its unit and integration
     suite — and that tree is not an oracle anything can point at a netlist.
-    Asking `DESIGN_TESTS` first would select the golden path for it and run a
+    Asking the test root first would select the golden path for it and run a
     suite of unit tests against a gate netlist, which fails for reasons that
     have nothing to do with the netlist.
     """
-    chooser = text.split("# Derived from what the design carries", 1)[1]
-    gate = chooser.index("${GATE_LEG}")
-    tests = chooser.index("${DESIGN_TESTS}")
+    gate = chooser.index("conform_gate.sh")
+    tests = chooser.index("self.tests")
     assert gate < tests, "the test root is now consulted before the design's own gate leg"
 
 
@@ -110,3 +128,23 @@ def test_the_help_text_still_prints_without_a_design(text: str) -> None:
     assert out.returncode == 0, out.stderr
     for phrase in ("golden", "firmware", "differential", "42"):
         assert phrase in out.stdout, f"--help no longer explains {phrase!r}"
+
+
+def test_the_legs_logs_are_split_by_the_oracle_and_not_by_the_rtl() -> None:
+    """P-0025: a design with hand-written RTL and a golden suite read both legs
+    `absent` after every passing run, because the logs were split by `when:`
+    (pyCircuit or vendored RTL) and the graph looked for a firmware `run.log`.
+    Every log a leg writes per kind of oracle says which kind with `oracle:`,
+    and none of them also carries `when:`."""
+    sys.path.insert(0, str(REPO / "scripts"))
+    import harness as HM
+    arts = HM.artifacts(HM.load())
+    logs = {k: a for k, a in arts.items()
+            if a.get("by", "").startswith("conform-")
+            and a["path"].rsplit("/", 1)[-1] in ("pytest.log", "run.log", "fwsim")}
+    assert len(logs) == 6, sorted(logs)
+    for key, art in logs.items():
+        assert art.get("oracle") in HM.ORACLES, f"{key} is not split by the oracle's kind"
+        assert "when" not in art, f"{key} is split by the kind of RTL as well"
+        wants = "golden" if art["path"].endswith("pytest.log") else "firmware"
+        assert art["oracle"] == wants, f"{key}: {art['path']} is not what a {art['oracle']} oracle writes"

@@ -292,6 +292,11 @@ GRAPH_WHEN = {key: art.get("when", "")
 GRAPH_HDL = {key: art.get("hdl", "")
              for key, art in HM.artifacts(HM.load()).items()}
 
+# Which KIND OF ORACLE writes each box, for the conform legs' logs: a golden
+# suite's `pytest.log` or a firmware run's `run.log` (`Design.oracle`).
+GRAPH_ORACLE = {key: art.get("oracle", "")
+                for key, art in HM.artifacts(HM.load()).items()}
+
 
 def gds_clock_note(meta: dict) -> str:
     """What clock the layout in the GDS box was routed at.
@@ -436,9 +441,16 @@ def graph_for(meta: dict, statuses: dict) -> tuple[dict, list]:
     def other_hdl(key: str) -> bool:
         return bool(GRAPH_HDL.get(key)) and GRAPH_HDL[key] != hdl
 
+    # And a fifth, about the conform legs: which log each writes is the design's
+    # kind of oracle, not its kind of RTL (`mempool` is hand-written RTL with a
+    # golden suite), as the run recorded it. A record from before that row was
+    # drawn by the RTL split, which every design then answered the same way.
+    oracle = meta.get("design_oracle") or ("golden" if gen_rtl else "firmware")
+
     def is_ours(key: str) -> bool:
         when = GRAPH_WHEN.get(key, "")
         return (not other_hdl(key)
+                and (not GRAPH_ORACLE.get(key) or GRAPH_ORACLE[key] == oracle)
                 and (not when or when == ("pycircuit" if gen_rtl else "vendored")))
 
     # Asked of the WRITER, not of the edge. `gds` and `finalv` are `pnr`'s, and

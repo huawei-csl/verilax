@@ -52,8 +52,8 @@ a block is not kept.
 #            not always pass, so its ABSENCE is not evidence of anything. Read
 #            by the freshness check (`harness.py freshness`, TODO #104), which
 #            would otherwise report the stage `absent` forever over a file no
-#            run of this flow has ever written. One row carries it today and a
-#            second should be argued for: an artifact whose absence says nothing
+#            run of this flow has ever written. Four rows carry it today, each
+#            with its argument in `why:`: an artifact whose absence says nothing
 #            is an artifact the graph is nearly not describing
 #   vouches  `never` — an input that can make a stage STALE but can never on its
 #            own make it CURRENT. The freshness check counts it when it is newer
@@ -98,6 +98,16 @@ a block is not kept.
 #            -- `rtl` runs and writes less -- and not an override: a stage only
 #            one front end has is answered in `scripts/design.py`
 #            (PYCIRCUIT_ONLY), and its artifacts drop out with it.
+#   oracle   golden | firmware | differential — which KIND OF ORACLE writes this
+#            file, for the `conform-*` legs' logs. A golden acceptance suite
+#            leaves `pytest.log`, a design's own firmware leaves `run.log` and
+#            the per-program logs under `fwsim/`. `scripts/design.py`
+#            (`Design.oracle`) derives the kind from what the design carries and
+#            `hdl/scripts/conform.sh` runs on the same answer, so the log a leg
+#            writes and the log this graph looks for cannot disagree. It is not
+#            `when:`: `mempool` is hand-written RTL (`when: vendored`) with a
+#            golden suite, and a `when:` split held its legs `absent` against a
+#            firmware log after every passing run (P-0025).
 artifacts:
 ```
 
@@ -349,7 +359,7 @@ artifacts:
     note: each program's own verdict
     from: [simmodel, fwelf]
     by: conform-rtl
-    when: vendored
+    oracle: firmware
     collect: keep
     why: |
       Two inputs, for the reason `lecrep` and `implgate` have two: the claim is
@@ -668,10 +678,32 @@ artifacts:
     path: <build>/conform/rtl/pytest.log
     kind: report
     note: the oracle vs the RTL
-    from: verilog
+    from: [verilog, hwrtl]
     by: conform-rtl
-    when: pycircuit
+    oracle: golden
     at: 3 6
+    why: |
+      Two inputs that are alternatives, not a pair: the RTL a golden suite is
+      pointed at is the `<top>.v` `rtl` emitted, or, for a design whose RTL is
+      written by hand (`mempool`), its own sources (`hwrtl`). Each design keeps
+      the one it has; the other drops out with its stage or its absence.
+```
+
+## Artifact `hwrtl` {#MAN-ART-051}
+<!-- ndf: kind=arch layer=L3 status=draft since=0.1 refines=STG-ART-001 derived-from=harness.yaml -->
+
+```text ndf:normative
+
+  hwrtl:
+    path: designs/<name>/hw/rtl
+    why: |
+      Hand-written RTL, as a flow INPUT: no `by:` because no stage writes it, and
+      no `kind:` because the figure draws only what this repository generates.
+      `hdl/scripts/conform.sh` points the rtl leg of a golden suite at its
+      filelist when `rtl` is n/a and `pnr/config.mk` names `VERILOG_FILES`; a
+      directory, because the filelist's bytes are names and the sources it
+      names are what that verdict is about. A design without one has no such
+      path and nothing is compared.
 ```
 
 ## Artifact `confsyn` {#MAN-ART-021}
@@ -684,10 +716,14 @@ artifacts:
     path: <build>/conform/synth/pytest.log
     kind: report
     note: the same oracle, mapped
-    from: mapped
+    from: [mapped, synthv]
     by: conform-synth
-    when: pycircuit
+    oracle: golden
     at: 6 6
+    why: |
+      `mapped` or `synthv`, whichever this design's `synth` writes (`when:`
+      splits them): a golden suite over hand-written RTL is pointed at ORFS's
+      netlist, as a firmware run is (`confsynfw`).
 ```
 
 ## Artifact `confsynfw` {#MAN-ART-022}
@@ -702,7 +738,7 @@ artifacts:
     note: the firmware, on the netlist
     from: [synthv, fwelf]
     by: conform-synth
-    when: vendored
+    oracle: firmware
     collect: keep
     why: |
       `confsyn`'s counterpart for a design whose oracle is its own firmware rather
@@ -738,7 +774,7 @@ artifacts:
     note: the same oracle, routed
     from: finalv
     by: conform-pnr
-    when: pycircuit
+    oracle: golden
     at: 7 6
 ```
 
@@ -754,7 +790,7 @@ artifacts:
     note: the firmware, on the routed netlist
     from: [finalv, fwelf]
     by: conform-pnr
-    when: vendored
+    oracle: firmware
     collect: keep
     at: 7 7
     why: |
@@ -897,6 +933,14 @@ artifacts:
     by: conform-rtl
     collect: keep
     records: stimulus
+    presence: optional
+    why: |
+      Optional because a golden suite that keeps no tally writes none, and
+      `hdl/scripts/conform.sh` then leaves `compared`/`matched` empty rather
+      than writing a zero (`mempool`'s legs leave none). A suite that tallies
+      (`fir`'s) and every firmware run write it; where it is on disk it is
+      compared like any output, and the leg's required record is `verdict.tsv`
+      beside it.
 ```
 
 ## Artifact `conform-rtl-verdict` {#MAN-ART-029}
@@ -920,6 +964,9 @@ artifacts:
     by: conform-synth
     collect: keep
     records: stimulus
+    presence: optional
+    why: |
+      Optional for `conform-rtl-stimulus`'s reason.
 ```
 
 ## Artifact `conform-synth-verdict` {#MAN-ART-031}
@@ -943,6 +990,9 @@ artifacts:
     by: conform-pnr
     collect: keep
     records: stimulus
+    presence: optional
+    why: |
+      Optional for `conform-rtl-stimulus`'s reason.
 ```
 
 ## Artifact `conform-pnr-verdict` {#MAN-ART-033}

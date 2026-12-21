@@ -11,6 +11,23 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-21 — a conform leg's log is split by the oracle's kind
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `30-interfaces/stages.md`, `30-interfaces/cli.md`, `decisions/` ·
+  prefix `STG`, `CLI` · baseline `spec-v0.1`
+- **Kind:** refined
+- **Source:** `harness.yaml`, `scripts/design.py`, `scripts/harness.py` and
+  `hdl/scripts/conform.sh` at this commit; the two hand-written-RTL designs whose
+  `conform-rtl`/`conform-synth` read `absent` right after returning ok.
+- **Clauses added:** `D-0057`.
+- **Clauses modified:** `STG-ART-001` (an `oracle` row, and what it applies to);
+  `CLI-ENV-001` (a `DESIGN_ORACLE` row); `CLI-FLOW-002` (a `design_oracle` row in
+  `meta.tsv`, which the report's figure reads). No `since=` or baseline change.
+- **Invalidates:** nothing. Every design but the two answers as before.
+
+---
+
 ### 2026-12-21 — the governance API: problems a chore cannot own, problems left untouched, a stale snapshot
 
 - **Author:** agent · **Commit:** this entry's

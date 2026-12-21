@@ -162,16 +162,13 @@ esac
 # design has a pytest tree too, and that tree is its unit and integration suite,
 # not an oracle anything can point at a netlist. The design that brings a script
 # whose whole job is to be pointed at one has already said which is which.
+#
+# The rule lives in `scripts/design.py` (`Design.oracle`), read here as
+# DESIGN_ORACLE, because `harness.yaml`'s `oracle:` key splits this leg's
+# declared artifacts by the same answer: two copies of it let the freshness
+# check look for a firmware `run.log` after a golden suite wrote `pytest.log`.
 GATE_LEG="${REPO_DIR}/designs/${DESIGN}/sim/verif/conform_gate.sh"
-if [ -f "${GATE_LEG}" ]; then
-    ORACLE=differential
-elif [ -n "${DESIGN_TESTS}" ]; then
-    ORACLE=golden
-elif case " ${DESIGN_NA:-} ${DESIGN_UNSERVED:-} " in *" rtlsim "*) false ;; *) true ;; esac; then
-    ORACLE=firmware
-else
-    ORACLE=none
-fi
+ORACLE="${DESIGN_ORACLE:-none}"
 
 # The log each kind leaves behind, so the reuse path below can name the file a
 # reader should open without knowing which kind ran.

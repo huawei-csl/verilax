@@ -2125,6 +2125,7 @@ meta design_ndf     "${DESIGN_NDF}"
 meta design_rtl     "${DESIGN_RTL_ROOT}"
 meta design_hdl     "${DESIGN_HDL:-}"
 meta design_top     "${DESIGN_TOP}"
+meta design_oracle  "${DESIGN_ORACLE:-}"
 meta design_build   "${BUILD_SHOWN}"
 # Which P&R directory this run's numbers came out of. flow_report.py reads
 # pnr.txt for `base` and pnr-<variant>.txt otherwise, so this one row is what

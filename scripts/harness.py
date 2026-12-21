@@ -358,8 +358,13 @@ KINDS = ("clauses", "pyloc", "file", "report", "measured", "dir", "none")
 # is not a general per-design override.
 WHENS = ("pycircuit", "vendored")
 
+# What a design's `conform-*` legs compare against, for the three legs that
+# write a different log per kind of oracle. `Design.oracle` derives it from what
+# the design carries; see the `oracle` entry in `harness.yaml`'s artifacts header.
+ORACLES = ("golden", "firmware", "differential")
 
-def applies(art: dict, gen_rtl: bool, hdl: str = "") -> bool:
+
+def applies(art: dict, gen_rtl: bool, hdl: str = "", oracle: str = "") -> bool:
     """Whether this artifact is one THIS design writes.
 
     No `when:` means every design writes it, which is every artifact but the four
@@ -378,6 +383,12 @@ def applies(art: dict, gen_rtl: bool, hdl: str = "") -> bool:
     # (`--hdl spire`, TODO #168b) has none on disk. `hdl` is the design view's
     # own (`design.py select_hdl`); "" is the `rtl:` block, pyCircuit.
     if art.get("hdl") and art["hdl"] != (hdl or "pycircuit"):
+        return False
+    # `oracle:` narrows the conform legs' logs to the kind of oracle that writes
+    # them: a golden suite's `pytest.log`, a firmware run's `run.log`. Not the
+    # pyCircuit/vendored split -- `mempool`'s RTL is hand-written and its legs
+    # run a golden suite (P-0025).
+    if art.get("oracle") and art["oracle"] != oracle:
         return False
     when = art.get("when", "")
     if not when:
@@ -893,11 +904,12 @@ def stage_io(manifest: dict, design, stage: str, build: str = "",
     """
     arts = artifacts(manifest)
     gen_rtl = design.flow.get("rtl") == DM.RUN
+    oracle = design.oracle
     outs, ins, optional = [], [], []
     prints: dict[str, str] = {}
     for name in writes_of(manifest, stage):
         art = arts[name]
-        if not applies(art, gen_rtl, design.hdl):
+        if not applies(art, gen_rtl, design.hdl, oracle):
             continue
         where = fill(design, art["path"], build, variant)
         outs.append(where)
@@ -905,7 +917,7 @@ def stage_io(manifest: dict, design, stage: str, build: str = "",
             optional.append(where)
         for src in listed(art, "from"):
             source = arts.get(src, {})
-            if not applies(source, gen_rtl, design.hdl):
+            if not applies(source, gen_rtl, design.hdl, oracle):
                 continue
             by = source.get("by")
             if by and design.stage_verdict(by)[0] != DM.RUN:
@@ -1318,7 +1330,8 @@ def cmd_stage_env(args) -> int:
         rows = [f"{art['by']}\t{shell(art['path'])}"
                 for art in arts.values()
                 if art.get("collect") == group and art.get("by")
-                and applies(art, gen_rtl, viewed.hdl if viewed else "")]
+                and applies(art, gen_rtl, viewed.hdl if viewed else "",
+                            viewed.oracle if viewed else "")]
         emit(f"FLOW_COLLECT_{group.upper()}", "\n".join(rows))
     return 0
 
@@ -1765,6 +1778,7 @@ def cmd_check(args) -> int:
             bad += 1
         for field, allowed in (("kind", KINDS), ("collect", ("keep", "stamp")),
                                ("records", ("stimulus",)), ("when", WHENS),
+                               ("oracle", ORACLES),
                                ("hdl", ("pycircuit", *DM.HDLS)),
                                ("presence", ("optional",))):
             value = art.get(field)
