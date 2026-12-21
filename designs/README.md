@@ -67,7 +67,7 @@ each tree's contracts have a check is the coverage table further down.
 | `cv32e40p` | 27 | 43 | 1.6 | 2 | 2 | clean, 2 warnings |
 | `cva6-ara` | 151 | 592 | 3.9 | 10 | 12 | clean, 3 warnings |
 | `cvfpu-fma` | 31 | 68 | 2.2 | 2 | 2 | clean, 3 warnings |
-| `fir` | 84 | 909 | 10.8 | 15 | 11 | clean |
+| `fir` | 86 | 913 | 10.6 | 16 | 11 | clean |
 | `fir10ghz` | 110 | 1556 | 14.1 | 36 | 14 | clean |
 | `h264` | 129 | 387 | 3.0 | 20 | 6 | clean |
 | `ibex` | 33 | 56 | 1.7 | 3 | 2 | clean, 2 warnings |
@@ -232,7 +232,7 @@ discovering it as a file-not-found.
 
 | Design | Manifest | pyCircuit source | Stages run / applicable | Where the implementation is |
 | --- | --- | --- | ---: | --- |
-| `fir` | [`design.yaml`](fir/design.yaml) | `designs/fir/hw/` → `fir6_top` | 23 / 28 | in this repository, written **from** its NDF ([`scripts/ndf2rtl.py`](../scripts/ndf2rtl.py)) |
+| `fir` | [`design.yaml`](fir/design.yaml) | `designs/fir/hw/` → `fir6_top` | 24 / 29 | in this repository, written **from** its NDF ([`scripts/ndf2rtl.py`](../scripts/ndf2rtl.py)) |
 | `fir10ghz` | [`design.yaml`](fir10ghz/design.yaml) | `designs/fir10ghz/hw/` → `fir6_top` | 23 / 28 | in this repository, copied from `fir`'s at `605c58a` and changed from there one logged step at a time (TODO #130) |
 | `rv32i` | [`design.yaml`](rv32i/design.yaml) | `designs/rv32i/hw/` → `rv32i_core` | 22 / 30 | pyCircuit 6, written from the clauses alone against `ndf2rtl.py`'s gates; its suite ([`tests/`](rv32i/tests/)) runs the 606-program corpus on the RTL and on the mapped and routed netlists and compares every port every cycle with a cycle reference over the golden model, and `lec` proves the mapped netlist. Routed to GDS at 1300 ps (figures in [`RESULTS.tsv`](rv32i/RESULTS.tsv)); signoff is PARTIAL — KLayout DRC finds violations, ASAP7 has no LVS deck, the gate-level simulation passes |
 | `aes` | [`design.yaml`](aes/design.yaml) | `designs/aes/hw/` → `aes128_top` | 23 / 28 | written from the tree in pyCircuit 6 ([`hw/`](aes/hw/README.md)); its suite ([`tests/`](aes/tests/)) drives the RTL with the known-answer vectors, VER-GOLD-001's set and the stream programs and compares every port every cycle with a cycle reference over the golden model, on the RTL and on the mapped and routed netlists; a surface map holds `aes_params.py` to the clauses. Routed to GDS at 660 ps in RVT ([`D-0005`](aes/ndf/decisions/D-0005.md); figures in [`RESULTS.tsv`](aes/RESULTS.tsv)); signoff is PARTIAL — KLayout DRC finds violations, ASAP7 has no LVS deck, the gate-level simulation passes |
