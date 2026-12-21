@@ -53,9 +53,10 @@ def _flow_report():
 # ends in `"${STA_LOG}"`. Lifting them by that shape keeps this file honest: an
 # edit to the script that changes what a parser emits shows up here, and one
 # that removes a parser fails the count below rather than silently testing
-# nothing. The programs contain no single quote, which is what makes the
-# non-greedy match safe.
-_AWK = re.compile(r"""\$\(awk '(.*?)'\s*"\$\{STA_LOG\}"\)""", re.S)
+# nothing. The programs contain no single quote, so a program is `[^']*`: a
+# non-greedy `.*?` ran from another `$(awk '` (the slang noise record's, which
+# reads no STA log) across to the next STA log parser's end.
+_AWK = re.compile(r"""\$\(awk '([^']*)'\s*"\$\{STA_LOG\}"\)""")
 
 
 def _programs() -> dict[str, str]:
