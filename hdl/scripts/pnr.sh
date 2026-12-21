@@ -251,10 +251,27 @@ permutes the emitted ${TOP}.v, and ${DESIGN} has none — its config.mk reads it
     VARIANT_TAGS+=("noise-s${SCRAMBLE_SEED}")
     mkdir -p "${WORK}/noise"
     SCRAMBLE_V="${WORK}/noise/${TOP}-s${SCRAMBLE_SEED}.v"
+    # Memory macros the RTL instantiates (gen-rtl.sh's <top>.macros) are read as
+    # black boxes from their liberty views, as synth.sh reads them, so the
+    # elaboration's -check finds them and write_verilog leaves them out (ORFS
+    # reads them from ADDITIONAL_LEFS/LIBS). `memory_collect` after `proc` turns
+    # an inferred memory into a cell write_verilog writes: without it the module
+    # holding one is skipped, and the permuted netlist silently loses it (h264's
+    # dpb and ps). A design with neither reads exactly as before.
+    SCRAMBLE_LIBS=""
+    if [ -s "${BUILD}/${TOP}.macros" ]; then
+        [ -n "${DESIGN_MACRO_VIEWS:-}" ] || die "${DESIGN_BUILD}/${TOP}.macros lists macros and design.yaml names no macro-views:"
+        while read -r m; do
+            [ -n "${m}" ] || continue
+            l="${REPO_DIR}/${DESIGN_MACRO_VIEWS}/lib/${m}.lib"
+            [ -f "${l}" ] || die "macro ${m}: no ${DESIGN_MACRO_VIEWS}/lib/${m}.lib"
+            SCRAMBLE_LIBS="${SCRAMBLE_LIBS}read_liberty -lib ${l}; "
+        done < "${BUILD}/${TOP}.macros"
+    fi
     if [ "${DRY}" != 1 ]; then
         "${YOSYS_EXE}" -q -l "${WORK}/noise/${TOP}-s${SCRAMBLE_SEED}.log" -p \
-            "read_verilog -sv ${BUILD}/${TOP}.v; hierarchy -top ${TOP} -check; proc; \
-rename -scramble-name -seed ${SCRAMBLE_SEED} w:* c:* a:port_id %d; sort; \
+            "${SCRAMBLE_LIBS}read_verilog -sv ${BUILD}/${TOP}.v; hierarchy -top ${TOP} -check; proc; \
+memory_collect; rename -scramble-name -seed ${SCRAMBLE_SEED} w:* c:* a:port_id %d; sort; \
 write_verilog -noattr ${SCRAMBLE_V}" >/dev/null 2>&1 \
             || die "the permuted netlist could not be written — see ${WORK#"${REPO_DIR}/"}/noise/${TOP}-s${SCRAMBLE_SEED}.log"
     fi

@@ -81,10 +81,17 @@ def test_a_seed_yosys_would_refuse_is_refused_first(tmp_path: Path, seed: str) -
 def test_the_pnr_sample_permutes_after_proc_and_hands_orfs_the_result() -> None:
     src = PNR_SH.read_text()
     # One yosys call: elaborate, permute after proc, re-sort, write; ORFS reads that.
-    m = re.search(r'"read_verilog -sv \$\{BUILD\}/\$\{TOP\}\.v; hierarchy -top \$\{TOP\} -check; proc; \\\n'
-                  r'rename -scramble-name -seed \$\{SCRAMBLE_SEED\} w:\* c:\* a:port_id %d; sort; \\\n'
+    m = re.search(r'"\$\{SCRAMBLE_LIBS\}read_verilog -sv \$\{BUILD\}/\$\{TOP\}\.v; hierarchy -top \$\{TOP\} -check; '
+                  r'proc; \\\n'
+                  r'memory_collect; rename -scramble-name -seed \$\{SCRAMBLE_SEED\} w:\* c:\* a:port_id %d; '
+                  r'sort; \\\n'
                   r'write_verilog -noattr \$\{SCRAMBLE_V\}"', src)
     assert m, "pnr.sh's permuted-netlist yosys call moved or changed"
+    # A design with memory macros (h264): each is a black box from its liberty
+    # view, as synth.sh reads it; and an inferred memory is collected into a cell,
+    # or write_verilog skips the module that holds it.
+    assert 'SCRAMBLE_LIBS="${SCRAMBLE_LIBS}read_liberty -lib ${l}; "' in src
+    assert '"${BUILD}/${TOP}.macros"' in src
     assert 'make_args+=(VERILOG_FILES="${SCRAMBLE_V}")' in src
     assert 'VARIANT_TAGS+=("noise-s' in src
     # ORFS's canonicalize hook runs before proc, where a permutation was measured
@@ -166,6 +173,23 @@ def test_a_pnr_floor_records_the_corner_its_slack_was_read_at(tmp_path: Path) ->
     rec = b / "pnr" / "pnr-noise-s2.txt"
     rec.write_text(rec.read_text().replace("deciding_corner\tTT", "deciding_corner\tSS"))
     assert "corner" not in NZ.build_section("pnr", NZ.read_samples(b, "pnr"), "0123abcd", "x")
+
+
+def test_samples_at_an_exploratory_clock_are_their_own(tmp_path: Path) -> None:
+    """W2-P6: h264 closes only at 3.6 ns, an exploratory clock, so its floor is
+    sampled there: pnr.sh names those runs `clk3600ps_noise-s<n>`. They are
+    read only when that clock is asked for, and the floor says the period."""
+    b = _fake_build(tmp_path)
+    for seed in (1, 3):
+        (b / "pnr" / f"pnr-clk3600ps_noise-s{seed}.txt").write_text(
+            f"clock_period_ps\t3600\nsetup_slack_ns\t0.03{seed}\n")
+    assert NZ.clock_tag("3.6") == "clk3600ps_" and NZ.clock_tag(None) == ""
+    assert [s.seed for s in NZ.read_samples(b, "pnr")] == [1, 2]
+    at = NZ.read_samples(b, "pnr", clock=NZ.clock_tag("3.6"))
+    assert [s.seed for s in at] == [1, 3]
+    assert NZ.build_section("pnr", at, "0123abcd", "x")["clock_ps"] == "3600"
+    with pytest.raises(SystemExit):
+        NZ.clock_tag("0")
 
 
 @pytest.mark.parametrize("slack,corner,verdict", [

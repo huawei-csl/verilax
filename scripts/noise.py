@@ -118,8 +118,25 @@ class Sample:
     values: dict[str, str]          # metric -> the string the record printed
 
 
-def sample_paths(build: Path, stage: str, block: str = "") -> dict[int, Path]:
-    """Every seeded record of a stage under a build root, by seed."""
+def clock_tag(clock_ns: str | None) -> str:
+    """pnr.sh's variant tag for `--clock-ns`, `clk<ps>ps_`, or "" for the design's
+    own clock. A sample taken at an exploratory clock is `pnr-clk<ps>ps_noise-s<n>`
+    (pnr.sh orders the clock's tag before the seed's)."""
+    if not clock_ns:
+        return ""
+    try:
+        ps = round(float(clock_ns) * 1000)
+    except ValueError:
+        raise SystemExit(f"noise: --clock-ns wants nanoseconds, got {clock_ns!r}")
+    if ps <= 0:
+        raise SystemExit(f"noise: --clock-ns {clock_ns} is no period")
+    return f"clk{ps}ps_"
+
+
+def sample_paths(build: Path, stage: str, block: str = "", clock: str = "") -> dict[int, Path]:
+    """Every seeded record of a stage under a build root, by seed. `clock` is a
+    `clock_tag()`: the pnr samples taken at that exploratory clock, never mixed
+    with those at the design's own."""
     if stage == "synth":
         base = build / "noise" / "synth" / (f"blocks/{block}" if block else "")
         found = {}
@@ -130,8 +147,8 @@ def sample_paths(build: Path, stage: str, block: str = "") -> dict[int, Path]:
         return found
     if stage == "pnr":
         found = {}
-        for p in (build / "pnr").glob("pnr-noise-s*.txt") if (build / "pnr").is_dir() else []:
-            m = re.fullmatch(r"pnr-noise-s(\d+)\.txt", p.name)
+        for p in (build / "pnr").glob(f"pnr-{clock}noise-s*.txt") if (build / "pnr").is_dir() else []:
+            m = re.fullmatch(rf"pnr-{re.escape(clock)}noise-s(\d+)\.txt", p.name)
             if m:
                 found[int(m.group(1))] = p
         return found
@@ -139,9 +156,9 @@ def sample_paths(build: Path, stage: str, block: str = "") -> dict[int, Path]:
 
 
 def read_samples(build: Path, stage: str, block: str = "",
-                 seeds: list[int] | None = None) -> list[Sample]:
+                 seeds: list[int] | None = None, clock: str = "") -> list[Sample]:
     out = []
-    for seed, path in sorted(sample_paths(build, stage, block).items()):
+    for seed, path in sorted(sample_paths(build, stage, block, clock).items()):
         if seeds is not None and seed not in seeds:
             continue
         rec = read_record(path)
@@ -336,7 +353,7 @@ def _seeds(args) -> list[int]:
 
 
 def _run_seed(stage: str, design: str, build: Path, seed: int, block: str, default_build: Path,
-              extra: list[str]) -> int:
+              extra: list[str], clock_ns: str | None = None) -> int:
     if stage == "synth":
         cmd = ["bash", str(REPO_ROOT / "hdl/scripts/synth.sh"), "--design", design,
                "--scramble-seed", str(seed)]
@@ -352,6 +369,8 @@ def _run_seed(stage: str, design: str, build: Path, seed: int, block: str, defau
             raise SystemExit("noise: --block is a synth-only A/B instrument")
         cmd = ["bash", str(REPO_ROOT / "hdl/scripts/pnr.sh"), "--design", design,
                "--scramble-seed", str(seed)]
+        if clock_ns:
+            cmd += ["--clock-ns", clock_ns]
     cmd += extra
     print(f"[noise] {stage} seed {seed}: {' '.join(cmd[1:])}", flush=True)
     return subprocess.run(cmd, cwd=REPO_ROOT).returncode
@@ -361,19 +380,22 @@ def cmd_measure(args) -> int:
     _, build, _ = _paths(args.design, args.build)
     _, default_build, _ = _paths(args.design, None)
     seeds = _seeds(args)
+    if args.clock_ns and args.stage != "pnr":
+        raise SystemExit("noise: --clock-ns samples pnr at an exploratory clock; synth's has none")
+    clock = clock_tag(args.clock_ns)
     failed = []
     for seed in seeds:
         rc = _run_seed(args.stage, args.design, build, seed, args.block or "", default_build,
-                       args.extra)
+                       args.extra, args.clock_ns)
         # pnr's exit 2 is PARTIAL: routed, and the record written, but not closed. A
         # sample that misses timing is still a sample -- its slack is the measurement,
         # and a floor that left out the seeds that do not close would be too small.
-        if rc == 2 and args.stage == "pnr" and seed in sample_paths(build, "pnr"):
+        if rc == 2 and args.stage == "pnr" and seed in sample_paths(build, "pnr", clock=clock):
             print(f"[noise] seed {seed}: routed, not closed (exit 2) — kept as a sample")
         elif rc != 0:
             failed.append((seed, rc))
             print(f"[noise] seed {seed} exited {rc}", file=sys.stderr)
-    samples = read_samples(build, args.stage, args.block or "", seeds)
+    samples = read_samples(build, args.stage, args.block or "", seeds, clock)
     _print_floors(args.stage, samples)
     if failed:
         print(f"[noise] {len(failed)} of {len(seeds)} seeds failed: "
@@ -420,6 +442,12 @@ def build_section(stage: str, samples: list[Sample], commit: str, when: str) -> 
         corners.discard("")
         if len(corners) == 1:
             sec["corner"] = corners.pop()
+        # The period the samples were routed at: the design's own, or the
+        # exploratory clock `measure --clock-ns` asked for (h264 at 3.6 ns).
+        periods = {read_record(s.path).get("clock_period_ps", "") for s in samples}
+        periods.discard("")
+        if len(periods) == 1:
+            sec["clock_ps"] = periods.pop()
     for metric, f in fl.items():
         m = {"samples": [_fmt(v) for v in f.samples], "median": _fmt(f.median),
              "floor": _fmt(f.floor)}
@@ -454,7 +482,7 @@ def cmd_record(args) -> int:
         raise SystemExit("noise: no commit to record — pass --commit")
     wrote = []
     for stage in ("synth", "pnr"):
-        samples = read_samples(build, stage)
+        samples = read_samples(build, stage, clock=clock_tag(args.clock_ns) if stage == "pnr" else "")
         if top_v.is_file():
             stale = [s for s in samples if s.path.stat().st_mtime < top_v.stat().st_mtime]
             if stale:
@@ -849,6 +877,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--stage", choices=("synth", "pnr"), required=True)
     p.add_argument("--block", help="synth one module (an A/B instrument; not recorded)")
     p.add_argument("--build", help="a build root other than the design's own (synth only)")
+    p.add_argument("--clock-ns", help="pnr only: sample at this exploratory clock (pnr.sh --clock-ns)")
     seeds_opts(p)
     p.set_defaults(func=cmd_measure)
 
@@ -857,6 +886,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--build", help="read samples from this build root (default: the design's)")
     p.add_argument("--commit", help="the commit the samples were measured at (default: HEAD)")
     p.add_argument("--date", help="the measurement date (default: today)")
+    p.add_argument("--clock-ns", help="record the pnr samples taken at this exploratory clock")
     p.set_defaults(func=cmd_record)
 
     p = sub.add_parser("show", help="every design's floor, or `unmeasured`")
