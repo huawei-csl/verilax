@@ -61,7 +61,7 @@ cmd_show | function | (args) -> int | the show subcommand (CLI-OUT-003)
 cmd_stages | function | (args) -> int | The stage map — what `scripts/flow.sh --list` prints.
 command_of | function | (stage: dict) -> list[str] | A stage's command lines, each prefixed by how it is run.
 derived | function | (design, template: str) -> str | A path that is a function of the design's name, or "" if it is not one yet.
-digest | function | (path: Path, cap: int = 67108864) -> str | A fingerprint of a path's CONTENT, or "" when it is too big to be worth one.
+digest | function | (path: Path, cap: int = 67108864, skip: tuple[str, ...] = ()) -> str | A fingerprint of a path's CONTENT, or "" when it is too big to be worth one.
 fill | function | (design, text: str, build: str = '', variant: str = 'base') -> str | `<key>` templates resolved to a path that can be stat'd (STG-STAGE-003): unlike `shell()`, values are substituted, not left as `${…}`
 fingerprint | function | (path: Path, how: str = '') -> str | `digest()`, unless the artifact says which part of the file a stage reads.
 freshness | function | (manifest: dict, design, build: str = '', variant: str = 'base') -> dict[str, dict] | Every stage of one design: is what it last wrote still current?
@@ -82,6 +82,7 @@ ndf_feeds | function | (manifest: dict) -> dict[str, list[tuple[str, str]]] | st
 print_todo | function | (data: dict, problems: list[dict] | None = None, agents: dict[str, dict] | None = None, inflight: tuple[list[dict], float] | None = None) -> None | governance: the burn-down report prints, after what waits on the user and with every unowned problem; a row meridian has an agent on is marked ▶ (`agents`, `meridian_agents()` unless given); `inflight`, when given, is printed after what waits on the user as the short list of work in flight
 print_worktrees | function | (primary: Path, by_id: dict[str, dict]) -> None | governance: the worktree list report prints
 read_stamp | function | (path: Path) -> dict | A stage's own record of what it read and wrote, as `{meta, in, out}`.
+stamp_input | function | (stamp: dict, where: str) -> dict | What a stamp recorded for one input, however either side spells its path (STG-FRESH-004).
 read_yaml | function | (text: str) -> dict | `harness.yaml`'s text, parsed by `scripts/manifest.py` (TODO #197).
 resolve | function | (design, name: str, role: dict) -> dict | One role of one design: verdict, path, and which binding produced it.
 role_classes | function | (role: dict) -> list[str] | a role's classes: as a list, a single name becoming a one-item list

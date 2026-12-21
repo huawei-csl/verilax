@@ -112,10 +112,14 @@ make          the file with every backslash-newline replaced by a space, then pe
               whitespace made one space, stripped; empty lines dropped
 keys <k>...   per key, in order: `<k>\t<value>`, the value of the first line that starts
               with `<k>:`, cut at its first `#` and stripped; "" when there is none
+except <g>... a directory's digest as above, over only the files whose path relative to
+              the directory matches none of the globs (`fnmatch`, `*` crossing `/`)
 ```
 
 A comment, a blank line or a re-aligned column does not move a `make`
-fingerprint; an assignment changed, added or removed does. The text is not
+fingerprint; an assignment changed, added or removed does. A file under an
+`except` glob does not move an `except` fingerprint; any other file does
+([[D-0056]]). The text is not
 expanded, because an expanded path differs between checkouts ([[D-0033]]).
 
 ## The stamp {#STG-FRESH-004}
@@ -137,7 +141,10 @@ out<TAB><path><TAB><mtime><TAB><bytes><TAB>-
 
 Inputs carry a digest where one is affordable, and an input with a
 `fingerprint:` carries its fingerprint ([[STG-FRESH-003]]). Outputs carry none, because the
-run's own `MANIFEST.tsv` already hashes them. A stamp that is missing, or that
+run's own `MANIFEST.tsv` already hashes them. A stamp row MUST answer for an input
+however either side spells its path: repository-relative or absolute, or
+through a link to the same file, as a frozen copy's build root is
+([[D-0056]]). A stamp that is missing, or that
 has any data line not of this shape, MUST be read as absent. A broken stamp
 must never be able to make a stale stage look current, and an absent one makes
 the stage stale under rule 11 of [[STG-FRESH-002]].

@@ -26,6 +26,9 @@ nobody else can see. This keeps a tracked ledger per design instead:
     audit [PATH…] [--summary]      every line of the reports that states a figure,
                                    and whether it is cited; and every line citing
                                    a commit main does not have (`unresolved`)
+    moves MSGFILE                  the `commit-msg` hook: a staged change to a
+                                   ledger's DRC count (EXPLAINED) is refused
+                                   unless the message gives old → new and a reason
 
 Columns of a ledger row:
 
@@ -834,6 +837,92 @@ def audit(paths: list[Path], repo: Path = REPO,
     return out
 
 
+# ── moves: a DRC count that changes says why ─────────────────────────────────
+
+# Figures whose every change a commit message must explain. A DRC count moved by
+# a re-route, a deck change or a recount reads the same in a table, and three did
+# move with no word (917 → 794 own cells in a subject-only commit); the rule the
+# user set on 2026-12-14 is that each one says old → new and why.
+EXPLAINED = ("drc_own", "drc_library")
+ARROW = r"\s*(?:→|->|=>|⟶)\s*"
+# Digit groups a person writes: `1 238`, `1,238`, `1 238` (narrow or thin space).
+GROUPED = re.compile(r"(?<=\d)[ ,\u2009\u202f\u00a0](?=\d{3}(?!\d))")
+REASON_WORDS = 3
+_NOT_REASON = {"drc", "own", "library", "base", "count", "cells", "violations", "the", "to",
+               "from", "a", "an", "of", "and"}
+
+
+def _ledger_rows(spec: str, repo: Path) -> dict[tuple[str, str, str], str] | None:
+    """`(figure, variant, corner) -> value` of the explained figures in a blob
+    (`HEAD:<path>`, `:<path>` for the index); None when the blob does not exist."""
+    got = git("show", spec, repo=repo)
+    if got.returncode != 0:
+        return None
+    rows, cols = {}, None
+    for line in got.stdout.splitlines():
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        if cols is None:
+            cols = parts
+            continue
+        r = dict(zip(cols, parts))
+        if r.get("figure") in EXPLAINED:
+            rows[(r["figure"], r.get("variant", ""), r.get("corner", ""))] = r.get("value", "")
+    return rows
+
+
+def staged_moves(repo: Path = REPO) -> list[tuple[str, str, str, str, str]]:
+    """Every explained figure the index changes or removes against HEAD, as
+    (design, figure, variant, old, new); new is "" for a removed row. A row
+    added where none was is a first measurement, not a move."""
+    paths = git("diff", "--cached", "--name-only", "--", "designs/*/RESULTS.tsv",
+                repo=repo).stdout.split()
+    out = []
+    for rel in paths:
+        old = _ledger_rows(f"HEAD:{rel}", repo) or {}
+        new = _ledger_rows(f":{rel}", repo) or {}
+        for key, was in old.items():
+            now = new.get(key, "")
+            if now != was:
+                out.append((rel.split("/")[1], key[0], key[1], was, now))
+    return out
+
+
+def _paragraphs(text: str) -> list[str]:
+    lines = [ln for ln in text.splitlines() if not ln.startswith("#")]
+    return [p for p in re.split(r"\n\s*\n", "\n".join(lines)) if p.strip()]
+
+
+def explained(message: str, design: str, figure: str, old: str, new: str) -> bool:
+    """Whether a commit message explains one move: a paragraph that gives
+    `<old> → <new>` (`->` too; digit groups may be spaced or comma'd) and at
+    least REASON_WORDS words besides the numbers and the figure's own name."""
+    want = re.compile(r"(?<![\d.])" + re.escape(old) + ARROW
+                      + (re.escape(new) if new else r"\S+") + r"(?![\d.])")
+    for para in _paragraphs(message):
+        flat = GROUPED.sub("", para)
+        if not want.search(flat):
+            continue
+        rest = want.sub(" ", flat)
+        words = [w for w in re.findall(r"[A-Za-z][A-Za-z'-]+", rest)
+                 if w.lower() not in _NOT_REASON and w.lower() not in (design.lower(), figure)
+                 and not w.startswith(("drc_", "DRC_"))]
+        if len(words) >= REASON_WORDS:
+            return True
+    return False
+
+
+def unexplained(message: str, repo: Path = REPO) -> list[str]:
+    """The staged DRC moves `message` does not explain, one line each."""
+    out = []
+    for design, figure, variant, old, new in staged_moves(repo):
+        if not explained(message, design, figure, old, new):
+            out.append(f"designs/{design}/RESULTS.tsv: {figure} ({variant}) "
+                       f"{old} → {new or 'removed'}")
+    return out
+
+
 # ── CLI ──────────────────────────────────────────────────────────────────────
 
 def main(argv: list[str] | None = None) -> int:
@@ -858,6 +947,8 @@ def main(argv: list[str] | None = None) -> int:
     au.add_argument("--summary", action="store_true", help="one line per file")
     gt = sub.add_parser("gate")
     gt.add_argument("--base", required=True)
+    mv = sub.add_parser("moves")
+    mv.add_argument("message", type=Path, help="the commit message file")
     a = ap.parse_args(argv)
 
     if a.cmd == "collect":
@@ -917,6 +1008,15 @@ def main(argv: list[str] | None = None) -> int:
                   "another repository's id is named as such (`pyCircuit <id>`, a "
                   "submodule's pin)", file=sys.stderr)
         return 1 if hits else 0
+    if a.cmd == "moves":
+        bad = unexplained(a.message.read_text(errors="replace"))
+        for b in bad:
+            print(f"results: a DRC count moved with no explanation — {b}", file=sys.stderr)
+        if bad:
+            print("results: say in the message what moved it, as `<design> <figure> "
+                  "<old> → <new>: <why>` (a re-route, a deck change, a recount); every "
+                  "DRC count that changes says why", file=sys.stderr)
+        return 1 if bad else 0
     return 2
 
 

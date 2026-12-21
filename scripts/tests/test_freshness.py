@@ -636,18 +636,61 @@ def test_a_stamp_from_before_the_config_was_an_input_does_not_vouch_for_it(
 
 
 def test_check_refuses_a_fingerprint_it_cannot_take(monkeypatch, capsys) -> None:
-    """`harness.py check` holds the field to its two forms, and to hand-written
-    inputs: a digest of part of a file a stage WRITES would let the stage's own
-    output look unchanged."""
+    """`harness.py check` holds the field to its three forms, and `make` and
+    `keys` to hand-written inputs: reading part of a generated file as if it were
+    a configuration's text would let a regenerated one look unchanged. `except`
+    names the files of a generated directory no reader opens, so it may sit on
+    one -- `socpkg` carries it -- but it must name them."""
     manifest = copy.deepcopy(MANIFEST)
     for art, how in (("pnrcfg", "sha1"), ("vt", "keys"), ("sdc", "make vt"),
-                     ("gds", "make")):
+                     ("gds", "make"), ("socpkg", "except")):
         manifest["artifacts"][art]["fingerprint"] = how
     monkeypatch.setattr(HM, "load", lambda: manifest)
     assert HM.cmd_check(argparse.Namespace(design=None)) != 0
     text = capsys.readouterr().out
-    for art in ("pnrcfg", "vt", "sdc", "gds"):
+    for art in ("pnrcfg", "vt", "sdc", "gds", "socpkg"):
         assert f"artifact {art}: fingerprint" in text, text
+    assert MANIFEST["artifacts"]["socpkg"]["fingerprint"] == "except doc/*"
+
+
+def test_the_except_fingerprint_leaves_out_the_files_it_names(tmp_path: Path) -> None:
+    """The SoC generator writes `doc/*.md` beside the package `synth` compiles:
+    a reworded register description must not stale a synthesis, and an edited
+    package must."""
+    soc = tmp_path / "soc"
+    _touch(soc / "blocks" / "uart_reg_pkg.sv", OLD, b"package uart; endpackage\n")
+    _touch(soc / "doc" / "uart.md", OLD, b"# UART\n")
+    before = HM.fingerprint(soc, "except doc/*")
+    assert before and before != HM.digest(soc)
+    _touch(soc / "doc" / "uart.md", NEW, b"# UART, reworded\n")
+    _touch(soc / "doc" / "variants" / "v" / "memory-map.md", NEW, b"# map\n")
+    assert HM.fingerprint(soc, "except doc/*") == before
+    _touch(soc / "blocks" / "uart_reg_pkg.sv", NEW, b"package uart2; endpackage\n")
+    assert HM.fingerprint(soc, "except doc/*") != before
+
+
+def test_the_soc_documentation_is_not_an_input_synth_answers_for() -> None:
+    io = HM.stage_io(MANIFEST, VENDORED, "synth", build=VENDORED.build)
+    soc = [w for w in io["in"] if w.endswith("/soc")]
+    assert soc and io["fingerprint"][soc[0]] == "except doc/*", io
+
+
+def test_a_stamp_answers_for_an_input_however_its_path_is_spelt(tmp_path: Path) -> None:
+    """`flow.sh` stamps with a repository-relative build root and the board asks
+    with an absolute one; and a frozen copy's build root is a link to the
+    checkout's. The same file is found under every spelling -- before, the board
+    found no row, never compared the digest, and called a stage whose netlist
+    had only been touched "out of sync" (`rv32i`'s `pnr`)."""
+    rel = "designs/fir/design.yaml"
+    stamp = {"in": {rel: {"sha256": "abc"}}}
+    assert HM.stamp_input(stamp, rel)["sha256"] == "abc"
+    assert HM.stamp_input(stamp, str(REPO_ROOT / rel))["sha256"] == "abc"
+    real = _touch(tmp_path / "real" / "top.v", OLD)
+    (tmp_path / "link").symlink_to(tmp_path / "real")
+    linked = {"in": {str(tmp_path / "link" / "top.v"): {"sha256": "def"}}}
+    assert HM.stamp_input(linked, str(real))["sha256"] == "def"
+    assert HM.stamp_input(linked, str(tmp_path / "other.v")) == {}
+    assert HM.stamp_input({}, rel) == {}
 
 
 # ---------------------------------------------------------------- the driver

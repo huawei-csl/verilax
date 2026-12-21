@@ -63,6 +63,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as _dt
+import fnmatch
 import hashlib
 import importlib.util
 import json
@@ -674,16 +675,21 @@ def age(path: Path) -> dict | None:
             "bytes": sum(s.st_size for _, s in files)}
 
 
-def digest(path: Path, cap: int = DIGEST_CAP) -> str:
+def digest(path: Path, cap: int = DIGEST_CAP, skip: tuple[str, ...] = ()) -> str:
     """A fingerprint of a path's CONTENT, or "" when it is too big to be worth one.
 
     A file is its own sha256. A directory is the sha256 of its sorted
     `relpath size sha256` lines, so a file added, removed, renamed or edited
     anywhere under it moves the digest and a touch does not. "" is not a
     failure — it is the honest answer that mtime is all this check can afford
-    here, and every row that rests on it says which it used.
+    here, and every row that rests on it says which it used. `skip`: globs over
+    a directory's relative paths whose files are left out (`fingerprint: except`).
     """
     files = _files(path)
+    if skip and path.is_dir():
+        files = [(p, st) for p, st in files
+                 if not any(fnmatch.fnmatchcase(p.relative_to(path).as_posix(), g)
+                            for g in skip)]
     if not files or sum(s.st_size for _, s in files) > cap:
         return ""
     if len(files) == 1 and files[0][0] == path:
@@ -706,7 +712,7 @@ def _sha256(path: Path) -> str:
 
 
 # What an artifact's `fingerprint:` may say: the part of a file a stage reads.
-FINGERPRINTS = ("make", "keys")
+FINGERPRINTS = ("make", "keys", "except")
 
 
 def fingerprint(path: Path, how: str = "") -> str:
@@ -725,6 +731,9 @@ def fingerprint(path: Path, how: str = "") -> str:
       copy, and the same text must give the same fingerprint in all of them.
     - `keys <k>...`: the values of those top-level keys, in that order, read
       the way `scripts/design.py` reads them; a missing key reads as empty.
+    - `except <glob>...`: a directory's digest without the files those globs
+      match. The SoC generator writes documentation beside the package `synth`
+      compiles, and a reworded `doc/uart.md` must not stale a synthesis.
 
     "" when the file cannot be read, which, as for `digest()`, means only mtime
     can answer.
@@ -732,6 +741,8 @@ def fingerprint(path: Path, how: str = "") -> str:
     if not how:
         return digest(path)
     kind, _, rest = how.partition(" ")
+    if kind == "except":
+        return digest(path, skip=tuple(rest.split()))
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
@@ -805,6 +816,35 @@ def read_stamp(path: Path) -> dict:
         role, where, mtime, size, sha = parts
         got[role][where] = {"mtime": mtime, "bytes": size, "sha256": sha}
     return got
+
+
+def stamp_input(stamp: dict, where: str) -> dict:
+    """What a stamp recorded for one input, however either side spells its path.
+
+    `flow.sh` stamps with the build root it was given, which is repository-
+    relative (`designs/rv32i/build/rv32i_core.v`); the board asks with the root
+    it reads from the run's record, which is absolute. Looking the one up by the
+    other's spelling found nothing, so every board called a stage whose netlist
+    had merely been touched "out of sync" -- the digest that would have cleared
+    it was never compared. A frozen copy (`.flow-src/`) links its build root back
+    to the checkout's, so the last resort is the file the two names resolve to.
+    {} when the stamp has no row for it.
+    """
+    ins = stamp.get("in", {}) if stamp else {}
+    if where in ins:
+        return ins[where]
+    if os.path.isabs(where):
+        rel = _rel(Path(where))
+        if rel in ins:
+            return ins[rel]
+    try:
+        real = (REPO_ROOT / where).resolve()
+        for key, row in ins.items():
+            if (REPO_ROOT / key).resolve() == real:
+                return row
+    except OSError:
+        pass
+    return {}
 
 
 def write_stamp(design, stage: str, io: dict[str, list[str]], meta: dict,
@@ -999,7 +1039,7 @@ def freshness(manifest: dict, design, build: str = "",
         newer = [w for w in present if ages[w]["mtime"] > oldest]
         touched = []
         for where in newer:
-            was = row["stamp"].get("in", {}).get(where, {})
+            was = stamp_input(row["stamp"], where)
             now = input_digest(io, where)
             if was.get("sha256") and was["sha256"] != "-" and now and was["sha256"] == now:
                 touched.append(where)          # newer mtime, same bytes
@@ -1738,11 +1778,11 @@ def cmd_check(args) -> int:
                 print(f"artifact {name}: fingerprint {how!r} is not one of "
                       f"{', '.join(FINGERPRINTS)}")
                 bad += 1
-            elif (kind_ == "keys") != bool(keys_.split()):
-                print(f"artifact {name}: fingerprint {how!r} — `keys` names the keys, "
-                      f"and only `keys` does")
+            elif (kind_ in ("keys", "except")) != bool(keys_.split()):
+                print(f"artifact {name}: fingerprint {how!r} — `keys` names the keys and "
+                      f"`except` the globs, and nothing else takes arguments")
                 bad += 1
-            if art.get("by"):
+            if art.get("by") and kind_ != "except":
                 print(f"artifact {name}: fingerprint on a file a stage writes — it is "
                       f"for a hand-written input")
                 bad += 1

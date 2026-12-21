@@ -11,6 +11,25 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-21 — "out of sync" asks the stamp; a generated directory's docs are no input
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `20-behavior/freshness.md`, `30-interfaces/stages.md`,
+  `30-interfaces/messages.md`, `decisions/D-0056.md` · prefixes `STG` `D` ·
+  baseline `spec-v0.1`
+- **Kind:** refined, decision
+- **Source:** `scripts/harness.py`, `scripts/flow_report.py` and `harness.yaml`
+  at this commit; the boards of `rv32i` and `cva6-ara` ([[D-0056]]).
+- **Clauses added:** `D-0056`
+- **Clauses modified:** `STG-FRESH-003` (the `except <glob>...` fingerprint),
+  `STG-FRESH-004` (a stamp row answers for an input under any spelling of its
+  path), `STG-ART-001` (`fingerprint` takes `except`, which may sit on a
+  generated artifact; `make` and `keys` still may not). No `since=` or baseline
+  change.
+- **Invalidates:** `cva6-ara`'s `synth`, `rtlsim` and `fw` stamps (stale once).
+
+---
+
 ### 2026-12-21 — a noise sample for a design that reads its own SystemVerilog
 
 - **Author:** agent · **Commit:** this entry's

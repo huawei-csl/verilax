@@ -430,3 +430,43 @@ def test_the_signoff_cell_is_the_gates_verdict_where_the_bar_is_met():
     short = dict(met, verdict=["NOT SIGNED OFF"], verdict_said=["by the 2026-12-14 bar: drc: 48"])
     assert RL.signoff_verdict(short, "PARTIAL") == \
         "PARTIAL (drc violations, lvs unsupported, glsim pass)"
+
+
+# ── moves: a DRC count that changes says why ─────────────────────────────────
+
+def _drc(value: str, figure: str = "drc_own") -> dict[str, str]:
+    return dict(_row(value), figure=figure, unit="count")
+
+
+def _stage_ledger(repo: Path, rows: list[dict[str, str]]):
+    RL.write_ledger(repo / "designs" / "d" / "RESULTS.tsv", "d", rows)
+    _git(repo, "add", "designs/d/RESULTS.tsv")
+
+
+def test_a_staged_drc_move_is_found_and_a_first_measurement_is_not(repo: Path):
+    _stage_ledger(repo, [_row("453"), _drc("917")])
+    assert RL.staged_moves(repo) == []          # HEAD has no ledger: a first measurement
+    _git(repo, "commit", "-q", "-m", "ledger")
+    _stage_ledger(repo, [_row("460"), _drc("794"), _drc("22", "drc_library")])
+    assert RL.staged_moves(repo) == [("d", "drc_own", "base", "917", "794")]
+    _stage_ledger(repo, [_row("460")])
+    assert RL.staged_moves(repo) == [("d", "drc_own", "base", "917", "")]
+
+
+def test_a_commit_message_must_give_old_new_and_a_reason(repo: Path):
+    _stage_ledger(repo, [_drc("1238")])
+    _git(repo, "commit", "-q", "-m", "ledger")
+    _stage_ledger(repo, [_drc("1190")])
+    assert RL.unexplained("d: re-sign off\n", repo)
+    assert RL.unexplained("d: re-sign off\n\nd drc_own 1238 → 1190\n", repo)
+    assert RL.unexplained("d: 1238 → 11900 because the deck changed\n", repo)
+    assert not RL.unexplained("d: re-sign off\n\nd drc_own 1 238 → 1,190: the deck "
+                              "dropped the via rule\n", repo)
+    assert not RL.unexplained("d: 1238 -> 1190 after the re-route moved the fill\n", repo)
+    # A git comment line is not part of the message.
+    assert RL.unexplained("d\n\n# 1238 → 1190 because the deck changed\n", repo)
+
+
+def test_the_commit_msg_hook_refuses_an_unexplained_drc_move():
+    hook = (REPO_ROOT / ".githooks" / "commit-msg").read_text()
+    assert "results_ledger.py\" moves" in hook

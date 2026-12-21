@@ -3285,12 +3285,12 @@ def out_of_sync_now(meta: dict, stages_: list[str]) -> dict[str, dict]:
         if not outs or not io["in"]:
             continue
         oldest = min(HM.age(HM.REPO_ROOT / w)["mtime"] for w in outs)
-        stamp = HM.read_stamp(HM.stamp_path(design, name, build)).get("in", {})
+        stamp = HM.read_stamp(HM.stamp_path(design, name, build))
         for w in io["in"]:
             a = HM.age(HM.REPO_ROOT / w)
             if not a or a["mtime"] <= oldest:
                 continue
-            was = stamp.get(w, {}).get("sha256")
+            was = HM.stamp_input(stamp, w).get("sha256")
             if was and was != "-" and HM.input_digest(io, w) == was:
                 continue
             out[name] = {"out_time": oldest, "why": (
