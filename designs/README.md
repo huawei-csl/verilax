@@ -72,7 +72,7 @@ each tree's contracts have a check is the coverage table further down.
 | `h264` | 129 | 387 | 3.0 | 20 | 6 | clean |
 | `ibex` | 33 | 56 | 1.7 | 3 | 2 | clean, 2 warnings |
 | `jpegdec` | 51 | 181 | 3.5 | 12 | 1 | clean |
-| `mempool` | 209 | 1231 | 5.9 | 49 | 15 | clean, 1 warning |
+| `mempool` | 209 | 1253 | 6.0 | 49 | 15 | clean, 1 warning |
 | `mempool-pulp` | 23 | 117 | 5.1 | 14 | 1 | clean |
 | `ringnoc` | 96 | 411 | 4.3 | 10 | 10 | clean |
 | `rv32i` | 97 | 599 | 6.2 | 10 | 9 | clean |
