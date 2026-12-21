@@ -17,6 +17,13 @@ runs against three artifacts without any leg claiming more than it checked:
 Unmarked tests need no artifact — the golden model's own criteria, the tables,
 the surface map — or drive the Spire source under Spire's interpreter (the
 `*_spire.py` benches, which skip without Spire at its pin): the `unit` stage.
+
+  slow        every test in a `test_*_spire.py`, derived here by file. The
+              interpreter runs the decoder at about 50 cycles a second, and a
+              bench takes up to half an hour (`test_dbf_spire.py` 1 829 s,
+              `test_top_spire.py` 1 520 s, measured at 209f4e7c). A
+              whole-repository `pytest` leaves them out (the root conftest.py);
+              `unit` and any run that names this directory still run them.
 """
 
 from __future__ import annotations
@@ -45,6 +52,9 @@ def pytest_collection_modifyitems(items):
     for item in items:
         if "sim" in getattr(item, "fixturenames", ()):
             item.add_marker(pytest.mark.needs_sim)
+        if item.path.parent == HERE and item.path.name.startswith("test_") \
+                and item.path.name.endswith("_spire.py"):
+            item.add_marker(pytest.mark.slow)
 
 
 @pytest.fixture(scope="session")

@@ -128,7 +128,7 @@ extra; nothing else imports it:
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # pyyaml + pytest; ".[dev,plots]" adds matplotlib
 .venv/bin/python -m pytest scripts/tests    # this repository's own tooling
-.venv/bin/python -m pytest                  # that, plus every design's suite
+.venv/bin/python -m pytest                  # that, plus every design's suite but its `slow` tests
 ```
 
 A design's suite needs that design's generated `build/`; without one its
@@ -435,8 +435,10 @@ taken for a shorter land.
 Not gates — reports, and the checks a fresh worktree cannot run:
 
 ```sh
-python -m pytest                            # scripts/tests plus every design's own suite: they
-                                            #   need the design's build/, so run where one exists
+python -m pytest -n auto                    # scripts/tests plus every design's own suite: they
+                                            #   need the design's build/, so run where one exists;
+                                            #   about two minutes, as it leaves `slow` out (conftest.py;
+                                            #   --slow, or name a design's tests, to run them)
 scripts/freedoms.py ledger                  # each freedom used on main, the check that cleared it,
                                             #   and that check's rung (proof … none)
 scripts/noise.py show                       # each design's measured noise floor, or unmeasured
