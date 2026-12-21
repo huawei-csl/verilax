@@ -111,10 +111,11 @@ two trees MUST be equal byte for byte and MUST NOT be empty. A generator with no
 A design that resolves the role `n/a` (its consuming stages are all `n/a`, or
 the role is optional and nothing binds it) does not owe it, and is not run.
 
-The one `generated` role, `perf-params` ([[D-0017]]), is optional. One design
+Two roles are `generated`. `perf-params` ([[D-0017]]) is optional; one design
 binds it, and this repository does not carry that design, so in a checkout
-without it the real cases are none and the test prints `none` rather than
-passing silently. Toy generators show that it can fail: one writes the time,
+without it it has no case. `constraints` ([[D-0053]]) is owed by every design
+of both classes, and is run for each of them. The test prints the cases it
+holds, so an empty run reads as empty rather than as a pass. Toy generators show that it can fail: one writes the time,
 one writes nothing. It does not check the first sentence of [[HAR-PROV-002]],
 that the script reads the design's NDF tree.
 

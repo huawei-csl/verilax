@@ -33,9 +33,10 @@ sys.modules[SPEC.name] = N2C
 SPEC.loader.exec_module(N2C)
 
 # What each tree states against what its SDC is. Written 2026-12-14; since
-# 2026-12-21 every tree but the clean MemPool pair states its SDC (each tree's
-# CON-BUILD-001 or its clock clause). A design missing here fails
-# `test_every_design_is_pinned`.
+# 2026-12-21 every tree states its SDC (each tree's CON-BUILD-001 or its clock
+# clause; the pulp MemPool tree inherits the clean tree's), which is what lets
+# the `constraints` role be `generated` (the harness tree's D-0053). A design
+# missing here fails `test_every_design_is_pinned`.
 EXPECTED = {
     "fir": "current",           # the generator's output since TODO #186
     "h264": "current",          # the generator's output from its first SDC (TODO #167h)
@@ -43,8 +44,8 @@ EXPECTED = {
     "fir10ghz": "agrees",       # the 70 ps pre-CTS latency is a row (D-0036); fan-out is a design rule
     "aes": "agrees",            # CON-BUILD-001, 660 ps; CON-TIME-001 stays level=tbd (Q-001)
     "rv32i": "agrees",          # CON-BUILD-001, the 1300 ps probe; CON-FMAX-001 stays ⟨TBD⟩ (Q-001)
-    "mempool": "unstated",      # "about 60 gate delays", prose
-    "mempool-pulp": "unstated",  # no 40-constraints at all
+    "mempool": "agrees",        # its build constraints, apart from CON-TIME-001's gate delays
+    "mempool-pulp": "agrees",   # no 40-constraints of its own: the clean tree's, inherited
     "xiangshan": "agrees",      # CON-BUILD-001: D-0012's 500 ps, three clocks, a transition limit
     "ringnoc": "agrees",        # CON-BUILD-001, D-0008's 1000 ps; CON-TIME-001 stays level=tbd (Q-007)
     "cv32e40p": "agrees",       # by reference: the shim sources the PULP suite's SDC
@@ -341,6 +342,19 @@ def test_a_deltas_only_tree_reads_the_clauses_it_inherits():
         tracked = c.meta.get("tracks", "").rsplit("/", 1)[-1]
         if tracked and tracked != c.id:
             assert tracked not in merged, f"{c.id} replaces {tracked}, which is still read"
+
+
+def test_the_pulp_tree_writes_the_clean_trees_constraints():
+    spec = N2C.read_spec("mempool-pulp")
+    clean = N2C.source_trees(REPO_ROOT / "designs" / "mempool-pulp" / "ndf")[0]
+    assert spec.tree == str(clean.relative_to(REPO_ROOT))
+    assert N2C.render(spec).startswith(f"{N2C.MARKER} from {spec.tree} (")
+
+
+def test_every_design_owing_the_role_is_written():
+    """The `constraints` role is `generated`: every design with an SDC has one written."""
+    for design in designs():
+        assert N2C.render(N2C.read_spec(design)), design
 
 
 def test_a_tree_with_no_sources_is_its_own_clauses():

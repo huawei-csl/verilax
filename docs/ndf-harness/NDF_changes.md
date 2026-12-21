@@ -11,6 +11,25 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-21 — the `constraints` role is `generated` (D-0053)
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `10-architecture/manifest/05-roles.md`, `10-architecture/manifest/06-generators.md`,
+  `50-verification/acceptance.md`, `decisions/D-0053.md` · prefixes `MAN`, `VER`, `D` ·
+  baseline `spec-v0.1`
+- **Kind:** decision, refined
+- **Source:** the user's decisions of 2026-12-21; `scripts/ndf2constraints.py --gate`
+  reading every design `current` or `agrees`
+- **Clauses added:** [`D-0053`](decisions/D-0053.md)
+- **Clauses modified:** `MAN-ROLE-006` (`provenance: generated`, its `why:`);
+  `MAN-GEN-004` (`reads:` the tree's `ndf.yaml`, and a note on the row forms, the
+  PULP suite by reference and inherited clauses); `VER-GEN-001` (two generated roles,
+  not one). No `since=` or baseline change.
+- **Invalidates:** `harness.py report`'s survive line, 9 → 10 of 20 (README's headline
+  moves with it). No stage's verdict or artifact changes.
+
+---
+
 ### 2026-12-21 — the program corpus written by a loop: `ndf2programs` exists
 
 - **Author:** agent · **Commit:** this entry's
@@ -28,6 +47,8 @@ and any baseline bump as needing explicit human approval.
 - **Invalidates:** `harness.py report`'s generator count, 6 of 7 → 7 of 7, and
   the roles they own, 12 → 13 of 21. The roles that survive a new NDF are
   unchanged: `program-corpus` stays `hand`.
+
+---
 
 ### 2026-12-21 — `todo-cap`, and claims that live outside the list
 
