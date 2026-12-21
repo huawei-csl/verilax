@@ -32,6 +32,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -118,14 +119,32 @@ def test_the_repository_itself_is_such_a_root():
 
 # ── the run's record goes with its artifacts, and the design keeps its own ──
 
-# Asserts nothing writes fir's own build root while it runs, so every test that
-# does write there (test_design_hdl.py's variant dry run) shares its xdist worker.
+def _written_naming(tops, since_ns: int, needle: str) -> list[Path]:
+    """Files under `tops` written since `since_ns` whose text names `needle`."""
+    out = []
+    for top in tops:
+        for p in (top.rglob("*") if top.exists() else ()):
+            try:
+                st = p.stat()
+                if p.is_file() and st.st_mtime_ns >= since_ns and st.st_size < 1 << 20 \
+                        and needle in p.read_text(errors="replace"):
+                    out.append(p)
+            except OSError:            # removed by whoever else is writing there
+                continue
+    return out
+
+
+# The claim is about this run's own files: nothing it wrote lands under fir's
+# build root or status board. Not "nothing changed there" — in a whole-repository
+# `pytest -n auto` fir's own suite builds its simulator under that root while
+# this test runs (measured at 209f4e7c: `build/sim/obj_dir`, `build/spire`), so
+# what this run wrote is told apart by its `--build` root, a fresh tmp path that
+# its record names (`invocation`, `design_build`) and nothing else can.
 @pytest.mark.xdist_group("fir-build-root")
 def test_a_run_writes_under_the_given_root_and_not_under_the_design(tmp_path):
     own_build = REPO_ROOT / "designs" / "fir" / "build"
     own_reports = REPO_ROOT / "designs" / "fir" / "reports" / "status"
-    before = {p: p.stat().st_mtime_ns for p in own_build.rglob("*")} if own_build.exists() else {}
-    reports_before = sorted(p.name for p in own_reports.iterdir()) if own_reports.exists() else []
+    start = time.time_ns() - 1_000_000_000     # mtime granularity, with a margin
 
     root = tmp_path / "run7"
     r = _run("bash", str(FLOW_SH), "--design", "fir", "--build", str(root),
@@ -143,10 +162,8 @@ def test_a_run_writes_under_the_given_root_and_not_under_the_design(tmp_path):
         (records[0] / "meta.tsv").read_text().splitlines() if "\t" in line)
     assert meta["design_build"] == str(root)
 
-    after = {p: p.stat().st_mtime_ns for p in own_build.rglob("*")} if own_build.exists() else {}
-    assert after == before, "the design's own build root was written during a --build run"
-    reports_after = sorted(p.name for p in own_reports.iterdir()) if own_reports.exists() else []
-    assert reports_after == reports_before
+    leaked = _written_naming((own_build, own_reports), start, str(root))
+    assert leaked == [], "a --build run wrote under the design's own roots"
 
 
 # ── the run's own output is not the tree moving ─────────────────────────────
