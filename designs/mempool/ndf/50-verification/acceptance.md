@@ -15,7 +15,7 @@ paper's. How close a reproduced number has to be is [[VER-TOL-001]]'s
 ## Functional
 
 ### ISA conformance, per core {#VER-ISA-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=ISA-CONF-001,ISA-SET-001,CORE-PE-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=ISA-CONF-001,ISA-SET-001,CORE-PE-001 -->
 
 For every instruction of [[ISA-SET-001]] — RV32IMA and every Xpulpimg
 instruction of [[ISA-XPULP-001]] — a differential test MUST run a core and the
@@ -29,7 +29,7 @@ register before its load has written it. It covers the mechanisms under
 [[ISA-XPULP-001]].
 
 ### Memory model and atomics {#VER-MM-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=SYNC-MM-001,ICN-ORD-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=SYNC-MM-001,ICN-ORD-001 -->
 
 A multi-core test suite MUST show: (a) all 256 cores applying each AMO to one
 word ends in the exact value the operations imply, with every returned old
@@ -41,7 +41,7 @@ store to a bank is visible to its next load of that word. It covers
 [[BANK-AMO-001]], [[BANK-LRSC-001]] and [[SYNC-BAR-001]].
 
 ### Zero-load latency {#VER-LAT-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=ICN-LAT-001,ICN-REACH-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=ICN-LAT-001,ICN-REACH-001 -->
 
 With one request in the system, a test MUST measure the round-trip latency from
 every core to one bank in every tile, and MUST find exactly 1 cycle to its own
@@ -50,7 +50,7 @@ groups. Every core MUST reach every bank. It covers [[ICN-TOP-001]],
 [[ICN-TILE-001]], [[ICN-REM-001]] and [[ICN-DIR-001]].
 
 ### Address map {#VER-ADDR-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=ADDR-VIEW-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=ADDR-VIEW-001 -->
 
 For every legal `s`, an exhaustive test over all 2^18 word offsets MUST show the
 map to (tile, bank, row) is a bijection; that below `2^(t+s+b+2)` each tile's
@@ -61,7 +61,7 @@ It covers [[ADDR-INT-001]], [[ADDR-HYB-001]] and [[ADDR-BIJ-001]].
 ## Reproduction — the L1 interconnect
 
 ### The topology study {#VER-NET-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 origin=tc23#III-C-1 origin-status=interpretation verifies=ICN-THR-001,PRM-TOPO-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=unit origin=tc23#III-C-1 origin-status=interpretation verifies=ICN-THR-001,PRM-TOPO-001 -->
 
 With traffic generators in place of the cores ([[VER-TG-001]]) and uniformly
 random bank destinations, sweeping the load λ from 0 to 0.5 req/core/cycle,
@@ -79,7 +79,7 @@ TopH's throughput MUST exceed Top4's, and its average latency MUST be lower
 than Top4's thanks to its 3-cycle group-local access.
 
 ### The hybrid addressing scheme under load {#VER-HYB-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 origin=tc23#fig5 origin-status=interpretation verifies=ADDR-USE-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=unit origin=tc23#fig5 origin-status=interpretation verifies=ADDR-USE-001 -->
 
 With TopH and generators sending a fraction `p_local` of requests uniformly
 into their own tile's sequential region and the rest uniformly elsewhere, the
@@ -97,7 +97,7 @@ enabling the scheme, unchanged in code (text, verbatim).
 ## Reproduction — the instruction path, AXI tree and DMA
 
 ### The instruction-cache ablation {#VER-IC-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 origin=tc23#IV-B origin-status=verbatim verifies=IC-001,PRM-L0-001,PRM-L1I-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=none origin=tc23#IV-B origin-status=verbatim verifies=IC-001,PRM-L0-001,PRM-L1I-001 -->
 
 Building the six configurations of the paper's Section IV-A and running the
 *small* (fits the L0) and *big* (never fits) kernels, a reproduction MUST
@@ -123,7 +123,7 @@ Fig. 6's per-component bars (≈ 8.2/9.2 mW baseline down to ≈ 2.1/4.8 mW)
 and Fig. 7's normalized energy SHOULD match in shape.
 
 ### The AXI radix and the RO cache {#VER-AXI-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 origin=tc23#V-E origin-status=verbatim verifies=AXI-TREE-001,PRM-AXIR-001,PRM-ROC-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=none origin=tc23#V-E origin-status=verbatim verifies=AXI-TREE-001,PRM-AXIR-001,PRM-ROC-001 -->
 
 Running *matmul* with a cold cache, against a non-hierarchical AXI
 interconnect with no cache, a reproduction MUST find: the RO cache performs
@@ -132,7 +132,7 @@ speeds up by 1.59×; radix 16 (one RO cache) by 1.54×; the DMA's performance is
 independent of the radix.
 
 ### DMA backend count {#VER-DMA-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 origin=tc23#fig10 origin-status=interpretation verifies=DMA-ARCH-001,PRM-DMABE-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=review origin=tc23#fig10 origin-status=interpretation verifies=DMA-ARCH-001,PRM-DMABE-001 -->
 
 Measuring the utilization of the four group AXI master ports for transfers of
 8 KiB to 512 KiB, a reproduction MUST recover Fig. 10:
@@ -150,7 +150,7 @@ backends, and a collapse at 16 because no backend can burst.
 ## Reproduction — the benchmarks
 
 ### Kernel performance and power {#VER-KERN-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 origin=tc23#tab1 origin-status=verbatim verifies=RT-KERN-001,RT-TOOL-001,CORE-PE-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=none origin=tc23#tab1 origin-status=verbatim verifies=RT-KERN-001,RT-TOOL-001,CORE-PE-001 -->
 
 Each kernel of [[RT-KERN-001]], data in the SPM, on all 256 cores at the
 typical corner, MUST reproduce Table I:
@@ -169,7 +169,7 @@ sleep ([[D-0021]] item 4); power as add-equivalents per core-cycle and GOPS/W
 as OP per add-equivalent ([[D-0020]]).
 
 ### Scaling {#VER-SCALE-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 origin=tc23#fig13 origin-status=interpretation verifies=RT-KERN-001,RT-BM-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=none origin=tc23#fig13 origin-status=interpretation verifies=RT-KERN-001,RT-BM-001 -->
 
 Under weak scaling ([[DEF-WEAK-001]]) against the idealized single core
 ([[VER-IDEAL-001]]), with and without the final barrier, a reproduction MUST
@@ -189,7 +189,7 @@ barrier; matmul's gap from conflicts; memory-bound kernels at least 75 % of
 ideal; about 10 % lost to synchronization in compute-bound kernels.
 
 ### Cycle breakdown {#VER-BRK-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 origin=tc23#fig14 origin-status=interpretation verifies=RT-KERN-001,IC-001,ICN-THR-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=none origin=tc23#fig14 origin-status=interpretation verifies=RT-KERN-001,IC-001,ICN-THR-001 -->
 
 Classifying every core cycle as in [[VER-CNT-001]], a reproduction MUST
 recover Fig. 14, in % of time:
@@ -214,7 +214,7 @@ contradicts itself on the second; [[D-0021]] item 3 says how the report
 states it.
 
 ### Double-buffered kernels {#VER-DBUF-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 origin=tc23#VIII-B-1 origin-status=verbatim verifies=RT-KERN-001,DMA-ARCH-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=none origin=tc23#VIII-B-1 origin-status=verbatim verifies=RT-KERN-001,DMA-ARCH-001 -->
 
 Running [[RT-DBUF-001]]'s kernels from L2, the steady rounds MUST reproduce:
 
@@ -238,7 +238,7 @@ the same mechanism in its cycle breakdown. Its IPCs are the source of the
 headline "0.96 IPC" (§X).
 
 ### Applications {#VER-APP-001}
-<!-- ndf: kind=verif level=should layer=L3 status=draft since=0.1 origin=tc23#VIII-B-2 origin-status=verbatim verifies=RT-OMP-001,RT-HAL-001 -->
+<!-- ndf: kind=verif level=should layer=L3 status=draft since=0.1 gate=none origin=tc23#VIII-B-2 origin-status=verbatim verifies=RT-OMP-001,RT-HAL-001 -->
 
 Against a single-core run of each, a reproduction SHOULD find: histogram
 equalization at 40 % of linear speedup, near its Amdahl bound; ray tracing at
@@ -249,7 +249,7 @@ imbalance.
 ## Reproduction — energy, area, power, timing
 
 ### Energy per instruction {#VER-EPI-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 origin=tc23#fig16 origin-status=verbatim verifies=CORE-PE-001,ADDR-USE-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=none origin=tc23#fig16 origin-status=verbatim verifies=CORE-PE-001,ADDR-USE-001 -->
 
 With every core executing one instruction per cycle on random data, the energy
 per instruction per core MUST reproduce Fig. 16 in proportion:
@@ -267,27 +267,27 @@ and its three ratios: remote/local load 1.8×; a remote load 29 % above a MAC;
 MAC costs 0.2 pJ over `mul` and saves 36 % against `mul` + `add`.
 
 ### Area {#VER-AREA-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=CON-AREA-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=none verifies=CON-AREA-001 -->
 
 The routed group and cluster MUST be reported in mm² and kGE with the
 hierarchical breakdown of [[CON-AREA-002]], and each component's share of its
 parent compared with the paper's.
 
 ### Power {#VER-POW-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=CON-POW-001,CON-METH-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=none verifies=CON-POW-001,CON-METH-001 -->
 
 *matmul*'s power, by [[CON-METH-001]], MUST be reported with the hierarchical
 breakdown of [[CON-POW-001]] and each share compared with the paper's.
 
 ### Timing {#VER-TIME-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=CON-TIME-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=none verifies=CON-TIME-001 -->
 
 The routed cluster MUST be timed at the typical and slow corners; its period
 MUST be reported in gate delays of its technology ([[D-0020]] item 4) against the paper's ≈ 60,
 with the limiting path's class and wire/gate split, and the deepest logic path.
 
 ### Tolerance {#VER-TOL-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=CHR-GOAL-001 depends-on=D-0021,D-0020 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=unit verifies=CHR-GOAL-001 depends-on=D-0021,D-0020 -->
 
 Every reproduced number MUST be judged against the paper's by the tolerance of
 its kind, technology-bound figures in the normalized units of [[D-0020]]
@@ -320,7 +320,7 @@ differs), `not run` (no measurement, naming what owes it).
 ## The checkers, and the configuration
 
 ### Configuration and declared deviations {#VER-STRUCT-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=ARCH-HIER-001,ISA-DEV-001,ICN-ERR-001,CON-TECH-001,PRM-CORES-001,PRM-BANKS-001,PRM-TILES-001,PRM-GROUPS-001,PRM-BANKSZ-001,PRM-OUTST-001,PRM-L0-001,PRM-L1I-001,PRM-AXIW-001,PRM-AXIR-001,PRM-ROC-001,PRM-DMABE-001,PRM-TOPO-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=unit verifies=ARCH-HIER-001,ISA-DEV-001,ICN-ERR-001,CON-TECH-001,PRM-CORES-001,PRM-BANKS-001,PRM-TILES-001,PRM-GROUPS-001,PRM-BANKSZ-001,PRM-OUTST-001,PRM-L0-001,PRM-L1I-001,PRM-AXIW-001,PRM-AXIR-001,PRM-ROC-001,PRM-DMABE-001,PRM-TOPO-001 -->
 
 An audit of the elaborated design MUST confirm every count of
 [[ARCH-HIER-001]] and every parameter default of `parameters.md` as
@@ -333,7 +333,7 @@ that every reported figure names the technology and corner it was measured in
 ([[CON-TECH-001]]).
 
 ### The checkers are checked {#VER-SELF-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=VER-MODEL-001,VER-TG-001,VER-IDEAL-001,VER-CNT-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=unit verifies=VER-MODEL-001,VER-TG-001,VER-IDEAL-001,VER-CNT-001 -->
 
 Before any criterion above is trusted, its checker MUST pass its own test: the
 golden model ([[VER-MODEL-001]]) the RISC-V architectural tests for RV32IMA

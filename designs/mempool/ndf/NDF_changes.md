@@ -4,6 +4,51 @@ Newest entry first. Conventions: [`../../NDF.md`](../../NDF.md) § The change lo
 
 ---
 
+### 2026-12-21 — the verif clauses say how strongly they are checked: gate=
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `50-verification/acceptance.md` · prefix `VER` · baseline `spec-v0.1`
+- **Kind:** refined
+- **Source:** the format's `gate=` key (docs/ndf-harness FMT-META-001, valued from the strength
+  ladder of HAR-FREE-002: the strongest stage that runs a check of the clause today);
+  `design.yaml`'s `flow:` table (`isa` and `lec` unserved; `params`, `impl-gate`,
+  `check-backends`, `sweep` and `model` n/a) and `harness.yaml`'s class defaults (`unit`
+  runs the tests with `-m "not needs_sim and not needs_rtl"`); `hdl/scripts/conform.sh` (the
+  `conform-rtl` leg selects `needs_sim or needs_rtl`, the gate legs `needs_sim`: here only
+  `tests/test_gate_netlists.py`, which runs `hello`, `spm`, `isa`, `latency`, `matmul`,
+  `contend`, `sys` and `lock` on the `tile` configuration); `tests/` and `tests/sw/`;
+  `reports/reproduction/make_report.py`; the decisions that cite each clause; the board's
+  `reports/status/logs/stages.tsv`.
+- **Clauses modified:**
+  - `gate=simulation` — [[VER-ISA-001]], [[VER-MM-001]], [[VER-LAT-001]], [[VER-ADDR-001]]:
+    the self-checking programs the conform legs run on the tile's RTL and gate netlists check
+    part of each — `isa.c` the instructions' results (not the differential against a golden
+    model, whose `isa` stage is unserved), `contend.c`, `lock.c` and `isa.c` the AMOs and
+    LR/SC (no litmus shapes), `latency.c` the 1/3/5 cycles, `spm.c` one core's writes read
+    back by another and each core's sequential region.
+  - `gate=unit` — [[VER-NET-001]], [[VER-HYB-001]], [[VER-TOL-001]], [[VER-STRUCT-001]],
+    [[VER-SELF-001]]: checked in part by unit-stage tests only — `test_net.py`'s generators on
+    small TopH/Top1/Top4 models (zero-load mix, saturation, `p_local` = 1 at 1 cycle; the
+    256-core curves are a report script's, not a stage's); `test_reproduction_report.py`'s
+    ledger lint (VER-TOL-001's kinds, four verdicts, a cause for `deviates`, every criterion
+    judged); the design point's elaboration and the core and bank counts the all-pairs sweep
+    reaches (no parameter audit, no ICN-ERR-001 or deviation check); `counters.c` (the six
+    classes sum to `mcycle`, RTL only) and the generators' latency mix (no golden model, no
+    idealized core).
+  - `gate=review` — [[VER-DMA-001]]: [[D-0033]] records Fig. 10 measured on the 256-core
+    design point and its verdict per curve; no stage measures port utilization
+    (`test_rtl_sim.py`'s backend-count test checks only the moved data).
+  - `gate=none` — [[VER-IC-001]], [[VER-AXI-001]], [[VER-KERN-001]], [[VER-SCALE-001]],
+    [[VER-BRK-001]], [[VER-DBUF-001]], [[VER-APP-001]], [[VER-EPI-001]], [[VER-AREA-001]],
+    [[VER-POW-001]], [[VER-TIME-001]]: no stage checks what they state. The kernels and
+    applications run in `unit` for correctness only; their numbers come from report scripts
+    and the reproduction ledger re-renders them without failing on a verdict; area, timing and
+    power are `pnr`'s and `power`'s, which the ladder does not rank; the tests of the power
+    breakdown and the SRAM energy views check the measuring tools, not the figures; the
+    decisions citing these clauses fix how to measure, not a verdict.
+- Metadata only; no body, `since=` or baseline change.
+- **Invalidates:** nothing measured. `ndf.py coverage`'s "no gate=" line moves from 21 to 0.
+
 ### 2026-12-21 — the constraints the flow builds against, stated as a clause of their own
 
 - **Author:** agent · **Commit:** this entry's
