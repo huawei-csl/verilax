@@ -16,6 +16,8 @@ function did not change declares the claim in `designs/<name>/diff-equiv.yaml`:
         base: <commit>             # the commit whose RTL is the reference (gold)
         match: ports registers     # the cut-points: what eqy may pair by name
         depth: '5'                 # optional: the induction length (default 5)
+        sat-timeout: '600'         # optional: seconds one SAT instance may take (default 600)
+        abc-timeout: '1800'        # optional: seconds ABC may take on one partition (default 1800)
         why: |
           what the transformation was, and why the function is claimed unchanged
 
@@ -25,6 +27,17 @@ the port wrapper), once from `base` and once from the tree as it is, and both ar
 read by yosys's slang front end as the SystemVerilog pyCircuit emitted, with no
 sv2v in between. eqy then partitions the pair at the declared cut-points and
 proves each partition with yosys `sat` (temporal induction).
+
+A partition `sat` cannot close within `sat-timeout` seconds per SAT instance is
+UNKNOWN to it, and if the partition holds no register of its own (every register
+is a cut-point, so it is combinational between them) ABC's `iprove` gets it next,
+capped at `abc-timeout`: both sides flattened, every undefined value made a free
+input on BOTH sides, the two mitred and proved equal for every input. That is a
+stronger claim than eqy's, which lets the reference's undefined bits be anything,
+so a proof by ABC is a proof here; a difference ABC finds is not a refusal (it may
+be one of those bits) and leaves the partition UNKNOWN. Decided by the user on
+2026-12-21 (docs/ndf-harness D-0055): `sat` first, ABC for what it leaves. The
+row's `why` says how many partitions each engine proved.
 
 The cut-points are a declaration, not a default eqy guesses. Nothing is paired
 by name unless the design named it: `ports` pairs the wrapper's ports,
@@ -105,10 +118,13 @@ def load_checks(design_dir: Path) -> dict[str, dict]:
         src = Path(c["source"])
         if src.is_absolute() or ".." in src.parts:
             raise Refused(f"{path}: check {name!r}: source must be relative, inside the design")
-        depth = c.get("depth", "5")
-        if not depth.isdigit() or int(depth) < 1:
-            raise Refused(f"{path}: check {name!r}: depth {depth!r} is not a positive integer")
-        out[name] = dict(c, match=words, depth=int(depth))
+        nums = {}
+        for key, default in (("depth", "5"), ("sat-timeout", "600"), ("abc-timeout", "1800")):
+            v = c.get(key, default)
+            if not v.isdigit() or int(v) < 1:
+                raise Refused(f"{path}: check {name!r}: {key} {v!r} is not a positive integer")
+            nums[key.replace("-", "_")] = int(v)
+        out[name] = dict(c, match=words, **nums)
     return out
 
 
@@ -267,11 +283,92 @@ def tool_env() -> dict[str, str]:
     return env
 
 
+SAT_TIMEOUT_LINE = "Interrupted SAT solver: TIMEOUT!"
+
+
+def cap_sat(work: Path, seconds: int) -> int:
+    """Give every partition's `sat` script a per-instance timeout, read as UNKNOWN.
+
+    eqy's `sat` strategy has no timeout of its own, and its run.sh calls anything it
+    does not recognise an ERROR; yosys prints SAT_TIMEOUT_LINE and exits 0 when
+    `sat -timeout` fires. Patched between eqy's setup and its run."""
+    n = 0
+    for ys in sorted((work / "strategies").glob("*/sat/run.ys")):
+        text = ys.read_text()
+        if "sat -tempinduct" not in text:
+            raise Refused(f"{ys}: no `sat -tempinduct` line to cap (eqy changed?)")
+        ys.write_text(text.replace("sat -tempinduct", f"sat -timeout {seconds} -tempinduct", 1))
+        sh = ys.with_name("run.sh")
+        text = sh.read_text()
+        anchor = 'elif grep "Reached maximum number of time steps'
+        if anchor not in text:
+            raise Refused(f"{sh}: eqy's run.sh changed; cannot read a sat timeout as UNKNOWN")
+        sh.write_text(text.replace(anchor, (
+            f'elif grep "{SAT_TIMEOUT_LINE}" run.log > /dev/null ; then\n'
+            "\techo UNKNOWN > status\n"
+            f"\techo \"sat timed out after {seconds} s on one instance\"\n" + anchor), 1))
+        n += 1
+    return n
+
+
+def abc_prove(work: Path, partition: str, seconds: int, env: dict[str, str]) -> str:
+    """ABC's `iprove` on a partition `sat` left UNKNOWN: `PASS`, or `UNKNOWN: <why>`.
+
+    Only a partition with no register inside: a sequential one stays `sat`'s. Every
+    undefined value is a free input on both sides, so a proof holds for eqy's weaker
+    claim too; a difference found is not a counterexample to that claim."""
+    il = work / "partitions" / f"{partition}.il"
+    d = work / "strategies" / partition / "abc"
+    d.mkdir(parents=True, exist_ok=True)
+    def done(v: str) -> str:
+        (d / "status").write_text(v.split(":")[0] + "\n")
+        (d / "why").write_text(v + "\n")
+        return v
+    if not il.is_file():
+        return done("UNKNOWN: no partition file")
+    aig = d / "miter.aig"
+    ys = (f"read_rtlil {il}; proc; flatten; "
+          "select -assert-none t:$*ff* t:$*latch* t:$mem*; "
+          "setundef -anyseq; "
+          f"miter -equiv -flatten gold.{partition} gate.{partition} m; hierarchy -top m; "
+          f"opt_clean; techmap; opt -fast; aigmap; write_aiger -zinit {aig}")
+    yosys, abc = env.get("YOSYS") or "yosys", env.get("ABC") or "yosys-abc"
+    r = subprocess.run([yosys, "-q", "-p", ys], capture_output=True, text=True, env=env or None)
+    (d / "yosys.log").write_text(r.stdout + r.stderr)
+    if r.returncode != 0:
+        why = "holds a register: left to sat" if "Assertion failed" in r.stdout + r.stderr \
+            else "the miter could not be built"
+        return done(f"UNKNOWN: {why}")
+    try:
+        r = subprocess.run([abc, "-c", f"read_aiger {aig}; print_stats; strash; iprove"],
+                           capture_output=True, text=True, timeout=seconds, env=env or None)
+    except subprocess.TimeoutExpired:
+        return done(f"UNKNOWN: ABC did not finish within {seconds} s")
+    (d / "abc.log").write_text(r.stdout + r.stderr)
+    io_ = re.search(r"i/o\s*=\s*\d+/\s*(\d+)", r.stdout)
+    if not io_ or io_.group(1) != "1":
+        return done("UNKNOWN: the miter has not exactly one output")
+    if "UNSATISFIABLE" in r.stdout:
+        return done("PASS")
+    if "SATISFIABLE" in r.stdout:
+        return done("UNKNOWN: ABC found inputs that differ (undefined bits free on both sides)")
+    return done("UNKNOWN: ABC did not decide")
+
+
 def partition_statuses(work: Path) -> dict[str, str]:
+    """Each partition's verdict: `sat`'s, or ABC's PASS where `sat` left it UNKNOWN."""
     out = {}
     for st in sorted((work / "strategies").glob("*/sat/status")):
-        out[st.parent.parent.name] = st.read_text().strip() or "ERROR"
+        v = st.read_text().strip() or "ERROR"
+        abc = st.parent.parent / "abc" / "status"
+        if v == "UNKNOWN" and abc.is_file() and abc.read_text().strip() == "PASS":
+            v = "PASS"
+        out[st.parent.parent.name] = v
     return out
+
+
+def abc_proved(work: Path) -> int:
+    return sum(p.read_text().strip() == "PASS" for p in (work / "strategies").glob("*/abc/status"))
 
 
 def check_one(name: str, c: dict, design_dir: Path, outdir: Path, jobs: int) -> dict:
@@ -297,10 +394,21 @@ def check_one(name: str, c: dict, design_dir: Path, outdir: Path, jobs: int) -> 
         if not eqy:
             raise Refused("no eqy: set EQY (toolchains/README.md, 'eqy')")
         work = cdir / "eqy"
+        env = tool_env()
         with open(cdir / "eqy.log", "w") as log:
-            r = subprocess.run([eqy, "-j", str(jobs), "-d", str(work), "-f", str(cfg)], stdout=log,
-                               stderr=subprocess.STDOUT, env=tool_env(), cwd=cdir)
+            # set up (gold, gate, partitions, scripts), cap sat, then run eqy's own make file
+            r = subprocess.run([eqy, "-m", "-j", str(jobs), "-d", str(work), "-f", str(cfg)],
+                               stdout=log, stderr=subprocess.STDOUT, env=env, cwd=cdir)
+            if (work / "strategies.mk").is_file():
+                cap_sat(work, c["sat_timeout"])
+                log.flush()
+                r = subprocess.run(["make", f"-j{jobs}", "-C", str(work), "-f", "strategies.mk"],
+                                   stdout=log, stderr=subprocess.STDOUT, env=env, cwd=cdir)
+        for p, v in partition_statuses(work).items():
+            if v == "UNKNOWN":
+                abc_prove(work, p, c["abc_timeout"], env)
         st = partition_statuses(work)
+        by_abc = abc_proved(work)
         if not st:
             raise Refused(f"eqy (rc {r.returncode}) proved nothing; see {cdir / 'eqy.log'}")
         counts = {k: sum(v == k for v in st.values()) for k in ("PASS", "FAIL", "UNKNOWN")}
@@ -313,11 +421,15 @@ def check_one(name: str, c: dict, design_dir: Path, outdir: Path, jobs: int) -> 
             row["why"] = "counterexample in " + " ".join(p for p in bad if st[p] == "FAIL")[:400]
         elif counts["UNKNOWN"]:
             row["verdict"] = "UNKNOWN"
-            row["why"] = f"induction did not close within depth {c['depth']}: " + " ".join(bad)[:400]
+            row["why"] = (f"neither sat (depth {c['depth']}, {c['sat_timeout']} s an instance) nor "
+                          f"ABC ({c['abc_timeout']} s) closed: " + " ".join(bad))[:400]
         elif r.returncode != 0:
             row["verdict"], row["why"] = "ERROR", f"every partition PASS but eqy exited {r.returncode}"
         else:
             row["verdict"] = "PASS"
+            if by_abc:
+                row["why"] = (f"sat proved {counts['PASS'] - by_abc}, ABC iprove {by_abc} that sat "
+                              f"left after {c['sat_timeout']} s an instance")
     except Refused as e:
         row["why"] = str(e)
     except Exception as e:  # noqa: BLE001 — any other failure is ERROR with its cause, never a traceback's FAIL

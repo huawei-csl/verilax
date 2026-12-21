@@ -29,6 +29,21 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-21 — the differential gate proves what `sat` leaves with ABC (D-0055)
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `10-architecture/manifest/07-stages.md`, `decisions/D-0055.md` (new) ·
+  prefixes `MAN`, `D` · baseline `spec-v0.1`
+- **Kind:** decision, manifest
+- **Source:** the user's choice of 2026-12-21; `scripts/diff_equiv.py`'s `sat-timeout`,
+  `abc-timeout`, `cap_sat` and `abc_prove`
+- **Clauses added:** [`D-0055`](decisions/D-0055.md)
+- **Clauses modified:** the `diff-equiv` stage's `why:` (both engines; PARTIAL is what
+  neither closed). No `since=` or baseline change.
+- **Invalidates:** nothing recorded: every PASS so far was `sat`'s, and stays so.
+
+---
+
 ### 2026-12-21 — who chose a freedom, and an agent's choice predicted first (D-0054)
 
 - **Author:** agent · **Commit:** this entry's

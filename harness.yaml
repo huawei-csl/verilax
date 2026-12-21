@@ -1232,7 +1232,9 @@ stages:
       names, in `designs/<name>/diff-equiv.yaml`, the module, the commit whose RTL is
       the reference, and the cut-points. Both sides are built by the pinned pyCircuit
       from source, read by yosys's slang front end as emitted (no sv2v), and compared
-      by eqy, which proves each partition between cut-points by temporal induction.
+      by eqy, which proves each partition between cut-points by temporal induction;
+      a partition with no register inside that `sat` cannot close within the declared
+      `sat-timeout` goes to ABC's `iprove` (D-0055), which only ever adds a proof.
 
       It is `lec` across time rather than across a synthesis step: `lec` holds a
       netlist to the RTL it was mapped from, this holds the RTL to the RTL it was
@@ -1241,8 +1243,8 @@ stages:
       and only the ports and the registers pyCircuit names may be paired.
 
       `on-fail: soft` and `on-exit-2: partial` for `lec`'s reason. FAIL is a
-      counterexample (the change is refused); PARTIAL is an induction that did not
-      close within the declared depth, which neither accepts nor refuses it. A
+      counterexample (the change is refused); PARTIAL is a partition neither engine
+      closed within its bounds, which neither accepts nor refuses it. A
       re-encoding of state is the usual PARTIAL: its unreachable states break plain
       induction until an invariant is declared. `n/a` by default for every class: a
       design opts in with a `flow:` row once it has a check to declare.
