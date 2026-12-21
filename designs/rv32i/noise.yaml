@@ -1,0 +1,54 @@
+# The measured noise floor of rv32i's figures: the same logic with every
+# non-port name permuted (yosys rename -scramble-name + sort), one run per seed.
+# A delta between two runs no larger than a metric's `floor` is within noise
+# (docs/ndf-harness/20-behavior/noise.md). `floor` is the spread over the seeds,
+# and at least one unit of the last printed digit; N seeds' spread is a lower
+# bound on the noise, not its whole range.
+#
+# Written by `scripts/noise.py record --design rv32i` from the seeded runs'
+# records; re-measure with `scripts/noise.py measure`, never edit by hand.
+design: rv32i
+synth:
+  measured: 2026-12-21
+  commit: 9340e1db
+  seeds: [1, 2, 3, 4, 5, 6, 7, 8]
+  tool: "Yosys 0.63 (d3e297fcd)"
+  area_um2:
+    samples: [963.18396, 961.53642, 961.23024, 961.50726, 962.60076, 961.7697, 963.28602, 962.96526]
+    median: 962.18523
+    floor: 2.05578
+    floor_pct: 0.214
+  arrival_ns:
+    samples: [12.9763, 9.9608, 4.4667, 4.2894, 9.9753, 12.3229, 4.4876, 13.0123]
+    median: 9.96805
+    floor: 8.7229
+    floor_pct: 87.509
+  cells:
+    samples: [10612, 10569, 10576, 10585, 10662, 10564, 10590, 10586]
+    median: 10585.5
+    floor: 98
+    floor_pct: 0.926
+pnr:
+  measured: 2026-12-21
+  commit: 9340e1db
+  seeds: [1, 2, 3, 4]
+  corner: TT
+  clock_ps: 1300
+  design_area_um2:
+    samples: [1063, 1048, 1098, 1124]
+    median: 1080.5
+    floor: 76
+    floor_pct: 7.034
+  setup_slack_ns:
+    samples: [0.01, 0.006, 0.004, 0.006]
+    median: 0.006
+    floor: 0.006
+  fmax_mhz:
+    samples: [775.07, 772.77, 771.34, 772.65]
+    median: 772.71
+    floor: 3.73
+    floor_pct: 0.483
+  setup_slack_ns_ss:
+    samples: [-0.503, -0.415, -0.426, -0.498]
+    median: -0.462
+    floor: 0.088
