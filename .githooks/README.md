@@ -25,6 +25,12 @@ all of them. A remote named in `git config --add verilax.privateRemote <name>`
 published passes with `PUBLIC_CHECKS_SKIP=<check>[,<check>]`; `--no-verify` is
 never the way, since it skips the secret scan and the term list as well.
 
+`commit-msg` also refuses a staged change to a design ledger's DRC count
+(`drc_own`, `drc_library` in `designs/*/RESULTS.tsv`) unless a paragraph of the
+message gives `<old> → <new>` and a reason, e.g. `rv32i drc_own 917 → 794: the
+re-route at <commit> cleared the M2 spacing hits` (`scripts/results_ledger.py
+moves`). A row added where none was is a first measurement and passes.
+
 `commit-msg` also runs `subject-length.sh`, which **warns and never refuses**
 when the subject — the first line that is not a comment or blank — is over 100
 characters (`SUBJECT_MAX` changes the limit). A subject is what `git log
