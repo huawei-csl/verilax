@@ -69,6 +69,7 @@ DIFF_EQUIV_JOBS the partitions proved at once (default PNR_CORES, else 8).
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import csv
 import io
 import os
@@ -404,9 +405,9 @@ def check_one(name: str, c: dict, design_dir: Path, outdir: Path, jobs: int) -> 
                 log.flush()
                 r = subprocess.run(["make", f"-j{jobs}", "-C", str(work), "-f", "strategies.mk"],
                                    stdout=log, stderr=subprocess.STDOUT, env=env, cwd=cdir)
-        for p, v in partition_statuses(work).items():
-            if v == "UNKNOWN":
-                abc_prove(work, p, c["abc_timeout"], env)
+        left = [p for p, v in partition_statuses(work).items() if v == "UNKNOWN"]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
+            list(pool.map(lambda p: abc_prove(work, p, c["abc_timeout"], env), left))
         st = partition_statuses(work)
         by_abc = abc_proved(work)
         if not st:
