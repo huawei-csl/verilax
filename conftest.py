@@ -16,10 +16,18 @@ an `-m` expression that names `slow` is obeyed as written.
 
 A design marks its own (`designs/<d>/tests/conftest.py`), by test or by file;
 this file only registers the mark and does the leaving out.
+
+With `-n` and no `--dist`, the tests are spread by work stealing instead of
+pytest-xdist's default `load`, which hands each worker its share up front: the
+simulation-heavy suites (`mempool`, `mempool-pulp`) then queue behind a few
+workers while the rest sit idle. Measured in the main checkout at 35a3f884, a
+bare `pytest -n auto` took 183 s under `load` and 88 s under `worksteal`. A
+`--dist` named on the command line (`wt.sh verify`'s `loadgroup`) is obeyed.
 """
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -57,3 +65,18 @@ def pytest_collection_modifyitems(config, items):
     if slow:
         config.hook.pytest_deselected(items=slow)
         items[:] = [i for i in items if not i.get_closest_marker("slow")]
+
+
+def dist_named(config) -> bool:
+    """True when the run chose its own xdist scheduler (`--dist`, `-d`)."""
+    words = [*config.invocation_params.args, *os.environ.get("PYTEST_ADDOPTS", "").split()]
+    return bool(getattr(config.option, "distload", False)) \
+        or any(w.startswith("--dist") for w in words)
+
+
+@pytest.hookimpl(optionalhook=True)      # a pytest-xdist hook; without xdist it is never called
+def pytest_xdist_make_scheduler(config, log):
+    if config.getvalue("dist") == "load" and not dist_named(config):
+        from xdist.scheduler import WorkStealingScheduling
+        return WorkStealingScheduling(config, log)
+    return None
