@@ -51,11 +51,12 @@ asynchronous reset in the whole design ([[ARCH-CLK-001]]), and the constraint
 set is correspondingly small:
 
 ```text ndf:normative
-create_clock -period 10000 ps  on clk_i                  constraint.sdc:35
-set_false_path -from rst_ni                                          :44
-set_input_delay / set_output_delay  = 20 % of the period on all other ports
-set_false_path on uart_tx_byte_o, uart_tx_valid_o, uart_tx_ready_i,
-               uart_rx_byte_i, uart_rx_valid_i, exit_o  -- quasi-static  :49-52
+clock period      10000 ps   on clk_i                         constraint.sdc:35
+input delay       2000 ps    20 % of the period, on every input but the clock port
+output delay      2000 ps    20 % of the period, on every output
+false path        from rst_ni                                          :44
+false path        from and to uart_tx_byte_o, uart_tx_valid_o, uart_tx_ready_i,
+                  uart_rx_byte_i, uart_rx_valid_i, exit_o  -- quasi-static  :49-52
 ```
 
 Every frequency below MUST be quoted with its corner. The artifact of record is

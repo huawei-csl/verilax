@@ -11,6 +11,17 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-21 — the flow's build constraints, stated as a clause
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `40-constraints/constraints.md`, `decisions/` · prefixes `CON`, `D` · baseline `spec-v0.1`
+- **Kind:** added, decision
+- **Source:** `pnr/constraint.sdc`, transcribed constraint for constraint; the user's
+  decision of 2026-12-21
+- **Clauses added:** `CON-BUILD-001` (the period, I/O delays and the rest of the SDC, as
+  rows `scripts/ndf2constraints.py` reads), [`D-0006`](decisions/D-0006.md)
+- **Invalidates:** nothing: `ndf2constraints.py --gate` reads the hand SDC as `agrees`
+
 ### 2026-12-14 — what a regeneration from the tree alone found missing
 
 - **Author:** agent · **Commit:** this entry's

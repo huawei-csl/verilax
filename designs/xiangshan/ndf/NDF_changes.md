@@ -16,6 +16,18 @@ because a clause that did not move may have stopped being true.
 
 ---
 
+## 2026-12-21 — the flow's build constraints, stated as a clause
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `40-constraints/constraints.md`, `decisions/` · prefixes `CON`, `D` · baseline `spec-v0.1`
+- **Kind:** added, decision
+- **Source:** `pnr/constraint.sdc`, transcribed constraint for constraint; the user's
+  decision of 2026-12-21
+- **Clauses added:** `CON-BUILD-001` (the period, I/O delays and the rest of the SDC, as
+  rows `scripts/ndf2constraints.py` reads), [`D-0015`](decisions/D-0015.md)
+- **Clauses modified:** `CON-NOSIGNOFF-001` (a sentence: the build constraints are an input to the flow, not a frequency of the design; `since=` not bumped)
+- **Invalidates:** nothing: `ndf2constraints.py --gate` reads the hand SDC as `agrees`
+
 ## 2026-12-09 — D-0014: the power grid's IR-drop limit, held block by block
 
 - **Author:** agent · **Commit:** this entry's

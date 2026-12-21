@@ -267,6 +267,8 @@ clauses:
   D-0006: meta
   D-0007: meta                  # the route and the readings the RTL shares with the model
   D-0008: meta                  # the flow's 1.0 ns; CON-TIME-001 keeps no number
+  CON-BUILD-001: behavioral   # the flow's build constraints; ndf2constraints.py --gate holds pnr/constraint.sdc to them
+  D-0010: meta                  # the build constraints are a clause of their own
   D-0009: meta                  # the layout: hardened ring blocks and a top with the bridges
 
   # open/

@@ -479,6 +479,8 @@ clauses:
   D-0012: meta
   D-0013: meta
   D-0014: meta
+  CON-BUILD-001: behavioral   # the flow's build constraints; ndf2constraints.py --gate holds pnr/constraint.sdc to them
+  D-0015: meta                  # the build constraints are a clause of their own
   DEF-BPU-001: meta
   DEF-CDE-001: meta
   DEF-CHI-001: meta

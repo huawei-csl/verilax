@@ -12,6 +12,19 @@ bump as needing explicit human approval.
 
 ---
 
+## 2026-12-21 — CON-FREQ-001's constraint set as rows the SDC generator reads
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `40-constraints/constraints.md` · prefixes `CON` · baseline `spec-v0.1`
+- **Kind:** refined
+- **Source:** `pnr/constraint.sdc` and the SoC workspace's constraint file the clause
+  already cites; no number moved.
+- **Clauses modified:** `CON-FREQ-001` (its first normative block, written in the
+  rows `scripts/ndf2constraints.py` reads: `clock period … on clk_i`, the 20 % I/O
+  delays as 2000 ps on every input but the clock port and on every output, and the
+  two false paths; the same constraints it stated, `since=` not bumped)
+- **Invalidates:** nothing: `ndf2constraints.py --gate` reads the hand SDC as `agrees`
+
 ## 2026-12-09 — the power grid's IR-drop limit: CON-IR-001
 
 - **Author:** andri · **Commit:** this entry's

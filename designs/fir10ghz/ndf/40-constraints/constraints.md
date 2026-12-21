@@ -117,6 +117,8 @@ reference clock   the external delays are measured from the edge of a clock of
                   the same period whose SOURCE latency is 50 ps (early) to
                   77 ps (late): this block's own clock-tree insertion at TT and
                   FF, as measured, rounded outward
+pre-CTS latency   70 ps           on the block's own clock, until its tree exists:
+                  the TT mean of the tree D-0020 measured (Q-014, D-0036)
 ```
 
 **The I/O delays assume an environment clocked like this block** ([[D-0020]],

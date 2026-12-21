@@ -118,6 +118,9 @@ Cycles are measured ([[CON-IPC-001]]) and seconds are not, so the two must not b
 bridged by an assumed clock. A "this design is N times faster" claim in seconds
 is unavailable at any effort short of a physical implementation of it.
 
+The build constraints of [[CON-BUILD-001]] are an input to the flow and not
+a frequency of this design in this clause's sense.
+
 ## The cost of reproducing the measurement {#CON-HOST-001}
 <!-- ndf: kind=constraint level=must layer=L1 status=draft since=0.1 refines=CHR-EVID-001
      origin=soc-workspace:tools/lease-jobs.tsv#L1,soc-workspace:models/xiangshan/RESULTS.md#L119
@@ -284,3 +287,22 @@ One, at every point this project has elaborated ([[ARCH-HART-001]]). The
 generator parametrizes it and this tree does not project a multi-core
 elaboration: a second tile brings coherence behavior no clause here states, and
 every number in [[CON-IPC-001]] was measured at one ([[CHR-NG-001]]).
+
+## Build constraints {#CON-BUILD-001}
+<!-- ndf: kind=constraint level=must layer=L2 status=draft since=0.1 refines=CON-NOSIGNOFF-001 -->
+
+Every implementation of this design MUST be synthesised, placed and routed against these constraints, and MUST report its timing against them ([[D-0015]]):
+
+```text ndf:normative
+clock period         500 ps    on io_clock   the target D-0012 chose, not a measurement
+input delay          100 ps    20 % of the period, on every non-clock input
+output delay         100 ps    20 % of the period, on every output
+other clock          jtag_tck on io_systemjtag_jtag_TCK    10000 ps   the debug module's TCK
+other clock          rtc_clock on io_rtc_clock             100000 ps  CLINT's time base
+asynchronous groups  every clock its own group: each enters its own synchroniser domain
+false path           from io_reset, io_systemjtag_reset   -- synchronised inside, not timed
+max transition       320 ps    a design rule on every net, not a path requirement
+```
+
+500 ps is the user's target of 2026-10-16 ([[D-0012]]). The JTAG and RTC periods only have to be plausible: no path between them and `io_clock` is timed. The resets are synchronised inside the design. They are what the flow aims at, an input to it. They are not a frequency of this design in [[CON-NOSIGNOFF-001]]'s sense: a slack measured against them is a measurement of one layout, and that clause still governs what may be said with it. `scripts/ndf2constraints.py` writes an SDC from these rows, and
+its `--gate` holds `pnr/constraint.sdc` to them constraint for constraint.

@@ -304,6 +304,8 @@ clauses:
   D-0003: meta
   D-0004: meta
   D-0005: meta                  # the flow builds against 660 ps; CON-TIME-001 keeps no number
+  CON-BUILD-001: behavioral   # the flow's build constraints; ndf2constraints.py --gate holds pnr/constraint.sdc to them
+  D-0006: meta                  # the build constraints are a clause of their own
 
   # open/
   Q-001: hole                   # the clock period and its threshold flavour

@@ -15,6 +15,19 @@ tree was forked ([[D-0016]]); the paths they name are `fir`'s, which still exist
 
 ---
 
+### 2026-12-21 — the pre-CTS latency as a row of CON-TIME-001: Q-014 closed
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `40-constraints/constraints.md`, `open/Q-014.md`, `decisions/D-0036.md` ·
+  prefixes `CON`, `Q`, `D` · baseline `spec-v0.1`
+- **Kind:** refined, decision, question closed
+- **Source:** the user's choice of reading 1 of `Q-014`, 2026-12-21
+- **Clauses added:** [`D-0036`](decisions/D-0036.md)
+- **Clauses modified:** `CON-TIME-001` (a `pre-CTS latency  70 ps` row; `since=` not
+  bumped), `Q-014` (closed)
+- **Invalidates:** nothing: the SDC already carried the line; `ndf2constraints.py
+  --gate` now reads it as `agrees`
+
 ### 2026-12-15 — The power grid's straps at a 3.6 µm pitch (D-0035)
 
 - **Author:** agent · **Commit:** this entry's

@@ -95,3 +95,17 @@ row is stated and not yet measured: no analysis here is driven by switching acti
 reports PARTIAL for that reason. Both figures are the usual physical-design
 budget, set for every design in this repository on 2026-12-09 (the harness
 tree's D-0038).
+
+## Build constraints {#CON-BUILD-001}
+<!-- ndf: kind=constraint level=must layer=L2 status=draft since=0.1 refines=CON-TIME-001 -->
+
+Until [[Q-001]] is answered, every implementation of this tree MUST be synthesised, placed and routed against this period and these I/O delays, and MUST report its timing against them ([[D-0006]]):
+
+```text ndf:normative
+clock period      660 ps          the period the flow builds against, not a requirement
+input delay       132 ps          20 % of the period, on every non-clock input
+output delay      132 ps          20 % of the period, on every output
+```
+
+660 ps is the nearest period this implementation closes at in RVT ([[D-0005]]). It is a target for the flow and not a requirement on the block: [[CON-TIME-001]] keeps its ⟨TBD⟩, and a closure at this period answers nothing [[Q-001]] asks. `scripts/ndf2constraints.py` writes an SDC from these rows, and
+its `--gate` holds `pnr/constraint.sdc` to them constraint for constraint.

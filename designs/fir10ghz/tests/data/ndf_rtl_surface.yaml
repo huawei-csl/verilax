@@ -749,6 +749,8 @@ clauses:
   D-0032: meta                  # c_in and c_shift registered at the boundary, c_shift once a cell; its facts are CON-RES-001's rows
   D-0033: meta                  # the user's exchange rates: period 3, area 1, energy 1 (CON-OBJ-001)
   D-0034: meta                  # PRM-ACCW-001 closed by a sweep at W = 18; its fact is the acc-width rows above
+  D-0035: meta                  # the power grid's straps; the ir-em stage holds the layout to CON-IR-001
+  D-0036: meta                  # Q-014 closed: the pre-CTS latency is a row of CON-TIME-001
   D-0031: meta                  # the chain retimed one cycle a cell, one 3:2 layer a stage, L = 16; its facts are the clauses' rows
   D-0026: meta                  # rst is a two-cycle path under IO-RST-001's protocol: the user's reading of the reset
   D-0020: meta                  # the I/O delays against a virtual clock carrying the insertion (50-77 ps), Q-012 option 2
@@ -767,7 +769,7 @@ clauses:
   Q-011: hole                   # SLVT's leakage is stated; the delta against RVT is not
   Q-012: hole                   # CLOSED 2026-10-20 by D-0018 (retarget to 181.8 ps); the I/O delays against insertion at 100 ps
   Q-013: hole                   # the base layout's static IR drop, 5.11 % against CON-IR-001's 5 %
-  Q-014: hole                   # the SDC's 70 ps pre-CTS latency on core_clock, which CON-TIME-001 does not state
+  Q-014: hole                   # CLOSED 2026-12-21 by D-0036; the 70 ps pre-CTS latency is a row of CON-TIME-001
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Every constant fir_params.py declares. This section is where the numbers

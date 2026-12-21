@@ -16,11 +16,24 @@ tree required were two numbers that could drift apart, and did (`fir`'s
 WHAT IT READS. Rows of ```` ```text ndf:normative ```` blocks, never prose:
 
   40-constraints   the one clause whose block has a `clock period` row:
-                     clock period    <p> ps
+                     clock period    <p> ps [on <port>]
                      input delay     <d> ps   <n> % of the period, on every non-clock input
+                                              (or: on every input but the clock port)
                      output delay    <d> ps   <n> % of the period, on every output
                      reference clock ... SOURCE latency is <e> ps (early) to <l> ps (late) ...
-  30-interfaces    the clock port, the one `<port>  in  1  rising-edge clock` row; and
+                     reference pin   the clock pin of the first edge-triggered register
+                     pre-CTS latency <l> ps   (ideal network latency on the block's clock)
+                     other clock     <name> on <port>   <p> ps
+                     asynchronous groups   every clock its own group
+                     false path      from|to|from and to <port>, <port> ...
+                     max transition  <t> ps   (a design rule)
+                   or, with no `clock period` row, the one clause that quotes the
+                   PULP suite's SDC (`origin=pulp-suite#<path> origin-status=verbatim`):
+                   BY REFERENCE, the SDC states the period of its first period row
+                   and sources the suite's file; `--gate` checks every row of the
+                   clause against that file (`suite_findings`)
+  30-interfaces    the clock port, the one `<port>  in  1  rising-edge clock` row,
+                   unless the `clock period` row names it; and
                    any block that pairs a row
                      timing          the <port> port is an N-cycle path: setup N, hold N - 1
                    with a row `N   <k> cycles` (fir10ghz's IO-RST-001)
@@ -150,6 +163,7 @@ class Delay:
     ps: float
     pct: float | None   # the share of the period the clause states, if it states one
     scope: str          # "inputs" or "outputs"
+    but_clock_port: bool = False   # inputs: every input but the clock port, by name (not -no_clocks)
 
 
 @dataclass
@@ -166,6 +180,14 @@ class Spec:
     ref_latency: tuple[float, float] | None = None   # (early, late) source latency of the I/O reference clock
     multicycle: list[tuple[str, int, str]] = field(default_factory=list)   # (port, N, clause)
     clock_from: str = ""
+    reference_pin: bool = False          # delays against the first register's clock pin
+    network_latency: float | None = None  # pre-CTS ideal latency on the block's own clock
+    other_clocks: list[tuple[str, str, float]] = field(default_factory=list)   # (name, port, period)
+    async_groups: bool = False           # every clock its own asynchronous group
+    false_paths: list[tuple[str, tuple[str, ...]]] = field(default_factory=list)   # (from|to, ports)
+    max_transition: float | None = None
+    suite: str = ""                      # by reference: the PULP suite SDC the clause quotes verbatim
+    suite_rows: list[Row] = field(default_factory=list)
 
 
 def _num(x: float) -> str:
@@ -177,7 +199,8 @@ def _delay(row: Row, period: float, clause: str, scope_words: str, scope: str) -
     if not m:
         raise TreeError(f"{clause}: `{row.key}` row does not start with a number of ps: {row.text!r}")
     ps, rest = float(m.group(1)), m.group(2)
-    if scope_words not in rest:
+    but_clock = scope == "inputs" and BUT_CLOCK in rest
+    if scope_words not in rest and not but_clock:
         raise TreeError(f"{clause}: `{row.key}` applies to {rest.strip()!r}; this script writes "
                         f"only a delay {scope_words!r} — a narrower scope needs the ports named, "
                         f"and that is not a row it reads yet")
@@ -189,7 +212,58 @@ def _delay(row: Row, period: float, clause: str, scope_words: str, scope: str) -
             raise TreeError(f"{clause}: `{row.key}` says {_num(ps)} ps and {_num(pct)} % of "
                             f"{_num(period)} ps, which is {_num(period * pct / 100)} ps — the "
                             f"clause disagrees with itself")
-    return Delay(ps, pct, scope)
+    return Delay(ps, pct, scope, but_clock)
+
+
+# The scope of an input delay that excludes the clock port by name, as the hand
+# SDCs of two trees do (`lsearch -not -exact [all_inputs] $clk_port`), rather than
+# every input that is not a clock (`all_inputs -no_clocks`).
+BUT_CLOCK = "every input but the clock port"
+REFERENCE_PIN = "the clock pin of the first edge-triggered register"
+SUITE_ORIGIN = "pulp-suite#"
+
+
+def _ports(text: str, clause: str, key: str) -> tuple[str, ...]:
+    """A comma-separated list of port names, and nothing else."""
+    ports = tuple(p.strip() for p in re.split(r",\s*", text) if p.strip())
+    bad = [p for p in ports if not re.fullmatch(r"\w+", p)]
+    if not ports or bad:
+        raise TreeError(f"{clause}: `{key}` names {', '.join(map(repr, bad)) or 'no port'}; "
+                        f"this script reads a comma-separated list of port names")
+    return ports
+
+
+def _false_path(row: Row, clause: str) -> list[tuple[str, tuple[str, ...]]]:
+    """`from a, b`, `to a, b` or `from and to a, b`; a ` -- note` and a `:NN` source line are dropped."""
+    text = re.sub(r"\s+--\s.*$", "", row.text)
+    text = re.sub(r"\s+:\d+(?:-\d+)?$", "", text).strip()
+    m = re.match(r"^(from and to|from|to)\s+(.+)$", text)
+    if not m:
+        raise TreeError(f"{clause}: `false path` row is not `from|to|from and to <ports>`: {row.text!r}")
+    ports = _ports(m.group(2), clause, "false path")
+    return [(d, ports) for d in (("from", "to") if m.group(1) == "from and to" else (m.group(1),))]
+
+
+def _suite_spec(design: str, top: str, clause: NS.Clause) -> Spec:
+    """By reference: the clause quotes the PULP suite's SDC verbatim, and the SDC sources it.
+
+    The period is the first row whose value is one (`clk on clk_i   1000 ps`,
+    `virtual_clk   1500 ps`, `clk_i, clk_sl_i, clk_reg_i   500 ps each`): it is
+    the number ORFS scrapes from the SDC the role binds. Every other row is the
+    gate's to check against the suite's file (`suite_findings`), not this
+    script's to write: the suite's file is the constraint, and the clause and
+    the generated SDC both point at it.
+    """
+    rows = [r for b in clause.blocks for r in rows_of(b)]
+    periods = [(r, re.match(NUM + r"\s*ps\b", r.text)) for r in rows]
+    periods = [(r, m) for r, m in periods if m]
+    if not periods:
+        raise TreeError(f"{clause.id}: quotes the PULP suite's SDC and states no period row")
+    origin = clause.meta.get("origin", "")
+    suite = origin.split(",")[0][len(SUITE_ORIGIN):]
+    return Spec(design=design, top=top, clock_port="", period_ps=float(periods[0][1].group(1)),
+                period_from=clause.id, clock_from=clause.id, delays_from=clause.id,
+                suite=suite, suite_rows=rows)
 
 
 def read_spec(design: str, root: Path = REPO_ROOT) -> Spec:
@@ -203,6 +277,16 @@ def read_spec(design: str, root: Path = REPO_ROOT) -> Spec:
     # ---- the period ------------------------------------------------------
     timing = [(c, r) for c in clauses.values() if in_dir(c, "40-constraints")
               for b in c.blocks for r in rows_of(b) if r.key == "clock period"]
+    suite = [c for c in clauses.values() if in_dir(c, "40-constraints")
+             and c.meta.get("origin", "").startswith(SUITE_ORIGIN)
+             and c.meta.get("origin-status") == "verbatim" and c.blocks]
+    if not timing and suite:
+        if len(suite) > 1:
+            raise TreeError(f"{design}: {len(suite)} clauses quote the PULP suite's SDC "
+                            f"({', '.join(c.id for c in suite)}) — which one is the design's?")
+        if not d.top:
+            raise TreeError(f"{design}: design.yaml names no rtl.top")
+        return _suite_spec(design, d.top, suite[0])
     if not timing:
         # A clock stated another way (`clk on clk_i  1000 ps`, an SDC transcribed
         # into a block) is not "unstated": say so, and quote it.
@@ -233,9 +317,12 @@ def read_spec(design: str, root: Path = REPO_ROOT) -> Spec:
     if not m:
         raise TreeError(f"{clause.id}: `clock period` row does not start with a number of ps: {row.text!r}")
     period = float(m.group(1))
+    # `clock period   500 ps   on io_clock`: the row may name its port, which a
+    # tree with no `rising-edge clock` interface row has to.
+    on = re.match(NUM + r"\s*ps\s+on\s+(\w+)\b", row.text)
 
     # ---- the clock port --------------------------------------------------
-    ports = []
+    ports = [(on.group(2), clause.id)] if on else []
     for c in clauses.values():
         if not in_dir(c, "30-"):
             continue
@@ -245,9 +332,10 @@ def read_spec(design: str, root: Path = REPO_ROOT) -> Spec:
                 if p:
                     ports.append((p.group(1), c.id))
     if len({p for p, _ in ports}) != 1:
-        raise TreeError(f"{design}: the interface names {len(ports)} rising-edge clock ports "
-                        f"({', '.join(f'{p} in {c}' for p, c in ports) or 'none'}); "
-                        f"this script needs exactly one")
+        raise TreeError(f"{design}: the tree names {len(ports)} clock ports "
+                        f"({', '.join(f'{p} in {c}' for p, c in ports) or 'none'}): a "
+                        f"`rising-edge clock` interface row or `clock period <p> ps on <port>`, "
+                        f"and this script needs exactly one")
     top = d.top
     if not top:
         raise TreeError(f"{design}: design.yaml names no rtl.top, so `current_design` has no name")
@@ -267,7 +355,36 @@ def read_spec(design: str, root: Path = REPO_ROOT) -> Spec:
                     raise TreeError(f"{clause.id}: `reference clock` row states no "
                                     f"`SOURCE latency is <e> ps (early) to <l> ps (late)`")
                 spec.ref_latency = (float(lat.group(1)), float(lat.group(2)))
+            elif r.key == "reference pin":
+                if REFERENCE_PIN not in r.text:
+                    raise TreeError(f"{clause.id}: `reference pin` row is not {REFERENCE_PIN!r}")
+                spec.reference_pin = True
+            elif r.key in ("pre-CTS latency", "max transition"):
+                v = re.match(NUM + r"\s*ps\b", r.text)
+                if not v:
+                    raise TreeError(f"{clause.id}: `{r.key}` row does not start with a number of ps")
+                if r.key == "pre-CTS latency":
+                    spec.network_latency = float(v.group(1))
+                else:
+                    spec.max_transition = float(v.group(1))
+            elif r.key == "other clock":
+                oc = re.match(r"^(\w+)\s+on\s+(\w+)\s+" + NUM + r"\s*ps\b", r.text)
+                if not oc:
+                    raise TreeError(f"{clause.id}: `other clock` row is not "
+                                    f"`<name> on <port>  <p> ps`: {r.text!r}")
+                spec.other_clocks.append((oc.group(1), oc.group(2), float(oc.group(3))))
+            elif r.key == "asynchronous groups":
+                if not r.text.startswith("every clock its own group"):
+                    raise TreeError(f"{clause.id}: `asynchronous groups` reads only "
+                                    f"`every clock its own group`: {r.text!r}")
+                spec.async_groups = True
+            elif r.key == "false path":
+                spec.false_paths.extend(_false_path(r, clause.id))
     spec.delays_from = clause.id
+    if spec.reference_pin and not (spec.input_delay or spec.output_delay):
+        raise TreeError(f"{clause.id}: a reference pin for I/O delays the clause does not state")
+    if spec.async_groups and not spec.other_clocks:
+        raise TreeError(f"{clause.id}: asynchronous groups with one clock")
     if spec.ref_latency and not (spec.input_delay or spec.output_delay):
         raise TreeError(f"{clause.id}: a reference clock for I/O delays the clause does not state")
 
@@ -294,6 +411,8 @@ def read_spec(design: str, root: Path = REPO_ROOT) -> Spec:
 
 def render(spec: Spec) -> str:
     """The SDC, deterministic: the same tree gives the same bytes."""
+    if spec.suite:
+        return render_suite(spec)
     rel_ndf = f"designs/{spec.design}/ndf"
     used = sorted({spec.period_from, spec.delays_from, spec.clock_from}
                   | {c for _, _, c in spec.multicycle})
@@ -320,6 +439,20 @@ def render(spec: Spec) -> str:
     o.append("")
     o.append("set clk_port [get_ports $clk_port_name]")
     o.append("create_clock -name $clk_name -period $clk_period $clk_port")
+    if spec.network_latency is not None:
+        o.append("")
+        o.append(f"# {spec.period_from}: pre-CTS latency {_num(spec.network_latency)} ps on the block's "
+                 "own clock: ideal NETWORK")
+        o.append("# latency, which OpenSTA replaces with the tree's arrival once the clock is propagated.")
+        o.append(f"set_clock_latency {_num(spec.network_latency)} [get_clocks $clk_name]")
+    if spec.other_clocks:
+        o.append("")
+        o.append(f"# {spec.period_from}: the other clocks, each on its own port.")
+        for name, port, p in spec.other_clocks:
+            o.append(f"create_clock -name {name} -period {_num(p)} [get_ports {port}]")
+    if spec.async_groups:
+        o.append("set_clock_groups -asynchronous -group $clk_name "
+                 + " ".join(f"-group {name}" for name, _, _ in spec.other_clocks))
 
     io_clock = "$clk_name"
     if spec.ref_latency:
@@ -350,17 +483,55 @@ def render(spec: Spec) -> str:
                              + (f" ({_num(x.pct)} % of the period)" if x.pct is not None else "")
                              for k, x in (("input", spec.input_delay), ("output", spec.output_delay)) if x)
                  + ".")
+    ref = ""
+    if spec.reference_pin:
+        o.append(f"# measured from {REFERENCE_PIN}.")
+        o.append("set neighbour [lindex [get_pins -of_objects [all_registers -edge_triggered] "
+                 "-filter \"is_clock==1\"] 0]")
+        ref = " -reference_pin $neighbour"
     if spec.input_delay:
-        o.append("set non_clock_inputs [all_inputs -no_clocks]")
-        o.append(f"set_input_delay  {amount(spec.input_delay)} -clock {io_clock} $non_clock_inputs")
+        if spec.input_delay.but_clock_port:
+            o.append("set non_clock_inputs [lsearch -inline -all -not -exact [all_inputs] $clk_port]")
+        else:
+            o.append("set non_clock_inputs [all_inputs -no_clocks]")
+        o.append(f"set_input_delay  {amount(spec.input_delay)} -clock {io_clock}{ref} $non_clock_inputs")
     if spec.output_delay:
-        o.append(f"set_output_delay {amount(spec.output_delay)} -clock {io_clock} [all_outputs]")
+        o.append(f"set_output_delay {amount(spec.output_delay)} -clock {io_clock}{ref} [all_outputs]")
+
+    if spec.false_paths:
+        o.append("")
+        o.append(f"# {spec.delays_from}: false paths.")
+        for direction, ports in spec.false_paths:
+            names = ports[0] if len(ports) == 1 else "{" + " ".join(ports) + "}"
+            o.append(f"set_false_path -{direction} [get_ports {names}]")
+
+    if spec.max_transition is not None:
+        o.append("")
+        o.append(f"# {spec.delays_from}: a design rule, not a path requirement.")
+        o.append(f"set_max_transition {_num(spec.max_transition)} [current_design]")
 
     for port, n, clause in spec.multicycle:
         o.append("")
         o.append(f"# {clause}: the {port} port is an N-cycle path, N = {n}: setup {n}, hold {n - 1}.")
         o.append(f"set_multicycle_path -setup {n} -from [get_ports {port}]")
         o.append(f"set_multicycle_path -hold {n - 1} -from [get_ports {port}]")
+    return "\n".join(o) + "\n"
+
+
+def render_suite(spec: Spec) -> str:
+    """By reference: the period ORFS scrapes, then the suite's own file, sourced."""
+    o = [f"{MARKER} from designs/{spec.design}/ndf ({spec.period_from}).",
+         "# Do not edit: change the clause, then regenerate with",
+         f"#   scripts/ndf2constraints.py --design {spec.design} --write",
+         "#",
+         f"# {spec.period_from} quotes the PULP suite's own ASAP7 constraints verbatim",
+         f"# ({SUITE_ORIGIN}{spec.suite}), so this file sources that one rather",
+         "# than copying it: pnr/config.mk exports PULP_SUITE_SDC as its path",
+         f"# (`hdl/scripts/pulp-suite.sh sdc {spec.design}`). `--gate` checks the clause's rows",
+         "# against it. The period is stated here as well because ORFS scrapes",
+         "# `set clk_period` out of THIS file, and pnr.sh reports against it.",
+         f"set clk_period {_num(spec.period_ps)}",
+         "source $::env(PULP_SUITE_SDC)"]
     return "\n".join(o) + "\n"
 
 
@@ -397,6 +568,19 @@ proc current_design {args} {
     return "design"
 }
 proc unknown {args} { lappend ::__rec $args; return "" }
+# A shim that sources another SDC (`source $::env(PULP_SUITE_SDC)`) is recorded as
+# that, by the variable's name, so the host's path is not a difference.
+rename source __source
+proc source {args} { lappend ::__rec [list source {*}$args]; return "" }
+array set ::__env {}
+trace add variable ::__env read {apply {{n i op} {
+    if {![info exists ::__env($i)]} { set ::__env($i) "env:$i" }
+}}}
+"""
+# What ORFS scrapes for ABC's delay target and pnr.sh reports against: the
+# `clk_period` variable as the script left it, a timing fact of its own.
+TCL_EPILOGUE = r"""
+if {[info exists ::clk_period]} { lappend ::__rec [list clk_period $::clk_period] }
 """
 
 DESIGN_RULE = {"set_max_fanout", "set_max_transition", "set_max_capacitance"}
@@ -418,7 +602,8 @@ class NoTcl(Exception):
 
 def tcl_records(sdc_text: str) -> list[list[str]]:
     """Run an SDC under the recording prelude; every command it called, its words evaluated."""
-    script = TCL_PRELUDE + "\n" + sdc_text
+    body = re.sub(r"\$(?:::)?env\(", "$::__env(", sdc_text)
+    script = TCL_PRELUDE + "\n" + body + "\n" + TCL_EPILOGUE
     try:
         import tkinter  # noqa: PLC0415
         interp = tkinter.Tcl()
@@ -510,8 +695,9 @@ def canonical(records: list[list[str]]) -> list[Constraint]:
                     if w in ("-name",) and cmd == "create_clock":
                         i += 2
                         continue                     # the name is not a timing fact
-                    if w == "-clock":                # a name and a [get_clocks] token alike
-                        names = v.split(":", 1)[1].split(",") if v.startswith("clocks:") else [v]
+                    if w in ("-clock", "-group"):    # a name and a [get_clocks] token alike
+                        names = (v.split(":", 1)[1].split(",") if v.startswith("clocks:")
+                                 else v.split())
                         v = ",".join(sorted(rename.get(n, n) for n in names))
                     flags.append(f"{w} {_numeric(clocks(v))}")
                     i += 2
@@ -578,24 +764,161 @@ class Verdict:
         return self.verdict in ("stale", "error")
 
 
+def suite_sdc(design: str, root: Path = REPO_ROOT) -> Path | None:
+    """The fetched PULP suite SDC `pnr/config.mk` exports, or None where it is not fetched."""
+    done = subprocess.run(["bash", str(root / "hdl" / "scripts" / "pulp-suite.sh"), "sdc", design],
+                          capture_output=True, text=True)
+    path = Path(done.stdout.strip()) if done.returncode == 0 and done.stdout.strip() else None
+    return path if path and path.is_file() else None
+
+
+def _opts(words: list[str]) -> tuple[dict[str, list[str]], list[str]]:
+    """A record's valued flags and its positionals (switches dropped)."""
+    flags: dict[str, list[str]] = {}
+    pos: list[str] = []
+    i = 0
+    while i < len(words):
+        w = words[i]
+        if w.startswith("-") and not NUMERIC.match(w):
+            if w in VALUED and i + 1 < len(words):
+                flags.setdefault(w, []).append(words[i + 1])
+                i += 2
+                continue
+            i += 1
+            continue
+        pos.append(w)
+        i += 1
+    return flags, pos
+
+
+def _names(token: str) -> set[str]:
+    return set(token.split(":", 1)[1].split(",")) if ":" in token else set(token.split())
+
+
+def suite_findings(rows: list[Row], clause: str, records: list[list[str]]) -> tuple[list[str], list[str]]:
+    """Each row of a by-reference clause against the suite SDC's records: (mismatches, notes).
+
+    A row is checked where it names what it constrains (a port, a clock, a cell,
+    a value); a row that scopes itself in prose (`the memory, APU, interrupt …
+    inputs`) has its number checked and its scope noted as unchecked. A row of a
+    kind this function does not know is noted, never passed.
+    """
+    by: dict[str, list[tuple[dict[str, list[str]], list[str]]]] = {}
+    for r in records:
+        if r:
+            by.setdefault(r[0], []).append(_opts(r[1:]))
+    bad: list[str] = []
+    notes: list[str] = []
+
+    def num(x: str) -> float | None:
+        return float(x) if NUMERIC.match(x) else None
+
+    def values(cmd: str) -> set[float]:
+        return {num(p[0]) for _, p in by.get(cmd, []) if p and num(p[0]) is not None}
+
+    def miss(row: Row, why: str) -> None:
+        bad.append(f"{clause} `{row.key}  {row.text}`: {why}")
+
+    clocks = by.get("create_clock", [])
+    for row in rows:
+        k, t = row.key, row.text
+        n = re.match(NUM + r"\s*ps\b", t)
+        if k in ("input delay", "output delay", "input and output delay") and n:
+            want = float(n.group(1))
+            cmds = {"input delay": ["set_input_delay"], "output delay": ["set_output_delay"],
+                    "input and output delay": ["set_input_delay", "set_output_delay"]}[k]
+            got = set().union(*(values(c) for c in cmds))
+            if got != {want}:
+                miss(row, f"the suite's {'/'.join(cmds)} {sorted(got) or 'none'}")
+            if "every output" in t and not any("all_outputs" in p for _, p in by.get("set_output_delay", [])):
+                miss(row, "the suite delays no `all_outputs`")
+            elif "every output" not in t:
+                notes.append(f"{clause} `{k}`: the value checked, its scope ({t[n.end():].strip(' ,')!r}) is prose")
+        elif n and k not in ("input delay", "output delay"):
+            want = float(n.group(1))
+            if " on " in k:
+                name, port = (x.strip() for x in k.split(" on ", 1))
+                ok = any(f.get("-name") == [name] and any(port in _names(x) for x in p)
+                         and f.get("-period") and float(f["-period"][0]) == want for f, p in clocks)
+            else:
+                names = [x.strip() for x in k.split(",")]
+                ok = all(any((any(nm in _names(x) for x in p) or (not p and f.get("-name") == [nm]))
+                             and f.get("-period") and float(f["-period"][0]) == want
+                             for f, p in clocks) for nm in names)
+            if not ok:
+                miss(row, "no create_clock of that period on that port or name")
+        elif (g := re.match(r"generated from (\w+), divided by (\d+)", t)):
+            ok = any(any(k in _names(x) for x in p) and g.group(1) in _names((f.get("-source") or [""])[0])
+                     and f.get("-divide_by") == [g.group(2)] for f, p in by.get("create_generated_clock", []))
+            if not ok:
+                miss(row, "no create_generated_clock of that source and divisor")
+        elif k in ("input driving cell", "output load", "driving cell / load"):
+            parts = [x.strip() for x in t.split("/")] if "/" in k else [t.strip()]
+            cell = parts[0] if k != "output load" else None
+            load = parts[-1] if k != "input driving cell" else None
+            if cell and not any(f.get("-lib_cell") == [cell] for f, _ in by.get("set_driving_cell", [])):
+                miss(row, f"the suite drives with {[f.get('-lib_cell') for f, _ in by.get('set_driving_cell', [])]}")
+            if load and values("set_load") != {float(load)}:
+                miss(row, f"the suite's set_load {sorted(values('set_load'))}")
+        elif k == "case analysis":
+            for port, v in re.findall(r"(\w+)\s*=\s*(\d)", t):
+                if not any(p and p[0] == v and any(port in _names(x) for x in p[1:])
+                           for _, p in by.get("set_case_analysis", [])):
+                    miss(row, f"no set_case_analysis {v} on {port}")
+        elif k in ("false path", "false paths"):
+            froms = set().union(*(_names(x) for f, _ in by.get("set_false_path", [])
+                                  for x in f.get("-from", [])))
+            words = [w.strip() for w in re.split(r",|\band\b", re.sub(r"^from\s+", "", t))]
+            named = [w for w in words if re.fullmatch(r"\w+", w)]
+            prose = [w for w in words if w and not re.fullmatch(r"\w+", w)]
+            for w in named:
+                if w not in froms:
+                    miss(row, f"{w} is not a false-path start in the suite")
+            if prose:
+                notes.append(f"{clause} `{k}`: {', '.join(map(repr, prose))} is prose, not checked")
+        elif k == "asynchronous groups":
+            want = len(re.findall(r"\{[^}]*\}", t))
+            ok = any(f.get("-group") and len(f["-group"]) == want for f, _ in by.get("set_clock_groups", []))
+            if not ok:
+                miss(row, f"no set_clock_groups of {want} groups")
+        else:
+            notes.append(f"{clause} `{k}`: a row this gate does not check")
+    return bad, notes
+
+
 def gate(design: str, root: Path = REPO_ROOT) -> Verdict:
     sdc = root / "designs" / design / SDC_REL
     if not sdc.is_file():
         return Verdict(design, "unbound", [f"no designs/{design}/{SDC_REL}"])
     bound = sdc.read_text()
     try:
-        generated = render(read_spec(design, root))
+        spec = read_spec(design, root)
+        generated = render(spec)
     except Unstated as e:
         verdict = "unread" if isinstance(e, Unread) else "unstated"
         return Verdict(design, "error" if MARKER in bound else verdict, [str(e)])
     except TreeError as e:
         return Verdict(design, "error", [str(e)])
+    # By reference, the clause's rows are held to the suite's file as well: the
+    # SDC the role binds only sources it, so the comparison below sees the shim.
+    suite_bad: list[str] = []
+    suite_notes: list[str] = []
+    if spec.suite:
+        path = suite_sdc(design, root)
+        if path is None:
+            suite_notes = [f"the PULP suite is not fetched here: {spec.period_from}'s rows "
+                           f"were not checked against {SUITE_ORIGIN}{spec.suite}"]
+        else:
+            suite_bad, suite_notes = suite_findings(spec.suite_rows, spec.period_from,
+                                                    tcl_records(path.read_text()))
+            suite_notes.append(f"{spec.period_from}'s rows checked against {SUITE_ORIGIN}{spec.suite}")
     if bound == generated:
-        return Verdict(design, "current", ["the bound SDC is the generator's output"])
+        return Verdict(design, "differs" if suite_bad else "current",
+                       ["the bound SDC is the generator's output"] + suite_bad + suite_notes)
     cmp = compare(bound, generated)
-    timing = cmp.lines("timing")
+    timing = cmp.lines("timing") + suite_bad
     notes = [f"design-rule, not compared: {x}" for x in cmp.lines("design-rule")] \
-        + [f"meta: {x}" for x in cmp.lines("meta")]
+        + [f"meta: {x}" for x in cmp.lines("meta")] + suite_notes
     if MARKER in bound:
         return Verdict(design, "stale", ["generated, and not what the tree states now"]
                        + timing + notes)

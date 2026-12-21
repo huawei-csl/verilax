@@ -180,3 +180,17 @@ one failed cycle. `Td` is more than a lap of the default instance's longest ring
 under every hop setting explored, so that a station starved for less than a lap —
 which the I-tag resolves on its own — does not enter resolution. `Tx_exit = Bt − Br`
 leaves the mode as soon as the unreserved entries are not all full.
+
+## Build constraints {#CON-BUILD-001}
+<!-- ndf: kind=constraint level=must layer=L2 status=draft since=0.1 refines=CON-TIME-001 -->
+
+Until [[Q-007]] is answered, every implementation of this tree MUST be synthesised, placed and routed against this period and these I/O delays, and MUST report its timing against them ([[D-0010]]):
+
+```text ndf:normative
+clock period      1000 ps   on clk   the period the flow builds against, not a requirement
+input delay       200 ps    20 % of the period, on every non-clock input
+output delay      200 ps    20 % of the period, on every output
+```
+
+1000 ps is the starting point [[D-0008]] chose until a layout says what the implementation closes at. It is a target for the flow and not a requirement on the block: [[CON-TIME-001]] keeps its ⟨TBD⟩, and a closure at this period answers nothing [[Q-007]] asks. `scripts/ndf2constraints.py` writes an SDC from these rows, and
+its `--gate` holds `pnr/constraint.sdc` to them constraint for constraint.
