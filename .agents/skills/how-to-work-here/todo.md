@@ -104,8 +104,8 @@ one per month items closed in.
   status line: which sub-items and runs closed (ids and shas), the numbers that still hold, what
   was tried and abandoned and why, and where the full log went (`TODO-archive/YYYY-MM.md`, or
   the design's ITERATIONS). Rewrite the paragraph rather than appending to it. A reader of the
-  item alone must learn what it has done, not only where it stands. #141 (clean-room) and #R3 (the user's) are left as
-  they are.
+  item alone must learn what it has done, not only where it stands. #R3 is trimmed like the
+  rest (user, 2026-12-21); #141 (clean-room) only by a session its hook allows.
 
 ## Keeping the Goals in step
 
