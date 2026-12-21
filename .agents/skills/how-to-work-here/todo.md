@@ -16,8 +16,8 @@ about it lands.
   `sed -i` (any write-temp-then-rename) replaces the link with a detached file. If
   `ls -l TODO.md` shows a regular file: `diff verilax-private/TODO.md TODO.md`, carry
   the differences into the private file, then `ln -sfn verilax-private/TODO.md TODO.md`.
-- **Read the item again right before you edit it.** A peer's claim that appeared
-  meanwhile means the item is taken. The Edit tool refuses a file changed since it
+- **Read the item again right before you edit it.** A peer's close or wait that
+  appeared meanwhile changes what is left to do. The Edit tool refuses a file changed since it
   was read: that is a lost race, never something to force. Status lines of items
   you do not own are never yours to change.
 - **Commit with `verilax-private/link-private.sh commit -m …`** after every status
@@ -35,9 +35,14 @@ about it lands.
 
 ## Claim, wait, close
 
-- **Claim:** `[ ]` → `[~]` and `— ~ <user>, session <id8>, <date>`, commit. Not
-  for a case-(b) or (d) dispatch (the skill's blocked-item rule): those leave the
-  file alone or record a wait.
+- **Claim — not in this file.** Meridian keeps claims in `.meridian/claims/<id>.json`
+  (#236: 305 of 329 private commits in a week touched TODO.md, half of them claims and
+  releases, and each reset meridian's back-off). A dispatched agent is claimed when it
+  starts; an interactive session runs `meridian claim <id>` (`release <id>` to give it
+  back); `meridian claims verilax` lists the holders. A claim holds while its `mer-`
+  session lives, or while an interactive session's process lives and it has spoken in
+  6 h; `report --state done` releases it. The box stays `[ ]` until the close. A `[~]`
+  already in the file still counts as a claim; do not write new ones.
 - **Waiting:** an item that can only wait carries one `(waiting: slurm|file|#id|user …)`
   field in its text (the skill's blocked-item rule); whoever picks it up deletes it
   first. Never on a parent naming its own sub-items: an open sub-item already holds its
@@ -46,7 +51,8 @@ about it lands.
 - **Recurring items** keep one cadence, `— every <hour|day|week|month>; last
   <date>`, updated by each run; `harness.py todo` prints a late one **OVERDUE**.
 - **`▶ agent …` on a row** means meridian has an agent on that item now (its
-  `mer-<project>-<id>` session, with the state and task the agent reported). An OVERDUE
+  `mer-<project>-<id>` session, with the state and task the agent reported), or
+  `▶ agent claimed: by …` a live holder of a claim in `.meridian/claims/`. An OVERDUE
   chore marked ▶ is being run: do not start a second run of it.
 - **Waiting on the user:** one line under **🚧 NEEDS USER INPUT** —
   `- ⏳ YYYY-MM-DD HH:MM · #<id> · <what is asked>` (since when, local; the item it

@@ -247,6 +247,25 @@ def test_meridian_agents_without_the_socket_a_fresh_beacon_counts(tmp_path):
     assert list(agents) == ["R3"] and agents["R3"]["since"] == 9_000.0
 
 
+def test_meridian_agents_a_claim_kept_by_meridian_marks_its_item(tmp_path):
+    """`meridian claim` / a dispatch writes `.meridian/claims/<id>.json` instead of
+    a `[~]` in TODO.md (#236): an agent's claim marks its item while the agent's
+    session lives, an interactive session's while its process does."""
+    import os
+    top = tmp_path / "proj"
+    d = top / ".meridian" / "claims"
+    d.mkdir(parents=True)
+    rows = {"168e": {"agent": "proj-168"}, "9": {"agent": "proj-9"},
+            "12": {"session": "abcdef12-x", "pid": os.getpid()},
+            "13": {"session": "deadbeef-x", "pid": 2 ** 22 + 12345}}
+    for item, rec in rows.items():
+        (d / f"{item}.json").write_text(json.dumps({"item": item, "since": 5.0, **rec}))
+    agents = HM.meridian_agents(top, sessions={"mer-proj-168": 1.0}, now=10.0)
+    assert agents == {"168": {"state": "", "task": "", "since": 1.0},
+                      "168e": {"state": "claimed", "task": "by proj-168", "since": 5.0},
+                      "12": {"state": "claimed", "task": "by session abcdef12", "since": 5.0}}
+
+
 def test_an_item_with_an_agent_on_it_says_so(capsys):
     """An OVERDUE chore meridian is already running is marked, and so is a parent
     whose sub-item has an agent."""

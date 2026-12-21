@@ -52,7 +52,8 @@ A green `land` deletes your cwd: read its `landed: <sha>` line, then `ExitWorktr
 
 A dispatch is not proof the item is free. Before the first edit:
 
-- the item is `[~]` with another session's claim, or carries **HELD BY A LIVE
+- `meridian claims verilax` shows another live holder, the item is `[~]` with
+  another session's older claim, or it carries **HELD BY A LIVE
   SESSION — DO NOT DISPATCH**: ask `ListAgents` (the only check that names an owner;
   meridian's counts and `ps` do not) and, if unclear, message the claimant. If the
   claimant is alive, step down with no edits — the user's standing answer;
@@ -84,8 +85,8 @@ Meridian never dispatches the item while the field holds and re-checks it every
 round, so it goes out again once the job ends or the files appear; the agent that
 picks it up deletes the field first. `harness.py todo` checks the form.
 
-Each new claim commit resets meridian's back-off and causes the next dispatch, so a
-case-(b) or (d) session that edits `TODO.md` is churn. Meridian closes a session soon
+Each `TODO.md` commit that touches an item resets meridian's back-off and causes the
+next dispatch, so a case-(b) or (d) session that edits `TODO.md` is churn. Meridian closes a session soon
 after its turn ends on a clean tree: never end a turn expecting to come back. The one
 exception is case (c): a session waiting for the user's answer is kept.
 
@@ -96,10 +97,19 @@ session and worktree. Edit them **through the link** (Edit tool or Python — `s
 replaces the link with a file), re-read right before editing, and commit only your
 own hunk:
 
+**A claim is not a TODO.md edit** (since 2026-12-21). Meridian keeps it in
+`.meridian/claims/<id>.json`: a dispatched agent's item is claimed already (its prompt
+says so), and an interactive session, or an agent starting a sub-item, runs
+
 ```sh
-# claim: [ ] -> [~] and "— ~ <user>, session <id8>, <date>"; new ids bump "Next free id"
-verilax-private/link-private.sh commit -m "TODO: claim #N"
+meridian claim <id>        # refuses an item a live holder has; meridian release <id> gives it back
 ```
+
+A claim leaves with the holder — `meridian report --state done`, the session ending,
+or its transcript silent for 6 h. `TODO.md` commits carry results, waits and closes;
+`link-private.sh commit -m …` commits them and refuses one that grows an open item
+already over 80 lines (trim it first — [todo.md](todo.md)). Old `[~]` claims still
+count until their items close.
 
 Close **after** `land`, with main's sha from the `landed:` line: `— done YYYY-MM-DD,
 <sha>: <one line>` (`no commit` when no tracked file changed). Closing, dropping or

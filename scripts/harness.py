@@ -2882,7 +2882,39 @@ def meridian_agents(checkout: Path | None = None, sessions: dict[str, float] | N
             out[item].update(state=state, task=task)
         elif sessions is None and now - updated <= MERIDIAN_WINDOW and state != "done":
             out[item] = {"state": state, "task": task, "since": float(b.get("started") or updated)}
+    # Claims meridian keeps instead of TODO.md (`meridian claim`, or written when it
+    # dispatches): `.meridian/claims/<id>.json`. One whose holder is alive marks its
+    # item too — an agent by its live session, an interactive session by its process.
+    claims = top / ".meridian" / "claims"
+    for f in sorted(claims.glob("*.json")) if claims.is_dir() else []:
+        try:
+            rec = json.loads(f.read_text())
+            item, since = str(rec["item"]), float(rec.get("since") or f.stat().st_mtime)
+        except (OSError, ValueError, TypeError, KeyError):
+            continue
+        if item in out:
+            continue
+        agent, pid = rec.get("agent"), rec.get("pid")
+        if agent:
+            if sessions is None or f"mer-{agent}" not in sessions:
+                continue
+            who = f"by {agent}"
+        elif pid and _pid_alive(int(pid)):
+            who = f"by session {str(rec.get('session') or '')[:8] or pid}"
+        else:
+            continue
+        out[item] = {"state": "claimed", "task": who, "since": since}
     return out
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except (PermissionError, OverflowError):
+        return True
+    return True
 
 
 def agent_tag(agent: dict) -> str:
