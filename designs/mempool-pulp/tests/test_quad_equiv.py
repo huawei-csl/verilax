@@ -25,19 +25,22 @@ def test_group_q_is_generated_from_mp_group():
 
 
 @pytest.fixture(scope="module")
-def tb(tmp_path_factory):
-    obj = tmp_path_factory.mktemp("quad_equiv")
+def tb():
+    """Built once into the build root by `rtlsim` (stamped by content, one
+    builder at a time), not once per xdist worker into a tmp directory: the
+    build takes about 100 s, and a whole-repository `pytest -n auto` spreads
+    the three densities over three workers."""
     rtl = ms.DESIGN / "hw" / "rtl"
     srcs = [rtl / f for f in ("mempool_pkg.sv", "mp_rr_arb.sv", "mp_xbar.sv", "mp_pipe_reg.sv",
                               "mp_bank.sv", "mp_roc.sv", "mp_axi_bmux.sv", "mp_dma.sv", "mp_group.sv")]
     srcs += sorted((ms.DESIGN / "pnr" / "verilog").glob("fakeram7_*.v"))
     srcs += sorted((ms.DESIGN / "pnr" / "group" / "verilog").glob("fakeram7_*.v"))
     srcs += [QUAD / "mp_quad.sv", QUAD / "mp_group_q.sv", ms.HERE / "tb" / "mp_quad_equiv_tb.sv"]
-    subprocess.run(["verilator", "--binary", "--timing", "-Wno-fatal", "-Wno-lint", "-Wno-style",
-                    "-Wno-UNOPTFLAT", "-Wno-SPECIFYIGN", "--x-initial", "0", "--x-assign", "0",
-                    "--top-module", "mp_quad_equiv_tb", "--Mdir", str(obj), *map(str, srcs)],
-                   check=True, capture_output=True, text=True, timeout=1800)
-    return obj / "Vmp_quad_equiv_tb"
+    return ms.rtlsim.build(ms.rtlsim.Model(
+        top="mp_quad_equiv_tb", sources=tuple(srcs), out=ms.BUILD / "quad_equiv",
+        exe="Vmp_quad_equiv_tb", binary=True, opt="",
+        args=("-Wno-fatal", "-Wno-lint", "-Wno-style", "-Wno-UNOPTFLAT", "-Wno-SPECIFYIGN",
+              "--x-initial", "0", "--x-assign", "0")))
 
 
 @pytest.mark.parametrize("density", [10, 50, 90])
