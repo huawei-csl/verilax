@@ -150,6 +150,28 @@ def test_every_open_problem_is_owned_and_filed_where_its_status_says(data):
     assert problems[2].startswith("P-0002") and "move it to Open" in problems[2]
 
 
+def test_resolving_a_problem_moves_it_by_itself(data, tmp_path):
+    """`problems-file` (run by `link-private.sh commit`) files each entry where
+    its `Status:` says: a resolved one to the top of Resolved, a reopened one to
+    the top of Open; the entries' own text is not touched."""
+    new, moved = HM.file_problems(PROBLEMS)
+    assert moved == ["P-0003", "P-0002"]
+    entries = HM.problem_entries(new)
+    assert [(e["id"], e["filed"]) for e in entries] == [
+        ("P-0002", "open"), ("P-0005", "open"), ("P-0004", "open"),
+        ("P-0003", "resolved"), ("P-0001", "resolved")]
+    assert [p for p in HM.problem_owner_problems(entries, data) if "move it" in p] == []
+    assert sorted(new.splitlines()) == sorted(PROBLEMS.splitlines())   # moved, not edited
+    assert "\n\n\n" not in new and new.endswith("won't fix\n- **Related:** TODO #3\n")
+    assert HM.file_problems(new) == (new, [])                          # a filed file stays
+    f = tmp_path / "PROBLEMS.md"
+    f.write_text(PROBLEMS)
+    assert HM.main(["problems-file", str(f), "--dry-run"]) == 0 and f.read_text() == PROBLEMS
+    assert HM.main(["problems-file", str(f)]) == 0 and f.read_text() == new
+    assert HM.file_problems(PROBLEMS.replace("## Resolved", "## Done")) == (
+        PROBLEMS.replace("## Resolved", "## Done"), [])                # no Resolved: left alone
+
+
 def test_an_archived_item_is_closed_not_unknown(data):
     archived = dict(data, archived={"77": {"state": "done"}})
     assert HM.ref_state(archived, "77") == "done" and HM.ref_state(data, "77") is None

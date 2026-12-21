@@ -2820,6 +2820,88 @@ def problem_is_open(entry: dict) -> bool:
     return entry["status"].lower().startswith("open")
 
 
+def file_problems(text: str) -> tuple[str, list[str]]:
+    """PROBLEMS.md with every entry filed where its `Status:` says, and the ids moved.
+
+    Resolving a problem is an edit of its `Status:` line; the move follows by
+    itself (`link-private.sh commit` runs `harness.py problems-file` before it
+    stages the file). A closed entry under *Open* goes to the top of
+    *Resolved*, which lists the latest resolution first; an open one under
+    *Resolved* (a reopen) to the top of *Open*, newest first. An entry runs
+    from its `### P-NNNN` line to the next heading; its text is not changed.
+    Anything that is not exactly one `## Open` and one `## Resolved` is left
+    alone — the checker names misfiled entries either way.
+    """
+    lines = text.splitlines(keepends=True)
+    heads = [n for n, line in enumerate(lines) if line.startswith("## ")]
+    names = [lines[n][3:].strip().lower() for n in heads]
+    if names.count("open") != 1 or names.count("resolved") != 1:
+        return text, []
+    sections = dict(zip(names, heads))
+    by_line = {e["line"] - 1: e for e in problem_entries(text)}
+    misfiled = [n for n, e in by_line.items()
+                if e["status"] and e["filed"] in ("open", "resolved")
+                and (e["filed"] == "open") != problem_is_open(e)]
+    if not misfiled:
+        return text, []
+    stops = sorted(set(heads) | {n for n, line in enumerate(lines) if line.startswith("### ")}
+                   | {len(lines)})
+    taken: dict[int, list[str]] = {}
+    for n in misfiled:
+        end = next(s for s in stops if s > n)
+        block = lines[n:end]
+        if block and not block[-1].endswith("\n"):
+            block[-1] += "\n"
+        while len(block) > 1 and not block[-1].strip():
+            block.pop()
+        taken[n] = block + ["\n"]
+        for k in range(n, end):
+            lines[k] = None                                   # type: ignore[call-overload]
+    to_open = [b for n, b in sorted(taken.items()) if by_line[n]["filed"] == "resolved"]
+    to_resolved = [b for n, b in sorted(taken.items()) if by_line[n]["filed"] == "open"]
+    out: list[str] = []
+    for n, line in enumerate(lines):
+        if line is None:
+            continue
+        out.append(line)
+        if n in (sections["open"], sections["resolved"]):
+            # the heading's blank line, then the moved entries, then the rest
+            gained = to_open if n == sections["open"] else to_resolved
+            if gained:
+                if n + 1 < len(lines) and lines[n + 1] is not None and not lines[n + 1].strip():
+                    out.append(lines[n + 1])
+                    lines[n + 1] = None                       # type: ignore[call-overload]
+                else:
+                    out.append("\n")
+                for block in gained:
+                    out.extend(block)
+    return "".join(out), [by_line[n]["id"] for n in sorted(taken)]
+
+
+def cmd_problems_file(args) -> int:
+    """Move each PROBLEMS.md entry to the section its `Status:` says."""
+    path = Path(args.path) if args.path else PROBLEMS
+    try:
+        text = path.read_text()
+    except OSError as e:
+        print(f"problems-file: {e}", file=sys.stderr)
+        return 2
+    new, moved = file_problems(text)
+    if not moved:
+        return 0
+    entries = {e["id"]: e for e in problem_entries(new)}
+    for pid in moved:
+        print(f"problems-file: {pid} moved to {entries[pid]['filed'].capitalize()}")
+    if args.dry_run:
+        return 0
+    if path.read_text() != text:
+        print("problems-file: PROBLEMS.md changed while it was being read; nothing written, "
+              "run it again", file=sys.stderr)
+        return 1
+    path.write_text(new)                   # through the link: never a rename
+    return 0
+
+
 def problem_owner_problems(problems: list[dict], data: dict) -> list[str]:
     """Every open problem cites, under `Related:`, an open or in-progress item —
     the one that will fix it — and every entry is filed where its status says.
@@ -2836,10 +2918,10 @@ def problem_owner_problems(problems: list[dict], data: dict) -> list[str]:
         live = problem_is_open(e)
         if live and e["filed"] != "open":
             out.append(f"{where} is open but filed under {e['filed'] or 'no section'} — "
-                       f"move it to Open")
+                       f"move it to Open (`harness.py problems-file`)")
         elif not live and e["filed"] != "resolved":
             out.append(f"{where} is `{e['status'][:20]}` but filed under Open — "
-                       f"move it to Resolved")
+                       f"move it to Resolved (`harness.py problems-file`)")
         if live:
             states = [(ref, ref_state(data, ref)) for ref in e["refs"]]
             if not any(s in REMAINING for _, s in states):
@@ -3438,6 +3520,10 @@ def main(argv=None) -> int:
                        help=f"refuse a TODO.md edit that grows an open item over {ITEM_HARD_CAP} lines")
     p.add_argument("old", help="TODO.md as committed (`-` for none)")
     p.add_argument("new", help="TODO.md as it would be committed")
+    p = sub.add_parser("problems-file",
+                       help="move each PROBLEMS.md entry to the section its Status: says")
+    p.add_argument("path", nargs="?", help="the file (default: PROBLEMS.md)")
+    p.add_argument("-n", "--dry-run", action="store_true", help="say what would move, write nothing")
     sub.add_parser("worktrees", help=f"every worktree under {WT_DIR}: landed, unlanded, in progress, empty")
     p = sub.add_parser("inflight", help="work in flight: flow runs, cluster jobs, tmux sessions, "
                                         "agents — each with its item, goal and latest result")
@@ -3452,7 +3538,7 @@ def main(argv=None) -> int:
             "report": cmd_report, "check": cmd_check, "stages": cmd_stages,
             "stage-env": cmd_stage_env, "freshness": cmd_freshness,
             "stamp": cmd_stamp, "todo": cmd_todo, "todo-archive": cmd_todo_archive,
-            "todo-cap": cmd_todo_cap,
+            "todo-cap": cmd_todo_cap, "problems-file": cmd_problems_file,
             "worktrees": cmd_worktrees, "inflight": cmd_inflight}[args.cmd](args)
 
 
