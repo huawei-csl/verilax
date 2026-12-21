@@ -56,7 +56,7 @@ scan_names() {
   [ -z "$1" ] && return 0
   while IFS= read -r path; do
     [ -z "$path" ] && continue
-    if printf '%s' "$path" | grep -qiE -- "$pattern"; then
+    if grep -qiE -- "$pattern" <<<"$path"; then
       report "path: $path"
     fi
   done <<< "$1"
@@ -90,7 +90,7 @@ case "${1:---staged}" in
       [ -z "$sha" ] && continue
       short=${sha:0:10}
       while IFS= read -r path; do
-        [ -n "$path" ] && printf '%s' "$path" | grep -qiE -- "$pattern" && report "$short path: $path"
+        [ -n "$path" ] && grep -qiE -- "$pattern" <<<"$path" && report "$short path: $path"
       done < <(git show --root --format= --name-only "$sha")
       while IFS= read -r line; do
         [ -n "$line" ] && report "$short +$line"

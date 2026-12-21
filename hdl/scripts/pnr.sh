@@ -911,7 +911,7 @@ if [ "${coherent}" = 1 ]; then
     # `setup` is not already named, or one axis would be reported twice.
     gate_wns=$(sed -nE 's/^setup_slack_ns\t(-?[0-9.]+).*/\1/p' "${PNR_TXT}" | head -1)
     case "${gate_wns}" in
-        -*) printf '%s\n' "${unmet[@]:-}" | grep -q '^setup:' \
+        -*) grep -q '^setup:' <<<"$(printf '%s\n' "${unmet[@]:-}")" \
                 || unmet+=("setup: worst slack ${gate_wns} ns") ;;
     esac
     # An axis with no row was not measured, and "met" is not a claim an absent

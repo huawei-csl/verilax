@@ -161,6 +161,11 @@ step() { printf '\033[36m[signoff]\033[0m %s\n' "$*"; }
 warn() { printf '\033[33m[signoff] warn:\033[0m %s\n' "$*" >&2; }
 good() { printf '\033[32m[signoff]\033[0m %s\n' "$*"; }
 bad()  { printf '\033[31m[signoff]\033[0m %s\n' "$*"; }
+# among <word> <list...>: is <word> one of <list>? Not `printf | grep -q`: under
+# pipefail a grep that exits on its first match can leave printf writing into a
+# closed pipe, and the SIGPIPE fails the test -- a leg the record has read as
+# absent, about once in a thousand on a loaded host (P-0036).
+among() { local w=$1 e; shift; for e in "$@"; do [ "${e}" = "${w}" ] && return 0; done; return 1; }
 
 usage() { awk 'NR>2 && /^#/ { sub(/^# ?/, ""); print; next } NR>2 { exit }' "$0"; }
 
@@ -199,7 +204,7 @@ done
 
 for l in "${ONLY[@]:-}" "${SKIP[@]:-}"; do
     [ -z "${l}" ] && continue
-    printf '%s\n' "${ALL_LEGS[@]}" | grep -qxF "${l}" \
+    among "${l}" "${ALL_LEGS[@]}" \
         || die "no such leg: ${l} (legs: ${ALL_LEGS[*]})"
 done
 case "${DRC_DECK}" in full|metal|front|near|far|lup) ;; *) die "no such DRC deck: ${DRC_DECK} (full, metal, front, near, far or lup)" ;; esac
@@ -233,10 +238,10 @@ fi
 wanted() {
     local leg="$1"
     if [ "${#ONLY[@]}" -gt 0 ]; then
-        printf '%s\n' "${ONLY[@]}" | grep -qxF "${leg}" || return 1
+        among "${leg}" "${ONLY[@]}" || return 1
     fi
     if [ "${#SKIP[@]}" -gt 0 ]; then
-        printf '%s\n' "${SKIP[@]}" | grep -qxF "${leg}" && return 1
+        among "${leg}" "${SKIP[@]}" && return 1
     fi
     return 0
 }
@@ -1171,7 +1176,7 @@ step "numbers  ${SIGNOFF_TXT#"${REPO_DIR}/"}"
 # rest on the same bytes. See the header for the 0/1/2 split.
 declare -a unmet=() unavailable=() accepted=() notrun=() seen=() legv=()
 while IFS=$'\t' read -r leg verdict _ note; do
-    printf '%s\n' "${ALL_LEGS[@]}" | grep -qxF "${leg}" || continue
+    among "${leg}" "${ALL_LEGS[@]}" || continue
     seen+=("${leg}")
     # Each leg's verdict, folded by verdict_worst below: a disproof is a FAIL,
     # and every other answer short of a pass leaves the question part-open.
@@ -1204,7 +1209,7 @@ done < <(grep -v '^#' "${SIGNOFF_TXT}")
 # one has been truncated or edited -- and a gate that reads three passes off two
 # rows is a gate anybody can open with a text editor.
 for leg in "${ALL_LEGS[@]}"; do
-    if ! printf '%s\n' "${seen[@]:-}" | grep -qxF "${leg}"; then
+    if ! among "${leg}" ${seen[@]+"${seen[@]}"}; then
         unmet+=("${leg}: no row in ${SIGNOFF_TXT##*/} — this record answers fewer questions than it has")
         legv+=(PARTIAL)
     fi

@@ -316,10 +316,12 @@ pytest_still_holds() {
     [ "$a" = "$b" ] || return 1
   done
   [ ${#incoming[@]} -gt 0 ] || { echo "main brought in nothing since it passed"; return 0; }
-  if comm -12 <(printf '%s\n' "${incoming[@]}" | sort) <(printf '%s\n' ${touched[@]+"${touched[@]}"} | sort) | grep -q .; then
+  # Not `| grep -q`: under pipefail a grep that exits on its first match can
+  # SIGPIPE the writer, and the pipe then reads as "no match" (P-0036).
+  if [ -n "$(comm -12 <(printf '%s\n' "${incoming[@]}" | sort) <(printf '%s\n' ${touched[@]+"${touched[@]}"} | sort))" ]; then
     return 1
   fi
-  printf '%s\n' "${incoming[@]}" | grep -qE '(^|/)(pyproject\.toml|conftest\.py)$' && return 1
+  grep -qE '(^|/)(pyproject\.toml|conftest\.py)$' <<<"$(printf '%s\n' "${incoming[@]}")" && return 1
   names_any() {  # names_any <test-files...> -- <changed-files...>: a test names a changed code file
     local -a tests=() stems=(); local seen=0 f s
     for f in "$@"; do
@@ -652,7 +654,7 @@ fold_runs() {
     design=${r%%/reports/status/*}
     # A design whose run is live in the main checkout is writing that board
     # and that build root now; its records wait for the next land or rm.
-    if live_runs "$PRIMARY" | grep -qF "$design/"; then
+    if grep -qF "$design/" <<<"$(live_runs "$PRIMARY")"; then
       note "${r##*/}: $design has a live run in the main checkout; not folded yet"; rc=1; continue
     fi
     mkdir -p "$PRIMARY/$r" "$PRIMARY/${r%/runs/*}/patches"

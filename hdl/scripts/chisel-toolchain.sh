@@ -164,7 +164,9 @@ cmd_check_build() {
     # carries it, and it must be the one this prefix installed.
     local jar="${COURSIER_DIR}/https/repo1.maven.org/maven2/org/chipsalliance/chisel_${SCALA_VERSION%.*}/${CHISEL_VERSION}/chisel_${SCALA_VERSION%.*}-${CHISEL_VERSION}.jar"
     if [ -f "${jar}" ]; then
-        unzip -p "${jar}" 'chisel3/BuildInfo$.class' | strings | grep -qx "${FIRTOOL_VERSION}" \
+        # Read whole, then searched: `| grep -q` under pipefail fails on a match
+        # when the writer is still writing (SIGPIPE).
+        grep -qx "${FIRTOOL_VERSION}" <<<"$(unzip -p "${jar}" 'chisel3/BuildInfo$.class' | strings)" \
             || die "chisel ${CHISEL_VERSION}'s BuildInfo does not name firtool ${FIRTOOL_VERSION}"
     fi
     printf 'scala    %s\nchisel   %s  (built against firtool %s)\n' "${sv}" "${CHISEL_VERSION}" "${FIRTOOL_VERSION}"

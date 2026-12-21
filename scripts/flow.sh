@@ -737,7 +737,7 @@ needs_source() {
 # argument by the emitter, so `unit`'s `-m "not needs_sim and not needs_rtl"`
 # reaches pytest as one argument rather than as five.
 run_stage() {
-    local s="$1" var="${1//-/_}" v cmd gap miss requires needs line rc
+    local s="$1" var="${1//-/_}" v cmd gap miss requires needs line rc _m
     case " ${FLOW_BODY_SHELL} " in
         *" ${s} "*) "stage_${var}"; return $? ;;
     esac
@@ -790,7 +790,9 @@ run_stage() {
         eval "run ${line}" || {
             rc=$?
             speaks_42=0
-            printf '%s\n' ${FLOW_MISSING_42:-} | grep -qxF "${s}" && speaks_42=1
+            # A loop, not `printf | grep -q`: under pipefail that pipe can fail
+            # on a match (SIGPIPE, P-0036).
+            for _m in ${FLOW_MISSING_42:-}; do [ "${_m}" = "${s}" ] && speaks_42=1; done
             if [ "${rc}" = "${VERDICT_MISSING}" ] && [ "$(verdict_of_rc "${rc}" 1 "${speaks_42}")" = FAIL ]; then
                 printf '\033[31m[flow] %s: its command exited 42, which this stage does not use for MISSING — a failure\033[0m\n' "${s}"
                 return "${VERDICT_FAIL}"
@@ -2383,7 +2385,9 @@ for s in "${SELECTED[@]}"; do
     # always MISSING here: run_stage has already turned a command's 42 from a
     # stage that does not speak that protocol into a failure.
     speaks_2=0
-    printf '%s\n' "${PARTIAL_STAGES[@]}" | grep -qxF "$s" && speaks_2=1
+    # A loop, not `printf | grep -q`: under pipefail a grep that matches and
+    # exits can SIGPIPE printf, and a stage's PARTIAL was then recorded FAIL (P-0036).
+    for _p in "${PARTIAL_STAGES[@]}"; do [ "${_p}" = "$s" ] && speaks_2=1; done
     verdict="$(verdict_of_rc "${rc}" "${speaks_2}" 1)"
     if [ "${verdict}" = ok ]; then
         STATUS[$s]=ok

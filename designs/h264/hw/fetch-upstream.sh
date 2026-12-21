@@ -33,8 +33,11 @@ if [ ! -f "${TGZ}" ] || ! echo "${SHA256}  ${TGZ}" | sha256sum -c --status; then
   mv "${TGZ}.part" "${TGZ}"
 fi
 
-# Refuse an archive member that would land outside ${OUT}/h264.
-if tar tzf "${TGZ}" | grep -Eq '(^/|(^|/)\.\.(/|$))' || tar tzf "${TGZ}" | grep -vq '^h264/'; then
+# Refuse an archive member that would land outside ${OUT}/h264. The listing is
+# read whole first: `tar | grep -q` under pipefail fails exactly when grep finds
+# one and tar is still listing (SIGPIPE), and the archive was then let through.
+members=$(tar tzf "${TGZ}")
+if grep -Eq '(^/|(^|/)\.\.(/|$))' <<<"${members}" || grep -vq '^h264/' <<<"${members}"; then
   echo "fetch-upstream: archive holds a path outside h264/" >&2
   exit 1
 fi

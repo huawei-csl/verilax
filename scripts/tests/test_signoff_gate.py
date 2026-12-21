@@ -124,9 +124,14 @@ def run_gate(signoff_txt: Path) -> tuple[int, str]:
         "cannot be lifted out, and this file is testing nothing"
     )
     block = text.split(GATE_ANCHOR, 1)[1]
+    # The gate's list membership is signoff.sh's own `among`, lifted like the
+    # block: retyped here, the test would pass against a helper that ships nowhere.
+    among = re.search(r"^among\(\) \{.*\}$", text, re.M)
+    assert among, f"{SIGNOFF_SH.name} no longer defines among() on one line"
     prelude = "\n".join([
         "set -euo pipefail",
         f". {shlex.quote(str(REPO_ROOT / 'hdl' / 'scripts' / 'verdict.sh'))}",
+        among.group(0),
         "warn() { printf '[signoff] warn: %s\\n' \"$*\" >&2; }",
         "bad()  { printf '[signoff] %s\\n' \"$*\"; }",
         "good() { printf '[signoff] %s\\n' \"$*\"; }",

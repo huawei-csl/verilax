@@ -31,6 +31,7 @@ size here because no one design is the reason the tool exists.
 """
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -180,6 +181,9 @@ def test_a_clean_subset_drc_is_not_a_signoff(tmp_path: Path) -> None:
               "---- the gate ---\n")
     text = signoff_sh.read_text(encoding="utf-8")
     assert text.count(anchor) == 1, "the gate can no longer be lifted out"
+    # The gate's list membership, signoff.sh's own `among`, lifted with it.
+    among = re.search(r"^among\(\) \{.*\}$", text, re.M)
+    assert among, "signoff.sh no longer defines among() on one line"
     record = tmp_path / "signoff.txt"
     record.write_text(
         "design\tprobe\ntop\tprobe_top\nvariant\tbase\n"
@@ -191,6 +195,7 @@ def test_a_clean_subset_drc_is_not_a_signoff(tmp_path: Path) -> None:
     prelude = "\n".join([
         "set -euo pipefail",
         f". {shlex.quote(str(REPO_ROOT / 'hdl' / 'scripts' / 'verdict.sh'))}",
+        among.group(0),
         "warn() { printf '[signoff] warn: %s\\n' \"$*\" >&2; }",
         "bad()  { printf '[signoff] %s\\n' \"$*\"; }",
         "good() { printf '[signoff] %s\\n' \"$*\"; }",

@@ -53,7 +53,7 @@ if [ "$(git branch --show-current)" != main ] || ! git -C "$priv" diff --quiet H
   echo "problem-issue: commit $id in the private half first (verilax-private/link-private.sh commit) and run this from the main checkout" >&2
   exit 1
 fi
-if gh issue list --state all --search "\"$id\" in:title" --json number --jq '.[].number' | grep -q .; then
+if [ -n "$(gh issue list --state all --search "\"$id\" in:title" --json number --jq '.[].number')" ]; then
   echo "problem-issue: an issue for $id already exists:" >&2
   gh issue list --state all --search "\"$id\" in:title" >&2
   exit 1
@@ -88,7 +88,7 @@ if [ "$dry" = --dry-run ]; then
   exit 0
 fi
 
-gh label list --json name --jq '.[].name' | grep -qx blocker ||
+grep -qx blocker <<<"$(gh label list --json name --jq '.[].name')" ||
   gh label create blocker --color b60205 --description "Major blocker recorded in PROBLEMS.md" >/dev/null
 url=$(gh issue create --title "$title" --body "$body" --label blocker)
 echo "GH-${url##*/}  $url"
