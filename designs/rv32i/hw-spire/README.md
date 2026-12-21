@@ -78,8 +78,9 @@ conform-pnr signoff ir-em antenna -k --cores 16`. Runs:
 come from `8f14b1ed`, which emits the same two files byte for byte (`flow.sh
 --design rv32i [--hdl spire] rtl synth --cores 8`, runs `status_rv32i_8f14b1ed`
 and `status_rv32i_spire_8f14b1ed`). Each figure is from **a single run**.
-rv32i has no measured noise floor, so none of the gaps below is claimed as
-significant.
+The noise floor measured since on the pyCircuit netlist (`9340e1db`, four name
+permutations, [`../noise.yaml`](../noise.yaml)) is ±6 ps of TT setup slack and
+±76 µm² of routed area (`9340e1db`): every gap below between the two layouts is inside it.
 
 | 1.3 ns, ASAP7 RVT | pyCircuit 6 | Spire |
 | --- | --- | --- |
@@ -95,10 +96,10 @@ significant.
 | `conform-pnr`, `glsim` | ok, pass | ok, pass |
 | `signoff` | PARTIAL (DRC, no LVS deck) | PARTIAL (DRC, no LVS deck) |
 
-- **The same core, to within a single run.** Both layouts close 1.3 ns at TT
-  with every setup and hold endpoint met; the routed area differs by 7 µm²
+- **The same core, to within the noise.** Both layouts meet 1.3 ns at TT
+  with every setup and hold endpoint met, outside the ±6 ps slack floor (`9340e1db`); the routed area differs by 7 µm²
   (0.7 %), the TT slack by 3 ps. The ordering runs Spire's way on every row,
-  but one run each cannot separate that from placement noise.
+  but both gaps are inside the floor (`9340e1db`): one run each cannot separate them from placement noise.
 - **The hierarchical `synth` gap is the hierarchy, not the logic.** pyCircuit 6
   keeps a primitive module per register, which `synth`'s hierarchical map
   cannot optimise across (P-0017). Flattened first, the two netlists map to
