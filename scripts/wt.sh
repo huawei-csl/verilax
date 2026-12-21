@@ -182,6 +182,10 @@ stamp_line() { sed -n "${1}p" "$(stamp_file)" 2>/dev/null || true; }
 # re-lints every tracked tree, not only the trees it touched: a new rule must
 # not land while some tree it never opened fails it.
 NDF_LINTER=(scripts/ndf.py docs/ndf-harness/30-interfaces/ndf-format.md)
+# A design's surface map, and the checker that reads it against the design's
+# tree and code. A branch that touches the checker re-checks every map.
+SURFACE_MAP=tests/data/ndf_rtl_surface.yaml
+NDF_SURFACE=(scripts/ndf_surface.py)
 
 # ── gates ────────────────────────────────────────────────────────────────────
 #
@@ -262,6 +266,24 @@ run_gates() {
   fi
   for d in ${trees[@]+"${trees[@]}"}; do
     gate "ndf-${d//\//-}" "$py" scripts/ndf.py --design "$d" check
+  done
+  # A design with a surface map owes each clause of its tree a row there
+  # (fact | subsumed | behavioral | hole | meta), and the lint above does not
+  # see the map: a clause landed without its row twice and turned the design's
+  # `params` and `unit` red on main. So the coverage the `params` stage runs
+  # runs here too, for each design whose tree or map the branch touches -- and
+  # for every mapped design when the branch changes the checker or the linter.
+  local -a mapped=()
+  if [ -n "$(git diff --name-only "$base" HEAD -- "${NDF_LINTER[@]}" "${NDF_SURFACE[@]}")" ]; then
+    mapfile -t mapped < <(git ls-files "designs/*/$SURFACE_MAP" | cut -d/ -f2)
+  else
+    for d in ${trees[@]+"${trees[@]}"} \
+             $(git diff --name-only "$base" HEAD -- "designs/*/$SURFACE_MAP" | cut -d/ -f2); do
+      [ -f "designs/$d/$SURFACE_MAP" ] && mapped+=("$d")
+    done
+  fi
+  for d in $(printf '%s\n' ${mapped[@]+"${mapped[@]}"} | sort -u); do
+    gate "ndf-surface-$d" "$py" scripts/ndf_surface.py --design "$d" --coverage
   done
   # Every core when pytest-xdist is there; `loadgroup` keeps each
   # xdist_group's tests on one worker (tests sharing a path on disk).

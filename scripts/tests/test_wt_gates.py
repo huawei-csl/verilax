@@ -82,6 +82,20 @@ def test_a_linter_change_relints_every_tree() -> None:
     assert "scripts/ndf.py designs" in text and "trees+=(docs/ndf-harness)" in text
 
 
+def test_the_surface_gate_finds_every_designs_map() -> None:
+    """The path verify looks for a map at is the one each design's manifest names as its `surface:`."""
+    import yaml
+    m = re.search(r"^SURFACE_MAP=(\S+)", WT_SH.read_text(), re.M)
+    assert m, "wt.sh names the surface map's path"
+    named = {}
+    for manifest in REPO_ROOT.glob("designs/*/design.yaml"):
+        surface = (yaml.safe_load(manifest.read_text()) or {}).get("surface")
+        if surface:
+            named[manifest.parent.name] = surface
+    assert named, "no design names a surface map"
+    assert named == {d: f"designs/{d}/{m.group(1)}" for d in named}, named
+
+
 # ── land's pytest skip, in a scratch repository ─────────────────────────────
 
 ENV = {
@@ -95,7 +109,7 @@ STUBS = [
     ".githooks/scan-forbidden.sh", ".githooks/public_checks.py",
     "scripts/harness.py", "scripts/design.py", "scripts/design-consistency.py",
     "scripts/clean-room-audit.py", "scripts/measure_guard.py", "scripts/freedoms.py",
-    "scripts/results_ledger.py", "scripts/ndf.py",
+    "scripts/results_ledger.py", "scripts/ndf.py", "scripts/ndf_surface.py",
 ]
 
 
@@ -189,3 +203,52 @@ def test_each_gate_has_its_own_log_and_its_wall_time(repo: Path) -> None:
     assert {"wt-gate-pytest.log", "wt-gate-harness.log", "wt-gate-forbidden-tree.log"} <= logs, logs
     assert re.search(r"ok +\d+\.\d s  .*scripts/harness\.py check", r.stderr), r.stderr
     assert "gates took" in r.stderr
+
+
+# ── the surface-coverage gate, in the same scratch repository ───────────────
+
+def _surface_repo(repo: Path) -> Path:
+    """A design `d` with a tree and a map, and a checker that refuses whatever it is run on."""
+    commit(repo, "designs/d/ndf/decisions/D-0001.md", "# D-0001\n")
+    commit(repo, "designs/d/tests/data/ndf_rtl_surface.yaml", "clauses: {D-0001: meta}\n")
+    commit(repo, "designs/e/ndf/decisions/D-0001.md", "# D-0001\n")   # a tree with no map
+    stub = repo / "scripts" / "ndf_surface.py"
+    stub.write_text("import sys\nprint('UNTRIAGED clauses: D-0002', sys.argv[1:])\nsys.exit(1)\n")
+    git(repo, "commit", "-qam", "a checker that refuses")
+    return worktree(repo)
+
+
+def _verify(t: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["bash", str(WT_SH), "verify"], cwd=t, env=ENV, capture_output=True, text=True)
+
+
+def test_a_clause_with_no_surface_row_fails_verify(repo: Path) -> None:
+    t = _surface_repo(repo)
+    commit(t, "designs/d/ndf/decisions/D-0002.md", "# D-0002\n")
+    r = _verify(t)
+    assert r.returncode == 2, r.stderr
+    assert re.search(r"FAILED .*scripts/ndf_surface\.py --design d --coverage", r.stderr), r.stderr
+    assert "UNTRIAGED clauses: D-0002" in r.stderr
+
+
+def test_a_map_change_alone_runs_the_coverage(repo: Path) -> None:
+    t = _surface_repo(repo)
+    commit(t, "designs/d/tests/data/ndf_rtl_surface.yaml", "clauses: {}\n")
+    r = _verify(t)
+    assert re.search(r"FAILED .*ndf_surface\.py --design d --coverage", r.stderr), r.stderr
+
+
+def test_the_coverage_runs_only_on_what_the_branch_touches(repo: Path) -> None:
+    t = _surface_repo(repo)
+    commit(t, "designs/e/ndf/decisions/D-0002.md", "# D-0002\n")   # e has no map
+    commit(t, "b.txt", "b\n")
+    r = _verify(t)
+    assert r.returncode == 0 and "ndf_surface.py" not in r.stderr, r.stderr
+
+
+def test_a_checker_change_runs_every_map(repo: Path) -> None:
+    t = _surface_repo(repo)
+    commit(t, "scripts/ndf_surface.py", "import sys\nsys.exit(1)\n")
+    r = _verify(t)
+    assert re.search(r"FAILED .*ndf_surface\.py --design d --coverage", r.stderr), r.stderr
+    assert "--design e --coverage" not in r.stderr

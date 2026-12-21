@@ -421,6 +421,10 @@ scripts/results_ledger.py gate --base main  # a figure a report gains names its 
 scripts/ndf.py --design <name> check        # the NDF lint rules, on each tree the branch touches,
                                             #   and on every tree when it touches the linter
                                             #   (scripts/ndf.py) or the format it implements
+scripts/ndf_surface.py --design <name> --coverage  # each clause of a design's tree has a row in
+                                            #   its surface map: for each design whose tree or
+                                            #   map the branch touches, and for every mapped
+                                            #   design when it touches the checker or the linter
 python -m pytest -n auto scripts/tests      # the repository's own tooling, on every core
 ```
 
