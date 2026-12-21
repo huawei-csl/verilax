@@ -1886,6 +1886,11 @@ GOAL_HEAD_RE = re.compile(r"^###\s+(?P<goal>G\d+)\b")   # `### G3 — …` under
 # fails — and the run log belongs in the archive or the design's ITERATIONS.
 ITEM_CAP = 40
 ITEM_COLUMNS = 100
+# The cap that bites: an open item over this many lines takes no new lines
+# until its log moves out. `todo-cap` refuses a TODO.md commit that grows one
+# (link-private.sh commit runs it); a trim, or an edit in place that keeps its
+# size, always passes.
+ITEM_HARD_CAP = 80
 # A dependency clause, in every spelling the dispatcher reads (meridian's
 # todo.py), so the archiver can mark one met once the item it names has left.
 DEP_CLAUSE_RE = re.compile(r"\((?P<kw>needs|depends on|after|requires)\s+(?P<refs>[^)]+)\)", re.I)
@@ -2659,6 +2664,53 @@ def goal_board_findings(data: dict) -> tuple[list[str], list[str]]:
     return problems, warnings
 
 
+def cap_refusals(old_text: str, new_text: str, cap: int = ITEM_HARD_CAP) -> list[tuple[str, str]]:
+    """Open top-level items a TODO.md edit grows while over `cap` lines, as (id, why).
+
+    Sizes are `todo_items`'s (rows of ITEM_COLUMNS). An item that is over the
+    cap and no larger than before passes — a trim or an edit in place; one that
+    grew, or a new item born over the cap, is refused. Closed items are not
+    counted: closing one is how a log leaves.
+    """
+    before = {i["id"]: i["size"] for i in todo_items(old_text)["items"]
+              if i["id"] and i["indent"] == 0}
+    out = []
+    for i in todo_items(new_text)["items"]:
+        if not i["id"] or i["indent"] or i["state"] not in REMAINING or i["size"] <= cap:
+            continue
+        was = before.get(i["id"])
+        if was is None or i["size"] > was:
+            out.append((i["id"], f"#{i['id']} (line {i['line']}) is about {i['size']} lines"
+                        + (f", up from {was}" if was is not None else "")
+                        + f"; an open item over {cap} takes no new lines until its log moves "
+                        f"out — trim it first (a `So far:` paragraph, the run log to "
+                        f"TODO-archive/ or the design's ITERATIONS), then add yours"))
+    return out
+
+
+def cmd_todo_cap(args) -> int:
+    """Refuse a TODO.md edit that grows an open item already over the cap.
+
+    `TODO_CAP_SKIP=#N[,#M]` lets named items through — for an edit the user
+    decided may grow one, never an agent's own call.
+    """
+    try:
+        old_text = "" if args.old == "-" else Path(args.old).read_text()
+        new_text = Path(args.new).read_text()
+    except OSError as e:
+        print(f"todo-cap: {e}", file=sys.stderr)
+        return 2
+    skip = {s.strip().lstrip("#") for s in os.environ.get("TODO_CAP_SKIP", "").split(",")}
+    refused = False
+    for item_id, why in cap_refusals(old_text, new_text):
+        if item_id in skip:
+            print(f"todo-cap: let through by TODO_CAP_SKIP: {why}", file=sys.stderr)
+        else:
+            print(f"todo-cap: {why}", file=sys.stderr)
+            refused = True
+    return 1 if refused else 0
+
+
 def todo_warnings(data: dict) -> list[str]:
     """What the list should not be, without failing anything: an open item
     grown past ITEM_CAP lines; a Goals row its board could not check, or whose
@@ -2666,6 +2718,8 @@ def todo_warnings(data: dict) -> list[str]:
     return [f"#{i['id']} (line {i['line']}) is about {i['size']} lines; an open item is capped "
             f"at about {ITEM_CAP} — its spec, a short `So far:` summary of what left and the last "
             f"status line stay; the run log moves to the archive or the design's ITERATIONS"
+            + (f"; over {ITEM_HARD_CAP} it takes no new lines until trimmed (#R8)"
+               if i["size"] > ITEM_HARD_CAP else "")
             for i in data["items"]
             if i["indent"] == 0 and i["state"] in REMAINING and i["size"] > ITEM_CAP] \
         + goal_board_findings(data)[1]
@@ -3294,6 +3348,10 @@ def main(argv=None) -> int:
     p = sub.add_parser("todo-archive",
                        help="move closed items out of TODO.md into TODO-archive/YYYY-MM.md")
     p.add_argument("-n", "--dry-run", action="store_true", help="say what would move, write nothing")
+    p = sub.add_parser("todo-cap",
+                       help=f"refuse a TODO.md edit that grows an open item over {ITEM_HARD_CAP} lines")
+    p.add_argument("old", help="TODO.md as committed (`-` for none)")
+    p.add_argument("new", help="TODO.md as it would be committed")
     sub.add_parser("worktrees", help=f"every worktree under {WT_DIR}: landed, unlanded, in progress, empty")
     p = sub.add_parser("inflight", help="work in flight: flow runs, cluster jobs, tmux sessions, "
                                         "agents — each with its item, goal and latest result")
@@ -3308,6 +3366,7 @@ def main(argv=None) -> int:
             "report": cmd_report, "check": cmd_check, "stages": cmd_stages,
             "stage-env": cmd_stage_env, "freshness": cmd_freshness,
             "stamp": cmd_stamp, "todo": cmd_todo, "todo-archive": cmd_todo_archive,
+            "todo-cap": cmd_todo_cap,
             "worktrees": cmd_worktrees, "inflight": cmd_inflight}[args.cmd](args)
 
 

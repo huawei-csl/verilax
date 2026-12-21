@@ -26,7 +26,9 @@ about it lands.
   a peer's uncommitted hunk rides along. When `git -C verilax-private diff TODO.md`
   shows hunks that are not yours, commit your hunk alone: under `flock
   .git/link-private.lock`, a private `GIT_INDEX_FILE`, `read-tree HEAD`, `git apply
-  --cached mine.patch`, `write-tree`, `commit-tree -p HEAD`, `update-ref`. No agent
+  --cached mine.patch`, `write-tree`, `commit-tree -p HEAD`, `update-ref` — and first
+  `scripts/harness.py todo-cap <(git show HEAD:TODO.md) <your TODO.md>`, the check
+  `link-private.sh commit` runs (the cap, below). No agent
   trailers in its messages either. It never pushes.
 - **Ids.** New items take the next free id and bump "Next free id" in the same
   edit; if you and a peer allocated the same `#N`, whoever saved second renumbers.
@@ -84,6 +86,13 @@ one per month items closed in.
   paragraph, and the **last** status line. Write a new status line in place of the last, not
   after it; older runs go to the archive's *Run logs moved out of open items* or the design's
   ITERATIONS. `harness.py todo` warns (`~`) past the cap, never fails.
+- **Over 80 lines an open item takes no new lines** (the cap that bites). `link-private.sh
+  commit` runs `harness.py todo-cap` and refuses a commit that grows an open top-level item
+  already over 80 lines, or adds one born over it; an edit in place that keeps the size, a
+  trim, or closing the item passes. Refused: trim the item first, as below, then add your
+  line. A trim of an item you do not own is #R8's (a clean-room item's, #141's, is a clean
+  session's); if the over-cap item is yours, the trim is yours. `TODO_CAP_SKIP=#N` lets one
+  item through, and only when the user said so.
 - **What leaves is summarised, not just cut.** A trim, or a status line you replace that
   recorded something achieved, folds into one `So far:` paragraph of 3–5 lines above the last
   status line: which sub-items and runs closed (ids and shas), the numbers that still hold, what
