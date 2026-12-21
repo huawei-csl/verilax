@@ -38,7 +38,9 @@ about it lands.
   file alone or record a wait.
 - **Waiting:** an item that can only wait carries one `(waiting: slurm|file|#id|user …)`
   field in its text (the skill's blocked-item rule); whoever picks it up deletes it
-  first.
+  first. Never on a parent naming its own sub-items: an open sub-item already holds its
+  parent, and a lettered sub-item goes out only through its parent, so that wait holds
+  them all (`verify` and meridian refuse it).
 - **Recurring items** keep one cadence, `— every <hour|day|week|month>; last
   <date>`, updated by each run; `harness.py todo` prints a late one **OVERDUE**.
 - **`▶ agent …` on a row** means meridian has an agent on that item now (its

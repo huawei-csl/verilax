@@ -304,6 +304,26 @@ def test_waiting_fields_and_cadences_the_dispatcher_can_read():
     assert HM.days_overdue(by["R6"], today) is None       # suspended
 
 
+def test_a_wait_on_its_own_sub_items_is_refused():
+    """A parent's `(waiting: #…)` that names itself or its own sub-items held them
+    too, since a lettered sub-item is dispatched only through its parent: #120
+    waited on #120s, #120p, #120h and #120m, and nothing ran for four days."""
+    text = ("## Items\n\n"
+            "- [ ] #120 **Parent.** (waiting: #120s, #120p)\n"
+            "  - [ ] #120s **Child.** (waiting: file done/x)\n"
+            "  - [ ] #120p **Sibling.** (waiting: #120s)\n"
+            "- [ ] #12 **Not its parent.** (waiting: #120s, #1200)\n"
+            "- [ ] #132g **Lettered.** (waiting: #132g3)\n"
+            "- [ ] #7 **Itself.** (waiting: #7)\n")
+    problems = HM.waiting_problems(HM.todo_items(text))
+    assert len(problems) == 3, problems
+    assert "#120 (line" in problems[0] and "#120s, #120p" in problems[0]
+    assert "#132g (line" in problems[1] and "#132g3" in problems[1]
+    assert "#7 (line" in problems[2]
+    assert HM.is_own_id("120s", "120") and HM.is_own_id("132g3", "132g")
+    assert not HM.is_own_id("1200", "120") and not HM.is_own_id("132g34", "132g3")
+
+
 # The real list lives in the private half (TODO.md is a link into
 # verilax-private/); a clone without it has no list to check.
 needs_real_list = pytest.mark.skipif(not HM.TODO.is_file(),

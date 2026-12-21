@@ -2315,6 +2315,15 @@ def days_overdue(item: dict, today: _dt.date | None = None) -> int | None:
     return late if late > 0 else None
 
 
+def is_own_id(ref: str, item_id: str) -> bool:
+    """Whether `ref` is `item_id` itself or one of its sub-items: #120s or #120s2
+    of #120, #132g3 of #132g — never #1200 of #120."""
+    if not item_id or not ref.startswith(item_id):
+        return False
+    rest = ref[len(item_id):]
+    return not rest or not (item_id[-1].isdigit() and rest[0].isdigit())
+
+
 def waiting_problems(data: dict) -> list[str]:
     """Every waiting field is one the dispatcher can read, and every open
     recurring chore carries exactly one cadence it can read."""
@@ -2330,6 +2339,14 @@ def waiting_problems(data: dict) -> list[str]:
             if not WAITING_FORM_RE.fullmatch(raw):
                 out.append(f"{where}: `(waiting: {raw})` is not `user`, `#<id>`, "
                            f"`slurm <jobid>…` or `file [host:]<path>…` — meridian holds it forever")
+            elif raw.lstrip().startswith("#"):
+                own = [r for r in re.findall(rf"#({_ID})", raw) if is_own_id(r, item["id"])]
+                if own:
+                    out.append(f"{where}: `(waiting: {raw})` names its own "
+                               + ", ".join(f"#{r}" for r in own)
+                               + " — a parent is already held by its open sub-items, and a "
+                                 "lettered sub-item goes out only through its parent, so this "
+                                 "wait would hold them too; meridian ignores it")
         if item["indent"] == 0 and item["id"].startswith("R"):
             if not item["cadences"]:
                 out.append(f"{where} is a recurring item with no `— every <unit>; last <date>` "
