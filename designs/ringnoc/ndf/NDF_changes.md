@@ -12,6 +12,35 @@ bump as needing explicit human approval.
 
 ---
 
+### 2026-12-21 — the verif clauses say how strongly they are checked: `gate=`
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `50-verification/acceptance.md` · prefixes `VER` · baseline `spec-v0.1`
+- **Kind:** refined
+- **Source:** the format's `gate=` key (`docs/ndf-harness` FMT-META-001),
+  valued from the strength ladder HAR-FREE-002. Each value is the rung of the
+  strongest stage that runs the clause's tests today, read off
+  `designs/ringnoc/tests` (its README's table of what discharges each
+  criterion), `designs/ringnoc/design.yaml`, `harness.yaml` and
+  `hdl/scripts/conform.sh`.
+- **Clauses added:** none
+- **Clauses modified:** `VER-MODEL-001`, `VER-DELIV-001`, `VER-NOSTALL-001`,
+  `VER-PRI-001`, `VER-STARVE-001`, `VER-LAP-001`, `VER-ROUTE-001`,
+  `VER-DLK-001`, `VER-OUT-001` (`gate=simulation`: the network is replayed
+  against the model cycle for cycle, every node interface, in
+  `tests/test_rtl_lockstep.py`, and `tests/test_ver_out.py` runs the
+  closed-loop campaign's short runs, both in the `conform-rtl`,
+  `conform-synth` and `conform-pnr` legs; for `VER-NOSTALL-001`,
+  `VER-PRI-001`, `VER-STARVE-001` and `VER-LAP-001` the clause's own
+  assertion, directed test, bound or histogram is the model's, in the `unit`
+  stage, and the implementation is held to it only through the replays;
+  `VER-DELIV-001` runs without its 10⁶ flits per load and `VER-DLK-001`
+  without its two-die half);
+  `VER-FORMAL-001` (`gate=none`: no model check of the network exists and no
+  stage would run one). Metadata only; no body, `since=` or baseline change.
+- **Invalidates:** nothing measured. `scripts/ndf.py coverage` now splits this
+  tree's verif clauses and the L1 contracts they verify by rung.
+
 ### 2026-12-21 — the flow's build constraints, stated as a clause
 
 - **Author:** agent · **Commit:** this entry's

@@ -28,7 +28,7 @@ reference model meeting all four of:
 [[VER-MODEL-002]] is the one that looks like it does and does not.
 
 ## A workload runs to completion {#VER-BOOT-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=ARCH-CORE-001
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=none verifies=ARCH-CORE-001
      origin=soc-workspace:models/xiangshan/RESULTS.md#L400
      origin-status=verbatim -->
 
@@ -50,7 +50,7 @@ re-run it: the Chisel is vendored and elaborated here ([[D-0006]], [[D-0007]]),
 but nothing here builds the simulator ([[Q-006]]).
 
 ## Every committed instruction agrees with a golden model {#VER-DIFF-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=ISA-CONF-001
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=none verifies=ISA-CONF-001
      depends-on=VER-REF-001,VER-MODEL-001
      origin=soc-workspace:models/xiangshan/RESULTS.md#L408
      origin-status=paraphrase -->
@@ -73,7 +73,7 @@ that is a narrower statement than [[ISA-CONF-001]] makes, and the two clauses ar
 separate so the gap has somewhere to live ([[Q-006]]).
 
 ## The throughput figure {#VER-CM-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=CON-IPC-001
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=none verifies=CON-IPC-001
      depends-on=VER-SAME-001
      origin=soc-workspace:models/xiangshan/RESULTS.md#L30
      origin-status=verbatim -->
@@ -94,7 +94,7 @@ The instruction count travels with the figure because it is the witness
 against anything.
 
 ## The compared cores ran the same instructions {#VER-SAME-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=CON-SAME-001
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=unit verifies=CON-SAME-001
      origin=soc-workspace:models/xiangshan/RESULTS.md#L317
      origin-status=paraphrase -->
 
@@ -123,7 +123,7 @@ repository that owns the measurement holds a test that perturbs a count by one
 and asserts the ratio disappears.
 
 ## The measurement window is the same on both sides {#VER-WINDOW-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=CON-WINDOW-001
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=none verifies=CON-WINDOW-001
      origin=soc-workspace:models/xiangshan/RESULTS.md#L296
      origin-status=paraphrase -->
 
@@ -143,7 +143,7 @@ two intervals reconciled — which is why [[CON-WINDOW-001]] states a prohibitio
 on mixing rather than a correction factor.
 
 ## Every parameter clause is re-read out of the source {#VER-PARAM-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=CHR-SCOPE-003
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=unit verifies=CHR-SCOPE-003
      depends-on=CFG-PIN-001,CFG-DIVERGE-001
      origin=designs/xiangshan/hw/xs_params.py#L1
      origin-status=interpretation -->

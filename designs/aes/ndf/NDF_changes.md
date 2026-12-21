@@ -11,6 +11,30 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-21 — the verif clauses say how strongly they are checked: `gate=`
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `50-verification/acceptance.md` · prefixes `VER` · baseline `spec-v0.1`
+- **Kind:** refined
+- **Source:** the format's `gate=` key (`docs/ndf-harness` FMT-META-001),
+  valued from the strength ladder HAR-FREE-002. Each value is the rung of the
+  strongest stage that runs the clause's tests today, read off
+  `designs/aes/tests`, `designs/aes/design.yaml`, `harness.yaml` and
+  `hdl/scripts/conform.sh`.
+- **Clauses added:** none
+- **Clauses modified:** `VER-GOLD-001`, `VER-STREAM-001`, `VER-RESET-001`,
+  `VER-RES-001` (`gate=simulation`: their tests drive the artifact,
+  `tests/test_aes_rtl.py`, in the `conform-rtl`, `conform-synth` and
+  `conform-pnr` legs; the port list of `VER-RESET-001` and the register count
+  of `VER-RES-001` are read off the emitted Verilog by
+  `tests/test_aes_structure.py` in the `conform-rtl` leg);
+  `VER-KAT-001`, `VER-SBOX-001` (`gate=unit`: the oracle's own checks,
+  `tests/test_aes_model.py` and `tests/test_aes_kat.py`, need no artifact and
+  run in the `unit` stage). Metadata only; no body, `since=` or baseline
+  change.
+- **Invalidates:** nothing measured. `scripts/ndf.py coverage` now splits this
+  tree's verif clauses and the L1 contracts they verify by rung.
+
 ### 2026-12-21 — the flow's build constraints, stated as a clause
 
 - **Author:** agent · **Commit:** this entry's

@@ -1,7 +1,7 @@
 # Verification — acceptance criteria
 
 ## The fetched package is the pinned one {#VER-PIN-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=CHR-INTENT-001
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=unit verifies=CHR-INTENT-001
      model=designs/cvfpu-fma/tests/test_cvfpu_fma.py -->
 
 `hdl/scripts/pulp-suite.sh check cvfpu-fma` MUST pass before any other check
@@ -10,7 +10,7 @@ the extracted `cvfpu/` tree and the package's shared files are checked against
 their content digests every time ([[D-0002]]).
 
 ## The synthesis file list elaborates to the stated configuration {#VER-ELAB-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=PRM-CFG-001
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=unit verifies=PRM-CFG-001
      depends-on=VER-PIN-001,PRM-DER-001 model=designs/cvfpu-fma/tests/test_cvfpu_fma.py -->
 
 The variant's `filelist.f` MUST elaborate with `cvfpu_fp32_fma_synth` as top
@@ -20,7 +20,7 @@ name in the elaborated design. The test reads the expected values out of the
 clauses.
 
 ## The ports and the modules {#VER-PORT-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=IO-PORT-001,ARCH-TOP-001
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=unit verifies=IO-PORT-001,ARCH-TOP-001
      depends-on=VER-ELAB-001 model=designs/cvfpu-fma/tests/test_cvfpu_fma.py -->
 
 The elaborated wrapper MUST have exactly the ports [[IO-PORT-001]]'s normative
@@ -28,7 +28,7 @@ block names, each of the width it gives and in the direction its suffix gives,
 and exactly the modules [[ARCH-TOP-001]]'s block names.
 
 ## Every operation against an exact reference {#VER-ARITH-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=unit
      verifies=ARITH-OP-001,ARITH-RND-001,ARITH-ZERO-001,SPC-NAN-001,SPC-INF-001,SPC-BOX-001,FLAG-SET-001,FLAG-UF-001
      depends-on=VER-PIN-001 model=designs/cvfpu-fma/tests/test_cvfpu_fma.py -->
 
@@ -50,7 +50,7 @@ vectors MUST include at least one of that class, so the exception is checked
 rather than merely tolerated.
 
 ## The handshake passes through {#VER-HS-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=HS-PASS-001
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=unit verifies=HS-PASS-001
      depends-on=VER-ARITH-001 model=designs/cvfpu-fma/tests/test_cvfpu_fma.py -->
 
 On every vector of [[VER-ARITH-001]], which drives the six handshake and
@@ -58,7 +58,7 @@ side-band inputs with random bits, each output of [[HS-PASS-001]]'s normative
 block MUST equal the input its row names.
 
 ## The suite's UVM regression {#VER-TB-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=ARITH-RND-001,SPC-NAN-001,FLAG-SET-001
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=none verifies=ARITH-RND-001,SPC-NAN-001,FLAG-SET-001
      depends-on=VER-PIN-001 model=designs/cvfpu-fma/tests/test_cvfpu_fma.py -->
 
 The suite's `cvfpu_tb` — OpenHW's CVFPU UVM environment with its MPFR-based
@@ -70,7 +70,7 @@ about twenty minutes. The regression skips four vector classes by design, among
 them [[FLAG-UF-001]]'s.
 
 ## The routed design against the suite's constraints {#VER-TIME-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=CON-CLK-001
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=none verifies=CON-CLK-001
      depends-on=VER-PIN-001 -->
 
 `scripts/flow.sh --design cvfpu-fma synth pnr` MUST report `pnr` as closed: the

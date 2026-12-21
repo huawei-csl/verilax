@@ -16,7 +16,7 @@ report green over nothing, and no test of the core can catch that
 ([[VER-SELF-001]]).
 
 ## RV32I conformance {#VER-CONF-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=ISA-CONF-001,CORE-ALU-001,CORE-PC-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=ISA-CONF-001,CORE-ALU-001,CORE-PC-001 -->
 
 For every one of the 40 base instructions ([[ISA-SET-001]]), a differential test
 MUST run the core and an independent golden RV32I model from the same initial
@@ -36,7 +36,7 @@ else does not satisfy this criterion, because that suite does not check `pc`
 after every instruction.
 
 ## Encoding and instruction semantics {#VER-ENC-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=ENC-FMT-001,EXEC-U-001,EXEC-INT-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=ENC-FMT-001,EXEC-U-001,EXEC-INT-001 -->
 
 Two tests MUST establish that the encoding this tree states is the encoding the
 core implements, and that no other encoding is accepted. This criterion covers
@@ -69,7 +69,7 @@ zero, and `0xFFFFFFFF` — halt as illegal, and that `ADDI x0, x0, 0` retires as
 `NOP` with no architectural effect ([[EXEC-NOP-001]]).
 
 ## Exactly one instruction per clock {#VER-CPI-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=EXEC-CPI-001,CON-CPI-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=EXEC-CPI-001,CON-CPI-001 -->
 
 Over every test in the conformance suite, a test MUST confirm that the count of
 retired instructions equals the count of clock cycles between the release of
@@ -83,7 +83,7 @@ store immediately followed by a load of the same address. Each MUST cost exactly
 one cycle.
 
 ## Halt conditions {#VER-HALT-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=EXEC-HALT-001,EXEC-ILL-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=EXEC-HALT-001,EXEC-ILL-001 -->
 
 A directed test MUST exercise each of the five halt conditions
 ([[EXEC-HALT-001]]) and MUST confirm, for each: `halt_o` asserts in the cycle
@@ -104,7 +104,7 @@ particular that every `HINT` encoding ([[ISA-HINT-001]]) and every `FENCE`
 variant ([[EXEC-FENCE-001]]) retires normally.
 
 ## Alignment {#VER-ALIGN-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=MEM-ALIGN-001,EXEC-BR-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=MEM-ALIGN-001,EXEC-BR-001 -->
 
 An exhaustive test MUST cover all four values of `addr[1:0]` for each of the
 eight access instructions ([[MEM-LS-001]]) and MUST confirm that exactly the
@@ -119,7 +119,7 @@ the instruction clears bit 0 itself ([[EXEC-BR-001]]). That last case is the one
 an implementation is most likely to get wrong, in either direction.
 
 ## Load and store semantics {#VER-MEM-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=MEM-LS-001,MEM-DPORT-001,MEM-IPORT-001,MEM-ORG-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=MEM-LS-001,MEM-DPORT-001,MEM-IPORT-001,MEM-ORG-001 -->
 
 A test MUST write a known pattern to memory and read every aligned byte, half
 and word position back with `LB`, `LBU`, `LH`, `LHU` and `LW`, confirming
@@ -138,7 +138,7 @@ other. It MUST also confirm `dmem_req_o` is 0 in every cycle that retires a
 non-memory instruction.
 
 ## Programmer-visible state is exactly what is claimed {#VER-STATE-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=ARCH-STATE-001,CORE-RF-001,ISA-DEV-001,ISA-DEV-002 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=ARCH-STATE-001,CORE-RF-001,ISA-DEV-001,ISA-DEV-002 -->
 
 A test MUST confirm that no state outside the 32 general registers and `pc` is
 reachable by any instruction. Concretely: every `CSRRW` / `CSRRS` / `CSRRC`
@@ -158,7 +158,7 @@ provoked and the observed outcome is the halt this tree specifies, with no
 partial architectural effect.
 
 ## Reset {#VER-RESET-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=EXEC-RESET-001,CORE-RF-003,PRM-RESET-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=EXEC-RESET-001,CORE-RF-003,PRM-RESET-001 -->
 
 A test MUST confirm that on release of reset the first instruction fetched is at
 the configured reset vector ([[PRM-RESET-001]]), that `halt_o` is 0 and
@@ -175,7 +175,7 @@ itself — a program that reads before writing is outside the specification and
 its behavior is not a defect of the core.
 
 ## FENCE and memory ordering {#VER-FENCE-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=EXEC-FENCE-001,MEM-MODEL-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=EXEC-FENCE-001,MEM-MODEL-001 -->
 
 A test MUST confirm that `FENCE` with every combination of `pred` and `succ`,
 `FENCE.TSO`, `PAUSE`, and a `FENCE` with a reserved `fm` value each retire in

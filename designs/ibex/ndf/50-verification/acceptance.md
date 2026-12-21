@@ -1,7 +1,7 @@
 # Verification — acceptance criteria
 
 ## The fetched package is the pinned one {#VER-PIN-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=CHR-INTENT-001
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=unit verifies=CHR-INTENT-001
      model=designs/ibex/tests/test_ibex.py -->
 
 `hdl/scripts/pulp-suite.sh check ibex` MUST pass before any other check reads
@@ -10,7 +10,7 @@ extracted `ibex/` tree and the package's shared files are checked against their
 content digests every time ([[D-0002]]).
 
 ## The synthesis file list elaborates to the stated configuration {#VER-ELAB-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=PRM-CFG-001
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=unit verifies=PRM-CFG-001
      depends-on=VER-PIN-001,PRM-DER-001 model=designs/ibex/tests/test_ibex.py -->
 
 The variant's `filelist.f`, with the one package [[D-0003]] adds, MUST elaborate
@@ -20,7 +20,7 @@ value of that parameter of the elaborated `ibex_top` or, for the derived values,
 of the design. The test reads the expected values out of the clauses.
 
 ## The ports, their structs and the modules {#VER-PORT-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=IO-PORT-001,MEM-PORT-001,ARCH-TOP-001
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=unit verifies=IO-PORT-001,MEM-PORT-001,ARCH-TOP-001
      depends-on=VER-ELAB-001 model=designs/ibex/tests/test_ibex.py -->
 
 The elaborated wrapper MUST have exactly the ports [[IO-PORT-001]]'s normative
@@ -30,7 +30,7 @@ names, in that order; and the design MUST consist of exactly the modules
 [[ARCH-TOP-001]]'s block names.
 
 ## The testbenches simulate the configuration that is built {#VER-BENCH-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=PRM-DBG-001
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=unit verifies=PRM-DBG-001
      depends-on=VER-ELAB-001 model=designs/ibex/tests/test_ibex.py -->
 
 Each of the suite's two testbench tops — `ibex_riscv_compliance`, with the
@@ -40,7 +40,7 @@ parameters equal the wrapper's in every parameter except the four
 [[PRM-DBG-001]] names.
 
 ## The RISC-V compliance programs {#VER-COMP-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=ISA-BASE-001,ISA-EXCL-001
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=none verifies=ISA-BASE-001,ISA-EXCL-001
      depends-on=VER-BENCH-001 model=designs/ibex/tests/test_ibex.py -->
 
 The suite's `ibex_riscv_compliance_tb` MUST pass all 84 of its programs —
@@ -51,7 +51,7 @@ MUST list none of [[ISA-EXCL-001]]'s four. Built and run by
 `ea338be9`; the test runs it when `PULP_SUITE_TESTBENCH=1`.
 
 ## A program runs on the simple system {#VER-SYS-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=BOOT-ADDR-001,MEM-PORT-001
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=none verifies=BOOT-ADDR-001,MEM-PORT-001
      depends-on=VER-BENCH-001 model=designs/ibex/tests/test_ibex.py -->
 
 The suite's `ibex_simple_system_tb` MUST run upstream's `hello_test` from the
@@ -59,7 +59,7 @@ boot address to its software-reported success, under the same command and
 condition as [[VER-COMP-001]].
 
 ## CoreMark, co-simulated {#VER-COSIM-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=ISA-BASE-001,MEM-MIS-001
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=none verifies=ISA-BASE-001,MEM-MIS-001
      depends-on=VER-BENCH-001 model=designs/ibex/tests/test_ibex.py -->
 
 The suite's `ibex_cosim_tb` MUST run CoreMark (10 iterations, its CRC checked by
@@ -68,7 +68,7 @@ the commit Ibex's CI pins, under the same command and condition as
 [[VER-COMP-001]].
 
 ## Fetch enable and every interrupt, driven {#VER-IRQ-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=IRQ-MAP-001,BOOT-FETCH-001
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=unit verifies=IRQ-MAP-001,BOOT-FETCH-001
      depends-on=VER-PIN-001 model=designs/ibex/tests/test_ibex.py -->
 
 `ibex_minimal_synth`, in this repository's bench `tests/irq/ibex_irq_tb.sv`
@@ -88,7 +88,7 @@ core that does run. The bench and program are this repository's, not the
 suite's.
 
 ## The routed design against the suite's constraints {#VER-TIME-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=CON-CLK-001
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=none verifies=CON-CLK-001
      depends-on=VER-PIN-001 -->
 
 `scripts/flow.sh --design ibex synth pnr` MUST report `pnr` as closed: the

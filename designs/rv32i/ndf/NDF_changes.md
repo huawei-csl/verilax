@@ -12,6 +12,37 @@ bump as needing explicit human approval.
 
 ---
 
+## 2026-12-21 — the verif clauses say how strongly they are checked: `gate=`
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `50-verification/acceptance.md`, `50-verification/model.md` ·
+  prefixes `VER` · baseline `spec-v0.1`
+- **Kind:** refined
+- **Source:** the format's `gate=` key (`docs/ndf-harness` FMT-META-001),
+  valued from the strength ladder HAR-FREE-002. Each value is the rung of the
+  strongest stage that runs the clause's tests today, read off
+  `designs/rv32i/tests`, `designs/rv32i/sim/verif`, `designs/rv32i/design.yaml`'s
+  `flow:` table (`check-backends` and `sweep` unserved), `harness.yaml` and
+  `hdl/scripts/conform.sh`.
+- **Clauses added:** none
+- **Clauses modified:** `VER-CONF-001`, `VER-ENC-001`, `VER-CPI-001`,
+  `VER-HALT-001`, `VER-ALIGN-001`, `VER-MEM-001`, `VER-STATE-001`,
+  `VER-RESET-001`, `VER-FENCE-001` (`gate=simulation`: the corpus runs on the
+  core, every port every cycle against the cycle reference, in
+  `tests/test_rv32i_conform.py` — the `conform-rtl`, `conform-synth` and
+  `conform-pnr` legs — and the `isa` stage compares the architectural streams
+  read off the ports; for `VER-ENC-001`, `VER-HALT-001`, `VER-STATE-001` and
+  `VER-RESET-001` what runs on the core is the corpus's directed cases, not
+  every sweep or run the clause asks for: the exhaustive field sweep and the
+  immediate bit map run on the model only, and the halted hold is checked
+  over fewer than the 1000 cycles the clause asks for);
+  `VER-SELF-001` (`gate=unit`: the model's self-check,
+  `tests/test_rv32i_model.py` and `tests/test_rv32i_cycle.py`, needs no
+  artifact and runs in the `unit` stage). Metadata only; no body, `since=` or
+  baseline change.
+- **Invalidates:** nothing measured. `scripts/ndf.py coverage` now splits this
+  tree's verif clauses and the L1 contracts they verify by rung.
+
 ## 2026-12-21 — the corpus floor as a table: VER-CORPUS-001, D-0010
 
 - **Author:** agent · **Commit:** this entry's

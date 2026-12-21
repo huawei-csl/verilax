@@ -4,7 +4,7 @@ The criteria that hold the golden model to its clauses, and those that hold an
 implementation to the model through its ports.
 
 ## The integer transform against the real one {#VER-IDCT-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=DEC-IDCT-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=unit verifies=DEC-IDCT-001 -->
 
 The model's inverse DCT MUST be checked against a floating-point evaluation of
 T.81's formula, clamped the same way, over at least 400 pseudo-random blocks
@@ -15,7 +15,7 @@ scaled by 2^13, and a block that is zero or DC-only MUST give the flat block the
 formula gives.
 
 ## Every sample against an independent decoder {#VER-XDEC-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=DEC-IDCT-001,DEC-PROC-001,DEC-OUT-001 depends-on=VER-MODEL-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=unit verifies=DEC-IDCT-001,DEC-PROC-001,DEC-OUT-001 depends-on=VER-MODEL-001 -->
 
 The model MUST be compared, sample for sample and as an equality, with a decoder
 built on the Independent JPEG Group's software or a descendant of it using the
@@ -33,7 +33,7 @@ that decoder the oracle ([[VER-MODEL-001]]). Where the other decoder is not
 installed the check is skipped and MUST say so.
 
 ## Streams whose coefficients are known {#VER-STREAM-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=DEC-PROC-001,DEC-SCOPE-001,DEC-HUFF-001,DEC-COEF-001,DEC-DC-001,DEC-ZZ-001,DEC-OUT-001,DEC-RANGE-001 depends-on=VER-MODEL-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=unit verifies=DEC-PROC-001,DEC-SCOPE-001,DEC-HUFF-001,DEC-COEF-001,DEC-DC-001,DEC-ZZ-001,DEC-OUT-001,DEC-RANGE-001 depends-on=VER-MODEL-001 -->
 
 The model MUST decode streams built from chosen quantised coefficients — by a
 builder that shares no code with it, the zig-zag order included — to exactly the
@@ -45,7 +45,7 @@ table of 13 symbols or an AC table of 163, and one that codes a coefficient one
 past either end of [[DEC-RANGE-001]] — and accept the same stream at the bound.
 
 ## An implementation against the model {#VER-GOLD-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=CHR-SCOPE-002,DEC-PROC-001,DEC-OUT-001,IO-OUT-001,IO-STAT-001,IO-IN-001,CON-SIZE-001 depends-on=VER-MODEL-001,VER-STREAM-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=CHR-SCOPE-002,DEC-PROC-001,DEC-OUT-001,IO-OUT-001,IO-STAT-001,IO-IN-001,CON-SIZE-001 depends-on=VER-MODEL-001,VER-STREAM-001 -->
 
 The implementation's Verilog MUST be simulated on streams fed back to back as
 one byte sequence, and for every stream the model accepts, the rows it
@@ -72,7 +72,7 @@ Every comparison is an equality. Streams from another encoder MAY be added
 where one is installed; they are not required.
 
 ## Refused streams {#VER-ERR-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=DEC-ERR-001,DEC-SCOPE-001,DEC-RANGE-001 depends-on=VER-MODEL-001,VER-GOLD-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=DEC-ERR-001,DEC-SCOPE-001,DEC-RANGE-001 depends-on=VER-MODEL-001,VER-GOLD-001 -->
 
 For each class of [[DEC-ERR-001]]'s list, at least one stream the model refuses
 MUST be fed to the implementation, followed by a stream it accepts. The refused
@@ -81,20 +81,20 @@ the `frame_error` cycle; the stream after it MUST then decode as
 [[VER-GOLD-001]] requires. A stream cut short MUST give neither pulse.
 
 ## The decoding rate {#VER-RATE-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=CON-RATE-001 depends-on=VER-GOLD-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=CON-RATE-001 depends-on=VER-GOLD-001 -->
 
 Every stream of [[VER-GOLD-001]] fed without stalls MUST be decoded within
 [[CON-RATE-001]]'s bound, counted as that clause counts, and the cycles per
 block MUST be recorded beside the bound.
 
 ## The signal list {#VER-SIG-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=IO-SIG-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=IO-SIG-001 -->
 
 The top module of the emitted Verilog MUST have exactly the ports of
 [[IO-SIG-001]], with their directions and widths, and no others.
 
 ## Timing at the clock {#VER-TIME-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=CON-TIME-001 depends-on=CON-TECH-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=unit verifies=CON-TIME-001 depends-on=CON-TECH-001 -->
 
 The routed layout MUST show no negative setup slack at [[CON-TIME-001]]'s
 period, analysed with the constraints that clause states at the corner and

@@ -5,6 +5,30 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-21 — the verif clauses say how strongly they are checked: `gate=`
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `50-verification/acceptance.md` · prefixes `VER` · baseline
+  `spec-v0.1`
+- **Kind:** refined
+- **Source:** the format's `gate=` key (`docs/ndf-harness` FMT-META-001),
+  valued from the strength ladder HAR-FREE-002. Each value is the rung of the
+  strongest stage that runs the clause's tests today, read off
+  `designs/ibex/tests/test_ibex.py`, `designs/ibex/design.yaml`'s `flow:` table
+  and `harness.yaml`'s `unit` stage.
+- **Clauses added:** none
+- **Clauses modified:** `VER-PIN-001`, `VER-ELAB-001`, `VER-PORT-001`,
+  `VER-BENCH-001`, `VER-IRQ-001` (`gate=unit`: their tests carry no marker and
+  run in the `unit` stage on every run; VER-IRQ-001's Verilator bench too, the
+  conform legs being unserved for this design); `VER-COMP-001`, `VER-SYS-001`,
+  `VER-COSIM-001` (`gate=none`: their test runs only with
+  `PULP_SUITE_TESTBENCH=1`, which no stage sets, and `rtlsim`, `isa` and the
+  conform legs are unserved here); `VER-TIME-001` (`gate=none`: its check is
+  the `pnr` stage's verdict, and `pnr` is on no rung of the ladder). Metadata
+  only; no body, `since=` or baseline change.
+- **Invalidates:** nothing measured. `scripts/ndf.py coverage` now splits this
+  tree's verif clauses and the L1 contracts they verify by rung.
+
 ### 2026-12-09 — the power grid's IR-drop limit: CON-IR-001
 
 - **Author:** andri · **Commit:** this entry's

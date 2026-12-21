@@ -5,6 +5,38 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-21 — the verif clauses say how strongly they are checked: `gate=`
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `50-verification/acceptance.md` · prefixes `VER` · baseline `spec-v0.1`
+- **Kind:** refined
+- **Source:** the format's `gate=` key (`docs/ndf-harness` FMT-META-001), valued
+  from the strength ladder HAR-FREE-002. Each value is the rung of the
+  strongest stage that runs the clause's tests today, read off
+  `designs/h264/tests` (its `conftest.py` markers and `README.md`), the surface
+  map `tests/data/ndf_rtl_surface.yaml`, `hdl/scripts/conform.sh` and
+  `harness.yaml`'s `unit`, `params` and `conform-*` stages. The `conform-*`
+  legs run on the Spire implementation (`scripts/flow.sh --design h264 --hdl
+  spire`, D-0009); the pyCircuit front end has no source to run them on.
+- **Clauses added:** none
+- **Clauses modified:** `VER-GOLD-001`, `VER-ERR-001`, `VER-FUZZ-001`,
+  `VER-RATE-001`, `VER-SIG-001` (`gate=simulation`: `test_rtl_golden.py`,
+  `test_rtl_errors.py`, `test_rtl_fuzz.py` drive the artifact through
+  `h264_sim.py` and run in the `conform-rtl`, `conform-synth` and
+  `conform-pnr` legs; `test_rtl_ports.py` is `needs_rtl`, the `conform-rtl`
+  leg); `VER-XDEC-001`, `VER-TAB-001`, `VER-PIN-001`, `VER-STREAM-001`
+  (`gate=unit`: `test_xdec.py`, `test_corpus.py`, `test_tables.py`,
+  `test_h264_oracle.py` need no artifact and run in the `unit` stage);
+  `VER-CODES-001`, `VER-HIER-001` (`gate=unit`: the proofs they name —
+  `codes_check.py` and `hdl/scripts/spire_hier_eq.sh` — are called from
+  `test_*_spire.py`, which run in the `unit` stage, and no equivalence stage
+  runs them); `VER-TIME-001` (`gate=unit`: of the clause, only the SDC's period
+  equal to `CON-TIME-001` is checked by a stage on the ladder, the `params`
+  stage's surface row `clock`; the routed layout's slack is `pnr`'s, which the
+  ladder does not rank). Metadata only; no body, `since=` or baseline change.
+- **Invalidates:** nothing measured. `scripts/ndf.py coverage` now splits this
+  tree's verif clauses and the L1 contracts they verify by rung.
+
 ### 2026-12-21 — D-0020: h264_iplane stays whole, its netlist resting on simulation
 
 - **Author:** agent · **Commit:** this entry's

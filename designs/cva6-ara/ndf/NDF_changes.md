@@ -12,6 +12,35 @@ bump as needing explicit human approval.
 
 ---
 
+## 2026-12-21 — the verif clauses say how strongly they are checked: `gate=`
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `50-verification/acceptance.md` · prefixes `VER` · baseline `spec-v0.1`
+- **Kind:** refined
+- **Source:** the format's `gate=` key (`docs/ndf-harness` FMT-META-001),
+  valued from the strength ladder HAR-FREE-002. Each value is the rung of the
+  strongest stage that runs the clause's check today, read off
+  `../design.yaml`'s `flow:` table, `harness.yaml`, `hdl/scripts/conform.sh`
+  (this design's `firmware` oracle), `fw/hello_world/main.c` and
+  `scripts/ndf-check.sh`.
+- **Clauses added:** none
+- **Clauses modified:** `VER-BOOT-001`, `VER-DIVSQRT-001` (`gate=simulation`:
+  the `conform-rtl`, `conform-synth` and `conform-pnr` legs run
+  `fw/hello_world` to its exit code 0 on the vendored RTL, the synthesised and
+  the routed netlist; its FP32 `vfdiv`/`vfsqrt` and scalar `fdiv.s`/`fsqrt.s`
+  results are compared against their exact values, which is part of
+  `VER-DIVSQRT-001` — no special values, `fflags`, other formats or other
+  instructions); `VER-COV-001` (`gate=unit`: the `spec` stage runs
+  `scripts/ndf.py coverage`); `VER-RVV-001`, `VER-SCALAR-001`,
+  `VER-DEADLOCK-001`, `VER-VFIRST-001`, `VER-COH-001`, `VER-ORD-001`,
+  `VER-SYNTH-001` (`gate=none`: no reference model is wired into any stage, the
+  `test-masku` and `test-vle8ff` regressions are the SoC workspace's and no
+  stage runs them, no program here exercises coherence or the ordering
+  interlocks, and no stage compares the simulated RTL with the synthesised
+  one — `lec` is `n/a`). Metadata only; no body, `since=` or baseline change.
+- **Invalidates:** nothing measured. `scripts/ndf.py coverage` now splits this
+  tree's verif clauses and the L1 contracts they verify by rung.
+
 ## 2026-12-21 — CON-FREQ-001's constraint set as rows the SDC generator reads
 
 - **Author:** agent · **Commit:** this entry's

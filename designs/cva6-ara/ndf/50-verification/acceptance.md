@@ -19,7 +19,7 @@ design of record ([[SOC-VARIANT-001]]), so they have never executed against the
 integration this tree describes.
 
 ## RVV 1.0 conformance {#VER-RVV-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=none
      verifies=ISA-RVV-001,ISA-CONF-002
      origin=soc-workspace:hw/vendor/ara/FUNCTIONALITIES.md#L3
      origin-status=interpretation -->
@@ -44,7 +44,7 @@ GCC chose, and it compares the implementation against another compilation rather
 than against the architecture. [[Q-006]].
 
 ## Scalar conformance {#VER-SCALAR-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=none
      verifies=ISA-CONF-001,ISA-CONF-002
      origin=soc-workspace:docs/benchmarks/coremark-2026-07-07.md#L42
      origin-status=interpretation -->
@@ -69,7 +69,7 @@ translation, the S/U privilege surface, and — with `NrPMPEntries` overridden t
 been exercised on this SoC at all.
 
 ## Reduction deadlock regression {#VER-DEADLOCK-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=none
      verifies=ARA-INFLIGHT-001
      origin=soc-workspace:hw/vendor/ara-patches/README.md#L117,soc-workspace:hw/sim/Makefile#L260
      origin-status=paraphrase -->
@@ -97,7 +97,7 @@ CVA6's ([[ACC-ISSUE-001]]) and is common to both tops, but the regression has
 never executed against the design of record and MUST be re-targeted.
 
 ## vfirst.m directed test {#VER-VFIRST-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=none
      verifies=ISA-RVV-001,ARA-INFLIGHT-001
      origin=soc-workspace:hw/vendor/ara-patches/README.md#L150,soc-workspace:hw/sim/Makefile#L280
      origin-status=paraphrase -->
@@ -138,7 +138,7 @@ survived. The patch under test is also the one that is not applied in synthesis
 ([[VER-SYNTH-001]]).
 
 ## Divide and square-root numerics {#VER-DIVSQRT-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation
      verifies=CVA6-FPU-001,ISA-RVV-001
      origin=soc-workspace:hw/vendor/ara-patches/README.md#L42
      origin-status=verbatim -->
@@ -173,7 +173,7 @@ numerics. And the substituted unit holds the worst setup path
 timing and the least characterised for correctness. [[Q-003]].
 
 ## Coherence and invalidation {#VER-COH-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=none
      verifies=MEM-COH-001
      origin=soc-workspace:hw/vendor/ara/hardware/src/vlsu/vlsu.sv#L7
      origin-status=paraphrase -->
@@ -199,7 +199,7 @@ unit.
 vector working sets disjoint, so the filter has never been stressed.
 
 ## Scalar/vector ordering interlocks {#VER-ORD-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=none
      verifies=ACC-ORDER-001,MEM-ORD-001
      origin=soc-workspace:hw/vendor/ara/hardware/deps/cva6/core/acc_dispatcher.sv#L118
      origin-status=paraphrase -->
@@ -224,7 +224,7 @@ below it, so there is currently nothing at L2 for this criterion to check
 against.
 
 ## Boot to exit {#VER-BOOT-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation
      verifies=SOC-BOOT-001,SOC-MAP-001,ISA-STATE-001
      origin=soc-workspace:hw/sim/Makefile#L340
      origin-status=paraphrase -->
@@ -244,7 +244,7 @@ reaches its exit path. It exercises vector *add* and nothing else in the vector
 unit.
 
 ## Simulation and synthesis must be the same design {#VER-SYNTH-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=none
      verifies=ARA-CFG-001,CVA6-CFG-001
      origin=soc-workspace:hw/vendor/ara-patches/README.md#L204
      origin-status=verbatim -->
@@ -282,7 +282,7 @@ evidence about the synthesized design, and a timing or area result MUST NOT be
 cited as evidence about the simulated one. [[Q-002]].
 
 ## Coverage statement {#VER-COV-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=unit
      verifies=CHR-SCOPE-002 -->
 
 Every `level=must` L1 contract inside this tree's projection boundary MUST be

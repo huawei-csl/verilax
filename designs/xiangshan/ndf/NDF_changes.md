@@ -16,6 +16,27 @@ because a clause that did not move may have stopped being true.
 
 ---
 
+## 2026-12-21 — the verif clauses say how strongly they are checked: `gate=`
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `50-verification/acceptance.md` · prefixes `VER` · baseline `spec-v0.1`
+- **Kind:** refined
+- **Source:** the format's `gate=` key (`docs/ndf-harness` FMT-META-001),
+  valued from the strength ladder HAR-FREE-002. Each value is the rung of the
+  strongest stage that runs the clause's check today, read off
+  `../design.yaml`'s `flow:` table, `harness.yaml` and `../tests`.
+- **Clauses added:** none
+- **Clauses modified:** `VER-PARAM-001` (`gate=unit`:
+  `tests/test_ndf_surface.py` runs in the `params` and `unit` stages);
+  `VER-SAME-001` (`gate=unit`: its static half, `tests/test_fw_stream.py` over
+  the `fw` stage's CoreMark objects, runs in the `unit` stage; the runtime half
+  is elsewhere); `VER-BOOT-001`, `VER-DIFF-001`, `VER-CM-001`,
+  `VER-WINDOW-001` (`gate=none`: they are met elsewhere, and `rtlsim`, `isa`
+  and `conform-rtl` are `unserved` here, so no stage runs the emu or DiffTest).
+  Metadata only; no body, `since=` or baseline change.
+- **Invalidates:** nothing measured. `scripts/ndf.py coverage` now splits this
+  tree's verif clauses and the L1 contracts they verify by rung.
+
 ## 2026-12-21 — the flow's build constraints, stated as a clause
 
 - **Author:** agent · **Commit:** this entry's

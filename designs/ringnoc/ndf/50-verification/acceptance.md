@@ -8,7 +8,7 @@ scoreboard that decides what "delivered correctly" means when order is not part
 of it ([[FLT-ORD-001]]).
 
 ## The oracle {#VER-MODEL-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=RTE-DEL-001,FLT-ORD-001 model=designs/ringnoc/model/ringnoc_model.py -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=RTE-DEL-001,FLT-ORD-001 model=designs/ringnoc/model/ringnoc_model.py -->
 
 Every test MUST judge delivery with a scoreboard that, for each destination node
 interface, holds the multiset of flits accepted for it and not yet delivered. A
@@ -23,7 +23,7 @@ re-sequences them by a tag the network does not carry checks a network this tree
 does not specify.
 
 ## Delivery {#VER-DELIV-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=RTE-DEL-001,FLT-ONE-001,IO-NI-001,IO-PROT-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=RTE-DEL-001,FLT-ONE-001,IO-NI-001,IO-PROT-001 -->
 
 On [[ARCH-REF-001]], with agents that obey [[IO-NI-001]], a test MUST drive under
 [[VER-MODEL-001]]'s scoreboard:
@@ -40,7 +40,7 @@ On [[ARCH-REF-001]], with agents that obey [[IO-NI-001]], a test MUST drive unde
 Every flit MUST be delivered and the scoreboard MUST end empty.
 
 ## No stall on the ring {#VER-NOSTALL-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=XS-NOBUF-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=XS-NOBUF-001 -->
 
 Throughout every test of [[VER-DELIV-001]] and [[VER-DLK-001]], an assertion MUST
 check at every register stage of every ring that the flit present in a cycle is
@@ -48,7 +48,7 @@ present one stage downstream in the next cycle or has been ejected at the statio
 in between, and that no flit appears on a ring other than by injection.
 
 ## Priority and round-robin {#VER-PRI-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=XS-NOBUF-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=XS-NOBUF-001 -->
 
 A directed test MUST show at one station, against [[XS-PRI-001]] and
 [[XS-EJ-001]]: an injection never displaces a ring
@@ -58,7 +58,7 @@ for a full eject queue is deflected and arrives again one lap later; and two
 flits for one eject queue in one cycle with one free entry eject clockwise first.
 
 ## Bounded injection and ejection {#VER-STARVE-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=TAG-LIVE-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=TAG-LIVE-001 -->
 
 Under adversarial traffic — every station upstream of a victim station injecting
 at full rate in the victim's direction, and every destination's agent draining at
@@ -70,7 +70,7 @@ I-tag ([[TAG-I-001]]) the only mechanism that can hold the first. Until [[Q-002]
 that the measured maxima stop growing as the run lengthens.
 
 ## Laps {#VER-LAP-001}
-<!-- ndf: kind=verif level=should layer=L3 status=draft since=0.1 verifies=TAG-LAP-001 -->
+<!-- ndf: kind=verif level=should layer=L3 status=draft since=0.1 gate=simulation verifies=TAG-LAP-001 -->
 
 Every test SHOULD record, against [[TAG-E-001]], each flit's extra laps ([[DEF-LAP-001]]) and report the
 histogram. With agents that drain within one lap and `Er` at least the number of
@@ -78,7 +78,7 @@ flits that can be deflected at one queue, no flit SHOULD take more than one; wit
 the defaults ([[PRM-QD-001]]), the histogram is how often [[D-0004]]'s cost is paid.
 
 ## Routes {#VER-ROUTE-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=RTE-TURN-001,RTE-DEL-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=RTE-TURN-001,RTE-DEL-001 -->
 
 For every source and destination pair of [[ARCH-REF-001]] that [[ARCH-PLACE-001]]
 lets address one another, a test MUST check the
@@ -87,7 +87,7 @@ number of ring changes against [[RTE-TURN-001]], the crossing used against
 [[RTE-DIR-001]], ties included.
 
 ## Deadlock {#VER-DLK-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=DLK-FREE-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=DLK-FREE-001 -->
 
 On the two-die instance ([[PRM-DIES-001]] at `D = 2`), a test MUST build the
 state of the paper's Fig. 9 — every agent of each die sending only to the other
@@ -102,7 +102,7 @@ and the test MUST report the cycle it proves: it is the state [[DLK-L1-001]]
 exists to keep a die out of ([[Q-004]], [[D-0006]]).
 
 ## Outstanding-request limit {#VER-OUT-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=IO-OUT-001,DLK-FREE-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=IO-OUT-001,DLK-FREE-001 -->
 
 On the reference instance, closed-loop request/response traffic — every requester
 keeping exactly `Kout` requests outstanding ([[IO-OUT-001]]), every responder
@@ -115,7 +115,7 @@ campaign can find the cycle it is looking for. A campaign is evidence,
 not a proof; the proof is [[VER-FORMAL-001]]'s.
 
 ## Formal proof on a small instance {#VER-FORMAL-001}
-<!-- ndf: kind=verif level=should layer=L3 status=draft since=0.1 verifies=XS-NOBUF-001,TAG-LIVE-001,DLK-FREE-001 -->
+<!-- ndf: kind=verif level=should layer=L3 status=draft since=0.1 gate=none verifies=XS-NOBUF-001,TAG-LIVE-001,DLK-FREE-001 -->
 
 The no-stall property, the injection bound and deadlock freedom SHOULD be proven
 by model checking on an instance small enough to close — one full ring of four

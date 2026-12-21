@@ -4,7 +4,7 @@ What MUST be checked before an implementation is called conformant, one
 criterion per contract. [[VER-MODEL-001]] is the oracle all of them rest on.
 
 ## The oracle against the standard's own examples {#VER-KAT-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=AES-CIPHER-001,KEY-EXP-001,KEY-RCON-001,AES-STATE-001,VER-MODEL-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=unit verifies=AES-CIPHER-001,KEY-EXP-001,KEY-RCON-001,AES-STATE-001,VER-MODEL-001 -->
 
 Before it judges anything, the oracle MUST itself reproduce:
 
@@ -20,7 +20,7 @@ pinned by the digest of the archive NIST publishes and of each file read from
 it (`designs/aes/tests/data/aesavs_ecb128.tsv`).
 
 ## The S-box {#VER-SBOX-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=AES-SBOX-001,AES-GF-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=unit verifies=AES-SBOX-001,AES-GF-001 -->
 
 The S-box computed from its definition MUST be checked exhaustively, all 256
 inputs: it is a permutation, it has no fixed point and no opposite fixed point
@@ -28,7 +28,7 @@ inputs: it is a permutation, it has no fixed point and no opposite fixed point
 [[AES-SBOX-001]] states.
 
 ## Golden-model equivalence {#VER-GOLD-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=AES-CIPHER-001,AES-SUB-001,AES-SHIFT-001,AES-MIX-001,AES-ARK-001,CHR-SCOPE-002 depends-on=VER-MODEL-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=AES-CIPHER-001,AES-SUB-001,AES-SHIFT-001,AES-MIX-001,AES-ARK-001,CHR-SCOPE-002 depends-on=VER-MODEL-001 -->
 
 For every request in the stimulus set, the implementation's `ct` in its
 `out_valid` cycle MUST equal `golden(key, pt)`. The set MUST contain at least:
@@ -45,7 +45,7 @@ The one-hot sets exercise every input bit alone; the random set is what finds an
 error in a single S-box output bit, which changes about half of all ciphertexts.
 
 ## Latency, order and rate {#VER-STREAM-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=AES-LAT-001,IO-OUT-001,IO-IN-001,IO-BP-001,CON-RATE-001 depends-on=ARCH-CTRL-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=AES-LAT-001,IO-OUT-001,IO-IN-001,IO-BP-001,CON-RATE-001 depends-on=ARCH-CTRL-001 -->
 
 Over a run of at least 1 000 requests the check MUST observe every port every
 cycle and establish that:
@@ -67,7 +67,7 @@ cycle and establish that:
    golden results of the accepted requests, each exactly once, in order.
 
 ## Reset {#VER-RESET-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=ARCH-RESET-001,IO-SIG-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=ARCH-RESET-001,IO-SIG-001 -->
 
 Reset MUST be applied in each of the eleven cycles of a block in progress, in
 separate runs. In every run: `out_valid` is low in the cycle after the reset edge, whatever `out_ready` was,
@@ -77,7 +77,7 @@ accepted after it. The port list MUST be compared with [[IO-SIG-001]] name for
 name and width for width.
 
 ## Structure {#VER-RES-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=CON-RES-001,ARCH-ROUND-001 depends-on=ARCH-BLOCK-001,ARCH-KEY-001,VER-MODEL-002 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=simulation verifies=CON-RES-001,ARCH-ROUND-001 depends-on=ARCH-BLOCK-001,ARCH-KEY-001,VER-MODEL-002 -->
 
 The register count of the elaborated design MUST be compared with
 [[CON-RES-001]], and the round states observed at the `state` register in the

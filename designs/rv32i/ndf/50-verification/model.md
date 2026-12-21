@@ -231,7 +231,7 @@ Two disciplines follow from clauses elsewhere in this tree:
   fail rather than report a reduced pass.
 
 ## The model checks itself {#VER-SELF-001}
-<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 verifies=VER-MODEL-001,VER-STREAM-001,VER-CORPUS-001 -->
+<!-- ndf: kind=verif level=must layer=L3 status=draft since=0.1 gate=unit verifies=VER-MODEL-001,VER-STREAM-001,VER-CORPUS-001 -->
 
 A test MUST establish the three contracts above without the core, because every
 other criterion in this tree compares the core against the model: a model
