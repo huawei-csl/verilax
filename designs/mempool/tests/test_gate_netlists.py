@@ -11,11 +11,17 @@ The flow's `conform-rtl`, `conform-synth` and `conform-pnr` legs run this file
 
     python3 -m pytest designs/mempool/tests -m needs_sim -q
 
+A hand run asks the flow first (`scripts/harness.py freshness`) and skips a
+netlist whose stage it calls stale: an old layout is not what the flow makes now.
+
 Each netlist is read with the ASAP7 RVT cell models and the SRAM macros'
 models, in tb/mp_tile_world.sv exactly as the RTL is. A Verilator build of the
 tile netlist takes about 20 minutes and 4 GB.
 """
 import os
+import shlex
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -34,6 +40,21 @@ if ARTIFACT:
     NETLISTS = {Path(os.environ.get("FIR6_SIM_DIR", "flow")).name: Path(ARTIFACT)}
 
 
+def freshness(stage):
+    """The flow's verdict on `stage` and why, as `harness.py freshness` gives them."""
+    root = ms.DESIGN.parents[1]
+    out = subprocess.run([sys.executable, str(root / "scripts" / "harness.py"),
+                          "freshness", ms.DESIGN.name, "--shell"],
+                         cwd=root, capture_output=True, text=True).stdout
+    found = {}
+    for line in out.splitlines():
+        words = shlex.split(line)
+        if len(words) == 1 and "=" in words[0]:
+            key, value = words[0].split("=", 1)
+            found[key] = value
+    return found.get(f"FLOW_FRESH_{stage}"), found.get(f"FLOW_FRESHWHY_{stage}", "")
+
+
 @pytest.fixture(scope="module", params=sorted(NETLISTS))
 def gate_sim(request):
     net = NETLISTS[request.param]
@@ -44,6 +65,11 @@ def gate_sim(request):
         if ARTIFACT:
             pytest.fail(f"no {net}: the leg's artifact is missing")
         pytest.skip(f"no {net.name}: run the {request.param} stage first")
+    if not ARTIFACT:
+        # A netlist left by an older run is not a finding about today's RTL.
+        verdict, why = freshness(request.param)
+        if verdict == "stale":
+            pytest.skip(f"{net.name} is stale ({why}): re-run the {request.param} stage first")
     return cfg, ms.build_sim(cfg, netlist=net, cells=ms.asap7_cells(), tag=request.param)
 
 
