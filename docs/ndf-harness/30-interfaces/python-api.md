@@ -112,6 +112,7 @@ close_commit_problems | function | (data: dict, on_main=_on_main) -> list[str] |
 days_overdue | function | (item: dict, today: _dt.date | None = None) -> int | None | governance: days a recurring item is past its cadence
 decision_problems | function | (data: dict) -> list[str] | governance: what waits on the user is one list
 decision_since | function | (d: dict) -> _dt.datetime | None | governance: when a decision line started waiting
+file_problems | function | (text: str) -> tuple[str, list[str]] | governance: PROBLEMS.md with each entry filed where its `Status:` says, and the ids moved
 headline | function | (manifest: dict) -> tuple[str, str] | the two numbers of HAR-VRD-003, as the two lines report ends with
 load_problems | function | (path: Path = PROBLEMS) -> list[dict] | governance: PROBLEMS.md's entries
 print_decisions | function | (data: dict, now: _dt.datetime | None = None) -> None | governance: what waits on the user, oldest first

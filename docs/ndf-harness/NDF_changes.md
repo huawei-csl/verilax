@@ -11,6 +11,25 @@ and any baseline bump as needing explicit human approval.
 
 ---
 
+### 2026-12-21 — `problems-file`: a resolved problem files itself
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `30-interfaces/cli.md`, `30-interfaces/python-api.md` · prefix `CLI` ·
+  baseline `spec-v0.1`
+- **Kind:** refined
+- **Source:** the weekly review's W2-P13, accepted by the user 2026-12-21:
+  `wt.sh verify` went red on 2026-12-20 when a problem was resolved in place under
+  *Open*. `scripts/harness.py`'s new `problems-file [<path>] [-n]` moves each
+  PROBLEMS.md entry to the section its `Status:` names, and the private half's
+  commit runs it before staging the file.
+- **Clauses added:** none
+- **Clauses modified:** `CLI-HAR-001` (a `problems-file` row, out of scope like
+  `todo` under `CHR-SCOPE-001`); `CLI-API-001` (a `file_problems` row). No `since=`
+  or baseline change.
+- **Invalidates:** nothing. No stage, role or verdict reads either.
+
+---
+
 ### 2026-12-21 — "out of sync" asks the stamp; a generated directory's docs are no input
 
 - **Author:** agent · **Commit:** this entry's

@@ -34,6 +34,7 @@ check       [<design>]                                     each refusal on its o
 todo        -                                              governance, out of scope (CHR-SCOPE-001)
 todo-archive  [-n]                                         governance, out of scope (CHR-SCOPE-001)
 todo-cap    <old> <new>                                    governance, out of scope (CHR-SCOPE-001)
+problems-file  [<path>] [-n]                              governance, out of scope (CHR-SCOPE-001)
 worktrees   -                                              governance, out of scope (CHR-SCOPE-001)
 inflight    [--local] [--json]                             governance, out of scope (CHR-SCOPE-001)
 ```
