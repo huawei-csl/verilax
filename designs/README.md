@@ -64,19 +64,19 @@ each tree's contracts have a check is the coverage table further down.
 | Design | Clauses | Refs | Refs per clause | `D-*` | `Q-*` | `ndf check` |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | `aes` | 60 | 208 | 3.5 | 6 | 7 | clean, 2 warnings |
-| `cv32e40p` | 27 | 43 | 1.6 | 2 | 2 | clean, 2 warnings |
+| `cv32e40p` | 33 | 55 | 1.7 | 3 | 2 | clean, 2 warnings |
 | `cva6-ara` | 151 | 592 | 3.9 | 10 | 12 | clean, 3 warnings |
-| `cvfpu-fma` | 31 | 68 | 2.2 | 2 | 2 | clean, 3 warnings |
+| `cvfpu-fma` | 37 | 80 | 2.2 | 3 | 2 | clean, 3 warnings |
 | `fir` | 86 | 916 | 10.7 | 16 | 11 | clean |
 | `fir10ghz` | 110 | 1556 | 14.1 | 36 | 14 | clean |
 | `h264` | 129 | 387 | 3.0 | 20 | 6 | clean |
-| `ibex` | 33 | 56 | 1.7 | 3 | 2 | clean, 2 warnings |
+| `ibex` | 39 | 68 | 1.7 | 4 | 2 | clean, 2 warnings |
 | `jpegdec` | 51 | 181 | 3.5 | 12 | 1 | clean |
 | `mempool` | 209 | 1253 | 6.0 | 49 | 15 | clean, 1 warning |
 | `mempool-pulp` | 23 | 117 | 5.1 | 14 | 1 | clean |
 | `ringnoc` | 96 | 411 | 4.3 | 10 | 10 | clean |
 | `rv32i` | 97 | 599 | 6.2 | 10 | 9 | clean |
-| `serial-link` | 37 | 62 | 1.7 | 2 | 4 | clean, 3 warnings |
+| `serial-link` | 43 | 74 | 1.7 | 3 | 4 | clean, 3 warnings |
 | `xiangshan` | 119 | 707 | 5.9 | 15 | 7 | clean, 1 warning |
 <!-- /scale -->
 

@@ -5,6 +5,22 @@ the one [`../../NDF.md`](../../NDF.md) sets out under **The change log**.
 
 ---
 
+### 2026-12-21 — the flow freedoms: five options and the decision behind them
+
+- **Author:** agent · **Commit:** this entry's
+- **Scope:** `40-constraints/flow-freedoms.md` (new), `decisions/D-0004.md` (new),
+  `README.md` (layout row) · prefixes `PRM`, `D` · baseline `spec-v0.1`
+- **Kind:** added, decision
+- **Source:** the user's choice of 2026-12-21 ([[D-0004]]); OpenROAD-flow-scripts'
+  `flow/scripts/variables.yaml`; this design's `../pnr/config.mk` for the defaults
+- **Clauses added:** `PRM-UTIL-001`, `PRM-DENS-001`, `PRM-ASPECT-001`,
+  `PRM-ABC-001`, `PRM-HIER-001` (`kind=option level=may`, `since=0.1`
+  tentative, no approval asked), `D-0004`
+- **Clauses modified:** none
+- **Invalidates:** nothing measured: every default is the value the flow runs
+  today, so no layout changes. `scripts/ndf.py options` now lists five options
+  for this tree.
+
 ### 2026-12-21 — the verif clauses say how strongly they are checked: `gate=`
 
 - **Author:** agent · **Commit:** this entry's

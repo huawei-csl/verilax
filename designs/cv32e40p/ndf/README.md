@@ -40,6 +40,7 @@ ndf/
                                 ports, interrupts
   30-interfaces/        IO-*    the core's ports
   40-constraints/       CON-*   the suite's ASAP7 SDC; the power grid's IR-drop limit
+                        PRM-*   the flow freedoms: five ORFS knobs, kind=option
   50-verification/      VER-*   the pin, the elaboration, the bench's configuration, the
                                 suite's two programs
   decisions/            D-*     decision records
